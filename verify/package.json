@@ -8,7 +8,8 @@
     "node": ">=26.15.1 <27"
   },
   "scripts": {
-    "test": "node --test verify.test.mjs"
+    "test": "node --test verify.test.mjs",
+    "typecheck": "tsc --project tsconfig.json"
   },
   "dependencies": {
     "@sd-jwt/core": "0.25.2",
