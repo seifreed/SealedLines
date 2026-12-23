@@ -30,6 +30,11 @@ export interface Preview {
   all_visible: boolean;
   previously_denied: boolean;
 }
+/** Matriz de un código: `size` módulos por lado, un bit por módulo en base64. */
+export interface CodeFrame {
+  size: number;
+  modules: string;
+}
 export type Screen =
   | { type: "home" }
   | { type: "unlock"; exists: boolean }
@@ -55,6 +60,8 @@ export type Screen =
   | { type: "draft"; lines: Line[] }
   | { type: "case"; case: CaseView }
   | { type: "preview"; preview: Preview }
+  | { type: "codes"; kind: string; bytes: number; frames: CodeFrame[] }
+  | { type: "scan"; received: number; total: number }
   | {
       type: "demo";
       stage: number;
@@ -79,6 +86,9 @@ export type Action =
         | "lock"
         | "import"
         | "choose_exchange"
+        | "codes_done"
+        | "scan_start"
+        | "scan_cancel"
         | "share_again"
         | "discard"
         | "demo"
@@ -98,18 +108,23 @@ export type Action =
       warnings: boolean;
     }
   | { type: "preview_initial"; label: string; slots: number[] }
-  | { type: "commit"; preview_id: string; confirm_all: boolean }
+  | {
+      type: "commit";
+      preview_id: string;
+      confirm_all: boolean;
+      codes?: boolean;
+    }
+  | { type: "scan_frame"; width: number; height: number; luma: string }
   | { type: "accept_delivery"; preview_id: string }
   | {
       type: "decide";
       preview_id: string;
       approve: boolean;
       confirm_all: boolean;
+      codes?: boolean;
     }
-  | {
-      type: "request" | "cancel_request" | "reactivate_request";
-      position: number;
-    }
+  | { type: "request"; position: number; codes?: boolean }
+  | { type: "cancel_request" | "reactivate_request"; position: number }
   | { type: "retry"; operation: string }
   | { type: "delete"; confirmed: boolean }
   | { type: "demo_step"; approve: boolean }

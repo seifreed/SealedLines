@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { CodesScreen, ScanScreen } from "./Codes";
 import { reportUiError } from "./report";
 import type { Action, CaseView, Exposure, Line, Preview, View } from "./types";
 
@@ -61,11 +62,13 @@ function Confirm({
   title,
   children,
   onConfirm,
+  onCodes,
   onCancel,
 }: {
   title: string;
   children: React.ReactNode;
   onConfirm: () => void;
+  onCodes?: () => void;
   onCancel: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -90,6 +93,7 @@ function Confirm({
       {children}
       <div className="actions">
         <button onClick={onCancel}>Volver</button>
+        {onCodes && <button onClick={onCodes}>Mostrar como códigos</button>}
         <button className="primary" onClick={onConfirm}>
           Confirmar
         </button>
@@ -168,6 +172,7 @@ export function App() {
       title: string;
       body: string;
       action: Action;
+      codes?: Action;
     } | null>(null);
   const sequence = useRef(0),
     working = useRef(false),
@@ -282,8 +287,15 @@ export function App() {
     }
   }, [view.locked, view.mode]);
   const send = (action: Action) => void act(action);
-  const ask = (title: string, body: string, action: Action) =>
-    setConfirm({ title, body, action });
+  const ask = (title: string, body: string, action: Action, codes?: Action) =>
+    setConfirm({ title, body, action, codes });
+  const askRequest = (title: string, body: string, position: number) =>
+    ask(
+      title,
+      `${body} «Confirmar» guarda un archivo; también puedes mostrarla como códigos a la cámara de la fuente.`,
+      { type: "request", position },
+      { type: "request", position, codes: true },
+    );
   function caseScreen(c: CaseView) {
     const source = view.mode === "source";
     return (
@@ -297,12 +309,20 @@ export function App() {
             </p>
             <h2>{c.label ?? "Entrega conservada"}</h2>
           </div>
-          <button
-            disabled={!source && c.comparison === "discrepancia"}
-            onClick={() => send({ type: "choose_exchange" })}
-          >
-            {source ? "Abrir petición" : "Abrir ampliación"}
-          </button>
+          <div className="actions">
+            <button
+              disabled={!source && c.comparison === "discrepancia"}
+              onClick={() => send({ type: "choose_exchange" })}
+            >
+              {source ? "Abrir petición" : "Abrir ampliación"}
+            </button>
+            <button
+              disabled={!source && c.comparison === "discrepancia"}
+              onClick={() => send({ type: "scan_start" })}
+            >
+              Leer con la cámara
+            </button>
+          </div>
         </div>
         <details>
           <summary>Qué se ha comprobado</summary>
@@ -400,10 +420,10 @@ export function App() {
                       <button
                         disabled={c.comparison === "discrepancia"}
                         onClick={() =>
-                          ask(
+                          askRequest(
                             `Pedir el mensaje ${pos(l.position)}`,
-                            `Se creará una petición sin texto, alias ni datos de contacto. Trasládala por tu cuenta a la fuente.`,
-                            { type: "request", position: l.position },
+                            "Se creará una petición sin texto, alias ni datos de contacto. Trasládala por tu cuenta a la fuente.",
+                            l.position,
                           )
                         }
                       >
@@ -427,10 +447,10 @@ export function App() {
                             c.comparison === "discrepancia"
                           }
                           onClick={() =>
-                            ask(
+                            askRequest(
                               `Pedir el anterior a ${pos(l.position)}`,
                               "Se solicitará únicamente la posición contigua anterior.",
-                              { type: "request", position: l.position - 1 },
+                              l.position - 1,
                             )
                           }
                         >
@@ -656,6 +676,31 @@ export function App() {
               ? "Guardar y mostrar mensajes"
               : "Confirmar y elegir dónde guardar"}
           </button>
+          {p.purpose !== "delivery" && (
+            <button
+              disabled={p.all_visible && !all}
+              onClick={() =>
+                send(
+                  p.purpose === "grant"
+                    ? {
+                        type: "decide",
+                        preview_id: p.id,
+                        approve: true,
+                        confirm_all: all,
+                        codes: true,
+                      }
+                    : {
+                        type: "commit",
+                        preview_id: p.id,
+                        confirm_all: all,
+                        codes: true,
+                      },
+                )
+              }
+            >
+              Mostrar como códigos
+            </button>
+          )}
         </div>
       </>
     );
@@ -833,6 +878,9 @@ export function App() {
                       {view.mode === "source"
                         ? "Abrir petición"
                         : "Abrir entrega o ampliación"}
+                    </button>
+                    <button onClick={() => send({ type: "scan_start" })}>
+                      Leer con la cámara
                     </button>
                   </div>
                 </div>
@@ -1126,6 +1174,26 @@ export function App() {
             )}
             {screen.type === "case" && caseScreen(screen.case)}
             {screen.type === "preview" && previewScreen(screen.preview)}
+            {screen.type === "codes" && (
+              <CodesScreen
+                kind={screen.kind}
+                bytes={screen.bytes}
+                frames={screen.frames}
+                onDone={() => send({ type: "codes_done" })}
+              />
+            )}
+            {screen.type === "scan" && (
+              <ScanScreen
+                received={screen.received}
+                total={screen.total}
+                fileLabel={
+                  view.mode === "source"
+                    ? "Abrir un archivo de petición"
+                    : "Abrir un archivo de entrega o ampliación"
+                }
+                act={act}
+              />
+            )}
             {screen.type === "demo" && (
               <section className="narrow">
                 <p className="eyebrow">Ejemplo ficticio · solo en memoria</p>
@@ -1260,7 +1328,8 @@ export function App() {
             El cifrado protege el almacén cerrado. No evita capturas, copias de
             memoria, reenvíos ni copias de seguridad del sistema. Una entrega
             previa no puede revocarse. Los archivos se intercambian manualmente
-            por un canal elegido por las personas.
+            por un canal elegido por las personas, o como códigos de una
+            pantalla a la cámara de otro equipo, sin red.
           </p>
         </details>
         <span>SealedLines · Sin conexión en ejecución</span>
@@ -1274,6 +1343,14 @@ export function App() {
             setConfirm(null);
             send(action);
           }}
+          onCodes={
+            confirm.codes &&
+            (() => {
+              const action = confirm.codes!;
+              setConfirm(null);
+              send(action);
+            })
+          }
         >
           <p>{confirm.body}</p>
         </Confirm>

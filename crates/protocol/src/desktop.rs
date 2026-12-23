@@ -1076,8 +1076,12 @@ impl Controller {
     }
     fn handle(&mut self, action: Action, dialogs: &dyn Dialogs) -> Result<(), Failure> {
         // Cualquier otra acción cierra el lector: no sobrevive a un cambio de pantalla.
-        if !action.is_polling() && !matches!(action, Action::ScanCancel {}) {
+        if !action.is_polling() && !matches!(action, Action::ScanCancel {} | Action::ScanStart {})
+        {
             self.scan = None;
+            if matches!(self.screen, Screen::Scan { .. }) && self.vault.is_some() {
+                self.leave_scan()?;
+            }
         }
         match action {
             Action::Status {} => {}
@@ -2703,6 +2707,12 @@ mod tests {
         // Otra acción cierra el lector.
         run(&mut c, Action::ScanStart {}, &d);
         run(&mut c, Action::List { page: 0 }, &d);
+        assert!(c.scan.is_none());
+        // También cuando la acción no cambia de pantalla por sí misma: un
+        // diálogo de archivo cancelado no deja el lector a medias.
+        run(&mut c, Action::ScanStart {}, &d);
+        let view = run(&mut c, Action::ChooseExchange {}, &d);
+        assert!(matches!(view.screen, Screen::Cases { .. }));
         assert!(c.scan.is_none());
         // Bloquear lo cierra y las imágenes dejan de admitirse.
         run(&mut c, Action::ScanStart {}, &d);
