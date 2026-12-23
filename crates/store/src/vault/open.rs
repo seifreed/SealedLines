@@ -69,8 +69,46 @@ fn private_parent(path: &Path) -> Result<(), VaultError> {
     Ok(())
 }
 
-/// Crea el archivo del almacén sin sustituir nunca uno existente.
-fn create_store_file(path: &Path, mode: Mode) -> Result<(), VaultError> {
+/// Archivo de almacén que esta creación acaba de dejar en el disco y que
+/// todavía no es un almacén. Si la creación no llega a terminar, se retira al
+/// soltarlo: un archivo a medias haría creer que el almacén existe, no se
+/// podría abrir y ya no dejaría crearlo.
+struct Unfinished<'a> {
+    path: &'a Path,
+    finished: bool,
+}
+impl<'a> Unfinished<'a> {
+    fn new(path: &'a Path) -> Self {
+        Self {
+            path,
+            finished: false,
+        }
+    }
+    /// El almacén quedó creado: el archivo se conserva.
+    fn finish(mut self) {
+        self.finished = true;
+    }
+}
+impl Drop for Unfinished<'_> {
+    fn drop(&mut self) {
+        if self.finished {
+            return;
+        }
+        if let Err(error) = std::fs::remove_file(self.path) {
+            tracing::error!(
+                target: LOG_TARGET,
+                event_name = "vault.create_rollback_failed",
+                error_code = VaultError::Open.code(),
+                error_type = io_code(&error).as_str(),
+                "No se pudo retirar el archivo de un almacén que no llegó a crearse"
+            );
+        }
+    }
+}
+
+/// Crea el archivo del almacén sin sustituir nunca uno existente. Lo entrega
+/// como almacén sin terminar: si quien llama no lo da por creado, desaparece.
+fn create_store_file(path: &Path, mode: Mode) -> Result<Unfinished<'_>, VaultError> {
     let mut options = OpenOptions::new();
     options.read(true).write(true).create_new(true);
     #[cfg(unix)]
@@ -85,9 +123,10 @@ fn create_store_file(path: &Path, mode: Mode) -> Result<(), VaultError> {
         Failure::create(mode, result, Some(kind)).reported()
     })?;
     drop(file);
+    let unfinished = Unfinished::new(path);
     #[cfg(windows)]
     crate::privacy::restrict(path).map_err(|_| VaultError::Open)?;
-    Ok(())
+    Ok(unfinished)
 }
 
 /// Exige un archivo regular, no vacío y privado antes de entregarlo al motor.
@@ -145,15 +184,19 @@ fn require_cipher(connection: &Connection, phrase: &str) -> Result<(), VaultErro
 
 impl Vault {
     /// Crea un almacén nuevo en `path`, que no debe existir, cifrado con la
-    /// frase, y lo entrega abierto.
+    /// frase, y lo entrega abierto. Si falla después de crear el archivo, lo
+    /// retira: o queda un almacén completo o no queda nada.
     pub(crate) fn create(path: &Path, mode: Mode, phrase: Phrase) -> Result<Self, VaultError> {
         let start = sealedlines_protocol::metrics::start();
         private_parent(path)?;
-        create_store_file(path, mode)?;
+        // Se declara antes que el almacén: si algo falla, primero se cierra
+        // la conexión y después se retira el archivo.
+        let unfinished = create_store_file(path, mode)?;
         let file = lock_file(path)?;
         let mut vault = Self::connect(path, mode, phrase.as_str(), file)?;
         vault.initialize()?;
         vault.migrate()?;
+        unfinished.finish();
         vault.open = true;
         tracing::info!(
             target: LOG_TARGET,

@@ -1352,3 +1352,5 @@ fn log_export_unmarked_and_tampered_outbox() {
         .unwrap();
     assert_tampered_outbox_logged(&mut vault, temp.path(), &id);
 }
+
+mod create;

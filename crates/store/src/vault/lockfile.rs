@@ -28,11 +28,14 @@ pub(crate) fn lock_file(path: &Path) -> Result<File, VaultError> {
     Ok(file)
 }
 
-fn lock_refused(error: &TryLockError) -> Failure<'static> {
+/// Por qué no se tomó el bloqueo. Solo el que otra sesión retiene es un
+/// almacén «abierto en otra sesión»; un fallo de E/S al pedirlo es un almacén
+/// que no se puede abrir.
+pub(super) fn lock_refused(error: &TryLockError) -> Failure<'static> {
     match error {
         TryLockError::WouldBlock => {
             Failure::lock("held", VaultError::Locked, Some("WouldBlock".into()))
         }
-        TryLockError::Error(e) => Failure::lock("lock", VaultError::Locked, Some(io_code(e))),
+        TryLockError::Error(e) => Failure::lock("lock", VaultError::Open, Some(io_code(e))),
     }
 }
