@@ -1,12 +1,17 @@
 import { spawnSync } from "node:child_process";
 
 /**
+ * Opciones de `spawnSync` sin la codificación: la salida siempre es texto UTF-8.
+ * @typedef {Omit<import("node:child_process").SpawnSyncOptions, "encoding">} RunOptions
+ */
+
+/**
  * Motivo de un proceso que no terminó bien: código de arranque, señal o estado de salida.
  * @param {import("node:child_process").SpawnSyncReturns<string>} result Resultado de `spawnSync`.
  * @returns {string} Motivo legible, sin rutas.
  */
 export const outcome = (result) =>
-  result.error?.code ??
+  /** @type {NodeJS.ErrnoException | undefined} */ (result.error)?.code ??
   (result.signal ? `señal ${result.signal}` : `estado ${result.status}`);
 
 /**
@@ -26,7 +31,7 @@ export const excerpt = (text) =>
  * Ejecuta una orden y espera a que termine, con la salida como texto.
  * @param {string} name Ejecutable.
  * @param {string[]} args Argumentos.
- * @param {import("node:child_process").SpawnSyncOptions} [options] Opciones de `spawnSync`.
+ * @param {RunOptions} [options] Opciones de `spawnSync`.
  * @returns {import("node:child_process").SpawnSyncReturns<string>} Resultado sin interpretar.
  */
 export const run = (name, args, options = {}) =>
@@ -37,7 +42,7 @@ export const run = (name, args, options = {}) =>
  * con el motivo y un extracto de stderr sin rutas.
  * @param {string} name Ejecutable.
  * @param {string[]} args Argumentos.
- * @param {import("node:child_process").SpawnSyncOptions} [options] Opciones de `spawnSync`.
+ * @param {RunOptions} [options] Opciones de `spawnSync`.
  * @returns {string} Salida estándar sin espacios sobrantes.
  */
 export function capture(name, args, options = {}) {

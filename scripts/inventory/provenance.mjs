@@ -2,8 +2,12 @@
 // ninguno, la cuenta que aloja su repositorio. Nunca se inventa.
 
 /**
+ * @import { Author, Provenance } from "./types.mjs"
+ */
+
+/**
  * Nombre de una persona sin correo ni página.
- * @param {string | { name?: string } | undefined} text Autor como texto u objeto de npm.
+ * @param {Author | undefined} text Autor como texto u objeto de npm.
  * @returns {string} Nombre, o cadena vacía si no consta.
  */
 export const person = (text) =>
@@ -35,10 +39,9 @@ export const web = (url) =>
 
 /**
  * Proveedor y autores de un componente según lo que declara su paquete.
- * @param {(string | { name?: string })[]} authors Autores declarados.
+ * @param {Author[]} authors Autores declarados.
  * @param {string | null | undefined} repositoryUrl Repositorio declarado.
- * @returns {{ supplier?: { name: string, url?: string[] }, authors?: { name: string }[] }}
- *   Campos CycloneDX; se omiten los que no constan.
+ * @returns {Provenance} Campos CycloneDX; se omiten los que no constan.
  */
 export function provenance(authors, repositoryUrl) {
   const names = authors.map(person).filter(Boolean);
@@ -56,12 +59,12 @@ export function provenance(authors, repositoryUrl) {
  * Proveedor y autores del propio proyecto, con el correo de contacto que declara el
  * primer autor en Cargo.toml.
  * @param {{ authors: string[], repository: string }} root Paquete raíz de `cargo metadata`.
- * @returns {ReturnType<typeof provenance>} Campos CycloneDX del proyecto.
+ * @returns {Provenance} Campos CycloneDX del proyecto.
  */
 export function projectIdentity(root) {
   const project = provenance(root.authors, root.repository);
   const contact = /<([^>]+@[^>]+)>/.exec(root.authors[0] ?? "")?.[1];
-  if (!contact) return project;
+  if (!contact || !project.supplier || !project.authors) return project;
   const [first, ...others] = project.authors;
   return {
     supplier: {

@@ -11,6 +11,52 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { outcome, run } from "./lib/process.mjs";
 
+/**
+ * Reconstrucción en curso: de dónde se clona, qué revisión y cómo se limpian los motivos.
+ * @typedef {object} Job
+ * @property {string} root Repositorio de origen.
+ * @property {string} workspace Carpeta temporal de los clones.
+ * @property {string} revision Revisión prevista.
+ * @property {string} platform Plataforma y arquitectura.
+ * @property {string} npm Ejecutable de npm con el que se lanzó la reconstrucción.
+ * @property {(text: unknown) => string} clean Retira rutas personales de un motivo.
+ */
+
+/**
+ * Evidencia que deja `scripts/package.mjs` en cada clon; se lee sin dar nada por supuesto.
+ * @typedef {object} BuildReport
+ * @property {string} [revision]
+ * @property {string} [revisionAtEnd]
+ * @property {boolean} [dirty]
+ * @property {boolean} [sourceChangedDuringBuild]
+ * @property {string} [platform]
+ * @property {{ sha256?: string }} [executable]
+ * @property {{ path?: string, sha256?: string }[]} [web]
+ */
+
+/**
+ * Un intento de compilación y lo que se pudo comprobar de él.
+ * @typedef {object} Attempt
+ * @property {string} name
+ * @property {string} status
+ * @property {string} [step] Paso que falló.
+ * @property {string} [reason] Motivo del fallo.
+ * @property {boolean} valid
+ * @property {string} [evidence] Por qué la evidencia no es válida.
+ */
+
+/**
+ * Contenido de `artifacts/rebuild.json`.
+ * @typedef {object} Result
+ * @property {string} platform
+ * @property {string} revision
+ * @property {boolean} executableEqual
+ * @property {boolean} webEqual
+ * @property {boolean} valid
+ * @property {Attempt[]} attempts
+ * @property {BuildReport[]} builds
+ */
+
 const NAMES = ["A", "B"];
 // Los clones tienen Git: no deben heredar metadatos de un archivo de fuentes.
 const INHERITED = [
@@ -22,18 +68,29 @@ const SHA256 = /^[a-f0-9]{64}$/;
 
 // Los motivos registrados no llevan rutas personales: se retira el prefijo del temporal y del
 // repositorio, y se conserva solo la primera línea.
+/**
+ * @param {string[]} prefixes
+ * @returns {(text: unknown) => string}
+ */
 const cleaner = (prefixes) => (text) =>
   prefixes
     .reduce((value, prefix) => value.replaceAll(prefix, "…"), String(text))
     .split("\n")[0]
     .slice(0, 200);
 
+/** @param {string} path */
 function cloneEnvironment(path) {
+  /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, CARGO_TARGET_DIR: join(path, "target") };
   for (const key of INHERITED) delete env[key];
   return env;
 }
 
+/**
+ * @param {Job} job
+ * @param {string} path
+ * @returns {{ step: string, command: string, args: string[], cwd?: string }[]}
+ */
 const recipe = (job, path) => [
   {
     step: "git clone",
@@ -56,7 +113,7 @@ const recipe = (job, path) => [
   {
     step: "npm ci",
     command: process.execPath,
-    args: [process.env.npm_execpath, "ci"],
+    args: [job.npm, "ci"],
   },
   {
     step: "package",
@@ -66,6 +123,10 @@ const recipe = (job, path) => [
 ];
 
 // Clona la revisión y la compila; devuelve el paso y el motivo del primer fallo, si lo hay.
+/**
+ * @param {Job} job
+ * @param {string} name
+ */
 function build(job, name) {
   const path = join(job.workspace, name);
   const env = cloneEnvironment(path);
@@ -81,6 +142,10 @@ function build(job, name) {
   return null;
 }
 
+/**
+ * @param {string} path
+ * @returns {Promise<BuildReport>}
+ */
 async function readReport(path) {
   try {
     return JSON.parse(
@@ -90,12 +155,16 @@ async function readReport(path) {
     const cause =
       error instanceof SyntaxError
         ? "JSON no válido"
-        : (error.code ?? "ilegible");
+        : (/** @type {NodeJS.ErrnoException} */ (error).code ?? "ilegible");
     throw new Error(`artifacts/build.json: ${cause}`);
   }
 }
 
 // El mensaje nombra el campo que no cuadra, sin volcar valores del informe.
+/**
+ * @param {BuildReport} report
+ * @param {Job} job
+ */
 function checkReport(report, job) {
   assert.equal(
     report.revision,
@@ -134,7 +203,12 @@ function checkReport(report, job) {
 }
 
 // Copia la evidencia del clon y la valida; el informe se conserva aunque no sea válido.
+/**
+ * @param {Job} job
+ * @param {string} name
+ */
 async function collectEvidence(job, name) {
+  /** @type {BuildReport | undefined} */
   let report;
   try {
     const loaded = await readReport(join(job.workspace, name));
@@ -146,12 +220,17 @@ async function collectEvidence(job, name) {
     checkReport(report, job);
     return { report, valid: true };
   } catch (error) {
-    const evidence = job.clean(error.message);
+    const evidence = job.clean(/** @type {Error} */ (error).message);
     console.error(`Reconstrucción ${name}: evidencia no válida (${evidence}).`);
     return { report, valid: false, evidence };
   }
 }
 
+/**
+ * @param {Job} job
+ * @param {string} name
+ * @returns {Promise<{ attempt: Attempt, report: BuildReport | undefined }>}
+ */
 async function attemptBuild(job, name) {
   const failure = build(job, name);
   const { report, ...evidence } = await collectEvidence(job, name);
@@ -159,6 +238,10 @@ async function attemptBuild(job, name) {
   return { attempt: { name, status, ...failure, ...evidence }, report };
 }
 
+/**
+ * @param {Result} result
+ * @returns {Result}
+ */
 function compare(result) {
   const [first, second] = result.builds;
   const complete = result.builds.length === 2;
@@ -173,9 +256,11 @@ function compare(result) {
   return { ...result, executableEqual, webEqual, valid };
 }
 
+/** @param {Result} result */
 const save = (result) =>
   writeFile("artifacts/rebuild.json", JSON.stringify(result, null, 2) + "\n");
 
+/** @returns {Promise<Job>} */
 async function prepare() {
   const root = process.cwd();
   const head = run("git", ["rev-parse", "HEAD"]);
@@ -196,6 +281,7 @@ async function prepare() {
     workspace,
     revision: head.stdout.trim(),
     platform: `${process.platform}-${process.arch}`,
+    npm: process.env.npm_execpath,
     clean: cleaner(prefixes),
   };
 }
@@ -207,6 +293,7 @@ async function prepare() {
  */
 export async function main() {
   const job = await prepare();
+  /** @type {Result} */
   let result = {
     platform: job.platform,
     revision: job.revision,

@@ -22,11 +22,22 @@ import { projectIdentity } from "./inventory/provenance.mjs";
 import { readToolchain, toolComponents } from "./inventory/toolchain.mjs";
 import { treeHash } from "./inventory/tree.mjs";
 
+/**
+ * @import { CargoMetadata, Product, RootPackage } from "./inventory/types.mjs"
+ */
+
 const ICON = "src-tauri/icons/source.svg";
+/** @param {unknown} value */
 const json = (value) => JSON.stringify(value, null, 2) + "\n";
+/** @param {string} path */
 const readJson = async (path) => JSON.parse(await readFile(path, "utf8"));
 
+/**
+ * @param {string} host
+ * @returns {{ metadata: CargoMetadata, root: RootPackage }}
+ */
 function cargoMetadata(host) {
+  /** @type {CargoMetadata} */
   const metadata = JSON.parse(
     capture(
       "cargo",
@@ -43,10 +54,16 @@ function cargoMetadata(host) {
   );
   const root = metadata.packages.find((p) => p.name === "sealedlines");
   if (!root) throw new Error("No se encontró el paquete sealedlines");
-  return { metadata, root };
+  // El paquete del producto declara autores, repositorio y licencia en Cargo.toml.
+  return { metadata, root: /** @type {RootPackage} */ (root) };
 }
 
 // Identidad del producto: el repositorio en la revisión compilada.
+/**
+ * @param {RootPackage} root
+ * @param {string} revision
+ * @returns {Promise<Product>}
+ */
 async function describeProduct(root, revision) {
   const slug = repositorySlug(root.repository);
   return {
@@ -103,6 +120,7 @@ async function collect() {
 }
 
 // Construcción de los tres documentos a partir de lo recogido, sin entrada ni salida.
+/** @param {Awaited<ReturnType<typeof collect>>} collected */
 function assemble({ product, build, parts, lock, icon, texts }) {
   const { tools, crates, npm, native } = parts;
   const components = uniqueComponents([
