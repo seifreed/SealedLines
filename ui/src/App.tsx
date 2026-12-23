@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { reportUiError } from "./report";
 import type { Action, CaseView, Exposure, Line, Preview, View } from "./types";
 
 const empty: View = {
@@ -146,6 +147,7 @@ export function App() {
       await getCurrentWebview().setZoom(largeText ? 1 : 2);
       setLargeText(!largeText);
     } catch {
+      reportUiError("ipc_rejected");
       setView((v) => ({
         ...v,
         error: "No se pudo cambiar el tamaño. Vuelve a intentarlo.",
@@ -180,7 +182,8 @@ export function App() {
       if (id === sequence.current) setView(next);
       return id === sequence.current;
     } catch (error) {
-      if (id === sequence.current)
+      if (id === sequence.current) {
+        reportUiError("ipc_rejected");
         setView((v) => ({
           ...v,
           error:
@@ -188,6 +191,7 @@ export function App() {
               ? error
               : "No se pudo completar la operación. Vuelve a abrir el almacén.",
         }));
+      }
       return false;
     } finally {
       working.current = false;
@@ -205,7 +209,17 @@ export function App() {
       });
       setConfirm(null);
     };
-    const unlisten = listen("privacy-lock", onLock);
+    const subscribe = (name: string, handler: () => void) => {
+      const subscription = listen(name, handler);
+      subscription.catch(() => reportUiError("ipc_rejected"));
+      return subscription;
+    };
+    const release = (subscription: Promise<() => void>) =>
+      void subscription.then(
+        (stop) => stop(),
+        () => {},
+      );
+    const unlisten = subscribe("privacy-lock", onLock);
     const blur = () => {
       setCovered(true);
       setConfirm(null);
@@ -215,8 +229,8 @@ export function App() {
         if (ok) setCovered(false);
       });
     };
-    const coverListener = listen("privacy-cover", () => setCovered(true));
-    const focusListener = listen("privacy-focus", focus);
+    const coverListener = subscribe("privacy-cover", () => setCovered(true));
+    const focusListener = subscribe("privacy-focus", focus);
     const interact = (e: Event) => {
       if (
         e.isTrusted &&
@@ -224,8 +238,8 @@ export function App() {
         Date.now() - lastInteraction.current > 15000
       ) {
         lastInteraction.current = Date.now();
-        void invoke("dispatch", { action: { type: "interact" } }).catch(
-          () => {},
+        void invoke("dispatch", { action: { type: "interact" } }).catch(() =>
+          reportUiError("ipc_rejected"),
         );
       }
     };
@@ -235,9 +249,9 @@ export function App() {
     window.addEventListener("keydown", interact);
     return () => {
       clearInterval(timer);
-      void unlisten.then((f) => f());
-      void coverListener.then((f) => f());
-      void focusListener.then((f) => f());
+      release(unlisten);
+      release(coverListener);
+      release(focusListener);
       window.removeEventListener("blur", blur);
       window.removeEventListener("focus", focus);
       window.removeEventListener("pointerdown", interact);
@@ -245,12 +259,16 @@ export function App() {
     };
   }, [act]);
   const screen = view.screen;
-  useEffect(() => {
+  // Al cambiar de pantalla se descarta la selección durante el propio render:
+  // en un efecto, el reinicio podía llegar después de una pulsación ya hecha.
+  const [shown, setShown] = useState(screen.type);
+  if (shown !== screen.type) {
+    setShown(screen.type);
     setSlots([]);
     setChecks([false, false, false]);
     setAll(false);
     setConfirm(null);
-  }, [screen.type]);
+  }
   useEffect(() => {
     if (screen.type !== "import") setQuery("");
   }, [screen.type]);

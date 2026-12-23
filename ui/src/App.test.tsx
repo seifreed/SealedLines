@@ -8,10 +8,13 @@ import {
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { App, Lines, ExposureReport } from "./App";
+import { resetReports } from "./report";
 import type { Action, View } from "./types";
 const state = vi.hoisted(() => ({
   view: null as View | null,
   actions: [] as Action[],
+  calls: [] as [string, unknown][],
+  rejection: undefined as unknown,
   listeners: new Map<string, () => void>(),
   zoom: vi.fn<(scale: number) => Promise<void>>(),
 }));
@@ -19,8 +22,11 @@ vi.mock("@tauri-apps/api/webview", () => ({
   getCurrentWebview: () => ({ setZoom: state.zoom }),
 }));
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(async (_command: string, { action }: { action: Action }) => {
-    state.actions.push(action);
+  invoke: vi.fn(async (command: string, args: { action: Action }) => {
+    state.calls.push([command, args]);
+    if (command !== "dispatch") return undefined;
+    if (state.rejection !== undefined) throw state.rejection;
+    state.actions.push(args.action);
     return state.view;
   }),
 }));
@@ -31,7 +37,10 @@ vi.mock("@tauri-apps/api/event", () => ({
   }),
 }));
 beforeEach(() => {
+  resetReports();
   state.actions = [];
+  state.calls = [];
+  state.rejection = undefined;
   state.zoom.mockReset().mockResolvedValue(undefined);
   state.listeners.clear();
   state.view = {
@@ -53,6 +62,9 @@ it("V24: el tamaño cambia con la API nativa y un fallo conserva la acción", as
   state.zoom.mockRejectedValueOnce(new Error("Fallo ficticio"));
   await user.click(screen.getByRole("button", { name: "Volver al 100 %" }));
   await screen.findByText("No se pudo cambiar el tamaño. Vuelve a intentarlo.");
+  expect(state.calls.filter(([command]) => command !== "dispatch")).toEqual([
+    ["report_ui_error", { kind: "ipc_rejected" }],
+  ]);
   expect(screen.getByRole("button", { name: "Volver al 100 %" })).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Volver al 100 %" }));
   expect(state.zoom).toHaveBeenLastCalledWith(1);
@@ -472,3 +484,21 @@ it.each([false, true])(
     ).toBeNull();
   },
 );
+it("un rechazo del núcleo se notifica solo con su tipo", async () => {
+  const sentinel = "Centinela 7421: texto de una conversación";
+  state.rejection = new Error(sentinel);
+  render(<App />);
+  await screen.findByText(
+    "No se pudo completar la operación. Vuelve a abrir el almacén.",
+  );
+  const reports = state.calls.filter(([command]) => command !== "dispatch");
+  expect(reports).toEqual([["report_ui_error", { kind: "ipc_rejected" }]]);
+  expect(JSON.stringify(state.calls)).not.toContain("Centinela");
+  expect(document.body.textContent).not.toContain("Centinela");
+});
+it("una operación correcta no notifica nada", async () => {
+  render(<App />);
+  await screen.findByText("Da el contexto.", { exact: false });
+  expect(state.calls.length).toBeGreaterThan(0);
+  expect(state.calls.every(([command]) => command === "dispatch")).toBe(true);
+});

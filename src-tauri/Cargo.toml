@@ -10,6 +10,9 @@ tauri-build = { version = "=2.8.1", features = [] }
 
 [dependencies]
 sealedlines-protocol = { path = "../crates/protocol" }
+sealedlines-diagnostics = { path = "../crates/diagnostics" }
+serde.workspace = true
+tracing.workspace = true
 tauri = { version = "=2.13.1", default-features = false, features = ["wry", "compression", "x11", "dbus"] }
 rfd = "=0.18.0"
 

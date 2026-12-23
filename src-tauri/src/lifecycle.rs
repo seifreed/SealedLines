@@ -1,4 +1,4 @@
-use crate::Shared;
+use crate::{Shared, reason};
 #[cfg(all(test, target_os = "macos"))]
 #[test]
 fn native_power_monitor_starts() {
@@ -14,13 +14,16 @@ pub fn start(app: &mut tauri::App, shared: Arc<Shared>) {
     let handle = app.handle().clone();
     let signal = shared.clone();
     // shortcut: cualquier cambio de sesión o energía bloquea, filtrar si el uso exige menos interrupciones.
-    let power = rightkit_power::Power::spawn(move || signal.revoke(&handle));
+    let power = rightkit_power::Power::spawn(move || signal.revoke(&handle, reason::POWER_MONITOR));
     let handle = app.handle().clone();
     let signal = shared.clone();
-    power.on_suspending(move || signal.revoke(&handle));
-    shared
-        .monitor_ready
-        .store(power.is_reading(), Ordering::SeqCst);
+    power.on_suspending(move || signal.revoke(&handle, reason::SUSPEND));
+    let ready = power.is_reading();
+    shared.monitor_ready.store(ready, Ordering::SeqCst);
+    // Si no arranca, el vigilante de `main` lo anota como `session.monitor_lost`.
+    if ready {
+        monitor_ready();
+    }
     app.manage(power);
 }
 
@@ -30,54 +33,83 @@ pub fn start(app: &mut tauri::App, shared: Arc<Shared>) {
     tauri::async_runtime::spawn(async move {
         if watch_linux(&handle, &shared).await.is_err() {
             shared.monitor_ready.store(false, Ordering::SeqCst);
-            shared.revoke(&handle);
+            shared.revoke(&handle, reason::MONITOR_LOST);
         }
     });
 }
+
+fn monitor_ready() {
+    tracing::info!(
+        event_name = "session.monitor_ready",
+        "Vigilancia de sesión y energía activa"
+    );
+}
+
+/// Anota en qué paso falló la vigilancia, sin el texto del error del bus:
+/// puede contener rutas del bus e identificadores de usuario.
+#[cfg(any(target_os = "linux", all(test, target_os = "macos")))]
+fn monitor_failed(step: &'static str) -> &'static str {
+    tracing::warn!(
+        event_name = "session.monitor_failed",
+        step,
+        "Falló la vigilancia de sesión"
+    );
+    step
+}
 #[cfg(any(target_os = "linux", all(test, target_os = "macos")))]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-async fn watch_linux(
-    app: &tauri::AppHandle,
-    shared: &Arc<Shared>,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+async fn watch_linux(app: &tauri::AppHandle, shared: &Arc<Shared>) -> Result<(), &'static str> {
     use futures_util::{
         StreamExt,
         future::{Either, select},
     };
-    let connection = zbus::Connection::system().await?;
+    let connection = zbus::Connection::system()
+        .await
+        .map_err(|_| monitor_failed("connect"))?;
     let manager = zbus::Proxy::new(
         &connection,
         "org.freedesktop.login1",
         "/org/freedesktop/login1",
         "org.freedesktop.login1.Manager",
     )
-    .await?;
+    .await
+    .map_err(|_| monitor_failed("connect"))?;
     let path: zbus::OwnedObjectPath = manager
         .call("GetSessionByPID", &(std::process::id(),))
-        .await?;
+        .await
+        .map_err(|_| monitor_failed("session"))?;
     let session = zbus::Proxy::new(
         &connection,
         "org.freedesktop.login1",
         path,
         "org.freedesktop.login1.Session",
     )
-    .await?;
-    let mut sleep = manager.receive_signal("PrepareForSleep").await?;
-    let mut lock = session.receive_signal("Lock").await?;
+    .await
+    .map_err(|_| monitor_failed("session"))?;
+    let mut sleep = manager
+        .receive_signal("PrepareForSleep")
+        .await
+        .map_err(|_| monitor_failed("subscribe"))?;
+    let mut lock = session
+        .receive_signal("Lock")
+        .await
+        .map_err(|_| monitor_failed("subscribe"))?;
     let mut active = session.receive_property_changed::<bool>("Active").await;
     shared.monitor_ready.store(true, Ordering::SeqCst);
+    monitor_ready();
     loop {
         let sleep_or_lock = Box::pin(select(sleep.next(), lock.next()));
         match select(sleep_or_lock, active.next()).await {
-            Either::Left((Either::Left((Some(_), _)) | Either::Right((Some(_), _)), _)) => {
-                shared.revoke(app)
+            Either::Left((Either::Left((Some(_), _)), _)) => shared.revoke(app, reason::SUSPEND),
+            Either::Left((Either::Right((Some(_), _)), _)) => {
+                shared.revoke(app, reason::SESSION_LOCK)
             }
             Either::Right((Some(change), _)) => {
-                if !change.get().await? {
-                    shared.revoke(app);
+                if !change.get().await.map_err(|_| monitor_failed("session"))? {
+                    shared.revoke(app, reason::SESSION_INACTIVE);
                 }
             }
-            _ => return Err("Se perdió la vigilancia de sesión".into()),
+            _ => return Err(monitor_failed("stream_ended")),
         }
     }
 }
