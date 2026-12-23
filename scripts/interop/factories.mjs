@@ -10,12 +10,23 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CompactSign, compactVerify } from "jose";
 import { SdJwtInstance } from "@sd-jwt/core";
+import { isRecord } from "../../verify/guards.mjs";
 import { sha256 } from "../lib/hash.mjs";
 import { outcome, run } from "../lib/process.mjs";
 
 /**
- * Reclamaciones de un recibo o de una entrega tal como salen de su JSON, sin esquema.
- * @typedef {Record<string, any>} Claims
+ * Reclamaciones de un recibo tal como las resuelve la biblioteca TS, sin esquema.
+ * @typedef {Record<string, unknown>} Claims
+ */
+
+/**
+ * Entrega firmada: los campos que el ensayo lee de ella, ya comprobados.
+ * @typedef {object} SignedDelivery
+ * @property {number} v
+ * @property {string} receiptId
+ * @property {number[]} slots
+ * @property {string} presentation
+ * @property {string} [requestId]
  */
 
 /**
@@ -80,8 +91,36 @@ export const slotName = (slot) => `m${String(slot).padStart(3, "0")}`;
  * @param {string} presentation Recibo o presentación SD-JWT.
  * @returns {string} Identificador del recibo.
  */
-export const receiptIdOf = (presentation) =>
-  sha256(Buffer.from(presentation.split("~")[0], "ascii"), "base64url");
+export function receiptIdOf(presentation) {
+  // `split` siempre devuelve al menos un elemento: sin `~`, el texto entero es el recibo.
+  const [receipt = ""] = presentation.split("~");
+  return sha256(Buffer.from(receipt, "ascii"), "base64url");
+}
+
+/**
+ * Objeto anidado bajo una reclamación; falla si no lo es.
+ * @param {Record<string, unknown>} claims Reclamaciones que lo contienen.
+ * @param {string} name Nombre de la reclamación.
+ * @returns {Record<string, unknown>} El objeto de esa reclamación.
+ */
+export function objectAt(claims, name) {
+  const value = claims[name];
+  assert.ok(isRecord(value), `La reclamación ${name} debe ser un objeto`);
+  return value;
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is SignedDelivery}
+ */
+const isSignedDelivery = (value) =>
+  isRecord(value) &&
+  typeof value.v === "number" &&
+  typeof value.receiptId === "string" &&
+  typeof value.presentation === "string" &&
+  Array.isArray(value.slots) &&
+  value.slots.every((slot) => typeof slot === "number") &&
+  ["string", "undefined"].includes(typeof value.requestId);
 
 /**
  * @param {import("@sd-jwt/core").SdJwtConfig} roles
@@ -147,17 +186,17 @@ export function createSigner() {
  * Verifica la firma exterior de un sobre y devuelve la entrega firmada.
  * @param {{ delivery: string }} envelope Sobre con la entrega compacta.
  * @param {PublicKey} key Clave pública del emisor.
- * @returns {Promise<{ type: string | undefined, payload: Claims }>} Tipo de cabecera y carga
- *   útil de la entrega.
+ * @returns {Promise<{ type: string | undefined, payload: SignedDelivery }>} Tipo de cabecera
+ *   y carga útil de la entrega.
  */
 export async function openDelivery(envelope, key) {
   const result = await compactVerify(envelope.delivery, key, {
     algorithms: ALGORITHMS,
   });
-  return {
-    type: result.protectedHeader.typ,
-    payload: JSON.parse(Buffer.from(result.payload).toString("utf8")),
-  };
+  /** @type {unknown} */
+  const payload = JSON.parse(Buffer.from(result.payload).toString("utf8"));
+  assert.ok(isSignedDelivery(payload), "La entrega firmada no tiene su forma");
+  return { type: result.protectedHeader.typ, payload };
 }
 
 /**
@@ -204,15 +243,14 @@ async function makeDelivery(signer, emission, kind, slot) {
   const presentation = await signer.issuer.present(emission.receipt, {
     [name]: { [name]: true },
   });
-  /** @type {Claims} */
   const payload = {
     v: emission.version,
     kind,
     receiptId: emission.receiptId,
     slots: [slot],
     presentation,
+    ...(kind === "grant" ? { requestId: emission.requestId } : {}),
   };
-  if (kind === "grant") payload.requestId = emission.requestId;
   return new CompactSign(Buffer.from(JSON.stringify(payload)))
     .setProtectedHeader({ alg: "ES256", typ: DELIVERY_TYPE })
     .sign(signer.privateKey);

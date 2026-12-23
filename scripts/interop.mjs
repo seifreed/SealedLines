@@ -11,6 +11,7 @@ import {
   createReader,
   createSigner,
   issueReceipt,
+  objectAt,
   openDelivery,
   receiptIdOf,
   slotName,
@@ -19,7 +20,7 @@ import {
 
 /**
  * @import { Line } from "../verify/types.mjs"
- * @import { Claims, Signer } from "./interop/factories.mjs"
+ * @import { SignedDelivery, Signer } from "./interop/factories.mjs"
  */
 
 const PRIVATE_MARKER = "PRIVADO_INTEROP_01";
@@ -59,10 +60,10 @@ const crossCheck = (name, directory, expectation) =>
   );
 
 /**
- * Texto de una línea; las privadas no llevan.
- * @param {Line} line
+ * Texto de una línea; las privadas, y las que no existen, no llevan.
+ * @param {Line | undefined} line
  */
-const textOf = (line) => (line.kind === "revealed" ? line.text : undefined);
+const textOf = (line) => (line?.kind === "revealed" ? line.text : undefined);
 
 // Emisión v1 de Rust leída con el verificador propio y con la biblioteca TS.
 /** @param {string} directory */
@@ -78,8 +79,9 @@ async function checkRustV1(directory) {
     Buffer.from(JSON.stringify(request)),
     Buffer.from(JSON.stringify(grant)),
   );
-  assert.equal(independent.lines[0].kind, "private");
-  assert.equal(textOf(independent.lines[1]), "Contexto sintético interop");
+  const [firstLine, secondLine] = independent.lines;
+  assert.equal(firstLine?.kind, "private");
+  assert.equal(textOf(secondLine), "Contexto sintético interop");
   const key = await importJWK(initial.key, "ES256");
   /** @param {{ delivery: string }} envelope */
   const outer = async (envelope) => {
@@ -97,15 +99,16 @@ async function checkRustV1(directory) {
   assert.equal(receipt, second.presentation.split("~")[0]);
   assert.equal(receiptIdOf(first.presentation), first.receiptId);
   const reader = createReader(key, RECEIPT_TYPE);
-  /** @type {[Claims, number, string][]} */
+  /** @type {[SignedDelivery, number, string][]} */
   const deliveries = [
     [first, 3, "Mensaje sintético interop"],
     [second, 2, "Contexto sintético interop"],
   ];
   for (const [delivery, slot, expected] of deliveries) {
     const { payload } = await reader.verify(delivery.presentation);
-    assert.equal(payload[slotName(slot)][slotName(slot)].text, expected);
-    assert.equal(Object.keys(payload.m001).length, 0);
+    const name = slotName(slot);
+    assert.equal(objectAt(objectAt(payload, name), name).text, expected);
+    assert.equal(Object.keys(objectAt(payload, "m001")).length, 0);
     assert.ok(!JSON.stringify(payload).includes(PRIVATE_MARKER));
   }
 }
@@ -187,7 +190,7 @@ async function checkLibraryV2(initial, expected) {
   assert.equal(resolved.n, BUCKET);
   for (let slot = 1; slot <= BUCKET; slot++)
     assert.equal(
-      Object.keys(resolved[slotName(slot)]).length,
+      Object.keys(objectAt(resolved, slotName(slot))).length,
       slot === expected.firstVisible[0] ? 1 : 0,
     );
 }
