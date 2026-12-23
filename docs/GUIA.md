@@ -35,6 +35,22 @@ Para compartir el mismo tramo con otra persona, abre el expediente y elige **Com
 
 **Cancelar petición** suspende su reexportación y la incorporación de una respuesta. **Reactivar petición** conserva el mismo identificador y requiere una acción explícita. Si has perdido el almacén y sus solicitudes sin poder recuperarlo, no importes una petición ajena como propia: hay que preparar otro expediente con consentimiento de la fuente.
 
+## Comprobar un recibo sin instalar nada
+
+Quien recibe un archivo `.slines` no necesita la aplicación para saber si es coherente. Basta `sealedlines-verify.html`, un único archivo que se publica con cada versión junto a su huella en `SHA256SUMS`.
+
+1. **Elige el archivo.** Abre `sealedlines-verify.html` con doble clic (o desde el gestor de archivos del móvil) y elige o arrastra el archivo recibido.
+2. **Comprueba.** Pulsa **Comprobar**.
+3. **Lee el resultado.** **Válido** significa que las firmas son correctas y que lo mostrado coincide con lo firmado. **No válido** indica el motivo con un código y no muestra contenido. Los mensajes revelados aparecen al pulsar **Mostrar los mensajes revelados**; los huecos se indican por posición, sin contenido.
+
+La página funciona sin conexión y no envía el archivo a ningún sitio: no contiene direcciones a las que conectarse y su política de contenido prohíbe cualquier conexión. Puedes abrirla con el equipo en modo avión. No guarda nada: al cerrarla no queda rastro del archivo en el navegador.
+
+En **Tengo también una ampliación o una referencia para cotejar** puedes añadir la petición y la ampliación (hacen falta las dos) y escribir la referencia del recibo que te hayan dado por otro medio. El archivo trae su propia clave pública: hasta que cotejes esa referencia con quien te lo envió, solo se ha comprobado coherencia interna.
+
+Válido **no es un certificado de autenticidad de WhatsApp**: no acredita quién escribió los mensajes, la identidad de nadie, las fechas, el origen ni que el chat esté completo. En el formato 2 una posición no revelada puede ser relleno sin mensaje.
+
+Da el mismo veredicto que `node verify/cli.mjs` porque ejecuta el mismo código. No sustituye al visor de la aplicación: no guarda recibos, no prepara peticiones y no lee códigos QR con la cámara. Necesita un navegador reciente (Chrome, Edge, Firefox o Safari de los últimos dos años); en uno antiguo lo avisa y no comprueba nada. Antes de fiarte de una copia que no has descargado tú, compara su huella SHA-256 con la publicada.
+
 ## Responder a una petición
 
 En el modo fuente, abre la petición. La aplicación busca su recibo y muestra la etiqueta privada prevista, el mensaje pedido, lo nuevo y el acumulado. La petición no acredita identidad: comprueba quién te la envió. Puedes **Denegar sin respuesta**, que registra la negativa solo en tu dispositivo, o autorizar exclusivamente esa posición. La última posición privada exige confirmación adicional. No se autoriza por una decisión anterior ni se crea otro recibo para ampliar el primero.

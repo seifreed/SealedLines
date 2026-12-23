@@ -7,6 +7,8 @@ npm test
 npm --prefix verify run typecheck
 npm run typecheck:scripts
 node --test verify/verify.test.mjs
+npm run build:verify-html
+npm run test:verify-html
 npm run accessibility
 node scripts/package.test.mjs
 node scripts/rebuild.test.mjs
