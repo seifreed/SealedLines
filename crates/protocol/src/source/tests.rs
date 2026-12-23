@@ -1,5 +1,12 @@
-use super::*;
-use crate::{ImportResult, ViewerCase, read_compact};
+use super::{SourceCase, issue::uniform};
+use crate::{
+    Document, Error, FrozenLine, ImportResult, ViewerCase, VisibleLine, read_compact,
+    read_document, verify_initial,
+};
+use affinidi_sd_jwt::{JwtSigner, SdHasher, SdJwt, Sha256Hasher};
+use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
+use serde_json::{Value, json};
+use std::{collections::BTreeSet, time::Instant};
 fn source(n: u16) -> SourceCase {
     SourceCase::new(
         (1..=n)
@@ -298,6 +305,20 @@ fn v2_roundtrip_pads_the_receipt_and_keeps_requests_and_consent() {
     assert!((1..=14).contains(&first));
     // La selección usa posiciones del recibo; el relleno no se puede elegir.
     let filler = if first > 1 { 1 } else { 16 };
+    let initial = v2_initial_reveals_one_position(&mut source, first, filler);
+    let (delivery, receipt) = signed(&initial);
+    assert_eq!(delivery["v"], 2);
+    assert_eq!(receipt["v"], 2);
+    assert_eq!(receipt["n"], 16);
+    assert_eq!(delivery["slots"], json!([first + 2]));
+    let mut viewer = v2_viewer_sees_the_padded_receipt(&initial, first);
+    v2_filler_request_leaves_no_trace(&mut source, &mut viewer, filler);
+    v2_grant_keeps_the_receipt(&mut source, &mut viewer, first, &receipt);
+    v2_last_message_requires_full_consent(&mut source, &mut viewer, first);
+    v2_restore_recovers_the_offset(&source, &viewer, first);
+}
+/// Entrega inicial con el último mensaje; el relleno no se puede elegir.
+fn v2_initial_reveals_one_position(source: &mut SourceCase, first: u16, filler: u16) -> Vec<u8> {
     assert!(matches!(
         source.preview_initial(&[filler]),
         Err(Error::Profile)
@@ -312,15 +333,13 @@ fn v2_roundtrip_pads_the_receipt_and_keeps_requests_and_consent() {
             .count(),
         1
     );
-    let initial = source.decide(preview, true, false).unwrap().unwrap();
-    let (delivery, receipt) = signed(&initial);
-    assert_eq!(delivery["v"], 2);
-    assert_eq!(receipt["v"], 2);
-    assert_eq!(receipt["n"], 16);
-    assert_eq!(delivery["slots"], json!([first + 2]));
-    let verified = verify_initial(&initial).unwrap();
+    source.decide(preview, true, false).unwrap().unwrap()
+}
+/// El visor ve las 16 posiciones y solo el mensaje revelado.
+fn v2_viewer_sees_the_padded_receipt(initial: &[u8], first: u16) -> ViewerCase {
+    let verified = verify_initial(initial).unwrap();
     assert_eq!(verified.format_version(), 2);
-    let mut viewer = ViewerCase::open(verified).unwrap();
+    let viewer = ViewerCase::open(verified).unwrap();
     assert_eq!(viewer.format_version(), 2);
     let visible = viewer.visible_lines();
     assert_eq!(visible.len(), 16);
@@ -338,8 +357,15 @@ fn v2_roundtrip_pads_the_receipt_and_keeps_requests_and_consent() {
             VisibleLine::Private { .. } => {}
         }
     }
-    // Una petición sobre relleno es válida para el visor, que no lo distingue,
-    // y la fuente solo puede descartarla: ni archivo ni cambio de estado.
+    viewer
+}
+/// Una petición sobre relleno es válida para el visor, que no lo distingue,
+/// y la fuente solo puede descartarla: ni archivo ni cambio de estado.
+fn v2_filler_request_leaves_no_trace(
+    source: &mut SourceCase,
+    viewer: &mut ViewerCase,
+    filler: u16,
+) {
     let request = viewer.make_request(filler).unwrap();
     let before = source.snapshot().unwrap();
     let revision = source.revision();
@@ -349,7 +375,14 @@ fn v2_roundtrip_pads_the_receipt_and_keeps_requests_and_consent() {
     ));
     assert_eq!(*source.snapshot().unwrap(), *before);
     assert_eq!(source.revision(), revision);
-    // Petición y ampliación de una posición real, como en la v1.
+}
+/// Petición y ampliación de una posición real, como en la v1.
+fn v2_grant_keeps_the_receipt(
+    source: &mut SourceCase,
+    viewer: &mut ViewerCase,
+    first: u16,
+    receipt: &Value,
+) {
     let request = viewer.make_request(first + 1).unwrap();
     let envelope: Value = serde_json::from_slice(&request).unwrap();
     assert_eq!(envelope["v"], 1, "la petición no tiene versión 2");
@@ -359,11 +392,20 @@ fn v2_roundtrip_pads_the_receipt_and_keeps_requests_and_consent() {
     let grant = source.decide(preview, true, false).unwrap().unwrap();
     let (delivery, receipt_again) = signed(&grant);
     assert_eq!(delivery["v"], 2);
-    assert_eq!(receipt_again, receipt, "el recibo se conserva literalmente");
+    assert_eq!(
+        receipt_again, *receipt,
+        "el recibo se conserva literalmente"
+    );
     assert_eq!(viewer.incorporate(&grant), Ok(ImportResult::Applied));
     assert_eq!(viewer.incorporate(&grant), Ok(ImportResult::AlreadyApplied));
-    // El último mensaje real exige la confirmación de exposición total,
-    // aunque el destinatario siga viendo posiciones privadas.
+}
+/// El último mensaje real exige la confirmación de exposición total,
+/// aunque el destinatario siga viendo posiciones privadas.
+fn v2_last_message_requires_full_consent(
+    source: &mut SourceCase,
+    viewer: &mut ViewerCase,
+    first: u16,
+) {
     let request = viewer.make_request(first).unwrap();
     let preview = source.preview_request(&request).unwrap();
     assert!(preview.all_visible());
@@ -385,7 +427,9 @@ fn v2_roundtrip_pads_the_receipt_and_keeps_requests_and_consent() {
         })
         .collect();
     assert_eq!(revealed, [first, first + 1, first + 2]);
-    // Restaurar repite toda la verificación y recupera el desplazamiento.
+}
+/// Restaurar repite toda la verificación y recupera el desplazamiento.
+fn v2_restore_recovers_the_offset(source: &SourceCase, viewer: &ViewerCase, first: u16) {
     let restored = SourceCase::restore(&source.snapshot().unwrap()).unwrap();
     assert_eq!(restored.format_version(), 2);
     assert_eq!(restored.first_position(), first);
@@ -695,10 +739,13 @@ fn log_restore_ok_and_integrity_failures() {
             .iter()
             .all(|e| e["level"] != "WARN" && e["level"] != "ERROR")
     );
-
+    restore_reports_each_integrity_failure(&stored);
+}
+/// Cada alteración de la instantánea se registra una vez con su paso.
+fn restore_reports_each_integrity_failure(stored: &[u8]) {
     let other = super::tests::source(3);
     let foreign = other.delivery(&[3], None).unwrap();
-    let snapshot: Value = serde_json::from_slice(&stored).unwrap();
+    let snapshot: Value = serde_json::from_slice(stored).unwrap();
     let change = |edit: &dyn Fn(&mut Value)| {
         let mut snapshot = snapshot.clone();
         edit(&mut snapshot);

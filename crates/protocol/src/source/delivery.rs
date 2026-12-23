@@ -1,0 +1,189 @@
+//! Entregas: presentación de las posiciones elegidas, firma y comprobación.
+use super::{DELIVERY_TYPE, LOG_TARGET, SourceCase, claim_name, system_now};
+use crate::{
+    Document, Error, ViewerCase, line::Operation, metrics::elapsed_ms, read_document,
+    verify_initial,
+};
+use affinidi_sd_jwt::{JwtSigner, Sha256Hasher, holder};
+use serde_json::{Value, json};
+
+/// Para qué se firma una entrega.
+#[derive(Clone, Copy)]
+enum Purpose {
+    /// Comprobar el expediente; el resultado no sale de la memoria.
+    SelfCheck,
+    /// Archivo que recibirá el destinatario.
+    Export,
+}
+
+impl Purpose {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::SelfCheck => "self_check",
+            Self::Export => "export",
+        }
+    }
+}
+
+/// Paso de la firma o de la comprobación propia.
+#[derive(Clone, Copy)]
+pub(super) enum Step {
+    Presentation,
+    Sign,
+    Encode,
+    Envelope,
+    Verify,
+    Selection,
+    /// La entrega completa, leída como la leería un destinatario.
+    Reverify,
+    Open,
+    Compare,
+}
+
+impl Step {
+    /// Nombre del paso en los eventos de emisión y de exportación.
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Presentation => "presentation",
+            Self::Sign => "sign",
+            Self::Encode => "encode",
+            Self::Envelope => "envelope",
+            Self::Verify | Self::Reverify => "verify",
+            Self::Selection => "selection",
+            Self::Open => "open",
+            Self::Compare => "compare",
+        }
+    }
+    /// Nombre del paso al restaurar un expediente guardado.
+    pub(super) fn restore_name(self) -> &'static str {
+        match self {
+            Self::Reverify => "self_check_verify",
+            Self::Open => "self_check_open",
+            Self::Compare => "self_check_compare",
+            _ => "self_check_delivery",
+        }
+    }
+}
+
+/// Error de una entrega junto al paso que falló: quien llama lo registra una
+/// sola vez con su contexto.
+pub(super) struct Failure {
+    pub(super) error: Error,
+    pub(super) step: Step,
+}
+
+fn failed(step: Step) -> impl FnOnce(Error) -> Failure {
+    move |error| Failure { error, step }
+}
+
+impl SourceCase {
+    pub fn retry_export(&self, request_id: Option<&str>) -> Result<Vec<u8>, Error> {
+        match request_id {
+            Some(id) => self.grants.get(id),
+            None => self.initial.as_ref(),
+        }
+        .cloned()
+        .ok_or(Error::RequestMismatch)
+    }
+    /// Entrega para el destinatario; un fallo es un defecto y se registra.
+    pub(super) fn delivery(
+        &self,
+        slots: &[u16],
+        request_id: Option<&str>,
+    ) -> Result<Vec<u8>, Error> {
+        self.build_delivery(slots, request_id, Purpose::Export)
+            .map_err(|Failure { error, step }| {
+                tracing::error!(
+                    target: LOG_TARGET,
+                    event_name = "delivery.self_check_failed",
+                    error_code = error.code(),
+                    step = step.name(),
+                    "La entrega recién firmada no supera la comprobación propia"
+                );
+                error
+            })
+    }
+    /// Firma la emisión completa y la lee como un destinatario: debe coincidir
+    /// con el tramo. No publica ni autoriza ninguna posición.
+    pub(super) fn self_check(&self, positions: &[u16]) -> Result<(), Failure> {
+        let bytes = self.build_delivery(positions, None, Purpose::SelfCheck)?;
+        let verified = verify_initial(&bytes).map_err(failed(Step::Reverify))?;
+        let viewer = ViewerCase::open(verified).map_err(failed(Step::Open))?;
+        if self.matches_viewer(&viewer) {
+            Ok(())
+        } else {
+            Err(failed(Step::Compare)(Error::Profile))
+        }
+    }
+    /// Firma y comprueba una entrega.
+    fn build_delivery(
+        &self,
+        slots: &[u16],
+        request_id: Option<&str>,
+        purpose: Purpose,
+    ) -> Result<Vec<u8>, Failure> {
+        let started = system_now();
+        let presentation = self.present(slots)?;
+        let kind = if request_id.is_some() {
+            Operation::Grant
+        } else {
+            Operation::Initial
+        };
+        let envelope = self.sign_envelope(slots, request_id, kind, &presentation)?;
+        let bytes = serde_json::to_vec(&envelope)
+            .map_err(|_| Error::Format)
+            .map_err(failed(Step::Encode))?;
+        read_document(Document::Envelope, &bytes).map_err(failed(Step::Envelope))?;
+        let verified = crate::viewer::verify(&envelope, &self.key).map_err(failed(Step::Verify))?;
+        if verified.positions() != slots || verified.receipt_id() != self.receipt_id {
+            return Err(failed(Step::Selection)(Error::Profile));
+        }
+        // `positions` es el número de posiciones reveladas, nunca cuáles.
+        tracing::debug!(
+            target: LOG_TARGET,
+            event_name = "delivery.signed",
+            kind = kind.as_str(),
+            purpose = purpose.as_str(),
+            positions = slots.len(),
+            bytes = bytes.len(),
+            duration_ms = elapsed_ms(started),
+            "Entrega firmada y comprobada"
+        );
+        Ok(bytes)
+    }
+    /// Presentación SD-JWT con las revelaciones de `slots`, en orden.
+    fn present(&self, slots: &[u16]) -> Result<String, Failure> {
+        let names: Vec<_> = slots.iter().copied().map(claim_name).collect();
+        let names: Vec<_> = names.iter().map(String::as_str).collect();
+        let mut disclosures = holder::select_disclosures(&self.full, &names);
+        disclosures.sort_by(|a, b| a.claim_name.cmp(&b.claim_name));
+        holder::present(&self.full, &disclosures, None, &Sha256Hasher)
+            .map(|presentation| presentation.serialize())
+            .map_err(|_| Error::Profile)
+            .map_err(failed(Step::Presentation))
+    }
+    /// Sobre con la entrega firmada; solo la inicial lleva la clave pública.
+    fn sign_envelope(
+        &self,
+        slots: &[u16],
+        request_id: Option<&str>,
+        kind: Operation,
+        presentation: &str,
+    ) -> Result<Value, Failure> {
+        let kind = kind.as_str();
+        let mut payload = json!({"v":self.version,"kind":kind,"receiptId":self.receipt_id,"slots":slots,"presentation":presentation});
+        if let Some(id) = request_id {
+            payload["requestId"] = id.into();
+        }
+        let delivery = self
+            .signer
+            .sign_jwt(&json!({"typ":DELIVERY_TYPE}), &payload)
+            .map_err(|_| Error::Signature)
+            .map_err(failed(Step::Sign))?;
+        let mut envelope = json!({"v":self.version,"kind":kind,"delivery":delivery});
+        if request_id.is_none() {
+            envelope["key"] = self.key.clone();
+        }
+        Ok(envelope)
+    }
+}

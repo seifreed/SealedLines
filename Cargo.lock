@@ -3226,6 +3226,7 @@ dependencies = [
  "libc",
  "p256",
  "qrcode",
+ "rand",
  "regex",
  "rqrr",
  "rusqlite",

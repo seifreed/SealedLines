@@ -34,3 +34,6 @@ pub(crate) const SIGNATURE_BYTES: usize = 64;
 /// Sal de una revelación: mínimo exigido y máximo admitido.
 pub(crate) const SALT_MIN_BYTES: usize = 16;
 pub(crate) const SALT_MAX_BYTES: usize = 64;
+
+/// Rótulo del destinatario de una emisión, en caracteres.
+pub(crate) const LABEL_LIMIT: usize = 64;
