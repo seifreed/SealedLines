@@ -213,55 +213,16 @@ impl ViewerCase {
             })
             .collect()
     }
-    /// Comprueba una entrega que llega de fuera y la incorpora al expediente.
+    /// Comprueba una entrega que llega de fuera y la incorpora al expediente
+    /// en memoria. No anuncia el resultado: quien llama sabe si es una vista
+    /// previa que descartará o una incorporación que va a guardar, y lo
+    /// registra. Los rechazos sí constan aquí, una sola vez.
     pub fn incorporate(&mut self, bytes: &[u8]) -> Result<ImportResult, Error> {
-        let result = self.apply(bytes, Origin::External)?;
-        match result {
-            ImportResult::Applied => tracing::info!(
-                event_name = "delivery.incorporated",
-                result = result.token(),
-                bytes = bytes.len(),
-                revision = self.revision,
-                "Entrega incorporada al expediente"
-            ),
-            ImportResult::AlreadyApplied => tracing::debug!(
-                event_name = "delivery.incorporated",
-                result = result.token(),
-                bytes = bytes.len(),
-                "Entrega ya incorporada; sin cambios"
-            ),
-        }
-        Ok(result)
+        self.apply(bytes, Origin::External)
     }
-    /// Mismas comprobaciones y mismo cambio de estado que [`Self::incorporate`],
-    /// para un candidato que solo sirve de vista previa y se descarta: nada se
-    /// ha guardado, así que no se anuncia una incorporación.
-    pub fn preview_delivery(&mut self, bytes: &[u8]) -> Result<ImportResult, Error> {
-        let result = self.apply(bytes, Origin::External)?;
-        tracing::debug!(
-            event_name = "delivery.previewed",
-            result = result.token(),
-            bytes = bytes.len(),
-            "Entrega comprobada para la vista previa; nada guardado"
-        );
-        Ok(result)
-    }
-    /// Como [`Self::incorporate`], para la aplicación: el expediente aún no
-    /// está guardado y la transición la anuncia quien lo guarda.
-    pub fn incorporate_unsaved(&mut self, bytes: &[u8]) -> Result<ImportResult, Error> {
-        let result = self.apply(bytes, Origin::External)?;
-        tracing::debug!(
-            event_name = "delivery.incorporated",
-            result = result.token(),
-            bytes = bytes.len(),
-            revision = self.revision,
-            "Entrega incorporada en memoria; pendiente de guardar"
-        );
-        Ok(result)
-    }
-    /// Incorpora sin anunciar el resultado: la restauración repite este paso por
-    /// cada entrega guardada. Los rechazos sí se registran aquí, una sola vez; los
-    /// de firma ya quedan registrados en la verificación.
+    /// Incorpora una entrega que llega de fuera o que ya estaba guardada: la
+    /// restauración repite este paso por cada una. Los rechazos se registran
+    /// aquí, una sola vez; los de firma ya constan en la verificación.
     fn apply(&mut self, bytes: &[u8], origin: Origin) -> Result<ImportResult, Error> {
         let delivery_rejected = |reason, error| delivery_rejected(origin, reason, error);
         let envelope = Envelope::read(bytes).map_err(|e| delivery_rejected("envelope", e))?;
@@ -279,9 +240,6 @@ impl ViewerCase {
         }
         if kind == DeliveryKind::Initial {
             return Err(delivery_rejected("second_initial", Error::ReceiptConflict));
-        }
-        if verified.key != self.key {
-            return Err(delivery_rejected("key", Error::ReceiptConflict));
         }
         self.extend_with(verified, bytes, origin)?;
         Ok(ImportResult::Applied)

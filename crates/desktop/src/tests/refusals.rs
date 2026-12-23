@@ -110,7 +110,6 @@ fn viewer_accepts_grant_and_deletes(desk: &mut Desk, grant: PathBuf) {
     assert!(view.error.is_none());
     assert_eq!(info_names(&events), ["delivery.accepted"]);
     assert_eq!(named(&events, "delivery.accepted")[0]["result"], "applied");
-    assert_eq!(level(&events, "delivery.incorporated"), ["DEBUG"]);
     assert_eq!(level(&events, "delivery.accept_grant"), ["DEBUG"]);
     assert!(high(&events).is_empty());
 

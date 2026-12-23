@@ -3,7 +3,7 @@
 use super::{
     cases::require,
     error::AppError,
-    export::{ExportResult, Output, fits, publish, resolved},
+    export::{ExportResult, Output, fits, publish},
     operation::{OperationId, Reservation},
     ports::{CaseStore, Exchange, Mode},
 };
@@ -19,7 +19,7 @@ pub fn make_request(
 ) -> Result<ExportResult, AppError> {
     require(&*ports.store, Mode::Viewer)?;
     let Some(output) = output else {
-        return Ok(resolved!("request.make", ExportResult::Cancelled));
+        return Ok(ExportResult::Cancelled);
     };
     let mut case = ports.store.load_viewer(id)?;
     let bytes = case.make_request(position)?;
@@ -34,8 +34,7 @@ pub fn make_request(
             bytes: &bytes,
         }),
     )?;
-    let result = publish(ports, id, &operation_id, output)?;
-    Ok(resolved!("request.make", result))
+    publish(ports, id, &operation_id, output)
 }
 
 /// Cancela la petición pendiente de `position`: una ampliación ya no la

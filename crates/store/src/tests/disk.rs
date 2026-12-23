@@ -421,18 +421,16 @@ fn assert_clean(events: &[Value]) {
     }
 }
 
-/// Emisión cancelada: un único evento de detalle, sin avisos.
+/// Emisión cancelada: no ha ocurrido nada y nada se registra.
 fn assert_cancelled_commit_logged(vault: &mut Vault) {
     let draft = source();
     let preview = draft.preview_initial_now(&[3]).unwrap();
     let (result, events) = capture(|| commit_initial(vault, draft, preview, None, false).unwrap());
     assert_eq!(result, ExportResult::Cancelled);
-    assert_clean(&events);
-    assert_eq!(events.len(), 1);
-    assert_eq!(events[0]["event_name"], "delivery.initial");
-    assert_eq!(events[0]["result"], "cancelled");
+    assert!(events.is_empty(), "{events:?}");
 }
-/// Emisión escrita: reserva, escritura y resultado, con el tamaño del archivo.
+/// Emisión escrita: la reserva y un único evento de la aplicación, con el
+/// tamaño del archivo.
 fn assert_written_commit_logged(vault: &mut Vault, path: &Path) -> String {
     let draft = source();
     let preview = draft.preview_initial_now(&[3]).unwrap();
@@ -455,10 +453,8 @@ fn assert_written_commit_logged(vault: &mut Vault, path: &Path) -> String {
     assert_eq!(written.len(), 1);
     assert_eq!(written[0]["level"], "INFO");
     assert_eq!(written[0]["bytes"], size);
-    let resolved = named(&events, "delivery.initial");
-    assert_eq!(resolved.len(), 1);
-    assert_eq!(resolved[0]["level"], "DEBUG");
-    assert_eq!(resolved[0]["result"], "written");
+    let from_app: Vec<_> = events.iter().filter(|e| e["component"] == "app").collect();
+    assert_eq!(from_app.len(), 1, "{from_app:?}");
     id
 }
 /// El destino existe: no se sustituye y la salida queda pendiente.
@@ -473,7 +469,6 @@ fn assert_overwrite_refusal_logged(vault: &mut Vault, id: &str, path: &Path) {
     assert_eq!(refused[0]["step"], "persist");
     assert_eq!(refused[0]["error_type"], "AlreadyExists");
     assert!(named(&events, "delivery.pending").is_empty());
-    assert_eq!(named(&events, "delivery.retry")[0]["result"], "pending");
     assert!(events.iter().all(|e| e["level"] != "ERROR"));
 }
 /// La carpeta de destino no existe: pendiente, con el paso y el tipo de error.
@@ -488,7 +483,6 @@ fn assert_missing_folder_logged(vault: &mut Vault, id: &str, absent: &Path) {
     assert_eq!(pending[0]["step"], "tempfile");
     assert_eq!(pending[0]["error_type"], "NotFound");
     assert!(named(&events, "file.overwrite_refused").is_empty());
-    assert_eq!(named(&events, "delivery.retry")[0]["result"], "pending");
 }
 /// Operación inexistente: un aviso del almacén y ningún resultado.
 fn assert_unknown_operation_logged(vault: &mut Vault, id: &str, absent: &Path) {
@@ -567,7 +561,7 @@ const LEAK_FILE: &str = "ARCHIVO_CENTINELA";
 const LEAK_TEXT: &str = "TEXTO_CENTINELA_PRIVADO";
 const LEAK_LABEL: &str = "ETIQUETA_CENTINELA";
 /// Eventos por los que la prueba de fugas debe pasar: éxitos, avisos y errores.
-const LEAK_EVENTS: [&str; 35] = [
+const LEAK_EVENTS: [&str; 31] = [
     "vault.create",
     "vault.open",
     "vault.close",
@@ -596,13 +590,9 @@ const LEAK_EVENTS: [&str; 35] = [
     "privacy.directory_failed",
     "delivery.pending",
     "delivery.written",
-    "delivery.initial",
-    "delivery.decision",
     "delivery.accept_initial",
     "delivery.accept_grant",
     "delivery.rejected",
-    "delivery.retry",
-    "request.make",
 ];
 
 /// Una frase que cumple la política, como las que entrega el caso de uso.

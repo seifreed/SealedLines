@@ -188,7 +188,7 @@ pub fn accept_delivery(
     delivery: &IncomingDelivery,
 ) -> Result<Accepted, AppError> {
     let result = match delivery.kind {
-        DeliveryKind::Initial => accept_initial(store, &delivery.bytes)?.result,
+        DeliveryKind::Initial => accept_initial(store, &delivery.bytes)?,
         DeliveryKind::Grant => accept_grant(store, &delivery.receipt_id, &delivery.bytes)?,
     };
     let added = match result {

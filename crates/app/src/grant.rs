@@ -4,9 +4,8 @@ use super::{
     LOG_TARGET,
     cases::require,
     error::AppError,
-    export::{ExportResult, Output, fits, publish, resolved},
+    export::{ExportResult, Output, commit},
     import::Incoming,
-    operation::{OperationId, Reservation},
     ports::{CaseStore, Clock, Exchange, Mode},
 };
 use sealedlines_protocol::{
@@ -54,29 +53,20 @@ pub fn decide_request(
     output: Option<Output<'_>>,
 ) -> Result<ExportResult, AppError> {
     require(&*ports.store, Mode::Source)?;
-    if decision != Decision::Deny && output.is_none() {
-        return Ok(resolved!("delivery.decision", ExportResult::Cancelled));
+    match (decision, output) {
+        (Decision::Deny, _) => {
+            let mut source = ports.store.load_source(id)?;
+            source.deny(preview, ports.clock.now())?;
+            ports.store.save_source(&source, None)?;
+            Ok(ExportResult::Denied)
+        }
+        (Decision::Approve { .. }, None) => Ok(ExportResult::Cancelled),
+        (Decision::Approve { confirm_all }, Some(output)) => {
+            let mut source = ports.store.load_source(id)?;
+            let issued = source.approve(preview, confirm_all, ports.clock.now())?;
+            commit(ports, &source, &issued, output)
+        }
     }
-    let mut source = ports.store.load_source(id)?;
-    let Some(issued) = source.decide(preview, decision, ports.clock.now())? else {
-        ports.store.save_source(&source, None)?;
-        return Ok(resolved!("delivery.decision", ExportResult::Denied));
-    };
-    let output = output.ok_or(AppError::Input)?;
-    fits(output, issued.bytes.len())?;
-    // La ampliación lleva el identificador de la petición a la que responde.
-    let request_id = issued.request_id.as_deref().ok_or(Error::Format)?;
-    let operation_id = OperationId::of_request(request_id);
-    ports.store.save_source(
-        &source,
-        Some(Reservation {
-            operation_id: &operation_id,
-            kind: Operation::Grant,
-            bytes: &issued.bytes,
-        }),
-    )?;
-    let result = publish(ports, id, &operation_id, output)?;
-    Ok(resolved!("delivery.decision", result))
 }
 
 /// Comprueba una ampliación contra su expediente sin incorporarla. Devuelve
@@ -87,10 +77,17 @@ pub(super) fn check_grant(
     bytes: &[u8],
 ) -> Result<(String, Vec<u16>), AppError> {
     let declared = envelope.declared()?;
+    // Candidato desechable: las mismas comprobaciones que la incorporación,
+    // sobre una copia que no se guarda.
     let mut candidate = store.load_viewer(&declared.receipt_id)?;
-    // Candidato desechable: mismas comprobaciones, sin anunciar una
-    // incorporación que no se guarda.
-    candidate.preview_delivery(bytes)?;
+    let result = candidate.incorporate(bytes)?;
+    tracing::debug!(
+        target: LOG_TARGET,
+        event_name = "delivery.previewed",
+        result = result.token(),
+        bytes = bytes.len(),
+        "Ampliación comprobada para la vista previa; nada guardado"
+    );
     Ok((declared.receipt_id, declared.positions))
 }
 
@@ -112,7 +109,7 @@ pub(crate) fn accept_grant(
         return Err(Error::Format.into());
     }
     let mut case = store.load_viewer(id)?;
-    let result = case.incorporate_unsaved(bytes)?;
+    let result = case.incorporate(bytes)?;
     store.save_viewer(&case, None)?;
     tracing::debug!(
         target: LOG_TARGET,

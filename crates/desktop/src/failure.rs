@@ -138,7 +138,6 @@ impl From<DemoError> for Failure {
     fn from(error: DemoError) -> Self {
         match error {
             DemoError::Protocol(error) => error.into(),
-            DemoError::NotIssued => fail(DEMO_INTERNAL, "No se pudo crear el ejemplo"),
             DemoError::NoRequest => fail(DEMO_INTERNAL, "Petición ausente"),
             DemoError::NoDelivery => fail(DEMO_INTERNAL, "Entrega ausente"),
             DemoError::Encoding => fail(DEMO_INTERNAL, "El ejemplo no se pudo preparar"),

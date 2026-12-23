@@ -3,7 +3,9 @@ use super::{LOG_TARGET, SourceCase};
 use crate::{Declared, Envelope, Error, Operation, VisibleLine, limits::PREVIEW_LIFETIME};
 use std::{collections::BTreeSet, time::Instant};
 
-/// Lo que la fuente decide ante una vista de consentimiento.
+/// Lo que la fuente decide ante una vista de consentimiento: lo que la
+/// persona eligió, que quien la atiende lleva a [`SourceCase::approve`] o a
+/// [`SourceCase::deny`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Decision {
     /// Firmar y entregar lo que la vista enseñaba.
@@ -141,29 +143,16 @@ impl SourceCase {
             previously_denied: slots.iter().any(|s| self.denied.contains(s)),
         })
     }
-    /// Aplica la decisión de la fuente sobre una vista previa. Denegar
-    /// registra únicamente una negativa local y devuelve `None`: cero
-    /// archivos. Una vista previa caducada en `now` no se firma.
-    pub fn decide(
+    /// Firma lo que la vista previa enseñaba y anota lo que queda expuesto.
+    /// Si la vista anunciaba que todo el tramo quedará visible, exige
+    /// `confirm_all`. Una vista previa caducada en `now` no se firma.
+    pub fn approve(
         &mut self,
         preview: SourcePreview,
-        decision: Decision,
+        confirm_all: bool,
         now: Instant,
-    ) -> Result<Option<Issued>, Error> {
-        if let Some(reason) = self.stale_reason(&preview, now) {
-            tracing::warn!(
-                target: LOG_TARGET,
-                event_name = "consent.stale_preview",
-                error_code = Error::StalePreview.code(),
-                reason,
-                "Vista previa caducada; no se firma nada"
-            );
-            return Err(Error::StalePreview);
-        }
-        let Decision::Approve { confirm_all } = decision else {
-            self.deny(preview);
-            return Ok(None);
-        };
+    ) -> Result<Issued, Error> {
+        self.check_fresh(&preview, now)?;
         if preview.all_visible && !confirm_all {
             tracing::warn!(
                 target: LOG_TARGET,
@@ -173,7 +162,36 @@ impl SourceCase {
             );
             return Err(Error::ConsentRequired);
         }
-        self.approve(preview).map(Some)
+        self.sign(preview)
+    }
+    /// Niega lo que la vista previa enseñaba: queda una anotación local y no
+    /// se firma ni se produce ningún archivo. Una vista previa caducada en
+    /// `now` tampoco se anota.
+    pub fn deny(&mut self, preview: SourcePreview, now: Instant) -> Result<(), Error> {
+        self.check_fresh(&preview, now)?;
+        if let Some(id) = preview.request_id
+            && let Some(slot) = preview.slots.first()
+        {
+            self.request_history.insert(id, *slot);
+            self.denied.extend(preview.slots);
+        }
+        self.revision += 1;
+        Ok(())
+    }
+    /// La vista previa sigue siendo de este expediente, en su revisión, y no
+    /// ha caducado en `now`.
+    fn check_fresh(&self, preview: &SourcePreview, now: Instant) -> Result<(), Error> {
+        let Some(reason) = self.stale_reason(preview, now) else {
+            return Ok(());
+        };
+        tracing::warn!(
+            target: LOG_TARGET,
+            event_name = "consent.stale_preview",
+            error_code = Error::StalePreview.code(),
+            reason,
+            "Vista previa caducada; no se firma nada"
+        );
+        Err(Error::StalePreview)
     }
     /// Motivo por el que una vista previa ya no vale para este expediente.
     fn stale_reason(&self, preview: &SourcePreview, now: Instant) -> Option<&'static str> {
@@ -187,18 +205,8 @@ impl SourceCase {
             None
         }
     }
-    /// Anota la negativa a una petición. No firma ni produce archivos.
-    fn deny(&mut self, preview: SourcePreview) {
-        if let Some(id) = preview.request_id
-            && let Some(slot) = preview.slots.first()
-        {
-            self.request_history.insert(id, *slot);
-            self.denied.extend(preview.slots);
-        }
-        self.revision += 1;
-    }
     /// Firma la entrega y anota lo que queda expuesto.
-    fn approve(&mut self, preview: SourcePreview) -> Result<Issued, Error> {
+    fn sign(&mut self, preview: SourcePreview) -> Result<Issued, Error> {
         let bytes = self.delivery(&preview.slots, preview.request_id.as_deref())?;
         match &preview.request_id {
             Some(id) => {

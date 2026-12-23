@@ -336,12 +336,14 @@ pub mod internals {
         AppError, grant, import, initial,
         ports::{CaseStore, ExchangeFiles},
     };
-    use sealedlines_protocol::ImportResult;
+    use sealedlines_protocol::{ImportResult, verify_initial};
     use std::path::Path;
 
     /// Incorpora una entrega inicial al almacén del lector. Devuelve el recibo.
     pub fn accept_initial(store: &mut dyn CaseStore, bytes: &[u8]) -> Result<String, AppError> {
-        initial::accept_initial(store, bytes).map(|accepted| accepted.receipt_id)
+        let receipt_id = verify_initial(bytes)?.receipt_id().to_owned();
+        initial::accept_initial(store, bytes)?;
+        Ok(receipt_id)
     }
     /// Incorpora una ampliación al expediente del lector y lo guarda.
     pub fn accept_grant(

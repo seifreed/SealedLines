@@ -1185,7 +1185,6 @@ fn assert_full_flow_leaks_nothing(
         "signature.rejected",
         "request.prepared",
         "request.rejected",
-        "delivery.incorporated",
         "delivery.rejected",
         "case.restored",
         "case.snapshot",
@@ -1221,12 +1220,7 @@ fn log_full_flow_leaks_no_content_identifiers_or_signed_material() {
         .collect();
     assert_eq!(
         names,
-        [
-            "import.parsed",
-            "import.accepted",
-            "issuance.created",
-            "delivery.incorporated"
-        ]
+        ["import.parsed", "import.accepted", "issuance.created"]
     );
 }
 

@@ -1302,7 +1302,7 @@ fn assert_tampered_outbox_logged(vault: &mut Vault, root: &Path, id: &str) {
     assert_eq!(mismatch[0]["step"], "state");
     assert_eq!(mismatch[0]["error_code"], "PROTO_PROFILE");
     assert_eq!(at_level(&events, "ERROR"), 1);
-    assert!(named(&events, "delivery.retry").is_empty());
+    assert!(named(&events, "delivery.written").is_empty());
     for event in &events {
         assert!(!event.to_string().contains(id));
     }
@@ -1344,7 +1344,6 @@ fn log_export_unmarked_and_tampered_outbox() {
     assert_eq!(cause.len(), 1);
     assert_eq!(cause[0]["step"], "mark_written");
     assert_eq!(cause[0]["error_type"], "ConstraintViolation");
-    assert_eq!(named(&events, "delivery.initial")[0]["result"], "pending");
     assert!(named(&events, "delivery.written").is_empty());
     vault
         .connection

@@ -46,8 +46,9 @@ pub trait SystemTimed {
     fn preview_initial_now(&self, slots: &[u16]) -> Result<SourcePreview, Error>;
     /// [`SourceCase::preview_request`] con la hora del sistema.
     fn preview_request_now(&self, bytes: &[u8]) -> Result<SourcePreview, Error>;
-    /// [`SourceCase::decide`] con la hora del sistema: los bytes de la
-    /// entrega firmada, o `None` si se denegó.
+    /// [`SourceCase::approve`] o [`SourceCase::deny`], según la decisión,
+    /// con la hora del sistema: los bytes de la entrega firmada, o `None`
+    /// si se denegó.
     fn decide_now(
         &mut self,
         preview: SourcePreview,
@@ -66,8 +67,13 @@ impl SystemTimed for SourceCase {
         preview: SourcePreview,
         decision: Decision,
     ) -> Result<Option<Vec<u8>>, Error> {
-        let issued = self.decide(preview, decision, Instant::now())?;
-        Ok(issued.map(|issued| issued.bytes))
+        let now = Instant::now();
+        match decision {
+            Decision::Approve { confirm_all } => self
+                .approve(preview, confirm_all, now)
+                .map(|issued| Some(issued.bytes)),
+            Decision::Deny => self.deny(preview, now).map(|()| None),
+        }
     }
 }
 

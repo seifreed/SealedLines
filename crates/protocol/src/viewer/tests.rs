@@ -303,7 +303,7 @@ fn log_incorporate_applied_already_applied_and_conflicts() {
     let request = read_document(Document::Envelope, REQUEST).unwrap();
     case.pending
         .insert(request["requestId"].as_str().unwrap().into(), 2);
-    assert_incorporation_is_logged(&mut case);
+    assert_incorporation_announces_nothing(&mut case);
     case.compare_receipt("otra referencia").unwrap_err();
     assert_blocked_case_logs_the_reason(&request);
 }
@@ -314,7 +314,6 @@ fn assert_rejections_are_logged_once(case: &mut ViewerCase) {
     assert_eq!(event["level"], "WARN");
     assert_eq!(event["error_code"], "PROTO_REQUEST_MISMATCH");
     assert_eq!(event["reason"], "request");
-    assert!(named(&events, "delivery.incorporated").is_empty());
 
     let (result, events) = capture(|| case.incorporate(OTHER));
     assert_eq!(result, Err(Error::ReceiptConflict));
@@ -333,22 +332,24 @@ fn assert_rejections_are_logged_once(case: &mut ViewerCase) {
         "un rechazo se registra una sola vez"
     );
 }
-fn assert_incorporation_is_logged(case: &mut ViewerCase) {
+/// Incorporar no anuncia nada: lo registra quien sabe si la guarda.
+fn assert_incorporation_announces_nothing(case: &mut ViewerCase) {
     let (result, events) = capture(|| case.incorporate(GRANT));
     assert_eq!(result, Ok(ImportResult::Applied));
-    let found = named(&events, "delivery.incorporated");
-    assert_eq!(found.len(), 1);
-    assert_eq!(found[0]["level"], "INFO");
-    assert_eq!(found[0]["result"], "applied");
-    assert_eq!(found[0]["bytes"], GRANT.len());
-    assert_eq!(found[0]["revision"], 1);
+    assert_eq!(case.revision(), 1);
+    assert!(named(&events, "delivery.rejected").is_empty());
+    assert!(quiet_above_debug(&events));
 
     let (result, events) = capture(|| case.incorporate(GRANT));
     assert_eq!(result, Ok(ImportResult::AlreadyApplied));
-    let found = named(&events, "delivery.incorporated");
-    assert_eq!(found.len(), 1);
-    assert_eq!(found[0]["level"], "DEBUG");
-    assert_eq!(found[0]["result"], "already_applied");
+    assert_eq!(case.revision(), 1);
+    assert!(quiet_above_debug(&events));
+}
+/// Ningún evento por encima del detalle.
+fn quiet_above_debug(events: &[Value]) -> bool {
+    events
+        .iter()
+        .all(|e| !matches!(e["level"].as_str(), Some("INFO" | "WARN" | "ERROR")))
 }
 fn assert_blocked_case_logs_the_reason(request: &Value) {
     let mut blocked = case();
@@ -458,49 +459,27 @@ fn assert_restore_fails_with_one_integrity_event(bytes: &[u8], step: &str, code:
         assert_eq!(inner[0]["level"], "DEBUG");
     }
 }
+/// Una vista previa es la misma incorporación sobre una copia que se
+/// descarta: deja el mismo estado y, si falla, el mismo aviso.
 #[test]
-fn log_preview_never_claims_an_incorporation() {
+fn log_incorporating_a_discardable_copy_is_the_same_check() {
     let request = read_document(Document::Envelope, REQUEST).unwrap();
     let mut stored = case();
     stored
         .pending
         .insert(request["requestId"].as_str().unwrap().into(), 2);
-    // La vista previa hace lo mismo que la incorporación sobre su copia.
     let mut candidate = stored.clone();
-    let mut reference = stored.clone();
-    let (result, events) = capture(|| candidate.preview_delivery(GRANT));
+    let (result, events) = capture(|| candidate.incorporate(GRANT));
     assert_eq!(result, Ok(ImportResult::Applied));
-    assert_eq!(reference.incorporate(GRANT), Ok(ImportResult::Applied));
-    assert_eq!(
-        *candidate.snapshot().unwrap(),
-        *reference.snapshot().unwrap()
-    );
-    assert!(candidate.visible_lines() == reference.visible_lines());
-    assert!(named(&events, "delivery.incorporated").is_empty());
-    let previewed = named(&events, "delivery.previewed");
-    assert_eq!(previewed.len(), 1);
-    assert_eq!(previewed[0]["level"], "DEBUG");
-    assert_eq!(previewed[0]["result"], "applied");
-    assert_eq!(previewed[0]["bytes"], GRANT.len());
-    assert!(
-        events
-            .iter()
-            .all(|e| !matches!(e["level"].as_str(), Some("INFO" | "WARN" | "ERROR")))
-    );
-    // Un rechazo en la vista previa sigue siendo el mismo aviso.
+    assert!(quiet_above_debug(&events));
+    // La copia no toca el expediente del que salió.
+    assert_eq!(stored.revision(), 0);
+    assert_eq!(stored.incorporate(GRANT), Ok(ImportResult::Applied));
+    assert_eq!(*candidate.snapshot().unwrap(), *stored.snapshot().unwrap());
+    assert!(candidate.visible_lines() == stored.visible_lines());
+    // Un rechazo sobre la copia sigue siendo el mismo aviso.
     let mut blocked = case();
-    let (result, events) = capture(|| blocked.preview_delivery(GRANT));
+    let (result, events) = capture(|| blocked.incorporate(GRANT));
     assert_eq!(result, Err(Error::RequestMismatch));
     assert_eq!(named(&events, "delivery.rejected")[0]["level"], "WARN");
-    assert!(named(&events, "delivery.previewed").is_empty());
-
-    // La aplicación incorpora sin anunciarlo: lo anuncia quien guarda.
-    let (result, events) = capture(|| stored.incorporate_unsaved(GRANT));
-    assert_eq!(result, Ok(ImportResult::Applied));
-    let found = named(&events, "delivery.incorporated");
-    assert_eq!(found.len(), 1);
-    assert_eq!(found[0]["level"], "DEBUG");
-    assert_eq!(found[0]["result"], "applied");
-    assert_eq!(found[0]["revision"], 1);
-    assert_eq!(*stored.snapshot().unwrap(), *reference.snapshot().unwrap());
 }
