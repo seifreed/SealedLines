@@ -7,7 +7,6 @@ use crate::{
     verify_initial,
 };
 use std::{
-    fs::File,
     io::{Read, Write},
     path::Path,
 };
@@ -389,7 +388,7 @@ fn write_export(bytes: &[u8], path: &Path) -> Result<(), (&'static str, std::io:
         temporary
             .persist_noclobber(path)
             .map_err(|e| ("persist", e.error))?;
-        File::open(parent)
+        std::fs::File::open(parent)
             .and_then(|directory| directory.sync_all())
             .map_err(|e| ("dir_sync", e))
     }
