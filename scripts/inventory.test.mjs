@@ -28,6 +28,7 @@ import {
   provenance,
   web,
 } from "./inventory/provenance.mjs";
+import { present } from "./testing.mjs";
 
 // Todo el material es sintético: nombres, direcciones y huellas inventados para la prueba.
 const HASH = "a".repeat(64);
@@ -44,6 +45,10 @@ const product = {
   repository: REPOSITORY,
   hashes: [{ alg: "SHA-256", content: HASH }],
 };
+/**
+ * @param {string} pkg
+ * @param {...(string | null)} kinds
+ */
 const dep = (pkg, ...kinds) => ({
   pkg,
   dep_kinds: kinds.map((kind) => ({ kind })),
@@ -197,8 +202,9 @@ test("el documento es estable para una misma revisión, destino y fecha", () => 
     /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/,
   );
   assert.notEqual(serial, serialNumber("r2", build.host));
-  const components = [iconComponent(product, HASH)];
-  const dependencies = dependencyList([[APP, components[0]["bom-ref"]]]);
+  const icon = iconComponent(product, HASH);
+  const components = [icon];
+  const dependencies = dependencyList([[APP, icon["bom-ref"]]]);
   const bom = buildBom({ product, build, components, dependencies });
   assert.deepEqual(bom, buildBom({ product, build, components, dependencies }));
   assert.deepEqual(Object.keys(bom), [
@@ -217,7 +223,7 @@ test("el documento es estable para una misma revisión, destino y fecha", () => 
   assert.deepEqual(bom.metadata.manufacturer, product.project.supplier);
   assert.equal(bom.metadata.component["bom-ref"], APP);
   assert.equal(
-    bom.metadata.component.externalReferences[1].url,
+    bom.metadata.component.externalReferences[1]?.url,
     `${REPOSITORY}/security/policy`,
   );
   assert.deepEqual(bom.metadata.properties.slice(0, 2), [
@@ -227,8 +233,8 @@ test("el documento es estable para una misma revisión, destino y fecha", () => 
   assert.deepEqual(bom.compositions, [
     { aggregate: "incomplete", assemblies: [APP] },
   ]);
-  assert.equal(components[0]["bom-ref"], `${APP}#src-tauri/icons/source.svg`);
-  assert.deepEqual(components[0].authors, product.project.authors);
+  assert.equal(icon["bom-ref"], `${APP}#src-tauri/icons/source.svg`);
+  assert.deepEqual(icon.authors, product.project.authors);
   assert.deepEqual(licenseReview(build.host, components, []), {
     target: "x86_64-ficticio",
     components: 1,
@@ -250,7 +256,7 @@ test("los avisos se agrupan por texto con sus componentes ordenados", () => {
   const rule = "=".repeat(72);
   const [header, ...sections] = renderThirdParty(texts).split(`${rule}\n`);
   assert.match(
-    header,
+    present(header),
     /^SealedLines · Avisos y licencias de dependencias\n.+\n\n$/,
   );
   assert.deepEqual(sections, [

@@ -18,6 +18,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["**/*.mjs"],
-  "exclude": ["**/*.test.mjs"]
+  "include": ["**/*.mjs"]
 }

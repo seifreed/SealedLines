@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { present } from "./testing.mjs";
 import {
   color,
   contrasts,
@@ -23,8 +24,8 @@ const rules = parseRules(`
 `);
 
 test("las reglas se agrupan por selector y acumulan declaraciones", () => {
-  assert.match(rules.get("button"), /background: #1b4d3e;/);
-  assert.match(rules.get(".primary"), /color: #FFF;.*border: 0;/s);
+  assert.match(present(rules.get("button")), /background: #1b4d3e;/);
+  assert.match(present(rules.get(".primary")), /color: #FFF;.*border: 0;/s);
 });
 
 test("los comentarios no forman parte de selectores ni declaraciones", () => {
@@ -87,6 +88,7 @@ test("var(--x) se resuelve con las variables de :root, también encadenadas", ()
 
 test("una variable resuelta da el mismo contraste que su color literal", () => {
   const literal = parseRules(":root { color: #123; background: white; }");
+  /** @type {import("./accessibility.mjs").Pair[]} */
   const pair = [[":root", ":root"]];
   assert.deepEqual(contrasts(rules, pair), contrasts(literal, pair));
 });

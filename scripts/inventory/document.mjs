@@ -103,7 +103,6 @@ const metadataSection = (product, build) => ({
  * @param {Build} inventory.build Revisión, destino y fecha de la compilación.
  * @param {Component[]} inventory.components Componentes sin repetir y ordenados.
  * @param {{ ref: string, dependsOn: string[] }[]} inventory.dependencies Grafo de dependencias.
- * @returns {object} Documento listo para serializar.
  */
 export const buildBom = ({ product, build, components, dependencies }) => ({
   bomFormat: "CycloneDX",

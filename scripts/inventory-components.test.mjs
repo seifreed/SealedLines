@@ -11,6 +11,9 @@ import {
   upstreamOf,
 } from "./inventory/npm.mjs";
 import { toolComponents } from "./inventory/toolchain.mjs";
+import { at, present } from "./testing.mjs";
+
+/** @import { Phase } from "./inventory/types.mjs" */
 
 // Todo el material es sintético: nombres, direcciones y huellas inventados para la prueba.
 const HASH = "a".repeat(64);
@@ -75,7 +78,13 @@ test("un crate se describe con lo que declara y la huella que le corresponde", (
     },
   );
   const bare = crateComponent({
-    p: { name: "local", version: "0.1.0", source: null },
+    p: {
+      id: "id-local",
+      name: "local",
+      version: "0.1.0",
+      source: null,
+      manifest_path: "/ficticio/local/Cargo.toml",
+    },
     ref: `${APP}#crates/local`,
     phase: "build",
     hashes,
@@ -84,7 +93,7 @@ test("un crate se describe con lo que declara y la huella que le corresponde", (
   assert.equal(bare.scope, "optional");
   assert.deepEqual(bare.licenses, []);
   assert.deepEqual(bare.externalReferences, []);
-  assert.equal(bare.properties[1].name, "sealedlines:hash-scope");
+  assert.equal(at(bare.properties, 1, "name"), "sealedlines:hash-scope");
   assert.ok(!("supplier" in bare) && !("description" in bare));
 });
 
@@ -189,14 +198,15 @@ test("un paquete npm se describe con su manifiesto y su entrada de bloqueo", () 
 
 test("las aristas npm parten de la aplicación y omiten lo no instalado", () => {
   const packages = {
-    "": { dependencies: { a: "1" }, devDependencies: { b: "1" } },
+    "": { version: "1", dependencies: { a: "1" }, devDependencies: { b: "1" } },
     "node_modules/a": {
+      version: "1",
       dependencies: { b: "1" },
       optionalDependencies: { otro: "1" },
       devDependencies: { c: "1" },
     },
-    "node_modules/b": {},
-    "node_modules/otro": {},
+    "node_modules/b": { version: "1" },
+    "node_modules/otro": { version: "1" },
   };
   const refs = new Map([
     ["node_modules/a", "pkg:npm/a@1"],
@@ -209,27 +219,36 @@ test("las aristas npm parten de la aplicación y omiten lo no instalado", () => 
   ]);
 });
 
-test("las fuentes nativas toman versión y huella de su envoltorio", () => {
+// Envoltorios sintéticos de las fuentes nativas, con la huella del primero.
+function nativeFixture() {
+  const sqlcipher = {
+    id: "s",
+    name: "sqlcipher-src",
+    version: "0.1.0+sqlcipher-4.1.0-sqlite-3.2.0",
+  };
   const packages = [
-    {
-      id: "s",
-      name: "sqlcipher-src",
-      version: "0.1.0+sqlcipher-4.1.0-sqlite-3.2.0",
-    },
+    sqlcipher,
     { id: "o", name: "openssl-src", version: "300.1.0+3.1.0" },
   ];
+  /** @type {Map<string, Phase>} */
+  const phases = new Map([
+    ["s", "runtime"],
+    ["o", "runtime"],
+  ]);
   const context = {
     packages,
-    phases: new Map([
-      ["s", "runtime"],
-      ["o", "runtime"],
-    ]),
+    phases,
     refs: new Map([
       ["s", "pkg:cargo/s"],
       ["o", "pkg:cargo/o"],
     ]),
-    checksums: new Map([[`sqlcipher-src@${packages[0].version}`, HASH]]),
+    checksums: new Map([[`sqlcipher-src@${sqlcipher.version}`, HASH]]),
   };
+  return { sqlcipher, phases, context };
+}
+
+test("las fuentes nativas toman versión y huella de su envoltorio", () => {
+  const { sqlcipher, phases, context } = nativeFixture();
   const { components, edges } = nativeComponents(context);
   assert.deepEqual(
     components.map((c) => c["bom-ref"]),
@@ -239,11 +258,15 @@ test("las fuentes nativas toman versión y huella de su envoltorio", () => {
       "pkg:generic/openssl@3.1.0",
     ],
   );
-  assert.deepEqual(components[1].licenses, [{ license: { id: "blessing" } }]);
-  assert.deepEqual(components[0].hashes, [{ alg: "SHA-256", content: HASH }]);
+  assert.deepEqual(at(components, 1, "licenses"), [
+    { license: { id: "blessing" } },
+  ]);
+  assert.deepEqual(at(components, 0, "hashes"), [
+    { alg: "SHA-256", content: HASH },
+  ]);
   assert.equal(
-    components[0].properties[0].value,
-    `sqlcipher-src@${packages[0].version}`,
+    at(components, 0, "properties", 0, "value"),
+    `sqlcipher-src@${sqlcipher.version}`,
   );
   assert.deepEqual(dependencyList(edges), [
     { ref: "pkg:cargo/o", dependsOn: ["pkg:generic/openssl@3.1.0"] },
@@ -259,7 +282,11 @@ test("las fuentes nativas toman versión y huella de su envoltorio", () => {
     { ref: "pkg:generic/sqlite@3.2.0", dependsOn: [] },
   ]);
   assert.throws(
-    () => nativeComponents({ ...context, phases: new Map([["o", "runtime"]]) }),
+    () =>
+      nativeComponents({
+        ...context,
+        phases: new Map([["o", present(phases.get("o"))]]),
+      }),
     { message: "Revisa la versión nativa de sqlcipher-src" },
   );
 });
@@ -276,13 +303,13 @@ test("las cadenas de herramientas se listan con la huella de su ejecutable", () 
   });
   assert.deepEqual(edges, [[refs.rust], [refs.node]]);
   assert.deepEqual(
-    components.map((c) => [c.type, c.scope, c.hashes[0].content]),
+    components.map((c) => [c.type, c.scope, at(c.hashes, 0, "content")]),
     [
       ["application", "required", HASH],
       ["platform", "optional", "b".repeat(64)],
     ],
   );
-  assert.deepEqual(components[0].properties[1], {
+  assert.deepEqual(at(components, 0, "properties", 1), {
     name: "sealedlines:target",
     value: "x86_64-ficticio",
   });

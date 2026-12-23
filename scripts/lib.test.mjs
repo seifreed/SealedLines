@@ -4,13 +4,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { digest, sha256 } from "./lib/hash.mjs";
+import { formatJson } from "./lib/json.mjs";
+import { platformTag } from "./lib/platform.mjs";
 import { capture, excerpt, outcome, run } from "./lib/process.mjs";
 import { byCodeUnit, byLocale, relativePosix, walkFiles } from "./lib/walk.mjs";
 
 const ABC = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+/**
+ * @param {string} source
+ * @param {import("./lib/process.mjs").RunOptions} [options]
+ */
 const node = (source, options) =>
   run(process.execPath, ["-e", source], options);
 
+/** @param {(directory: string) => Promise<void>} check */
 async function withTree(check) {
   const directory = await mkdtemp(join(tmpdir(), "sealedlines-lib-test-"));
   try {
@@ -28,6 +35,10 @@ async function withTree(check) {
     await rm(directory, { recursive: true });
   }
 }
+/**
+ * @param {string} directory
+ * @param {Parameters<typeof walkFiles>[1]} [options]
+ */
 const list = async (directory, options) => {
   const files = [];
   for await (const file of walkFiles(directory, options))
@@ -106,6 +117,41 @@ test("los órdenes de recorrido son los dos que usan los informes", () => {
     [...names].sort(byLocale).map((entry) => entry.name),
     ["a", "b", "Z"],
   );
+});
+
+test("byCodeUnit es un comparador coherente: 0 para iguales y signos opuestos al invertir", () => {
+  const a = { name: "a" };
+  const b = { name: "b" };
+  assert.equal(byCodeUnit(a, { name: "a" }), 0);
+  assert.ok(byCodeUnit(a, b) < 0);
+  assert.ok(byCodeUnit(b, a) > 0);
+  // Unidades de código, no alfabeto: las mayúsculas van antes y «ñ» después de «z».
+  assert.ok(byCodeUnit({ name: "Z" }, a) < 0);
+  assert.ok(byCodeUnit({ name: "ñ" }, { name: "z" }) > 0);
+  // Los nombres repetidos conservan su orden de llegada.
+  const repeated = [
+    { name: "b", order: 1 },
+    { name: "a", order: 2 },
+    { name: "b", order: 3 },
+  ];
+  assert.deepEqual(
+    repeated.sort(byCodeUnit).map((entry) => entry.order),
+    [2, 1, 3],
+  );
+});
+
+test("formatJson sangra con dos espacios y termina en salto de línea", () => {
+  assert.equal(
+    formatJson({ a: [1, "ñ"] }),
+    '{\n  "a": [\n    1,\n    "ñ"\n  ]\n}\n',
+  );
+  assert.equal(formatJson([]), "[]\n");
+  assert.deepEqual(JSON.parse(formatJson({ a: null })), { a: null });
+});
+
+test("platformTag une plataforma y arquitectura, por omisión las del proceso", () => {
+  assert.equal(platformTag("linux", "x64"), "linux-x64");
+  assert.equal(platformTag(), `${process.platform}-${process.arch}`);
 });
 
 test("walkFiles recorre en profundidad con orden, exclusiones y límite", () =>

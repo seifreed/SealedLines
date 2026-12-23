@@ -7,7 +7,7 @@ import { need } from "./graph.mjs";
 /**
  * Datos de la compilación que hacen falta para situar las fuentes nativas.
  * @typedef {object} NativeContext
- * @property {CargoPackage[]} packages Paquetes de Cargo.
+ * @property {Pick<CargoPackage, "id" | "name" | "version">[]} packages Paquetes de Cargo.
  * @property {Map<string, Phase>} phases Fase de cada paquete incluido.
  * @property {Map<string, string>} refs Referencia de cada paquete de Cargo.
  * @property {Map<string, string | undefined>} checksums Huellas de `Cargo.lock`.
