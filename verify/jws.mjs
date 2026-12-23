@@ -1,5 +1,5 @@
 import { base64url, compactVerify } from "jose";
-import { document } from "./document.mjs";
+import { readDocument } from "./document.mjs";
 import { decodeBase64Url, sameBytes } from "./encoding.mjs";
 import { VerifyError, check, regroup } from "./errors.mjs";
 import {
@@ -12,6 +12,7 @@ import {
 
 /**
  * @import { importJWK } from "jose"
+ * @import { Validators } from "./contracts.mjs"
  * @import { ErrorCode } from "./errors.mjs"
  * @import { Documents, FormatVersion, ProtectedHeader } from "./types.mjs"
  */
@@ -19,6 +20,13 @@ import {
 /**
  * Clave pública importada con la que se verifican las firmas de la cadena.
  * @typedef {Awaited<ReturnType<typeof importJWK>>} VerificationKey
+ */
+
+/**
+ * Con qué se comprueba una cadena: la clave de su sobre inicial y los contratos.
+ * @typedef {object} Trust
+ * @property {VerificationKey} key Clave que debe verificar todas las firmas.
+ * @property {Validators} validators Contratos de los documentos que se leen.
  */
 
 /**
@@ -31,6 +39,7 @@ import {
  * @template {SignedKind} [K=SignedKind]
  * @typedef {object} JwsProfile
  * @property {VerificationKey} key Clave que debe verificar la firma.
+ * @property {Validators} validators Contratos de la cabecera y del contenido.
  * @property {string} typ Tipo que debe declarar la cabecera protegida.
  * @property {K} kind Contrato del contenido firmado.
  * @property {ErrorCode} signatureCode Código de la JWS malformada, el tipo inesperado y la firma inválida.
@@ -47,15 +56,16 @@ export const RECEIPT_TYP = "sealedlines+sd-jwt";
 /**
  * Cabecera protegida: cualquier fallo al leerla es un fallo de la firma.
  * @param {string} encoded
- * @param {ErrorCode} signatureCode
+ * @param {JwsProfile} profile
  * @returns {ProtectedHeader}
  */
-function protectedHeader(encoded, signatureCode) {
+function protectedHeader(encoded, { validators, signatureCode }) {
   try {
-    return document(
+    return readDocument(
+      validators,
       "header",
       decodeBase64Url(encoded, MAX_HEADER_BASE64URL, signatureCode),
-      MAX_HEADER_BYTES,
+      { limit: MAX_HEADER_BYTES },
     );
   } catch (error) {
     throw regroup(signatureCode, error);
@@ -88,7 +98,7 @@ async function checkSignature(compact, payload, { key, signatureCode }) {
  * @returns {Promise<Documents[K]>} Contenido que cumple el contrato de `profile.kind`.
  */
 export async function verifyJws(compact, profile) {
-  const { typ, kind, signatureCode, version } = profile;
+  const { validators, typ, kind, signatureCode, version } = profile;
   check(typeof compact === "string", signatureCode);
   const [encodedHeader, encodedPayload, encodedSignature, ...rest] =
     compact.split(".");
@@ -99,10 +109,7 @@ export async function verifyJws(compact, profile) {
       rest.length === 0,
     signatureCode,
   );
-  check(
-    protectedHeader(encodedHeader, signatureCode).typ === typ,
-    signatureCode,
-  );
+  check(protectedHeader(encodedHeader, profile).typ === typ, signatureCode);
   const payload = decodeBase64Url(encodedPayload, MAX_FILE, signatureCode);
   const signature = decodeBase64Url(
     encodedSignature,
@@ -112,7 +119,7 @@ export async function verifyJws(compact, profile) {
   check(signature.length === SIGNATURE_BYTES, signatureCode);
   await checkSignature(compact, payload, profile);
   try {
-    return document(kind, payload, MAX_FILE, version);
+    return readDocument(validators, kind, payload, { version });
   } catch (error) {
     throw regroup("E_PROFILE", error);
   }

@@ -7,11 +7,10 @@ import {
   MAX_REQUEST_BYTES,
   UTF8_BOM,
 } from "./limits.mjs";
-import { loadValidators } from "./schemas.mjs";
 
 /**
  * @import { Node } from "jsonc-parser"
- * @import { SchemaName, Validators } from "./schemas.mjs"
+ * @import { SchemaName, Validators } from "./contracts.mjs"
  * @import { Documents, FormatVersion } from "./types.mjs"
  */
 
@@ -141,21 +140,28 @@ const fulfils = (validators, name, value, version) =>
   validators[schemaFor(name, value, version)](value);
 
 /**
+ * Cómo se lee un documento.
+ * @typedef {object} ReadOptions
+ * @property {number} [limit] Tamaño máximo en bytes; por defecto, el de un archivo.
+ * @property {FormatVersion} [version] Versión del sobre que transporta el documento; por defecto, 1.
+ */
+
+/**
  * Lee un documento: tamaño, codificación, JSON estricto y contrato, en ese orden.
  *
  * `version` elige el contrato del contenido firmado (entrega y recibo) y la fija el sobre que lo
  * transporta. El sobre declara la suya: con `v` = 2 se valida contra el contrato v2, que solo
  * admite `initial` y `grant`; la petición no tiene versión 2.
  * @template {DocumentName} N
+ * @param {Validators} validators Contratos compilados, que aporta el adaptador del entorno.
  * @param {N} name
  * @param {Uint8Array} bytes
- * @param {number} [limit] Tamaño máximo en bytes.
- * @param {FormatVersion} [version] Versión del sobre que transporta el documento.
+ * @param {ReadOptions} [options]
  * @returns {Documents[N]} Valor que cumple el contrato de `name`.
- * @throws {VerifyError} `E_SIZE`, `E_ENCODING`, `E_JSON`, `E_SCHEMA` o `E_SCHEMAS_UNAVAILABLE`.
+ * @throws {VerifyError} `E_SIZE`, `E_ENCODING`, `E_JSON` o `E_SCHEMA`.
  */
-export function document(name, bytes, limit = MAX_FILE, version = 1) {
-  const validators = loadValidators();
+export function readDocument(validators, name, bytes, options = {}) {
+  const { limit = MAX_FILE, version = 1 } = options;
   check(bytes.length > 0 && bytes.length <= limit, "E_SIZE");
   const value = parseStrictJson(decodeUtf8(bytes));
   const isRequest =

@@ -7,18 +7,20 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { buildPage } from "../../../scripts/verify-html.mjs";
+import "./language.mjs";
+import "./state.mjs";
 import {
   contentPolicy,
   inlineContent,
 } from "../../../scripts/verify-html/page.mjs";
 import { MAX_FILE } from "../../limits.mjs";
 import { builder } from "../dom.mjs";
-import { FALLBACK } from "../texts.mjs";
+import { TEXTS } from "../texts.mjs";
 import { resultView } from "../view.mjs";
+import { EXAMPLES, example, html } from "./built.mjs";
 import { check, openPage, showMessages, shown } from "./page.mjs";
 
 const CLI = fileURLToPath(new URL("../../cli.mjs", import.meta.url));
-const EXAMPLES = new URL("../../../examples/", import.meta.url);
 const REJECTION = /^No se pudo verificar \((E_[A-Z_]+)(?:, archivo (\d))?\)\./;
 /** Interfaces y funciones con las que una página se conecta, guarda datos o ejecuta texto. */
 const FORBIDDEN =
@@ -39,18 +41,11 @@ const INERT_ADDRESSES = [
 ];
 
 /** @type {string} */
-let html;
-/** @type {string} */
 let directory;
 before(async () => {
-  html = await buildPage();
   directory = await mkdtemp(join(tmpdir(), "sealedlines-verify-html-"));
 });
 after(() => rm(directory, { recursive: true }));
-
-/** @param {string} name Ejemplo de `examples/`, sin extensión. */
-const example = async (name) =>
-  new Uint8Array(await readFile(new URL(`${name}.slines`, EXAMPLES)));
 
 /**
  * Copia con un carácter cambiado en la posición indicada desde el final.
@@ -215,7 +210,7 @@ test("página: los ejemplos manipulados o mal combinados se rechazan con el mism
 
 test("página: sin WebCrypto avisa y no ofrece comprobar", () => {
   // jsdom no trae `crypto.subtle`: abierta sin prestárselo, es un navegador sin lo necesario.
-  const window = openPage(html, false);
+  const window = openPage(html, { crypto: false });
   try {
     const { document } = window;
     assert.equal(document.documentElement.dataset.ready, "false");
@@ -230,10 +225,12 @@ test("página: sin WebCrypto avisa y no ofrece comprobar", () => {
 });
 
 test("vista: el contenido de un recibo se pinta como texto y con los controles a la vista", () => {
-  const window = openPage("<!doctype html><title>vacía</title>", false);
+  const window = openPage("<!doctype html><title>vacía</title>", {
+    crypto: false,
+  });
   try {
     const hostile = '<img src=x onerror="alert(1)">\u202e\u0007\nfin';
-    const view = resultView(builder(window.document), FALLBACK, {
+    const view = resultView(builder(window.document), TEXTS.es, {
       format: 1,
       receipt_id: "<b>referencia</b>",
       comparison: "pendiente",

@@ -82,7 +82,8 @@ label {
   margin-top: 0.75rem;
   font-weight: 600;
 }
-input {
+input,
+select {
   display: block;
   width: 100%;
   margin-top: 0.25rem;
@@ -92,6 +93,10 @@ input {
   background: var(--bg);
   color: var(--fg);
   font: inherit;
+}
+.language {
+  max-width: 16rem;
+  margin-left: auto;
 }
 details {
   margin-top: 1rem;

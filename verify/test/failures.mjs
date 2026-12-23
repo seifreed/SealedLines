@@ -1,7 +1,7 @@
 // Lectura estricta y correspondencia entre cada clase de fallo, su código y su archivo.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { document, verifyChain, VerifyError } from "../verify.mjs";
+import { readDocument, verifyChain, VerifyError } from "../verify.mjs";
 import {
   bytes,
   fails,
@@ -31,18 +31,21 @@ test("JSON estricto: duplicados, enteros, Unicode, profundidad, BOM y límites",
     [Buffer.from("{}"), "E_SCHEMA"],
   ];
   for (const [bad, code] of malformed)
-    assert.throws(() => document("envelope", bad), fails(code));
+    assert.throws(() => readDocument("envelope", bad), fails(code));
   assert.throws(
     () =>
-      document("envelope", Buffer.concat([request, Buffer.alloc(4096, 32)])),
+      readDocument(
+        "envelope",
+        Buffer.concat([request, Buffer.alloc(4096, 32)]),
+      ),
     fails("E_SIZE"),
   );
   assert.throws(
-    () => document("envelope", Buffer.alloc(12 * 1024 * 1024 + 1, 32)),
+    () => readDocument("envelope", Buffer.alloc(12 * 1024 * 1024 + 1, 32)),
     fails("E_SIZE"),
   );
   assert.throws(
-    () => document("envelope", bytes({ ...req, slot: 1.5 })),
+    () => readDocument("envelope", bytes({ ...req, slot: 1.5 })),
     fails("E_JSON"),
   );
 });
