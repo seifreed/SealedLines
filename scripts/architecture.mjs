@@ -1,15 +1,12 @@
-// Mide los criterios C1–C10 de la decisión 0018 e imprime una tabla. Sin argumentos informa y
-// termina con 0; con `--enforce` termina con 1 si alguna medida incumple. Se ejecuta desde la
-// raíz del repositorio.
-//
-// `ARCHITECTURE_TEST_LOG` permite reutilizar la salida de un `cargo test --workspace --locked`
-// recién hecho por quien llama, en lugar de repetir las pruebas.
+// Mide la arquitectura con hechos que no dependen de cómo se llamen las cosas: lo que cada
+// crate declara como dependencia y lo que `cargo test` ejecuta (`cargo metadata`), y las huellas
+// de los contratos congelados. Lo demás lo garantizan el compilador, Clippy y las pruebas del
+// control (decisión 0031). Sin argumentos informa y termina con 0; con `--enforce` termina con 1
+// si alguna medida incumple. Se ejecuta desde la raíz del repositorio.
 import {
   readContracts,
   readPackages,
-  readTests,
-  readTree,
-  runClippy,
+  readTestFiles,
 } from "./architecture/disk.mjs";
 import { measureAll } from "./architecture/index.mjs";
 import { failing, render } from "./architecture/report.mjs";
@@ -29,11 +26,10 @@ export async function main(args) {
     return 2;
   }
   const root = process.cwd();
+  const packages = readPackages(root);
   const { measures, notes } = measureAll({
-    tree: await readTree(root),
-    packages: readPackages(root),
-    clippy: runClippy(root),
-    tests: await readTests(root, process.env.ARCHITECTURE_TEST_LOG),
+    packages,
+    testFiles: await readTestFiles(root, packages),
     contracts: await readContracts(root),
   });
   process.stdout.write(render(measures, notes));

@@ -94,7 +94,7 @@ test("la medida C10 de contratos y el informe", () => {
   ];
   assert.equal(failing(measures), 1);
   assert.equal(
-    render(measures, ["Pruebas Rust en verde: 3"]),
+    render(measures, ["Crates medidos: 3"]),
     [
       `     ${"Medida".padEnd(58)}    Valor  Estado`,
       `C1   ${"Corta".padEnd(58)}        0  cumple`,
@@ -102,7 +102,7 @@ test("la medida C10 de contratos y el informe", () => {
       "       · a.rs:1: uno",
       "       · b.rs:2: dos",
       "",
-      "Pruebas Rust en verde: 3",
+      "Crates medidos: 3",
       "Medidas que incumplen: 1",
       "",
     ].join("\n"),
