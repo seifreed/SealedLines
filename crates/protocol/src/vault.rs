@@ -34,6 +34,20 @@ pub enum VaultError {
     Locked,
     Write,
 }
+impl VaultError {
+    /// Código estable para diagnóstico; no contiene datos del usuario.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Phrase => "VAULT_PHRASE",
+            Self::Exists => "VAULT_EXISTS",
+            Self::Open => "VAULT_OPEN",
+            Self::Engine => "VAULT_ENGINE",
+            Self::Mode => "VAULT_MODE",
+            Self::Locked => "VAULT_LOCKED",
+            Self::Write => "VAULT_WRITE",
+        }
+    }
+}
 impl std::fmt::Display for VaultError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {

@@ -35,6 +35,26 @@ pub enum Error {
     ConsentRequired,
 }
 
+impl Error {
+    /// Código estable para diagnóstico; no contiene datos del usuario.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Format => "PROTO_FORMAT",
+            Self::Version => "PROTO_VERSION",
+            Self::Limit => "PROTO_LIMIT",
+            Self::Profile => "PROTO_PROFILE",
+            Self::Signature => "PROTO_SIGNATURE",
+            Self::UnknownReceipt => "PROTO_UNKNOWN_RECEIPT",
+            Self::ReceiptConflict => "PROTO_RECEIPT_CONFLICT",
+            Self::CompareMismatch => "PROTO_COMPARE_MISMATCH",
+            Self::RequestMismatch => "PROTO_REQUEST_MISMATCH",
+            Self::AlreadyExposed => "PROTO_ALREADY_EXPOSED",
+            Self::StalePreview => "PROTO_STALE_PREVIEW",
+            Self::ConsentRequired => "PROTO_CONSENT_REQUIRED",
+        }
+    }
+}
+
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {

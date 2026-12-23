@@ -34,6 +34,17 @@ impl From<ImportError> for AppError {
         Self::Import(e)
     }
 }
+impl AppError {
+    /// Código estable para diagnóstico; no contiene datos del usuario.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Protocol(e) => e.code(),
+            Self::Vault(e) => e.code(),
+            Self::Import(e) => e.code(),
+            Self::Input => "APP_INPUT",
+        }
+    }
+}
 impl std::fmt::Display for AppError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
