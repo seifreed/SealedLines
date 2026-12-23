@@ -1,0 +1,76 @@
+//! Estado de lectura de un envío: qué tramas han llegado y cuándo está completo.
+use super::{
+    CodeError,
+    frame::{self, Transfer},
+};
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Progress {
+    /// Faltan tramas. `received` cuenta las distintas ya leídas.
+    Partial { received: usize, total: usize },
+    /// Envío completo y con la huella comprobada: los bytes del archivo.
+    Complete(Vec<u8>),
+}
+
+/// Recompone un envío a partir de tramas repetidas, desordenadas o con huecos.
+#[derive(Default)]
+pub struct Assembler {
+    transfer: Option<Transfer>,
+    chunks: Vec<Option<Vec<u8>>>,
+    received: usize,
+}
+impl Assembler {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    /// Tramas distintas leídas y total anunciado (cero antes de la primera).
+    pub fn progress(&self) -> (usize, usize) {
+        (self.received, self.transfer.map_or(0, |t| t.total))
+    }
+    /// Incorpora una trama. Un rechazo no altera lo ya leído, salvo la huella
+    /// que no coincide: entonces se descarta todo y la lectura vuelve a empezar.
+    pub fn push(&mut self, frame: &[u8]) -> Result<Progress, CodeError> {
+        let frame = frame::parse(frame)?;
+        let transfer = self.adopt(frame.transfer)?;
+        self.store(frame.index, frame.chunk);
+        if self.received < transfer.total {
+            return Ok(Progress::Partial {
+                received: self.received,
+                total: transfer.total,
+            });
+        }
+        self.finish(transfer).map(Progress::Complete)
+    }
+    /// La primera trama fija el envío; las de otro envío se rechazan.
+    fn adopt(&mut self, transfer: Transfer) -> Result<Transfer, CodeError> {
+        match self.transfer {
+            None => {
+                self.transfer = Some(transfer);
+                self.chunks = vec![None; transfer.total];
+            }
+            Some(current) if current != transfer => return Err(CodeError::Foreign),
+            Some(_) => {}
+        }
+        Ok(transfer)
+    }
+    /// Guarda el trozo si es nuevo: una repetición no sustituye al ya leído.
+    fn store(&mut self, index: usize, chunk: &[u8]) {
+        if self.chunks[index].is_none() {
+            self.chunks[index] = Some(chunk.to_vec());
+            self.received += 1;
+        }
+    }
+    /// Une los trozos, deja el lector limpio y comprueba la huella anunciada.
+    fn finish(&mut self, transfer: Transfer) -> Result<Vec<u8>, CodeError> {
+        let bytes: Vec<u8> = std::mem::take(&mut self.chunks)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .collect();
+        *self = Self::default();
+        if bytes.len() != transfer.length || frame::digest(&bytes) != transfer.digest {
+            return Err(CodeError::Digest);
+        }
+        Ok(bytes)
+    }
+}
