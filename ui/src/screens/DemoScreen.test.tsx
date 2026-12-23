@@ -64,11 +64,12 @@ it("la demo envía las pruebas al motor y conserva la lectura válida tras un re
     ["Comprobar una copia modificada", false],
     ["Intentar continuar con otro recibo", true],
   ] as const) {
-    await project({
+    // Lo que el núcleo responderá a la comprobación.
+    state.view = {
       ...view,
       message:
         "El verificador rechazó la copia. Última lectura válida conservada",
-    });
+    };
     await user.click(await screen.findByRole("button", { name }));
     await waitFor(() =>
       expect(state.actions).toContainEqual({

@@ -9,7 +9,6 @@ import {
   sent,
   show,
   core as state,
-  project,
 } from "../test/harness";
 
 it("F03: ninguna posición está marcada y no se exporta sin selección", async () => {
@@ -25,11 +24,11 @@ it("F03: ninguna posición está marcada y no se exporta sin selección", async 
   });
   // Sin selección decide el núcleo: el borrador viaja tal cual, su rechazo
   // se pinta y la pantalla sigue siendo el borrador.
-  await project({
+  state.view = {
     ...draft,
     error: "Rechazo ficticio",
     error_code: "UI_INPUT",
-  });
+  };
   fireEvent.click(preview);
   expect((await screen.findByRole("alert")).textContent).toBe(
     "Rechazo ficticio",
@@ -38,7 +37,7 @@ it("F03: ninguna posición está marcada y no se exporta sin selección", async 
     { type: "preview_initial", label: "", slots: [] },
   ]);
   screen.getByRole("checkbox");
-  await project(draft);
+  state.view = draft;
   fireEvent.change(screen.getByLabelText("Etiqueta privada del destinatario"), {
     target: { value: "Redacción A" },
   });

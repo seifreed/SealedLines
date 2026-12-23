@@ -54,8 +54,11 @@ it("una respuesta anterior a un bloqueo del núcleo se descarta", async () => {
 });
 
 it("una acción en segundo plano no se envía mientras hay otra en curso", async () => {
+  // Con el reloj detenido no hay más sondeo que el primero.
+  vi.useFakeTimers();
   const { result } = renderHook(() => useController());
-  await settle(result);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(result.current.view).toBe(core.view);
   let results: boolean[] = [];
   await act(async () => {
     results = await Promise.all([

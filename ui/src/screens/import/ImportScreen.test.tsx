@@ -7,7 +7,6 @@ import {
   requested,
   rowOf,
   show,
-  core as state,
   project,
 } from "../../test/harness";
 
@@ -28,7 +27,7 @@ it("F01: el orden de día y mes se pregunta y no se revisa hasta elegir", async 
   ).toBe(true);
   await expectAccessible();
   await user.click(screen.getByRole("button", { name: "Día 4 del mes 3" }));
-  expect(state.actions.at(-1)).toEqual({
+  expect(requested().at(-1)).toEqual({
     type: "set_date_order",
     day_first: false,
   });
@@ -64,7 +63,7 @@ it("F01: la pregunta de fechas dice lo que hay en el archivo, marca lo elegido y
   );
   screen.getByText("Hasta que elijas no se puede revisar ningún tramo.");
   await user.click(screen.getByRole("button", { name: "Día 3 del mes 4" }));
-  expect(state.actions.at(-1)).toEqual({
+  expect(requested().at(-1)).toEqual({
     type: "set_date_order",
     day_first: true,
   });
