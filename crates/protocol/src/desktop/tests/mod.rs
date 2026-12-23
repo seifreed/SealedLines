@@ -1,10 +1,23 @@
+use super::view::private_lines;
 use super::*;
+use crate::{
+    Document, FrozenLine, SourceCase,
+    codes::{self, CodeError, Matrix},
+    read_document,
+    transcript::{ImportError, ImportSession},
+    vault::{Mode, Vault},
+};
 use sealedlines_diagnostics::testing::{capture, capture_lines, named};
 use sealedlines_diagnostics::{Config, Format};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::{cell::RefCell, collections::VecDeque};
+use std::{
+    path::PathBuf,
+    time::{Duration, SystemTime},
+};
 use tracing::level_filters::LevelFilter;
+use zeroize::Zeroizing;
 
 mod actions;
 mod diagnostics;
@@ -276,7 +289,7 @@ fn exchange_until_request(
     temp: &std::path::Path,
 ) -> (String, PathBuf) {
     unlock(c, DesktopMode::Source, d);
-    c.import = Some(
+    c.drafting.import = Some(
         ImportSession::parse(include_bytes!(
             "../../../../../examples/whatsapp/android.txt"
         ))

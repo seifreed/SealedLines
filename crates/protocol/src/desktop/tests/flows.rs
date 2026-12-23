@@ -8,15 +8,15 @@ fn v22_v27_role_mode_and_inactivity_clear_private_views() {
     let mut c = Controller::new(temp.path().join("vaults"));
     unlock(&mut c, DesktopMode::Viewer, &d);
     assert!(c.dispatch(Action::Import {}, &d).error.is_some());
-    c.last_activity = SystemTime::now() - Duration::from_secs(301);
+    c.session.last_activity = SystemTime::now() - Duration::from_secs(301);
     assert!(c.view().locked);
     unlock(&mut c, DesktopMode::Source, &d);
-    c.draft = Some(vec![FrozenLine {
+    c.drafting.draft = Some(vec![FrozenLine {
         alias: "A".into(),
         text: "PRIVATE_SENTINEL".into(),
     }]);
-    c.screen = Screen::Draft {
-        lines: private_lines(c.draft.as_ref().unwrap()),
+    c.display.screen = Screen::Draft {
+        lines: private_lines(c.drafting.draft.as_ref().unwrap()),
     };
     run(
         &mut c,
@@ -30,28 +30,23 @@ fn v22_v27_role_mode_and_inactivity_clear_private_views() {
             .unwrap()
             .contains("PRIVATE_SENTINEL")
     );
-    assert!(c.draft.is_none());
-    assert!(c.vault.is_none());
+    assert!(c.drafting.draft.is_none());
+    assert!(c.session.vault.is_none());
     assert!(serde_json::from_str::<Action>(r#"{"type":"import","path":"forbidden"}"#).is_err());
 }
-#[test]
-fn imp_desktop_date_question_error_codes_and_detected_source() {
-    let _serial = crate::test_support::TEST_LOCK.lock();
-    let temp = tempfile::tempdir().unwrap();
-    let d = dialogs();
-    let mut c = Controller::new(temp.path().join("vaults"));
-    unlock(&mut c, DesktopMode::Source, &d);
-    let file = |name: &str, bytes: &[u8]| {
-        let path = temp.path().join(name);
-        std::fs::write(&path, bytes).unwrap();
-        path
-    };
-    // Archivo sin prueba del orden de fecha: se pregunta antes de revisar.
-    d.open.borrow_mut().push_back(file(
+fn write_file(temp: &std::path::Path, name: &str, bytes: &[u8]) -> PathBuf {
+    let path = temp.join(name);
+    std::fs::write(&path, bytes).unwrap();
+    path
+}
+/// Archivo sin prueba del orden de fecha: se pregunta antes de revisar.
+fn ambiguous_date_is_asked_before_review(c: &mut Controller, d: &Dialog, temp: &std::path::Path) {
+    d.open.borrow_mut().push_back(write_file(
+        temp,
         "ambigua.txt",
         include_bytes!("../../../../../examples/whatsapp/fecha-ambigua.txt"),
     ));
-    let v = run(&mut c, Action::Import {}, &d);
+    let v = run(c, Action::Import {}, d);
     assert!(matches!(
         v.screen,
         Screen::Import {
@@ -63,11 +58,11 @@ fn imp_desktop_date_question_error_codes_and_detected_source() {
         }
     ));
     assert_eq!(v.error_code, None);
-    let v = c.dispatch(Action::PrepareRange { start: 2, end: 4 }, &d);
+    let v = c.dispatch(Action::PrepareRange { start: 2, end: 4 }, d);
     assert_eq!(v.error_code, Some("IMP_DATE_ORDER"));
     assert_eq!(v.error.as_deref(), Some(ImportError::DateOrder.message()));
     assert!(matches!(v.screen, Screen::Import { .. }));
-    let v = run(&mut c, Action::SetDateOrder { day_first: false }, &d);
+    let v = run(c, Action::SetDateOrder { day_first: false }, d);
     assert!(matches!(
         v.screen,
         Screen::Import {
@@ -77,12 +72,14 @@ fn imp_desktop_date_question_error_codes_and_detected_source() {
             ..
         }
     ));
-    let v = run(&mut c, Action::PrepareRange { start: 2, end: 4 }, &d);
+    let v = run(c, Action::PrepareRange { start: 2, end: 4 }, d);
     let Screen::Range { warnings, .. } = v.screen else {
         panic!("Revisión del tramo")
     };
     assert!(warnings.iter().any(|w| w.starts_with("Fecha ambigua")));
-    // Archivo no reconocido: código estable, frase clara y nada guardado.
+}
+/// Archivo no reconocido: código estable, frase clara y nada guardado.
+fn unrecognised_files_have_stable_codes(c: &mut Controller, d: &Dialog, temp: &std::path::Path) {
     for (name, bytes, code) in [
         (
             "compra.txt",
@@ -97,8 +94,8 @@ fn imp_desktop_date_question_error_codes_and_detected_source() {
             "IMP_JSON",
         ),
     ] {
-        d.open.borrow_mut().push_back(file(name, bytes));
-        let v = c.dispatch(Action::Import {}, &d);
+        d.open.borrow_mut().push_back(write_file(temp, name, bytes));
+        let v = c.dispatch(Action::Import {}, d);
         assert_eq!(v.error_code, Some(code), "{name}");
         let message = v.error.unwrap();
         assert!(
@@ -106,13 +103,24 @@ fn imp_desktop_date_question_error_codes_and_detected_source() {
             "{name}"
         );
     }
-    assert!(c.vault.as_ref().unwrap().list_cases(0).unwrap().is_empty());
-    // Telegram se detecta por el archivo elegido, sin preguntar la fuente.
-    d.open.borrow_mut().push_back(file(
+    assert!(
+        c.session
+            .vault
+            .as_ref()
+            .unwrap()
+            .list_cases(0)
+            .unwrap()
+            .is_empty()
+    );
+}
+/// Telegram se detecta por el archivo elegido, sin preguntar la fuente.
+fn telegram_is_detected_from_the_file(c: &mut Controller, d: &Dialog, temp: &std::path::Path) {
+    d.open.borrow_mut().push_back(write_file(
+        temp,
         "result.JSON",
         include_bytes!("../../../../../examples/telegram/result.json"),
     ));
-    let v = run(&mut c, Action::Import {}, &d);
+    let v = run(c, Action::Import {}, d);
     let Screen::Import {
         profile,
         date_order,
@@ -141,53 +149,64 @@ fn imp_desktop_date_question_error_codes_and_detected_source() {
             .iter()
             .any(|w| w.starts_with("Mensaje reenviado"))
     );
-    let v = run(&mut c, Action::PrepareRange { start: 2, end: 4 }, &d);
+    let v = run(c, Action::PrepareRange { start: 2, end: 4 }, d);
     let Screen::Range { lines, .. } = v.screen else {
         panic!("Revisión del tramo")
     };
     assert_eq!(lines.len(), 3);
 }
 #[test]
-fn v02_v05_v15_desktop_controller_full_flow_and_minimal_projections() {
+fn imp_desktop_date_question_error_codes_and_detected_source() {
     let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = Controller::new(temp.path().join("vaults"));
     unlock(&mut c, DesktopMode::Source, &d);
-    c.import = Some(
+    ambiguous_date_is_asked_before_review(&mut c, &d, temp.path());
+    unrecognised_files_have_stable_codes(&mut c, &d, temp.path());
+    telegram_is_detected_from_the_file(&mut c, &d, temp.path());
+}
+/// La fuente emite la entrega inicial; el tique no vale dos veces. Devuelve el recibo y el archivo.
+fn source_issues_initial(
+    c: &mut Controller,
+    d: &Dialog,
+    temp: &std::path::Path,
+) -> (String, PathBuf) {
+    unlock(c, DesktopMode::Source, d);
+    c.drafting.import = Some(
         ImportSession::parse(include_bytes!(
             "../../../../../examples/whatsapp/android.txt"
         ))
         .unwrap(),
     );
-    run(&mut c, Action::PrepareRange { start: 2, end: 4 }, &d);
+    run(c, Action::PrepareRange { start: 2, end: 4 }, d);
     run(
-        &mut c,
+        c,
         Action::AcceptRange {
             boundaries: true,
             participants: true,
             warnings: true,
         },
-        &d,
+        d,
     );
     let ticket = preview_id(run(
-        &mut c,
+        c,
         Action::PreviewInitial {
             label: "Redacción ficticia".into(),
             slots: vec![3],
         },
-        &d,
+        d,
     ));
-    let initial = temp.path().join("initial.slines");
+    let initial = temp.join("initial.slines");
     d.save.borrow_mut().push_back(initial.clone());
     let v = run(
-        &mut c,
+        c,
         Action::Commit {
             preview_id: ticket.clone(),
             confirm_all: false,
             codes: false,
         },
-        &d,
+        d,
     );
     let Screen::Case { case } = v.screen else {
         panic!("Caso guardado")
@@ -200,64 +219,97 @@ fn v02_v05_v15_desktop_controller_full_flow_and_minimal_projections() {
                 confirm_all: false,
                 codes: false
             },
-            &d
+            d
         )
         .error
         .is_some()
     );
-    unlock(&mut c, DesktopMode::Viewer, &d);
+    (id, initial)
+}
+/// El lector acepta la entrega sin ver lo privado y pide el 02. Devuelve el archivo de la petición.
+fn viewer_accepts_and_requests(
+    c: &mut Controller,
+    d: &Dialog,
+    temp: &std::path::Path,
+    initial: PathBuf,
+) -> PathBuf {
+    unlock(c, DesktopMode::Viewer, d);
     d.open.borrow_mut().push_back(initial);
-    let v = run(&mut c, Action::ChooseExchange {}, &d);
+    let v = run(c, Action::ChooseExchange {}, d);
     let json = serde_json::to_string(&v).unwrap();
     assert!(!json.contains("Si haces"));
     assert!(!json.contains("La cita"));
     let ticket = preview_id(v);
-    let v = run(&mut c, Action::AcceptDelivery { preview_id: ticket }, &d);
+    let v = run(c, Action::AcceptDelivery { preview_id: ticket }, d);
     let json = serde_json::to_string(&v).unwrap();
     assert!(json.contains("Si haces"));
     assert!(!json.contains("La cita"));
     assert!(!json.contains("Iris"));
-    let request = temp.path().join("request.slines");
+    let request = temp.join("request.slines");
     d.save.borrow_mut().push_back(request.clone());
     run(
-        &mut c,
+        c,
         Action::Request {
             position: 2,
             codes: false,
         },
-        &d,
+        d,
     );
-    run(&mut c, Action::CancelRequest { position: 2 }, &d);
-    run(&mut c, Action::ReactivateRequest { position: 2 }, &d);
-    unlock(&mut c, DesktopMode::Source, &d);
+    run(c, Action::CancelRequest { position: 2 }, d);
+    run(c, Action::ReactivateRequest { position: 2 }, d);
+    request
+}
+/// La fuente aprueba la petición. Devuelve el archivo de la ampliación.
+fn source_grants(
+    c: &mut Controller,
+    d: &Dialog,
+    temp: &std::path::Path,
+    request: PathBuf,
+) -> PathBuf {
+    unlock(c, DesktopMode::Source, d);
     d.open.borrow_mut().push_back(request);
-    let ticket = preview_id(run(&mut c, Action::ChooseExchange {}, &d));
-    let grant = temp.path().join("grant.slines");
+    let ticket = preview_id(run(c, Action::ChooseExchange {}, d));
+    let grant = temp.join("grant.slines");
     d.save.borrow_mut().push_back(grant.clone());
     run(
-        &mut c,
+        c,
         Action::Decide {
             preview_id: ticket,
             approve: true,
             confirm_all: false,
             codes: false,
         },
-        &d,
+        d,
     );
-    unlock(&mut c, DesktopMode::Viewer, &d);
-    run(&mut c, Action::OpenCase { id: id.clone() }, &d);
+    grant
+}
+/// El lector incorpora la ampliación y, al bloquear, nada privado queda en la vista.
+fn viewer_sees_the_grant_until_locked(c: &mut Controller, d: &Dialog, id: String, grant: PathBuf) {
+    unlock(c, DesktopMode::Viewer, d);
+    run(c, Action::OpenCase { id }, d);
     d.open.borrow_mut().push_back(grant);
-    let ticket = preview_id(run(&mut c, Action::ChooseExchange {}, &d));
-    let v = run(&mut c, Action::AcceptDelivery { preview_id: ticket }, &d);
+    let ticket = preview_id(run(c, Action::ChooseExchange {}, d));
+    let v = run(c, Action::AcceptDelivery { preview_id: ticket }, d);
     let json = serde_json::to_string(&v).unwrap();
     assert!(json.contains("Voy a denunciar"));
     assert!(!json.contains("La cita"));
-    run(&mut c, Action::Lock {}, &d);
+    run(c, Action::Lock {}, d);
     assert!(
         !serde_json::to_string(&c.view())
             .unwrap()
             .contains("Voy a denunciar")
     );
+}
+#[test]
+fn v02_v05_v15_desktop_controller_full_flow_and_minimal_projections() {
+    let _serial = crate::test_support::TEST_LOCK.lock();
+    let temp = tempfile::tempdir().unwrap();
+    let d = dialogs();
+    let mut c = Controller::new(temp.path().join("vaults"));
+    let (id, initial) = source_issues_initial(&mut c, &d, temp.path());
+    let request = viewer_accepts_and_requests(&mut c, &d, temp.path(), initial);
+    let grant = source_grants(&mut c, &d, temp.path(), request);
+    viewer_sees_the_grant_until_locked(&mut c, &d, id, grant);
 }
 #[test]
 fn v18_preview_expiry_and_demo_use_real_verifier_without_persistence() {
@@ -287,7 +339,7 @@ fn v18_preview_expiry_and_demo_use_real_verifier_without_persistence() {
     );
     assert!(!root.exists());
     unlock(&mut c, DesktopMode::Source, &d);
-    c.draft = Some(vec![FrozenLine {
+    c.drafting.draft = Some(vec![FrozenLine {
         alias: "A".into(),
         text: "Ficticio".into(),
     }]);
@@ -299,7 +351,7 @@ fn v18_preview_expiry_and_demo_use_real_verifier_without_persistence() {
         },
         &d,
     ));
-    c.ticket.as_mut().unwrap().created = SystemTime::now() - Duration::from_secs(121);
+    c.focus.ticket.as_mut().unwrap().created = SystemTime::now() - Duration::from_secs(121);
     assert!(
         c.dispatch(
             Action::Commit {
@@ -312,7 +364,15 @@ fn v18_preview_expiry_and_demo_use_real_verifier_without_persistence() {
         .error
         .is_some()
     );
-    assert!(c.vault.as_ref().unwrap().list_cases(0).unwrap().is_empty());
+    assert!(
+        c.session
+            .vault
+            .as_ref()
+            .unwrap()
+            .list_cases(0)
+            .unwrap()
+            .is_empty()
+    );
 }
 #[test]
 fn demo_denial_discrepancies_recipient_and_restart_are_ephemeral() {
