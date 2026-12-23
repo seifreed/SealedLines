@@ -759,7 +759,9 @@ mod tests {
         assert_eq!(rejected.len(), 4);
         assert_eq!(events.len(), 4);
         assert!(rejected.iter().all(|e| e["level"] == "WARN"));
-        assert_eq!(rejected[0]["reason"], "not_regular");
+        // Windows no deja abrir un directorio: el rechazo llega un paso antes.
+        let directory_reason = if cfg!(windows) { "open" } else { "not_regular" };
+        assert_eq!(rejected[0]["reason"], directory_reason);
         assert_eq!(rejected[0]["limit"], crate::DELIVERY_LIMIT);
         assert_eq!(rejected[0]["error_code"], "APP_INPUT");
         assert_eq!(rejected[1]["reason"], "limit");
