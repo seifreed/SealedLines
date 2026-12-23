@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 
 const LITERAL = "#[0-9a-f]{3}(?:[0-9a-f]{3})?|white";
 const REFERENCE = "var\\(\\s*--[\\w-]+\\s*\\)";
 const MINIMUM_RATIO = 4.5;
+const STYLESHEET = "ui/src/style.css";
+const IMPORT = /@import\s+"(\.[^"]+)"\s*;/g;
+const COMMENT = /\/\*[\s\S]*?\*\//g;
 // Pares «texto, fondo» que la interfaz muestra juntos.
 const PAIRS = [
   [":root", ":root"],
@@ -28,12 +32,34 @@ const PAIRS = [
 ];
 
 /**
+ * Lee una hoja de estilos y sustituye cada `@import "./otra.css";` por el contenido de
+ * ese archivo, en el mismo orden en que la cascada los aplica.
+ * @param {string} path Ruta de la hoja.
+ * @param {string[]} [seen] Hojas ya abiertas en esta cadena de importaciones.
+ * @returns {Promise<string>} Texto de la hoja con sus importaciones relativas resueltas.
+ */
+export async function readStylesheet(path, seen = []) {
+  assert.ok(!seen.includes(path), `Importación circular ${path}`);
+  const css = (await readFile(path, "utf8")).replace(COMMENT, "");
+  const parts = [];
+  let end = 0;
+  for (const match of css.matchAll(IMPORT)) {
+    const imported = join(dirname(path), match[1]);
+    parts.push(css.slice(end, match.index));
+    parts.push(await readStylesheet(imported, [...seen, path]));
+    end = match.index + match[0].length;
+  }
+  return parts.join("") + css.slice(end);
+}
+
+/**
  * Agrupa las declaraciones de una hoja de estilos por selector.
- * @param {string} css Texto de la hoja, sin reglas anidadas.
+ * @param {string} source Texto de la hoja, sin reglas anidadas.
  * @returns {Map<string, string>} Declaraciones concatenadas de cada selector.
  */
-export function parseRules(css) {
+export function parseRules(source) {
   const rules = new Map();
+  const css = source.replace(COMMENT, "");
   for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g))
     for (const selector of selectors.split(",")) {
       const name = selector.trim();
@@ -105,8 +131,8 @@ export function luminance(hex) {
  */
 export function contrasts(rules, pairs = PAIRS) {
   return pairs.map(([foreground, background]) => {
-    const a = luminance(color(rules, foreground, "color")),
-      b = luminance(color(rules, background, "background"));
+    const a = luminance(color(rules, foreground, "color"));
+    const b = luminance(color(rules, background, "background"));
     const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     assert.ok(
       ratio >= MINIMUM_RATIO,
@@ -124,9 +150,7 @@ export function contrasts(rules, pairs = PAIRS) {
 export async function main() {
   assert.equal(luminance("#000000"), 0);
   assert.equal(luminance("#ffffff"), 1);
-  const results = contrasts(
-    parseRules(await readFile("ui/src/style.css", "utf8")),
-  );
+  const results = contrasts(parseRules(await readStylesheet(STYLESHEET)));
   await mkdir("artifacts", { recursive: true });
   await writeFile(
     "artifacts/accessibility.json",
