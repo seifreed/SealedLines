@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
-import { color, contrasts, luminance, parseRules } from "./accessibility.mjs";
+import {
+  color,
+  contrasts,
+  luminance,
+  parseRules,
+  readStylesheet,
+} from "./accessibility.mjs";
 
 const rules = parseRules(`
   :root { --ink: #123; --paper: white; --accent: var(--ink); --loop: var(--loop);
@@ -16,6 +25,52 @@ const rules = parseRules(`
 test("las reglas se agrupan por selector y acumulan declaraciones", () => {
   assert.match(rules.get("button"), /background: #1b4d3e;/);
   assert.match(rules.get(".primary"), /color: #FFF;.*border: 0;/s);
+});
+
+test("los comentarios no forman parte de selectores ni declaraciones", () => {
+  const commented = parseRules(`
+    /* Texto */
+    :root { /* tinta */ --ink: #123; /* papel */ --paper: #fff; }
+    /* Botones { color: #000; } */
+    button { color: var(--ink); /* fondo */ background: var(--paper); }
+  `);
+  assert.deepEqual([...commented.keys()], [":root", "button"]);
+  assert.equal(color(commented, "button", "color"), "#112233");
+  assert.equal(color(commented, "button", "background"), "#ffffff");
+});
+
+test("las importaciones relativas se leen en el orden de la cascada", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "sealedlines-css-"));
+  const files = {
+    "index.css":
+      '/* orden */\n@import "./tokens.css";\n@import "./base.css";\n',
+    "tokens.css": ":root { --ink: #123; --paper: #fff; }\n",
+    "base.css": '@import "./links.css";\n:root { color: var(--ink); }\n',
+    "links.css": "a { color: #456; }\n",
+    "loop.css": '@import "./loop.css";\n',
+    "lost.css": '@import "./missing.css";\n',
+  };
+  try {
+    for (const [name, text] of Object.entries(files))
+      await writeFile(join(directory, name), text);
+    const css = await readStylesheet(join(directory, "index.css"));
+    assert.doesNotMatch(css, /@import|orden/);
+    const order = ["--ink: #123", "a { color", "color: var(--ink)"];
+    assert.deepEqual(
+      order.toSorted((a, b) => css.indexOf(a) - css.indexOf(b)),
+      order,
+    );
+    const imported = parseRules(css);
+    assert.equal(color(imported, ":root", "color"), "#112233");
+    assert.equal(color(imported, "a", "color"), "#445566");
+    await assert.rejects(
+      readStylesheet(join(directory, "loop.css")),
+      /Importación circular/,
+    );
+    await assert.rejects(readStylesheet(join(directory, "lost.css")), /ENOENT/);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 test("los colores literales se normalizan a seis dígitos", () => {

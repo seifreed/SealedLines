@@ -1,0 +1,5 @@
+/* Orden de la cascada: variables, elementos, componentes y pantallas. */
+@import "./tokens.css";
+@import "./base.css";
+@import "./components.css";
+@import "./screens.css";
