@@ -1,5 +1,5 @@
 import type { Rejection } from "../ipc/text";
-import type { View } from "../ipc/types";
+import type { Origin } from "./exchanges";
 
 /** Gesto local que puede fallar sin que el núcleo intervenga. */
 export type Gesture = "zoom" | "copy";
@@ -29,14 +29,6 @@ export interface LocalNotes {
 
 export const NO_NOTES: LocalNotes = { error: null, locked: false };
 
-/** La respuesta saca a la persona de donde vio el fallo: otra pantalla o bloqueo. */
-export function leaves(previous: View, next: View): boolean {
-  return (
-    previous.screen.type !== next.screen.type ||
-    (next.locked && !previous.locked)
-  );
-}
-
 /**
  * Notas que quedan tras una respuesta del núcleo. El aviso se retira siempre.
  * El fallo de un gesto sobrevive al sondeo y a los demás intercambios de
@@ -46,11 +38,13 @@ export function leaves(previous: View, next: View): boolean {
  */
 export function afterResponse(
   notes: LocalNotes,
-  background: boolean,
+  origin: Origin,
   left: boolean,
 ): LocalNotes {
   const kept =
-    notes.error?.kind === "gesture" && background && !left ? notes.error : null;
+    notes.error?.kind === "gesture" && origin !== "person" && !left
+      ? notes.error
+      : null;
   return kept === notes.error && !notes.locked
     ? notes
     : { error: kept, locked: false };

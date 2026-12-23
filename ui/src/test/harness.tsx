@@ -74,6 +74,11 @@ export const core = {
   calls: [] as [string, unknown][],
   /** Lo que tarda el núcleo en responder a `dispatch`; nulo, nada. */
   latency: null as (() => Promise<void>) | null,
+  /**
+   * Si no es nulo, responde a cada acción en lugar de `view`: la prueba
+   * decide qué proyección da el núcleo a cada una y cuándo.
+   */
+  answer: null as ((action: Action) => Promise<View>) | null,
   /** Si no es `undefined`, `dispatch` se rechaza con este valor. */
   rejection: undefined as unknown,
   /** Fallo de cualquier orden: promesa rechazada o excepción síncrona. */
@@ -98,6 +103,7 @@ function invoke(command: string, args: { action: Action }): Promise<unknown> {
   if (command !== "dispatch") return Promise.resolve(undefined);
   if (core.rejection !== undefined) return rejectWith(core.rejection);
   core.actions.push(args.action);
+  if (core.answer) return core.answer(args.action);
   const answer = core.view;
   return core.latency
     ? core.latency().then(() => answer)
@@ -128,6 +134,7 @@ beforeEach(() => {
   core.calls = [];
   core.rejection = undefined;
   core.latency = null;
+  core.answer = null;
   core.fail = null;
   core.listeners.clear();
   core.subscriptions = [];

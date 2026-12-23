@@ -27,7 +27,7 @@ function useFrames(
       const source = video.current;
       if (isClosed() || !source) return;
       const frame = captureLuma(source, canvas, maxPixels);
-      if (frame) await act({ type: "scan_frame", ...frame }, true);
+      if (frame) await act({ type: "scan_frame", ...frame }, "stream");
       if (!isClosed()) timer = setTimeout(() => void capture(), CAPTURE_MS);
     };
     void capture();

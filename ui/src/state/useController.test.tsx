@@ -66,7 +66,7 @@ it("una respuesta anterior a un bloqueo del núcleo se descarta", async () => {
   expect(result.current.notes.locked).toBe(true);
 });
 
-it("una acción en segundo plano no se envía mientras hay otra en curso", async () => {
+it("una consulta no se envía mientras hay otra acción en curso", async () => {
   // Con el reloj detenido no hay más sondeo que el primero.
   vi.useFakeTimers();
   const { result } = renderHook(() => useController());
@@ -76,7 +76,7 @@ it("una acción en segundo plano no se envía mientras hay otra en curso", async
   await act(async () => {
     results = await Promise.all([
       result.current.act({ type: "home" }),
-      result.current.act({ type: "status" }, true),
+      result.current.act({ type: "status" }, "probe"),
     ]);
   });
   expect(results).toEqual([true, false]);

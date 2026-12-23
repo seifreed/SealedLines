@@ -17,12 +17,13 @@ import { useZoom } from "./state/useZoom";
  */
 export function App() {
   const controller = useController();
-  const { view, busy, act, send, showError, showLocked } = controller;
+  const { view, busy, act, refresh, send, showError, showLocked } = controller;
   const zoom = useZoom(showError);
   const dialogs = useDialogs(view.screen.type);
   const forms = useForms(view);
   const { covered, uncover } = usePrivacy({
     act,
+    refresh,
     onLock: showLocked,
     onHide: dialogs.close,
   });
