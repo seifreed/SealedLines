@@ -10,18 +10,22 @@ import {
   fails,
   grant,
   initial,
+  parsed,
+  receiptClaims,
   request,
+  textAt,
   VERIFY_DIR,
 } from "./support.mjs";
 import {
   fixedV2,
+  freshChainV2,
   freshV2,
   position,
   revealedPositions,
 } from "./support-v2.mjs";
 
 test("formato 2: ejemplos fijos, cubo completo y petición sobre relleno", async () => {
-  const expected = JSON.parse(await fixedV2("esperado.json"));
+  const expected = parsed(await fixedV2("esperado.json"));
   const first = await fixedV2("01-inicial.slines");
   const ask = await fixedV2("02-pedir-contexto.slines");
   const more = await fixedV2("03-ampliacion.slines");
@@ -34,7 +38,7 @@ test("formato 2: ejemplos fijos, cubo completo y petición sobre relleno", async
   assert.deepEqual(revealedPositions(opened), expected.firstVisible);
   assert.deepEqual(revealedPositions(expanded), expected.afterGrantVisible);
   assert.equal(
-    expanded.lines[expected.afterGrantVisible[0] - 1].text,
+    textAt(expanded, expected.afterGrantVisible[0]),
     "Voy a denunciar el vertido.",
   );
   // El mensaje real nunca entregado y el relleno se ven igual: privados.
@@ -45,7 +49,11 @@ test("formato 2: ejemplos fijos, cubo completo y petición sobre relleno", async
     });
   assert.ok(!JSON.stringify(expanded).includes("PRIVADO_INTEROP_01"));
   // La petición sobre relleno es un documento v1 válido, pero esa ampliación no la responde.
-  assert.equal(document("envelope", filler).slot, expected.fillerRequested);
+  const fillerRequest = document("envelope", filler);
+  assert.equal(
+    fillerRequest.kind === "request" && fillerRequest.slot,
+    expected.fillerRequested,
+  );
   await assert.rejects(
     verifyChain(first, filler, more),
     fails("E_REQUEST_MISMATCH", 3),
@@ -63,7 +71,7 @@ test("formato 2: ejemplos fijos, cubo completo y petición sobre relleno", async
   await assert.rejects(verifyChain(first, request, more), fails("E_CHAIN", 2));
 });
 test("formato 2: emisión nueva de Node con señuelos de la biblioteca", async () => {
-  const fresh2 = await freshV2();
+  const fresh2 = await freshChainV2();
   const result = await verifyChain(
     fresh2.initial,
     fresh2.request,
@@ -72,7 +80,7 @@ test("formato 2: emisión nueva de Node con señuelos de la biblioteca", async (
   assert.equal(result.format, 2);
   assert.equal(result.lines.length, 16);
   assert.deepEqual(revealedPositions(result), [7, 8]);
-  assert.equal(result.lines[7].text, "Mensaje v2");
+  assert.equal(textAt(result, 8), "Mensaje v2");
   assert.ok(!JSON.stringify(result).includes("PRIVADO_V2_6"));
 });
 test("formato 2: el archivo no depende del tamaño real dentro del cubo", async () => {
@@ -85,12 +93,7 @@ test("formato 2: el archivo no depende del tamaño real dentro del cubo", async 
     assert.equal(result.lines.length, 16);
     assert.deepEqual(revealedPositions(result), [16]);
     lengths.add(made.initial.length);
-    const receipt = JSON.parse(
-      Buffer.from(
-        made.first.presentation.split("~")[0].split(".")[1],
-        "base64url",
-      ),
-    );
+    const receipt = receiptClaims(made.first.presentation);
     receipt.iss = "EMISOR";
     for (let slot = 1; slot <= 16; slot++) {
       assert.equal(receipt[position(slot)]._sd.length, 1);
@@ -102,7 +105,12 @@ test("formato 2: el archivo no depende del tamaño real dentro del cubo", async 
   assert.equal(shapes.size, 1);
 });
 test("formato 2: mezcla de versiones, cubos y tipos fuera del contrato", async () => {
-  const made = await freshV2();
+  const made = await freshChainV2();
+  /**
+   * @param {object} value
+   * @param {number} [v]
+   * @param {string} [kind]
+   */
   const envelope = (value, v = 2, kind = "initial") =>
     made.signJws(value).then((delivery) =>
       bytes({
@@ -139,13 +147,13 @@ test("formato 2: mezcla de versiones, cubos y tipos fuera del contrato", async (
   await assert.rejects(
     verifyChain(
       made.initial,
-      bytes({ ...JSON.parse(made.request), v: 2 }),
+      bytes({ ...parsed(made.request), v: 2 }),
       made.grant,
     ),
     fails("E_SCHEMA", 2),
   );
   await assert.rejects(
-    verifyChain(bytes({ ...JSON.parse(made.initial), v: 3 })),
+    verifyChain(bytes({ ...parsed(made.initial), v: 3 })),
     fails("E_SCHEMA", 1),
   );
   // Selección firmada que señala una posición de relleno: no hay revelación que la respalde.
@@ -157,6 +165,7 @@ test("formato 2: mezcla de versiones, cubos y tipos fuera del contrato", async (
   assert.equal((await verifyChain(made.initial)).format, 2);
 });
 test("formato 2: el CLI avisa del relleno y solo en ese formato", () => {
+  /** @param {string[]} files */
   const run = (...files) =>
     spawnSync(
       process.execPath,

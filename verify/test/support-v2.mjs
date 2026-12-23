@@ -8,14 +8,31 @@ import {
   receiptIdOf,
 } from "./support.mjs";
 
+/** @import { ChainResult } from "../types.mjs" */
+
+/**
+ * Forma de una emisión v2.
+ * @typedef {object} Shape
+ * @property {number} size Mensajes reales, contiguos.
+ * @property {number} start Posición del primer mensaje real.
+ * @property {number} bucket Posiciones del recibo.
+ * @property {number} receiptV Versión que declara el recibo.
+ */
+
+/** @param {string} name Ejemplo fijo del formato 2, con extensión. */
 export const fixedV2 = async (name) =>
   readFile(new URL(`interop-v2/${name}`, EXAMPLES_DIR));
+/** @param {number} slot */
 export const position = (slot) => `m${String(slot).padStart(3, "0")}`;
+/** @param {ChainResult} result */
 export const revealedPositions = (result) =>
   result.lines.filter((l) => l.kind === "revealed").map((l) => l.position);
 // Declaraciones y marco del recibo: mensajes reales en el tramo y señuelos en el resto.
+/** @param {Shape} shape */
 function bucketClaims({ size, start, bucket, receiptV }) {
+  /** @type {Record<string, unknown>} */
   const claims = { v: receiptV, iss: `urn:uuid:${randomUUID()}`, n: bucket };
+  /** @type {Record<string, object>} */
   const frame = {};
   const last = start + size - 1;
   for (let slot = 1; slot <= bucket; slot++) {
@@ -37,7 +54,9 @@ function bucketClaims({ size, start, bucket, receiptV }) {
 }
 
 // Petición y ampliación del mensaje anterior al revelado.
-async function expansion({ make, signJws, receiptId, requestId, slot }) {
+/** @param {Awaited<ReturnType<typeof freshV2>>} made */
+async function expansion({ make, signJws, receiptId, requestId, last }) {
+  const slot = last - 1;
   const second = await make("grant", slot);
   return {
     second,
@@ -48,8 +67,11 @@ async function expansion({ make, signJws, receiptId, requestId, slot }) {
 
 const DEFAULT_SHAPE = { size: 3, start: 6, bucket: 16, receiptV: 2 };
 
-// Emisión v2 de Node: `size` mensajes reales contiguos a partir de `start`; el resto del cubo son
-// señuelos de la biblioteca. Revela el último mensaje y amplía con el anterior, si existe.
+/**
+ * Emisión v2 de Node: `size` mensajes reales contiguos a partir de `start`; el resto del cubo son
+ * señuelos de la biblioteca. Revela el último mensaje.
+ * @param {Partial<Shape>} [shape]
+ */
 export async function freshV2(shape = {}) {
   const { size, start, bucket, receiptV } = { ...DEFAULT_SHAPE, ...shape };
   const { signJws, issuer, key } = ephemeralIssuer();
@@ -59,8 +81,12 @@ export async function freshV2(shape = {}) {
   });
   const receiptId = receiptIdOf(full);
   const requestId = randomUUID();
-  const make = async (kind, slot, v = 2) => ({
-    v,
+  /**
+   * @param {"initial" | "grant"} kind
+   * @param {number} slot
+   */
+  const make = async (kind, slot) => ({
+    v: 2,
     kind,
     receiptId,
     slots: [slot],
@@ -71,7 +97,7 @@ export async function freshV2(shape = {}) {
   });
   const last = start + size - 1;
   const first = await make("initial", last);
-  const result = {
+  return {
     key,
     signJws,
     make,
@@ -86,10 +112,14 @@ export async function freshV2(shape = {}) {
       delivery: await signJws(first),
     }),
   };
-  if (size === 1) return result;
-  const slot = last - 1;
-  return {
-    ...result,
-    ...(await expansion({ make, signJws, receiptId, requestId, slot })),
-  };
+}
+
+/**
+ * Emisión v2 de Node con la petición y la ampliación del mensaje anterior al revelado; el tramo
+ * necesita al menos dos mensajes.
+ * @param {Partial<Shape>} [shape]
+ */
+export async function freshChainV2(shape = {}) {
+  const made = await freshV2(shape);
+  return { ...made, ...(await expansion(made)) };
 }

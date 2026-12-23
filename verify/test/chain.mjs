@@ -10,8 +10,15 @@ import {
   grant,
   initial,
   newCase,
+  parsed,
+  receiptClaims,
   request,
+  signedReceipt,
+  textAt,
+  withFlippedSignature,
 } from "./support.mjs";
+
+/** @import { ErrorCode } from "../errors.mjs" */
 
 test("cinco contratos fijos y lectura del recibo conservado", async () => {
   for (const name of [
@@ -33,7 +40,7 @@ test("cinco contratos fijos y lectura del recibo conservado", async () => {
     expanded.lines.map((l) => l.kind),
     ["private", "revealed", "revealed"],
   );
-  assert.equal(expanded.lines[1].text, "Voy a denunciar el vertido.");
+  assert.equal(textAt(expanded, 2), "Voy a denunciar el vertido.");
   assert.equal(
     (await verifyChain(initial, null, null, first.receipt_id)).comparison,
     "identificador coincidente",
@@ -53,19 +60,21 @@ test("caso nuevo con claves efímeras y ambas firmas", async () => {
     newCase.request,
     newCase.grant,
   );
-  assert.equal(result.lines[1].text, "Contexto nuevo");
-  assert.equal(result.lines[2].text, "Mensaje nuevo");
+  assert.equal(textAt(result, 2), "Contexto nuevo");
+  assert.equal(textAt(result, 3), "Mensaje nuevo");
   assert.ok(!JSON.stringify(result).includes("PRIVADO_NUEVO_01"));
 });
 test("sobres y contexto incompatibles no producen una nueva lectura", async () => {
   const before = await verifyChain(initial);
-  const req = JSON.parse(request);
-  for (const [patch, code, file] of [
+  const req = parsed(request);
+  /** @type {[patch: object, code: ErrorCode, file: number][]} */
+  const mismatches = [
     [{ requestId: randomUUID() }, "E_REQUEST_MISMATCH", 3],
     [{ slot: 1 }, "E_REQUEST_MISMATCH", 3],
     [{ receiptId: "a".repeat(43) }, "E_CHAIN", 2],
     [{ contacto: "NO_DEBE_MOSTRARSE" }, "E_SCHEMA", 2],
-  ])
+  ];
+  for (const [patch, code, file] of mismatches)
     await assert.rejects(
       verifyChain(initial, bytes({ ...req, ...patch }), grant),
       fails(code, file),
@@ -79,21 +88,19 @@ test("sobres y contexto incompatibles no producen una nueva lectura", async () =
   assert.deepEqual(await verifyChain(initial), before);
 });
 test("perfil incorrecto con firma exterior válida se rechaza", async () => {
-  for (const [patch, code] of [
+  const [, disclosure] = newCase.first.presentation.split("~");
+  /** @type {[patch: object, code: ErrorCode][]} */
+  const profiles = [
     [{ slots: [1] }, "E_POSITION"],
     [{ slots: [3, 2] }, "E_POSITION"],
     [{ receiptId: "a".repeat(43) }, "E_RECEIPT_ID"],
     [{ contacto: "extra" }, "E_PROFILE"],
     [
-      {
-        presentation:
-          newCase.first.presentation +
-          newCase.first.presentation.split("~")[1] +
-          "~",
-      },
+      { presentation: newCase.first.presentation + disclosure + "~" },
       "E_DISCLOSURE",
     ],
-  ]) {
+  ];
+  for (const [patch, code] of profiles) {
     const envelope = {
       v: 1,
       kind: "initial",
@@ -116,13 +123,11 @@ test("perfil incorrecto con firma exterior válida se rechaza", async () => {
     );
 });
 test("firma interior inválida aunque la exterior sea válida", async () => {
-  const parts = newCase.first.presentation.split("~");
-  const compact = parts[0].split(".");
-  const signature = Buffer.from(compact[2], "base64url");
-  signature[0] ^= 1;
-  compact[2] = signature.toString("base64url");
-  parts[0] = compact.join(".");
-  const receiptId = createHash("sha256").update(parts[0]).digest("base64url");
+  const [, ...disclosures] = newCase.first.presentation.split("~");
+  const receipt = withFlippedSignature(
+    signedReceipt(newCase.first.presentation),
+  );
+  const receiptId = createHash("sha256").update(receipt).digest("base64url");
   await assert.rejects(
     verifyChain(
       bytes({
@@ -132,7 +137,7 @@ test("firma interior inválida aunque la exterior sea válida", async () => {
         delivery: await newCase.signJws({
           ...newCase.first,
           receiptId,
-          presentation: parts.join("~"),
+          presentation: [receipt, ...disclosures].join("~"),
         }),
       }),
     ),
@@ -141,7 +146,7 @@ test("firma interior inválida aunque la exterior sea válida", async () => {
 });
 test("perfil del recibo y revelación comprobados con firmas nuevas válidas", async () => {
   const parts = newCase.first.presentation.split("~");
-  const claims = JSON.parse(Buffer.from(parts[0].split(".")[1], "base64url"));
+  const claims = receiptClaims(newCase.first.presentation);
   // Recibos con firma válida cuyo contenido no cumple el perfil v1.
   for (const patch of [
     { n: 4 },
@@ -171,9 +176,10 @@ test("perfil del recibo y revelación comprobados con firmas nuevas válidas", a
       fails("E_PROFILE", 1),
     );
   }
-  const disclosure = JSON.parse(Buffer.from(parts[1], "base64url"));
+  const [receipt, encoded = "", ...rest] = parts;
+  const disclosure = parsed(Buffer.from(encoded, "base64url"));
   disclosure[2].text = "Texto cambiado";
-  parts[1] = bytes(disclosure).toString("base64url");
+  const changed = bytes(disclosure).toString("base64url");
   await assert.rejects(
     verifyChain(
       bytes({
@@ -182,7 +188,7 @@ test("perfil del recibo y revelación comprobados con firmas nuevas válidas", a
         key: newCase.key,
         delivery: await newCase.signJws({
           ...newCase.first,
-          presentation: parts.join("~"),
+          presentation: [receipt, changed, ...rest].join("~"),
         }),
       }),
     ),

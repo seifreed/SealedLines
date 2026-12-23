@@ -15,41 +15,76 @@ import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { bytes, fresh, newCase, VERIFY_DIR } from "./support.mjs";
+import {
+  bytes,
+  fresh,
+  newCase,
+  parsed,
+  VERIFY_DIR,
+  withFlippedSignature,
+} from "./support.mjs";
 
+/**
+ * @import { SpawnSyncReturns } from "node:child_process"
+ * @import { ErrorCode } from "../errors.mjs"
+ */
+
+/**
+ * Rutas de los tres archivos del caso nuevo.
+ * @typedef {Record<(typeof FILES)[number], string>} Paths
+ */
+
+const FILES = /** @type {const} */ (["initial", "request", "grant"]);
 const cliPath = fileURLToPath(new URL("cli.mjs", VERIFY_DIR));
+/**
+ * @param {string[]} args
+ * @param {string} [script]
+ */
 const runCli = (args, script = cliPath) =>
   spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+/**
+ * @param {ErrorCode} code
+ * @param {number} [file]
+ */
 const line = (code, file) =>
   `No se pudo verificar (${code}${file ? `, archivo ${file}` : ""}). No se muestra contenido.\n`;
 const USAGE =
   "Uso: node verify/cli.mjs inicial.slines [peticion.slines ampliacion.slines] [--receipt-id IDENTIFICADOR] [--show-text] [--help]\n";
 // La igualdad exacta de stderr demuestra que no hay contenido, rutas ni argumentos en el mensaje.
+/**
+ * @param {SpawnSyncReturns<string>} result
+ * @param {ErrorCode} code
+ * @param {number} [file]
+ */
 const rejected = (result, code, file) => {
   assert.equal(result.status, 1);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, line(code, file));
 };
+/** @param {SpawnSyncReturns<string>} result */
 const usage = (result) => {
   assert.equal(result.status, 2);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, USAGE);
 };
+/** @param {(paths: Paths, dir: string) => Promise<void>} action */
 async function withFiles(action) {
   const dir = await mkdtemp(join(tmpdir(), "sealedlines-verify-test-"));
   try {
-    const paths = {};
-    for (const name of ["initial", "request", "grant"]) {
-      paths[name] = join(dir, `${name}.slines`);
-      await writeFile(paths[name], newCase[name]);
-    }
-    await action(dir, paths);
+    /** @type {Paths} */
+    const paths = {
+      initial: join(dir, "initial.slines"),
+      request: join(dir, "request.slines"),
+      grant: join(dir, "grant.slines"),
+    };
+    for (const name of FILES) await writeFile(paths[name], newCase[name]);
+    await action(paths, dir);
   } finally {
     await rm(dir, { recursive: true });
   }
 }
 test("CLI: resumen sin cuerpos ni alias por defecto, texto explícito, stderr vacío", () =>
-  withFiles(async (dir, { initial, request, grant }) => {
+  withFiles(async ({ initial, request, grant }) => {
     const summary = runCli([initial]);
     assert.equal(summary.status, 0);
     assert.equal(summary.stderr, "");
@@ -78,7 +113,9 @@ test("CLI: resumen sin cuerpos ni alias por defecto, texto explícito, stderr va
     assert.ok(!chain.stdout.includes("Contexto nuevo"));
     assert.ok(!chain.stdout.includes("alias"));
     assert.deepEqual(
-      JSON.parse(chain.stdout).lines.map((l) => l.kind),
+      JSON.parse(chain.stdout).lines.map(
+        (/** @type {{ kind: string }} */ l) => l.kind,
+      ),
       ["private", "revealed", "revealed"],
     );
     const matched = runCli([initial, "--receipt-id", parsed.receipt_id]);
@@ -93,7 +130,7 @@ test("CLI: resumen sin cuerpos ni alias por defecto, texto explícito, stderr va
     assert.equal(help.stderr, "");
   }));
 test("CLI: cada fallo sale con código, índice de archivo y nada más", () =>
-  withFiles(async (dir, { initial, request, grant }) => {
+  withFiles(async ({ initial, request, grant }, dir) => {
     const secret = join(dir, "NOMBRE_PRIVADO.slines");
     await writeFile(
       secret,
@@ -125,21 +162,20 @@ test("CLI: cada fallo sale con código, índice de archivo y nada más", () =>
     rejected(runCli([initial, secret, grant]), "E_SCHEMA", 2);
     rejected(runCli([initial, grant, request]), "E_KIND", 2);
     rejected(runCli([initial, request, request]), "E_KIND", 3);
-    const envelope = JSON.parse(newCase.grant);
-    const parts = envelope.delivery.split(".");
-    const signature = Buffer.from(parts[2], "base64url");
-    signature[5] ^= 1;
-    parts[2] = signature.toString("base64url");
+    const envelope = parsed(newCase.grant);
     const tampered = join(dir, "alterada.slines");
     await writeFile(
       tampered,
-      bytes({ ...envelope, delivery: parts.join(".") }),
+      bytes({
+        ...envelope,
+        delivery: withFlippedSignature(envelope.delivery, 5),
+      }),
     );
     rejected(runCli([initial, request, tampered]), "E_OUTER_SIGNATURE", 3);
     rejected(runCli([tampered]), "E_KIND", 1);
   }));
 test("CLI: los errores de uso muestran la línea de uso y salen con 2", () =>
-  withFiles(async (dir, { initial, request }) => {
+  withFiles(async ({ initial, request }, dir) => {
     usage(runCli([]));
     usage(runCli([initial, request]));
     usage(runCli([initial, request, request, request]));
@@ -153,6 +189,7 @@ test("CLI: los errores de uso muestran la línea de uso y salen con 2", () =>
 // C1, marcas y controles bidireccionales, separadores de línea Unicode y U+FEFF.
 const TERMINAL_UNSAFE =
   /(?!\n)\p{Cc}|[\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]/u;
+/** @type {[from: number, to: number][]} */
 const UNSAFE_RANGES = [
   [0x00, 0x09],
   [0x0b, 0x1f],
@@ -163,6 +200,7 @@ const UNSAFE_RANGES = [
   [0x2066, 0x2069],
   [0xfeff, 0xfeff],
 ];
+/** @param {number} point */
 const isUnsafe = (point) =>
   UNSAFE_RANGES.some(([from, to]) => point >= from && point <= to);
 test("la expresión de caracteres peligrosos coincide con sus rangos, punto a punto", () => {
@@ -224,10 +262,12 @@ test("CLI: sin schemas/ o sin dependencias informa con código, sin traza ni rut
     );
     const input = join(dir, "initial.slines");
     await writeFile(input, newCase.initial);
-    for (const [target, code] of [
+    /** @type {[target: string, code: ErrorCode][]} */
+    const copies = [
       [copy, "E_SCHEMAS_UNAVAILABLE"],
       [bare, "E_DEPENDENCIES"],
-    ]) {
+    ];
+    for (const [target, code] of copies) {
       const result = runCli([input, "--show-text"], join(target, "cli.mjs"));
       rejected(result, code);
       assert.ok(!result.stderr.includes(dir));

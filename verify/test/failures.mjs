@@ -2,11 +2,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { document, verifyChain, VerifyError } from "../verify.mjs";
-import { bytes, fails, fresh, newCase, request } from "./support.mjs";
+import {
+  bytes,
+  fails,
+  fresh,
+  newCase,
+  parsed,
+  request,
+  withFlippedSignature,
+} from "./support.mjs";
+
+/** @import { ErrorCode } from "../errors.mjs" */
 
 test("JSON estricto: duplicados, enteros, Unicode, profundidad, BOM y límites", () => {
-  const req = JSON.parse(request);
-  for (const [bad, code] of [
+  const req = parsed(request);
+  /** @type {[bad: Buffer, code: ErrorCode][]} */
+  const malformed = [
     [Buffer.from("\ufeff" + request), "E_ENCODING"],
     [Buffer.from('{"v":1,"v":1}'), "E_JSON"],
     [Buffer.from('{"v":1e0}'), "E_JSON"],
@@ -18,7 +29,8 @@ test("JSON estricto: duplicados, enteros, Unicode, profundidad, BOM y límites",
     [Buffer.from([0xff]), "E_ENCODING"],
     [Buffer.alloc(0), "E_SIZE"],
     [Buffer.from("{}"), "E_SCHEMA"],
-  ])
+  ];
+  for (const [bad, code] of malformed)
     assert.throws(() => document("envelope", bad), fails(code));
   assert.throws(
     () =>
@@ -35,13 +47,13 @@ test("JSON estricto: duplicados, enteros, Unicode, profundidad, BOM y límites",
   );
 });
 // Cada clase de fallo conserva su código y el archivo al que corresponde.
+/** @param {Buffer} envelopeBytes */
 const flip = (envelopeBytes) => {
-  const envelope = JSON.parse(envelopeBytes);
-  const parts = envelope.delivery.split(".");
-  const signature = Buffer.from(parts[2], "base64url");
-  signature[0] ^= 1;
-  parts[2] = signature.toString("base64url");
-  return bytes({ ...envelope, delivery: parts.join(".") });
+  const envelope = parsed(envelopeBytes);
+  return bytes({
+    ...envelope,
+    delivery: withFlippedSignature(envelope.delivery),
+  });
 };
 test("fallos de firma exterior y de clave: código y archivo", async () => {
   const { initial, request, grant, key } = newCase;
@@ -56,23 +68,23 @@ test("fallos de firma exterior y de clave: código y archivo", async () => {
   // Firma exterior hecha con otra clave: la clave aportada es válida, pero no la verifica.
   const other = await fresh();
   await assert.rejects(
-    verifyChain(bytes({ ...JSON.parse(initial), key: other.key })),
+    verifyChain(bytes({ ...parsed(initial), key: other.key })),
     fails("E_OUTER_SIGNATURE", 1),
   );
   // Cabecera sustituida por otra con un algoritmo no admitido.
-  const swapped = JSON.parse(initial).delivery.split(".");
+  const swapped = parsed(initial).delivery.split(".");
   swapped[0] = bytes({
     alg: "HS256",
     typ: "sealedlines-delivery+jwt",
   }).toString("base64url");
   await assert.rejects(
-    verifyChain(bytes({ ...JSON.parse(initial), delivery: swapped.join(".") })),
+    verifyChain(bytes({ ...parsed(initial), delivery: swapped.join(".") })),
     fails("E_OUTER_SIGNATURE", 1),
   );
   // Coordenada con codificación no canónica y punto fuera de la curva.
   for (const x of ["A".repeat(42) + "B", "A".repeat(43)])
     await assert.rejects(
-      verifyChain(bytes({ ...JSON.parse(initial), key: { ...key, x } })),
+      verifyChain(bytes({ ...parsed(initial), key: { ...key, x } })),
       fails("E_KEY", 1),
     );
 });
@@ -93,7 +105,7 @@ test("fallos de tipo de sobre, lectura estricta y esquema: código y archivo", a
     verifyChain(
       initial,
       request,
-      bytes({ v: 1, kind: "grant", delivery: JSON.parse(initial).delivery }),
+      bytes({ v: 1, kind: "grant", delivery: parsed(initial).delivery }),
     ),
     fails("E_KIND", 3),
   );
@@ -103,7 +115,7 @@ test("fallos de tipo de sobre, lectura estricta y esquema: código y archivo", a
     fails("E_SCHEMA", 1),
   );
   await assert.rejects(
-    verifyChain(bytes({ ...JSON.parse(initial), v: 2 })),
+    verifyChain(bytes({ ...parsed(initial), v: 2 })),
     fails("E_SCHEMA", 1),
   );
   await assert.rejects(
@@ -144,13 +156,16 @@ test("fallos de cadena, de posición e inesperados: código y archivo", async ()
   await assert.rejects(
     verifyChain(
       initial,
-      bytes({ ...JSON.parse(request), slot: 3 }),
+      bytes({ ...parsed(request), slot: 3 }),
       bytes({ v: 1, kind: "grant", delivery: await newCase.signJws(revealed) }),
     ),
     fails("E_POSITION", 2),
   );
   // Un fallo inesperado (aquí, un argumento que no son bytes) no escapa sin código.
-  await assert.rejects(verifyChain(null), fails("E_INTERNAL", 1));
+  await assert.rejects(
+    Reflect.apply(verifyChain, undefined, [null]),
+    fails("E_INTERNAL", 1),
+  );
 });
 test("el error no transporta contenido y la causa de biblioteca queda aparte", async () => {
   const error = await verifyChain(
@@ -162,5 +177,8 @@ test("el error no transporta contenido y la causa de biblioteca queda aparte", a
   assert.equal(decoding.code, "E_ENCODING");
   assert.ok(decoding.cause instanceof TypeError);
   assert.equal(String(decoding), "VerifyError: Formato o contexto no válido");
-  assert.throws(() => new VerifyError("E_INVENTADO"), TypeError);
+  assert.throws(
+    () => Reflect.construct(VerifyError, ["E_INVENTADO"]),
+    TypeError,
+  );
 });
