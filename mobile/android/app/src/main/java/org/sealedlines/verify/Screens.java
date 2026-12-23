@@ -33,6 +33,12 @@ final class Screens {
 
     /** @param foreground la actividad está delante y puede usar la cámara */
     void render(ViewState state, boolean foreground) {
+        boolean reading = foreground && state.screen == ViewState.Screen.SCAN;
+        // La cámara se suelta antes de retirar su vista previa de la pantalla.
+        if (scanner != null && !(reading && scannerTicket == state.ticket)) {
+            scanner.close();
+            scanner = null;
+        }
         show(R.id.home, state.screen == ViewState.Screen.HOME);
         show(R.id.scan, state.screen == ViewState.Screen.SCAN);
         show(R.id.result, state.screen == ViewState.Screen.RESULT);
@@ -47,7 +53,9 @@ final class Screens {
                 report.show(state.report, state.comparison);
                 break;
         }
-        renderCamera(state, foreground);
+        if (reading && scanner == null) {
+            openCamera(state.ticket);
+        }
     }
 
     private void show(int id, boolean visible) {
@@ -82,33 +90,25 @@ final class Screens {
         }
     }
 
-    /** Una cámara por lectura: se abre al entrar y se suelta al salir. */
-    private void renderCamera(ViewState state, boolean foreground) {
-        boolean reading = foreground && state.screen == ViewState.Screen.SCAN;
-        if (scanner != null && !(reading && scannerTicket == state.ticket)) {
-            scanner.close();
-            scanner = null;
-        }
-        if (reading && scanner == null) {
-            long ticket = state.ticket;
-            scannerTicket = ticket;
-            scanner =
-                    new Scanner(
-                            activity,
-                            activity.findViewById(R.id.preview),
-                            core,
-                            new Scanner.Listener() {
-                                @Override
-                                public void onFrame(int width, int height, byte[] luma) {
-                                    presenter.frame(ticket, width, height, luma);
-                                }
+    /** Una cámara por lectura: sus imágenes y sus fallos llevan su identificador. */
+    private void openCamera(long ticket) {
+        scannerTicket = ticket;
+        scanner =
+                new Scanner(
+                        activity,
+                        activity.findViewById(R.id.preview),
+                        core,
+                        new Scanner.Listener() {
+                            @Override
+                            public void onFrame(int width, int height, byte[] luma) {
+                                presenter.frame(ticket, width, height, luma);
+                            }
 
-                                @Override
-                                public void onUnavailable() {
-                                    presenter.cameraUnavailable(ticket);
-                                }
-                            });
-            scanner.open();
-        }
+                            @Override
+                            public void onUnavailable() {
+                                presenter.cameraUnavailable(ticket);
+                            }
+                        });
+        scanner.open();
     }
 }

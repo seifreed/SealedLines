@@ -23,7 +23,7 @@ class PresenterTest {
     private static final byte[] LUMA = {0};
 
     /** Hilo de pega: guarda las tareas y las ejecuta a petición, en orden. */
-    private static final class Thread implements Executor {
+    private static final class FakeThread implements Executor {
         private final Queue<Runnable> tasks = new ArrayDeque<>();
 
         @Override
@@ -93,9 +93,9 @@ class PresenterTest {
     }
 
     private final Engine engine = new Engine();
-    private final Thread io = new Thread();
-    private final Thread core = new Thread();
-    private final Thread main = new Thread();
+    private final FakeThread io = new FakeThread();
+    private final FakeThread core = new FakeThread();
+    private final FakeThread main = new FakeThread();
     private final Presenter presenter = new Presenter(engine, io, core, main);
     private final Screen screen = new Screen();
 
