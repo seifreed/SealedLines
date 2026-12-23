@@ -9,7 +9,7 @@
   },
   "scripts": {
     "test": "node --test verify.test.mjs",
-    "typecheck": "tsc --project tsconfig.json"
+    "typecheck": "tsc --project tsconfig.json && tsc --project web/tsconfig.json"
   },
   "dependencies": {
     "@sd-jwt/core": "0.25.2",

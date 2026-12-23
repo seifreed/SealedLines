@@ -5,7 +5,7 @@ import { VerifyError } from "./errors.mjs";
 /** @import { ValidateFunction } from "ajv/dist/2020.js" */
 
 // Los cinco contratos v1 y los tres que cambian en la versión 2. Cabecera y revelación son comunes.
-const SCHEMAS = /** @type {const} */ ([
+export const SCHEMAS = /** @type {const} */ ([
   "envelope",
   "header",
   "delivery",

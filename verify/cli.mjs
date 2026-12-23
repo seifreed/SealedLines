@@ -1,3 +1,4 @@
+import { escapeUnsafe } from "./display.mjs";
 import { CODES, VerifyError } from "./errors.mjs";
 import { InputError, inputs } from "./input.mjs";
 
@@ -72,18 +73,11 @@ function parse(args) {
 }
 
 /**
- * JSON.stringify solo escapa C0. Se escapan además DEL, C1 (incluido el CSI de 8 bits), los
- * separadores de línea Unicode, las marcas y controles bidireccionales y U+FEFF, que alterarían
- * un terminal. Fuera de las cadenas el JSON es ASCII, así que el documento sigue siendo válido
- * y se recupera el mismo texto al analizarlo.
- * @param {string} json
- * @returns {string}
+ * JSON.stringify solo escapa C0. Se escapan además los caracteres de `display.mjs`, que
+ * alterarían un terminal. Fuera de las cadenas el JSON es ASCII, así que el documento sigue
+ * siendo válido y se recupera el mismo texto al analizarlo.
  */
-const terminalSafe = (json) =>
-  json.replace(
-    /[\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g,
-    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  );
+const terminalSafe = escapeUnsafe;
 
 /**
  * Una línea sin alias ni texto, salvo que se haya autorizado mostrarlos.

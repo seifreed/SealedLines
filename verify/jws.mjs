@@ -38,6 +38,9 @@ import {
  */
 
 const ALGORITHMS = ["ES256"];
+/** Caracteres base64 que codifican un grupo completo de tres bytes. */
+const BASE64_GROUP = 4;
+const TOLERANT_UTF8 = new TextDecoder("utf-8", { ignoreBOM: true });
 export const DELIVERY_TYP = "sealedlines-delivery+jwt";
 export const RECEIPT_TYP = "sealedlines+sd-jwt";
 
@@ -125,8 +128,13 @@ export function declaredVersion(compact) {
   const encodedPayload = compact.split(".")[1];
   if (encodedPayload === undefined) return undefined;
   try {
-    const payload = base64url.decode(encodedPayload);
-    return JSON.parse(new TextDecoder().decode(payload))?.v;
+    // Lectura tolerante, como la que hacía `Buffer`: un carácter suelto al final no aporta
+    // bytes y la marca BOM no se retira. Lo que no sea canónico lo rechaza el paso de la firma.
+    const loose = encodedPayload.length % BASE64_GROUP === 1;
+    const payload = base64url.decode(
+      loose ? encodedPayload.slice(0, -1) : encodedPayload,
+    );
+    return JSON.parse(TOLERANT_UTF8.decode(payload))?.v;
   } catch {
     return undefined;
   }
