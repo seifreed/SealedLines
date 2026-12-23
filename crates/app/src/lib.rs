@@ -1,5 +1,6 @@
 //! Servicio local: comprometer antes de escribir, recuperar sin volver a firmar.
 //! Los casos de uso solo conocen el dominio y los puertos de [`ports`].
+#![forbid(unsafe_code)]
 pub mod demo;
 mod error;
 mod export;

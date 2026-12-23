@@ -35,22 +35,25 @@ tracing = "=0.1.45"
 qrcode = { version = "=0.15.0", default-features = false }
 rqrr = { version = "=0.11.0", default-features = false }
 
-# Criterio C6 de la refactorización. Están en `warn` mientras dura; el control
-# usa `-D warnings`, así que `scripts/clippy.sh` mantiene como aviso solo los
-# que aún no se cumplen. El último paquete los sube a `deny`.
+# Criterio C6 de la refactorización: todo en `deny`. El control es el comando
+# literal `cargo clippy --workspace --all-targets --locked -- -D warnings`.
+# `unsafe_code` se prohíbe con `#![forbid(unsafe_code)]` en los crates que no
+# hablan con el sistema (`protocol`, `app`, `desktop`); `store` lo necesita
+# para SQLCipher y la API de Windows, con cada bloque justificado.
 [workspace.lints.rust]
-unreachable_pub = "warn"
+unreachable_pub = "deny"
 
 [workspace.lints.clippy]
-unwrap_used = "warn"
-expect_used = "warn"
-panic = "warn"
-todo = "warn"
-dbg_macro = "warn"
-print_stdout = "warn"
-cast_possible_truncation = "warn"
-cast_sign_loss = "warn"
-too_many_lines = "warn"
-too_many_arguments = "warn"
-cognitive_complexity = "warn"
-wildcard_imports = "warn"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+cast_possible_truncation = "deny"
+cast_sign_loss = "deny"
+too_many_lines = "deny"
+too_many_arguments = "deny"
+cognitive_complexity = "deny"
+wildcard_imports = "deny"
+undocumented_unsafe_blocks = "deny"

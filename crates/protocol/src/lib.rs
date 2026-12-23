@@ -1,4 +1,5 @@
 //! Lectura estructural v1. Ningún resultado de este módulo acredita una firma.
+#![forbid(unsafe_code)]
 pub mod codes;
 mod document;
 mod error;

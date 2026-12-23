@@ -280,6 +280,7 @@ fn wipe_refuses_a_store_open_in_another_session_and_touches_nothing() {
 fn io_failure_midway_is_reported_and_never_looks_like_a_clean_wipe() {
     use std::os::unix::fs::PermissionsExt;
     let _serial = TEST_LOCK.lock();
+    // SAFETY: `geteuid` no recibe argumentos, no falla y no toca memoria.
     if unsafe { libc::geteuid() } == 0 {
         eprintln!("Como superusuario los permisos no impiden la escritura: prueba omitida");
         return;
@@ -349,6 +350,7 @@ fn wipe_events_carry_step_and_kind_and_duress_paths_are_silent() {
     open.lock();
 
     #[cfg(unix)]
+    // SAFETY: `geteuid` no recibe argumentos, no falla y no toca memoria.
     if unsafe { libc::geteuid() } != 0 {
         use std::os::unix::fs::PermissionsExt;
         let chmod = |mode: u32| {

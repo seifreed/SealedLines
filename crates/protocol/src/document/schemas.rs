@@ -33,17 +33,36 @@ const ALL: [Schema; 8] = [
     Schema::ReceiptV2,
 ];
 
-// Punto único de `expect` de los esquemas: son archivos del repositorio
-// embebidos al compilar y `tests/contracts.rs` los ejercita todos, así que
-// un fallo aquí es un defecto de compilación, no una entrada del usuario.
+/// Por qué un contrato embebido no sirve. Solo puede darse por un defecto
+/// del repositorio, nunca por una entrada del usuario.
+#[derive(Debug)]
+pub(super) enum Defect {
+    /// El archivo no es JSON.
+    Json,
+    /// No es un JSON Schema 2020-12 válido.
+    Contract,
+    /// No se puede compilar sin red.
+    Compile,
+}
+
+/// Compila los ocho contratos embebidos, en el orden de [`ALL`].
+pub(super) fn compile_all() -> Result<[jsonschema::Validator; 8], Defect> {
+    let mut validators = Vec::with_capacity(ALL.len());
+    for schema in ALL {
+        let schema: Value = serde_json::from_str(schema.source()).map_err(|_| Defect::Json)?;
+        jsonschema::meta::validate(&schema).map_err(|_| Defect::Contract)?;
+        validators.push(jsonschema::validator_for(&schema).map_err(|_| Defect::Compile)?);
+    }
+    validators.try_into().map_err(|_| Defect::Compile)
+}
+
+#[expect(
+    clippy::expect_used,
+    reason = "los esquemas van embebidos en el binario y la prueba `embedded_schemas_compile` falla si alguno no compila: aquí no llega ninguna entrada del usuario"
+)]
 static VALIDATORS: LazyLock<[jsonschema::Validator; 8]> = LazyLock::new(|| {
     let started = crate::metrics::start();
-    let validators = ALL.map(|schema| {
-        let schema: Value =
-            serde_json::from_str(schema.source()).expect("Esquema integrado válido");
-        jsonschema::meta::validate(&schema).expect("Contrato JSON Schema 2020-12 válido");
-        jsonschema::validator_for(&schema).expect("Contrato integrado compilable sin red")
-    });
+    let validators = compile_all().expect("Contratos integrados válidos y compilables sin red");
     tracing::debug!(
         event_name = "schema.initialized",
         count = validators.len(),

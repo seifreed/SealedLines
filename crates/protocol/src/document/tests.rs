@@ -112,6 +112,10 @@ fn assert_rejected_once(rejected: &Rejected<'_>) {
 }
 #[test]
 fn log_document_rejection_once_with_kind_and_cause() {
+    // Los esquemas se compilan una vez por proceso y lo anuncian con
+    // `schema.initialized`: se fuerza aquí para que ese evento no caiga dentro
+    // de una captura que cuenta eventos.
+    assert!(read_document(Document::Envelope, INITIAL).is_ok());
     let long = format!(
         r#"{{"v":1,"kind":"request","relleno":"{}"}}"#,
         "CENTINELA".repeat(600)
@@ -198,4 +202,11 @@ fn log_valid_documents_only_at_trace_and_never_per_disclosure() {
     }
     assert_eq!(read.last().unwrap()["kind"], "envelope");
     assert_eq!(read.last().unwrap()["bytes"], INITIAL.len());
+}
+
+/// Respalda el único `expect` de los esquemas: los ocho contratos embebidos
+/// son JSON, JSON Schema 2020-12 válido y compilables sin red.
+#[test]
+fn embedded_schemas_compile() {
+    assert!(schemas::compile_all().is_ok());
 }

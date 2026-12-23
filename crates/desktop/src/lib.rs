@@ -1,4 +1,5 @@
 //! Controlador local sin ventana. React solo recibe proyecciones por lista positiva.
+#![forbid(unsafe_code)]
 mod action;
 mod controller;
 mod failure;
