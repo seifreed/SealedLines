@@ -25,9 +25,12 @@ const DEFAULT_BUNDLE = new Map([
 
 const currentRevision = () =>
   process.env.SEALEDLINES_REVISION ?? capture("git", ["rev-parse", "HEAD"]);
+// Solo cuentan los archivos seguidos: el repositorio no publica su lista de
+// ignorados, así que en un clon limpio `node_modules/`, `target/` y el resto de
+// salidas de compilación aparecen sin seguimiento y no son cambios del código.
 const sourceStatus = () =>
   process.env.SEALEDLINES_SOURCE_DIRTY === undefined
-    ? capture("git", ["status", "--porcelain"])
+    ? capture("git", ["status", "--porcelain", "--untracked-files=no"])
     : process.env.SEALEDLINES_SOURCE_DIRTY;
 /** @param {string} status */
 const isDirty = (status) => status !== "" && status !== "false";

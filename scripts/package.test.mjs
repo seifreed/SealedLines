@@ -94,7 +94,15 @@ if (process.env.SEALEDLINES_TEST_MUTATE === 'yes') {
   );
   assert.equal((await report()).sourceChangedDuringBuild, true);
   assert.equal((await report()).dirty, true);
+  // Un archivo sin seguimiento no es un cambio del código: las salidas de
+  // compilación de un clon limpio lo son. Uno preparado para confirmar, sí.
   await writeFile(join(directory, "cambio-sin-confirmar"), "ficticio");
+  assert.equal(
+    run(process.execPath, ["scripts/package.mjs", "--no-bundle"]).status,
+    0,
+  );
+  assert.equal((await report()).dirty, false);
+  assert.equal(run("git", ["add", "cambio-sin-confirmar"]).status, 0);
   assert.equal(
     run(process.execPath, ["scripts/package.mjs", "--no-bundle"]).status,
     0,
