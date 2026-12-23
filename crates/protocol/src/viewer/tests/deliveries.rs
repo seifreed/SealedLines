@@ -1,0 +1,96 @@
+//! Entregas del formato v1: primera entrega, ampliación, duplicados, contexto y cotejo.
+use super::*;
+
+#[test]
+fn v02_first_delivery_shows_only_position_three_and_is_not_compared() {
+    let verified = verify_initial(INITIAL).unwrap();
+    assert_eq!(verified.positions(), vec![3]);
+    let case = ViewerCase::open(verified).unwrap();
+    assert_eq!(case.comparison(), Comparison::Pending);
+    assert!(matches!(
+        case.visible_lines()[0],
+        VisibleLine::Private { position: 1 }
+    ));
+    assert!(matches!(
+        case.visible_lines()[1],
+        VisibleLine::Private { position: 2 }
+    ));
+    assert!(
+        matches!(&case.visible_lines()[2], VisibleLine::Revealed { alias, text, .. } if alias == "B" && text == "Si haces eso, no vuelvas mañana.")
+    );
+}
+
+#[test]
+fn v05_grant_of_a_pending_request_reveals_its_position_and_no_other() {
+    let mut case = case_awaiting_grant();
+    assert_eq!(case.incorporate(GRANT), Ok(ImportResult::Applied));
+    assert!(
+        matches!(&case.visible_lines()[1], VisibleLine::Revealed { position: 2, alias, text } if alias == "A" && text == "Voy a denunciar el vertido.")
+    );
+    assert!(matches!(
+        case.visible_lines()[0],
+        VisibleLine::Private { .. }
+    ));
+}
+
+#[test]
+fn v10_exact_duplicates_of_applied_deliveries_change_nothing() {
+    let mut case = case_awaiting_grant();
+    case.incorporate(GRANT).unwrap();
+    assert_eq!(case.incorporate(GRANT), Ok(ImportResult::AlreadyApplied));
+    assert_eq!(case.incorporate(INITIAL), Ok(ImportResult::AlreadyApplied));
+}
+
+#[test]
+fn v06_grant_alone_in_an_empty_viewer_asks_for_the_initial_delivery() {
+    assert!(matches!(verify_initial(GRANT), Err(Error::UnknownReceipt)));
+}
+
+#[test]
+fn v06_grant_nobody_requested_is_rejected_without_changing_the_view() {
+    let mut case = case();
+    let before = case.visible_lines();
+    assert_eq!(case.incorporate(GRANT), Err(Error::RequestMismatch));
+    assert!(case.visible_lines() == before);
+}
+
+#[test]
+fn v07_delivery_of_another_receipt_is_a_conflict_without_changing_the_view() {
+    let mut case = case();
+    let before = case.visible_lines();
+    assert_eq!(case.incorporate(OTHER), Err(Error::ReceiptConflict));
+    assert!(case.visible_lines() == before);
+}
+
+#[test]
+fn v04_wrong_reference_suspends_incorporating_deliveries() {
+    let mut case = case();
+    assert_eq!(
+        case.compare_receipt("otra referencia"),
+        Err(Error::CompareMismatch)
+    );
+    assert_eq!(case.incorporate(GRANT), Err(Error::CompareMismatch));
+}
+
+#[test]
+fn v04_right_reference_after_a_wrong_one_leaves_the_case_matched() {
+    let mut case = case();
+    case.compare_receipt("otra referencia").unwrap_err();
+    case.compare_receipt(&case.receipt_id.clone()).unwrap();
+    assert_eq!(case.comparison(), Comparison::Matched);
+}
+
+#[test]
+fn v07_second_receipt_opens_an_independent_case() {
+    let case = case();
+    let independent = ViewerCase::open(verify_initial(OTHER).unwrap()).unwrap();
+    assert_ne!(independent.receipt_id(), case.receipt_id());
+}
+
+#[test]
+fn v08_delivery_modified_after_signing_never_changes_the_view() {
+    let mut case = case();
+    let before = case.visible_lines();
+    assert_eq!(case.incorporate(&tampered()), Err(Error::Signature));
+    assert!(case.visible_lines() == before);
+}
