@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Aranés: se ofrece a cualquier configuración en occitano. Las claves `reject_` y `notice_` traducen los códigos que
+     envía el núcleo Rust, con el mismo texto que la aplicación de escritorio. -->
+<resources>
+
+    <!-- Inicio -->
+    <string name="home_title">Comprovar un liurament</string>
+    <string name="home_intro">Daurís eth fichèr .slines que t\'an enviat o lieg es còdis dera auta pantalha. Era comprovacion que se hè en aguest telefon: non se sauve arren e era aplicacion non a cap d\'accès ath hilat.</string>
+    <string name="open_file">Daurir un fichèr</string>
+    <string name="scan_codes">Liéger còdis damb era camèra</string>
+    <string name="disclaimer_title">Qué demòstre e qué non</string>
+    <string name="disclaimer">SealedLines que compròve qu\'es posicions visibles pertanhen a un tram signat locaument per qui lo emetec. Non ei cap un certificat d\'autenticitat de WhatsApp ne ua pròva d\'autoria, de dates reaus, de veracitat o de validesa judiciau. Era referéncia deth recebut que se cau comparar damb era hònt per un aute canau de confiança.</string>
+    <string name="scope">Aguesta aplicacion sonque compròve liuraments iniciaus. Entà demanar contèxte, incorporar ampliacions o preparar liuraments, tie SealedLines d\'escritòri.</string>
+    <string name="working">Se compròve…</string>
+    <string name="file_unreadable">Non s\'a pogut daurir aguest fichèr.</string>
+
+    <!-- Lectura con la cámara -->
+    <string name="scan_title">Liéger damb era camèra</string>
+    <string name="scan_hint">Apunta entàs còdis dera auta pantalha e mantie eth telefon quiet. Es imatges que s\'analisen aciu e non se sauven cap.</string>
+    <string name="scan_waiting">Se cèrquen còdis…</string>
+    <string name="scan_progress">Trames recebudes: %1$d de %2$d</string>
+    <string name="scan_cancel">Anullar era lectura</string>
+    <string name="camera_preview">Imatge dera camèra</string>
+    <string name="camera_denied">Non i a cap de permís entà tier era camèra. Que lo pòs autrejar enes paramètres deth sistèma o daurir un fichèr.</string>
+    <string name="camera_unavailable">Non s\'a pogut tier era camèra. Daurís un fichèr ath sòn lòc.</string>
+
+    <!-- Veredicto -->
+    <string name="verified_title">Liurament comprovat</string>
+    <string name="verified_body">Es dues signatures que son valides e es posicions visibles pertanhen ad aguest recebut.</string>
+    <string name="rejected_title">Liurament non valid</string>
+    <string name="unsupported_title">Non ei cap un liurament iniciau</string>
+    <string name="error_code">Còdi: %1$s</string>
+    <string name="reference_title">Referéncia deth recebut</string>
+    <string name="reference_help">Demana ara hònt que te dicte era sua referéncia per un aute canau (en persona o per telefon) e compara-la aciu. Se non coincidís, non te hides d\'aguest liurament.</string>
+    <string name="reference_label">Referéncia que t\'a dat era hònt</string>
+    <string name="compare">Comparar</string>
+    <string name="compare_matched">Que coincidís damb era referéncia d\'aguest recebut.</string>
+    <string name="compare_unavailable">Non i a cap de recebut comprovat.</string>
+    <string name="lines_title">Posicions deth recebut</string>
+    <plurals name="lines_summary_revealed">
+        <item quantity="one">%1$d messatge ara vista</item>
+        <item quantity="other">%1$d messatges ara vista</item>
+    </plurals>
+    <plurals name="lines_summary_private">
+        <item quantity="one">%1$d posicion privada</item>
+        <item quantity="other">%1$d posicions privades</item>
+    </plurals>
+    <string name="lines_summary">%1$s e %2$s.</string>
+    <string name="line_revealed">Posicion %1$d · %2$s</string>
+    <string name="line_private">Posicion %1$d · Messatge privat</string>
+    <string name="again">Comprovar un aute liurament</string>
+
+    <!-- Archivos que no son una entrega inicial, por la clase que indica el núcleo -->
+    <string name="unsupported_grant">Aguest fichèr qu\'ei ua ampliacion. Sonque se pòt comprovar en expedient d\'escritòri que hec era peticion</string>
+    <string name="unsupported_request">Aguest fichèr qu\'ei ua peticion de contèxte. Non conten cap de recebut entà comprovar</string>
+    <string name="unsupported_other">Aguest fichèr non ei cap un liurament iniciau</string>
+
+    <!-- Rechazos del verificador, por código -->
+    <string name="reject_proto_format">Non se pòt cap liéger aguest liurament</string>
+    <string name="reject_proto_version">Format d\'ua auta version</string>
+    <string name="reject_proto_limit">Eth fichèr que depasse eth limit admetut</string>
+    <string name="reject_proto_profile">Non s\'a pogut comprovar eth perfil</string>
+    <string name="reject_proto_internal">Non s\'a pogut generar eth liurament. Non s\'a creat arren</string>
+    <string name="reject_proto_signature">Non s\'a pogut comprovar eth liurament</string>
+    <string name="reject_proto_unknown_receipt">Que manque eth liurament iniciau d\'aguest cas</string>
+    <string name="reject_proto_receipt_conflict">Era referéncia qu\'ei diferenta dera que sauves</string>
+    <string name="reject_proto_compare_mismatch">Es identificadors non coincidissen cap. Confirma-ac damb era hònt</string>
+    <string name="reject_proto_request_mismatch">Non i a cap de peticion pendenta que corresponge ad aguest messatge</string>
+    <string name="reject_proto_already_exposed">Aguesta posicion ja ei autorizada en aguest expedient</string>
+    <string name="reject_proto_stale_preview">Torna a revisar era seleccion</string>
+    <string name="reject_proto_consent_required">Confirma que tot eth tram demorarà visible</string>
+    <string name="reject_proto_filler">Aguesta posicion qu\'ei de plenatge: non i a cap de messatge entà compartir</string>
+    <string name="reject_mobile_internal">Non s\'a pogut mostrar eth resultat</string>
+    <string name="reject_unknown">Non s\'a pogut comprovar eth liurament</string>
+
+    <!-- Avisos del lector de códigos, por código -->
+    <string name="notice_qr_empty">Non i a arren entà mostrar coma còdis</string>
+    <string name="notice_qr_too_large">Aguesta gessuda qu\'ei massa grana entà mostrar-la coma còdis. Sauva-la coma fichèr</string>
+    <string name="notice_qr_frame">Aguest còdi non perten cap a un escambi de SealedLines</string>
+    <string name="notice_qr_version">Es còdis que tien un format d\'ua auta version. Tie er escambi per fichèr</string>
+    <string name="notice_qr_foreign">Aguest còdi que perten a un aute enviament. Anulla era lectura e torna a començar</string>
+    <string name="notice_qr_digest">Es còdis liejuts non formen cap un enviament intègre. Era lectura que torne a començar</string>
+    <string name="notice_qr_image">Non s\'a pogut liéger era imatge dera camèra</string>
+    <string name="notice_unknown">Aguest còdi non se pòt cap tier</string>
+</resources>

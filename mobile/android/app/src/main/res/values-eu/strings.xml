@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Euskera. Las claves `reject_` y `notice_` traducen los códigos que
+     envía el núcleo Rust, con el mismo texto que la aplicación de escritorio. -->
+<resources>
+
+    <!-- Inicio -->
+    <string name="home_title">Entrega bat egiaztatu</string>
+    <string name="home_intro">Ireki bidali dizuten .slines fitxategia edo irakurri beste pantailako kodeak. Egiaztapena telefono honetan egiten da: ez da ezer gordetzen eta aplikazioak ez du sarerako sarbiderik.</string>
+    <string name="open_file">Fitxategi bat ireki</string>
+    <string name="scan_codes">Kodeak kamerarekin irakurri</string>
+    <string name="disclaimer_title">Zer frogatzen duen eta zer ez</string>
+    <string name="disclaimer">SealedLinesek egiaztatzen du ageriko posizioak jaulki zuenak lokalki sinatutako tarte batekoak direla. Ez da WhatsAppen benetakotasun-ziurtagiria, ezta egiletzaren, benetako daten, egiazkotasunaren edo baliozkotasun judizialaren froga ere. Hartu-agiriaren erreferentzia iturriarekin erkatu behar da konfiantzazko beste kanal baten bidez.</string>
+    <string name="scope">Aplikazio honek hasierako entregak soilik egiaztatzen ditu. Testuingurua eskatzeko, zabalkuntzak gehitzeko edo entregak prestatzeko, erabili mahaigaineko SealedLines.</string>
+    <string name="working">Egiaztatzen…</string>
+    <string name="file_unreadable">Ezin izan da fitxategi hori ireki.</string>
+
+    <!-- Lectura con la cámara -->
+    <string name="scan_title">Kamerarekin irakurri</string>
+    <string name="scan_hint">Zuzendu beste pantailako kodeetara eta eutsi telefonoari geldirik. Irudiak hemen aztertzen dira eta ez dira gordetzen.</string>
+    <string name="scan_waiting">Kodeen bila…</string>
+    <string name="scan_progress">Jasotako tramak: %1$d / %2$d</string>
+    <string name="scan_cancel">Irakurketa bertan behera utzi</string>
+    <string name="camera_preview">Kameraren irudia</string>
+    <string name="camera_denied">Ez dago kamera erabiltzeko baimenik. Sistemaren ezarpenetan eman dezakezu, edo fitxategi bat ireki.</string>
+    <string name="camera_unavailable">Ezin izan da kamera erabili. Ireki fitxategi bat horren ordez.</string>
+
+    <!-- Veredicto -->
+    <string name="verified_title">Entrega egiaztatuta</string>
+    <string name="verified_body">Bi sinadurak baliozkoak dira eta ageriko posizioak hartu-agiri honenak dira.</string>
+    <string name="rejected_title">Entrega ez da baliozkoa</string>
+    <string name="unsupported_title">Ez da hasierako entrega bat</string>
+    <string name="error_code">Kodea: %1$s</string>
+    <string name="reference_title">Hartu-agiriaren erreferentzia</string>
+    <string name="reference_help">Eskatu iturriari bere erreferentzia beste kanal batetik esan diezazun (aurrez aurre edo telefonoz) eta erkatu hemen. Bat ez badator, ez fidatu entrega honekin.</string>
+    <string name="reference_label">Iturriak eman dizun erreferentzia</string>
+    <string name="compare">Erkatu</string>
+    <string name="compare_matched">Bat dator hartu-agiri honen erreferentziarekin.</string>
+    <string name="compare_unavailable">Ez dago egiaztatutako hartu-agiririk.</string>
+    <string name="lines_title">Hartu-agiriaren posizioak</string>
+    <plurals name="lines_summary_revealed">
+        <item quantity="one">mezu %1$d agerian</item>
+        <item quantity="other">%1$d mezu agerian</item>
+    </plurals>
+    <plurals name="lines_summary_private">
+        <item quantity="one">posizio pribatu %1$d</item>
+        <item quantity="other">%1$d posizio pribatu</item>
+    </plurals>
+    <string name="lines_summary">%1$s eta %2$s.</string>
+    <string name="line_revealed">%1$d. posizioa · %2$s</string>
+    <string name="line_private">%1$d. posizioa · Mezu pribatua</string>
+    <string name="again">Beste entrega bat egiaztatu</string>
+
+    <!-- Archivos que no son una entrega inicial, por la clase que indica el núcleo -->
+    <string name="unsupported_grant">Fitxategi hau zabalkuntza bat da. Eskaera egin zuen mahaigaineko espedientean soilik egiazta daiteke</string>
+    <string name="unsupported_request">Fitxategi hau testuinguru-eskaera bat da. Ez dauka egiaztatzeko hartu-agiririk</string>
+    <string name="unsupported_other">Fitxategi hau ez da hasierako entrega bat</string>
+
+    <!-- Rechazos del verificador, por código -->
+    <string name="reject_proto_format">Ezin da entrega hau irakurri</string>
+    <string name="reject_proto_version">Beste bertsio bateko formatua</string>
+    <string name="reject_proto_limit">Fitxategiak onartutako muga gainditzen du</string>
+    <string name="reject_proto_profile">Ezin izan da profila egiaztatu</string>
+    <string name="reject_proto_internal">Ezin izan da entrega sortu. Ez da ezer sortu</string>
+    <string name="reject_proto_signature">Ezin izan da entrega egiaztatu</string>
+    <string name="reject_proto_unknown_receipt">Kasu honen hasierako entrega falta da</string>
+    <string name="reject_proto_receipt_conflict">Erreferentzia ez dator bat gordeta duzunarekin</string>
+    <string name="reject_proto_compare_mismatch">Identifikatzaileak ez datoz bat. Berretsi iturriarekin</string>
+    <string name="reject_proto_request_mismatch">Ez dago mezu honi dagokion eskaerarik zain</string>
+    <string name="reject_proto_already_exposed">Posizio hori dagoeneko baimenduta dago espediente honetan</string>
+    <string name="reject_proto_stale_preview">Berrikusi berriro hautapena</string>
+    <string name="reject_proto_consent_required">Berretsi tarte osoa ikusgai geratuko dela</string>
+    <string name="reject_proto_filler">Posizio hori betegarria da: ez dago partekatzeko mezurik</string>
+    <string name="reject_mobile_internal">Ezin izan da emaitza erakutsi</string>
+    <string name="reject_unknown">Ezin izan da entrega egiaztatu</string>
+
+    <!-- Avisos del lector de códigos, por código -->
+    <string name="notice_qr_empty">Ez dago kode gisa erakusteko ezer</string>
+    <string name="notice_qr_too_large">Irteera hau handiegia da kode gisa erakusteko. Gorde fitxategi gisa</string>
+    <string name="notice_qr_frame">Kode hori ez dagokio SealedLinesen truke bati</string>
+    <string name="notice_qr_version">Kodeek beste bertsio bateko formatua darabilte. Erabili fitxategi bidezko trukea</string>
+    <string name="notice_qr_foreign">Kode hori beste bidalketa bati dagokio. Utzi irakurketa bertan behera eta hasi berriro</string>
+    <string name="notice_qr_digest">Irakurritako kodeek ez dute bidalketa oso bat osatzen. Irakurketa berriro hasten da</string>
+    <string name="notice_qr_image">Ezin izan da kameraren irudia irakurri</string>
+    <string name="notice_unknown">Kode hori ezin da erabili</string>
+</resources>

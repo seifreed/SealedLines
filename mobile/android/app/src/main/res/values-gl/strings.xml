@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gallego. Las claves `reject_` y `notice_` traducen los códigos que
+     envía el núcleo Rust, con el mismo texto que la aplicación de escritorio. -->
+<resources>
+
+    <!-- Inicio -->
+    <string name="home_title">Comprobar unha entrega</string>
+    <string name="home_intro">Abre o ficheiro .slines que che enviaron ou le os códigos da outra pantalla. A comprobación faise neste teléfono: non se garda nada e a aplicación non ten acceso á rede.</string>
+    <string name="open_file">Abrir un ficheiro</string>
+    <string name="scan_codes">Ler códigos coa cámara</string>
+    <string name="disclaimer_title">Que demostra e que non</string>
+    <string name="disclaimer">SealedLines comproba que as posicións visibles pertencen a un tramo asinado localmente por quen o emitiu. Non é un certificado de autenticidade de WhatsApp nin unha proba de autoría, datas reais, veracidade ou validez xudicial. A referencia do recibo débese cotexar coa fonte por outra canle de confianza.</string>
+    <string name="scope">Esta aplicación só comproba entregas iniciais. Para pedir contexto, incorporar ampliacións ou preparar entregas, usa SealedLines de escritorio.</string>
+    <string name="working">Comprobando…</string>
+    <string name="file_unreadable">Non se puido abrir ese ficheiro.</string>
+
+    <!-- Lectura con la cámara -->
+    <string name="scan_title">Ler coa cámara</string>
+    <string name="scan_hint">Apunta aos códigos da outra pantalla e mantén o teléfono quieto. As imaxes analízanse aquí e non se gardan.</string>
+    <string name="scan_waiting">Buscando códigos…</string>
+    <string name="scan_progress">Tramas recibidas: %1$d de %2$d</string>
+    <string name="scan_cancel">Cancelar a lectura</string>
+    <string name="camera_preview">Imaxe da cámara</string>
+    <string name="camera_denied">Non hai permiso para usar a cámara. Podes concedelo nos axustes do sistema ou abrir un ficheiro.</string>
+    <string name="camera_unavailable">Non se puido usar a cámara. Abre un ficheiro no seu lugar.</string>
+
+    <!-- Veredicto -->
+    <string name="verified_title">Entrega comprobada</string>
+    <string name="verified_body">As dúas sinaturas son válidas e as posicións visibles pertencen a este recibo.</string>
+    <string name="rejected_title">Entrega non válida</string>
+    <string name="unsupported_title">Non é unha entrega inicial</string>
+    <string name="error_code">Código: %1$s</string>
+    <string name="reference_title">Referencia do recibo</string>
+    <string name="reference_help">Pídelle á fonte que che dite a súa referencia por outra canle (en persoa ou por teléfono) e cotéxaa aquí. Se non coincide, non te fíes desta entrega.</string>
+    <string name="reference_label">Referencia que che deu a fonte</string>
+    <string name="compare">Cotexar</string>
+    <string name="compare_matched">Coincide coa referencia deste recibo.</string>
+    <string name="compare_unavailable">Non hai ningún recibo comprobado.</string>
+    <string name="lines_title">Posicións do recibo</string>
+    <plurals name="lines_summary_revealed">
+        <item quantity="one">%1$d mensaxe á vista</item>
+        <item quantity="other">%1$d mensaxes á vista</item>
+    </plurals>
+    <plurals name="lines_summary_private">
+        <item quantity="one">%1$d posición privada</item>
+        <item quantity="other">%1$d posicións privadas</item>
+    </plurals>
+    <string name="lines_summary">%1$s e %2$s.</string>
+    <string name="line_revealed">Posición %1$d · %2$s</string>
+    <string name="line_private">Posición %1$d · Mensaxe privada</string>
+    <string name="again">Comprobar outra entrega</string>
+
+    <!-- Archivos que no son una entrega inicial, por la clase que indica el núcleo -->
+    <string name="unsupported_grant">Este ficheiro é unha ampliación. Só se pode comprobar no expediente de escritorio que fixo a petición</string>
+    <string name="unsupported_request">Este ficheiro é unha petición de contexto. Non contén ningún recibo que comprobar</string>
+    <string name="unsupported_other">Este ficheiro non é unha entrega inicial</string>
+
+    <!-- Rechazos del verificador, por código -->
+    <string name="reject_proto_format">Non se pode ler esta entrega</string>
+    <string name="reject_proto_version">Formato doutra versión</string>
+    <string name="reject_proto_limit">O ficheiro supera o límite admitido</string>
+    <string name="reject_proto_profile">Non se puido comprobar o perfil</string>
+    <string name="reject_proto_internal">Non se puido xerar a entrega. Non se creou nada</string>
+    <string name="reject_proto_signature">Non se puido comprobar a entrega</string>
+    <string name="reject_proto_unknown_receipt">Falta a entrega inicial deste caso</string>
+    <string name="reject_proto_receipt_conflict">A referencia difire da que conservas</string>
+    <string name="reject_proto_compare_mismatch">Os identificadores non coinciden. Confírmao coa fonte</string>
+    <string name="reject_proto_request_mismatch">Non hai ningunha petición pendente que corresponda a esta mensaxe</string>
+    <string name="reject_proto_already_exposed">Esa posición xa está autorizada neste expediente</string>
+    <string name="reject_proto_stale_preview">Volve revisar a selección</string>
+    <string name="reject_proto_consent_required">Confirma que todo o tramo quedará visible</string>
+    <string name="reject_proto_filler">Esa posición é de recheo: non hai ningunha mensaxe que compartir</string>
+    <string name="reject_mobile_internal">Non se puido amosar o resultado</string>
+    <string name="reject_unknown">Non se puido comprobar a entrega</string>
+
+    <!-- Avisos del lector de códigos, por código -->
+    <string name="notice_qr_empty">Non hai nada que amosar como códigos</string>
+    <string name="notice_qr_too_large">Esta saída é demasiado grande para amosala como códigos. Gárdaa como ficheiro</string>
+    <string name="notice_qr_frame">Ese código non pertence a un intercambio de SealedLines</string>
+    <string name="notice_qr_version">Os códigos usan un formato doutra versión. Usa o intercambio por ficheiro</string>
+    <string name="notice_qr_foreign">Ese código pertence a outro envío. Cancela a lectura e volve comezar</string>
+    <string name="notice_qr_digest">Os códigos lidos non forman un envío íntegro. A lectura comeza de novo</string>
+    <string name="notice_qr_image">Non se puido ler a imaxe da cámara</string>
+    <string name="notice_unknown">Ese código non se pode usar</string>
+</resources>

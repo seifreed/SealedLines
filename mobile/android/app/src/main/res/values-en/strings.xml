@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Inglés. Las claves `reject_` y `notice_` traducen los códigos que
+     envía el núcleo Rust, con el mismo texto que la aplicación de escritorio. -->
+<resources>
+
+    <!-- Inicio -->
+    <string name="home_title">Check a delivery</string>
+    <string name="home_intro">Open the .slines file you were sent or read the codes on the other screen. The check is done on this phone: nothing is stored and the application has no network access.</string>
+    <string name="open_file">Open a file</string>
+    <string name="scan_codes">Read codes with the camera</string>
+    <string name="disclaimer_title">What it proves and what it does not</string>
+    <string name="disclaimer">SealedLines checks that the visible positions belong to a range signed locally by whoever issued it. It is not a WhatsApp certificate of authenticity, nor proof of authorship, real dates, truthfulness or validity in court. The receipt reference must be compared with the source over another trusted channel.</string>
+    <string name="scope">This application only checks initial deliveries. To request context, add extensions or prepare deliveries, use SealedLines on the desktop.</string>
+    <string name="working">Checking…</string>
+    <string name="file_unreadable">That file could not be opened.</string>
+
+    <!-- Lectura con la cámara -->
+    <string name="scan_title">Read with the camera</string>
+    <string name="scan_hint">Point at the codes on the other screen and hold the phone still. Images are analysed here and are not stored.</string>
+    <string name="scan_waiting">Looking for codes…</string>
+    <string name="scan_progress">Frames received: %1$d of %2$d</string>
+    <string name="scan_cancel">Cancel the reading</string>
+    <string name="camera_preview">Camera image</string>
+    <string name="camera_denied">There is no permission to use the camera. You can grant it in the system settings or open a file.</string>
+    <string name="camera_unavailable">The camera could not be used. Open a file instead.</string>
+
+    <!-- Veredicto -->
+    <string name="verified_title">Delivery checked</string>
+    <string name="verified_body">Both signatures are valid and the visible positions belong to this receipt.</string>
+    <string name="rejected_title">Invalid delivery</string>
+    <string name="unsupported_title">Not an initial delivery</string>
+    <string name="error_code">Code: %1$s</string>
+    <string name="reference_title">Receipt reference</string>
+    <string name="reference_help">Ask the source to read out their reference over another channel (in person or by phone) and compare it here. If it does not match, do not trust this delivery.</string>
+    <string name="reference_label">Reference the source gave you</string>
+    <string name="compare">Compare</string>
+    <string name="compare_matched">It matches the reference of this receipt.</string>
+    <string name="compare_unavailable">There is no checked receipt.</string>
+    <string name="lines_title">Positions in the receipt</string>
+    <plurals name="lines_summary_revealed">
+        <item quantity="one">%1$d message in view</item>
+        <item quantity="other">%1$d messages in view</item>
+    </plurals>
+    <plurals name="lines_summary_private">
+        <item quantity="one">%1$d private position</item>
+        <item quantity="other">%1$d private positions</item>
+    </plurals>
+    <string name="lines_summary">%1$s and %2$s.</string>
+    <string name="line_revealed">Position %1$d · %2$s</string>
+    <string name="line_private">Position %1$d · Private message</string>
+    <string name="again">Check another delivery</string>
+
+    <!-- Archivos que no son una entrega inicial, por la clase que indica el núcleo -->
+    <string name="unsupported_grant">This file is an extension. It can only be checked in the desktop case file that made the request</string>
+    <string name="unsupported_request">This file is a context request. It contains no receipt to check</string>
+    <string name="unsupported_other">This file is not an initial delivery</string>
+
+    <!-- Rechazos del verificador, por código -->
+    <string name="reject_proto_format">This delivery cannot be read</string>
+    <string name="reject_proto_version">Format from another version</string>
+    <string name="reject_proto_limit">The file exceeds the allowed limit</string>
+    <string name="reject_proto_profile">The profile could not be checked</string>
+    <string name="reject_proto_internal">The delivery could not be generated. Nothing has been created</string>
+    <string name="reject_proto_signature">The delivery could not be verified</string>
+    <string name="reject_proto_unknown_receipt">The initial delivery for this case is missing</string>
+    <string name="reject_proto_receipt_conflict">The reference differs from the one you keep</string>
+    <string name="reject_proto_compare_mismatch">The identifiers do not match. Confirm it with the source</string>
+    <string name="reject_proto_request_mismatch">There is no pending request that matches this message</string>
+    <string name="reject_proto_already_exposed">That position is already authorised in this case file</string>
+    <string name="reject_proto_stale_preview">Review the selection again</string>
+    <string name="reject_proto_consent_required">Confirm that the whole range will become visible</string>
+    <string name="reject_proto_filler">That position is padding: there is no message to share</string>
+    <string name="reject_mobile_internal">The result could not be shown</string>
+    <string name="reject_unknown">The delivery could not be verified</string>
+
+    <!-- Avisos del lector de códigos, por código -->
+    <string name="notice_qr_empty">There is nothing to show as codes</string>
+    <string name="notice_qr_too_large">This output is too large to show as codes. Save it as a file</string>
+    <string name="notice_qr_frame">That code does not belong to a SealedLines exchange</string>
+    <string name="notice_qr_version">The codes use a format from another version. Use the exchange by file</string>
+    <string name="notice_qr_foreign">That code belongs to another transfer. Cancel the reading and start again</string>
+    <string name="notice_qr_digest">The codes read do not form an intact transfer. The reading starts again</string>
+    <string name="notice_qr_image">The camera image could not be read</string>
+    <string name="notice_unknown">That code cannot be used</string>
+</resources>
