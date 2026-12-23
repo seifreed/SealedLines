@@ -52,6 +52,8 @@ export const core = {
   actions: [] as Action[],
   /** Todas las llamadas IPC, con su orden y sus argumentos. */
   calls: [] as [string, unknown][],
+  /** Lo que tarda el núcleo en responder a `dispatch`; nulo, nada. */
+  latency: null as (() => Promise<void>) | null,
   /** Si no es `undefined`, `dispatch` se rechaza con este valor. */
   rejection: undefined as unknown,
   /** Fallo de cualquier orden: promesa rechazada o excepción síncrona. */
@@ -74,7 +76,10 @@ function invoke(command: string, args: { action: Action }): Promise<unknown> {
   if (command !== "dispatch") return Promise.resolve(undefined);
   if (core.rejection !== undefined) return rejectWith(core.rejection);
   core.actions.push(args.action);
-  return Promise.resolve(core.view);
+  const answer = core.view;
+  return core.latency
+    ? core.latency().then(() => answer)
+    : Promise.resolve(answer);
 }
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(invoke) }));
@@ -95,6 +100,7 @@ beforeEach(() => {
   core.actions = [];
   core.calls = [];
   core.rejection = undefined;
+  core.latency = null;
   core.fail = null;
   core.listeners.clear();
   core.zoom.mockReset().mockResolvedValue(undefined);
@@ -215,6 +221,31 @@ const TURNS = 20;
 export async function settled(): Promise<void> {
   await act(async () => {
     for (let turn = 0; turn < TURNS; turn++) await Promise.resolve();
+  });
+}
+
+/** La interfaz tiene una acción de la persona en curso y no admite gestos. */
+const busy = () => document.querySelector('[aria-busy="true"]') !== null;
+
+/**
+ * Espera a que termine la acción en curso, si la hay: resuelve cuando la
+ * interfaz deja de anunciarse ocupada. Mira el estado del documento, no el
+ * reloj, así que no depende de la velocidad de la máquina.
+ */
+export function idle(): Promise<void> {
+  if (!busy()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const observer = new MutationObserver(() => {
+      if (busy()) return;
+      observer.disconnect();
+      resolve();
+    });
+    observer.observe(document, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["aria-busy"],
+      childList: true,
+    });
   });
 }
 
