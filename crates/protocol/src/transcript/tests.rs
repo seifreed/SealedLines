@@ -390,8 +390,7 @@ fn imp19_real_export_formats_by_platform_and_locale() {
         }
     }
 }
-#[test]
-fn imp20_header_variants_meridiem_spaces_and_direction_marks() {
+fn header_variants_reach_the_same_message() {
     // Cada cabecera lleva al mismo mensaje; la hora de la tarde ordena bien.
     for header in [
         "21/12/26, 9:15 - ",
@@ -424,6 +423,8 @@ fn imp20_header_variants_meridiem_spaces_and_direction_marks() {
         assert!(record.warnings.contains(&Warning::Invisible));
         assert_eq!(session.review_range(1, 1).unwrap().rows()[0].alias, "A");
     }
+}
+fn meridiem_orders_midnight_and_noon() {
     // 12 a. m. es medianoche y 12 p. m. mediodía: no hay retroceso.
     let session = parse(
         "12/21/26, 12:05 AM - Iris: Uno\n12/21/26, 11:59 AM - Iris: Dos\n12/21/26, 12:01 PM - Iris: Tres\n12/21/26, 1:00 PM - Iris: Cuatro\n12/21/26, 9:00 AM - Iris: Cinco",
@@ -435,6 +436,8 @@ fn imp20_header_variants_meridiem_spaces_and_direction_marks() {
         .collect();
     assert_eq!(backwards, [false, false, false, false, true]);
     assert_eq!(session.date_order(), Some(DateOrder::MonthDay));
+}
+fn unsupported_header_shapes_are_rejected() {
     // Formas no admitidas: se rechazan, nunca se adjuntan al mensaje previo.
     for line in [
         "21/12/26, 0:15 AM - Iris: Texto",
@@ -468,6 +471,12 @@ fn imp20_header_variants_meridiem_spaces_and_direction_marks() {
         ImportSession::parse(b"2/30/26, 9:15 - Iris: Texto"),
         Err(ImportError::Header)
     ));
+}
+#[test]
+fn imp20_header_variants_meridiem_spaces_and_direction_marks() {
+    header_variants_reach_the_same_message();
+    meridiem_orders_midnight_and_noon();
+    unsupported_header_shapes_are_rejected();
 }
 #[test]
 fn imp21_date_order_is_proven_by_the_file_or_asked() {
@@ -520,8 +529,7 @@ fn imp21_date_order_is_proven_by_the_file_or_asked() {
         Err(ImportError::Review)
     ));
 }
-#[test]
-fn imp22_markers_by_language_deleted_edited_and_ios_notices() {
+fn markers_by_language_are_barriers() {
     for body in [
         "<Multimedia omitido>",
         "<Media omitted>",
@@ -563,6 +571,8 @@ fn imp22_markers_by_language_deleted_edited_and_ios_notices() {
             Err(ImportError::Barrier)
         ));
     }
+}
+fn plain_text_resembling_a_marker_is_not_a_barrier() {
     // Texto corriente que se parece a un marcador: no es barrera.
     for body in [
         "La imagen omitida era la del cartel.",
@@ -575,6 +585,8 @@ fn imp22_markers_by_language_deleted_edited_and_ios_notices() {
             "{body}"
         );
     }
+}
+fn edited_marks_keep_the_body_and_warn() {
     // Editado: el cuerpo se conserva literal, con su marca, y se avisa.
     for body in [
         "Texto ficticio <Se editó este mensaje.>",
@@ -593,6 +605,8 @@ fn imp22_markers_by_language_deleted_edited_and_ios_notices() {
             .warnings
             .contains(&Warning::Edited)
     );
+}
+fn application_notices_and_direction_marks() {
     // En iOS un cuerpo que empieza por U+200E lo escribió la aplicación.
     let ios = parse("[21/12/26, 9:15:00] Grupo ficticio: \u{200e}Iris creó el grupo.");
     assert!(ios.records()[0].is_barrier());
@@ -609,6 +623,13 @@ fn imp22_markers_by_language_deleted_edited_and_ios_notices() {
     );
     let review = session.review_range(1, 2).unwrap();
     assert_eq!(review.rows()[1].alias, "A");
+}
+#[test]
+fn imp22_markers_by_language_deleted_edited_and_ios_notices() {
+    markers_by_language_are_barriers();
+    plain_text_resembling_a_marker_is_not_a_barrier();
+    edited_marks_keep_the_body_and_warn();
+    application_notices_and_direction_marks();
 }
 #[test]
 fn imp23_telegram_single_chat_json() {
@@ -663,8 +684,7 @@ fn message(extra: &str) -> String {
         r#"{{"id":1,"type":"message","date":"2026-12-21T09:15:00","from":"Iris","from_id":"user1","text":"Texto ficticio"{extra}}}"#
     )
 }
-#[test]
-fn imp24_telegram_strict_limits_and_negative_cases() {
+fn telegram_identities_and_clock() {
     assert_eq!(telegram(&message("")).unwrap().records().len(), 1);
     // Homónimos con identificador distinto no comparten alias.
     let other = message("").replace("user1", "user2");
@@ -682,6 +702,8 @@ fn imp24_telegram_strict_limits_and_negative_cases() {
             .warnings
             .contains(&Warning::ClockBackwards)
     );
+}
+fn telegram_non_text_content_is_a_barrier() {
     // Contenido que no es solo texto: barrera, nunca texto inventado.
     for extra in [
         r#","photo":"(File not included. Change data exporting settings to download.)""#,
@@ -709,6 +731,8 @@ fn imp24_telegram_strict_limits_and_negative_cases() {
         r#","reply_to_message_id":1,"reactions":[{"type":"emoji","count":1,"emoji":"x","recent":[{"from":"Iris","from_id":"user1","date":"2026-12-21T09:15:00"}]}],"text_entities":[{"type":"plain","text":"Texto ficticio"}]"#,
     );
     assert!(!telegram(&plain).unwrap().records()[0].is_barrier());
+}
+fn telegram_invalid_json_is_rejected() {
     // JSON inválido, repetido, truncado o con otra forma.
     for bytes in [
         "".to_owned(),
@@ -733,6 +757,8 @@ fn imp24_telegram_strict_limits_and_negative_cases() {
             "{bytes}"
         );
     }
+}
+fn telegram_depth_is_bounded() {
     // Profundidad: se rechaza antes de analizar, aunque esté en una clave ignorada.
     let nested = |depth: usize| {
         message(&format!(
@@ -753,6 +779,8 @@ fn imp24_telegram_strict_limits_and_negative_cases() {
         telegram(&quoted).unwrap().records()[0].text,
         "[{".repeat(64)
     );
+}
+fn telegram_encoding_control_and_size() {
     // Codificación, caracteres de control y tamaño.
     assert!(matches!(
         ImportSession::parse_telegram(b"\xff"),
@@ -772,11 +800,22 @@ fn imp24_telegram_strict_limits_and_negative_cases() {
         ImportSession::parse_telegram(&large),
         Err(ImportError::Size)
     ));
+}
+fn telegram_record_count_is_bounded() {
     // Recuento: 50 000 mensajes cargan y uno más se rechaza entero.
     let short = r#"{"type":"message","from":"I","text":"t"}"#;
     let many = |n: usize| vec![short; n].join(",");
     assert_eq!(telegram(&many(50_000)).unwrap().records().len(), 50_000);
     assert!(matches!(telegram(&many(50_001)), Err(ImportError::Count)));
+}
+#[test]
+fn imp24_telegram_strict_limits_and_negative_cases() {
+    telegram_identities_and_clock();
+    telegram_non_text_content_is_a_barrier();
+    telegram_invalid_json_is_rejected();
+    telegram_depth_is_bounded();
+    telegram_encoding_control_and_size();
+    telegram_record_count_is_bounded();
 }
 #[test]
 fn imp25_stable_codes_and_plain_messages() {
@@ -818,38 +857,40 @@ fn log_import_parsed_carries_only_counts() {
         assert!(event["warnings"].is_u64() && event["duration_ms"].is_u64());
     }
 }
-#[test]
-fn log_new_sources_date_order_and_json_rejections_carry_no_content() {
-    const SENTINELS: [&str; 3] = ["ALIAS_CENTINELA", "CUERPO_CENTINELA", "user987654321"];
-    let json = r#"{"name":"ALIAS_CENTINELA","type":"personal_chat","id":1,"messages":[{"id":1,"type":"message","date":"2026-12-21T09:15:00","from":"ALIAS_CENTINELA","from_id":"user987654321","text":"CUERPO_CENTINELA"}]}"#;
-    let ((), events) = capture(|| {
-        ImportSession::parse_telegram(json.as_bytes()).unwrap();
-        let mut session = parse("3/4/26, 9:15 - ALIAS_CENTINELA: CUERPO_CENTINELA");
-        assert!(session.review_range(1, 1).is_err());
-        session.set_date_order(true).unwrap();
-        let mut proven = parse("21/12/26, 9:15 - ALIAS_CENTINELA: CUERPO_CENTINELA");
-        assert!(proven.set_date_order(false).is_err());
-        for (bytes, reason) in [
-            (json.replace("\"messages\"", "\"chats\""), "account_export"),
-            (json.replace("\"messages\"", "\"otros\""), "not_chat"),
-            (
-                json.replace("\"text\":", "\"text\":[[[[[[[[[[[[]]]]]]]]]]]],\"x\":"),
-                "depth",
-            ),
-            (json[..json.len() - 1].to_owned(), "json"),
-        ] {
-            assert!(
-                ImportSession::parse_telegram(bytes.as_bytes()).is_err(),
-                "{reason}"
-            );
-        }
+/// Lecturas, orden de fecha y rechazos que no pueden citar el contenido.
+fn read_new_sources_and_rejections(json: &str) {
+    ImportSession::parse_telegram(json.as_bytes()).unwrap();
+    let mut session = parse("3/4/26, 9:15 - ALIAS_CENTINELA: CUERPO_CENTINELA");
+    assert!(session.review_range(1, 1).is_err());
+    session.set_date_order(true).unwrap();
+    let mut proven = parse("21/12/26, 9:15 - ALIAS_CENTINELA: CUERPO_CENTINELA");
+    assert!(proven.set_date_order(false).is_err());
+    for (bytes, reason) in [
+        (json.replace("\"messages\"", "\"chats\""), "account_export"),
+        (json.replace("\"messages\"", "\"otros\""), "not_chat"),
+        (
+            json.replace("\"text\":", "\"text\":[[[[[[[[[[[[]]]]]]]]]]]],\"x\":"),
+            "depth",
+        ),
+        (json[..json.len() - 1].to_owned(), "json"),
+    ] {
         assert!(
+            ImportSession::parse_telegram(bytes.as_bytes()).is_err(),
+            "{reason}"
+        );
+    }
+    assert!(
             ImportSession::parse(
                 b"13/1/26, 9:15 - ALIAS_CENTINELA: CUERPO_CENTINELA\n1/13/26, 9:15 - ALIAS_CENTINELA: CUERPO_CENTINELA"
             )
             .is_err()
         );
-    });
+}
+#[test]
+fn log_new_sources_date_order_and_json_rejections_carry_no_content() {
+    const SENTINELS: [&str; 3] = ["ALIAS_CENTINELA", "CUERPO_CENTINELA", "user987654321"];
+    let json = r#"{"name":"ALIAS_CENTINELA","type":"personal_chat","id":1,"messages":[{"id":1,"type":"message","date":"2026-12-21T09:15:00","from":"ALIAS_CENTINELA","from_id":"user987654321","text":"CUERPO_CENTINELA"}]}"#;
+    let ((), events) = capture(|| read_new_sources_and_rejections(json));
     let parsed = named(&events, "import.parsed");
     assert_eq!(parsed[0]["profile"], "telegram");
     assert_eq!(parsed[0]["pending"], false);
@@ -941,6 +982,8 @@ fn log_review_accept_and_barrier_events() {
         let review = session.review_range(1, 5).unwrap();
         session.accept(review, true, true, true).unwrap();
     });
+    // Los submódulos del importador siguen emitiendo como `transcript`.
+    assert!(events.iter().all(|e| e["component"] == "transcript"));
     let reviewed = named(&events, "import.range_reviewed");
     assert_eq!(reviewed[0]["level"], "DEBUG");
     assert_eq!(reviewed[0]["rows"], 3);
@@ -1006,83 +1049,100 @@ fn segments(file: &[u8], into: &mut Vec<String>) {
     );
 }
 
-#[test]
-fn log_full_flow_leaks_no_content_identifiers_or_signed_material() {
-    const SENTINELS: [&str; 6] = [
-        "ETIQUETA_CENTINELA",
-        "OTRA_CENTINELA",
-        "CUERPO_CENTINELA_UNO",
-        "CUERPO_CENTINELA_DOS",
-        "CUERPO_CENTINELA_TRES",
-        "DESTINO_CENTINELA",
-    ];
-    let text = "21/12/26, 9:15 - ETIQUETA_CENTINELA: CUERPO_CENTINELA_UNO\n21/12/26, 9:16 - ETIQUETA_CENTINELA: CUERPO_CENTINELA_DOS\ncontinúa CUERPO_CENTINELA_DOS\n21/12/26, 9:17 - OTRA_CENTINELA: CUERPO_CENTINELA_TRES\n";
-    let (secrets, events) = capture(|| {
-        let mut secrets = Vec::new();
-        // Rechazos con el mismo contenido: tampoco pueden citarlo.
-        assert!(
-            ImportSession::parse(format!("{text}21-12-26 9:15 CUERPO_CENTINELA_UNO").as_bytes())
-                .is_err()
-        );
-        let mut session = parse(text);
-        assert!(session.review_range(1, 9).is_err());
-        let review = session.review_range(1, 3).unwrap();
-        let mut source = SourceCase::new(
-            session.accept(review, true, true, true).unwrap(),
-            "DESTINO_CENTINELA".into(),
-        )
+/// Recorrido completo con rechazos. Devuelve lo que no puede aparecer en el registro.
+fn full_flow_with_rejections(text: &str) -> Vec<String> {
+    let mut secrets = Vec::new();
+    // Rechazos con el mismo contenido: tampoco pueden citarlo.
+    assert!(
+        ImportSession::parse(format!("{text}21-12-26 9:15 CUERPO_CENTINELA_UNO").as_bytes())
+            .is_err()
+    );
+    let mut session = parse(text);
+    assert!(session.review_range(1, 9).is_err());
+    let review = session.review_range(1, 3).unwrap();
+    let mut source = SourceCase::new(
+        session.accept(review, true, true, true).unwrap(),
+        "DESTINO_CENTINELA".into(),
+    )
+    .unwrap();
+    secrets.push(source.receipt_id().to_owned());
+    let initial = source
+        .decide(source.preview_initial(&[3]).unwrap(), true, false)
+        .unwrap()
         .unwrap();
-        secrets.push(source.receipt_id().to_owned());
-        let initial = source
-            .decide(source.preview_initial(&[3]).unwrap(), true, false)
+    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
+    secrets.push(viewer.receipt_id().to_owned());
+    assert!(viewer.compare_receipt("REFERENCIA_CENTINELA").is_err());
+    secrets.push("REFERENCIA_CENTINELA".into());
+    viewer.compare_receipt(source.receipt_id()).unwrap();
+    let request = viewer.make_request(2).unwrap();
+    viewer.make_request(2).unwrap();
+    let denied = viewer.make_request(1).unwrap();
+    assert!(
+        source
+            .decide(source.preview_request(&denied).unwrap(), false, false)
             .unwrap()
-            .unwrap();
-        let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
-        secrets.push(viewer.receipt_id().to_owned());
-        assert!(viewer.compare_receipt("REFERENCIA_CENTINELA").is_err());
-        secrets.push("REFERENCIA_CENTINELA".into());
-        viewer.compare_receipt(source.receipt_id()).unwrap();
-        let request = viewer.make_request(2).unwrap();
-        viewer.make_request(2).unwrap();
-        let denied = viewer.make_request(1).unwrap();
-        assert!(
-            source
-                .decide(source.preview_request(&denied).unwrap(), false, false)
-                .unwrap()
-                .is_none()
-        );
-        let grant = source
-            .decide(source.preview_request(&request).unwrap(), true, false)
-            .unwrap()
-            .unwrap();
-        assert!(source.preview_request(&request).is_err());
-        // Una entrega manipulada pasa por los rechazos de verificación.
-        let mut tampered = grant.clone();
-        let at = tampered.len() - 12;
-        tampered[at] = if tampered[at] == b'A' { b'B' } else { b'A' };
-        assert!(viewer.incorporate(&tampered).is_err());
-        viewer.incorporate(&grant).unwrap();
-        viewer.incorporate(&grant).unwrap();
-        assert!(viewer.incorporate(&request).is_err());
-        // Guardar y restaurar repite toda la verificación.
-        let stored = source.snapshot().unwrap();
-        SourceCase::restore(&stored).unwrap();
-        ViewerCase::restore(&viewer.snapshot().unwrap()).unwrap();
-        let mut damaged = stored.to_vec();
-        let at = damaged.len() / 2;
-        damaged[at] ^= 1;
-        let _ = SourceCase::restore(&damaged);
-        for file in [&initial, &request, &denied, &grant] {
-            segments(file, &mut secrets);
-        }
-        secrets
-    });
+            .is_none()
+    );
+    let grant = source
+        .decide(source.preview_request(&request).unwrap(), true, false)
+        .unwrap()
+        .unwrap();
+    assert!(source.preview_request(&request).is_err());
+    // Una entrega manipulada pasa por los rechazos de verificación.
+    let mut tampered = grant.clone();
+    let at = tampered.len() - 12;
+    tampered[at] = if tampered[at] == b'A' { b'B' } else { b'A' };
+    assert!(viewer.incorporate(&tampered).is_err());
+    viewer.incorporate(&grant).unwrap();
+    viewer.incorporate(&grant).unwrap();
+    assert!(viewer.incorporate(&request).is_err());
+    // Guardar y restaurar repite toda la verificación.
+    let stored = source.snapshot().unwrap();
+    SourceCase::restore(&stored).unwrap();
+    ViewerCase::restore(&viewer.snapshot().unwrap()).unwrap();
+    let mut damaged = stored.to_vec();
+    let at = damaged.len() / 2;
+    damaged[at] ^= 1;
+    let _ = SourceCase::restore(&damaged);
+    for file in [&initial, &request, &denied, &grant] {
+        segments(file, &mut secrets);
+    }
+    secrets
+}
+/// El mismo recorrido sin rechazos, hasta incorporar la ampliación.
+fn accepted_flow(text: &str) {
+    let mut session = parse(text);
+    let review = session.review_range(1, 3).unwrap();
+    let mut source = SourceCase::new(
+        session.accept(review, true, true, true).unwrap(),
+        "DESTINO_CENTINELA".into(),
+    )
+    .unwrap();
+    let initial = source
+        .decide(source.preview_initial(&[3]).unwrap(), true, false)
+        .unwrap()
+        .unwrap();
+    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
+    let request = viewer.make_request(2).unwrap();
+    let grant = source
+        .decide(source.preview_request(&request).unwrap(), true, false)
+        .unwrap()
+        .unwrap();
+    viewer.incorporate(&grant).unwrap();
+}
+/// Ni centinelas ni material firmado en el registro, y todos los eventos esperados.
+fn assert_full_flow_leaks_nothing(
+    events: &[serde_json::Value],
+    secrets: &[String],
+    sentinels: &[&str],
+) {
     let all = serde_json::to_string(&events).unwrap();
-    for sentinel in SENTINELS {
+    for sentinel in sentinels {
         assert!(!all.contains(sentinel), "{sentinel}");
     }
     assert!(secrets.len() > 20);
-    for secret in &secrets {
+    for secret in secrets {
         assert!(secret.len() >= 16, "segmento demasiado corto para buscarlo");
         assert!(
             !all.contains(secret.as_str()),
@@ -1091,7 +1151,7 @@ fn log_full_flow_leaks_no_content_identifiers_or_signed_material() {
     }
     assert!(!all.contains("[redacted]"));
     assert!(!all.contains("urn:uuid"));
-    for event in &events {
+    for event in events {
         assert!(event["event_name"].is_string(), "{event}");
         assert!(event["message"].is_string(), "{event}");
     }
@@ -1111,8 +1171,22 @@ fn log_full_flow_leaks_no_content_identifiers_or_signed_material() {
         "case.snapshot",
         "document.read",
     ] {
-        assert!(!named(&events, name).is_empty(), "{name}");
+        assert!(!named(events, name).is_empty(), "{name}");
     }
+}
+#[test]
+fn log_full_flow_leaks_no_content_identifiers_or_signed_material() {
+    const SENTINELS: [&str; 6] = [
+        "ETIQUETA_CENTINELA",
+        "OTRA_CENTINELA",
+        "CUERPO_CENTINELA_UNO",
+        "CUERPO_CENTINELA_DOS",
+        "CUERPO_CENTINELA_TRES",
+        "DESTINO_CENTINELA",
+    ];
+    let text = "21/12/26, 9:15 - ETIQUETA_CENTINELA: CUERPO_CENTINELA_UNO\n21/12/26, 9:16 - ETIQUETA_CENTINELA: CUERPO_CENTINELA_DOS\ncontinúa CUERPO_CENTINELA_DOS\n21/12/26, 9:17 - OTRA_CENTINELA: CUERPO_CENTINELA_TRES\n";
+    let (secrets, events) = capture(|| full_flow_with_rejections(text));
+    assert_full_flow_leaks_nothing(&events, &secrets, &SENTINELS);
     // Con el nivel INFO el mismo recorrido deja solo las transiciones.
     let config = Config {
         level: tracing::level_filters::LevelFilter::INFO,
@@ -1120,26 +1194,7 @@ fn log_full_flow_leaks_no_content_identifiers_or_signed_material() {
         burst: u32::MAX,
         ..Config::default()
     };
-    let ((), lines) = capture_lines(&config, || {
-        let mut session = parse(text);
-        let review = session.review_range(1, 3).unwrap();
-        let mut source = SourceCase::new(
-            session.accept(review, true, true, true).unwrap(),
-            "DESTINO_CENTINELA".into(),
-        )
-        .unwrap();
-        let initial = source
-            .decide(source.preview_initial(&[3]).unwrap(), true, false)
-            .unwrap()
-            .unwrap();
-        let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
-        let request = viewer.make_request(2).unwrap();
-        let grant = source
-            .decide(source.preview_request(&request).unwrap(), true, false)
-            .unwrap()
-            .unwrap();
-        viewer.incorporate(&grant).unwrap();
-    });
+    let ((), lines) = capture_lines(&config, || accepted_flow(text));
     let names: Vec<_> = lines
         .lines()
         .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap()["event_name"].clone())
