@@ -1,6 +1,8 @@
 //! Sesión de verificación: lo que la interfaz móvil puede pedir y lo que
 //! recibe. Todas las reglas son las del dominio; aquí solo se eligen las
-//! proyecciones que cruzan a la interfaz.
+//! proyecciones que cruzan a la interfaz. Ninguna lleva texto redactado: cada
+//! rechazo o aviso viaja como código estable y sus cifras, y la interfaz lo
+//! escribe en el idioma de la persona con sus recursos.
 #![forbid(unsafe_code)]
 use sealedlines_protocol::{
     DELIVERY_LIMIT, Envelope, Error, Operation, ViewerCase, VisibleLine,
@@ -60,34 +62,27 @@ pub(crate) enum Report {
         /// Todas las posiciones del recibo, reveladas o privadas.
         lines: Vec<Line>,
     },
-    /// Archivo legible que esta aplicación no comprueba por sí sola.
+    /// Archivo legible que esta aplicación no comprueba por sí sola: una
+    /// ampliación suelta o una petición. La interfaz lo explica en su idioma.
     Unsupported {
         /// Clase de archivo: `grant` o `request`.
         kind: &'static str,
-        /// Explicación para la persona.
-        message: &'static str,
     },
     /// El dominio rechaza el archivo.
     Rejected {
-        /// Código estable del rechazo.
+        /// Código estable del rechazo: la clave del texto en la interfaz.
         code: &'static str,
-        /// Texto del rechazo.
-        message: String,
     },
 }
 impl Report {
     /// Rechazo del verificador del dominio.
     fn rejected(error: Error) -> Self {
-        Self::Rejected {
-            code: error.code(),
-            message: error.to_string(),
-        }
+        Self::Rejected { code: error.code() }
     }
     /// Archivo que solo tiene sentido dentro de un expediente.
-    fn unsupported(operation: Operation, message: &'static str) -> Self {
+    fn unsupported(operation: Operation) -> Self {
         Self::Unsupported {
             kind: operation.as_str(),
-            message,
         }
     }
 }
@@ -107,10 +102,8 @@ pub(crate) enum Scan {
     },
     /// Código o imagen que no se puede usar; la lectura sigue.
     Notice {
-        /// Código estable del aviso.
+        /// Código estable del aviso: la clave del texto en la interfaz.
         code: &'static str,
-        /// Texto del aviso.
-        message: String,
     },
     /// Envío completo: el veredicto de los bytes recompuestos.
     Complete {
@@ -121,10 +114,7 @@ pub(crate) enum Scan {
 impl Scan {
     /// Aviso de un código o una imagen que no sirve.
     fn notice(error: CodeError) -> Self {
-        Self::Notice {
-            code: error.code(),
-            message: error.to_string(),
-        }
+        Self::Notice { code: error.code() }
     }
 }
 
@@ -136,18 +126,12 @@ pub(crate) enum Compared {
     Matched,
     /// La referencia dictada es otra.
     Mismatch {
-        /// Texto del rechazo.
-        message: String,
+        /// Código estable del rechazo: la clave del texto en la interfaz.
+        code: &'static str,
     },
     /// No hay ningún recibo comprobado con el que cotejar.
     Unavailable,
 }
-
-/// Ampliación suelta: sin el expediente que la pidió no se puede comprobar.
-const GRANT_ALONE: &str = "Este archivo es una ampliación. Solo se puede comprobar en el expediente de escritorio que hizo la petición";
-/// Petición: no contiene ningún recibo.
-const REQUEST_ALONE: &str =
-    "Este archivo es una petición de contexto. No contiene ningún recibo que comprobar";
 
 /// Lectura en curso y, si lo hay, el recibo comprobado. Solo en memoria.
 #[derive(Default)]
@@ -207,9 +191,7 @@ impl Session {
         };
         match case.compare_receipt(reference.trim()) {
             Ok(()) => Compared::Matched,
-            Err(error) => Compared::Mismatch {
-                message: error.to_string(),
-            },
+            Err(error) => Compared::Mismatch { code: error.code() },
         }
     }
 }
@@ -222,8 +204,9 @@ fn examine(bytes: &[u8]) -> Result<ViewerCase, Report> {
         Operation::Initial => verify_initial(bytes)
             .and_then(ViewerCase::open)
             .map_err(Report::rejected),
-        kind @ Operation::Grant => Err(Report::unsupported(kind, GRANT_ALONE)),
-        kind @ Operation::Request => Err(Report::unsupported(kind, REQUEST_ALONE)),
+        // Una ampliación suelta no se puede comprobar sin el expediente que la
+        // pidió, y una petición no contiene ningún recibo.
+        kind @ (Operation::Grant | Operation::Request) => Err(Report::unsupported(kind)),
     }
 }
 

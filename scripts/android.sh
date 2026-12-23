@@ -61,9 +61,9 @@ printf '%s\n' "$abis" | while IFS=: read -r abi target clang; do
   cp "target/$target/release/libsealedlines_mobile.so" "$libraries/$abi/"
 done
 
-printf '%s\n' "APK de depuración"
-tasks=assembleDebug
-[ "${1:-}" = "--lint" ] && tasks="assembleDebug lintDebug"
+printf '%s\n' "Pruebas Java y APK de depuración"
+tasks="testDebugUnitTest assembleDebug"
+[ "${1:-}" = "--lint" ] && tasks="$tasks lintDebug"
 # shellcheck disable=SC2086
 (cd mobile/android && ANDROID_HOME=$sdk ./gradlew --no-daemon \
   --project-cache-dir "$root/target/android/gradle" $tasks)

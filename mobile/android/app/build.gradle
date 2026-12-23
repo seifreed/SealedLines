@@ -42,6 +42,26 @@ android {
         warningsAsErrors = true
         checkReleaseBuilds = false
     }
+    testOptions {
+        unitTests.all {
+            useJUnitPlatform()
+        }
+    }
+}
+
+// Los avisos del compilador de Java también son errores.
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs.addAll(['-Xlint:all', '-Werror'])
+}
+
+// Solo para las pruebas en la JVM: la aplicación instalada sigue sin
+// dependencias de terceros. `org.json` es la misma API que trae Android, que
+// en el `android.jar` de compilación no tiene implementación.
+dependencies {
+    testImplementation platform('org.junit:junit-bom:6.1.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation 'org.json:json:20261213'
 }
 
 // La aplicación no se compila sin el núcleo: una APK sin verificador no sirve.
