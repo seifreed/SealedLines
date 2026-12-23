@@ -36,13 +36,13 @@ mod screens;
 use {camera::*, catalogue::*, desk::*, recorder::*, screens::*};
 
 mod actions;
+mod coercion;
 mod demo;
 mod diagnostics;
 mod exchange;
 mod format;
 mod importing;
 mod messages;
-mod panic_duress;
 mod ports;
 mod projection;
 mod qr;
