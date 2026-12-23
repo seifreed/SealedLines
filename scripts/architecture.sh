@@ -37,7 +37,7 @@ node - $all_sources >"$work/modules" <<'EOF'
 // solo existen con `cfg(test)` o la característica `testing`. No se fía del
 // nombre del archivo: decide el atributo de su declaración `mod`.
 const { readFileSync, existsSync, readdirSync, statSync } = require("node:fs");
-const { join, dirname, basename } = require("node:path");
+const { join, dirname, basename } = require("node:path/posix");
 const roots = process.argv.slice(2);
 const production = [];
 const gated = [];
@@ -558,7 +558,7 @@ if [ -n "${ARCHITECTURE_TEST_LOG:-}" ]; then
     : >"$work/tests.log"
   fi
   grep -q -E '^error(\[E[0-9]+\])?:' "$work/tests.log" && tests_exit=1
-  ran=$(grep -c -E '^[[:space:]]*Running (unittests|tests/)' "$work/tests.log" || true)
+  ran=$(grep -c -E '^[[:space:]]*Running (unittests|tests[/\\])' "$work/tests.log" || true)
   finished=$(grep -c -E '^test result: ' "$work/tests.log" || true)
   { [ "$ran" -gt 0 ] && [ "$finished" -ge "$ran" ]; } || tests_exit=1
 else
@@ -586,7 +586,7 @@ golden=crates/desktop/tests/ipc_golden.rs
 missing_golden=1
 [ -f "$golden" ] && missing_golden=0
 row C10 "Falta la prueba dorada del JSON de Action y View" "$missing_golden" 0
-golden_ran=$(grep -A40 'Running tests/ipc_golden.rs' "$work/tests.log" |
+golden_ran=$(grep -A40 -E 'Running tests[/\\]ipc_golden\.rs' "$work/tests.log" |
   awk '/^test result: ok\./ { print $4; exit }')
 floor C10 "Pruebas de la dorada ejecutadas y en verde" "${golden_ran:-0}" 1
 node - crates/desktop/src/action.rs crates/desktop/src/view/mod.rs "$golden" >"$work/golden" <<'EOF'
