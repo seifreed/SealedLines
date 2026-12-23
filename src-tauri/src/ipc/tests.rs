@@ -134,6 +134,7 @@ fn revocar_cierra_un_controlador_real_envenenado() {
         monitor_ready: AtomicBool::new(true),
         poison_logged: AtomicBool::new(false),
         reader_open: AtomicBool::new(false),
+        exports: None,
     });
     let poisoner = shared.clone();
     let _ = std::thread::spawn(move || {
@@ -168,6 +169,7 @@ fn la_camara_sigue_al_lector_del_nucleo_y_se_retira_al_revocar() {
         monitor_ready: AtomicBool::new(true),
         poison_logged: AtomicBool::new(false),
         reader_open: AtomicBool::new(false),
+        exports: None,
     };
     let mut controller = shared.controller.lock().unwrap();
     // Bloqueado, el lector no se abre y la cámara no se concede.
@@ -200,6 +202,7 @@ fn el_controlador_envenenado_se_anota_una_sola_vez() {
         monitor_ready: AtomicBool::new(true),
         poison_logged: AtomicBool::new(false),
         reader_open: AtomicBool::new(false),
+        exports: None,
     };
     // El sondeo de la interfaz repite la llamada cada segundo.
     let ((), events) = capture(|| {
@@ -293,4 +296,17 @@ fn los_eventos_del_adaptador_conservan_su_componente() {
 
 fn serde_json_text<T: std::fmt::Debug>(events: &[T]) -> String {
     format!("{events:?}")
+}
+
+/// El diálogo de guardar abre siempre en la carpeta de documentos: no hereda
+/// la del archivo importado, que es la última que recuerda el sistema.
+#[test]
+fn el_dialogo_de_guardar_propone_la_carpeta_de_documentos() {
+    let documents = std::env::temp_dir().join("documentos-ficticios");
+    let dialog = format!("{:?}", save_dialog("entrega.slines", Some(&documents)));
+    assert!(dialog.contains(&format!("starting_directory: Some({documents:?})")));
+    assert!(dialog.contains(r#"file_name: Some("entrega.slines")"#));
+    // Sin carpeta de documentos no se inventa ninguna.
+    let dialog = format!("{:?}", save_dialog("entrega.slines", None));
+    assert!(dialog.contains("starting_directory: None"));
 }

@@ -1280,7 +1280,7 @@ fn invisible_warning_and_marked_fragments_share_one_definition() {
 #[test]
 fn range_bounds_are_the_ones_review_accepts() {
     let mut session = parse(&lines(5));
-    let (first, last) = session.range_bounds();
+    let (first, last) = session.range_bounds().unwrap();
     assert_eq!((first, last), (1, 5));
     assert!(session.review_range(first, first).is_ok());
     assert!(session.review_range(last, last).is_ok());
@@ -1293,4 +1293,29 @@ fn range_bounds_are_the_ones_review_accepts() {
         session.review_range(last, last + 1).err(),
         Some(ImportError::Range)
     );
+}
+
+/// Los extremos son registros que pueden entrar en un tramo: una barrera al
+/// principio o al final queda fuera, y sin ningún registro apto no hay extremos.
+#[test]
+fn range_bounds_skip_leading_and_trailing_barriers() {
+    let mut session = parse(&lines(5));
+    session.mark_barrier(1).unwrap();
+    session.mark_barrier(5).unwrap();
+    assert_eq!(session.range_bounds(), Some((2, 4)));
+    let (first, last) = session.range_bounds().unwrap();
+    assert!(session.review_range(first, last).is_ok());
+    // Rebasar un extremo es cruzar una barrera: la revisión lo rechaza.
+    assert_eq!(
+        session.review_range(first - 1, first).err(),
+        Some(ImportError::Barrier)
+    );
+    assert_eq!(
+        session.review_range(last, last + 1).err(),
+        Some(ImportError::Barrier)
+    );
+    for record in 2..=4 {
+        session.mark_barrier(record).unwrap();
+    }
+    assert_eq!(session.range_bounds(), None);
 }

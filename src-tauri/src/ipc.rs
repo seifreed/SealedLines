@@ -1,11 +1,11 @@
 //! Frontera con la vista web: los dos comandos que admite el núcleo, quién
 //! puede llamarlos y cómo se revoca la sesión mientras hay una llamada en curso.
 use sealedlines_desktop::{
-    Action, Adapters, Controller, Dialogs, FileKind, Screen, UiErrorKind, UiEvent, View,
+    Action, Adapters, Controller, Dialogs, FileKind, Rejection, Screen, UiErrorKind, UiEvent, View,
 };
 use sealedlines_store::{DiskFiles, SystemClock, VaultGate};
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex, TryLockError,
         atomic::{AtomicBool, Ordering},
@@ -17,36 +17,6 @@ use crate::LOG_TARGET;
 
 /// Única ventana que puede hablar con el núcleo y recibir la cámara.
 pub(crate) const MAIN_WINDOW: &str = "main";
-
-/// Por qué el adaptador rechaza una llamada antes de que llegue al núcleo.
-/// La interfaz la recibe como su texto, igual que antes de tener tipo.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Rejection {
-    /// La llamada viene de una ventana que no es la principal.
-    UnauthorizedWindow,
-    /// La tarea que ejecutaba la acción terminó con un fallo no controlado.
-    TaskFailed,
-    /// El controlador quedó inservible tras un fallo anterior.
-    ControllerPoisoned,
-    /// No hay vigilancia de bloqueo del sistema: no se abre ningún almacén.
-    MonitorUnavailable,
-}
-impl Rejection {
-    /// Texto que ve la persona.
-    fn message(self) -> &'static str {
-        match self {
-            Self::UnauthorizedWindow => "Ventana no autorizada",
-            Self::TaskFailed => "No se pudo completar la operación",
-            Self::ControllerPoisoned => "Reinicia la aplicación",
-            Self::MonitorUnavailable => "No está disponible el control de bloqueo del sistema",
-        }
-    }
-}
-impl serde::Serialize for Rejection {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(self.message())
-    }
-}
 
 /// Motivos por los que se revoca la sesión. Son identificadores fijos: lo único
 /// que llega al registro sobre la causa de un bloqueo.
@@ -136,17 +106,21 @@ pub(crate) struct Shared {
     /// El núcleo tiene abierto el lector de códigos: única situación en la
     /// que la vista web puede recibir la cámara.
     reader_open: AtomicBool,
+    /// Carpeta que propone el diálogo de guardar una salida.
+    exports: Option<PathBuf>,
 }
 
 impl Shared {
     /// Estado inicial: almacén cerrado y sin vigilancia de sesión confirmada.
-    pub(crate) fn new(root: PathBuf) -> Self {
+    /// `exports` es la carpeta de documentos del sistema, si la hay.
+    pub(crate) fn new(root: PathBuf, exports: Option<PathBuf>) -> Self {
         Self {
             controller: Mutex::new(controller(root)),
             revoked: AtomicBool::new(false),
             monitor_ready: AtomicBool::new(false),
             poison_logged: AtomicBool::new(false),
             reader_open: AtomicBool::new(false),
+            exports,
         }
     }
 
@@ -207,6 +181,20 @@ impl NativeDialogs {
     }
 }
 
+/// Diálogo para guardar una salida. Abre siempre en `exports`: sin fijarla,
+/// el sistema propone la última carpeta usada, que suele ser la del archivo
+/// importado, y una entrega acabaría junto a la conversación original sin
+/// que nadie lo haya elegido.
+fn save_dialog(name: &str, exports: Option<&Path>) -> rfd::FileDialog {
+    let dialog = rfd::FileDialog::new()
+        .set_file_name(name)
+        .add_filter("SealedLines", &["slines"]);
+    match exports {
+        Some(directory) => dialog.set_directory(directory),
+        None => dialog,
+    }
+}
+
 impl Dialogs for NativeDialogs {
     fn open(&self, kind: FileKind) -> Option<PathBuf> {
         let (name, extensions): (&str, &[&str]) = match kind {
@@ -217,10 +205,7 @@ impl Dialogs for NativeDialogs {
         self.unless_revoked(dialog.pick_file())
     }
     fn save(&self, name: &str) -> Option<PathBuf> {
-        let path = rfd::FileDialog::new()
-            .set_file_name(name)
-            .add_filter("SealedLines", &["slines"])
-            .save_file();
+        let path = save_dialog(name, self.shared.exports.as_deref()).save_file();
         self.unless_revoked(path)
     }
 }

@@ -9,7 +9,7 @@ use super::super::{
     controller::{Controller, Dialogs},
     failure::{Failure, UI_INPUT, UI_STATE, UI_TICKET, fail},
     session::Pending,
-    view::{PreviewView, Purpose},
+    view::{PreviewView, Purpose, Refusal},
 };
 use super::output;
 use sealedlines_app::{self as app, ExportResult, import::Incoming};
@@ -23,17 +23,14 @@ impl Controller {
             .drafting
             .draft
             .as_ref()
-            .ok_or_else(|| fail(UI_STATE, "Prepara un tramo"))?
+            .ok_or_else(|| fail(UI_STATE, Refusal::NoRange))?
             .clone();
         // El borrador llega tal cual lo dejó la persona, sin que la interfaz
         // lo valide: si el dominio lo rechaza, aquí se dice qué revisar.
         let (source, preview) =
             app::initial::preview_initial(&*self.adapters.clock, draft, label, slots).map_err(
                 |error| match error {
-                    Error::Profile => fail(
-                        UI_INPUT,
-                        "Revisa la etiqueta del destinatario y elige al menos un mensaje",
-                    ),
+                    Error::Profile => fail(UI_INPUT, Refusal::ReviewDraft),
                     other => other.into(),
                 },
             )?;
@@ -71,7 +68,7 @@ impl Controller {
             Pending::Retry { id, operation_id } => {
                 app::retry::retry_export(&mut self.exchange()?, &id, &operation_id, output)?
             }
-            _ => return Err(fail(UI_TICKET, "La vista no corresponde a esta decisión")),
+            _ => return Err(fail(UI_TICKET, Refusal::WrongPreview)),
         };
         self.finish_export(result)
     }
@@ -87,7 +84,7 @@ impl Controller {
         };
         self.vault()?;
         let Pending::Grant { id, preview } = self.ticket(&decide.preview_id)? else {
-            return Err(fail(UI_TICKET, "Revisa la petición"));
+            return Err(fail(UI_TICKET, Refusal::ReviewRequest));
         };
         let result = app::grant::decide_request(
             &mut self.exchange()?,

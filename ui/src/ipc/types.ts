@@ -2,6 +2,8 @@
 // repite los valores que emite `crates/desktop/src/view/`. La proyección llega
 // decidida: la interfaz no deduce permisos ni límites de otros campos.
 // Motivo y tabla de campos: docs/decisions/0019-la-proyeccion-decide.md.
+import type { ImportWarning, Notice, Refusal } from "./text";
+
 export type Mode = "source" | "viewer";
 /** Alcance del borrado de pánico: el almacén del modo elegido o los dos. */
 export type WipeScope = "current" | "all";
@@ -27,8 +29,31 @@ export interface PreviousOption {
 export type ImportProfile = "android" | "ios" | "telegram";
 /** Orden de los campos de fecha en las cabeceras del archivo. */
 export type DateOrder = "day_month" | "month_day" | "year_first";
-/** Número de la etapa del ejemplo ficticio. La interfaz se guía por `phase`. */
+/** Número de la etapa del ejemplo ficticio, tal como viaja. */
 export type DemoStage = 0 | 1 | 2;
+
+declare const UNREAD: unique symbol;
+/**
+ * Campo que cruza la frontera y la interfaz no lee. Su tipo no dice qué
+ * lleva: compararlo, pintarlo o decidir con él no compila.
+ */
+export interface Unread<Name extends string> {
+  readonly [UNREAD]: Name;
+}
+/** Los campos que la interfaz no lee, tal como los escribe el núcleo. */
+export interface Wire {
+  /** Código estable del fallo: es para el diagnóstico. */
+  error_code: string;
+  /** Número de la etapa del ejemplo: la interfaz se guía por `phase`. */
+  stage: DemoStage;
+}
+/** Los mismos campos, tal como los tiene la interfaz: ilegibles. */
+export interface Seen {
+  error_code: Unread<"error_code">;
+  stage: Unread<"stage">;
+}
+/** Una de las dos formas de ver esos campos. */
+export type Fields = Wire | Seen;
 /** Etapa del ejemplo ficticio: entrega hecha, petición hecha o ampliación incorporada. */
 export type DemoPhase = "delivered" | "requested" | "granted";
 /** Posiciones que nombran los textos del ejemplo ficticio. */
@@ -71,7 +96,8 @@ export interface Exposure {
   total: number;
   shared: number;
   private: number;
-  private_percent: string;
+  /** Parte privada, en centésimas de punto porcentual: 6667 es el 66,67 %. */
+  private_hundredths: number;
   /** Fechas de cabecera del archivo original que quedan compartidas. */
   dates_shared: number;
   /** Nombres de cabecera del archivo original que quedan compartidos. */
@@ -96,7 +122,10 @@ export interface CodeFrame {
 }
 /** Trozo de un texto: lo que se ve tal cual o el código de un carácter invisible. */
 export type Segment = { text: string } | { code: string };
-/** Registros entre los que cabe un tramo: el primero y el último admitidos. */
+/**
+ * Registros entre los que cabe un tramo: el primero y el último que pueden
+ * entrar en uno. Fuera de ellos solo hay barreras.
+ */
 export interface RangeBounds {
   first: number;
   last: number;
@@ -110,7 +139,7 @@ export interface ReviewRow {
   label: string | null;
   text: string;
   barrier: boolean;
-  warnings: string[];
+  warnings: ImportWarning[];
   truncated: boolean;
   /** Primera y última línea del archivo; nulo si la fuente no las tiene. */
   lines: [number, number] | null;
@@ -140,13 +169,22 @@ export interface Limits {
   scan_max_pixels: number;
 }
 
-export type Screen =
+/** Un expediente en la lista del almacén. */
+export interface CaseSummary {
+  id: string;
+  /** Etiqueta que escribió la persona; nulo si el expediente no tiene. */
+  label: string | null;
+  /** Principio del recibo, para nombrar un expediente sin etiqueta. */
+  short_id: string;
+}
+
+export type ScreenAs<F extends Fields> =
   | { type: "home" }
   | { type: "unlock"; exists: boolean }
   | {
       type: "cases";
       page: number;
-      cases: { id: string; label: string }[];
+      cases: CaseSummary[];
       has_next: boolean;
     }
   | {
@@ -159,9 +197,10 @@ export type Screen =
       date_question: [number, number] | null;
       rows: ReviewRow[];
       has_next: boolean;
-      bounds: RangeBounds;
+      /** Nulo si ningún registro puede entrar en un tramo. */
+      bounds: RangeBounds | null;
     }
-  | { type: "range"; lines: Line[]; warnings: string[] }
+  | { type: "range"; lines: Line[]; warnings: ImportWarning[] }
   | { type: "draft"; lines: Line[] }
   | { type: "case"; case: CaseView }
   | { type: "preview"; preview: Preview }
@@ -169,7 +208,7 @@ export type Screen =
   | { type: "scan"; received: number; total: number }
   | {
       type: "demo";
-      stage: DemoStage;
+      stage: F["stage"];
       lines: Line[];
       receipt_id: string;
       files: string[] | null;
@@ -181,21 +220,37 @@ export type Screen =
       phase: DemoPhase;
       script: DemoScript;
     };
+/** Pantalla que pinta la interfaz. */
+export type Screen = ScreenAs<Seen>;
 /** La variante de `Screen` con ese `type`: la proyección de una pantalla. */
-export type ScreenOf<T extends Screen["type"]> = Extract<Screen, { type: T }>;
+export type ScreenOf<
+  T extends Screen["type"],
+  F extends Fields = Seen,
+> = Extract<ScreenAs<F>, { type: T }>;
 
-export interface View {
+export interface ViewAs<F extends Fields> {
   mode: Mode | null;
   locked: boolean;
-  screen: Screen;
-  message: string;
-  error: string | null;
-  /** Código estable del fallo; el núcleo lo envía siempre, nulo si no hay. */
-  error_code: string | null;
+  screen: ScreenAs<F>;
+  /** Aviso de estado vigente, si hay alguno. */
+  notice: Notice | null;
+  /** Motivo del fallo de la última acción, para la persona. */
+  error: Refusal | null;
+  /** Código estable del fallo, para el diagnóstico; nulo si no hay. */
+  error_code: F["error_code"] | null;
   /** Ayuda que acompaña al fallo, si el núcleo decide que la merece. */
   help: Help | null;
   limits: Limits;
 }
+/** La proyección que pinta la interfaz. */
+export type View = ViewAs<Seen>;
+/**
+ * La proyección tal como la escribe el núcleo, con todos sus campos
+ * legibles. Solo la usan las pruebas, que hacen de núcleo.
+ */
+export type WireView = ViewAs<Wire>;
+/** Una pantalla tal como la escribe el núcleo. */
+export type WireScreen = ScreenAs<Wire>;
 export type Action =
   | {
       type:

@@ -7,7 +7,7 @@ use super::super::{
     controller::{Controller, Dialogs},
     failure::{Failure, UI_TICKET, fail},
     session::Pending,
-    view::{Line, PreviewView, Screen},
+    view::{Line, Notice, PreviewView, Refusal, Screen},
 };
 use super::output;
 use sealedlines_app::{
@@ -29,21 +29,18 @@ impl Controller {
     pub(super) fn accept_delivery(&mut self, preview_id: &str) -> Result<(), Failure> {
         self.role(DesktopMode::Viewer)?;
         let Pending::Delivery(delivery) = self.ticket(preview_id)? else {
-            return Err(fail(UI_TICKET, "Revisa la entrega"));
+            return Err(fail(UI_TICKET, Refusal::ReviewDelivery));
         };
         let accepted = app::import::accept_delivery(self.vault()?, &delivery)?;
         let initial = delivery.kind == DeliveryKind::Initial;
         let applied = accepted.result == ImportResult::Applied;
-        self.display.message = if initial {
-            "La firma coincide con la clave incluida. Todavía no has cotejado el recibo con la fuente".into()
-        } else if applied {
-            format!(
-                "El mensaje {:02} coincide con el recibo inicial",
-                accepted.added.first().copied().unwrap_or_default()
-            )
-        } else {
-            "Ya se había comprobado. No se ha modificado el expediente".into()
-        };
+        self.display.notice = Some(match accepted.added.first() {
+            _ if initial => Notice::DeliveryVerified,
+            Some(position) if applied => Notice::GrantVerified {
+                position: *position,
+            },
+            _ => Notice::AlreadyVerified,
+        });
         self.open_case(delivery.receipt_id)?;
         if let Screen::Case { case } = &mut self.display.screen {
             // En la entrega inicial todo lo visible es nuevo.

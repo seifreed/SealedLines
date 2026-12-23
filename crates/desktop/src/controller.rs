@@ -6,7 +6,7 @@ use super::{
     handlers::codes::Scan,
     ids,
     session::{Focus, Session},
-    view::{Limits, Screen, View},
+    view::{Limits, Notice, Screen, View},
 };
 use sealedlines_app::{
     demo::Demo,
@@ -60,12 +60,12 @@ pub(super) struct Drafting {
     /// Tramo aceptado, sin nombres.
     pub(super) draft: Option<Vec<FrozenLine>>,
 }
-/// Lo que la interfaz tiene delante: pantalla y mensaje de estado.
+/// Lo que la interfaz tiene delante: pantalla y aviso de estado.
 pub(super) struct Display {
     /// Pantalla actual.
     pub(super) screen: Screen,
-    /// Mensaje de estado.
-    pub(super) message: String,
+    /// Aviso de estado vigente.
+    pub(super) notice: Option<Notice>,
 }
 
 /// Controlador sin ventana: recibe acciones y devuelve proyecciones.
@@ -97,7 +97,7 @@ impl Controller {
             scan: None,
             display: Display {
                 screen: Screen::Home {},
-                message: String::new(),
+                notice: None,
             },
         }
     }
@@ -109,14 +109,14 @@ impl Controller {
     /// Proyección del estado actual, con el fallo de la acción si lo hubo.
     fn projection(&self, failure: Option<Failure>) -> View {
         let (error, error_code, help) = match failure {
-            Some(failure) => (Some(failure.message), Some(failure.code), failure.help),
+            Some(failure) => (Some(failure.refusal), Some(failure.code), failure.help),
             None => (None, None, None),
         };
         View {
             mode: self.session.mode,
             locked: self.session.vault.is_none(),
             screen: self.display.screen.clone(),
-            message: self.display.message.clone(),
+            notice: self.display.notice,
             error,
             error_code,
             help,
@@ -126,8 +126,10 @@ impl Controller {
     /// Cierra el almacén abierto y descarta borradores y lecturas en curso.
     pub fn lock(&mut self) {
         // Se llama de forma redundante desde varios hilos y caminos: solo se
-        // registra cuando de verdad se cierra un almacén abierto.
-        if self.session.vault.is_some() {
+        // registra, y solo se avisa, cuando de verdad se cierra un almacén
+        // abierto. Sin él no había nada que bloquear ni borrador que perder.
+        let was_open = self.session.vault.is_some();
+        if was_open {
             // El cierre del almacén lo anota `vault.close`; esto añade el contexto.
             tracing::debug!(
                 target: LOG_TARGET,
@@ -151,7 +153,7 @@ impl Controller {
         } else {
             Screen::Home {}
         };
-        self.display.message = "Almacén bloqueado. Los borradores se han descartado".into();
+        self.display.notice = was_open.then_some(Notice::Locked);
     }
     /// Ejecuta una acción y devuelve la proyección resultante, con su error si lo hubo.
     pub fn dispatch(&mut self, action: Action, dialogs: &dyn Dialogs) -> View {

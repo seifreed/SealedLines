@@ -27,7 +27,7 @@ pub(crate) const DISCLOSURE_LIMIT: usize = 32 * 1024;
 /// Texto de un mensaje, en bytes.
 pub const TEXT_LIMIT: usize = 8192;
 /// Mensajes de un tramo o de un recibo.
-pub(crate) const LINE_LIMIT: usize = 256;
+pub const LINE_LIMIT: usize = 256;
 
 /// Versiones de formato del recibo. En la primera hay una posición por
 /// mensaje; en la segunda el número de posiciones es un cubo fijo de
@@ -55,4 +55,4 @@ pub const LABEL_LIMIT: usize = 64;
 /// Registros de una conversación que acepta el importador.
 pub const RECORD_LIMIT: usize = 50_000;
 /// Participantes de un tramo: uno por letra del alias.
-pub(crate) const PARTICIPANT_LIMIT: usize = 26;
+pub const PARTICIPANT_LIMIT: usize = 26;

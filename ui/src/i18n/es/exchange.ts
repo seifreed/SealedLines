@@ -1,7 +1,4 @@
 // Textos del intercambio sin archivos: códigos en pantalla y lectura con cámara.
-import { pluralFor } from "../plural";
-
-const plural = pluralFor("es");
 
 export const codes = {
   empty: "No hay códigos que mostrar.",
@@ -10,17 +7,14 @@ export const codes = {
     request: "Petición",
     grant: "Ampliación",
   },
-  eyebrow: (kind: string) => `Intercambio sin archivos · ${kind}`,
+  eyebrow: "Intercambio sin archivos · {kind}",
   title: "Muestra estos códigos a la otra cámara",
-  instructions: (total: number, bytes: number) =>
-    `En el otro equipo, elige «Leer con la cámara» y apunta a esta pantalla. ${plural(
-      total,
-      {
-        one: "Es un único código.",
-        other: `Son ${total} códigos que se repiten en bucle hasta que el otro equipo los tenga todos.`,
-      },
-    )} Contienen los mismos ${bytes} bytes que el archivo de intercambio.`,
-  position: (current: number, total: number) => `Código ${current} de ${total}`,
+  instructions: {
+    one: "En el otro equipo, elige «Leer con la cámara» y apunta a esta pantalla. Es un único código. Contienen los mismos {bytes} bytes que el archivo de intercambio.",
+    other:
+      "En el otro equipo, elige «Leer con la cámara» y apunta a esta pantalla. Son {count} códigos que se repiten en bucle hasta que el otro equipo los tenga todos. Contienen los mismos {bytes} bytes que el archivo de intercambio.",
+  },
+  position: "Código {current} de {total}",
   manual: "Avance manual, sin animación",
   previous: "Código anterior",
   next: "Código siguiente",
@@ -46,8 +40,7 @@ export const scan = {
   camera: "Vista de la cámara",
   opening: "Abriendo la cámara…",
   searching: "Buscando el primer código…",
-  progress: (received: number, total: number) =>
-    `Tramas recibidas: ${received} de ${total}`,
+  progress: "Tramas recibidas: {received} de {total}",
   progressLabel: "Tramas recibidas",
   cancel: "Cancelar la lectura",
   back: "Volver",

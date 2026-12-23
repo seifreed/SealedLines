@@ -181,10 +181,7 @@ fn viewer_reads_grant_through_noise(desk: &mut Desk, grant: &[Matrix], initial: 
             desk.attempt(frame_action(&initial[1])),
         )
     });
-    assert_eq!(
-        foreign.error.as_deref(),
-        Some(CodeError::Foreign.to_string().as_str())
-    );
+    assert_eq!(foreign.error, Some(Refusal::CodesForeign));
     assert!(repeated.error.is_some());
     // El mismo motivo se anota una sola vez.
     let warned = named(&events, "codes.frame_rejected");
@@ -234,10 +231,7 @@ fn reader_survives_malformed_images(desk: &mut Desk) {
             height,
             luma,
         }));
-        assert_eq!(
-            view.error.as_deref(),
-            Some(CodeError::Image.to_string().as_str())
-        );
+        assert_eq!(view.error, Some(Refusal::CodesImage));
         assert!(matches!(view.screen, Screen::Scan { .. }));
     }
     assert!(probe::is_scanning(&desk.controller));
@@ -281,7 +275,7 @@ fn qr_reader_closes_on_lock_cancel_and_any_other_action() {
     desk.run(Action::Lock {});
     assert!(!probe::is_scanning(&desk.controller));
     let locked = desk.attempt(blank_frame());
-    assert_eq!(locked.error.as_deref(), Some("Desbloquea el almacén"));
+    assert_eq!(locked.error, Some(Refusal::UnlockFirst));
     assert!(matches!(locked.screen, Screen::Unlock { .. }));
     // Las imágenes de la cámara no aplazan el bloqueo por inactividad.
     desk.unlock(DesktopMode::Viewer);
@@ -313,10 +307,7 @@ fn qr_output_too_large_for_codes_is_refused_before_reserving() {
             codes: true,
         }))
     });
-    assert_eq!(
-        view.error.as_deref(),
-        Some(CodeError::TooLarge.to_string().as_str())
-    );
+    assert_eq!(view.error, Some(Refusal::CodesTooLarge));
     let refused = named(&events, "codes.rejected");
     assert_eq!(refused.len(), 1);
     assert_eq!(refused[0]["error_code"], "QR_TOO_LARGE");

@@ -1,5 +1,5 @@
 // Catálogo de textos en euskera. Tiene exactamente las claves de `es`.
-import type { Messages } from "./messages";
+import type { Catalog } from "./messages";
 import { caseFile, preview } from "./eu/case";
 import { core } from "./eu/core";
 import { codes, scan } from "./eu/exchange";
@@ -18,7 +18,7 @@ import {
 } from "./eu/shell";
 import { cases, demo, home, unlock } from "./eu/start";
 
-export const eu: Messages = {
+export const eu: Catalog = {
   app,
   footer,
   covered,

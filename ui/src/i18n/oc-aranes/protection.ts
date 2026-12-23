@@ -1,7 +1,7 @@
 // Diálogos de protección en aranés: borrado de pánico y frase de coacción.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 
-export const panic: Messages["panic"] = {
+export const panic: Catalog["panic"] = {
   title: "Esfaçament de panic",
   scope:
     "Que vas a destrusir es magasèms chifrats d'aguest dispositiu: expedients, claus de signatura, peticions e gessudes pendentes. Non cau cap era frasa d'accès.",
@@ -18,7 +18,7 @@ export const panic: Messages["panic"] = {
   all: "Esfaçar es dus magasèms",
 };
 
-export const duress: Messages["duress"] = {
+export const duress: Catalog["duress"] = {
   title: "Frasa de coaccion",
   purpose:
     "Qu'ei ua dusau frasa entà quan quauquarrés t'obligue a daurir era aplicacion. Se l'escriues en desblocar aguest mòde en lòc dera tua, que se destrusissen es magasèms des dus mòdes e que se'n daurís un de uet, coma en ua installacion naua.",

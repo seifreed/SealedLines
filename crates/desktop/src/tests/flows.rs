@@ -48,10 +48,7 @@ fn imp_desktop_ambiguous_date_is_asked_before_review() {
     assert_eq!(view.error_code, None);
     let view = desk.attempt(Action::PrepareRange(PrepareRange { start: 2, end: 4 }));
     assert_eq!(view.error_code, Some("IMP_DATE_ORDER"));
-    assert_eq!(
-        view.error.as_deref(),
-        Some(ImportError::DateOrder.message())
-    );
+    assert_eq!(view.error, Some(Refusal::ImportDateOrder));
     assert!(matches!(view.screen, Screen::Import { .. }));
     let view = desk.run(Action::SetDateOrder(SetDateOrder { day_first: false }));
     assert!(matches!(
@@ -67,11 +64,7 @@ fn imp_desktop_ambiguous_date_is_asked_before_review() {
     let Screen::Range { warnings, .. } = view.screen else {
         panic!("Revisión del tramo")
     };
-    assert!(
-        warnings
-            .iter()
-            .any(|warning| warning.starts_with("Fecha ambigua"))
-    );
+    assert!(warnings.contains(&ImportWarning::AmbiguousDate));
 }
 /// Archivo no reconocido: código estable, frase clara y nada guardado.
 #[test]
@@ -94,9 +87,11 @@ fn imp_desktop_unrecognised_files_have_stable_codes_and_save_nothing() {
         desk.offer(desk.write(name, bytes));
         let view = desk.attempt(Action::Import {});
         assert_eq!(view.error_code, Some(code), "{name}");
-        let message = view.error.unwrap();
+        // El motivo es una clave para el catálogo: ni el código ni el nombre
+        // del archivo viajan en él.
+        let refusal = serde_json::to_string(&view.error.unwrap()).unwrap();
         assert!(
-            !message.contains("IMP_") && !message.contains(name),
+            !refusal.contains("IMP_") && !refusal.contains(name),
             "{name}"
         );
     }
@@ -130,18 +125,8 @@ fn imp_desktop_telegram_is_detected_from_the_file() {
         (Profile::Telegram, Some(DateOrder::YearFirst), None, 9)
     );
     assert!(rows[0].barrier && rows[4].barrier && !rows[1].barrier);
-    assert!(
-        rows[5]
-            .warnings
-            .iter()
-            .any(|warning| warning.starts_with("Mensaje editado"))
-    );
-    assert!(
-        rows[6]
-            .warnings
-            .iter()
-            .any(|warning| warning.starts_with("Mensaje reenviado"))
-    );
+    assert!(rows[5].warnings.contains(&ImportWarning::Edited));
+    assert!(rows[6].warnings.contains(&ImportWarning::Forwarded));
     let view = desk.run(Action::PrepareRange(PrepareRange { start: 2, end: 4 }));
     let Screen::Range { lines, .. } = view.screen else {
         panic!("Revisión del tramo")
@@ -324,7 +309,7 @@ fn demo_denial_discrepancies_recipient_and_restart_are_ephemeral() {
     let id = probe::demo_receipt(&desk.controller);
     desk.run(Action::DemoStep(DemoStep { approve: true }));
     let denied = desk.run(Action::DemoStep(DemoStep { approve: false }));
-    assert!(denied.message.contains("no se ha creado ninguna respuesta"));
+    assert!(matches!(denied.notice, Some(Notice::DemoDenied { .. })));
     assert_eq!(probe::demo_deliveries(&desk.controller), 1);
     assert!(
         !serde_json::to_string(&denied)
@@ -336,7 +321,12 @@ fn demo_denial_discrepancies_recipient_and_restart_are_ephemeral() {
     let before = probe::demo_snapshot(&desk.controller);
     for different_receipt in [false, true] {
         let view = desk.run(Action::DemoCheck(DemoCheck { different_receipt }));
-        assert!(view.message.contains("verificador rechazó"));
+        let expected = if different_receipt {
+            Notice::DemoOtherReceipt
+        } else {
+            Notice::DemoTampered
+        };
+        assert_eq!(view.notice, Some(expected));
         assert_eq!(id, probe::demo_receipt(&desk.controller));
         assert_eq!(before, probe::demo_snapshot(&desk.controller));
         let json = serde_json::to_string(&view).unwrap();
@@ -364,11 +354,11 @@ fn demo_denial_discrepancies_recipient_and_restart_are_ephemeral() {
 #[test]
 fn exposure_counts_cumulative_positions_without_anonymity_score() {
     for (total, shared, expected) in [
-        (256, 3, "98,83"),
-        (3, 1, "66,67"),
-        (1, 1, "0,00"),
-        (1, 0, "100,00"),
-        (0, 0, "0,00"),
+        (256, 3, 9883),
+        (3, 1, 6667),
+        (1, 1, 0),
+        (1, 0, 10_000),
+        (0, 0, 0),
     ] {
         let lines: Vec<Line> = (1..=total)
             .map(|position| {
@@ -387,6 +377,6 @@ fn exposure_counts_cumulative_positions_without_anonymity_score() {
         assert_eq!(report.total, usize::from(total));
         assert_eq!(report.shared, usize::from(shared));
         assert_eq!(report.private, usize::from(total - shared));
-        assert_eq!(report.private_percent, expected);
+        assert_eq!(report.private_hundredths, expected);
     }
 }

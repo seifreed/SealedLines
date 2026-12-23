@@ -1,7 +1,7 @@
 // Carcasa en aranés: cabecera, pie, cubierta, avisos y piezas compartidas.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 
-export const app: Messages["app"] = {
+export const app: Catalog["app"] = {
   brand: "Sealed<accent>Lines</accent>",
   homeLabel: "SealedLines · anar ar inici",
   taglines: {
@@ -9,8 +9,8 @@ export const app: Messages["app"] = {
     viewer: "Comprovar un liurament",
   },
   motto: "Compartís un messatge. Sauva era rèsta en privat.",
-  zoomIn: (percent) => `Ampliar ath ${percent} %`,
-  zoomOut: (percent) => `Tornar ath ${percent} %`,
+  zoomIn: "Ampliar ath {percent} %",
+  zoomOut: "Tornar ath {percent} %",
   locked: "Blocat",
   unlocked: "Magasèm dubèrt",
   lock: "Blocar",
@@ -19,7 +19,7 @@ export const app: Messages["app"] = {
   language: "Idiòma",
 };
 
-export const footer: Messages["footer"] = {
+export const footer: Catalog["footer"] = {
   summary: "Abast e privacitat",
   scope:
     "SealedLines que compròve era coeréncia damb un tram signat locaument. Non ei cap un certificat d'autenticitat de WhatsApp ne ua pròva de veracitat o de validesa judiciau. Era prumèra clau que se cau comparar per un aute canau de confiança. Es uets que revèlen posicions e era mida deth tram; es còssi que pòden identificar persones.",
@@ -28,18 +28,18 @@ export const footer: Messages["footer"] = {
   status: "SealedLines · Sense connexion en execucion",
 };
 
-export const covered: Messages["covered"] = {
+export const covered: Catalog["covered"] = {
   title: "Vista cubèrta",
   body: "Torna en aguesta hièstra entà contunhar. Eth magasèm que se blòque per inactivitat e per eveniments deth sistèma.",
   uncover: "Tornar en aguesta vista",
 };
 
-export const crash: Messages["crash"] = {
+export const crash: Catalog["crash"] = {
   body: "Era pantalha qu'a deishat de foncionar. Es tues donades que seguissen protegides en magasèm. Recarga entà contunhar.",
   reload: "Recargar",
 };
 
-export const errors: Messages["errors"] = {
+export const errors: Catalog["errors"] = {
   rejected:
     "Non s'a pogut completar era operacion. Torna a daurir eth magasèm.",
   locked: "Magasèm blocat. Torna a trigar eth mòde.",
@@ -47,34 +47,34 @@ export const errors: Messages["errors"] = {
   copy: "Selecciona er identificador e còpia-lo damb eth clavièr.",
 };
 
-export const confirm: Messages["confirm"] = {
+export const confirm: Catalog["confirm"] = {
   back: "Tornar",
   codes: "Mostrar coma còdis",
   accept: "Confirmar",
 };
 
-export const pager: Messages["pager"] = {
-  page: (number) => `Pagina ${number}`,
+export const pager: Catalog["pager"] = {
+  page: "Pagina {number}",
 };
 
-export const lines: Messages["lines"] = {
+export const lines: Catalog["lines"] = {
   label: "Messatges",
-  position: (position) => `Posicion ${position}`,
+  position: "Posicion {position}",
   private: "Messatge privat",
-  alias: (alias) => `Alias ${alias}`,
+  alias: "Alias {alias}",
   added: "Nau",
   authorized: "Ja autorizat",
   sourceOnly: "Sonque tu",
 };
 
-export const exposure: Messages["exposure"] = {
+export const exposure: Catalog["exposure"] = {
   label: "Rapòrt d'exposicion",
   title: "Informacion que demorarà compartida",
   total: "Messatges deth tram",
   shared: "Messatges compartits o reservats",
   private: "Messatges privats",
   kept: "Messatges sauvats en privat",
-  percent: (value) => `${value} %`,
+  percent: "{value} %",
   dates: "Dates de capçalèra compartides",
   names: "Nòms originaus de capçalèra compartits",
   note: "Qu'ei un compde de messatges, non cap ua mesura d'anonimat. Qu'includís çò autorizat abans e aguesta proposicion; non confirme cap era recepcion. Es nòms, dates e d'autes donades escrites laguens deth còs que se mantien.",

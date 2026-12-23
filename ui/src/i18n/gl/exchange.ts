@@ -1,27 +1,21 @@
 // Intercambio sin archivos en gallego: códigos en pantalla y lectura con cámara.
-import type { Messages } from "../messages";
-import { pluralFor } from "../plural";
+import type { Catalog } from "../messages";
 
-const plural = pluralFor("gl");
-
-export const codes: Messages["codes"] = {
+export const codes: Catalog["codes"] = {
   empty: "Non hai códigos que amosar.",
   kinds: {
     initial: "Primeira entrega",
     request: "Petición",
     grant: "Ampliación",
   },
-  eyebrow: (kind) => `Intercambio sen ficheiros · ${kind}`,
+  eyebrow: "Intercambio sen ficheiros · {kind}",
   title: "Amosa estes códigos á outra cámara",
-  instructions: (total, bytes) =>
-    `No outro equipo, elixe «Ler coa cámara» e apunta a esta pantalla. ${plural(
-      total,
-      {
-        one: "É un único código.",
-        other: `Son ${total} códigos que se repiten en bucle ata que o outro equipo os teña todos.`,
-      },
-    )} Conteñen os mesmos ${bytes} bytes ca o ficheiro de intercambio.`,
-  position: (current, total) => `Código ${current} de ${total}`,
+  instructions: {
+    one: "No outro equipo, elixe «Ler coa cámara» e apunta a esta pantalla. É un único código. Conteñen os mesmos {bytes} bytes ca o ficheiro de intercambio.",
+    other:
+      "No outro equipo, elixe «Ler coa cámara» e apunta a esta pantalla. Son {count} códigos que se repiten en bucle ata que o outro equipo os teña todos. Conteñen os mesmos {bytes} bytes ca o ficheiro de intercambio.",
+  },
+  position: "Código {current} de {total}",
   manual: "Avance manual, sen animación",
   previous: "Código anterior",
   next: "Código seguinte",
@@ -30,7 +24,7 @@ export const codes: Messages["codes"] = {
   done: "Retirar os códigos",
 };
 
-export const scan: Messages["scan"] = {
+export const scan: Catalog["scan"] = {
   eyebrow: "Intercambio sen ficheiros",
   title: "Ler coa cámara",
   failures: {
@@ -47,7 +41,7 @@ export const scan: Messages["scan"] = {
   camera: "Vista da cámara",
   opening: "Abrindo a cámara…",
   searching: "Buscando o primeiro código…",
-  progress: (received, total) => `Tramas recibidas: ${received} de ${total}`,
+  progress: "Tramas recibidas: {received} de {total}",
   progressLabel: "Tramas recibidas",
   cancel: "Cancelar a lectura",
   back: "Volver",

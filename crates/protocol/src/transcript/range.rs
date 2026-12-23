@@ -120,18 +120,21 @@ impl ImportSession {
             }
         }
     }
-    /// Primer y último registro que puede citar un tramo de esta
-    /// conversación. Es la regla que aplica la revisión de un tramo.
-    pub fn range_bounds(&self) -> (usize, usize) {
-        (1, self.records.len())
+    /// Primer y último registro que pueden entrar en un tramo de esta
+    /// conversación: fuera de ellos solo hay barreras, y la revisión de un
+    /// tramo que los rebase se rechaza. `None` si ninguno puede entrar.
+    pub fn range_bounds(&self) -> Option<(usize, usize)> {
+        let eligible = |record: &Record| !record.is_barrier();
+        let first = self.records.iter().position(eligible)?;
+        let last = self.records.iter().rposition(eligible)?;
+        Some((first + 1, last + 1))
     }
     /// Valida los extremos y congela el tramo.
     fn review_inner(&mut self, start: usize, end: usize) -> Result<RangeReview, ImportError> {
         if self.order.is_none() {
             return Err(ImportError::DateOrder);
         }
-        let (first, last) = self.range_bounds();
-        if start < first || end < start || end - start >= LINE_LIMIT || end > last {
+        if start == 0 || end < start || end - start >= LINE_LIMIT || end > self.records.len() {
             return Err(ImportError::Range);
         }
         if self.last_range != Some((start, end)) {

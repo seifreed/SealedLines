@@ -40,7 +40,8 @@ it("notificar nunca lanza ni deja rechazos sin atender", async () => {
     expect(() => {
       reportUiError("unhandled_rejection");
     }).not.toThrow();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Una vuelta del bucle de eventos: Node ya habría avisado del rechazo.
+    await new Promise((resolve) => setImmediate(resolve));
     expect(unhandled).not.toHaveBeenCalled();
     // El aviso fallido no genera otro aviso.
     expect(state.calls).toEqual([

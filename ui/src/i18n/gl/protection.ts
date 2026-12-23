@@ -1,7 +1,7 @@
 // Diálogos de protección en gallego: borrado de pánico y frase de coacción.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 
-export const panic: Messages["panic"] = {
+export const panic: Catalog["panic"] = {
   title: "Borrado de pánico",
   scope:
     "Vas destruír os almacéns cifrados deste dispositivo: expedientes, claves de sinatura, peticións e saídas pendentes. Non fai falta a frase.",
@@ -18,7 +18,7 @@ export const panic: Messages["panic"] = {
   all: "Borrar os dous almacéns",
 };
 
-export const duress: Messages["duress"] = {
+export const duress: Catalog["duress"] = {
   title: "Frase de coacción",
   purpose:
     "É unha segunda frase para cando alguén te obrigue a abrir a aplicación. Se a escribes ao desbloquear este modo en lugar da túa, destrúense os almacéns dos dous modos e ábrese un baleiro, coma nunha instalación nova.",

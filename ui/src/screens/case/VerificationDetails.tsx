@@ -9,15 +9,14 @@ export function VerificationDetails({
   receiptId: string;
   showError: ShowError;
 }) {
-  const messages = useMessages();
-  const t = messages.caseFile.checked;
+  const t = useMessages().caseFile.checked;
   const copy = () =>
     void navigator.clipboard.writeText(receiptId).then(
       () => {
         showError(null);
       },
       () => {
-        showError(messages.errors.copy);
+        showError("copy");
       },
     );
   return (

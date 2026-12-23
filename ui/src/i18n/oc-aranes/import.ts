@@ -1,26 +1,19 @@
 // Importación en aranés: ayuda de lectura, revisión, tramo y borrador.
-import type { Messages } from "../messages";
-import { numbersFor } from "../number";
-import { pluralFor } from "../plural";
+import type { Catalog } from "../messages";
 
-const plural = pluralFor("oc-aranes");
-const numbers = numbersFor("oc-aranes", " ");
-
-export const importHelp: Messages["importHelp"] = {
+export const importHelp: Catalog["importHelp"] = {
   title: "Non auem pogut liéger aguest fichèr",
   reasons: {
-    input: () =>
+    input:
       "Aguest fichèr non se pòt cap daurir coma convèrsa. Dilhèu ei un dossièr, un fichèr comprimit o un aute tipe de fichèr.",
-    encoding: () =>
+    encoding:
       "Eth fichèr non conten cap de tèxte que pogam liéger. Dilhèu s'a dubèrt e sauvat damb un aute programa dempús d'exportar-lo.",
-    header: () =>
+    header:
       "Non arreconeishem cap aguest fichèr coma ua convèrsa exportada de WhatsApp. Es sues linhes non comencen cap damb era data, era ora e eth nòm coma en ua exportacion.",
-    json: () =>
-      "Non arreconeishem cap aguest fichèr coma un chat exportat de Telegram. Que li cau èster eth fichèr result.json d'un solet chat, non cap de tot eth compde.",
-    size: ({ maxBytes }) =>
-      `Eth fichèr qu'ocupe mès de ${numbers.megabytes(maxBytes)} MB. Non n'auem cap liejut sonque ua part: non s'a liejut arren.`,
-    count: ({ maxRecords }) =>
-      `Era convèrsa qu'a mès de ${numbers.integer(maxRecords)} messatges. Non n'auem cap liejut sonque ua part: non s'a liejut arren.`,
+    json: "Non arreconeishem cap aguest fichèr coma un chat exportat de Telegram. Que li cau èster eth fichèr result.json d'un solet chat, non cap de tot eth compde.",
+    size: "Eth fichèr qu'ocupe mès de {megabytes} MB. Non n'auem cap liejut sonque ua part: non s'a liejut arren.",
+    count:
+      "Era convèrsa qu'a mès de {records} messatges. Non n'auem cap liejut sonque ua part: non s'a liejut arren.",
   },
   expectedTitle: "Quin fichèr demoràuem",
   expected:
@@ -42,11 +35,7 @@ export const importHelp: Messages["importHelp"] = {
     "<strong>Non s'a sauvat arren.</strong> Eth tòn fichèr que seguís a on ère, sense cambis, e era aplicacion non ne sauve cap de còpia.",
 };
 
-/** Líneas del archivo que ocupa un registro: una sola o un intervalo. */
-const fileSpan = ([first, last]: readonly [number, number]) =>
-  first === last ? `linha ${first}` : `linhes ${first}–${last}`;
-
-export const review: Messages["review"] = {
+export const review: Catalog["review"] = {
   eyebrow: "Sonque tu · revision deth fichèr en memòria",
   title: "Revisa abans de fixar eth tram",
   sources: {
@@ -54,16 +43,15 @@ export const review: Messages["review"] = {
     ios: "WhatsApp (format d'iPhone)",
     telegram: "Telegram Desktop",
   },
-  summary: (total, source) =>
-    `${plural(total, {
-      one: `${total} registre`,
-      other: `${total} registres`,
-    })} · origina: ${source}. Es eveniments e es adjunts que son barrères. Non se pòden cap sautar.`,
+  summary: {
+    one: "{count} registre · origina: {source}. Es eveniments e es adjunts que son barrères. Non se pòden cap sautar.",
+    other:
+      "{count} registres · origina: {source}. Es eveniments e es adjunts que son barrères. Non se pòden cap sautar.",
+  },
   dateQuestion: {
     title: "Com son escrites es dates d'aguest fichèr?",
-    body: (first, second) =>
-      `En fichèr qu'apareish era data «${first}/${second}» e arren en eth permet de saber quin numèro ei eth dia. Non ac endonviam cap: tria-lo tu.`,
-    option: (day, month) => `Dia ${day} deth mes ${month}`,
+    body: "En fichèr qu'apareish era data «{first}/{second}» e arren en eth permet de saber quin numèro ei eth dia. Non ac endonviam cap: tria-lo tu.",
+    option: "Dia {day} deth mes {month}",
     pending: "Enquia que tries non se pòt revisar cap de tram.",
   },
   dateOrder: {
@@ -75,12 +63,18 @@ export const review: Messages["review"] = {
   },
   search: "Cercar en aguest fichèr",
   searchSubmit: "Cercar",
-  record: (record, fileLines, barrier) =>
-    `Registre ${record}${fileLines ? ` · ${fileSpan(fileLines)}` : ""}${barrier ? " · Barrèra" : ""}`,
+  /** Título de un registro: sin líneas que citar, con una o con un intervalo. */
+  record: {
+    plain: "Registre {record}",
+    line: "Registre {record} · linha {first}",
+    lines: "Registre {record} · linhes {first}–{last}",
+  },
+  /** Título de un registro que es una barrera. */
+  barrier: "{title} · Barrèra",
   truncated:
     "Vista limitada per longitud. Aguest registre qu'ei ua barrèra; non s'a retalhat cap eth fichèr.",
   invisible: "Veir es caractèrs invisibles coma còdis",
-  invisibleCode: (code) => `[${code}]`,
+  invisibleCode: "[{code}]",
   markBarrier: "Mercar coma eveniment o adjunt",
   previous: "Anterior",
   next: "Següent",
@@ -90,7 +84,7 @@ export const review: Messages["review"] = {
   cancel: "Anullar era importacion",
 };
 
-export const range: Messages["range"] = {
+export const range: Catalog["range"] = {
   title: "Confirma era interpretacion",
   note: "Es nòms, telefons o d'autes donades escrites laguens des messatges que seguiràn visibles se les compartisses. S'era separacion entre autor e còs ei incorrècta, anulla o tria un aute tram.",
   checks: {
@@ -104,19 +98,18 @@ export const range: Messages["range"] = {
   accept: "Acceptar era interpretacion e descartar eth fichèr",
 };
 
-export const draft: Messages["draft"] = {
+export const draft: Catalog["draft"] = {
   eyebrow: "Sonque tu · esbòs sense sauvar",
   title: "Tria çò que vas a compartir",
   label: "Etiqueta privada deth destinatari",
   placeholder: "Per exemple, Redaccion A",
   labelNote:
     "Tie ua etiqueta brèu sense nòms reaus. Non viatge jamès en fichèr.",
-  share: (position) => `Compartir eth messatge ${position}`,
-  count: (chosen, total) =>
-    `Que vas a compartir ${chosen} de ${plural(total, {
-      one: `${total} messatge`,
-      other: `${total} messatges`,
-    })}.`,
+  share: "Compartir eth messatge {position}",
+  count: {
+    one: "Que vas a compartir {chosen} de {count} messatge.",
+    other: "Que vas a compartir {chosen} de {count} messatges.",
+  },
   discard: "Descartar er esbòs",
   preview: "Veir coma destinatari",
 };

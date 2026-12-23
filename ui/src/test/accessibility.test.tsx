@@ -3,7 +3,7 @@
 // título y todo el contenido dentro de un punto de referencia.
 import { render, screen } from "@testing-library/react";
 import { ErrorBoundary } from "../components/ErrorBoundary";
-import type { DemoPhase, Screen, ScreenOf, View } from "../ipc/types";
+import type { DemoPhase } from "../ipc/types";
 import { fakeCamera, installCameraStubs } from "./camera";
 import {
   caseOf,
@@ -19,6 +19,9 @@ import {
   rowOf,
   show,
   viewOf,
+  type Screen,
+  type ScreenOf,
+  type View,
 } from "./harness";
 
 installCameraStubs();
@@ -28,7 +31,7 @@ const exposure = exposureOf({
   total: 3,
   shared: 1,
   private: 2,
-  private_percent: "66,67",
+  private_hundredths: 6667,
 });
 const demo = (phase: DemoPhase): ScreenOf<"demo"> =>
   demoOf(phase, {
@@ -51,7 +54,7 @@ const SCREENS: Record<Screen["type"], View[]> = {
       {
         type: "cases",
         page: 0,
-        cases: [{ id: "id", label: "Expediente ficticio" }],
+        cases: [{ id: "id", label: "Expediente ficticio", short_id: "id" }],
         has_next: true,
       },
       "source",
@@ -63,7 +66,7 @@ const SCREENS: Record<Screen["type"], View[]> = {
         date_order: null,
         date_question: [3, 4],
         rows: [
-          rowOf({ invisible: true, truncated: true, warnings: ["Aviso"] }),
+          rowOf({ invisible: true, truncated: true, warnings: ["edited"] }),
         ],
       }),
       "source",
@@ -71,11 +74,11 @@ const SCREENS: Record<Screen["type"], View[]> = {
     {
       ...openView({ type: "cases", page: 0, cases: [], has_next: false }),
       mode: "source",
-      error: "Fallo ficticio",
+      error: { key: "import_header" },
       help: { topic: "import", reason: "header" },
     },
   ],
-  range: [openView({ type: "range", lines, warnings: ["Aviso"] }, "source")],
+  range: [openView({ type: "range", lines, warnings: ["edited"] }, "source")],
   draft: [openView({ type: "draft", lines }, "source")],
   case: [
     openView({

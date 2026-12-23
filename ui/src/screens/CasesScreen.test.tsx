@@ -4,6 +4,7 @@ import { expectAccessible, openView, requested, show } from "../test/harness";
 const cases = Array.from({ length: 100 }, (_, index) => ({
   id: `expediente-${index}`,
   label: `Etiqueta ficticia ${index}`,
+  short_id: `exp-${index}`,
 }));
 
 it("expedientes: la fuente importa, abre peticiones y pagina; cada expediente se abre por su identificador", async () => {

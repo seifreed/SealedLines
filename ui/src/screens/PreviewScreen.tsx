@@ -2,7 +2,8 @@ import { ExposureReport } from "../components/ExposureReport";
 import { Lines } from "../components/Lines";
 import { ScreenTitle } from "../components/ScreenTitle";
 import type { Messages } from "../i18n/catalog";
-import { useMessages } from "../i18n/I18nProvider";
+import type { Format } from "../i18n/format";
+import { useFormat, useMessages } from "../i18n/I18nProvider";
 import { Rich } from "../i18n/Rich";
 import type { Action, Preview, ScreenOf } from "../ipc/types";
 import { pos } from "../lib/format";
@@ -25,15 +26,21 @@ export function outcome(p: Preview, all: boolean, codes: boolean): Action {
   return { type: "commit", preview_id: p.id, confirm_all: all, ...extra };
 }
 
-function titleOf(t: Messages["preview"], p: Preview, positions: string) {
+function titleOf(
+  format: Format,
+  t: Messages["preview"],
+  p: Preview,
+  positions: string,
+) {
   if (p.purpose === "grant")
-    return t.title.grant(positions, p.positions.length);
+    return format.plural(t.title.grant, p.positions.length, { positions });
   return p.purpose === "delivery" ? t.title.delivery : t.title.outgoing;
 }
 
 function PreviewHeading({ preview: p }: { preview: Preview }) {
   const t = useMessages().preview;
-  const positions = t.positions(p.positions.map(pos));
+  const format = useFormat();
+  const positions = format.list(p.positions.map(pos));
   const count = p.positions.length;
   const delivery = p.purpose === "delivery";
   return (
@@ -41,15 +48,17 @@ function PreviewHeading({ preview: p }: { preview: Preview }) {
       <p className="eyebrow">
         {delivery ? t.eyebrow.delivery : t.eyebrow.outgoing}
       </p>
-      <ScreenTitle look="section">{titleOf(t, p, positions)}</ScreenTitle>
+      <ScreenTitle look="section">
+        {titleOf(format, t, p, positions)}
+      </ScreenTitle>
       <p>
         {p.label ? (
           <Rich
-            text={t.summary.labelled(count)}
+            text={format.form(t.summary.labelled, count)}
             slots={{ label: <strong>{p.label}</strong>, positions }}
           />
         ) : (
-          t.summary.plain(positions, count)
+          format.plural(t.summary.plain, count, { positions })
         )}
       </p>
       {p.purpose === "grant" && <p className="warning">{t.unproven}</p>}

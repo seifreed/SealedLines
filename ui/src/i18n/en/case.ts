@@ -1,12 +1,7 @@
 // Expediente y revisión previa a una salida, en inglés.
-import { listFor } from "../list";
-import type { Messages } from "../messages";
-import { pluralFor } from "../plural";
+import type { Catalog } from "../messages";
 
-const plural = pluralFor("en");
-const list = listFor("en");
-
-export const caseFile: Messages["caseFile"] = {
+export const caseFile: Catalog["caseFile"] = {
   eyebrow: {
     source: "Only you · source case file",
     viewer: "Reading tied to the receipt",
@@ -50,26 +45,26 @@ export const caseFile: Messages["caseFile"] = {
     viewer: "Positions in the range",
   },
   request: {
-    message: (position) => `Message ${position}`,
+    message: "Message {position}",
     ask: "Ask for this message",
-    title: (position) => `Ask for message ${position}`,
+    title: "Ask for message {position}",
     body: "A request will be created with no text, aliases or contact details. Pass it on to the source yourself. “Confirm” saves a file; you can also show it as codes to the source’s camera.",
   },
   previous: {
-    context: (position) => `Context of ${position}`,
+    context: "Context of {position}",
     ask: "Ask for the previous one",
-    title: (position) => `Ask for the one before ${position}`,
+    title: "Ask for the one before {position}",
     body: "Only the adjacent previous position will be requested. “Confirm” saves a file; you can also show it as codes to the source’s camera.",
     start: "This is the start of the range.",
     visible: "The previous one is already visible.",
   },
   authorized: {
     title: "Already authorised or reserved for export",
-    count: (authorized, total) =>
-      `${authorized} of ${plural(total, {
-        one: `${total} position`,
-        other: `${total} positions`,
-      })}. Writing locally does not confirm receipt.`,
+    count: {
+      one: "{authorized} of {count} position. Writing locally does not confirm receipt.",
+      other:
+        "{authorized} of {count} positions. Writing locally does not confirm receipt.",
+    },
     label: "Authorised so far",
     shareAgain: "Share with someone else",
     shareAgainNote: "It will create another case file, key and receipt.",
@@ -81,7 +76,7 @@ export const caseFile: Messages["caseFile"] = {
       pendiente: "pending",
       cancelada: "cancelled",
     },
-    row: (position, state) => `Message ${position} · ${state}`,
+    row: "Message {position} · {state}",
     cancel: "Cancel request",
     cancelBody:
       "A reply will not be incorporated until this same request is reactivated.",
@@ -97,8 +92,8 @@ export const caseFile: Messages["caseFile"] = {
       pending: "Initial delivery · Waiting to be retried",
     },
     other: {
-      written: (operation) => `Operation ${operation} · Written locally`,
-      pending: (operation) => `Operation ${operation} · Waiting to be retried`,
+      written: "Operation {operation} · Written locally",
+      pending: "Operation {operation} · Waiting to be retried",
     },
     retry: "Review and repeat export",
   },
@@ -107,25 +102,23 @@ export const caseFile: Messages["caseFile"] = {
     "Copies already shared cannot be withdrawn. If you delete the source case file, you will not be able to extend it.",
 };
 
-export const preview: Messages["preview"] = {
+export const preview: Catalog["preview"] = {
   eyebrow: {
     delivery: "Verified summary · no content until you save",
     outgoing: "Review before sharing",
   },
-  positions: (positions) => list(positions),
   title: {
-    grant: (positions) => `Share only ${positions}`,
+    grant: { other: "Share only {positions}" },
     delivery: "Keep this delivery",
     outgoing: "What they will be able to read",
   },
   summary: {
-    labelled: (count) =>
-      `Intended recipient according to your label: {label}. ${plural(count, {
-        one: "Position",
-        other: "Positions",
-      })}: {positions}.`,
-    plain: (positions, count) =>
-      `${plural(count, { one: "Position", other: "Positions" })}: ${positions}.`,
+    labelled: {
+      one: "Intended recipient according to your label: {label}. Position: {positions}.",
+      other:
+        "Intended recipient according to your label: {label}. Positions: {positions}.",
+    },
+    plain: { one: "Position: {positions}.", other: "Positions: {positions}." },
   },
   unproven: "This request does not prove identity. Check who sent it to you.",
   denied:

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useMessages } from "../i18n/I18nProvider";
 import { reportUiError } from "../ipc/report";
 import { setZoom } from "../ipc/webview";
 import type { ShowError } from "./useController";
@@ -12,7 +11,6 @@ const PERCENT = 100;
 /** Ampliación del texto. Si falla, el tamaño anterior se conserva. */
 export function useZoom(showError: ShowError) {
   const [largeText, setLargeText] = useState(false);
-  const failed = useMessages().errors.zoom;
   const next = largeText ? ZOOM.normal : ZOOM.large;
   async function toggle() {
     try {
@@ -21,7 +19,7 @@ export function useZoom(showError: ShowError) {
       showError(null);
     } catch {
       reportUiError("ipc_rejected");
-      showError(failed);
+      showError("zoom");
     }
   }
   return {

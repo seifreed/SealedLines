@@ -42,9 +42,10 @@ pub struct PreviewView {
     pub receipt_id: String,
     /// Etiqueta del destinatario, si la hay.
     pub label: Option<String>,
-    /// Lo que esta salida o entrada enseña.
+    /// Lo que esta salida o entrada enseña, posición a posición del recibo.
     pub lines: Vec<Line>,
-    /// Lo que quedaría a la vista en total.
+    /// Lo que quedaría a la vista en total, con las mismas posiciones que
+    /// `lines`: las dos se pintan una junto a otra.
     pub cumulative: Vec<Line>,
     /// Posiciones que se añaden.
     pub positions: Vec<u16>,
@@ -60,15 +61,17 @@ impl PreviewView {
         preview: &SourcePreview,
         purpose: Purpose,
     ) -> Self {
-        let cumulative = shown_lines(source.span_with(preview.cumulative()));
+        // El informe cuenta mensajes del tramo; las dos columnas enseñan el
+        // recibo como lo tiene quien recibe, con las mismas posiciones.
+        let span = shown_lines(source.span_with(preview.cumulative()));
         Self {
-            exposure: Some(Exposure::from_lines(&cumulative)),
+            exposure: Some(Exposure::from_lines(&span)),
             id: String::new(),
             purpose,
             receipt_id: source.receipt_id().into(),
             label: Some(source.recipient_label().into()),
             lines: preview.output().iter().cloned().map(Line::from).collect(),
-            cumulative,
+            cumulative: shown_lines(source.receipt_with(preview.cumulative())),
             positions: preview
                 .output()
                 .iter()

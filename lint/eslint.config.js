@@ -26,7 +26,8 @@ import {
   CORE_STATE,
   DECIDED,
   FIXED_FIGURE,
-  OWN_FIGURES,
+  KEY_READERS,
+  MESSAGE_KEY,
 } from "./decided.js";
 
 // `pathname` da «/D:/…» en Windows; fileURLToPath devuelve la ruta nativa.
@@ -55,6 +56,33 @@ const limits = {
   "no-nested-ternary": "error",
   "one-var": ["error", "never"],
 };
+
+/**
+ * Un catálogo solo aporta datos: textos con huecos `{nombre}` y formas
+ * plurales. Rellenar, elegir la forma, enumerar y escribir cifras es de
+ * `ui/src/i18n/format.ts`, igual para los siete idiomas.
+ */
+const CATALOG_DATA = [
+  {
+    selector: ":function",
+    message:
+      "Un catálogo no lleva funciones: escribe el texto con huecos y que lo componga `format`.",
+  },
+  {
+    selector:
+      ":matches(CallExpression, NewExpression, TaggedTemplateExpression)",
+    message:
+      "Un catálogo no ejecuta nada: plurales, listas y cifras los compone `format`.",
+  },
+  {
+    selector: "TemplateLiteral[expressions.length>0]",
+    message: "Un catálogo no interpola: el dato entra por un hueco `{nombre}`.",
+  },
+  {
+    selector: "ImportDeclaration[importKind!='type']",
+    message: "Un catálogo solo importa tipos: no depende de ningún código.",
+  },
+];
 
 export default tseslint.config(
   {
@@ -155,9 +183,14 @@ export default tseslint.config(
     },
   },
   {
-    files: OWN_FIGURES,
+    // Los dos sitios que leen la clave de un mensaje del núcleo: quien lo
+    // redacta y quien reconoce un rechazo del adaptador.
+    files: KEY_READERS,
     rules: {
-      "no-restricted-syntax": ["error", ...CATALOG_TEXT, ...DECIDED],
+      "no-restricted-syntax": [
+        "error",
+        ...DECIDED.filter((rule) => rule !== MESSAGE_KEY),
+      ],
     },
   },
   {
@@ -168,6 +201,7 @@ export default tseslint.config(
         "error",
         ...DECIDED.filter((rule) => rule !== CORE_STATE),
         ...CATALOG_FIGURE,
+        ...CATALOG_DATA,
       ],
     },
   },

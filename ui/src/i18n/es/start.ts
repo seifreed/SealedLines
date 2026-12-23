@@ -1,19 +1,4 @@
 // Textos de las pantallas de entrada: inicio, almacén, expedientes y ejemplo.
-import { listFor } from "../list";
-import { pluralFor } from "../plural";
-
-const plural = pluralFor("es");
-const list = listFor("es");
-
-/** Posiciones del guion del ejemplo, ya con sus dos cifras. */
-interface DemoPositions {
-  /** La que se entregó al principio. */
-  delivered: string;
-  /** La que el lector pide. */
-  requested: string;
-  /** Las que siguen privadas al terminar. */
-  withheld: readonly string[];
-}
 
 export const home = {
   eyebrow: "Privacidad, posición a posición",
@@ -35,8 +20,8 @@ export const home = {
 export const unlock = {
   eyebrow: "Almacén independiente de este modo",
   title: { existing: "Desbloquear almacén", fresh: "Crear almacén cifrado" },
-  advice: (minChars: number, maxBytes: number) =>
-    `Usa una frase larga y única: al menos ${minChars} caracteres y como máximo ${maxBytes} bytes. No hay recuperación remota. Las copias enviadas son legibles para quien las recibe.`,
+  advice:
+    "Usa una frase larga y única: al menos {minChars} caracteres y como máximo {maxBytes} bytes. No hay recuperación remota. Las copias enviadas son legibles para quien las recibe.",
   phrase: "Frase del almacén",
   confirmation: "Repite la frase",
   submit: { existing: "Desbloquear", fresh: "Crear almacén" },
@@ -64,24 +49,17 @@ export const demo = {
   },
   /** Qué ha pasado en cada etapa del ejemplo, con las posiciones de su guion. */
   stages: {
-    delivered: ({ delivered }: DemoPositions) =>
-      `Solo se ha compartido ${delivered}. ¿A qué se refiere «eso»?`,
-    requested: ({ delivered, requested, withheld }: DemoPositions) =>
-      `El ${delivered} ya está autorizado. Se propone añadir solo el ${requested}; ${plural(
-        withheld.length,
-        {
-          one: `el ${list(withheld)} permanece privado`,
-          other: `${list(withheld)} permanecen privados`,
-        },
-      )}.`,
-    granted: ({ requested, withheld }: DemoPositions) =>
-      `El mensaje ${requested} coincide con el recibo inicial. ${plural(
-        withheld.length,
-        {
-          one: `La posición ${list(withheld)} sigue privada`,
-          other: `Las posiciones ${list(withheld)} siguen privadas`,
-        },
-      )}.`,
+    delivered: "Solo se ha compartido {delivered}. ¿A qué se refiere «eso»?",
+    requested: {
+      one: "El {delivered} ya está autorizado. Se propone añadir solo el {requested}; el {withheld} permanece privado.",
+      other:
+        "El {delivered} ya está autorizado. Se propone añadir solo el {requested}; {withheld} permanecen privados.",
+    },
+    granted: {
+      one: "El mensaje {requested} coincide con el recibo inicial. La posición {withheld} sigue privada.",
+      other:
+        "El mensaje {requested} coincide con el recibo inicial. Las posiciones {withheld} siguen privadas.",
+    },
   },
   reading: "Lectura del ejemplo",
   receipt: "Identificador del recibo: {id}",
@@ -89,10 +67,10 @@ export const demo = {
   filesLabel: "Archivos conocidos por el destinatario",
   filesNote:
     "Estos son los archivos completos del ejemplo que conoce el destinatario, incluida su petición local. Los huecos son posiciones del recibo e incluyen relleno: no revelan cuántos mensajes tiene el tramo ni dónde empieza. No incluyen nombres ni fechas de cabecera. Los cuerpos visibles pueden identificar a personas.",
-  file: (number: number) => `Archivo ficticio ${number}`,
-  request: (position: string) => `Pedir el anterior: ${position}`,
+  file: "Archivo ficticio {number}",
+  request: "Pedir el anterior: {position}",
   deny: "Denegar sin respuesta",
-  approve: (position: string) => `Compartir solo el ${position}`,
+  approve: "Compartir solo el {position}",
   tampered: "Comprobar una copia modificada",
   otherReceipt: "Intentar continuar con otro recibo",
   backToReading: "Volver a la lectura válida",

@@ -1,4 +1,4 @@
-import { useMessages } from "../i18n/I18nProvider";
+import { useFormat, useMessages } from "../i18n/I18nProvider";
 
 /** Paginación de una lista del núcleo. `page` empieza en cero. */
 export function Pager({
@@ -18,12 +18,13 @@ export function Pager({
   onPage: (page: number) => void;
 }) {
   const t = useMessages().pager;
+  const format = useFormat();
   return (
     <div className="actions">
       <button disabled={page === 0} onClick={() => onPage(page - 1)}>
         {previous}
       </button>
-      {showNumber && <span>{t.page(page + 1)}</span>}
+      {showNumber && <span>{format.text(t.page, { number: page + 1 })}</span>}
       <button disabled={!hasNext} onClick={() => onPage(page + 1)}>
         {next}
       </button>

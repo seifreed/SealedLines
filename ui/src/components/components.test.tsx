@@ -126,7 +126,7 @@ it("informe de exposición: porcentaje de huecos y aviso de cuerpos", () => {
         total: 256,
         shared: 3,
         private: 253,
-        private_percent: "98,83",
+        private_hundredths: 9883,
       })}
     />,
   );
@@ -136,7 +136,7 @@ it("informe de exposición: porcentaje de huecos y aviso de cuerpos", () => {
 });
 
 it("informe de exposición: las fechas y los nombres de cabecera compartidos son los que cuenta el núcleo", () => {
-  const counts = { total: 9, shared: 4, private: 5, private_percent: "55,56" };
+  const counts = { total: 9, shared: 4, private: 5, private_hundredths: 5556 };
   const shown = (name: string) =>
     screen.getByRole("rowheader", { name }).nextElementSibling?.textContent;
   const { rerender } = render(<ExposureReport report={exposureOf(counts)} />);

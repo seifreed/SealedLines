@@ -1,5 +1,10 @@
 import { act, renderHook } from "@testing-library/react";
-import { openView, viewOf } from "../test/harness";
+import {
+  openView as wireOpenView,
+  received,
+  viewOf as wireViewOf,
+} from "../test/harness";
+
 import {
   EMPTY_FORMS,
   afterLock,
@@ -8,6 +13,12 @@ import {
   useForms,
   type Forms,
 } from "./useForms";
+
+/** Proyecciones tal como las recibe la interfaz. */
+const openView = (...args: Parameters<typeof wireOpenView>) =>
+  received(wireOpenView(...args));
+const viewOf = (...args: Parameters<typeof wireViewOf>) =>
+  received(wireViewOf(...args));
 
 const filled: Forms = {
   unlock: { phrase: "frase sintética", confirmation: "frase sintética" },

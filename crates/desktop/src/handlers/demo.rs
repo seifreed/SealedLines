@@ -4,7 +4,7 @@ use super::super::{
     LOG_TARGET,
     controller::Controller,
     failure::{Failure, no_demo},
-    view::{Exposure, Line, Screen, shown_lines, visible_lines},
+    view::{Exposure, Line, Notice, Screen, shown_lines, visible_lines},
 };
 use sealedlines_app::demo::{Demo, DemoError, Forgery, Step};
 use sealedlines_protocol::Decision;
@@ -38,7 +38,7 @@ impl Controller {
         let demo = Demo::start(&*self.adapters.clock)?;
         self.display.screen = viewer_screen(&demo);
         self.demo = Some(demo);
-        self.display.message = "Conversación ficticia en memoria. No se guarda ni exporta".into();
+        self.display.notice = Some(Notice::DemoStarted);
         tracing::info!(
             target: LOG_TARGET,
             event_name = "demo.started",
@@ -74,10 +74,10 @@ impl Controller {
             }
             return Err(error.into());
         }
-        self.display.message = match forgery {
-            Forgery::OtherReceipt => "El verificador rechazó el otro recibo. Se conserva la última lectura válida y su referencia",
-            Forgery::Tampered => "El verificador rechazó la copia modificada. Se conserva la última lectura válida. Los cambios anteriores a la primera firma quedan fuera de esta comprobación",
-        }.into();
+        self.display.notice = Some(match forgery {
+            Forgery::OtherReceipt => Notice::DemoOtherReceipt,
+            Forgery::Tampered => Notice::DemoTampered,
+        });
         tracing::debug!(
             target: LOG_TARGET,
             event_name = "demo.check",
@@ -98,17 +98,15 @@ impl Controller {
                 self.display.screen = screen(demo, lines.clone(), &lines);
             }
             Step::Granted => {
-                self.display.message = format!(
-                    "La ampliación conserva el mismo recibo inicial. Solo se añade {:02}",
-                    demo.script().requested
-                );
+                self.display.notice = Some(Notice::DemoGranted {
+                    position: demo.script().requested,
+                });
                 self.display.screen = viewer_screen(demo);
             }
             Step::Denied => {
-                self.display.message = format!(
-                    "Decisión local de la fuente: no se ha creado ninguna respuesta. El mensaje {:02} sigue privado",
-                    demo.script().requested
-                );
+                self.display.notice = Some(Notice::DemoDenied {
+                    position: demo.script().requested,
+                });
                 self.display.screen = viewer_screen(demo);
             }
             Step::Idle => {}

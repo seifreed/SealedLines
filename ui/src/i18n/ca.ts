@@ -1,5 +1,5 @@
 // Catálogo de textos en catalán. Tiene exactamente las claves de `es`.
-import type { Messages } from "./messages";
+import type { Catalog } from "./messages";
 import { caseFile, preview } from "./ca/case";
 import { core } from "./ca/core";
 import { codes, scan } from "./ca/exchange";
@@ -18,7 +18,7 @@ import {
 } from "./ca/shell";
 import { cases, demo, home, unlock } from "./ca/start";
 
-export const ca: Messages = {
+export const ca: Catalog = {
   app,
   footer,
   covered,

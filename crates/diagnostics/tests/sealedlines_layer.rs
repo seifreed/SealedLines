@@ -325,7 +325,12 @@ fn los_eventos_de_bibliotecas_de_terceros_no_llegan_al_registro() {
     });
     assert_eq!(events.len(), 1, "{events:?}");
     assert_eq!(events[0]["event_name"], "propio");
-    assert!(!serde_json::to_string(&events).unwrap().contains("501"));
+    // Trozos que solo están en el texto ajeno. No se busca «501» a secas:
+    // la marca de tiempo del evento propio puede traerlo en sus milisegundos.
+    let written = serde_json::to_string(&events).unwrap();
+    for fragment in ["uid=", "/run/user", "bus Marc"] {
+        assert!(!written.contains(fragment), "{fragment}");
+    }
 }
 
 #[test]

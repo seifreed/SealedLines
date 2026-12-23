@@ -94,7 +94,10 @@ fn local_navigation() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 /// Crea el estado compartido y arranca la vigilancia de sesión.
 fn install(app: &mut tauri::App) -> tauri::Result<()> {
     let root = app.path().app_local_data_dir()?;
-    let shared = Arc::new(Shared::new(root));
+    // Sin carpeta de documentos el diálogo de guardar queda a criterio del
+    // sistema: no es motivo para no arrancar.
+    let exports = app.path().document_dir().ok();
+    let shared = Arc::new(Shared::new(root, exports));
     app.manage(shared.clone());
     #[cfg(target_os = "linux")]
     if let Some(window) = app.get_webview_window(MAIN_WINDOW) {

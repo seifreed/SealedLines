@@ -62,8 +62,9 @@ impl Desk {
     fn run(&mut self, action: Value) -> Result<View, Failure> {
         let action: Action = serde_json::from_value(action)?;
         let view = self.controller.dispatch(action, &self.dialogs);
-        match view.error {
-            Some(error) => Err(error.into()),
+        // El código estable del fallo: el motivo es una clave para la interfaz.
+        match view.error_code {
+            Some(code) => Err(code.into()),
             None => Ok(view),
         }
     }

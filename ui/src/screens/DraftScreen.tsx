@@ -1,6 +1,6 @@
 import { ScreenTitle } from "../components/ScreenTitle";
 import { Lines } from "../components/Lines";
-import { useMessages } from "../i18n/I18nProvider";
+import { useFormat, useMessages } from "../i18n/I18nProvider";
 import type { Limits, ScreenOf } from "../ipc/types";
 import { pos } from "../lib/format";
 import type { Send } from "../state/useController";
@@ -22,6 +22,7 @@ export function DraftScreen({
   send: Send;
 }) {
   const t = useMessages().draft;
+  const format = useFormat();
   const { label, slots } = form.value;
   const toggle = (position: number, checked: boolean) =>
     form.set((old) => ({
@@ -53,11 +54,13 @@ export function DraftScreen({
               checked={slots.includes(line.position)}
               onChange={(e) => toggle(line.position, e.target.checked)}
             />
-            {t.share(pos(line.position))}
+            {format.text(t.share, { position: pos(line.position) })}
           </label>
         ))}
       </div>
-      <p>{t.count(slots.length, screen.lines.length)}</p>
+      <p>
+        {format.plural(t.count, screen.lines.length, { chosen: slots.length })}
+      </p>
       <div className="actions">
         <button onClick={() => send({ type: "discard" })}>{t.discard}</button>
         <button

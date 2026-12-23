@@ -13,7 +13,7 @@ const range = openView(
   {
     type: "range",
     lines: [revealed(1, "A", "Texto ficticio"), hidden(2)],
-    warnings: ["Aviso ficticio del tramo"],
+    warnings: ["similar_labels"],
   },
   "source",
 );
@@ -24,7 +24,7 @@ it("F02: la interpretación solo se acepta con las tres comprobaciones marcadas"
     name: "Aceptar interpretación y descartar el archivo",
   });
   await expectAccessible();
-  screen.getByText("Aviso ficticio del tramo");
+  screen.getByText("Hay etiquetas parecidas: no se fusionan participantes");
   screen.getByText("Texto ficticio");
   const checks = screen.getAllByRole<HTMLInputElement>("checkbox");
   expect(checks.map((check) => check.checked)).toEqual([false, false, false]);

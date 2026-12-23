@@ -1,35 +1,19 @@
 // Textos de la importación: ayuda de lectura, revisión, tramo y borrador.
-import { numbersFor } from "../number";
-import { pluralFor } from "../plural";
-
-const plural = pluralFor("es");
-// Los millares se separan con un espacio, no con un punto.
-const numbers = numbersFor("es", " ");
-
-/** Límites del importador que citan los textos, tal como los envía el núcleo. */
-interface ImportLimits {
-  /** Tamaño máximo del archivo, en bytes. */
-  maxBytes: number;
-  /** Número máximo de registros. */
-  maxRecords: number;
-}
 
 export const importHelp = {
   title: "No hemos podido leer este archivo",
   /** Qué ha pasado, dicho sin jerga, para cada motivo que da el núcleo. */
   reasons: {
-    input: () =>
+    input:
       "Ese archivo no se puede abrir como conversación. Puede que sea una carpeta, un archivo comprimido o un tipo de archivo distinto.",
-    encoding: () =>
+    encoding:
       "El archivo no contiene texto que podamos leer. Puede que se haya abierto y guardado con otro programa después de exportarlo.",
-    header: () =>
+    header:
       "No reconocemos este archivo como una conversación exportada de WhatsApp. Sus líneas no empiezan con la fecha, la hora y el nombre como en una exportación.",
-    json: () =>
-      "No reconocemos este archivo como un chat exportado de Telegram. Tiene que ser el archivo result.json de un solo chat, no de toda la cuenta.",
-    size: ({ maxBytes }: ImportLimits) =>
-      `El archivo ocupa más de ${numbers.megabytes(maxBytes)} MB. No hemos leído solo una parte: no se ha leído nada.`,
-    count: ({ maxRecords }: ImportLimits) =>
-      `La conversación tiene más de ${numbers.integer(maxRecords)} mensajes. No hemos leído solo una parte: no se ha leído nada.`,
+    json: "No reconocemos este archivo como un chat exportado de Telegram. Tiene que ser el archivo result.json de un solo chat, no de toda la cuenta.",
+    size: "El archivo ocupa más de {megabytes} MB. No hemos leído solo una parte: no se ha leído nada.",
+    count:
+      "La conversación tiene más de {records} mensajes. No hemos leído solo una parte: no se ha leído nada.",
   },
   expectedTitle: "Qué archivo esperábamos",
   expected:
@@ -51,10 +35,6 @@ export const importHelp = {
     "<strong>No se ha guardado nada.</strong> Tu archivo sigue donde estaba, sin cambios, y la aplicación no conserva ninguna copia.",
 } as const;
 
-/** Líneas del archivo que ocupa un registro: una sola o un intervalo. */
-const fileSpan = ([first, last]: readonly [number, number]) =>
-  first === last ? `línea ${first}` : `líneas ${first}–${last}`;
-
 export const review = {
   eyebrow: "Solo tú · revisión del archivo en memoria",
   title: "Revisa antes de fijar el tramo",
@@ -63,16 +43,15 @@ export const review = {
     ios: "WhatsApp (formato de iPhone)",
     telegram: "Telegram Desktop",
   },
-  summary: (total: number, source: string) =>
-    `${plural(total, {
-      one: `${total} registro`,
-      other: `${total} registros`,
-    })} · origen: ${source}. Los eventos y adjuntos son barreras. No se pueden saltar.`,
+  summary: {
+    one: "{count} registro · origen: {source}. Los eventos y adjuntos son barreras. No se pueden saltar.",
+    other:
+      "{count} registros · origen: {source}. Los eventos y adjuntos son barreras. No se pueden saltar.",
+  },
   dateQuestion: {
     title: "¿Cómo están escritas las fechas de este archivo?",
-    body: (first: number, second: number) =>
-      `En el archivo aparece la fecha «${first}/${second}» y nada en él permite saber qué número es el día. No lo adivinamos: elígelo tú.`,
-    option: (day: number, month: number) => `Día ${day} del mes ${month}`,
+    body: "En el archivo aparece la fecha «{first}/{second}» y nada en él permite saber qué número es el día. No lo adivinamos: elígelo tú.",
+    option: "Día {day} del mes {month}",
     pending: "Hasta que elijas no se puede revisar ningún tramo.",
   },
   dateOrder: {
@@ -84,18 +63,19 @@ export const review = {
   },
   search: "Buscar en este archivo",
   searchSubmit: "Buscar",
-  /** Título de un registro; `fileLines` es nulo si el origen no tiene líneas. */
-  record: (
-    record: number,
-    fileLines: readonly [number, number] | null,
-    barrier: boolean,
-  ) =>
-    `Registro ${record}${fileLines ? ` · ${fileSpan(fileLines)}` : ""}${barrier ? " · Barrera" : ""}`,
+  /** Título de un registro: sin líneas que citar, con una o con un intervalo. */
+  record: {
+    plain: "Registro {record}",
+    line: "Registro {record} · línea {first}",
+    lines: "Registro {record} · líneas {first}–{last}",
+  },
+  /** Título de un registro que es una barrera. */
+  barrier: "{title} · Barrera",
   truncated:
     "Vista limitada por longitud. Este registro es una barrera; no se ha recortado el archivo.",
   invisible: "Ver caracteres invisibles como códigos",
   /** Cómo se escribe, dentro del texto, el código de un carácter invisible. */
-  invisibleCode: (code: string) => `[${code}]`,
+  invisibleCode: "[{code}]",
   markBarrier: "Marcar como evento o adjunto",
   previous: "Anterior",
   next: "Siguiente",
@@ -127,12 +107,11 @@ export const draft = {
   placeholder: "Por ejemplo, Redacción A",
   labelNote:
     "Usa una etiqueta breve sin nombres reales. Nunca viaja en el archivo.",
-  share: (position: string) => `Compartir mensaje ${position}`,
-  count: (chosen: number, total: number) =>
-    `Vas a compartir ${chosen} de ${plural(total, {
-      one: `${total} mensaje`,
-      other: `${total} mensajes`,
-    })}.`,
+  share: "Compartir mensaje {position}",
+  count: {
+    one: "Vas a compartir {chosen} de {count} mensaje.",
+    other: "Vas a compartir {chosen} de {count} mensajes.",
+  },
   discard: "Descartar borrador",
   preview: "Ver como destinatario",
 } as const;

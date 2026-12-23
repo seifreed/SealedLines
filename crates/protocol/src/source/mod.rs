@@ -110,6 +110,11 @@ impl SourceCase {
     pub fn recipient_lines(&self) -> Vec<VisibleLine> {
         self.receipt_showing(|position| self.exposed.contains(&position))
     }
+    /// El recibo como lo tendría quien lo recibe si solo `shown` estuviera a
+    /// la vista: todas sus posiciones, también el relleno de la v2.
+    pub fn receipt_with(&self, shown: &[u16]) -> Vec<VisibleLine> {
+        self.receipt_showing(|position| shown.contains(&position))
+    }
     /// Los mensajes del tramo, a la vista o como hueco según `shown`.
     fn span_showing(&self, shown: impl Fn(u16) -> bool) -> Vec<VisibleLine> {
         self.real_positions()

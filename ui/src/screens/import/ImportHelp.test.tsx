@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { es } from "../../i18n/es";
+import { fill } from "../../i18n/format";
 import type { ImportReason } from "../../ipc/types";
 import { expectAccessible, openView, show, viewOf } from "../../test/harness";
 import { ImportHelp } from "./ImportHelp";
@@ -12,7 +13,7 @@ const cases = openView(
 it("F01: un archivo no reconocido explica qué se esperaba y que nada se guardó", async () => {
   const { container } = await show({
     ...cases,
-    error: "El archivo no tiene el formato de una conversación exportada",
+    error: { key: "import_header" },
     error_code: "IMP_HEADER",
     help: { topic: "import", reason: "header" },
   });
@@ -32,7 +33,7 @@ it("F01: un archivo no reconocido explica qué se esperaba y que nada se guardó
 it("F01: un fallo que no es de lectura no muestra la ayuda de exportación", async () => {
   await show({
     ...cases,
-    error: "El tramo cruza un evento",
+    error: { key: "import_barrier" },
     error_code: "IMP_BARRIER",
   });
   await screen.findByRole("alert");
@@ -59,9 +60,10 @@ it.each(REASONS)(
     const { container } = render(
       <ImportHelp reason={reason} limits={limits} />,
     );
-    const explanation = es.importHelp.reasons[reason]({
-      maxBytes: limits.import_max_bytes,
-      maxRecords: limits.import_max_records,
+    // Megabytes y registros de los límites sintéticos, como los escribe «es».
+    const explanation = fill(es.importHelp.reasons[reason], {
+      megabytes: "10",
+      records: "50 000",
     });
     expect(screen.getByText(explanation)).toBeTruthy();
     expect(container.textContent).not.toContain("IMP_");

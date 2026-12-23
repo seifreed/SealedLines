@@ -1,4 +1,5 @@
 //! Revisión de una conversación importada: registros, avisos y fuente.
+use super::text::ImportWarning;
 use sealedlines_protocol::{
     TEXT_LIMIT,
     transcript::{
@@ -50,8 +51,8 @@ impl From<CoreDateOrder> for DateOrder {
     }
 }
 
-/// Registros entre los que cabe un tramo: los que el núcleo admite como
-/// primero y como último.
+/// Registros entre los que cabe un tramo: el primero y el último que pueden
+/// entrar en uno. Fuera de ellos solo hay barreras.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct RangeBounds {
     /// Primer registro que puede abrir un tramo.
@@ -60,10 +61,11 @@ pub struct RangeBounds {
     pub last: usize,
 }
 impl RangeBounds {
-    /// Los extremos que la revisión de un tramo aceptaría en `import`.
-    pub(crate) fn of(import: &ImportSession) -> Self {
-        let (first, last) = import.range_bounds();
-        Self { first, last }
+    /// Los extremos entre los que cabe un tramo de `import`, si cabe alguno.
+    pub(crate) fn of(import: &ImportSession) -> Option<Self> {
+        import
+            .range_bounds()
+            .map(|(first, last)| Self { first, last })
     }
 }
 
@@ -103,7 +105,7 @@ pub struct ReviewRow {
     /// No puede entrar en un tramo.
     pub barrier: bool,
     /// Avisos del registro.
-    pub warnings: Vec<String>,
+    pub warnings: Vec<ImportWarning>,
     /// El texto se ha recortado para enseñarlo.
     pub truncated: bool,
     /// Primera y última línea del archivo que ocupa el registro; nulo si la
@@ -130,26 +132,11 @@ impl ReviewRow {
             text,
             truncated: record.text.chars().nth(TEXT_LIMIT).is_some(),
             barrier: record.is_barrier(),
-            warnings: record.warnings.iter().map(warning).collect(),
+            warnings: record.warnings.iter().map(ImportWarning::from).collect(),
             lines: profile
                 .cites_lines()
                 .then_some((record.first_line, record.last_line)),
             invisible,
         }
     }
-}
-
-/// Texto visible de un aviso del importador.
-pub(crate) fn warning(w: &Warning) -> String {
-    match w {
-        Warning::Continuation => "Mensaje con continuaciones: revisa sus límites",
-        Warning::AmbiguousDate => "Fecha ambigua: el orden de día y mes lo has indicado tú",
-        Warning::ClockBackwards => "La hora retrocede: se conserva el orden del TXT",
-        Warning::MultipleDelimiters => "Varios delimitadores: confirma dónde comienza el cuerpo",
-        Warning::Invisible => "Hay caracteres invisibles o bidireccionales",
-        Warning::SimilarLabels => "Hay etiquetas parecidas: no se fusionan participantes",
-        Warning::Edited => "Mensaje editado: se conserva el texto exportado, con su marca",
-        Warning::Forwarded => "Mensaje reenviado: el alias es de quien lo reenvió",
-    }
-    .into()
 }

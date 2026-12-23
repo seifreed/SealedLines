@@ -5,7 +5,8 @@ it("arnés: un gesto no termina hasta que la pantalla vuelve a admitir gestos", 
   const { user } = await show(openView(importOf({ has_next: true }), "source"));
   // El núcleo tarda: responde varias vueltas del bucle de eventos después,
   // con los controles deshabilitados mientras tanto.
-  core.latency = () => new Promise((resolve) => setTimeout(resolve, 20));
+  core.latency = () =>
+    new Promise((resolve) => setImmediate(() => setImmediate(resolve)));
   await user.click(screen.getByRole("button", { name: "Siguiente" }));
   expect(screen.getByRole("main").getAttribute("aria-busy")).toBe("false");
   // El gesto siguiente encuentra el botón habilitado y no se pierde.

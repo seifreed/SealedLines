@@ -14,32 +14,47 @@ it("un fallo propio de la interfaz no toca la proyección y se retira con la sig
   await settle(result);
   const projection = result.current.view;
   act(() => {
-    result.current.showError("Fallo ficticio de la interfaz");
+    result.current.showError("copy");
   });
-  expect(result.current.error).toBe("Fallo ficticio de la interfaz");
+  expect(result.current.notes.error).toEqual({
+    kind: "gesture",
+    gesture: "copy",
+  });
   expect(result.current.view).toBe(projection);
   expect(result.current.view.error).toBeNull();
   core.view = openView({ type: "cases", page: 0, cases: [], has_next: false });
   await act(() => result.current.act({ type: "list", page: 0 }));
-  expect(result.current.error).toBeNull();
+  expect(result.current.notes.error).toBeNull();
   expect(result.current.view.screen.type).toBe("cases");
 });
 
-it("el error del núcleo se pinta mientras no haya uno propio", async () => {
-  core.view = { ...openView({ type: "home" }), error: "Fallo del núcleo" };
+it("un fallo propio no sustituye ni altera el motivo que dio el núcleo", async () => {
+  const refusal = { key: "no_mode" } as const;
+  core.view = { ...openView({ type: "home" }), error: refusal };
   const { result } = renderHook(() => useController());
-  await waitFor(() => expect(result.current.error).toBe("Fallo del núcleo"));
+  await waitFor(() => expect(result.current.view.error).toEqual(refusal));
+  expect(result.current.notes.error).toBeNull();
   act(() => {
-    result.current.showError("Fallo ficticio de la interfaz");
+    result.current.showError("zoom");
   });
-  expect(result.current.error).toBe("Fallo ficticio de la interfaz");
-  expect(result.current.view.error).toBe("Fallo del núcleo");
+  expect(result.current.notes.error).toEqual({
+    kind: "gesture",
+    gesture: "zoom",
+  });
+  expect(result.current.view.error).toEqual(refusal);
 });
 
 it("una respuesta anterior a un bloqueo del núcleo se descarta", async () => {
+  const cases = openView({
+    type: "cases",
+    page: 0,
+    cases: [],
+    has_next: false,
+  });
+  core.view = cases;
   const { result } = renderHook(() => useController());
   await settle(result);
-  core.view = openView({ type: "cases", page: 0, cases: [], has_next: false });
+  core.view = { ...cases, notice: { key: "case_removed" } };
   let applied = true;
   await act(async () => {
     const pending = result.current.act({ type: "list", page: 0 });
@@ -48,9 +63,7 @@ it("una respuesta anterior a un bloqueo del núcleo se descarta", async () => {
   });
   expect(applied).toBe(false);
   expect(result.current.view.locked).toBe(true);
-  expect(result.current.message).toBe(
-    "Almacén bloqueado. Vuelve a elegir el modo.",
-  );
+  expect(result.current.notes.locked).toBe(true);
 });
 
 it("una acción en segundo plano no se envía mientras hay otra en curso", async () => {
@@ -71,13 +84,36 @@ it("una acción en segundo plano no se envía mientras hay otra en curso", async
   expect(result.current.busy).toBe(false);
 });
 
-it("un rechazo con texto del núcleo se muestra tal cual y se notifica solo su tipo", async () => {
+it("un rechazo del adaptador se guarda por su clave y se notifica solo su tipo", async () => {
   const { result } = renderHook(() => useController());
   await settle(result);
-  core.rejection = "Rechazo ficticio";
+  core.rejection = { key: "monitor_unavailable" };
   await act(() => result.current.act({ type: "home" }));
-  expect(result.current.error).toBe("Rechazo ficticio");
+  expect(result.current.notes.error).toEqual({
+    kind: "exchange",
+    rejection: { key: "monitor_unavailable" },
+  });
   expect(core.calls.filter(([command]) => command !== "dispatch")).toEqual([
     ["report_ui_error", { kind: "ipc_rejected" }],
   ]);
 });
+
+it.each([
+  ["un texto", "Rechazo ficticio"],
+  ["una clave que el adaptador no emite", { key: "otra_cosa" }],
+  ["un objeto sin clave", { message: "Rechazo ficticio" }],
+  ["un error", new Error("Rechazo ficticio")],
+  ["nada", null],
+])(
+  "un rechazo que no es del adaptador (%s) no aporta motivo ni texto",
+  async (_, thrown) => {
+    const { result } = renderHook(() => useController());
+    await settle(result);
+    core.rejection = thrown;
+    await act(() => result.current.act({ type: "home" }));
+    expect(result.current.notes.error).toEqual({
+      kind: "exchange",
+      rejection: null,
+    });
+  },
+);
