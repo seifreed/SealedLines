@@ -64,6 +64,7 @@
     <string name="reject_proto_version">Format from another version</string>
     <string name="reject_proto_limit">The file exceeds the allowed limit</string>
     <string name="reject_proto_profile">The profile could not be checked</string>
+    <string name="reject_proto_draft">Check the recipient label and choose at least one message</string>
     <string name="reject_proto_internal">The delivery could not be generated. Nothing has been created</string>
     <string name="reject_proto_signature">The delivery could not be verified</string>
     <string name="reject_proto_unknown_receipt">The initial delivery for this case is missing</string>

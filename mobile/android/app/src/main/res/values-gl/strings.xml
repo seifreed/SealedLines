@@ -64,6 +64,7 @@
     <string name="reject_proto_version">Formato doutra versión</string>
     <string name="reject_proto_limit">O ficheiro supera o límite admitido</string>
     <string name="reject_proto_profile">Non se puido comprobar o perfil</string>
+    <string name="reject_proto_draft">Revisa a etiqueta do destinatario e elixe polo menos unha mensaxe</string>
     <string name="reject_proto_internal">Non se puido xerar a entrega. Non se creou nada</string>
     <string name="reject_proto_signature">Non se puido comprobar a entrega</string>
     <string name="reject_proto_unknown_receipt">Falta a entrega inicial deste caso</string>

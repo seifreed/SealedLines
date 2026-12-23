@@ -64,6 +64,7 @@
     <string name="reject_proto_version">Format d\'ua auta version</string>
     <string name="reject_proto_limit">Eth fichèr que depasse eth limit admetut</string>
     <string name="reject_proto_profile">Non s\'a pogut comprovar eth perfil</string>
+    <string name="reject_proto_draft">Revisa era etiqueta deth destinatari e tria aumens un messatge</string>
     <string name="reject_proto_internal">Non s\'a pogut generar eth liurament. Non s\'a creat arren</string>
     <string name="reject_proto_signature">Non s\'a pogut comprovar eth liurament</string>
     <string name="reject_proto_unknown_receipt">Que manque eth liurament iniciau d\'aguest cas</string>

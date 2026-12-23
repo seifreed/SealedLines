@@ -188,11 +188,12 @@ fn comparison_json_is_the_interface_contract() -> Outcome {
 
 /// Todos los rechazos del dominio. El `match` de [`listed`] no compila si se
 /// añade una variante sin incluirla aquí.
-const REJECTIONS: [Error; 14] = [
+const REJECTIONS: [Error; 15] = [
     Error::Format,
     Error::Version,
     Error::Limit,
     Error::Profile,
+    Error::Draft,
     Error::Internal,
     Error::Signature,
     Error::UnknownReceipt,
@@ -221,6 +222,7 @@ fn listed(rejection: Error, notice: CodeError) -> bool {
         | Error::Version
         | Error::Limit
         | Error::Profile
+        | Error::Draft
         | Error::Internal
         | Error::Signature
         | Error::UnknownReceipt

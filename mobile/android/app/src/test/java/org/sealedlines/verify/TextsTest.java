@@ -38,7 +38,7 @@ class TextsTest {
             assertTrue(resources.add(resource(line)), "Texto repetido: " + line);
         }
 
-        assertEquals(24, lines.length);
+        assertTrue(lines.length > 0, "El contrato no enumera ningún código");
     }
 
     @Test

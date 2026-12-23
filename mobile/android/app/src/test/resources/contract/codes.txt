@@ -2,6 +2,7 @@ rejected PROTO_FORMAT
 rejected PROTO_VERSION
 rejected PROTO_LIMIT
 rejected PROTO_PROFILE
+rejected PROTO_DRAFT
 rejected PROTO_INTERNAL
 rejected PROTO_SIGNATURE
 rejected PROTO_UNKNOWN_RECEIPT

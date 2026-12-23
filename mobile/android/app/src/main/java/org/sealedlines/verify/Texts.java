@@ -19,6 +19,8 @@ final class Texts {
                 return R.string.reject_proto_limit;
             case "PROTO_PROFILE":
                 return R.string.reject_proto_profile;
+            case "PROTO_DRAFT":
+                return R.string.reject_proto_draft;
             case "PROTO_INTERNAL":
                 return R.string.reject_proto_internal;
             case "PROTO_SIGNATURE":

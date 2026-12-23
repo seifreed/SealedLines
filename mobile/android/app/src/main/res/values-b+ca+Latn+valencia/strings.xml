@@ -66,6 +66,7 @@
     <string name="reject_proto_version">Format d\'una altra versió</string>
     <string name="reject_proto_limit">El fitxer supera el límit admés</string>
     <string name="reject_proto_profile">No s\'ha pogut comprovar el perfil</string>
+    <string name="reject_proto_draft">Revisa l\'etiqueta del destinatari i tria almenys un missatge</string>
     <string name="reject_proto_internal">No s\'ha pogut generar el lliurament. No s\'ha creat res</string>
     <string name="reject_proto_signature">No s\'ha pogut comprovar el lliurament</string>
     <string name="reject_proto_unknown_receipt">Falta el lliurament inicial d\'este cas</string>

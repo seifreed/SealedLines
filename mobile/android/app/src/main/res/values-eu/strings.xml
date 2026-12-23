@@ -64,6 +64,7 @@
     <string name="reject_proto_version">Beste bertsio bateko formatua</string>
     <string name="reject_proto_limit">Fitxategiak onartutako muga gainditzen du</string>
     <string name="reject_proto_profile">Ezin izan da profila egiaztatu</string>
+    <string name="reject_proto_draft">Berrikusi hartzailearen etiketa eta aukeratu gutxienez mezu bat</string>
     <string name="reject_proto_internal">Ezin izan da entrega sortu. Ez da ezer sortu</string>
     <string name="reject_proto_signature">Ezin izan da entrega egiaztatu</string>
     <string name="reject_proto_unknown_receipt">Kasu honen hasierako entrega falta da</string>
