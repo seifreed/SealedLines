@@ -47,6 +47,7 @@
 | **Intercambio sin archivos**   | Entrega, petición y ampliación pasan como códigos QR de una pantalla a la cámara de otro equipo, con la misma verificación |
 | **Diagnóstico sin exposición** | Registro local estructurado que nunca contiene mensajes, rutas ni identificadores; sin archivo salvo petición expresa      |
 | **Verificador independiente**  | SealedLines Verify comprueba los archivos con Node, sin Tauri ni Rust                                                      |
+| **Verificador para Android**   | Aplicación Android que solo verifica una entrega, por archivo o por códigos, con el mismo núcleo Rust y sin permiso de red |
 | **Compilación reproducible**   | Dos clones limpios por destino producen el mismo ejecutable y los mismos recursos web                                      |
 
 ### Componentes
@@ -166,6 +167,7 @@ Utiliza material ficticio mientras se cierran las verificaciones pendientes.
 | Linux ARM64      | Núcleo y paquete deb en Ubuntu 26.04; lecturas sin red         | Instalación de escritorio, portales y sesión reales         |
 | Ubuntu 24.04 x64 | Receta preparada                                               | Compilar, instalar y ejecutar ambos modos                   |
 | Windows 11 x64   | Instalador NSIS sin conexión y receta preparados               | Compilar, instalar y ejecutar ambos modos                   |
+| Android 10+      | APK de depuración; archivo y códigos leídos en un emulador     | Teléfono y cámara reales, TalkBack, firma de distribución   |
 
 En macOS pasan 114 pruebas Rust (núcleo, diagnóstico y adaptador), 23 de interfaz y 19 de Verify; el resto de destinos se comprueba en la integración continua. Hay interoperabilidad Rust ↔ TypeScript y cuatro parejas de núcleo y archivos comprobadas entre macOS y Linux. Las cinco parejas con Windows y la validación con personas siguen pendientes. La igualdad comprobada de ejecutable y recursos web no implica igualdad de instaladores.
 

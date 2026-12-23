@@ -68,6 +68,24 @@ La reconstrucción fija HEAD al empezar y comprueba la revisión inicial/final d
 
 `npm --prefix verify ci --ignore-scripts` prepara solo SealedLines Verify. Usa el Node fijado; no requiere Rust ni Tauri. La [guía del verificador](verify/README.md) describe sus comandos, límites y salida. Las pruebas funcionales incluyen ocho pruebas Node del módulo, además de las de UI y Rust; dependencies.sh audita ambos lockfiles npm.
 
+## Android: SealedLines Verify
+
+`sh scripts/android.sh` compila la aplicación Android que solo verifica entregas ([decisión 0023](docs/decisions/0023-verificador-android.md)). No forma parte de `sh scripts/check.sh`, que no necesita el SDK de Android: ahí el crate `sealedlines-mobile` se compila para el equipo y pasa Clippy y sus pruebas (`cargo test --locked -p sealedlines-mobile`).
+
+Requisitos: JDK 17, el SDK de Android con `ANDROID_HOME` definido (o en su ruta habitual), el NDK 30.0.16248370 y la plataforma 37.2:
+
+```sh
+sdkmanager "ndk;30.0.16248370" "platforms;android-37.2"
+sh scripts/android.sh          # núcleo Rust para tres ABI y APK de depuración
+sh scripts/android.sh --lint   # además, Android Lint con los avisos como errores
+```
+
+El script añade con `rustup` los destinos `aarch64-linux-android`, `armv7-linux-androideabi` y `x86_64-linux-android`, compila `libsealedlines_mobile.so` con `--locked --release` usando el enlazador del NDK, ejecuta el envoltorio de Gradle 9.9.4 (huella de la distribución fijada) y deja la APK en `target/android/app/outputs/apk/debug/app-debug.apk`. Termina con error si la APK declara algún permiso distinto de `android.permission.CAMERA`, e imprime su SHA-256.
+
+La primera ejecución descarga Gradle y el complemento de Android desde sus repositorios oficiales; la aplicación instalada no usa la red. La APK va firmada con la clave de depuración local de Android, distinta en cada equipo, así que su huella no es comparable entre máquinas. No existe variante de distribución ni se presupone ningún certificado.
+
+Para instalarla en un dispositivo o emulador con la depuración activada: `adb install -r target/android/app/outputs/apk/debug/app-debug.apk`.
+
 ## Análisis estático
 
 El núcleo Rust se comprueba con el comando literal `cargo clippy --workspace --all-targets --locked -- -D warnings` (los lints del área de trabajo están en `deny`) y con `sh scripts/architecture.sh --enforce`, que mide la regla de dependencias entre crates y el resto de criterios de la [decisión 0018](docs/decisions/0018-capas-y-crates.md) y falla si alguno incumple. Ambos forman parte de `sh scripts/functional.sh`.

@@ -58,6 +58,23 @@ Qué conviene saber:
 - Si no hay cámara, está ocupada o se deniega el permiso, la aplicación lo explica y ofrece abrir un archivo. En macOS el permiso se cambia en Ajustes del Sistema → Privacidad y seguridad → Cámara. En Linux la captura depende de los componentes multimedia de WebKitGTK instalados en el sistema.
 - Si un código no es de SealedLines o pertenece a otro envío, se ignora con un aviso y la lectura continúa. Para empezar otro envío, cancela y vuelve a abrir el lector.
 
+## Comprobar una entrega desde un teléfono Android
+
+**SealedLines Verify** para Android comprueba una entrega inicial sin la aplicación de escritorio. Usa el mismo verificador. Solo lee: no crea expedientes, no guarda nada y no tiene permiso de red. De momento se instala desde la APK de depuración que se compila con `sh scripts/android.sh` (ver [BUILD.md](../BUILD.md)); no está en ninguna tienda.
+
+1. Pulsa **Abrir un archivo** y elige el `.slines` que te han enviado, o pulsa **Leer códigos con la cámara** y apunta a los códigos de la otra pantalla. El sistema pide permiso para la cámara la primera vez. Verás «Tramas recibidas: 3 de 8» hasta completar la lectura. **Cancelar la lectura** cierra la cámara.
+2. Si las dos firmas son válidas aparece **Entrega comprobada**, con la referencia del recibo, los mensajes a la vista y las posiciones que siguen privadas. Si no, **Entrega no válida** con el motivo y su código.
+3. Pide a la fuente que te dicte su referencia por otro canal, escríbela en «Referencia que te ha dado la fuente» y pulsa **Cotejar**. Si no coincide, no te fíes de esa entrega.
+4. **Comprobar otra entrega** olvida el resultado y vuelve al inicio.
+
+Qué conviene saber:
+
+- No es un certificado de autenticidad de WhatsApp ni una prueba de autoría, fechas reales, veracidad o validez judicial. La aplicación lo recuerda en el inicio y junto a cada resultado.
+- Solo comprueba entregas iniciales. Si abres una ampliación o una petición, lo dice y no muestra ningún mensaje: pedir contexto e incorporar ampliaciones se hace en el visor de escritorio, que conserva el expediente.
+- El resultado desaparece al cerrar la aplicación. La pantalla no aparece en capturas ni en la vista de aplicaciones recientes. El botón «atrás» del sistema sale de la aplicación.
+- La cámara solo está encendida en la pantalla de lectura. Las imágenes se analizan en el teléfono y no se guardan.
+- Necesita Android 10 o posterior. Se ha probado en un emulador de Android 15, no en teléfonos reales ni con lectores de pantalla.
+
 ## Recuperación, bloqueo y eliminación
 
 - **Salidas de este dispositivo** permite revisar y repetir los mismos bytes autorizados. Si la escritura fue incierta, se considera exposición potencial. Se vuelve a elegir destino; no se guardan rutas ni se sustituyen archivos existentes.
