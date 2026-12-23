@@ -61,6 +61,15 @@ const limits = {
   "one-var": ["error", "never"],
 };
 
+// Se carga aquí, y no con los demás `import`, para que este bloque de la
+// interfaz se pueda editar sin tocar la cabecera del archivo.
+const { default: react } = await import("eslint-plugin-react");
+/** Atributos cuyo valor lee una persona o un lector de pantalla. */
+const TEXT_PROPS =
+  "/^(aria-label|aria-description|placeholder|title|alt|label)$/";
+/** Una cadena escrita en el código, con comillas o como plantilla. */
+const STRING = ":matches(Literal[raw=/^[\"']/], TemplateLiteral)";
+
 export default tseslint.config(
   {
     ignores: ["ui/dist/**", "**/node_modules/**", "target/**", "src-tauri/**"],
@@ -137,6 +146,31 @@ export default tseslint.config(
     // (`ipc/`, `state/`, `components/`, `lib/`, `test/`) ya cumplen todo.
     files: LEGACY,
     rules: Object.fromEntries(PENDING.map((name) => [name, "warn"])),
+  },
+  {
+    // Ningún texto visible se escribe en una pantalla o en un componente:
+    // todos salen del catálogo `ui/src/i18n/`.
+    files: ["ui/src/screens/**/*.tsx", "ui/src/components/**/*.tsx"],
+    ignores: TESTS,
+    plugins: { react },
+    rules: {
+      "react/jsx-no-literals": [
+        "error",
+        { noStrings: true, ignoreProps: true },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: `JSXAttribute[name.name=${TEXT_PROPS}] > Literal`,
+          message: "Los textos visibles salen del catálogo ui/src/i18n/.",
+        },
+        {
+          // `react/jsx-no-literals` no mira dentro de `a ? "x" : "y"` ni de `a && "x"`.
+          selector: `:matches(JSXElement, JSXFragment) > JSXExpressionContainer :matches(ConditionalExpression, LogicalExpression) > ${STRING}`,
+          message: "Los textos visibles salen del catálogo ui/src/i18n/.",
+        },
+      ],
+    },
   },
   {
     files: ["ui/src/ipc/**"],

@@ -17,6 +17,8 @@ export function ComparisonPanel({
 }) {
   const t = useMessages().caseFile.comparison;
   const typed = form.value.comparison;
+  // Sin cotejo registrado, el identificador sigue pendiente de cotejar.
+  const result: Comparison = comparison ?? "pendiente";
   return (
     <>
       <section aria-label={t.label}>
@@ -24,7 +26,7 @@ export function ComparisonPanel({
           role={exchangesPaused(comparison) ? "alert" : "status"}
           className="warning"
         >
-          {t.results[comparison ?? "pendiente"]}
+          {t.results[result]}
         </p>
         <p>{t.authorship}</p>
         <p>{t.channel}</p>
