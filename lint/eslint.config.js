@@ -47,6 +47,48 @@ const TEXT_PROPS =
 /** Una cadena escrita en el código, con comillas o como plantilla. */
 const STRING = ":matches(Literal[raw=/^[\"']/], TemplateLiteral)";
 
+/**
+ * La proyección decide (docs/decisions/0019-la-proyeccion-decide.md): la
+ * interfaz no repite reglas del núcleo. Estas formas son las que tenían las
+ * once reglas retiradas de `ui/src/lib/rules.ts`.
+ */
+const DECIDED = [
+  {
+    // Los estados del núcleo solo se nombran como tipo en `ipc/types.ts`.
+    selector:
+      ":not(TSLiteralType) > Literal[value=/^(pendiente|cotejado|discrepancia|satisfecha|cancelada)$/]",
+    message:
+      "El estado lo decide el núcleo: usa can_exchange, cancellable, reactivable o el campo de la proyección que corresponda.",
+  },
+  {
+    selector: `CallExpression[callee.property.name=/^(includes|startsWith|endsWith|indexOf|search|match)$/] > ${STRING}.arguments`,
+    message:
+      "No se decide por el texto de un mensaje del núcleo: usa el campo de la proyección.",
+  },
+  {
+    selector:
+      ":not(TSLiteralType) > Literal[value=/^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$/]",
+    message:
+      "La interfaz no conoce los códigos de fallo del núcleo: la ayuda llega en `help`.",
+  },
+  {
+    selector: "MemberExpression[property.name='error_code']",
+    message:
+      "El código del fallo es para el diagnóstico: la interfaz usa `error` y `help`.",
+  },
+  {
+    selector:
+      "JSXAttribute[name.name=/^(minLength|maxLength)$/] > Literal, JSXAttribute[name.name=/^(minLength|maxLength)$/] > JSXExpressionContainer > Literal",
+    message: "Los límites del núcleo llegan en `limits`.",
+  },
+  {
+    selector:
+      "BinaryExpression[operator=/^[<>]=?$/][left.property.name='length'] > Literal.right[value>1]",
+    message:
+      "El tamaño de página es del núcleo: usa `has_next` o el campo que corresponda.",
+  },
+];
+
 export default tseslint.config(
   {
     ignores: ["ui/dist/**", "**/node_modules/**", "target/**", "src-tauri/**"],
@@ -119,6 +161,11 @@ export default tseslint.config(
     },
   },
   {
+    files: ["ui/src/**/*.{ts,tsx}"],
+    ignores: TESTS,
+    rules: { "no-restricted-syntax": ["error", ...DECIDED] },
+  },
+  {
     // Ningún texto visible se escribe en una pantalla o en un componente:
     // todos salen del catálogo `ui/src/i18n/`.
     files: ["ui/src/screens/**/*.tsx", "ui/src/components/**/*.tsx"],
@@ -140,6 +187,8 @@ export default tseslint.config(
           selector: `:matches(JSXElement, JSXFragment) > JSXExpressionContainer :matches(ConditionalExpression, LogicalExpression) > ${STRING}`,
           message: "Los textos visibles salen del catálogo ui/src/i18n/.",
         },
+        // Esta regla sustituye a la del bloque anterior: se repite su lista.
+        ...DECIDED,
       ],
     },
   },

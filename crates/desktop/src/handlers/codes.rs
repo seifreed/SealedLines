@@ -56,7 +56,7 @@ impl Controller {
         self.focus.ticket = None;
         self.display.message = "Muestra estos códigos a la cámara del otro equipo. No se ha escrito ningún archivo y esto no confirma su recepción".into();
         self.display.screen = Screen::Codes {
-            kind: kind.into(),
+            kind: reserved.kind.into(),
             bytes: reserved.size,
             frames: reserved.frames,
         };
@@ -71,7 +71,7 @@ impl Controller {
         self.open_case(self.id()?)
     }
     pub(crate) fn scan_start(&mut self) -> Result<(), Failure> {
-        self.vault()?;
+        self.require_exchange()?;
         self.focus.ticket = None;
         self.scan = Some(Scan {
             assembler: Assembler::new(),

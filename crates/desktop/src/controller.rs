@@ -5,7 +5,7 @@ use super::{
     failure::Failure,
     handlers::codes::Scan,
     session::{Focus, Session},
-    view::{Screen, View},
+    view::{Limits, Screen, View},
 };
 use sealedlines_app::{
     demo::Demo,
@@ -77,9 +77,9 @@ impl Controller {
         self.projection(None)
     }
     fn projection(&self, failure: Option<Failure>) -> View {
-        let (error, error_code) = match failure {
-            Some(failure) => (Some(failure.message), Some(failure.code)),
-            None => (None, None),
+        let (error, error_code, help) = match failure {
+            Some(failure) => (Some(failure.message), Some(failure.code), failure.help),
+            None => (None, None, None),
         };
         View {
             mode: self.session.mode,
@@ -88,6 +88,8 @@ impl Controller {
             message: self.display.message.clone(),
             error,
             error_code,
+            help,
+            limits: Limits::CORE,
         }
     }
     /// Cierra el almacén abierto y descarta borradores y lecturas en curso.

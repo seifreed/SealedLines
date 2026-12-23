@@ -57,6 +57,28 @@ Estos nombres son el contrato propuesto de comandos Tauri. Transportar identific
 | `set_duress`, `clear_duress` | frase actual, frase de coacción y su repetición, o nada | Solo con el almacén abierto. Guarda o quita la frase de coacción de ese modo en su registro de guarda. No dejan constancia en el diagnóstico. |
 | `discard_draft`, `delete_case` | ID y confirmación si se elimina estado persistente | Descartar datos transitorios o borrar el caso y dependencias locales con aviso de consecuencias. |
 
+### Proyección: lo que llega decidido
+
+Cada acción devuelve una proyección `View`: `mode`, `locked`, `screen`, `message`, `error`, `error_code`, `help` y `limits`. La interfaz no deduce permisos, límites ni estados de otros campos: los lee ([decisión 0019](decisions/0019-la-proyeccion-decide.md)). Cada permiso se calcula con la misma función que comprueba la acción al ejecutarse, así que lo que la proyección anuncia es lo que el núcleo acepta.
+
+| Campo | Significado |
+|---|---|
+| `help` | Ayuda que acompaña al fallo, o nulo. Hoy solo `{"topic":"import","reason":…}`, con `reason` en `input`, `encoding`, `header`, `json`, `size`, `count`: el archivo elegido no se pudo leer como conversación. |
+| `limits` | `phrase_min_chars`, `phrase_max_bytes` y `label_max_chars`: lo que un formulario enseña o aplica mientras se escribe. El núcleo los vuelve a comprobar. |
+| `cases.has_next`, `import.has_next` | Hay otra página detrás de esta. |
+| `import.rows[].lines` | Primera y última línea del archivo que ocupa el registro; nulo si la fuente no tiene líneas que citar (Telegram). |
+| `import.rows[].invisible` | El texto lleva caracteres invisibles o bidireccionales. |
+| `case.can_exchange` | El expediente admite abrir un intercambio, leer códigos y pedir contexto. Falso mientras el cotejo del lector discrepe. |
+| `case.requestable` | Posiciones cuya petición el núcleo aceptaría ahora. |
+| `case.previous[]` | «Pedir el anterior» de cada línea visible del lector: `position`, `status` (`eligible`, `start`, `visible`) y `request`, la posición que se pediría o nulo si el núcleo no aceptaría la petición. |
+| `case.cancellable`, `case.reactivable` | Posiciones de `requests` cuya petición se puede cancelar o reactivar ahora. |
+| `case.operation_kinds` | Qué es cada salida de `operations`, por su nombre: `initial`, `request` o `grant`. |
+| `demo.authorized`, `demo.proposed` | Lo que el ejemplo ficticio señala en cada paso: las posiciones ya entregadas mientras la fuente decide y la posición pedida desde que se pide. |
+
+Los conjuntos cerrados son enums en Rust y uniones literales en `ui/src/ipc/types.ts`, con los mismos valores: `comparison` (`pendiente`, `cotejado`, `discrepancia`), el estado de una petición (`satisfecha`, `pendiente`, `cancelada`), `purpose` (`initial`, `grant`, `delivery`, `retry`), `kind` de los códigos (`initial`, `request`, `grant`), `profile` (`android`, `ios`, `telegram`) y `date_order` (`day_month`, `month_day`, `year_first`). `error_code` es texto: es para el diagnóstico y la interfaz no decide con él.
+
+El JSON exacto de cada acción y de cada proyección lo fija `crates/desktop/tests/ipc_golden.rs`. `ui/src/ipc/contract.test.ts` y `contract.actions.test.ts` leen ese archivo y comprueban que los tipos de la interfaz son ese mismo JSON. Un cambio de contrato se hace en la dorada, a propósito y con su comentario.
+
 Los contratos de rol se ensayan desde el motor. El visor solo gestiona solicitudes propias, cotejos y entregas recibidas. Para iniciar un expediente independiente con el mismo tramo ya guardado, la fuente usa «Compartir con otra persona» desde el expediente original. El motor recupera los triples y crea otro recibo con claves y sales nuevas, sin copiar el historial de autorizaciones. La fuente solo importa conversaciones y solicitudes y exporta entregas. Ambos pueden consultar, bloquear, repetir una salida propia y borrar casos. El selector lo abre Rust. No aceptar rutas arbitrarias del proceso web. La vista de preparación de la fuente requiere acceso momentáneo al contenido que revisa, pero nunca al conjunto de sales, clave privada, serialización completa firmada o al motor SQL.
 
 ## 4. Almacén cifrado

@@ -53,7 +53,7 @@ export function CasesScreen({
       )}
       <Pager
         page={screen.page}
-        count={screen.cases.length}
+        hasNext={screen.has_next}
         previous={t.previous}
         next={t.next}
         showNumber

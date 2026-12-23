@@ -25,6 +25,9 @@ function demo(
       receipt_id: "recibo",
       files: null,
       exposure: { total: 3, shared: 2, private: 1, private_percent: "33,33" },
+      // Lo que el núcleo señala en cada paso del ejemplo.
+      authorized: stage === 1 ? [3] : [],
+      proposed: stage === 0 ? [] : [2],
       ...overrides,
     },
   });

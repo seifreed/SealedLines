@@ -73,7 +73,12 @@ it("formularios: cada pantalla cambia solo lo suyo, con un valor o a partir del 
   });
   expect(result.current.import.value).toEqual({ query: "", start: 7, end: 1 });
   expect(result.current.unlock.value).toBe(EMPTY_FORMS.unlock);
-  rerender({ view: openView({ type: "cases", page: 0, cases: [] }, "source") });
+  rerender({
+    view: openView(
+      { type: "cases", page: 0, cases: [], has_next: false },
+      "source",
+    ),
+  });
   expect(result.current.draft.value).toEqual({
     label: "Redacción A",
     slots: [],

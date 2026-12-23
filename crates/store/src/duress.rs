@@ -11,7 +11,7 @@
 //! coacción no deben poder distinguirse de un desbloqueo corriente.
 use super::vault::{self, Mode, Vault, VaultError};
 use rusqlite::{Connection, OpenFlags};
-use sealedlines_app::DuressError;
+use sealedlines_app::{DuressError, phrase::validate_phrase};
 use std::{
     fs::OpenOptions,
     io::Write,
@@ -136,13 +136,13 @@ pub(crate) fn configure(
     phrase: &Zeroizing<String>,
     confirmation: &Zeroizing<String>,
 ) -> Result<(), DuressError> {
-    if vault::validate_phrase(phrase).is_err() || phrase.as_str() != confirmation.as_str() {
+    if validate_phrase(phrase).is_err() || phrase.as_str() != confirmation.as_str() {
         return Err(DuressError::Phrase);
     }
     if phrase.as_str() == current.as_str() {
         return Err(DuressError::Same);
     }
-    if vault::validate_phrase(current).is_err() || !vault::phrase_opens(store, current) {
+    if validate_phrase(current).is_err() || !vault::phrase_opens(store, current) {
         return Err(DuressError::Current);
     }
     write_guard(store, phrase).map_err(|_| DuressError::Write)
@@ -323,8 +323,7 @@ pub(crate) fn unlock(
 ) -> Result<Vault, VaultError> {
     let store = root.join(store_name(mode));
     // La comprobación se hace siempre y cuesta siempre lo mismo.
-    if vault::validate_phrase(&phrase).is_ok() && vault::phrase_opens(&guard_path(&store), &phrase)
-    {
+    if validate_phrase(&phrase).is_ok() && vault::phrase_opens(&guard_path(&store), &phrase) {
         return coerced(root, mode, phrase);
     }
     let vault = Vault::unlock(&store, mode, phrase)?;

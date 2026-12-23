@@ -4,21 +4,26 @@ use super::super::{
     LOG_TARGET,
     controller::Controller,
     failure::{Failure, no_demo},
-    view::{Exposure, Screen, reveal, visible_lines},
+    view::{Exposure, Line, Screen, reveal, visible_lines},
 };
-use sealedlines_app::demo::{Demo, DemoError, Stage, Step};
-use sealedlines_protocol::ViewerCase;
+use sealedlines_app::demo::{Demo, DemoError, Step};
 
-/// Pantalla del ejemplo con lo que el lector ficticio tiene a la vista.
-fn viewer_screen(viewer: &ViewerCase, stage: Stage) -> Screen {
-    let lines = visible_lines(viewer);
+/// Pantalla del ejemplo con las líneas dadas y lo que el propio ejemplo
+/// señala en ellas.
+fn screen(demo: &Demo, lines: Vec<Line>) -> Screen {
     Screen::Demo {
-        receipt_id: viewer.receipt_id().into(),
+        receipt_id: demo.viewer().receipt_id().into(),
         exposure: Exposure::from_lines(&lines),
         files: None,
-        stage: stage.number(),
+        stage: demo.stage().number(),
         lines,
+        authorized: demo.authorized(),
+        proposed: demo.proposed(),
     }
+}
+/// Pantalla del ejemplo con lo que el lector ficticio tiene a la vista.
+fn viewer_screen(demo: &Demo) -> Screen {
+    screen(demo, visible_lines(demo.viewer()))
 }
 fn check_kind(different_receipt: bool) -> &'static str {
     if different_receipt {
@@ -33,7 +38,7 @@ impl Controller {
         self.lock();
         self.session.mode = None;
         let demo = Demo::start(&*self.adapters.clock)?;
-        self.display.screen = viewer_screen(demo.viewer(), demo.stage());
+        self.display.screen = viewer_screen(&demo);
         self.demo = Some(demo);
         self.display.message = "Conversación ficticia en memoria. No se guarda ni exporta".into();
         tracing::info!(
@@ -93,13 +98,7 @@ impl Controller {
         match demo.step(&*self.adapters.clock, approve)? {
             Step::Asked { lines, visible } => {
                 let lines = reveal(&lines, |position| visible.contains(&position));
-                self.display.screen = Screen::Demo {
-                    receipt_id: demo.viewer().receipt_id().into(),
-                    exposure: Exposure::from_lines(&lines),
-                    files: None,
-                    stage: demo.stage().number(),
-                    lines,
-                };
+                self.display.screen = screen(demo, lines);
             }
             Step::Answered { granted } => {
                 self.display.message = if granted {
@@ -108,7 +107,7 @@ impl Controller {
                     "Decisión local de la fuente: no se ha creado ninguna respuesta. El mensaje 02 sigue privado"
                 }
                 .into();
-                self.display.screen = viewer_screen(demo.viewer(), demo.stage());
+                self.display.screen = viewer_screen(demo);
             }
             Step::Idle => {}
         }

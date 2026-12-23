@@ -26,6 +26,7 @@ mod diagnostics;
 mod flows;
 mod panic_duress;
 mod ports;
+mod projection;
 mod qr;
 mod refusals;
 
@@ -375,7 +376,7 @@ fn blank_frame() -> Action {
         luma: BASE64_STANDARD.encode([200u8; 64 * 64]),
     }
 }
-fn frames_of(view: View, expected: &str) -> Vec<Matrix> {
+fn frames_of(view: View, expected: OperationKind) -> Vec<Matrix> {
     let Screen::Codes { kind, frames, .. } = view.screen else {
         panic!("Pantalla de códigos")
     };

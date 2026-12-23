@@ -9,7 +9,7 @@ mod schema;
 
 pub(crate) use error::Failure;
 pub(crate) use lockfile::lock_file;
-pub(crate) use open::{apply_key, phrase_opens, validate_phrase};
+pub(crate) use open::{apply_key, phrase_opens};
 pub use sealedlines_app::{Mode, VaultError};
 
 use rusqlite::Connection;

@@ -107,8 +107,21 @@ impl Controller {
         }
         Ok(())
     }
+    /// Exige el almacén abierto y que el expediente abierto del lector admita
+    /// intercambios: la misma regla que proyecta `can_exchange`.
+    pub(super) fn require_exchange(&mut self) -> Result<(), Failure> {
+        let viewer = self.session.mode == Some(DesktopMode::Viewer);
+        let current = self.focus.current.clone();
+        let vault = self.vault()?;
+        if let Some(id) = current.filter(|_| viewer)
+            && !vault.load_viewer(&id)?.can_exchange()
+        {
+            return Err(sealedlines_protocol::Error::CompareMismatch.into());
+        }
+        Ok(())
+    }
     pub(super) fn choose_exchange(&mut self, dialogs: &dyn Dialogs) -> Result<(), Failure> {
-        self.vault()?;
+        self.require_exchange()?;
         let path = dialogs.open(false);
         self.vault()?;
         if path.is_none() {

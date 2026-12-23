@@ -45,7 +45,11 @@ export function AppDialogs({
         />
       )}
       {panel === "duress" && !view.locked && (
-        <DuressDialog onCancel={closePanel} onAction={fromPanel} />
+        <DuressDialog
+          limits={view.limits}
+          onCancel={closePanel}
+          onAction={fromPanel}
+        />
       )}
     </>
   );

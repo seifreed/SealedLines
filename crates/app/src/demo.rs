@@ -121,6 +121,23 @@ impl Demo {
     pub fn stage(&self) -> Stage {
         self.stage
     }
+    /// Posiciones ya entregadas que la fuente ficticia tiene delante mientras
+    /// decide; fuera de ese paso no hay nada que señalar.
+    pub fn authorized(&self) -> Vec<u16> {
+        if self.stage == Stage::Requested {
+            self.source.authorized()
+        } else {
+            Vec::new()
+        }
+    }
+    /// Posición que el lector ficticio ha pedido, desde que la pide.
+    pub fn proposed(&self) -> Vec<u16> {
+        if self.stage == Stage::Delivered {
+            Vec::new()
+        } else {
+            vec![REQUESTED_POSITION]
+        }
+    }
     /// Expediente del lector ficticio.
     pub fn viewer(&self) -> &ViewerCase {
         &self.viewer

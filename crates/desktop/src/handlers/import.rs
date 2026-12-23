@@ -55,15 +55,18 @@ impl Controller {
             .checked_mul(REVIEW_PAGE)
             .ok_or_else(|| fail(UI_INPUT, "Página fuera de límites"))?;
         let query = query.to_lowercase();
-        let rows = import
+        let mut rows = import
             .records()
             .iter()
             .enumerate()
             .filter(|(_, record)| matches(record, &query))
             .skip(skip)
-            .take(REVIEW_PAGE)
-            .map(|(index, record)| ReviewRow::of(index, record))
+            // Un registro de más dice si hay otra página; no se proyecta.
+            .take(REVIEW_PAGE + 1)
+            .map(|(index, record)| ReviewRow::of(index, record, import.profile()))
             .collect::<Vec<_>>();
+        let has_next = rows.len() > REVIEW_PAGE;
+        rows.truncate(REVIEW_PAGE);
         // La búsqueda no se registra: solo la página y cuántas filas devuelve.
         tracing::trace!(
             target: LOG_TARGET,
@@ -75,11 +78,12 @@ impl Controller {
         self.display.screen = Screen::Import {
             page,
             total: import.records().len(),
-            profile: import.profile().token(),
-            date_order: import.date_order().map(|order| order.token()),
+            profile: import.profile().into(),
+            date_order: import.date_order().map(Into::into),
             date_by_person: import.date_order_by_person(),
             date_question: import.date_question(),
             rows,
+            has_next,
         };
         Ok(())
     }

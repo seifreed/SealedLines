@@ -1,5 +1,7 @@
 // Proyecciones y acciones de la frontera con el núcleo. Cada conjunto cerrado
-// repite los valores que emite `crates/desktop/src/view.rs`.
+// repite los valores que emite `crates/desktop/src/view/`. La proyección llega
+// decidida: la interfaz no deduce permisos ni límites de otros campos.
+// Motivo y tabla de campos: docs/decisions/0019-la-proyeccion-decide.md.
 export type Mode = "source" | "viewer";
 /** Cotejo del identificador del recibo en el modo de comprobación. */
 export type Comparison = "pendiente" | "cotejado" | "discrepancia";
@@ -7,8 +9,18 @@ export type Comparison = "pendiente" | "cotejado" | "discrepancia";
 export type RequestState = "satisfecha" | "pendiente" | "cancelada";
 /** Para qué se revisa una salida antes de confirmarla. */
 export type PreviewPurpose = "initial" | "grant" | "delivery" | "retry";
-/** Documento de intercambio que se muestra como códigos. */
-export type ExchangeKind = "initial" | "request" | "grant";
+/** Qué es una salida reservada o un documento de intercambio. */
+export type OperationKind = "initial" | "request" | "grant";
+/** Por qué se puede, o no, pedir la posición anterior a una visible. */
+export type PreviousStatus = "eligible" | "start" | "visible";
+/** «Pedir el anterior» de una línea visible del lector. */
+export interface PreviousOption {
+  /** Posición de la línea visible. */
+  position: number;
+  status: PreviousStatus;
+  /** Posición que se pediría; nulo si el núcleo no aceptaría la petición. */
+  request: number | null;
+}
 /** Fuente detectada por el importador. */
 export type ImportProfile = "android" | "ios" | "telegram";
 /** Orden de los campos de fecha en las cabeceras del archivo. */
@@ -27,6 +39,18 @@ export interface CaseView {
   requests: [number, RequestState][];
   operations: [string, boolean][];
   new_positions: number[];
+  /** Admite abrir un intercambio, leer códigos y pedir más contexto. */
+  can_exchange: boolean;
+  /** Posiciones cuya petición el núcleo aceptaría ahora. */
+  requestable: number[];
+  /** «Pedir el anterior» de cada línea visible del lector. */
+  previous: PreviousOption[];
+  /** Posiciones de `requests` cuya petición se puede cancelar ahora. */
+  cancellable: number[];
+  /** Posiciones de `requests` cuya petición se puede reactivar ahora. */
+  reactivable: number[];
+  /** Qué es cada salida de `operations`, por su nombre. */
+  operation_kinds: Record<string, OperationKind>;
 }
 export interface Exposure {
   total: number;
@@ -62,12 +86,35 @@ export interface ReviewRow {
   barrier: boolean;
   warnings: string[];
   truncated: boolean;
+  /** Primera y última línea del archivo; nulo si la fuente no las tiene. */
+  lines: [number, number] | null;
+  /** El texto lleva caracteres invisibles o bidireccionales. */
+  invisible: boolean;
+}
+/** Por qué no se pudo leer el archivo elegido como conversación. */
+export type ImportReason =
+  "input" | "encoding" | "header" | "json" | "size" | "count";
+/** Ayuda que el núcleo pide enseñar junto al fallo de una acción. */
+export interface Help {
+  topic: "import";
+  reason: ImportReason;
+}
+/** Límites del núcleo que un formulario enseña o aplica mientras se escribe. */
+export interface Limits {
+  phrase_min_chars: number;
+  phrase_max_bytes: number;
+  label_max_chars: number;
 }
 
 export type Screen =
   | { type: "home" }
   | { type: "unlock"; exists: boolean }
-  | { type: "cases"; page: number; cases: { id: string; label: string }[] }
+  | {
+      type: "cases";
+      page: number;
+      cases: { id: string; label: string }[];
+      has_next: boolean;
+    }
   | {
       type: "import";
       page: number;
@@ -77,12 +124,13 @@ export type Screen =
       date_by_person: boolean;
       date_question: [number, number] | null;
       rows: ReviewRow[];
+      has_next: boolean;
     }
   | { type: "range"; lines: Line[]; warnings: string[] }
   | { type: "draft"; lines: Line[] }
   | { type: "case"; case: CaseView }
   | { type: "preview"; preview: Preview }
-  | { type: "codes"; kind: ExchangeKind; bytes: number; frames: CodeFrame[] }
+  | { type: "codes"; kind: OperationKind; bytes: number; frames: CodeFrame[] }
   | { type: "scan"; received: number; total: number }
   | {
       type: "demo";
@@ -91,6 +139,10 @@ export type Screen =
       receipt_id: string;
       files: string[] | null;
       exposure: Exposure;
+      /** Posiciones ya entregadas que la fuente ficticia ve al decidir. */
+      authorized: number[];
+      /** Posición que el lector ficticio ha pedido, desde que la pide. */
+      proposed: number[];
     };
 /** La variante de `Screen` con ese `type`: la proyección de una pantalla. */
 export type ScreenOf<T extends Screen["type"]> = Extract<Screen, { type: T }>;
@@ -103,6 +155,9 @@ export interface View {
   error: string | null;
   /** Código estable del fallo; el núcleo lo envía siempre, nulo si no hay. */
   error_code: string | null;
+  /** Ayuda que acompaña al fallo, si el núcleo decide que la merece. */
+  help: Help | null;
+  limits: Limits;
 }
 export type Action =
   | {

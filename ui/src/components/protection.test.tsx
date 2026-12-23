@@ -79,7 +79,7 @@ it("coacción: solo con el almacén abierto, explica las consecuencias y no reti
   const user = show({
     mode: "viewer",
     locked: false,
-    screen: { type: "cases", page: 0, cases: [] },
+    screen: { type: "cases", page: 0, cases: [], has_next: false },
   });
   await user.click(
     await screen.findByRole("button", { name: "Frase de coacción" }),

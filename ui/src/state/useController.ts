@@ -29,6 +29,11 @@ export interface Controller {
 /** Intervalo del sondeo de estado, en milisegundos. */
 const POLL_MS = 1000;
 
+/**
+ * Proyección hasta que el núcleo responde por primera vez: la pantalla de
+ * inicio, que no tiene formularios. Los límites reales llegan con la primera
+ * respuesta; aquí no se adelanta ninguno.
+ */
 const EMPTY: View = {
   mode: null,
   locked: true,
@@ -36,6 +41,8 @@ const EMPTY: View = {
   message: "",
   error: null,
   error_code: null,
+  help: null,
+  limits: { phrase_min_chars: 0, phrase_max_bytes: 0, label_max_chars: 0 },
 };
 
 /**

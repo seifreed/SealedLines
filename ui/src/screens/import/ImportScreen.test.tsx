@@ -42,7 +42,7 @@ it("F01: un chat de Telegram se identifica por su nombre y sin líneas", async (
     importOf({
       profile: "telegram",
       date_order: "year_first",
-      rows: [rowOf({ header: "2026-12-21T09:15:00" })],
+      rows: [rowOf({ header: "2026-12-21T09:15:00", lines: null })],
     }),
     "source",
   );
@@ -116,6 +116,8 @@ it("F01: cada registro muestra sus avisos, sus barreras y los caracteres invisib
             record: 1,
             first_line: 1,
             last_line: 2,
+            lines: [1, 2],
+            invisible: true,
             label: null,
             text: "Texto\u200bficticio",
             warnings: ["Contiene caracteres invisibles", "Aviso ficticio"],
@@ -158,7 +160,10 @@ it("F01: la búsqueda acompaña a la paginación, el tramo se envía tal cual y 
     rowOf({ record: index + 101 }),
   );
   const { user } = show(
-    openView(importOf({ page: 1, total: 250, rows: full }), "source"),
+    openView(
+      importOf({ page: 1, total: 250, rows: full, has_next: true }),
+      "source",
+    ),
   );
   const search = await screen.findByLabelText<HTMLInputElement>(
     "Buscar en este archivo",

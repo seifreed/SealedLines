@@ -19,7 +19,7 @@ it("un fallo propio de la interfaz no toca la proyección y se retira con la sig
   expect(result.current.error).toBe("Fallo ficticio de la interfaz");
   expect(result.current.view).toBe(projection);
   expect(result.current.view.error).toBeNull();
-  core.view = openView({ type: "cases", page: 0, cases: [] });
+  core.view = openView({ type: "cases", page: 0, cases: [], has_next: false });
   await act(() => result.current.act({ type: "list", page: 0 }));
   expect(result.current.error).toBeNull();
   expect(result.current.view.screen.type).toBe("cases");
@@ -39,7 +39,7 @@ it("el error del núcleo se pinta mientras no haya uno propio", async () => {
 it("una respuesta anterior a un bloqueo del núcleo se descarta", async () => {
   const { result } = renderHook(() => useController());
   await settle(result);
-  core.view = openView({ type: "cases", page: 0, cases: [] });
+  core.view = openView({ type: "cases", page: 0, cases: [], has_next: false });
   let applied = true;
   await act(async () => {
     const pending = result.current.act({ type: "list", page: 0 });

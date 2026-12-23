@@ -1,5 +1,6 @@
 //! Fallos de una acción: el texto que ve la persona y el código estable que
 //! sale en el diagnóstico.
+use super::view::{Help, ImportReason};
 use sealedlines_app::{AppError, DuressError, Malformed, VaultError, demo::DemoError};
 use sealedlines_protocol::{codes::CodeError, transcript::ImportError};
 
@@ -31,6 +32,8 @@ const NO_DEMO: &str = "Abre el ejemplo ficticio";
 pub(super) struct Failure {
     pub(super) message: String,
     pub(super) code: &'static str,
+    /// Ayuda que la interfaz debe enseñar junto al mensaje.
+    pub(super) help: Option<Help>,
 }
 
 /// Errores del núcleo que ya traen su propio código estable.
@@ -41,24 +44,60 @@ macro_rules! failure_from_coded {
                 Self {
                     message: error.to_string(),
                     code: error.code(),
+                    help: None,
                 }
             }
         }
     )+};
 }
-failure_from_coded!(
-    sealedlines_protocol::Error,
-    VaultError,
-    ImportError,
-    CodeError,
-    AppError
-);
+failure_from_coded!(sealedlines_protocol::Error, VaultError, CodeError);
+
+/// La ayuda de exportación acompaña a los fallos de lectura del archivo. Los
+/// de revisión no la llevan: la conversación ya se leyó.
+fn import_help(error: ImportError) -> Option<Help> {
+    let reason = match error {
+        ImportError::Input => ImportReason::Input,
+        ImportError::Encoding => ImportReason::Encoding,
+        ImportError::Header => ImportReason::Header,
+        ImportError::Json => ImportReason::Json,
+        ImportError::Size => ImportReason::Size,
+        ImportError::Count => ImportReason::Count,
+        ImportError::Range
+        | ImportError::Barrier
+        | ImportError::Participants
+        | ImportError::Review
+        | ImportError::DateOrder => return None,
+    };
+    Some(Help::Import { reason })
+}
+impl From<ImportError> for Failure {
+    fn from(error: ImportError) -> Self {
+        Self {
+            message: error.to_string(),
+            code: error.code(),
+            help: import_help(error),
+        }
+    }
+}
+impl From<AppError> for Failure {
+    fn from(error: AppError) -> Self {
+        match error {
+            AppError::Import(error) => error.into(),
+            other => Self {
+                message: other.to_string(),
+                code: other.code(),
+                help: None,
+            },
+        }
+    }
+}
 
 impl From<DuressError> for Failure {
     fn from(error: DuressError) -> Self {
         Self {
             message: error.to_string(),
             code: UI_INPUT,
+            help: None,
         }
     }
 }
@@ -68,6 +107,7 @@ pub(super) fn fail(code: &'static str, message: &'static str) -> Failure {
     Failure {
         message: message.into(),
         code,
+        help: None,
     }
 }
 /// Fallos del ejemplo ficticio. De uno interno la interfaz conserva el
@@ -79,6 +119,7 @@ impl From<DemoError> for Failure {
             DemoError::Internal(message) => Self {
                 message,
                 code: DEMO_INTERNAL,
+                help: None,
             },
             DemoError::Delivery => AppError::Malformed(Malformed::Delivery).into(),
             DemoError::NotGranted => fail(UI_STATE, "Autoriza primero el contexto ficticio"),

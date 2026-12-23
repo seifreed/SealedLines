@@ -1,18 +1,22 @@
 import { Lines } from "../components/Lines";
 import { useMessages } from "../i18n/I18nProvider";
-import type { ScreenOf } from "../ipc/types";
+import type { Limits, ScreenOf } from "../ipc/types";
 import { pos } from "../lib/format";
-import { LABEL_MAX_CHARS, canPreviewDraft } from "../lib/rules";
 import type { Send } from "../state/useController";
 import type { Form } from "../state/useForms";
 
-/** Borrador: ninguna posición llega marcada; se elige qué compartir. */
+/**
+ * Borrador: ninguna posición llega marcada; se elige qué compartir. Si falta
+ * el rótulo o la selección, lo dice el núcleo al revisar.
+ */
 export function DraftScreen({
   screen,
+  limits,
   form,
   send,
 }: {
   screen: ScreenOf<"draft">;
+  limits: Limits;
   form: Form<"draft">;
   send: Send;
 }) {
@@ -32,7 +36,7 @@ export function DraftScreen({
         {t.label}
         <input
           value={label}
-          maxLength={LABEL_MAX_CHARS}
+          maxLength={limits.label_max_chars}
           onChange={(e) => form.set({ label: e.target.value })}
           placeholder={t.placeholder}
           autoComplete="off"
@@ -57,7 +61,6 @@ export function DraftScreen({
         <button onClick={() => send({ type: "discard" })}>{t.discard}</button>
         <button
           className="primary"
-          disabled={!canPreviewDraft(label, slots)}
           onClick={() =>
             send({ type: "preview_initial", label, slots: [...slots] })
           }

@@ -2,19 +2,17 @@
 
 export const importHelp = {
   title: "No hemos podido leer este archivo",
-  /** Qué ha pasado, dicho sin jerga, para cada código estable del importador. */
+  /** Qué ha pasado, dicho sin jerga, para cada motivo que da el núcleo. */
   reasons: {
-    IMP_INPUT:
+    input:
       "Ese archivo no se puede abrir como conversación. Puede que sea una carpeta, un archivo comprimido o un tipo de archivo distinto.",
-    IMP_ENCODING:
+    encoding:
       "El archivo no contiene texto que podamos leer. Puede que se haya abierto y guardado con otro programa después de exportarlo.",
-    IMP_HEADER:
+    header:
       "No reconocemos este archivo como una conversación exportada de WhatsApp. Sus líneas no empiezan con la fecha, la hora y el nombre como en una exportación.",
-    IMP_JSON:
-      "No reconocemos este archivo como un chat exportado de Telegram. Tiene que ser el archivo result.json de un solo chat, no de toda la cuenta.",
-    IMP_SIZE:
-      "El archivo ocupa más de 10 MB. No hemos leído solo una parte: no se ha leído nada.",
-    IMP_COUNT:
+    json: "No reconocemos este archivo como un chat exportado de Telegram. Tiene que ser el archivo result.json de un solo chat, no de toda la cuenta.",
+    size: "El archivo ocupa más de 10 MB. No hemos leído solo una parte: no se ha leído nada.",
+    count:
       "La conversación tiene más de 50 000 mensajes. No hemos leído solo una parte: no se ha leído nada.",
   },
   expectedTitle: "Qué archivo esperábamos",

@@ -92,7 +92,10 @@ it("V22: la cubierta conserva lo marcado; cambiar de pantalla lo descarta y bloq
     "Redacción A",
   );
   // Otra pantalla descarta la selección, pero no la etiqueta ya escrita.
-  state.view = openView({ type: "cases", page: 0, cases: [] }, "source");
+  state.view = openView(
+    { type: "cases", page: 0, cases: [], has_next: false },
+    "source",
+  );
   await screen.findByRole("heading", { name: "Tus expedientes" });
   state.view = draft;
   expect((await screen.findByRole<HTMLInputElement>("checkbox")).checked).toBe(
@@ -111,7 +114,9 @@ it("V22: la cubierta conserva lo marcado; cambiar de pantalla lo descarta y bloq
 });
 
 it("los diálogos no sobreviven a un cambio de pantalla ni a la pérdida de foco", async () => {
-  const { user } = show(openView({ type: "cases", page: 0, cases: [] }));
+  const { user } = show(
+    openView({ type: "cases", page: 0, cases: [], has_next: false }),
+  );
   await user.click(
     await screen.findByRole("button", { name: "Borrado de pánico" }),
   );
@@ -129,7 +134,9 @@ it("los diálogos no sobreviven a un cambio de pantalla ni a la pérdida de foco
 });
 
 it("la cabecera bloquea y sale del modo a través del núcleo", async () => {
-  const { user } = show(openView({ type: "cases", page: 0, cases: [] }));
+  const { user } = show(
+    openView({ type: "cases", page: 0, cases: [], has_next: false }),
+  );
   await user.click(await screen.findByRole("button", { name: "Bloquear" }));
   await user.click(screen.getByRole("button", { name: "Salir del modo" }));
   await user.click(

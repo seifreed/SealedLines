@@ -7,28 +7,40 @@ import {
   openView,
   requested,
   revealed,
+  sent,
   show,
   core as state,
 } from "../test/harness";
 
 it("F03: ninguna posición está marcada y no se exporta sin selección", async () => {
-  state.view = openView(
+  const draft = openView(
     { type: "draft", lines: [revealed(1, "A", "Mensaje sintético")] },
     "source",
   );
+  state.view = draft;
   render(<App />);
   const check = await screen.findByRole("checkbox");
   expect((check as HTMLInputElement).checked).toBe(false);
   const preview = screen.getByRole<HTMLButtonElement>("button", {
     name: "Ver como destinatario",
   });
-  expect(preview.disabled).toBe(true);
+  // Sin selección decide el núcleo: el borrador viaja tal cual, su rechazo
+  // se pinta y la pantalla sigue siendo el borrador.
+  state.view = { ...draft, error: "Rechazo ficticio", error_code: "UI_INPUT" };
+  fireEvent.click(preview);
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Rechazo ficticio",
+  );
+  expect(sent("preview_initial")).toEqual([
+    { type: "preview_initial", label: "", slots: [] },
+  ]);
+  screen.getByRole("checkbox");
+  state.view = draft;
   fireEvent.change(screen.getByLabelText("Etiqueta privada del destinatario"), {
     target: { value: "Redacción A" },
   });
   check.focus();
   await userEvent.setup().keyboard(" ");
-  expect(preview.disabled).toBe(false);
   fireEvent.click(preview);
   await waitFor(() =>
     expect(state.actions).toContainEqual({
@@ -60,7 +72,7 @@ it("F03: las posiciones elegidas viajan ordenadas, se pueden desmarcar y el borr
   await user.click(screen.getByLabelText("Compartir mensaje 02"));
   await user.click(screen.getByLabelText("Compartir mensaje 02"));
   screen.getByText("Vas a compartir 2 de 3 mensajes.");
-  // Una etiqueta en blanco no basta.
+  // Una etiqueta en blanco no basta: lo dice el núcleo, no el botón.
   const preview = screen.getByRole<HTMLButtonElement>("button", {
     name: "Ver como destinatario",
   });
@@ -68,7 +80,7 @@ it("F03: las posiciones elegidas viajan ordenadas, se pueden desmarcar y el borr
     screen.getByLabelText("Etiqueta privada del destinatario"),
     "   ",
   );
-  expect(preview.disabled).toBe(true);
+  expect(preview.disabled).toBe(false);
   await user.type(
     screen.getByLabelText("Etiqueta privada del destinatario"),
     "Redacción B",

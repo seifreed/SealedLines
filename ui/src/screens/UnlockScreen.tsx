@@ -1,16 +1,17 @@
 import { useMessages } from "../i18n/I18nProvider";
-import type { ScreenOf } from "../ipc/types";
-import { PHRASE_MAX_BYTES, PHRASE_MIN_CHARS } from "../lib/rules";
+import type { Limits, ScreenOf } from "../ipc/types";
 import type { Send } from "../state/useController";
 import type { Form } from "../state/useForms";
 
 /** Abre el almacén del modo elegido o lo crea si aún no existe. */
 export function UnlockScreen({
   screen,
+  limits,
   form,
   send,
 }: {
   screen: ScreenOf<"unlock">;
+  limits: Limits;
   form: Form<"unlock">;
   send: Send;
 }) {
@@ -21,7 +22,7 @@ export function UnlockScreen({
     <section className="narrow">
       <p className="eyebrow">{t.eyebrow}</p>
       <h1>{t.title[kind]}</h1>
-      <p>{t.advice(PHRASE_MIN_CHARS, PHRASE_MAX_BYTES)}</p>
+      <p>{t.advice(limits.phrase_min_chars, limits.phrase_max_bytes)}</p>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -42,7 +43,7 @@ export function UnlockScreen({
             onChange={(e) => form.set({ phrase: e.target.value })}
             autoComplete="off"
             spellCheck={false}
-            minLength={PHRASE_MIN_CHARS}
+            minLength={limits.phrase_min_chars}
             required
           />
         </label>

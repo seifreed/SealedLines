@@ -78,7 +78,7 @@ it("QR: bloquear, cubrir la vista y cancelar sueltan la cámara", async () => {
     state.view = open({ type: "scan", received: 0, total: 0 });
     const { unmount } = render(<App />);
     await screen.findByText("Buscando el primer código…");
-    state.view = open({ type: "cases", page: 0, cases: [] });
+    state.view = open({ type: "cases", page: 0, cases: [], has_next: false });
     close();
     await waitFor(() => expect(camera.track.stop).toHaveBeenCalledOnce());
     unmount();
