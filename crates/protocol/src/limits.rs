@@ -37,3 +37,7 @@ pub(crate) const SALT_MAX_BYTES: usize = 64;
 
 /// Rótulo del destinatario de una emisión, en caracteres.
 pub(crate) const LABEL_LIMIT: usize = 64;
+/// Registros de una conversación que acepta el importador.
+pub(crate) const RECORD_LIMIT: usize = 50_000;
+/// Participantes de un tramo: uno por letra del alias.
+pub(crate) const PARTICIPANT_LIMIT: usize = 26;

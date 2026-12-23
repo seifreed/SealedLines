@@ -1,10 +1,11 @@
-use super::*;
+use super::{frame::HEADER, *};
 use crate::test_support::render;
+use base64::{Engine, prelude::BASE64_STANDARD};
 
 /// Bytes sintéticos deterministas, sin relación con ninguna conversación.
 fn sample(length: usize) -> Vec<u8> {
     (0..length)
-        .map(|i| (i * 31 + i / 7 + 11) as u8)
+        .map(|i| u8::try_from((i * 31 + i / 7 + 11) % 256).unwrap())
         .collect::<Vec<_>>()
 }
 fn complete(assembler: &mut Assembler, frames: &[Vec<u8>]) -> Option<Vec<u8>> {
@@ -156,7 +157,7 @@ fn qr06_unknown_version_and_malformed_frames_have_stable_codes() {
         edit(0, &|f| f[7..11].copy_from_slice(&u32::MAX.to_be_bytes())),
         edit(0, &|f| {
             f[3..5].copy_from_slice(&257u16.to_be_bytes());
-            f[7..11].copy_from_slice(&((MAX_TRANSFER + 1) as u32).to_be_bytes());
+            f[7..11].copy_from_slice(&u32::try_from(MAX_TRANSFER + 1).unwrap().to_be_bytes());
         }),
     ];
     for frame in &malformed {
@@ -233,7 +234,9 @@ fn qr09_full_size_frames_and_other_scales_decode() {
 fn qr10_images_without_codes_or_with_invalid_shape() {
     let blank = vec![200u8; 320 * 240];
     assert_eq!(read_image(320, 240, &blank), Ok(Vec::new()));
-    let noise: Vec<u8> = (0..320 * 240).map(|i| (i * 7919 % 251) as u8).collect();
+    let noise: Vec<u8> = (0..320 * 240)
+        .map(|i| u8::try_from(i * 7919 % 251).unwrap())
+        .collect();
     for payload in read_image(320, 240, &noise).unwrap() {
         assert!(Assembler::new().push(&payload).is_err());
     }

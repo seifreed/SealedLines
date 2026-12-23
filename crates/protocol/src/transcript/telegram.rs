@@ -1,16 +1,19 @@
 //! `result.json` de un chat exportado con Telegram Desktop. Solo lee la
 //! instantánea en memoria; los campos que no entiende convierten el mensaje en
 //! barrera en lugar de adivinarse.
-use super::{ImportError, Record, Warning, decode, direction_mark, invisible};
+use super::{Record, Rejection, Warning, decode, direction_mark, invisible};
+use crate::limits::RECORD_LIMIT;
 use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use std::fmt;
 
 /// Anidamiento máximo de objetos y listas admitido antes de analizar.
 pub(super) const MAX_DEPTH: usize = 12;
-const MAX_RECORDS: usize = 50_000;
+/// Bytes máximos del nombre de un autor.
 const MAX_LABEL: usize = 256;
-
-type Rejection = (ImportError, &'static str);
+/// Valor de `type` de un mensaje escrito por una persona.
+const TEXT_MESSAGE: &str = "message";
+/// Longitud de `AAAA-MM-DDTHH:MM:SS`.
+const ISO_DATE_LENGTH: usize = 19;
 
 /// Claves que acompañan a un mensaje de solo texto. Cualquier otra indica
 /// multimedia, encuesta, ubicación u otro contenido: el mensaje es barrera.
@@ -53,7 +56,7 @@ impl<'de> Deserialize<'de> for Messages {
             fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Messages, A::Error> {
                 let mut messages = Vec::new();
                 // Uno más que el límite basta para detectar el exceso.
-                while messages.len() <= MAX_RECORDS {
+                while messages.len() <= RECORD_LIMIT {
                     match seq.next_element()? {
                         Some(message) => messages.push(message),
                         None => return Ok(Messages(messages)),
@@ -238,7 +241,7 @@ fn within_depth(text: &str) -> bool {
 
 /// `AAAA-MM-DDTHH:MM:SS`, la forma que escribe Telegram Desktop.
 fn iso_date(date: &str) -> bool {
-    date.len() == 19
+    date.len() == ISO_DATE_LENGTH
         && date.bytes().enumerate().all(|(index, byte)| match index {
             4 | 7 => byte == b'-',
             10 => byte == b'T',
@@ -251,66 +254,80 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Vec<Record>, Rejection> {
     // Mismos controles de tamaño, UTF-8, NUL, BOM y saltos que el TXT. Un
     // salto literal dentro de una cadena no es JSON válido, así que unificar
     // CRLF solo afecta al espacio entre valores.
-    let text = decode(bytes)?;
-    if !within_depth(&text) {
-        return Err((ImportError::Json, "depth"));
-    }
-    let chat: Chat = serde_json::from_str(&text).map_err(|_| (ImportError::Json, "json"))?;
-    if chat.chats.is_some() {
-        return Err((ImportError::Json, "account_export"));
-    }
-    let Messages(messages) = chat.messages.ok_or((ImportError::Json, "not_chat"))?;
-    if messages.len() > MAX_RECORDS {
-        return Err((ImportError::Count, "count"));
-    }
-    if messages.is_empty() {
-        return Err((ImportError::Json, "empty"));
-    }
+    let messages = read_messages(&decode(bytes)?)?;
     let mut records = Vec::with_capacity(messages.len());
-    let mut last: Option<String> = None;
+    let mut last = None;
     for (index, message) in messages.into_iter().enumerate() {
-        let body = message.text.unwrap_or_default().replace("\r\n", "\n");
-        if body.contains(['\0', '\r']) {
-            return Err((ImportError::Encoding, "control"));
-        }
-        let label = message
-            .from
-            .map(|from| from.trim_matches(direction_mark).to_owned())
-            .filter(|from| {
-                !from.trim().is_empty()
-                    && from.len() <= MAX_LABEL
-                    && !from.chars().any(char::is_control)
-            });
-        let date = message.date.filter(|date| iso_date(date));
-        let mut warnings = Vec::new();
-        if invisible(&body) {
-            warnings.push(Warning::Invisible);
-        }
-        if message.edited {
-            warnings.push(Warning::Edited);
-        }
-        if message.forwarded {
-            warnings.push(Warning::Forwarded);
-        }
-        if let Some(date) = &date {
-            if last.as_ref().is_some_and(|previous| date < previous) {
-                warnings.push(Warning::ClockBackwards);
-            }
-            last = Some(date.clone());
-        }
-        let textual = message.kind.as_deref() == Some("message") && !message.other_content;
-        records.push(Record {
-            first_line: index + 1,
-            last_line: index + 1,
-            header: date.unwrap_or_default(),
-            // Sin autor interpretable el registro es una barrera.
-            label,
-            text: body,
-            warnings,
-            manual_barrier: !textual,
-            identity: message.from_id,
-            stamp: None,
-        });
+        records.push(record(index + 1, message, &mut last)?);
     }
     Ok(records)
+}
+
+/// Mensajes de la exportación de un único chat, dentro de los límites.
+fn read_messages(text: &str) -> Result<Vec<Message>, Rejection> {
+    if !within_depth(text) {
+        return Err(Rejection::Depth);
+    }
+    let chat: Chat = serde_json::from_str(text).map_err(|_| Rejection::Json)?;
+    if chat.chats.is_some() {
+        return Err(Rejection::AccountExport);
+    }
+    let Messages(messages) = chat.messages.ok_or(Rejection::NotChat)?;
+    if messages.len() > RECORD_LIMIT {
+        return Err(Rejection::Count);
+    }
+    if messages.is_empty() {
+        return Err(Rejection::NoMessages);
+    }
+    Ok(messages)
+}
+
+/// Autor interpretable: sin marcas de dirección, ni vacío, ni desmedido, ni
+/// con caracteres de control.
+fn label(from: Option<String>) -> Option<String> {
+    from.map(|from| from.trim_matches(direction_mark).to_owned())
+        .filter(|from| {
+            !from.trim().is_empty()
+                && from.len() <= MAX_LABEL
+                && !from.chars().any(char::is_control)
+        })
+}
+
+/// Registro del mensaje que ocupa la posición `number`. `last` guarda la
+/// fecha del mensaje fechado anterior para avisar de los retrocesos.
+fn record(number: usize, message: Message, last: &mut Option<String>) -> Result<Record, Rejection> {
+    let body = message.text.unwrap_or_default().replace("\r\n", "\n");
+    if body.contains(['\0', '\r']) {
+        return Err(Rejection::Control);
+    }
+    let date = message.date.filter(|date| iso_date(date));
+    let mut warnings = Vec::new();
+    if invisible(&body) {
+        warnings.push(Warning::Invisible);
+    }
+    if message.edited {
+        warnings.push(Warning::Edited);
+    }
+    if message.forwarded {
+        warnings.push(Warning::Forwarded);
+    }
+    if let Some(date) = &date {
+        if last.as_ref().is_some_and(|previous| date < previous) {
+            warnings.push(Warning::ClockBackwards);
+        }
+        *last = Some(date.clone());
+    }
+    let textual = message.kind.as_deref() == Some(TEXT_MESSAGE) && !message.other_content;
+    Ok(Record {
+        first_line: number,
+        last_line: number,
+        header: date.unwrap_or_default(),
+        // Sin autor interpretable el registro es una barrera.
+        label: label(message.from),
+        text: body,
+        warnings,
+        manual_barrier: !textual,
+        identity: message.from_id,
+        stamp: None,
+    })
 }
