@@ -179,6 +179,7 @@ En macOS pasan 105 pruebas Rust (núcleo, diagnóstico y adaptador), 23 de inter
 - Resultados y límites: [docs/RESULTADOS.md](docs/RESULTADOS.md)
 - Registro y diagnóstico: [docs/OBSERVABILIDAD.md](docs/OBSERVABILIDAD.md)
 - Reconstrucciones y huellas: [REPRODUCIBILITY.md](REPRODUCIBILITY.md)
+- Política de seguridad: [SECURITY.md](SECURITY.md)
 - Registro de decisiones: [docs/decisions/](docs/decisions/)
 
 ---

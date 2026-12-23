@@ -68,6 +68,14 @@ La reconstrucción fija HEAD al empezar y comprueba la revisión inicial/final d
 
 `npm --prefix verify ci --ignore-scripts` prepara solo SealedLines Verify. Usa el Node fijado; no requiere Rust ni Tauri. La [guía del verificador](verify/README.md) describe sus comandos, límites y salida. Las pruebas funcionales incluyen ocho pruebas Node del módulo, además de las de UI y Rust; dependencies.sh audita ambos lockfiles npm.
 
+## Inventario y su puntuación
+
+`npm run inventory` genera `artifacts/SBOM.cdx.json` (CycloneDX 1.6) a partir de `cargo metadata`, `Cargo.lock` y `package-lock.json`. Cada componente lleva identificador, licencia SPDX, proveedor declarado por el propio paquete, huella publicada por su registro y sus dependencias. Se incluyen el Rust y el Node usados, con la huella de su ejecutable. Los componentes propios y los que no se distribuyen como paquete llevan una huella del árbol de fuentes, descrita en la propiedad `sealedlines:hash-scope`. El documento se declara incompleto: no enumera las bibliotecas del sistema ni la vista web de la plataforma.
+
+`npm run sbom` lo valida y puntúa con [sbom-tools](https://github.com/sbom-tool/sbom-tools) 0.5.0 (`cargo install sbom-tools --version 0.5.0 --locked`): exige los elementos mínimos NTIA, ningún incumplimiento y 90 puntos o más (nota A) en el perfil estándar. La integración continua lo aplica al inventario de cada destino.
+
+En macOS ARM64 el inventario obtiene 94,9/100 (A). El 100 no es alcanzable con datos reales: la herramienta puntúa las licencias sobre un máximo de 90, pide un CPE por componente, que la mayoría de crates y paquetes npm no tienen, y reserva puntos para un correo de contacto y una firma del documento que este proyecto no publica.
+
 ## Releases
 
 Las releases se publican al subir una etiqueta `vX.Y.Z` que coincida con la versión de `package.json` (`.github/workflows/release.yml`):

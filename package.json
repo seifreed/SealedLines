@@ -18,6 +18,7 @@
     "package": "node scripts/package.mjs",
     "rebuild": "node scripts/rebuild.mjs",
     "accessibility": "node scripts/accessibility.mjs",
+    "sbom": "sh scripts/sbom.sh",
     "verify": "node verify/cli.mjs"
   },
   "dependencies": {
