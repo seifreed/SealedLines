@@ -80,8 +80,13 @@ pub struct VerifiedDelivery {
     request_id: Option<String>,
     envelope: Vec<u8>,
     lines: BTreeMap<u16, (String, String)>,
+    version: u8,
 }
 impl VerifiedDelivery {
+    /// Versión de formato: en la 2 una posición privada puede ser relleno.
+    pub fn format_version(&self) -> u8 {
+        self.version
+    }
     pub fn receipt_id(&self) -> &str {
         &self.receipt_id
     }
@@ -104,8 +109,14 @@ pub struct ViewerCase {
     lines: BTreeMap<u16, (String, String)>,
     comparison: Comparison,
     revision: u64,
+    version: u8,
 }
 impl ViewerCase {
+    /// Versión de formato del recibo. En la 2 el número de posiciones es un
+    /// cubo fijo y una posición privada puede ser relleno sin mensaje.
+    pub fn format_version(&self) -> u8 {
+        self.version
+    }
     pub(crate) fn request_states(&self) -> Vec<(u16, String)> {
         self.requests
             .iter()
@@ -245,6 +256,7 @@ impl ViewerCase {
             lines: delivery.lines,
             comparison: Comparison::Pending,
             revision: 0,
+            version: delivery.version,
         })
     }
     pub fn receipt_id(&self) -> &str {
@@ -628,6 +640,10 @@ pub(crate) fn verify(envelope: &Value, key: &Value) -> Result<VerifiedDelivery, 
         typ: "sealedlines-delivery+jwt",
     };
     let delivery = jose.check(outer)?;
+    // Sobre, entrega y recibo declaran la misma versión de formato.
+    if delivery["v"] != envelope["v"] {
+        return Err(rejected("version", Error::Version));
+    }
     if delivery["kind"] != envelope["kind"] {
         return Err(rejected("kind", Error::Profile));
     }
@@ -646,6 +662,9 @@ pub(crate) fn verify(envelope: &Value, key: &Value) -> Result<VerifiedDelivery, 
         typ: "sealedlines+sd-jwt",
     };
     let receipt = jose.check(&sd.jws)?;
+    if receipt["v"] != delivery["v"] {
+        return Err(rejected("version", Error::Version));
+    }
     let resolved = verifier::verify(&sd, &jose, &Sha256Hasher, &VerificationOptions::default())
         .map_err(|_| rejected("sd_jwt", Error::Profile))?
         .claims;
@@ -714,6 +733,7 @@ pub(crate) fn verify(envelope: &Value, key: &Value) -> Result<VerifiedDelivery, 
             .and_then(Value::as_str)
             .map(str::to_owned),
         lines,
+        version: if receipt["v"] == 2 { 2 } else { 1 },
     };
     // `kind` solo puede ser uno de los dos valores que admite el esquema.
     tracing::debug!(
