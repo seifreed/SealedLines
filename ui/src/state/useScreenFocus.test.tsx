@@ -1,0 +1,114 @@
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  caseOf,
+  core,
+  emit,
+  hidden,
+  importOf,
+  openView,
+  project,
+  requested,
+  revealed,
+  rowOf,
+  show,
+} from "../test/harness";
+
+const cases = openView(
+  { type: "cases", page: 0, cases: [], has_next: false },
+  "source",
+);
+const range = openView(
+  { type: "range", lines: [revealed(1, "A", "Texto ficticio")], warnings: [] },
+  "source",
+);
+const title = () => screen.getByRole("heading", { level: 1 });
+
+it("foco: al cambiar de pantalla va al título de la pantalla nueva, que no entra en el tabulador", async () => {
+  const { user } = await show(cases);
+  // La primera proyección del núcleo ya es una pantalla nueva.
+  expect(document.activeElement).toBe(title());
+  core.view = range;
+  await user.click(
+    screen.getByRole("button", { name: "Importar conversación" }),
+  );
+  await waitFor(() => expect(document.activeElement).toBe(title()));
+  expect(title().textContent).toBe("Confirma la interpretación");
+  expect(title().tabIndex).toBe(-1);
+  // También cuando el cambio lo trae el núcleo por su cuenta.
+  await project(cases);
+  expect(title().textContent).toBe("Tus expedientes");
+  expect(document.activeElement).toBe(title());
+});
+
+it("foco: una actualización de la misma pantalla no lo mueve", async () => {
+  const { user } = await show(range);
+  const [first] = screen.getAllByRole("checkbox");
+  if (!first) throw new Error("Faltan las comprobaciones");
+  await user.click(first);
+  expect(document.activeElement).toBe(first);
+  await project({ ...range, message: "Mensaje ficticio" });
+  await screen.findByText("Mensaje ficticio");
+  expect(document.activeElement).toBe(first);
+  // Una acción que deja la misma pantalla tampoco: el control la conserva.
+  const change = screen.getByRole("button", { name: "Cambiar tramo" });
+  await user.click(change);
+  await waitFor(() => expect(requested()).toHaveLength(1));
+  expect(document.activeElement).toBe(change);
+});
+
+it("foco: si el control que lo tenía desaparece con la respuesta, va al título", async () => {
+  const review = (barrier: boolean) =>
+    openView(importOf({ rows: [rowOf({ barrier })] }), "source");
+  const { user } = await show(review(false));
+  core.view = review(true);
+  await user.click(
+    screen.getByRole("button", { name: "Marcar como evento o adjunto" }),
+  );
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("button", { name: "Marcar como evento o adjunto" }),
+    ).toBeNull(),
+  );
+  await waitFor(() => expect(document.activeElement).toBe(title()));
+});
+
+it("foco: si el navegador se lo quita al control al deshabilitarlo, se le devuelve", async () => {
+  const { user } = await show(range);
+  const change = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Cambiar tramo",
+  });
+  // jsdom no retira el foco de un control deshabilitado: se imita al navegador.
+  const observer = new MutationObserver(() => {
+    if (change.closest("fieldset")?.disabled) change.blur();
+  });
+  observer.observe(document.body, { attributes: true, subtree: true });
+  await user.click(change);
+  await waitFor(() => expect(requested()).toHaveLength(1));
+  observer.disconnect();
+  await waitFor(() => expect(document.activeElement).toBe(change));
+});
+
+it("foco: con un diálogo abierto no se le quita; al cerrarse va al título nuevo", async () => {
+  const viewer = openView({
+    type: "case",
+    case: caseOf({ lines: [hidden(1)] }),
+  });
+  const { user } = await show(viewer);
+  await user.click(screen.getByRole("button", { name: "Borrado de pánico" }));
+  const dialog = screen.getByRole("dialog", { name: "Borrado de pánico" });
+  const understood = screen.getByRole("checkbox", {
+    name: "Entiendo que se borrará para siempre.",
+  });
+  understood.focus();
+  // Misma pantalla, otra proyección: el diálogo sigue y conserva el foco.
+  await project({ ...viewer, message: "Mensaje ficticio" });
+  expect(dialog.isConnected).toBe(true);
+  expect(document.activeElement).toBe(understood);
+  // Mientras la vista está cubierta tampoco se mueve nada.
+  emit("privacy-cover");
+  await project(cases);
+  expect(screen.queryByRole("heading", { name: "Tus expedientes" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Volver a esta vista" }));
+  await waitFor(() => expect(document.activeElement).toBe(title()));
+  expect(title().textContent).toBe("Tus expedientes");
+});

@@ -1,0 +1,185 @@
+// Todas las pantallas pasan la comprobación automática de accesibilidad del
+// documento completo, sin excepciones: un `h1`, niveles consecutivos, idioma,
+// título y todo el contenido dentro de un punto de referencia.
+import { render, screen } from "@testing-library/react";
+import { ErrorBoundary } from "../components/ErrorBoundary";
+import type { Screen, ScreenOf, View } from "../ipc/types";
+import { fakeCamera, installCameraStubs } from "./camera";
+import {
+  caseOf,
+  emit,
+  expectAccessible,
+  hidden,
+  importOf,
+  openView,
+  previewOf,
+  revealed,
+  rowOf,
+  show,
+  viewOf,
+} from "./harness";
+
+installCameraStubs();
+
+const lines = [hidden(1), revealed(2, "A", "Texto ficticio"), hidden(3)];
+const exposure = { total: 3, shared: 1, private: 2, private_percent: "66,67" };
+const demo = (stage: ScreenOf<"demo">["stage"]): ScreenOf<"demo"> => ({
+  type: "demo",
+  stage,
+  lines,
+  receipt_id: "RECIBO_FICTICIO",
+  files: ["ARCHIVO_FICTICIO"],
+  exposure,
+  authorized: [2],
+  proposed: [1],
+});
+
+/** Una proyección por pantalla; una pantalla nueva sin la suya no compila. */
+const SCREENS: Record<Screen["type"], View[]> = {
+  home: [viewOf()],
+  unlock: [
+    viewOf({ mode: "source", screen: { type: "unlock", exists: false } }),
+    viewOf({ mode: "viewer", screen: { type: "unlock", exists: true } }),
+  ],
+  cases: [
+    openView(
+      {
+        type: "cases",
+        page: 0,
+        cases: [{ id: "id", label: "Expediente ficticio" }],
+        has_next: true,
+      },
+      "source",
+    ),
+  ],
+  import: [
+    openView(
+      importOf({
+        date_order: null,
+        date_question: [3, 4],
+        rows: [
+          rowOf({ invisible: true, truncated: true, warnings: ["Aviso"] }),
+        ],
+      }),
+      "source",
+    ),
+    {
+      ...openView({ type: "cases", page: 0, cases: [], has_next: false }),
+      mode: "source",
+      error: "Fallo ficticio",
+      help: { topic: "import", reason: "header" },
+    },
+  ],
+  range: [openView({ type: "range", lines, warnings: ["Aviso"] }, "source")],
+  draft: [openView({ type: "draft", lines }, "source")],
+  case: [
+    openView({
+      type: "case",
+      case: caseOf({
+        lines,
+        requests: [[1, "pendiente"]],
+        cancellable: [1],
+        previous: [{ position: 2, status: "eligible", request: 1 }],
+        operations: [["op", false]],
+        operation_kinds: { op: "request" },
+      }),
+    }),
+    openView(
+      {
+        type: "case",
+        case: caseOf({
+          lines,
+          label: "Redacción A",
+          comparison: null,
+          authorized: [2],
+          operations: [["inicial", true]],
+          operation_kinds: { inicial: "initial" },
+        }),
+      },
+      "source",
+    ),
+  ],
+  preview: [
+    openView(
+      {
+        type: "preview",
+        preview: previewOf({
+          purpose: "grant",
+          exposure,
+          lines,
+          cumulative: lines,
+          all_visible: true,
+          previously_denied: true,
+        }),
+      },
+      "source",
+    ),
+    openView({ type: "preview", preview: previewOf({ purpose: "delivery" }) }),
+  ],
+  codes: [
+    openView(
+      {
+        type: "codes",
+        kind: "request",
+        bytes: 10,
+        frames: [
+          { size: 2, modules: "gA==" },
+          { size: 2, modules: "gA==" },
+        ],
+      },
+      "viewer",
+    ),
+    openView(
+      { type: "codes", kind: "initial", bytes: 0, frames: [] },
+      "source",
+    ),
+  ],
+  scan: [openView({ type: "scan", received: 1, total: 4 })],
+  demo: [
+    viewOf({ screen: demo(0) }),
+    viewOf({ screen: demo(1) }),
+    viewOf({ screen: demo(2) }),
+  ],
+};
+
+const ALL = Object.values(SCREENS)
+  .flat()
+  .map((view, index): [string, View] => [
+    `${view.screen.type} · ${index}`,
+    view,
+  ]);
+
+it.each(ALL)(
+  "accesibilidad: la pantalla «%s» pasa sin excepciones",
+  async (_, view) => {
+    fakeCamera();
+    await show(view);
+    await expectAccessible();
+    // El título único es el que recibe el foco al llegar a la pantalla.
+    expect(screen.getByRole("heading", { level: 1 }).tabIndex).toBe(-1);
+  },
+);
+
+it("accesibilidad: la vista cubierta y un diálogo abierto también pasan", async () => {
+  const { user } = await show(SCREENS.cases[0]);
+  await user.click(screen.getByRole("button", { name: "Frase de coacción" }));
+  screen.getByRole("dialog", { name: "Frase de coacción" });
+  await expectAccessible();
+  emit("privacy-cover");
+  await screen.findByRole("heading", { name: "Vista cubierta" });
+  await expectAccessible();
+});
+
+it("accesibilidad: el aviso de fallo de la interfaz también pasa", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const Broken = (): never => {
+    throw new Error("Fallo ficticio");
+  };
+  render(
+    <ErrorBoundary onError={() => undefined}>
+      <Broken />
+    </ErrorBoundary>,
+  );
+  await expectAccessible();
+  vi.restoreAllMocks();
+});
