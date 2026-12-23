@@ -1,4 +1,9 @@
-use crate::{Document, Error, VisibleLine, read_document, verify_initial};
+use crate::{
+    Document, Error, FrozenLine, VisibleLine,
+    limits::{BUCKETS, LINE_LIMIT, TEXT_LIMIT},
+    metrics::elapsed_ms,
+    read_document, verify_initial,
+};
 use affinidi_sd_jwt::{JwtSigner, SdHasher, SdJwt, SdJwtError, Sha256Hasher, holder, issuer};
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
@@ -27,12 +32,6 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     time::{Duration, Instant},
 };
-
-#[derive(Clone, PartialEq, Eq)]
-pub struct FrozenLine {
-    pub alias: String,
-    pub text: String,
-}
 
 /// Consentimiento efímero ligado al expediente y a su revisión.
 pub struct SourcePreview {
@@ -369,7 +368,7 @@ impl SourceCase {
             positions = result.exposed.len(),
             count = result.grants.len(),
             bytes = bytes.len(),
-            duration_ms = crate::elapsed_ms(started),
+            duration_ms = elapsed_ms(started),
             "Expediente de emisión restaurado y comprobado de nuevo"
         );
         Ok(result)
@@ -397,12 +396,12 @@ impl SourceCase {
         fixed_offset: Option<u16>,
     ) -> Result<Self, Error> {
         if lines.is_empty()
-            || lines.len() > 256
+            || lines.len() > LINE_LIMIT
             || label.trim().is_empty()
             || label.chars().count() > 64
             || label.chars().any(char::is_control)
         {
-            let reason = if lines.is_empty() || lines.len() > 256 {
+            let reason = if lines.is_empty() || lines.len() > LINE_LIMIT {
                 "line_count"
             } else {
                 "label"
@@ -413,7 +412,7 @@ impl SourceCase {
             if line.alias.len() != 1
                 || !line.alias.as_bytes()[0].is_ascii_uppercase()
                 || line.text.is_empty()
-                || line.text.len() > 8192
+                || line.text.len() > TEXT_LIMIT
                 || line.text.trim().is_empty()
                 || line.text.contains(['\0', '\r'])
             {
@@ -434,7 +433,7 @@ impl SourceCase {
         };
         let count = lines.len() as u16;
         let (total, offset) = if version == 2 {
-            let total = crate::BUCKETS
+            let total = BUCKETS
                 .into_iter()
                 .find(|bucket| *bucket >= count)
                 .ok_or_else(|| issuance_failed("bucket"))?;
@@ -508,7 +507,7 @@ impl SourceCase {
         tracing::info!(
             event_name = "issuance.created",
             entries = result.lines.len(),
-            duration_ms = crate::elapsed_ms(started),
+            duration_ms = elapsed_ms(started),
             "Emisión firmada y comprobada"
         );
         Ok(result)
@@ -716,7 +715,7 @@ impl SourceCase {
             purpose,
             positions = slots.len(),
             bytes = bytes.len(),
-            duration_ms = crate::elapsed_ms(started),
+            duration_ms = elapsed_ms(started),
             "Entrega firmada y comprobada"
         );
         Ok(bytes)

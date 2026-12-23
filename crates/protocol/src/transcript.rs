@@ -2,12 +2,16 @@
 mod markers;
 mod telegram;
 
-use crate::FrozenLine;
+use crate::{
+    FrozenLine,
+    limits::{LINE_LIMIT, TEXT_LIMIT},
+    metrics::elapsed_ms,
+};
 use regex::Regex;
 use std::{collections::BTreeMap, sync::LazyLock, time::Instant};
 use unicode_normalization::UnicodeNormalization;
 
-pub const INPUT_LIMIT: usize = 10 * 1024 * 1024;
+pub use crate::limits::INPUT_LIMIT;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImportError {
     Input,
@@ -146,7 +150,7 @@ impl Record {
         self.manual_barrier
             || self.label.is_none()
             || self.text.trim().is_empty()
-            || self.text.len() > 8192
+            || self.text.len() > TEXT_LIMIT
             || markers::is_barrier(&self.text)
     }
 }
@@ -307,7 +311,7 @@ impl ImportSession {
                         .map(|r| r.warnings.len())
                         .sum::<usize>(),
                     pending = session.order.is_none(),
-                    duration_ms = crate::elapsed_ms(started),
+                    duration_ms = elapsed_ms(started),
                     "Exportación leída"
                 );
                 Ok(session)
@@ -318,7 +322,7 @@ impl ImportSession {
                     error_code = error.code(),
                     reason,
                     bytes = bytes.len(),
-                    duration_ms = crate::elapsed_ms(started),
+                    duration_ms = elapsed_ms(started),
                     "Exportación rechazada"
                 );
                 Err(error)
@@ -564,7 +568,7 @@ impl ImportSession {
         if self.order.is_none() {
             return Err(ImportError::DateOrder);
         }
-        if start == 0 || end < start || end - start >= 256 || end > self.records.len() {
+        if start == 0 || end < start || end - start >= LINE_LIMIT || end > self.records.len() {
             return Err(ImportError::Range);
         }
         if self.last_range != Some((start, end)) {

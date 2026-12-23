@@ -1,4 +1,4 @@
-use crate::{Document, Error, read_compact, read_document};
+use crate::{Document, Error, VisibleLine, metrics::elapsed_ms, read_compact, read_document};
 use affinidi_sd_jwt::{
     JwtVerifier, SdHasher, SdJwt, SdJwtError, Sha256Hasher, VerificationOptions, verifier,
 };
@@ -55,18 +55,6 @@ pub enum Comparison {
 pub enum ImportResult {
     Applied,
     AlreadyApplied,
-}
-
-#[derive(Clone, PartialEq, Eq)]
-pub enum VisibleLine {
-    Private {
-        position: u16,
-    },
-    Revealed {
-        position: u16,
-        alias: String,
-        text: String,
-    },
 }
 
 /// No ofrece cuerpos: la proyección solo existe después de incorporar la entrega.
@@ -232,7 +220,7 @@ impl ViewerCase {
             pending = result.pending.len(),
             count = deliveries,
             bytes = bytes.len(),
-            duration_ms = crate::elapsed_ms(started),
+            duration_ms = elapsed_ms(started),
             "Expediente de lectura restaurado y comprobado de nuevo"
         );
         Ok(result)
@@ -746,7 +734,7 @@ pub(crate) fn verify(envelope: &Value, key: &Value) -> Result<VerifiedDelivery, 
         entries = verified.n,
         positions = verified.lines.len(),
         bytes = verified.outer.len(),
-        duration_ms = crate::elapsed_ms(started),
+        duration_ms = elapsed_ms(started),
         "Firmas y selección comprobadas"
     );
     Ok(verified)

@@ -1,5 +1,5 @@
 //! Almacenes independientes con SQLCipher real. Nunca hay recuperación en claro.
-use crate::{SourceCase, ViewerCase};
+use crate::{SourceCase, ViewerCase, metrics::elapsed_ms};
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use std::{
     fs::{File, OpenOptions},
@@ -74,10 +74,6 @@ impl std::error::Error for VaultError {}
 
 /// Versión del esquema que deja `migrate`.
 const SCHEMA_VERSION: u32 = 3;
-
-fn elapsed_ms(start: Instant) -> u64 {
-    u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX)
-}
 
 /// Única evidencia admitida de un fallo de SQLite: su código de resultado.
 /// El texto del error puede citar rutas o valores y nunca se registra.

@@ -1,6 +1,7 @@
 use super::*;
+use crate::REQUEST_LIMIT;
 use sealedlines_diagnostics::testing::{capture, named};
-const INITIAL: &[u8] = include_bytes!("../../../examples/interop/01-inicial.slines");
+const INITIAL: &[u8] = include_bytes!("../../../../examples/interop/01-inicial.slines");
 
 #[test]
 fn log_document_rejection_once_with_kind_and_cause() {

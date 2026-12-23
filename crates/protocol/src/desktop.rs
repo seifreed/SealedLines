@@ -4,6 +4,7 @@ use crate::{
     app::{self, AppError, ExportResult, Output},
     codes::{self, Assembler, CodeError, Matrix, Progress},
     duress::{self, DuressError},
+    limits::TEXT_LIMIT,
     read_compact, read_document,
     transcript::{ImportError, ImportSession, RangeReview, Warning},
     vault::{Mode, Vault, VaultError},
@@ -847,8 +848,8 @@ impl Controller {
                 last_line: r.last_line,
                 header: r.header.clone(),
                 label: r.label.clone(),
-                text: r.text.chars().take(8192).collect(),
-                truncated: r.text.chars().nth(8192).is_some(),
+                text: r.text.chars().take(TEXT_LIMIT).collect(),
+                truncated: r.text.chars().nth(TEXT_LIMIT).is_some(),
                 barrier: r.is_barrier(),
                 warnings: r.warnings.iter().map(warning).collect(),
             })
