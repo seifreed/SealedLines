@@ -1,3 +1,4 @@
+//! Registro de la lectura de documentos: rechazos una sola vez, sin contenido ni tamaños privados.
 use super::*;
 use crate::limits::REQUEST_LIMIT;
 use sealedlines_diagnostics::testing::{capture, named};
@@ -110,20 +111,27 @@ fn assert_rejected_once(rejected: &Rejected<'_>) {
     let line = event.to_string();
     assert!(!line.contains("CENTINELA") && !line.contains("[redacted]"));
 }
-#[test]
-fn log_document_rejection_once_with_kind_and_cause() {
-    // Los esquemas se compilan una vez por proceso y lo anuncian con
-    // `schema.initialized`: se fuerza aquí para que ese evento no caiga dentro
-    // de una captura que cuenta eventos.
+/// Los esquemas se compilan una vez por proceso y lo anuncian con
+/// `schema.initialized`: se fuerza aquí para que ese evento no caiga dentro
+/// de una captura que cuenta eventos.
+fn compile_schemas_outside_any_capture() {
     assert!(read_document(Document::Envelope, INITIAL).is_ok());
+}
+#[test]
+fn log_document_over_its_limit_or_of_another_version_is_rejected_once() {
+    compile_schemas_outside_any_capture();
     let long = format!(
         r#"{{"v":1,"kind":"request","relleno":"{}"}}"#,
         "CENTINELA".repeat(600)
     );
-    let deep = format!("{}0{}", "[".repeat(13), "]".repeat(13));
     for rejected in &limit_and_version_rejections(&long) {
         assert_rejected_once(rejected);
     }
+}
+#[test]
+fn log_malformed_document_is_rejected_once_with_its_reason() {
+    compile_schemas_outside_any_capture();
+    let deep = format!("{}0{}", "[".repeat(13), "]".repeat(13));
     for rejected in &format_rejections(&deep) {
         assert_rejected_once(rejected);
     }
@@ -158,6 +166,9 @@ fn log_rejected_disclosure_never_reports_its_size() {
             "el tamaño del mensaje no puede salir"
         );
     }
+}
+#[test]
+fn log_rejected_document_that_is_not_a_disclosure_keeps_its_size() {
     // Los demás documentos conservan su tamaño.
     let (_, events) = capture(|| read_document(Document::Envelope, b"{}").map(|_| ()));
     assert_eq!(named(&events, "document.rejected")[0]["bytes"], 2);
@@ -180,7 +191,9 @@ fn log_nested_rejection_is_reported_by_the_innermost_document() {
             .unwrap()
             .contains("CENTINELA")
     );
-
+}
+#[test]
+fn log_compact_without_its_three_segments_is_rejected_once_naming_them() {
     let (result, events) = capture(|| read_compact("a.b").map(|_| ()));
     assert_eq!(result, Err(Error::Format));
     assert_eq!(events.len(), 1);
