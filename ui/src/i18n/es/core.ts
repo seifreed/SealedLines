@@ -70,6 +70,7 @@ const refusals = {
   only_deliveries: "En este modo solo se abren entregas o ampliaciones",
   repeat_phrase: "Repite la frase para crear el almacén",
   confirm_wipe: "Confirma el borrado para continuar",
+  confirm_delete: "Confirma que quieres borrar este expediente",
   directory: "No se puede preparar el directorio privado",
   phrase_policy:
     "Revisa la frase y su confirmación ({min_chars} caracteres a {max_bytes} bytes)",

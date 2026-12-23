@@ -66,6 +66,7 @@ const refusals: Catalog["core"]["refusals"] = {
   only_deliveries: "Only deliveries or extensions can be opened in this mode",
   repeat_phrase: "Repeat the passphrase to create the vault",
   confirm_wipe: "Confirm the wipe to continue",
+  confirm_delete: "Confirm that you want to delete this case file",
   directory: "The private directory cannot be prepared",
   phrase_policy:
     "Check the passphrase and its confirmation ({min_chars} characters to {max_bytes} bytes)",

@@ -67,7 +67,7 @@ fn v04_wrong_reference_suspends_incorporating_deliveries() {
     let mut case = case();
     assert_eq!(
         case.compare_receipt("otra referencia"),
-        Err(Error::CompareMismatch)
+        Comparison::Mismatch
     );
     assert_eq!(case.incorporate(GRANT), Err(Error::CompareMismatch));
 }
@@ -75,8 +75,14 @@ fn v04_wrong_reference_suspends_incorporating_deliveries() {
 #[test]
 fn v04_right_reference_after_a_wrong_one_leaves_the_case_matched() {
     let mut case = case();
-    case.compare_receipt("otra referencia").unwrap_err();
-    case.compare_receipt(&case.receipt_id.clone()).unwrap();
+    assert_eq!(
+        case.compare_receipt("otra referencia"),
+        Comparison::Mismatch
+    );
+    assert_eq!(
+        case.compare_receipt(&case.receipt_id.clone()),
+        Comparison::Matched
+    );
     assert_eq!(case.comparison(), Comparison::Matched);
 }
 
@@ -93,4 +99,13 @@ fn v08_delivery_modified_after_signing_never_changes_the_view() {
     let before = case.visible_lines();
     assert_eq!(case.incorporate(&tampered()), Err(Error::Signature));
     assert!(case.visible_lines() == before);
+}
+
+/// La referencia se dicta o se pega: los espacios de alrededor no son parte
+/// de ella. La regla es del expediente, igual para quien lo use.
+#[test]
+fn comparison_ignores_the_blanks_around_the_dictated_reference() {
+    let mut case = case();
+    let pasted = format!("  {}\n", case.receipt_id);
+    assert_eq!(case.compare_receipt(&pasted), Comparison::Matched);
 }

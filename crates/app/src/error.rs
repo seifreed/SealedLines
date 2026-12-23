@@ -74,6 +74,17 @@ pub enum DuressError {
     /// No se pudo guardar el cambio.
     Write,
 }
+impl DuressError {
+    /// Código estable para diagnóstico; no contiene datos del usuario.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Current => "DURESS_CURRENT",
+            Self::Phrase => "DURESS_PHRASE",
+            Self::Same => "DURESS_SAME",
+            Self::Write => "DURESS_WRITE",
+        }
+    }
+}
 impl std::fmt::Display for DuressError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
@@ -96,6 +107,10 @@ pub enum Confirmation {
     /// Confirmar el borrado de pánico.
     Wipe,
 }
+
+/// Código estable de una acción irreversible a la que le falta la
+/// confirmación expresa de la persona.
+pub const CONFIRMATION_CODE: &str = "UI_CONFIRMATION";
 
 /// Código estable de una entrada que no se pudo leer.
 pub const INPUT_CODE: &str = "APP_INPUT";

@@ -314,6 +314,8 @@ struct Rooms {
     held: Vec<Mode>,
     /// Operaciones que el caso de uso pidió, en orden.
     journal: Vec<GateCall>,
+    /// El registro de guarda no se deja escribir, como un disco lleno.
+    refuse_guard: bool,
 }
 
 /// Operación que un caso de uso pidió a la puerta en memoria.
@@ -356,6 +358,10 @@ impl MemoryGate {
         if held {
             rooms.held.push(mode);
         }
+    }
+    /// Hace fallar, o no, la escritura del registro de guarda.
+    pub fn refuse_guard(&self, refuse: bool) {
+        locked(&self.rooms).refuse_guard = refuse;
     }
     /// Operaciones pedidas hasta ahora, en orden; la lista queda vacía.
     pub fn take_journal(&self) -> Vec<GateCall> {
@@ -410,6 +416,9 @@ impl StoreGate for MemoryGate {
     }
     fn set_guard(&self, mode: Mode, phrase: Option<&Phrase>) -> Result<(), GuardUnsaved> {
         let mut rooms = locked(&self.rooms);
+        if rooms.refuse_guard {
+            return Err(GuardUnsaved);
+        }
         rooms.guards.retain(|(owner, _)| *owner != mode);
         match phrase {
             Some(phrase) => rooms

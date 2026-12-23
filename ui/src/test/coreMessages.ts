@@ -65,6 +65,7 @@ export const REFUSALS = every<Refusal>()([
   { key: "only_deliveries" },
   { key: "repeat_phrase" },
   { key: "confirm_wipe" },
+  { key: "confirm_delete" },
   { key: "directory" },
   { key: "phrase_policy", args: { min_chars: 15, max_bytes: 512 } },
   { key: "demo_no_request" },

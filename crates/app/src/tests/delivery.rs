@@ -11,11 +11,16 @@ use crate::{
     test_support::{FakeClock, MemoryStore},
 };
 use sealedlines_protocol::{
-    Comparison, Decision, FrozenLine, ImportResult, SourceCase, test_support::SystemTimed as _,
+    Comparison, Decision, Error, FrozenLine, ImportResult, SourceCase,
+    test_support::SystemTimed as _,
 };
 
 /// Entrega inicial ficticia de un tramo de tres mensajes que revela el tercero.
 fn initial_delivery() -> Vec<u8> {
+    issued_initial().1
+}
+/// La fuente ficticia que emitió esa entrega inicial, y la entrega.
+fn issued_initial() -> (SourceCase, Vec<u8>) {
     let draft = (1..=3)
         .map(|n| FrozenLine {
             alias: "A".into(),
@@ -27,7 +32,8 @@ fn initial_delivery() -> Vec<u8> {
         .preview_initial_now(&[source.position_of(3)])
         .unwrap();
     let approve = Decision::Approve { confirm_all: false };
-    source.decide_now(preview, approve).unwrap().unwrap()
+    let initial = source.decide_now(preview, approve).unwrap().unwrap();
+    (source, initial)
 }
 
 /// El archivo, abierto con el almacén dado.
@@ -125,13 +131,33 @@ fn exchange_viewer_does_not_open_a_request() {
 }
 
 /// Una petición en la fuente pasa la regla: lo que falla después es que
-/// este almacén no tiene ese expediente.
+/// este almacén no tiene ese expediente, y eso es lo que se dice.
 #[test]
-fn exchange_source_opens_a_request_and_then_misses_its_case() {
+fn exchange_request_for_a_case_the_source_does_not_keep_is_an_unknown_receipt() {
     let (_, _, request) = delivery_and_request();
     let source = MemoryStore::new(Mode::Source);
     assert_eq!(
         opened(&source, &request).err(),
-        Some(AppError::Vault(crate::VaultError::Open))
+        Some(AppError::Protocol(Error::UnknownReceipt))
+    );
+}
+
+/// Una ampliación válida que llega a un lector sin la entrega inicial de ese
+/// recibo: falta el expediente, no el almacén.
+#[test]
+fn exchange_grant_for_a_case_the_viewer_does_not_keep_is_an_unknown_receipt() {
+    let (mut source, initial) = issued_initial();
+    let mut viewer = MemoryStore::new(Mode::Viewer);
+    open_and_accept(&mut viewer, &initial);
+    let mut case = viewer.load_viewer(source.receipt_id()).unwrap();
+    // El primer mensaje del tramo: existe y no se reveló.
+    let request = case.make_request(source.position_of(1)).unwrap();
+    let preview = source.preview_request_now(&request).unwrap();
+    let approve = Decision::Approve { confirm_all: false };
+    let grant = source.decide_now(preview, approve).unwrap().unwrap();
+    let elsewhere = MemoryStore::new(Mode::Viewer);
+    assert_eq!(
+        opened(&elsewhere, &grant).err(),
+        Some(AppError::Protocol(Error::UnknownReceipt))
     );
 }

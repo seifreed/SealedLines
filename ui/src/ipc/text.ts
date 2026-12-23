@@ -60,6 +60,7 @@ export type Refusal =
         | "only_deliveries"
         | "repeat_phrase"
         | "confirm_wipe"
+        | "confirm_delete"
         | "directory"
         | "demo_no_request"
         | "demo_no_delivery"

@@ -67,9 +67,15 @@ fn full_flow_with_rejections(text: &str) -> Vec<String> {
         .unwrap();
     let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
     secrets.push(viewer.receipt_id().to_owned());
-    assert!(viewer.compare_receipt("REFERENCIA_CENTINELA").is_err());
+    assert_eq!(
+        viewer.compare_receipt("REFERENCIA_CENTINELA"),
+        crate::Comparison::Mismatch
+    );
     secrets.push("REFERENCIA_CENTINELA".into());
-    viewer.compare_receipt(source.receipt_id()).unwrap();
+    assert_eq!(
+        viewer.compare_receipt(source.receipt_id()),
+        crate::Comparison::Matched
+    );
     let request = viewer.make_request(2).unwrap();
     viewer.make_request(2).unwrap();
     let denied = viewer.make_request(1).unwrap();

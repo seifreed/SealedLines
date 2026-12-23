@@ -67,7 +67,7 @@ fn start_exchange(source_vault: &mut Vault, viewer_vault: &mut Vault) -> Exchang
     let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
     viewer_vault.save_viewer(&viewer, None).unwrap();
     let id = viewer.receipt_id().to_owned();
-    viewer.compare_receipt(&id).unwrap();
+    assert_eq!(viewer.compare_receipt(&id), Comparison::Matched);
     viewer_vault.save_viewer(&viewer, None).unwrap();
     let request = viewer.make_request(2).unwrap();
     viewer_vault.save_viewer(&viewer, None).unwrap();
@@ -262,7 +262,7 @@ fn v19_stale_write_is_refused_and_keeps_the_stored_case() {
     let mut stale = vault.load_viewer(id).unwrap();
     first.make_request(1).unwrap();
     vault.save_viewer(&first, None).unwrap();
-    stale.compare_receipt(id).unwrap();
+    assert_eq!(stale.compare_receipt(id), Comparison::Matched);
     assert!(matches!(
         vault.save_viewer(&stale, None),
         Err(VaultError::Write)
@@ -280,7 +280,7 @@ fn v20_failed_write_rolls_back_and_keeps_the_stored_case() {
     first.make_request(1).unwrap();
     vault.save_viewer(&first, None).unwrap();
     vault.connection.execute_batch("CREATE TRIGGER synthetic_write_failure BEFORE UPDATE ON cases BEGIN SELECT RAISE(FAIL,'synthetic'); END;").unwrap();
-    first.compare_receipt(id).unwrap();
+    assert_eq!(first.compare_receipt(id), Comparison::Matched);
     assert!(matches!(
         vault.save_viewer(&first, None),
         Err(VaultError::Write)

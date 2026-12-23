@@ -59,7 +59,7 @@ fn with_a_satisfied_request() -> ViewerCase {
 /// El mismo lector tras cotejar una referencia que no coincide.
 fn with_a_compare_mismatch() -> ViewerCase {
     let mut viewer = with_a_satisfied_request();
-    viewer.compare_receipt("otro").unwrap_err();
+    assert_eq!(viewer.compare_receipt("otro"), crate::Comparison::Mismatch);
     viewer
 }
 
@@ -118,7 +118,7 @@ fn projection_satisfied_request_is_neither_cancelled_nor_reactivated() {
 fn projection_compare_mismatch_leaves_only_cancelling() {
     let mut viewer = with_a_satisfied_request();
     // Con discrepancia en el cotejo solo queda cancelar.
-    assert_eq!(viewer.compare_receipt("otro"), Err(Error::CompareMismatch));
+    assert_eq!(viewer.compare_receipt("otro"), crate::Comparison::Mismatch);
     assert!(!viewer.can_exchange());
     assert_eq!(viewer.check_request(4), Err(Error::CompareMismatch));
     assert_eq!(viewer.check_reactivate(1), Err(Error::CompareMismatch));
@@ -129,7 +129,7 @@ fn projection_compare_mismatch_leaves_only_cancelling() {
 fn projection_matching_reference_restores_the_exchange() {
     let mut viewer = with_a_compare_mismatch();
     let id = viewer.receipt_id().to_owned();
-    viewer.compare_receipt(&id).unwrap();
+    assert_eq!(viewer.compare_receipt(&id), crate::Comparison::Matched);
     assert!(viewer.can_exchange());
     assert_eq!(checks_agree_with_actions(&viewer), [1, 1, 1]);
 }
@@ -215,7 +215,10 @@ fn permissions_follow_the_checks_of_each_action() {
 fn permissions_with_a_compare_mismatch_only_allow_cancelling() {
     use crate::PreviousStatus;
     let mut viewer = viewer_with_requests();
-    viewer.compare_receipt("otra referencia").unwrap_err();
+    assert_eq!(
+        viewer.compare_receipt("otra referencia"),
+        crate::Comparison::Mismatch
+    );
     let blocked = viewer.permissions();
     assert!(blocked.requestable.is_empty() && blocked.reactivable.is_empty());
     assert_eq!(blocked.cancellable, [2]);

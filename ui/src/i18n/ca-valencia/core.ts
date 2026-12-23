@@ -65,6 +65,7 @@ const refusals: Catalog["core"]["refusals"] = {
   only_deliveries: "En este mode només s'obren lliuraments o ampliacions",
   repeat_phrase: "Repetix la frase per a crear el magatzem",
   confirm_wipe: "Confirma l'esborrament per a continuar",
+  confirm_delete: "Confirma que vols esborrar este expedient",
   directory: "No es pot preparar el directori privat",
   phrase_policy:
     "Revisa la frase i la seua confirmació ({min_chars} caràcters a {max_bytes} bytes)",

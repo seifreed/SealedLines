@@ -120,6 +120,8 @@ pub enum Refusal {
     RepeatPhrase,
     /// Falta confirmar el borrado.
     ConfirmWipe,
+    /// Falta confirmar que se borra el expediente abierto.
+    ConfirmDelete,
     /// No se pudo preparar el directorio privado.
     Directory,
     /// La frase o su confirmación no cumplen la política.

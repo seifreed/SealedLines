@@ -27,7 +27,7 @@ pub mod retry;
 /// Sesión: abrir o crear el almacén, coacción y borrado de pánico.
 pub mod session;
 
-pub use error::{AppError, Confirmation, DuressError, INPUT_CODE, VaultError};
+pub use error::{AppError, CONFIRMATION_CODE, Confirmation, DuressError, INPUT_CODE, VaultError};
 pub use export::{ExportResult, Output};
 pub use operation::{OperationId, Reservation, ReservedOutput};
 pub use ports::Mode;

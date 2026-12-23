@@ -3,7 +3,7 @@
 pub use super::ports::CaseEntry;
 use super::{
     LOG_TARGET,
-    error::{AppError, Confirmation, VaultError},
+    error::{AppError, CONFIRMATION_CODE, Confirmation, VaultError},
     operation::ReservedOutput,
     ports::{CaseStore, Mode},
 };
@@ -85,7 +85,7 @@ pub fn delete_case(store: &mut dyn CaseStore, id: &str, confirmed: bool) -> Resu
             target: LOG_TARGET,
             event_name = "case.delete_refused",
             confirmed,
-            error_code = VaultError::Write.code(),
+            error_code = CONFIRMATION_CODE,
             "Borrado de caso sin confirmación: no se ha borrado nada"
         );
         return Err(AppError::Unconfirmed(Confirmation::DeleteCase));

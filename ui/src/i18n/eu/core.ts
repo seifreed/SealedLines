@@ -68,6 +68,7 @@ const refusals: Catalog["core"]["refusals"] = {
     "Modu honetan entregak edo zabalkuntzak soilik irekitzen dira",
   repeat_phrase: "Errepikatu pasaesaldia biltegia sortzeko",
   confirm_wipe: "Berretsi ezabaketa jarraitzeko",
+  confirm_delete: "Berretsi espediente hau ezabatu nahi duzula",
   directory: "Ezin da direktorio pribatua prestatu",
   phrase_policy:
     "Berrikusi pasaesaldia eta haren berrespena ({min_chars} karakteretik {max_bytes} bytera)",

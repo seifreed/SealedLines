@@ -5,7 +5,7 @@
 //! escribe en el idioma de la persona con sus recursos.
 #![forbid(unsafe_code)]
 use sealedlines_protocol::{
-    DELIVERY_LIMIT, Envelope, Error, Operation, ViewerCase, VisibleLine,
+    Comparison, DELIVERY_LIMIT, Envelope, Error, Operation, ViewerCase, VisibleLine,
     codes::{self, Assembler, CodeError, Reading},
     verify_initial,
 };
@@ -179,9 +179,11 @@ impl Session {
         let Some(case) = self.case.as_mut() else {
             return Compared::Unavailable;
         };
-        match case.compare_receipt(reference.trim()) {
-            Ok(()) => Compared::Matched,
-            Err(error) => Compared::Mismatch { code: error.code() },
+        match case.compare_receipt(reference) {
+            Comparison::Matched => Compared::Matched,
+            Comparison::Mismatch | Comparison::Pending => Compared::Mismatch {
+                code: Error::CompareMismatch.code(),
+            },
         }
     }
 }

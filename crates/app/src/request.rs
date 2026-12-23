@@ -66,8 +66,7 @@ pub fn compare_receipt(
     dictated: &str,
 ) -> Result<Comparison, AppError> {
     let mut case = store.load_viewer(id)?;
-    // La discrepancia no es un fallo del caso de uso: es su resultado.
-    let _ = case.compare_receipt(dictated);
+    let comparison = case.compare_receipt(dictated);
     store.save_viewer(&case, None)?;
-    Ok(case.comparison())
+    Ok(comparison)
 }

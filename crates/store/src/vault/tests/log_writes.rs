@@ -38,7 +38,7 @@ fn log_stale_write_is_a_warning() {
     let id = viewer.receipt_id();
     let mut stale = vault.load_viewer(id).unwrap();
     saved_with_request(&mut vault, id);
-    stale.compare_receipt(id).unwrap();
+    assert_eq!(stale.compare_receipt(id), Comparison::Matched);
     let (result, events) = capture(|| vault.save_viewer(&stale, None));
     assert_eq!(result, Err(VaultError::Write));
     assert_clean(&events);
@@ -78,7 +78,7 @@ fn log_constraint_violation_is_a_warning_with_its_sql_code() {
     let id = viewer.receipt_id();
     let first = &mut saved_with_request(&mut vault, id);
     vault.connection.execute_batch("CREATE TRIGGER synthetic_write_failure BEFORE UPDATE ON cases BEGIN SELECT RAISE(FAIL,'TEXTO_DEL_MOTOR'); END;").unwrap();
-    first.compare_receipt(id).unwrap();
+    assert_eq!(first.compare_receipt(id), Comparison::Matched);
     let (result, events) = capture(|| vault.save_viewer(first, None));
     assert_eq!(result, Err(VaultError::Write));
     assert_clean(&events);

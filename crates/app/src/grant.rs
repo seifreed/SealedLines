@@ -31,6 +31,7 @@ pub(crate) fn preview_request(
     incoming: &Incoming,
 ) -> Result<RequestPreview, AppError> {
     let receipt_id = incoming.envelope().declared()?.receipt_id;
+    require_case(store, &receipt_id)?;
     let source = store.load_source(&receipt_id)?;
     let preview = source.preview_request(incoming.bytes(), clock.now())?;
     Ok(RequestPreview {
@@ -38,6 +39,23 @@ pub(crate) fn preview_request(
         source,
         preview,
     })
+}
+
+/// Lo que llega se refiere a un expediente de este almacén. Si no está, no
+/// falla el almacén: falta la entrega inicial de ese recibo, y eso se dice.
+fn require_case(store: &dyn CaseStore, receipt_id: &str) -> Result<(), AppError> {
+    if store.contains_case(receipt_id)? {
+        return Ok(());
+    }
+    let error = Error::UnknownReceipt;
+    tracing::warn!(
+        target: LOG_TARGET,
+        event_name = "exchange.case_missing",
+        mode = store.mode().name(),
+        error_code = error.code(),
+        "El archivo se refiere a un expediente que este almacén no guarda"
+    );
+    Err(error.into())
 }
 
 /// Decide una petición ya revisada. Denegarla solo deja constancia local;
@@ -77,6 +95,7 @@ pub(super) fn check_grant(
     let declared = envelope.declared()?;
     // Candidato desechable: las mismas comprobaciones que la incorporación,
     // sobre una copia que no se guarda.
+    require_case(store, &declared.receipt_id)?;
     let mut candidate = store.load_viewer(&declared.receipt_id)?;
     let result = candidate.incorporate(bytes)?;
     tracing::debug!(

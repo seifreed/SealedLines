@@ -180,18 +180,19 @@ impl ViewerCase {
     pub fn comparison(&self) -> Comparison {
         self.comparison
     }
-    /// Anota el cotejo: coincide solo si `id` es el identificador de este recibo.
-    pub fn compare_receipt(&mut self, id: &str) -> Result<(), Error> {
+    /// Anota el cotejo y dice cómo queda: coincide solo si `dictated` es el
+    /// identificador de este recibo. La referencia se dicta o se pega, así
+    /// que los espacios de alrededor no cuentan; es la única normalización
+    /// y se hace aquí, igual para quien use el expediente. Que no coincida
+    /// no es un fallo: es el resultado, y deja el expediente en pausa.
+    pub fn compare_receipt(&mut self, dictated: &str) -> Comparison {
         self.revision += 1;
-        self.comparison = if id == self.receipt_id {
+        self.comparison = if dictated.trim() == self.receipt_id {
             Comparison::Matched
         } else {
             Comparison::Mismatch
         };
-        if self.comparison == Comparison::Mismatch {
-            return Err(Error::CompareMismatch);
-        }
-        Ok(())
+        self.comparison
     }
     /// Todas las posiciones del recibo, reveladas o privadas, en orden.
     pub fn visible_lines(&self) -> Vec<VisibleLine> {

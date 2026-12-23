@@ -66,6 +66,7 @@ const refusals: Catalog["core"]["refusals"] = {
   only_deliveries: "Neste modo só se abren entregas ou ampliacións",
   repeat_phrase: "Repite a frase para crear o almacén",
   confirm_wipe: "Confirma o borrado para continuar",
+  confirm_delete: "Confirma que queres borrar este expediente",
   directory: "Non se pode preparar o directorio privado",
   phrase_policy:
     "Revisa a frase e a súa confirmación ({min_chars} caracteres a {max_bytes} bytes)",

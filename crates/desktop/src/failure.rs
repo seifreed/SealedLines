@@ -2,7 +2,8 @@
 //! la interfaz redacta, y el código estable que sale en el diagnóstico.
 use super::view::{Help, ImportReason, Refusal};
 use sealedlines_app::{
-    AppError, Confirmation, DuressError, INPUT_CODE, Mode, VaultError, demo::DemoError,
+    AppError, CONFIRMATION_CODE, Confirmation, DuressError, INPUT_CODE, Mode, VaultError,
+    demo::DemoError,
 };
 use sealedlines_protocol::{codes::CodeError, transcript::ImportError};
 
@@ -16,8 +17,6 @@ pub(super) const UI_LOCKED: &str = "UI_LOCKED";
 pub(super) const UI_INPUT: &str = "UI_INPUT";
 /// La vista de consentimiento falta, caducó o no es la que se decide.
 pub(super) const UI_TICKET: &str = "UI_TICKET";
-/// Falta una confirmación expresa.
-const UI_CONFIRMATION: &str = "UI_CONFIRMATION";
 /// No se pudo preparar el directorio privado.
 const UI_DIRECTORY: &str = "UI_DIRECTORY";
 /// El archivo de intercambio es de un tipo que este modo no abre.
@@ -140,14 +139,14 @@ impl From<AppError> for Failure {
             AppError::ExchangeKind(Mode::Source) => fail(UI_EXCHANGE_KIND, Refusal::OnlyRequests),
             AppError::ExchangeKind(Mode::Viewer) => fail(UI_EXCHANGE_KIND, Refusal::OnlyDeliveries),
             AppError::Unconfirmed(Confirmation::NewPhrase) => {
-                fail(UI_CONFIRMATION, Refusal::RepeatPhrase)
+                fail(CONFIRMATION_CODE, Refusal::RepeatPhrase)
             }
             AppError::Unconfirmed(Confirmation::Wipe) => {
-                fail(UI_CONFIRMATION, Refusal::ConfirmWipe)
+                fail(CONFIRMATION_CODE, Refusal::ConfirmWipe)
             }
-            // Código y motivo que este rechazo ha tenido siempre, de cuando
-            // la regla vivía en el almacén.
-            AppError::Unconfirmed(Confirmation::DeleteCase) => VaultError::Write.into(),
+            AppError::Unconfirmed(Confirmation::DeleteCase) => {
+                fail(CONFIRMATION_CODE, Refusal::ConfirmDelete)
+            }
             AppError::LabelTaken => fail(UI_INPUT, Refusal::LabelTaken),
             AppError::NoImport => fail(UI_STATE, Refusal::NoImport),
             AppError::NoRange => fail(UI_STATE, Refusal::ReviewRange),
@@ -167,7 +166,7 @@ impl From<DuressError> for Failure {
             DuressError::Same => Refusal::DuressSame,
             DuressError::Write => Refusal::DuressWrite,
         };
-        fail(UI_INPUT, refusal)
+        fail(error.code(), refusal)
     }
 }
 

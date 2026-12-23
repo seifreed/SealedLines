@@ -85,3 +85,16 @@ fn diag_deleted_case_is_one_info_from_the_store() {
     assert_eq!(named(&events, "case.delete")[0]["rows"], 1);
     assert_eq!(level(&events, "case.deleted"), ["DEBUG"]);
 }
+
+/// Sin la confirmación expresa no se borra nada, y lo que se dice es que
+/// falta confirmar: no es un fallo del almacén.
+#[test]
+fn diag_unconfirmed_delete_is_a_missing_confirmation_not_a_store_failure() {
+    let (mut desk, _, _) = accept_grant_on_disk();
+    let (view, events) = capture(|| desk.attempt(Action::Delete(Delete { confirmed: false })));
+    assert_eq!(view.error, Some(Refusal::ConfirmDelete));
+    assert_eq!(view.error_code, Some("UI_CONFIRMATION"));
+    let refused = named(&events, "case.delete_refused");
+    assert_eq!(refused[0]["error_code"], "UI_CONFIRMATION");
+    assert!(named(&events, "case.delete").is_empty());
+}

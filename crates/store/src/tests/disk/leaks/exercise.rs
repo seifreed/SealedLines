@@ -170,7 +170,10 @@ impl LeakBench {
     fn failed_inputs(&self, viewer: &mut Vault, id: &str) {
         let mut stale = viewer.load_viewer(id).unwrap();
         let mut current = viewer.load_viewer(id).unwrap();
-        current.compare_receipt(id).unwrap();
+        assert_eq!(
+            current.compare_receipt(id),
+            sealedlines_protocol::Comparison::Matched
+        );
         viewer.save_viewer(&current, None).unwrap();
         stale.make_request(1).unwrap();
         assert!(viewer.save_viewer(&stale, None).is_err());

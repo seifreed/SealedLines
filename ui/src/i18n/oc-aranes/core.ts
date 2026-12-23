@@ -69,6 +69,7 @@ const refusals: Catalog["core"]["refusals"] = {
     "En aguest mòde sonque se daurissen liuraments o ampliacions",
   repeat_phrase: "Repetís era frasa d'accès entà crear eth magasèm",
   confirm_wipe: "Confirma er esfaçament entà contunhar",
+  confirm_delete: "Confirma que vòs esfaçar aguest expedient",
   directory: "Non se pòt cap preparar eth repertòri privat",
   phrase_policy:
     "Revisa era frasa d'accès e era sua confirmacion ({min_chars} caractèrs a {max_bytes} bytes)",
