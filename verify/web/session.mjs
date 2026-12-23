@@ -1,6 +1,7 @@
-// Estado de la página: qué comprobación está vigente y qué resultado se puede pintar. No toca el
-// DOM. Un veredicto solo vale para la entrada con la que se pidió: cualquier cambio de archivos o
-// de referencia abre una generación nueva, y lo que llegue de una anterior se descarta.
+// Estado de la página: qué comprobación está vigente, qué resultado se puede pintar y si los
+// mensajes revelados están a la vista. No toca el DOM. Un veredicto solo vale para la entrada con
+// la que se pidió: cualquier cambio de archivos o de referencia abre una generación nueva, y lo
+// que llegue de una anterior se descarta.
 
 /**
  * @import { ErrorCode, FileIndex } from "../errors.mjs"
@@ -24,13 +25,29 @@ export function createSession() {
   let generation = 0;
   /** @type {Outcome} */
   let outcome = { kind: "idle" };
+  let textShown = false;
+  /**
+   * Cambia lo que se pinta. Alias y texto vuelven a estar ocultos: verlos se pide para cada
+   * resultado, no una vez para todos.
+   * @param {Outcome} next
+   */
+  const show = (next) => {
+    outcome = next;
+    textShown = false;
+  };
   return {
     /** Lo que corresponde pintar ahora. */
     outcome: () => outcome,
+    /** Alias y texto de los mensajes revelados están a la vista, porque se ha pedido verlos. */
+    textShown: () => textShown,
+    /** Muestra u oculta alias y texto del resultado válido que hay; sin él, no hace nada. */
+    toggleText() {
+      if (outcome.kind === "valid") textShown = !textShown;
+    },
     /** La entrada ha cambiado: el resultado anterior y cualquier comprobación en curso dejan de valer. */
     invalidate() {
       generation += 1;
-      outcome = { kind: "idle" };
+      show({ kind: "idle" });
     },
     /**
      * Empieza una comprobación de la entrada actual.
@@ -40,10 +57,10 @@ export function createSession() {
     begin() {
       generation += 1;
       const own = generation;
-      outcome = { kind: "checking" };
+      show({ kind: "checking" });
       return (verdict) => {
         if (own !== generation) return false;
-        outcome = verdict;
+        show(verdict);
         return true;
       };
     },
