@@ -9,7 +9,8 @@ node scripts/package.test.mjs
 node scripts/rebuild.test.mjs
 npm run inventory
 cargo fmt --all -- --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
+sh scripts/clippy.sh
 cargo test --workspace --locked
 cargo build --workspace --locked
+sh scripts/architecture.sh
 npm run interop

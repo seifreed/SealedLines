@@ -27,3 +27,23 @@ libc = "=0.2.192"
 tracing = "=0.1.45"
 qrcode = { version = "=0.15.0", default-features = false }
 rqrr = { version = "=0.11.0", default-features = false }
+
+# Criterio C6 de la refactorización. Están en `warn` mientras dura; el control
+# usa `-D warnings`, así que `scripts/clippy.sh` mantiene como aviso solo los
+# que aún no se cumplen. El último paquete los sube a `deny`.
+[workspace.lints.rust]
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+dbg_macro = "warn"
+print_stdout = "warn"
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+too_many_lines = "warn"
+too_many_arguments = "warn"
+cognitive_complexity = "warn"
+wildcard_imports = "warn"
