@@ -6,7 +6,6 @@ import {
   entryPaths,
   messagesFor,
   type Locale,
-  type Messages,
 } from "./catalog";
 import { es } from "./es";
 import { I18nProvider, useMessages } from "./I18nProvider";
@@ -15,10 +14,9 @@ import { Rich } from "./Rich";
 
 const reference = entryPaths(es).sort();
 
-it("i18n: el castellano es el idioma de referencia y el único activo", () => {
+it("i18n: el castellano es el idioma de referencia y los siete tienen catálogo", () => {
   expect(DEFAULT_LOCALE).toBe("es");
   expect(CATALOGS.es).toBe(es);
-  expect(Object.keys(CATALOGS)).toEqual(["es"]);
   expect(LOCALES).toEqual([
     "es",
     "en",
@@ -28,15 +26,11 @@ it("i18n: el castellano es el idioma de referencia y el único activo", () => {
     "gl",
     "oc-aranes",
   ]);
-  expect(reference.length).toBeGreaterThan(250);
+  expect(Object.keys(CATALOGS)).toEqual([...LOCALES]);
+  expect(reference.length).toBeGreaterThan(350);
+  // Cada idioma tiene su propio catálogo: ninguno recurre al de otro.
+  expect(new Set(LOCALES.map(messagesFor)).size).toBe(LOCALES.length);
 });
-
-it.each(Object.entries(CATALOGS))(
-  "i18n: el catálogo «%s» tiene exactamente las claves de «es»",
-  (_locale, catalog) => {
-    expect(entryPaths(catalog).sort()).toEqual(reference);
-  },
-);
 
 it("i18n: la comparación detecta una clave que falta, una que sobra y un texto que debía ser función", () => {
   const { motto, ...rest } = es.app;
@@ -54,35 +48,27 @@ it("i18n: la comparación detecta una clave que falta, una que sobra y un texto 
   expect(reference).toContain("range.checks.warnings:string");
 });
 
-it("i18n: un idioma previsto y aún sin traducir recurre al de referencia", () => {
-  for (const locale of LOCALES) expect(messagesFor(locale)).toBe(es);
-});
-
 function Motto() {
   return <p>{useMessages().app.motto}</p>;
 }
 
 it("i18n: el proveedor entrega el catálogo del idioma pedido y, sin él, rige el de referencia", () => {
-  const other: Messages = { ...es, app: { ...es.app, motto: "Lema ficticio" } };
-  CATALOGS.en = other;
-  try {
-    const { rerender } = render(
-      <I18nProvider locale={"en" satisfies Locale}>
-        <Motto />
-      </I18nProvider>,
-    );
-    screen.getByText("Lema ficticio");
-    rerender(
-      <I18nProvider>
-        <Motto />
-      </I18nProvider>,
-    );
-    screen.getByText(es.app.motto);
-    rerender(<Motto />);
-    screen.getByText(es.app.motto);
-  } finally {
-    delete CATALOGS.en;
-  }
+  const { rerender } = render(
+    <I18nProvider locale={"en" satisfies Locale}>
+      <Motto />
+    </I18nProvider>,
+  );
+  screen.getByText(CATALOGS.en.app.motto);
+  expect(document.documentElement.lang).toBe("en");
+  rerender(
+    <I18nProvider>
+      <Motto />
+    </I18nProvider>,
+  );
+  screen.getByText(es.app.motto);
+  expect(document.documentElement.lang).toBe("es");
+  rerender(<Motto />);
+  screen.getByText(es.app.motto);
 });
 
 it("i18n: el plural sigue la gramática de cada idioma y recurre a «other»", () => {

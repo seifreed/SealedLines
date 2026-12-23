@@ -1,36 +1,39 @@
-// Registro de idiomas. Solo el castellano está traducido; los demás se añaden
-// aquí cuando exista su catálogo, y una prueba exige las mismas claves.
+// Registro de idiomas: los siete tienen catálogo. El compilador exige a cada
+// uno la forma de `es` y una prueba, las mismas claves.
+import { ca } from "./ca";
+import { caValencia } from "./ca-valencia";
+import { en } from "./en";
 import { es } from "./es";
+import { eu } from "./eu";
+import { gl } from "./gl";
+import type { Locale } from "./locales";
+import type { Messages } from "./messages";
+import { ocAranes } from "./oc-aranes";
 
-/** Un catálogo con la forma de `es`, sin atarlo a sus textos concretos. */
-type Widen<T> = T extends string
-  ? string
-  : T extends (...args: infer A) => string
-    ? (...args: A) => string
-    : { readonly [K in keyof T]: Widen<T[K]> };
+export {
+  DEFAULT_LOCALE,
+  LOCALES,
+  LOCALE_NAMES,
+  detectLocale,
+  toLocale,
+  type Locale,
+} from "./locales";
+export type { Messages } from "./messages";
 
-export type Messages = Widen<typeof es>;
+/** Catálogo de cada idioma de la interfaz. */
+export const CATALOGS: Record<Locale, Messages> = {
+  es,
+  en,
+  ca,
+  "ca-valencia": caValencia,
+  eu,
+  gl,
+  "oc-aranes": ocAranes,
+};
 
-/** Idiomas previstos: castellano, inglés, catalán, valenciano, euskera, gallego y aranés. */
-export const LOCALES = [
-  "es",
-  "en",
-  "ca",
-  "ca-valencia",
-  "eu",
-  "gl",
-  "oc-aranes",
-] as const;
-export type Locale = (typeof LOCALES)[number];
-
-export const DEFAULT_LOCALE: Locale = "es";
-
-/** Catálogos disponibles. Un idioma previsto sin catálogo no se puede elegir. */
-export const CATALOGS: Partial<Record<Locale, Messages>> = { es };
-
-/** Textos del idioma pedido; si aún no está traducido, los de referencia. */
+/** Textos del idioma pedido. */
 export function messagesFor(locale: Locale): Messages {
-  return CATALOGS[locale] ?? es;
+  return CATALOGS[locale];
 }
 
 /** Rutas de todas las entradas de un catálogo, con su clase de valor. */

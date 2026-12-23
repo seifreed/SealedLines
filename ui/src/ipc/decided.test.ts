@@ -4,9 +4,12 @@
 // escribir; esta prueba lo comprueba sobre las fuentes, sin depender de ella.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { LOCALES } from "../i18n/locales";
 
 const root = join(import.meta.dirname, "..");
-/** Fuentes de la interfaz: sin pruebas, sin su soporte y sin el catálogo. */
+/** Catálogo de un idioma: `i18n/es.ts`, `i18n/gl/case.ts`… */
+const CATALOG = new RegExp(`^i18n/(${LOCALES.join("|")})[./]`);
+/** Fuentes de la interfaz: sin pruebas, sin su soporte y sin los catálogos. */
 const sources = readdirSync(root, { recursive: true, encoding: "utf8" })
   .map((name) => name.replaceAll("\\", "/"))
   .filter(
@@ -14,7 +17,7 @@ const sources = readdirSync(root, { recursive: true, encoding: "utf8" })
       /\.tsx?$/.test(name) &&
       !/\.test\.tsx?$/.test(name) &&
       !name.startsWith("test/") &&
-      !name.startsWith("i18n/es"),
+      !CATALOG.test(name),
   );
 
 /** Formas que tenían las reglas retiradas, y dónde se admite cada una. */

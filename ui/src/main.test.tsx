@@ -20,3 +20,15 @@ it("el arranque falla con un mensaje claro si falta el elemento raíz", async ()
     "Falta el elemento raíz de la interfaz",
   );
 });
+
+it("el arranque elige el idioma del sistema si la interfaz lo tiene", async () => {
+  vi.spyOn(navigator, "languages", "get").mockReturnValue(["gl-ES", "es"]);
+  const root = document.createElement("div");
+  root.id = "root";
+  document.body.append(root);
+  await import("./main");
+  await screen.findByRole("combobox", { name: "Lingua" });
+  expect(document.documentElement.lang).toBe("gl");
+  vi.restoreAllMocks();
+  document.documentElement.lang = "es";
+});

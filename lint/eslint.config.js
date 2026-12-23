@@ -204,7 +204,7 @@ export default tseslint.config(
   },
   {
     // El catálogo da nombre a cada estado del núcleo: ahí sí se escriben.
-    files: ["ui/src/i18n/es/**/*.ts"],
+    files: ["ui/src/i18n/*/**/*.ts"],
     rules: {
       "no-restricted-syntax": [
         "error",

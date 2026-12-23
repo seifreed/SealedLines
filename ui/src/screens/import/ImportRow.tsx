@@ -1,4 +1,4 @@
-import { useMessages } from "../../i18n/I18nProvider";
+import { useCoreText, useMessages } from "../../i18n/I18nProvider";
 import type { ReviewRow } from "../../ipc/types";
 import { revealInvisible } from "../../lib/format";
 import type { Send } from "../../state/useController";
@@ -6,6 +6,7 @@ import type { Send } from "../../state/useController";
 /** Un registro del archivo: su texto, sus avisos y cómo marcarlo como barrera. */
 export function ImportRow({ row, send }: { row: ReviewRow; send: Send }) {
   const t = useMessages().review;
+  const core = useCoreText();
   return (
     <li>
       <strong>{t.record(row.record, row.lines, row.barrier)}</strong>
@@ -24,7 +25,7 @@ export function ImportRow({ row, send }: { row: ReviewRow; send: Send }) {
       )}
       {row.warnings.map((warning) => (
         <p className="warning" key={warning}>
-          {warning}
+          {core(warning)}
         </p>
       ))}
       {!row.barrier && (

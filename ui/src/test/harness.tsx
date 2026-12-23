@@ -85,7 +85,10 @@ vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn((name: string, callback: () => void) => {
     if (core.fail) return Promise.reject(new Error("Fallo ficticio"));
     core.listeners.set(name, callback);
-    return Promise.resolve(() => core.listeners.delete(name));
+    // Cada baja retira solo su propia suscripción, como hace Tauri.
+    return Promise.resolve(() => {
+      if (core.listeners.get(name) === callback) core.listeners.delete(name);
+    });
   }),
 }));
 
