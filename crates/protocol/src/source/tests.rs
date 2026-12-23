@@ -75,8 +75,35 @@ fn signed(file: &[u8]) -> (Value, Value) {
     (delivery, receipt)
 }
 
+/// Fuente de `n` mensajes con la entrega inicial de `slots` ya emitida, el
+/// lector que la abrió y los bytes de esa entrega.
+fn delivered(n: u16, slots: &[u16]) -> (SourceCase, ViewerCase, Vec<u8>) {
+    let mut source = source(n);
+    let preview = source.preview_initial_now(slots).unwrap();
+    let initial = source.decide_now(preview, APPROVE).unwrap().unwrap();
+    let viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
+    (source, viewer, initial)
+}
+
+/// La fuente concede la petición con la decisión dada.
+fn grant_of(source: &mut SourceCase, request: &[u8], decision: Decision) -> Vec<u8> {
+    let preview = source.preview_request_now(request).unwrap();
+    source.decide_now(preview, decision).unwrap().unwrap()
+}
+
+/// Identificador de una petición, tal como viaja en su sobre.
+fn request_id(request: &[u8]) -> String {
+    let envelope: Value = serde_json::from_slice(request).unwrap();
+    envelope["requestId"].as_str().unwrap().to_owned()
+}
+
 mod consent;
 mod integrity;
+mod issuance;
 mod log;
+mod log_restore;
 mod padded;
+mod padded_shape;
+mod padded_versions;
 mod permissions;
+mod requests;
