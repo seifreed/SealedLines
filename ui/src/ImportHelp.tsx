@@ -1,3 +1,5 @@
+import type { ImportProfile } from "./ipc/types";
+
 /** Qué ha pasado, dicho sin jerga, para cada código estable del importador. */
 const REASONS: Record<string, string> = {
   IMP_INPUT:
@@ -17,7 +19,7 @@ const REASONS: Record<string, string> = {
 export const hasImportHelp = (code: string | null | undefined) =>
   !!code && code in REASONS;
 
-export const SOURCES: Record<string, string> = {
+export const SOURCES: Record<ImportProfile, string> = {
   android: "WhatsApp (formato de Android)",
   ios: "WhatsApp (formato de iPhone)",
   telegram: "Telegram Desktop",

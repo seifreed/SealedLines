@@ -48,8 +48,9 @@ const open = (screenView: View["screen"], mode: View["mode"] = "viewer") => ({
   screen: screenView,
   message: "",
   error: null,
+  error_code: null,
 });
-const preview = (purpose: string): Preview => ({
+const preview = (purpose: Preview["purpose"]): Preview => ({
   exposure: null,
   id: "ticket",
   purpose,

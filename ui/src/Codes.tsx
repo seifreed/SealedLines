@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Action, CodeFrame } from "./ipc/types";
+import type { Action, CodeFrame, ExchangeKind } from "./ipc/types";
 
 /** Tiempo que cada código permanece en pantalla durante el ciclo. */
 export const FRAME_MS = 300;
@@ -10,7 +10,7 @@ const CAPTURE_SIDE = 800;
 /** Margen claro alrededor del código, en módulos. */
 const QUIET = 4;
 
-const KINDS: Record<string, string> = {
+const KINDS: Record<ExchangeKind, string> = {
   initial: "Primera entrega",
   request: "Petición",
   grant: "Ampliación",
@@ -83,7 +83,7 @@ export function CodesScreen({
   frames,
   onDone,
 }: {
-  kind: string;
+  kind: ExchangeKind;
   bytes: number;
   frames: CodeFrame[];
   onDone: () => void;
@@ -102,9 +102,7 @@ export function CodesScreen({
   if (!frame) return <NoCodes onDone={onDone} />;
   return (
     <section className="narrow">
-      <p className="eyebrow">
-        Intercambio sin archivos · {KINDS[kind] ?? kind}
-      </p>
+      <p className="eyebrow">Intercambio sin archivos · {KINDS[kind]}</p>
       <h1>Muestra estos códigos a la otra cámara</h1>
       <p>
         En el otro equipo, elige «Leer con la cámara» y apunta a esta pantalla.

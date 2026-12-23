@@ -32,6 +32,7 @@ function show(view: Partial<View>) {
     screen: { type: "home" },
     message: "",
     error: null,
+    error_code: null,
     ...view,
   };
   render(<App />);

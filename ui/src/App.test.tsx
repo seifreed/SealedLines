@@ -9,7 +9,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { App, Lines, ExposureReport } from "./App";
 import { resetReports } from "./report";
-import type { Action, View } from "./types";
+import type { Action, Comparison, View } from "./types";
 const state = vi.hoisted(() => ({
   view: null as View | null,
   actions: [] as Action[],
@@ -49,6 +49,7 @@ beforeEach(() => {
     screen: { type: "home" },
     message: "",
     error: null,
+    error_code: null,
   };
 });
 it("V24: el tamaño cambia con la API nativa y un fallo conserva la acción", async () => {
@@ -126,6 +127,7 @@ it("F03: ninguna posición está marcada y no se exporta sin selección", async 
     },
     message: "",
     error: null,
+    error_code: null,
   };
   render(<App />);
   const check = await screen.findByRole("checkbox");
@@ -170,6 +172,7 @@ it("V17: compartir todo requiere confirmación adicional", async () => {
     },
     message: "",
     error: null,
+    error_code: null,
   };
   render(<App />);
   const button = await screen.findByRole("button", {
@@ -212,6 +215,7 @@ it("V22: cubrir y bloquear retiran el contenido del DOM", async () => {
     },
     message: "",
     error: null,
+    error_code: null,
   };
   render(<App />);
   await screen.findByText("MARCADOR_SOLO_VISIBLE");
@@ -241,6 +245,7 @@ it("F05: una previsualización de entrega no muestra cuerpos ni alias", async ()
     },
     message: "",
     error: null,
+    error_code: null,
   };
   render(<App />);
   await screen.findByRole("button", { name: "Guardar y mostrar mensajes" });
@@ -313,6 +318,7 @@ it("F01: el orden de día y mes se pregunta y no se revisa hasta elegir", async 
     },
     message: "",
     error: null,
+    error_code: null,
   };
   const { container } = render(<App />);
   const user = userEvent.setup();
@@ -361,6 +367,7 @@ it("F01: un chat de Telegram se identifica por su nombre y sin líneas", async (
     },
     message: "",
     error: null,
+    error_code: null,
   };
   render(<App />);
   await screen.findByText(/origen: Telegram Desktop/);
@@ -403,6 +410,7 @@ it("F09: el consentimiento ficticio conserva 03 y marca solo 02 como nuevo", asy
     },
     message: "",
     error: null,
+    error_code: null,
   };
   render(<App />);
   await screen.findByText("Ya compartido");
@@ -411,7 +419,7 @@ it("F09: el consentimiento ficticio conserva 03 y marca solo 02 como nuevo", asy
   expect(screen.getByText("Mensaje privado")).toBeTruthy();
 });
 
-it.each([
+it.each<[Comparison, string]>([
   [
     "pendiente",
     "El mensaje coincide con el recibo. Falta cotejar el identificador con la fuente.",
@@ -429,6 +437,7 @@ it.each([
       locked: false,
       message: "",
       error: null,
+      error_code: null,
       screen: {
         type: "case",
         case: {
@@ -512,6 +521,7 @@ it("la demo envía las pruebas al motor y conserva la lectura válida tras un re
     locked: true,
     message: "",
     error: null,
+    error_code: null,
     screen: {
       type: "demo",
       stage: 2,
@@ -572,6 +582,7 @@ it.each([false, true])(
       locked: true,
       message: "",
       error: null,
+      error_code: null,
       screen: {
         type: "demo",
         stage: 1,

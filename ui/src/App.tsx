@@ -21,6 +21,7 @@ const empty: View = {
   screen: { type: "home" },
   message: "",
   error: null,
+  error_code: null,
 };
 const pos = (n: number) => String(n).padStart(2, "0");
 export function Lines({
@@ -940,9 +941,8 @@ export function App() {
                 </p>
                 <h1>Revisa antes de fijar el tramo</h1>
                 <p>
-                  {screen.total} registros · origen:{" "}
-                  {SOURCES[screen.profile] ?? screen.profile}. Los eventos y
-                  adjuntos son barreras. No se pueden saltar.
+                  {screen.total} registros · origen: {SOURCES[screen.profile]}.
+                  Los eventos y adjuntos son barreras. No se pueden saltar.
                 </p>
                 {screen.date_question && (
                   <section
