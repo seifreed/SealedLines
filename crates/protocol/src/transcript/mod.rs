@@ -13,6 +13,7 @@ pub use range::RangeReview;
 /// él para que `component` siga siendo `transcript`.
 const LOG_TARGET: &str = module_path!();
 
+/// Motivo por el que una conversación exportada o un tramo no se aceptan.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImportError {
     Input,
@@ -28,6 +29,7 @@ pub enum ImportError {
     Json,
 }
 impl ImportError {
+    /// Código estable del fallo para el diagnóstico y la interfaz.
     pub fn code(self) -> &'static str {
         match self {
             Self::Input => "IMP_INPUT",
@@ -71,6 +73,7 @@ impl std::fmt::Display for ImportError {
 }
 impl std::error::Error for ImportError {}
 
+/// Aplicación y plataforma que exportó la conversación.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Profile {
     Android,
@@ -95,6 +98,7 @@ pub enum DateOrder {
     YearFirst,
 }
 impl DateOrder {
+    /// Palabra fija para el diagnóstico.
     pub fn token(self) -> &'static str {
         match self {
             Self::DayMonth => "day_month",
@@ -103,6 +107,7 @@ impl DateOrder {
         }
     }
 }
+/// Aviso de revisión de un tramo que la persona debe aceptar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Warning {
     Continuation,
@@ -115,6 +120,7 @@ pub enum Warning {
     Forwarded,
 }
 
+/// Un mensaje de la conversación importada, con sus líneas de origen.
 pub struct Record {
     pub first_line: usize,
     pub last_line: usize,
@@ -128,6 +134,7 @@ pub struct Record {
     stamp: Option<whatsapp::Stamp>,
 }
 impl Record {
+    /// Si este registro no puede entrar en un tramo y lo corta.
     pub fn is_barrier(&self) -> bool {
         self.manual_barrier
             || self.label.is_none()
@@ -136,6 +143,7 @@ impl Record {
             || markers::is_barrier(&self.text)
     }
 }
+/// Conversación importada en memoria, mientras la persona la revisa.
 pub struct ImportSession {
     id: uuid::Uuid,
     revision: u64,
@@ -322,9 +330,11 @@ impl ImportSession {
         );
         Ok(())
     }
+    /// Fuente detectada de la conversación.
     pub fn profile(&self) -> Profile {
         self.profile
     }
+    /// Todos los registros, en el orden del archivo.
     pub fn records(&self) -> &[Record] {
         &self.records
     }

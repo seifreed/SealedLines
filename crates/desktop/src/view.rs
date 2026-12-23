@@ -13,6 +13,7 @@ use serde::Serialize;
 const HUNDREDTHS_PER_UNIT: usize = 10_000;
 const HUNDREDTHS_PER_POINT: usize = 100;
 
+/// Una posición del recibo tal como la pinta la interfaz.
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Line {
@@ -72,11 +73,13 @@ pub(super) fn private_lines(rows: &[FrozenLine]) -> Vec<Line> {
 pub(super) fn visible_lines(viewer: &ViewerCase) -> Vec<Line> {
     viewer.visible_lines().into_iter().map(Line::from).collect()
 }
+/// Un expediente en la lista del almacén.
 #[derive(Clone, Serialize)]
 pub struct CaseSummary {
     pub id: String,
     pub label: String,
 }
+/// Un registro de la conversación importada en la pantalla de revisión.
 #[derive(Clone, Serialize)]
 pub struct ReviewRow {
     pub record: usize,
@@ -105,6 +108,7 @@ impl ReviewRow {
         }
     }
 }
+/// Un expediente abierto, de la fuente o del lector.
 #[derive(Clone, Serialize)]
 pub struct CaseView {
     pub receipt_id: String,
@@ -159,6 +163,7 @@ impl CaseView {
         }
     }
 }
+/// Cuánto del tramo quedaría compartido y cuánto privado.
 #[derive(Clone, Serialize)]
 pub struct Exposure {
     pub total: usize,
@@ -188,6 +193,7 @@ impl Exposure {
         }
     }
 }
+/// Lo que la persona revisa antes de aprobar una salida o aceptar una entrada.
 #[derive(Clone, Serialize)]
 pub struct PreviewView {
     pub exposure: Option<Exposure>,
@@ -262,6 +268,7 @@ impl PreviewView {
         }
     }
 }
+/// Pantalla que la interfaz debe mostrar, con sus datos.
 #[derive(Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Screen {
@@ -317,6 +324,7 @@ pub enum Screen {
         exposure: Exposure,
     },
 }
+/// Proyección completa que recibe la interfaz tras cada acción.
 #[derive(Clone, Serialize)]
 pub struct View {
     pub mode: Option<DesktopMode>,

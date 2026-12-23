@@ -35,12 +35,14 @@ pub fn verify_stored(envelope: &Value, key: &Value) -> Result<VerifiedDelivery, 
     verify(envelope, key, Origin::Stored)
 }
 
+/// Cotejo del identificador del recibo que hace el lector.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Comparison {
     Pending,
     Matched,
     Mismatch,
 }
+/// Efecto de incorporar una entrega al expediente del lector.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImportResult {
     Applied,
@@ -108,9 +110,11 @@ impl VerifiedDelivery {
     pub fn format_version(&self) -> u8 {
         self.version
     }
+    /// Identificador del recibo.
     pub fn receipt_id(&self) -> &str {
         &self.receipt_id
     }
+    /// Posiciones que esta entrega revela.
     pub fn positions(&self) -> Vec<u16> {
         self.lines.keys().copied().collect()
     }
@@ -145,6 +149,7 @@ impl ViewerCase {
     pub fn revision(&self) -> u64 {
         self.revision
     }
+    /// Abre un expediente de lector a partir de una entrega inicial verificada.
     pub fn open(delivery: VerifiedDelivery) -> Result<Self, Error> {
         if delivery.kind != DeliveryKind::Initial {
             return Err(Error::UnknownReceipt);
@@ -164,12 +169,15 @@ impl ViewerCase {
             version: delivery.version,
         })
     }
+    /// Identificador del recibo.
     pub fn receipt_id(&self) -> &str {
         &self.receipt_id
     }
+    /// Estado del cotejo del recibo.
     pub fn comparison(&self) -> Comparison {
         self.comparison
     }
+    /// Anota el cotejo: coincide solo si `id` es el identificador de este recibo.
     pub fn compare_receipt(&mut self, id: &str) -> Result<(), Error> {
         self.revision += 1;
         self.comparison = if id == self.receipt_id {
@@ -182,6 +190,7 @@ impl ViewerCase {
         }
         Ok(())
     }
+    /// Todas las posiciones del recibo, reveladas o privadas, en orden.
     pub fn visible_lines(&self) -> Vec<VisibleLine> {
         (1..=self.n)
             .map(|position| match self.lines.get(&position) {
@@ -194,6 +203,7 @@ impl ViewerCase {
             })
             .collect()
     }
+    /// Comprueba una entrega que llega de fuera y la incorpora al expediente.
     pub fn incorporate(&mut self, bytes: &[u8]) -> Result<ImportResult, Error> {
         let result = self.apply(bytes, Origin::External)?;
         match result {

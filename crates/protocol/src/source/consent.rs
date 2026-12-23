@@ -23,15 +23,19 @@ pub struct SourcePreview {
     pub(super) previously_denied: bool,
 }
 impl SourcePreview {
+    /// Líneas tal como las vería el destinatario si se aprueba.
     pub fn output(&self) -> &[VisibleLine] {
         &self.output
     }
+    /// Posiciones que quedarían reveladas en total, contando las ya entregadas.
     pub fn cumulative(&self) -> &[u16] {
         &self.cumulative
     }
+    /// Si aprobar dejaría a la vista todos los mensajes del tramo.
     pub fn all_visible(&self) -> bool {
         self.all_visible
     }
+    /// Si la fuente ya denegó antes esta misma petición.
     pub fn previously_denied(&self) -> bool {
         self.previously_denied
     }

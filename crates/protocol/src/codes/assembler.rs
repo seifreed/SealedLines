@@ -4,6 +4,7 @@ use super::{
     frame::{self, Transfer},
 };
 
+/// Estado de un envío por códigos tras leer una trama.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Progress {
     /// Faltan tramas. `received` cuenta las distintas ya leídas.
@@ -20,6 +21,7 @@ pub struct Assembler {
     received: usize,
 }
 impl Assembler {
+    /// Ensamblador vacío, sin ningún envío en curso.
     pub fn new() -> Self {
         Self::default()
     }

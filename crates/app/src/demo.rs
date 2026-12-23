@@ -28,6 +28,7 @@ pub enum Stage {
     Granted,
 }
 impl Stage {
+    /// Número de la etapa, tal como lo recibe la interfaz.
     pub fn number(self) -> u8 {
         match self {
             Self::Delivered => 0,
@@ -73,6 +74,7 @@ pub enum Step {
     Idle,
 }
 
+/// Estado del ejemplo ficticio: una fuente y un lector sintéticos en memoria.
 pub struct Demo {
     files: Vec<String>,
     source: SourceCase,
@@ -115,6 +117,7 @@ impl Demo {
             stage: Stage::Delivered,
         })
     }
+    /// Etapa en la que está el ejemplo.
     pub fn stage(&self) -> Stage {
         self.stage
     }

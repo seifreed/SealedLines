@@ -18,6 +18,8 @@ use std::fs::File;
 /// Los eventos de los submódulos salen con el componente del módulo padre.
 const LOG_TARGET: &str = module_path!();
 
+/// Almacén cifrado de un modo, abierto y con el bloqueo de sesión tomado. Al
+/// soltarlo se cierra.
 pub struct Vault {
     connection: Connection,
     _lock: File,
@@ -52,17 +54,21 @@ impl Vault {
         }
         Ok(())
     }
+    /// Modo al que pertenece este almacén.
     pub fn mode(&self) -> Mode {
         self.mode
     }
+    /// Versión de SQLCipher que informa el motor.
     pub fn cipher_version(&self) -> &str {
         &self.cipher_version
     }
+    /// Cierra el almacén y suelta el bloqueo de sesión.
     pub fn lock(self) {
         drop(self);
     }
 }
 
+/// Acceso de las pruebas al estado guardado, solo con la característica `testing`.
 #[cfg(feature = "testing")]
 pub mod test_support;
 #[cfg(test)]

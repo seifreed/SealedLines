@@ -8,6 +8,7 @@ use super::{
 use sealedlines_protocol::codes;
 use std::path::Path;
 
+/// Cómo terminó una salida revisada por la persona.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ExportResult {
     Cancelled,

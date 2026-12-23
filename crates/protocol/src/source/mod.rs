@@ -80,9 +80,11 @@ impl SourceCase {
     pub fn receipt_positions(&self) -> u16 {
         self.total
     }
+    /// Identificador del recibo de este expediente.
     pub fn receipt_id(&self) -> &str {
         &self.receipt_id
     }
+    /// Etiqueta local del destinatario. No sale del equipo de la fuente.
     pub fn recipient_label(&self) -> &str {
         &self.label
     }

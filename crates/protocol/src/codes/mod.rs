@@ -11,6 +11,7 @@ pub use assembler::{Assembler, Progress};
 pub use frame::{MAX_TRANSFER, check_size, split};
 pub use qr::{MAX_PIXELS, Matrix, matrices, read_image};
 
+/// Motivo por el que un envío por códigos no se puede preparar o leer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CodeError {
     /// No hay nada que enviar.

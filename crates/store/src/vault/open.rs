@@ -154,6 +154,8 @@ fn cipher_version(connection: &Connection, phrase: &str) -> Result<String, Vault
 }
 
 impl Vault {
+    /// Crea un almacén nuevo en `path`, que no debe existir, cifrado con la
+    /// frase confirmada, y lo entrega abierto.
     pub fn create(
         path: &Path,
         mode: Mode,
@@ -183,6 +185,7 @@ impl Vault {
         Ok(vault)
     }
 
+    /// Abre con su frase un almacén existente del modo dado.
     pub fn unlock(path: &Path, mode: Mode, phrase: Zeroizing<String>) -> Result<Self, VaultError> {
         let start = sealedlines_protocol::metrics::start();
         validate_phrase(&phrase)

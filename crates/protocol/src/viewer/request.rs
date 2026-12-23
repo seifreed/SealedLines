@@ -31,6 +31,8 @@ impl ViewerCase {
             .collect()
     }
 
+    /// Prepara la petición de una posición privada y la deja activa; repetirla
+    /// devuelve la misma petición.
     pub fn make_request(&mut self, position: u16) -> Result<Vec<u8>, Error> {
         if self.comparison == Comparison::Mismatch {
             return Err(Error::CompareMismatch);
@@ -75,7 +77,7 @@ impl ViewerCase {
     }
 
     /// Bytes de la petición activa de una posición, para volver a exportarla
-    /// sin firmar de nuevo.
+    /// tal cual.
     pub fn request_bytes(&self, position: u16) -> Result<&[u8], Error> {
         if self.comparison == Comparison::Mismatch {
             return Err(Error::CompareMismatch);
@@ -90,6 +92,7 @@ impl ViewerCase {
             .ok_or(Error::RequestMismatch)
     }
 
+    /// Cancela la petición de una posición: una ampliación ya no la satisface.
     pub fn cancel_request(&mut self, position: u16) -> Result<(), Error> {
         let request = self
             .requests
@@ -101,6 +104,7 @@ impl ViewerCase {
         Ok(())
     }
 
+    /// Vuelve a dejar activa una petición cancelada.
     pub fn reactivate_request(&mut self, position: u16) -> Result<(), Error> {
         if self.comparison == Comparison::Mismatch {
             return Err(Error::CompareMismatch);

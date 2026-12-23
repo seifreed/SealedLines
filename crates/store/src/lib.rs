@@ -6,12 +6,15 @@ pub(crate) mod duress;
 mod files;
 mod gate;
 pub(crate) mod privacy;
+/// Almacén cifrado con SQLCipher: implementa `CaseStore`.
 pub mod vault;
 
 pub use clock::SystemClock;
 pub use files::DiskFiles;
 pub use gate::VaultGate;
 
+/// Casos de uso compuestos sobre los adaptadores reales, solo con la
+/// característica `testing`.
 #[cfg(feature = "testing")]
 pub mod test_support;
 #[cfg(test)]

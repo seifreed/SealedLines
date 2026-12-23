@@ -2,6 +2,7 @@
 use sealedlines_app::Mode;
 use serde::{Deserialize, Serialize};
 
+/// Modo de la aplicación elegido por la persona.
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum DesktopMode {
@@ -25,6 +26,7 @@ pub enum WipeScope {
     All,
 }
 
+/// Lo que la interfaz puede pedir al núcleo. Es una lista cerrada.
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {

@@ -101,6 +101,7 @@ impl Malformed {
     }
 }
 
+/// Fallo de un caso de uso: el error de la capa que lo originó o una entrada inválida.
 #[derive(Debug, PartialEq, Eq)]
 pub enum AppError {
     Protocol(Error),

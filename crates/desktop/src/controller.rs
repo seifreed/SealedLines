@@ -17,6 +17,7 @@ use sealedlines_protocol::{
 };
 use std::path::PathBuf;
 
+/// Diálogos nativos de archivo, que solo puede abrir quien tiene la ventana.
 pub trait Dialogs {
     fn open(&self, transcript: bool) -> Option<PathBuf>;
     fn save(&self, name: &str) -> Option<PathBuf>;
@@ -44,6 +45,7 @@ pub(super) struct Display {
     pub(super) message: String,
 }
 
+/// Controlador sin ventana: recibe acciones y devuelve proyecciones.
 pub struct Controller {
     pub(super) adapters: Adapters,
     pub(super) session: Session,
@@ -54,6 +56,7 @@ pub struct Controller {
     pub(super) display: Display,
 }
 impl Controller {
+    /// Controlador en la pantalla de inicio, sin ningún almacén abierto.
     pub fn new(adapters: Adapters) -> Self {
         Self {
             session: Session::new(adapters.clock.wall()),
@@ -68,6 +71,7 @@ impl Controller {
             },
         }
     }
+    /// Proyección actual, tras comprobar la inactividad.
     pub fn view(&mut self) -> View {
         self.check_time();
         self.projection(None)
@@ -86,6 +90,7 @@ impl Controller {
             error_code,
         }
     }
+    /// Cierra el almacén abierto y descarta borradores y lecturas en curso.
     pub fn lock(&mut self) {
         // Se llama de forma redundante desde varios hilos y caminos: solo se
         // registra cuando de verdad se cierra un almacén abierto.
@@ -115,6 +120,7 @@ impl Controller {
         };
         self.display.message = "Almacén bloqueado. Los borradores se han descartado".into();
     }
+    /// Ejecuta una acción y devuelve la proyección resultante, con su error si lo hubo.
     pub fn dispatch(&mut self, action: Action, dialogs: &dyn Dialogs) -> View {
         // Una operación por acción, con un identificador aleatorio propio. El
         // sondeo va a nivel TRACE para no escribir una línea por segundo.

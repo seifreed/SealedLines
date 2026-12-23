@@ -1,6 +1,7 @@
 //! Error del protocolo: un código estable y el texto que ve el usuario.
 use std::fmt;
 
+/// Motivo por el que el dominio rechaza un documento o una operación.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
     Format,

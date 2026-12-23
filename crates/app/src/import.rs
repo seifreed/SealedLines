@@ -63,6 +63,8 @@ pub struct Accepted {
     pub added: Vec<u16>,
 }
 
+/// Lee un archivo de intercambio elegido por la persona, acotado al tamaño
+/// máximo de una entrega.
 pub fn read_exchange(files: &dyn ExchangeFiles, path: &Path) -> Result<Vec<u8>, AppError> {
     read_bounded(files, path, DELIVERY_LIMIT)
 }

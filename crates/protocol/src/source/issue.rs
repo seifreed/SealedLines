@@ -28,8 +28,8 @@ impl SourceCase {
         Self::issue(lines, label, FIRST_FORMAT_VERSION, None)
     }
     /// Emite un recibo v2: el tramo se rellena con resúmenes señuelo hasta el
-    /// menor cubo de [`BUCKETS`] y se coloca en un desplazamiento
-    /// aleatorio, de modo que el recibo no revela su tamaño ni dónde empieza.
+    /// menor cubo admitido (16, 32, 64, 128 o 256 posiciones) y se coloca en un
+    /// desplazamiento aleatorio, de modo que el recibo no revela su tamaño ni dónde empieza.
     /// Las posiciones de la selección y de las peticiones son las del recibo:
     /// consulta [`Self::first_position`].
     pub fn new_v2(lines: Vec<FrozenLine>, label: String) -> Result<Self, Error> {

@@ -42,6 +42,7 @@ fn refuse_stale_write(
 }
 
 impl Vault {
+    /// Guarda el expediente de la fuente con su estado completo.
     pub fn save_source(&mut self, case: &SourceCase) -> Result<(), VaultError> {
         self.require(Mode::Source)?;
         let state = case
@@ -56,6 +57,7 @@ impl Vault {
         )
     }
 
+    /// Guarda el expediente del lector con su estado completo.
     pub fn save_viewer(&mut self, case: &ViewerCase) -> Result<(), VaultError> {
         self.require(Mode::Viewer)?;
         let state = case
@@ -148,6 +150,7 @@ impl Vault {
         Ok(())
     }
 
+    /// Carga un expediente de la fuente repitiendo toda su verificación.
     pub fn load_source(&self, id: &str) -> Result<SourceCase, VaultError> {
         self.require(Mode::Source)?;
         let (revision, bytes) = self.load(id)?;
@@ -160,6 +163,7 @@ impl Vault {
         Ok(case)
     }
 
+    /// Carga un expediente del lector repitiendo toda su verificación.
     pub fn load_viewer(&self, id: &str) -> Result<ViewerCase, VaultError> {
         self.require(Mode::Viewer)?;
         let (revision, bytes) = self.load(id)?;
@@ -172,6 +176,7 @@ impl Vault {
         Ok(case)
     }
 
+    /// Identificadores de recibo de una página de expedientes.
     pub fn list_cases(&self, page: usize) -> Result<Vec<String>, VaultError> {
         let limit = i64::try_from(CASES_PER_PAGE).map_err(|_| VaultError::Open)?;
         let offset = page
@@ -207,6 +212,7 @@ impl Vault {
             .map_err(|e| Failure::read("contains_case", &e).reported())
     }
 
+    /// Borra un expediente; sin la confirmación expresa no borra nada y falla.
     pub fn delete_case(&mut self, id: &str, confirmed: bool) -> Result<(), VaultError> {
         if !confirmed {
             tracing::warn!(
