@@ -1,6 +1,6 @@
-//! Errores de la aplicación y de sus puertos: un código estable para el
-//! diagnóstico y el texto que ve la persona.
-use super::{phrase, ports::Mode};
+//! Errores de la aplicación y de sus puertos, cada uno con su código estable.
+//! El texto que lee la persona lo redacta la interfaz.
+use super::ports::Mode;
 use sealedlines_protocol::{Error, codes::CodeError, transcript::ImportError};
 
 /// Fallo del almacén de expedientes, sea cual sea el adaptador.
@@ -41,23 +41,11 @@ impl VaultError {
         }
     }
 }
+/// Se escribe como su código estable: el texto para la persona lo redacta
+/// la interfaz en su idioma, a partir de la clave que le llega.
 impl std::fmt::Display for VaultError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Phrase => return phrase::write_policy(f),
-            Self::Exists => "El almacén ya existe. No se ha sustituido",
-            Self::Open => "No se puede abrir el almacén",
-            Self::Engine => "El cifrado local no está disponible",
-            Self::Mode => "El almacén pertenece a otro modo",
-            Self::Locked => "El almacén está abierto en otra sesión",
-            Self::Write => "No se pudo guardar la operación",
-            Self::Wipe => {
-                "No se pudo completar el borrado. El almacén puede seguir en este equipo. Vuelve a intentarlo"
-            }
-            Self::WipeResidue => {
-                "El almacén ya no se puede abrir, pero quedan archivos sin eliminar en la carpeta de datos. Vuelve a intentarlo o elimínalos a mano"
-            }
-        })
+        f.write_str(self.code())
     }
 }
 impl std::error::Error for VaultError {}
@@ -85,14 +73,11 @@ impl DuressError {
         }
     }
 }
+/// Se escribe como su código estable: el texto para la persona lo redacta
+/// la interfaz en su idioma, a partir de la clave que le llega.
 impl std::fmt::Display for DuressError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Current => "La frase actual del almacén no es correcta",
-            Self::Phrase => return phrase::write_policy(f),
-            Self::Same => "La frase de coacción debe ser distinta de la frase del almacén",
-            Self::Write => "No se pudo guardar el cambio. No se ha modificado nada",
-        })
+        f.write_str(self.code())
     }
 }
 impl std::error::Error for DuressError {}

@@ -1,5 +1,5 @@
-//! Por qué no se acepta una conversación o un tramo: el error que ve la
-//! persona y la comprobación exacta que queda en el registro.
+//! Por qué no se acepta una conversación o un tramo: el motivo, con su
+//! código estable, y la comprobación exacta que queda en el registro.
 
 /// Motivo por el que una conversación exportada o un tramo no se aceptan.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,36 +44,18 @@ impl ImportError {
             Self::Json => "IMP_JSON",
         }
     }
-    /// Frase fija en castellano para la interfaz. No cita el archivo.
-    pub fn message(self) -> &'static str {
-        match self {
-            Self::Input => "No se ha podido abrir ese archivo. Elige un archivo de conversación",
-            Self::Size => "El archivo supera el tamaño máximo de 10 MiB. No se ha leído una parte",
-            Self::Encoding => "El archivo no es texto UTF-8 legible",
-            Self::Header => "El archivo no tiene el formato de una conversación exportada",
-            Self::Count => "El archivo tiene más de 50 000 registros",
-            Self::Range => "Elige un tramo continuo de 1 a 256 mensajes dentro del archivo",
-            Self::Barrier => {
-                "El tramo cruza un evento, un adjunto o un mensaje no apto. Elige otros extremos"
-            }
-            Self::Participants => "El tramo tiene más de 26 participantes. Elige uno menor",
-            Self::Review => "La revisión ha cambiado. Vuelve a revisar el tramo",
-            Self::DateOrder => {
-                "Indica antes si las fechas del archivo empiezan por el día o el mes"
-            }
-            Self::Json => "El archivo no es la exportación de un chat de Telegram",
-        }
-    }
 }
+/// Se escribe como su código estable: el texto para la persona lo redacta
+/// la interfaz en su idioma, a partir de la clave que le llega.
 impl std::fmt::Display for ImportError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.message())
+        f.write_str(self.code())
     }
 }
 impl std::error::Error for ImportError {}
 
-/// Comprobación que falló al leer un archivo. Cada una fija el error que ve
-/// la persona y el motivo que queda en el registro, sin citar el contenido.
+/// Comprobación que falló al leer un archivo. Cada una fija el error que se
+/// devuelve y el motivo que queda en el registro, sin citar el contenido.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Rejection {
     /// Archivo demasiado grande.
@@ -112,7 +94,7 @@ pub(super) enum Rejection {
     NoMessages,
 }
 impl Rejection {
-    /// Error que ve la persona.
+    /// Error que se devuelve a quien pidió la lectura.
     pub(super) fn error(self) -> ImportError {
         match self {
             Self::Size => ImportError::Size,

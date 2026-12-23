@@ -43,25 +43,11 @@ impl CodeError {
         }
     }
 }
+/// Se escribe como su código estable: el texto para la persona lo redacta
+/// la interfaz en su idioma, a partir de la clave que le llega.
 impl fmt::Display for CodeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Empty => "No hay nada que mostrar como códigos",
-            Self::TooLarge => {
-                "Esta salida es demasiado grande para mostrarla como códigos. Guárdala como archivo"
-            }
-            Self::Frame => "Ese código no pertenece a un intercambio de SealedLines",
-            Self::Version => {
-                "Los códigos usan un formato de otra versión. Usa el intercambio por archivo"
-            }
-            Self::Foreign => {
-                "Ese código pertenece a otro envío. Cancela la lectura y vuelve a empezar"
-            }
-            Self::Digest => {
-                "Los códigos leídos no forman un envío íntegro. La lectura empieza de nuevo"
-            }
-            Self::Image => "No se pudo leer la imagen de la cámara",
-        })
+        f.write_str(self.code())
     }
 }
 impl std::error::Error for CodeError {}
