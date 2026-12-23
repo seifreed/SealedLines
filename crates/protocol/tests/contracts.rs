@@ -137,3 +137,101 @@ fn v12_receipt_positions_and_disclosure_byte_limits() {
         Err(Error::Limit)
     );
 }
+
+#[test]
+fn v2_three_contracts_and_fixed_vectors() {
+    let expected: serde_json::Value =
+        serde_json::from_slice(include_bytes!("../../../examples/interop-v2/esperado.json"))
+            .unwrap();
+    for bytes in [
+        include_bytes!("../../../examples/interop-v2/01-inicial.slines").as_slice(),
+        include_bytes!("../../../examples/interop-v2/03-ampliacion.slines"),
+    ] {
+        let envelope = read_document(Document::Envelope, bytes).unwrap();
+        assert_eq!(envelope["v"], 2);
+        let (header, bytes) = read_compact(envelope["delivery"].as_str().unwrap()).unwrap();
+        assert_eq!(header["typ"], "sealedlines-delivery+jwt");
+        let delivery = read_document(Document::Delivery, &bytes).unwrap();
+        assert_eq!(delivery["v"], 2);
+        assert_eq!(delivery["receiptId"], expected["receiptId"]);
+        let receipt = delivery["presentation"]
+            .as_str()
+            .unwrap()
+            .split('~')
+            .next()
+            .unwrap();
+        let (header, bytes) = read_compact(receipt).unwrap();
+        assert_eq!(header["typ"], "sealedlines+sd-jwt");
+        let receipt = read_document(Document::Receipt, &bytes).unwrap();
+        assert_eq!(receipt["v"], 2);
+        assert_eq!(receipt["n"], expected["positions"]);
+        assert_eq!(receipt.as_object().unwrap().len(), 16 + 4);
+    }
+    // Las peticiones son el mismo documento v1, también sobre relleno.
+    for (bytes, slot) in [
+        (
+            include_bytes!("../../../examples/interop-v2/02-pedir-contexto.slines").as_slice(),
+            &expected["afterGrantVisible"][0],
+        ),
+        (
+            include_bytes!("../../../examples/interop-v2/04-pedir-relleno.slines"),
+            &expected["fillerRequested"],
+        ),
+    ] {
+        let request = read_document(Document::Envelope, bytes).unwrap();
+        assert_eq!(request["v"], 1);
+        assert_eq!(request["kind"], "request");
+        assert_eq!(request["receiptId"], expected["receiptId"]);
+        assert_eq!(&request["slot"], slot);
+    }
+}
+
+#[test]
+fn v2_receipt_profile_and_version_boundaries() {
+    let receipt = |version: u64, n: u64, slots: u64| {
+        let mut value = serde_json::json!({"v":version,"n":n,"_sd_alg":"sha-256",
+            "iss":"urn:uuid:00000000-0000-4000-8000-000000000000"});
+        for slot in 1..=slots {
+            let mut bytes = [7; 32];
+            bytes[0] = slot as u8;
+            value[format!("m{slot:03}")] =
+                serde_json::json!({"_sd":[BASE64_URL_SAFE_NO_PAD.encode(bytes)]});
+        }
+        serde_json::to_vec(&value).unwrap()
+    };
+    for bucket in [16, 32, 64, 128, 256] {
+        assert!(read_document(Document::Receipt, &receipt(2, bucket, bucket)).is_ok());
+    }
+    // El tamaño real no es un valor admitido: solo los cubos.
+    for n in [1, 3, 15, 17, 100, 255] {
+        assert_eq!(
+            read_document(Document::Receipt, &receipt(2, n, n)),
+            Err(Error::Format),
+            "{n}"
+        );
+    }
+    // Todas las posiciones del cubo están presentes.
+    assert_eq!(
+        read_document(Document::Receipt, &receipt(2, 32, 16)),
+        Err(Error::Profile)
+    );
+    // La v1 no cambia y las versiones desconocidas siguen fuera.
+    assert!(read_document(Document::Receipt, &receipt(1, 3, 3)).is_ok());
+    assert_eq!(
+        read_document(Document::Receipt, &receipt(3, 16, 16)),
+        Err(Error::Version)
+    );
+    let initial = include_bytes!("../../../examples/interop-v2/01-inicial.slines");
+    let mut envelope: serde_json::Value = serde_json::from_slice(initial).unwrap();
+    envelope["v"] = 3.into();
+    assert_eq!(
+        read_document(Document::Envelope, &serde_json::to_vec(&envelope).unwrap()),
+        Err(Error::Version)
+    );
+    envelope["v"] = 2.into();
+    envelope["extra"] = 1.into();
+    assert_eq!(
+        read_document(Document::Envelope, &serde_json::to_vec(&envelope).unwrap()),
+        Err(Error::Format)
+    );
+}

@@ -1,6 +1,6 @@
 # Intercambio de archivos y verificación
 
-**Perfil SealedLines v1.** Los formatos de aplicación definidos aquí utilizan los mecanismos publicados en los RFC citados al final. No se asigna a ninguno de esos estándares el significado de una identidad real o de una prueba de origen.
+**Perfil SealedLines v1.** Los formatos de aplicación definidos aquí utilizan los mecanismos publicados en los RFC citados al final. No se asigna a ninguno de esos estándares el significado de una identidad real o de una prueba de origen. Las secciones 1 a 6 describen la versión 1, que no cambia. La [sección 7](#7-versión-2-menos-metadatos-en-los-huecos) define la versión 2, que solo modifica el recibo para revelar menos sobre lo no entregado.
 
 ## 1. Tres archivos, dos niveles de firma
 
@@ -106,3 +106,68 @@ Si una candidata no admite el perfil, probar otra implementación mantenida de R
 - [RFC 9901, formato y validación de SD-JWT](https://www.rfc-editor.org/rfc/rfc9901.html), especialmente §§4, 7, 9.10, 9.11 y 10.
 - [RFC 7515, JSON Web Signature](https://www.rfc-editor.org/rfc/rfc7515.html), [RFC 7517, JSON Web Key](https://www.rfc-editor.org/rfc/rfc7517.html) y [RFC 7518, algoritmos JOSE](https://www.rfc-editor.org/rfc/rfc7518.html).
 - [RFC 8725, buenas prácticas para JWT](https://www.rfc-editor.org/rfc/rfc8725.html) y [RFC 9864, identificadores de algoritmo](https://www.rfc-editor.org/rfc/rfc9864.html).
+
+## 7. Versión 2: menos metadatos en los huecos
+
+El recibo v1 declara el número exacto de mensajes del tramo y numera las posiciones desde el primero. La versión 2 mantiene todo el modelo (recibo SD-JWT conservado literalmente, firma exterior por entrega, petición por posición, ampliación de una sola posición) y cambia el recibo para que quien lo reciba no sepa cuántos mensajes fijó la fuente ni dónde empieza y acaba el tramo. El motivo, las alternativas y los límites están en la [decisión 0015](decisions/0015-formato-v2-metadatos.md).
+
+### Qué cambia
+
+| Elemento | Regla v2 |
+|---|---|
+| Versión | `v` entero 2 en el sobre, en la entrega firmada y en el recibo. Las tres coinciden; cualquier mezcla se rechaza. Esquemas `envelope-v2`, `delivery-v2` y `receipt-v2`. Cabecera JWS y revelación usan los contratos v1. |
+| Tamaño del recibo | `n` es un cubo: 16, 32, 64, 128 o 256, el menor que contiene el tramo real. El recibo tiene exactamente las propiedades `m001` … `mNNN` de ese cubo. `n` ya no es el número de mensajes. |
+| Relleno | Cada posición sin mensaje contiene un único resumen señuelo de SD-JWT (RFC 9901 §4.2.5) generado por la biblioteca. Tiene la forma de una posición real no revelada, `{"_sd":["…"]}`, y no existe revelación que lo abra. Los señuelos solo se admiten así: uno por posición de relleno. Las posiciones con mensaje siguen las reglas v1. |
+| Colocación | Los mensajes ocupan posiciones contiguas `d+1 … d+t`. El desplazamiento `d` se elige al azar, uniforme entre 0 y `n − t`, con el generador del sistema. No hay relleno entre mensajes. |
+| Posiciones | `slots`, `slot` y el nombre interior de cada revelación usan posiciones del recibo, no índices del tramo. La contigüidad entre posiciones conserva el significado de «anterior». |
+| Petición | No tiene versión 2. Es el mismo documento `request` con `v` = 1 y `slot` entre 1 y `n`. |
+| Lo demás | Claves, cabeceras, tipos JWS, `receiptId`, `requestId`, límites, orden de las revelaciones y secuencia del verificador, sin cambios. |
+
+Ejemplo lógico de un tramo de tres mensajes en un cubo de 16 con desplazamiento 2. Solo se entrega la posición 5.
+
+```json
+{
+  "v": 2,
+  "iss": "urn:uuid:…",
+  "n": 16,
+  "_sd_alg": "sha-256",
+  "m001": {"_sd": ["SEÑUELO"]},
+  "m002": {"_sd": ["SEÑUELO"]},
+  "m003": {"_sd": ["RESUMEN_DE_UN_MENSAJE_NO_ENTREGADO"]},
+  "m004": {"_sd": ["RESUMEN_DE_UN_MENSAJE_NO_ENTREGADO"]},
+  "m005": {"_sd": ["RESUMEN_DE_LA_REVELACION_ENTREGADA"]},
+  "m006": {"_sd": ["SEÑUELO"]},
+  "…": "hasta m016"
+}
+```
+
+Quien recibe el archivo ve dieciséis resúmenes de 32 octetos y una revelación. No puede distinguir `m001` de `m003`.
+
+### Peticiones sobre relleno
+
+El visor muestra todas las posiciones del cubo y puede pedir cualquiera que no esté revelada. Si la posición es de relleno, la fuente lo ve al abrir la petición (`PROTO_FILLER`, «Esa posición es de relleno: no hay ningún mensaje que compartir»), no puede concederla y no se genera ningún archivo ni se anota nada en el expediente. Para el visor es indistinguible de una negativa, que tampoco se comunica. La confirmación de exposición total de la fuente se calcula sobre los mensajes reales: el destinatario seguirá viendo posiciones privadas aunque se le haya entregado todo el tramo.
+
+### Qué aprende el receptor y qué no
+
+No aprende, dentro del cubo: cuántos mensajes tiene el tramo; cuántos mensajes reales preceden al primero revelado o siguen al último; si queda o no contexto sin entregar en los extremos. El recibo, y por tanto la parte del archivo que no son revelaciones, tiene la misma forma y el mismo tamaño para cualquier tramo del mismo cubo.
+
+Sí aprende, igual que en la v1 o como consecuencia del diseño:
+
+- el cubo: con `n` = 16 el tramo tiene de 1 a 16 mensajes; con un cubo mayor, más de la mitad del cubo;
+- una cota inferior: el tramo abarca al menos desde la primera posición revelada hasta la última;
+- las distancias exactas entre mensajes revelados, porque todo lo que queda entre dos mensajes revelados son mensajes reales;
+- el orden de los mensajes revelados y cuántos se revelan en cada entrega;
+- la longitud de cada texto revelado, y con ella el tamaño de cada archivo; los textos no se rellenan;
+- una pista estadística débil sobre el tamaño: el desplazamiento es uniforme, pero su rango depende del tamaño, así que una posición revelada muy cerca de un extremo del cubo es más probable con tramos grandes;
+- la clave pública, la referencia del recibo, los identificadores de petición y el alias de cada mensaje revelado.
+
+Con el tiempo, una fuente que concede todo lo que existe deja como únicas posiciones privadas el relleno y lo que decidió no entregar. El destinatario no puede separar una cosa de otra, y la fuente tampoco puede demostrarle que no queda nada.
+
+### Compatibilidad y negociación
+
+- No hay negociación en línea: las aplicaciones no se conectan. La versión la decide quien emite y va en el archivo.
+- Un lector que solo conoce la v1 rechaza un archivo v2 con `PROTO_VERSION` («Formato de otra versión») antes de validar ningún otro campo, sin cambiar su estado. SealedLines Verify anterior lo rechaza con `E_SCHEMA`. Ambos comportamientos se han ejecutado con el código previo a esta versión sobre `examples/interop-v2/`.
+- Este lector admite `v` = 1 para los tres tipos de sobre y `v` = 2 para `initial` y `grant`. Cualquier otra versión, o un `request` con `v` = 2, es `PROTO_VERSION`.
+- Un expediente es de una sola versión: la ampliación debe llevar literalmente el recibo conservado, así que una ampliación v1 nunca entra en un expediente v2 ni al revés.
+- La emisión por defecto sigue siendo v1. La v2 se emite desde el núcleo con `SourceCase::new_v2`; la interfaz de escritorio todavía no la ofrece al preparar una entrega, aunque su visor y sus almacenes sí la leen.
+- `examples/interop-v2/` contiene una entrega inicial, una petición, su ampliación y una petición sobre relleno, con firmas reales sobre datos ficticios y claves efímeras. Son contratos de lectura de la v2.

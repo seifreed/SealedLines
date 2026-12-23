@@ -1,6 +1,6 @@
 # SealedLines Verify
 
-Verificador técnico independiente de SealedLines v1, sin Rust, Tauri, almacenes ni claves privadas. Lee archivos locales mediante JOSE (`jose`) y SD-JWT de Identity Common TS (`@sd-jwt/core`). Comparte únicamente los contratos JSON Schema públicos de `schemas/`, no el código del verificador Rust. La licencia del código es [MIT](../LICENSE).
+Verificador técnico independiente de SealedLines v1 y v2, sin Rust, Tauri, almacenes ni claves privadas. Lee archivos locales mediante JOSE (`jose`) y SD-JWT de Identity Common TS (`@sd-jwt/core`). Comparte únicamente los contratos JSON Schema públicos de `schemas/`, no el código del verificador Rust. La licencia del código es [MIT](../LICENSE).
 
 ## Preparar y usar
 
@@ -15,6 +15,8 @@ node verify/cli.mjs examples/interop/01-inicial.slines examples/interop/02-pedir
 La instalación descarga las diez dependencias de este verificador; no instala ni compila la aplicación. Después funciona sin conexión. Conserva juntos `verify/` y `schemas/`; `examples/` solo hace falta para repetir las muestras y pruebas. Si ya preparaste el entorno completo, también puedes usar `npm run verify -- ARCHIVO`.
 
 Por defecto muestra referencia, estado y posiciones, sin cuerpos ni alias. `--show-text` autoriza mostrarlos como JSON. En toda la salida se escapan como `\uXXXX` los caracteres que alterarían un terminal: controles C0, DEL, controles C1 (U+0080–U+009F), separadores U+2028/U+2029, marcas y controles bidireccionales (U+061C, U+200E, U+200F, U+202A–U+202E, U+2066–U+2069) y U+FEFF; el JSON sigue siendo válido y conserva el texto exacto. `--help` muestra la línea de uso. `--receipt-id IDENTIFICADOR` coteja localmente una referencia recibida por otro canal: su igualdad no acredita una identidad humana. Las claves y los esquemas no se buscan en Internet. No escribe archivos ni incorpora datos a un almacén.
+
+Lee los dos formatos de intercambio. La salida incluye `format` (1 o 2). En el formato 2 el recibo se rellena hasta un tamaño fijo, así que `lines` contiene 16, 32, 64, 128 o 256 posiciones y una posición `private` puede ser un mensaje no entregado o relleno sin mensaje: el verificador no puede distinguirlos y lo recuerda en el campo `relleno`. Ejemplo: `node verify/cli.mjs examples/interop-v2/01-inicial.slines`.
 
 Comprueba la firma exterior, la interior, el perfil completo, las revelaciones exactas, las posiciones y la continuidad literal del recibo. Para una ampliación exige los tres archivos en orden inicial/petición/ampliación, con la misma referencia, identificador y posición solicitada. Es una auditoría de ese conjunto explícito: **no convierte una petición aportada en una petición local pendiente del visor**, no administra cancelaciones y no sustituye su estado persistente. Cada ejecución comprueba una inicial y, opcionalmente, un único par petición/ampliación.
 
@@ -36,16 +38,16 @@ La línea nunca incluye contenido de los archivos, argumentos, rutas ni mensajes
 | `E_SIZE` | Archivo vacío o mayor de 12 MiB, petición mayor de 4096 bytes, o presentación o recibo por encima de su límite. |
 | `E_ENCODING` | Marca BOM inicial o bytes que no son UTF-8 válido. |
 | `E_JSON` | No es JSON estricto: sintaxis, comentarios, claves duplicadas, números no enteros, Unicode mal formado o profundidad excesiva. |
-| `E_SCHEMA` | El sobre no cumple su esquema v1 (campo ausente, sobrante o con formato o versión no admitidos). |
+| `E_SCHEMA` | El sobre no cumple el esquema de su versión (campo ausente, sobrante o con formato o versión no admitidos), es una petición que no es v1, o es un sobre v2 cuya entrega declara otra versión. |
 | `E_KIND` | Tipo de sobre inesperado para su posición (inicial, petición, ampliación) o distinto del tipo firmado. |
 | `E_KEY` | La clave pública del sobre inicial no es un punto P-256 válido en codificación canónica. |
 | `E_OUTER_SIGNATURE` | Firma exterior (entrega): JWS malformada, cabecera o tipo no admitidos, o firma que la clave no verifica. |
 | `E_RECEIPT_SIGNATURE` | Firma interior (recibo): JWS malformada, cabecera o tipo no admitidos, o firma que la clave no verifica. |
-| `E_PROFILE` | Contenido con firma válida (entrega o recibo) que no cumple el perfil v1. |
+| `E_PROFILE` | Contenido con firma válida (entrega o recibo) que no cumple el perfil de la versión del sobre: campos, versión distinta o, en el formato 2, un tamaño de recibo que no es 16, 32, 64, 128 o 256. |
 | `E_RECEIPT_ID` | La referencia declarada en la entrega no es el resumen del recibo que contiene. |
 | `E_SD_JWT` | Presentación SD-JWT malformada o rechazada por la biblioteca, por ejemplo una revelación que no corresponde a ningún resumen firmado. |
 | `E_DISCLOSURE` | Revelación malformada, repetida, con sal o texto no admitidos, o distinta de lo que reconstruye la biblioteca. |
-| `E_POSITION` | Posiciones declaradas desordenadas, fuera de rango o distintas de las reveladas; o petición sobre una posición que ya estaba revelada. |
+| `E_POSITION` | Posiciones declaradas desordenadas, fuera de rango o distintas de las reveladas (incluida una posición de relleno); o petición sobre una posición que ya estaba revelada. |
 | `E_CHAIN` | La petición o la ampliación pertenecen a otro recibo que el del archivo inicial. |
 | `E_REQUEST_MISMATCH` | La ampliación no responde a esa petición: identificador distinto o posición distinta de la solicitada. |
 | `E_RECEIPT_MISMATCH` | La referencia del recibo no coincide con la indicada en `--receipt-id`. |
@@ -63,4 +65,4 @@ npm --prefix verify audit
 npm --prefix verify outdated
 ```
 
-Catorce pruebas cubren los cinco contratos originales, casos nuevos con claves efímeras, firmas interior/exterior, perfil con firmas nuevas válidas, discrepancias de contexto, JSON estricto, el código y el archivo de cada clase de fallo y la salida del CLI: mensajes exactos de stderr, errores de uso, escapado para terminal y ausencia de esquemas o dependencias. El intercambio de desarrollo también comprueba emisiones Rust nuevas con este módulo. La ejecución sin red se ha contrastado en contenedor Linux ARM64; no es una auditoría externa ni una prueba nativa de Windows.
+Diecinueve pruebas cubren los cinco contratos originales, los ejemplos y emisiones nuevas del formato 2 (cubo completo, señuelos de la biblioteca, tamaño de archivo independiente del tamaño real, mezcla de versiones), casos nuevos con claves efímeras, firmas interior/exterior, perfil con firmas nuevas válidas, discrepancias de contexto, JSON estricto, el código y el archivo de cada clase de fallo y la salida del CLI: mensajes exactos de stderr, errores de uso, escapado para terminal y ausencia de esquemas o dependencias. El intercambio de desarrollo también comprueba emisiones Rust nuevas con este módulo. La ejecución sin red se ha contrastado en contenedor Linux ARM64; no es una auditoría externa ni una prueba nativa de Windows.

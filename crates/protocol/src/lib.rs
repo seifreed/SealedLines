@@ -18,6 +18,9 @@ use std::{fmt, sync::LazyLock, time::Instant};
 
 pub const DELIVERY_LIMIT: usize = 12 * 1024 * 1024;
 pub const REQUEST_LIMIT: usize = 4096;
+/// Tamaños de recibo admitidos en la versión 2: el tramo real se rellena hasta
+/// el menor que lo contiene.
+pub const BUCKETS: [u16; 5] = [16, 32, 64, 128, 256];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -33,6 +36,7 @@ pub enum Error {
     AlreadyExposed,
     StalePreview,
     ConsentRequired,
+    Filler,
 }
 
 impl Error {
@@ -51,6 +55,7 @@ impl Error {
             Self::AlreadyExposed => "PROTO_ALREADY_EXPOSED",
             Self::StalePreview => "PROTO_STALE_PREVIEW",
             Self::ConsentRequired => "PROTO_CONSENT_REQUIRED",
+            Self::Filler => "PROTO_FILLER",
         }
     }
 }
@@ -70,6 +75,7 @@ impl fmt::Display for Error {
             Self::AlreadyExposed => "Esa posición ya está autorizada en este expediente",
             Self::StalePreview => "Vuelve a revisar la selección",
             Self::ConsentRequired => "Confirma que todo el tramo quedará visible",
+            Self::Filler => "Esa posición es de relleno: no hay ningún mensaje que compartir",
         })
     }
 }
@@ -135,7 +141,9 @@ fn because(reason: &'static str, error: Error) -> Rejection {
     }
 }
 
-static VALIDATORS: LazyLock<[jsonschema::Validator; 5]> = LazyLock::new(|| {
+/// Los cinco contratos v1, en el orden de [`Document`], y los tres que cambian
+/// en la versión 2 (sobre, entrega y recibo).
+static VALIDATORS: LazyLock<[jsonschema::Validator; 8]> = LazyLock::new(|| {
     let started = Instant::now();
     let validators = [
         include_str!("../../../schemas/envelope.schema.json"),
@@ -143,6 +151,9 @@ static VALIDATORS: LazyLock<[jsonschema::Validator; 5]> = LazyLock::new(|| {
         include_str!("../../../schemas/delivery.schema.json"),
         include_str!("../../../schemas/receipt.schema.json"),
         include_str!("../../../schemas/disclosure.schema.json"),
+        include_str!("../../../schemas/envelope-v2.schema.json"),
+        include_str!("../../../schemas/delivery-v2.schema.json"),
+        include_str!("../../../schemas/receipt-v2.schema.json"),
     ]
     .map(|schema| {
         let schema: Value = serde_json::from_str(schema).expect("Esquema integrado válido");
@@ -210,15 +221,23 @@ fn read_inner(document: Document, bytes: &[u8]) -> Result<Value, Rejection> {
         return Err(over(limit));
     }
     let value = strict::parse_classified(bytes).map_err(|reason| because(reason, Error::Format))?;
+    // Fuera de la versión 1 solo se admiten las combinaciones que este lector
+    // implementa: sobre v2 `initial` o `grant`, entrega v2 y recibo v2. La
+    // petición no tiene versión 2. Todo lo demás es de otra versión.
+    let mut validator = document as usize;
     if matches!(
         document,
         Document::Envelope | Document::Delivery | Document::Receipt
-    ) && value
-        .get("v")
-        .and_then(Value::as_u64)
-        .is_some_and(|v| v != 1)
+    ) && let Some(version) = value.get("v").and_then(Value::as_u64)
+        && version != 1
     {
-        return Err(Error::Version.into());
+        let kind = value.get("kind").and_then(Value::as_str);
+        validator = match document {
+            Document::Envelope if version == 2 && matches!(kind, Some("initial" | "grant")) => 5,
+            Document::Delivery if version == 2 => 6,
+            Document::Receipt if version == 2 => 7,
+            _ => return Err(Error::Version.into()),
+        };
     }
     if matches!(document, Document::Envelope)
         && value.get("kind").and_then(Value::as_str) == Some("request")
@@ -226,7 +245,7 @@ fn read_inner(document: Document, bytes: &[u8]) -> Result<Value, Rejection> {
     {
         return Err(over(REQUEST_LIMIT));
     }
-    if !VALIDATORS[document as usize].is_valid(&value) {
+    if !VALIDATORS[validator].is_valid(&value) {
         return Err(because("schema", Error::Format));
     }
     match document {

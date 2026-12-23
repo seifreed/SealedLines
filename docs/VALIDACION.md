@@ -8,7 +8,7 @@
 
 | Situación que importa al usuario | Comportamiento exigido | Límite que debe explicar la guía |
 |---|---|---|
-| El destinatario solo debe leer las líneas aprobadas | Serializar únicamente la selección revisada y comprobarla antes de guardar. | Los huecos revelan posiciones y tamaño del tramo. |
+| El destinatario solo debe leer las líneas aprobadas | Serializar únicamente la selección revisada y comprobarla antes de guardar. | En el formato v1, el que emite la aplicación, los huecos revelan sus posiciones y el tamaño exacto del tramo. En el v2 revelan el cubo de tamaño, las distancias entre mensajes revelados y una cota inferior del tramo, no su tamaño ni dónde empieza o acaba. |
 | Se recibe una petición de procedencia incierta | Mostrar la posición y solicitar confirmación del destinatario y del texto. Nunca responder automáticamente. | Una petición no prueba identidad. |
 | Cambia el contenido de una entrega | Descartar la entrega entera si falla una firma, una referencia o la comprobación de posiciones. | Una primera clave suministrada por una persona desconocida sigue siendo desconocida. |
 | Dos entregas combinadas revelan datos adicionales | Mostrar el acumulado por recibo, incluida cualquier salida con resultado incierto. | El visor puede correlacionar el contenido leído. Otros recibos, capturas y envíos manuales quedan fuera del cálculo. |
@@ -25,7 +25,8 @@
 | Cuerpos y alias del tramo | Sí | Todos, cifrados | Solo revelados, cifrados | Solo los de esta entrega |
 | Clave privada de firma | Solo motor al firmar | Sí, cifrada | No | No |
 | Sales y revelaciones | Solo motor | Conjunto completo cifrado | Solo las reveladas | Solo las de esta entrega |
-| Posiciones, número total y resúmenes SD-JWT | Al preparar el recibo | Sí | Sí | Recibo en cada entrega |
+| Posiciones, número total y resúmenes SD-JWT | Al preparar el recibo | Sí | Sí | Recibo en cada entrega. En el formato v2 el número total es un cubo y parte de los resúmenes son relleno |
+| Desplazamiento y tamaño real del tramo (v2) | Al preparar el recibo | Sí, deducible de las revelaciones cifradas | No | No |
 | Etiqueta privada de destino | Fuente | Sí | No | No |
 | Referencia pública, posición e ID de petición | Al gestionar peticiones | Si se importa | Si se genera | Petición y datos correspondientes en la ampliación |
 | Frase del almacén | Solo al crear o desbloquear | No como dato recuperable | No como dato recuperable | No |
@@ -45,6 +46,7 @@ Un nombre, fecha o dirección escritos dentro del cuerpo se consideran texto lit
 | `REQUEST_MISMATCH` | «No hay una petición pendiente que corresponda a este mensaje». Conservar las peticiones existentes. |
 | `ALREADY_APPLIED` | «Ya se había comprobado». Resultado idempotente. |
 | `ALREADY_EXPOSED` | «Esa posición ya está autorizada en este expediente». Ofrecer revisar y reenviar la salida original que corresponda. |
+| `FILLER` | «Esa posición es de relleno: no hay ningún mensaje que compartir». Solo en la fuente y con el formato v2. No genera archivo ni se comunica al visor. |
 | `STALE_PREVIEW` / `LOCKED` | Volver a revisar o desbloquear. Nunca continuar una autorización caducada. |
 | `VAULT_OPEN` / `VAULT_ENGINE` | «No se puede abrir el almacén» o «El cifrado local no está disponible». No crear otra base automáticamente. |
 | `WRITE_PENDING` | «El archivo podría haberse guardado. Puedes repetir la exportación». Recuperar los mismos bytes. |
@@ -86,6 +88,10 @@ Cada ID debe asociarse a una prueba automatizada o a una ficha manual con versi�
 | V26 | Borrar el caso de la fuente y reabrir el visor | En origen desaparece del listado y no se puede ampliar. La copia recibida continúa verificándose. |
 | V27 | Intentar operaciones de otro modo en la prueba del servicio de aplicación | Se deniegan en Rust, independientemente de lo que muestre la UI. |
 | V28 | Crear una conversación de prueba con el perfil admitido de cada sistema móvil | Contrastar manualmente la interpretación con la conversación ficticia. Publicar las versiones y límites efectivamente comprobados. |
+
+| V29 | Emitir en formato v2 tramos de todos los tamaños de un cubo con el mismo mensaje revelado en la misma posición | Archivos de igual tamaño y recibos idénticos salvo valores aleatorios. Ninguna posición no revelada se distingue por su forma. El desplazamiento cubre su rango y no saca el tramo del cubo. |
+| V30 | Abrir, pedir, ampliar y reiniciar un expediente v2; pedir una posición de relleno | Mismo recibo y posiciones del cubo tras reiniciar. La petición sobre relleno no produce archivo ni cambia el expediente de la fuente. |
+| V31 | Mezclar versiones entre sobre, entrega y recibo, usar un tamaño que no es un cubo y abrir un archivo v2 con un lector v1 | Rechazo en cada caso, con «Formato de otra versión» en el lector v1 y sin cambio de estado. Los ejemplos y pruebas v1 pasan sin modificarse. |
 
 Añadir las 18 pruebas IMP del adaptador, las nueve parejas de plataformas, dos reconstrucciones por plataforma y el ensayo de usabilidad. La identificación por categorías permite repetir un subconjunto durante desarrollo. La entrega final requiere evidencia de todos los bloques aplicables.
 

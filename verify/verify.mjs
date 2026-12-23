@@ -72,7 +72,17 @@ const inFileAsync = async (file, action) => {
   }
 };
 
-const SCHEMAS = ["envelope", "header", "delivery", "receipt", "disclosure"];
+// Los cinco contratos v1 y los tres que cambian en la versión 2. Cabecera y revelación son comunes.
+const SCHEMAS = [
+  "envelope",
+  "header",
+  "delivery",
+  "receipt",
+  "disclosure",
+  "envelope-v2",
+  "delivery-v2",
+  "receipt-v2",
+];
 let validators = null;
 // Carga perezosa: un `schemas/` ausente o dañado se comunica con su código, no al importar el módulo.
 function loadValidators() {
@@ -108,8 +118,11 @@ function b64(text, limit, code) {
   check(bytes.toString("base64url") === text, code);
   return bytes;
 }
-export function document(name, bytes, limit = MAX_FILE) {
-  const validate = loadValidators()[name];
+// `version` elige el contrato del contenido firmado (entrega y recibo) y la fija el sobre que lo
+// transporta. El sobre declara la suya: con `v` = 2 se valida contra el contrato v2, que solo admite
+// `initial` y `grant`; la petición no tiene versión 2.
+export function document(name, bytes, limit = MAX_FILE, version = 1) {
+  const loaded = loadValidators();
   check(bytes.length > 0 && bytes.length <= limit, "E_SIZE");
   check(
     !(bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191),
@@ -156,14 +169,18 @@ export function document(name, bytes, limit = MAX_FILE) {
   } catch (error) {
     throw new VerifyError("E_JSON", { cause: error });
   }
-  check(validate(value), "E_SCHEMA");
+  const second =
+    name === "envelope"
+      ? value?.v === 2
+      : version === 2 && (name === "delivery" || name === "receipt");
+  check(loaded[second ? `${name}-v2` : name](value), "E_SCHEMA");
   if (name === "envelope" && value.kind === "request")
     check(bytes.length <= 4096, "E_SIZE");
   return value;
 }
 // `signature` cubre la JWS malformada, el tipo inesperado y la firma inválida; el contenido
 // firmado que no cumple su esquema se comunica como E_PROFILE.
-async function jws(compact, key, typ, kind, signature) {
+async function jws(compact, key, typ, kind, signature, version) {
   check(typeof compact === "string", signature);
   const parts = compact.split(".");
   check(parts.length === 3, signature);
@@ -184,18 +201,41 @@ async function jws(compact, key, typ, kind, signature) {
   }
   check(Buffer.from(result.payload).equals(payload), signature);
   try {
-    return document(kind, payload);
+    return document(kind, payload, MAX_FILE, version);
   } catch (error) {
     throw regroup("E_PROFILE", error);
   }
 }
+// Versión que declara el contenido de una JWS, sin verificarla. Solo sirve para comprobar que
+// coincide con la del sobre; si no se puede leer, lo comunica después el paso de la firma.
+function declaredVersion(compact) {
+  try {
+    return JSON.parse(
+      Buffer.from(compact.split(".")[1], "base64url").toString("utf8"),
+    )?.v;
+  } catch {
+    return undefined;
+  }
+}
+// Lee un sobre de entrega. En la versión 2 exige, antes de cualquier firma, que el contenido
+// declare esa misma versión: un sobre v2 con una entrega de otra versión no cumple su contrato.
+function deliveryEnvelope(bytes) {
+  const envelope = document("envelope", bytes);
+  if (envelope.v === 2 && typeof envelope.delivery === "string") {
+    const declared = declaredVersion(envelope.delivery);
+    check(declared === undefined || declared === 2, "E_SCHEMA");
+  }
+  return envelope;
+}
 async function delivery(envelope, key) {
+  const version = envelope.v;
   const outer = await jws(
     envelope.delivery,
     key,
     "sealedlines-delivery+jwt",
     "delivery",
     "E_OUTER_SIGNATURE",
+    version,
   );
   check(outer.kind === envelope.kind, "E_KIND");
   check(Buffer.byteLength(outer.presentation) <= 8 * 1024 * 1024, "E_SIZE");
@@ -208,6 +248,7 @@ async function delivery(envelope, key) {
     "sealedlines+sd-jwt",
     "receipt",
     "E_RECEIPT_SIGNATURE",
+    version,
   );
   const receiptId = hash(Buffer.from(receipt, "ascii"));
   check(receiptId === outer.receiptId, "E_RECEIPT_ID");
@@ -271,6 +312,7 @@ async function delivery(envelope, key) {
           "sealedlines+sd-jwt",
           "receipt",
           "E_RECEIPT_SIGNATURE",
+          version,
         );
         return true;
       } catch {
@@ -319,7 +361,7 @@ async function delivery(envelope, key) {
         .join(",") === outer.slots.join(","),
     "E_POSITION",
   );
-  return { receiptId, receipt, lines, outer };
+  return { receiptId, receipt, lines, outer, version };
 }
 // Auditor sin persistencia: coteja un par explícito petición/respuesta; no lo convierte en petición local del visor.
 // Rechaza con VerifyError: `code` es uno de CODES y `file` (1..3) indica el archivo, si procede.
@@ -332,7 +374,7 @@ export async function verifyChain(
   try {
     loadValidators();
     const { initial, key, first } = await inFileAsync(1, async () => {
-      const initial = document("envelope", initialBytes);
+      const initial = deliveryEnvelope(initialBytes);
       check(initial.kind === "initial", "E_KIND");
       for (const coordinate of ["x", "y"])
         check(b64(initial.key[coordinate], 43, "E_KEY").length === 32, "E_KEY");
@@ -352,7 +394,7 @@ export async function verifyChain(
     if (requestBytes !== null || grantBytes !== null) {
       check(requestBytes !== null && grantBytes !== null, "E_USAGE");
       const request = inFile(2, () => document("envelope", requestBytes)),
-        grant = inFile(3, () => document("envelope", grantBytes));
+        grant = inFile(3, () => deliveryEnvelope(grantBytes));
       inFile(2, () => check(request.kind === "request", "E_KIND"));
       const second = await inFileAsync(3, async () => {
         check(grant.kind === "grant", "E_KIND");
@@ -380,7 +422,10 @@ export async function verifyChain(
         second.lines[i].kind === "revealed" ? second.lines[i] : line,
       );
     }
+    // En el formato 2 el número de posiciones es un cubo fijo y una posición privada puede ser
+    // relleno sin mensaje: `lines` no dice cuántos mensajes tiene el tramo.
     return {
+      format: first.version,
       receipt_id: first.receiptId,
       comparison:
         expectedReceipt === null ? "pendiente" : "identificador coincidente",
