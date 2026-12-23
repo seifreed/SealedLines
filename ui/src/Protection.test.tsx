@@ -2,39 +2,13 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { App } from "./App";
-import { resetReports } from "./report";
-import type { Action, View } from "./types";
-const state = vi.hoisted(() => ({
-  view: null as View | null,
-  actions: [] as Action[],
-}));
-vi.mock("@tauri-apps/api/webview", () => ({
-  getCurrentWebview: () => ({ setZoom: async () => undefined }),
-}));
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(async (command: string, args: { action: Action }) => {
-    if (command !== "dispatch") return undefined;
-    state.actions.push(args.action);
-    return state.view;
-  }),
-}));
-vi.mock("@tauri-apps/api/event", () => ({
-  listen: vi.fn(async () => () => undefined),
-}));
+import type { View } from "./ipc/types";
+import { core as state, viewOf } from "./test/harness";
+
 const sent = () =>
   state.actions.filter((a) => a.type !== "status" && a.type !== "interact");
 function show(view: Partial<View>) {
-  resetReports();
-  state.actions = [];
-  state.view = {
-    mode: null,
-    locked: true,
-    screen: { type: "home" },
-    message: "",
-    error: null,
-    error_code: null,
-    ...view,
-  };
+  state.view = viewOf(view);
   render(<App />);
   return userEvent.setup();
 }

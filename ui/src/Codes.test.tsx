@@ -7,31 +7,10 @@ import {
 } from "@testing-library/react";
 import axe from "axe-core";
 import { App } from "./App";
-import { CodesScreen, FRAME_MS, lumaBase64, modulePath } from "./Codes";
-import { resetReports } from "./report";
-import type { Action, CodeFrame, Preview, View } from "./types";
-
-const state = vi.hoisted(() => ({
-  view: null as View | null,
-  actions: [] as Action[],
-  listeners: new Map<string, () => void>(),
-}));
-vi.mock("@tauri-apps/api/webview", () => ({
-  getCurrentWebview: () => ({ setZoom: async () => undefined }),
-}));
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(async (command: string, args: { action: Action }) => {
-    if (command !== "dispatch") return undefined;
-    state.actions.push(args.action);
-    return state.view;
-  }),
-}));
-vi.mock("@tauri-apps/api/event", () => ({
-  listen: vi.fn(async (name: string, callback: () => void) => {
-    state.listeners.set(name, callback);
-    return () => state.listeners.delete(name);
-  }),
-}));
+import { CodesScreen, FRAME_MS } from "./Codes";
+import type { Action, CodeFrame, Preview, View } from "./ipc/types";
+import { lumaBase64, modulePath } from "./lib/qr";
+import { openView as open, core as state } from "./test/harness";
 
 /** Matriz sintética: los bits indicados, por filas, empaquetados en base64. */
 function frame(size: number, dark: number[]): CodeFrame {
@@ -42,14 +21,6 @@ function frame(size: number, dark: number[]): CodeFrame {
 }
 const first = frame(3, [0, 1, 4, 8]);
 const frames = [first, frame(3, [2]), frame(3, [3, 4, 5])];
-const open = (screenView: View["screen"], mode: View["mode"] = "viewer") => ({
-  mode,
-  locked: false,
-  screen: screenView,
-  message: "",
-  error: null,
-  error_code: null,
-});
 const preview = (purpose: Preview["purpose"]): Preview => ({
   exposure: null,
   id: "ticket",
@@ -77,9 +48,6 @@ function fakeCamera() {
 }
 const originalMatchMedia = window.matchMedia;
 beforeEach(() => {
-  resetReports();
-  state.actions = [];
-  state.listeners.clear();
   state.view = open({ type: "home" }, null);
   vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
   Object.defineProperty(HTMLMediaElement.prototype, "srcObject", {

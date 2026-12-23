@@ -1,14 +1,18 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import { ErrorBoundary } from "./ErrorBoundary";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { installGlobalReporting, reportUiError } from "./ipc/report";
 import "./style.css";
 installGlobalReporting();
 // React escribiría el error completo en la consola: aquí solo se anota el tipo.
-createRoot(document.getElementById("root")!, {
-  onCaughtError: () => {},
-  onUncaughtError: () => reportUiError("unhandled_error"),
-  onRecoverableError: () => {},
+const root = document.getElementById("root");
+if (!root) throw new Error("Falta el elemento raíz de la interfaz");
+createRoot(root, {
+  onCaughtError: () => undefined,
+  onUncaughtError: () => {
+    reportUiError("unhandled_error");
+  },
+  onRecoverableError: () => undefined,
 }).render(
   <ErrorBoundary>
     <App />

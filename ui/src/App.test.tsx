@@ -7,51 +7,12 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { App, Lines, ExposureReport } from "./App";
-import { resetReports } from "./report";
-import type { Action, Comparison, View } from "./types";
-const state = vi.hoisted(() => ({
-  view: null as View | null,
-  actions: [] as Action[],
-  calls: [] as [string, unknown][],
-  rejection: undefined as unknown,
-  listeners: new Map<string, () => void>(),
-  zoom: vi.fn<(scale: number) => Promise<void>>(),
-}));
-vi.mock("@tauri-apps/api/webview", () => ({
-  getCurrentWebview: () => ({ setZoom: state.zoom }),
-}));
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(async (command: string, args: { action: Action }) => {
-    state.calls.push([command, args]);
-    if (command !== "dispatch") return undefined;
-    if (state.rejection !== undefined) throw state.rejection;
-    state.actions.push(args.action);
-    return state.view;
-  }),
-}));
-vi.mock("@tauri-apps/api/event", () => ({
-  listen: vi.fn(async (name: string, callback: () => void) => {
-    state.listeners.set(name, callback);
-    return () => state.listeners.delete(name);
-  }),
-}));
-beforeEach(() => {
-  resetReports();
-  state.actions = [];
-  state.calls = [];
-  state.rejection = undefined;
-  state.zoom.mockReset().mockResolvedValue(undefined);
-  state.listeners.clear();
-  state.view = {
-    mode: null,
-    locked: true,
-    screen: { type: "home" },
-    message: "",
-    error: null,
-    error_code: null,
-  };
-});
+import { App } from "./App";
+import { ExposureReport } from "./components/ExposureReport";
+import { Lines } from "./components/Lines";
+import type { Comparison } from "./ipc/types";
+import { core as state } from "./test/harness";
+
 it("V24: el tamaño cambia con la API nativa y un fallo conserva la acción", async () => {
   render(<App />);
   const user = userEvent.setup();

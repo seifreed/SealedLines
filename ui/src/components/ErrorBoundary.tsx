@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from "react";
-import { reportUiError } from "./ipc/report";
+import { reportUiError } from "../ipc/report";
 
 /**
  * Última barrera de la interfaz. Muestra un aviso fijo: el error no se guarda,

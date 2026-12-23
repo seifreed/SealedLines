@@ -1,141 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { CodesScreen, ScanScreen } from "./Codes";
+import { AppFooter } from "./components/AppFooter";
+import { AppHeader } from "./components/AppHeader";
+import { ConfirmDialog } from "./components/ConfirmDialog";
+import { CoveredView } from "./components/CoveredView";
+import { ExposureReport } from "./components/ExposureReport";
+import { Lines } from "./components/Lines";
+import { Pager } from "./components/Pager";
+import { pos, revealInvisible } from "./lib/format";
 import { DuressDialog, PanicDialog } from "./Protection";
 import { useConfirm } from "./state/useConfirm";
 import { useController } from "./state/useController";
 import { usePrivacy } from "./state/usePrivacy";
 import { useZoom } from "./state/useZoom";
 import { ImportHelp, SOURCES, hasImportHelp } from "./ImportHelp";
-import type { Action, CaseView, Exposure, Line, Preview } from "./ipc/types";
+import type { Action, CaseView, Preview } from "./ipc/types";
 
-const pos = (n: number) => String(n).padStart(2, "0");
-export function Lines({
-  lines,
-  label = "Mensajes",
-  newPositions = [],
-  authorizedPositions = [],
-  source = false,
-}: {
-  lines: Line[];
-  label?: string;
-  newPositions?: number[];
-  authorizedPositions?: number[];
-  source?: boolean;
-}) {
-  return (
-    <ol className="messages" aria-label={label}>
-      {lines.map((line) => (
-        <li key={line.position} className={line.kind}>
-          <span className="position" aria-label={`Posición ${line.position}`}>
-            {pos(line.position)}
-          </span>
-          {line.kind === "private" ? (
-            <p>Mensaje privado</p>
-          ) : (
-            <div>
-              <span className="alias">Alias {line.alias}</span>
-              {newPositions.includes(line.position) ? (
-                <strong>Nuevo</strong>
-              ) : source ? (
-                <small>
-                  {authorizedPositions.includes(line.position)
-                    ? "Ya autorizado"
-                    : "Solo tú"}
-                </small>
-              ) : null}
-              <p className="body" dir="auto">
-                {line.text}
-              </p>
-            </div>
-          )}
-        </li>
-      ))}
-    </ol>
-  );
-}
-function Confirm({
-  title,
-  children,
-  onConfirm,
-  onCodes,
-  onCancel,
-}: {
-  title: string;
-  children: React.ReactNode;
-  onConfirm: () => void;
-  onCodes?: (() => void) | undefined;
-  onCancel: () => void;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const opener = document.activeElement;
-    ref.current?.showModal();
-    return () => {
-      ref.current?.close();
-      if (opener instanceof HTMLElement) opener.focus();
-    };
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      aria-labelledby="confirm-title"
-      onCancel={(e) => {
-        e.preventDefault();
-        onCancel();
-      }}
-    >
-      <h2 id="confirm-title">{title}</h2>
-      {children}
-      <div className="actions">
-        <button onClick={onCancel}>Volver</button>
-        {onCodes && <button onClick={onCodes}>Mostrar como códigos</button>}
-        <button className="primary" onClick={onConfirm}>
-          Confirmar
-        </button>
-      </div>
-    </dialog>
-  );
-}
-export function ExposureReport({ report }: { report: Exposure }) {
-  return (
-    <section aria-label="Informe de exposición">
-      <h3>Información que quedará compartida</h3>
-      <table>
-        <tbody>
-          <tr>
-            <th scope="row">Mensajes del tramo</th>
-            <td>{report.total}</td>
-          </tr>
-          <tr>
-            <th scope="row">Mensajes compartidos o reservados</th>
-            <td>{report.shared}</td>
-          </tr>
-          <tr>
-            <th scope="row">Mensajes privados</th>
-            <td>{report.private}</td>
-          </tr>
-          <tr>
-            <th scope="row">Mensajes conservados en privado</th>
-            <td>{report.private_percent} %</td>
-          </tr>
-          <tr>
-            <th scope="row">Fechas de cabecera compartidas</th>
-            <td>0</td>
-          </tr>
-          <tr>
-            <th scope="row">Nombres originales de cabecera compartidos</th>
-            <td>0</td>
-          </tr>
-        </tbody>
-      </table>
-      <p>
-        Es un recuento de mensajes, no una medida de anonimato. Incluye lo
-        autorizado antes y esta propuesta; no confirma recepción. Los nombres,
-        fechas y otros datos escritos dentro del cuerpo se mantienen.
-      </p>
-    </section>
-  );
-}
 export function App() {
   const controller = useController();
   const { view, busy, act, send, showError, showLocked } = controller;
@@ -151,16 +31,16 @@ export function App() {
     onLock: showLocked,
     onHide: closeDialogs,
   });
-  const [phrase, setPhrase] = useState(""),
-    [confirmation, setConfirmation] = useState(""),
-    [label, setLabel] = useState(""),
-    [slots, setSlots] = useState<number[]>([]);
-  const [start, setStart] = useState(1),
-    [end, setEnd] = useState(1),
-    [query, setQuery] = useState(""),
-    [comparison, setComparison] = useState("");
-  const [checks, setChecks] = useState([false, false, false]),
-    [all, setAll] = useState(false);
+  const [phrase, setPhrase] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [label, setLabel] = useState("");
+  const [slots, setSlots] = useState<number[]>([]);
+  const [start, setStart] = useState(1);
+  const [end, setEnd] = useState(1);
+  const [query, setQuery] = useState("");
+  const [comparison, setComparison] = useState("");
+  const [checks, setChecks] = useState([false, false, false]);
+  const [all, setAll] = useState(false);
   const screen = view.screen;
   // Al cambiar de pantalla se descarta la selección durante el propio render:
   // en un efecto, el reinicio podía llegar después de una pulsación ya hecha.
@@ -184,6 +64,11 @@ export function App() {
       setQuery("");
     }
   }, [view.locked, view.mode]);
+  const codes = confirm?.codes;
+  const confirmWith = (action: Action) => {
+    cancelConfirm();
+    send(action);
+  };
   const askRequest = (title: string, body: string, position: number) =>
     ask({
       title,
@@ -602,44 +487,17 @@ export function App() {
   }
   return (
     <>
-      <header>
-        <button
-          className="brand"
-          onClick={() => send({ type: "home" })}
-          aria-label="SealedLines · ir al inicio"
-        >
-          Sealed<span>Lines</span>
-        </button>
-        <span>
-          {view.mode === "source"
-            ? "Preparar una entrega"
-            : view.mode === "viewer"
-              ? "Comprobar una entrega"
-              : "Comparte un mensaje. Conserva el resto en privado."}
-        </span>
-        <div className="header-actions">
-          <button onClick={zoom.toggle}>
-            {zoom.largeText ? "Volver al 100 %" : "Ampliar al 200 %"}
-          </button>
-          <span>{view.locked ? "Bloqueado" : "Almacén abierto"}</span>
-          {!view.locked && (
-            <button onClick={() => send({ type: "lock" })}>Bloquear</button>
-          )}
-          <button onClick={() => send({ type: "home" })}>Salir del modo</button>
-          <button className="danger" onClick={() => setPanel("panic")}>
-            Borrado de pánico
-          </button>
-        </div>
-      </header>
+      <AppHeader
+        mode={view.mode}
+        locked={view.locked}
+        largeText={zoom.largeText}
+        onZoom={zoom.toggle}
+        onHome={() => send({ type: "home" })}
+        onLock={() => send({ type: "lock" })}
+        onPanic={() => setPanel("panic")}
+      />
       {covered ? (
-        <main>
-          <h1>Vista cubierta</h1>
-          <p>
-            Vuelve a esta ventana para continuar. El almacén se bloquea por
-            inactividad y por eventos del sistema.
-          </p>
-          <button onClick={uncover}>Volver a esta vista</button>
-        </main>
+        <CoveredView onUncover={uncover} />
       ) : (
         <main aria-busy={busy}>
           <div role="status" aria-live="polite" className="notice">
@@ -796,25 +654,14 @@ export function App() {
                     ))}
                   </ul>
                 )}
-                <div className="actions">
-                  <button
-                    disabled={screen.page === 0}
-                    onClick={() =>
-                      send({ type: "list", page: screen.page - 1 })
-                    }
-                  >
-                    Página anterior
-                  </button>
-                  <span>Página {screen.page + 1}</span>
-                  <button
-                    disabled={screen.cases.length < 100}
-                    onClick={() =>
-                      send({ type: "list", page: screen.page + 1 })
-                    }
-                  >
-                    Página siguiente
-                  </button>
-                </div>
+                <Pager
+                  page={screen.page}
+                  count={screen.cases.length}
+                  previous="Página anterior"
+                  next="Página siguiente"
+                  showNumber
+                  onPage={(page) => send({ type: "list", page })}
+                />
               </>
             )}
             {screen.type === "import" && (
@@ -920,13 +767,7 @@ export function App() {
                           <summary>
                             Ver caracteres invisibles como códigos
                           </summary>
-                          <p className="body">
-                            {r.text.replace(
-                              /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,
-                              (c) =>
-                                `[U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}]`,
-                            )}
-                          </p>
+                          <p className="body">{revealInvisible(r.text)}</p>
                         </details>
                       )}
                       {r.warnings.map((w) => (
@@ -946,32 +787,13 @@ export function App() {
                     </li>
                   ))}
                 </ol>
-                <div className="actions">
-                  <button
-                    disabled={screen.page === 0}
-                    onClick={() =>
-                      send({
-                        type: "review_page",
-                        page: screen.page - 1,
-                        query,
-                      })
-                    }
-                  >
-                    Anterior
-                  </button>
-                  <button
-                    disabled={screen.rows.length < 100}
-                    onClick={() =>
-                      send({
-                        type: "review_page",
-                        page: screen.page + 1,
-                        query,
-                      })
-                    }
-                  >
-                    Siguiente
-                  </button>
-                </div>
+                <Pager
+                  page={screen.page}
+                  count={screen.rows.length}
+                  previous="Anterior"
+                  next="Siguiente"
+                  onPage={(page) => send({ type: "review_page", page, query })}
+                />
                 <form
                   className="range-form"
                   onSubmit={(e) => {
@@ -1265,46 +1087,16 @@ export function App() {
           </fieldset>
         </main>
       )}
-      <footer>
-        <details>
-          <summary>Alcance y privacidad</summary>
-          <p>
-            SealedLines comprueba coherencia con un tramo firmado localmente. No
-            es un certificado de autenticidad de WhatsApp ni una prueba de
-            veracidad o validez judicial. La primera clave debe cotejarse por
-            otro canal de confianza. Los huecos revelan posiciones y tamaño del
-            tramo; los cuerpos pueden identificar a personas.
-          </p>
-          <p>
-            El cifrado protege el almacén cerrado. No evita capturas, copias de
-            memoria, reenvíos ni copias de seguridad del sistema. Una entrega
-            previa no puede revocarse. Los archivos se intercambian manualmente
-            por un canal elegido por las personas, o como códigos de una
-            pantalla a la cámara de otro equipo, sin red.
-          </p>
-        </details>
-        <span>SealedLines · Sin conexión en ejecución</span>
-      </footer>
+      <AppFooter />
       {confirm && !covered && (
-        <Confirm
+        <ConfirmDialog
           title={confirm.title}
           onCancel={cancelConfirm}
-          onConfirm={() => {
-            const action = confirm.action;
-            cancelConfirm();
-            send(action);
-          }}
-          onCodes={
-            confirm.codes &&
-            (() => {
-              const action = confirm.codes!;
-              cancelConfirm();
-              send(action);
-            })
-          }
+          onConfirm={() => confirmWith(confirm.action)}
+          onCodes={codes && (() => confirmWith(codes))}
         >
           <p>{confirm.body}</p>
-        </Confirm>
+        </ConfirmDialog>
       )}
       {panel === "panic" && !covered && (
         <PanicDialog

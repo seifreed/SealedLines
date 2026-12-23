@@ -1,39 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { Modal } from "./components/Modal";
 import type { Action, Mode } from "./ipc/types";
-
-/** Diálogo modal: Escape cancela y el foco vuelve al control que lo abrió. */
-function Modal({
-  title,
-  onCancel,
-  children,
-}: {
-  title: string;
-  onCancel: () => void;
-  children: React.ReactNode;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const opener = document.activeElement;
-    ref.current?.showModal();
-    return () => {
-      ref.current?.close();
-      if (opener instanceof HTMLElement) opener.focus();
-    };
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      aria-labelledby="protection-title"
-      onCancel={(e) => {
-        e.preventDefault();
-        onCancel();
-      }}
-    >
-      <h2 id="protection-title">{title}</h2>
-      {children}
-    </dialog>
-  );
-}
 
 export function PanicDialog({
   mode,
@@ -105,9 +72,9 @@ export function DuressDialog({
   onAction: (action: Action) => void;
   onCancel: () => void;
 }) {
-  const [current, setCurrent] = useState(""),
-    [phrase, setPhrase] = useState(""),
-    [confirmation, setConfirmation] = useState("");
+  const [current, setCurrent] = useState("");
+  const [phrase, setPhrase] = useState("");
+  const [confirmation, setConfirmation] = useState("");
   const field = (
     label: string,
     value: string,
