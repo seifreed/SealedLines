@@ -51,6 +51,10 @@ pub enum VaultError {
     Mode,
     Locked,
     Write,
+    /// El borrado no se completó y puede quedar material que aún se abre.
+    Wipe,
+    /// El contenido quedó destruido, pero no se pudieron eliminar todos los archivos.
+    WipeResidue,
 }
 impl VaultError {
     /// Código estable para diagnóstico; no contiene datos del usuario.
@@ -63,6 +67,8 @@ impl VaultError {
             Self::Mode => "VAULT_MODE",
             Self::Locked => "VAULT_LOCKED",
             Self::Write => "VAULT_WRITE",
+            Self::Wipe => "VAULT_WIPE",
+            Self::WipeResidue => "VAULT_WIPE_RESIDUE",
         }
     }
 }
@@ -76,6 +82,12 @@ impl std::fmt::Display for VaultError {
             Self::Mode => "El almacén pertenece a otro modo",
             Self::Locked => "El almacén está abierto en otra sesión",
             Self::Write => "No se pudo guardar la operación",
+            Self::Wipe => {
+                "No se pudo completar el borrado. El almacén puede seguir en este equipo. Vuelve a intentarlo"
+            }
+            Self::WipeResidue => {
+                "El almacén ya no se puede abrir, pero quedan archivos sin eliminar en la carpeta de datos. Vuelve a intentarlo o elimínalos a mano"
+            }
         })
     }
 }
@@ -197,6 +209,52 @@ fn open_rejected(
         "No se ha abierto el almacén"
     );
     error
+}
+
+/// Primera lectura cifrada fallida. La misma constancia sirve para una frase
+/// incorrecta y para cualquier otro motivo por el que el almacén no se abre.
+pub(crate) fn key_rejected(mode: Mode, evidence: &str) -> VaultError {
+    tracing::warn!(
+        event_name = "vault.key_rejected",
+        mode = mode.name(),
+        error_code = VaultError::Open.code(),
+        error_type = evidence,
+        "Frase incorrecta o almacén ilegible"
+    );
+    VaultError::Open
+}
+
+/// Entrega la frase al motor. El llamante mantiene vivas conexión y frase;
+/// SQLCipher copia la clave antes de retornar.
+pub(crate) fn apply_key(connection: &Connection, phrase: &str) -> bool {
+    let status = unsafe {
+        rusqlite::ffi::sqlite3_key(
+            connection.handle(),
+            phrase.as_ptr().cast(),
+            phrase.len() as i32,
+        )
+    };
+    status == rusqlite::ffi::SQLITE_OK
+}
+
+/// Abre en solo lectura y comprueba, sin registrar nada, si la frase descifra
+/// el archivo. No distingue frase incorrecta de archivo ilegible.
+pub(crate) fn phrase_opens(path: &Path, phrase: &str) -> bool {
+    if !std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_file()) {
+        return false;
+    }
+    let Ok(connection) = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    ) else {
+        return false;
+    };
+    apply_key(&connection, phrase)
+        && connection
+            .query_row("SELECT count(*) FROM sqlite_master", [], |r| {
+                r.get::<_, u32>(0)
+            })
+            .is_ok()
 }
 
 fn engine_failed(step: &'static str, error: Option<&rusqlite::Error>) -> VaultError {
@@ -346,14 +404,21 @@ impl Vault {
         }
         vault.migrate()?;
         vault.open = true;
+        vault.announce_open(version, start);
+        Ok(vault)
+    }
+    fn announce_open(&self, version: u32, start: Instant) {
         tracing::info!(
             event_name = "vault.open",
-            mode = mode.name(),
+            mode = self.mode.name(),
             version,
             duration_ms = elapsed_ms(start),
             "Almacén abierto"
         );
-        Ok(vault)
+    }
+    /// Constancia de apertura de un almacén con el esquema vigente.
+    pub(crate) fn announce_current(&self, start: Instant) {
+        self.announce_open(SCHEMA_VERSION, start);
     }
     fn migrate(&mut self) -> Result<(), VaultError> {
         let start = Instant::now();
@@ -797,15 +862,7 @@ impl Vault {
             );
             VaultError::Open
         })?;
-        // El descriptor y la frase siguen vivos; SQLCipher copia la clave antes de retornar.
-        let status = unsafe {
-            rusqlite::ffi::sqlite3_key(
-                connection.handle(),
-                phrase.as_ptr().cast(),
-                phrase.len() as i32,
-            )
-        };
-        if status != rusqlite::ffi::SQLITE_OK {
+        if !apply_key(&connection, phrase) {
             return Err(engine_failed("key", None));
         }
         let cipher_version: String = connection
@@ -820,16 +877,7 @@ impl Vault {
             .query_row("SELECT count(*) FROM sqlite_master", [], |r| {
                 r.get::<_, u32>(0)
             })
-            .map_err(|e| {
-                tracing::warn!(
-                    event_name = "vault.key_rejected",
-                    mode = mode.name(),
-                    error_code = VaultError::Open.code(),
-                    error_type = sql_code(&e).as_str(),
-                    "Frase incorrecta o almacén ilegible"
-                );
-                VaultError::Open
-            })?;
+            .map_err(|e| key_rejected(mode, sql_code(&e).as_str()))?;
         connection.execute_batch("PRAGMA foreign_keys=ON; PRAGMA temp_store=MEMORY; PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA secure_delete=ON; PRAGMA cipher_memory_security=ON;").map_err(|e| engine_failed("pragmas", Some(&e)))?;
         Ok(Self {
             connection,
@@ -868,7 +916,7 @@ fn lock_contention(
     );
     error
 }
-fn lock_file(path: &Path) -> Result<File, VaultError> {
+pub(crate) fn lock_file(path: &Path) -> Result<File, VaultError> {
     let path = path.with_added_extension("lock");
     if let Ok(metadata) = std::fs::symlink_metadata(&path)
         && !metadata.file_type().is_file()
@@ -898,7 +946,7 @@ fn lock_file(path: &Path) -> Result<File, VaultError> {
     // No borrar el archivo de bloqueo: otra sesión podría conservar su inode abierto.
     Ok(file)
 }
-fn validate_phrase(phrase: &str) -> Result<(), VaultError> {
+pub(crate) fn validate_phrase(phrase: &str) -> Result<(), VaultError> {
     if phrase.chars().count() < 15 || phrase.len() > 512 {
         return Err(VaultError::Phrase);
     }

@@ -117,5 +117,13 @@ export type Action =
     }
   | { type: "retry"; operation: string }
   | { type: "delete"; confirmed: boolean }
+  | { type: "panic"; scope: "current" | "all"; confirmed: boolean }
+  | {
+      type: "set_duress";
+      current: string;
+      phrase: string;
+      confirmation: string;
+    }
+  | { type: "clear_duress" }
   | { type: "demo_step"; approve: boolean }
   | { type: "demo_check"; different_receipt: boolean };

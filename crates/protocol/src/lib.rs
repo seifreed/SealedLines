@@ -1,6 +1,7 @@
 //! Lectura estructural v1. Ningún resultado de este módulo acredita una firma.
 pub mod app;
 pub mod desktop;
+mod duress;
 mod privacy;
 mod source;
 mod strict;

@@ -42,6 +42,7 @@
 | **Recibo conservado**          | Una ampliación válida mantiene literalmente el recibo inicial; nunca se emite uno nuevo                               |
 | **Verificación de firmas**     | El visor comprueba la firma exterior y la interior con bibliotecas JOSE y SD-JWT                                      |
 | **Almacenes cifrados**         | Fuente y visor guardan su estado en almacenes SQLCipher independientes                                                |
+| **Pánico y coacción**          | Borra los almacenes sin frase; una frase de coacción los destruye y abre uno vacío. Borrado razonable, no forense     |
 | **Sin red en ejecución**       | Sin cuentas, telemetría ni sincronización; el intercambio es manual mediante archivos                                 |
 | **Diagnóstico sin exposición** | Registro local estructurado que nunca contiene mensajes, rutas ni identificadores; sin archivo salvo petición expresa |
 | **Verificador independiente**  | SealedLines Verify comprueba los archivos con Node, sin Tauri ni Rust                                                 |
