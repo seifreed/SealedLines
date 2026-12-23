@@ -3,12 +3,14 @@
 // título y todo el contenido dentro de un punto de referencia.
 import { render, screen } from "@testing-library/react";
 import { ErrorBoundary } from "../components/ErrorBoundary";
-import type { Screen, ScreenOf, View } from "../ipc/types";
+import type { DemoPhase, Screen, ScreenOf, View } from "../ipc/types";
 import { fakeCamera, installCameraStubs } from "./camera";
 import {
   caseOf,
+  demoOf,
   emit,
   expectAccessible,
+  exposureOf,
   hidden,
   importOf,
   openView,
@@ -22,17 +24,20 @@ import {
 installCameraStubs();
 
 const lines = [hidden(1), revealed(2, "A", "Texto ficticio"), hidden(3)];
-const exposure = { total: 3, shared: 1, private: 2, private_percent: "66,67" };
-const demo = (stage: ScreenOf<"demo">["stage"]): ScreenOf<"demo"> => ({
-  type: "demo",
-  stage,
-  lines,
-  receipt_id: "RECIBO_FICTICIO",
-  files: ["ARCHIVO_FICTICIO"],
-  exposure,
-  authorized: [2],
-  proposed: [1],
+const exposure = exposureOf({
+  total: 3,
+  shared: 1,
+  private: 2,
+  private_percent: "66,67",
 });
+const demo = (phase: DemoPhase): ScreenOf<"demo"> =>
+  demoOf(phase, {
+    lines,
+    files: ["ARCHIVO_FICTICIO"],
+    exposure,
+    authorized: [2],
+    proposed: [1],
+  });
 
 /** Una proyección por pantalla; una pantalla nueva sin la suya no compila. */
 const SCREENS: Record<Screen["type"], View[]> = {
@@ -136,9 +141,9 @@ const SCREENS: Record<Screen["type"], View[]> = {
   ],
   scan: [openView({ type: "scan", received: 1, total: 4 })],
   demo: [
-    viewOf({ screen: demo(0) }),
-    viewOf({ screen: demo(1) }),
-    viewOf({ screen: demo(2) }),
+    viewOf({ screen: demo("delivered") }),
+    viewOf({ screen: demo("requested") }),
+    viewOf({ screen: demo("granted") }),
   ],
 };
 

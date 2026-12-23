@@ -12,6 +12,8 @@ import { resetReports } from "../ipc/report";
 import type {
   Action,
   CaseView,
+  DemoPhase,
+  Exposure,
   Line,
   Preview,
   ReviewRow,
@@ -34,6 +36,9 @@ export function viewOf(overrides: Partial<View> = {}): View {
       phrase_min_chars: 15,
       phrase_max_bytes: 512,
       label_max_chars: 64,
+      import_max_bytes: 10 * 1024 * 1024,
+      import_max_records: 50_000,
+      scan_max_pixels: 1_000_000,
     },
     ...overrides,
   };
@@ -143,6 +148,7 @@ export function caseOf(overrides: Partial<CaseView> = {}): CaseView {
     cancellable: [],
     reactivable: [],
     operation_kinds: {},
+    recipient: [],
     ...overrides,
   };
 }
@@ -164,6 +170,40 @@ export function previewOf(overrides: Partial<Preview> = {}): Preview {
   };
 }
 
+/** Informe de exposición sintético: nada de la cabecera queda compartido. */
+export function exposureOf(
+  counts: Pick<Exposure, "total" | "shared" | "private" | "private_percent">,
+): Exposure {
+  return { ...counts, dates_shared: 0, names_shared: 0 };
+}
+
+/** Pantalla sintética del ejemplo ficticio en la etapa indicada. */
+export function demoOf(
+  phase: DemoPhase,
+  overrides: Partial<ScreenOf<"demo">> = {},
+): ScreenOf<"demo"> {
+  const stages = { delivered: 0, requested: 1, granted: 2 } as const;
+  return {
+    type: "demo",
+    stage: stages[phase],
+    phase,
+    lines: [],
+    receipt_id: "RECIBO_FICTICIO",
+    files: null,
+    exposure: exposureOf({
+      total: 3,
+      shared: 2,
+      private: 1,
+      private_percent: "33,33",
+    }),
+    // Lo que el núcleo señala en cada paso del ejemplo.
+    authorized: phase === "requested" ? [3] : [],
+    proposed: phase === "delivered" ? [] : [2],
+    script: { delivered: 3, requested: 2, withheld: [1] },
+    ...overrides,
+  };
+}
+
 /** Registro sintético de un archivo importado. */
 export function rowOf(overrides: Partial<ReviewRow> = {}): ReviewRow {
   return {
@@ -178,6 +218,7 @@ export function rowOf(overrides: Partial<ReviewRow> = {}): ReviewRow {
     truncated: false,
     lines: [1, 1],
     invisible: false,
+    marked: null,
     ...overrides,
   };
 }
@@ -196,6 +237,7 @@ export function importOf(
     date_question: null,
     rows: [rowOf()],
     has_next: false,
+    bounds: { first: 1, last: overrides.total ?? 1 },
     ...overrides,
   };
 }

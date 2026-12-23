@@ -9,7 +9,7 @@ mod whatsapp;
 
 use crate::entropy;
 
-pub use crate::limits::INPUT_LIMIT;
+pub use crate::limits::{INPUT_LIMIT, RECORD_LIMIT};
 pub use error::ImportError;
 use error::Rejection;
 pub use range::{Confirmations, RangeReview};
@@ -154,8 +154,45 @@ impl ImportSession {
     }
 }
 
+/// Carácter que no se ve o que cambia el sentido de la lectura: espacios de
+/// ancho cero, marcas y aislantes de dirección y la marca de orden de bytes.
+/// Es la única definición: de ella salen el aviso del importador y el texto
+/// que la revisión enseña con códigos.
+fn is_invisible(character: char) -> bool {
+    matches!(character, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+}
 fn invisible(text: &str) -> bool {
-    text.chars().any(|c| matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}'))
+    text.chars().any(is_invisible)
+}
+
+/// Trozo de un texto en el que los caracteres invisibles están señalados.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fragment {
+    /// Texto que se ve tal cual.
+    Visible(String),
+    /// Un carácter invisible, que quien lo enseñe debe nombrar.
+    Invisible(char),
+}
+
+/// Parte `text` en trozos que se ven y caracteres invisibles, en orden. Unidos
+/// de nuevo dan el texto original.
+pub fn fragments(text: &str) -> Vec<Fragment> {
+    let mut parts = Vec::new();
+    let mut visible = String::new();
+    for character in text.chars() {
+        if is_invisible(character) {
+            if !visible.is_empty() {
+                parts.push(Fragment::Visible(std::mem::take(&mut visible)));
+            }
+            parts.push(Fragment::Invisible(character));
+        } else {
+            visible.push(character);
+        }
+    }
+    if !visible.is_empty() {
+        parts.push(Fragment::Visible(visible));
+    }
+    parts
 }
 /// Marcas de dirección que WhatsApp añade alrededor de nombres y teléfonos.
 fn direction_mark(c: char) -> bool {

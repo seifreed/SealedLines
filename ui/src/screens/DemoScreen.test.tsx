@@ -1,7 +1,8 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { DemoStage, Line, ScreenOf } from "../ipc/types";
+import type { DemoPhase, Line, ScreenOf } from "../ipc/types";
 import {
+  demoOf,
   expectAccessible,
   hidden,
   requested,
@@ -13,30 +14,19 @@ import {
 } from "../test/harness";
 
 function demo(
-  stage: DemoStage,
+  phase: DemoPhase,
   lines: Line[],
   overrides: Partial<ScreenOf<"demo">> = {},
 ) {
   return viewOf({
-    screen: {
-      type: "demo",
-      stage,
-      lines,
-      receipt_id: "recibo",
-      files: null,
-      exposure: { total: 3, shared: 2, private: 1, private_percent: "33,33" },
-      // Lo que el núcleo señala en cada paso del ejemplo.
-      authorized: stage === 1 ? [3] : [],
-      proposed: stage === 0 ? [] : [2],
-      ...overrides,
-    },
+    screen: demoOf(phase, { lines, receipt_id: "recibo", ...overrides }),
   });
 }
 
 it("F09: el consentimiento ficticio conserva 03 y marca solo 02 como nuevo", async () => {
   await show(
     demo(
-      1,
+      "requested",
       [
         hidden(1),
         revealed(2, "A", "Contexto ficticio"),
@@ -57,7 +47,7 @@ it("la demo envía las pruebas al motor y conserva la lectura válida tras un re
     revealed(2, "A", "Contexto ficticio"),
     revealed(3, "B", "Amenaza ficticia"),
   ];
-  const view = demo(2, lines, { receipt_id: "recibo estable" });
+  const view = demo("granted", lines, { receipt_id: "recibo estable" });
   await show(view);
   const user = userEvent.setup();
   for (const [name, different_receipt] of [
@@ -106,7 +96,7 @@ it.each([false, true])(
   "la decisión ficticia approve=%s exige el botón explícito",
   async (approve) => {
     await show(
-      demo(1, [
+      demo("requested", [
         hidden(1),
         revealed(2, "A", "Propuesta ficticia"),
         revealed(3, "B", "Ya autorizado ficticio"),
@@ -129,9 +119,13 @@ it.each([false, true])(
 
 it("la demo empieza pidiendo el anterior y enseña los archivos que conoce el destinatario", async () => {
   const { user } = await show(
-    demo(0, [hidden(1), hidden(2), revealed(3, "B", "Amenaza ficticia")], {
-      files: ["ARCHIVO_FICTICIO_UNO", "ARCHIVO_FICTICIO_DOS"],
-    }),
+    demo(
+      "delivered",
+      [hidden(1), hidden(2), revealed(3, "B", "Amenaza ficticia")],
+      {
+        files: ["ARCHIVO_FICTICIO_UNO", "ARCHIVO_FICTICIO_DOS"],
+      },
+    ),
   );
   await screen.findByText("Solo se ha compartido 03. ¿A qué se refiere «eso»?");
   await expectAccessible();
@@ -154,14 +148,14 @@ it("la demo empieza pidiendo el anterior y enseña los archivos que conoce el de
 });
 
 it("cada paso de la demo explica lo que ocurre", async () => {
-  await show(demo(1, [hidden(1)]));
+  await show(demo("requested", [hidden(1)]));
   await screen.findByRole("heading", {
     name: "La fuente decide sobre el contexto",
   });
   screen.getByText(
     "El 03 ya está autorizado. Se propone añadir solo el 02; el 01 permanece privado.",
   );
-  await project(demo(2, [hidden(1)]));
+  await project(demo("granted", [hidden(1)]));
   await screen.findByText(
     "El mensaje 02 coincide con el recibo inicial. La posición 01 sigue privada.",
   );

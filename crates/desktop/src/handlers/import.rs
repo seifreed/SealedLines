@@ -5,7 +5,7 @@ use super::super::{
     action::DesktopMode,
     controller::{Controller, Dialogs, FileKind},
     failure::{Failure, UI_INPUT, UI_STATE, fail, no_import},
-    view::{ReviewRow, Screen, private_lines, warning},
+    view::{RangeBounds, ReviewRow, Screen, private_lines, warning},
 };
 use sealedlines_app as app;
 use sealedlines_protocol::transcript::{Confirmations, DateOrder, Record};
@@ -84,6 +84,7 @@ impl Controller {
             date_question: import.date_question(),
             rows,
             has_next,
+            bounds: RangeBounds::of(import),
         };
         Ok(())
     }

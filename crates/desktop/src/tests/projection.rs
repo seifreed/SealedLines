@@ -462,3 +462,247 @@ fn projection_demo_marks_what_the_example_delivered_and_asked() {
     assert_eq!(step(&mut desk, true), (1, vec![3], vec![2]));
     assert_eq!(step(&mut desk, true), (2, vec![], vec![2]));
 }
+
+/// Importa una conversación y devuelve el código del rechazo y su motivo.
+fn import_refusal(desk: &mut Desk, bytes: &[u8]) -> (Option<&'static str>, Option<Help>) {
+    desk.offer(desk.write("limite.txt", bytes));
+    let view = desk.attempt(Action::Import {});
+    (view.error_code, view.help)
+}
+
+#[test]
+fn projection_import_limits_are_the_ones_the_importer_enforces() {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    let limits = desk.run(Action::Status {}).limits;
+    let refused = |reason| Some(Help::Import { reason });
+    // Un registro por línea: el último admitido y uno más.
+    let records = transcript(limits.import_max_records);
+    assert_eq!(import_refusal(&mut desk, &records), (None, None));
+    let one_more = transcript(limits.import_max_records + 1);
+    assert_eq!(
+        import_refusal(&mut desk, &one_more),
+        (Some("IMP_COUNT"), refused(ImportReason::Count))
+    );
+    // Un solo mensaje que llena el archivo justo hasta el límite y un byte más.
+    let header = "21/12/26, 9:15 - Iris: ";
+    let filled = |size: usize| format!("{header}{}\n", "a".repeat(size - header.len() - 1));
+    let largest = filled(limits.import_max_bytes);
+    assert_eq!(largest.len(), limits.import_max_bytes);
+    assert_eq!(import_refusal(&mut desk, largest.as_bytes()), (None, None));
+    let too_large = filled(limits.import_max_bytes + 1);
+    assert_eq!(
+        import_refusal(&mut desk, too_large.as_bytes()),
+        (Some("IMP_SIZE"), refused(ImportReason::Size))
+    );
+}
+
+#[test]
+fn projection_scan_limit_is_the_one_the_reader_enforces() {
+    use base64::{Engine, prelude::BASE64_STANDARD};
+    let mut desk = Desk::unlocked(DesktopMode::Viewer);
+    let limit = desk.run(Action::ScanStart {}).limits.scan_max_pixels;
+    let side = limit.isqrt();
+    assert_eq!(side * side, limit);
+    let mut image = |width: usize, height: usize| {
+        let luma = BASE64_STANDARD.encode(vec![200u8; width * height]);
+        desk.attempt(Action::ScanFrame(ScanFrame {
+            width,
+            height,
+            luma,
+        }))
+        .error_code
+    };
+    // Una imagen sin códigos del tamaño máximo se lee; con una fila más, no.
+    assert_eq!(image(side, side), None);
+    assert_eq!(image(side, side + 1), Some("QR_IMAGE"));
+}
+
+#[test]
+fn projection_marked_text_is_the_row_text_with_its_invisible_characters_named() {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    let chat = "21/12/26, 9:15 - Iris: Texto ficticio\n\
+                21/12/26, 9:16 - Iris: Con\u{200b}marca y\u{202e}otra\u{feff}\n";
+    let Screen::Import { rows, .. } = desk.import(".txt", chat.as_bytes()).screen else {
+        panic!("Revisión de la importación")
+    };
+    let [plain, flagged] = &rows[..] else {
+        panic!("Dos registros")
+    };
+    assert_eq!((plain.invisible, &plain.marked), (false, &None));
+    let segments = flagged.marked.clone().unwrap();
+    assert!(flagged.invisible);
+    let text = |text: &str| Segment::Text(text.into());
+    let code = |code: &str| Segment::Code(code.into());
+    assert_eq!(
+        segments,
+        [
+            text("Con"),
+            code("U+200B"),
+            text("marca y"),
+            code("U+202E"),
+            text("otra"),
+            code("U+FEFF")
+        ]
+    );
+    // Lo señalado es el mismo texto que se enseña: nada más y nada menos.
+    let visible: String = segments
+        .iter()
+        .filter_map(|segment| match segment {
+            Segment::Text(text) => Some(text.as_str()),
+            Segment::Code(_) => None,
+        })
+        .collect();
+    assert_eq!(visible, "Conmarca yotra");
+    assert_eq!(flagged.text, "Con\u{200b}marca y\u{202e}otra\u{feff}");
+}
+
+#[test]
+fn projection_range_bounds_are_the_ones_the_review_accepts() {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    let Screen::Import { bounds, total, .. } = desk.import(".txt", &transcript(7)).screen else {
+        panic!("Revisión de la importación")
+    };
+    let RangeBounds { first, last } = bounds;
+    assert_eq!((first, last, total), (1, 7, 7));
+    let mut prepare = |start, end| {
+        desk.attempt(Action::PrepareRange(PrepareRange { start, end }))
+            .error_code
+    };
+    assert_eq!(prepare(first, first), None);
+    assert_eq!(prepare(last, last), None);
+    assert_eq!(prepare(first, last), None);
+    assert_eq!(prepare(first - 1, first), Some("IMP_RANGE"));
+    assert_eq!(prepare(last, last + 1), Some("IMP_RANGE"));
+}
+
+#[test]
+fn projection_recipient_lines_are_what_the_viewer_ends_up_reading() {
+    let (mut desk, accepted) = Desk::with_accepted_grant();
+    let source = desk.open(DesktopMode::Source, &accepted);
+    // La fuente lo ve todo; lo que dice que ve quien recibe tiene un hueco
+    // por cada posición sin autorizar.
+    assert!(
+        source
+            .lines
+            .iter()
+            .all(|line| matches!(line, Line::Revealed { .. }))
+    );
+    let shown: Vec<u16> = source
+        .recipient
+        .iter()
+        .filter_map(|line| match line {
+            Line::Revealed { position, .. } => Some(*position),
+            Line::Private { .. } => None,
+        })
+        .collect();
+    assert_eq!(shown, source.authorized);
+    assert_eq!(source.recipient.len(), source.lines.len());
+    // Es, línea a línea, lo que el lector tiene tras verificar las entregas.
+    let viewer = desk.open(DesktopMode::Viewer, &accepted);
+    let json = |lines: &[Line]| serde_json::to_string(lines).unwrap();
+    assert_eq!(json(&source.recipient), json(&viewer.lines));
+    assert!(viewer.recipient.is_empty());
+}
+
+/// Texto de un archivo de intercambio con todo lo que lleva codificado en
+/// base64url ya decodificado, capa a capa.
+fn unwrapped(document: &str) -> String {
+    use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
+    let mut layers = vec![document.to_owned()];
+    for _ in 0..3 {
+        let last = layers.last().cloned().unwrap_or_default();
+        let decoded: String = last
+            .split(|character: char| {
+                !(character.is_ascii_alphanumeric() || "-_".contains(character))
+            })
+            .filter_map(|token| BASE64_URL_SAFE_NO_PAD.decode(token).ok())
+            .filter_map(|bytes| String::from_utf8(bytes).ok())
+            .collect::<Vec<_>>()
+            .join("\n");
+        layers.push(decoded);
+    }
+    layers.join("\n")
+}
+
+#[test]
+fn projection_exposure_header_fields_are_what_a_delivery_carries() {
+    let (mut desk, granted) = Desk::with_grant();
+    // Lo que la conversación original tenía en sus cabeceras.
+    let chat = include_str!("../../../../examples/whatsapp/android.txt");
+    let (date, name) = ("21/12/26", "Iris");
+    assert!(chat.contains(date) && chat.contains(name));
+    // Ni la entrega inicial ni la ampliación lo llevan, se mire en la capa
+    // que se mire; sí llevan el texto que la fuente decidió compartir.
+    for file in ["initial.slines", "grant.slines"] {
+        let delivered = unwrapped(&std::fs::read_to_string(desk.file(file)).unwrap());
+        assert!(
+            !delivered.contains(date) && !delivered.contains(name),
+            "{file}"
+        );
+    }
+    let delivered = unwrapped(&std::fs::read_to_string(&granted.file).unwrap());
+    assert!(delivered.contains("Voy a denunciar"));
+    // Y eso mismo dice el informe de exposición de la fuente al compartir más.
+    desk.open(DesktopMode::Source, &granted);
+    desk.run(Action::ShareAgain {});
+    let Screen::Preview { preview } = desk
+        .run(Action::PreviewInitial(PreviewInitial {
+            label: "Otro destino ficticio".into(),
+            slots: vec![2, 3],
+        }))
+        .screen
+    else {
+        panic!("Vista de consentimiento")
+    };
+    let exposure = preview.exposure.unwrap();
+    assert_eq!((exposure.total, exposure.shared), (3, 2));
+    assert_eq!((exposure.dates_shared, exposure.names_shared), (0, 0));
+}
+
+#[test]
+fn projection_demo_script_names_the_positions_the_example_uses() {
+    let mut desk = Desk::memory();
+    let walk = |view: View| {
+        let message = view.message.clone();
+        let Screen::Demo {
+            stage,
+            phase,
+            script,
+            lines,
+            proposed,
+            ..
+        } = view.screen
+        else {
+            panic!("Ejemplo ficticio")
+        };
+        let hidden: Vec<u16> = lines
+            .iter()
+            .filter_map(|line| match line {
+                Line::Private { position } => Some(*position),
+                Line::Revealed { .. } => None,
+            })
+            .collect();
+        (stage, phase, script, hidden, proposed, message)
+    };
+    // Al empezar solo está a la vista la posición entregada.
+    let (stage, phase, script, hidden, proposed, _) = walk(desk.run(Action::Demo {}));
+    assert_eq!((stage, phase), (0, DemoPhase::Delivered));
+    let mut expected = vec![script.requested];
+    expected.extend(&script.withheld);
+    expected.sort_unstable();
+    assert_eq!(hidden, expected);
+    assert!(proposed.is_empty());
+    // El lector pide justo la posición del guion.
+    let step = |desk: &mut Desk, approve| desk.run(Action::DemoStep(DemoStep { approve }));
+    let (stage, phase, asked, _, proposed, _) = walk(step(&mut desk, true));
+    assert_eq!((stage, phase), (1, DemoPhase::Requested));
+    assert_eq!(
+        (asked, &proposed[..]),
+        (script.clone(), &[script.requested][..])
+    );
+    // Concedida, lo que sigue privado es lo que el guion dice que no se entrega.
+    let (stage, phase, _, hidden, _, message) = walk(step(&mut desk, true));
+    assert_eq!((stage, phase), (2, DemoPhase::Granted));
+    assert_eq!(hidden, script.withheld);
+    assert!(message.ends_with(&format!("Solo se añade {:02}", script.requested)));
+}

@@ -1,7 +1,10 @@
 //! Revisión de una conversación importada: registros, avisos y fuente.
 use sealedlines_protocol::{
     TEXT_LIMIT,
-    transcript::{DateOrder as CoreDateOrder, Profile as CoreProfile, Record, Warning},
+    transcript::{
+        DateOrder as CoreDateOrder, Fragment, ImportSession, Profile as CoreProfile, Record,
+        Warning, fragments,
+    },
 };
 use serde::Serialize;
 
@@ -47,6 +50,41 @@ impl From<CoreDateOrder> for DateOrder {
     }
 }
 
+/// Registros entre los que cabe un tramo: los que el núcleo admite como
+/// primero y como último.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct RangeBounds {
+    /// Primer registro que puede abrir un tramo.
+    pub first: usize,
+    /// Último registro que puede cerrarlo.
+    pub last: usize,
+}
+impl RangeBounds {
+    /// Los extremos que la revisión de un tramo aceptaría en `import`.
+    pub(crate) fn of(import: &ImportSession) -> Self {
+        let (first, last) = import.range_bounds();
+        Self { first, last }
+    }
+}
+
+/// Trozo de un texto con los caracteres invisibles ya señalados.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Segment {
+    /// Texto que se ve tal cual.
+    Text(String),
+    /// Código Unicode de un carácter invisible, como `U+200B`.
+    Code(String),
+}
+impl From<Fragment> for Segment {
+    fn from(fragment: Fragment) -> Self {
+        match fragment {
+            Fragment::Visible(text) => Self::Text(text),
+            Fragment::Invisible(character) => Self::Code(format!("U+{:04X}", u32::from(character))),
+        }
+    }
+}
+
 /// Un registro de la conversación importada en la pantalla de revisión.
 #[derive(Clone, Serialize)]
 pub struct ReviewRow {
@@ -73,24 +111,30 @@ pub struct ReviewRow {
     pub lines: Option<(usize, usize)>,
     /// El texto lleva caracteres invisibles o bidireccionales.
     pub invisible: bool,
+    /// El texto de `text` con cada carácter invisible sustituido por su
+    /// código; nulo si el registro no lleva el aviso.
+    pub marked: Option<Vec<Segment>>,
 }
 impl ReviewRow {
     /// Fila de revisión del registro `index` (desde 0), con el texto acotado.
     pub(crate) fn of(index: usize, record: &Record, profile: CoreProfile) -> Self {
+        let text: String = record.text.chars().take(TEXT_LIMIT).collect();
+        let invisible = record.warnings.contains(&Warning::Invisible);
         Self {
             record: index + 1,
             first_line: record.first_line,
             last_line: record.last_line,
             header: record.header.clone(),
             label: record.label.clone(),
-            text: record.text.chars().take(TEXT_LIMIT).collect(),
+            marked: invisible.then(|| fragments(&text).into_iter().map(Segment::from).collect()),
+            text,
             truncated: record.text.chars().nth(TEXT_LIMIT).is_some(),
             barrier: record.is_barrier(),
             warnings: record.warnings.iter().map(warning).collect(),
             lines: profile
                 .cites_lines()
                 .then_some((record.first_line, record.last_line)),
-            invisible: record.warnings.contains(&Warning::Invisible),
+            invisible,
         }
     }
 }

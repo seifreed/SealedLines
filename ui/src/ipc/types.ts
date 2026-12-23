@@ -3,6 +3,8 @@
 // decidida: la interfaz no deduce permisos ni límites de otros campos.
 // Motivo y tabla de campos: docs/decisions/0019-la-proyeccion-decide.md.
 export type Mode = "source" | "viewer";
+/** Alcance del borrado de pánico: el almacén del modo elegido o los dos. */
+export type WipeScope = "current" | "all";
 /** Cotejo del identificador del recibo en el modo de comprobación. */
 export type Comparison = "pendiente" | "cotejado" | "discrepancia";
 /** Estado local de una petición de contexto. */
@@ -25,8 +27,19 @@ export interface PreviousOption {
 export type ImportProfile = "android" | "ios" | "telegram";
 /** Orden de los campos de fecha en las cabeceras del archivo. */
 export type DateOrder = "day_month" | "month_day" | "year_first";
-/** Paso del ejemplo ficticio: petición, decisión de la fuente y comprobación. */
+/** Número de la etapa del ejemplo ficticio. La interfaz se guía por `phase`. */
 export type DemoStage = 0 | 1 | 2;
+/** Etapa del ejemplo ficticio: entrega hecha, petición hecha o ampliación incorporada. */
+export type DemoPhase = "delivered" | "requested" | "granted";
+/** Posiciones que nombran los textos del ejemplo ficticio. */
+export interface DemoScript {
+  /** Posición de la entrega inicial. */
+  delivered: number;
+  /** Posición que el lector pide. */
+  requested: number;
+  /** Posiciones que siguen privadas cuando el ejemplo termina. */
+  withheld: number[];
+}
 export type Line =
   | { kind: "private"; position: number }
   | { kind: "revealed"; position: number; alias: string; text: string };
@@ -51,12 +64,18 @@ export interface CaseView {
   reactivable: number[];
   /** Qué es cada salida de `operations`, por su nombre. */
   operation_kinds: Record<string, OperationKind>;
+  /** El tramo tal como lo ve quien recibe; vacío en el expediente del lector. */
+  recipient: Line[];
 }
 export interface Exposure {
   total: number;
   shared: number;
   private: number;
   private_percent: string;
+  /** Fechas de cabecera del archivo original que quedan compartidas. */
+  dates_shared: number;
+  /** Nombres de cabecera del archivo original que quedan compartidos. */
+  names_shared: number;
 }
 export interface Preview {
   exposure: Exposure | null;
@@ -75,6 +94,13 @@ export interface CodeFrame {
   size: number;
   modules: string;
 }
+/** Trozo de un texto: lo que se ve tal cual o el código de un carácter invisible. */
+export type Segment = { text: string } | { code: string };
+/** Registros entre los que cabe un tramo: el primero y el último admitidos. */
+export interface RangeBounds {
+  first: number;
+  last: number;
+}
 /** Un registro del archivo importado, tal como se revisa antes de fijar el tramo. */
 export interface ReviewRow {
   record: number;
@@ -90,6 +116,8 @@ export interface ReviewRow {
   lines: [number, number] | null;
   /** El texto lleva caracteres invisibles o bidireccionales. */
   invisible: boolean;
+  /** `text` con cada carácter invisible ya señalado; nulo si no lleva el aviso. */
+  marked: Segment[] | null;
 }
 /** Por qué no se pudo leer el archivo elegido como conversación. */
 export type ImportReason =
@@ -104,6 +132,12 @@ export interface Limits {
   phrase_min_chars: number;
   phrase_max_bytes: number;
   label_max_chars: number;
+  /** Tamaño máximo del archivo de una conversación, en bytes. */
+  import_max_bytes: number;
+  /** Número máximo de registros de una conversación. */
+  import_max_records: number;
+  /** Número máximo de píxeles de una imagen para el lector de códigos. */
+  scan_max_pixels: number;
 }
 
 export type Screen =
@@ -125,6 +159,7 @@ export type Screen =
       date_question: [number, number] | null;
       rows: ReviewRow[];
       has_next: boolean;
+      bounds: RangeBounds;
     }
   | { type: "range"; lines: Line[]; warnings: string[] }
   | { type: "draft"; lines: Line[] }
@@ -143,6 +178,8 @@ export type Screen =
       authorized: number[];
       /** Posición que el lector ficticio ha pedido, desde que la pide. */
       proposed: number[];
+      phase: DemoPhase;
+      script: DemoScript;
     };
 /** La variante de `Screen` con ese `type`: la proyección de una pantalla. */
 export type ScreenOf<T extends Screen["type"]> = Extract<Screen, { type: T }>;
@@ -210,7 +247,7 @@ export type Action =
   | { type: "cancel_request" | "reactivate_request"; position: number }
   | { type: "retry"; operation: string }
   | { type: "delete"; confirmed: boolean }
-  | { type: "panic"; scope: "current" | "all"; confirmed: boolean }
+  | { type: "panic"; scope: WipeScope; confirmed: boolean }
   | {
       type: "set_duress";
       current: string;

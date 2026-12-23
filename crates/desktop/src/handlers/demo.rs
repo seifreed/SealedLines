@@ -17,6 +17,8 @@ fn screen(demo: &Demo, lines: Vec<Line>) -> Screen {
         exposure: Exposure::from_lines(&lines),
         files: None,
         stage: demo.stage().number(),
+        phase: demo.stage().into(),
+        script: demo.script().into(),
         lines,
         authorized: demo.authorized(),
         proposed: demo.proposed(),
@@ -94,12 +96,17 @@ impl Controller {
                 self.display.screen = screen(demo, lines);
             }
             Step::Granted => {
-                self.display.message =
-                    "La ampliación conserva el mismo recibo inicial. Solo se añade 02".into();
+                self.display.message = format!(
+                    "La ampliación conserva el mismo recibo inicial. Solo se añade {:02}",
+                    demo.script().requested
+                );
                 self.display.screen = viewer_screen(demo);
             }
             Step::Denied => {
-                self.display.message = "Decisión local de la fuente: no se ha creado ninguna respuesta. El mensaje 02 sigue privado".into();
+                self.display.message = format!(
+                    "Decisión local de la fuente: no se ha creado ninguna respuesta. El mensaje {:02} sigue privado",
+                    demo.script().requested
+                );
                 self.display.screen = viewer_screen(demo);
             }
             Step::Idle => {}
