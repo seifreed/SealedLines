@@ -46,6 +46,5 @@ mod messages;
 mod ports;
 mod projection;
 mod qr;
-mod refusals;
 mod session;
 mod stage;

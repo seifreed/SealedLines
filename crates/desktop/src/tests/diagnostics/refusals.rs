@@ -1,4 +1,5 @@
-//! Cada rechazo deja su código estable.
+//! Cada rechazo deja su código estable en la operación y conserva el motivo
+//! que ve la persona, que nunca llega al registro.
 use super::*;
 
 /// La acción falla con ese código y ese motivo, que no sale en el registro. Devuelve los eventos.
@@ -17,11 +18,20 @@ fn assert_failure(desk: &mut Desk, action: Action, code: &str, refusal: Refusal)
     assert!(!serde_json::to_string(&events).unwrap().contains(&key));
     events
 }
+/// Bloqueado, con el modo lector elegido y sin almacén creado.
+fn viewer_chosen() -> Desk {
+    let mut desk = Desk::memory();
+    desk.run(Action::SelectMode(SelectMode {
+        mode: DesktopMode::Viewer,
+    }));
+    desk
+}
 
-/// Almacén bloqueado, sin modo y frases que no sirven para crear.
-fn locked_and_unlock_failures(desk: &mut Desk) {
+#[test]
+fn diag_action_while_locked_records_ui_locked_and_the_denial() {
+    let mut desk = Desk::memory();
     let events = assert_failure(
-        desk,
+        &mut desk,
         Action::List(List { page: 0 }),
         "UI_LOCKED",
         Refusal::UnlockFirst,
@@ -30,8 +40,12 @@ fn locked_and_unlock_failures(desk: &mut Desk) {
     assert_eq!(denied.len(), 1);
     assert_eq!(denied[0]["reason"], "locked");
     assert_eq!(denied[0]["level"], "DEBUG");
+}
+#[test]
+fn diag_unlock_without_a_mode_records_ui_mode() {
+    let mut desk = Desk::memory();
     assert_failure(
-        desk,
+        &mut desk,
         Action::Unlock(Unlock {
             phrase: secret("frase sintética de pruebas desktop"),
             confirmation: None,
@@ -39,11 +53,12 @@ fn locked_and_unlock_failures(desk: &mut Desk) {
         "UI_MODE",
         Refusal::NoMode,
     );
-    desk.run(Action::SelectMode(SelectMode {
-        mode: DesktopMode::Viewer,
-    }));
+}
+#[test]
+fn diag_new_store_without_the_repeated_phrase_records_ui_confirmation() {
+    let mut desk = viewer_chosen();
     assert_failure(
-        desk,
+        &mut desk,
         Action::Unlock(Unlock {
             phrase: secret("frase sintética de pruebas desktop"),
             confirmation: None,
@@ -51,8 +66,12 @@ fn locked_and_unlock_failures(desk: &mut Desk) {
         "UI_CONFIRMATION",
         Refusal::RepeatPhrase,
     );
+}
+#[test]
+fn diag_new_store_with_a_short_phrase_records_vault_phrase() {
+    let mut desk = viewer_chosen();
     assert_failure(
-        desk,
+        &mut desk,
         Action::Unlock(Unlock {
             phrase: secret("corta"),
             confirmation: Some(secret("corta")),
@@ -61,40 +80,50 @@ fn locked_and_unlock_failures(desk: &mut Desk) {
         Refusal::PHRASE_POLICY,
     );
 }
-
-/// Acción del otro modo y acciones sin expediente o sin ejemplo abierto.
-fn wrong_mode_and_missing_state(desk: &mut Desk) {
-    desk.unlock(DesktopMode::Viewer);
-    let events = assert_failure(desk, Action::Import {}, "UI_MODE", Refusal::OtherMode);
+#[test]
+fn diag_action_of_the_other_mode_records_ui_mode_and_the_denial() {
+    let mut desk = Desk::unlocked(DesktopMode::Viewer);
+    let events = assert_failure(&mut desk, Action::Import {}, "UI_MODE", Refusal::OtherMode);
     assert_eq!(
         named(&events, "session.guard_denied")[0]["reason"],
         "wrong_mode"
     );
+}
+#[test]
+fn diag_compare_without_a_case_records_ui_state() {
+    let mut desk = Desk::unlocked(DesktopMode::Viewer);
     assert_failure(
-        desk,
+        &mut desk,
         Action::Compare(Compare { id: "x".into() }),
         "UI_STATE",
         Refusal::NoCase,
     );
+}
+#[test]
+fn diag_delete_without_a_case_records_ui_state() {
+    let mut desk = Desk::unlocked(DesktopMode::Viewer);
     assert_failure(
-        desk,
+        &mut desk,
         Action::Delete(Delete { confirmed: true }),
         "UI_STATE",
         Refusal::NoCase,
     );
+}
+#[test]
+fn diag_demo_step_without_a_demo_records_ui_state() {
+    let mut desk = Desk::unlocked(DesktopMode::Viewer);
     assert_failure(
-        desk,
+        &mut desk,
         Action::DemoStep(DemoStep { approve: true }),
         "UI_STATE",
         Refusal::NoDemo,
     );
 }
-
-/// Confirmaciones incompletas, revisión sin importar y un TXT ilegible, que conserva el código tipado de la capa de importación.
-fn source_confirmation_and_import_failures(desk: &mut Desk) {
-    desk.unlock(DesktopMode::Source);
+#[test]
+fn diag_accept_range_without_a_reviewed_range_records_ui_state() {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
     assert_failure(
-        desk,
+        &mut desk,
         Action::AcceptRange(AcceptRange {
             boundaries: true,
             participants: false,
@@ -104,8 +133,12 @@ fn source_confirmation_and_import_failures(desk: &mut Desk) {
         "UI_STATE",
         Refusal::ReviewRange,
     );
+}
+#[test]
+fn diag_review_page_without_an_import_records_ui_state() {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
     assert_failure(
-        desk,
+        &mut desk,
         Action::ReviewPage(ReviewPage {
             page: usize::MAX,
             query: String::new(),
@@ -113,7 +146,11 @@ fn source_confirmation_and_import_failures(desk: &mut Desk) {
         "UI_STATE",
         Refusal::NoImport,
     );
-    // Un TXT ilegible conserva el código tipado de la capa de importación.
+}
+/// Un TXT ilegible conserva el código tipado de la capa de importación.
+#[test]
+fn diag_unreadable_import_records_the_code_of_the_import_layer() {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
     let broken = desk.file("roto.txt");
     std::fs::write(&broken, [0xff, 0xfe, 0x00]).unwrap();
     desk.offer(broken);
@@ -124,24 +161,4 @@ fn source_confirmation_and_import_failures(desk: &mut Desk) {
         .to_owned();
     assert!(code.starts_with("IMP_") || code == "APP_INPUT", "{code}");
     assert!(view.error.is_some());
-}
-
-// Cada fallo deja su código en la operación y conserva el texto que ve la
-// persona, que nunca llega al registro.
-#[test]
-fn diag_locked_and_unlock_failures_record_their_code() {
-    let mut desk = Desk::memory();
-    locked_and_unlock_failures(&mut desk);
-}
-
-#[test]
-fn diag_wrong_mode_and_missing_state_record_their_code() {
-    let mut desk = Desk::memory();
-    wrong_mode_and_missing_state(&mut desk);
-}
-
-#[test]
-fn diag_confirmation_and_import_failures_record_their_code() {
-    let mut desk = Desk::memory();
-    source_confirmation_and_import_failures(&mut desk);
 }
