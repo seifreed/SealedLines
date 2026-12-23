@@ -1,28 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CodesScreen, ScanScreen } from "./Codes";
 import { DuressDialog, PanicDialog } from "./Protection";
-import { dispatch } from "./ipc/dispatch";
-import { subscribe } from "./ipc/events";
-import { reportUiError } from "./ipc/report";
-import { setZoom } from "./ipc/webview";
+import { useConfirm } from "./state/useConfirm";
+import { useController } from "./state/useController";
+import { usePrivacy } from "./state/usePrivacy";
+import { useZoom } from "./state/useZoom";
 import { ImportHelp, SOURCES, hasImportHelp } from "./ImportHelp";
-import type {
-  Action,
-  CaseView,
-  Exposure,
-  Line,
-  Preview,
-  View,
-} from "./ipc/types";
+import type { Action, CaseView, Exposure, Line, Preview } from "./ipc/types";
 
-const empty: View = {
-  mode: null,
-  locked: true,
-  screen: { type: "home" },
-  message: "",
-  error: null,
-  error_code: null,
-};
 const pos = (n: number) => String(n).padStart(2, "0");
 export function Lines({
   lines,
@@ -152,22 +137,20 @@ export function ExposureReport({ report }: { report: Exposure }) {
   );
 }
 export function App() {
-  const [view, setView] = useState<View>(empty),
-    [busy, setBusy] = useState(false),
-    [covered, setCovered] = useState(false);
-  const [largeText, setLargeText] = useState(false);
-  async function zoomText() {
-    try {
-      await setZoom(largeText ? 1 : 2);
-      setLargeText(!largeText);
-    } catch {
-      reportUiError("ipc_rejected");
-      setView((v) => ({
-        ...v,
-        error: "No se pudo cambiar el tamaño. Vuelve a intentarlo.",
-      }));
-    }
-  }
+  const controller = useController();
+  const { view, busy, act, send, showError, showLocked } = controller;
+  const zoom = useZoom(showError);
+  const { pending: confirm, ask, cancel: cancelConfirm } = useConfirm();
+  const [panel, setPanel] = useState<"panic" | "duress" | null>(null);
+  const closeDialogs = useCallback(() => {
+    cancelConfirm();
+    setPanel(null);
+  }, [cancelConfirm]);
+  const { covered, uncover } = usePrivacy({
+    act,
+    onLock: showLocked,
+    onHide: closeDialogs,
+  });
   const [phrase, setPhrase] = useState(""),
     [confirmation, setConfirmation] = useState(""),
     [label, setLabel] = useState(""),
@@ -177,95 +160,7 @@ export function App() {
     [query, setQuery] = useState(""),
     [comparison, setComparison] = useState("");
   const [checks, setChecks] = useState([false, false, false]),
-    [all, setAll] = useState(false),
-    [confirm, setConfirm] = useState<{
-      title: string;
-      body: string;
-      action: Action;
-      codes?: Action | undefined;
-    } | null>(null);
-  const [panel, setPanel] = useState<"panic" | "duress" | null>(null);
-  const sequence = useRef(0),
-    working = useRef(false),
-    lastInteraction = useRef(0);
-  const act = useCallback(async (action: Action, background = false) => {
-    if (working.current && background) return false;
-    working.current = true;
-    const id = ++sequence.current;
-    if (!background) setBusy(true);
-    try {
-      const next = await dispatch(action);
-      if (id === sequence.current) setView(next);
-      return id === sequence.current;
-    } catch (error) {
-      if (id === sequence.current) {
-        reportUiError("ipc_rejected");
-        setView((v) => ({
-          ...v,
-          error:
-            typeof error === "string"
-              ? error
-              : "No se pudo completar la operación. Vuelve a abrir el almacén.",
-        }));
-      }
-      return false;
-    } finally {
-      working.current = false;
-      if (!background) setBusy(false);
-    }
-  }, []);
-  useEffect(() => {
-    void act({ type: "status" }, true);
-    const timer = setInterval(() => void act({ type: "status" }, true), 1000);
-    const onLock = () => {
-      sequence.current++;
-      setView({
-        ...empty,
-        message: "Almacén bloqueado. Vuelve a elegir el modo.",
-      });
-      setConfirm(null);
-      setPanel(null);
-    };
-    const unlisten = subscribe("privacy-lock", onLock);
-    const blur = () => {
-      setCovered(true);
-      setConfirm(null);
-      setPanel(null);
-    };
-    const focus = () => {
-      void act({ type: "status" }).then((ok) => {
-        if (ok) setCovered(false);
-      });
-    };
-    const coverListener = subscribe("privacy-cover", () => setCovered(true));
-    const focusListener = subscribe("privacy-focus", focus);
-    const interact = (e: Event) => {
-      if (
-        e.isTrusted &&
-        document.hasFocus() &&
-        Date.now() - lastInteraction.current > 15000
-      ) {
-        lastInteraction.current = Date.now();
-        void dispatch({ type: "interact" }).catch(() =>
-          reportUiError("ipc_rejected"),
-        );
-      }
-    };
-    window.addEventListener("blur", blur);
-    window.addEventListener("focus", focus);
-    window.addEventListener("pointerdown", interact);
-    window.addEventListener("keydown", interact);
-    return () => {
-      clearInterval(timer);
-      unlisten();
-      coverListener();
-      focusListener();
-      window.removeEventListener("blur", blur);
-      window.removeEventListener("focus", focus);
-      window.removeEventListener("pointerdown", interact);
-      window.removeEventListener("keydown", interact);
-    };
-  }, [act]);
+    [all, setAll] = useState(false);
   const screen = view.screen;
   // Al cambiar de pantalla se descarta la selección durante el propio render:
   // en un efecto, el reinicio podía llegar después de una pulsación ya hecha.
@@ -275,8 +170,7 @@ export function App() {
     setSlots([]);
     setChecks([false, false, false]);
     setAll(false);
-    setConfirm(null);
-    setPanel(null);
+    closeDialogs();
   }
   useEffect(() => {
     if (screen.type !== "import") setQuery("");
@@ -290,16 +184,13 @@ export function App() {
       setQuery("");
     }
   }, [view.locked, view.mode]);
-  const send = (action: Action) => void act(action);
-  const ask = (title: string, body: string, action: Action, codes?: Action) =>
-    setConfirm({ title, body, action, codes });
   const askRequest = (title: string, body: string, position: number) =>
-    ask(
+    ask({
       title,
-      `${body} «Confirmar» guarda un archivo; también puedes mostrarla como códigos a la cámara de la fuente.`,
-      { type: "request", position },
-      { type: "request", position, codes: true },
-    );
+      body: `${body} «Confirmar» guarda un archivo; también puedes mostrarla como códigos a la cámara de la fuente.`,
+      action: { type: "request", position },
+      codes: { type: "request", position, codes: true },
+    });
   function caseScreen(c: CaseView) {
     const source = view.mode === "source";
     return (
@@ -345,13 +236,13 @@ export function App() {
           </p>
           <button
             onClick={() =>
-              void navigator.clipboard.writeText(c.receipt_id).catch(() =>
-                setView((v) => ({
-                  ...v,
-                  error:
+              void navigator.clipboard
+                .writeText(c.receipt_id)
+                .catch(() =>
+                  showError(
                     "Selecciona el identificador y cópialo con el teclado.",
-                })),
-              )
+                  ),
+                )
             }
           >
             Copiar identificador
@@ -504,11 +395,11 @@ export function App() {
                 {state === "pendiente" && (
                   <button
                     onClick={() =>
-                      ask(
-                        "Cancelar petición",
-                        "Una respuesta no se incorporará hasta reactivar esta misma petición.",
-                        { type: "cancel_request", position },
-                      )
+                      ask({
+                        title: "Cancelar petición",
+                        body: "Una respuesta no se incorporará hasta reactivar esta misma petición.",
+                        action: { type: "cancel_request", position },
+                      })
                     }
                   >
                     Cancelar petición
@@ -517,11 +408,11 @@ export function App() {
                 {state === "cancelada" && (
                   <button
                     onClick={() =>
-                      ask(
-                        "Reactivar petición",
-                        "Se conserva el identificador original. Podrás volver a importar su respuesta.",
-                        { type: "reactivate_request", position },
-                      )
+                      ask({
+                        title: "Reactivar petición",
+                        body: "Se conserva el identificador original. Podrás volver a importar su respuesta.",
+                        action: { type: "reactivate_request", position },
+                      })
                     }
                   >
                     Reactivar petición
@@ -554,11 +445,11 @@ export function App() {
         <button
           className="danger"
           onClick={() =>
-            ask(
-              "Eliminar expediente local",
-              "No se pueden retirar copias ya compartidas. Si eliminas el expediente de fuente, no podrás ampliarlo.",
-              { type: "delete", confirmed: true },
-            )
+            ask({
+              title: "Eliminar expediente local",
+              body: "No se pueden retirar copias ya compartidas. Si eliminas el expediente de fuente, no podrás ampliarlo.",
+              action: { type: "delete", confirmed: true },
+            })
           }
         >
           Eliminar expediente local
@@ -727,8 +618,8 @@ export function App() {
               : "Comparte un mensaje. Conserva el resto en privado."}
         </span>
         <div className="header-actions">
-          <button onClick={() => void zoomText()}>
-            {largeText ? "Volver al 100 %" : "Ampliar al 200 %"}
+          <button onClick={zoom.toggle}>
+            {zoom.largeText ? "Volver al 100 %" : "Ampliar al 200 %"}
           </button>
           <span>{view.locked ? "Bloqueado" : "Almacén abierto"}</span>
           {!view.locked && (
@@ -747,24 +638,16 @@ export function App() {
             Vuelve a esta ventana para continuar. El almacén se bloquea por
             inactividad y por eventos del sistema.
           </p>
-          <button
-            onClick={() =>
-              void act({ type: "status" }).then((ok) => {
-                if (ok) setCovered(false);
-              })
-            }
-          >
-            Volver a esta vista
-          </button>
+          <button onClick={uncover}>Volver a esta vista</button>
         </main>
       ) : (
         <main aria-busy={busy}>
           <div role="status" aria-live="polite" className="notice">
             {view.message}
           </div>
-          {view.error && (
+          {controller.error && (
             <p role="alert" className="error">
-              {view.error}
+              {controller.error}
             </p>
           )}
           {view.error_code && hasImportHelp(view.error_code) && (
@@ -1405,17 +1288,17 @@ export function App() {
       {confirm && !covered && (
         <Confirm
           title={confirm.title}
-          onCancel={() => setConfirm(null)}
+          onCancel={cancelConfirm}
           onConfirm={() => {
             const action = confirm.action;
-            setConfirm(null);
+            cancelConfirm();
             send(action);
           }}
           onCodes={
             confirm.codes &&
             (() => {
               const action = confirm.codes!;
-              setConfirm(null);
+              cancelConfirm();
               send(action);
             })
           }
