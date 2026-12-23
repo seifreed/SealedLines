@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 npm run format
+npm run lint
 npm run build
 npm test
 node --test verify/verify.test.mjs

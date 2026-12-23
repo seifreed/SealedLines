@@ -45,6 +45,7 @@ jobs:
       - run: npm install --global npm@11.21.3
       - run: npm ci
       - run: npm --prefix verify ci
+      - run: npm --prefix lint ci
       - name: Perl completo para compilar OpenSSL en Windows
         if: runner.os == 'Windows'
         run: |
