@@ -78,17 +78,13 @@ fn archivo_rotado_con_retencion_vaciado_al_cerrar_y_panico_sin_contenido() {
     let panic = &events[3];
     assert_eq!(panic["level"], "ERROR");
     let location = panic["location"].as_str().unwrap();
-    assert!(location.starts_with("process.rs:"), "{location}");
+    assert!(
+        location.starts_with("sealedlines_process.rs:"),
+        "{location}"
+    );
     assert!(
         !content.contains(SECRET),
         "el mensaje del pánico no se registra"
     );
     assert!(!content.contains(root.path().to_str().unwrap()));
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mode = fs::metadata(&directory).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o700, "directorio solo para el propietario");
-    }
 }

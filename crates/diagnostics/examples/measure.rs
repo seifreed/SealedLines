@@ -34,7 +34,7 @@ fn run(level: LevelFilter, body: impl Fn()) -> f64 {
 
 fn main() {
     let event = || {
-        tracing::debug!(
+        tracing::debug!(target: "sealedlines::measure",
             event_name = "vault.save",
             revision = 7_u64,
             bytes = 2048_u64,
@@ -42,13 +42,13 @@ fn main() {
         )
     };
     let operation = || {
-        let span = tracing::info_span!(
+        let span = tracing::info_span!(target: "sealedlines::measure",
             "operation",
             operation = "commit",
             correlation_id = "0123456789abcdef0123456789abcdef"
         );
         let _entered = span.enter();
-        tracing::info!(
+        tracing::info!(target: "sealedlines::measure",
             event_name = "delivery.written",
             bytes = 2048_u64,
             "Entrega escrita"

@@ -13,5 +13,10 @@ tracing-subscriber = { version = "=0.3.24", default-features = false, features =
 tracing-appender = "=0.2.6"
 time = { version = "=0.3.55", features = ["formatting"] }
 
+[features]
+# Captura de eventos para las pruebas de los demás crates.
+testing = []
+
 [dev-dependencies]
+sealedlines-diagnostics = { path = ".", features = ["testing"] }
 tempfile.workspace = true

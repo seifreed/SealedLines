@@ -41,12 +41,21 @@ struct Window {
     seen: u32,
 }
 
+struct Limiter {
+    windows: HashMap<Identifier, Window>,
+    swept: Instant,
+}
+
+/// Solo se aceptan eventos del propio producto. Las bibliotecas de terceros
+/// también usan `tracing` y sus mensajes pueden llevar rutas o identificadores.
+const OWN_TARGET: &str = "sealedlines";
+
 /// Convierte eventos y operaciones `tracing` en líneas normalizadas y seguras.
 pub struct DiagnosticsLayer {
     sinks: Vec<Sink>,
     environment: &'static str,
     burst: u32,
-    windows: Mutex<HashMap<Identifier, Window>>,
+    limiter: Mutex<Limiter>,
 }
 
 struct SpanData {
@@ -102,32 +111,63 @@ impl DiagnosticsLayer {
             sinks,
             environment: config.environment,
             burst: config.burst.max(1),
-            windows: Mutex::new(HashMap::new()),
+            limiter: Mutex::new(Limiter {
+                windows: HashMap::new(),
+                swept: Instant::now(),
+            }),
         }
     }
 
     /// Límite de ráfaga por punto de emisión. Devuelve si el evento se admite y
-    /// cuántos se descartaron en la ventana anterior.
+    /// cuántos eventos descartados quedan por notificar, de cualquier punto.
     fn admit(&self, callsite: Identifier) -> (bool, u32) {
         let now = Instant::now();
         // Un candado envenenado no debe detener la aplicación: se sigue usando.
-        let mut windows = self.windows.lock().unwrap_or_else(|e| e.into_inner());
-        let window = windows.entry(callsite).or_insert(Window {
+        let mut limiter = self.limiter.lock().unwrap_or_else(|e| e.into_inner());
+        let mut dropped = 0;
+        // Una vez por segundo se recogen las ventanas vencidas, para que un
+        // descarte se notifique aunque ese punto no vuelva a emitir.
+        if now.duration_since(limiter.swept).as_secs() >= 1 {
+            limiter.swept = now;
+            dropped = self.sweep(&mut limiter, Some(now));
+        }
+        let window = limiter.windows.entry(callsite).or_insert(Window {
             started: now,
             seen: 0,
         });
-        let mut dropped = 0;
-        if now.duration_since(window.started).as_secs() >= 1 {
-            dropped = window.seen.saturating_sub(self.burst);
-            window.started = now;
-            window.seen = 0;
-        }
         window.seen = window.seen.saturating_add(1);
         let admitted = window.seen <= self.burst;
         if !admitted {
             count_suppressed(1);
         }
         (admitted, dropped)
+    }
+
+    /// Cierra las ventanas vencidas (todas si `now` es `None`) y devuelve los
+    /// eventos descartados en ellas.
+    fn sweep(&self, limiter: &mut Limiter, now: Option<Instant>) -> u32 {
+        let mut dropped = 0_u32;
+        for window in limiter.windows.values_mut() {
+            if now.is_none_or(|now| now.duration_since(window.started).as_secs() >= 1) {
+                dropped = dropped.saturating_add(window.seen.saturating_sub(self.burst));
+                window.seen = 0;
+                if let Some(now) = now {
+                    window.started = now;
+                }
+            }
+        }
+        dropped
+    }
+
+    fn notify_suppressed(&self, dropped: u32) {
+        let mut notice = Map::new();
+        notice.insert("event_name".into(), "log.suppressed".into());
+        notice.insert("suppressed".into(), dropped.into());
+        notice.insert(
+            "message".into(),
+            "Eventos repetidos descartados por el límite de ráfaga".into(),
+        );
+        self.emit(Level::WARN, module_path!(), notice);
     }
 
     fn emit(&self, level: Level, target: &str, mut fields: Map<String, Value>) {
@@ -194,6 +234,10 @@ impl<S> Layer<S> for DiagnosticsLayer
 where
     S: Subscriber + for<'a> LookupSpan<'a>,
 {
+    fn enabled(&self, metadata: &tracing::Metadata<'_>, _ctx: Context<'_, S>) -> bool {
+        metadata.target().starts_with(OWN_TARGET)
+    }
+
     fn on_new_span(&self, attrs: &Attributes<'_>, id: &Id, ctx: Context<'_, S>) {
         let Some(span) = ctx.span(id) else { return };
         let mut fields = Map::new();
@@ -215,14 +259,7 @@ where
         let metadata = event.metadata();
         let (admitted, dropped) = self.admit(metadata.callsite());
         if dropped > 0 {
-            let mut notice = Map::new();
-            notice.insert("event_name".into(), "log.suppressed".into());
-            notice.insert("suppressed".into(), dropped.into());
-            notice.insert(
-                "message".into(),
-                "Eventos repetidos descartados por el límite de ráfaga".into(),
-            );
-            self.emit(Level::WARN, metadata.target(), notice);
+            self.notify_suppressed(dropped);
         }
         if !admitted {
             return;
@@ -265,5 +302,18 @@ where
             *span.metadata().level()
         };
         self.emit(level, span.metadata().target(), fields);
+    }
+}
+
+impl Drop for DiagnosticsLayer {
+    /// Al cerrar el registro se notifica lo que aún estuviera descartado.
+    fn drop(&mut self) {
+        let dropped = {
+            let mut limiter = self.limiter.lock().unwrap_or_else(|e| e.into_inner());
+            self.sweep(&mut limiter, None)
+        };
+        if dropped > 0 {
+            self.notify_suppressed(dropped);
+        }
     }
 }

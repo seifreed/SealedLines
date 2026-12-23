@@ -8,17 +8,18 @@
 mod config;
 mod layer;
 mod sanitize;
+#[cfg(feature = "testing")]
 pub mod testing;
 
 use std::io::{self, Write};
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 
 pub use config::{Config, Format};
 pub use layer::{DiagnosticsLayer, Sink};
 pub use sanitize::{SAFE_FIELDS, sanitize_text};
-use tracing_appender::non_blocking::{NonBlockingBuilder, WorkerGuard};
+use tracing_appender::non_blocking::{ErrorCounter, NonBlockingBuilder, WorkerGuard};
 use tracing_appender::rolling::{Builder, Rotation};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
@@ -30,6 +31,7 @@ const BUFFERED_LINES: usize = 4096;
 
 static WRITE_FAILURES: AtomicU64 = AtomicU64::new(0);
 static SUPPRESSED: AtomicU64 = AtomicU64::new(0);
+static FILE_ERRORS: OnceLock<ErrorCounter> = OnceLock::new();
 
 /// Indicadores de salud del propio registro.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,12 +40,17 @@ pub struct Health {
     pub write_failures: u64,
     /// Eventos descartados por el límite de ráfaga.
     pub suppressed: u64,
+    /// Líneas que el archivo no llegó a recibir porque el búfer estaba lleno.
+    pub dropped_lines: u64,
 }
 
 pub fn health() -> Health {
     Health {
         write_failures: WRITE_FAILURES.load(Ordering::Relaxed),
         suppressed: SUPPRESSED.load(Ordering::Relaxed),
+        dropped_lines: FILE_ERRORS
+            .get()
+            .map_or(0, |counter| counter.dropped_lines() as u64),
     }
 }
 
@@ -69,9 +76,11 @@ fn file_sink(directory: &Path, max_files: usize) -> io::Result<(Sink, WorkerGuar
             "ruta no absoluta",
         ));
     }
+    // Un directorio que ya existía es de la persona: no se le cambian los permisos.
+    let created = !directory.is_dir();
     std::fs::create_dir_all(directory)?;
     #[cfg(unix)]
-    {
+    if created {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700))?;
     }
@@ -86,6 +95,7 @@ fn file_sink(directory: &Path, max_files: usize) -> io::Result<(Sink, WorkerGuar
         .lossy(true)
         .buffered_lines_limit(BUFFERED_LINES)
         .finish(appender);
+    let _ = FILE_ERRORS.set(writer.error_counter());
     let sink = Sink::new(Format::Json, move |line| writer.clone().write_all(line));
     Ok((sink, worker))
 }
@@ -164,3 +174,30 @@ pub(crate) fn count_suppressed(events: u64) {
 }
 
 pub(crate) type WriteFn = Arc<dyn Fn(&[u8]) -> io::Result<()> + Send + Sync>;
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::file_sink;
+
+    fn mode(path: &std::path::Path) -> u32 {
+        std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+    }
+
+    #[test]
+    fn el_directorio_nuevo_es_privado_y_el_existente_no_se_toca() {
+        let root = tempfile::tempdir().unwrap();
+        let created = root.path().join("nuevo");
+        let _sink = file_sink(&created, 2).unwrap();
+        assert_eq!(mode(&created), 0o700);
+
+        let existing = root.path().join("existente");
+        std::fs::create_dir(&existing).unwrap();
+        std::fs::set_permissions(&existing, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let _sink = file_sink(&existing, 2).unwrap();
+        assert_eq!(mode(&existing), 0o755, "no se cambian permisos ajenos");
+
+        assert!(file_sink(std::path::Path::new("relativo"), 2).is_err());
+    }
+}

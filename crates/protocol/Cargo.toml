@@ -28,4 +28,4 @@ libc.workspace = true
 windows-sys = { version = "=0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Threading", "Win32_Storage_FileSystem"] }
 
 [dev-dependencies]
-sealedlines-diagnostics = { path = "../diagnostics" }
+sealedlines-diagnostics = { path = "../diagnostics", features = ["testing"] }

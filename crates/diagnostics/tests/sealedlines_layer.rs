@@ -26,7 +26,7 @@ fn evento_estructurado_con_campos_normalizados() {
     let event = &events[0];
     assert_eq!(event["level"], "INFO");
     assert_eq!(event["service"], "sealedlines");
-    assert_eq!(event["component"], "diagnostics");
+    assert_eq!(event["component"], "sealedlines_layer");
     assert_eq!(event["event_name"], "vault.open");
     assert_eq!(event["message"], "Almacén abierto");
     assert_eq!(event["mode"], "source");
@@ -310,4 +310,88 @@ fn configuracion_por_entorno_con_valores_seguros_por_defecto() {
         Config::from_lookup(|_| Some("off".into())).level,
         LevelFilter::OFF
     );
+}
+
+#[test]
+fn los_eventos_de_bibliotecas_de_terceros_no_llegan_al_registro() {
+    const FOREIGN: &str = "uid=501 /run/user/501/bus Marc";
+    let ((), events) = capture(|| {
+        // Misma forma que un aviso real de una biblioteca de D-Bus.
+        tracing::warn!(target: "zbus::connection", "Failed to remove match rule: {FOREIGN}");
+        tracing::error!(target: "tokio::runtime", event_name = "falso", path = FOREIGN, "x");
+        let span = tracing::info_span!(target: "hyper::client", "operation", operation = "ajena");
+        span.in_scope(|| tracing::info!(target: "zbus", "Acquired name `{FOREIGN}`"));
+        drop(span);
+        tracing::info!(event_name = "propio", "sí llega");
+    });
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(events[0]["event_name"], "propio");
+    assert!(!serde_json::to_string(&events).unwrap().contains("501"));
+}
+
+#[test]
+fn un_valor_con_forma_de_identificador_solo_pasa_como_correlacion() {
+    let uuid = "3f2b8c1e-5a4d-4e6f-9a7b-0c1d2e3f4a5b";
+    let hex = "3f2b8c1e5a4d4e6f9a7b0c1d2e3f4a5b";
+    let receipt = "Zm9vYmFyYmF6cXV4Zm9vYmFyYmF6cXV4Zm9vYmFyYmF6cQ";
+    let ((), events) = capture(|| {
+        tracing::info!(
+            event_name = "x.y",
+            kind = uuid,
+            reason = hex,
+            result = receipt,
+            "x"
+        );
+        tracing::info!(
+            event_name = "x.z",
+            correlation_id = hex,
+            kind = "initial",
+            "x"
+        );
+    });
+    for field in ["kind", "reason", "result"] {
+        assert_eq!(events[0][field], "[redacted]", "{field}");
+    }
+    assert_eq!(events[1]["correlation_id"], hex);
+    assert_eq!(events[1]["kind"], "initial");
+}
+
+#[test]
+fn los_descartes_se_notifican_aunque_ese_punto_no_vuelva_a_emitir() {
+    let config = Config {
+        level: LevelFilter::TRACE,
+        format: Format::Json,
+        burst: 5,
+        ..Config::default()
+    };
+    // Otro punto de emisión, pasado un segundo, recoge el aviso pendiente.
+    let ((), lines) = capture_lines(&config, || {
+        for _ in 0..50 {
+            tracing::error!(event_name = "storm.a", "repetido");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        tracing::info!(event_name = "otro.punto", "distinto");
+    });
+    let events: Vec<Value> = lines
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(named(&events, "storm.a").len(), 5);
+    assert_eq!(named(&events, "log.suppressed")[0]["suppressed"], 45);
+
+    // Y si no llega ningún otro evento, se notifica al cerrar el registro.
+    let ((), lines) = capture_lines(&config, || {
+        for _ in 0..50 {
+            tracing::error!(event_name = "storm.b", "repetido");
+        }
+    });
+    let events: Vec<Value> = lines
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(named(&events, "storm.b").len(), 5);
+    let notice = named(&events, "log.suppressed");
+    assert_eq!(notice.len(), 1, "{events:?}");
+    assert_eq!(notice[0]["suppressed"], 45);
+    assert_eq!(notice[0]["level"], "WARN");
 }

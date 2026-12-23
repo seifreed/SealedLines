@@ -3151,6 +3151,7 @@ dependencies = [
 name = "sealedlines-diagnostics"
 version = "0.1.0"
 dependencies = [
+ "sealedlines-diagnostics",
  "serde_json",
  "tempfile",
  "time",

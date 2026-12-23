@@ -46,7 +46,7 @@ pub const SAFE_FIELDS: &[&str] = &[
 ];
 
 pub const REDACTED: &str = "[redacted]";
-const MAX_TOKEN: usize = 64;
+const MAX_TOKEN: usize = 40;
 const MAX_MESSAGE: usize = 200;
 
 fn is_unsafe_char(c: char) -> bool {
@@ -73,12 +73,28 @@ fn is_token(value: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b':' | b'-'))
 }
 
+/// Forma de UUID o de 32 dígitos hexadecimales: lo que tienen los
+/// identificadores de peticiones y expedientes. Solo `correlation_id` puede
+/// llevarla, porque se genera al azar para cada operación.
+fn looks_like_identifier(value: &str) -> bool {
+    let hex = |text: &str| text.bytes().all(|b| b.is_ascii_hexdigit());
+    match value.len() {
+        32 => hex(value),
+        36 => value.split('-').map(str::len).eq([8, 4, 4, 4, 12]) && hex(&value.replace('-', "")),
+        _ => false,
+    }
+}
+
 pub(crate) fn safe_value(field: &str, value: Value) -> Value {
     if !SAFE_FIELDS.contains(&field) {
         return Value::String(REDACTED.into());
     }
     match value {
-        Value::String(text) if !is_token(&text) => Value::String(REDACTED.into()),
+        Value::String(text)
+            if !is_token(&text) || (field != "correlation_id" && looks_like_identifier(&text)) =>
+        {
+            Value::String(REDACTED.into())
+        }
         other => other,
     }
 }
