@@ -14,6 +14,7 @@ import { provenance, web } from "./provenance.mjs";
 
 // Binarios por plataforma que no traen licencia propia: valen los avisos del paquete que
 // los distribuye, siempre que sea de la misma versión.
+/** @type {[prefix: string, provider: string][]} */
 const NOTICE_PROVIDERS = [
   ["@tauri-apps/cli-", "@tauri-apps/cli"],
   ["@rolldown/binding-", "rolldown"],

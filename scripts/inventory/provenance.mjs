@@ -64,8 +64,8 @@ export function provenance(authors, repositoryUrl) {
 export function projectIdentity(root) {
   const project = provenance(root.authors, root.repository);
   const contact = /<([^>]+@[^>]+)>/.exec(root.authors[0] ?? "")?.[1];
-  if (!contact || !project.supplier || !project.authors) return project;
-  const [first, ...others] = project.authors;
+  const [first, ...others] = project.authors ?? [];
+  if (!contact || !project.supplier || !first) return project;
   return {
     supplier: {
       ...project.supplier,
