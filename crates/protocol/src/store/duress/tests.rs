@@ -1,5 +1,9 @@
 use super::*;
-use crate::{FrozenLine, SourceCase, test_support::TEST_LOCK};
+use crate::{
+    FrozenLine, SourceCase,
+    app::DuressError,
+    test_support::{SystemTimed as _, TEST_LOCK},
+};
 use std::time::Instant;
 
 const REAL: &str = "frase real sintética de las pruebas";

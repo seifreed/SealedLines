@@ -6,11 +6,6 @@ use super::super::{
     failure::{Failure, UI_CONFIRMATION, UI_DIRECTORY, UI_STATE, fail, no_mode},
     view::{CaseSummary, CaseView, Screen},
 };
-use crate::{
-    store::duress,
-    store::vault::{Mode, Vault},
-};
-use std::path::Path;
 use zeroize::Zeroizing;
 
 /// Caracteres del recibo que identifican un expediente en la lista del lector.
@@ -41,7 +36,7 @@ impl Controller {
             "Modo seleccionado"
         );
         self.display.screen = Screen::Unlock {
-            exists: self.session.path()?.exists(),
+            exists: self.adapters.gate.exists(mode.core()),
         };
         Ok(())
     }
@@ -55,21 +50,25 @@ impl Controller {
         if self.session.vault.is_some() {
             return Err(fail(UI_STATE, "Bloquea el almacén antes de abrir otro"));
         }
-        crate::store::privacy::directory(&self.session.root)
+        let gate = &self.adapters.gate;
+        gate.prepare()
             .map_err(|_| fail(UI_DIRECTORY, "No se puede preparar el directorio privado"))?;
-        let path = self.session.path()?;
         let mode = self.session.mode.ok_or_else(no_mode)?.core();
+        let exists = gate.exists(mode);
         tracing::debug!(
             target: LOG_TARGET,
             event_name = "vault.unlock_requested",
             mode = self.session.mode_token(),
-            step = if path.exists() { "unlock" } else { "create" },
+            step = if exists { "unlock" } else { "create" },
             "Apertura del almacén solicitada"
         );
-        self.session.vault = Some(if path.exists() {
-            duress::unlock(&self.session.root, mode, phrase)?
+        self.session.vault = Some(if exists {
+            gate.unlock(mode, phrase)?
         } else {
-            create_store(&path, mode, phrase, confirmation)?
+            // Crear el almacén exige la frase repetida.
+            let confirmation = confirmation
+                .ok_or_else(|| fail(UI_CONFIRMATION, "Repite la frase para crear el almacén"))?;
+            gate.create(mode, phrase, confirmation)?
         });
         self.display.message = "Almacén abierto. La frase no tiene recuperación remota".into();
         self.list(0)
@@ -125,24 +124,4 @@ impl Controller {
         self.focus.ticket = None;
         self.list(0)
     }
-}
-
-/// Crea el almacén del modo: exige la frase repetida.
-fn create_store(
-    path: &Path,
-    mode: Mode,
-    phrase: Zeroizing<String>,
-    confirmation: Option<Zeroizing<String>>,
-) -> Result<Vault, Failure> {
-    let vault = Vault::create(
-        path,
-        mode,
-        phrase,
-        confirmation
-            .ok_or_else(|| fail(UI_CONFIRMATION, "Repite la frase para crear el almacén"))?,
-    )?;
-    // Si falla, el almacén funciona igual y el registro se
-    // repone en el siguiente desbloqueo.
-    let _ = duress::clear(path);
-    Ok(vault)
 }

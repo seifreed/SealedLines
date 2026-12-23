@@ -1,10 +1,16 @@
 //! Acceso de las pruebas al estado guardado de un almacén.
-use super::Vault;
-use rusqlite::Connection;
+use super::apply_key;
+use rusqlite::{Connection, OpenFlags};
+use std::path::Path;
 
-impl Vault {
-    /// Solo para pruebas de otros módulos que dañan el estado guardado.
-    pub(crate) fn test_connection(&self) -> &Connection {
-        &self.connection
-    }
+/// Segunda conexión al archivo de un almacén que otra sesión tiene abierto.
+/// Solo para pruebas de otros módulos que dañan el estado guardado.
+pub(crate) fn raw_connection(store: &Path, phrase: &str) -> Connection {
+    let connection = Connection::open_with_flags(
+        store,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .unwrap();
+    assert!(apply_key(&connection, phrase));
+    connection
 }

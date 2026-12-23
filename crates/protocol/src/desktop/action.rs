@@ -1,5 +1,5 @@
 //! Acciones que la interfaz puede pedir. `Action` es el contrato de entrada IPC.
-use crate::store::vault::Mode;
+use crate::app::Mode;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

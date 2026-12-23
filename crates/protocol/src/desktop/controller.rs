@@ -3,12 +3,16 @@ use super::{
     LOG_TARGET,
     action::Action,
     failure::Failure,
-    handlers::{codes::Scan, demo::Demo},
+    handlers::codes::Scan,
     session::{Focus, Session},
     view::{Screen, View},
 };
 use crate::{
     FrozenLine,
+    app::{
+        demo::Demo,
+        ports::{Clock, ExchangeFiles, StoreGate},
+    },
     transcript::{ImportSession, RangeReview},
 };
 use std::path::PathBuf;
@@ -16,6 +20,14 @@ use std::path::PathBuf;
 pub trait Dialogs {
     fn open(&self, transcript: bool) -> Option<PathBuf>;
     fn save(&self, name: &str) -> Option<PathBuf>;
+}
+
+/// Adaptadores del sistema que el controlador recibe ya construidos: los
+/// compone quien arranca la aplicación.
+pub struct Adapters {
+    pub gate: Box<dyn StoreGate + Send>,
+    pub files: Box<dyn ExchangeFiles + Send>,
+    pub clock: Box<dyn Clock + Send>,
 }
 
 /// Trabajo de la fuente antes de emitir: conversación importada, tramo en
@@ -33,6 +45,7 @@ pub(super) struct Display {
 }
 
 pub struct Controller {
+    pub(super) adapters: Adapters,
     pub(super) session: Session,
     pub(super) drafting: Drafting,
     pub(super) focus: Focus,
@@ -41,9 +54,10 @@ pub struct Controller {
     pub(super) display: Display,
 }
 impl Controller {
-    pub fn new(root: PathBuf) -> Self {
+    pub fn new(adapters: Adapters) -> Self {
         Self {
-            session: Session::new(root),
+            session: Session::new(adapters.clock.wall()),
+            adapters,
             drafting: Drafting::default(),
             focus: Focus::default(),
             demo: None,
@@ -91,7 +105,10 @@ impl Controller {
         self.scan = None;
         self.display.screen = if self.session.mode.is_some() {
             Screen::Unlock {
-                exists: self.session.path().is_ok_and(|p| p.exists()),
+                exists: self
+                    .session
+                    .mode
+                    .is_some_and(|mode| self.adapters.gate.exists(mode.core())),
             }
         } else {
             Screen::Home {}
@@ -127,7 +144,7 @@ impl Controller {
         // Ni el sondeo ni las imágenes de la cámara cuentan como actividad de
         // la persona: no aplazan el bloqueo por inactividad.
         if !matches!(action, Action::Status {} | Action::ScanFrame { .. }) {
-            self.session.touch();
+            self.touch();
         }
         match self.handle(action, dialogs) {
             Ok(()) => self.projection(None),

@@ -1,7 +1,8 @@
 //! Fallos de una acción: el texto que ve la persona y el código estable que
 //! sale en el diagnóstico.
 use crate::{
-    app::AppError, codes::CodeError, store::duress::DuressError, store::vault::VaultError,
+    app::{AppError, DuressError, Malformed, VaultError, demo::DemoError},
+    codes::CodeError,
     transcript::ImportError,
 };
 
@@ -17,24 +18,16 @@ pub(super) const UI_INPUT: &str = "UI_INPUT";
 pub(super) const UI_TICKET: &str = "UI_TICKET";
 /// Falta una confirmación expresa.
 pub(super) const UI_CONFIRMATION: &str = "UI_CONFIRMATION";
-/// El archivo de intercambio no tiene la forma esperada.
-pub(super) const UI_DOCUMENT: &str = "UI_DOCUMENT";
-/// El archivo de intercambio es de un tipo que este modo no abre.
-pub(super) const UI_EXCHANGE_KIND: &str = "UI_EXCHANGE_KIND";
 /// No se pudo preparar el directorio privado.
 pub(super) const UI_DIRECTORY: &str = "UI_DIRECTORY";
 /// Fallo interno del ejemplo ficticio.
-pub(super) const DEMO_INTERNAL: &str = "DEMO_INTERNAL";
+const DEMO_INTERNAL: &str = "DEMO_INTERNAL";
 /// El verificador del ejemplo aceptó una copia que debía rechazar.
-pub(super) const DEMO_VERIFIER: &str = "DEMO_VERIFIER";
+const DEMO_VERIFIER: &str = "DEMO_VERIFIER";
 
 const NO_MODE: &str = "Elige un modo";
 const NO_IMPORT: &str = "Importa una conversación";
 const NO_DEMO: &str = "Abre el ejemplo ficticio";
-const BAD_FORMAT: &str = "Formato incompatible";
-const BAD_REFERENCE: &str = "Referencia inválida";
-const BAD_DELIVERY: &str = "Entrega inválida";
-const BAD_POSITIONS: &str = "Posiciones inválidas";
 
 /// Fallo de una acción: `message` es el texto que ve el usuario y `code` el
 /// código estable que sale en el diagnóstico. El mensaje nunca se registra.
@@ -74,12 +67,23 @@ pub(super) fn fail(code: &'static str, message: &'static str) -> Failure {
         code,
     }
 }
-/// Fallo de una biblioteca ajena en el ejemplo ficticio. La interfaz conserva
-/// su texto; el diagnóstico solo recibe el código.
-pub(super) fn demo_internal(error: impl std::fmt::Display) -> Failure {
-    Failure {
-        message: error.to_string(),
-        code: DEMO_INTERNAL,
+/// Fallos del ejemplo ficticio. De uno interno la interfaz conserva el
+/// texto; el diagnóstico solo recibe el código.
+impl From<DemoError> for Failure {
+    fn from(error: DemoError) -> Self {
+        match error {
+            DemoError::Protocol(error) => error.into(),
+            DemoError::Internal(message) => Self {
+                message,
+                code: DEMO_INTERNAL,
+            },
+            DemoError::Delivery => AppError::Malformed(Malformed::Delivery).into(),
+            DemoError::NotGranted => fail(UI_STATE, "Autoriza primero el contexto ficticio"),
+            DemoError::VerifierAccepted => fail(
+                DEMO_VERIFIER,
+                "El ensayo no ha conservado la lectura válida",
+            ),
+        }
     }
 }
 
@@ -91,16 +95,4 @@ pub(super) fn no_import() -> Failure {
 }
 pub(super) fn no_demo() -> Failure {
     fail(UI_STATE, NO_DEMO)
-}
-pub(super) fn bad_format() -> Failure {
-    fail(UI_DOCUMENT, BAD_FORMAT)
-}
-pub(super) fn bad_reference() -> Failure {
-    fail(UI_DOCUMENT, BAD_REFERENCE)
-}
-pub(super) fn bad_delivery() -> Failure {
-    fail(UI_DOCUMENT, BAD_DELIVERY)
-}
-pub(super) fn bad_positions() -> Failure {
-    fail(UI_DOCUMENT, BAD_POSITIONS)
 }

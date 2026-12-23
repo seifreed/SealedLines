@@ -2,7 +2,7 @@
 //! solo lleva lo que la pantalla puede enseñar.
 use super::action::DesktopMode;
 use crate::{
-    Comparison, FrozenLine, SourceCase, SourcePreview, ViewerCase, VisibleLine,
+    Comparison, FrozenLine, Operation, SourceCase, SourcePreview, ViewerCase, VisibleLine,
     codes::Matrix,
     limits::TEXT_LIMIT,
     transcript::{Record, Warning},
@@ -203,14 +203,18 @@ pub struct PreviewView {
 }
 impl PreviewView {
     /// Lo que la fuente está a punto de entregar y lo que quedaría a la vista.
-    pub(super) fn of_source(source: &SourceCase, preview: &SourcePreview, purpose: &str) -> Self {
+    pub(super) fn of_source(
+        source: &SourceCase,
+        preview: &SourcePreview,
+        purpose: Operation,
+    ) -> Self {
         let cumulative = reveal(source.private_lines(), |position| {
             preview.cumulative().contains(&position)
         });
         Self {
             exposure: Some(Exposure::from_lines(&cumulative)),
             id: String::new(),
-            purpose: purpose.into(),
+            purpose: purpose.as_str().into(),
             receipt_id: source.receipt_id().into(),
             label: Some(source.recipient_label().into()),
             lines: preview.output().iter().cloned().map(Line::from).collect(),

@@ -1,5 +1,5 @@
 use super::*;
-use crate::{SourceCase, ViewerCase, VisibleLine, verify_initial};
+use crate::{SourceCase, ViewerCase, VisibleLine, test_support::SystemTimed as _, verify_initial};
 const ANDROID: &[u8] = include_bytes!("../../../../examples/whatsapp/android.txt");
 const IOS: &[u8] = include_bytes!("../../../../examples/whatsapp/ios.txt");
 fn parse(text: &str) -> ImportSession {

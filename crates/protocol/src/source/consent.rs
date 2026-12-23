@@ -1,5 +1,5 @@
 //! Consentimiento: vista previa de lo que verá el destinatario y decisión.
-use super::{LOG_TARGET, SourceCase, system_now};
+use super::{LOG_TARGET, SourceCase};
 use crate::{Document, Error, Operation, VisibleLine, read_document};
 use serde_json::Value;
 use std::{
@@ -38,10 +38,6 @@ impl SourcePreview {
 }
 
 impl SourceCase {
-    /// Como [`Self::preview_initial_at`], con la hora del sistema.
-    pub fn preview_initial(&self, slots: &[u16]) -> Result<SourcePreview, Error> {
-        self.preview_initial_at(slots, system_now())
-    }
     /// Vista previa de la primera entrega; caduca a partir de `now`.
     pub fn preview_initial_at(&self, slots: &[u16], now: Instant) -> Result<SourcePreview, Error> {
         if self.initial.is_some() {
@@ -49,10 +45,6 @@ impl SourceCase {
         }
         self.preview(slots, None, now)
             .map_err(|e| selection_rejected("slots", e))
-    }
-    /// Como [`Self::preview_request_at`], con la hora del sistema.
-    pub fn preview_request(&self, bytes: &[u8]) -> Result<SourcePreview, Error> {
-        self.preview_request_at(bytes, system_now())
     }
     /// Vista previa de la ampliación que pide `bytes`; caduca a partir de `now`.
     pub fn preview_request_at(&self, bytes: &[u8], now: Instant) -> Result<SourcePreview, Error> {
@@ -133,15 +125,6 @@ impl SourceCase {
             cumulative: cumulative.into_iter().collect(),
             previously_denied: slots.iter().any(|s| self.denied.contains(s)),
         })
-    }
-    /// Como [`Self::decide_at`], con la hora del sistema.
-    pub fn decide(
-        &mut self,
-        preview: SourcePreview,
-        approve: bool,
-        confirm_all: bool,
-    ) -> Result<Option<Vec<u8>>, Error> {
-        self.decide_at(preview, approve, confirm_all, system_now())
     }
     /// `approve=false` registra únicamente una negativa local y produce cero
     /// archivos. Una vista previa caducada en `now` no se firma.

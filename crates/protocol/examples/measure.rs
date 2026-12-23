@@ -39,10 +39,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "Medición sintética".into(),
     )?;
     let initial = source
-        .decide(
-            source.preview_initial(&(1..=256).collect::<Vec<_>>())?,
+        .decide_at(
+            source.preview_initial_at(&(1..=256).collect::<Vec<_>>(), Instant::now())?,
             true,
             true,
+            Instant::now(),
         )?
         .ok_or("Falta entrega")?;
     let (median, max) = measure(|| {

@@ -1,6 +1,7 @@
 //! Frontera con la vista web: los dos comandos que admite el núcleo, quién
 //! puede llamarlos y cómo se revoca la sesión mientras hay una llamada en curso.
-use sealedlines_protocol::desktop::{Action, Controller, Dialogs, Screen, View};
+use sealedlines_protocol::desktop::{Action, Adapters, Controller, Dialogs, Screen, View};
+use sealedlines_protocol::store::{DiskFiles, SystemClock, VaultGate};
 use std::{
     path::PathBuf,
     sync::{
@@ -93,6 +94,16 @@ pub(crate) fn emit_failed(kind: &'static str) {
     );
 }
 
+/// Controlador del núcleo sobre los adaptadores reales: almacenes cifrados
+/// bajo `root`, archivos en disco y reloj del sistema.
+pub(crate) fn controller(root: PathBuf) -> Controller {
+    Controller::new(Adapters {
+        gate: Box::new(VaultGate::new(root)),
+        files: Box::new(DiskFiles),
+        clock: Box::new(SystemClock),
+    })
+}
+
 /// Estado que comparten los comandos, la vigilancia de sesión y la ventana.
 pub(crate) struct Shared {
     controller: Mutex<Controller>,
@@ -109,7 +120,7 @@ impl Shared {
     /// Estado inicial: almacén cerrado y sin vigilancia de sesión confirmada.
     pub(crate) fn new(root: PathBuf) -> Self {
         Self {
-            controller: Mutex::new(Controller::new(root)),
+            controller: Mutex::new(controller(root)),
             revoked: AtomicBool::new(false),
             monitor_ready: AtomicBool::new(false),
             poison_logged: AtomicBool::new(false),

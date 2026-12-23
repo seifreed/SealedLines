@@ -1,4 +1,17 @@
-use super::*;
+use super::{AppError, ExportResult, Output, VaultError};
+use crate::{
+    Error, ImportResult, SourceCase,
+    store::{
+        test_support::{
+            accept_grant, accept_initial, commit_initial, decide_request, make_request,
+            read_bounded, read_exchange, read_transcript, retry_export,
+        },
+        vault::{Mode, Vault},
+    },
+    test_support::SystemTimed as _,
+    transcript::{ImportError, ImportSession},
+};
+use std::path::Path;
 use zeroize::Zeroizing;
 fn phrase() -> Zeroizing<String> {
     Zeroizing::new("frase exclusiva del ensayo de archivos".into())
@@ -641,7 +654,10 @@ fn log_never_leaks_paths_phrases_text_labels_or_identifiers() {
         std::fs::write(file("conversation.txt"), format!("{TEXT} sin formato")).unwrap();
         let _ = read_transcript(&file("conversation.txt"));
         assert!(read_bounded(&file("conversation.txt"), 3).is_err());
-        assert!(crate::store::privacy::directory(&file("conversation.txt").join("sub")).is_err());
+        assert!(
+            crate::store::privacy::private_directory(&file("conversation.txt").join("sub"))
+                .is_err()
+        );
         assert!(origin.delete_case(&id, false).is_err());
         assert!(Vault::unlock(&source_path, Mode::Source, secret(PHRASE)).is_err());
         origin.delete_case(&id, true).unwrap();

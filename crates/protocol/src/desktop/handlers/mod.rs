@@ -2,7 +2,7 @@
 //! que comparten los dos modos: abrir un archivo de intercambio, cerrar una
 //! exportación y repetir una salida reservada.
 pub(super) mod codes;
-pub(super) mod demo;
+mod demo;
 mod duress;
 mod import;
 mod source;
@@ -13,22 +13,17 @@ use super::{
     LOG_TARGET,
     action::DesktopMode,
     controller::{Controller, Dialogs},
-    failure::{Failure, UI_DOCUMENT, bad_format, fail},
+    failure::Failure,
     session::Pending,
-    view::{Line, PreviewView, reveal},
+    view::{PreviewView, reveal},
 };
 use crate::{
-    Document,
-    app::{self, ExportResult, Output},
-    read_document,
-    store::vault::Mode,
+    Operation,
+    app::{self, ExportResult, Mode, Output, retry::RetryPreview},
 };
-use serde_json::Value;
 use std::path::PathBuf;
 
-const KIND_REQUEST: &str = "request";
-const KIND_INITIAL: &str = "initial";
-const KIND_GRANT: &str = "grant";
+/// Palabra del registro para un sobre de un tipo que este lector no conoce.
 const KIND_OTHER: &str = "other";
 
 /// Medio de una salida: códigos en pantalla o la ruta elegida en el diálogo.
@@ -38,15 +33,6 @@ fn output(codes: bool, path: &Option<PathBuf>) -> Option<Output<'_>> {
         Some(Output::Codes)
     } else {
         path.as_deref().map(Output::File)
-    }
-}
-/// El tipo de un sobre viene del archivo: solo se usa como palabra fija.
-fn known_kind(kind: Option<&str>) -> Option<&'static str> {
-    match kind {
-        Some("request") => Some(KIND_REQUEST),
-        Some("initial") => Some(KIND_INITIAL),
-        Some("grant") => Some(KIND_GRANT),
-        _ => None,
     }
 }
 /// Solo una palabra fija por variante: llevan identificadores dentro.
@@ -136,7 +122,7 @@ impl Controller {
             );
         }
         if let Some(path) = path {
-            let bytes = app::read_exchange(&path)?;
+            let bytes = app::import::read_exchange(&*self.adapters.files, &path)?;
             self.open_exchange(bytes)?;
         }
         Ok(())
@@ -144,12 +130,12 @@ impl Controller {
     /// Bytes de un archivo de intercambio, vengan del diálogo o de la cámara:
     /// las mismas comprobaciones y la misma vista de decisión.
     fn open_exchange(&mut self, bytes: Vec<u8>) -> Result<(), Failure> {
-        let envelope = read_document(Document::Envelope, &bytes)?;
-        let kind = envelope["kind"].as_str().ok_or_else(bad_format)?;
-        let kind = known_kind(Some(kind)).unwrap_or(KIND_OTHER);
+        let incoming = app::import::classify(bytes)?;
+        let kind = incoming.kind().map_or(KIND_OTHER, Operation::as_str);
         let source = self.session.mode == Some(DesktopMode::Source);
-        let size = bytes.len();
-        if source != (kind == KIND_REQUEST) || kind == KIND_OTHER {
+        let size = incoming.size();
+        let mode = if source { Mode::Source } else { Mode::Viewer };
+        if !incoming.belongs_to(mode) {
             tracing::warn!(
                 target: LOG_TARGET,
                 event_name = "exchange.kind_rejected",
@@ -160,9 +146,9 @@ impl Controller {
             );
         }
         if source {
-            self.open_request(&envelope, kind, &bytes)?;
+            self.open_request(&incoming)?;
         } else {
-            self.open_delivery(&envelope, kind, bytes)?;
+            self.open_delivery(incoming)?;
         }
         // Solo tras superar el modo y las comprobaciones: el archivo
         // queda a la espera de la decisión, sin aceptar todavía.
@@ -179,23 +165,12 @@ impl Controller {
     /// Vuelve a enseñar una salida reservada antes de exportarla otra vez.
     pub(super) fn retry(&mut self, operation: String) -> Result<(), Failure> {
         let id = self.id()?;
-        let bytes = self.vault()?.outbox(&id, &operation)?;
-        // La salida la reservó este almacén: si no supera sus propias
-        // comprobaciones es un fallo de integridad, anotado una vez.
-        let mode = self.vault()?.mode();
-        let envelope = read_document(Document::Envelope, &bytes)
-            .map_err(|e| app::outbox_mismatch(mode, "document", e))?;
-        let (positions, lines) = if envelope["kind"] == KIND_REQUEST {
-            let slot = envelope["slot"]
-                .as_u64()
-                .and_then(|slot| u16::try_from(slot).ok())
-                .ok_or_else(|| {
-                    app::outbox_mismatch(mode, "slot", crate::Error::Format);
-                    fail(UI_DOCUMENT, "Posición inválida")
-                })?;
-            (vec![slot], Vec::new())
-        } else {
-            self.reserved_delivery(&id, &envelope, mode)?
+        let (positions, lines) = match app::retry::preview_retry(self.vault()?, &id, &operation)? {
+            RetryPreview::Request { position } => (vec![position], Vec::new()),
+            RetryPreview::Delivery { lines, positions } => {
+                let lines = reveal(&lines, |position| positions.contains(&position));
+                (positions, lines)
+            }
         };
         self.show_ticket(
             Pending::Retry {
@@ -205,24 +180,5 @@ impl Controller {
             PreviewView::of_retry(id, positions, lines),
         );
         Ok(())
-    }
-    /// Posiciones y líneas de una entrega reservada, comprobada otra vez con
-    /// la clave del propio expediente.
-    fn reserved_delivery(
-        &mut self,
-        id: &str,
-        envelope: &Value,
-        mode: Mode,
-    ) -> Result<(Vec<u16>, Vec<Line>), Failure> {
-        let source = self.vault()?.load_source(id)?;
-        let key = read_document(Document::Envelope, &source.retry_export(None)?)?["key"].take();
-        // La salida la guardó este almacén: su rechazo no es un aviso.
-        let verified = crate::viewer::verify(envelope, &key, crate::viewer::Origin::Stored)
-            .map_err(|e| app::outbox_mismatch(mode, "verify", e))?;
-        let positions = verified.positions();
-        let lines = reveal(source.private_lines(), |position| {
-            positions.contains(&position)
-        });
-        Ok((positions, lines))
     }
 }

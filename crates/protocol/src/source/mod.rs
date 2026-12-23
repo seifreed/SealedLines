@@ -14,10 +14,7 @@ use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use p256::{SecretKey, elliptic_curve::sec1::ToSec1Point};
 use serde_json::{Value, json};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    time::Instant,
-};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Componente de todos los eventos del emisor, sea cual sea el archivo que
 /// los emite: el registro lo deriva del último tramo de este nombre.
@@ -147,10 +144,4 @@ fn public_jwk(secret: &SecretKey) -> Option<Value> {
     let x = BASE64_URL_SAFE_NO_PAD.encode(public.x()?);
     let y = BASE64_URL_SAFE_NO_PAD.encode(public.y()?);
     Some(json!({"kty":"EC","crv":"P-256","x":x,"y":y}))
-}
-
-/// Única lectura del reloj del emisor: mide duraciones para el diagnóstico y
-/// da la hora a los envoltorios sin `now`.
-fn system_now() -> Instant {
-    Instant::now()
 }

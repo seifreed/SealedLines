@@ -1,5 +1,8 @@
 use super::*;
-use crate::{SourceCase, ViewerCase, test_support::TEST_LOCK};
+use crate::{
+    SourceCase, ViewerCase,
+    test_support::{SystemTimed as _, TEST_LOCK},
+};
 use std::path::Path;
 use zeroize::Zeroizing;
 fn private_temp() -> tempfile::TempDir {
@@ -1111,7 +1114,8 @@ fn log_corrupted_stored_case_is_one_error_and_no_security_warning() {
 #[test]
 fn log_stored_request_failing_its_checks_is_one_error() {
     let _serial = TEST_LOCK.lock();
-    use crate::app::{AppError, ExportResult, Output, make_request, retry_export};
+    use crate::app::{AppError, ExportResult, Output};
+    use crate::store::test_support::{make_request, retry_export};
     let temp = private_temp();
     let mut vault = Vault::create(
         &temp.path().join("viewer.db"),
@@ -1196,7 +1200,8 @@ fn log_delete_announces_only_a_real_deletion() {
 
 /// La salida reservada ya no es la que el caso emitiría: defecto de integridad.
 fn assert_tampered_outbox_logged(vault: &mut Vault, root: &Path, id: &str) {
-    use crate::app::{Output, retry_export};
+    use crate::app::Output;
+    use crate::store::test_support::retry_export;
     vault
         .connection
         .execute("UPDATE outbox SET bytes=x'7b7d'", [])
@@ -1226,7 +1231,8 @@ fn assert_tampered_outbox_logged(vault: &mut Vault, root: &Path, id: &str) {
 #[test]
 fn log_export_unmarked_and_tampered_outbox() {
     let _serial = TEST_LOCK.lock();
-    use crate::app::{ExportResult, Output, commit_initial};
+    use crate::app::{ExportResult, Output};
+    use crate::store::test_support::commit_initial;
     let temp = private_temp();
     let mut vault = Vault::create(
         &temp.path().join("source.db"),
