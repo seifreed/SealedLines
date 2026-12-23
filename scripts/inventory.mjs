@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { sha256 } from "./lib/hash.mjs";
+import { formatJson } from "./lib/json.mjs";
 import { capture } from "./lib/process.mjs";
 import { collectCrates } from "./inventory/cargo.mjs";
 import {
@@ -27,8 +28,6 @@ import { treeHash } from "./inventory/tree.mjs";
  */
 
 const ICON = "src-tauri/icons/source.svg";
-/** @param {unknown} value */
-const json = (value) => JSON.stringify(value, null, 2) + "\n";
 /** @param {string} path */
 const readJson = async (path) => JSON.parse(await readFile(path, "utf8"));
 
@@ -155,8 +154,8 @@ function assemble({ product, build, parts, lock, icon, texts }) {
 export async function main() {
   const { bom, review, licenses } = assemble(await collect());
   await mkdir("artifacts", { recursive: true });
-  await writeFile("artifacts/SBOM.cdx.json", json(bom));
-  await writeFile("artifacts/license-review.json", json(review));
+  await writeFile("artifacts/SBOM.cdx.json", formatJson(bom));
+  await writeFile("artifacts/license-review.json", formatJson(review));
   await writeFile("artifacts/THIRD_PARTY_LICENSES.txt", licenses);
   console.log(
     `Inventario ${review.target}: ${review.components} componentes; ${review.missing.length} declaraciones/textos pendientes de revisión. No contiene rutas personales.`,
