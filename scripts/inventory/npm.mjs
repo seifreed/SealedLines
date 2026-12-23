@@ -40,7 +40,7 @@ export function upstreamOf(manifest) {
       ? manifest.repository
       : manifest.repository?.url;
   if (!source) return null;
-  if (/^(https?|git|ssh|git\+)/.test(source)) return source;
+  if (/^(?:git\+)?(?:https?|git|ssh):/.test(source)) return source;
   return `https://github.com/${source.replace(/^github:/, "")}`;
 }
 

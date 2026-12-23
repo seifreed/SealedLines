@@ -111,6 +111,10 @@ test("los nombres npm se resuelven subiendo por los node_modules anidados", () =
 test("repositorio y proveedor de avisos de un paquete npm", () => {
   assert.equal(upstreamOf({}), null);
   assert.equal(
+    upstreamOf({ repository: "github:cuenta/repo" }),
+    "https://github.com/cuenta/repo",
+  );
+  assert.equal(
     upstreamOf({ repository: "cuenta/repo" }),
     "https://github.com/cuenta/repo",
   );
