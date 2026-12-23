@@ -9,13 +9,12 @@ fn v22_v27_role_mode_and_inactivity_clear_private_views() {
     elapse(Duration::from_secs(301));
     assert!(c.view().locked);
     unlock(&mut c, DesktopMode::Source, &d);
-    c.drafting.draft = Some(vec![FrozenLine {
-        alias: "A".into(),
-        text: "PRIVATE_SENTINEL".into(),
-    }]);
-    c.display.screen = Screen::Draft {
-        lines: private_lines(c.drafting.draft.as_ref().unwrap()),
-    };
+    let drafted = draft_of(&mut c, &d, &["PRIVATE_SENTINEL"]);
+    assert!(
+        serde_json::to_string(&drafted)
+            .unwrap()
+            .contains("PRIVATE_SENTINEL")
+    );
     run(
         &mut c,
         Action::SelectMode {
@@ -28,8 +27,8 @@ fn v22_v27_role_mode_and_inactivity_clear_private_views() {
             .unwrap()
             .contains("PRIVATE_SENTINEL")
     );
-    assert!(c.drafting.draft.is_none());
-    assert!(c.session.vault.is_none());
+    assert!(!probe::has_draft(&c));
+    assert!(!probe::is_open(&c));
     assert!(serde_json::from_str::<Action>(r#"{"type":"import","path":"forbidden"}"#).is_err());
 }
 fn write_file(temp: &std::path::Path, name: &str, bytes: &[u8]) -> PathBuf {
@@ -365,10 +364,7 @@ fn v18_preview_expiry_and_demo_use_real_verifier_without_persistence() {
     );
     assert!(!root.exists());
     unlock(&mut c, DesktopMode::Source, &d);
-    c.drafting.draft = Some(vec![FrozenLine {
-        alias: "A".into(),
-        text: "Ficticio".into(),
-    }]);
+    draft_of(&mut c, &d, &["Ficticio"]);
     let id = preview_id(run(
         &mut c,
         Action::PreviewInitial {
@@ -390,15 +386,7 @@ fn v18_preview_expiry_and_demo_use_real_verifier_without_persistence() {
         .error
         .is_some()
     );
-    assert!(
-        c.session
-            .vault
-            .as_ref()
-            .unwrap()
-            .list_cases(0)
-            .unwrap()
-            .is_empty()
-    );
+    assert!(probe::store(&mut c).list_cases(0).unwrap().is_empty());
 }
 #[test]
 fn demo_denial_discrepancies_recipient_and_restart_are_ephemeral() {
@@ -407,11 +395,11 @@ fn demo_denial_discrepancies_recipient_and_restart_are_ephemeral() {
     let d = dialogs();
     let mut c = disk_controller(root.clone());
     run(&mut c, Action::Demo {}, &d);
-    let id = c.demo.as_ref().unwrap().viewer().receipt_id().to_owned();
+    let id = probe::demo_receipt(&c);
     run(&mut c, Action::DemoStep { approve: true }, &d);
     let denied = run(&mut c, Action::DemoStep { approve: false }, &d);
     assert!(denied.message.contains("no se ha creado ninguna respuesta"));
-    assert_eq!(c.demo.as_ref().unwrap().files().len(), 1);
+    assert_eq!(probe::demo_deliveries(&c), 1);
     assert!(
         !serde_json::to_string(&denied)
             .unwrap()
@@ -419,15 +407,12 @@ fn demo_denial_discrepancies_recipient_and_restart_are_ephemeral() {
     );
     run(&mut c, Action::DemoStep { approve: true }, &d);
     run(&mut c, Action::DemoStep { approve: true }, &d);
-    let before = c.demo.as_ref().unwrap().viewer().snapshot().unwrap();
+    let before = probe::demo_snapshot(&c);
     for different_receipt in [false, true] {
         let v = run(&mut c, Action::DemoCheck { different_receipt }, &d);
         assert!(v.message.contains("verificador rechazó"));
-        assert_eq!(id, c.demo.as_ref().unwrap().viewer().receipt_id());
-        assert_eq!(
-            *before,
-            *c.demo.as_ref().unwrap().viewer().snapshot().unwrap()
-        );
+        assert_eq!(id, probe::demo_receipt(&c));
+        assert_eq!(before, probe::demo_snapshot(&c));
         let json = serde_json::to_string(&v).unwrap();
         assert!(json.contains("Voy a denunciar") && json.contains("Si haces eso"));
         assert!(!json.contains("La cita"));
@@ -444,10 +429,10 @@ fn demo_denial_discrepancies_recipient_and_restart_are_ephemeral() {
         read_document(Document::Envelope, file.as_bytes()).unwrap();
     }
     run(&mut c, Action::Demo {}, &d);
-    assert_ne!(id, c.demo.as_ref().unwrap().viewer().receipt_id());
+    assert_ne!(id, probe::demo_receipt(&c));
     run(&mut c, Action::Home {}, &d);
-    assert!(c.demo.is_none() && !root.exists());
-    assert!(disk_controller(root.clone()).demo.is_none());
+    assert!(!probe::has_demo(&c) && !root.exists());
+    assert!(!probe::has_demo(&disk_controller(root.clone())));
     assert!(!root.exists());
 }
 #[test]

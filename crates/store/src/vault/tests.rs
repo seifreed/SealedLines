@@ -848,17 +848,42 @@ fn assert_insecure_parent_logged(root: &Path, path: &Path) {
     assert_eq!(insecure[0]["reason"], "permissions");
 }
 
-#[test]
-fn log_rejections_lock_contention_mode_and_insecure_parent() {
-    let _serial = TEST_LOCK.lock();
+/// Directorio privado con un almacén de la fuente recién creado y abierto.
+fn source_vault() -> (tempfile::TempDir, std::path::PathBuf, Vault) {
     let temp = private_temp();
     let path = temp.path().join("source.db");
-    let mut vault = Vault::create(&path, Mode::Source, phrase(), phrase()).unwrap();
+    let vault = Vault::create(&path, Mode::Source, phrase(), phrase()).unwrap();
+    (temp, path, vault)
+}
+
+#[test]
+fn log_lock_contention_is_one_warning() {
+    let _serial = TEST_LOCK.lock();
+    let (_temp, path, _vault) = source_vault();
     assert_lock_contention_logged(&path);
+}
+
+#[test]
+fn log_mode_mismatch_and_absent_case_are_warnings() {
+    let _serial = TEST_LOCK.lock();
+    let (_temp, _path, mut vault) = source_vault();
     assert_mode_mismatch_and_absent_case_logged(&mut vault);
+}
+
+#[test]
+fn log_create_and_open_rejections_name_their_reason() {
+    let _serial = TEST_LOCK.lock();
+    let (temp, path, vault) = source_vault();
     vault.lock();
     assert_create_and_open_rejections_logged(temp.path(), &path);
-    #[cfg(unix)]
+}
+
+#[cfg(unix)]
+#[test]
+fn log_insecure_parent_is_refused_with_its_reason() {
+    let _serial = TEST_LOCK.lock();
+    let (temp, path, vault) = source_vault();
+    vault.lock();
     assert_insecure_parent_logged(temp.path(), &path);
 }
 
@@ -1023,8 +1048,21 @@ fn assert_integrity_failures_logged(vault: &Vault, id: &str) {
     }
 }
 
-#[test]
-fn log_stale_write_outbox_conflict_sql_failures_and_integrity() {
+/// Hasta dónde llega la preparación de una prueba de registro del almacén
+/// del lector. Cada paso deja el estado del que parte el siguiente.
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
+enum Stage {
+    Saved,
+    StaleWrite,
+    OutboxConflict,
+    ConstraintViolation,
+    DiskFull,
+    Integrity,
+}
+
+/// Recorre los pasos en orden hasta `last`, comprobando el registro de cada
+/// uno. La prueba que nombra un paso es la que responde de él.
+fn log_viewer_vault_up_to(last: Stage) {
     let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let path = temp.path().join("viewer.db");
@@ -1033,11 +1071,51 @@ fn log_stale_write_outbox_conflict_sql_failures_and_integrity() {
     let id = viewer.receipt_id().to_owned();
     let id = id.as_str();
     assert_save_logged(&mut vault, &viewer);
+    if last < Stage::StaleWrite {
+        return;
+    }
     let mut first = assert_stale_write_logged(&mut vault, id);
+    if last < Stage::OutboxConflict {
+        return;
+    }
     assert_outbox_conflict_logged(&mut vault, id, &first);
+    if last < Stage::ConstraintViolation {
+        return;
+    }
     assert_constraint_violation_logged(&mut vault, id, &mut first);
+    if last < Stage::DiskFull {
+        return;
+    }
     assert_disk_full_logged(&vault);
+    if last < Stage::Integrity {
+        return;
+    }
     assert_integrity_failures_logged(&vault, id);
+}
+
+#[test]
+fn log_save_is_one_debug_event() {
+    log_viewer_vault_up_to(Stage::Saved);
+}
+#[test]
+fn log_stale_write_is_a_warning() {
+    log_viewer_vault_up_to(Stage::StaleWrite);
+}
+#[test]
+fn log_outbox_conflict_is_an_error() {
+    log_viewer_vault_up_to(Stage::OutboxConflict);
+}
+#[test]
+fn log_constraint_violation_is_a_warning_with_its_sql_code() {
+    log_viewer_vault_up_to(Stage::ConstraintViolation);
+}
+#[test]
+fn log_disk_full_is_an_error_with_its_sql_code() {
+    log_viewer_vault_up_to(Stage::DiskFull);
+}
+#[test]
+fn log_integrity_failures_name_the_failed_step() {
+    log_viewer_vault_up_to(Stage::Integrity);
 }
 
 /// Solo avisos y errores, de cualquier componente.

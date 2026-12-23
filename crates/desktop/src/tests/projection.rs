@@ -257,7 +257,7 @@ fn projection_has_next_is_what_the_next_page_returns() {
         (100, [(100, false), (0, false)]),
         (101, [(100, true), (1, false)]),
     ] {
-        c.drafting.import = Some(ImportSession::parse(&transcript(total)).unwrap());
+        import_file(&mut c, &d, ".txt", &transcript(total));
         for (page, expected) in pages.into_iter().enumerate() {
             assert_eq!(review(&mut c, page, &d), expected, "{total} registros");
         }
@@ -270,7 +270,7 @@ fn projection_has_next_is_what_the_next_page_returns() {
         (100, [(100, false), (0, false)]),
         (101, [(100, true), (1, false)]),
     ] {
-        let vault = c.session.vault.as_mut().unwrap();
+        let vault = probe::store(&mut c);
         let already = vault.list_cases(0).unwrap().len();
         // Cada destinatario lleva su rótulo: el almacén no admite repetidos.
         for number in already..stored {
@@ -321,10 +321,7 @@ fn projection_limits_are_the_ones_the_core_enforces() {
     // El mínimo cuenta caracteres, no bytes.
     let (mut c, _, code) = create("minima", "ñ".repeat(limits.phrase_min_chars));
     assert_eq!(code, None);
-    c.drafting.draft = Some(vec![FrozenLine {
-        alias: "A".into(),
-        text: "Texto ficticio".into(),
-    }]);
+    draft_of(&mut c, &d, &["Texto ficticio"]);
     let mut preview = |label: String, slots: Vec<u16>| {
         c.dispatch(Action::PreviewInitial { label, slots }, &d)
             .error_code
@@ -389,7 +386,7 @@ fn projection_help_follows_the_import_read_failures() {
     assert_eq!(view.help, Some(import(ImportReason::Encoding)));
     // La ayuda acompaña al fallo, no se queda en la pantalla.
     assert_eq!(run(&mut c, Action::Status {}, &d).help, None);
-    c.drafting.import = Some(ImportSession::parse(&transcript(3)).unwrap());
+    import_file(&mut c, &d, ".txt", &transcript(3));
     let view = c.dispatch(Action::PrepareRange { start: 3, end: 9 }, &d);
     assert_eq!((view.error_code, view.help), (Some("IMP_RANGE"), None));
 }
@@ -399,8 +396,8 @@ fn projection_import_rows_cite_lines_and_flag_invisible_text() {
     let d = dialogs();
     let mut c = controller();
     unlock(&mut c, DesktopMode::Source, &d);
-    let rows_of = |c: &mut Controller, import: ImportSession| {
-        c.drafting.import = Some(import);
+    let rows_of = |c: &mut Controller, suffix: &str, bytes: &[u8]| {
+        import_file(c, &d, suffix, bytes);
         let query = String::new();
         let Screen::Import { rows, .. } = run(c, Action::ReviewPage { page: 0, query }, &d).screen
         else {
@@ -409,7 +406,7 @@ fn projection_import_rows_cite_lines_and_flag_invisible_text() {
         rows
     };
     let text = "21/12/26, 9:15 - Iris: Texto ficticio\n21/12/26, 9:16 - Iris: Con\u{200b}marca\n";
-    let rows = rows_of(&mut c, ImportSession::parse(text.as_bytes()).unwrap());
+    let rows = rows_of(&mut c, ".txt", text.as_bytes());
     let flagged: Vec<_> = rows.iter().map(|row| row.invisible).collect();
     assert_eq!(flagged, [false, true]);
     for row in &rows {
@@ -420,7 +417,7 @@ fn projection_import_rows_cite_lines_and_flag_invisible_text() {
         );
     }
     let telegram = include_bytes!("../../../../examples/telegram/result.json");
-    let rows = rows_of(&mut c, ImportSession::parse_telegram(telegram).unwrap());
+    let rows = rows_of(&mut c, ".json", telegram);
     assert!(!rows.is_empty() && rows.iter().all(|row| row.lines.is_none()));
 }
 

@@ -109,7 +109,7 @@ fn viewer_discards_grant_preview(
     let (_, events) = capture(|| c.dispatch(Action::Discard {}, d));
     assert!(named(&events, "delivery.incorporated").is_empty());
     assert!(info_names(&events).is_empty());
-    let stored = c.session.vault.as_ref().unwrap().load_viewer(id).unwrap();
+    let stored = probe::store(c).load_viewer(id).unwrap();
     assert!(matches!(
         stored.visible_lines()[1],
         sealedlines_protocol::VisibleLine::Private { position: 2 }

@@ -46,12 +46,7 @@ fn other_session(
 fn coercible(c: &mut Controller, d: &Dialog) {
     assert!(enter(c, DesktopMode::Viewer, REAL, true, d).error.is_none());
     assert!(enter(c, DesktopMode::Source, REAL, true, d).error.is_none());
-    c.session
-        .vault
-        .as_mut()
-        .unwrap()
-        .save_source(&stored_case(), None)
-        .unwrap();
+    probe::store(c).save_source(&stored_case(), None).unwrap();
     run(
         c,
         Action::SetDuress {
@@ -431,7 +426,7 @@ fn wipe_current_mode_from_open_vault(
     let (view, events) = capture(|| c.dispatch(wipe(WipeScope::Current), d));
     assert!(view.error.is_none());
     assert_eq!(serde_json::to_value(&view).unwrap(), *fresh);
-    assert!(c.session.vault.is_none() && c.drafting.draft.is_none() && c.session.mode.is_none());
+    assert!(!probe::is_open(c) && !probe::has_draft(c) && !probe::has_mode(c));
     let names: Vec<String> = listing(root).into_iter().map(|(name, _)| name).collect();
     assert_eq!(names, ["viewer.db", "viewer.db.guard", "viewer.db.lock"]);
     assert_eq!(level(&events, "vault.wiped"), ["INFO"]);
@@ -501,10 +496,7 @@ fn panic_wipe_from_open_vault_and_lock_screen_leaves_a_fresh_install() {
             .error
             .is_none()
     );
-    c.drafting.draft = Some(vec![FrozenLine {
-        alias: "A".into(),
-        text: "BORRADOR_PRIVADO".into(),
-    }]);
+    draft_of(&mut c, &d, &["BORRADOR_PRIVADO"]);
     let before = listing(&root);
     assert_eq!(before.len(), 6);
 
