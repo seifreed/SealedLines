@@ -453,7 +453,7 @@ pub mod internals {
         AppError, grant, import, initial,
         ports::{CaseStore, ExchangeFiles},
     };
-    use sealedlines_protocol::{ImportResult, verify_initial};
+    use sealedlines_protocol::{ImportResult, transcript::ImportSession, verify_initial};
     use std::path::Path;
 
     /// Incorpora una entrega inicial al almacén del lector. Devuelve el recibo.
@@ -469,6 +469,13 @@ pub mod internals {
         bytes: &[u8],
     ) -> Result<ImportResult, AppError> {
         grant::accept_grant(store, id, bytes)
+    }
+    /// Lee una conversación exportada, como hace el trabajo previo a emitir.
+    pub fn read_transcript(
+        files: &dyn ExchangeFiles,
+        path: &Path,
+    ) -> Result<ImportSession, AppError> {
+        import::read_transcript(files, path)
     }
     /// Lee un archivo de entrada acotado.
     pub fn read_bounded(

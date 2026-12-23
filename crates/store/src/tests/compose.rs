@@ -17,7 +17,7 @@ pub(crate) fn read_exchange(path: &Path) -> Result<Vec<u8>, AppError> {
 }
 /// [`import::read_transcript`] sobre el disco real.
 pub(crate) fn read_transcript(path: &Path) -> Result<ImportSession, AppError> {
-    import::read_transcript(&DiskFiles, path)
+    internals::read_transcript(&DiskFiles, path)
 }
 /// [`import::read_bounded`] sobre el disco real.
 pub(crate) fn read_bounded(path: &Path, limit: usize) -> Result<Vec<u8>, AppError> {

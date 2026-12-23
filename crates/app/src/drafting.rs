@@ -10,7 +10,7 @@ use sealedlines_protocol::{
 use std::path::Path;
 
 /// Registros por página de revisión.
-pub const REVIEW_PAGE: usize = 100;
+pub(crate) const REVIEW_PAGE: usize = 100;
 
 /// Una página de la revisión de la conversación importada.
 pub struct ReviewPage<'a> {

@@ -4,7 +4,9 @@
 use super::{Desk, PHRASE, case_of, clock, secret};
 use crate::{Action, CaseView, DesktopMode, payload::OpenCase};
 use sealedlines_app::{
-    ExportResult, Mode, Output, grant, import, initial,
+    ExportResult, Mode, Output,
+    drafting::Drafting,
+    grant, import, initial,
     phrase::Phrase,
     ports::{Exchange, OpenStore, StoreGate},
     request,
@@ -86,14 +88,15 @@ impl Stores {
     /// La fuente importa la conversación, fija el tramo y entrega el 03.
     fn issue(&mut self, desk: &Desk) -> Staged {
         let chat = desk.write("android.txt", TRANSCRIPT);
-        let mut session = import::read_transcript(&DiskFiles, &chat).unwrap();
-        let review = session.review_range(2, 4).unwrap();
+        let mut drafting = Drafting::default();
+        drafting.import(&DiskFiles, &chat).unwrap();
+        drafting.review_range(2, 4).unwrap();
         let confirmed = Confirmations {
             boundaries: true,
             participants: true,
             warnings: true,
         };
-        let draft = session.accept(&review, confirmed).unwrap();
+        let draft = drafting.accept(confirmed).unwrap().to_vec();
         let clock = clock();
         let (source, preview) =
             initial::preview_initial(&clock, draft, "Redacción ficticia".into(), &[DELIVERED])
