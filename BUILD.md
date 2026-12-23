@@ -70,6 +70,8 @@ La reconstrucción fija HEAD al empezar y comprueba la revisión inicial/final d
 
 ## Análisis estático
 
+El núcleo Rust se comprueba con el comando literal `cargo clippy --workspace --all-targets --locked -- -D warnings` (los lints del área de trabajo están en `deny`) y con `sh scripts/architecture.sh --enforce`, que mide la regla de dependencias entre crates y el resto de criterios de la [decisión 0018](docs/decisions/0018-capas-y-crates.md) y falla si alguno incumple. Ambos forman parte de `sh scripts/functional.sh`.
+
 `npm --prefix lint ci` prepara ESLint en su propia carpeta, con TypeScript 6 solo para el analizador; `npm run lint` lo ejecuta sobre `ui/src`, `vite.config.ts`, `verify/`, `scripts/` y `lint/`. El motivo de la carpeta separada y las versiones retenidas están en la [decisión 0016](docs/decisions/0016-lint-y-tipos-estrictos.md). `functional.sh` incluye el análisis y `dependencies.sh` audita también ese lockfile.
 
 ## Inventario y su puntuación

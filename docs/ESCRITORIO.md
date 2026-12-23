@@ -4,19 +4,19 @@
 
 El MVP utilizará Rust estable, Tauri 2, React, TypeScript estricto, Vite y npm. Una aplicación instalable ofrece dos modos. Elegir modo abre un almacén independiente. Cambiar de modo bloquea el anterior. El visor comprueba entregas sin acceso al almacén de la fuente ni a sus cuentas. Crea su propio almacén para conservar referencias, solicitudes y respuestas.
 
-| Área propuesta | Responsabilidad | Limitación |
+| Área | Responsabilidad | Limitación |
 |---|---|---|
-| `crates/domain` | Tipos, invariantes, posiciones, políticas de selección y transiciones | Sin red, archivos, claves privadas ni Tauri. |
-| `crates/import` | Análisis determinista y revisión del TXT | Recibe bytes y devuelve una sesión temporal. Sin escritura. |
-| `crates/protocol` | Tipos v1, adaptadores JOSE y SD-JWT, validación y proyección verificada | Nunca interpreta rutas ni establece conexiones. |
-| `crates/store` | SQLCipher, migración, bloqueo, operaciones atómicas y recuperación | Único acceso persistente a estado privado. |
-| `crates/app` | Casos de uso, autorización, límites por rol, revisión y exportación | El motor decide qué puede salir. La interfaz nunca entrega los datos a firmar. |
-| `src-tauri` | Adaptación de comandos, diálogos nativos, ciclo de vida y archivos | Sin permisos generales de lectura, escritura, shell, servidor HTTP ni apertura de URL para la vista. |
+| `crates/protocol` | Dominio: tipos, invariantes y posiciones; documentos y esquemas; emisión y verificación con JOSE y SD-JWT; análisis determinista y revisión de la conversación importada; códigos QR | Recibe bytes y devuelve valores. Sin red, archivos, reloj ni Tauri: `#![forbid(unsafe_code)]` y la hora llega por parámetro. |
+| `crates/app` | Casos de uso, autorización, límites por rol, revisión y exportación, y los puertos que piden al sistema (`CaseStore`, `StoreGate`, `ExchangeFiles`, `Clock`) | El motor decide qué puede salir. La interfaz nunca entrega los datos a firmar. Solo depende del dominio. |
+| `crates/store` | Adaptadores: SQLCipher, migración, bloqueo, operaciones atómicas y recuperación; coacción y borrado; privacidad de archivos; archivos de intercambio; reloj | Único acceso persistente a estado privado y única capa que toca disco, reloj y motor. |
+| `crates/desktop` | Presentación sin ventana: acciones, proyecciones por lista positiva, sesión y manejadores | Trabaja contra los puertos: no conoce SQLCipher ni el disco. |
+| `crates/diagnostics` | Capa única de registro: normaliza, correlaciona, redacta y limita | No depende del núcleo. |
+| `src-tauri` | Raíz de composición: construye los adaptadores y los entrega al controlador; comandos, diálogos nativos y ciclo de vida | Sin permisos generales de lectura, escritura, shell, servidor HTTP ni apertura de URL para la vista. Del almacén solo nombra los tres adaptadores. |
 | `ui/src` | Flujos guiados, accesibilidad, previsualizaciones y estados | Recibe proyecciones tipadas. Sin lógica de firma ni persistencia web. |
 | `schemas`, `examples`, `tests` | Contratos públicos, ejemplos de compatibilidad y aceptación | Solo datos sintéticos. |
 | `docs`, `planning` | Decisiones, guías, estado y aceptación | No guardar trazas de datos privados. |
 
-Mantener un workspace Cargo en la raíz y un único `package-lock.json`. Se pueden empezar los módulos de Rust en una sola biblioteca si mantiene las fronteras descritas y pruebas independientes. Usar código compartido para las validaciones del visor y la autocomprobación de la fuente. Las pruebas negativas se ejecutan sin ventanas ni servidores.
+Mantener un workspace Cargo en la raíz y un único `package-lock.json`. Las flechas de dependencia solo apuntan hacia dentro (`src-tauri` → `desktop` y `store`; `desktop` y `store` → `app` → `protocol`) y las comprueba `sh scripts/architecture.sh --enforce`: [decisión 0018](decisions/0018-capas-y-crates.md). Usar código compartido para las validaciones del visor y la autocomprobación de la fuente. Las pruebas negativas se ejecutan sin ventanas ni servidores.
 
 ## 2. Tipos y sesiones
 
