@@ -39,7 +39,7 @@ fn other_session(
 ) -> sealedlines_app::ports::OpenStore {
     use sealedlines_app::ports::StoreGate as _;
     VaultGate::new(root.to_path_buf())
-        .unlock(mode, Zeroizing::new(REAL.into()))
+        .unlock(mode, Phrase::new(secret(REAL)).unwrap())
         .unwrap()
 }
 /// Fuente con un expediente y frase de coacción, lector creado, todo bloqueado.

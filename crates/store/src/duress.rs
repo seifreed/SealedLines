@@ -11,7 +11,7 @@
 //! coacción no deben poder distinguirse de un desbloqueo corriente.
 use super::vault::{self, Mode, Vault, VaultError};
 use rusqlite::{Connection, OpenFlags};
-use sealedlines_app::{DuressError, phrase::validate_phrase};
+use sealedlines_app::{DuressError, phrase::Phrase};
 use std::{
     fs::OpenOptions,
     io::Write,
@@ -131,15 +131,11 @@ pub(crate) fn ensure_guard(store: &Path) {
 /// Guarda `phrase` como frase de coacción del almacén, si `current` lo abre:
 /// la frase real nunca se conserva tras abrir, así que hay que probarla. Las
 /// reglas sobre las dos frases las aplica el caso de uso antes de llamar.
-pub(crate) fn set(
-    store: &Path,
-    current: &Zeroizing<String>,
-    phrase: &Zeroizing<String>,
-) -> Result<(), DuressError> {
-    if !vault::phrase_opens(store, current) {
+pub(crate) fn set(store: &Path, current: &Phrase, phrase: &Phrase) -> Result<(), DuressError> {
+    if !vault::phrase_opens(store, current.as_str()) {
         return Err(DuressError::Current);
     }
-    write_guard(store, phrase).map_err(|_| DuressError::Write)
+    write_guard(store, phrase.as_str()).map_err(|_| DuressError::Write)
 }
 
 /// Quita la frase de coacción: el registro vuelve a cifrarse con una clave que
@@ -311,14 +307,10 @@ fn silent<T>(run: impl FnOnce() -> T) -> T {
 /// Desbloqueo de un almacén existente. Si la frase es la de coacción, destruye
 /// los almacenes de ambos modos y entrega uno nuevo y vacío creado con esa
 /// frase, con la misma constancia que un desbloqueo corriente.
-pub(crate) fn unlock(
-    root: &Path,
-    mode: Mode,
-    phrase: Zeroizing<String>,
-) -> Result<Vault, VaultError> {
+pub(crate) fn unlock(root: &Path, mode: Mode, phrase: Phrase) -> Result<Vault, VaultError> {
     let store = root.join(store_name(mode));
     // La comprobación se hace siempre y cuesta siempre lo mismo.
-    if validate_phrase(&phrase).is_ok() && vault::phrase_opens(&guard_path(&store), &phrase) {
+    if vault::phrase_opens(&guard_path(&store), phrase.as_str()) {
         return coerced(root, mode, phrase);
     }
     let vault = Vault::unlock(&store, mode, phrase)?;
@@ -326,7 +318,7 @@ pub(crate) fn unlock(
     Ok(vault)
 }
 
-fn coerced(root: &Path, mode: Mode, phrase: Zeroizing<String>) -> Result<Vault, VaultError> {
+fn coerced(root: &Path, mode: Mode, phrase: Phrase) -> Result<Vault, VaultError> {
     let start = sealedlines_protocol::metrics::start();
     let store = root.join(store_name(mode));
     let created = silent(|| {
@@ -338,7 +330,7 @@ fn coerced(root: &Path, mode: Mode, phrase: Zeroizing<String>) -> Result<Vault, 
             }
         }
         outcome?;
-        let vault = Vault::create(&store, mode, phrase.clone(), phrase)?;
+        let vault = Vault::create(&store, mode, phrase)?;
         write_guard(&store, &random_key()).map_err(|_| VaultError::Open)?;
         Ok::<_, VaultError>(vault)
     });

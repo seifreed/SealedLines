@@ -6,10 +6,10 @@ use super::{
 };
 use sealedlines_app::{
     DuressError,
+    phrase::Phrase,
     ports::{DirectoryUnavailable, OpenStore, StoreGate},
 };
 use std::path::PathBuf;
-use zeroize::Zeroizing;
 
 /// Almacenes SQLCipher bajo una carpeta de datos.
 pub struct VaultGate {
@@ -34,28 +34,18 @@ impl StoreGate for VaultGate {
     fn prepare(&self) -> Result<(), DirectoryUnavailable> {
         privacy::private_directory(&self.root).map_err(|_| DirectoryUnavailable)
     }
-    fn create(
-        &self,
-        mode: Mode,
-        phrase: Zeroizing<String>,
-        confirmation: Zeroizing<String>,
-    ) -> Result<OpenStore, VaultError> {
+    fn create(&self, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
         let path = self.store(mode);
-        let vault = Vault::create(&path, mode, phrase, confirmation)?;
+        let vault = Vault::create(&path, mode, phrase)?;
         // Si falla, el almacén funciona igual y el registro se repone en el
         // siguiente desbloqueo.
         let _ = duress::clear(&path);
         Ok(Box::new(vault))
     }
-    fn unlock(&self, mode: Mode, phrase: Zeroizing<String>) -> Result<OpenStore, VaultError> {
+    fn unlock(&self, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
         Ok(Box::new(duress::unlock(&self.root, mode, phrase)?))
     }
-    fn set_duress(
-        &self,
-        mode: Mode,
-        current: &Zeroizing<String>,
-        phrase: &Zeroizing<String>,
-    ) -> Result<(), DuressError> {
+    fn set_duress(&self, mode: Mode, current: &Phrase, phrase: &Phrase) -> Result<(), DuressError> {
         duress::set(&self.store(mode), current, phrase)
     }
     fn clear_duress(&self, mode: Mode) -> Result<(), DuressError> {

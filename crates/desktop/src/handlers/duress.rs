@@ -19,14 +19,14 @@ impl Controller {
         wipe.run(&*self.adapters.gate)?;
         Ok(())
     }
-    pub(super) fn set_duress(&mut self, duress: &SetDuress) -> Result<(), Failure> {
+    pub(super) fn set_duress(&mut self, duress: SetDuress) -> Result<(), Failure> {
         self.vault()?;
         let mode = self.session.mode.ok_or_else(no_mode)?.core();
         session::configure_duress(
             &*self.adapters.gate,
             mode,
-            &duress.current,
-            &duress.phrase,
+            duress.current,
+            duress.phrase,
             &duress.confirmation,
         )?;
         self.display.message = "Frase de coacción guardada. Si alguien te obliga a abrir este modo, escríbela en lugar de la tuya".into();

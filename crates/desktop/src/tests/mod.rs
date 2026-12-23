@@ -2,6 +2,7 @@ use super::*;
 use crate::payload::*;
 use sealedlines_app::{
     OperationId, Reservation,
+    phrase::Phrase,
     test_support::{FakeClock, MemoryGate},
 };
 use sealedlines_diagnostics::testing::{capture, capture_lines, named};

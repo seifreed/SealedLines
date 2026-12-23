@@ -105,7 +105,7 @@ impl Controller {
             Action::DemoCheck(check) => self.demo_check(check.forgery()),
             Action::DemoRecipient {} => self.demo_recipient(),
             Action::Panic(panic) => self.panic(panic.scope, panic.confirmed),
-            Action::SetDuress(duress) => self.set_duress(&duress),
+            Action::SetDuress(duress) => self.set_duress(duress),
             Action::ClearDuress {} => self.clear_duress(),
         }
     }
