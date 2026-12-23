@@ -113,10 +113,7 @@ it("F01: cada registro muestra sus avisos, sus barreras y los caracteres invisib
         rows: [
           rowOf({
             record: 1,
-            first_line: 1,
-            last_line: 2,
             lines: [1, 2],
-            invisible: true,
             marked: [
               { text: "Texto" },
               { code: "U+200B" },
@@ -269,7 +266,6 @@ it("F01: los caracteres invisibles se pintan como los señala el núcleo, sin bu
             record: 1,
             // El texto lleva uno; el núcleo señala otro distinto: manda el núcleo.
             text: "Uno\u200bdos",
-            invisible: true,
             marked: [{ text: "Uno" }, { code: "U+2063" }, { text: "dos" }],
           }),
           // Con el carácter en el texto pero sin señalar, no se ofrece nada.

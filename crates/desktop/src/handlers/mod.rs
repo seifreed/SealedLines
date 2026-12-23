@@ -16,7 +16,7 @@ use super::{
     failure::Failure,
     view::Notice,
 };
-use sealedlines_app::{self as app, ExportResult, Output};
+use sealedlines_app::{self as app, ExportResult, Output, import::OpenedExchange};
 use std::path::PathBuf;
 
 /// Medio de una salida: códigos en pantalla o la ruta elegida en el diálogo.
@@ -27,42 +27,6 @@ fn output(medium: Medium, path: &Option<PathBuf>) -> Option<Output<'_>> {
         Medium::File => path.as_deref().map(Output::File),
     }
 }
-/// Solo una palabra fija por variante: llevan identificadores dentro.
-fn log_export(result: &ExportResult) {
-    match result {
-        ExportResult::Cancelled => tracing::info!(
-            target: LOG_TARGET,
-            event_name = "delivery.export_result",
-            result = "cancelled",
-            "Exportación cancelada; no se ha creado un archivo"
-        ),
-        ExportResult::Denied => tracing::info!(
-            target: LOG_TARGET,
-            event_name = "delivery.export_result",
-            result = "denied",
-            "Petición denegada; no se ha creado respuesta"
-        ),
-        ExportResult::Written { .. } => tracing::info!(
-            target: LOG_TARGET,
-            event_name = "delivery.export_result",
-            result = "written",
-            "Archivo de intercambio creado"
-        ),
-        ExportResult::Pending { .. } => tracing::warn!(
-            target: LOG_TARGET,
-            event_name = "delivery.export_result",
-            result = "pending",
-            "Exportación sin confirmar; puede repetirse desde las salidas"
-        ),
-        ExportResult::Reserved { .. } => tracing::info!(
-            target: LOG_TARGET,
-            event_name = "delivery.export_result",
-            result = "reserved",
-            "Salida reservada sin archivo para mostrarla como códigos"
-        ),
-    }
-}
-
 impl Controller {
     /// Atiende una acción con el método que le corresponde. Cada acción
     /// aparece una vez y sin comodín: una nueva no compila hasta tener el
@@ -110,11 +74,19 @@ impl Controller {
             Action::ClearDuress {} => self.clear_duress(),
         }
     }
-    /// Cierra una exportación: anota su resultado y enseña lo que toca.
+    /// Cierra una exportación y enseña lo que toca. De cada una queda un
+    /// solo evento, de quien sabe lo ocurrido: el archivo escrito o pendiente
+    /// lo anota la aplicación; los códigos, quien los enseña; la negativa,
+    /// la decisión. Aquí solo consta lo que nadie más ve: que la persona
+    /// cerró el diálogo sin elegir dónde guardar.
     fn finish_export(&mut self, result: ExportResult) -> Result<(), Failure> {
-        log_export(&result);
         match result {
             ExportResult::Cancelled => {
+                tracing::info!(
+                    target: LOG_TARGET,
+                    event_name = "delivery.export_cancelled",
+                    "Exportación cancelada; no se ha creado un archivo"
+                );
                 self.display.notice = Some(Notice::ExportCancelled);
                 self.focus.ticket = None;
                 self.list(0)?;
@@ -125,19 +97,19 @@ impl Controller {
             }
             ExportResult::Written { receipt_id, .. } => {
                 self.display.notice = Some(Notice::FileWritten);
-                self.drafting.draft = None;
+                self.drafting.emitted();
                 self.open_case(receipt_id)?;
             }
             ExportResult::Pending { receipt_id, .. } => {
                 self.display.notice = Some(Notice::FilePending);
-                self.drafting.draft = None;
+                self.drafting.emitted();
                 self.open_case(receipt_id)?;
             }
             ExportResult::Reserved {
                 receipt_id,
                 operation_id,
             } => {
-                self.drafting.draft = None;
+                self.drafting.emitted();
                 // Si algo impide dibujarla, la salida sigue en el expediente.
                 self.open_case(receipt_id.clone())?;
                 self.show_codes(receipt_id, &operation_id)?;
@@ -175,28 +147,15 @@ impl Controller {
         Ok(())
     }
     /// Bytes de un archivo de intercambio, vengan del diálogo o de la cámara:
-    /// las mismas comprobaciones y la misma vista de decisión.
+    /// las mismas comprobaciones y la misma vista de decisión. Qué abre cada
+    /// modo lo decide el caso de uso.
     pub(super) fn open_exchange(&mut self, bytes: Vec<u8>) -> Result<(), Failure> {
         let incoming = app::import::classify(bytes)?;
-        let kind = incoming.kind().as_str();
-        // Quien llega aquí tiene el almacén abierto y, por tanto, un modo.
-        let mode = self.session.mode.unwrap_or(DesktopMode::Viewer);
-        let source = mode == DesktopMode::Source;
-        let size = incoming.size();
-        if !incoming.belongs_to(mode.core()) {
-            tracing::warn!(
-                target: LOG_TARGET,
-                event_name = "exchange.kind_rejected",
-                mode = self.session.mode_token(),
-                kind,
-                bytes = size,
-                "El tipo de archivo no corresponde a este modo"
-            );
-        }
-        if source {
-            self.open_request(&incoming)?;
-        } else {
-            self.open_delivery(incoming)?;
+        let (kind, size) = (incoming.kind().as_str(), incoming.size());
+        let ports = self.exchange()?;
+        match app::import::open_exchange(&*ports.store, ports.clock, incoming)? {
+            OpenedExchange::Request(request) => self.review_request(*request),
+            OpenedExchange::Delivery(delivery) => self.review_delivery(delivery),
         }
         // Solo tras superar el modo y las comprobaciones: el archivo
         // queda a la espera de la decisión, sin aceptar todavía.

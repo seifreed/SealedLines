@@ -3,7 +3,7 @@ use super::{LOG_TARGET, Signer, SourceCase, label_is_valid, line_at, public_jwk}
 use crate::{
     Error, FrozenLine, entropy,
     format::{self, RECEIPT_TYPE},
-    limits::{BUCKETS, FIRST_FORMAT_VERSION, LINE_LIMIT, PADDED_FORMAT_VERSION, TEXT_LIMIT},
+    limits::{BUCKETS, LINE_LIMIT, PADDED_FORMAT_VERSION, TEXT_LIMIT},
     viewer::Origin,
 };
 use affinidi_sd_jwt::{SdHasher, SdJwt, Sha256Hasher, issuer};
@@ -12,66 +12,69 @@ use p256::pkcs8::EncodePrivateKey;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Cómo se reparten las posiciones del recibo.
-#[derive(Clone, Copy)]
-pub(super) enum Layout {
-    /// Versión 1: una posición por mensaje, sin relleno.
-    Compact,
-    /// Versión 2: el tramo se coloca dentro del menor cubo que lo contiene,
-    /// tras `offset` posiciones de relleno. El desplazamiento llega decidido:
-    /// el azar no entra en el reparto, que es determinista.
-    Padded {
-        /// Posiciones de relleno que preceden al tramo.
-        offset: u16,
-    },
-}
-impl Layout {
-    /// Versión de formato del recibo que produce.
-    fn version(self) -> u8 {
-        match self {
-            Self::Compact => FIRST_FORMAT_VERSION,
-            Self::Padded { .. } => PADDED_FORMAT_VERSION,
-        }
-    }
-}
-
-/// Sitio del tramo dentro del recibo.
-struct Placement {
+/// Sitio del tramo dentro del recibo, con la versión de formato que lo
+/// reparte así.
+pub(super) struct Placement {
+    /// Versión de formato del recibo.
+    pub(super) version: u8,
     /// Posiciones del recibo.
-    total: u16,
+    pub(super) total: u16,
     /// Posiciones de relleno que preceden al tramo.
-    offset: u16,
+    pub(super) offset: u16,
+}
+impl Placement {
+    /// Versión 2: `count` mensajes dentro del menor cubo que los contiene,
+    /// tras `offset` posiciones de relleno. El desplazamiento llega decidido
+    /// y debe caber: el reparto es determinista.
+    fn padded(count: u16, offset: u16) -> Result<Self, Error> {
+        let total = padded_total(count).ok_or_else(|| issuance_failed("bucket"))?;
+        if offset > total - count {
+            return Err(issuance_failed("offset"));
+        }
+        Ok(Self {
+            version: PADDED_FORMAT_VERSION,
+            total,
+            offset,
+        })
+    }
 }
 
 impl SourceCase {
-    /// Emite un recibo v1: una posición por mensaje, numeradas desde 1. La
-    /// aplicación ya no crea expedientes así (decisión 0025); los que existen
-    /// se restauran con [`Self::restore`] y conservan su versión. Queda para
-    /// los ejemplos congelados de la v1, la medida y las pruebas.
-    pub fn new(lines: Vec<FrozenLine>, label: String) -> Result<Self, Error> {
-        Self::issue(lines, label, Layout::Compact)
-    }
     /// Emite un recibo v2: el tramo se rellena con resúmenes señuelo hasta el
     /// menor cubo admitido (16, 32, 64, 128 o 256 posiciones) y se coloca en un
     /// desplazamiento aleatorio, de modo que el recibo no revela su tamaño ni dónde empieza.
-    /// Es el formato de todo expediente nuevo (decisión 0025). Las posiciones
-    /// de la selección y de las peticiones son las del recibo:
+    /// Es el formato de todo expediente nuevo (decisión 0025); los v1 que
+    /// existen se restauran con [`Self::restore`] y conservan su versión. Las
+    /// posiciones de la selección y de las peticiones son las del recibo:
     /// [`Self::position_of`] da la de cada mensaje del tramo.
     pub fn new_v2(lines: Vec<FrozenLine>, label: String) -> Result<Self, Error> {
         let offset = padded_slack(lines.len()).map_or(0, entropy::uniform);
-        Self::issue(lines, label, Layout::Padded { offset })
+        Self::issue_padded(lines, label, offset)
+    }
+    /// Emite un recibo v2 con el tramo tras `offset` posiciones de relleno.
+    /// Aquí no entra el azar: quien llama trae el desplazamiento decidido.
+    pub(crate) fn issue_padded(
+        lines: Vec<FrozenLine>,
+        label: String,
+        offset: u16,
+    ) -> Result<Self, Error> {
+        Self::issue(lines, label, |count| Placement::padded(count, offset))
     }
     /// Valida el tramo, genera la clave, firma el recibo y lo comprueba.
+    /// `place` reparte las posiciones del recibo una vez validado el tramo.
     pub(super) fn issue(
         lines: Vec<FrozenLine>,
         label: String,
-        layout: Layout,
+        place: impl FnOnce(u16) -> Result<Placement, Error>,
     ) -> Result<Self, Error> {
-        check_input(&lines, &label)?;
+        let count = check_input(&lines, &label)?;
         let started = crate::metrics::start();
         let (signer, key) = generate_key()?;
-        let Placement { total, offset } = place(lines.len(), layout)?;
-        let version = layout.version();
+        let Placement {
+            version,
+            total,
+            offset,
+        } = place(count)?;
         let full = sign_receipt(&lines, version, total, offset, &signer)?;
         let receipt_id = Sha256Hasher.hash_b64(full.jws.as_bytes());
         let result = Self {
@@ -106,16 +109,18 @@ impl SourceCase {
     }
 }
 
-/// El tramo y el rótulo cumplen los límites del formato.
-fn check_input(lines: &[FrozenLine], label: &str) -> Result<(), Error> {
-    if lines.is_empty() || lines.len() > LINE_LIMIT {
-        return Err(issuance_rejected("line_count"));
-    }
+/// El tramo y el rótulo cumplen los límites del formato. Devuelve el número
+/// de mensajes del tramo.
+fn check_input(lines: &[FrozenLine], label: &str) -> Result<u16, Error> {
+    let count = u16::try_from(lines.len())
+        .ok()
+        .filter(|count| (1..=LINE_LIMIT).contains(&usize::from(*count)))
+        .ok_or_else(|| issuance_rejected("line_count"))?;
     if !label_is_valid(label) {
         return Err(issuance_rejected("label"));
     }
     if lines.iter().all(line_is_valid) {
-        Ok(())
+        Ok(count)
     } else {
         Err(issuance_rejected("line"))
     }
@@ -141,26 +146,6 @@ fn generate_key() -> Result<(Signer, Value), Error> {
         key: EncodingKey::from_ec_der(der.as_bytes()),
     };
     Ok((signer, key))
-}
-
-/// Tamaño del recibo y desplazamiento del tramo. La v1 no rellena; la v2
-/// usa el menor cubo que contiene el tramo y el desplazamiento pedido, que
-/// debe caber.
-fn place(lines: usize, layout: Layout) -> Result<Placement, Error> {
-    let count = u16::try_from(lines).map_err(|_| issuance_rejected("line_count"))?;
-    match layout {
-        Layout::Compact => Ok(Placement {
-            total: count,
-            offset: 0,
-        }),
-        Layout::Padded { offset } => {
-            let total = padded_total(count).ok_or_else(|| issuance_failed("bucket"))?;
-            if offset > total - count {
-                return Err(issuance_failed("offset"));
-            }
-            Ok(Placement { total, offset })
-        }
-    }
 }
 
 /// Menor cubo de la v2 que contiene `count` mensajes.
@@ -215,16 +200,16 @@ fn sign_receipt(
     .map_err(|_| issuance_failed("sd_jwt_issue"))
 }
 
-/// Datos de entrada que no pueden emitirse.
+/// Lo que la persona preparó no puede emitirse.
 fn issuance_rejected(reason: &'static str) -> Error {
     tracing::warn!(
         target: LOG_TARGET,
         event_name = "issuance.rejected",
-        error_code = Error::Profile.code(),
+        error_code = Error::Draft.code(),
         reason,
         "Tramo no apto para emitir"
     );
-    Error::Profile
+    Error::Draft
 }
 
 /// La emisión no pudo generarse: fallo propio, no del usuario.
@@ -239,14 +224,17 @@ fn issuance_failed(step: &'static str) -> Error {
     Error::Internal
 }
 
-/// La emisión recién firmada no supera la verificación propia: es un defecto.
-fn self_check_failed(step: &'static str, error: Error) -> Error {
+/// La emisión recién firmada no supera la verificación propia: es un defecto
+/// del programa, sea cual sea la comprobación que falló. Esa causa consta en
+/// el registro y quien llama recibe siempre el fallo interno.
+pub(super) fn self_check_failed(step: &'static str, cause: Error) -> Error {
     tracing::error!(
         target: LOG_TARGET,
         event_name = "issuance.self_check_failed",
-        error_code = error.code(),
+        error_code = Error::Internal.code(),
+        error_type = cause.code(),
         step,
         "La emisión recién firmada no supera la comprobación propia"
     );
-    error
+    Error::Internal
 }

@@ -54,6 +54,8 @@ const refusals: Catalog["core"]["refusals"] = {
   review_range: "Review the range",
   review_selection: "Review the selection again",
   review_draft: "Check the recipient label and choose at least one message",
+  label_taken:
+    "There is already a case file with that label. Use a different one for this recipient",
   review_request: "Review the request",
   review_delivery: "Review the delivery",
   wrong_preview: "The view does not correspond to this decision",
@@ -67,7 +69,6 @@ const refusals: Catalog["core"]["refusals"] = {
   directory: "The private directory cannot be prepared",
   phrase_policy:
     "Check the passphrase and its confirmation ({min_chars} characters to {max_bytes} bytes)",
-  demo_create: "The example could not be created",
   demo_no_request: "Request missing",
   demo_no_delivery: "Delivery missing",
   demo_prepare: "The example could not be prepared",

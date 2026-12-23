@@ -4,11 +4,11 @@
 //! para probar sin disco lo que el almacén y los archivos reales no dejan
 //! provocar, como un fallo entre escribir un archivo y anotarlo.
 use super::{
-    DuressError, Mode, OperationId, Reservation, ReservedOutput, VaultError,
+    Mode, OperationId, Reservation, ReservedOutput, VaultError,
     phrase::Phrase,
     ports::{
-        Cases, Clock, DirectoryUnavailable, ExchangeFiles, OpenStore, Outbox, ReadFailure,
-        ReadStep, StoreGate, WriteFailure, WriteStep,
+        CaseEntry, CaseStore, Clock, DirectoryUnavailable, ExchangeFiles, GateSteps, GuardUnsaved,
+        OpenStore, ReadFailure, ReadStep, StoreGate, WriteFailure, WriteStep,
     },
 };
 use sealedlines_protocol::{SourceCase, ViewerCase};
@@ -18,6 +18,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
+use zeroize::Zeroizing;
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -26,25 +27,50 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// Expedientes por página, como el almacén real.
 const CASES_PER_PAGE: usize = 100;
 
+/// Lo que el almacén en memoria guarda de un expediente.
+struct Shelf {
+    /// Etiqueta del destinatario; solo la fuente la tiene.
+    label: Option<String>,
+    /// Instantánea completa.
+    state: Vec<u8>,
+}
+
 /// Contenido de un almacén en memoria.
 #[derive(Default)]
 struct Shelves {
-    /// Instantánea de cada expediente, por recibo.
-    cases: BTreeMap<String, Vec<u8>>,
+    /// Cada expediente, por recibo.
+    cases: BTreeMap<String, Shelf>,
     /// Bytes de cada salida reservada y si consta como escrita.
     outbox: BTreeMap<(String, OperationId), (Vec<u8>, bool)>,
     /// La próxima anotación de «escrita» falla, como un disco lleno.
     refuse_mark: bool,
 }
 impl Shelves {
-    /// Guarda el estado y, si la hay, la salida; una ya reservada no cambia.
-    fn save(&mut self, id: &str, state: Vec<u8>, reservation: Option<Reservation<'_>>) {
-        self.cases.insert(id.into(), state);
+    /// Guarda el expediente y, si la hay, la salida; una ya reservada no
+    /// cambia. Como el almacén real, no admite dos expedientes con la misma
+    /// etiqueta.
+    fn save(
+        &mut self,
+        id: &str,
+        shelf: Shelf,
+        reservation: Option<Reservation<'_>>,
+    ) -> Result<(), VaultError> {
+        if shelf.label.is_some() && self.labelled(shelf.label.as_deref(), id) {
+            return Err(VaultError::Write);
+        }
+        self.cases.insert(id.into(), shelf);
         if let Some(reservation) = reservation {
             self.outbox
                 .entry((id.into(), reservation.operation_id.clone()))
                 .or_insert((reservation.bytes.to_vec(), false));
         }
+        Ok(())
+    }
+    /// Algún expediente distinto de `except` lleva esa etiqueta.
+    fn labelled(&self, label: Option<&str>, except: &str) -> bool {
+        self.cases
+            .iter()
+            .any(|(id, shelf)| id != except && shelf.label.as_deref() == label)
     }
 }
 
@@ -78,25 +104,31 @@ impl MemoryStore {
         locked(&self.shelves)
             .cases
             .get(id)
-            .cloned()
+            .map(|shelf| shelf.state.clone())
             .ok_or(VaultError::Open)
     }
 }
-impl Cases for MemoryStore {
+impl CaseStore for MemoryStore {
     fn mode(&self) -> Mode {
         self.mode
     }
-    fn list_cases(&self, page: usize) -> Result<Vec<String>, VaultError> {
+    fn list_cases(&self, page: usize) -> Result<Vec<CaseEntry>, VaultError> {
         Ok(locked(&self.shelves)
             .cases
-            .keys()
+            .iter()
             .skip(page.saturating_mul(CASES_PER_PAGE))
             .take(CASES_PER_PAGE)
-            .cloned()
+            .map(|(id, shelf)| CaseEntry {
+                id: id.clone(),
+                label: shelf.label.clone(),
+            })
             .collect())
     }
     fn contains_case(&self, id: &str) -> Result<bool, VaultError> {
         Ok(locked(&self.shelves).cases.contains_key(id))
+    }
+    fn label_in_use(&self, label: &str) -> Result<bool, VaultError> {
+        Ok(locked(&self.shelves).labelled(Some(label), ""))
     }
     fn load_source(&self, id: &str) -> Result<SourceCase, VaultError> {
         self.require(Mode::Source)?;
@@ -112,9 +144,11 @@ impl Cases for MemoryStore {
         reservation: Option<Reservation<'_>>,
     ) -> Result<(), VaultError> {
         self.require(Mode::Source)?;
-        let state = case.snapshot().map_err(|_| VaultError::Write)?.to_vec();
-        locked(&self.shelves).save(case.receipt_id(), state, reservation);
-        Ok(())
+        let shelf = Shelf {
+            label: Some(case.recipient_label().to_owned()),
+            state: case.snapshot().map_err(|_| VaultError::Write)?.to_vec(),
+        };
+        locked(&self.shelves).save(case.receipt_id(), shelf, reservation)
     }
     fn save_viewer(
         &mut self,
@@ -122,9 +156,11 @@ impl Cases for MemoryStore {
         reservation: Option<Reservation<'_>>,
     ) -> Result<(), VaultError> {
         self.require(Mode::Viewer)?;
-        let state = case.snapshot().map_err(|_| VaultError::Write)?.to_vec();
-        locked(&self.shelves).save(case.receipt_id(), state, reservation);
-        Ok(())
+        let shelf = Shelf {
+            label: None,
+            state: case.snapshot().map_err(|_| VaultError::Write)?.to_vec(),
+        };
+        locked(&self.shelves).save(case.receipt_id(), shelf, reservation)
     }
     fn delete_case(&mut self, id: &str) -> Result<(), VaultError> {
         let mut shelves = locked(&self.shelves);
@@ -132,8 +168,6 @@ impl Cases for MemoryStore {
         shelves.outbox.retain(|(receipt, _), _| receipt != id);
         Ok(())
     }
-}
-impl Outbox for MemoryStore {
     fn reserved(&self, id: &str, operation_id: &OperationId) -> Result<Vec<u8>, VaultError> {
         locked(&self.shelves)
             .outbox
@@ -263,24 +297,72 @@ impl Clock for FakeClock {
     }
 }
 
-/// Un almacén creado: su frase y su contenido.
+/// Un almacén creado: su frase, su contenido y su registro de guarda.
 struct Created {
     phrase: Phrase,
     store: MemoryStore,
 }
 
-/// Puerta de almacenes en memoria, uno por modo. Sin coacción.
+/// Lo que la puerta en memoria tiene de cada modo.
+#[derive(Default)]
+struct Rooms {
+    /// Almacén de cada modo, si se creó.
+    stores: Vec<(Mode, Created)>,
+    /// Frase de coacción de cada modo, si se guardó.
+    guards: Vec<(Mode, Zeroizing<String>)>,
+    /// Modos cuyo almacén tiene abierto otra sesión: no se dejan destruir.
+    held: Vec<Mode>,
+    /// Operaciones que el caso de uso pidió, en orden.
+    journal: Vec<GateCall>,
+}
+
+/// Operación que un caso de uso pidió a la puerta en memoria.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GateCall {
+    /// Crear el almacén de un modo.
+    Create(Mode),
+    /// Abrir el almacén de un modo.
+    Unlock(Mode),
+    /// Destruir el almacén de un modo.
+    Destroy(Mode),
+    /// Dejar el registro de guarda sin frase que lo abra.
+    ClearGuard(Mode),
+    /// Reponer el registro de guarda.
+    RefreshGuard(Mode),
+    /// Ejecutar unos pasos con la constancia de un desbloqueo corriente.
+    PlainUnlock(Mode),
+}
+
+/// Puerta de almacenes en memoria, uno por modo, con sus registros de guarda.
+/// Sus copias comparten el contenido.
 #[derive(Clone, Default)]
 pub struct MemoryGate {
-    stores: Arc<Mutex<Vec<(Mode, Created)>>>,
+    rooms: Arc<Mutex<Rooms>>,
 }
 impl MemoryGate {
     /// Copia del almacén de un modo, para mirar lo guardado.
     pub fn store(&self, mode: Mode) -> Option<MemoryStore> {
-        locked(&self.stores)
+        locked(&self.rooms)
+            .stores
             .iter()
             .find(|(owner, _)| *owner == mode)
             .map(|(_, created)| created.store.clone())
+    }
+    /// Otra sesión abre, o suelta, el almacén de un modo: mientras lo tiene
+    /// no se puede destruir.
+    pub fn hold(&self, mode: Mode, held: bool) {
+        let mut rooms = locked(&self.rooms);
+        rooms.held.retain(|owner| *owner != mode);
+        if held {
+            rooms.held.push(mode);
+        }
+    }
+    /// Operaciones pedidas hasta ahora, en orden; la lista queda vacía.
+    pub fn take_journal(&self) -> Vec<GateCall> {
+        std::mem::take(&mut locked(&self.rooms).journal)
+    }
+    fn note(&self, call: GateCall) {
+        locked(&self.rooms).journal.push(call);
     }
 }
 impl StoreGate for MemoryGate {
@@ -291,11 +373,12 @@ impl StoreGate for MemoryGate {
         Ok(())
     }
     fn create(&self, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
+        self.note(GateCall::Create(mode));
         if self.exists(mode) {
             return Err(VaultError::Exists);
         }
         let store = MemoryStore::new(mode);
-        locked(&self.stores).push((
+        locked(&self.rooms).stores.push((
             mode,
             Created {
                 phrase,
@@ -305,28 +388,62 @@ impl StoreGate for MemoryGate {
         Ok(Box::new(store))
     }
     fn unlock(&self, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
-        locked(&self.stores)
+        self.note(GateCall::Unlock(mode));
+        locked(&self.rooms)
+            .stores
             .iter()
             .find(|(owner, created)| *owner == mode && created.phrase.as_str() == phrase.as_str())
             .map(|(_, created)| -> OpenStore { Box::new(created.store.clone()) })
             .ok_or(VaultError::Open)
     }
-    fn set_duress(
-        &self,
-        _mode: Mode,
-        _current: &Phrase,
-        _phrase: &Phrase,
-    ) -> Result<(), DuressError> {
-        Err(DuressError::Write)
+    fn opens(&self, mode: Mode, phrase: &Phrase) -> bool {
+        locked(&self.rooms)
+            .stores
+            .iter()
+            .any(|(owner, created)| *owner == mode && created.phrase.as_str() == phrase.as_str())
     }
-    fn clear_duress(&self, _mode: Mode) -> Result<(), DuressError> {
+    fn guard_matches(&self, mode: Mode, phrase: &Phrase) -> bool {
+        locked(&self.rooms)
+            .guards
+            .iter()
+            .any(|(owner, guard)| *owner == mode && guard.as_str() == phrase.as_str())
+    }
+    fn set_guard(&self, mode: Mode, phrase: Option<&Phrase>) -> Result<(), GuardUnsaved> {
+        let mut rooms = locked(&self.rooms);
+        rooms.guards.retain(|(owner, _)| *owner != mode);
+        match phrase {
+            Some(phrase) => rooms
+                .guards
+                .push((mode, Zeroizing::new(phrase.as_str().to_owned()))),
+            None => rooms.journal.push(GateCall::ClearGuard(mode)),
+        }
         Ok(())
     }
-    fn destroy(&self, modes: &[Mode]) -> Result<(), VaultError> {
-        locked(&self.stores).retain(|(owner, _)| !modes.contains(owner));
+    fn refresh_guard(&self, mode: Mode) {
+        self.note(GateCall::RefreshGuard(mode));
+    }
+    fn destroy(&self, mode: Mode) -> Result<(), VaultError> {
+        let mut rooms = locked(&self.rooms);
+        rooms.journal.push(GateCall::Destroy(mode));
+        if rooms.held.contains(&mode) {
+            return Err(VaultError::Locked);
+        }
+        rooms.stores.retain(|(owner, _)| *owner != mode);
+        rooms.guards.retain(|(owner, _)| *owner != mode);
         Ok(())
     }
     fn forget_directory(&self) {}
+    fn as_plain_unlock(&self, mode: Mode, steps: GateSteps<'_>) -> Result<OpenStore, VaultError> {
+        self.note(GateCall::PlainUnlock(mode));
+        // Falle lo que falle, quien llama ve una frase que no abre.
+        steps().map_err(|_| VaultError::Open)
+    }
+}
+
+/// Entregas del ejemplo ficticio, tal como las miran las pruebas.
+pub trait DemoFiles {
+    /// Entregas que la fuente ficticia ha emitido, en orden.
+    fn files(&self) -> &[Vec<u8>];
 }
 
 /// Piezas de los casos de uso que la producción solo usa por dentro, para
@@ -336,12 +453,14 @@ pub mod internals {
         AppError, grant, import, initial,
         ports::{CaseStore, ExchangeFiles},
     };
-    use sealedlines_protocol::ImportResult;
+    use sealedlines_protocol::{ImportResult, transcript::ImportSession, verify_initial};
     use std::path::Path;
 
     /// Incorpora una entrega inicial al almacén del lector. Devuelve el recibo.
     pub fn accept_initial(store: &mut dyn CaseStore, bytes: &[u8]) -> Result<String, AppError> {
-        initial::accept_initial(store, bytes)
+        let receipt_id = verify_initial(bytes)?.receipt_id().to_owned();
+        initial::accept_initial(store, bytes)?;
+        Ok(receipt_id)
     }
     /// Incorpora una ampliación al expediente del lector y lo guarda.
     pub fn accept_grant(
@@ -350,6 +469,13 @@ pub mod internals {
         bytes: &[u8],
     ) -> Result<ImportResult, AppError> {
         grant::accept_grant(store, id, bytes)
+    }
+    /// Lee una conversación exportada, como hace el trabajo previo a emitir.
+    pub fn read_transcript(
+        files: &dyn ExchangeFiles,
+        path: &Path,
+    ) -> Result<ImportSession, AppError> {
+        import::read_transcript(files, path)
     }
     /// Lee un archivo de entrada acotado.
     pub fn read_bounded(

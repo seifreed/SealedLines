@@ -2,12 +2,15 @@
 //! el disco reales no dejan provocar, y caducidades con un reloj falso.
 use crate::{
     AppError, ExportResult, Mode, OperationId, Output, ReservedOutput,
-    initial::{commit_initial, preview_initial},
-    ports::{Cases as _, Exchange, Outbox as _, WriteStep},
+    initial::{commit_initial, preview_chosen, preview_initial},
+    ports::{CaseStore as _, Clock as _, Exchange, WriteStep},
     retry::retry_export,
     test_support::{FakeClock, MemoryFiles, MemoryStore},
 };
-use sealedlines_protocol::{Error, FrozenLine, SourceCase, SourcePreview};
+use sealedlines_protocol::{
+    Error, FrozenLine, SourceCase, SourcePreview,
+    test_support::{FormatVersion as _, ReceiptLayout as _, issue_v2_at},
+};
 use std::{path::Path, time::Duration};
 
 /// Almacén de la fuente, archivos y reloj, todo en memoria.
@@ -114,10 +117,9 @@ fn port_failed_write_keeps_the_reserved_output_for_a_retry() {
     let id = pending_id(bench.commit(path));
     // Nada llegó al disco, pero la entrega ya está comprometida y guardada.
     assert_eq!(bench.files.contents(path), None);
-    assert_eq!(
-        bench.store.list_cases(0).unwrap(),
-        std::slice::from_ref(&id)
-    );
+    let listed = bench.store.list_cases(0).unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, id);
     assert_eq!(bench.store.outputs(&id).unwrap(), [initial_output(false)]);
     let reserved = bench.store.reserved(&id, &OperationId::initial()).unwrap();
     assert_eq!(bench.retry(&id, path), written(&id));
@@ -174,7 +176,7 @@ fn initial_new_cases_are_padded_and_the_choice_is_translated_to_receipt_position
 }
 
 /// Un número que no es de ningún mensaje del borrador se rechaza: nunca
-/// selecciona una posición de relleno.
+/// selecciona una posición de relleno, empiece donde empiece el tramo.
 #[test]
 fn initial_choice_outside_the_draft_is_rejected() {
     let bench = Bench::new();
@@ -186,11 +188,72 @@ fn initial_choice_outside_the_draft_is_rejected() {
             })
             .collect::<Vec<_>>()
     };
-    // Se repite porque el desplazamiento del tramo es aleatorio.
-    for _ in 0..8 {
+    // Tres mensajes en un recibo de dieciséis posiciones: el tramo al
+    // principio, en medio y al final.
+    for offset in [0, 6, 13] {
+        let source = issue_v2_at(draft(), "Destino".into(), offset).unwrap();
+        assert_eq!(source.first_position(), offset + 1);
         for chosen in [&[0][..], &[4], &[16], &[3, 4], &[u16::MAX], &[]] {
-            let refused = preview_initial(&bench.clock, draft(), "Destino".into(), chosen);
-            assert!(matches!(refused, Err(Error::Profile)), "{chosen:?}");
+            let refused = preview_chosen(&source, &bench.clock, chosen);
+            assert!(matches!(refused, Err(Error::Draft)), "{offset}: {chosen:?}");
         }
+        let accepted = preview_chosen(&source, &bench.clock, &[1, 3]).unwrap();
+        assert_eq!(accepted.cumulative(), [offset + 1, offset + 3]);
     }
+    // Lo que el caso de uso completo rechaza es lo mismo.
+    let refused = preview_initial(&bench.clock, draft(), "Destino".into(), &[4]);
+    assert!(matches!(refused, Err(Error::Draft)));
+}
+
+/// Decisión 0006: cada destinatario lleva una etiqueta distinta. Lo decide
+/// el caso de uso antes de firmar, con un rechazo propio.
+#[test]
+fn initial_label_of_another_case_is_refused_before_signing_anything() {
+    let mut bench = Bench::new();
+    let first = Path::new("/intercambio/primera.slines");
+    let ExportResult::Written { receipt_id, .. } = bench.commit(first) else {
+        panic!("La primera entrega debe escribirse");
+    };
+    let second = Path::new("/intercambio/segunda.slines");
+    let (source, preview) = bench.reviewed();
+    let refused = commit_initial(
+        &mut bench.ports(),
+        source,
+        preview,
+        Some(Output::File(second)),
+        false,
+    );
+    assert_eq!(refused, Err(AppError::LabelTaken));
+    // Ni archivo ni expediente nuevo: sigue habiendo solo el primero.
+    assert_eq!(bench.files.contents(second), None);
+    let listed = bench.store.list_cases(0).unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, receipt_id);
+    assert_eq!(listed[0].label.as_deref(), Some("Destino ficticio"));
+    // Cancelar no llega a comprobar nada.
+    let (source, preview) = bench.reviewed();
+    let cancelled = commit_initial(&mut bench.ports(), source, preview, None, false);
+    assert_eq!(cancelled, Ok(ExportResult::Cancelled));
+}
+
+/// El almacén en memoria cumple la misma restricción que el real: guardar
+/// dos expedientes con la misma etiqueta falla.
+#[test]
+fn port_memory_store_refuses_a_repeated_label_like_the_real_one() {
+    let mut bench = Bench::new();
+    let issued = |bench: &Bench| {
+        let (mut source, preview) = bench.reviewed();
+        source.approve(preview, false, bench.clock.now()).unwrap();
+        source
+    };
+    let (first, second) = (issued(&bench), issued(&bench));
+    bench.store.save_source(&first, None).unwrap();
+    assert!(bench.store.label_in_use("Destino ficticio").unwrap());
+    assert!(!bench.store.label_in_use("Otro destino").unwrap());
+    // Guardar otra vez el mismo expediente no es repetir la etiqueta.
+    bench.store.save_source(&first, None).unwrap();
+    assert_eq!(
+        bench.store.save_source(&second, None),
+        Err(crate::VaultError::Write)
+    );
 }

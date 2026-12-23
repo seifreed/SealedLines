@@ -1,9 +1,12 @@
 use super::*;
-use crate::test_support::TEST_LOCK;
+use crate::{VaultGate, test_support::TEST_LOCK, vault::Vault};
 use sealedlines_app::DuressError;
-use sealedlines_app::ports::Cases as _;
+use sealedlines_app::ports::{CaseStore as _, OpenStore};
 use sealedlines_protocol::Decision;
-use sealedlines_protocol::{FrozenLine, SourceCase, test_support::SystemTimed as _};
+use sealedlines_protocol::{
+    FrozenLine,
+    test_support::{SystemTimed as _, issue_v1},
+};
 use std::time::Instant;
 
 /// Aprobar una vista que no deja todo el tramo a la vista.
@@ -14,6 +17,15 @@ const REAL: &str = "frase real sintética de las pruebas";
 const DURESS: &str = "frase de coacción sintética de pruebas";
 const WRONG: &str = "otra frase sintética que no abre nada";
 
+/// La puerta real de la carpeta de `store` y el modo de ese almacén.
+fn gate_of(store: &Path) -> (VaultGate, Mode) {
+    let gate = VaultGate::new(store.parent().unwrap().to_path_buf());
+    let mode = Mode::ALL
+        .into_iter()
+        .find(|mode| store.file_name().unwrap() == store_name(*mode))
+        .unwrap();
+    (gate, mode)
+}
 /// El caso de uso de la frase de coacción sobre la puerta real del almacén
 /// `store`.
 fn configure(
@@ -22,11 +34,7 @@ fn configure(
     phrase: &Zeroizing<String>,
     confirmation: &Zeroizing<String>,
 ) -> Result<(), DuressError> {
-    let gate = crate::VaultGate::new(store.parent().unwrap().to_path_buf());
-    let mode = Mode::ALL
-        .into_iter()
-        .find(|mode| store.file_name().unwrap() == store_name(*mode))
-        .unwrap();
+    let (gate, mode) = gate_of(store);
     sealedlines_app::session::configure_duress(
         &gate,
         mode,
@@ -34,6 +42,30 @@ fn configure(
         phrase.clone(),
         confirmation,
     )
+}
+/// El caso de uso que retira la frase de coacción, sobre la puerta real.
+fn clear(store: &Path) -> Result<(), DuressError> {
+    let (gate, mode) = gate_of(store);
+    sealedlines_app::session::clear_duress(&gate, mode)
+}
+/// El caso de uso de desbloqueo, con su regla de coacción, sobre la puerta
+/// real de la carpeta `root`.
+fn unlock(root: &Path, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
+    sealedlines_app::session::unlock(&VaultGate::new(root.to_path_buf()), mode, phrase)
+}
+/// Cierra el almacén que entregó el caso de uso y suelta su bloqueo.
+trait Close {
+    fn lock(self);
+}
+impl Close for OpenStore {
+    fn lock(self) {
+        drop(self);
+    }
+}
+/// Recibos de la primera página del almacén.
+fn ids(store: &dyn sealedlines_app::ports::CaseStore) -> Vec<String> {
+    let listed = store.list_cases(0).unwrap();
+    listed.into_iter().map(|entry| entry.id).collect()
 }
 /// Una frase que cumple la política, como las que entrega el caso de uso.
 fn phrase(text: &str) -> Phrase {
@@ -64,7 +96,7 @@ fn populated(root: &Path) -> (PathBuf, String) {
     let store = root.join(store_name(Mode::Source));
     let mut vault = Vault::create(&store, Mode::Source, phrase(REAL)).unwrap();
     ensure_guard(&store);
-    let mut case = SourceCase::new(
+    let mut case = issue_v1(
         (1..=3)
             .map(|n| FrozenLine {
                 alias: "A".into(),
@@ -225,7 +257,7 @@ fn duress_phrase_destroys_both_modes_and_opens_an_empty_store() {
     );
     assert!(!vault::phrase_opens(&guard_path(&store), DURESS));
     let mut vault = unlock(root, Mode::Source, phrase(DURESS)).unwrap();
-    let mut case = SourceCase::new(
+    let mut case = issue_v1(
         vec![FrozenLine {
             alias: "A".into(),
             text: "Mensaje ficticio posterior".into(),
@@ -264,7 +296,7 @@ fn real_phrase_keeps_working_and_wrong_phrase_behaves_as_before() {
 
     for _ in 0..2 {
         let vault = unlock(root, Mode::Source, phrase(REAL)).unwrap();
-        assert_eq!(vault.list_cases(0).unwrap(), std::slice::from_ref(&id));
+        assert_eq!(ids(&*vault), std::slice::from_ref(&id));
         assert!(vault.load_source(&id).is_ok());
         vault.lock();
     }

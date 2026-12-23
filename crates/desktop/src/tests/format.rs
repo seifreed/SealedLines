@@ -113,7 +113,7 @@ fn seed_v1(desk: &mut Desk) -> (String, Vec<u8>) {
             text: text.into(),
         })
         .to_vec();
-    let mut case = SourceCase::new(lines, "Destino ficticio anterior".into()).unwrap();
+    let mut case = issue_v1(lines, "Destino ficticio anterior".into()).unwrap();
     let preview = case.preview_initial_now(&[3]).unwrap();
     let initial = case.decide_now(preview, APPROVE).unwrap().unwrap();
     let reservation = Reservation {

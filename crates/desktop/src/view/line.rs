@@ -79,10 +79,6 @@ pub struct Exposure {
     /// Parte privada del tramo, en centésimas de punto porcentual: 6667 es
     /// el 66,67 %. La interfaz la escribe con el signo decimal de su idioma.
     pub private_hundredths: usize,
-    /// Fechas de cabecera del archivo original que quedan compartidas.
-    pub dates_shared: usize,
-    /// Nombres de cabecera del archivo original que quedan compartidos.
-    pub names_shared: usize,
 }
 impl Exposure {
     pub(crate) fn from_lines(lines: &[Line]) -> Self {
@@ -94,14 +90,10 @@ impl Exposure {
         let hundredths = (private * HUNDREDTHS_PER_UNIT + total / 2)
             .checked_div(total)
             .unwrap_or(0);
-        let shared = total - private;
         Self {
             total,
-            shared,
+            shared: total - private,
             private,
-            // Lo que cada posición a la vista conserva de su cabecera.
-            dates_shared: shared * FrozenLine::HEADER_DATES,
-            names_shared: shared * FrozenLine::HEADER_NAMES,
             private_hundredths: hundredths,
         }
     }

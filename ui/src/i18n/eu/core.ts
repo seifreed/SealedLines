@@ -55,6 +55,8 @@ const refusals: Catalog["core"]["refusals"] = {
   review_selection: "Berrikusi berriro hautapena",
   review_draft:
     "Berrikusi hartzailearen etiketa eta aukeratu gutxienez mezu bat",
+  label_taken:
+    "Badago etiketa hori duen espediente bat. Erabili beste bat hartzaile honentzat",
   review_request: "Berrikusi eskaera",
   review_delivery: "Berrikusi entrega",
   wrong_preview: "Ikuspegia ez dagokio erabaki honi",
@@ -69,7 +71,6 @@ const refusals: Catalog["core"]["refusals"] = {
   directory: "Ezin da direktorio pribatua prestatu",
   phrase_policy:
     "Berrikusi pasaesaldia eta haren berrespena ({min_chars} karakteretik {max_bytes} bytera)",
-  demo_create: "Ezin izan da adibidea sortu",
   demo_no_request: "Eskaera falta da",
   demo_no_delivery: "Entrega falta da",
   demo_prepare: "Ezin izan da adibidea prestatu",

@@ -4,8 +4,8 @@
 use super::line::{Line, shown_lines, visible_lines};
 use sealedlines_app::{Mode, ReservedOutput};
 use sealedlines_protocol::{
-    Comparison as CoreComparison, Error, Operation, RequestState as CoreRequestState, SourceCase,
-    ViewerCase, VisibleLine,
+    Comparison as CoreComparison, Operation, Previous, PreviousStatus as CorePreviousStatus,
+    RequestState as CoreRequestState, SourceCase, ViewerCase,
 };
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -99,18 +99,21 @@ pub struct PreviousOption {
     /// Posición que se pediría, solo si el núcleo aceptaría ahora la petición.
     pub request: Option<u16>,
 }
-impl PreviousOption {
-    fn of(viewer: &ViewerCase, position: u16) -> Self {
-        let target = position.saturating_sub(1);
-        let status = match viewer.check_position(target) {
-            Ok(()) => PreviousStatus::Eligible,
-            Err(Error::AlreadyExposed) => PreviousStatus::Visible,
-            Err(_) => PreviousStatus::Start,
-        };
+impl From<Previous> for PreviousOption {
+    fn from(previous: Previous) -> Self {
         Self {
-            position,
-            status,
-            request: viewer.check_request(target).is_ok().then_some(target),
+            position: previous.position,
+            status: previous.status.into(),
+            request: previous.request,
+        }
+    }
+}
+impl From<CorePreviousStatus> for PreviousStatus {
+    fn from(status: CorePreviousStatus) -> Self {
+        match status {
+            CorePreviousStatus::Eligible => Self::Eligible,
+            CorePreviousStatus::Start => Self::Start,
+            CorePreviousStatus::Visible => Self::Visible,
         }
     }
 }
@@ -193,11 +196,10 @@ impl CaseView {
             operations: pairs(outputs),
         }
     }
-    /// Expediente del lector: lo recibido, el cotejo y sus peticiones.
+    /// Expediente del lector: lo recibido, el cotejo y sus peticiones. Lo que
+    /// se puede hacer llega decidido del dominio; aquí solo se copia.
     pub(crate) fn of_viewer(id: String, viewer: &ViewerCase, outputs: &[ReservedOutput]) -> Self {
-        let states = viewer.request_states();
-        let asked = || states.iter().map(|(position, _)| *position);
-        let positions = viewer.visible_lines();
+        let permissions = viewer.permissions();
         Self {
             receipt_id: id,
             label: None,
@@ -207,32 +209,14 @@ impl CaseView {
             recipient: Vec::new(),
             comparison: Some(viewer.comparison().into()),
             can_exchange: viewer.can_exchange(),
-            requestable: positions
-                .iter()
-                .filter_map(|line| match line {
-                    VisibleLine::Private { position } => Some(*position),
-                    VisibleLine::Revealed { .. } => None,
-                })
-                .filter(|position| viewer.check_request(*position).is_ok())
-                .collect(),
-            previous: positions
-                .iter()
-                .filter_map(|line| match line {
-                    VisibleLine::Revealed { position, .. } => {
-                        Some(PreviousOption::of(viewer, *position))
-                    }
-                    VisibleLine::Private { .. } => None,
-                })
-                .collect(),
-            cancellable: asked()
-                .filter(|position| viewer.check_cancel(*position).is_ok())
-                .collect(),
-            reactivable: asked()
-                .filter(|position| viewer.check_reactivate(*position).is_ok())
-                .collect(),
-            requests: states
-                .iter()
-                .map(|(position, state)| (*position, (*state).into()))
+            requestable: permissions.requestable,
+            previous: permissions.previous.into_iter().map(Into::into).collect(),
+            cancellable: permissions.cancellable,
+            reactivable: permissions.reactivable,
+            requests: viewer
+                .request_states()
+                .into_iter()
+                .map(|(position, state)| (position, state.into()))
                 .collect(),
             operation_kinds: kinds(Mode::Viewer, outputs),
             operations: pairs(outputs),

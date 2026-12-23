@@ -1,6 +1,6 @@
 //! Lo que el núcleo dice a la persona viaja como clave, y lo que la persona
 //! escribió viaja tal cual: ni un aviso sin motivo ni una etiqueta retocada.
-use super::*;
+use super::{stage::Staged, *};
 
 fn cases_of(view: View) -> Vec<CaseSummary> {
     let Screen::Cases { cases, .. } = view.screen else {
@@ -170,4 +170,34 @@ fn preview_columns_show_the_same_positions() {
         (revealed(&preview.lines), revealed(&preview.cumulative)),
         (1, 2)
     );
+}
+
+/// El lector abre el archivo del intercambio preparado y acepta lo que trae.
+fn accept_staged(desk: &mut Desk, staged: &Staged) -> View {
+    desk.offer(staged.file.clone());
+    let ticket = preview_id(desk.run(Action::ChooseExchange {}));
+    desk.run(Action::AcceptDelivery(AcceptDelivery {
+        preview_id: ticket,
+    }))
+}
+
+/// Volver a abrir una entrega inicial ya incorporada dice que no ha cambiado
+/// nada, también después de cotejar el recibo: no vuelve a pedir el cotejo.
+#[test]
+fn notice_of_a_reopened_initial_delivery_says_nothing_changed() {
+    let (mut desk, staged) = Desk::with_initial();
+    desk.unlock(DesktopMode::Viewer);
+    let first = accept_staged(&mut desk, &staged);
+    assert_eq!(first.notice, Some(Notice::DeliveryVerified));
+    assert_eq!(case_of(first).new_positions, [staged.delivered]);
+    let id = staged.receipt_id.clone();
+    assert!(desk.run(Action::Compare(Compare { id })).error.is_none());
+    let (again, events) = capture(|| accept_staged(&mut desk, &staged));
+    assert_eq!(again.notice, Some(Notice::AlreadyVerified));
+    let accepted = named(&events, "delivery.accepted");
+    assert_eq!(accepted[0]["result"], "already_applied");
+    assert_eq!(accepted[0]["count"], 0);
+    let case = case_of(again);
+    assert!(case.new_positions.is_empty());
+    assert_eq!(case.comparison, Some(Comparison::Matched));
 }

@@ -2,41 +2,77 @@
 //! él. Solo existe con la característica `testing`, que se activa desde
 //! dev-dependencies: no se compila en producción.
 use crate::{
-    Decision, Error, SourceCase, SourcePreview,
+    Decision, Error, FrozenLine, SourceCase, SourcePreview,
     codes::{self, CodeError, Matrix},
-    document,
+    document, source,
 };
-use base64::{Engine, prelude::BASE64_STANDARD};
 use serde_json::Value;
 use std::time::Instant;
 
 /// Dibuja la matriz como la vería una cámara: fondo claro, margen y escala.
-/// Devuelve ancho, alto y luminancia; falla si los módulos no son base64.
+/// Devuelve ancho, alto y luminancia; falla si la matriz no tiene un valor
+/// por módulo.
 pub fn render(
     matrix: &Matrix,
     scale: usize,
     margin: usize,
-) -> Result<(usize, usize, Vec<u8>), base64::DecodeError> {
-    let packed = BASE64_STANDARD.decode(&matrix.modules)?;
+) -> Result<(usize, usize, Vec<u8>), CodeError> {
+    if matrix.dark.len() != matrix.size * matrix.size {
+        return Err(CodeError::Image);
+    }
     let side = matrix.size * scale + 2 * margin;
     let mut luma = vec![235u8; side * side];
-    for y in 0..matrix.size {
-        for x in 0..matrix.size {
-            let i = y * matrix.size + x;
-            let dark = packed
-                .get(i / 8)
-                .is_some_and(|byte| byte & (0x80 >> (i % 8)) != 0);
-            if dark {
-                for dy in 0..scale {
-                    let row = (margin + y * scale + dy) * side + margin + x * scale;
-                    if let Some(pixels) = luma.get_mut(row..row + scale) {
-                        pixels.fill(20);
-                    }
-                }
+    for (index, _) in matrix.dark.iter().enumerate().filter(|(_, dark)| **dark) {
+        let (y, x) = (index / matrix.size, index % matrix.size);
+        for dy in 0..scale {
+            let row = (margin + y * scale + dy) * side + margin + x * scale;
+            if let Some(pixels) = luma.get_mut(row..row + scale) {
+                pixels.fill(20);
             }
         }
     }
     Ok((side, side, luma))
+}
+
+/// Emite un recibo v1: una posición por mensaje, sin relleno. La aplicación
+/// ya no crea expedientes así (decisión 0025), pero los guardados se siguen
+/// abriendo y ampliando: de aquí salen los de las pruebas y los ejemplos
+/// congelados de la v1.
+pub fn issue_v1(lines: Vec<FrozenLine>, label: String) -> Result<SourceCase, Error> {
+    source::legacy::issue(lines, label)
+}
+
+/// Emite un recibo v2 con el tramo tras `offset` posiciones de relleno, sin
+/// azar: para comprobar el reparto en un desplazamiento concreto.
+pub fn issue_v2_at(
+    lines: Vec<FrozenLine>,
+    label: String,
+    offset: u16,
+) -> Result<SourceCase, Error> {
+    SourceCase::issue_padded(lines, label, offset)
+}
+
+/// Versión de formato del recibo de un expediente o de una entrega. En la 2
+/// el número de posiciones es un cubo fijo y una posición privada puede ser
+/// relleno sin mensaje.
+pub trait FormatVersion {
+    /// La versión: 1 o 2.
+    fn format_version(&self) -> u8;
+}
+
+/// Reparto del recibo de un expediente de emisión.
+pub trait ReceiptLayout {
+    /// Posición del recibo que ocupa el primer mensaje del tramo. En la v1
+    /// es 1.
+    fn first_position(&self) -> u16;
+    /// Número de posiciones del recibo, incluido el relleno de la v2.
+    fn receipt_positions(&self) -> u16;
+}
+
+/// Avance de una lectura por códigos.
+pub trait TransferProgress {
+    /// Tramas distintas leídas y total anunciado (cero antes de la primera).
+    fn progress(&self) -> (usize, usize);
 }
 
 /// Las pruebas del dominio leen la hora del sistema; en producción la hora
@@ -46,8 +82,9 @@ pub trait SystemTimed {
     fn preview_initial_now(&self, slots: &[u16]) -> Result<SourcePreview, Error>;
     /// [`SourceCase::preview_request`] con la hora del sistema.
     fn preview_request_now(&self, bytes: &[u8]) -> Result<SourcePreview, Error>;
-    /// [`SourceCase::decide`] con la hora del sistema: los bytes de la
-    /// entrega firmada, o `None` si se denegó.
+    /// [`SourceCase::approve`] o [`SourceCase::deny`], según la decisión,
+    /// con la hora del sistema: los bytes de la entrega firmada, o `None`
+    /// si se denegó.
     fn decide_now(
         &mut self,
         preview: SourcePreview,
@@ -66,8 +103,13 @@ impl SystemTimed for SourceCase {
         preview: SourcePreview,
         decision: Decision,
     ) -> Result<Option<Vec<u8>>, Error> {
-        let issued = self.decide(preview, decision, Instant::now())?;
-        Ok(issued.map(|issued| issued.bytes))
+        let now = Instant::now();
+        match decision {
+            Decision::Approve { confirm_all } => self
+                .approve(preview, confirm_all, now)
+                .map(|issued| Some(issued.bytes)),
+            Decision::Deny => self.deny(preview, now).map(|()| None),
+        }
     }
 }
 

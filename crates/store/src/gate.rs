@@ -1,13 +1,14 @@
 //! Puerta de los almacenes en disco: uno por modo dentro de una carpeta
-//! privada, cada uno con su registro de guarda.
+//! privada, cada uno con su registro de guarda. Solo ejecuta: cuándo una
+//! frase destruye y qué se destruye lo decide `sealedlines_app::session`.
 use super::{
+    clock::Stopwatch,
     duress, privacy,
-    vault::{Mode, Vault, VaultError},
+    vault::{self, Mode, Vault, VaultError},
 };
 use sealedlines_app::{
-    DuressError,
     phrase::Phrase,
-    ports::{DirectoryUnavailable, OpenStore, StoreGate},
+    ports::{DirectoryUnavailable, GateSteps, GuardUnsaved, OpenStore, StoreGate},
 };
 use std::path::PathBuf;
 
@@ -35,35 +36,39 @@ impl StoreGate for VaultGate {
         privacy::private_directory(&self.root).map_err(|_| DirectoryUnavailable)
     }
     fn create(&self, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
-        let path = self.store(mode);
-        let vault = Vault::create(&path, mode, phrase)?;
-        // Si falla, el almacén funciona igual y el registro se repone en el
-        // siguiente desbloqueo.
-        let _ = duress::clear(&path);
-        Ok(Box::new(vault))
+        Ok(Box::new(Vault::create(&self.store(mode), mode, phrase)?))
     }
     fn unlock(&self, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
-        Ok(Box::new(duress::unlock(&self.root, mode, phrase)?))
+        Ok(Box::new(Vault::unlock(&self.store(mode), mode, phrase)?))
     }
-    fn set_duress(&self, mode: Mode, current: &Phrase, phrase: &Phrase) -> Result<(), DuressError> {
-        duress::set(&self.store(mode), current, phrase)
+    fn opens(&self, mode: Mode, phrase: &Phrase) -> bool {
+        vault::phrase_opens(&self.store(mode), phrase.as_str())
     }
-    fn clear_duress(&self, mode: Mode) -> Result<(), DuressError> {
-        duress::clear(&self.store(mode))
+    fn guard_matches(&self, mode: Mode, phrase: &Phrase) -> bool {
+        duress::guard_opens(&self.store(mode), phrase)
     }
-    fn destroy(&self, modes: &[Mode]) -> Result<(), VaultError> {
-        let mut outcome = Ok(());
-        for mode in modes {
-            match duress::destroy_store(&self.store(*mode)) {
-                Ok(()) => {}
-                Err(VaultError::WipeResidue) if outcome.is_err() => {}
-                Err(error) => outcome = Err(error),
-            }
-        }
-        outcome
+    fn set_guard(&self, mode: Mode, phrase: Option<&Phrase>) -> Result<(), GuardUnsaved> {
+        duress::set_guard(&self.store(mode), phrase)
+    }
+    fn refresh_guard(&self, mode: Mode) {
+        duress::ensure_guard(&self.store(mode));
+    }
+    fn destroy(&self, mode: Mode) -> Result<(), VaultError> {
+        duress::destroy_store(&self.store(mode))
     }
     fn forget_directory(&self) {
         // Solo desaparece si queda vacía; lo ajeno no se toca.
         let _ = std::fs::remove_dir(&self.root);
+    }
+    fn as_plain_unlock(&self, mode: Mode, steps: GateSteps<'_>) -> Result<OpenStore, VaultError> {
+        let start = Stopwatch::start();
+        match duress::silent(steps) {
+            Ok(store) => {
+                vault::announce_current(mode, start);
+                Ok(store)
+            }
+            // Falle lo que falle, consta lo mismo que una frase que no abre.
+            Err(_) => Err(vault::refuse_as_wrong_phrase(mode)),
+        }
     }
 }

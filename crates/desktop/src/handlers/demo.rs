@@ -17,7 +17,6 @@ fn screen(demo: &Demo, lines: Vec<Line>, span: &[Line]) -> Screen {
         receipt_id: demo.viewer().receipt_id().into(),
         exposure: Exposure::from_lines(span),
         files: None,
-        stage: demo.stage().number(),
         phase: demo.stage().into(),
         script: demo.script().into(),
         lines,
@@ -114,7 +113,7 @@ impl Controller {
         tracing::debug!(
             target: LOG_TARGET,
             event_name = "demo.step",
-            stage = demo.stage().number(),
+            stage = demo.stage().name(),
             approve = decision != Decision::Deny,
             "Paso del ejemplo ficticio"
         );

@@ -1,6 +1,10 @@
 //! Expediente de lectura: lo que el receptor ha verificado de un recibo y las
 //! ampliaciones que ha pedido e incorporado.
 mod origin;
+mod permissions;
+/// Datos que solo miran las pruebas, con la característica `testing`.
+#[cfg(feature = "testing")]
+mod probe;
 mod request;
 mod snapshot;
 mod verify;
@@ -8,6 +12,7 @@ mod verify;
 use crate::{Envelope, Error, Operation, VisibleLine};
 pub(crate) use origin::Origin;
 use origin::{Evidence, Rejected};
+pub use permissions::{Permissions, Previous, PreviousStatus};
 use request::ContextRequest;
 pub use request::RequestState;
 use serde_json::Value;
@@ -49,8 +54,8 @@ impl ImportResult {
 }
 
 /// Clase de entrega: la inicial abre el expediente, una ampliación lo extiende.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum DeliveryKind {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeliveryKind {
     /// Primera entrega de un recibo.
     Initial,
     /// Ampliación concedida a una petición.
@@ -58,20 +63,19 @@ enum DeliveryKind {
 }
 impl DeliveryKind {
     /// Clase de entrega de una operación; una petición no es una entrega.
-    fn of(operation: Operation) -> Option<Self> {
+    pub fn of(operation: Operation) -> Option<Self> {
         match operation {
             Operation::Initial => Some(Self::Initial),
             Operation::Grant => Some(Self::Grant),
             Operation::Request => None,
         }
     }
-    /// Palabra fija para el registro: la de su operación.
-    fn name(self) -> &'static str {
+    /// Operación del protocolo a la que corresponde.
+    pub fn operation(self) -> Operation {
         match self {
             Self::Initial => Operation::Initial,
             Self::Grant => Operation::Grant,
         }
-        .as_str()
     }
 }
 
@@ -106,11 +110,6 @@ pub struct VerifiedDelivery {
     lines: BTreeMap<u16, RevealedLine>,
 }
 impl VerifiedDelivery {
-    /// Versión de formato: en la 2 una posición privada puede ser relleno.
-    #[cfg(feature = "testing")]
-    pub fn format_version(&self) -> u8 {
-        verify::receipt_version(&self.receipt)
-    }
     /// Identificador del recibo.
     pub fn receipt_id(&self) -> &str {
         &self.receipt_id
@@ -150,12 +149,6 @@ pub struct ViewerCase {
     revision: u64,
 }
 impl ViewerCase {
-    /// Versión de formato del recibo. En la 2 el número de posiciones es un
-    /// cubo fijo y una posición privada puede ser relleno sin mensaje.
-    #[cfg(feature = "testing")]
-    pub fn format_version(&self) -> u8 {
-        verify::receipt_version(&self.receipt)
-    }
     /// Número de cambios guardables del expediente.
     pub fn revision(&self) -> u64 {
         self.revision
@@ -213,55 +206,16 @@ impl ViewerCase {
             })
             .collect()
     }
-    /// Comprueba una entrega que llega de fuera y la incorpora al expediente.
+    /// Comprueba una entrega que llega de fuera y la incorpora al expediente
+    /// en memoria. No anuncia el resultado: quien llama sabe si es una vista
+    /// previa que descartará o una incorporación que va a guardar, y lo
+    /// registra. Los rechazos sí constan aquí, una sola vez.
     pub fn incorporate(&mut self, bytes: &[u8]) -> Result<ImportResult, Error> {
-        let result = self.apply(bytes, Origin::External)?;
-        match result {
-            ImportResult::Applied => tracing::info!(
-                event_name = "delivery.incorporated",
-                result = result.token(),
-                bytes = bytes.len(),
-                revision = self.revision,
-                "Entrega incorporada al expediente"
-            ),
-            ImportResult::AlreadyApplied => tracing::debug!(
-                event_name = "delivery.incorporated",
-                result = result.token(),
-                bytes = bytes.len(),
-                "Entrega ya incorporada; sin cambios"
-            ),
-        }
-        Ok(result)
+        self.apply(bytes, Origin::External)
     }
-    /// Mismas comprobaciones y mismo cambio de estado que [`Self::incorporate`],
-    /// para un candidato que solo sirve de vista previa y se descarta: nada se
-    /// ha guardado, así que no se anuncia una incorporación.
-    pub fn preview_delivery(&mut self, bytes: &[u8]) -> Result<ImportResult, Error> {
-        let result = self.apply(bytes, Origin::External)?;
-        tracing::debug!(
-            event_name = "delivery.previewed",
-            result = result.token(),
-            bytes = bytes.len(),
-            "Entrega comprobada para la vista previa; nada guardado"
-        );
-        Ok(result)
-    }
-    /// Como [`Self::incorporate`], para la aplicación: el expediente aún no
-    /// está guardado y la transición la anuncia quien lo guarda.
-    pub fn incorporate_unsaved(&mut self, bytes: &[u8]) -> Result<ImportResult, Error> {
-        let result = self.apply(bytes, Origin::External)?;
-        tracing::debug!(
-            event_name = "delivery.incorporated",
-            result = result.token(),
-            bytes = bytes.len(),
-            revision = self.revision,
-            "Entrega incorporada en memoria; pendiente de guardar"
-        );
-        Ok(result)
-    }
-    /// Incorpora sin anunciar el resultado: la restauración repite este paso por
-    /// cada entrega guardada. Los rechazos sí se registran aquí, una sola vez; los
-    /// de firma ya quedan registrados en la verificación.
+    /// Incorpora una entrega que llega de fuera o que ya estaba guardada: la
+    /// restauración repite este paso por cada una. Los rechazos se registran
+    /// aquí, una sola vez; los de firma ya constan en la verificación.
     fn apply(&mut self, bytes: &[u8], origin: Origin) -> Result<ImportResult, Error> {
         let delivery_rejected = |reason, error| delivery_rejected(origin, reason, error);
         let envelope = Envelope::read(bytes).map_err(|e| delivery_rejected("envelope", e))?;
@@ -279,9 +233,6 @@ impl ViewerCase {
         }
         if kind == DeliveryKind::Initial {
             return Err(delivery_rejected("second_initial", Error::ReceiptConflict));
-        }
-        if verified.key != self.key {
-            return Err(delivery_rejected("key", Error::ReceiptConflict));
         }
         self.extend_with(verified, bytes, origin)?;
         Ok(ImportResult::Applied)

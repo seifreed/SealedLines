@@ -3,13 +3,11 @@ use super::{
     LOG_TARGET,
     cases::require,
     error::AppError,
-    export::{ExportResult, Output, fits, publish, resolved},
-    operation::{OperationId, Reservation},
+    export::{ExportResult, Output, commit},
     ports::{CaseStore, Clock, Exchange, Mode},
 };
 use sealedlines_protocol::{
-    Decision, Error, FrozenLine, ImportResult, Operation, SourceCase, SourcePreview, ViewerCase,
-    verify_initial,
+    Error, FrozenLine, ImportResult, SourceCase, SourcePreview, ViewerCase, verify_initial,
 };
 
 /// Firma el recibo de un borrador y prepara la vista de lo que verá el
@@ -27,16 +25,28 @@ pub fn preview_initial(
     chosen: &[u16],
 ) -> Result<(SourceCase, SourcePreview), Error> {
     let source = SourceCase::new_v2(draft, label)?;
+    let preview = preview_chosen(&source, clock, chosen)?;
+    Ok((source, preview))
+}
+
+/// Vista de entregar los mensajes `chosen` de un recibo ya firmado: traduce
+/// el número de cada mensaje en el borrador a su posición en el recibo, esté
+/// donde esté el tramo.
+pub(crate) fn preview_chosen(
+    source: &SourceCase,
+    clock: &dyn Clock,
+    chosen: &[u16],
+) -> Result<SourcePreview, Error> {
     let slots: Vec<u16> = chosen
         .iter()
         .map(|ordinal| source.position_of(*ordinal))
         .collect();
-    let preview = source.preview_initial(&slots, clock.now())?;
-    Ok((source, preview))
+    source.preview_initial(&slots, clock.now())
 }
 
 /// Emite la entrega inicial revisada: la compromete en el almacén y después
-/// la saca por el medio elegido. Sin medio, la persona canceló.
+/// la saca por el medio elegido. Sin medio, la persona canceló. La etiqueta
+/// del destinatario no puede ser la de otro expediente del almacén.
 /// `confirm_all` dice si confirmó que todo el tramo quedará visible.
 pub fn commit_initial(
     ports: &mut Exchange<'_>,
@@ -47,39 +57,40 @@ pub fn commit_initial(
 ) -> Result<ExportResult, AppError> {
     require(&*ports.store, Mode::Source)?;
     let Some(output) = output else {
-        return Ok(resolved!("delivery.initial", ExportResult::Cancelled));
+        return Ok(ExportResult::Cancelled);
     };
-    let issued = source
-        .decide(
-            preview,
-            Decision::Approve { confirm_all },
-            ports.clock.now(),
-        )?
-        .ok_or(Error::Internal)?;
-    fits(output, issued.bytes.len())?;
-    // La entrega inicial no responde a ninguna petición: su salida lleva el
-    // nombre de la propia operación.
-    let operation_id = OperationId::initial();
-    ports.store.save_source(
-        &source,
-        Some(Reservation {
-            operation_id: &operation_id,
-            kind: Operation::Initial,
-            bytes: &issued.bytes,
-        }),
-    )?;
-    let result = publish(ports, source.receipt_id(), &operation_id, output)?;
-    Ok(resolved!("delivery.initial", result))
+    require_free_label(&*ports.store, source.recipient_label())?;
+    let issued = source.approve(preview, confirm_all, ports.clock.now())?;
+    commit(ports, &source, &issued, output)
 }
 
-/// Incorpora una entrega inicial al almacén del lector. Devuelve el recibo.
-pub(crate) fn accept_initial(store: &mut dyn CaseStore, bytes: &[u8]) -> Result<String, AppError> {
+/// Cada destinatario lleva una etiqueta distinta en el almacén de la fuente:
+/// es lo que la persona ve para distinguir sus expedientes. Se comprueba
+/// antes de firmar nada.
+fn require_free_label(store: &dyn CaseStore, label: &str) -> Result<(), AppError> {
+    if !store.label_in_use(label)? {
+        return Ok(());
+    }
+    tracing::warn!(
+        target: LOG_TARGET,
+        event_name = "issuance.label_taken",
+        "Ya hay un expediente con esa etiqueta; no se ha emitido nada"
+    );
+    Err(AppError::LabelTaken)
+}
+
+/// Incorpora una entrega inicial al almacén del lector: abre el expediente
+/// o, si ya existe, comprueba que es la misma entrega. Dice si lo abrió o ya
+/// estaba incorporada.
+pub(crate) fn accept_initial(
+    store: &mut dyn CaseStore,
+    bytes: &[u8],
+) -> Result<ImportResult, AppError> {
     require(&*store, Mode::Viewer)?;
     let verified = verify_initial(bytes)?;
-    let id = verified.receipt_id().to_owned();
-    let (case, result) = if store.contains_case(&id)? {
-        let mut case = store.load_viewer(&id)?;
-        let result = case.incorporate_unsaved(bytes)?;
+    let (case, result) = if store.contains_case(verified.receipt_id())? {
+        let mut case = store.load_viewer(verified.receipt_id())?;
+        let result = case.incorporate(bytes)?;
         (case, result)
     } else {
         (ViewerCase::open(verified)?, ImportResult::Applied)
@@ -93,5 +104,5 @@ pub(crate) fn accept_initial(store: &mut dyn CaseStore, bytes: &[u8]) -> Result<
         bytes = bytes.len(),
         "Entrega inicial incorporada y guardada"
     );
-    Ok(id)
+    Ok(result)
 }

@@ -16,3 +16,23 @@ impl Clock for SystemClock {
             .unwrap_or(Duration::ZERO)
     }
 }
+
+/// Cronómetro de una operación del almacén, para la duración que consta en el
+/// diagnóstico. No decide nada.
+#[derive(Clone, Copy)]
+pub(crate) struct Stopwatch {
+    started: Instant,
+}
+
+impl Stopwatch {
+    /// Pone en marcha un cronómetro.
+    pub(crate) fn start() -> Self {
+        Self {
+            started: Instant::now(),
+        }
+    }
+    /// Milisegundos transcurridos desde la puesta en marcha, saturados.
+    pub(crate) fn elapsed_ms(self) -> u64 {
+        u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+}

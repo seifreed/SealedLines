@@ -2,7 +2,7 @@
 //! tique que ata cada decisión a la vista de consentimiento que se revisó.
 use super::{
     LOG_TARGET,
-    action::{DesktopMode, mode_token},
+    action::DesktopMode,
     controller::Controller,
     failure::{Failure, UI_LOCKED, UI_MODE, UI_STATE, UI_TICKET, fail},
     ids,
@@ -16,6 +16,8 @@ use sealedlines_app::{
 use sealedlines_protocol::{PREVIEW_LIFETIME, SourceCase, SourcePreview};
 use std::time::Duration;
 
+/// Palabra del diagnóstico cuando no hay modo elegido.
+const NO_MODE_TOKEN: &str = "none";
 /// Sin actividad de la persona durante este tiempo, el almacén se bloquea.
 const IDLE_LIMIT: Duration = Duration::from_secs(300);
 /// Una vista de consentimiento deja de valer pasado este tiempo: el mismo
@@ -36,8 +38,10 @@ impl Session {
             last_activity: now,
         }
     }
+    /// Palabra fija del modo para el diagnóstico: la que le da la
+    /// aplicación, o que no hay ninguno elegido.
     pub(super) fn mode_token(&self) -> &'static str {
-        mode_token(self.mode)
+        self.mode.map_or(NO_MODE_TOKEN, |mode| mode.core().name())
     }
 }
 

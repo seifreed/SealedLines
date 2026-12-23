@@ -54,6 +54,8 @@ const refusals: Catalog["core"]["refusals"] = {
   review_selection: "Volve revisar a selección",
   review_draft:
     "Revisa a etiqueta do destinatario e elixe polo menos unha mensaxe",
+  label_taken:
+    "Xa hai un expediente con esa etiqueta. Usa outra para este destinatario",
   review_request: "Revisa a petición",
   review_delivery: "Revisa a entrega",
   wrong_preview: "A vista non corresponde a esta decisión",
@@ -67,7 +69,6 @@ const refusals: Catalog["core"]["refusals"] = {
   directory: "Non se pode preparar o directorio privado",
   phrase_policy:
     "Revisa a frase e a súa confirmación ({min_chars} caracteres a {max_bytes} bytes)",
-  demo_create: "Non se puido crear o exemplo",
   demo_no_request: "Falta a petición",
   demo_no_delivery: "Falta a entrega",
   demo_prepare: "O exemplo non se puido preparar",

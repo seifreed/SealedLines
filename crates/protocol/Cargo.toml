@@ -33,6 +33,21 @@ rand = "=0.10.5"
 # dev-dependencies.
 testing = []
 
+# Los ejemplos generan material ficticio con el soporte de pruebas (emisión
+# v1, reparto fijado, hora del sistema): no se compilan sin `testing`, que
+# activa la dev-dependency de abajo.
+[[example]]
+name = "interop_generate"
+required-features = ["testing"]
+
+[[example]]
+name = "interop_generate_v2"
+required-features = ["testing"]
+
+[[example]]
+name = "measure"
+required-features = ["testing"]
+
 [dev-dependencies]
 sealedlines-diagnostics = { path = "../diagnostics", features = ["testing"] }
 sealedlines-protocol = { path = ".", features = ["testing"] }

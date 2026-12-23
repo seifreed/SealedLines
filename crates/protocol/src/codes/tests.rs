@@ -2,8 +2,7 @@ use super::{
     frame::{CHUNK, FRAME_VERSION, HEADER, MAX_FRAMES},
     *,
 };
-use crate::test_support::{render, split};
-use base64::{Engine, prelude::BASE64_STANDARD};
+use crate::test_support::{TransferProgress as _, render, split};
 
 /// Bytes sintéticos deterministas, sin relación con ninguna conversación.
 fn sample(length: usize) -> Vec<u8> {
@@ -261,19 +260,91 @@ fn qr10_images_without_codes_or_with_invalid_shape() {
 #[test]
 fn qr11_a_foreign_code_is_read_but_never_accepted_as_a_frame() {
     let code = qrcode::QrCode::new(b"https://example.invalid/otro").unwrap();
-    let size = code.width();
-    let mut packed = vec![0u8; (size * size).div_ceil(8)];
-    for (i, color) in code.to_colors().into_iter().enumerate() {
-        if color == qrcode::Color::Dark {
-            packed[i / 8] |= 0x80 >> (i % 8);
-        }
-    }
     let matrix = Matrix {
-        size,
-        modules: BASE64_STANDARD.encode(packed),
+        size: code.width(),
+        dark: code
+            .to_colors()
+            .into_iter()
+            .map(|color| color == qrcode::Color::Dark)
+            .collect(),
     };
     let (width, height, luma) = render(&matrix, 6, 30).unwrap();
     let read = read_image(width, height, &luma).unwrap();
     assert_eq!(read, [b"https://example.invalid/otro".to_vec()]);
     assert_eq!(Assembler::new().push(&read[0]), Err(CodeError::Frame));
+}
+
+/// Imagen sintética con el código de una matriz.
+fn image_of(matrix: &Matrix) -> (usize, usize, Vec<u8>) {
+    render(matrix, 4, 24).unwrap()
+}
+/// Matriz de un código cualquiera, que no es una trama de SealedLines.
+fn foreign_matrix() -> Matrix {
+    let code = qrcode::QrCode::new(b"https://example.invalid/otro").unwrap();
+    Matrix {
+        size: code.width(),
+        dark: code
+            .to_colors()
+            .into_iter()
+            .map(|color| color == qrcode::Color::Dark)
+            .collect(),
+    }
+}
+
+/// Leer una imagen dice qué dejó en el envío: nada, avance o el envío
+/// completo. Es la regla que comparten el escritorio y el móvil.
+#[test]
+fn qr12_reading_an_image_reports_nothing_progress_or_the_whole_transfer() {
+    let bytes = sample(2 * CHUNK + 5);
+    let codes = matrices(&bytes).unwrap();
+    assert_eq!(codes.len(), 3);
+    let mut assembler = Assembler::new();
+    let blank = vec![200u8; 64 * 64];
+    assert_eq!(assembler.read_image(64, 64, &blank), Ok(Reading::Nothing));
+    let read = |assembler: &mut Assembler, matrix: &Matrix| {
+        let (width, height, luma) = image_of(matrix);
+        assembler.read_image(width, height, &luma)
+    };
+    let partial = |received| Ok(Reading::Partial { received, total: 3 });
+    assert_eq!(read(&mut assembler, &codes[2]), partial(1));
+    // Una trama repetida no avanza, pero sigue siendo una lectura válida.
+    assert_eq!(read(&mut assembler, &codes[2]), partial(1));
+    assert_eq!(read(&mut assembler, &codes[0]), partial(2));
+    assert_eq!(
+        read(&mut assembler, &codes[1]),
+        Ok(Reading::Complete(bytes))
+    );
+    assert_eq!(assembler.progress(), (0, 0));
+}
+
+/// Un código rechazado se dice con el avance que queda, y una imagen que no
+/// tiene forma de imagen es un error, no una lectura.
+#[test]
+fn qr13_reading_reports_a_rejected_code_and_keeps_what_was_read() {
+    let codes = matrices(&sample(2 * CHUNK)).unwrap();
+    let mut assembler = Assembler::new();
+    let (width, height, luma) = image_of(&codes[0]);
+    assembler.read_image(width, height, &luma).unwrap();
+    let (width, height, luma) = image_of(&foreign_matrix());
+    assert_eq!(
+        assembler.read_image(width, height, &luma),
+        Ok(Reading::Rejected {
+            error: CodeError::Frame,
+            received: 1,
+            total: 2,
+        })
+    );
+    // La trama de otro envío tampoco borra lo leído.
+    let other = matrices(&sample(CHUNK + 9)).unwrap();
+    let (width, height, luma) = image_of(&other[0]);
+    assert_eq!(
+        assembler.read_image(width, height, &luma),
+        Ok(Reading::Rejected {
+            error: CodeError::Foreign,
+            received: 1,
+            total: 2,
+        })
+    );
+    assert_eq!(assembler.read_image(8, 8, &[0; 64]), Err(CodeError::Image));
+    assert_eq!(assembler.progress(), (1, 2));
 }

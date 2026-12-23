@@ -1,7 +1,7 @@
 //! Salidas reservadas: lo que se va a escribir fuera consta antes en el almacén.
 use super::{Failure, LOG_TARGET, Vault, VaultError};
 use rusqlite::{OptionalExtension, Transaction};
-use sealedlines_app::{OperationId, Reservation, ReservedOutput, ports::Outbox};
+use sealedlines_app::{OperationId, Reservation, ReservedOutput};
 use sealedlines_protocol::Operation;
 
 const READ_OUTPUT: &str = "SELECT bytes FROM outbox WHERE receipt_id=?1 AND operation_id=?2";
@@ -12,7 +12,7 @@ const READ_OUTPUT: &str = "SELECT bytes FROM outbox WHERE receipt_id=?1 AND oper
 pub(super) fn reserve_output(
     tx: &Transaction<'_>,
     id: &str,
-    revision: i64,
+    revision: u64,
     reservation: &Reservation<'_>,
 ) -> Result<(), VaultError> {
     let operation = reservation.operation_id.as_str();
@@ -20,7 +20,13 @@ pub(super) fn reserve_output(
     let existing: Option<Vec<u8>> = tx
         .query_row(READ_OUTPUT, [id, operation], |r| r.get(0))
         .optional()
-        .map_err(|e| Failure::write("read_outbox", &e).reported())?;
+        .map_err(|e| {
+            Failure::Write {
+                step: "read_outbox",
+                cause: &e,
+            }
+            .reported()
+        })?;
     if existing.as_ref().is_some_and(|b| b != bytes) {
         tracing::error!(
             target: LOG_TARGET,
@@ -35,12 +41,18 @@ pub(super) fn reserve_output(
         "INSERT OR IGNORE INTO outbox(receipt_id,operation_id,bytes) VALUES (?1,?2,?3)",
         rusqlite::params![id, operation, bytes],
     )
-    .map_err(|e| Failure::write("write_outbox", &e).reported())?;
+    .map_err(|e| {
+        Failure::Write {
+            step: "write_outbox",
+            cause: &e,
+        }
+        .reported()
+    })?;
     Ok(())
 }
 
-/// Constancia de una salida ya reservada.
-pub(super) fn reserved(kind: Operation, revision: u64, bytes: usize) {
+/// Constancia de una salida ya reservada, una vez confirmada la transacción.
+pub(super) fn announce_reservation(kind: Operation, revision: u64, bytes: usize) {
     tracing::debug!(
         target: LOG_TARGET,
         event_name = "outbox.reserve",
@@ -51,8 +63,13 @@ pub(super) fn reserved(kind: Operation, revision: u64, bytes: usize) {
     );
 }
 
-impl Outbox for Vault {
-    fn reserved(&self, id: &str, operation_id: &OperationId) -> Result<Vec<u8>, VaultError> {
+impl Vault {
+    /// Bytes exactos de una salida reservada.
+    pub(super) fn read_output(
+        &self,
+        id: &str,
+        operation_id: &OperationId,
+    ) -> Result<Vec<u8>, VaultError> {
         let bytes: Vec<u8> = self
             .connection
             .query_row(READ_OUTPUT, [id, operation_id.as_str()], |r| r.get(0))
@@ -66,7 +83,11 @@ impl Outbox for Vault {
                     );
                     VaultError::Open
                 } else {
-                    Failure::read("outbox", &e).reported()
+                    Failure::Read {
+                        step: "outbox",
+                        cause: &e,
+                    }
+                    .reported()
                 }
             })?;
         tracing::debug!(
@@ -78,14 +99,25 @@ impl Outbox for Vault {
         Ok(bytes)
     }
 
-    fn mark_written(&mut self, id: &str, operation_id: &OperationId) -> Result<(), VaultError> {
+    /// Anota que la salida reservada ya está escrita fuera del almacén.
+    pub(super) fn mark_output_written(
+        &mut self,
+        id: &str,
+        operation_id: &OperationId,
+    ) -> Result<(), VaultError> {
         let changed = self
             .connection
             .execute(
                 "UPDATE outbox SET written=1 WHERE receipt_id=?1 AND operation_id=?2",
                 [id, operation_id.as_str()],
             )
-            .map_err(|e| Failure::write("mark_written", &e).reported())?;
+            .map_err(|e| {
+                Failure::Write {
+                    step: "mark_written",
+                    cause: &e,
+                }
+                .reported()
+            })?;
         if changed != 1 {
             tracing::error!(
                 target: LOG_TARGET,
@@ -104,13 +136,20 @@ impl Outbox for Vault {
         Ok(())
     }
 
-    fn outputs(&self, id: &str) -> Result<Vec<ReservedOutput>, VaultError> {
+    /// Salidas reservadas de un expediente, en orden estable.
+    pub(super) fn list_outputs(&self, id: &str) -> Result<Vec<ReservedOutput>, VaultError> {
         let mut query = self
             .connection
             .prepare(
                 "SELECT operation_id,written FROM outbox WHERE receipt_id=?1 ORDER BY operation_id",
             )
-            .map_err(|e| Failure::read("operations", &e).reported())?;
+            .map_err(|e| {
+                Failure::Read {
+                    step: "operations",
+                    cause: &e,
+                }
+                .reported()
+            })?;
         let operations: Vec<ReservedOutput> = query
             .query_map([id], |r| {
                 Ok(ReservedOutput {
@@ -118,9 +157,21 @@ impl Outbox for Vault {
                     written: r.get(1)?,
                 })
             })
-            .map_err(|e| Failure::read("operations", &e).reported())?
+            .map_err(|e| {
+                Failure::Read {
+                    step: "operations",
+                    cause: &e,
+                }
+                .reported()
+            })?
             .collect::<Result<_, _>>()
-            .map_err(|e| Failure::read("operations", &e).reported())?;
+            .map_err(|e| {
+                Failure::Read {
+                    step: "operations",
+                    cause: &e,
+                }
+                .reported()
+            })?;
         tracing::trace!(
             target: LOG_TARGET,
             event_name = "outbox.list",

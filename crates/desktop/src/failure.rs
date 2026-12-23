@@ -55,6 +55,7 @@ impl From<sealedlines_protocol::Error> for Failure {
             Error::Version => Refusal::Version,
             Error::Limit => Refusal::Limit,
             Error::Profile => Refusal::Profile,
+            Error::Draft => Refusal::ReviewDraft,
             Error::Internal => Refusal::Internal,
             Error::Signature => Refusal::Signature,
             Error::UnknownReceipt => Refusal::UnknownReceipt,
@@ -147,6 +148,11 @@ impl From<AppError> for Failure {
             // Código y motivo que este rechazo ha tenido siempre, de cuando
             // la regla vivía en el almacén.
             AppError::Unconfirmed(Confirmation::DeleteCase) => VaultError::Write.into(),
+            AppError::LabelTaken => fail(UI_INPUT, Refusal::LabelTaken),
+            AppError::NoImport => fail(UI_STATE, Refusal::NoImport),
+            AppError::NoRange => fail(UI_STATE, Refusal::ReviewRange),
+            AppError::NoDraft => fail(UI_STATE, Refusal::NoRange),
+            AppError::PageOutOfRange => fail(UI_INPUT, Refusal::PageOutOfRange),
             AppError::ModeRequired => no_mode(),
             AppError::Directory => fail(UI_DIRECTORY, Refusal::Directory),
         }
@@ -170,7 +176,6 @@ impl From<DemoError> for Failure {
     fn from(error: DemoError) -> Self {
         match error {
             DemoError::Protocol(error) => error.into(),
-            DemoError::NotIssued => fail(DEMO_INTERNAL, Refusal::DemoCreate),
             DemoError::NoRequest => fail(DEMO_INTERNAL, Refusal::DemoNoRequest),
             DemoError::NoDelivery => fail(DEMO_INTERNAL, Refusal::DemoNoDelivery),
             DemoError::Encoding => fail(DEMO_INTERNAL, Refusal::DemoPrepare),
@@ -182,9 +187,6 @@ impl From<DemoError> for Failure {
 
 pub(super) fn no_mode() -> Failure {
     fail(UI_MODE, Refusal::NoMode)
-}
-pub(super) fn no_import() -> Failure {
-    fail(UI_STATE, Refusal::NoImport)
 }
 pub(super) fn no_demo() -> Failure {
     fail(UI_STATE, Refusal::NoDemo)

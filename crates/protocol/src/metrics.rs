@@ -1,15 +1,16 @@
 //! Medida de duraciones para el diagnóstico. Es la única lectura del reloj
-//! del dominio: lo que decide algo (caducidades) recibe la hora por parámetro.
+//! del dominio y no sale de él: lo que decide algo (caducidades) recibe la
+//! hora por parámetro, y cada capa de fuera mide con su propio reloj.
 use std::time::Instant;
 
 /// Cronómetro de una operación, en marcha desde [`start`].
 #[derive(Clone, Copy)]
-pub struct Stopwatch {
+pub(crate) struct Stopwatch {
     started: Instant,
 }
 
 /// Pone en marcha un cronómetro.
-pub fn start() -> Stopwatch {
+pub(crate) fn start() -> Stopwatch {
     Stopwatch {
         started: Instant::now(),
     }
@@ -17,7 +18,7 @@ pub fn start() -> Stopwatch {
 
 impl Stopwatch {
     /// Milisegundos transcurridos desde la puesta en marcha, saturados.
-    pub fn elapsed_ms(self) -> u64 {
+    pub(crate) fn elapsed_ms(self) -> u64 {
         u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
     }
 }

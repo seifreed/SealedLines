@@ -73,7 +73,7 @@ pub(crate) fn verify(
     tracing::debug!(
         target: LOG_TARGET,
         event_name = "signature.verified",
-        kind = verified.kind.name(),
+        kind = verified.kind.operation().as_str(),
         entries = verified.total,
         positions = verified.lines.len(),
         bytes = verified.outer.len(),
@@ -81,22 +81,6 @@ pub(crate) fn verify(
         "Firmas y selección comprobadas"
     );
     Ok(verified)
-}
-
-/// Versión de formato que declara un recibo ya verificado: la segunda si lo
-/// dice, la primera en cualquier otro caso.
-#[cfg(feature = "testing")]
-pub(super) fn receipt_version(compact: &str) -> u8 {
-    use crate::limits::{FIRST_FORMAT_VERSION, PADDED_FORMAT_VERSION};
-    let declared = read_compact(compact)
-        .ok()
-        .and_then(|(_, payload)| serde_json::from_slice::<Value>(&payload).ok())
-        .and_then(|receipt| receipt.get(format::VERSION).and_then(format::version));
-    if declared == Some(PADDED_FORMAT_VERSION) {
-        PADDED_FORMAT_VERSION
-    } else {
-        FIRST_FORMAT_VERSION
-    }
 }
 
 /// Entrega exterior con la firma comprobada contra la clave del expediente.

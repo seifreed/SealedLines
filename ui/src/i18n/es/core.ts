@@ -58,6 +58,8 @@ const refusals = {
   review_selection: "Vuelve a revisar la selección",
   review_draft:
     "Revisa la etiqueta del destinatario y elige al menos un mensaje",
+  label_taken:
+    "Ya hay un expediente con esa etiqueta. Usa otra para este destinatario",
   review_request: "Revisa la petición",
   review_delivery: "Revisa la entrega",
   wrong_preview: "La vista no corresponde a esta decisión",
@@ -71,7 +73,6 @@ const refusals = {
   directory: "No se puede preparar el directorio privado",
   phrase_policy:
     "Revisa la frase y su confirmación ({min_chars} caracteres a {max_bytes} bytes)",
-  demo_create: "No se pudo crear el ejemplo",
   demo_no_request: "Petición ausente",
   demo_no_delivery: "Entrega ausente",
   demo_prepare: "El ejemplo no se pudo preparar",

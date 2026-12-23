@@ -3,7 +3,7 @@
 use super::{
     LOG_TARGET,
     error::AppError,
-    export::{ExportResult, Output, fits, publish, resolved},
+    export::{ExportResult, Output, fits, publish},
     operation::OperationId,
     ports::{CaseStore, Exchange, Mode},
 };
@@ -61,13 +61,12 @@ pub fn retry_export(
     output: Option<Output<'_>>,
 ) -> Result<ExportResult, AppError> {
     let Some(output) = output else {
-        return Ok(resolved!("delivery.retry", ExportResult::Cancelled));
+        return Ok(ExportResult::Cancelled);
     };
     let bytes = ports.store.reserved(id, operation_id)?;
     fits(output, bytes.len())?;
     check_reserved(&*ports.store, id, operation_id, &bytes)?;
-    let result = publish(ports, id, operation_id, output)?;
-    Ok(resolved!("delivery.retry", result))
+    publish(ports, id, operation_id, output)
 }
 
 /// La salida reservada debe ser exactamente la que el caso volvería a emitir.

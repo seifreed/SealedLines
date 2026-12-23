@@ -75,7 +75,7 @@ export const exposure = {
   private: "Mensajes privados",
   kept: "Mensajes conservados en privado",
   percent: "{value} %",
-  dates: "Fechas de cabecera compartidas",
-  names: "Nombres originales de cabecera compartidos",
+  header:
+    "De la cabecera del archivo original no se comparte nada: ni fechas ni nombres. Cada mensaje viaja solo con su alias y su texto.",
   note: "Es un recuento de mensajes, no una medida de anonimato. Incluye lo autorizado antes y esta propuesta; no confirma recepción. Los nombres, fechas y otros datos escritos dentro del cuerpo se mantienen.",
 } as const;

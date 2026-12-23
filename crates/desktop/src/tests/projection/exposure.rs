@@ -1,0 +1,82 @@
+//! Lo que queda a la vista de quien recibe y lo que viaja.
+use super::*;
+
+#[test]
+fn projection_recipient_lines_are_what_the_viewer_ends_up_reading() {
+    let (mut desk, accepted) = Desk::with_accepted_grant();
+    let source = desk.open(DesktopMode::Source, &accepted);
+    // La fuente lo ve todo; lo que dice que ve quien recibe tiene un hueco
+    // por cada posición sin autorizar y otro por cada posición de relleno.
+    assert!(
+        source
+            .lines
+            .iter()
+            .all(|line| matches!(line, Line::Revealed { .. }))
+    );
+    assert_eq!(revealed(&source.recipient), source.authorized);
+    assert_eq!(
+        revealed(&source.lines),
+        [accepted.first, accepted.requested, accepted.delivered]
+    );
+    assert_eq!(source.recipient.len(), 16);
+    // Es, línea a línea, lo que el lector tiene tras verificar las entregas.
+    let viewer = desk.open(DesktopMode::Viewer, &accepted);
+    let json = |lines: &[Line]| serde_json::to_string(lines).unwrap();
+    assert_eq!(json(&source.recipient), json(&viewer.lines));
+    assert!(viewer.recipient.is_empty());
+}
+
+/// Texto de un archivo de intercambio con todo lo que lleva codificado en
+/// base64url ya decodificado, capa a capa.
+fn unwrapped(document: &str) -> String {
+    use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
+    let mut layers = vec![document.to_owned()];
+    for _ in 0..3 {
+        let last = layers.last().cloned().unwrap_or_default();
+        let decoded: String = last
+            .split(|character: char| {
+                !(character.is_ascii_alphanumeric() || "-_".contains(character))
+            })
+            .filter_map(|token| BASE64_URL_SAFE_NO_PAD.decode(token).ok())
+            .filter_map(|bytes| String::from_utf8(bytes).ok())
+            .collect::<Vec<_>>()
+            .join("\n");
+        layers.push(decoded);
+    }
+    layers.join("\n")
+}
+
+#[test]
+fn projection_deliveries_carry_nothing_from_the_original_headers() {
+    let (mut desk, granted) = Desk::with_grant();
+    // Lo que la conversación original tenía en sus cabeceras.
+    let chat = include_str!("../../../../../examples/whatsapp/android.txt");
+    let (date, name) = ("21/12/26", "Iris");
+    assert!(chat.contains(date) && chat.contains(name));
+    // Ni la entrega inicial ni la ampliación lo llevan, se mire en la capa
+    // que se mire; sí llevan el texto que la fuente decidió compartir.
+    for file in ["initial.slines", "grant.slines"] {
+        let delivered = unwrapped(&std::fs::read_to_string(desk.file(file)).unwrap());
+        assert!(
+            !delivered.contains(date) && !delivered.contains(name),
+            "{file}"
+        );
+    }
+    let delivered = unwrapped(&std::fs::read_to_string(&granted.file).unwrap());
+    assert!(delivered.contains("Voy a denunciar"));
+    // Por eso el informe de exposición de la fuente solo cuenta mensajes: de
+    // la cabecera no hay nada que contar, y la interfaz lo dice en su texto.
+    desk.open(DesktopMode::Source, &granted);
+    desk.run(Action::ShareAgain {});
+    let Screen::Preview { preview } = desk
+        .run(Action::PreviewInitial(PreviewInitial {
+            label: "Otro destino ficticio".into(),
+            slots: vec![2, 3],
+        }))
+        .screen
+    else {
+        panic!("Vista de consentimiento")
+    };
+    let exposure = preview.exposure.unwrap();
+    assert_eq!((exposure.total, exposure.shared), (3, 2));
+}

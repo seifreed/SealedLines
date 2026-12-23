@@ -7,30 +7,25 @@ use super::super::{
         payload::{Commit, Decide},
     },
     controller::{Controller, Dialogs},
-    failure::{Failure, UI_INPUT, UI_STATE, UI_TICKET, fail},
+    failure::{Failure, UI_INPUT, UI_TICKET, fail},
     session::Pending,
     view::{PreviewView, Purpose, Refusal},
 };
 use super::output;
-use sealedlines_app::{self as app, ExportResult, import::Incoming};
+use sealedlines_app::{self as app, ExportResult, grant::RequestPreview};
 use sealedlines_protocol::{Decision, Error};
 
 impl Controller {
     pub(super) fn preview_initial(&mut self, label: String, slots: &[u16]) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
         self.focus.ticket = None;
-        let draft = self
-            .drafting
-            .draft
-            .as_ref()
-            .ok_or_else(|| fail(UI_STATE, Refusal::NoRange))?
-            .clone();
+        let draft = self.drafting.draft()?.to_vec();
         // El borrador llega tal cual lo dejó la persona, sin que la interfaz
         // lo valide: si el dominio lo rechaza, aquí se dice qué revisar.
         let (source, preview) =
             app::initial::preview_initial(&*self.adapters.clock, draft, label, slots).map_err(
                 |error| match error {
-                    Error::Profile => fail(UI_INPUT, Refusal::ReviewDraft),
+                    Error::Draft => fail(UI_INPUT, Refusal::ReviewDraft),
                     other => other.into(),
                 },
             )?;
@@ -104,11 +99,8 @@ impl Controller {
         }
         self.finish_export(result)
     }
-    /// Archivo de intercambio abierto en modo fuente: solo vale una petición.
-    pub(super) fn open_request(&mut self, incoming: &Incoming) -> Result<(), Failure> {
-        self.role(DesktopMode::Source)?;
-        let ports = self.exchange()?;
-        let opened = app::grant::preview_request(&*ports.store, ports.clock, incoming)?;
+    /// Petición abierta por la fuente: enseña lo que quedaría a la vista.
+    pub(super) fn review_request(&mut self, opened: RequestPreview) {
         let view = PreviewView::of_source(&opened.source, &opened.preview, Purpose::Grant);
         self.focus.current = Some(opened.receipt_id.clone());
         self.show_ticket(
@@ -118,6 +110,5 @@ impl Controller {
             },
             view,
         );
-        Ok(())
     }
 }

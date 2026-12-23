@@ -1,6 +1,8 @@
 //! Dominio de SealedLines: documentos del formato, emisión, verificación,
-//! importación de conversaciones y códigos. No toca el disco ni el reloj, y
-//! todo su azar sale de un único módulo.
+//! importación de conversaciones y códigos. No toca el disco. Su azar sale de
+//! un único módulo (`entropy`) y su única lectura del reloj es el cronómetro
+//! de `metrics`, que solo mide duraciones para el diagnóstico: lo que decide
+//! algo recibe la hora por parámetro.
 #![forbid(unsafe_code)]
 /// Intercambio por códigos QR animados.
 pub mod codes;
@@ -10,8 +12,7 @@ mod error;
 mod format;
 mod limits;
 mod line;
-/// Medida de duraciones para el diagnóstico.
-pub mod metrics;
+mod metrics;
 mod source;
 /// Soporte compartido de pruebas, solo con la característica `testing`.
 #[cfg(feature = "testing")]
@@ -25,5 +26,6 @@ pub use limits::{DELIVERY_LIMIT, LABEL_LIMIT, PREVIEW_LIFETIME, TEXT_LIMIT};
 pub use line::{FrozenLine, Operation, VisibleLine};
 pub use source::{Decision, Issued, SourceCase, SourcePreview};
 pub use viewer::{
-    Comparison, ImportResult, RequestState, VerifiedDelivery, ViewerCase, verify_initial,
+    Comparison, DeliveryKind, ImportResult, Permissions, Previous, PreviousStatus, RequestState,
+    VerifiedDelivery, ViewerCase, verify_initial,
 };

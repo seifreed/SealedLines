@@ -98,6 +98,8 @@ pub enum Refusal {
     ReviewSelection,
     /// El rótulo o la selección del borrador no sirven para emitir.
     ReviewDraft,
+    /// Ya hay un expediente con esa etiqueta de destinatario.
+    LabelTaken,
     /// La vista no es la de una petición.
     ReviewRequest,
     /// La vista no es la de una entrega.
@@ -127,8 +129,6 @@ pub enum Refusal {
         /// Tamaño máximo, en bytes.
         max_bytes: usize,
     },
-    /// El ejemplo no se pudo crear.
-    DemoCreate,
     /// El ejemplo no tiene petición.
     DemoNoRequest,
     /// El ejemplo no tiene entrega.

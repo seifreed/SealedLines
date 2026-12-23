@@ -179,7 +179,7 @@ it("ejemplo: las posiciones de sus textos son las del guion que envía el núcle
 
 it("ejemplo: la etapa la dice su nombre, no su número", async () => {
   // Un número que no corresponde: la interfaz se guía por `phase`.
-  await show(demo("requested", [hidden(1)], { stage: 0 }));
+  await show(demo("requested", [hidden(1)]));
   await screen.findByRole("heading", {
     name: "La fuente decide sobre el contexto",
   });

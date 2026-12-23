@@ -58,7 +58,7 @@ impl ViewerCase {
     }
     /// La posición existe en el recibo y sigue privada: `Profile` si queda
     /// fuera del tramo y `AlreadyExposed` si ya está a la vista.
-    pub fn check_position(&self, position: u16) -> Result<(), Error> {
+    pub(crate) fn check_position(&self, position: u16) -> Result<(), Error> {
         if position == 0 || position > self.total {
             return Err(Error::Profile);
         }
@@ -69,7 +69,7 @@ impl ViewerCase {
     }
     /// Lo que [`Self::make_request`] comprueba antes de crear o repetir una
     /// petición, sin cambiar nada.
-    pub fn check_request(&self, position: u16) -> Result<(), Error> {
+    pub(crate) fn check_request(&self, position: u16) -> Result<(), Error> {
         self.exchange_open()?;
         self.check_position(position)?;
         match self.requests.get(&position) {
@@ -79,7 +79,7 @@ impl ViewerCase {
     }
     /// Lo que [`Self::cancel_request`] comprueba: solo se cancela una
     /// petición pendiente.
-    pub fn check_cancel(&self, position: u16) -> Result<(), Error> {
+    pub(crate) fn check_cancel(&self, position: u16) -> Result<(), Error> {
         match self.requests.get(&position) {
             Some(request) if self.state_of(position, request) == RequestState::Pending => Ok(()),
             _ => Err(Error::RequestMismatch),
@@ -87,7 +87,7 @@ impl ViewerCase {
     }
     /// Lo que [`Self::reactivate_request`] comprueba: solo se reactiva una
     /// petición cancelada, y no mientras el cotejo discrepe.
-    pub fn check_reactivate(&self, position: u16) -> Result<(), Error> {
+    pub(crate) fn check_reactivate(&self, position: u16) -> Result<(), Error> {
         self.exchange_open()?;
         if self.lines.contains_key(&position) {
             return Err(Error::AlreadyExposed);

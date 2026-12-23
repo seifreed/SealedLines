@@ -2,6 +2,7 @@
 use super::{
     CodeError,
     frame::{self, Transfer},
+    qr,
 };
 
 /// Estado de un envío por códigos tras leer una trama.
@@ -12,6 +13,34 @@ pub enum Progress {
         /// Tramas distintas ya leídas.
         received: usize,
         /// Tramas del envío.
+        total: usize,
+    },
+    /// Envío completo y con la huella comprobada: los bytes del archivo.
+    Complete(Vec<u8>),
+}
+
+/// Lo que una imagen de la cámara deja en la lectura de un envío. Es la misma
+/// regla para todo el que lee con cámara: el envío completo gana a todo, y un
+/// código rechazado se dice aunque otras tramas de la misma imagen sirvieran.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Reading {
+    /// La imagen no trae ningún código.
+    Nothing,
+    /// Tramas leídas; aún faltan.
+    Partial {
+        /// Tramas distintas ya leídas.
+        received: usize,
+        /// Tramas del envío.
+        total: usize,
+    },
+    /// Un código de la imagen no se aceptó; es el primero que falló. El
+    /// avance es el que queda: cero si la huella obligó a empezar de nuevo.
+    Rejected {
+        /// Motivo del rechazo.
+        error: CodeError,
+        /// Tramas distintas que siguen leídas.
+        received: usize,
+        /// Tramas del envío; cero si no hay ninguno en curso.
         total: usize,
     },
     /// Envío completo y con la huella comprobada: los bytes del archivo.
@@ -33,9 +62,39 @@ impl Assembler {
     pub fn new() -> Self {
         Self::default()
     }
-    /// Tramas distintas leídas y total anunciado (cero antes de la primera).
-    #[cfg(feature = "testing")]
-    pub fn progress(&self) -> (usize, usize) {
+    /// Busca códigos en una imagen de luminancia (un byte por píxel, por
+    /// filas) e incorpora sus tramas. Falla solo si la imagen no tiene una
+    /// forma admitida; lo que pasa con cada código va en el resultado.
+    pub fn read_image(
+        &mut self,
+        width: usize,
+        height: usize,
+        luma: &[u8],
+    ) -> Result<Reading, CodeError> {
+        let contents = qr::read_image(width, height, luma)?;
+        if contents.is_empty() {
+            return Ok(Reading::Nothing);
+        }
+        let mut rejected = None;
+        for content in contents {
+            match self.push(&content) {
+                Ok(Progress::Complete(bytes)) => return Ok(Reading::Complete(bytes)),
+                Ok(Progress::Partial { .. }) => {}
+                Err(error) => rejected = rejected.or(Some(error)),
+            }
+        }
+        let (received, total) = self.state();
+        Ok(match rejected {
+            Some(error) => Reading::Rejected {
+                error,
+                received,
+                total,
+            },
+            None => Reading::Partial { received, total },
+        })
+    }
+    /// Tramas distintas leídas y total anunciado (cero sin envío en curso).
+    fn state(&self) -> (usize, usize) {
         (self.received, self.transfer.map_or(0, |t| t.total))
     }
     /// Incorpora una trama. Un rechazo no altera lo ya leído, salvo la huella
@@ -87,3 +146,7 @@ impl Assembler {
         Ok(bytes)
     }
 }
+
+/// Lo que las pruebas miran del ensamblador, con la característica `testing`.
+#[cfg(feature = "testing")]
+mod probe;

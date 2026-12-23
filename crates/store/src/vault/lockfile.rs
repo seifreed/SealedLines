@@ -12,15 +12,25 @@ pub(crate) fn lock_file(path: &Path) -> Result<File, VaultError> {
     if let Ok(metadata) = std::fs::symlink_metadata(&path)
         && !metadata.file_type().is_file()
     {
-        return Err(Failure::lock("not_regular", VaultError::Open, None).reported());
+        return Err(Failure::Lock {
+            reason: "not_regular",
+            error: VaultError::Open,
+            evidence: None,
+        }
+        .reported());
     }
     let mut options = OpenOptions::new();
     options.read(true).write(true).create(true).truncate(false);
     #[cfg(unix)]
     crate::privacy::owner_only(&mut options);
-    let file = options
-        .open(&path)
-        .map_err(|e| Failure::lock("open", VaultError::Open, Some(io_code(&e))).reported())?;
+    let file = options.open(&path).map_err(|e| {
+        Failure::Lock {
+            reason: "open",
+            error: VaultError::Open,
+            evidence: Some(io_code(&e)),
+        }
+        .reported()
+    })?;
     #[cfg(windows)]
     crate::privacy::restrict(&path).map_err(|_| VaultError::Open)?;
     file.try_lock().map_err(|e| lock_refused(&e).reported())?;
@@ -28,11 +38,20 @@ pub(crate) fn lock_file(path: &Path) -> Result<File, VaultError> {
     Ok(file)
 }
 
-fn lock_refused(error: &TryLockError) -> Failure<'static> {
+/// Por qué no se tomó el bloqueo. Solo el que otra sesión retiene es un
+/// almacén «abierto en otra sesión»; un fallo de E/S al pedirlo es un almacén
+/// que no se puede abrir.
+pub(super) fn lock_refused(error: &TryLockError) -> Failure<'static> {
     match error {
-        TryLockError::WouldBlock => {
-            Failure::lock("held", VaultError::Locked, Some("WouldBlock".into()))
-        }
-        TryLockError::Error(e) => Failure::lock("lock", VaultError::Locked, Some(io_code(e))),
+        TryLockError::WouldBlock => Failure::Lock {
+            reason: "held",
+            error: VaultError::Locked,
+            evidence: Some("WouldBlock".into()),
+        },
+        TryLockError::Error(e) => Failure::Lock {
+            reason: "lock",
+            error: VaultError::Open,
+            evidence: Some(io_code(e)),
+        },
     }
 }

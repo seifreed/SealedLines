@@ -5,10 +5,10 @@ use super::super::{
     action::{Action, payload::ScanFrame},
     controller::Controller,
     failure::{Failure, UI_STATE, fail},
-    view::{Notice, Refusal, Screen},
+    view::{CodeMatrix, Notice, Refusal, Screen},
 };
 use sealedlines_app::{self as app, OperationId};
-use sealedlines_protocol::codes::{self, Assembler, CodeError, Progress};
+use sealedlines_protocol::codes::{self, Assembler, CodeError, Reading};
 
 /// Lectura con cámara en curso. Solo existe mientras la pantalla del lector
 /// está abierta; no guarda imágenes.
@@ -63,7 +63,7 @@ impl Controller {
         self.display.screen = Screen::Codes {
             kind: reserved.kind.into(),
             bytes: reserved.size,
-            frames: reserved.frames,
+            frames: reserved.frames.iter().map(CodeMatrix::from).collect(),
         };
         Ok(())
     }
@@ -119,37 +119,31 @@ impl Controller {
     /// envío completo, lo abre igual que un archivo elegido en el diálogo.
     pub(super) fn scan_frame(&mut self, frame: &ScanFrame) -> Result<(), Failure> {
         self.vault()?;
-        if self.scan.is_none() {
+        let Some(scan) = self.scan.as_mut() else {
             if matches!(self.display.screen, Screen::Scan { .. }) {
                 self.leave_scan()?;
             }
             return Err(fail(UI_STATE, Refusal::ReopenScanner));
-        }
+        };
         let luma = decode_luma(&frame.luma)?;
-        let mut rejected = None;
-        for content in codes::read_image(frame.width, frame.height, &luma)? {
-            let Some(scan) = self.scan.as_mut() else {
-                break;
-            };
-            match scan.assembler.push(&content) {
-                Ok(Progress::Partial { received, total }) => {
-                    self.display.screen = Screen::Scan { received, total };
-                }
-                Ok(Progress::Complete(bytes)) => return self.finish_scan(bytes),
-                Err(error) => {
-                    if error == CodeError::Digest {
-                        self.display.screen = Screen::Scan {
-                            received: 0,
-                            total: 0,
-                        };
-                    }
-                    rejected = Some(error);
-                }
+        let reading = scan
+            .assembler
+            .read_image(frame.width, frame.height, &luma)?;
+        match reading {
+            Reading::Nothing => Ok(()),
+            Reading::Partial { received, total } => {
+                self.display.screen = Screen::Scan { received, total };
+                Ok(())
             }
-        }
-        match rejected {
-            Some(error) => Err(self.reject_frame(error)),
-            None => Ok(()),
+            Reading::Rejected {
+                error,
+                received,
+                total,
+            } => {
+                self.display.screen = Screen::Scan { received, total };
+                Err(self.reject_frame(error))
+            }
+            Reading::Complete(bytes) => self.finish_scan(bytes),
         }
     }
     /// Envío completo: cierra la cámara y pasa a la comprobación habitual.

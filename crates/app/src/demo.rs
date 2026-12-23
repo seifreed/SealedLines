@@ -12,7 +12,7 @@ use sealedlines_protocol::{
 const DELIVERED_MESSAGE: u16 = 3;
 const REQUESTED_MESSAGE: u16 = 2;
 
-/// Etapa del ejemplo. Su número es el que recibe la interfaz.
+/// Etapa del ejemplo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
     /// Entrega inicial hecha.
@@ -23,12 +23,12 @@ pub enum Stage {
     Granted,
 }
 impl Stage {
-    /// Número de la etapa, tal como lo recibe la interfaz.
-    pub fn number(self) -> u8 {
+    /// Palabra fija de la etapa para el diagnóstico.
+    pub fn name(self) -> &'static str {
         match self {
-            Self::Delivered => 0,
-            Self::Requested => 1,
-            Self::Granted => 2,
+            Self::Delivered => "delivered",
+            Self::Requested => "requested",
+            Self::Granted => "granted",
         }
     }
 }
@@ -50,8 +50,6 @@ pub struct Script {
 pub enum DemoError {
     /// Rechazo del dominio.
     Protocol(Error),
-    /// La entrega ficticia no llegó a firmarse.
-    NotIssued,
     /// No hay petición pendiente que decidir.
     NoRequest,
     /// No hay ninguna entrega que alterar.
@@ -135,11 +133,7 @@ fn conversation() -> Vec<FrozenLine> {
 fn deliver(source: &mut SourceCase, clock: &dyn Clock) -> Result<Vec<u8>, DemoError> {
     let delivered = source.position_of(DELIVERED_MESSAGE);
     let preview = source.preview_initial(&[delivered], clock.now())?;
-    let decision = Decision::Approve { confirm_all: false };
-    let issued = source
-        .decide(preview, decision, clock.now())?
-        .ok_or(DemoError::NotIssued)?;
-    Ok(issued.bytes)
+    Ok(source.approve(preview, false, clock.now())?.bytes)
 }
 
 /// Un documento del ejemplo como texto para enseñarlo.
@@ -207,11 +201,6 @@ impl Demo {
     pub fn viewer(&self) -> &ViewerCase {
         &self.viewer
     }
-    /// Entregas que la fuente ficticia ha emitido.
-    #[cfg(feature = "testing")]
-    pub fn files(&self) -> &[Vec<u8>] {
-        &self.deliveries
-    }
     /// Todo lo que el destinatario ficticio conoce, como texto: las entregas
     /// y, si la hay, su petición.
     pub fn recipient_files(&self) -> Result<Vec<String>, DemoError> {
@@ -245,10 +234,12 @@ impl Demo {
     fn answer(&mut self, clock: &dyn Clock, decision: Decision) -> Result<Step, DemoError> {
         let request = self.request.as_deref().ok_or(DemoError::NoRequest)?;
         let preview = self.source.preview_request(request, clock.now())?;
-        let Some(grant) = self.source.decide(preview, decision, clock.now())? else {
+        let Decision::Approve { confirm_all } = decision else {
+            self.source.deny(preview, clock.now())?;
             self.stage = Stage::Delivered;
             return Ok(Step::Denied);
         };
+        let grant = self.source.approve(preview, confirm_all, clock.now())?;
         self.viewer.incorporate(&grant.bytes)?;
         self.deliveries.push(grant.bytes);
         self.stage = Stage::Granted;
@@ -282,3 +273,7 @@ impl Demo {
         deliver(&mut other, clock)
     }
 }
+
+/// Lo que las pruebas miran del ejemplo, con la característica `testing`.
+#[cfg(feature = "testing")]
+mod probe;

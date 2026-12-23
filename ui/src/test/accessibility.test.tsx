@@ -66,7 +66,11 @@ const SCREENS: Record<Screen["type"], View[]> = {
         date_order: null,
         date_question: [3, 4],
         rows: [
-          rowOf({ invisible: true, truncated: true, warnings: ["edited"] }),
+          rowOf({
+            marked: [{ text: "Texto" }, { code: "U+200B" }],
+            truncated: true,
+            warnings: ["edited"],
+          }),
         ],
       }),
       "source",

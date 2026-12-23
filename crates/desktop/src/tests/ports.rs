@@ -3,7 +3,7 @@
 use super::*;
 use sealedlines_app::{
     Mode as StoreMode,
-    ports::Cases as _,
+    ports::CaseStore as _,
     test_support::{MemoryFiles, MemoryGate},
 };
 

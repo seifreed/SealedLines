@@ -11,9 +11,11 @@ pub enum Error {
     /// El documento supera un límite de tamaño.
     Limit,
     /// Lo que se comprueba incumple una regla del perfil: un documento
-    /// cuyo contenido firmado y declarado no concuerdan, o un tramo, un
-    /// rótulo o una selección que no sirven para emitir.
+    /// cuyo contenido firmado y declarado no concuerdan.
     Profile,
+    /// Lo que la persona preparó no sirve para emitir: el tramo, el rótulo
+    /// del destinatario o la selección de mensajes.
+    Draft,
     /// La emisión no pudo generarse o no superó su propia comprobación: un
     /// defecto del programa o del sistema, no de lo que la persona escribió.
     Internal,
@@ -45,6 +47,7 @@ impl Error {
             Self::Version => "PROTO_VERSION",
             Self::Limit => "PROTO_LIMIT",
             Self::Profile => "PROTO_PROFILE",
+            Self::Draft => "PROTO_DRAFT",
             Self::Internal => "PROTO_INTERNAL",
             Self::Signature => "PROTO_SIGNATURE",
             Self::UnknownReceipt => "PROTO_UNKNOWN_RECEIPT",
@@ -66,6 +69,7 @@ impl fmt::Display for Error {
             Self::Version => "Formato de otra versión",
             Self::Limit => "El archivo supera el límite admitido",
             Self::Profile => "No se pudo comprobar el perfil",
+            Self::Draft => "Revisa la etiqueta del destinatario y elige al menos un mensaje",
             Self::Internal => "No se pudo generar la entrega. No se ha creado nada",
             Self::Signature => "No se pudo comprobar la entrega",
             Self::UnknownReceipt => "Falta la entrega inicial de este caso",

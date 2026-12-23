@@ -3,10 +3,7 @@
 use crate::{DiskFiles, test_support::exchange, vault::Vault};
 use sealedlines_app::{
     AppError, ExportResult, OperationId, Output, Reservation, VaultError, cases, grant, import,
-    initial,
-    ports::{Cases as _, Outbox as _},
-    request, retry,
-    test_support::internals,
+    initial, ports::CaseStore as _, request, retry, test_support::internals,
 };
 use sealedlines_protocol::{
     Decision, ImportResult, Operation, SourceCase, SourcePreview, ViewerCase,
@@ -20,7 +17,7 @@ pub(crate) fn read_exchange(path: &Path) -> Result<Vec<u8>, AppError> {
 }
 /// [`import::read_transcript`] sobre el disco real.
 pub(crate) fn read_transcript(path: &Path) -> Result<ImportSession, AppError> {
-    import::read_transcript(&DiskFiles, path)
+    internals::read_transcript(&DiskFiles, path)
 }
 /// [`import::read_bounded`] sobre el disco real.
 pub(crate) fn read_bounded(path: &Path, limit: usize) -> Result<Vec<u8>, AppError> {

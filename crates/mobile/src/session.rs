@@ -4,7 +4,7 @@
 #![forbid(unsafe_code)]
 use sealedlines_protocol::{
     DELIVERY_LIMIT, Envelope, Error, Operation, ViewerCase, VisibleLine,
-    codes::{self, Assembler, CodeError, Progress},
+    codes::{self, Assembler, CodeError, Reading},
     verify_initial,
 };
 use serde::Serialize;
@@ -179,26 +179,16 @@ impl Session {
         let (Ok(width), Ok(height)) = (usize::try_from(width), usize::try_from(height)) else {
             return Scan::notice(CodeError::Image);
         };
-        let contents = match codes::read_image(width, height, luma) {
-            Ok(contents) => contents,
-            Err(error) => return Scan::notice(error),
-        };
-        let mut outcome = Scan::Idle;
-        for content in contents {
-            match self.assembler.push(&content) {
-                Ok(Progress::Complete(bytes)) => {
-                    return Scan::Complete {
-                        report: self.open(&bytes),
-                    };
-                }
-                Ok(Progress::Partial { received, total }) => {
-                    outcome = Scan::Partial { received, total };
-                }
-                Err(error) if outcome == Scan::Idle => outcome = Scan::notice(error),
-                Err(_) => {}
-            }
+        // La regla de qué pesa más en una imagen es del dominio, la misma
+        // que usa el escritorio.
+        match self.assembler.read_image(width, height, luma) {
+            Ok(Reading::Nothing) => Scan::Idle,
+            Ok(Reading::Partial { received, total }) => Scan::Partial { received, total },
+            Ok(Reading::Complete(bytes)) => Scan::Complete {
+                report: self.open(&bytes),
+            },
+            Ok(Reading::Rejected { error, .. }) | Err(error) => Scan::notice(error),
         }
-        outcome
     }
     /// Coteja la referencia dictada con la del recibo comprobado.
     pub(crate) fn compare(&mut self, reference: &str) -> Compared {

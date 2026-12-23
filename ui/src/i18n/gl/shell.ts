@@ -74,7 +74,7 @@ export const exposure: Catalog["exposure"] = {
   private: "Mensaxes privadas",
   kept: "Mensaxes conservadas en privado",
   percent: "{value} %",
-  dates: "Datas de cabeceira compartidas",
-  names: "Nomes orixinais de cabeceira compartidos",
+  header:
+    "Da cabeceira do ficheiro orixinal non se comparte nada: nin datas nin nomes. Cada mensaxe viaxa só co seu alias e o seu texto.",
   note: "É un reconto de mensaxes, non unha medida de anonimato. Inclúe o autorizado antes e esta proposta; non confirma a recepción. Os nomes, as datas e outros datos escritos dentro do corpo mantéñense.",
 };

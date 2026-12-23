@@ -74,7 +74,7 @@ export const exposure: Catalog["exposure"] = {
   private: "Missatges privats",
   kept: "Missatges conservats en privat",
   percent: "{value} %",
-  dates: "Dates de capçalera compartides",
-  names: "Noms originals de capçalera compartits",
+  header:
+    "De la capçalera del fitxer original no es comparteix res: ni dates ni noms. Cada missatge viatja només amb el seu àlies i el seu text.",
   note: "És un recompte de missatges, no una mesura d'anonimat. Inclou el que s'havia autoritzat abans i aquesta proposta; no confirma la recepció. Els noms, les dates i altres dades escrites dins del cos es mantenen.",
 };

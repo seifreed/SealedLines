@@ -6,7 +6,7 @@
 // tipo puede impedir ya no tiene regla aquí:
 //   - los textos del núcleo no existen: llegan claves (`ipc/text.ts`), así que
 //     no hay frase que buscar con `includes` ni que comparar;
-//   - `error_code` y `stage` son `Unread` en `ipc/types.ts`: leerlos no compila;
+//   - `error_code` es `Unread` en `ipc/types.ts`: leerlo no compila;
 //   - el catálogo no compila si le falta o le sobra una clave del núcleo, ni si
 //     tiene lógica (`Catalog` solo admite textos y formas plurales).
 // Lo que queda no se puede expresar con un tipo sin dejar de pintar: un

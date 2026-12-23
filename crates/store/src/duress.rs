@@ -6,12 +6,16 @@
 //! frase es intentar abrir ese registro, así que el coste es el del propio
 //! SQLCipher y no hay primitivas propias. Ver `docs/decisions/0014`.
 //!
-//! Nada de este módulo deja constancia en el registro de diagnóstico salvo el
-//! borrado de pánico voluntario: el uso o la configuración de la frase de
-//! coacción no deben poder distinguirse de un desbloqueo corriente.
-use super::vault::{self, Mode, Vault, VaultError};
+//! Este módulo solo ejecuta: escribe y prueba el registro de guarda y destruye
+//! archivos. Cuándo una frase destruye, qué se destruye y en qué orden lo
+//! decide `sealedlines_app::session`.
+//!
+//! Nada de este módulo deja constancia en el registro de diagnóstico salvo los
+//! pasos de un borrado que no se completa: el uso o la configuración de la
+//! frase de coacción no deben poder distinguirse de un desbloqueo corriente.
+use super::vault::{self, Mode, VaultError};
 use rusqlite::{Connection, OpenFlags};
-use sealedlines_app::{DuressError, phrase::Phrase};
+use sealedlines_app::{phrase::Phrase, ports::GuardUnsaved};
 use std::{
     fs::OpenOptions,
     io::Write,
@@ -36,8 +40,11 @@ fn guard_path(store: &Path) -> PathBuf {
     store.with_added_extension(GUARD_EXTENSION)
 }
 
-/// Clave en bruto de 256 bits para el registro sin frase: SQLCipher la usa sin
-/// derivación, así que crearlo no cuesta lo que una frase.
+/// Clave en bruto para el registro sin frase: los 64 dígitos hexadecimales
+/// que SQLCipher usa sin derivación, así que crearlo no cuesta lo que una
+/// frase. Son dos UUID v4 del generador del sistema: 244 bits aleatorios (cada
+/// uno lleva 6 bits fijos de versión y variante), de sobra para una clave que
+/// nadie conoce y que se descarta al terminar.
 fn random_key() -> Zeroizing<String> {
     Zeroizing::new(format!(
         "x'{}{}'",
@@ -128,20 +135,20 @@ pub(crate) fn ensure_guard(store: &Path) {
     }
 }
 
-/// Guarda `phrase` como frase de coacción del almacén, si `current` lo abre:
-/// la frase real nunca se conserva tras abrir, así que hay que probarla. Las
-/// reglas sobre las dos frases las aplica el caso de uso antes de llamar.
-pub(crate) fn set(store: &Path, current: &Phrase, phrase: &Phrase) -> Result<(), DuressError> {
-    if !vault::phrase_opens(store, current.as_str()) {
-        return Err(DuressError::Current);
-    }
-    write_guard(store, phrase.as_str()).map_err(|_| DuressError::Write)
+/// La frase abre el registro de guarda del almacén: es su frase de coacción.
+/// Cuesta lo mismo que probar una frase en el almacén.
+pub(crate) fn guard_opens(store: &Path, phrase: &Phrase) -> bool {
+    vault::phrase_opens(&guard_path(store), phrase.as_str())
 }
 
-/// Quita la frase de coacción: el registro vuelve a cifrarse con una clave que
-/// nadie conoce. Un almacén recién creado empieza así, sin heredar nada.
-pub(crate) fn clear(store: &Path) -> Result<(), DuressError> {
-    write_guard(store, &random_key()).map_err(|_| DuressError::Write)
+/// Cifra el registro de guarda con `phrase`, que pasa a ser la de coacción.
+/// Sin frase, con una clave que nadie conoce: ninguna frase lo abre.
+pub(crate) fn set_guard(store: &Path, phrase: Option<&Phrase>) -> Result<(), GuardUnsaved> {
+    let written = match phrase {
+        Some(phrase) => write_guard(store, phrase.as_str()),
+        None => write_guard(store, &random_key()),
+    };
+    written.map_err(|_| GuardUnsaved)
 }
 
 fn wipe_failed(step: &'static str, kind: Option<std::io::ErrorKind>) {
@@ -294,7 +301,7 @@ fn destroy_file(file: &Path) -> Remnant {
 }
 
 /// Ejecuta `run` sin que ningún evento llegue al registro de diagnóstico.
-fn silent<T>(run: impl FnOnce() -> T) -> T {
+pub(crate) fn silent<T>(run: impl FnOnce() -> T) -> T {
     // Un único registro mudo y permanente: mientras exista, `tracing` no decide
     // el interés de un punto de emisión nuevo por el hilo que lo estrena, y lo
     // que se estrene aquí dentro sigue registrándose fuera con normalidad.
@@ -302,46 +309,6 @@ fn silent<T>(run: impl FnOnce() -> T) -> T {
     let quiet =
         QUIET.get_or_init(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()));
     tracing::dispatcher::with_default(quiet, run)
-}
-
-/// Desbloqueo de un almacén existente. Si la frase es la de coacción, destruye
-/// los almacenes de ambos modos y entrega uno nuevo y vacío creado con esa
-/// frase, con la misma constancia que un desbloqueo corriente.
-pub(crate) fn unlock(root: &Path, mode: Mode, phrase: Phrase) -> Result<Vault, VaultError> {
-    let store = root.join(store_name(mode));
-    // La comprobación se hace siempre y cuesta siempre lo mismo.
-    if vault::phrase_opens(&guard_path(&store), phrase.as_str()) {
-        return coerced(root, mode, phrase);
-    }
-    let vault = Vault::unlock(&store, mode, phrase)?;
-    ensure_guard(&store);
-    Ok(vault)
-}
-
-fn coerced(root: &Path, mode: Mode, phrase: Phrase) -> Result<Vault, VaultError> {
-    let start = sealedlines_protocol::metrics::start();
-    let store = root.join(store_name(mode));
-    let created = silent(|| {
-        let mut outcome = Ok(());
-        // El almacén del modo actual primero; se intentan los dos aunque uno falle.
-        for target in [mode].into_iter().chain(Mode::ALL) {
-            if let Err(error) = destroy_store(&root.join(store_name(target))) {
-                outcome = Err(error);
-            }
-        }
-        outcome?;
-        let vault = Vault::create(&store, mode, phrase)?;
-        write_guard(&store, &random_key()).map_err(|_| VaultError::Open)?;
-        Ok::<_, VaultError>(vault)
-    });
-    match created {
-        Ok(vault) => {
-            vault.announce_current(start);
-            Ok(vault)
-        }
-        // Un fallo aquí se presenta como cualquier frase que no abre.
-        Err(_) => Err(vault::Failure::key(mode, "NotADatabase").reported()),
-    }
 }
 
 #[cfg(test)]

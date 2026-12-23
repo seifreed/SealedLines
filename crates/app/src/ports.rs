@@ -4,7 +4,7 @@
 //! casos de uso, no en quien implementa el puerto. No hay puerto de
 //! aleatoriedad ni de claves: las genera el dominio con sus bibliotecas.
 use super::{
-    error::{DuressError, VaultError},
+    error::VaultError,
     operation::{OperationId, Reservation, ReservedOutput},
     phrase::Phrase,
 };
@@ -35,15 +35,28 @@ impl Mode {
     }
 }
 
-/// Expedientes de un almacén abierto. El adaptador los guarda y los carga
-/// enteros; no decide nada sobre ellos.
-pub trait Cases {
+/// Un expediente en la lista del almacén.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CaseEntry {
+    /// Identificador de su recibo.
+    pub id: String,
+    /// Etiqueta del destinatario. Solo la fuente la tiene: el lector no
+    /// conoce ningún nombre.
+    pub label: Option<String>,
+}
+
+/// Almacén abierto de un modo: sus expedientes y las salidas que cada uno
+/// tiene reservadas. El adaptador guarda y carga; no decide nada sobre lo
+/// que guarda.
+pub trait CaseStore {
     /// Modo al que pertenece el almacén.
     fn mode(&self) -> Mode;
-    /// Identificadores de una página de expedientes, en orden estable.
-    fn list_cases(&self, page: usize) -> Result<Vec<String>, VaultError>;
+    /// Una página de expedientes, en orden estable.
+    fn list_cases(&self, page: usize) -> Result<Vec<CaseEntry>, VaultError>;
     /// Si hay un expediente con ese identificador de recibo.
     fn contains_case(&self, id: &str) -> Result<bool, VaultError>;
+    /// Si algún expediente guardado lleva esa etiqueta de destinatario.
+    fn label_in_use(&self, label: &str) -> Result<bool, VaultError>;
     /// Carga un expediente de la fuente repitiendo su verificación.
     fn load_source(&self, id: &str) -> Result<SourceCase, VaultError>;
     /// Carga un expediente del lector repitiendo su verificación.
@@ -64,22 +77,14 @@ pub trait Cases {
     ) -> Result<(), VaultError>;
     /// Borra un expediente y sus salidas. Borrar uno que no existe no falla.
     fn delete_case(&mut self, id: &str) -> Result<(), VaultError>;
-}
-
-/// Salidas reservadas de un almacén abierto: lo que se va a escribir fuera
-/// consta antes dentro.
-pub trait Outbox {
-    /// Bytes exactos de una salida reservada.
+    /// Bytes exactos de una salida reservada: lo que se va a escribir fuera
+    /// consta antes dentro.
     fn reserved(&self, id: &str, operation_id: &OperationId) -> Result<Vec<u8>, VaultError>;
     /// Anota que la salida reservada ya está escrita fuera del almacén.
     fn mark_written(&mut self, id: &str, operation_id: &OperationId) -> Result<(), VaultError>;
     /// Salidas reservadas de un expediente, en orden estable.
     fn outputs(&self, id: &str) -> Result<Vec<ReservedOutput>, VaultError>;
 }
-
-/// Almacén abierto de un modo: expedientes y salidas reservadas.
-pub trait CaseStore: Cases + Outbox {}
-impl<T: Cases + Outbox> CaseStore for T {}
 
 /// Almacén abierto tal como lo entrega la puerta: puede cambiar de hilo.
 pub type OpenStore = Box<dyn CaseStore + Send>;
@@ -89,28 +94,50 @@ pub type OpenStore = Box<dyn CaseStore + Send>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DirectoryUnavailable;
 
-/// Puerta de los almacenes: existencia, creación, desbloqueo y destrucción.
+/// El registro de guarda no se pudo escribir. No deja constancia: nada de lo
+/// que toca a la frase de coacción sale en el diagnóstico.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GuardUnsaved;
+
+/// Pasos que la puerta ejecuta de una vez, a petición de un caso de uso.
+pub type GateSteps<'a> = Box<dyn FnOnce() -> Result<OpenStore, VaultError> + 'a>;
+
+/// Puerta de los almacenes: uno por modo, cada uno con su registro de
+/// guarda, que es lo que permite reconocer la frase de coacción sin
+/// conservarla. Solo ofrece operaciones sueltas: cuándo se destruye, qué y
+/// en qué orden lo decide el caso de uso ([`crate::session`]).
 pub trait StoreGate {
     /// Hay un almacén creado para el modo.
     fn exists(&self, mode: Mode) -> bool;
     /// Deja lista la carpeta privada donde viven los almacenes.
     fn prepare(&self) -> Result<(), DirectoryUnavailable>;
-    /// Crea el almacén del modo, sin frase de coacción. Quien llama ya ha
-    /// comprobado que la persona repitió la frase.
+    /// Crea el almacén del modo, cifrado con la frase, y lo entrega abierto.
+    /// No sustituye uno existente ni toca el registro de guarda.
     fn create(&self, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError>;
-    /// Abre el almacén del modo. Con la frase de coacción destruye los
-    /// almacenes y entrega uno vacío, sin que se distinga de una apertura.
+    /// Abre con su frase el almacén del modo.
     fn unlock(&self, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError>;
-    /// Guarda `phrase` como frase de coacción del modo si `current` abre su
-    /// almacén. Quien llama ya ha comprobado que son distintas.
-    fn set_duress(&self, mode: Mode, current: &Phrase, phrase: &Phrase) -> Result<(), DuressError>;
-    /// Retira la frase de coacción del modo.
-    fn clear_duress(&self, mode: Mode) -> Result<(), DuressError>;
-    /// Borrado de pánico: destruye los almacenes de `modes`. Sigue con los
-    /// demás si uno falla y devuelve el fallo más grave.
-    fn destroy(&self, modes: &[Mode]) -> Result<(), VaultError>;
+    /// La frase abre el almacén del modo. No lo deja abierto ni deja
+    /// constancia del intento.
+    fn opens(&self, mode: Mode, phrase: &Phrase) -> bool;
+    /// La frase es la de coacción guardada para el modo. Cuesta lo mismo que
+    /// probar una frase en el almacén y no deja constancia.
+    fn guard_matches(&self, mode: Mode, phrase: &Phrase) -> bool;
+    /// Guarda la frase de coacción del modo en su registro de guarda; con
+    /// `None`, lo deja sin ninguna frase que lo abra.
+    fn set_guard(&self, mode: Mode, phrase: Option<&Phrase>) -> Result<(), GuardUnsaved>;
+    /// Repone el registro de guarda si falta y renueva su fecha, para que
+    /// no señale cuándo se configuró algo. Si falla, el almacén funciona
+    /// igual.
+    fn refresh_guard(&self, mode: Mode);
+    /// Destruye el almacén del modo y todo lo que lo acompaña. Si otra
+    /// sesión lo tiene abierto no toca nada.
+    fn destroy(&self, mode: Mode) -> Result<(), VaultError>;
     /// Retira la carpeta de los almacenes si quedó vacía.
     fn forget_directory(&self);
+    /// Ejecuta `steps` sin que ninguno deje constancia y deja en su lugar
+    /// la de un desbloqueo corriente del modo: una apertura si terminan
+    /// bien y una frase que no abre, con ese mismo error, si fallan.
+    fn as_plain_unlock(&self, mode: Mode, steps: GateSteps<'_>) -> Result<OpenStore, VaultError>;
 }
 
 /// Paso en el que se rechazó la lectura de un archivo de entrada.

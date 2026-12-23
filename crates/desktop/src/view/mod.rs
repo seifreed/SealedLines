@@ -1,6 +1,7 @@
 //! Proyecciones que recibe la interfaz. `View` es el contrato de salida IPC:
 //! solo lleva lo que la pantalla puede enseñar, y cada regla llega decidida.
 mod case;
+mod codes;
 mod import;
 mod line;
 mod preview;
@@ -13,12 +14,13 @@ use sealedlines_app::{
 };
 use sealedlines_protocol::{
     LABEL_LIMIT,
-    codes::{MAX_PIXELS, Matrix},
+    codes::MAX_PIXELS,
     transcript::{INPUT_LIMIT, RECORD_LIMIT},
 };
 use serde::Serialize;
 
 pub use case::{CaseView, Comparison, OperationKind, PreviousOption, PreviousStatus, RequestState};
+pub use codes::CodeMatrix;
 pub use import::{DateOrder, Profile, RangeBounds, ReviewRow, Segment};
 pub use line::{Exposure, Line};
 pub(crate) use line::{private_lines, shown_lines, visible_lines};
@@ -207,7 +209,7 @@ pub enum Screen {
         /// Tamaño de la salida, en bytes.
         bytes: usize,
         /// Un código por trama, en orden.
-        frames: Vec<Matrix>,
+        frames: Vec<CodeMatrix>,
     },
     /// Lector con cámara abierto: tramas distintas leídas y total anunciado.
     Scan {
@@ -218,8 +220,6 @@ pub enum Screen {
     },
     /// Ejemplo ficticio en memoria.
     Demo {
-        /// Etapa del ejemplo.
-        stage: u8,
         /// Lo que tiene delante quien actúa en esa etapa.
         lines: Vec<Line>,
         /// Recibo del ejemplo.
@@ -232,7 +232,7 @@ pub enum Screen {
         authorized: Vec<u16>,
         /// Posición que el lector ficticio ha pedido, desde que la pide.
         proposed: Vec<u16>,
-        /// Etapa del ejemplo, por su nombre: la misma que `stage`.
+        /// Etapa del ejemplo.
         phase: DemoPhase,
         /// Posiciones que nombran los textos del ejemplo.
         script: DemoScript,

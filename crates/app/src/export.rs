@@ -3,10 +3,10 @@
 use super::{
     LOG_TARGET,
     error::AppError,
-    operation::OperationId,
-    ports::{Exchange, WriteStep},
+    operation::{OperationId, Reservation},
+    ports::{Exchange, Mode, WriteStep},
 };
-use sealedlines_protocol::codes;
+use sealedlines_protocol::{Issued, SourceCase, codes};
 use std::path::Path;
 
 /// Cómo terminó una salida revisada por la persona.
@@ -48,33 +48,6 @@ pub enum Output<'a> {
     Codes,
 }
 
-/// Resultado como etiqueta fija: las variantes llevan identificadores que no
-/// pueden salir en un registro.
-pub(super) fn export_token(result: &ExportResult) -> &'static str {
-    match result {
-        ExportResult::Cancelled => "cancelled",
-        ExportResult::Denied => "denied",
-        ExportResult::Written { .. } => "written",
-        ExportResult::Pending { .. } => "pending",
-        ExportResult::Reserved { .. } => "reserved",
-    }
-}
-/// Un único evento de resultado por acción, con el nombre literal en el punto de uso.
-macro_rules! resolved {
-    ($name:literal, $result:expr) => {{
-        let result: $crate::export::ExportResult = $result;
-        // El controlador anota el resultado visible; aquí solo queda el detalle.
-        tracing::debug!(
-            target: $crate::LOG_TARGET,
-            event_name = $name,
-            result = $crate::export::export_token(&result),
-            "Acción de intercambio resuelta"
-        );
-        result
-    }};
-}
-pub(super) use resolved;
-
 /// Antes de comprometer nada: una salida que no cabe en códigos no se reserva.
 pub(super) fn fits(output: Output<'_>, length: usize) -> Result<(), AppError> {
     if matches!(output, Output::Codes)
@@ -94,8 +67,32 @@ pub(super) fn fits(output: Output<'_>, length: usize) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Compromete una entrega recién firmada: guarda el expediente con la salida
+/// reservada en la misma transacción y después la saca por el medio elegido.
+/// La salida se llama como la operación: la entrega inicial lleva su propio
+/// nombre y una ampliación el de la petición a la que responde.
+pub(super) fn commit(
+    ports: &mut Exchange<'_>,
+    source: &SourceCase,
+    issued: &Issued,
+    output: Output<'_>,
+) -> Result<ExportResult, AppError> {
+    fits(output, issued.bytes.len())?;
+    let operation_id = OperationId::of_issued(issued);
+    ports.store.save_source(
+        source,
+        Some(Reservation {
+            operation_id: &operation_id,
+            kind: operation_id.kind(Mode::Source),
+            bytes: &issued.bytes,
+        }),
+    )?;
+    publish(ports, source.receipt_id(), &operation_id, output)
+}
+
 /// Saca del almacén una salida ya reservada: como códigos queda reservada;
-/// como archivo se escribe y, solo entonces, se anota como escrita.
+/// como archivo se escribe y, solo entonces, se anota como escrita. Deja el
+/// único evento de la aplicación sobre una exportación: escrita o pendiente.
 pub(super) fn publish(
     ports: &mut Exchange<'_>,
     id: &str,

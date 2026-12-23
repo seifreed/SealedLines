@@ -1,6 +1,6 @@
 //! Identidad de una salida reservada dentro de un expediente.
 use super::ports::Mode;
-use sealedlines_protocol::Operation;
+use sealedlines_protocol::{Issued, Operation};
 
 /// Identificador de una salida reservada. La entrega inicial lleva el nombre
 /// de la propia operación; una petición y la ampliación que la responde
@@ -16,6 +16,14 @@ impl OperationId {
     /// El de una petición, o el de la ampliación que la responde.
     pub(crate) fn of_request(request_id: &str) -> Self {
         Self(request_id.to_owned())
+    }
+    /// El de una entrega recién firmada: el de la petición a la que responde
+    /// o, si no responde a ninguna, el de la entrega inicial.
+    pub(crate) fn of_issued(issued: &Issued) -> Self {
+        issued
+            .request_id
+            .as_deref()
+            .map_or_else(Self::initial, Self::of_request)
     }
     /// El que una salida ya reservada tiene escrito, tal como lo guarda el
     /// almacén o lo devuelve la interfaz.

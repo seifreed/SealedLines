@@ -13,10 +13,10 @@ pub use action::{Action, DesktopMode, WipeScope, payload};
 pub use bridge::{Rejection, UiErrorKind, UiEvent};
 pub use controller::{Adapters, Controller, Dialogs, FileKind};
 pub use view::{
-    CaseSummary, CaseView, Comparison, DateOrder, DemoPhase, DemoScript, Exposure, Help,
-    ImportReason, ImportWarning, Limits, Line, Notice, OperationKind, PreviewView, PreviousOption,
-    PreviousStatus, Profile, Purpose, RangeBounds, Refusal, RequestState, ReviewRow, Screen,
-    Segment, View,
+    CaseSummary, CaseView, CodeMatrix, Comparison, DateOrder, DemoPhase, DemoScript, Exposure,
+    Help, ImportReason, ImportWarning, Limits, Line, Notice, OperationKind, PreviewView,
+    PreviousOption, PreviousStatus, Profile, Purpose, RangeBounds, Refusal, RequestState,
+    ReviewRow, Screen, Segment, View,
 };
 
 /// Destino de todos los eventos del controlador: el diagnóstico deriva de él

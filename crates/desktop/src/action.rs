@@ -201,11 +201,3 @@ impl Action {
         )
     }
 }
-/// Palabra fija del modo para el diagnóstico.
-pub(super) fn mode_token(mode: Option<DesktopMode>) -> &'static str {
-    match mode {
-        Some(DesktopMode::Source) => "source",
-        Some(DesktopMode::Viewer) => "viewer",
-        None => "none",
-    }
-}

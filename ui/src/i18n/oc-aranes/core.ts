@@ -56,6 +56,8 @@ const refusals: Catalog["core"]["refusals"] = {
   review_selection: "Torna a revisar era seleccion",
   review_draft:
     "Revisa era etiqueta deth destinatari e tria aumens un messatge",
+  label_taken:
+    "Ja i a un expedient damb aguesta etiqueta. Emplega'n ua auta entad aguest destinatari",
   review_request: "Revisa era peticion",
   review_delivery: "Revisa eth liurament",
   wrong_preview: "Era vista non correspon cap ad aguesta decision",
@@ -70,7 +72,6 @@ const refusals: Catalog["core"]["refusals"] = {
   directory: "Non se pòt cap preparar eth repertòri privat",
   phrase_policy:
     "Revisa era frasa d'accès e era sua confirmacion ({min_chars} caractèrs a {max_bytes} bytes)",
-  demo_create: "Non s'a pogut crear er exemple",
   demo_no_request: "Peticion absenta",
   demo_no_delivery: "Liurament absent",
   demo_prepare: "Er exemple non s'a pogut preparar",
