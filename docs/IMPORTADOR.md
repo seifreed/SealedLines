@@ -121,7 +121,7 @@ Si el intervalo cruza una barrera, indicar su ubicación y pedir otro comienzo o
 
 Son códigos internos (`ImportError::code()`). El núcleo entrega además una frase fija en castellano por código (`ImportError::message()`), que es lo que ve la persona: nunca el código. Los errores carecen de trozos del mensaje, etiquetas o rutas.
 
-Cuando el archivo no se puede leer (`IMP_INPUT`, `IMP_SIZE`, `IMP_ENCODING`, `IMP_HEADER`, `IMP_COUNT`, `IMP_JSON`), la interfaz añade una ayuda para personas no técnicas: qué ha pasado, qué archivo se esperaba, cómo exportar el chat desde WhatsApp sin archivos multimedia y desde Telegram Desktop, y que no se ha guardado nada. La proyección lleva el código en `error_code` para que la interfaz elija esa ayuda sin interpretar el texto.
+Cuando el archivo no se puede leer (`IMP_INPUT`, `IMP_SIZE`, `IMP_ENCODING`, `IMP_HEADER`, `IMP_COUNT`, `IMP_JSON`), la interfaz añade una ayuda para personas no técnicas: qué ha pasado, qué archivo se esperaba, cómo exportar el chat desde WhatsApp sin archivos multimedia y desde Telegram Desktop, y que no se ha guardado nada. El núcleo decide qué fallos la merecen y lo dice en la proyección: `help` vale `{"topic":"import","reason":…}` con el motivo (`input`, `size`, `encoding`, `header`, `count`, `json`), o nulo. La interfaz no interpreta el texto ni el código; `error_code` queda para el diagnóstico ([decisión 0019](decisions/0019-la-proyeccion-decide.md)).
 
 | Código | Resultado y recuperación |
 |---|---|
