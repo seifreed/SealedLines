@@ -1,6 +1,6 @@
 //! Lista de control de acceso de Windows: solo el usuario del proceso accede.
 //!
-//! Todas las llamadas a la API de Windows del proyecto están en este archivo.
+//! Todas las llamadas a la API de Windows del almacén están en este archivo.
 use super::{LOG_TARGET, PrivacyError};
 use std::{os::windows::ffi::OsStrExt, path::Path, ptr};
 use windows_sys::Win32::{
