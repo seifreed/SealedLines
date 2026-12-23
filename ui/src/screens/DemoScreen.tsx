@@ -97,7 +97,7 @@ export function DemoScreen({
           newPositions={screen.stage > 0 ? DEMO_PROPOSED : []}
         />
       </section>
-      <ExposureReport report={screen.exposure} />
+      <ExposureReport report={screen.exposure} heading="h2" />
       <p>
         <Rich
           text={t.receipt}

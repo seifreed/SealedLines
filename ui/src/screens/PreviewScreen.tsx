@@ -50,7 +50,7 @@ function PreviewHeading({ preview: p }: { preview: Preview }) {
         )}
       </p>
       {p.purpose === "grant" && <p className="warning">{t.unproven}</p>}
-      {p.exposure && <ExposureReport report={p.exposure} />}
+      {p.exposure && <ExposureReport report={p.exposure} heading="h3" />}
       {p.previously_denied && <p className="warning">{t.denied}</p>}
     </>
   );

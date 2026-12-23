@@ -129,9 +129,7 @@ it("la demo empieza pidiendo el anterior y enseña los archivos que conoce el de
     }),
   );
   await screen.findByText("Solo se ha compartido 03. ¿A qué se refiere «eso»?");
-  // Pendiente: el informe de exposición usa un título de tercer nivel justo
-  // debajo del de primero. Corregirlo cambia el aspecto y toca los estilos.
-  await expectAccessible(document.body, ["heading-order"]);
+  await expectAccessible(document.body);
   screen.getByRole("heading", { name: "Comprueba y pide contexto" });
   expect(screen.queryByText("Nuevo")).toBeNull();
   expect(screen.getByText("recibo").tagName).toBe("CODE");

@@ -124,6 +124,7 @@ it("informe de exposición: porcentaje de huecos y aviso de cuerpos", () => {
   render(
     <ExposureReport
       report={{ total: 256, shared: 3, private: 253, private_percent: "98,83" }}
+      heading="h3"
     />,
   );
   expect(screen.getByText("98,83 %")).toBeTruthy();
@@ -135,6 +136,7 @@ it("informe de exposición: nunca se comparten fechas ni nombres de cabecera", (
   render(
     <ExposureReport
       report={{ total: 9, shared: 4, private: 5, private_percent: "55,56" }}
+      heading="h2"
     />,
   );
   for (const name of [

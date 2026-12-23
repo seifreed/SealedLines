@@ -195,16 +195,14 @@ export function emit(name: CoreEvent): void {
 
 /**
  * Comprobación automática de accesibilidad. jsdom no calcula colores: el
- * contraste se comprueba aparte, con `npm run accessibility`. `known` nombra
- * las reglas con un incumplimiento ya registrado y pendiente de corregir.
+ * contraste se comprueba aparte, con `npm run accessibility`. No admite
+ * excepciones: un incumplimiento se corrige en el componente.
  */
 export async function expectAccessible(
   node: Element = document.body,
-  known: readonly string[] = [],
 ): Promise<void> {
-  const off = ["color-contrast", ...known];
   const result = await axe.run(node, {
-    rules: Object.fromEntries(off.map((rule) => [rule, { enabled: false }])),
+    rules: { "color-contrast": { enabled: false } },
   });
   expect(result.violations.map((violation) => violation.id)).toEqual([]);
 }

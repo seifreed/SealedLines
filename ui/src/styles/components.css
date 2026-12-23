@@ -204,3 +204,10 @@ dialog::backdrop {
     border: 1px solid CanvasText;
   }
 }
+
+/* El informe de exposición se ve igual sea cual sea el nivel de su título. */
+.exposure-title {
+  font-size: 1.1rem;
+  line-height: inherit;
+  margin: 1em 0;
+}
