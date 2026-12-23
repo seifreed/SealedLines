@@ -1054,7 +1054,9 @@ fn with_altered_signature(stored: &[u8]) -> Vec<u8> {
     } else {
         "A"
     };
-    envelope["delivery"] = format!("{}{flipped}{}", &delivery[..cut], &delivery[cut + 1..]).into();
+    let (before, after) = delivery.split_at(cut);
+    let after: String = after.chars().skip(1).collect();
+    envelope["delivery"] = format!("{before}{flipped}{after}").into();
     snapshot["initial"] = serde_json::to_string(&envelope).unwrap().into();
     serde_json::to_vec(&snapshot).unwrap()
 }

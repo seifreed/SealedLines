@@ -158,7 +158,9 @@ fn tamper_signature(file: &std::path::Path) -> Vec<u8> {
     } else {
         "A"
     };
-    envelope["delivery"] = format!("{}{flipped}{}", &delivery[..cut], &delivery[cut + 1..]).into();
+    let (before, after) = delivery.split_at(cut);
+    let after: String = after.chars().skip(1).collect();
+    envelope["delivery"] = format!("{before}{flipped}{after}").into();
     serde_json::to_vec(&envelope).unwrap()
 }
 

@@ -19,7 +19,10 @@ fn measure(
         samples.push(start.elapsed().as_secs_f64() * 1000.0);
     }
     samples.sort_by(f64::total_cmp);
-    Ok(((samples[4] + samples[5]) / 2.0, samples[9]))
+    let [.., lower, upper, _, _, _, max] = samples.as_slice() else {
+        return Err("Faltan muestras".into());
+    };
+    Ok(((lower + upper) / 2.0, *max))
 }
 fn main() -> Outcome {
     let mut output = std::io::stdout();

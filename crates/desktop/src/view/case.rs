@@ -13,10 +13,13 @@ use std::collections::BTreeMap;
 /// Cotejo del identificador del recibo que hace el lector.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Comparison {
+    /// Aún no se ha cotejado.
     #[serde(rename = "pendiente")]
     Pending,
+    /// Coincide con el de la fuente.
     #[serde(rename = "cotejado")]
     Matched,
+    /// No coincide: el expediente queda en pausa.
     #[serde(rename = "discrepancia")]
     Mismatch,
 }
@@ -33,10 +36,13 @@ impl From<CoreComparison> for Comparison {
 /// Estado de una petición de contexto hecha con el expediente.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum RequestState {
+    /// La posición pedida ya está a la vista.
     #[serde(rename = "satisfecha")]
     Satisfied,
+    /// Activa.
     #[serde(rename = "pendiente")]
     Pending,
+    /// Cancelada por la persona.
     #[serde(rename = "cancelada")]
     Cancelled,
 }
@@ -54,8 +60,11 @@ impl From<CoreRequestState> for RequestState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum OperationKind {
+    /// Entrega inicial.
     Initial,
+    /// Petición de contexto.
     Request,
+    /// Ampliación.
     Grant,
 }
 impl From<Operation> for OperationKind {
@@ -85,6 +94,7 @@ pub enum PreviousStatus {
 pub struct PreviousOption {
     /// Posición de la línea visible.
     pub position: u16,
+    /// Si se puede pedir la anterior y por qué.
     pub status: PreviousStatus,
     /// Posición que se pediría, solo si el núcleo aceptaría ahora la petición.
     pub request: Option<u16>,
@@ -108,13 +118,21 @@ impl PreviousOption {
 /// Un expediente abierto, de la fuente o del lector.
 #[derive(Clone, Serialize)]
 pub struct CaseView {
+    /// Identificador del recibo.
     pub receipt_id: String,
+    /// Etiqueta del destinatario; solo en la fuente.
     pub label: Option<String>,
+    /// Posiciones del recibo.
     pub lines: Vec<Line>,
+    /// Posiciones que la fuente ya ha autorizado.
     pub authorized: Vec<u16>,
+    /// Cotejo del recibo; solo en el lector.
     pub comparison: Option<Comparison>,
+    /// Peticiones hechas: posición y estado.
     pub requests: Vec<(u16, RequestState)>,
+    /// Salidas reservadas: nombre y si constan como escritas.
     pub operations: Vec<(String, bool)>,
+    /// Posiciones recién añadidas por una ampliación.
     pub new_positions: Vec<u16>,
     /// El expediente admite abrir un intercambio, leer códigos y pedir más
     /// contexto: `false` mientras el cotejo del lector discrepe.

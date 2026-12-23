@@ -554,7 +554,7 @@ fn v2_buckets_and_offset_stay_inside_the_receipt() {
             SourceCase::restore(&source.snapshot().unwrap()).unwrap()
         };
         assert_eq!(restored.receipt_positions(), bucket);
-        assert_eq!(restored.private_lines().len(), size as usize);
+        assert_eq!(restored.private_lines().len(), usize::from(size));
     }
     // Un desplazamiento que saque el tramo del cubo no se emite.
     assert!(
@@ -570,10 +570,10 @@ fn v2_buckets_and_offset_stay_inside_the_receipt() {
     );
     // El muestreo cubre todo su rango sin salir de él y sin sesgo grosero.
     for max in [0u16, 1, 13, 15, 127, 255] {
-        let mut counts = vec![0u32; max as usize + 1];
+        let mut counts = vec![0u32; usize::from(max) + 1];
         let draws = 400 * (u32::from(max) + 1);
         for _ in 0..draws {
-            counts[uniform(max) as usize] += 1;
+            counts[usize::from(uniform(max))] += 1;
         }
         assert!(
             counts.iter().all(|c| (200..=600).contains(c)),

@@ -61,12 +61,20 @@ fn assert_events_without_panic_message(content: &str) -> Checked {
             "process.panic"
         ]
     );
-    assert_eq!(events[0]["file"], true);
-    assert_eq!(events[1]["key"], "SEALEDLINES_LOG_FORMAT");
-    assert_eq!(events[1]["level"], "WARN");
-    let panic = &events[3];
-    assert_eq!(panic["level"], "ERROR");
-    let location = panic["location"].as_str().ok_or("fallo sin ubicación")?;
+    let [initialized, invalid, _started, panic] = events.as_slice() else {
+        return Err("se esperaban cuatro eventos".into());
+    };
+    assert_eq!(initialized.get("file"), Some(&Value::Bool(true)));
+    assert_eq!(
+        invalid.get("key").and_then(Value::as_str),
+        Some("SEALEDLINES_LOG_FORMAT")
+    );
+    assert_eq!(invalid.get("level").and_then(Value::as_str), Some("WARN"));
+    assert_eq!(panic.get("level").and_then(Value::as_str), Some("ERROR"));
+    let location = panic
+        .get("location")
+        .and_then(Value::as_str)
+        .ok_or("fallo sin ubicación")?;
     assert!(
         location.starts_with("sealedlines_process.rs:"),
         "{location}"

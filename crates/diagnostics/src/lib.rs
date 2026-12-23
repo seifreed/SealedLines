@@ -47,6 +47,7 @@ pub struct Health {
     pub dropped_lines: u64,
 }
 
+/// Estado del registro desde que se instaló.
 pub fn health() -> Health {
     Health {
         write_failures: WRITE_FAILURES.load(Ordering::Relaxed),

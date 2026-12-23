@@ -1,3 +1,5 @@
+//! Capa de diagnóstico: formato, redacción, niveles y límites por punto de emisión.
+
 use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

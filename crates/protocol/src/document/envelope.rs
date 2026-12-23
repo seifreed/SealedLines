@@ -13,6 +13,9 @@ use serde_json::Value;
 const KIND: &str = "kind";
 use format::VERSION;
 const KEY: &str = "key";
+/// Coordenadas de la clave pública P-256 en formato JWK.
+pub(crate) const KEY_X: &str = "x";
+pub(crate) const KEY_Y: &str = "y";
 const DELIVERY: &str = "delivery";
 const RECEIPT_ID: &str = "receiptId";
 const REQUEST_ID: &str = "requestId";
@@ -38,8 +41,10 @@ pub(super) fn kind_of(value: &Value) -> Option<Operation> {
 
 pub(super) fn validate(value: &Value) -> Result<(), Rejection> {
     if let Some(key) = value.get(KEY) {
-        decode_exact(key["x"].as_str().ok_or(Error::Format)?, COORDINATE_BYTES)?;
-        decode_exact(key["y"].as_str().ok_or(Error::Format)?, COORDINATE_BYTES)?;
+        for coordinate in [KEY_X, KEY_Y] {
+            let encoded = key.get(coordinate).and_then(Value::as_str);
+            decode_exact(encoded.ok_or(Error::Format)?, COORDINATE_BYTES)?;
+        }
     }
     if let Some(delivery) = value.get(DELIVERY) {
         read_compact(delivery.as_str().ok_or(Error::Format)?).map_err(nested)?;
@@ -93,19 +98,19 @@ impl Envelope {
             return declared_in(&self.value, self.slot().map(|slot| vec![slot]));
         }
         let payload = self.delivery_payload()?;
-        declared_in(&payload, format::positions(&payload[SLOTS]))
+        declared_in(&payload, DeliveryClaims(&payload).slots())
     }
     /// JWS compacto de la entrega firmada que viaja en el sobre.
     pub(crate) fn delivery(&self) -> Option<&str> {
         self.value.get(DELIVERY).and_then(Value::as_str)
     }
-    /// Clave pública que acompaña a una entrega inicial; nula en las demás.
-    pub(crate) fn key(&self) -> &Value {
-        &self.value[KEY]
+    /// Clave pública que acompaña a una entrega inicial; las demás no llevan.
+    pub(crate) fn key(&self) -> Option<&Value> {
+        self.value.get(KEY)
     }
     /// Versión de formato que declara el sobre.
-    pub(crate) fn version(&self) -> &Value {
-        &self.value[VERSION]
+    pub(crate) fn version(&self) -> Option<&Value> {
+        self.value.get(VERSION)
     }
     /// El sobre tal como se leyó, para serializarlo de nuevo.
     pub(crate) fn value(&self) -> &Value {
@@ -122,7 +127,11 @@ impl Envelope {
 /// Recibo, petición y posiciones de un documento que los lleva escritos.
 fn declared_in(value: &Value, positions: Option<Vec<u16>>) -> Result<Declared, Error> {
     Ok(Declared {
-        receipt_id: value[RECEIPT_ID].as_str().ok_or(Error::Format)?.to_owned(),
+        receipt_id: value
+            .get(RECEIPT_ID)
+            .and_then(Value::as_str)
+            .ok_or(Error::Format)?
+            .to_owned(),
         request_id: value
             .get(REQUEST_ID)
             .and_then(Value::as_str)
@@ -141,12 +150,12 @@ impl DeliveryClaims<'_> {
         kind_of(self.0)
     }
     /// Versión de formato que declara la entrega.
-    pub(crate) fn version(&self) -> &Value {
-        &self.0[VERSION]
+    pub(crate) fn version(&self) -> Option<&Value> {
+        self.0.get(VERSION)
     }
     /// Identificador del recibo que declara la entrega.
-    pub(crate) fn receipt_id(&self) -> &Value {
-        &self.0[RECEIPT_ID]
+    pub(crate) fn receipt_id(&self) -> Option<&str> {
+        self.0.get(RECEIPT_ID).and_then(Value::as_str)
     }
     /// Petición a la que responde una ampliación.
     pub(crate) fn request_id(&self) -> Option<&str> {
@@ -154,11 +163,11 @@ impl DeliveryClaims<'_> {
     }
     /// Posiciones que la entrega dice revelar.
     pub(crate) fn slots(&self) -> Option<Vec<u16>> {
-        format::positions(&self.0[SLOTS])
+        self.0.get(SLOTS).and_then(format::positions)
     }
     /// Presentación SD-JWT: recibo y revelaciones.
     pub(crate) fn presentation(&self) -> Option<&str> {
-        self.0[PRESENTATION].as_str()
+        self.0.get(PRESENTATION).and_then(Value::as_str)
     }
 }
 

@@ -25,6 +25,7 @@ pub struct Sink {
 }
 
 impl Sink {
+    /// Destino que recibe cada línea ya formateada por `write`.
     pub fn new(
         format: Format,
         write: impl Fn(&[u8]) -> io::Result<()> + Send + Sync + 'static,
@@ -109,6 +110,7 @@ fn component(target: &str) -> &str {
 }
 
 impl DiagnosticsLayer {
+    /// Capa que escribe en `sinks` con el nivel y los límites de `config`.
     pub fn new(sinks: Vec<Sink>, config: &Config) -> Self {
         Self {
             sinks,

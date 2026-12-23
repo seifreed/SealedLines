@@ -90,20 +90,20 @@ fn field<const N: usize>(frame: &[u8], at: usize) -> Result<[u8; N], CodeError> 
 
 /// Valida una trama leída: marca, versión, tamaño y coherencia de sus campos.
 pub(super) fn parse(frame: &[u8]) -> Result<Frame<'_>, CodeError> {
-    if frame.len() <= VERSION_AT || frame[..VERSION_AT] != MAGIC {
+    let Some(version) = frame.strip_prefix(&MAGIC).and_then(<[u8]>::first) else {
         return Err(CodeError::Frame);
-    }
-    if frame[VERSION_AT] != FRAME_VERSION {
+    };
+    if *version != FRAME_VERSION {
         return Err(CodeError::Version);
     }
-    if frame.len() <= HEADER || frame.len() > HEADER + CHUNK {
+    let chunk = frame.get(HEADER..).unwrap_or_default();
+    if chunk.is_empty() || chunk.len() > CHUNK {
         return Err(CodeError::Frame);
     }
     let total = usize::from(u16::from_be_bytes(field(frame, TOTAL_AT)?));
     let index = usize::from(u16::from_be_bytes(field(frame, INDEX_AT)?));
     let length = usize::try_from(u32::from_be_bytes(field(frame, LENGTH_AT)?))
         .map_err(|_| CodeError::Frame)?;
-    let chunk = &frame[HEADER..];
     if !coherent(total, index, length, chunk.len()) {
         return Err(CodeError::Frame);
     }

@@ -444,9 +444,9 @@ fn exposure_counts_cumulative_positions_without_anonymity_score() {
             })
             .collect();
         let report = Exposure::from_lines(&lines);
-        assert_eq!(report.total, total as usize);
-        assert_eq!(report.shared, shared as usize);
-        assert_eq!(report.private, (total - shared) as usize);
+        assert_eq!(report.total, usize::from(total));
+        assert_eq!(report.shared, usize::from(shared));
+        assert_eq!(report.private, usize::from(total - shared));
         assert_eq!(report.private_percent, expected);
     }
 }

@@ -1,3 +1,5 @@
+//! Contratos de lectura del formato sobre los ejemplos públicos de
+//! interoperabilidad: esquemas, límites y reglas de cada documento.
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
 use sealedlines_protocol::{
     DELIVERY_LIMIT, Error, REQUEST_LIMIT,

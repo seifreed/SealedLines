@@ -3,19 +3,27 @@
 /// Mensaje fijado por la fuente: alias del participante y texto.
 #[derive(Clone, PartialEq, Eq)]
 pub struct FrozenLine {
+    /// Letra que sustituye al nombre del participante.
     pub alias: String,
+    /// Texto del mensaje.
     pub text: String,
 }
 
 /// Posición de un recibo tal como la ve quien lo lee.
 #[derive(Clone, PartialEq, Eq)]
 pub enum VisibleLine {
+    /// Posición sin revelar: puede ser un mensaje o, en la v2, relleno.
     Private {
+        /// Posición en el recibo, desde 1.
         position: u16,
     },
+    /// Posición revelada por una entrega.
     Revealed {
+        /// Posición en el recibo, desde 1.
         position: u16,
+        /// Alias del participante.
         alias: String,
+        /// Texto del mensaje.
         text: String,
     },
 }

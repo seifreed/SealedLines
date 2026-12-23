@@ -16,10 +16,7 @@ pub(super) fn validate(value: &Value) -> Result<(), Rejection> {
     if !slots.is_sorted_by(|before, after| before < after) {
         return Err(because("slot_order", Error::Profile));
     }
-    decode_exact(
-        claims.receipt_id().as_str().ok_or(Error::Format)?,
-        DIGEST_BYTES,
-    )?;
+    decode_exact(claims.receipt_id().ok_or(Error::Format)?, DIGEST_BYTES)?;
     let presentation = claims.presentation().ok_or(Error::Format)?;
     if presentation.len() > PRESENTATION_LIMIT {
         return Err(over(PRESENTATION_LIMIT));

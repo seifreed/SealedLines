@@ -889,7 +889,10 @@ fn read_new_sources_and_rejections(json: &str) {
             json.replace("\"text\":", "\"text\":[[[[[[[[[[[[]]]]]]]]]]]],\"x\":"),
             "depth",
         ),
-        (json[..json.len() - 1].to_owned(), "json"),
+        (
+            json.chars().take(json.chars().count() - 1).collect(),
+            "json",
+        ),
     ] {
         assert!(
             ImportSession::parse_telegram(bytes.as_bytes()).is_err(),

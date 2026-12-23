@@ -23,10 +23,14 @@ pub fn render(
     for y in 0..matrix.size {
         for x in 0..matrix.size {
             let i = y * matrix.size + x;
-            if packed[i / 8] & (0x80 >> (i % 8)) != 0 {
+            let dark = packed
+                .get(i / 8)
+                .is_some_and(|byte| byte & (0x80 >> (i % 8)) != 0);
+            if dark {
                 for dy in 0..scale {
-                    for dx in 0..scale {
-                        luma[(margin + y * scale + dy) * side + margin + x * scale + dx] = 20;
+                    let row = (margin + y * scale + dy) * side + margin + x * scale;
+                    if let Some(pixels) = luma.get_mut(row..row + scale) {
+                        pixels.fill(20);
                     }
                 }
             }

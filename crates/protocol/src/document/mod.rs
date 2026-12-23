@@ -15,7 +15,8 @@ pub use altered::altered_copy;
 pub(crate) use compact::read_compact;
 pub use envelope::{Declared, Envelope};
 pub(crate) use envelope::{
-    DeliveryClaims, answer_request, delivery_claims, delivery_envelope, request_envelope,
+    DeliveryClaims, KEY_X, KEY_Y, answer_request, delivery_claims, delivery_envelope,
+    request_envelope,
 };
 
 use crate::{

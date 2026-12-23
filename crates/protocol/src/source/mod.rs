@@ -10,6 +10,7 @@ pub use consent::{Decision, Issued, SourcePreview};
 
 use crate::{
     Envelope, Error, FrozenLine, VerifiedDelivery, ViewerCase, VisibleLine,
+    document::{KEY_X, KEY_Y},
     format::TYPE_HEADER,
     limits::LABEL_LIMIT,
     viewer::{Origin, verify},
@@ -158,5 +159,5 @@ fn public_jwk(secret: &SecretKey) -> Option<Value> {
     let public = secret.public_key().to_sec1_point(false);
     let x = BASE64_URL_SAFE_NO_PAD.encode(public.x()?);
     let y = BASE64_URL_SAFE_NO_PAD.encode(public.y()?);
-    Some(json!({"kty":"EC","crv":"P-256","x":x,"y":y}))
+    Some(json!({"kty": "EC", "crv": "P-256", KEY_X: x, KEY_Y: y}))
 }

@@ -316,7 +316,7 @@ impl StoreGate for MemoryGate {
         locked(&self.stores)
             .iter()
             .find(|(owner, created)| *owner == mode && created.phrase.as_str() == phrase.as_str())
-            .map(|(_, created)| Box::new(created.store.clone()) as OpenStore)
+            .map(|(_, created)| -> OpenStore { Box::new(created.store.clone()) })
             .ok_or(VaultError::Open)
     }
     fn set_duress(

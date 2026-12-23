@@ -172,7 +172,8 @@ fn overwrite(path: &Path) -> std::io::Result<()> {
     // Desde el principio: la sal de SQLCipher está en los primeros 16 bytes.
     while remaining > 0 {
         let chunk = usize::try_from(remaining).map_or(zeros.len(), |left| left.min(zeros.len()));
-        file.write_all(&zeros[..chunk])?;
+        // `chunk` nunca supera el bloque: se acaba de acotar con él.
+        file.write_all(zeros.get(..chunk).unwrap_or(&zeros))?;
         remaining = remaining.saturating_sub(u64::try_from(chunk).unwrap_or(u64::MAX));
     }
     file.sync_all()

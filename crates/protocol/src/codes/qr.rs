@@ -19,7 +19,9 @@ const FIRST_MODULE: u8 = 0x80;
 /// oscuro), en base64.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Matrix {
+    /// Módulos por lado.
     pub size: usize,
+    /// Módulos por filas, un bit cada uno, en base64.
     pub modules: String,
 }
 impl Matrix {
@@ -33,8 +35,10 @@ impl Matrix {
         let size = code.width();
         let mut packed = vec![0u8; (size * size).div_ceil(MODULES_PER_BYTE)];
         for (i, color) in code.to_colors().into_iter().enumerate() {
-            if color == qrcode::Color::Dark {
-                packed[i / MODULES_PER_BYTE] |= FIRST_MODULE >> (i % MODULES_PER_BYTE);
+            if color == qrcode::Color::Dark
+                && let Some(byte) = packed.get_mut(i / MODULES_PER_BYTE)
+            {
+                *byte |= FIRST_MODULE >> (i % MODULES_PER_BYTE);
             }
         }
         Ok(Self {
@@ -63,8 +67,10 @@ pub fn read_image(width: usize, height: usize, luma: &[u8]) -> Result<Vec<Vec<u8
     // El decodificador recibe imágenes que no controlamos: un fallo interno
     // suyo se trata como «no hay código» y no detiene el controlador.
     std::panic::catch_unwind(|| {
-        let mut image =
-            rqrr::PreparedImage::prepare_from_greyscale(width, height, |x, y| luma[y * width + x]);
+        let mut image = rqrr::PreparedImage::prepare_from_greyscale(width, height, |x, y| {
+            // El tamaño ya se comprobó: fuera de la imagen no hay nada oscuro.
+            luma.get(y * width + x).copied().unwrap_or(u8::MAX)
+        });
         image
             .detect_grids()
             .into_iter()

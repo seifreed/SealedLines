@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{
     Envelope, Error, Operation,
-    document::{DeliveryClaims, Document, read_compact, read_document},
+    document::{DeliveryClaims, Document, KEY_X, KEY_Y, read_compact, read_document},
     format::{self, DELIVERY_TYPE, RECEIPT_TYPE},
 };
 use affinidi_sd_jwt::{
@@ -29,7 +29,10 @@ pub(crate) fn verify_initial_from(bytes: &[u8], origin: Origin) -> Result<Verifi
     let envelope = Envelope::read(bytes).map_err(|e| origin.rejected("envelope", e))?;
     match envelope.kind() {
         Operation::Initial => {
-            let mut verified = verify(&envelope, envelope.key(), origin)?;
+            let key = envelope
+                .key()
+                .ok_or_else(|| origin.rejected("key", Error::Profile))?;
+            let mut verified = verify(&envelope, key, origin)?;
             verified.envelope = bytes.to_vec();
             Ok(verified)
         }
@@ -139,7 +142,7 @@ fn verify_outer_delivery<'a>(
 /// Clave de verificación a partir de las coordenadas de una clave pública JWK.
 fn decoding_key(key: &Value, origin: Origin) -> Result<DecodingKey, Error> {
     let coordinate = |name: &str| key.get(name).and_then(Value::as_str);
-    let (Some(x), Some(y)) = (coordinate("x"), coordinate("y")) else {
+    let (Some(x), Some(y)) = (coordinate(KEY_X), coordinate(KEY_Y)) else {
         return Err(origin.rejected("key", Error::Profile));
     };
     DecodingKey::from_ec_components(x, y).map_err(|_| origin.rejected("key", Error::Profile))
@@ -170,11 +173,11 @@ fn verify_receipt(delivery: &Value, verifier: JoseVerifier) -> Result<SignedRece
     let sd_jwt = SdJwt::parse(presentation, &Sha256Hasher)
         .map_err(|_| origin.rejected("presentation", Error::Profile))?;
     let id = Sha256Hasher.hash_b64(sd_jwt.jws.as_bytes());
-    if delivery.receipt_id().as_str() != Some(id.as_str()) {
+    if delivery.receipt_id() != Some(id.as_str()) {
         return Err(origin.rejected("receipt_id", Error::ReceiptConflict));
     }
     let payload = verifier.check(&sd_jwt.jws)?;
-    if &payload[format::VERSION] != delivery.version() {
+    if payload.get(format::VERSION) != delivery.version() {
         return Err(origin.rejected("version", Error::Version));
     }
     let claims = verifier::verify(
