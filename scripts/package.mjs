@@ -17,8 +17,8 @@ const excerpt = (text) =>
     .find(Boolean)
     ?.replace(/(?:[A-Za-z]:)?[\\/][^\s'"]*/g, "<ruta>")
     .slice(0, 200) ?? "";
-const capture = (name, args) => {
-  const result = spawnSync(name, args, { encoding: "utf8" });
+const capture = (name, args, options = {}) => {
+  const result = spawnSync(name, args, { encoding: "utf8", ...options });
   if (result.status !== 0) {
     const detail = excerpt(result.stderr);
     throw new Error(
@@ -121,7 +121,8 @@ const report = {
   node: process.version,
   npm: process.env.npm_execpath
     ? capture(process.execPath, [process.env.npm_execpath, "--version"])
-    : capture("npm", ["--version"]),
+    : // En Windows npm es un .cmd y Node solo lo ejecuta a través del intérprete.
+      capture("npm", ["--version"], { shell: process.platform === "win32" }),
   executable: { sha256: sha(await readFile(executable)) },
   web: await manifest("ui/dist"),
   bundles: await manifest(join(target, "release/bundle")).catch((error) => {
