@@ -20,55 +20,73 @@ fn v09_signed_selection_mismatch_rejected_without_state_change() {
     ));
 }
 
-#[test]
-fn v12_signed_receipt_profile_errors() {
+/// Entrega inicial con todas sus firmas válidas cuyo recibo se alteró antes
+/// de firmarlo: solo el perfil del recibo puede rechazarla.
+fn initial_with_receipt(edit: impl Fn(&mut Value)) -> Vec<u8> {
     let source = source(3);
     let initial = source.delivery(&[3], None).unwrap();
     let envelope: Value = serde_json::from_slice(&initial).unwrap();
     let (_, payload) = read_compact(envelope["delivery"].as_str().unwrap()).unwrap();
-    let delivery: Value = serde_json::from_slice(&payload).unwrap();
-    let presentation = delivery["presentation"].as_str().unwrap();
+    let mut delivery: Value = serde_json::from_slice(&payload).unwrap();
+    let presentation = delivery["presentation"].as_str().unwrap().to_owned();
     let (receipt_jws, disclosures) = presentation.split_once('~').unwrap();
     let (_, bytes) = read_compact(receipt_jws).unwrap();
-    let receipt: Value = serde_json::from_slice(&bytes).unwrap();
-    for variant in 0..5 {
-        let mut receipt = receipt.clone();
-        match variant {
-            0 => {
-                receipt.as_object_mut().unwrap().remove("m002");
-            }
-            1 => {
-                receipt["m002"] = receipt["m001"].clone();
-            }
-            2 => {
-                receipt["m004"] = receipt["m003"].clone();
-            }
-            3 => {
-                receipt["n"] = json!(257);
-            }
-            _ => {
-                // La revelación de m003 no puede ocupar una casilla de nombre distinto.
-                let third = receipt["m003"].clone();
-                receipt["m003"] = receipt["m002"].clone();
-                receipt["m002"] = third;
-            }
-        }
-        let receipt = source
-            .signer
-            .sign_jwt(&json!({"typ":"sealedlines+sd-jwt"}), &receipt)
-            .unwrap();
-        let mut delivery = delivery.clone();
-        delivery["receiptId"] = Sha256Hasher.hash_b64(receipt.as_bytes()).into();
-        delivery["presentation"] = format!("{receipt}~{disclosures}").into();
-        let outer = source
-            .signer
-            .sign_jwt(&json!({"typ":"sealedlines-delivery+jwt"}), &delivery)
-            .unwrap();
-        let bytes =
-            serde_json::to_vec(&json!({"v":1,"kind":"initial","key":source.key,"delivery":outer}))
-                .unwrap();
-        assert!(verify_initial(&bytes).is_err());
-    }
+    let mut receipt: Value = serde_json::from_slice(&bytes).unwrap();
+    edit(&mut receipt);
+    let receipt = source
+        .signer
+        .sign_jwt(&json!({"typ":"sealedlines+sd-jwt"}), &receipt)
+        .unwrap();
+    delivery["receiptId"] = Sha256Hasher.hash_b64(receipt.as_bytes()).into();
+    delivery["presentation"] = format!("{receipt}~{disclosures}").into();
+    let outer = source
+        .signer
+        .sign_jwt(&json!({"typ":"sealedlines-delivery+jwt"}), &delivery)
+        .unwrap();
+    serde_json::to_vec(&json!({"v":1,"kind":"initial","key":source.key,"delivery":outer})).unwrap()
+}
+
+#[test]
+fn v12_receipt_with_a_missing_position_is_rejected() {
+    let bytes = initial_with_receipt(|receipt| {
+        receipt.as_object_mut().unwrap().remove("m002");
+    });
+    assert!(verify_initial(&bytes).is_err());
+}
+
+#[test]
+fn v12_receipt_with_a_repeated_position_is_rejected() {
+    let bytes = initial_with_receipt(|receipt| {
+        receipt["m002"] = receipt["m001"].clone();
+    });
+    assert!(verify_initial(&bytes).is_err());
+}
+
+#[test]
+fn v12_receipt_with_a_position_beyond_its_count_is_rejected() {
+    let bytes = initial_with_receipt(|receipt| {
+        receipt["m004"] = receipt["m003"].clone();
+    });
+    assert!(verify_initial(&bytes).is_err());
+}
+
+#[test]
+fn v12_receipt_with_a_count_above_the_maximum_is_rejected() {
+    let bytes = initial_with_receipt(|receipt| {
+        receipt["n"] = json!(257);
+    });
+    assert!(verify_initial(&bytes).is_err());
+}
+
+#[test]
+fn v12_disclosure_in_a_slot_of_another_name_is_rejected() {
+    let bytes = initial_with_receipt(|receipt| {
+        // La revelación de m003 no puede ocupar una casilla de nombre distinto.
+        let third = receipt["m003"].clone();
+        receipt["m003"] = receipt["m002"].clone();
+        receipt["m002"] = third;
+    });
+    assert!(verify_initial(&bytes).is_err());
 }
 
 /// La comprobación propia de una emisión recién firmada solo puede fallar por

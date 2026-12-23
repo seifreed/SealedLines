@@ -94,6 +94,13 @@ fn assert_clean(events: &[Value]) {
         assert!(!event.to_string().contains("[redacted]"), "{event}");
     }
 }
+/// Solo avisos y errores, de cualquier componente.
+fn loud(events: &[Value]) -> Vec<&Value> {
+    events
+        .iter()
+        .filter(|e| e["level"] == "WARN" || e["level"] == "ERROR")
+        .collect()
+}
 fn at_level(events: &[Value], level: &str) -> usize {
     events.iter().filter(|e| e["level"] == level).count()
 }
@@ -122,10 +129,16 @@ fn source_vault() -> (tempfile::TempDir, std::path::PathBuf, Vault) {
 }
 
 mod create;
+mod list;
+mod migration;
 
+mod log_migration;
 mod log_open;
+mod log_outbox;
+mod log_refusals;
 mod log_stored;
 mod log_writes;
 mod open;
 mod persistence;
-mod process;
+mod process_cut;
+mod process_restart;

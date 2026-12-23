@@ -87,17 +87,24 @@ fn create_with(phrase: String) -> (Limits, Option<&'static str>) {
     (shown, view.error_code)
 }
 
+/// El mínimo cuenta caracteres, no bytes.
 #[test]
-fn projection_phrase_limits_are_the_ones_the_core_enforces() {
+fn projection_phrase_minimum_is_the_one_the_core_enforces() {
     let limits = Limits::CORE;
     let refused = (limits, Some("VAULT_PHRASE"));
     let accepted = (limits, None);
-    // El mínimo cuenta caracteres, no bytes.
     assert_eq!(
         create_with("ñ".repeat(limits.phrase_min_chars - 1)),
         refused
     );
     assert_eq!(create_with("ñ".repeat(limits.phrase_min_chars)), accepted);
+}
+
+#[test]
+fn projection_phrase_maximum_is_the_one_the_core_enforces() {
+    let limits = Limits::CORE;
+    let refused = (limits, Some("VAULT_PHRASE"));
+    let accepted = (limits, None);
     assert_eq!(create_with("f".repeat(limits.phrase_max_bytes)), accepted);
     assert_eq!(
         create_with("f".repeat(limits.phrase_max_bytes + 1)),
@@ -105,18 +112,26 @@ fn projection_phrase_limits_are_the_ones_the_core_enforces() {
     );
 }
 
-#[test]
-fn projection_label_limit_is_the_one_the_core_enforces() {
-    let limits = Limits::CORE;
+/// Fuente con un borrador de un mensaje. Devuelve el código con el que el
+/// núcleo responde a la vista previa de ese rótulo y esas posiciones.
+fn preview(label: String, slots: Vec<u16>) -> Option<&'static str> {
     let mut desk = Desk::unlocked(DesktopMode::Source);
     desk.draft_of(&["Texto ficticio"]);
-    let mut preview = |label: String, slots: Vec<u16>| {
-        desk.attempt(Action::PreviewInitial(PreviewInitial { label, slots }))
-            .error_code
-    };
+    desk.attempt(Action::PreviewInitial(PreviewInitial { label, slots }))
+        .error_code
+}
+
+#[test]
+fn projection_label_of_the_maximum_length_is_accepted() {
+    let limits = Limits::CORE;
     assert_eq!(preview("ñ".repeat(limits.label_max_chars), vec![1]), None);
-    // La interfaz no valida el borrador: sin rótulo, con uno demasiado largo
-    // o sin posiciones lo rechaza el núcleo, con un mensaje que lo explica.
+}
+
+/// La interfaz no valida el borrador: sin rótulo, con uno demasiado largo o
+/// sin posiciones lo rechaza el núcleo, con un mensaje que lo explica.
+#[test]
+fn projection_draft_the_interface_did_not_validate_is_refused_by_the_core() {
+    let limits = Limits::CORE;
     for (label, slots) in [
         ("ñ".repeat(limits.label_max_chars + 1), vec![1]),
         ("   ".into(), vec![1]),
@@ -134,12 +149,15 @@ fn import_refusal(desk: &mut Desk, bytes: &[u8]) -> (Option<&'static str>, Optio
     (view.error_code, view.help)
 }
 
+fn refused(reason: ImportReason) -> Option<Help> {
+    Some(Help::Import { reason })
+}
+
+/// Un registro por línea: el último admitido y uno más.
 #[test]
-fn projection_import_limits_are_the_ones_the_importer_enforces() {
+fn projection_import_record_limit_is_the_one_the_importer_enforces() {
     let mut desk = Desk::unlocked(DesktopMode::Source);
     let limits = desk.run(Action::Status {}).limits;
-    let refused = |reason| Some(Help::Import { reason });
-    // Un registro por línea: el último admitido y uno más.
     let records = transcript(limits.import_max_records);
     assert_eq!(import_refusal(&mut desk, &records), (None, None));
     let one_more = transcript(limits.import_max_records + 1);
@@ -147,7 +165,13 @@ fn projection_import_limits_are_the_ones_the_importer_enforces() {
         import_refusal(&mut desk, &one_more),
         (Some("IMP_COUNT"), refused(ImportReason::Count))
     );
-    // Un solo mensaje que llena el archivo justo hasta el límite y un byte más.
+}
+
+/// Un solo mensaje que llena el archivo justo hasta el límite y un byte más.
+#[test]
+fn projection_import_size_limit_is_the_one_the_importer_enforces() {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    let limits = desk.run(Action::Status {}).limits;
     let header = "21/12/26, 9:15 - Iris: ";
     let filled = |size: usize| format!("{header}{}\n", "a".repeat(size - header.len() - 1));
     let largest = filled(limits.import_max_bytes);
@@ -181,8 +205,9 @@ fn projection_scan_limit_is_the_one_the_reader_enforces() {
     assert_eq!(image(side, side + 1), Some("QR_IMAGE"));
 }
 
-#[test]
-fn projection_range_bounds_are_the_ones_the_review_accepts() {
+/// Fuente con siete registros importados. Devuelve los extremos que
+/// propone la pantalla y el total.
+fn seven_records() -> (Desk, usize, usize, usize) {
     let mut desk = Desk::unlocked(DesktopMode::Source);
     let Screen::Import { bounds, total, .. } = desk.import(".txt", &transcript(7)).screen else {
         panic!("Revisión de la importación")
@@ -190,14 +215,32 @@ fn projection_range_bounds_are_the_ones_the_review_accepts() {
     let Some(RangeBounds { first, last }) = bounds else {
         panic!("Extremos del tramo")
     };
+    (desk, first, last, total)
+}
+fn prepare(desk: &mut Desk, start: usize, end: usize) -> Option<&'static str> {
+    desk.attempt(Action::PrepareRange(PrepareRange { start, end }))
+        .error_code
+}
+
+#[test]
+fn projection_range_bounds_are_the_first_and_last_record() {
+    let (_desk, first, last, total) = seven_records();
     assert_eq!((first, last, total), (1, 7, 7));
-    let mut prepare = |start, end| {
-        desk.attempt(Action::PrepareRange(PrepareRange { start, end }))
-            .error_code
-    };
+}
+
+#[test]
+fn projection_range_inside_the_bounds_is_accepted() {
+    let (mut desk, first, last, _) = seven_records();
+    let mut prepare = |start, end| prepare(&mut desk, start, end);
     assert_eq!(prepare(first, first), None);
     assert_eq!(prepare(last, last), None);
     assert_eq!(prepare(first, last), None);
+}
+
+#[test]
+fn projection_range_outside_the_bounds_is_refused() {
+    let (mut desk, first, last, _) = seven_records();
+    let mut prepare = |start, end| prepare(&mut desk, start, end);
     assert_eq!(prepare(first - 1, first), Some("IMP_RANGE"));
     assert_eq!(prepare(last, last + 1), Some("IMP_RANGE"));
 }

@@ -1,31 +1,44 @@
 //! Revisión de la importación: ayuda, líneas citadas y texto señalado.
 use super::*;
 
+/// Fallos de la importación, en el orden en que el núcleo los declara.
+const IMPORT_ERRORS: [ImportError; 11] = [
+    ImportError::Input,
+    ImportError::Size,
+    ImportError::Encoding,
+    ImportError::Header,
+    ImportError::Count,
+    ImportError::Range,
+    ImportError::Barrier,
+    ImportError::Participants,
+    ImportError::Review,
+    ImportError::DateOrder,
+    ImportError::Json,
+];
+fn import(reason: ImportReason) -> Help {
+    Help::Import { reason }
+}
+
+/// La ayuda no cambia si el fallo llega envuelto por un caso de uso.
 #[test]
-fn projection_help_follows_the_import_read_failures() {
-    let helped: Vec<_> = [
-        ImportError::Input,
-        ImportError::Size,
-        ImportError::Encoding,
-        ImportError::Header,
-        ImportError::Count,
-        ImportError::Range,
-        ImportError::Barrier,
-        ImportError::Participants,
-        ImportError::Review,
-        ImportError::DateOrder,
-        ImportError::Json,
-    ]
-    .into_iter()
-    .filter_map(|error| {
-        // La ayuda no cambia si el fallo llega envuelto por un caso de uso.
+fn projection_help_is_the_same_when_a_use_case_wraps_the_failure() {
+    for error in IMPORT_ERRORS {
         let wrapped = Failure::from(sealedlines_app::AppError::Import(error));
         let direct = Failure::from(error);
         assert_eq!((wrapped.help, wrapped.code), (direct.help, direct.code));
-        direct.help.map(|help| (direct.code, help))
-    })
-    .collect();
-    let import = |reason| Help::Import { reason };
+    }
+}
+
+/// Tienen ayuda los fallos de leer el archivo, no los de revisar el tramo.
+#[test]
+fn projection_help_follows_the_import_read_failures() {
+    let helped: Vec<_> = IMPORT_ERRORS
+        .into_iter()
+        .filter_map(|error| {
+            let direct = Failure::from(error);
+            direct.help.map(|help| (direct.code, help))
+        })
+        .collect();
     assert_eq!(
         helped,
         [
@@ -37,47 +50,82 @@ fn projection_help_follows_the_import_read_failures() {
             ("IMP_JSON", import(ImportReason::Json)),
         ]
     );
+}
+
+/// Fuente que acaba de elegir un archivo ilegible. Devuelve la vista del fallo.
+fn unreadable_import() -> (Desk, View) {
     let mut desk = Desk::memory();
     desk.unlock(DesktopMode::Source);
     let unreadable = desk.file("roto.txt");
     std::fs::write(&unreadable, b"\xff\xfe").unwrap();
     desk.offer(unreadable);
     let view = desk.attempt(Action::Import {});
+    (desk, view)
+}
+
+#[test]
+fn projection_help_accompanies_the_failed_import() {
+    let (_desk, view) = unreadable_import();
     assert_eq!(view.help, Some(import(ImportReason::Encoding)));
-    // La ayuda acompaña al fallo, no se queda en la pantalla.
+}
+
+/// La ayuda acompaña al fallo, no se queda en la pantalla.
+#[test]
+fn projection_help_does_not_stay_on_the_screen() {
+    let (mut desk, _) = unreadable_import();
     assert_eq!(desk.run(Action::Status {}).help, None);
+}
+
+#[test]
+fn projection_help_is_absent_for_a_refused_range() {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
     desk.import(".txt", &transcript(3));
     let view = desk.attempt(Action::PrepareRange(PrepareRange { start: 3, end: 9 }));
     assert_eq!((view.error_code, view.help), (Some("IMP_RANGE"), None));
 }
 
-#[test]
-fn projection_import_rows_cite_lines_and_flag_invisible_text() {
-    let mut desk = Desk::memory();
-    desk.unlock(DesktopMode::Source);
-    let rows_of = |desk: &mut Desk, suffix: &str, bytes: &[u8]| {
-        desk.import(suffix, bytes);
-        let query = String::new();
-        let Screen::Import { rows, .. } = desk
-            .run(Action::ReviewPage(ReviewPage { page: 0, query }))
-            .screen
-        else {
-            panic!("Revisión de la importación")
-        };
-        rows
+/// Importa y devuelve las filas de la primera página de la revisión.
+fn rows_of(desk: &mut Desk, suffix: &str, bytes: &[u8]) -> Vec<ReviewRow> {
+    desk.import(suffix, bytes);
+    let query = String::new();
+    let Screen::Import { rows, .. } = desk
+        .run(Action::ReviewPage(ReviewPage { page: 0, query }))
+        .screen
+    else {
+        panic!("Revisión de la importación")
     };
+    rows
+}
+/// Filas de un TXT de dos mensajes, el segundo con un carácter invisible.
+fn rows_with_an_invisible_character() -> Vec<ReviewRow> {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
     let text = "21/12/26, 9:15 - Iris: Texto ficticio\n21/12/26, 9:16 - Iris: Con\u{200b}marca\n";
-    let rows = rows_of(&mut desk, ".txt", text.as_bytes());
+    rows_of(&mut desk, ".txt", text.as_bytes())
+}
+
+#[test]
+fn projection_import_rows_flag_invisible_text() {
+    let rows = rows_with_an_invisible_character();
     let flagged: Vec<_> = rows.iter().map(|row| row.marked.is_some()).collect();
     assert_eq!(flagged, [false, true]);
-    assert_eq!(rows[0].lines, Some((1, 1)));
-    assert_eq!(rows[1].lines, Some((2, 2)));
     for row in &rows {
         assert_eq!(
             row.marked.is_some(),
             row.warnings.contains(&ImportWarning::Invisible)
         );
     }
+}
+
+#[test]
+fn projection_import_rows_of_a_text_file_cite_their_lines() {
+    let rows = rows_with_an_invisible_character();
+    assert_eq!(rows[0].lines, Some((1, 1)));
+    assert_eq!(rows[1].lines, Some((2, 2)));
+}
+
+#[test]
+fn projection_import_rows_of_a_json_file_cite_no_lines() {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
     let telegram = include_bytes!("../../../../../examples/telegram/result.json");
     let rows = rows_of(&mut desk, ".json", telegram);
     assert!(!rows.is_empty() && rows.iter().all(|row| row.lines.is_none()));

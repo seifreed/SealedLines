@@ -124,7 +124,10 @@ const FILES = {
     "}",
   ),
   "crates/desktop/tests/ipc_golden.rs": rust(
-    '// {"type":"lock"} {"type":"open"} {"type":"locked"} {"type":"case_list"}',
+    '// {"type":"lock"} {"type":"open"}',
+  ),
+  "crates/desktop/tests/ipc_golden_views.rs": rust(
+    '// {"type":"locked"} {"type":"case_list"}',
   ),
   "src-tauri/Cargo.toml": manifest("sealedlines"),
   "src-tauri/src/main.rs": rust(
@@ -195,6 +198,10 @@ export const TEST_LOG = [
   ...target(
     "tests/ipc_golden.rs (target/debug/deps/ipc_golden-0a1b2c3d4e5f6071)",
     4,
+  ),
+  ...target(
+    "tests/ipc_golden_views.rs (target/debug/deps/ipc_golden_views-0a1b2c3d4e5f6071)",
+    2,
   ),
   "   Doc-tests sealedlines_protocol",
   "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",

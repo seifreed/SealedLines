@@ -244,6 +244,13 @@ test("C10: la dorada cubre cada acción y cada pantalla, y debe existir", () => 
   );
   assert.deepEqual(
     findingsOf(
+      inputs({ "crates/desktop/tests/ipc_golden_views.rs": null }),
+      name,
+    ),
+    ["falta crates/desktop/tests/ipc_golden_views.rs"],
+  );
+  assert.deepEqual(
+    findingsOf(
       inputs({ "crates/desktop/src/action.rs": "pub enum Action {}\n" }),
       name,
     ),

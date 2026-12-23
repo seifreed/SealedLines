@@ -1,0 +1,62 @@
+//! La revisión de la conversación importada: paginación y búsqueda.
+use super::{imported, listed};
+use crate::drafting::REVIEW_PAGE;
+
+#[test]
+fn review_first_page_is_full_and_announces_another() {
+    let drafting = imported(2 * REVIEW_PAGE + 5);
+    let (first, more) = listed(&drafting, 0, "");
+    assert_eq!(first, (1..=REVIEW_PAGE).collect::<Vec<_>>());
+    assert!(more);
+}
+
+#[test]
+fn review_last_page_holds_the_rest_and_announces_none() {
+    let drafting = imported(2 * REVIEW_PAGE + 5);
+    let (last, more) = listed(&drafting, 2, "");
+    assert_eq!(
+        last,
+        (2 * REVIEW_PAGE + 1..=2 * REVIEW_PAGE + 5).collect::<Vec<_>>()
+    );
+    assert!(!more);
+}
+
+/// Una página que no existe está vacía, no es un fallo.
+#[test]
+fn review_page_past_the_end_is_empty() {
+    let drafting = imported(2 * REVIEW_PAGE + 5);
+    assert_eq!(listed(&drafting, 3, ""), (Vec::new(), false));
+}
+
+/// Justo una página: no anuncia otra.
+#[test]
+fn review_exactly_one_page_announces_no_other() {
+    assert!(!listed(&imported(REVIEW_PAGE), 0, "").1);
+}
+
+#[test]
+fn search_ignores_case_and_looks_at_the_text() {
+    let drafting = imported(12);
+    assert_eq!(listed(&drafting, 0, "FICTICIO 12").0, [12]);
+    assert_eq!(listed(&drafting, 0, "ficticio 1").0, [1, 10, 11, 12]);
+}
+
+#[test]
+fn search_looks_at_the_label() {
+    let drafting = imported(12);
+    assert_eq!(listed(&drafting, 0, "bruno").0, [2, 4, 6, 8, 10, 12]);
+}
+
+#[test]
+fn search_without_a_match_lists_nothing() {
+    let drafting = imported(12);
+    assert!(listed(&drafting, 0, "no aparece").0.is_empty());
+}
+
+/// La búsqueda se pagina sobre lo que casa, no sobre el archivo.
+#[test]
+fn search_is_paged_over_what_matches() {
+    let long = imported(2 * REVIEW_PAGE + 2);
+    let (page, more) = listed(&long, 1, "Bruno");
+    assert_eq!((page.len(), more), (1, false));
+}

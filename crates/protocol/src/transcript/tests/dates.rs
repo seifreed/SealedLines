@@ -1,14 +1,46 @@
 //! Orden de las fechas: lo prueba el archivo o se pregunta.
 use super::*;
 
+/// Dos fechas que ningún campo mayor que 12 ordena.
+const UNPROVEN: &str = "1/2/26, 9:15 - Iris: Uno\n2/1/26, 9:15 - Iris: Dos";
+
 #[test]
-fn imp21_date_order_is_proven_by_the_file_or_asked() {
+fn imp05_date_without_proof_of_order_is_asked_before_review() {
+    // Sin un campo mayor que 12 el archivo no demuestra el orden: se pregunta.
+    let mut session = parse("3/4/26, 9:15 - Iris: Texto");
+    assert_eq!(session.date_order(), None);
+    assert_eq!(session.date_question(), Some((3, 4)));
+    assert!(matches!(
+        session.review_range(1, 1),
+        Err(ImportError::DateOrder)
+    ));
+}
+
+#[test]
+fn imp05_order_chosen_by_the_person_allows_review_with_a_warning() {
+    let mut session = parse("3/4/26, 9:15 - Iris: Texto");
+    session.set_date_order(DateOrder::DayMonth).unwrap();
+    assert_eq!(session.date_order(), Some(DateOrder::DayMonth));
+    assert!(
+        session.records[0]
+            .warnings
+            .contains(&Warning::AmbiguousDate)
+    );
+    assert!(session.review_range(1, 1).is_ok());
+}
+
+#[test]
+fn imp21_field_above_twelve_decides_the_whole_file_without_asking() {
     // Un campo mayor que 12 en cualquier cabecera decide todo el archivo.
     let session = parse("3/4/26, 9:15 - Iris: Uno\n25/4/26, 9:15 - Iris: Dos");
     assert_eq!(session.date_order(), Some(DateOrder::DayMonth));
     assert!(!session.date_order_by_person());
     assert_eq!(session.date_question(), None);
     assert!(session.records().iter().all(|r| r.warnings.is_empty()));
+}
+
+#[test]
+fn imp21_order_proven_by_the_file_cannot_be_changed_by_hand() {
     let mut session = parse("3/4/26, 9:15 - Iris: Uno\n3/25/26, 9:15 - Iris: Dos");
     assert_eq!(session.date_order(), Some(DateOrder::MonthDay));
     // Lo que demuestra el archivo no se puede cambiar a mano.
@@ -19,16 +51,29 @@ fn imp21_date_order_is_proven_by_the_file_or_asked() {
     ));
     assert_eq!(session.revision, revision);
     assert_eq!(session.date_order(), Some(DateOrder::MonthDay));
+}
+
+#[test]
+fn imp21_equal_day_and_month_everywhere_is_not_asked() {
     // Si día y mes coinciden siempre, el orden no cambia nada: no se pregunta.
     let mut session = parse("5/5/26, 9:15 - Iris: Uno\n6/6/26, 9:15 - Iris: Dos");
     assert_eq!(session.date_order(), Some(DateOrder::DayMonth));
     assert!(session.review_range(1, 2).unwrap().warnings().is_empty());
+}
+
+#[test]
+fn imp21_unproven_order_is_asked_and_warns_nothing_yet() {
     // Sin prueba: se pregunta, y la respuesta cambia la lectura.
-    let text = "1/2/26, 9:15 - Iris: Uno\n2/1/26, 9:15 - Iris: Dos";
-    let mut session = parse(text);
+    let text = UNPROVEN;
+    let session = parse(text);
     assert_eq!(session.date_order(), None);
     assert_eq!(session.date_question(), Some((1, 2)));
     assert!(session.records().iter().all(|r| r.warnings.is_empty()));
+}
+
+#[test]
+fn imp21_answer_changes_the_reading_and_marks_the_review_ambiguous() {
+    let mut session = parse(UNPROVEN);
     session.set_date_order(DateOrder::DayMonth).unwrap();
     // 1 de febrero y después 2 de enero: retrocede.
     assert!(
@@ -38,6 +83,13 @@ fn imp21_date_order_is_proven_by_the_file_or_asked() {
     );
     let stale = session.review_range(1, 2).unwrap();
     assert!(stale.warnings().contains(&Warning::AmbiguousDate));
+}
+
+#[test]
+fn imp21_changing_the_answer_rereads_the_file_and_invalidates_the_review() {
+    let mut session = parse(UNPROVEN);
+    session.set_date_order(DateOrder::DayMonth).unwrap();
+    let stale = session.review_range(1, 2).unwrap();
     // Cambiar la respuesta invalida la revisión anterior.
     session.set_date_order(DateOrder::MonthDay).unwrap();
     assert_eq!(session.date_order(), Some(DateOrder::MonthDay));

@@ -1,0 +1,258 @@
+//! Tramas: partir, reunir, límites, envíos ajenos, versiones y corrupción.
+use super::*;
+
+#[test]
+fn qr01_round_trip_keeps_exact_bytes_at_every_boundary() {
+    for length in [
+        1,
+        CHUNK - 1,
+        CHUNK,
+        CHUNK + 1,
+        5 * CHUNK,
+        1363,
+        MAX_TRANSFER,
+    ] {
+        let bytes = sample(length);
+        let frames = split(&bytes).unwrap();
+        assert_eq!(frames.len(), length.div_ceil(CHUNK));
+        assert!(frames.iter().all(|f| f.len() <= HEADER + CHUNK));
+        let mut assembler = Assembler::new();
+        assert_eq!(complete(&mut assembler, &frames), Some(bytes), "{length}");
+        // Tras completar, el lector queda limpio para otro envío.
+        assert_eq!(assembler.progress(), (0, 0));
+    }
+}
+
+#[test]
+fn qr02_real_exchange_files_survive_split_and_join() {
+    for bytes in [
+        &include_bytes!("../../../../../examples/interop/01-inicial.slines")[..],
+        &include_bytes!("../../../../../examples/interop/02-pedir-contexto.slines")[..],
+        &include_bytes!("../../../../../examples/interop/03-ampliacion.slines")[..],
+    ] {
+        let frames = split(bytes).unwrap();
+        let mut assembler = Assembler::new();
+        assert_eq!(complete(&mut assembler, &frames).as_deref(), Some(bytes));
+    }
+}
+
+#[test]
+fn qr03_empty_transfer_is_rejected() {
+    assert_eq!(split(&[]), Err(CodeError::Empty));
+}
+
+#[test]
+fn qr03_transfer_above_the_maximum_is_rejected() {
+    assert_eq!(split(&sample(MAX_TRANSFER + 1)), Err(CodeError::TooLarge));
+}
+
+#[test]
+fn qr03_transfer_of_the_maximum_size_fits_in_the_maximum_of_frames() {
+    assert_eq!(check_size(MAX_TRANSFER), Ok(()));
+    assert_eq!(MAX_TRANSFER, 49_152);
+    assert_eq!(split(&sample(MAX_TRANSFER)).unwrap().len(), MAX_FRAMES);
+}
+
+#[test]
+fn qr04_duplicates_disorder_and_losses_are_tolerated() {
+    let bytes = sample(7 * CHUNK + 40);
+    let frames = split(&bytes).unwrap();
+    let mut assembler = Assembler::new();
+    // Primera vuelta del ciclo: desordenada, con repeticiones y dos pérdidas.
+    for index in [5, 5, 2, 7, 0, 2, 2, 6, 5] {
+        let progress = assembler.push(&frames[index]).unwrap();
+        assert!(matches!(progress, Progress::Partial { total: 8, .. }));
+    }
+    assert_eq!(assembler.progress(), (5, 8));
+    // Segunda vuelta: el emisor sigue en bucle y aparecen las que faltaban.
+    assert_eq!(
+        assembler.push(&frames[1]).unwrap(),
+        Progress::Partial {
+            received: 6,
+            total: 8
+        }
+    );
+    assert_eq!(
+        assembler.push(&frames[4]).unwrap(),
+        Progress::Partial {
+            received: 7,
+            total: 8
+        }
+    );
+    assert_eq!(
+        assembler.push(&frames[3]).unwrap(),
+        Progress::Complete(bytes)
+    );
+}
+
+/// Dos envíos del mismo tamaño que solo difieren en un byte, y un lector
+/// que ya leyó la primera trama del primero.
+struct TwoTransfers {
+    reader: Assembler,
+    first: Vec<u8>,
+    second: Vec<u8>,
+    first_frames: Vec<Vec<u8>>,
+    second_frames: Vec<Vec<u8>>,
+}
+fn two_transfers() -> TwoTransfers {
+    let first = sample(3 * CHUNK);
+    let mut second = first.clone();
+    second[100] ^= 1;
+    let (a, b) = (split(&first).unwrap(), split(&second).unwrap());
+    let mut assembler = Assembler::new();
+    assembler.push(&a[0]).unwrap();
+    TwoTransfers {
+        reader: assembler,
+        first,
+        second,
+        first_frames: a,
+        second_frames: b,
+    }
+}
+
+#[test]
+fn qr05_frames_of_another_transfer_are_rejected_without_losing_progress() {
+    let TwoTransfers {
+        reader: mut assembler,
+        second_frames: b,
+        ..
+    } = two_transfers();
+    // Mismo tamaño y mismo número de tramas: solo cambia la huella.
+    for foreign in &b {
+        assert_eq!(assembler.push(foreign), Err(CodeError::Foreign));
+    }
+    // Otro tamaño.
+    assert_eq!(
+        assembler.push(&split(&sample(10)).unwrap()[0]),
+        Err(CodeError::Foreign)
+    );
+    assert_eq!(assembler.progress(), (1, 3));
+}
+
+#[test]
+fn qr05_transfer_completes_after_rejecting_foreign_frames() {
+    let TwoTransfers {
+        reader: mut assembler,
+        first,
+        first_frames: a,
+        second_frames: b,
+        ..
+    } = two_transfers();
+    assembler.push(&b[1]).unwrap_err();
+    assembler.push(&a[2]).unwrap();
+    assert_eq!(
+        assembler.push(&a[1]).unwrap(),
+        Progress::Complete(first.clone())
+    );
+}
+
+#[test]
+fn qr05_new_reader_accepts_the_other_transfer_whole() {
+    let TwoTransfers {
+        second,
+        second_frames: b,
+        ..
+    } = two_transfers();
+    // Un lector nuevo acepta el segundo envío completo.
+    assert_eq!(complete(&mut Assembler::new(), &b), Some(second));
+}
+
+#[test]
+fn qr06_frame_of_an_unknown_version_has_its_stable_code() {
+    let frames = split(&sample(2 * CHUNK + 5)).unwrap();
+    let mut assembler = Assembler::new();
+    let mut future = frames[0].clone();
+    future[2] = FRAME_VERSION + 1;
+    assert_eq!(assembler.push(&future), Err(CodeError::Version));
+    assert_eq!(CodeError::Version.code(), "QR_VERSION");
+}
+
+/// Tramas mal formadas de todas las maneras que el lector distingue.
+fn malformed_frames(frames: &[Vec<u8>]) -> Vec<Vec<u8>> {
+    let edit = |index: usize, change: &dyn Fn(&mut Vec<u8>)| {
+        let mut frame = frames[index].clone();
+        change(&mut frame);
+        frame
+    };
+    vec![
+        Vec::new(),
+        b"SL".to_vec(),
+        b"https://example.invalid/".to_vec(),
+        // Otra marca.
+        edit(0, &|f| f[0] = b'X'),
+        // Solo cabecera, sin trozo.
+        edit(0, &|f| f.truncate(HEADER)),
+        // Trozo intermedio más corto o más largo de lo debido.
+        edit(0, &|f| f.truncate(HEADER + CHUNK - 1)),
+        edit(0, &|f| f.push(0)),
+        // Último trozo con un byte de más.
+        edit(2, &|f| f.push(0)),
+        // Índice fuera del total.
+        edit(0, &|f| f[6] = 3),
+        // Total que no corresponde a la longitud.
+        edit(0, &|f| f[4] = 4),
+        // Total cero y longitud cero.
+        edit(0, &|f| f[4] = 0),
+        edit(0, &|f| f[7..11].copy_from_slice(&[0; 4])),
+        // Longitud por encima del máximo.
+        edit(0, &|f| f[7..11].copy_from_slice(&u32::MAX.to_be_bytes())),
+        edit(0, &|f| {
+            f[3..5].copy_from_slice(&257u16.to_be_bytes());
+            f[7..11].copy_from_slice(&u32::try_from(MAX_TRANSFER + 1).unwrap().to_be_bytes());
+        }),
+    ]
+}
+
+#[test]
+fn qr06_malformed_frames_are_frame_errors() {
+    let frames = split(&sample(2 * CHUNK + 5)).unwrap();
+    let mut assembler = Assembler::new();
+    let malformed = malformed_frames(&frames);
+    for frame in &malformed {
+        assert_eq!(assembler.push(frame), Err(CodeError::Frame), "{frame:?}");
+    }
+}
+
+#[test]
+fn qr06_reader_stays_clean_and_usable_after_malformed_frames() {
+    let frames = split(&sample(2 * CHUNK + 5)).unwrap();
+    let mut assembler = Assembler::new();
+    for frame in &malformed_frames(&frames) {
+        assembler.push(frame).unwrap_err();
+    }
+    assert_eq!(assembler.progress(), (0, 0));
+    assert_eq!(
+        complete(&mut assembler, &frames),
+        Some(sample(2 * CHUNK + 5))
+    );
+}
+
+#[test]
+fn qr07_corrupt_chunk_is_caught_by_the_digest_and_restarts_the_reading() {
+    let bytes = sample(3 * CHUNK);
+    let frames = split(&bytes).unwrap();
+    // Un trozo alterado conservando la cabecera y la huella anunciada.
+    let mut corrupt = frames[1].clone();
+    corrupt[HEADER + 10] ^= 0x40;
+    let mut assembler = Assembler::new();
+    assembler.push(&frames[0]).unwrap();
+    assembler.push(&corrupt).unwrap();
+    // La trama correcta repetida no sustituye a la ya guardada.
+    assembler.push(&frames[1]).unwrap();
+    assert_eq!(assembler.push(&frames[2]), Err(CodeError::Digest));
+    assert_eq!(assembler.progress(), (0, 0));
+}
+
+#[test]
+fn qr07_frame_with_an_altered_digest_is_another_transfer_and_the_next_cycle_completes() {
+    let bytes = sample(3 * CHUNK);
+    let frames = split(&bytes).unwrap();
+    let mut assembler = Assembler::new();
+    // La huella alterada identifica otro envío.
+    let mut forged = frames[1].clone();
+    forged[HEADER - 1] ^= 1;
+    assembler.push(&frames[0]).unwrap();
+    assert_eq!(assembler.push(&forged), Err(CodeError::Foreign));
+    // Con el ciclo siguiente la lectura se completa.
+    assert_eq!(complete(&mut assembler, &frames[1..]), Some(bytes));
+}

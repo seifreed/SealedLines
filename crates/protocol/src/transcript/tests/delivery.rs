@@ -1,8 +1,9 @@
 //! De la conversación importada a dos entregas verificadas.
 use super::*;
 
-#[test]
-fn imp15_imp16_imp18_import_to_two_deliveries() {
+/// Importa tres mensajes, entrega la posición 3 y amplía con la 2. Devuelve
+/// lo que ve quien recibe.
+fn viewer_after_two_deliveries() -> ViewerCase {
     let text = "21/12/26, 9:15 - ETIQUETA_FICTICIA: CUERPO_PRIVADO\n21/12/26, 9:16 - ETIQUETA_FICTICIA: <b>Literal</b> https://invalid.test 555000\n21/12/26, 9:16 - OTRA_ETIQUETA: Público\n";
     let mut session = parse(text);
     let review = session.review_range(1, 3).unwrap();
@@ -22,10 +23,23 @@ fn imp15_imp16_imp18_import_to_two_deliveries() {
         .unwrap()
         .unwrap();
     viewer.incorporate(&grant).unwrap();
+    viewer
+}
+
+/// IMP-15 e IMP-18: ni el texto ni el autor de la posición 1 llegan.
+#[test]
+fn imp15_position_never_delivered_stays_private_after_two_deliveries() {
+    let viewer = viewer_after_two_deliveries();
     assert!(matches!(
         viewer.visible_lines()[0],
         VisibleLine::Private { position: 1 }
     ));
+}
+
+/// IMP-16 e IMP-18: el texto se ve literal y el alias es estable.
+#[test]
+fn imp16_revealed_position_shows_the_literal_text_and_its_alias() {
+    let viewer = viewer_after_two_deliveries();
     assert!(
         matches!(&viewer.visible_lines()[1],VisibleLine::Revealed {position:2,alias,text} if alias=="A" && text=="<b>Literal</b> https://invalid.test 555000")
     );

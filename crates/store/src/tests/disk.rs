@@ -71,7 +71,21 @@ fn leak_secret(text: &str) -> Phrase {
     Phrase::new(Zeroizing::new(String::from(text))).unwrap()
 }
 
+/// Exportación sintética de iOS que leen las pruebas de entrada.
+const IOS_EXPORT: &[u8] = include_bytes!("../../../../examples/whatsapp/ios.txt");
+
+/// Deja la exportación de iOS en `conversation.TXT` dentro de `directory`.
+fn ios_export(directory: &Path) -> PathBuf {
+    let path = directory.join("conversation.TXT");
+    std::fs::write(&path, IOS_EXPORT).unwrap();
+    path
+}
+
+mod cancelled;
 mod exchange;
 mod input;
 mod leaks;
-mod log;
+mod log_exports;
+mod log_reads;
+mod padded;
+mod vaults;

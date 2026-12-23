@@ -1,312 +1,34 @@
+//! Pruebas del adaptador IPC, por tema. Aquí vive solo el apoyo que comparten.
 use super::*;
-use crate::setup::platform;
-use sealedlines_diagnostics::testing::{capture, named};
-use serde::Deserialize;
-use serde::de::IntoDeserializer;
-use serde::de::value::{Error, MapDeserializer};
 
-const SENTINEL: &str = "texto de una conversación";
+mod dialogs;
+mod log;
+mod reader;
+mod revoke;
+mod ui_error;
 
-fn kind_from(text: &str) -> Result<UiErrorKind, Error> {
-    UiErrorKind::deserialize(text.into_deserializer())
-}
-
-#[test]
-fn ui_error_kind_solo_admite_la_lista_cerrada() {
-    assert_eq!(kind_from("render").unwrap(), UiErrorKind::Render);
-    assert_eq!(
-        kind_from("unhandled_error").unwrap(),
-        UiErrorKind::UnhandledError
-    );
-    assert_eq!(
-        kind_from("unhandled_rejection").unwrap(),
-        UiErrorKind::UnhandledRejection
-    );
-    assert_eq!(kind_from("ipc_rejected").unwrap(), UiErrorKind::IpcRejected);
-    for rejected in ["Render", "otro", "", SENTINEL, "render "] {
-        assert!(kind_from(rejected).is_err(), "{rejected:?}");
-    }
-}
-
-#[test]
-fn ui_error_kind_rechaza_campos_y_texto_libre() {
-    let with_text = MapDeserializer::<_, Error>::new([("render", SENTINEL)].into_iter());
-    assert!(UiErrorKind::deserialize(with_text).is_err());
-    let with_fields =
-        MapDeserializer::<_, Error>::new([("kind", "render"), ("message", SENTINEL)].into_iter());
-    assert!(UiErrorKind::deserialize(with_fields).is_err());
-}
-
-#[test]
-fn ui_error_registra_solo_el_tipo() {
-    let ((), events) = capture(|| {
-        log_ui_error(UiErrorKind::Render);
-        log_ui_error(UiErrorKind::UnhandledError);
-        log_ui_error(UiErrorKind::UnhandledRejection);
-        log_ui_error(UiErrorKind::IpcRejected);
-    });
-    let reported = named(&events, "ui.error");
-    let seen: Vec<_> = reported
-        .iter()
-        .map(|event| {
-            (
-                event["kind"].as_str().unwrap(),
-                event["level"].as_str().unwrap(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        seen,
-        [
-            ("render", "ERROR"),
-            ("unhandled_error", "ERROR"),
-            ("unhandled_rejection", "ERROR"),
-            ("ipc_rejected", "WARN"),
-        ]
-    );
-    assert_eq!(events.len(), 4);
-}
-
-#[test]
-fn revocar_cierra_con_el_candado_libre() {
-    let vault = Mutex::new(true);
-    let (outcome, events) = capture(|| {
-        let outcome = lock_on_revoke(&vault, |open| *open = false);
-        log_revoke(reason::SUSPEND, outcome);
-        outcome
-    });
-    assert_eq!(outcome, RevokeLock::Locked);
-    assert!(!*vault.lock().unwrap());
-    assert_eq!(named(&events, "session.revoked")[0]["reason"], "suspend");
-    assert!(named(&events, "session.revoke_after_poison").is_empty());
-}
-
-#[test]
-fn revocar_cierra_aunque_el_candado_este_envenenado() {
-    let vault = Arc::new(Mutex::new(true));
-    let poisoner = vault.clone();
-    let _ = std::thread::spawn(move || {
-        let _guard = poisoner.lock().unwrap();
-        // Sin mensaje: el fallo solo sirve para envenenar el candado.
-        std::panic::resume_unwind(Box::new(()));
-    })
-    .join();
-    assert!(vault.is_poisoned());
-    let (outcome, events) = capture(|| {
-        let outcome = lock_on_revoke(&vault, |open| *open = false);
-        log_revoke(reason::WINDOW_CLOSED, outcome);
-        outcome
-    });
-    assert_eq!(outcome, RevokeLock::Recovered);
-    assert!(!*vault.lock().unwrap_or_else(|e| e.into_inner()));
-    // El candado sigue envenenado: `dispatch` continúa pidiendo reiniciar.
-    assert!(vault.is_poisoned());
-    assert_eq!(named(&events, "session.revoked").len(), 1);
-    let recovered = named(&events, "session.revoke_after_poison");
-    assert_eq!(recovered.len(), 1);
-    assert_eq!(recovered[0]["level"], "ERROR");
-    assert_eq!(recovered[0]["reason"], "window_closed");
-}
-
-#[test]
-fn revocar_no_espera_a_una_operacion_en_curso() {
-    let vault = Mutex::new(true);
-    let held = vault.lock().unwrap();
-    let (outcome, events) = capture(|| {
-        let outcome = lock_on_revoke(&vault, |open| *open = false);
-        log_revoke(reason::SESSION_LOCK, outcome);
-        outcome
-    });
-    assert_eq!(outcome, RevokeLock::Busy);
-    assert!(*held);
-    assert_eq!(named(&events, "session.revoked").len(), 1);
-    assert!(named(&events, "session.revoke_after_poison").is_empty());
-}
-
-#[test]
-fn revocar_cierra_un_controlador_real_envenenado() {
-    let shared = Arc::new(Shared {
-        controller: Mutex::new(controller(std::env::temp_dir().join(format!(
-            "sealedlines-prueba-{}",
-            sealedlines_diagnostics::testing::new_correlation_id()
-        )))),
-        revoked: AtomicBool::new(false),
-        monitor_ready: AtomicBool::new(true),
-        poison_logged: AtomicBool::new(false),
-        reader_open: AtomicBool::new(false),
-        exports: None,
-    });
-    let poisoner = shared.clone();
-    let _ = std::thread::spawn(move || {
-        let _guard = poisoner.controller.lock().unwrap();
-        std::panic::resume_unwind(Box::new(()));
-    })
-    .join();
-    assert_eq!(shared.enforce_lock(), RevokeLock::Recovered);
-    assert!(shared.revoked.load(Ordering::SeqCst));
-    let mut controller = shared.controller.lock().unwrap_or_else(|e| e.into_inner());
-    assert!(controller.view().locked);
-}
-
-#[test]
-fn la_camara_sigue_al_lector_del_nucleo_y_se_retira_al_revocar() {
-    struct NoDialogs;
-    impl Dialogs for NoDialogs {
-        fn open(&self, _: sealedlines_desktop::FileKind) -> Option<PathBuf> {
-            None
-        }
-        fn save(&self, _: &str) -> Option<PathBuf> {
-            None
-        }
-    }
-    let root = std::env::temp_dir().join(format!(
+/// Carpeta de almacenes que ninguna otra prueba usa. Nada la crea hasta que
+/// un controlador escribe en ella.
+fn scratch_root() -> PathBuf {
+    std::env::temp_dir().join(format!(
         "sealedlines-prueba-{}",
         sealedlines_diagnostics::testing::new_correlation_id()
-    ));
-    let shared = Shared {
-        controller: Mutex::new(controller(root.clone())),
+    ))
+}
+
+/// Estado compartido recién arrancado: bloqueado, con la vigilancia lista y sin lector.
+fn shared_over(root: PathBuf) -> Shared {
+    Shared {
+        controller: Mutex::new(controller(root)),
         revoked: AtomicBool::new(false),
         monitor_ready: AtomicBool::new(true),
         poison_logged: AtomicBool::new(false),
         reader_open: AtomicBool::new(false),
         exports: None,
-    };
-    let mut controller = shared.controller.lock().unwrap();
-    // Bloqueado, el lector no se abre y la cámara no se concede.
-    let view = controller.dispatch(Action::ScanStart {}, &NoDialogs);
-    assert!(view.error.is_some());
-    assert!(!reader_open(&view));
-    // Pantallas que no son el lector: sin cámara.
-    assert!(!reader_open(
-        &controller.dispatch(Action::Home {}, &NoDialogs)
-    ));
-    assert!(!reader_open(
-        &controller.dispatch(Action::Demo {}, &NoDialogs)
-    ));
-    drop(controller);
-    // La revocación retira el permiso aunque quedara concedido.
-    shared.reader_open.store(true, Ordering::SeqCst);
-    shared.enforce_lock();
-    assert!(!shared.reader_open.load(Ordering::SeqCst));
-    let _ = std::fs::remove_dir_all(root);
-}
-
-#[test]
-fn el_controlador_envenenado_se_anota_una_sola_vez() {
-    let shared = Shared {
-        controller: Mutex::new(controller(std::env::temp_dir().join(format!(
-            "sealedlines-prueba-{}",
-            sealedlines_diagnostics::testing::new_correlation_id()
-        )))),
-        revoked: AtomicBool::new(false),
-        monitor_ready: AtomicBool::new(true),
-        poison_logged: AtomicBool::new(false),
-        reader_open: AtomicBool::new(false),
-        exports: None,
-    };
-    // El sondeo de la interfaz repite la llamada cada segundo.
-    let ((), events) = capture(|| {
-        for _ in 0..120 {
-            log_controller_poisoned(&shared.poison_logged);
-        }
-    });
-    assert_eq!(events.len(), 1);
-    assert_eq!(events[0]["event_name"], "ipc.controller_poisoned");
-    assert_eq!(events[0]["level"], "ERROR");
-    // Otro proceso (otro estado compartido) vuelve a anotarlo.
-    let ((), events) = capture(|| log_controller_poisoned(&AtomicBool::new(false)));
-    assert_eq!(named(&events, "ipc.controller_poisoned").len(), 1);
-}
-
-#[test]
-fn los_motivos_y_avisos_salen_sin_redactar() {
-    let reasons = [
-        reason::WINDOW_CLOSED,
-        reason::SUSPEND,
-        reason::SESSION_LOCK,
-        reason::SESSION_INACTIVE,
-        reason::MONITOR_LOST,
-        reason::POWER_MONITOR,
-    ];
-    assert_eq!(
-        reasons,
-        [
-            "window_closed",
-            "suspend",
-            "session_lock",
-            "session_inactive",
-            "monitor_lost",
-            "power_monitor",
-        ]
-    );
-    let ((), events) = capture(|| {
-        for reason in reasons {
-            log_revoke(reason, RevokeLock::Locked);
-        }
-        emit_failed("privacy-lock");
-        emit_failed("vault-status");
-        assert!(!authorized("otra", "dispatch"));
-        assert!(!authorized("otra", "report_ui_error"));
-        assert!(authorized("main", "dispatch"));
-    });
-    let logged: Vec<_> = named(&events, "session.revoked")
-        .iter()
-        .map(|event| event["reason"].as_str().unwrap().to_owned())
-        .collect();
-    assert_eq!(logged, reasons);
-    let kinds: Vec<_> = named(&events, "ipc.emit_failed")
-        .iter()
-        .map(|event| event["kind"].clone())
-        .collect();
-    assert_eq!(kinds, ["privacy-lock", "vault-status"]);
-    let refused = named(&events, "ipc.unauthorized_window");
-    assert_eq!(refused.len(), 2);
-    assert_eq!(refused[0]["level"], "WARN");
-    assert_eq!(refused[1]["command"], "report_ui_error");
-    let text = serde_json_text(&events);
-    assert!(!text.contains("[redacted]"), "{text}");
-    assert!(!text.contains("otra"));
-    let ((), events) = capture(|| {
-        tracing::info!(
-            event_name = "app.started",
-            version = env!("CARGO_PKG_VERSION"),
-            platform = platform().as_str(),
-            "Aplicación iniciada"
-        );
-    });
-    assert_eq!(events[0]["platform"], platform().as_str());
-    assert_eq!(events[0]["version"], env!("CARGO_PKG_VERSION"));
-}
-
-#[test]
-fn los_eventos_del_adaptador_conservan_su_componente() {
-    let ((), events) = capture(|| {
-        log_ui_error(UiErrorKind::Render);
-        log_ui_error(UiErrorKind::IpcRejected);
-        log_revoke(reason::SUSPEND, RevokeLock::Recovered);
-        emit_failed("privacy-lock");
-        assert!(!authorized("otra", "dispatch"));
-        log_controller_poisoned(&AtomicBool::new(false));
-    });
-    assert_eq!(events.len(), 7);
-    for event in &events {
-        assert_eq!(event["component"], "sealedlines", "{event}");
     }
 }
 
+/// Los eventos tal como se depuran, para buscar en ellos lo que no debe salir.
 fn serde_json_text<T: std::fmt::Debug>(events: &[T]) -> String {
     format!("{events:?}")
-}
-
-/// El diálogo de guardar abre siempre en la carpeta de documentos: no hereda
-/// la del archivo importado, que es la última que recuerda el sistema.
-#[test]
-fn el_dialogo_de_guardar_propone_la_carpeta_de_documentos() {
-    let documents = std::env::temp_dir().join("documentos-ficticios");
-    let dialog = format!("{:?}", save_dialog("entrega.slines", Some(&documents)));
-    assert!(dialog.contains(&format!("starting_directory: Some({documents:?})")));
-    assert!(dialog.contains(r#"file_name: Some("entrega.slines")"#));
-    // Sin carpeta de documentos no se inventa ninguna.
-    let dialog = format!("{:?}", save_dialog("entrega.slines", None));
-    assert!(dialog.contains("starting_directory: None"));
 }

@@ -1,5 +1,5 @@
 // Contrato de tipos con el núcleo. Cada instantánea es el JSON exacto de la
-// prueba dorada `crates/desktop/tests/ipc_golden.rs`, que se lee tal cual, y
+// prueba dorada `crates/desktop/tests/ipc_golden_views.rs` (y de `ipc_golden_sets.rs` para los conjuntos cerrados), que se lee tal cual, y
 // un valor que debe cumplir `types.ts`: el compilador comprueba el tipo y la
 // prueba, que ambos son el mismo JSON, campo a campo y en el mismo orden. Las
 // acciones están en `contract.actions.test.ts`.
