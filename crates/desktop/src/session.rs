@@ -5,6 +5,7 @@ use super::{
     action::{DesktopMode, mode_token},
     controller::Controller,
     failure::{Failure, UI_LOCKED, UI_MODE, UI_STATE, UI_TICKET, fail},
+    ids,
     view::{PreviewView, Purpose, Screen},
 };
 use sealedlines_app::{
@@ -201,7 +202,7 @@ impl Controller {
             purpose = pending.purpose().token(),
             "Vista de consentimiento emitida"
         );
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = ids::ticket_id();
         view.id = id.clone();
         self.focus.ticket = Some(Ticket {
             id,

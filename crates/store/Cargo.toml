@@ -33,6 +33,7 @@ testing = []
 
 [dev-dependencies]
 sealedlines-store = { path = ".", features = ["testing"] }
+sealedlines-app = { path = "../app", features = ["testing"] }
 sealedlines-protocol = { path = "../protocol", features = ["testing"] }
 sealedlines-diagnostics = { path = "../diagnostics", features = ["testing"] }
 serde_json.workspace = true

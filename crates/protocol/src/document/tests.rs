@@ -1,5 +1,5 @@
 use super::*;
-use crate::REQUEST_LIMIT;
+use crate::limits::REQUEST_LIMIT;
 use sealedlines_diagnostics::testing::{capture, named};
 const INITIAL: &[u8] = include_bytes!("../../../../examples/interop/01-inicial.slines");
 

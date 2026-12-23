@@ -6,6 +6,7 @@ use sealedlines_app::{
     initial,
     ports::{Cases as _, Outbox as _},
     request, retry,
+    test_support::internals,
 };
 use sealedlines_protocol::{
     Decision, ImportResult, Operation, SourceCase, SourcePreview, ViewerCase,
@@ -23,7 +24,7 @@ pub(crate) fn read_transcript(path: &Path) -> Result<ImportSession, AppError> {
 }
 /// [`import::read_bounded`] sobre el disco real.
 pub(crate) fn read_bounded(path: &Path, limit: usize) -> Result<Vec<u8>, AppError> {
-    import::read_bounded(&DiskFiles, path, limit)
+    internals::read_bounded(&DiskFiles, path, limit)
 }
 /// [`initial::commit_initial`] sobre almacén, disco y reloj reales.
 pub(crate) fn commit_initial(
@@ -47,7 +48,7 @@ pub(crate) fn decide_request(
 }
 /// [`initial::accept_initial`] sobre el almacén real.
 pub(crate) fn accept_initial(vault: &mut Vault, bytes: &[u8]) -> Result<String, AppError> {
-    initial::accept_initial(vault, bytes)
+    internals::accept_initial(vault, bytes)
 }
 /// [`grant::accept_grant`] sobre el almacén real.
 pub(crate) fn accept_grant(
@@ -55,7 +56,7 @@ pub(crate) fn accept_grant(
     id: &str,
     bytes: &[u8],
 ) -> Result<ImportResult, AppError> {
-    grant::accept_grant(vault, id, bytes)
+    internals::accept_grant(vault, id, bytes)
 }
 /// [`request::make_request`] sobre almacén, disco y reloj reales.
 pub(crate) fn make_request(

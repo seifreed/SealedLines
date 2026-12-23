@@ -336,3 +336,35 @@ impl StoreGate for MemoryGate {
     }
     fn forget_directory(&self) {}
 }
+
+/// Piezas de los casos de uso que la producción solo usa por dentro, para
+/// las pruebas que las ejercitan sobre adaptadores reales.
+pub mod internals {
+    use crate::{
+        AppError, grant, import, initial,
+        ports::{CaseStore, ExchangeFiles},
+    };
+    use sealedlines_protocol::ImportResult;
+    use std::path::Path;
+
+    /// Incorpora una entrega inicial al almacén del lector. Devuelve el recibo.
+    pub fn accept_initial(store: &mut dyn CaseStore, bytes: &[u8]) -> Result<String, AppError> {
+        initial::accept_initial(store, bytes)
+    }
+    /// Incorpora una ampliación al expediente del lector y lo guarda.
+    pub fn accept_grant(
+        store: &mut dyn CaseStore,
+        id: &str,
+        bytes: &[u8],
+    ) -> Result<ImportResult, AppError> {
+        grant::accept_grant(store, id, bytes)
+    }
+    /// Lee un archivo de entrada acotado.
+    pub fn read_bounded(
+        files: &dyn ExchangeFiles,
+        path: &Path,
+        limit: usize,
+    ) -> Result<Vec<u8>, AppError> {
+        import::read_bounded(files, path, limit)
+    }
+}

@@ -117,7 +117,7 @@ pub fn read_transcript(files: &dyn ExchangeFiles, path: &Path) -> Result<ImportS
 }
 /// Lee un archivo de entrada acotado y deja el único registro del resultado:
 /// solo el motivo, el tipo de error de E/S y el límite.
-pub fn read_bounded(
+pub(crate) fn read_bounded(
     files: &dyn ExchangeFiles,
     path: &Path,
     limit: usize,

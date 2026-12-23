@@ -56,18 +56,6 @@ impl Vault {
         }
         Ok(())
     }
-    /// Versión de SQLCipher que informa el motor.
-    #[cfg(test)]
-    pub(crate) fn cipher_version(&self) -> String {
-        self.connection
-            .pragma_query_value(None, "cipher_version", |r| r.get(0))
-            .unwrap_or_default()
-    }
-    /// Cierra el almacén y suelta el bloqueo de sesión.
-    #[cfg(test)]
-    pub(crate) fn lock(self) {
-        drop(self);
-    }
 }
 
 /// Acceso de las pruebas al estado guardado, solo con la característica `testing`.

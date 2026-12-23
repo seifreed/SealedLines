@@ -14,7 +14,7 @@ impl OperationId {
         Self(Operation::Initial.as_str().to_owned())
     }
     /// El de una petición, o el de la ampliación que la responde.
-    pub fn of_request(request_id: &str) -> Self {
+    pub(crate) fn of_request(request_id: &str) -> Self {
         Self(request_id.to_owned())
     }
     /// El que una salida ya reservada tiene escrito, tal como lo guarda el

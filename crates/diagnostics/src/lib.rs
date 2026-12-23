@@ -18,55 +18,30 @@ use std::sync::{Arc, OnceLock};
 
 pub use config::{Config, Format};
 pub use layer::{DiagnosticsLayer, Sink};
-pub use sanitize::{SAFE_FIELDS, sanitize_text};
 use tracing_appender::non_blocking::{ErrorCounter, NonBlockingBuilder, WorkerGuard};
 use tracing_appender::rolling::{Builder, Rotation};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
 /// Nombre fijo del servicio en todos los eventos.
-pub const SERVICE: &str = "sealedlines";
+const SERVICE: &str = "sealedlines";
 /// Líneas en memoria antes de descartar: el registro nunca bloquea la aplicación.
 const BUFFERED_LINES: usize = 4096;
 /// Permisos del directorio de registro que crea la aplicación: solo su dueño.
 #[cfg(unix)]
 const PRIVATE_DIRECTORY_MODE: u32 = 0o700;
 
+/// Escrituras que algún destino rechazó.
 static WRITE_FAILURES: AtomicU64 = AtomicU64::new(0);
+/// Eventos descartados por el límite de ráfaga.
 static SUPPRESSED: AtomicU64 = AtomicU64::new(0);
+/// Contador de líneas que el archivo no llegó a recibir.
 static FILE_ERRORS: OnceLock<ErrorCounter> = OnceLock::new();
-
-/// Indicadores de salud del propio registro.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Health {
-    /// Escrituras que el destino rechazó.
-    pub write_failures: u64,
-    /// Eventos descartados por el límite de ráfaga.
-    pub suppressed: u64,
-    /// Líneas que el archivo no llegó a recibir porque el búfer estaba lleno.
-    pub dropped_lines: u64,
-}
-
-/// Estado del registro desde que se instaló.
-pub fn health() -> Health {
-    Health {
-        write_failures: WRITE_FAILURES.load(Ordering::Relaxed),
-        suppressed: SUPPRESSED.load(Ordering::Relaxed),
-        dropped_lines: FILE_ERRORS.get().map_or(0, |counter| {
-            u64::try_from(counter.dropped_lines()).unwrap_or(u64::MAX)
-        }),
-    }
-}
 
 /// Mantiene vivo el escritor en segundo plano; al soltarlo se vacía el búfer.
 #[must_use = "al soltar el guardián se vacía y se cierra el registro"]
 pub struct Guard {
     _worker: Option<WorkerGuard>,
-}
-
-/// Identificador aleatorio de una operación. No deriva de datos del usuario.
-pub fn new_correlation_id() -> String {
-    uuid::Uuid::new_v4().simple().to_string()
 }
 
 fn stderr_sink(format: Format) -> Sink {

@@ -2,7 +2,7 @@ use serde_json::Value;
 
 /// Únicos campos que pueden salir en un evento. Cualquier otro se sustituye
 /// por `[redacted]`: añadir un campo aquí es una decisión de privacidad.
-pub const SAFE_FIELDS: &[&str] = &[
+pub(crate) const SAFE_FIELDS: &[&str] = &[
     "approve",
     "attempt",
     "bytes",
@@ -63,7 +63,7 @@ fn is_unsafe_char(c: char) -> bool {
 
 /// Texto de una sola línea: sin caracteres de control ni de reordenación y con
 /// longitud acotada. Impide inyectar líneas o secuencias de terminal.
-pub fn sanitize_text(text: &str) -> String {
+pub(crate) fn sanitize_text(text: &str) -> String {
     text.chars()
         .take(MAX_MESSAGE)
         .map(|c| if is_unsafe_char(c) { '\u{FFFD}' } else { c })

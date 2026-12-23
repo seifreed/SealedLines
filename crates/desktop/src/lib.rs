@@ -4,6 +4,7 @@ mod action;
 mod controller;
 mod failure;
 mod handlers;
+mod ids;
 mod routing;
 mod session;
 mod view;

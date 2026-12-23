@@ -7,7 +7,7 @@ pub const PREVIEW_LIFETIME: Duration = Duration::from_secs(120);
 /// Sobre o entrega completos, y cualquier JWS compacto.
 pub const DELIVERY_LIMIT: usize = 12 * 1024 * 1024;
 /// Sobre de una petición.
-pub const REQUEST_LIMIT: usize = 4096;
+pub(crate) const REQUEST_LIMIT: usize = 4096;
 /// Tamaños de recibo admitidos en la versión 2: el tramo real se rellena hasta
 /// el menor que lo contiene. La aplicación aún no emite esa versión.
 #[cfg(feature = "testing")]

@@ -108,3 +108,6 @@ pub fn read_compact(compact: &str) -> Result<(Value, Vec<u8>), Error> {
 pub fn split(bytes: &[u8]) -> Result<Vec<Vec<u8>>, CodeError> {
     codes::frame::split(bytes)
 }
+
+/// Tamaño máximo del sobre de una petición.
+pub const REQUEST_LIMIT: usize = crate::limits::REQUEST_LIMIT;

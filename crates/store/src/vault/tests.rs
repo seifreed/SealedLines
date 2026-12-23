@@ -12,6 +12,18 @@ use zeroize::Zeroizing;
 const APPROVE: Decision = Decision::Approve { confirm_all: false };
 /// Aprobar confirmando que todo el tramo quedará visible.
 const APPROVE_ALL: Decision = Decision::Approve { confirm_all: true };
+impl Vault {
+    /// Versión de SQLCipher que informa el motor.
+    pub(crate) fn cipher_version(&self) -> String {
+        self.connection
+            .pragma_query_value(None, "cipher_version", |r| r.get(0))
+            .unwrap_or_default()
+    }
+    /// Cierra el almacén y suelta el bloqueo de sesión.
+    pub(crate) fn lock(self) {
+        drop(self);
+    }
+}
 fn private_temp() -> tempfile::TempDir {
     let directory = tempfile::tempdir().unwrap();
     #[cfg(unix)]

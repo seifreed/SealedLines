@@ -4,10 +4,10 @@ use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use sealedlines_diagnostics::testing::{capture, capture_lines, named};
-use sealedlines_diagnostics::{
-    Config, DiagnosticsLayer, Format, SAFE_FIELDS, Sink, health, new_correlation_id,
+use sealedlines_diagnostics::testing::{
+    SAFE_FIELDS, capture, capture_lines, config_from, health, named, new_correlation_id,
 };
+use sealedlines_diagnostics::{Config, DiagnosticsLayer, Format, Sink};
 use serde_json::Value;
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::layer::SubscriberExt;
@@ -273,7 +273,7 @@ fn un_destino_que_falla_no_afecta_a_la_aplicacion() {
 
 #[test]
 fn configuracion_por_entorno_con_valores_seguros_por_defecto() {
-    let default = Config::from_lookup(|_| None);
+    let default = config_from(|_| None);
     assert_eq!(
         default.directory, None,
         "sin registro en disco salvo petición expresa"
@@ -283,7 +283,7 @@ fn configuracion_por_entorno_con_valores_seguros_por_defecto() {
 
     let absolute = std::env::temp_dir().join("sealedlines-logs");
     let wanted = absolute.to_string_lossy().into_owned();
-    let config = Config::from_lookup(|key| match key {
+    let config = config_from(|key| match key {
         "SEALEDLINES_LOG_LEVEL" => Some(" Trace ".into()),
         "SEALEDLINES_LOG_FORMAT" => Some("JSON".into()),
         "SEALEDLINES_LOG_DIR" => Some(wanted.clone()),
@@ -296,7 +296,7 @@ fn configuracion_por_entorno_con_valores_seguros_por_defecto() {
     assert_eq!(config.max_files, 3);
     assert!(config.invalid.is_empty());
 
-    let config = Config::from_lookup(|key| match key {
+    let config = config_from(|key| match key {
         "SEALEDLINES_LOG_LEVEL" => Some("ruidoso".into()),
         "SEALEDLINES_LOG_FORMAT" => Some("xml".into()),
         "SEALEDLINES_LOG_DIR" => Some("relativo/logs".into()),
@@ -308,10 +308,7 @@ fn configuracion_por_entorno_con_valores_seguros_por_defecto() {
     assert_eq!(config.directory, None);
     assert_eq!(config.max_files, 7);
     assert_eq!(config.invalid.len(), 4);
-    assert_eq!(
-        Config::from_lookup(|_| Some("off".into())).level,
-        LevelFilter::OFF
-    );
+    assert_eq!(config_from(|_| Some("off".into())).level, LevelFilter::OFF);
 }
 
 #[test]

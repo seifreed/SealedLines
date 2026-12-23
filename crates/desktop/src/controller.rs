@@ -4,6 +4,7 @@ use super::{
     action::Action,
     failure::Failure,
     handlers::codes::Scan,
+    ids,
     routing::Routed,
     session::{Focus, Session},
     view::{Limits, Screen, View},
@@ -164,7 +165,7 @@ impl Controller {
                 target: LOG_TARGET,
                 "operation",
                 operation = action.name(),
-                correlation_id = %uuid::Uuid::new_v4().simple(),
+                correlation_id = %ids::correlation_id(),
                 outcome = tracing::field::Empty,
                 error_code = tracing::field::Empty,
             )
@@ -173,7 +174,7 @@ impl Controller {
                 target: LOG_TARGET,
                 "operation",
                 operation = action.name(),
-                correlation_id = %uuid::Uuid::new_v4().simple(),
+                correlation_id = %ids::correlation_id(),
                 outcome = tracing::field::Empty,
                 error_code = tracing::field::Empty,
             )

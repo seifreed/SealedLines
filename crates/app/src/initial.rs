@@ -63,7 +63,7 @@ pub fn commit_initial(
 }
 
 /// Incorpora una entrega inicial al almacén del lector. Devuelve el recibo.
-pub fn accept_initial(store: &mut dyn CaseStore, bytes: &[u8]) -> Result<String, AppError> {
+pub(crate) fn accept_initial(store: &mut dyn CaseStore, bytes: &[u8]) -> Result<String, AppError> {
     require(&*store, Mode::Viewer)?;
     let verified = verify_initial(bytes)?;
     let id = verified.receipt_id().to_owned();

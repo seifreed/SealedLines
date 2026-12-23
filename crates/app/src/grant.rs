@@ -95,7 +95,7 @@ pub(super) fn check_grant(
 }
 
 /// Incorpora una ampliación al expediente del lector y lo guarda.
-pub fn accept_grant(
+pub(crate) fn accept_grant(
     store: &mut dyn CaseStore,
     id: &str,
     bytes: &[u8],

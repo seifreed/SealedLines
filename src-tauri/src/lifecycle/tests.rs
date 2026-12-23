@@ -29,6 +29,7 @@ fn la_vigilancia_de_linux_falla_cerrada_sin_logind() {
     assert_send(&watch);
     let (outcome, events) = capture(|| tauri::async_runtime::block_on(watch));
     let step = outcome.expect_err("macOS no tiene logind");
+    let step = step.name();
     assert!(["connect", "session"].contains(&step), "{step}");
     assert_eq!(calls.load(Ordering::SeqCst), 0);
     let failed = named(&events, "session.monitor_failed");

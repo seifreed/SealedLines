@@ -12,15 +12,15 @@ workspace = true
 
 [dependencies]
 serde_json.workspace = true
-uuid.workspace = true
+uuid = { workspace = true, optional = true }
 tracing.workspace = true
 tracing-subscriber = { version = "=0.3.24", default-features = false, features = ["registry", "std"] }
 tracing-appender = "=0.2.6"
 time = { version = "=0.3.55", features = ["formatting"] }
 
 [features]
-# Captura de eventos para las pruebas de los demás crates.
-testing = []
+# Captura de eventos e identificadores para las pruebas de los demás crates.
+testing = ["dep:uuid"]
 
 [dev-dependencies]
 sealedlines-diagnostics = { path = ".", features = ["testing"] }

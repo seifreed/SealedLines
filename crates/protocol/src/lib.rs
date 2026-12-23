@@ -21,7 +21,7 @@ pub mod transcript;
 mod viewer;
 pub use document::{Declared, Envelope, altered_copy};
 pub use error::Error;
-pub use limits::{DELIVERY_LIMIT, LABEL_LIMIT, PREVIEW_LIFETIME, REQUEST_LIMIT, TEXT_LIMIT};
+pub use limits::{DELIVERY_LIMIT, LABEL_LIMIT, PREVIEW_LIFETIME, TEXT_LIMIT};
 pub use line::{FrozenLine, Operation, VisibleLine};
 pub use source::{Decision, Issued, SourceCase, SourcePreview};
 pub use viewer::{

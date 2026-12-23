@@ -103,8 +103,8 @@ impl Config {
         Self::from_lookup(|key| std::env::var(key).ok())
     }
 
-    /// Igual que [`Config::from_env`] con una fuente inyectable para pruebas.
-    pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Self {
+    /// Igual que [`Config::from_env`] con una fuente inyectable.
+    pub(crate) fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Self {
         let mut config = Self::default();
         let read = |key| lookup(key).filter(|value| !value.trim().is_empty());
         if let Some(value) = read(ENV_LEVEL) {
