@@ -204,7 +204,7 @@ fn qr08_every_frame_becomes_a_code_that_the_reader_decodes() {
     // Orden inverso: el lector puede empezar en cualquier punto del ciclo.
     for (matrix, frame) in codes.iter().zip(&frames).rev() {
         assert_eq!(matrix.size, 61);
-        let (width, height, luma) = render(matrix, 4, 24);
+        let (width, height, luma) = render(matrix, 4, 24).unwrap();
         let read = read_image(width, height, &luma).unwrap();
         assert_eq!(read, std::slice::from_ref(frame));
         if let Progress::Complete(bytes) = assembler.push(&read[0]).unwrap() {
@@ -221,7 +221,7 @@ fn qr09_full_size_frames_and_other_scales_decode() {
     let frames = split(&bytes).unwrap();
     let codes = matrices(&bytes).unwrap();
     for scale in [3, 5, 8] {
-        let (width, height, luma) = render(&codes[0], scale, 4 * scale);
+        let (width, height, luma) = render(&codes[0], scale, 4 * scale).unwrap();
         assert_eq!(
             read_image(width, height, &luma).unwrap(),
             std::slice::from_ref(&frames[0]),
@@ -269,7 +269,7 @@ fn qr11_a_foreign_code_is_read_but_never_accepted_as_a_frame() {
         size,
         modules: BASE64_STANDARD.encode(packed),
     };
-    let (width, height, luma) = render(&matrix, 6, 30);
+    let (width, height, luma) = render(&matrix, 6, 30).unwrap();
     let read = read_image(width, height, &luma).unwrap();
     assert_eq!(read, [b"https://example.invalid/otro".to_vec()]);
     assert_eq!(Assembler::new().push(&read[0]), Err(CodeError::Frame));

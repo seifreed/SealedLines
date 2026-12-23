@@ -1,7 +1,7 @@
 //! Frontera con la vista web: los dos comandos que admite el núcleo, quién
 //! puede llamarlos y cómo se revoca la sesión mientras hay una llamada en curso.
-use sealedlines_protocol::desktop::{Action, Adapters, Controller, Dialogs, Screen, View};
-use sealedlines_protocol::store::{DiskFiles, SystemClock, VaultGate};
+use sealedlines_desktop::{Action, Adapters, Controller, Dialogs, Screen, View};
+use sealedlines_store::{DiskFiles, SystemClock, VaultGate};
 use std::{
     path::PathBuf,
     sync::{

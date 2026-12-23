@@ -10,6 +10,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 
 pub use verify::verify_initial;
+pub use verify::verify_stored;
 pub(crate) use verify::{verify, verify_initial_from};
 
 /// Destino de registro de todo el visor: el componente del diagnóstico es el
@@ -134,7 +135,8 @@ impl ViewerCase {
     pub fn format_version(&self) -> u8 {
         self.version
     }
-    pub(crate) fn revision(&self) -> u64 {
+    /// Número de cambios guardables del expediente.
+    pub fn revision(&self) -> u64 {
         self.revision
     }
     pub fn open(delivery: VerifiedDelivery) -> Result<Self, Error> {
@@ -208,7 +210,7 @@ impl ViewerCase {
     /// Mismas comprobaciones y mismo cambio de estado que [`Self::incorporate`],
     /// para un candidato que solo sirve de vista previa y se descarta: nada se
     /// ha guardado, así que no se anuncia una incorporación.
-    pub(crate) fn preview_delivery(&mut self, bytes: &[u8]) -> Result<ImportResult, Error> {
+    pub fn preview_delivery(&mut self, bytes: &[u8]) -> Result<ImportResult, Error> {
         let result = self.apply(bytes, Origin::External)?;
         tracing::debug!(
             event_name = "delivery.previewed",
@@ -220,7 +222,7 @@ impl ViewerCase {
     }
     /// Como [`Self::incorporate`], para la aplicación: el expediente aún no
     /// está guardado y la transición la anuncia quien lo guarda.
-    pub(crate) fn incorporate_unsaved(&mut self, bytes: &[u8]) -> Result<ImportResult, Error> {
+    pub fn incorporate_unsaved(&mut self, bytes: &[u8]) -> Result<ImportResult, Error> {
         let result = self.apply(bytes, Origin::External)?;
         tracing::debug!(
             event_name = "delivery.incorporated",

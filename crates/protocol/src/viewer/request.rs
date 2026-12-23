@@ -14,7 +14,8 @@ pub(super) struct ContextRequest {
 }
 
 impl ViewerCase {
-    pub(crate) fn request_states(&self) -> Vec<(u16, String)> {
+    /// Posición y estado visible de cada petición hecha con este expediente.
+    pub fn request_states(&self) -> Vec<(u16, String)> {
         self.requests
             .iter()
             .map(|(position, request)| {
@@ -73,7 +74,9 @@ impl ViewerCase {
         Ok(envelope)
     }
 
-    pub(crate) fn request_bytes(&self, position: u16) -> Result<&[u8], Error> {
+    /// Bytes de la petición activa de una posición, para volver a exportarla
+    /// sin firmar de nuevo.
+    pub fn request_bytes(&self, position: u16) -> Result<&[u8], Error> {
         if self.comparison == Comparison::Mismatch {
             return Err(Error::CompareMismatch);
         }

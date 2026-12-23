@@ -21,7 +21,7 @@ pub(crate) const RECEIPT_LIMIT: usize = 256 * 1024;
 /// Revelación de una línea.
 pub(crate) const DISCLOSURE_LIMIT: usize = 32 * 1024;
 /// Texto de un mensaje, en bytes.
-pub(crate) const TEXT_LIMIT: usize = 8192;
+pub const TEXT_LIMIT: usize = 8192;
 /// Mensajes de un tramo o de un recibo.
 pub(crate) const LINE_LIMIT: usize = 256;
 

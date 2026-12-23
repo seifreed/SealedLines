@@ -21,19 +21,18 @@ p256.workspace = true
 uuid.workspace = true
 regex.workspace = true
 unicode-normalization.workspace = true
-rusqlite.workspace = true
 zeroize.workspace = true
-tempfile.workspace = true
 tracing.workspace = true
 qrcode.workspace = true
 rqrr.workspace = true
 rand = "=0.10.5"
 
-[target.'cfg(unix)'.dependencies]
-libc.workspace = true
-
-[target.'cfg(windows)'.dependencies]
-windows-sys = { version = "=0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Threading", "Win32_Storage_FileSystem"] }
+[features]
+# Candado de las pruebas, lectura del reloj y dibujo de códigos para las
+# pruebas de este crate y de los que dependen de él. Solo se activa desde
+# dev-dependencies.
+testing = []
 
 [dev-dependencies]
 sealedlines-diagnostics = { path = "../diagnostics", features = ["testing"] }
+sealedlines-protocol = { path = ".", features = ["testing"] }
