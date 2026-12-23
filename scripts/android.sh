@@ -30,7 +30,10 @@ fi
   printf '%s\n' "No se encuentra el SDK de Android. Define ANDROID_HOME." >&2
   exit 1
 }
-ndk=${ANDROID_NDK_HOME:-$sdk/ndk/$ndk_version}
+# Manda el NDK fijado si está instalado en el SDK: los ejecutores de integración
+# continua traen otro en ANDROID_NDK_HOME, que solo sirve de alternativa.
+ndk=$sdk/ndk/$ndk_version
+[ -d "$ndk" ] || ndk=${ANDROID_NDK_HOME:-$ndk}
 [ -d "$ndk" ] || {
   printf '%s\n' "Falta el NDK $ndk_version. Instálalo con: sdkmanager \"ndk;$ndk_version\"" >&2
   exit 1
