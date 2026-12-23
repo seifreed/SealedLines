@@ -17,9 +17,19 @@ import {
   writeEnvelopes,
 } from "./interop/factories.mjs";
 
+/**
+ * @import { Line } from "../verify/types.mjs"
+ * @import { Claims, Signer } from "./interop/factories.mjs"
+ */
+
 const PRIVATE_MARKER = "PRIVADO_INTEROP_01";
 const BUCKET = 16;
 
+/**
+ * @param {string} example
+ * @param {string} directory
+ * @param {string} expectation
+ */
 const generate = (example, directory, expectation) =>
   cargo(
     [
@@ -36,6 +46,11 @@ const generate = (example, directory, expectation) =>
     expectation,
   );
 
+/**
+ * @param {string} name
+ * @param {string} directory
+ * @param {string} expectation
+ */
 const crossCheck = (name, directory, expectation) =>
   cargo(
     ["test", "--locked", "-p", "sealedlines-protocol", name, "--", "--ignored"],
@@ -43,8 +58,16 @@ const crossCheck = (name, directory, expectation) =>
     { ...process.env, SEALEDLINES_INTEROP_DIR: directory },
   );
 
+/**
+ * Texto de una línea; las privadas no llevan.
+ * @param {Line} line
+ */
+const textOf = (line) => (line.kind === "revealed" ? line.text : undefined);
+
 // Emisión v1 de Rust leída con el verificador propio y con la biblioteca TS.
+/** @param {string} directory */
 async function checkRustV1(directory) {
+  /** @param {string} name */
   const read = async (name) =>
     JSON.parse(await readFile(join(directory, name), "utf8"));
   const initial = await read("initial.slines");
@@ -56,8 +79,9 @@ async function checkRustV1(directory) {
     Buffer.from(JSON.stringify(grant)),
   );
   assert.equal(independent.lines[0].kind, "private");
-  assert.equal(independent.lines[1].text, "Contexto sintético interop");
+  assert.equal(textOf(independent.lines[1]), "Contexto sintético interop");
   const key = await importJWK(initial.key, "ES256");
+  /** @param {{ delivery: string }} envelope */
   const outer = async (envelope) => {
     const { type, payload } = await openDelivery(envelope, key);
     assert.equal(type, DELIVERY_TYPE);
@@ -73,10 +97,12 @@ async function checkRustV1(directory) {
   assert.equal(receipt, second.presentation.split("~")[0]);
   assert.equal(receiptIdOf(first.presentation), first.receiptId);
   const reader = createReader(key, RECEIPT_TYPE);
-  for (const [delivery, slot, expected] of [
+  /** @type {[Claims, number, string][]} */
+  const deliveries = [
     [first, 3, "Mensaje sintético interop"],
     [second, 2, "Contexto sintético interop"],
-  ]) {
+  ];
+  for (const [delivery, slot, expected] of deliveries) {
     const { payload } = await reader.verify(delivery.presentation);
     assert.equal(payload[slotName(slot)][slotName(slot)].text, expected);
     assert.equal(Object.keys(payload.m001).length, 0);
@@ -84,6 +110,10 @@ async function checkRustV1(directory) {
   }
 }
 
+/**
+ * @param {string} directory
+ * @param {Signer} signer
+ */
 async function roundTripV1(directory, signer) {
   generate(
     "interop_generate",
@@ -112,15 +142,20 @@ async function roundTripV1(directory, signer) {
 }
 
 // Emisión v2 de Rust con el verificador propio: posiciones del recibo y líneas visibles.
+/** @param {string} directory */
 async function checkRustV2(directory) {
+  /** @param {string} name */
   const bytesOf = (name) => readFile(join(directory, name));
-  const expected = JSON.parse(await bytesOf("esperado.json"));
+  const expected = JSON.parse(
+    (await bytesOf("esperado.json")).toString("utf8"),
+  );
   const initial = await bytesOf("01-inicial.slines");
   const checked = await verifyChain(
     initial,
     await bytesOf("02-pedir-contexto.slines"),
     await bytesOf("03-ampliacion.slines"),
   );
+  /** @param {Line[]} lines */
   const visible = (lines) =>
     lines.filter((l) => l.kind === "revealed").map((l) => l.position);
   assert.equal(checked.format, 2);
@@ -137,6 +172,10 @@ async function checkRustV2(directory) {
 
 // La biblioteca TS, sin el verificador propio: dieciséis posiciones, una revelada, y ni el
 // mensaje real retenido ni el relleno se distinguen (ambos quedan como objeto vacío).
+/**
+ * @param {Buffer} initial
+ * @param {{ firstVisible: number[] }} expected
+ */
 async function checkLibraryV2(initial, expected) {
   const envelope = JSON.parse(initial.toString("utf8"));
   const key = await importJWK(envelope.key, "ES256");
@@ -154,6 +193,10 @@ async function checkLibraryV2(initial, expected) {
 }
 
 // Formato 2: recibo rellenado hasta un cubo con resúmenes señuelo.
+/**
+ * @param {string} directory
+ * @param {Signer} signer
+ */
 async function roundTripV2(directory, signer) {
   const rust = join(directory, "v2");
   await mkdir(rust);
