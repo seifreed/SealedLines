@@ -5,6 +5,7 @@ npm run lint
 npm run build
 npm test
 npm --prefix verify run typecheck
+npm run typecheck:scripts
 node --test verify/verify.test.mjs
 npm run accessibility
 node scripts/package.test.mjs
