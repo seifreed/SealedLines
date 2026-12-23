@@ -4,17 +4,8 @@ import type { Exposure } from "../ipc/types";
 /** Ningún formato comparte fechas ni nombres originales de cabecera. */
 const HEADER_FIELDS_SHARED = 0;
 
-/**
- * Recuento de lo que queda compartido tras una salida. No mide anonimato.
- * `heading` es el nivel que le toca bajo el título de la pantalla que lo usa.
- */
-export function ExposureReport({
-  report,
-  heading: Heading,
-}: {
-  report: Exposure;
-  heading: "h2" | "h3";
-}) {
+/** Recuento de lo que queda compartido tras una salida. No mide anonimato. */
+export function ExposureReport({ report }: { report: Exposure }) {
   const t = useMessages().exposure;
   const rows: [string, string | number][] = [
     [t.total, report.total],
@@ -26,7 +17,7 @@ export function ExposureReport({
   ];
   return (
     <section aria-label={t.label}>
-      <Heading className="exposure-title">{t.title}</Heading>
+      <h2 className="title-sub">{t.title}</h2>
       <table>
         <tbody>
           {rows.map(([name, value]) => (

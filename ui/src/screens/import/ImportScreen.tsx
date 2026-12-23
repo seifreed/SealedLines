@@ -1,3 +1,4 @@
+import { ScreenTitle } from "../../components/ScreenTitle";
 import { Pager } from "../../components/Pager";
 import { useMessages } from "../../i18n/I18nProvider";
 import type { ScreenOf } from "../../ipc/types";
@@ -23,7 +24,7 @@ export function ImportScreen({
   return (
     <>
       <p className="eyebrow">{t.eyebrow}</p>
-      <h1>{t.title}</h1>
+      <ScreenTitle>{t.title}</ScreenTitle>
       <p>{t.summary(screen.total, t.sources[screen.profile])}</p>
       {screen.date_question && (
         <DateOrderQuestion

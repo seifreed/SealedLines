@@ -1,6 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { App } from "../App";
 import {
   expectAccessible,
   hidden,
@@ -17,8 +16,7 @@ it("F03: ninguna posición está marcada y no se exporta sin selección", async 
     { type: "draft", lines: [revealed(1, "A", "Mensaje sintético")] },
     "source",
   );
-  state.view = draft;
-  render(<App />);
+  await show(draft);
   const check = await screen.findByRole("checkbox");
   expect((check as HTMLInputElement).checked).toBe(false);
   const preview = screen.getByRole<HTMLButtonElement>("button", {
@@ -26,7 +24,11 @@ it("F03: ninguna posición está marcada y no se exporta sin selección", async 
   });
   // Sin selección decide el núcleo: el borrador viaja tal cual, su rechazo
   // se pinta y la pantalla sigue siendo el borrador.
-  state.view = { ...draft, error: "Rechazo ficticio", error_code: "UI_INPUT" };
+  state.view = {
+    ...draft,
+    error: "Rechazo ficticio",
+    error_code: "UI_INPUT",
+  };
   fireEvent.click(preview);
   expect((await screen.findByRole("alert")).textContent).toBe(
     "Rechazo ficticio",
@@ -52,7 +54,7 @@ it("F03: ninguna posición está marcada y no se exporta sin selección", async 
 });
 
 it("F03: las posiciones elegidas viajan ordenadas, se pueden desmarcar y el borrador es accesible", async () => {
-  const { user } = show(
+  const { user } = await show(
     openView(
       {
         type: "draft",
@@ -96,7 +98,7 @@ it("F03: las posiciones elegidas viajan ordenadas, se pueden desmarcar y el borr
 });
 
 it("F03: la etiqueta admite como mucho 64 caracteres", async () => {
-  show(openView({ type: "draft", lines: [hidden(1)] }, "source"));
+  await show(openView({ type: "draft", lines: [hidden(1)] }, "source"));
   expect(
     (
       await screen.findByLabelText<HTMLInputElement>(

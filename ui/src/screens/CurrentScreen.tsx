@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Screen, ScreenOf } from "../ipc/types";
 import type { Controller } from "../state/useController";
 import type { Dialogs } from "../state/useDialogs";
@@ -20,88 +21,93 @@ export interface Shell {
   dialogs: Dialogs;
   forms: FormSet;
 }
-type Kept = ScreenOf<"case" | "preview" | "codes" | "scan" | "demo">;
-const isKept = (screen: Screen): screen is Kept =>
-  screen.type === "case" ||
-  screen.type === "preview" ||
-  screen.type === "codes" ||
-  screen.type === "scan" ||
-  screen.type === "demo";
 
-/** Pantallas de un expediente, de un intercambio y del ejemplo. */
-function KeptScreen({ screen, shell }: { screen: Kept; shell: Shell }) {
-  const { view, send, act, showError } = shell.controller;
-  const form = shell.forms;
-  const { ask } = shell.dialogs;
-  const { mode } = view;
-  switch (screen.type) {
-    case "case":
-      return (
-        <CaseScreen
-          {...{ screen, mode, send, ask, showError }}
-          form={form.case}
-        />
-      );
-    case "preview":
-      return <PreviewScreen screen={screen} form={form.preview} send={send} />;
-    case "codes":
-      return <CodesScreen screen={screen} send={send} />;
-    case "scan":
-      return <ScanScreen screen={screen} mode={mode} act={act} />;
-    case "demo":
-      return <DemoScreen screen={screen} send={send} />;
-  }
-}
-
-/** Pantallas de entrada y de preparación de una entrega. */
-function EntryScreen({
-  screen,
-  shell,
-}: {
-  screen: Exclude<Screen, Kept>;
-  shell: Shell;
-}) {
-  const { view, send } = shell.controller;
-  const form = shell.forms;
-  const onDuress = () => shell.dialogs.openPanel("duress");
-  switch (screen.type) {
-    case "home":
-      return <HomeScreen send={send} />;
-    case "unlock":
-      return (
-        <UnlockScreen
-          {...{ screen, send }}
-          limits={view.limits}
-          form={form.unlock}
-        />
-      );
-    case "cases":
-      return <CasesScreen {...{ screen, send, onDuress }} mode={view.mode} />;
-    case "import":
-      return <ImportScreen screen={screen} form={form.import} send={send} />;
-    case "range":
-      return <RangeScreen screen={screen} form={form.range} send={send} />;
-    case "draft":
-      return (
-        <DraftScreen
-          {...{ screen, send }}
-          limits={view.limits}
-          form={form.draft}
-        />
-      );
-  }
-}
+type ScreenType = Screen["type"];
+/** Cada pantalla del núcleo, con su proyección, y cómo se pinta. */
+type Routes = {
+  [K in ScreenType]: (screen: ScreenOf<K>, shell: Shell) => ReactNode;
+};
 
 /**
- * La pantalla que pide el núcleo, con su proyección y su formulario. El reparto
- * en dos grupos mantiene cada `switch` exhaustivo y dentro del límite de
- * complejidad.
+ * Una entrada por pantalla: si el núcleo gana una pantalla, esto no compila
+ * hasta que tenga la suya. Cada entrada reparte a su pantalla la proyección,
+ * su formulario y lo que necesita de la carcasa.
  */
+const ROUTES: Routes = {
+  home: (_, { controller }) => <HomeScreen send={controller.send} />,
+  unlock: (screen, { controller, forms }) => (
+    <UnlockScreen
+      screen={screen}
+      limits={controller.view.limits}
+      form={forms.unlock}
+      send={controller.send}
+    />
+  ),
+  cases: (screen, { controller, dialogs }) => (
+    <CasesScreen
+      screen={screen}
+      mode={controller.view.mode}
+      send={controller.send}
+      onDuress={() => dialogs.openPanel("duress")}
+    />
+  ),
+  import: (screen, { controller, forms }) => (
+    <ImportScreen screen={screen} form={forms.import} send={controller.send} />
+  ),
+  range: (screen, { controller, forms }) => (
+    <RangeScreen screen={screen} form={forms.range} send={controller.send} />
+  ),
+  draft: (screen, { controller, forms }) => (
+    <DraftScreen
+      screen={screen}
+      limits={controller.view.limits}
+      form={forms.draft}
+      send={controller.send}
+    />
+  ),
+  case: (screen, { controller, dialogs, forms }) => (
+    <CaseScreen
+      screen={screen}
+      mode={controller.view.mode}
+      form={forms.case}
+      send={controller.send}
+      ask={dialogs.ask}
+      showError={controller.showError}
+    />
+  ),
+  preview: (screen, { controller, forms }) => (
+    <PreviewScreen
+      screen={screen}
+      form={forms.preview}
+      send={controller.send}
+    />
+  ),
+  codes: (screen, { controller }) => (
+    <CodesScreen screen={screen} send={controller.send} />
+  ),
+  scan: (screen, { controller }) => (
+    <ScanScreen
+      screen={screen}
+      mode={controller.view.mode}
+      act={controller.act}
+    />
+  ),
+  demo: (screen, { controller }) => (
+    <DemoScreen screen={screen} send={controller.send} />
+  ),
+};
+
+/** La entrada de `type`, aplicada a la proyección de esa misma pantalla. */
+function route<K extends ScreenType>(
+  type: K,
+  screen: ScreenOf<K>,
+  shell: Shell,
+): ReactNode {
+  return ROUTES[type](screen, shell);
+}
+
+/** La pantalla que pide el núcleo, con su proyección y su formulario. */
 export function CurrentScreen(shell: Shell) {
   const { screen } = shell.controller.view;
-  return isKept(screen) ? (
-    <KeptScreen screen={screen} shell={shell} />
-  ) : (
-    <EntryScreen screen={screen} shell={shell} />
-  );
+  return route(screen.type, screen, shell);
 }

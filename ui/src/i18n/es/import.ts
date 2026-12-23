@@ -1,4 +1,7 @@
 // Textos de la importación: ayuda de lectura, revisión, tramo y borrador.
+import { pluralFor } from "../plural";
+
+const plural = pluralFor("es");
 
 export const importHelp = {
   title: "No hemos podido leer este archivo",
@@ -35,6 +38,10 @@ export const importHelp = {
     "<strong>No se ha guardado nada.</strong> Tu archivo sigue donde estaba, sin cambios, y la aplicación no conserva ninguna copia.",
 } as const;
 
+/** Líneas del archivo que ocupa un registro: una sola o un intervalo. */
+const fileSpan = ([first, last]: readonly [number, number]) =>
+  first === last ? `línea ${first}` : `líneas ${first}–${last}`;
+
 export const review = {
   eyebrow: "Solo tú · revisión del archivo en memoria",
   title: "Revisa antes de fijar el tramo",
@@ -44,7 +51,10 @@ export const review = {
     telegram: "Telegram Desktop",
   },
   summary: (total: number, source: string) =>
-    `${total} registros · origen: ${source}. Los eventos y adjuntos son barreras. No se pueden saltar.`,
+    `${plural(total, {
+      one: `${total} registro`,
+      other: `${total} registros`,
+    })} · origen: ${source}. Los eventos y adjuntos son barreras. No se pueden saltar.`,
   dateQuestion: {
     title: "¿Cómo están escritas las fechas de este archivo?",
     body: (first: number, second: number) =>
@@ -67,7 +77,7 @@ export const review = {
     fileLines: readonly [number, number] | null,
     barrier: boolean,
   ) =>
-    `Registro ${record}${fileLines ? ` · líneas ${fileLines[0]}–${fileLines[1]}` : ""}${barrier ? " · Barrera" : ""}`,
+    `Registro ${record}${fileLines ? ` · ${fileSpan(fileLines)}` : ""}${barrier ? " · Barrera" : ""}`,
   truncated:
     "Vista limitada por longitud. Este registro es una barrera; no se ha recortado el archivo.",
   invisible: "Ver caracteres invisibles como códigos",
@@ -83,11 +93,14 @@ export const review = {
 export const range = {
   title: "Confirma la interpretación",
   note: "Los nombres, teléfonos u otros datos escritos dentro de los mensajes seguirán visibles si los compartes. Si la separación entre autor y cuerpo es incorrecta, cancela o elige otro tramo.",
-  checks: [
-    "He comprobado dónde comienza y termina cada mensaje.",
-    "He comprobado participantes y alias. No hay etiquetas indistinguibles.",
-    "He revisado las advertencias y comprendo los límites del archivo.",
-  ],
+  /** Una comprobación por cada confirmación que exige el núcleo. */
+  checks: {
+    boundaries: "He comprobado dónde comienza y termina cada mensaje.",
+    participants:
+      "He comprobado participantes y alias. No hay etiquetas indistinguibles.",
+    warnings:
+      "He revisado las advertencias y comprendo los límites del archivo.",
+  },
   change: "Cambiar tramo",
   accept: "Aceptar interpretación y descartar el archivo",
 } as const;
@@ -101,7 +114,10 @@ export const draft = {
     "Usa una etiqueta breve sin nombres reales. Nunca viaja en el archivo.",
   share: (position: string) => `Compartir mensaje ${position}`,
   count: (chosen: number, total: number) =>
-    `Vas a compartir ${chosen} de ${total} mensajes.`,
+    `Vas a compartir ${chosen} de ${plural(total, {
+      one: `${total} mensaje`,
+      other: `${total} mensajes`,
+    })}.`,
   discard: "Descartar borrador",
   preview: "Ver como destinatario",
 } as const;

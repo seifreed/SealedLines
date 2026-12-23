@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { reportUiError } from "../ipc/report";
 import { core as state } from "../test/harness";
 import { ErrorBoundary } from "./ErrorBoundary";
 
@@ -16,7 +17,7 @@ it("la barrera muestra un aviso fijo y notifica solo el tipo", () => {
   // lo desactiva al crear la raíz.
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   render(
-    <ErrorBoundary>
+    <ErrorBoundary onError={() => reportUiError("render")}>
       <Broken />
     </ErrorBoundary>,
   );
@@ -32,7 +33,7 @@ it("la barrera muestra un aviso fijo y notifica solo el tipo", () => {
 
 it("la barrera no altera una interfaz que funciona", () => {
   render(
-    <ErrorBoundary>
+    <ErrorBoundary onError={() => reportUiError("render")}>
       <p>Contenido</p>
     </ErrorBoundary>,
   );

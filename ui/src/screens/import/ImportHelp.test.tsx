@@ -1,9 +1,7 @@
 import { render, screen } from "@testing-library/react";
-import axe from "axe-core";
-import { App } from "../../App";
 import { es } from "../../i18n/es";
 import type { ImportReason } from "../../ipc/types";
-import { openView, core as state } from "../../test/harness";
+import { expectAccessible, openView, show } from "../../test/harness";
 import { ImportHelp } from "./ImportHelp";
 
 const cases = openView(
@@ -12,13 +10,12 @@ const cases = openView(
 );
 
 it("F01: un archivo no reconocido explica qué se esperaba y que nada se guardó", async () => {
-  state.view = {
+  const { container } = await show({
     ...cases,
     error: "El archivo no tiene el formato de una conversación exportada",
     error_code: "IMP_HEADER",
     help: { topic: "import", reason: "header" },
-  };
-  const { container } = render(<App />);
+  });
   await screen.findByRole("heading", {
     name: "No hemos podido leer este archivo",
   });
@@ -29,17 +26,15 @@ it("F01: un archivo no reconocido explica qué se esperaba y que nada se guardó
   screen.getByText(/result\.json/, { selector: "p" });
   screen.getByText("No se ha guardado nada.");
   screen.getByRole("button", { name: "Importar conversación" });
-  const results = await axe.run(container);
-  expect(results.violations).toEqual([]);
+  await expectAccessible();
 });
 
 it("F01: un fallo que no es de lectura no muestra la ayuda de exportación", async () => {
-  state.view = {
+  await show({
     ...cases,
     error: "El tramo cruza un evento",
     error_code: "IMP_BARRIER",
-  };
-  render(<App />);
+  });
   await screen.findByRole("alert");
   expect(
     screen.queryByRole("heading", {

@@ -6,7 +6,7 @@ import {
   requested,
   revealed,
   show,
-  core as state,
+  project,
 } from "../test/harness";
 
 const range = openView(
@@ -19,7 +19,7 @@ const range = openView(
 );
 
 it("F02: la interpretación solo se acepta con las tres comprobaciones marcadas", async () => {
-  const { user } = show(range);
+  const { user } = await show(range);
   const accept = await screen.findByRole<HTMLButtonElement>("button", {
     name: "Aceptar interpretación y descartar el archivo",
   });
@@ -59,7 +59,7 @@ it("F02: la interpretación solo se acepta con las tres comprobaciones marcadas"
 });
 
 it("F02: cambiar de tramo vuelve a la revisión sin búsqueda y descarta lo marcado", async () => {
-  const { user } = show(range);
+  const { user } = await show(range);
   await user.click(
     await screen.findByLabelText(
       "He comprobado dónde comienza y termina cada mensaje.",
@@ -69,12 +69,11 @@ it("F02: cambiar de tramo vuelve a la revisión sin búsqueda y descarta lo marc
   await waitFor(() =>
     expect(requested()).toEqual([{ type: "review_page", page: 0, query: "" }]),
   );
-  state.view = openView(
-    { type: "cases", page: 0, cases: [], has_next: false },
-    "source",
+  await project(
+    openView({ type: "cases", page: 0, cases: [], has_next: false }, "source"),
   );
   await screen.findByRole("heading", { name: "Tus expedientes" });
-  state.view = range;
+  await project(range);
   expect(
     (
       await screen.findByLabelText<HTMLInputElement>(

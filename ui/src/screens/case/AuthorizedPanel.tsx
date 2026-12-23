@@ -23,7 +23,7 @@ export function AuthorizedPanel({
   const t = useMessages().caseFile.authorized;
   return (
     <section className="preview-panel">
-      <h3>{t.title}</h3>
+      <h2 className="title-sub">{t.title}</h2>
       <p>{t.count(caseView.authorized.length, caseView.lines.length)}</p>
       <Lines label={t.label} lines={asRecipient(caseView)} />
       <button onClick={() => send({ type: "share_again" })}>

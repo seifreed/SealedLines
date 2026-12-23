@@ -38,7 +38,7 @@ export function ComparisonPanel({
         <p>
           <Rich
             text={t.state}
-            slots={{ state: <strong>{comparison}</strong> }}
+            slots={{ state: <strong>{t.states[comparison]}</strong> }}
           />
         </p>
         <label>

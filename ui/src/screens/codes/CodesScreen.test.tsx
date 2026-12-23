@@ -5,11 +5,15 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import axe from "axe-core";
-import { App } from "../../App";
 import type { CodeFrame } from "../../ipc/types";
 import { modulePath } from "../../lib/qr";
-import { openView as open, sent, core as state } from "../../test/harness";
+import {
+  expectAccessible,
+  openView as open,
+  sent,
+  core as state,
+  show,
+} from "../../test/harness";
 import { CodesScreen, FRAME_MS } from "./CodesScreen";
 
 /** Matriz sintética: los bits indicados, por filas, empaquetados en base64. */
@@ -121,16 +125,11 @@ it("QR: sin tramas la pantalla no falla y se puede retirar", () => {
 });
 
 it("QR: la pantalla de códigos sale del núcleo y es accesible", async () => {
-  state.view = open(
-    { type: "codes", kind: "initial", bytes: 420, frames },
-    "source",
+  await show(
+    open({ type: "codes", kind: "initial", bytes: 420, frames }, "source"),
   );
-  const { container } = render(<App />);
   await screen.findByRole("img", { name: /^Código \d de 3$/ });
-  const result = await axe.run(container, {
-    rules: { "color-contrast": { enabled: false } },
-  });
-  expect(result.violations).toEqual([]);
+  await expectAccessible();
   fireEvent.click(screen.getByRole("button", { name: "Retirar los códigos" }));
   await waitFor(() => expect(sent("codes_done")).toHaveLength(1));
   // Al cubrir la vista, los códigos dejan de mostrarse.

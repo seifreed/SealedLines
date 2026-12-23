@@ -1,10 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import axe from "axe-core";
-import { App } from "../App";
-import { core as state } from "../test/harness";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { expectAccessible, core as state, show } from "../test/harness";
 
 it("inicio ofrece ambos modos y ejemplo ficticio", async () => {
-  render(<App />);
+  await show();
   await screen.findByText("Da el contexto.", { exact: false });
   fireEvent.click(screen.getByRole("button", { name: "Preparar una entrega" }));
   await waitFor(() =>
@@ -21,16 +19,13 @@ it("inicio ofrece ambos modos y ejemplo ficticio", async () => {
 });
 
 it("V24: estructura accesible automática de la pantalla inicial", async () => {
-  render(<App />);
+  await show();
   await screen.findByRole("button", { name: "Preparar una entrega" });
-  const result = await axe.run(document.body, {
-    rules: { "color-contrast": { enabled: false } },
-  });
-  expect(result.violations.map((v) => v.id)).toEqual([]);
+  await expectAccessible();
 });
 
 it("inicio: el otro modo y el ejemplo se piden al núcleo; el titular ocupa dos líneas", async () => {
-  render(<App />);
+  await show();
   const title = await screen.findByRole("heading", { level: 1 });
   expect(title.textContent).toBe("Da el contexto.Conserva tu intimidad.");
   expect(title.querySelector("br")).not.toBeNull();
@@ -48,4 +43,18 @@ it("inicio: el otro modo y el ejemplo se piden al núcleo; el titular ocupa dos 
       { type: "demo" },
     ]),
   );
+});
+
+it("inicio: cada modo se llama por su título y se describe con su detalle", async () => {
+  await show();
+  for (const [name, detail] of [
+    ["Preparar una entrega", "Importa, revisa y decide qué compartir."],
+    ["Comprobar una entrega", "Conserva el recibo y pide contexto."],
+  ] as const) {
+    const button = screen.getByRole("button", { name });
+    expect(button.getAttribute("aria-label")).toBeNull();
+    const described = button.getAttribute("aria-describedby") ?? "";
+    expect(document.getElementById(described)?.textContent).toBe(detail);
+    expect(button.textContent).toBe(name + detail);
+  }
 });

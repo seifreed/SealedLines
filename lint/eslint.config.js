@@ -7,9 +7,19 @@ import { fileURLToPath } from "node:url";
 
 import js from "@eslint/js";
 import jsxA11y from "eslint-plugin-jsx-a11y";
+import react from "eslint-plugin-react";
 import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
 import tseslint from "typescript-eslint";
+
+import {
+  AXE,
+  LAYERS,
+  TAURI,
+  borders,
+  noNetwork,
+  restricted,
+} from "./borders.js";
 
 // `pathname` da «/D:/…» en Windows; fileURLToPath devuelve la ruta nativa.
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -38,9 +48,6 @@ const limits = {
   "one-var": ["error", "never"],
 };
 
-// Se carga aquí, y no con los demás `import`, para que este bloque de la
-// interfaz se pueda editar sin tocar la cabecera del archivo.
-const { default: react } = await import("eslint-plugin-react");
 /** Atributos cuyo valor lee una persona o un lector de pantalla. */
 const TEXT_PROPS =
   "/^(aria-label|aria-description|placeholder|title|alt|label)$/";
@@ -52,14 +59,15 @@ const STRING = ":matches(Literal[raw=/^[\"']/], TemplateLiteral)";
  * interfaz no repite reglas del núcleo. Estas formas son las que tenían las
  * once reglas retiradas de `ui/src/lib/rules.ts`.
  */
+const CORE_STATE = {
+  // Los estados del núcleo solo se nombran como tipo en `ipc/types.ts`.
+  selector:
+    ":not(TSLiteralType) > Literal[value=/^(pendiente|cotejado|discrepancia|satisfecha|cancelada)$/]",
+  message:
+    "El estado lo decide el núcleo: usa can_exchange, cancellable, reactivable o el campo de la proyección que corresponda.",
+};
 const DECIDED = [
-  {
-    // Los estados del núcleo solo se nombran como tipo en `ipc/types.ts`.
-    selector:
-      ":not(TSLiteralType) > Literal[value=/^(pendiente|cotejado|discrepancia|satisfecha|cancelada)$/]",
-    message:
-      "El estado lo decide el núcleo: usa can_exchange, cancellable, reactivable o el campo de la proyección que corresponda.",
-  },
+  CORE_STATE,
   {
     selector: `CallExpression[callee.property.name=/^(includes|startsWith|endsWith|indexOf|search|match)$/] > ${STRING}.arguments`,
     message:
@@ -122,19 +130,21 @@ export default tseslint.config(
         "error",
         { allowNumber: true },
       ],
-      // La API de Tauri solo se toca desde la capa `ui/src/ipc/`.
-      "no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              group: ["@tauri-apps/*"],
-              message: "Usa la capa ui/src/ipc/ en lugar de la API de Tauri.",
-            },
-          ],
-        },
-      ],
+      eqeqeq: ["error", "always"],
+      ...noNetwork,
+      // La API de Tauri solo se toca desde `ui/src/ipc/`, y axe desde el arnés.
+      ...restricted(TAURI, AXE),
     },
+  },
+  ...LAYERS.map((layer) => ({
+    files: [`ui/src/${layer}/**/*.{ts,tsx}`],
+    ignores: TESTS,
+    rules: borders(layer),
+  })),
+  {
+    // El arnés único: solo él ejecuta axe.
+    files: ["ui/src/test/harness.tsx"],
+    rules: restricted(TAURI),
   },
   {
     files: ["ui/src/**/*.tsx"],
@@ -193,8 +203,14 @@ export default tseslint.config(
     },
   },
   {
-    files: ["ui/src/ipc/**"],
-    rules: { "no-restricted-imports": "off" },
+    // El catálogo da nombre a cada estado del núcleo: ahí sí se escriben.
+    files: ["ui/src/i18n/es/**/*.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...DECIDED.filter((rule) => rule !== CORE_STATE),
+      ],
+    },
   },
   {
     files: SCRIPTS,

@@ -1,5 +1,6 @@
 import { ExposureReport } from "../components/ExposureReport";
 import { Lines } from "../components/Lines";
+import { ScreenTitle } from "../components/ScreenTitle";
 import type { Messages } from "../i18n/catalog";
 import { useMessages } from "../i18n/I18nProvider";
 import { Rich } from "../i18n/Rich";
@@ -25,32 +26,34 @@ export function outcome(p: Preview, all: boolean, codes: boolean): Action {
 }
 
 function titleOf(t: Messages["preview"], p: Preview, positions: string) {
-  if (p.purpose === "grant") return t.title.grant(positions);
+  if (p.purpose === "grant")
+    return t.title.grant(positions, p.positions.length);
   return p.purpose === "delivery" ? t.title.delivery : t.title.outgoing;
 }
 
 function PreviewHeading({ preview: p }: { preview: Preview }) {
   const t = useMessages().preview;
-  const positions = p.positions.map(pos).join(", ");
+  const positions = t.positions(p.positions.map(pos));
+  const count = p.positions.length;
   const delivery = p.purpose === "delivery";
   return (
     <>
       <p className="eyebrow">
         {delivery ? t.eyebrow.delivery : t.eyebrow.outgoing}
       </p>
-      <h2>{titleOf(t, p, positions)}</h2>
+      <ScreenTitle look="section">{titleOf(t, p, positions)}</ScreenTitle>
       <p>
         {p.label ? (
           <Rich
-            text={t.summary.labelled}
+            text={t.summary.labelled(count)}
             slots={{ label: <strong>{p.label}</strong>, positions }}
           />
         ) : (
-          t.summary.plain(positions)
+          t.summary.plain(positions, count)
         )}
       </p>
       {p.purpose === "grant" && <p className="warning">{t.unproven}</p>}
-      {p.exposure && <ExposureReport report={p.exposure} heading="h3" />}
+      {p.exposure && <ExposureReport report={p.exposure} />}
       {p.previously_denied && <p className="warning">{t.denied}</p>}
     </>
   );
@@ -62,13 +65,13 @@ function PreviewLines({ preview: p }: { preview: Preview }) {
     <div className="columns">
       {p.lines.length > 0 && (
         <section>
-          <h3>{t.output}</h3>
+          <h2 className="title-sub">{t.output}</h2>
           <Lines lines={p.lines} newPositions={p.positions} />
         </section>
       )}
       {p.cumulative.length > 0 && (
         <section>
-          <h3>{t.cumulative}</h3>
+          <h2 className="title-sub">{t.cumulative}</h2>
           <Lines
             lines={p.cumulative}
             newPositions={p.positions}

@@ -1,7 +1,5 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import axe from "axe-core";
-import { App } from "../../App";
 import {
   expectAccessible,
   importOf,
@@ -9,44 +7,43 @@ import {
   requested,
   rowOf,
   show,
-  core as state,
+  project,
 } from "../../test/harness";
 
 it("F01: el orden de día y mes se pregunta y no se revisa hasta elegir", async () => {
-  state.view = openView(
-    importOf({ date_order: null, date_question: [3, 4] }),
-    "source",
+  await show(
+    openView(importOf({ date_order: null, date_question: [3, 4] }), "source"),
   );
-  const { container } = render(<App />);
   const user = userEvent.setup();
   await screen.findByRole("heading", {
     name: "¿Cómo están escritas las fechas de este archivo?",
   });
   screen.getByText(/origen: WhatsApp \(formato de Android\)/);
-  screen.getByText(/Registro 1 · líneas 1–1/);
+  screen.getByText(/Registro 1 · línea 1/);
   expect(
     screen.getByRole<HTMLButtonElement>("button", {
       name: "Revisar tramo continuo",
     }).disabled,
   ).toBe(true);
-  expect((await axe.run(container)).violations).toEqual([]);
+  await expectAccessible();
   await user.click(screen.getByRole("button", { name: "Día 4 del mes 3" }));
-  expect(state.actions.at(-1)).toEqual({
+  expect(requested().at(-1)).toEqual({
     type: "set_date_order",
     day_first: false,
   });
 });
 
 it("F01: un chat de Telegram se identifica por su nombre y sin líneas", async () => {
-  state.view = openView(
-    importOf({
-      profile: "telegram",
-      date_order: "year_first",
-      rows: [rowOf({ header: "2026-12-21T09:15:00", lines: null })],
-    }),
-    "source",
+  await show(
+    openView(
+      importOf({
+        profile: "telegram",
+        date_order: "year_first",
+        rows: [rowOf({ header: "2026-12-21T09:15:00", lines: null })],
+      }),
+      "source",
+    ),
   );
-  render(<App />);
   await screen.findByText(/origen: Telegram Desktop/);
   expect(screen.queryByText(/líneas/)).toBeNull();
   expect(screen.queryByText(/¿Cómo están escritas las fechas/)).toBeNull();
@@ -58,7 +55,7 @@ it("F01: un chat de Telegram se identifica por su nombre y sin líneas", async (
 });
 
 it("F01: la pregunta de fechas dice lo que hay en el archivo, marca lo elegido y deja de avisar", async () => {
-  const { user } = show(
+  const { user } = await show(
     openView(importOf({ date_order: null, date_question: [3, 4] }), "source"),
   );
   await screen.findByText(
@@ -66,13 +63,15 @@ it("F01: la pregunta de fechas dice lo que hay en el archivo, marca lo elegido y
   );
   screen.getByText("Hasta que elijas no se puede revisar ningún tramo.");
   await user.click(screen.getByRole("button", { name: "Día 3 del mes 4" }));
-  expect(state.actions.at(-1)).toEqual({
+  expect(requested().at(-1)).toEqual({
     type: "set_date_order",
     day_first: true,
   });
-  state.view = openView(
-    importOf({ date_order: "month_day", date_question: [3, 4] }),
-    "source",
+  await project(
+    openView(
+      importOf({ date_order: "month_day", date_question: [3, 4] }),
+      "source",
+    ),
   );
   await waitFor(() =>
     expect(
@@ -93,20 +92,20 @@ it("F01: la pregunta de fechas dice lo que hay en el archivo, marca lo elegido y
     "Las fechas se leen como mes/día/año: el propio archivo lo demuestra.",
   );
   // Si cada persona escribe las fechas a su manera, no se afirma un orden.
-  state.view = openView(importOf({ date_by_person: true }), "source");
+  await project(openView(importOf({ date_by_person: true }), "source"));
   await waitFor(() =>
     expect(screen.queryByText(/Las fechas se leen/)).toBeNull(),
   );
-  state.view = openView(importOf(), "source");
+  await project(openView(importOf(), "source"));
   await screen.findByText(
     "Las fechas se leen como día/mes/año: el propio archivo lo demuestra.",
   );
-  state.view = openView(importOf({ date_order: "year_first" }), "source");
+  await project(openView(importOf({ date_order: "year_first" }), "source"));
   await screen.findByText("Las fechas se leen como año, mes y día.");
 });
 
 it("F01: cada registro muestra sus avisos, sus barreras y los caracteres invisibles como códigos", async () => {
-  const { user } = show(
+  const { user } = await show(
     openView(
       importOf({
         total: 3,
@@ -139,7 +138,7 @@ it("F01: cada registro muestra sus avisos, sus barreras y los caracteres invisib
   within(first).getByText("Aviso ficticio");
   within(first).getByText("Texto[U+200B]ficticio");
   within(first).getByText("Ver caracteres invisibles como códigos");
-  within(second).getByText("Registro 2 · líneas 1–1 · Barrera");
+  within(second).getByText("Registro 2 · línea 1 · Barrera");
   within(second).getByText(
     "Vista limitada por longitud. Este registro es una barrera; no se ha recortado el archivo.",
   );
@@ -159,7 +158,7 @@ it("F01: la búsqueda acompaña a la paginación, el tramo se envía tal cual y 
   const full = Array.from({ length: 100 }, (_, index) =>
     rowOf({ record: index + 101 }),
   );
-  const { user } = show(
+  const { user } = await show(
     openView(
       importOf({ page: 1, total: 250, rows: full, has_next: true }),
       "source",
@@ -197,9 +196,9 @@ it("F01: la búsqueda acompaña a la paginación, el tramo se envía tal cual y 
     ]),
   );
   // Al volver de otra pantalla la búsqueda está vacía; el tramo elegido sigue.
-  state.view = openView({ type: "range", lines: [], warnings: [] }, "source");
+  await project(openView({ type: "range", lines: [], warnings: [] }, "source"));
   await screen.findByRole("heading", { name: "Confirma la interpretación" });
-  state.view = openView(importOf({ total: 250 }), "source");
+  await project(openView(importOf({ total: 250 }), "source"));
   expect(
     (await screen.findByLabelText<HTMLInputElement>("Buscar en este archivo"))
       .value,

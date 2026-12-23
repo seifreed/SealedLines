@@ -85,38 +85,38 @@ export function RequestList({
   const t = useMessages().caseFile.requests;
   const { requests, cancellable, reactivable } = caseView;
   if (requests.length === 0) return null;
+  /** Lo que el núcleo admite hacer con la petición de una posición. */
+  const changes = (position: number): Confirmation[] => [
+    ...(cancellable.includes(position)
+      ? [
+          {
+            title: t.cancel,
+            body: t.cancelBody,
+            action: { type: "cancel_request", position } as const,
+          },
+        ]
+      : []),
+    ...(reactivable.includes(position)
+      ? [
+          {
+            title: t.reactivate,
+            body: t.reactivateBody,
+            action: { type: "reactivate_request", position } as const,
+          },
+        ]
+      : []),
+  ];
   return (
     <section>
-      <h3>{t.title}</h3>
+      <h2 className="title-sub">{t.title}</h2>
       {requests.map(([position, state]) => (
         <div className="operation" key={position}>
-          <span>{t.row(pos(position), state)}</span>
-          {cancellable.includes(position) && (
-            <button
-              onClick={() =>
-                ask({
-                  title: t.cancel,
-                  body: t.cancelBody,
-                  action: { type: "cancel_request", position },
-                })
-              }
-            >
-              {t.cancel}
+          <span>{t.row(pos(position), t.states[state])}</span>
+          {changes(position).map((change) => (
+            <button key={change.action.type} onClick={() => ask(change)}>
+              {change.title}
             </button>
-          )}
-          {reactivable.includes(position) && (
-            <button
-              onClick={() =>
-                ask({
-                  title: t.reactivate,
-                  body: t.reactivateBody,
-                  action: { type: "reactivate_request", position },
-                })
-              }
-            >
-              {t.reactivate}
-            </button>
-          )}
+          ))}
         </div>
       ))}
     </section>

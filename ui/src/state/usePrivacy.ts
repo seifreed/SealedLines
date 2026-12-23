@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { dispatch } from "../ipc/dispatch";
 import { subscribe } from "../ipc/events";
-import { reportUiError } from "../ipc/report";
 import type { Act } from "./useController";
 
 /** Separación mínima entre dos señales de actividad enviadas al núcleo. */
@@ -43,8 +41,10 @@ export function usePrivacy({ act, onLock, onHide }: PrivacyOptions) {
       const idle = Date.now() - lastActivity.current > ACTIVITY_MS;
       if (!event.isTrusted || !document.hasFocus() || !idle) return;
       lastActivity.current = Date.now();
-      void dispatch({ type: "interact" }).catch(() => {
-        reportUiError("ipc_rejected");
+      // De fondo, por el controlador: si no llega a enviarse, se reintenta
+      // con el siguiente gesto en lugar de esperar otro intervalo.
+      void act({ type: "interact" }, true).then((sent) => {
+        if (!sent) lastActivity.current = 0;
       });
     };
     const stopLock = subscribe("privacy-lock", () => {
@@ -66,7 +66,7 @@ export function usePrivacy({ act, onLock, onHide }: PrivacyOptions) {
       window.removeEventListener("pointerdown", signalActivity);
       window.removeEventListener("keydown", signalActivity);
     };
-  }, [onLock, onHide, uncover]);
+  }, [act, onLock, onHide, uncover]);
 
   return { covered, uncover };
 }

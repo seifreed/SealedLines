@@ -1,11 +1,4 @@
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
-import { App } from "../../App";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { Action, View } from "../../ipc/types";
 import {
   fakeCamera,
@@ -18,6 +11,8 @@ import {
   previewOf,
   sent,
   core as state,
+  project,
+  show,
 } from "../../test/harness";
 import { cameraFailure } from "./useCamera";
 
@@ -25,8 +20,7 @@ installCameraStubs();
 
 it("QR: el lector envía luminancia reducida y suelta la cámara al cambiar de pantalla", async () => {
   const camera = fakeCamera();
-  state.view = open({ type: "scan", received: 0, total: 0 });
-  render(<App />);
+  await show(open({ type: "scan", received: 0, total: 0 }));
   await screen.findByText("Buscando el primer código…");
   expect(camera.getUserMedia).toHaveBeenCalledExactlyOnceWith({
     audio: false,
@@ -46,7 +40,7 @@ it("QR: el lector envía luminancia reducida y suelta la cámara al cambiar de p
   expect(atob(image.luma).length).toBe(800 * 600);
   expect(camera.track.stop).not.toHaveBeenCalled();
   // El núcleo anuncia progreso y después pasa al resumen: la cámara se cierra.
-  state.view = open({ type: "scan", received: 2, total: 5 });
+  await project(open({ type: "scan", received: 2, total: 5 }));
   await screen.findByText("Tramas recibidas: 2 de 5");
   expect(
     screen.getByRole<HTMLProgressElement>("progressbar", {
@@ -54,10 +48,12 @@ it("QR: el lector envía luminancia reducida y suelta la cámara al cambiar de p
     }).value,
   ).toBe(2);
   await expectAccessible();
-  state.view = open({
-    type: "preview",
-    preview: previewOf({ purpose: "delivery" }),
-  });
+  await project(
+    open({
+      type: "preview",
+      preview: previewOf({ purpose: "delivery" }),
+    }),
+  );
   await screen.findByRole("button", { name: "Guardar y mostrar mensajes" });
   expect(camera.track.stop).toHaveBeenCalledOnce();
   const before = sent("scan_frame").length;
@@ -75,9 +71,11 @@ it("QR: bloquear, cubrir la vista y cancelar sueltan la cámara", async () => {
       ),
   ]) {
     const camera = fakeCamera();
-    state.view = open({ type: "scan", received: 0, total: 0 });
-    const { unmount } = render(<App />);
+    const { unmount } = await show(
+      open({ type: "scan", received: 0, total: 0 }),
+    );
     await screen.findByText("Buscando el primer código…");
+    // Lo que el núcleo responderá a la cancelación.
     state.view = open({ type: "cases", page: 0, cases: [], has_next: false });
     close();
     await waitFor(() => expect(camera.track.stop).toHaveBeenCalledOnce());
@@ -93,8 +91,7 @@ it("QR: si el permiso llega con la pantalla ya cerrada, la cámara se suelta", a
   camera.getUserMedia.mockImplementation(
     () => new Promise<MediaStream>((resolve) => (grant = resolve)),
   );
-  state.view = open({ type: "scan", received: 0, total: 0 });
-  const { unmount } = render(<App />);
+  const { unmount } = await show(open({ type: "scan", received: 0, total: 0 }));
   await screen.findByText("Abriendo la cámara…");
   unmount();
   await act(() => {
@@ -137,11 +134,9 @@ it("QR: sin cámara o sin permiso se explica y se vuelve al archivo", async () =
     removeCamera();
     prepare?.();
     state.actions = [];
-    state.view = open(
-      { type: "scan", received: 0, total: 0 },
-      mode as View["mode"],
+    const { unmount } = await show(
+      open({ type: "scan", received: 0, total: 0 }, mode as View["mode"]),
     );
-    const { unmount } = render(<App />);
     const alert = await screen.findByText(message, { exact: false });
     expect(alert.getAttribute("role")).toBe("alert");
     expect(alert.textContent).toContain("intercambio por archivo");
@@ -164,8 +159,7 @@ it("QR: sin cámara o sin permiso se explica y se vuelve al archivo", async () =
 
 it("QR: la pantalla sin cámara es accesible y un fallo se clasifica solo por su nombre", async () => {
   removeCamera();
-  state.view = open({ type: "scan", received: 0, total: 0 });
-  render(<App />);
+  await show(open({ type: "scan", received: 0, total: 0 }));
   await screen.findByRole("alert");
   await expectAccessible();
   expect(

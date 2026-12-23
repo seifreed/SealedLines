@@ -8,6 +8,7 @@ import { useController } from "./state/useController";
 import { useDialogs } from "./state/useDialogs";
 import { useForms } from "./state/useForms";
 import { usePrivacy } from "./state/usePrivacy";
+import { useScreenFocus } from "./state/useScreenFocus";
 import { useZoom } from "./state/useZoom";
 
 /**
@@ -25,6 +26,11 @@ export function App() {
     onLock: showLocked,
     onHide: dialogs.close,
   });
+  const main = useScreenFocus({
+    screen: view.screen.type,
+    busy,
+    blocked: covered || dialogs.open,
+  });
   return (
     <>
       <AppHeader
@@ -39,8 +45,12 @@ export function App() {
       {covered ? (
         <CoveredView onUncover={uncover} />
       ) : (
-        <main aria-busy={busy}>
-          <Notices view={view} error={controller.error} />
+        <main ref={main} aria-busy={busy}>
+          <Notices
+            message={controller.message}
+            error={controller.error}
+            help={view.help}
+          />
           <fieldset className="workspace" disabled={busy}>
             <CurrentScreen {...{ controller, dialogs, forms }} />
           </fieldset>

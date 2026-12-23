@@ -6,7 +6,7 @@ import {
   requested,
   revealed,
   show,
-  core as state,
+  project,
 } from "../../test/harness";
 
 const sourceCase = caseOf({
@@ -36,7 +36,9 @@ afterEach(() => {
 });
 
 it("fuente: ve el tramo completo, lo ya autorizado como lo verá quien recibe y no coteja nada", async () => {
-  const { user } = show(open({ type: "case", case: sourceCase }, "source"));
+  const { user } = await show(
+    open({ type: "case", case: sourceCase }, "source"),
+  );
   await screen.findByRole("heading", { name: "Redacción A" });
   await expectAccessible();
   screen.getByText("Solo tú · expediente de fuente");
@@ -72,7 +74,9 @@ it("fuente: ve el tramo completo, lo ya autorizado como lo verá quien recibe y 
 });
 
 it("salidas: cada una dice si se escribió y se puede repetir; sin salidas se indica", async () => {
-  const { user } = show(open({ type: "case", case: sourceCase }, "source"));
+  const { user } = await show(
+    open({ type: "case", case: sourceCase }, "source"),
+  );
   await screen.findByText("Entrega inicial · Escrita localmente");
   screen.getByText("Operación op-7 · Pendiente de reintento");
   const retry = screen.getAllByRole("button", {
@@ -82,28 +86,32 @@ it("salidas: cada una dice si se escribió y se puede repetir; sin salidas se in
   await waitFor(() =>
     expect(requested()).toEqual([{ type: "retry", operation: "op-7" }]),
   );
-  state.view = open(
-    {
-      type: "case",
-      case: caseOf({
-        operations: [
-          ["initial", false],
-          ["op-8", true],
-        ],
-        operation_kinds: { initial: "initial", "op-8": "grant" },
-      }),
-    },
-    "source",
+  await project(
+    open(
+      {
+        type: "case",
+        case: caseOf({
+          operations: [
+            ["initial", false],
+            ["op-8", true],
+          ],
+          operation_kinds: { initial: "initial", "op-8": "grant" },
+        }),
+      },
+      "source",
+    ),
   );
   await screen.findByText("Entrega inicial · Pendiente de reintento");
   screen.getByText("Operación op-8 · Escrita localmente");
-  state.view = open({ type: "case", case: caseOf() });
+  await project(open({ type: "case", case: caseOf() }));
   await screen.findByText("No hay archivos propios que recuperar.");
   screen.getByRole("heading", { name: "Entrega conservada" });
 });
 
 it("eliminar el expediente exige confirmación y avisa de lo que no se puede retirar", async () => {
-  const { user } = show(open({ type: "case", case: sourceCase }, "source"));
+  const { user } = await show(
+    open({ type: "case", case: sourceCase }, "source"),
+  );
   await user.click(
     await screen.findByRole("button", { name: "Eliminar expediente local" }),
   );
@@ -121,7 +129,9 @@ it("eliminar el expediente exige confirmación y avisa de lo que no se puede ret
 });
 
 it("el identificador completo se copia; si el sistema lo impide, se explica cómo hacerlo a mano", async () => {
-  const { user } = show(open({ type: "case", case: sourceCase }, "source"));
+  const { user } = await show(
+    open({ type: "case", case: sourceCase }, "source"),
+  );
   await user.click(await screen.findByText("Qué se ha comprobado"));
   expect(
     screen.getByLabelText<HTMLTextAreaElement>("Identificador completo").value,

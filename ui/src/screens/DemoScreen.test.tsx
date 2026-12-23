@@ -1,6 +1,5 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { App } from "../App";
 import type { DemoStage, Line, ScreenOf } from "../ipc/types";
 import {
   expectAccessible,
@@ -10,6 +9,7 @@ import {
   show,
   core as state,
   viewOf,
+  project,
 } from "../test/harness";
 
 function demo(
@@ -34,16 +34,17 @@ function demo(
 }
 
 it("F09: el consentimiento ficticio conserva 03 y marca solo 02 como nuevo", async () => {
-  state.view = demo(
-    1,
-    [
-      hidden(1),
-      revealed(2, "A", "Contexto ficticio"),
-      revealed(3, "B", "Ya compartido"),
-    ],
-    { receipt_id: "recibo ficticio" },
+  await show(
+    demo(
+      1,
+      [
+        hidden(1),
+        revealed(2, "A", "Contexto ficticio"),
+        revealed(3, "B", "Ya compartido"),
+      ],
+      { receipt_id: "recibo ficticio" },
+    ),
   );
-  render(<App />);
   await screen.findByText("Ya compartido");
   expect(screen.getAllByText("Nuevo")).toHaveLength(1);
   expect(screen.getAllByText("Ya autorizado")).toHaveLength(1);
@@ -57,13 +58,13 @@ it("la demo envía las pruebas al motor y conserva la lectura válida tras un re
     revealed(3, "B", "Amenaza ficticia"),
   ];
   const view = demo(2, lines, { receipt_id: "recibo estable" });
-  state.view = view;
-  render(<App />);
+  await show(view);
   const user = userEvent.setup();
   for (const [name, different_receipt] of [
     ["Comprobar una copia modificada", false],
     ["Intentar continuar con otro recibo", true],
   ] as const) {
+    // Lo que el núcleo responderá a la comprobación.
     state.view = {
       ...view,
       message:
@@ -104,12 +105,13 @@ it("la demo envía las pruebas al motor y conserva la lectura válida tras un re
 it.each([false, true])(
   "la decisión ficticia approve=%s exige el botón explícito",
   async (approve) => {
-    state.view = demo(1, [
-      hidden(1),
-      revealed(2, "A", "Propuesta ficticia"),
-      revealed(3, "B", "Ya autorizado ficticio"),
-    ]);
-    render(<App />);
+    await show(
+      demo(1, [
+        hidden(1),
+        revealed(2, "A", "Propuesta ficticia"),
+        revealed(3, "B", "Ya autorizado ficticio"),
+      ]),
+    );
     const user = userEvent.setup();
     const button = await screen.findByRole("button", {
       name: approve ? "Compartir solo el 02" : "Denegar sin respuesta",
@@ -126,13 +128,13 @@ it.each([false, true])(
 );
 
 it("la demo empieza pidiendo el anterior y enseña los archivos que conoce el destinatario", async () => {
-  const { user } = show(
+  const { user } = await show(
     demo(0, [hidden(1), hidden(2), revealed(3, "B", "Amenaza ficticia")], {
       files: ["ARCHIVO_FICTICIO_UNO", "ARCHIVO_FICTICIO_DOS"],
     }),
   );
   await screen.findByText("Solo se ha compartido 03. ¿A qué se refiere «eso»?");
-  await expectAccessible(document.body);
+  await expectAccessible();
   screen.getByRole("heading", { name: "Comprueba y pide contexto" });
   expect(screen.queryByText("Nuevo")).toBeNull();
   expect(screen.getByText("recibo").tagName).toBe("CODE");
@@ -152,14 +154,14 @@ it("la demo empieza pidiendo el anterior y enseña los archivos que conoce el de
 });
 
 it("cada paso de la demo explica lo que ocurre", async () => {
-  show(demo(1, [hidden(1)]));
+  await show(demo(1, [hidden(1)]));
   await screen.findByRole("heading", {
     name: "La fuente decide sobre el contexto",
   });
   screen.getByText(
     "El 03 ya está autorizado. Se propone añadir solo el 02; el 01 permanece privado.",
   );
-  state.view = demo(2, [hidden(1)]);
+  await project(demo(2, [hidden(1)]));
   await screen.findByText(
     "El mensaje 02 coincide con el recibo inicial. La posición 01 sigue privada.",
   );

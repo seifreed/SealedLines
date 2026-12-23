@@ -1,17 +1,18 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import axe from "axe-core";
-import { App } from "../App";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import type { View } from "../ipc/types";
-import { requested as sent, core as state, viewOf } from "../test/harness";
+import {
+  expectAccessible,
+  requested as sent,
+  show,
+  viewOf,
+} from "../test/harness";
 
-function show(view: Partial<View>) {
-  state.view = viewOf(view);
-  render(<App />);
-  return userEvent.setup();
+/** Pinta la aplicación sobre una proyección sintética y da su teclado. */
+async function open(view: Partial<View>) {
+  return (await show(viewOf(view))).user;
 }
 it("pánico: desde el bloqueo exige confirmar y se maneja con teclado", async () => {
-  const user = show({
+  const user = await open({
     mode: "source",
     screen: { type: "unlock", exists: true },
   });
@@ -29,10 +30,7 @@ it("pánico: desde el bloqueo exige confirmar y se maneja con teclado", async ()
   const all = screen.getByRole("button", { name: "Borrar los dos almacenes" });
   expect(current).toHaveProperty("disabled", true);
   expect(all).toHaveProperty("disabled", true);
-  const result = await axe.run(document.body, {
-    rules: { "color-contrast": { enabled: false } },
-  });
-  expect(result.violations.map((v) => v.id)).toEqual([]);
+  await expectAccessible();
 
   // Escape cancela sin enviar nada y devuelve el foco.
   fireEvent(dialog, new Event("cancel", { cancelable: true }));
@@ -59,7 +57,7 @@ it("pánico: desde el bloqueo exige confirmar y se maneja con teclado", async ()
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 it("pánico: sin modo elegido solo ofrece borrar los dos almacenes", async () => {
-  const user = show({});
+  const user = await open({});
   await user.click(
     await screen.findByRole("button", { name: "Borrado de pánico" }),
   );
@@ -76,7 +74,7 @@ it("pánico: sin modo elegido solo ofrece borrar los dos almacenes", async () =>
   );
 });
 it("coacción: solo con el almacén abierto, explica las consecuencias y no retiene las frases", async () => {
-  const user = show({
+  const user = await open({
     mode: "viewer",
     locked: false,
     screen: { type: "cases", page: 0, cases: [], has_next: false },
@@ -87,10 +85,7 @@ it("coacción: solo con el almacén abierto, explica las consecuencias y no reti
   const dialog = screen.getByRole("dialog", { name: "Frase de coacción" });
   expect(dialog.textContent).toContain("No hay aviso ni marcha atrás");
   expect(dialog.textContent).toContain("ya copió el almacén");
-  const result = await axe.run(document.body, {
-    rules: { "color-contrast": { enabled: false } },
-  });
-  expect(result.violations.map((v) => v.id)).toEqual([]);
+  await expectAccessible();
   await user.type(
     screen.getByLabelText("Tu frase actual de este almacén"),
     "frase real sintética",
@@ -127,7 +122,7 @@ it("coacción: solo con el almacén abierto, explica las consecuencias y no reti
   await waitFor(() => expect(sent()).toContainEqual({ type: "clear_duress" }));
 });
 it("coacción: la pantalla de desbloqueo no la ofrece", async () => {
-  show({ mode: "source", screen: { type: "unlock", exists: true } });
+  await open({ mode: "source", screen: { type: "unlock", exists: true } });
   await screen.findByRole("button", { name: "Desbloquear" });
   expect(
     screen.queryByRole("button", { name: "Frase de coacción" }),

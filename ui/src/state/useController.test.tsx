@@ -48,14 +48,17 @@ it("una respuesta anterior a un bloqueo del núcleo se descarta", async () => {
   });
   expect(applied).toBe(false);
   expect(result.current.view.locked).toBe(true);
-  expect(result.current.view.message).toBe(
+  expect(result.current.message).toBe(
     "Almacén bloqueado. Vuelve a elegir el modo.",
   );
 });
 
 it("una acción en segundo plano no se envía mientras hay otra en curso", async () => {
+  // Con el reloj detenido no hay más sondeo que el primero.
+  vi.useFakeTimers();
   const { result } = renderHook(() => useController());
-  await settle(result);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(result.current.view).toBe(core.view);
   let results: boolean[] = [];
   await act(async () => {
     results = await Promise.all([

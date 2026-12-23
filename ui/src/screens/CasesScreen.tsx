@@ -1,3 +1,4 @@
+import { ScreenTitle } from "../components/ScreenTitle";
 import { Pager } from "../components/Pager";
 import { useMessages } from "../i18n/I18nProvider";
 import type { Mode, ScreenOf } from "../ipc/types";
@@ -20,7 +21,7 @@ export function CasesScreen({
   return (
     <>
       <div className="section-title">
-        <h1>{t.title}</h1>
+        <ScreenTitle>{t.title}</ScreenTitle>
         <div className="actions">
           {source && (
             <button

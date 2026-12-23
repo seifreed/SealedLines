@@ -3,15 +3,15 @@ import {
   expectAccessible,
   requested,
   show,
-  core as state,
   viewOf,
+  project,
 } from "../test/harness";
 
 const unlock = (exists: boolean) =>
   viewOf({ mode: "source", screen: { type: "unlock", exists } });
 
 it("almacén nuevo: pide la frase dos veces, la envía y no la retiene", async () => {
-  const { user } = show(unlock(false));
+  const { user } = await show(unlock(false));
   await screen.findByRole("heading", { name: "Crear almacén cifrado" });
   await expectAccessible();
   screen.getByText(
@@ -42,7 +42,7 @@ it("almacén nuevo: pide la frase dos veces, la envía y no la retiene", async (
 });
 
 it("almacén existente: una sola frase y sin confirmación", async () => {
-  const { user } = show(unlock(true));
+  const { user } = await show(unlock(true));
   await screen.findByRole("heading", { name: "Desbloquear almacén" });
   await expectAccessible();
   expect(screen.queryByLabelText("Repite la frase")).toBeNull();
@@ -58,14 +58,14 @@ it("almacén existente: una sola frase y sin confirmación", async () => {
 });
 
 it("almacén: una frase escrita y no enviada se borra al salir del modo", async () => {
-  const { user } = show(unlock(true));
+  const { user } = await show(unlock(true));
   await user.type(
     await screen.findByLabelText("Frase del almacén"),
     "frase sintética larga",
   );
-  state.view = viewOf();
+  await project(viewOf());
   await screen.findByRole("button", { name: "Preparar una entrega" });
-  state.view = { ...unlock(true), mode: "viewer" };
+  await project({ ...unlock(true), mode: "viewer" });
   expect(
     (await screen.findByLabelText<HTMLInputElement>("Frase del almacén")).value,
   ).toBe("");

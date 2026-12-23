@@ -1,4 +1,5 @@
 import { useMessages } from "../../i18n/I18nProvider";
+import type { ShowError } from "../../state/useController";
 
 /** Qué acredita la firma y el identificador completo para cotejarlo. */
 export function VerificationDetails({
@@ -6,14 +7,19 @@ export function VerificationDetails({
   showError,
 }: {
   receiptId: string;
-  showError: (message: string) => void;
+  showError: ShowError;
 }) {
   const messages = useMessages();
   const t = messages.caseFile.checked;
   const copy = () =>
-    void navigator.clipboard.writeText(receiptId).catch(() => {
-      showError(messages.errors.copy);
-    });
+    void navigator.clipboard.writeText(receiptId).then(
+      () => {
+        showError(null);
+      },
+      () => {
+        showError(messages.errors.copy);
+      },
+    );
   return (
     <details>
       <summary>{t.summary}</summary>

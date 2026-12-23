@@ -1,15 +1,15 @@
 import { Component, type ReactNode } from "react";
 import { useMessages } from "../i18n/I18nProvider";
-import { reportUiError } from "../ipc/report";
+import { ScreenTitle } from "./ScreenTitle";
 
 /** Aviso fijo: no depende del error, que puede contener texto privado. */
 function CrashNotice() {
   const t = useMessages().crash;
   return (
     <main>
-      <p role="alert" className="error">
-        {t.body}
-      </p>
+      <div role="alert">
+        <ScreenTitle look="plain">{t.body}</ScreenTitle>
+      </div>
       <button className="primary" onClick={() => window.location.reload()}>
         {t.reload}
       </button>
@@ -22,7 +22,11 @@ function CrashNotice() {
  * no se pinta ni se registra, porque puede contener texto de la conversación.
  */
 export class ErrorBoundary extends Component<
-  { children: ReactNode },
+  {
+    /** Avisa del fallo, sin el error: quien lo recibe solo anota que ocurrió. */
+    onError: () => void;
+    children: ReactNode;
+  },
   { failed: boolean }
 > {
   override state = { failed: false };
@@ -30,7 +34,7 @@ export class ErrorBoundary extends Component<
     return { failed: true };
   }
   override componentDidCatch() {
-    reportUiError("render");
+    this.props.onError();
   }
   override render() {
     return this.state.failed ? <CrashNotice /> : this.props.children;

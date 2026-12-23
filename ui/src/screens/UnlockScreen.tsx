@@ -1,3 +1,4 @@
+import { ScreenTitle } from "../components/ScreenTitle";
 import { useMessages } from "../i18n/I18nProvider";
 import type { Limits, ScreenOf } from "../ipc/types";
 import type { Send } from "../state/useController";
@@ -21,7 +22,7 @@ export function UnlockScreen({
   return (
     <section className="narrow">
       <p className="eyebrow">{t.eyebrow}</p>
-      <h1>{t.title[kind]}</h1>
+      <ScreenTitle>{t.title[kind]}</ScreenTitle>
       <p>{t.advice(limits.phrase_min_chars, limits.phrase_max_bytes)}</p>
       <form
         onSubmit={(e) => {
