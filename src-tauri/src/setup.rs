@@ -1,7 +1,7 @@
 //! Construcción de la aplicación: registro de diagnóstico, estado compartido,
 //! ventana, vigilancia de sesión y permisos de la vista web.
 use crate::ipc::{self, MAIN_WINDOW, Shared, emit_failed, notify, reason, ui_event};
-use crate::{camera, lifecycle};
+use crate::{LOG_TARGET, camera, lifecycle};
 use std::{process::ExitCode, sync::Arc, time::Duration};
 use tauri::{Emitter, Manager};
 
@@ -15,8 +15,7 @@ pub(crate) fn run() -> ExitCode {
     // El guardián vive hasta el cierre: al soltarlo se vacía el registro en archivo.
     let guard = sealedlines_diagnostics::init(&sealedlines_diagnostics::Config::from_env());
     sealedlines_diagnostics::install_panic_hook();
-    tracing::info!(
-        event_name = "app.started",
+    tracing::info!(target: LOG_TARGET, event_name = "app.started",
         version = env!("CARGO_PKG_VERSION"),
         platform = platform().as_str(),
         "Aplicación iniciada"
@@ -25,8 +24,7 @@ pub(crate) fn run() -> ExitCode {
         Ok(app) => app,
         Err(error) => {
             // Sin el texto del error: puede contener rutas del equipo.
-            tracing::error!(
-                event_name = "app.start_failed",
+            tracing::error!(target: LOG_TARGET, event_name = "app.start_failed",
                 error_type = start_error_token(&error),
                 "No se pudo iniciar SealedLines"
             );
@@ -38,14 +36,14 @@ pub(crate) fn run() -> ExitCode {
     // aquí, así que el registro se vacía al recibir la salida definitiva.
     let mut guard = Some(guard);
     app.run(move |_, event| match event {
-        tauri::RunEvent::ExitRequested { .. } => tracing::info!(
-            event_name = "app.exiting",
-            stage = "requested",
-            "Cierre solicitado"
-        ),
+        tauri::RunEvent::ExitRequested { .. } => {
+            tracing::info!(target: LOG_TARGET, event_name = "app.exiting",
+                stage = "requested",
+                "Cierre solicitado"
+            )
+        }
         tauri::RunEvent::Exit => {
-            tracing::info!(
-                event_name = "app.exiting",
+            tracing::info!(target: LOG_TARGET, event_name = "app.exiting",
                 stage = "final",
                 "Aplicación cerrada"
             );
@@ -134,8 +132,7 @@ fn watch_power(handle: &tauri::AppHandle, shared: &Shared, was_reading: bool) ->
     if !reading {
         shared.set_monitor_ready(false);
         if was_reading {
-            tracing::warn!(
-                event_name = "session.monitor_lost",
+            tracing::warn!(target: LOG_TARGET, event_name = "session.monitor_lost",
                 "Se perdió la vigilancia de sesión y energía"
             );
             shared.revoke(handle, reason::MONITOR_LOST);
@@ -149,16 +146,14 @@ fn watch_power(handle: &tauri::AppHandle, shared: &Shared, was_reading: bool) ->
         match event {
             rightkit_power::Event::Suspending(ack) => {
                 ack.done();
-                tracing::debug!(
-                    event_name = "session.power_event_acknowledged",
+                tracing::debug!(target: LOG_TARGET, event_name = "session.power_event_acknowledged",
                     kind = "suspending",
                     "Aviso del sistema atendido"
                 );
             }
             rightkit_power::Event::EndingSession(ack) => {
                 ack.done();
-                tracing::debug!(
-                    event_name = "session.power_event_acknowledged",
+                tracing::debug!(target: LOG_TARGET, event_name = "session.power_event_acknowledged",
                     kind = "ending_session",
                     "Aviso del sistema atendido"
                 );
@@ -185,16 +180,14 @@ fn announce_locked(handle: &tauri::AppHandle, shared: &Shared, was_delivered: bo
 fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     match event {
         tauri::WindowEvent::Focused(false) => {
-            tracing::trace!(
-                event_name = "window.focus_changed",
+            tracing::trace!(target: LOG_TARGET, event_name = "window.focus_changed",
                 state = "blurred",
                 "Ventana sin foco"
             );
             notify(window, ui_event::PRIVACY_COVER);
         }
         tauri::WindowEvent::Focused(true) => {
-            tracing::trace!(
-                event_name = "window.focus_changed",
+            tracing::trace!(target: LOG_TARGET, event_name = "window.focus_changed",
                 state = "focused",
                 "Ventana con foco"
             );

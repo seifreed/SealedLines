@@ -6,6 +6,11 @@ mod ipc;
 mod lifecycle;
 mod setup;
 
+/// Destino de los eventos de `setup` e `ipc`. El campo `component` del
+/// registro sale del último segmento del destino: estos eventos nacieron en
+/// la raíz del adaptador y conservan `sealedlines` aunque cambien de módulo.
+const LOG_TARGET: &str = "sealedlines";
+
 fn main() -> std::process::ExitCode {
     setup::run()
 }

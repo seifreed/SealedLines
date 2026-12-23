@@ -275,6 +275,22 @@ fn los_motivos_y_avisos_salen_sin_redactar() {
     assert_eq!(events[0]["version"], env!("CARGO_PKG_VERSION"));
 }
 
+#[test]
+fn los_eventos_del_adaptador_conservan_su_componente() {
+    let ((), events) = capture(|| {
+        log_ui_error(UiErrorKind::Render);
+        log_ui_error(UiErrorKind::IpcRejected);
+        log_revoke(reason::SUSPEND, RevokeLock::Recovered);
+        emit_failed("privacy-lock");
+        assert!(!authorized("otra", "dispatch"));
+        log_controller_poisoned(&AtomicBool::new(false));
+    });
+    assert_eq!(events.len(), 7);
+    for event in &events {
+        assert_eq!(event["component"], "sealedlines", "{event}");
+    }
+}
+
 fn serde_json_text<T: std::fmt::Debug>(events: &[T]) -> String {
     format!("{events:?}")
 }

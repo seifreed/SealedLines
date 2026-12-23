@@ -10,6 +10,8 @@ use std::{
 };
 use tauri::Emitter;
 
+use crate::LOG_TARGET;
+
 /// Única ventana que puede hablar con el núcleo y recibir la cámara.
 pub(crate) const MAIN_WINDOW: &str = "main";
 
@@ -68,10 +70,9 @@ fn lock_on_revoke<T>(mutex: &Mutex<T>, lock: impl FnOnce(&mut T)) -> RevokeLock 
 }
 
 fn log_revoke(reason: &'static str, outcome: RevokeLock) {
-    tracing::info!(event_name = "session.revoked", reason, "Sesión revocada");
+    tracing::info!(target: LOG_TARGET, event_name = "session.revoked", reason, "Sesión revocada");
     if outcome == RevokeLock::Recovered {
-        tracing::error!(
-            event_name = "session.revoke_after_poison",
+        tracing::error!(target: LOG_TARGET, event_name = "session.revoke_after_poison",
             reason,
             "Almacén cerrado tras un fallo anterior del controlador"
         );
@@ -86,8 +87,7 @@ pub(crate) fn notify<R: tauri::Runtime>(target: &impl Emitter<R>, kind: &'static
 }
 
 pub(crate) fn emit_failed(kind: &'static str) {
-    tracing::debug!(
-        event_name = "ipc.emit_failed",
+    tracing::debug!(target: LOG_TARGET, event_name = "ipc.emit_failed",
         kind,
         "No se pudo avisar a la interfaz"
     );
@@ -152,8 +152,7 @@ impl Shared {
 /// error se anota una vez por proceso, aunque cada llamada siga rechazándose.
 fn log_controller_poisoned(logged: &AtomicBool) {
     if !logged.swap(true, Ordering::SeqCst) {
-        tracing::error!(
-            event_name = "ipc.controller_poisoned",
+        tracing::error!(target: LOG_TARGET, event_name = "ipc.controller_poisoned",
             "Controlador inutilizable tras un fallo anterior"
         );
     }
@@ -213,8 +212,7 @@ pub(crate) async fn dispatch(
     tauri::async_runtime::spawn_blocking(move || run_action(&shared, action))
         .await
         .map_err(|_| {
-            tracing::error!(
-                event_name = "ipc.task_failed",
+            tracing::error!(target: LOG_TARGET, event_name = "ipc.task_failed",
                 "La operación terminó con un fallo no controlado"
             );
             "No se pudo completar la operación".to_owned()
@@ -232,8 +230,7 @@ fn run_action(shared: &Arc<Shared>, action: Action) -> Result<View, String> {
         controller.lock();
     }
     if matches!(action, Action::Unlock { .. }) && !shared.monitor_ready.load(Ordering::SeqCst) {
-        tracing::warn!(
-            event_name = "session.monitor_unavailable",
+        tracing::warn!(target: LOG_TARGET, event_name = "session.monitor_unavailable",
             "Apertura rechazada: no hay vigilancia de bloqueo del sistema"
         );
         return Err("No está disponible el control de bloqueo del sistema".into());
@@ -266,8 +263,7 @@ fn reader_open(view: &View) -> bool {
 fn authorized(label: &str, command: &'static str) -> bool {
     let allowed = label == MAIN_WINDOW;
     if !allowed {
-        tracing::warn!(
-            event_name = "ipc.unauthorized_window",
+        tracing::warn!(target: LOG_TARGET, event_name = "ipc.unauthorized_window",
             command,
             "Llamada rechazada desde una ventana no autorizada"
         );
@@ -289,23 +285,21 @@ pub(crate) enum UiErrorKind {
 
 fn log_ui_error(kind: UiErrorKind) {
     match kind {
-        UiErrorKind::Render => tracing::error!(
-            event_name = "ui.error",
+        UiErrorKind::Render => tracing::error!(target: LOG_TARGET, event_name = "ui.error",
             kind = "render",
             "Fallo en la interfaz"
         ),
-        UiErrorKind::UnhandledError => tracing::error!(
-            event_name = "ui.error",
+        UiErrorKind::UnhandledError => tracing::error!(target: LOG_TARGET, event_name = "ui.error",
             kind = "unhandled_error",
             "Fallo en la interfaz"
         ),
-        UiErrorKind::UnhandledRejection => tracing::error!(
-            event_name = "ui.error",
-            kind = "unhandled_rejection",
-            "Fallo en la interfaz"
-        ),
-        UiErrorKind::IpcRejected => tracing::warn!(
-            event_name = "ui.error",
+        UiErrorKind::UnhandledRejection => {
+            tracing::error!(target: LOG_TARGET, event_name = "ui.error",
+                kind = "unhandled_rejection",
+                "Fallo en la interfaz"
+            )
+        }
+        UiErrorKind::IpcRejected => tracing::warn!(target: LOG_TARGET, event_name = "ui.error",
             kind = "ipc_rejected",
             "La interfaz recibió un rechazo del núcleo"
         ),
