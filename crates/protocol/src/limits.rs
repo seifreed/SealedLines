@@ -34,3 +34,8 @@ pub(crate) const SIGNATURE_BYTES: usize = 64;
 /// Sal de una revelación: mínimo exigido y máximo admitido.
 pub(crate) const SALT_MIN_BYTES: usize = 16;
 pub(crate) const SALT_MAX_BYTES: usize = 64;
+
+/// Registros de una conversación que acepta el importador.
+pub(crate) const RECORD_LIMIT: usize = 50_000;
+/// Participantes de un tramo: uno por letra del alias.
+pub(crate) const PARTICIPANT_LIMIT: usize = 26;

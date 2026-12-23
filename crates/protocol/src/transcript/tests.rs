@@ -211,8 +211,8 @@ fn imp_fixed_expected_contract_and_review_warnings() {
         let contract = &expected[name];
         let actual = ImportSession::parse(bytes).and_then(|mut session| {
             session.review_range(
-                contract["range"][0].as_u64().unwrap_or(1) as usize,
-                contract["range"][1].as_u64().unwrap_or(1) as usize,
+                usize::try_from(contract["range"][0].as_u64().unwrap_or(1)).unwrap(),
+                usize::try_from(contract["range"][1].as_u64().unwrap_or(1)).unwrap(),
             )
         });
         match actual {
@@ -284,7 +284,11 @@ macro_rules! sample {
 fn numbers(value: &serde_json::Value) -> Vec<usize> {
     value
         .as_array()
-        .map(|list| list.iter().map(|n| n.as_u64().unwrap() as usize).collect())
+        .map(|list| {
+            list.iter()
+                .map(|n| usize::try_from(n.as_u64().unwrap()).unwrap())
+                .collect()
+        })
         .unwrap_or_default()
 }
 /// Comprueba una sesión ya leída contra su contrato de `esperado*.json`.
@@ -301,7 +305,9 @@ fn check_contract(name: &str, mut session: ImportSession, contract: &serde_json:
     if let Some(day_first) = contract.get("day_first") {
         let question = &contract["date_question"];
         assert_eq!(
-            session.date_question().map(|(a, b)| (a as u64, b as u64)),
+            session
+                .date_question()
+                .map(|(a, b)| (u64::from(a), u64::from(b))),
             Some((question[0].as_u64().unwrap(), question[1].as_u64().unwrap())),
             "{name}"
         );
