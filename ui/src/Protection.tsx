@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Action, Mode } from "./types";
+import type { Action, Mode } from "./ipc/types";
 
 /** Diálogo modal: Escape cancela y el foco vuelve al control que lo abrió. */
 function Modal({

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Action, CodeFrame } from "./types";
+import type { Action, CodeFrame } from "./ipc/types";
 
 /** Tiempo que cada código permanece en pantalla durante el ciclo. */
 export const FRAME_MS = 300;

@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { CodesScreen, ScanScreen } from "./Codes";
 import { DuressDialog, PanicDialog } from "./Protection";
-import { reportUiError } from "./report";
+import { dispatch } from "./ipc/dispatch";
+import { subscribe } from "./ipc/events";
+import { reportUiError } from "./ipc/report";
+import { setZoom } from "./ipc/webview";
 import { ImportHelp, SOURCES, hasImportHelp } from "./ImportHelp";
-import type { Action, CaseView, Exposure, Line, Preview, View } from "./types";
+import type {
+  Action,
+  CaseView,
+  Exposure,
+  Line,
+  Preview,
+  View,
+} from "./ipc/types";
 
 const empty: View = {
   mode: null,
@@ -150,7 +157,7 @@ export function App() {
   const [largeText, setLargeText] = useState(false);
   async function zoomText() {
     try {
-      await getCurrentWebview().setZoom(largeText ? 1 : 2);
+      await setZoom(largeText ? 1 : 2);
       setLargeText(!largeText);
     } catch {
       reportUiError("ipc_rejected");
@@ -186,7 +193,7 @@ export function App() {
     const id = ++sequence.current;
     if (!background) setBusy(true);
     try {
-      const next = await invoke<View>("dispatch", { action });
+      const next = await dispatch(action);
       if (id === sequence.current) setView(next);
       return id === sequence.current;
     } catch (error) {
@@ -218,16 +225,6 @@ export function App() {
       setConfirm(null);
       setPanel(null);
     };
-    const subscribe = (name: string, handler: () => void) => {
-      const subscription = listen(name, handler);
-      subscription.catch(() => reportUiError("ipc_rejected"));
-      return subscription;
-    };
-    const release = (subscription: Promise<() => void>) =>
-      void subscription.then(
-        (stop) => stop(),
-        () => {},
-      );
     const unlisten = subscribe("privacy-lock", onLock);
     const blur = () => {
       setCovered(true);
@@ -248,7 +245,7 @@ export function App() {
         Date.now() - lastInteraction.current > 15000
       ) {
         lastInteraction.current = Date.now();
-        void invoke("dispatch", { action: { type: "interact" } }).catch(() =>
+        void dispatch({ type: "interact" }).catch(() =>
           reportUiError("ipc_rejected"),
         );
       }
@@ -259,9 +256,9 @@ export function App() {
     window.addEventListener("keydown", interact);
     return () => {
       clearInterval(timer);
-      release(unlisten);
-      release(coverListener);
-      release(focusListener);
+      unlisten();
+      coverListener();
+      focusListener();
       window.removeEventListener("blur", blur);
       window.removeEventListener("focus", focus);
       window.removeEventListener("pointerdown", interact);
