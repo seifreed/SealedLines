@@ -51,14 +51,21 @@ fn open_and_accept(store: &mut MemoryStore, bytes: &[u8]) -> (Accepted, Vec<u16>
 }
 
 #[test]
-fn delivery_initial_reopened_reports_that_nothing_changed() {
+fn delivery_initial_accepted_adds_what_it_reveals() {
     let bytes = initial_delivery();
     let mut store = MemoryStore::new(Mode::Viewer);
     let (first, revealed) = open_and_accept(&mut store, &bytes);
     assert_eq!(first.result, ImportResult::Applied);
     assert_eq!(revealed.len(), 1);
     assert_eq!(first.added, revealed);
-    // El mismo archivo otra vez: ya estaba incorporado y nada es nuevo.
+}
+
+/// El mismo archivo otra vez: ya estaba incorporado y nada es nuevo.
+#[test]
+fn delivery_initial_reopened_reports_that_nothing_changed() {
+    let bytes = initial_delivery();
+    let mut store = MemoryStore::new(Mode::Viewer);
+    let (_, _) = open_and_accept(&mut store, &bytes);
     let (second, _) = open_and_accept(&mut store, &bytes);
     assert_eq!(second.result, ImportResult::AlreadyApplied);
     assert!(second.added.is_empty());
@@ -81,10 +88,9 @@ fn delivery_initial_reopened_after_comparing_keeps_the_comparison() {
     assert_eq!(reopened.comparison(), Comparison::Matched);
 }
 
-/// Qué abre cada modo es una sola regla: la fuente, peticiones; el lector,
-/// entregas y ampliaciones. Lo demás se rechaza sin tocar el almacén.
-#[test]
-fn exchange_each_mode_opens_only_its_kind_of_file() {
+/// Una entrega inicial, el lector que la aceptó y una petición que ese lector hizo
+/// sobre una posición que no se le reveló.
+fn delivery_and_request() -> (Vec<u8>, MemoryStore, Vec<u8>) {
     let initial = initial_delivery();
     let mut viewer = MemoryStore::new(Mode::Viewer);
     let (_, revealed) = open_and_accept(&mut viewer, &initial);
@@ -94,18 +100,36 @@ fn exchange_each_mode_opens_only_its_kind_of_file() {
         .find(|position| !revealed.contains(position))
         .unwrap();
     let request = case.make_request(hidden).unwrap();
+    (initial, viewer, request)
+}
 
+/// Qué abre cada modo es una sola regla: la fuente, peticiones; el lector,
+/// entregas y ampliaciones. Lo demás se rechaza sin tocar el almacén.
+#[test]
+fn exchange_source_does_not_open_a_delivery() {
+    let (initial, _, _) = delivery_and_request();
     let source = MemoryStore::new(Mode::Source);
     assert_eq!(
         opened(&source, &initial).err(),
         Some(AppError::ExchangeKind(Mode::Source))
     );
+}
+
+#[test]
+fn exchange_viewer_does_not_open_a_request() {
+    let (_, viewer, request) = delivery_and_request();
     assert_eq!(
         opened(&viewer, &request).err(),
         Some(AppError::ExchangeKind(Mode::Viewer))
     );
-    // Una petición en la fuente pasa la regla: lo que falla después es que
-    // este almacén no tiene ese expediente.
+}
+
+/// Una petición en la fuente pasa la regla: lo que falla después es que
+/// este almacén no tiene ese expediente.
+#[test]
+fn exchange_source_opens_a_request_and_then_misses_its_case() {
+    let (_, _, request) = delivery_and_request();
+    let source = MemoryStore::new(Mode::Source);
     assert_eq!(
         opened(&source, &request).err(),
         Some(AppError::Vault(crate::VaultError::Open))

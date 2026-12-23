@@ -1,0 +1,119 @@
+//! Política de la frase, creación y apertura corriente de un almacén.
+use super::{OTHER, REAL, attempt, secret, with_source_store};
+use crate::{
+    AppError, Confirmation, Mode, VaultError,
+    phrase::{PHRASE_MAX_BYTES, PHRASE_MIN_CHARS, Phrase},
+    ports::StoreGate as _,
+    test_support::{GateCall, MemoryGate},
+};
+
+#[test]
+fn phrase_at_the_limits_of_the_policy_is_kept_as_written() {
+    let just_enough = "é".repeat(PHRASE_MIN_CHARS);
+    let largest = "a".repeat(PHRASE_MAX_BYTES);
+    for accepted in [just_enough.as_str(), largest.as_str()] {
+        let phrase = Phrase::new(secret(accepted)).map_err(|_| accepted.len());
+        assert_eq!(
+            phrase.map(|phrase| phrase.as_str().to_owned()),
+            Ok(accepted.to_owned())
+        );
+    }
+}
+
+#[test]
+fn phrase_outside_the_policy_does_not_exist() {
+    let too_short = "é".repeat(PHRASE_MIN_CHARS - 1);
+    let too_large = "a".repeat(PHRASE_MAX_BYTES + 1);
+    for refused in ["", too_short.as_str(), too_large.as_str()] {
+        assert_eq!(Phrase::new(secret(refused)).err(), Some(VaultError::Phrase));
+    }
+}
+
+#[test]
+fn creating_without_repeating_the_phrase_asks_for_the_confirmation() {
+    let gate = MemoryGate::default();
+    assert_eq!(
+        attempt(&gate, REAL, None),
+        Err(AppError::Unconfirmed(Confirmation::NewPhrase))
+    );
+    assert!(!gate.exists(Mode::Source));
+}
+
+#[test]
+fn creating_with_a_weak_or_mismatched_phrase_is_refused_before_reaching_the_gate() {
+    let gate = MemoryGate::default();
+    for (phrase, confirmation) in [("corta", "corta"), (REAL, OTHER), (REAL, "corta")] {
+        assert_eq!(
+            attempt(&gate, phrase, Some(confirmation)),
+            Err(AppError::Vault(VaultError::Phrase))
+        );
+    }
+    // Ningún rechazo ha creado nada.
+    assert!(!gate.exists(Mode::Source));
+}
+
+#[test]
+fn creating_with_the_phrase_repeated_creates_the_store() {
+    let gate = MemoryGate::default();
+    assert_eq!(attempt(&gate, REAL, Some(REAL)), Ok(()));
+    assert!(gate.exists(Mode::Source));
+}
+
+/// Una frase que la política rechaza no llega a probarse como clave.
+#[test]
+fn opening_with_a_phrase_outside_the_policy_is_refused_as_a_phrase() {
+    let gate = with_source_store();
+    assert_eq!(
+        attempt(&gate, "corta", None),
+        Err(AppError::Vault(VaultError::Phrase))
+    );
+}
+
+#[test]
+fn opening_with_another_phrase_does_not_open() {
+    let gate = with_source_store();
+    assert_eq!(
+        attempt(&gate, OTHER, None),
+        Err(AppError::Vault(VaultError::Open))
+    );
+}
+
+#[test]
+fn opening_with_the_real_phrase_opens() {
+    let gate = with_source_store();
+    assert_eq!(attempt(&gate, REAL, None), Ok(()));
+}
+
+#[test]
+fn opening_ignores_the_confirmation() {
+    let gate = with_source_store();
+    assert_eq!(attempt(&gate, REAL, Some(OTHER)), Ok(()));
+}
+
+#[test]
+fn new_store_starts_without_a_duress_phrase() {
+    let gate = MemoryGate::default();
+    attempt(&gate, REAL, Some(REAL)).unwrap();
+    assert_eq!(
+        gate.take_journal(),
+        [
+            GateCall::Create(Mode::Source),
+            GateCall::ClearGuard(Mode::Source)
+        ]
+    );
+}
+
+/// Abrir repone el registro de guarda y no toca nada más.
+#[test]
+fn ordinary_unlock_refreshes_the_guard_and_destroys_nothing() {
+    let gate = with_source_store();
+    gate.take_journal();
+    attempt(&gate, REAL, None).unwrap();
+    assert_eq!(
+        gate.take_journal(),
+        [
+            GateCall::Unlock(Mode::Source),
+            GateCall::RefreshGuard(Mode::Source)
+        ]
+    );
+}
