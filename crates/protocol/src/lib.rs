@@ -1,9 +1,13 @@
-//! Lectura estructural v1. Ningún resultado de este módulo acredita una firma.
+//! Dominio de SealedLines: documentos del formato, emisión, verificación,
+//! importación de conversaciones y códigos. No toca el disco ni el reloj, y
+//! todo su azar sale de un único módulo.
 #![forbid(unsafe_code)]
 /// Intercambio por códigos QR animados.
 pub mod codes;
 mod document;
+mod entropy;
 mod error;
+mod format;
 mod limits;
 mod line;
 /// Medida de duraciones para el diagnóstico.
@@ -15,12 +19,11 @@ pub mod test_support;
 /// Importación y revisión de conversaciones exportadas.
 pub mod transcript;
 mod viewer;
-pub use document::{Document, read_compact, read_document};
+pub use document::{Declared, Envelope, altered_copy};
 pub use error::Error;
-pub use limits::{DELIVERY_LIMIT, LABEL_LIMIT, REQUEST_LIMIT, TEXT_LIMIT};
+pub use limits::{DELIVERY_LIMIT, LABEL_LIMIT, PREVIEW_LIFETIME, TEXT_LIMIT};
 pub use line::{FrozenLine, Operation, VisibleLine};
-pub use source::{SourceCase, SourcePreview};
+pub use source::{Decision, Issued, SourceCase, SourcePreview};
 pub use viewer::{
     Comparison, ImportResult, RequestState, VerifiedDelivery, ViewerCase, verify_initial,
-    verify_stored,
 };

@@ -2,33 +2,39 @@
 //! mostrarlas como códigos. Nunca se firma de nuevo.
 use super::{
     LOG_TARGET,
-    error::{AppError, Malformed},
+    error::AppError,
     export::{ExportResult, Output, fits, publish, resolved},
+    operation::OperationId,
     ports::{CaseStore, Exchange, Mode},
 };
 use sealedlines_protocol::{
-    Document, Error, FrozenLine, Operation,
+    Envelope, Error, FrozenLine, Operation,
     codes::{self, Matrix},
-    read_document, verify_stored,
 };
-use serde_json::Value;
 
 /// Lo que una salida reservada dejaría a la vista si se exporta otra vez.
 pub enum RetryPreview {
-    /// Petición del lector: la posición que pide.
-    Request { position: u16 },
-    /// Entrega de la fuente: su tramo y las posiciones que revela.
+    /// Petición del lector.
+    Request {
+        /// Posición que pide.
+        position: u16,
+    },
+    /// Entrega de la fuente.
     Delivery {
+        /// Tramo completo del expediente.
         lines: Vec<FrozenLine>,
+        /// Posiciones que la entrega revela.
         positions: Vec<u16>,
     },
 }
 
 /// Salida reservada lista para mostrarse como códigos.
 pub struct ReservedCodes {
+    /// Qué es la salida.
     pub kind: Operation,
     /// Tamaño de la salida, en bytes.
     pub size: usize,
+    /// Un código por trama, en orden.
     pub frames: Vec<Matrix>,
 }
 
@@ -46,40 +52,21 @@ fn outbox_mismatch(mode: Mode, step: &'static str, error: Error) -> Error {
     error
 }
 
-/// Qué es una salida reservada, por el modo del almacén y el nombre de su
-/// operación: el lector solo reserva peticiones; en la fuente, la entrega
-/// inicial lleva el nombre de la propia entrega y cada ampliación, el de la
-/// petición a la que responde.
-pub fn operation_kind(mode: Mode, operation: &str) -> Operation {
-    match mode {
-        Mode::Viewer => Operation::Request,
-        Mode::Source if operation == Operation::Initial.as_str() => Operation::Initial,
-        Mode::Source => Operation::Grant,
-    }
-}
-
-/// Posición que pide el sobre de una petición.
-fn requested_slot(envelope: &Value) -> Option<u16> {
-    envelope["slot"]
-        .as_u64()
-        .and_then(|slot| u16::try_from(slot).ok())
-}
-
 /// Exporta otra vez una salida reservada, solo si es exactamente la que el
 /// expediente volvería a emitir. Sin medio, la persona canceló.
 pub fn retry_export(
     ports: &mut Exchange<'_>,
     id: &str,
-    operation: &str,
+    operation_id: &OperationId,
     output: Option<Output<'_>>,
 ) -> Result<ExportResult, AppError> {
     let Some(output) = output else {
         return Ok(resolved!("delivery.retry", ExportResult::Cancelled));
     };
-    let bytes = ports.store.outbox(id, operation)?;
+    let bytes = ports.store.reserved(id, operation_id)?;
     fits(output, bytes.len())?;
-    check_reserved(&*ports.store, id, operation, &bytes)?;
-    let result = publish(ports, id, operation, output)?;
+    check_reserved(&*ports.store, id, operation_id, &bytes)?;
+    let result = publish(ports, id, operation_id, output)?;
     Ok(resolved!("delivery.retry", result))
 }
 
@@ -87,24 +74,23 @@ pub fn retry_export(
 fn check_reserved(
     store: &dyn CaseStore,
     id: &str,
-    operation: &str,
+    operation_id: &OperationId,
     bytes: &[u8],
 ) -> Result<(), AppError> {
     let mode = store.mode();
     let mismatch = |step: &'static str, error: Error| outbox_mismatch(mode, step, error);
-    let kind = operation_kind(mode, operation);
-    if kind == Operation::Request {
+    if operation_id.kind(mode) == Operation::Request {
         let case = store.load_viewer(id)?;
-        let request =
-            read_document(Document::Envelope, bytes).map_err(|e| mismatch("document", e))?;
-        let position = requested_slot(&request).ok_or_else(|| mismatch("slot", Error::Format))?;
+        let request = Envelope::read(bytes).map_err(|e| mismatch("document", e))?;
+        let position = request
+            .slot()
+            .ok_or_else(|| mismatch("slot", Error::Format))?;
         if case.request_bytes(position)? != bytes {
             return Err(mismatch("state", Error::RequestMismatch).into());
         }
     } else {
         let case = store.load_source(id)?;
-        let request = (kind == Operation::Grant).then_some(operation);
-        if case.retry_export(request)? != bytes {
+        if case.retry_export(operation_id.answered_request())? != bytes {
             return Err(mismatch("state", Error::Profile).into());
         }
     }
@@ -117,25 +103,23 @@ fn check_reserved(
 pub fn preview_retry(
     store: &dyn CaseStore,
     id: &str,
-    operation: &str,
+    operation_id: &OperationId,
 ) -> Result<RetryPreview, AppError> {
-    let bytes = store.outbox(id, operation)?;
+    let bytes = store.reserved(id, operation_id)?;
     let mode = store.mode();
-    let envelope = read_document(Document::Envelope, &bytes)
-        .map_err(|e| outbox_mismatch(mode, "document", e))?;
-    if envelope["kind"] == Operation::Request.as_str() {
-        let position = requested_slot(&envelope).ok_or_else(|| {
-            outbox_mismatch(mode, "slot", Error::Format);
-            Malformed::Slot
-        })?;
+    let envelope = Envelope::read(&bytes).map_err(|e| outbox_mismatch(mode, "document", e))?;
+    if envelope.kind() == Operation::Request {
+        let position = envelope
+            .slot()
+            .ok_or_else(|| outbox_mismatch(mode, "slot", Error::Format))?;
         return Ok(RetryPreview::Request { position });
     }
-    // Entrega reservada, comprobada otra vez con la clave del propio expediente.
+    // Entrega reservada, comprobada otra vez con la clave del propio
+    // expediente. La guardó este almacén: su rechazo no es un aviso.
     let source = store.load_source(id)?;
-    let key = read_document(Document::Envelope, &source.retry_export(None)?)?["key"].take();
-    // La salida la guardó este almacén: su rechazo no es un aviso.
-    let verified =
-        verify_stored(&envelope, &key).map_err(|e| outbox_mismatch(mode, "verify", e))?;
+    let verified = source
+        .verify_reserved(&envelope)
+        .map_err(|e| outbox_mismatch(mode, "verify", e))?;
     Ok(RetryPreview::Delivery {
         lines: source.private_lines().to_vec(),
         positions: verified.positions(),
@@ -147,14 +131,11 @@ pub fn preview_retry(
 pub fn reserved_codes(
     store: &dyn CaseStore,
     id: &str,
-    operation: &str,
+    operation_id: &OperationId,
 ) -> Result<ReservedCodes, AppError> {
-    let bytes = store.outbox(id, operation)?;
+    let bytes = store.reserved(id, operation_id)?;
     let frames = codes::matrices(&bytes)?;
-    let kind = read_document(Document::Envelope, &bytes)?["kind"]
-        .as_str()
-        .and_then(Operation::parse)
-        .ok_or(Malformed::Format)?;
+    let kind = Envelope::read(&bytes)?.kind();
     Ok(ReservedCodes {
         kind,
         size: bytes.len(),

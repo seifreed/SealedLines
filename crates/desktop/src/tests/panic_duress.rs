@@ -2,6 +2,8 @@ use super::*;
 
 // --- Borrado de pánico y frase de coacción ---
 
+/// Aprobar una vista que no deja todo el tramo a la vista.
+const APPROVE: Decision = Decision::Approve { confirm_all: false };
 const REAL: &str = "frase real sintética del escritorio";
 const DURESS: &str = "frase de coacción sintética escritorio";
 
@@ -26,20 +28,25 @@ fn stored_case() -> SourceCase {
         "Destino ficticio".into(),
     )
     .unwrap();
-    case.decide(case.preview_initial(&[3]).unwrap(), true, false)
+    case.decide_now(case.preview_initial_now(&[3]).unwrap(), APPROVE)
         .unwrap();
     case
+}
+/// Otra sesión, ajena al controlador, con el almacén de `mode` abierto.
+fn other_session(
+    root: &std::path::Path,
+    mode: sealedlines_app::Mode,
+) -> sealedlines_app::ports::OpenStore {
+    use sealedlines_app::ports::StoreGate as _;
+    VaultGate::new(root.to_path_buf())
+        .unlock(mode, Zeroizing::new(REAL.into()))
+        .unwrap()
 }
 /// Fuente con un expediente y frase de coacción, lector creado, todo bloqueado.
 fn coercible(c: &mut Controller, d: &Dialog) {
     assert!(enter(c, DesktopMode::Viewer, REAL, true, d).error.is_none());
     assert!(enter(c, DesktopMode::Source, REAL, true, d).error.is_none());
-    c.session
-        .vault
-        .as_mut()
-        .unwrap()
-        .save_source(&stored_case())
-        .unwrap();
+    probe::store(c).save_source(&stored_case(), None).unwrap();
     run(
         c,
         Action::SetDuress {
@@ -82,7 +89,7 @@ fn listing(root: &std::path::Path) -> Vec<(String, u64)> {
 
 /// Referencia: instalación nueva creada con la frase y un desbloqueo corriente. Devuelve la vista de la creación, la del desbloqueo y sus eventos.
 fn fresh_install_unlock(d: &Dialog, fresh_root: PathBuf) -> (View, View, Vec<Value>) {
-    let mut fresh = controller(fresh_root);
+    let mut fresh = disk_controller(fresh_root);
     let created = enter(&mut fresh, DesktopMode::Source, DURESS, true, d);
     assert!(created.error.is_none());
     run(&mut fresh, Action::Lock {}, d);
@@ -159,7 +166,7 @@ fn only_the_duress_phrase_opens_afterwards(c: &mut Controller, d: &Dialog) {
 
 #[test]
 fn duress_unlock_matches_a_normal_unlock_in_view_log_and_disk() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
 
@@ -168,7 +175,7 @@ fn duress_unlock_matches_a_normal_unlock_in_view_log_and_disk() {
     let (created, normal, normal_events) = fresh_install_unlock(&d, fresh_root.clone());
 
     let root = temp.path().join("coaccionada");
-    let mut c = controller(root.clone());
+    let mut c = disk_controller(root.clone());
     let (coerced, coerced_events) = coerced_unlock(&mut c, &d);
 
     // Misma pantalla que un desbloqueo corriente y que una creación reciente.
@@ -202,16 +209,16 @@ fn duress_unlock_matches_a_normal_unlock_in_view_log_and_disk() {
 
 #[test]
 fn real_and_wrong_phrases_behave_as_before_with_a_duress_phrase_set() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let root = temp.path().join("vaults");
-    let mut c = controller(root.clone());
+    let mut c = disk_controller(root.clone());
     coercible(&mut c, &d);
 
     // Referencia de una frase incorrecta sin frase de coacción configurada.
     let plain_root = temp.path().join("simple");
-    let mut plain = controller(plain_root);
+    let mut plain = disk_controller(plain_root);
     assert!(
         enter(&mut plain, DesktopMode::Source, REAL, true, &d)
             .error
@@ -259,14 +266,14 @@ fn real_and_wrong_phrases_behave_as_before_with_a_duress_phrase_set() {
 
 #[test]
 fn duress_that_cannot_finish_looks_like_a_wrong_phrase() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let root = temp.path().join("vaults");
-    let mut c = controller(root.clone());
+    let mut c = disk_controller(root.clone());
     coercible(&mut c, &d);
     let plain_root = temp.path().join("simple");
-    let mut plain = controller(plain_root);
+    let mut plain = disk_controller(plain_root);
     assert!(
         enter(&mut plain, DesktopMode::Source, REAL, true, &d)
             .error
@@ -291,12 +298,7 @@ fn duress_that_cannot_finish_looks_like_a_wrong_phrase() {
     });
 
     // Otra sesión mantiene abierto el lector: su destrucción no puede completarse.
-    let other = Vault::unlock(
-        &root.join("viewer.db"),
-        Mode::Viewer,
-        Zeroizing::new(REAL.into()),
-    )
-    .unwrap();
+    let other = other_session(&root, sealedlines_app::Mode::Viewer);
     run(
         &mut c,
         Action::SelectMode {
@@ -318,15 +320,15 @@ fn duress_that_cannot_finish_looks_like_a_wrong_phrase() {
     assert_eq!(stable(&events), stable(&expected_events));
     // El almacén del modo actual se destruyó aunque el otro siguiera ocupado.
     assert!(!root.join("source.db").exists());
-    other.lock();
+    drop(other);
 }
 
 #[test]
 fn duress_settings_leave_no_log_and_need_an_open_vault() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = disk_controller(temp.path().join("vaults"));
     let set = |current: &str, phrase: &str, confirmation: &str| Action::SetDuress {
         current: current.into(),
         phrase: phrase.into(),
@@ -424,7 +426,7 @@ fn wipe_current_mode_from_open_vault(
     let (view, events) = capture(|| c.dispatch(wipe(WipeScope::Current), d));
     assert!(view.error.is_none());
     assert_eq!(serde_json::to_value(&view).unwrap(), *fresh);
-    assert!(c.session.vault.is_none() && c.drafting.draft.is_none() && c.session.mode.is_none());
+    assert!(!probe::is_open(c) && !probe::has_draft(c) && !probe::has_mode(c));
     let names: Vec<String> = listing(root).into_iter().map(|(name, _)| name).collect();
     assert_eq!(names, ["viewer.db", "viewer.db.guard", "viewer.db.lock"]);
     assert_eq!(level(&events, "vault.wiped"), ["INFO"]);
@@ -473,11 +475,11 @@ fn wipe_everything_from_lock_screen(
 
 #[test]
 fn panic_wipe_from_open_vault_and_lock_screen_leaves_a_fresh_install() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let root = temp.path().join("vaults");
-    let mut c = controller(root.clone());
+    let mut c = disk_controller(root.clone());
     let fresh = serde_json::to_value(c.view()).unwrap();
 
     // Sin modo elegido no hay «almacén actual».
@@ -494,10 +496,7 @@ fn panic_wipe_from_open_vault_and_lock_screen_leaves_a_fresh_install() {
             .error
             .is_none()
     );
-    c.drafting.draft = Some(vec![FrozenLine {
-        alias: "A".into(),
-        text: "BORRADOR_PRIVADO".into(),
-    }]);
+    draft_of(&mut c, &d, &["BORRADOR_PRIVADO"]);
     let before = listing(&root);
     assert_eq!(before.len(), 6);
 
@@ -508,19 +507,14 @@ fn panic_wipe_from_open_vault_and_lock_screen_leaves_a_fresh_install() {
 
 #[test]
 fn panic_wipe_that_cannot_finish_says_so_and_can_be_repeated() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let root = temp.path().join("vaults");
-    let mut c = controller(root.clone());
+    let mut c = disk_controller(root.clone());
     coercible(&mut c, &d);
     // Otra sesión mantiene abierto el lector.
-    let other = Vault::unlock(
-        &root.join("viewer.db"),
-        Mode::Viewer,
-        Zeroizing::new(REAL.into()),
-    )
-    .unwrap();
+    let other = other_session(&root, sealedlines_app::Mode::Viewer);
     let wipe = Action::Panic {
         scope: WipeScope::All,
         confirmed: true,
@@ -539,7 +533,7 @@ fn panic_wipe_that_cannot_finish_says_so_and_can_be_repeated() {
     // Lo que sí pudo borrarse se borró; lo ocupado sigue intacto y abierto.
     assert!(!root.join("source.db").exists());
     assert!(other.list_cases(0).is_ok());
-    other.lock();
+    drop(other);
     run(
         &mut c,
         Action::Panic {

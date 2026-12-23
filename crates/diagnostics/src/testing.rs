@@ -57,3 +57,38 @@ pub fn named<'a>(events: &'a [Value], name: &str) -> Vec<&'a Value> {
         .filter(|event| event["event_name"] == name)
         .collect()
 }
+
+/// Campos que pueden salir en un evento sin redactar.
+pub const SAFE_FIELDS: &[&str] = crate::sanitize::SAFE_FIELDS;
+
+/// Indicadores de salud del propio registro.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Health {
+    /// Escrituras que el destino rechazó.
+    pub write_failures: u64,
+    /// Eventos descartados por el límite de ráfaga.
+    pub suppressed: u64,
+    /// Líneas que el archivo no llegó a recibir porque el búfer estaba lleno.
+    pub dropped_lines: u64,
+}
+
+/// Estado del registro desde que se instaló.
+pub fn health() -> Health {
+    Health {
+        write_failures: crate::WRITE_FAILURES.load(std::sync::atomic::Ordering::Relaxed),
+        suppressed: crate::SUPPRESSED.load(std::sync::atomic::Ordering::Relaxed),
+        dropped_lines: crate::FILE_ERRORS.get().map_or(0, |counter| {
+            u64::try_from(counter.dropped_lines()).unwrap_or(u64::MAX)
+        }),
+    }
+}
+
+/// Identificador aleatorio de una operación. No deriva de datos del usuario.
+pub fn new_correlation_id() -> String {
+    uuid::Uuid::new_v4().simple().to_string()
+}
+
+/// [`Config::from_env`] con una fuente inyectable en lugar del entorno.
+pub fn config_from(lookup: impl Fn(&str) -> Option<String>) -> Config {
+    Config::from_lookup(lookup)
+}

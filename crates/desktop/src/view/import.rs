@@ -9,8 +9,11 @@ use serde::Serialize;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Profile {
+    /// WhatsApp en Android.
     Android,
+    /// WhatsApp en iOS.
     Ios,
+    /// Telegram Desktop.
     Telegram,
 }
 impl From<CoreProfile> for Profile {
@@ -27,8 +30,11 @@ impl From<CoreProfile> for Profile {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DateOrder {
+    /// Día y después mes.
     DayMonth,
+    /// Mes y después día.
     MonthDay,
+    /// Año primero.
     YearFirst,
 }
 impl From<CoreDateOrder> for DateOrder {
@@ -44,14 +50,23 @@ impl From<CoreDateOrder> for DateOrder {
 /// Un registro de la conversación importada en la pantalla de revisión.
 #[derive(Clone, Serialize)]
 pub struct ReviewRow {
+    /// Número del registro, desde 1.
     pub record: usize,
+    /// Primera línea del archivo que ocupa.
     pub first_line: usize,
+    /// Última línea del archivo que ocupa.
     pub last_line: usize,
+    /// Cabecera tal como está en el archivo.
     pub header: String,
+    /// Nombre del participante, si lo hay.
     pub label: Option<String>,
+    /// Texto, recortado si es largo.
     pub text: String,
+    /// No puede entrar en un tramo.
     pub barrier: bool,
+    /// Avisos del registro.
     pub warnings: Vec<String>,
+    /// El texto se ha recortado para enseñarlo.
     pub truncated: bool,
     /// Primera y última línea del archivo que ocupa el registro; nulo si la
     /// fuente no tiene líneas que citar.

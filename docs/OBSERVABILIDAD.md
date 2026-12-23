@@ -59,7 +59,7 @@ Campos presentes siempre:
 | `level`       | `TRACE`, `DEBUG`, `INFO`, `WARN` o `ERROR`                          |
 | `service`     | `sealedlines`                                                       |
 | `environment` | `development` o `production`                                        |
-| `component`   | Módulo que emite: `desktop`, `vault`, `app`, `viewer`, `lifecycle`… |
+| `component`   | Módulo que emite: `desktop`, `vault`, `app`, `viewer`, `lifecycle`… Un evento lo emite quien toma la decisión: las negativas por falta de confirmación (`case.delete_refused`, `vault.wipe_refused`) y la apertura solicitada (`vault.unlock_requested`) salen de `app`. |
 | `event_name`  | Nombre estable `área.acción`, por ejemplo `vault.open`              |
 | `message`     | Frase fija en castellano; nunca lleva datos interpolados            |
 

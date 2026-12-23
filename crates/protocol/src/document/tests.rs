@@ -1,5 +1,5 @@
 use super::*;
-use crate::REQUEST_LIMIT;
+use crate::limits::REQUEST_LIMIT;
 use sealedlines_diagnostics::testing::{capture, named};
 const INITIAL: &[u8] = include_bytes!("../../../../examples/interop/01-inicial.slines");
 
@@ -104,7 +104,7 @@ fn assert_rejected_once(rejected: &Rejected<'_>) {
     }
     assert_eq!(
         event.get("limit").and_then(Value::as_u64),
-        limit.map(|l| l as u64)
+        limit.map(|l| u64::try_from(l).unwrap())
     );
     assert_eq!(event.get("reason").and_then(Value::as_str), reason);
     let line = event.to_string();

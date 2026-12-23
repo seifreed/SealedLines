@@ -1,6 +1,8 @@
 //! Formato v2. Solo material ficticio, claves efímeras que no se escriben en disco.
-use sealedlines_protocol::{Error, FrozenLine, SourceCase, ViewerCase, verify_initial};
-use std::time::Instant;
+use sealedlines_protocol::{
+    Decision, Error, FrozenLine, SourceCase, ViewerCase, test_support::SystemTimed as _,
+    verify_initial,
+};
 /// Tramo ficticio: el primer mensaje nunca se divulga.
 fn conversation() -> Vec<FrozenLine> {
     vec![
@@ -29,30 +31,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let total = source.receipt_positions();
     let filler = if first > 1 { 1 } else { total };
     let initial = source
-        .decide_at(
-            source.preview_initial_at(&[first + 2], Instant::now())?,
-            true,
-            false,
-            Instant::now(),
+        .decide_now(
+            source.preview_initial_now(&[first + 2])?,
+            Decision::Approve { confirm_all: false },
         )?
         .ok_or("Entrega ausente")?;
     let mut viewer = ViewerCase::open(verify_initial(&initial)?)?;
     let request = viewer.make_request(first + 1)?;
     let grant = source
-        .decide_at(
-            source.preview_request_at(&request, Instant::now())?,
-            true,
-            false,
-            Instant::now(),
+        .decide_now(
+            source.preview_request_now(&request)?,
+            Decision::Approve { confirm_all: false },
         )?
         .ok_or("Ampliación ausente")?;
     viewer.incorporate(&grant)?;
     // El visor puede pedir una posición de relleno; la fuente no puede concederla.
     let padding = viewer.make_request(filler)?;
-    if !matches!(
-        source.preview_request_at(&padding, Instant::now()),
-        Err(Error::Filler)
-    ) {
+    if !matches!(source.preview_request_now(&padding), Err(Error::Filler)) {
         return Err("La petición sobre relleno debe descartarse".into());
     }
     let expected = serde_json::json!({

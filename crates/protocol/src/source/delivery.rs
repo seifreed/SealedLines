@@ -1,7 +1,9 @@
 //! Entregas: presentación de las posiciones elegidas, firma y comprobación.
-use super::{DELIVERY_TYPE, LOG_TARGET, SourceCase, claim_name};
+use super::{LOG_TARGET, SourceCase};
 use crate::{
-    Document, Error, Operation, ViewerCase, read_document,
+    Envelope, Error, Operation, ViewerCase,
+    document::{answer_request, delivery_claims, delivery_envelope},
+    format::{DELIVERY_TYPE, TYPE_HEADER, claim_name},
     viewer::{Origin, verify, verify_initial_from},
 };
 use affinidi_sd_jwt::{JwtSigner, Sha256Hasher, holder};
@@ -17,6 +19,7 @@ enum Purpose {
 }
 
 impl Purpose {
+    /// Palabra fija para el registro.
     fn as_str(self) -> &'static str {
         match self {
             Self::SelfCheck => "self_check",
@@ -28,15 +31,23 @@ impl Purpose {
 /// Paso de la firma o de la comprobación propia.
 #[derive(Clone, Copy)]
 pub(super) enum Step {
+    /// Reunir las revelaciones elegidas.
     Presentation,
+    /// Firmar la entrega.
     Sign,
+    /// Serializar el sobre.
     Encode,
+    /// Leer el sobre recién serializado.
     Envelope,
+    /// Verificar la entrega con la clave del expediente.
     Verify,
+    /// Comparar lo verificado con lo pedido.
     Selection,
     /// La entrega completa, leída como la leería un destinatario.
     Reverify,
+    /// Abrir un expediente de lectura con ella.
     Open,
+    /// Comparar lo leído con el tramo.
     Compare,
 }
 
@@ -68,10 +79,13 @@ impl Step {
 /// Error de una entrega junto al paso que falló: quien llama lo registra una
 /// sola vez con su contexto.
 pub(super) struct Failure {
+    /// Error que recibe quien llama.
     pub(super) error: Error,
+    /// Paso que falló.
     pub(super) step: Step,
 }
 
+/// Adjunta a un error el paso en el que ocurrió.
 fn failed(step: Step) -> impl FnOnce(Error) -> Failure {
     move |error| Failure { error, step }
 }
@@ -137,7 +151,7 @@ impl SourceCase {
         let bytes = serde_json::to_vec(&envelope)
             .map_err(|_| Error::Format)
             .map_err(failed(Step::Encode))?;
-        read_document(Document::Envelope, &bytes).map_err(failed(Step::Envelope))?;
+        let envelope = Envelope::read(&bytes).map_err(failed(Step::Envelope))?;
         let verified = verify(&envelope, &self.key, origin).map_err(failed(Step::Verify))?;
         if verified.positions() != slots || verified.receipt_id() != self.receipt_id {
             return Err(failed(Step::Selection)(Error::Profile));
@@ -174,20 +188,17 @@ impl SourceCase {
         kind: Operation,
         presentation: &str,
     ) -> Result<Value, Failure> {
-        let kind = kind.as_str();
-        let mut payload = json!({"v":self.version,"kind":kind,"receiptId":self.receipt_id,"slots":slots,"presentation":presentation});
+        let mut payload =
+            delivery_claims(self.version, kind, &self.receipt_id, slots, presentation);
         if let Some(id) = request_id {
-            payload["requestId"] = id.into();
+            answer_request(&mut payload, id);
         }
         let delivery = self
             .signer
-            .sign_jwt(&json!({"typ":DELIVERY_TYPE}), &payload)
+            .sign_jwt(&json!({TYPE_HEADER: DELIVERY_TYPE}), &payload)
             .map_err(|_| Error::Signature)
             .map_err(failed(Step::Sign))?;
-        let mut envelope = json!({"v":self.version,"kind":kind,"delivery":delivery});
-        if request_id.is_none() {
-            envelope["key"] = self.key.clone();
-        }
-        Ok(envelope)
+        let key = request_id.is_none().then_some(&self.key);
+        Ok(delivery_envelope(self.version, kind, &delivery, key))
     }
 }

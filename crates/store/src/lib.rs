@@ -6,8 +6,7 @@ pub(crate) mod duress;
 mod files;
 mod gate;
 pub(crate) mod privacy;
-/// Almacén cifrado con SQLCipher: implementa `CaseStore`.
-pub mod vault;
+mod vault;
 
 pub use clock::SystemClock;
 pub use files::DiskFiles;

@@ -6,9 +6,15 @@ mod snapshot;
 #[cfg(test)]
 mod tests;
 
-pub use consent::SourcePreview;
+pub use consent::{Decision, Issued, SourcePreview};
 
-use crate::{FrozenLine, ViewerCase, VisibleLine, limits::LABEL_LIMIT};
+use crate::{
+    Envelope, Error, FrozenLine, VerifiedDelivery, ViewerCase, VisibleLine,
+    document::{KEY_X, KEY_Y},
+    format::TYPE_HEADER,
+    limits::LABEL_LIMIT,
+    viewer::{Origin, verify},
+};
 use affinidi_sd_jwt::{JwtSigner, SdJwt, SdJwtError};
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
@@ -19,11 +25,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Componente de todos los eventos del emisor, sea cual sea el archivo que
 /// los emite: el registro lo deriva del último tramo de este nombre.
 pub(crate) const LOG_TARGET: &str = module_path!();
-/// Tipo JOSE del recibo.
-const RECEIPT_TYPE: &str = "sealedlines+sd-jwt";
-/// Tipo JOSE de una entrega.
-const DELIVERY_TYPE: &str = "sealedlines-delivery+jwt";
-
+/// Firmante ES256 con la clave privada del expediente.
 struct Signer {
     key: EncodingKey,
 }
@@ -33,7 +35,10 @@ impl JwtSigner for Signer {
     }
     fn sign_jwt(&self, header: &Value, payload: &Value) -> Result<String, SdJwtError> {
         let mut h = Header::new(Algorithm::ES256);
-        h.typ = header["typ"].as_str().map(str::to_owned);
+        h.typ = header
+            .get(TYPE_HEADER)
+            .and_then(Value::as_str)
+            .map(str::to_owned);
         jsonwebtoken::encode(&h, payload, &self.key)
             .map_err(|_| SdJwtError::Verification("No se pudo firmar la entrega".into()))
     }
@@ -69,14 +74,17 @@ impl SourceCase {
         &self.lines
     }
     /// Versión de formato del recibo de este expediente.
+    #[cfg(feature = "testing")]
     pub fn format_version(&self) -> u8 {
         self.version
     }
     /// Posición del recibo que ocupa el primer mensaje del tramo. En la v1 es 1.
+    #[cfg(feature = "testing")]
     pub fn first_position(&self) -> u16 {
         self.offset + 1
     }
     /// Número de posiciones del recibo, incluido el relleno de la v2.
+    #[cfg(feature = "testing")]
     pub fn receipt_positions(&self) -> u16 {
         self.total
     }
@@ -95,6 +103,13 @@ impl SourceCase {
     /// Número de cambios guardables del expediente; crece con cada decisión.
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+    /// Comprueba de nuevo, con la clave de este expediente, una entrega que
+    /// este mismo equipo reservó. Un fallo es de integridad del estado
+    /// propio, no un rechazo de un archivo ajeno: quien la pide deja el
+    /// único evento.
+    pub fn verify_reserved(&self, envelope: &Envelope) -> Result<VerifiedDelivery, Error> {
+        verify(envelope, &self.key, Origin::Stored)
     }
     /// Posiciones del recibo que ocupan los mensajes reales, en orden.
     fn real_positions(&self) -> Vec<u16> {
@@ -132,11 +147,6 @@ fn line_at(lines: &[FrozenLine], offset: u16, position: u16) -> Option<&FrozenLi
         .and_then(|index| lines.get(usize::from(index)))
 }
 
-/// Nombre de la declaración del recibo que guarda una posición.
-fn claim_name(position: u16) -> String {
-    format!("m{position:03}")
-}
-
 /// El rótulo del destinatario es visible, breve y sin caracteres de control.
 fn label_is_valid(label: &str) -> bool {
     !label.trim().is_empty()
@@ -149,5 +159,5 @@ fn public_jwk(secret: &SecretKey) -> Option<Value> {
     let public = secret.public_key().to_sec1_point(false);
     let x = BASE64_URL_SAFE_NO_PAD.encode(public.x()?);
     let y = BASE64_URL_SAFE_NO_PAD.encode(public.y()?);
-    Some(json!({"kty":"EC","crv":"P-256","x":x,"y":y}))
+    Some(json!({"kty": "EC", "crv": "P-256", KEY_X: x, KEY_Y: y}))
 }

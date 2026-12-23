@@ -2,7 +2,7 @@
 //! ofrecer llega decidido: cada permiso se calcula con la misma comprobación
 //! que ejecuta la acción correspondiente.
 use super::line::{Line, private_lines, visible_lines};
-use sealedlines_app::{Mode, retry::operation_kind};
+use sealedlines_app::{Mode, ReservedOutput};
 use sealedlines_protocol::{
     Comparison as CoreComparison, Error, Operation, RequestState as CoreRequestState, SourceCase,
     ViewerCase, VisibleLine,
@@ -13,10 +13,13 @@ use std::collections::BTreeMap;
 /// Cotejo del identificador del recibo que hace el lector.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Comparison {
+    /// Aún no se ha cotejado.
     #[serde(rename = "pendiente")]
     Pending,
+    /// Coincide con el de la fuente.
     #[serde(rename = "cotejado")]
     Matched,
+    /// No coincide: el expediente queda en pausa.
     #[serde(rename = "discrepancia")]
     Mismatch,
 }
@@ -33,10 +36,13 @@ impl From<CoreComparison> for Comparison {
 /// Estado de una petición de contexto hecha con el expediente.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum RequestState {
+    /// La posición pedida ya está a la vista.
     #[serde(rename = "satisfecha")]
     Satisfied,
+    /// Activa.
     #[serde(rename = "pendiente")]
     Pending,
+    /// Cancelada por la persona.
     #[serde(rename = "cancelada")]
     Cancelled,
 }
@@ -54,8 +60,11 @@ impl From<CoreRequestState> for RequestState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum OperationKind {
+    /// Entrega inicial.
     Initial,
+    /// Petición de contexto.
     Request,
+    /// Ampliación.
     Grant,
 }
 impl From<Operation> for OperationKind {
@@ -85,6 +94,7 @@ pub enum PreviousStatus {
 pub struct PreviousOption {
     /// Posición de la línea visible.
     pub position: u16,
+    /// Si se puede pedir la anterior y por qué.
     pub status: PreviousStatus,
     /// Posición que se pediría, solo si el núcleo aceptaría ahora la petición.
     pub request: Option<u16>,
@@ -108,13 +118,21 @@ impl PreviousOption {
 /// Un expediente abierto, de la fuente o del lector.
 #[derive(Clone, Serialize)]
 pub struct CaseView {
+    /// Identificador del recibo.
     pub receipt_id: String,
+    /// Etiqueta del destinatario; solo en la fuente.
     pub label: Option<String>,
+    /// Posiciones del recibo.
     pub lines: Vec<Line>,
+    /// Posiciones que la fuente ya ha autorizado.
     pub authorized: Vec<u16>,
+    /// Cotejo del recibo; solo en el lector.
     pub comparison: Option<Comparison>,
+    /// Peticiones hechas: posición y estado.
     pub requests: Vec<(u16, RequestState)>,
+    /// Salidas reservadas: nombre y si constan como escritas.
     pub operations: Vec<(String, bool)>,
+    /// Posiciones recién añadidas por una ampliación.
     pub new_positions: Vec<u16>,
     /// El expediente admite abrir un intercambio, leer códigos y pedir más
     /// contexto: `false` mientras el cotejo del lector discrepe.
@@ -132,20 +150,27 @@ pub struct CaseView {
 }
 
 /// Clase de cada salida reservada en un almacén del modo dado.
-fn kinds(mode: Mode, operations: &[(String, bool)]) -> BTreeMap<String, OperationKind> {
-    operations
+fn kinds(mode: Mode, outputs: &[ReservedOutput]) -> BTreeMap<String, OperationKind> {
+    outputs
         .iter()
-        .map(|(operation, _)| (operation.clone(), operation_kind(mode, operation).into()))
+        .map(|output| {
+            let name = output.operation_id.as_str().to_owned();
+            (name, output.operation_id.kind(mode).into())
+        })
+        .collect()
+}
+/// Las salidas como pares de nombre y «escrita», la forma que tiene el
+/// contrato IPC.
+fn pairs(outputs: &[ReservedOutput]) -> Vec<(String, bool)> {
+    outputs
+        .iter()
+        .map(|output| (output.operation_id.as_str().to_owned(), output.written))
         .collect()
 }
 
 impl CaseView {
     /// Expediente de la fuente: todo el tramo y lo ya autorizado.
-    pub(crate) fn of_source(
-        id: String,
-        source: &SourceCase,
-        operations: Vec<(String, bool)>,
-    ) -> Self {
+    pub(crate) fn of_source(id: String, source: &SourceCase, outputs: &[ReservedOutput]) -> Self {
         Self {
             receipt_id: id,
             label: Some(source.recipient_label().into()),
@@ -159,16 +184,12 @@ impl CaseView {
             previous: Vec::new(),
             cancellable: Vec::new(),
             reactivable: Vec::new(),
-            operation_kinds: kinds(Mode::Source, &operations),
-            operations,
+            operation_kinds: kinds(Mode::Source, outputs),
+            operations: pairs(outputs),
         }
     }
     /// Expediente del lector: lo recibido, el cotejo y sus peticiones.
-    pub(crate) fn of_viewer(
-        id: String,
-        viewer: &ViewerCase,
-        operations: Vec<(String, bool)>,
-    ) -> Self {
+    pub(crate) fn of_viewer(id: String, viewer: &ViewerCase, outputs: &[ReservedOutput]) -> Self {
         let states = viewer.request_states();
         let asked = || states.iter().map(|(position, _)| *position);
         let positions = viewer.visible_lines();
@@ -207,8 +228,8 @@ impl CaseView {
                 .iter()
                 .map(|(position, state)| (*position, (*state).into()))
                 .collect(),
-            operation_kinds: kinds(Mode::Viewer, &operations),
-            operations,
+            operation_kinds: kinds(Mode::Viewer, outputs),
+            operations: pairs(outputs),
         }
     }
 }

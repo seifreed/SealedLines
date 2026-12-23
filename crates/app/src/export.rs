@@ -3,6 +3,7 @@
 use super::{
     LOG_TARGET,
     error::AppError,
+    operation::OperationId,
     ports::{Exchange, WriteStep},
 };
 use sealedlines_protocol::codes;
@@ -11,20 +12,30 @@ use std::path::Path;
 /// Cómo terminó una salida revisada por la persona.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ExportResult {
+    /// La persona canceló antes de comprometer nada.
     Cancelled,
+    /// La fuente denegó la petición: no hay salida.
     Denied,
+    /// Archivo escrito y anotado.
     Written {
+        /// Recibo del expediente.
         receipt_id: String,
-        operation_id: String,
+        /// Salida reservada dentro de él.
+        operation_id: OperationId,
     },
+    /// Salida comprometida cuyo archivo no consta: puede repetirse.
     Pending {
+        /// Recibo del expediente.
         receipt_id: String,
-        operation_id: String,
+        /// Salida reservada dentro de él.
+        operation_id: OperationId,
     },
     /// Salida comprometida y guardada para mostrarla como códigos, sin archivo.
     Reserved {
+        /// Recibo del expediente.
         receipt_id: String,
-        operation_id: String,
+        /// Salida reservada dentro de él.
+        operation_id: OperationId,
     },
 }
 
@@ -88,27 +99,27 @@ pub(super) fn fits(output: Output<'_>, length: usize) -> Result<(), AppError> {
 pub(super) fn publish(
     ports: &mut Exchange<'_>,
     id: &str,
-    operation: &str,
+    operation_id: &OperationId,
     output: Output<'_>,
 ) -> Result<ExportResult, AppError> {
-    let bytes = ports.store.outbox(id, operation)?;
+    let bytes = ports.store.reserved(id, operation_id)?;
     let Output::File(path) = output else {
         // Nada se escribe: la salida queda guardada y sin marcar como escrita.
         return Ok(ExportResult::Reserved {
             receipt_id: id.into(),
-            operation_id: operation.into(),
+            operation_id: operation_id.clone(),
         });
     };
     let pending = || ExportResult::Pending {
         receipt_id: id.into(),
-        operation_id: operation.into(),
+        operation_id: operation_id.clone(),
     };
     if let Err(failure) = ports.files.write_new(path, &bytes) {
         write_failed(failure.step, failure.kind);
         return Ok(pending());
     }
     // El motivo exacto ya lo registra el almacén; aquí consta la consecuencia.
-    if let Err(error) = ports.store.mark_written(id, operation) {
+    if let Err(error) = ports.store.mark_written(id, operation_id) {
         tracing::warn!(
             target: LOG_TARGET,
             event_name = "delivery.pending",
@@ -126,7 +137,7 @@ pub(super) fn publish(
     );
     Ok(ExportResult::Written {
         receipt_id: id.into(),
-        operation_id: operation.into(),
+        operation_id: operation_id.clone(),
     })
 }
 

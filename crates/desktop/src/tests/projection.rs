@@ -5,6 +5,8 @@ use super::*;
 use crate::failure::Failure;
 use sealedlines_protocol::transcript::Warning;
 
+/// Aprobar confirmando que todo el tramo quedará visible.
+const APPROVE_ALL: Decision = Decision::Approve { confirm_all: true };
 /// Ejecuta la acción y dice si el núcleo la aceptó.
 fn accepted(c: &mut Controller, action: Action, d: &Dialog) -> bool {
     c.dispatch(action, d).error.is_none()
@@ -147,10 +149,10 @@ fn grant_and_accept(c: &mut Controller, d: &Dialog, request: PathBuf, temp: &std
 
 #[test]
 fn projection_case_permissions_are_the_decision() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = disk_controller(temp.path().join("vaults"));
     let (id, request) = exchange_until_request(&mut c, &d, temp.path());
     let case = reopened(&mut c, &id, &d);
     let private = case.lines.len() - 1;
@@ -244,10 +246,10 @@ fn listed(c: &mut Controller, page: usize, d: &Dialog) -> (usize, bool) {
 
 #[test]
 fn projection_has_next_is_what_the_next_page_returns() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = disk_controller(temp.path().join("vaults"));
     unlock(&mut c, DesktopMode::Source, &d);
     assert_eq!(listed(&mut c, 0, &d), (0, false));
     // Una página llena justa no tiene otra detrás; con uno más, sí.
@@ -255,7 +257,7 @@ fn projection_has_next_is_what_the_next_page_returns() {
         (100, [(100, false), (0, false)]),
         (101, [(100, true), (1, false)]),
     ] {
-        c.drafting.import = Some(ImportSession::parse(&transcript(total)).unwrap());
+        import_file(&mut c, &d, ".txt", &transcript(total));
         for (page, expected) in pages.into_iter().enumerate() {
             assert_eq!(review(&mut c, page, &d), expected, "{total} registros");
         }
@@ -268,16 +270,21 @@ fn projection_has_next_is_what_the_next_page_returns() {
         (100, [(100, false), (0, false)]),
         (101, [(100, true), (1, false)]),
     ] {
-        let vault = c.session.vault.as_mut().unwrap();
+        let vault = probe::store(&mut c);
         let already = vault.list_cases(0).unwrap().len();
         // Cada destinatario lleva su rótulo: el almacén no admite repetidos.
         for number in already..stored {
             let label = format!("Destino ficticio {number}");
             let mut case = SourceCase::new(lines.clone(), label).unwrap();
-            let preview = case.preview_initial(&[1]).unwrap();
+            let preview = case.preview_initial_now(&[1]).unwrap();
             // El único mensaje del tramo queda a la vista: se confirma.
-            case.decide(preview, true, true).unwrap();
-            vault.reserve_source(&case, None).unwrap();
+            case.decide_now(preview, APPROVE_ALL).unwrap();
+            let reservation = Reservation {
+                operation_id: &OperationId::initial(),
+                kind: Operation::Initial,
+                bytes: &case.retry_export(None).unwrap(),
+            };
+            vault.save_source(&case, Some(reservation)).unwrap();
         }
         for (page, expected) in pages.into_iter().enumerate() {
             assert_eq!(listed(&mut c, page, &d), expected, "{stored} expedientes");
@@ -287,12 +294,12 @@ fn projection_has_next_is_what_the_next_page_returns() {
 
 #[test]
 fn projection_limits_are_the_ones_the_core_enforces() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mode = DesktopMode::Source;
     let create = |root: &str, phrase: String| {
-        let mut c = controller(temp.path().join(root));
+        let mut c = disk_controller(temp.path().join(root));
         let limits = run(&mut c, Action::SelectMode { mode }, &d).limits;
         let confirmation = Some(phrase.clone());
         let view = c.dispatch(
@@ -314,10 +321,7 @@ fn projection_limits_are_the_ones_the_core_enforces() {
     // El mínimo cuenta caracteres, no bytes.
     let (mut c, _, code) = create("minima", "ñ".repeat(limits.phrase_min_chars));
     assert_eq!(code, None);
-    c.drafting.draft = Some(vec![FrozenLine {
-        alias: "A".into(),
-        text: "Texto ficticio".into(),
-    }]);
+    draft_of(&mut c, &d, &["Texto ficticio"]);
     let mut preview = |label: String, slots: Vec<u16>| {
         c.dispatch(Action::PreviewInitial { label, slots }, &d)
             .error_code
@@ -371,10 +375,9 @@ fn projection_help_follows_the_import_read_failures() {
             ("IMP_JSON", import(ImportReason::Json)),
         ]
     );
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = controller();
     unlock(&mut c, DesktopMode::Source, &d);
     let unreadable = temp.path().join("roto.txt");
     std::fs::write(&unreadable, b"\xff\xfe").unwrap();
@@ -383,20 +386,18 @@ fn projection_help_follows_the_import_read_failures() {
     assert_eq!(view.help, Some(import(ImportReason::Encoding)));
     // La ayuda acompaña al fallo, no se queda en la pantalla.
     assert_eq!(run(&mut c, Action::Status {}, &d).help, None);
-    c.drafting.import = Some(ImportSession::parse(&transcript(3)).unwrap());
+    import_file(&mut c, &d, ".txt", &transcript(3));
     let view = c.dispatch(Action::PrepareRange { start: 3, end: 9 }, &d);
     assert_eq!((view.error_code, view.help), (Some("IMP_RANGE"), None));
 }
 
 #[test]
 fn projection_import_rows_cite_lines_and_flag_invisible_text() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
-    let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = controller();
     unlock(&mut c, DesktopMode::Source, &d);
-    let rows_of = |c: &mut Controller, import: ImportSession| {
-        c.drafting.import = Some(import);
+    let rows_of = |c: &mut Controller, suffix: &str, bytes: &[u8]| {
+        import_file(c, &d, suffix, bytes);
         let query = String::new();
         let Screen::Import { rows, .. } = run(c, Action::ReviewPage { page: 0, query }, &d).screen
         else {
@@ -405,7 +406,7 @@ fn projection_import_rows_cite_lines_and_flag_invisible_text() {
         rows
     };
     let text = "21/12/26, 9:15 - Iris: Texto ficticio\n21/12/26, 9:16 - Iris: Con\u{200b}marca\n";
-    let rows = rows_of(&mut c, ImportSession::parse(text.as_bytes()).unwrap());
+    let rows = rows_of(&mut c, ".txt", text.as_bytes());
     let flagged: Vec<_> = rows.iter().map(|row| row.invisible).collect();
     assert_eq!(flagged, [false, true]);
     for row in &rows {
@@ -416,15 +417,14 @@ fn projection_import_rows_cite_lines_and_flag_invisible_text() {
         );
     }
     let telegram = include_bytes!("../../../../examples/telegram/result.json");
-    let rows = rows_of(&mut c, ImportSession::parse_telegram(telegram).unwrap());
+    let rows = rows_of(&mut c, ".json", telegram);
     assert!(!rows.is_empty() && rows.iter().all(|row| row.lines.is_none()));
 }
 
 #[test]
 fn projection_demo_marks_what_the_example_delivered_and_asked() {
     let d = dialogs();
-    let temp = tempfile::tempdir().unwrap();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = controller();
     let marks = |view: View| {
         let Screen::Demo {
             stage,

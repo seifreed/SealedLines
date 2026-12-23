@@ -1,21 +1,25 @@
 //! Instantánea del expediente: lo que guarda el almacén cifrado y la
 //! verificación completa con la que se recupera.
-use super::{LOG_TARGET, Signer, SourceCase, claim_name, label_is_valid, public_jwk};
+use super::{LOG_TARGET, Signer, SourceCase, label_is_valid, public_jwk};
 use crate::{
-    Document, Error, FrozenLine, Operation,
-    error::StoredCase,
-    limits::REQUEST_FORMAT_VERSION,
-    read_compact, read_document,
+    Envelope, Error, FrozenLine, Operation,
+    document::{
+        DeliveryClaims, Document, delivery_claims, read_compact, read_document, request_envelope,
+    },
+    format,
+    limits::{FIRST_FORMAT_VERSION, REQUEST_FORMAT_VERSION},
     viewer::{Origin, verify, verify_initial_from},
 };
 use affinidi_sd_jwt::{SdHasher, SdJwt, Sha256Hasher};
 use jsonwebtoken::EncodingKey;
 use p256::{SecretKey, pkcs8::DecodePrivateKey};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
+/// Lo que se guarda de un expediente de emisión. El resto se deduce al
+/// restaurarlo.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Snapshot {
@@ -33,15 +37,21 @@ struct Snapshot {
 struct Receipt {
     /// Posiciones del recibo.
     total: u16,
+    /// Versión de formato.
     version: u8,
+    /// Identificador del recibo.
     id: String,
+    /// Emisión completa: el recibo con todas sus revelaciones.
     full: SdJwt,
 }
 
 /// Lo que debe cumplir cada ampliación guardada.
 struct GrantCheck<'a> {
+    /// Clave pública del expediente.
     key: &'a Value,
+    /// Recibo del expediente.
     receipt_id: &'a str,
+    /// Posición que pidió cada petición.
     history: &'a BTreeMap<String, u16>,
 }
 
@@ -87,6 +97,10 @@ impl SourceCase {
         check_structure(&receipt, &positions, &snapshot.full)?;
         let lines = restore_lines(&receipt.full, &positions)?;
         let (initial, mut exposed) = restore_initial(snapshot.initial, &receipt.id)?;
+        let offset = positions
+            .first()
+            .and_then(|first| first.checked_sub(1))
+            .ok_or_else(|| restore_failed("disclosures", Error::Profile))?;
         let check = GrantCheck {
             key: &key,
             receipt_id: &receipt.id,
@@ -111,7 +125,7 @@ impl SourceCase {
             grants,
             revision: snapshot.revision,
             version: receipt.version,
-            offset: positions[0] - 1,
+            offset,
             total: receipt.total,
         };
         result
@@ -167,13 +181,11 @@ fn read_receipt(full: &str) -> Result<Receipt, Error> {
     let (_, payload) = read_compact(compact).map_err(|e| restore_failed("receipt_compact", e))?;
     let payload = read_document(Document::Receipt, &payload)
         .map_err(|e| restore_failed("receipt_document", e))?;
-    let total = payload["n"]
-        .as_u64()
-        .and_then(|n| u16::try_from(n).ok())
+    let total = format::receipt_total(&payload)
         .ok_or_else(|| restore_failed("receipt_count", Error::Profile))?;
-    let version = payload["v"]
-        .as_u64()
-        .and_then(|v| u8::try_from(v).ok())
+    let version = payload
+        .get(format::VERSION)
+        .and_then(format::version)
         .ok_or_else(|| restore_failed("receipt_version", Error::Profile))?;
     let id = Sha256Hasher.hash_b64(compact.as_bytes());
     let full =
@@ -192,15 +204,14 @@ fn real_positions(receipt: &Receipt) -> Result<Vec<u16>, Error> {
     let disclosures = &receipt.full.disclosures;
     let mut all: Vec<u16> = disclosures
         .iter()
-        .filter_map(|d| d.claim_name.as_deref()?.strip_prefix('m')?.parse().ok())
+        .filter_map(|d| format::claim_position(d.claim_name.as_deref()?))
         .collect();
     all.sort_unstable();
     if all.len() != disclosures.len()
         || all.first().is_none_or(|first| *first == 0)
         || all.last().is_none_or(|last| *last > receipt.total)
-        || all.windows(2).any(|pair| pair[0] + 1 != pair[1])
-        || (receipt.version == crate::limits::FIRST_FORMAT_VERSION
-            && all.len() != usize::from(receipt.total))
+        || !all.is_sorted_by(|before, after| before.checked_add(1) == Some(*after))
+        || (receipt.version == FIRST_FORMAT_VERSION && all.len() != usize::from(receipt.total))
     {
         return Err(restore_failed("disclosures", Error::Profile));
     }
@@ -209,9 +220,13 @@ fn real_positions(receipt: &Receipt) -> Result<Vec<u16>, Error> {
 
 /// La emisión completa tiene la forma de una entrega inicial válida.
 fn check_structure(receipt: &Receipt, positions: &[u16], full: &str) -> Result<(), Error> {
-    let structural = serde_json::to_vec(&json!({"v":receipt.version,
-        "kind":Operation::Initial.as_str(),"receiptId":receipt.id,
-        "slots":positions,"presentation":full}))
+    let structural = serde_json::to_vec(&delivery_claims(
+        receipt.version,
+        Operation::Initial,
+        &receipt.id,
+        positions,
+        full,
+    ))
     .map_err(|_| restore_failed("structure", Error::Format))?;
     read_document(Document::Delivery, &structural)
         .map(|_| ())
@@ -223,21 +238,16 @@ fn restore_lines(full: &SdJwt, positions: &[u16]) -> Result<Vec<FrozenLine>, Err
     let missing = || restore_failed("disclosures", Error::Profile);
     let mut lines = Vec::new();
     for &position in positions {
-        let name = claim_name(position);
+        let name = format::claim_name(position);
         let disclosure = full
             .disclosures
             .iter()
             .find(|d| d.claim_name.as_deref() == Some(&name))
             .ok_or_else(missing)?;
+        let (alias, text) = format::line(&disclosure.claim_value).ok_or_else(missing)?;
         lines.push(FrozenLine {
-            alias: disclosure.claim_value["alias"]
-                .as_str()
-                .ok_or_else(missing)?
-                .into(),
-            text: disclosure.claim_value["text"]
-                .as_str()
-                .ok_or_else(missing)?
-                .into(),
+            alias: alias.into(),
+            text: text.into(),
         });
     }
     Ok(lines)
@@ -283,18 +293,17 @@ fn restore_grants(
 
 /// Posiciones de una ampliación firmada por este expediente para la petición `id`.
 fn granted_positions(id: &str, bytes: &[u8], check: &GrantCheck<'_>) -> Result<Vec<u16>, Error> {
-    let envelope = read_document(Document::Envelope, bytes)
-        .map_err(|e| restore_failed("grant_envelope", e))?;
-    if envelope["kind"] != Operation::Grant.as_str() {
+    let envelope = Envelope::read(bytes).map_err(|e| restore_failed("grant_envelope", e))?;
+    if envelope.kind() != Operation::Grant {
         return Err(restore_failed("grant_kind", Error::Profile));
     }
-    let delivery = envelope["delivery"]
-        .as_str()
+    let delivery = envelope
+        .delivery()
         .ok_or_else(|| restore_failed("grant_envelope", Error::Format))?;
     let (_, payload) = read_compact(delivery).map_err(|e| restore_failed("grant_compact", e))?;
     let payload = read_document(Document::Delivery, &payload)
         .map_err(|e| restore_failed("grant_payload", e))?;
-    if payload["requestId"] != id {
+    if DeliveryClaims(&payload).request_id() != Some(id) {
         return Err(restore_failed("grant_request", Error::RequestMismatch));
     }
     let verified = verify(&envelope, check.key, Origin::Stored)
@@ -319,17 +328,28 @@ fn check_history(history: &BTreeMap<String, u16>, receipt: &Receipt) -> Result<(
         if *slot > receipt.total {
             return Err(restore_failed("history", Error::RequestMismatch));
         }
-        let request = serde_json::to_vec(
-            &json!({"v":REQUEST_FORMAT_VERSION,"kind":Operation::Request.as_str(),
-            "receiptId":receipt.id,"requestId":id,"slot":slot}),
-        )
+        let request = serde_json::to_vec(&request_envelope(
+            REQUEST_FORMAT_VERSION,
+            &receipt.id,
+            id,
+            *slot,
+        ))
         .map_err(|_| restore_failed("history", Error::Format))?;
         read_document(Document::Envelope, &request).map_err(|e| restore_failed("history", e))?;
     }
     Ok(())
 }
 
-/// El expediente de emisión guardado no supera de nuevo la verificación.
+/// El expediente de emisión guardado no supera de nuevo la verificación:
+/// señal de integridad, anotada una sola vez con el paso. Devuelve el mismo
+/// error.
 fn restore_failed(step: &'static str, error: Error) -> Error {
-    StoredCase::Emission.restore_failed(step, error)
+    tracing::error!(
+        target: LOG_TARGET,
+        event_name = "case.restore_failed",
+        error_code = error.code(),
+        step,
+        "El expediente de emisión guardado no supera la comprobación"
+    );
+    error
 }

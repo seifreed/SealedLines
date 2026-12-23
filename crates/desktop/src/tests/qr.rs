@@ -3,8 +3,11 @@ use super::*;
 /// Fuente desbloqueada con el tramo de ejemplo y la primera entrega a la vista: devuelve su tique.
 fn initial_ticket(c: &mut Controller, d: &Dialog) -> String {
     unlock(c, DesktopMode::Source, d);
-    c.drafting.import = Some(
-        ImportSession::parse(include_bytes!("../../../../examples/whatsapp/android.txt")).unwrap(),
+    import_file(
+        c,
+        d,
+        ".txt",
+        include_bytes!("../../../../examples/whatsapp/android.txt"),
     );
     run(c, Action::PrepareRange { start: 2, end: 4 }, d);
     run(
@@ -66,7 +69,7 @@ fn source_shows_initial_as_codes(c: &mut Controller, d: &Dialog) -> (Vec<Matrix>
         .vault
         .as_mut()
         .unwrap()
-        .outbox(&id, "initial")
+        .reserved(&id, &OperationId::initial())
         .unwrap();
     assert_eq!(initial, codes::matrices(&stored).unwrap());
     (initial, id, stored)
@@ -100,7 +103,7 @@ fn viewer_reads_initial_and_requests(
 ) -> Vec<Matrix> {
     unlock(c, DesktopMode::Viewer, d);
     let (view, events) = capture(|| scan_all(c, d, initial));
-    assert!(c.scan.is_none());
+    assert!(!probe::is_scanning(c));
     let json = serde_json::to_string(&view).unwrap();
     assert!(!json.contains("Si haces"));
     assert_eq!(named(&events, "codes.scan_started").len(), 1);
@@ -161,15 +164,15 @@ fn source_reads_request_and_grants(
         OperationKind::Grant,
     );
     let grant_bytes = {
-        let vault = c.session.vault.as_mut().unwrap();
-        let operation = vault
-            .operations(id)
+        let vault = probe::store(c);
+        let operation_id = vault
+            .outputs(id)
             .unwrap()
             .into_iter()
-            .map(|(operation, _)| operation)
-            .find(|operation| operation != "initial")
+            .map(|output| output.operation_id)
+            .find(|operation_id| *operation_id != OperationId::initial())
             .unwrap();
-        vault.outbox(id, &operation).unwrap()
+        vault.reserved(id, &operation_id).unwrap()
     };
     (grant, grant_bytes)
 }
@@ -188,7 +191,7 @@ fn viewer_rejects_tampered_grant(c: &mut Controller, d: &Dialog, grant_bytes: &[
     }
     let rejected = rejected.unwrap();
     assert!(rejected.error.is_some());
-    assert!(c.scan.is_none());
+    assert!(!probe::is_scanning(c));
     let json = serde_json::to_string(&rejected).unwrap();
     assert!(matches!(rejected.screen, Screen::Case { .. }));
     assert!(!json.contains("Voy a denunciar"));
@@ -237,10 +240,10 @@ fn viewer_reads_grant_through_noise(
 
 #[test]
 fn qr_full_exchange_by_codes_uses_the_same_checks_and_writes_no_file() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = disk_controller(temp.path().join("vaults"));
 
     let (initial, id, stored) = source_shows_initial_as_codes(&mut c, &d);
     retry_shows_the_same_codes(&mut c, &d, &initial);
@@ -278,18 +281,16 @@ fn reader_survives_malformed_images(c: &mut Controller, d: &Dialog) {
         );
         assert!(matches!(view.screen, Screen::Scan { .. }));
     }
-    assert!(c.scan.is_some());
+    assert!(probe::is_scanning(c));
 }
 
 #[test]
 fn qr_reader_closes_on_lock_cancel_and_any_other_action() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
-    let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = controller();
     // Bloqueado no hay lector.
     assert!(c.dispatch(Action::ScanStart {}, &d).error.is_some());
-    assert!(c.scan.is_none());
+    assert!(!probe::is_scanning(&c));
     unlock(&mut c, DesktopMode::Viewer, &d);
     let view = run(&mut c, Action::ScanStart {}, &d);
     assert!(matches!(
@@ -302,7 +303,7 @@ fn qr_reader_closes_on_lock_cancel_and_any_other_action() {
     // Cancelar vuelve a la lista y suelta el lector.
     let view = run(&mut c, Action::ScanCancel {}, &d);
     assert!(matches!(view.screen, Screen::Cases { .. }));
-    assert!(c.scan.is_none());
+    assert!(!probe::is_scanning(&c));
     // Una imagen tardía no reabre nada ni cambia de pantalla.
     let late = c.dispatch(blank_frame(), &d);
     assert!(late.error.is_some());
@@ -310,46 +311,43 @@ fn qr_reader_closes_on_lock_cancel_and_any_other_action() {
     // Otra acción cierra el lector.
     run(&mut c, Action::ScanStart {}, &d);
     run(&mut c, Action::List { page: 0 }, &d);
-    assert!(c.scan.is_none());
+    assert!(!probe::is_scanning(&c));
     // También cuando la acción no cambia de pantalla por sí misma: un
     // diálogo de archivo cancelado no deja el lector a medias.
     run(&mut c, Action::ScanStart {}, &d);
     let view = run(&mut c, Action::ChooseExchange {}, &d);
     assert!(matches!(view.screen, Screen::Cases { .. }));
-    assert!(c.scan.is_none());
+    assert!(!probe::is_scanning(&c));
     // Bloquear lo cierra y las imágenes dejan de admitirse.
     run(&mut c, Action::ScanStart {}, &d);
     run(&mut c, Action::Lock {}, &d);
-    assert!(c.scan.is_none());
+    assert!(!probe::is_scanning(&c));
     let locked = c.dispatch(blank_frame(), &d);
     assert_eq!(locked.error.as_deref(), Some("Desbloquea el almacén"));
     assert!(matches!(locked.screen, Screen::Unlock { .. }));
     // Las imágenes de la cámara no aplazan el bloqueo por inactividad.
     unlock(&mut c, DesktopMode::Viewer, &d);
     run(&mut c, Action::ScanStart {}, &d);
-    c.session.last_activity = wall_now() - Duration::from_secs(299);
+    elapse(Duration::from_secs(299));
     run(&mut c, blank_frame(), &d);
-    c.session.last_activity = wall_now() - Duration::from_secs(301);
+    elapse(Duration::from_secs(2));
     assert!(c.dispatch(blank_frame(), &d).locked);
-    assert!(c.scan.is_none());
+    assert!(!probe::is_scanning(&c));
     reader_survives_malformed_images(&mut c, &d);
 }
 
 #[test]
 fn qr_output_too_large_for_codes_is_refused_before_reserving() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = disk_controller(temp.path().join("vaults"));
     unlock(&mut c, DesktopMode::Source, &d);
-    c.drafting.draft = Some(
-        (0..8)
-            .map(|n| FrozenLine {
-                alias: "A".into(),
-                text: format!("Texto ficticio {n} ").repeat(400),
-            })
-            .collect(),
-    );
+    let texts: Vec<String> = (0..8)
+        .map(|n| format!("Texto ficticio {n} ").repeat(400))
+        .collect();
+    let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+    draft_of(&mut c, &d, &texts);
     let ticket = preview_id(run(
         &mut c,
         Action::PreviewInitial {
@@ -377,14 +375,6 @@ fn qr_output_too_large_for_codes_is_refused_before_reserving() {
     assert_eq!(refused[0]["error_code"], "QR_TOO_LARGE");
     assert_eq!(refused[0]["limit"], codes::MAX_TRANSFER);
     // Nada se ha reservado ni guardado: sigue sin expedientes.
-    assert!(
-        c.session
-            .vault
-            .as_ref()
-            .unwrap()
-            .list_cases(0)
-            .unwrap()
-            .is_empty()
-    );
+    assert!(probe::store(&mut c).list_cases(0).unwrap().is_empty());
     assert!(named(&events, "outbox.reserve").is_empty());
 }

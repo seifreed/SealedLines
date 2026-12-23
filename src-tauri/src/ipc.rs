@@ -1,6 +1,6 @@
 //! Frontera con la vista web: los dos comandos que admite el núcleo, quién
 //! puede llamarlos y cómo se revoca la sesión mientras hay una llamada en curso.
-use sealedlines_desktop::{Action, Adapters, Controller, Dialogs, Screen, View};
+use sealedlines_desktop::{Action, Adapters, Controller, Dialogs, FileKind, Screen, View};
 use sealedlines_store::{DiskFiles, SystemClock, VaultGate};
 use std::{
     path::PathBuf,
@@ -16,7 +16,35 @@ use crate::LOG_TARGET;
 /// Única ventana que puede hablar con el núcleo y recibir la cámara.
 pub(crate) const MAIN_WINDOW: &str = "main";
 
-const UNAUTHORIZED_WINDOW: &str = "Ventana no autorizada";
+/// Por qué el adaptador rechaza una llamada antes de que llegue al núcleo.
+/// La interfaz la recibe como su texto, igual que antes de tener tipo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Rejection {
+    /// La llamada viene de una ventana que no es la principal.
+    UnauthorizedWindow,
+    /// La tarea que ejecutaba la acción terminó con un fallo no controlado.
+    TaskFailed,
+    /// El controlador quedó inservible tras un fallo anterior.
+    ControllerPoisoned,
+    /// No hay vigilancia de bloqueo del sistema: no se abre ningún almacén.
+    MonitorUnavailable,
+}
+impl Rejection {
+    /// Texto que ve la persona.
+    fn message(self) -> &'static str {
+        match self {
+            Self::UnauthorizedWindow => "Ventana no autorizada",
+            Self::TaskFailed => "No se pudo completar la operación",
+            Self::ControllerPoisoned => "Reinicia la aplicación",
+            Self::MonitorUnavailable => "No está disponible el control de bloqueo del sistema",
+        }
+    }
+}
+impl serde::Serialize for Rejection {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.message())
+    }
+}
 
 /// Avisos que el adaptador envía a la interfaz. Nunca llevan datos.
 pub(crate) mod ui_event {
@@ -186,19 +214,12 @@ impl NativeDialogs {
 }
 
 impl Dialogs for NativeDialogs {
-    fn open(&self, transcript: bool) -> Option<PathBuf> {
-        let dialog = rfd::FileDialog::new().add_filter(
-            if transcript {
-                "Conversación exportada"
-            } else {
-                "Archivo SealedLines"
-            },
-            if transcript {
-                &["txt", "json"]
-            } else {
-                &["slines"]
-            },
-        );
+    fn open(&self, kind: FileKind) -> Option<PathBuf> {
+        let (name, extensions): (&str, &[&str]) = match kind {
+            FileKind::Transcript => ("Conversación exportada", &["txt", "json"]),
+            FileKind::Exchange => ("Archivo SealedLines", &["slines"]),
+        };
+        let dialog = rfd::FileDialog::new().add_filter(name, extensions);
         self.unless_revoked(dialog.pick_file())
     }
     fn save(&self, name: &str) -> Option<PathBuf> {
@@ -215,9 +236,9 @@ pub(crate) async fn dispatch(
     action: Action,
     state: tauri::State<'_, Arc<Shared>>,
     window: tauri::WebviewWindow,
-) -> Result<View, String> {
+) -> Result<View, Rejection> {
     if !authorized(window.label(), "dispatch") {
-        return Err(UNAUTHORIZED_WINDOW.into());
+        return Err(Rejection::UnauthorizedWindow);
     }
     let shared = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || run_action(&shared, action))
@@ -226,16 +247,16 @@ pub(crate) async fn dispatch(
             tracing::error!(target: LOG_TARGET, event_name = "ipc.task_failed",
                 "La operación terminó con un fallo no controlado"
             );
-            "No se pudo completar la operación".to_owned()
+            Rejection::TaskFailed
         })?
 }
 
 /// Ejecuta una acción en el núcleo. Una revocación pendiente se aplica antes
 /// y después: la vista que vuelve nunca muestra un almacén ya revocado.
-fn run_action(shared: &Arc<Shared>, action: Action) -> Result<View, String> {
+fn run_action(shared: &Arc<Shared>, action: Action) -> Result<View, Rejection> {
     let mut controller = shared.controller.lock().map_err(|_| {
         log_controller_poisoned(&shared.poison_logged);
-        "Reinicia la aplicación"
+        Rejection::ControllerPoisoned
     })?;
     if shared.revoked.swap(false, Ordering::SeqCst) {
         controller.lock();
@@ -244,7 +265,7 @@ fn run_action(shared: &Arc<Shared>, action: Action) -> Result<View, String> {
         tracing::warn!(target: LOG_TARGET, event_name = "session.monitor_unavailable",
             "Apertura rechazada: no hay vigilancia de bloqueo del sistema"
         );
-        return Err("No está disponible el control de bloqueo del sistema".into());
+        return Err(Rejection::MonitorUnavailable);
     }
     let view = controller.dispatch(
         action,
@@ -321,9 +342,9 @@ fn log_ui_error(kind: UiErrorKind) {
 pub(crate) fn report_ui_error(
     kind: UiErrorKind,
     window: tauri::WebviewWindow,
-) -> Result<(), String> {
+) -> Result<(), Rejection> {
     if !authorized(window.label(), "report_ui_error") {
-        return Err(UNAUTHORIZED_WINDOW.into());
+        return Err(Rejection::UnauthorizedWindow);
     }
     log_ui_error(kind);
     Ok(())

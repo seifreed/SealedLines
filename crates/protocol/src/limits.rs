@@ -1,11 +1,16 @@
 //! Límites y tamaños del formato, definidos una sola vez.
+use std::time::Duration;
+
+/// Tiempo durante el que una vista de consentimiento puede aprobarse.
+pub const PREVIEW_LIFETIME: Duration = Duration::from_secs(120);
 
 /// Sobre o entrega completos, y cualquier JWS compacto.
 pub const DELIVERY_LIMIT: usize = 12 * 1024 * 1024;
 /// Sobre de una petición.
-pub const REQUEST_LIMIT: usize = 4096;
+pub(crate) const REQUEST_LIMIT: usize = 4096;
 /// Tamaños de recibo admitidos en la versión 2: el tramo real se rellena hasta
-/// el menor que lo contiene.
+/// el menor que lo contiene. La aplicación aún no emite esa versión.
+#[cfg(feature = "testing")]
 pub(crate) const BUCKETS: [u16; 5] = [16, 32, 64, 128, 256];
 /// Archivo de conversación que acepta el importador.
 pub const INPUT_LIMIT: usize = 10 * 1024 * 1024;
@@ -27,8 +32,9 @@ pub(crate) const LINE_LIMIT: usize = 256;
 
 /// Versiones de formato del recibo. En la primera hay una posición por
 /// mensaje; en la segunda el número de posiciones es un cubo fijo de
-/// [`BUCKETS`] y una posición privada puede ser relleno.
+/// tamaños admitidos y una posición privada puede ser relleno.
 pub(crate) const FIRST_FORMAT_VERSION: u8 = 1;
+/// Segunda versión del recibo: tamaño fijo y relleno.
 pub(crate) const PADDED_FORMAT_VERSION: u8 = 2;
 
 /// Versión del sobre de una petición: no depende de la del recibo.
@@ -42,6 +48,7 @@ pub(crate) const COORDINATE_BYTES: usize = 32;
 pub(crate) const SIGNATURE_BYTES: usize = 64;
 /// Sal de una revelación: mínimo exigido y máximo admitido.
 pub(crate) const SALT_MIN_BYTES: usize = 16;
+/// Tamaño máximo de la sal de una revelación.
 pub(crate) const SALT_MAX_BYTES: usize = 64;
 
 /// Rótulo del destinatario de una emisión, en caracteres.

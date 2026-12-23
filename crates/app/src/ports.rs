@@ -1,8 +1,12 @@
 //! Puertos de la aplicación: lo que los casos de uso piden al sistema. Cada
 //! uno invierte una dependencia real (almacén cifrado, disco, reloj) y deja
-//! probar los casos de uso sin ella. No hay puerto de aleatoriedad ni de
-//! claves: las genera el dominio con sus bibliotecas.
-use super::error::{DuressError, VaultError};
+//! probar los casos de uso sin ella. Son mínimos: las reglas viven en los
+//! casos de uso, no en quien implementa el puerto. No hay puerto de
+//! aleatoriedad ni de claves: las genera el dominio con sus bibliotecas.
+use super::{
+    error::{DuressError, VaultError},
+    operation::{OperationId, Reservation, ReservedOutput},
+};
 use sealedlines_protocol::{SourceCase, ViewerCase};
 use std::{
     path::Path,
@@ -31,13 +35,12 @@ impl Mode {
     }
 }
 
-/// Almacén abierto de un modo: expedientes y salidas reservadas.
-pub trait CaseStore {
+/// Expedientes de un almacén abierto. El adaptador los guarda y los carga
+/// enteros; no decide nada sobre ellos.
+pub trait Cases {
     /// Modo al que pertenece el almacén.
     fn mode(&self) -> Mode;
-    /// Falla si el almacén no es del modo dado.
-    fn require(&self, mode: Mode) -> Result<(), VaultError>;
-    /// Identificadores de una página de expedientes.
+    /// Identificadores de una página de expedientes, en orden estable.
     fn list_cases(&self, page: usize) -> Result<Vec<String>, VaultError>;
     /// Si hay un expediente con ese identificador de recibo.
     fn contains_case(&self, id: &str) -> Result<bool, VaultError>;
@@ -45,28 +48,38 @@ pub trait CaseStore {
     fn load_source(&self, id: &str) -> Result<SourceCase, VaultError>;
     /// Carga un expediente del lector repitiendo su verificación.
     fn load_viewer(&self, id: &str) -> Result<ViewerCase, VaultError>;
-    /// Guarda el estado completo de un expediente de la fuente.
-    fn save_source(&mut self, case: &SourceCase) -> Result<(), VaultError>;
-    /// Guarda el estado completo de un expediente del lector.
-    fn save_viewer(&mut self, case: &ViewerCase) -> Result<(), VaultError>;
-    /// Borra un expediente; sin la confirmación expresa falla sin borrar nada.
-    fn delete_case(&mut self, id: &str, confirmed: bool) -> Result<(), VaultError>;
-    /// Guarda el expediente de emisión y reserva su salida: la entrega
-    /// inicial, o la ampliación de `request`. Devuelve la operación.
-    fn reserve_source(
+    /// Guarda el estado completo de un expediente de la fuente y, en la
+    /// misma transacción, reserva la salida si la hay.
+    fn save_source(
         &mut self,
         case: &SourceCase,
-        request: Option<&str>,
-    ) -> Result<String, VaultError>;
-    /// Guarda el expediente de lectura y reserva la petición de `position`.
-    fn reserve_request(&mut self, case: &ViewerCase, position: u16) -> Result<String, VaultError>;
-    /// Bytes exactos de una salida reservada.
-    fn outbox(&self, id: &str, operation: &str) -> Result<Vec<u8>, VaultError>;
-    /// Anota que la salida reservada ya está escrita fuera del almacén.
-    fn mark_written(&mut self, id: &str, operation: &str) -> Result<(), VaultError>;
-    /// Operaciones de un expediente y si su salida consta como escrita.
-    fn operations(&self, id: &str) -> Result<Vec<(String, bool)>, VaultError>;
+        reservation: Option<Reservation<'_>>,
+    ) -> Result<(), VaultError>;
+    /// Guarda el estado completo de un expediente del lector y, en la misma
+    /// transacción, reserva la salida si la hay.
+    fn save_viewer(
+        &mut self,
+        case: &ViewerCase,
+        reservation: Option<Reservation<'_>>,
+    ) -> Result<(), VaultError>;
+    /// Borra un expediente y sus salidas. Borrar uno que no existe no falla.
+    fn delete_case(&mut self, id: &str) -> Result<(), VaultError>;
 }
+
+/// Salidas reservadas de un almacén abierto: lo que se va a escribir fuera
+/// consta antes dentro.
+pub trait Outbox {
+    /// Bytes exactos de una salida reservada.
+    fn reserved(&self, id: &str, operation_id: &OperationId) -> Result<Vec<u8>, VaultError>;
+    /// Anota que la salida reservada ya está escrita fuera del almacén.
+    fn mark_written(&mut self, id: &str, operation_id: &OperationId) -> Result<(), VaultError>;
+    /// Salidas reservadas de un expediente, en orden estable.
+    fn outputs(&self, id: &str) -> Result<Vec<ReservedOutput>, VaultError>;
+}
+
+/// Almacén abierto de un modo: expedientes y salidas reservadas.
+pub trait CaseStore: Cases + Outbox {}
+impl<T: Cases + Outbox> CaseStore for T {}
 
 /// Almacén abierto tal como lo entrega la puerta: puede cambiar de hilo.
 pub type OpenStore = Box<dyn CaseStore + Send>;
@@ -92,13 +105,13 @@ pub trait StoreGate {
     /// Abre el almacén del modo. Con la frase de coacción destruye los
     /// almacenes y entrega uno vacío, sin que se distinga de una apertura.
     fn unlock(&self, mode: Mode, phrase: Zeroizing<String>) -> Result<OpenStore, VaultError>;
-    /// Guarda la frase de coacción del modo, tras comprobar la frase real.
-    fn configure_duress(
+    /// Guarda `phrase` como frase de coacción del modo si `current` abre su
+    /// almacén. Quien llama ya ha validado las dos frases.
+    fn set_duress(
         &self,
         mode: Mode,
         current: &Zeroizing<String>,
         phrase: &Zeroizing<String>,
-        confirmation: &Zeroizing<String>,
     ) -> Result<(), DuressError>;
     /// Retira la frase de coacción del modo.
     fn clear_duress(&self, mode: Mode) -> Result<(), DuressError>;

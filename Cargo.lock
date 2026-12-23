@@ -3206,10 +3206,8 @@ dependencies = [
 name = "sealedlines-app"
 version = "0.1.0"
 dependencies = [
- "base64 0.23.1",
  "sealedlines-app",
  "sealedlines-protocol",
- "serde_json",
  "tracing",
  "zeroize",
 ]

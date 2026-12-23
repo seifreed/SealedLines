@@ -1,14 +1,32 @@
 //! Consentimiento: vista previa de lo que verá el destinatario y decisión.
 use super::{LOG_TARGET, SourceCase};
-use crate::{Document, Error, Operation, VisibleLine, read_document};
-use serde_json::Value;
-use std::{
-    collections::BTreeSet,
-    time::{Duration, Instant},
-};
+use crate::{Declared, Envelope, Error, Operation, VisibleLine, limits::PREVIEW_LIFETIME};
+use std::{collections::BTreeSet, time::Instant};
 
-/// Tiempo durante el que una vista previa puede aprobarse.
-const PREVIEW_LIFETIME: Duration = Duration::from_secs(120);
+/// Lo que la fuente decide ante una vista de consentimiento.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Decision {
+    /// Firmar y entregar lo que la vista enseñaba.
+    Approve {
+        /// La persona confirmó que todo el tramo quedará visible. Solo se
+        /// exige cuando la vista lo anuncia.
+        confirm_all: bool,
+    },
+    /// Negarse: queda una anotación local y no se produce ningún archivo.
+    Deny,
+}
+
+/// Entrega recién firmada.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Issued {
+    /// Bytes exactos del sobre que recibirá el destinatario.
+    pub bytes: Vec<u8>,
+    /// Petición a la que responde; una entrega inicial no responde a ninguna.
+    pub request_id: Option<String>,
+}
+
+/// La selección no es una lista creciente de mensajes del tramo.
+struct InvalidSelection;
 
 /// Consentimiento efímero ligado al expediente y a su revisión.
 pub struct SourcePreview {
@@ -43,46 +61,48 @@ impl SourcePreview {
 
 impl SourceCase {
     /// Vista previa de la primera entrega; caduca a partir de `now`.
-    pub fn preview_initial_at(&self, slots: &[u16], now: Instant) -> Result<SourcePreview, Error> {
+    pub fn preview_initial(&self, slots: &[u16], now: Instant) -> Result<SourcePreview, Error> {
         if self.initial.is_some() {
             return Err(selection_rejected("already_issued", Error::AlreadyExposed));
         }
         self.preview(slots, None, now)
-            .map_err(|e| selection_rejected("slots", e))
+            .map_err(|InvalidSelection| selection_rejected("slots", Error::Profile))
     }
     /// Vista previa de la ampliación que pide `bytes`; caduca a partir de `now`.
-    pub fn preview_request_at(&self, bytes: &[u8], now: Instant) -> Result<SourcePreview, Error> {
+    pub fn preview_request(&self, bytes: &[u8], now: Instant) -> Result<SourcePreview, Error> {
         if self.initial.is_none() {
             return Err(request_rejected("no_initial", Error::UnknownReceipt));
         }
-        let request = read_document(Document::Envelope, bytes)
-            .map_err(|e| request_rejected("document", e))?;
+        let envelope = Envelope::read(bytes).map_err(|e| request_rejected("document", e))?;
+        if envelope.kind() != Operation::Request {
+            return Err(request_rejected("kind", Error::Format));
+        }
+        let request = envelope
+            .declared()
+            .map_err(|e| request_rejected("slot", e))?;
         let position = self.requested_position(&request)?;
-        let request_id = request["requestId"]
-            .as_str()
+        let request_id = request
+            .request_id
             .ok_or_else(|| request_rejected("request_id", Error::Format))?;
-        if self.grants.contains_key(request_id)
+        if self.grants.contains_key(&request_id)
             || self
                 .request_history
-                .get(request_id)
+                .get(&request_id)
                 .is_some_and(|p| *p != position)
         {
             return Err(request_rejected("history", Error::RequestMismatch));
         }
-        self.preview(&[position], Some(request_id.into()), now)
-            .map_err(|e| request_rejected("slot", e))
+        self.preview(&[position], Some(request_id), now)
+            .map_err(|InvalidSelection| request_rejected("slot", Error::Profile))
     }
     /// Posición que pide una petición de este recibo y que aún puede concederse.
-    fn requested_position(&self, request: &Value) -> Result<u16, Error> {
-        if request["kind"] != Operation::Request.as_str() {
-            return Err(request_rejected("kind", Error::Format));
-        }
-        if request["receiptId"] != self.receipt_id {
+    fn requested_position(&self, request: &Declared) -> Result<u16, Error> {
+        if request.receipt_id != self.receipt_id {
             return Err(request_rejected("receipt", Error::ReceiptConflict));
         }
-        let position = request["slot"]
-            .as_u64()
-            .and_then(|slot| u16::try_from(slot).ok())
+        let position = *request
+            .positions
+            .first()
             .ok_or_else(|| request_rejected("slot", Error::Format))?;
         // Relleno de la v2: no hay mensaje que mostrar ni que conceder. No deja
         // rastro en el expediente ni produce ningún archivo.
@@ -99,12 +119,12 @@ impl SourceCase {
         slots: &[u16],
         request_id: Option<String>,
         now: Instant,
-    ) -> Result<SourcePreview, Error> {
+    ) -> Result<SourcePreview, InvalidSelection> {
         if slots.is_empty()
-            || slots.windows(2).any(|s| s[0] >= s[1])
+            || !slots.is_sorted_by(|before, after| before < after)
             || slots.iter().any(|s| self.line(*s).is_none())
         {
-            return Err(Error::Profile);
+            return Err(InvalidSelection);
         }
         let cumulative: BTreeSet<_> = self.exposed.iter().chain(slots).copied().collect();
         // Lo que verá el destinatario: todas las posiciones del recibo.
@@ -130,15 +150,15 @@ impl SourceCase {
             previously_denied: slots.iter().any(|s| self.denied.contains(s)),
         })
     }
-    /// `approve=false` registra únicamente una negativa local y produce cero
+    /// Aplica la decisión de la fuente sobre una vista previa. Denegar
+    /// registra únicamente una negativa local y devuelve `None`: cero
     /// archivos. Una vista previa caducada en `now` no se firma.
-    pub fn decide_at(
+    pub fn decide(
         &mut self,
         preview: SourcePreview,
-        approve: bool,
-        confirm_all: bool,
+        decision: Decision,
         now: Instant,
-    ) -> Result<Option<Vec<u8>>, Error> {
+    ) -> Result<Option<Issued>, Error> {
         if let Some(reason) = self.stale_reason(&preview, now) {
             tracing::warn!(
                 target: LOG_TARGET,
@@ -149,10 +169,10 @@ impl SourceCase {
             );
             return Err(Error::StalePreview);
         }
-        if !approve {
+        let Decision::Approve { confirm_all } = decision else {
             self.deny(preview);
             return Ok(None);
-        }
+        };
         if preview.all_visible && !confirm_all {
             tracing::warn!(
                 target: LOG_TARGET,
@@ -187,23 +207,27 @@ impl SourceCase {
         self.revision += 1;
     }
     /// Firma la entrega y anota lo que queda expuesto.
-    fn approve(&mut self, preview: SourcePreview) -> Result<Vec<u8>, Error> {
+    fn approve(&mut self, preview: SourcePreview) -> Result<Issued, Error> {
         let bytes = self.delivery(&preview.slots, preview.request_id.as_deref())?;
-        match preview.request_id {
+        match &preview.request_id {
             Some(id) => {
                 if let Some(slot) = preview.slots.first() {
                     self.request_history.insert(id.clone(), *slot);
                 }
-                self.grants.insert(id, bytes.clone());
+                self.grants.insert(id.clone(), bytes.clone());
             }
             None => self.initial = Some(bytes.clone()),
         }
         self.exposed.extend(preview.slots);
         self.revision += 1;
-        Ok(bytes)
+        Ok(Issued {
+            bytes,
+            request_id: preview.request_id,
+        })
     }
 }
 
+/// Deja constancia de una selección inicial rechazada y devuelve su error.
 fn selection_rejected(reason: &'static str, error: Error) -> Error {
     tracing::warn!(
         target: LOG_TARGET,
@@ -215,6 +239,7 @@ fn selection_rejected(reason: &'static str, error: Error) -> Error {
     error
 }
 
+/// Deja constancia de una petición rechazada y devuelve su error.
 fn request_rejected(reason: &'static str, error: Error) -> Error {
     tracing::warn!(
         target: LOG_TARGET,

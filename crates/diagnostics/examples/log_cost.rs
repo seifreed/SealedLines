@@ -9,6 +9,8 @@ use tracing::level_filters::LevelFilter;
 use tracing_subscriber::layer::SubscriberExt;
 
 const EVENTS: u32 = 200_000;
+/// Nanosegundos de un segundo.
+const NANOS_PER_SECOND: f64 = 1e9;
 
 fn run(level: LevelFilter, body: impl Fn()) -> f64 {
     let config = Config {
@@ -29,7 +31,7 @@ fn run(level: LevelFilter, body: impl Fn()) -> f64 {
         for _ in 0..EVENTS {
             body();
         }
-        start.elapsed().as_nanos() as f64 / f64::from(EVENTS)
+        start.elapsed().as_secs_f64() * NANOS_PER_SECOND / f64::from(EVENTS)
     })
 }
 

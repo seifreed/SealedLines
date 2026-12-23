@@ -1,6 +1,9 @@
+//! Contratos de lectura del formato sobre los ejemplos públicos de
+//! interoperabilidad: esquemas, límites y reglas de cada documento.
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
 use sealedlines_protocol::{
-    DELIVERY_LIMIT, Document, Error, REQUEST_LIMIT, read_compact, read_document,
+    DELIVERY_LIMIT, Error,
+    test_support::{Document, REQUEST_LIMIT, read_compact, read_document},
 };
 
 const INITIAL: &[u8] = include_bytes!("../../../examples/interop/01-inicial.slines");

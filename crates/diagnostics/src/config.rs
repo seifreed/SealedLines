@@ -14,7 +14,9 @@ pub enum Format {
 /// Configuración del registro. Los valores predeterminados no escriben en disco.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
+    /// Nivel mínimo que se registra.
     pub level: LevelFilter,
+    /// Formato de cada línea.
     pub format: Format,
     /// Directorio del registro en archivo; `None` (predeterminado) lo desactiva.
     pub directory: Option<PathBuf>,
@@ -22,6 +24,7 @@ pub struct Config {
     pub max_files: usize,
     /// Eventos por segundo admitidos desde un mismo punto del código.
     pub burst: u32,
+    /// Entorno que acompaña a cada evento.
     pub environment: &'static str,
     /// Variables con un valor que no se pudo interpretar.
     pub invalid: Vec<&'static str>,
@@ -100,8 +103,8 @@ impl Config {
         Self::from_lookup(|key| std::env::var(key).ok())
     }
 
-    /// Igual que [`Config::from_env`] con una fuente inyectable para pruebas.
-    pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Self {
+    /// Igual que [`Config::from_env`] con una fuente inyectable.
+    pub(crate) fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Self {
         let mut config = Self::default();
         let read = |key| lookup(key).filter(|value| !value.trim().is_empty());
         if let Some(value) = read(ENV_LEVEL) {

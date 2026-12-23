@@ -1,6 +1,8 @@
 //! Servicio local: comprometer antes de escribir, recuperar sin volver a firmar.
 //! Los casos de uso solo conocen el dominio y los puertos de [`ports`].
 #![forbid(unsafe_code)]
+/// Expedientes del almacén abierto: lista, apertura y borrado.
+pub mod cases;
 /// Ejemplo ficticio en memoria, sin almacén ni archivos.
 pub mod demo;
 mod error;
@@ -11,6 +13,7 @@ pub mod grant;
 pub mod import;
 /// Entrega inicial: revisarla, emitirla y aceptarla.
 pub mod initial;
+mod operation;
 /// Política de frases de los almacenes.
 pub mod phrase;
 /// Puertos: lo que los casos de uso piden al sistema.
@@ -19,9 +22,12 @@ pub mod ports;
 pub mod request;
 /// Salidas ya reservadas: enseñarlas o exportarlas otra vez sin firmar de nuevo.
 pub mod retry;
+/// Sesión: abrir o crear el almacén, coacción y borrado de pánico.
+pub mod session;
 
-pub use error::{AppError, DuressError, Malformed, VaultError};
+pub use error::{AppError, Confirmation, DuressError, INPUT_CODE, VaultError};
 pub use export::{ExportResult, Output};
+pub use operation::{OperationId, Reservation, ReservedOutput};
 pub use ports::Mode;
 
 /// Destino de todos los eventos de la aplicación: el diagnóstico deriva de

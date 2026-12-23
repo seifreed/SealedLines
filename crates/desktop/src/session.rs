@@ -5,19 +5,22 @@ use super::{
     action::{DesktopMode, mode_token},
     controller::Controller,
     failure::{Failure, UI_LOCKED, UI_MODE, UI_STATE, UI_TICKET, fail},
+    ids,
     view::{PreviewView, Purpose, Screen},
 };
 use sealedlines_app::{
+    OperationId,
     import::IncomingDelivery,
     ports::{CaseStore, Exchange, OpenStore},
 };
-use sealedlines_protocol::{SourceCase, SourcePreview};
+use sealedlines_protocol::{PREVIEW_LIFETIME, SourceCase, SourcePreview};
 use std::time::Duration;
 
 /// Sin actividad de la persona durante este tiempo, el almacén se bloquea.
 const IDLE_LIMIT: Duration = Duration::from_secs(300);
-/// Una vista de consentimiento deja de valer pasado este tiempo.
-const TICKET_LIFETIME: Duration = Duration::from_secs(120);
+/// Una vista de consentimiento deja de valer pasado este tiempo: el mismo
+/// que el dominio da a la vista previa que hay detrás.
+const TICKET_LIFETIME: Duration = PREVIEW_LIFETIME;
 
 pub(super) struct Session {
     pub(super) mode: Option<DesktopMode>,
@@ -49,9 +52,12 @@ pub(super) enum Pending {
         preview: SourcePreview,
     },
     Delivery(IncomingDelivery),
+    /// Salida reservada que se quiere exportar otra vez.
     Retry {
+        /// Recibo del expediente.
         id: String,
-        operation: String,
+        /// Salida reservada.
+        operation_id: OperationId,
     },
 }
 impl Pending {
@@ -196,7 +202,7 @@ impl Controller {
             purpose = pending.purpose().token(),
             "Vista de consentimiento emitida"
         );
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = ids::ticket_id();
         view.id = id.clone();
         self.focus.ticket = Some(Ticket {
             id,

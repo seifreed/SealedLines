@@ -1,8 +1,9 @@
-//! TXT de «Exportar chat» de WhatsApp: gramática de las cabeceras, lectura
-//! línea a línea y orden de los campos de fecha.
+//! TXT de «Exportar chat» de WhatsApp: gramática de las cabeceras y lectura
+//! línea a línea. El orden de las fechas lo resuelve `calendar`.
 use super::{
-    DateOrder, Profile, Record, Rejection, Warning, decode, direction_mark, invisible, label_edge,
-    markers, valid_date,
+    DateOrder, Profile, Record, Rejection, Warning,
+    calendar::{Stamp, check_calendar, proven_order},
+    decode, direction_mark, invisible, label_edge, markers,
 };
 use crate::limits::RECORD_LIMIT;
 use regex::{Captures, Regex};
@@ -32,7 +33,6 @@ const SHORT_YEAR: usize = 2;
 const DAY_OR_MONTH: usize = 2;
 /// Siglo que se supone a un año de dos cifras.
 const CENTURY: u16 = 2000;
-const MONTHS: u16 = 12;
 /// Horas de cada mitad del día en un reloj de doce horas.
 const HALF_DAY: u16 = 12;
 const LAST_HOUR: u16 = 23;
@@ -78,15 +78,6 @@ struct Shape {
     year_first: bool,
     comma: bool,
     meridiem: bool,
-}
-/// Campos de una cabecera tal como están escritos, antes de fijar el orden.
-#[derive(Clone, Copy)]
-pub(super) struct Stamp {
-    first: u16,
-    second: u16,
-    year: u16,
-    /// Hora, minutos y segundos en reloj de 24 horas.
-    clock: (u16, u16, u16),
 }
 /// Cabecera reconocida: su texto literal y el resto de la línea.
 struct Header<'a> {
@@ -226,7 +217,7 @@ fn header_of(line: &str) -> Result<Option<Header<'_>>, Rejection> {
         return Ok(None);
     };
     let rest = captures.get(REST).map_or("", |rest| rest.as_str());
-    let text = &line[..line.len() - rest.len()];
+    let text = line.strip_suffix(rest).unwrap_or(line);
     Ok(Some(Header {
         shape,
         stamp,
@@ -255,7 +246,10 @@ fn read_header(
     Ok(Some((
         Shape {
             profile,
-            separator: captures[FIRST_SEPARATOR].as_bytes()[0],
+            separator: captures
+                .get(FIRST_SEPARATOR)
+                .and_then(|separator| separator.as_str().bytes().next())
+                .unwrap_or_default(),
             year_first,
             comma: captures.get(COMMA).is_some(),
             meridiem: afternoon.is_some(),
@@ -333,67 +327,4 @@ fn read_time(
         return Err(Rejection::Date);
     }
     Ok((hour, minute, seconds))
-}
-
-/// Orden de día y mes que demuestra el propio archivo, si lo demuestra.
-fn proven_order(year_first: bool, records: &[Record]) -> Result<Option<DateOrder>, Rejection> {
-    if year_first {
-        return Ok(Some(DateOrder::YearFirst));
-    }
-    let stamps = || records.iter().filter_map(|record| record.stamp);
-    // Solo decide una prueba del propio archivo: un campo mayor que 12
-    // no puede ser un mes. Sin ella, decide la persona.
-    let day_first = stamps().any(|stamp| stamp.first > MONTHS);
-    let month_first = stamps().any(|stamp| stamp.second > MONTHS);
-    match (day_first, month_first) {
-        (true, true) => Err(Rejection::DateOrder),
-        (true, false) => Ok(Some(DateOrder::DayMonth)),
-        (false, true) => Ok(Some(DateOrder::MonthDay)),
-        // Si ambos campos coinciden siempre, el orden no cambia nada.
-        (false, false) if stamps().all(|stamp| stamp.first == stamp.second) => {
-            Ok(Some(DateOrder::DayMonth))
-        }
-        (false, false) => Ok(None),
-    }
-}
-
-/// Los dos primeros campos de la primera fecha cuyo orden cambia la lectura.
-pub(super) fn undecided_date(records: &[Record]) -> Option<(u16, u16)> {
-    records
-        .iter()
-        .filter_map(|record| record.stamp)
-        .find(|stamp| stamp.first != stamp.second)
-        .map(|stamp| (stamp.first, stamp.second))
-}
-
-/// Valida el calendario y marca los retrocesos con el orden ya fijado.
-/// `by_person` indica que el orden lo eligió la persona y no el archivo.
-pub(super) fn check_calendar(
-    records: &mut [Record],
-    order: DateOrder,
-    by_person: bool,
-) -> Result<(), Rejection> {
-    let mut last = None;
-    for record in records {
-        let Some(stamp) = record.stamp else { continue };
-        let (day, month) = match order {
-            DateOrder::DayMonth => (stamp.first, stamp.second),
-            DateOrder::MonthDay | DateOrder::YearFirst => (stamp.second, stamp.first),
-        };
-        if !valid_date(day, month, stamp.year) {
-            return Err(Rejection::Date);
-        }
-        let time = (stamp.year, month, day, stamp.clock);
-        record
-            .warnings
-            .retain(|w| !matches!(w, Warning::AmbiguousDate | Warning::ClockBackwards));
-        if by_person && stamp.first != stamp.second {
-            record.warnings.push(Warning::AmbiguousDate);
-        }
-        if last.is_some_and(|previous| time < previous) {
-            record.warnings.push(Warning::ClockBackwards);
-        }
-        last = Some(time);
-    }
-    Ok(())
 }

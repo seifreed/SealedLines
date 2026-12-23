@@ -4,13 +4,13 @@
 //! para probar sin disco lo que el almacén y los archivos reales no dejan
 //! provocar, como un fallo entre escribir un archivo y anotarlo.
 use super::{
-    DuressError, Mode, VaultError,
+    DuressError, Mode, OperationId, Reservation, ReservedOutput, VaultError,
     ports::{
-        CaseStore, Clock, DirectoryUnavailable, ExchangeFiles, OpenStore, ReadFailure, ReadStep,
-        StoreGate, WriteFailure, WriteStep,
+        Cases, Clock, DirectoryUnavailable, ExchangeFiles, OpenStore, Outbox, ReadFailure,
+        ReadStep, StoreGate, WriteFailure, WriteStep,
     },
 };
-use sealedlines_protocol::{Document, Operation, SourceCase, ViewerCase, read_document};
+use sealedlines_protocol::{SourceCase, ViewerCase};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -23,15 +23,29 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Expedientes por página, como el almacén real.
+const CASES_PER_PAGE: usize = 100;
+
 /// Contenido de un almacén en memoria.
 #[derive(Default)]
 struct Shelves {
     /// Instantánea de cada expediente, por recibo.
     cases: BTreeMap<String, Vec<u8>>,
     /// Bytes de cada salida reservada y si consta como escrita.
-    outbox: BTreeMap<(String, String), (Vec<u8>, bool)>,
+    outbox: BTreeMap<(String, OperationId), (Vec<u8>, bool)>,
     /// La próxima anotación de «escrita» falla, como un disco lleno.
     refuse_mark: bool,
+}
+impl Shelves {
+    /// Guarda el estado y, si la hay, la salida; una ya reservada no cambia.
+    fn save(&mut self, id: &str, state: Vec<u8>, reservation: Option<Reservation<'_>>) {
+        self.cases.insert(id.into(), state);
+        if let Some(reservation) = reservation {
+            self.outbox
+                .entry((id.into(), reservation.operation_id.clone()))
+                .or_insert((reservation.bytes.to_vec(), false));
+        }
+    }
 }
 
 /// Almacén en memoria. Sus copias comparten el contenido: la prueba conserva
@@ -53,13 +67,12 @@ impl MemoryStore {
     pub fn refuse_mark(&self, refuse: bool) {
         locked(&self.shelves).refuse_mark = refuse;
     }
-    fn reserve(&self, id: &str, state: Vec<u8>, operation: &str, bytes: Vec<u8>) {
-        let mut shelves = locked(&self.shelves);
-        shelves.cases.insert(id.into(), state);
-        shelves
-            .outbox
-            .entry((id.into(), operation.into()))
-            .or_insert((bytes, false));
+    fn require(&self, mode: Mode) -> Result<(), VaultError> {
+        if self.mode == mode {
+            Ok(())
+        } else {
+            Err(VaultError::Mode)
+        }
     }
     fn state(&self, id: &str) -> Result<Vec<u8>, VaultError> {
         locked(&self.shelves)
@@ -69,19 +82,18 @@ impl MemoryStore {
             .ok_or(VaultError::Open)
     }
 }
-impl CaseStore for MemoryStore {
+impl Cases for MemoryStore {
     fn mode(&self) -> Mode {
         self.mode
     }
-    fn require(&self, mode: Mode) -> Result<(), VaultError> {
-        if self.mode == mode {
-            Ok(())
-        } else {
-            Err(VaultError::Mode)
-        }
-    }
-    fn list_cases(&self, _page: usize) -> Result<Vec<String>, VaultError> {
-        Ok(locked(&self.shelves).cases.keys().cloned().collect())
+    fn list_cases(&self, page: usize) -> Result<Vec<String>, VaultError> {
+        Ok(locked(&self.shelves)
+            .cases
+            .keys()
+            .skip(page.saturating_mul(CASES_PER_PAGE))
+            .take(CASES_PER_PAGE)
+            .cloned()
+            .collect())
     }
     fn contains_case(&self, id: &str) -> Result<bool, VaultError> {
         Ok(locked(&self.shelves).cases.contains_key(id))
@@ -94,77 +106,62 @@ impl CaseStore for MemoryStore {
         self.require(Mode::Viewer)?;
         ViewerCase::restore(&self.state(id)?).map_err(|_| VaultError::Open)
     }
-    fn save_source(&mut self, case: &SourceCase) -> Result<(), VaultError> {
-        self.require(Mode::Source)?;
-        let state = case.snapshot().map_err(|_| VaultError::Write)?.to_vec();
-        locked(&self.shelves)
-            .cases
-            .insert(case.receipt_id().into(), state);
-        Ok(())
-    }
-    fn save_viewer(&mut self, case: &ViewerCase) -> Result<(), VaultError> {
-        self.require(Mode::Viewer)?;
-        let state = case.snapshot().map_err(|_| VaultError::Write)?.to_vec();
-        locked(&self.shelves)
-            .cases
-            .insert(case.receipt_id().into(), state);
-        Ok(())
-    }
-    fn delete_case(&mut self, id: &str, confirmed: bool) -> Result<(), VaultError> {
-        if !confirmed {
-            return Err(VaultError::Write);
-        }
-        locked(&self.shelves).cases.remove(id);
-        Ok(())
-    }
-    fn reserve_source(
+    fn save_source(
         &mut self,
         case: &SourceCase,
-        request: Option<&str>,
-    ) -> Result<String, VaultError> {
+        reservation: Option<Reservation<'_>>,
+    ) -> Result<(), VaultError> {
         self.require(Mode::Source)?;
         let state = case.snapshot().map_err(|_| VaultError::Write)?.to_vec();
-        let bytes = case.retry_export(request).map_err(|_| VaultError::Write)?;
-        let operation = request.unwrap_or(Operation::Initial.as_str());
-        self.reserve(case.receipt_id(), state, operation, bytes);
-        Ok(operation.into())
+        locked(&self.shelves).save(case.receipt_id(), state, reservation);
+        Ok(())
     }
-    fn reserve_request(&mut self, case: &ViewerCase, position: u16) -> Result<String, VaultError> {
+    fn save_viewer(
+        &mut self,
+        case: &ViewerCase,
+        reservation: Option<Reservation<'_>>,
+    ) -> Result<(), VaultError> {
         self.require(Mode::Viewer)?;
         let state = case.snapshot().map_err(|_| VaultError::Write)?.to_vec();
-        let bytes = case
-            .request_bytes(position)
-            .map_err(|_| VaultError::Write)?;
-        let envelope = read_document(Document::Envelope, bytes).map_err(|_| VaultError::Write)?;
-        let operation = envelope["requestId"].as_str().ok_or(VaultError::Write)?;
-        self.reserve(case.receipt_id(), state, operation, bytes.to_vec());
-        Ok(operation.into())
+        locked(&self.shelves).save(case.receipt_id(), state, reservation);
+        Ok(())
     }
-    fn outbox(&self, id: &str, operation: &str) -> Result<Vec<u8>, VaultError> {
+    fn delete_case(&mut self, id: &str) -> Result<(), VaultError> {
+        let mut shelves = locked(&self.shelves);
+        shelves.cases.remove(id);
+        shelves.outbox.retain(|(receipt, _), _| receipt != id);
+        Ok(())
+    }
+}
+impl Outbox for MemoryStore {
+    fn reserved(&self, id: &str, operation_id: &OperationId) -> Result<Vec<u8>, VaultError> {
         locked(&self.shelves)
             .outbox
-            .get(&(id.into(), operation.into()))
+            .get(&(id.into(), operation_id.clone()))
             .map(|(bytes, _)| bytes.clone())
             .ok_or(VaultError::Open)
     }
-    fn mark_written(&mut self, id: &str, operation: &str) -> Result<(), VaultError> {
+    fn mark_written(&mut self, id: &str, operation_id: &OperationId) -> Result<(), VaultError> {
         let mut shelves = locked(&self.shelves);
         if shelves.refuse_mark {
             return Err(VaultError::Write);
         }
         let entry = shelves
             .outbox
-            .get_mut(&(id.into(), operation.into()))
+            .get_mut(&(id.into(), operation_id.clone()))
             .ok_or(VaultError::Write)?;
         entry.1 = true;
         Ok(())
     }
-    fn operations(&self, id: &str) -> Result<Vec<(String, bool)>, VaultError> {
+    fn outputs(&self, id: &str) -> Result<Vec<ReservedOutput>, VaultError> {
         Ok(locked(&self.shelves)
             .outbox
             .iter()
             .filter(|((receipt, _), _)| receipt == id)
-            .map(|((_, operation), (_, written))| (operation.clone(), *written))
+            .map(|((_, operation_id), (_, written))| ReservedOutput {
+                operation_id: operation_id.clone(),
+                written: *written,
+            })
             .collect())
     }
 }
@@ -319,15 +316,14 @@ impl StoreGate for MemoryGate {
         locked(&self.stores)
             .iter()
             .find(|(owner, created)| *owner == mode && created.phrase.as_str() == phrase.as_str())
-            .map(|(_, created)| Box::new(created.store.clone()) as OpenStore)
+            .map(|(_, created)| -> OpenStore { Box::new(created.store.clone()) })
             .ok_or(VaultError::Open)
     }
-    fn configure_duress(
+    fn set_duress(
         &self,
         _mode: Mode,
         _current: &Zeroizing<String>,
         _phrase: &Zeroizing<String>,
-        _confirmation: &Zeroizing<String>,
     ) -> Result<(), DuressError> {
         Err(DuressError::Write)
     }
@@ -339,4 +335,36 @@ impl StoreGate for MemoryGate {
         Ok(())
     }
     fn forget_directory(&self) {}
+}
+
+/// Piezas de los casos de uso que la producción solo usa por dentro, para
+/// las pruebas que las ejercitan sobre adaptadores reales.
+pub mod internals {
+    use crate::{
+        AppError, grant, import, initial,
+        ports::{CaseStore, ExchangeFiles},
+    };
+    use sealedlines_protocol::ImportResult;
+    use std::path::Path;
+
+    /// Incorpora una entrega inicial al almacén del lector. Devuelve el recibo.
+    pub fn accept_initial(store: &mut dyn CaseStore, bytes: &[u8]) -> Result<String, AppError> {
+        initial::accept_initial(store, bytes)
+    }
+    /// Incorpora una ampliación al expediente del lector y lo guarda.
+    pub fn accept_grant(
+        store: &mut dyn CaseStore,
+        id: &str,
+        bytes: &[u8],
+    ) -> Result<ImportResult, AppError> {
+        grant::accept_grant(store, id, bytes)
+    }
+    /// Lee un archivo de entrada acotado.
+    pub fn read_bounded(
+        files: &dyn ExchangeFiles,
+        path: &Path,
+        limit: usize,
+    ) -> Result<Vec<u8>, AppError> {
+        import::read_bounded(files, path, limit)
+    }
 }

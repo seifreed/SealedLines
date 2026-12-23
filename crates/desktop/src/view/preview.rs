@@ -32,15 +32,25 @@ impl Purpose {
 /// Lo que la persona revisa antes de aprobar una salida o aceptar una entrada.
 #[derive(Clone, Serialize)]
 pub struct PreviewView {
+    /// Cuánto quedaría compartido; solo lo sabe la fuente.
     pub exposure: Option<Exposure>,
+    /// Identificador de la vista: la decisión debe citarlo.
     pub id: String,
+    /// Para qué se revisa.
     pub purpose: Purpose,
+    /// Recibo del expediente.
     pub receipt_id: String,
+    /// Etiqueta del destinatario, si la hay.
     pub label: Option<String>,
+    /// Lo que esta salida o entrada enseña.
     pub lines: Vec<Line>,
+    /// Lo que quedaría a la vista en total.
     pub cumulative: Vec<Line>,
+    /// Posiciones que se añaden.
     pub positions: Vec<u16>,
+    /// Aprobar dejaría todo el tramo a la vista.
     pub all_visible: bool,
+    /// La fuente ya denegó antes esta petición.
     pub previously_denied: bool,
 }
 impl PreviewView {

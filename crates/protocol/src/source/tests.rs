@@ -1,12 +1,18 @@
-use super::{SourceCase, issue::uniform};
+use super::{SourceCase, issue::Layout};
 use crate::{
-    Document, Error, FrozenLine, ImportResult, ViewerCase, VisibleLine, read_compact,
-    read_document, test_support::SystemTimed as _, verify_initial,
+    Decision, Error, FrozenLine, ImportResult, ViewerCase, VisibleLine,
+    entropy::uniform,
+    test_support::{Document, SystemTimed as _, read_compact, read_document},
+    verify_initial,
 };
 use affinidi_sd_jwt::{JwtSigner, SdHasher, SdJwt, Sha256Hasher};
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, time::Instant};
+/// Aprobar una vista que no deja todo el tramo a la vista.
+const APPROVE: Decision = Decision::Approve { confirm_all: false };
+/// Aprobar confirmando que todo el tramo quedará visible.
+const APPROVE_ALL: Decision = Decision::Approve { confirm_all: true };
 fn source(n: u16) -> SourceCase {
     SourceCase::new(
         (1..=n)
@@ -22,19 +28,19 @@ fn source(n: u16) -> SourceCase {
 #[test]
 fn v07_v11_v15_new_roundtrip_cancellation_reactivation_and_recovery() {
     let mut source = source(3);
-    let preview = source.preview_initial(&[3]).unwrap();
+    let preview = source.preview_initial_now(&[3]).unwrap();
     assert!(matches!(
         preview.output()[0],
         VisibleLine::Private { position: 1 }
     ));
-    let initial = source.decide(preview, true, false).unwrap().unwrap();
+    let initial = source.decide_now(preview, APPROVE).unwrap().unwrap();
     assert_eq!(source.retry_export(None).unwrap(), initial);
     let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
     let request = viewer.make_request(2).unwrap();
     assert_eq!(viewer.make_request(2).unwrap(), request);
-    let preview = source.preview_request(&request).unwrap();
+    let preview = source.preview_request_now(&request).unwrap();
     assert_eq!(preview.cumulative(), &[2, 3]);
-    let grant = source.decide(preview, true, false).unwrap().unwrap();
+    let grant = source.decide_now(preview, APPROVE).unwrap().unwrap();
     viewer.cancel_request(2).unwrap();
     assert_eq!(viewer.incorporate(&grant), Err(Error::RequestMismatch));
     assert_eq!(viewer.make_request(2), Err(Error::RequestMismatch));
@@ -62,38 +68,41 @@ fn v07_v11_v15_new_roundtrip_cancellation_reactivation_and_recovery() {
 #[test]
 fn v14_v17_v18_rejection_full_consent_and_stale_previews() {
     let mut source = source(2);
-    let stale = source.preview_initial(&[1]).unwrap();
+    let stale = source.preview_initial_now(&[1]).unwrap();
     let initial = source
-        .decide(source.preview_initial(&[2]).unwrap(), true, false)
+        .decide_now(source.preview_initial_now(&[2]).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
     assert!(matches!(
-        source.decide(stale, true, false),
+        source.decide_now(stale, APPROVE),
         Err(Error::StalePreview)
     ));
     let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
     let request = viewer.make_request(1).unwrap();
     assert!(
         source
-            .decide(source.preview_request(&request).unwrap(), false, false)
+            .decide_now(
+                source.preview_request_now(&request).unwrap(),
+                Decision::Deny
+            )
             .unwrap()
             .is_none()
     );
-    let preview = source.preview_request(&request).unwrap();
+    let preview = source.preview_request_now(&request).unwrap();
     assert!(preview.previously_denied());
     assert!(preview.all_visible());
     assert!(matches!(
-        source.decide(preview, true, false),
+        source.decide_now(preview, APPROVE),
         Err(Error::ConsentRequired)
     ));
-    let mut expired = source.preview_request(&request).unwrap();
+    let mut expired = source.preview_request_now(&request).unwrap();
     expired.expires = Instant::now();
     assert!(matches!(
-        source.decide(expired, true, true),
+        source.decide_now(expired, APPROVE_ALL),
         Err(Error::StalePreview)
     ));
     let grant = source
-        .decide(source.preview_request(&request).unwrap(), true, true)
+        .decide_now(source.preview_request_now(&request).unwrap(), APPROVE_ALL)
         .unwrap()
         .unwrap();
     viewer.incorporate(&grant).unwrap();
@@ -120,9 +129,9 @@ fn v09_signed_selection_mismatch_rejected_without_state_change() {
 #[test]
 fn v11_256_positions_and_nonconsecutive_selection() {
     let mut source = source(256);
-    assert!(source.preview_initial(&[]).is_err());
-    let preview = source.preview_initial(&[1, 128, 256]).unwrap();
-    let initial = source.decide(preview, true, false).unwrap().unwrap();
+    assert!(source.preview_initial_now(&[]).is_err());
+    let preview = source.preview_initial_now(&[1, 128, 256]).unwrap();
+    let initial = source.decide_now(preview, APPROVE).unwrap().unwrap();
     assert_eq!(
         verify_initial(&initial).unwrap().positions(),
         vec![1, 128, 256]
@@ -138,29 +147,32 @@ fn v11_256_positions_and_nonconsecutive_selection() {
 fn v14_request_id_cannot_be_reused_for_another_position() {
     let mut source = source(3);
     let initial = source
-        .decide(source.preview_initial(&[3]).unwrap(), true, false)
+        .decide_now(source.preview_initial_now(&[3]).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
     let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
     let request = viewer.make_request(1).unwrap();
     source
-        .decide(source.preview_request(&request).unwrap(), false, false)
+        .decide_now(
+            source.preview_request_now(&request).unwrap(),
+            Decision::Deny,
+        )
         .unwrap();
     let mut changed: Value = serde_json::from_slice(&request).unwrap();
     changed["slot"] = json!(2);
     assert!(matches!(
-        source.preview_request(&serde_json::to_vec(&changed).unwrap()),
+        source.preview_request_now(&serde_json::to_vec(&changed).unwrap()),
         Err(Error::RequestMismatch)
     ));
     let source = SourceCase::restore(&source.snapshot().unwrap()).unwrap();
     assert!(
         source
-            .preview_request(&request)
+            .preview_request_now(&request)
             .unwrap()
             .previously_denied()
     );
     assert!(matches!(
-        source.preview_request(&serde_json::to_vec(&changed).unwrap()),
+        source.preview_request_now(&serde_json::to_vec(&changed).unwrap()),
         Err(Error::RequestMismatch)
     ));
 }
@@ -220,18 +232,21 @@ fn v12_signed_receipt_profile_errors() {
 fn v10_v16_v23_reverse_order_conflict_and_private_markers() {
     let mut source = source(3);
     let initial = source
-        .decide(source.preview_initial(&[3]).unwrap(), true, false)
+        .decide_now(source.preview_initial_now(&[3]).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
     let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
     let request_one = viewer.make_request(1).unwrap();
     let request_two = viewer.make_request(2).unwrap();
     let grant_two = source
-        .decide(source.preview_request(&request_two).unwrap(), true, false)
+        .decide_now(source.preview_request_now(&request_two).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
     let grant_one = source
-        .decide(source.preview_request(&request_one).unwrap(), true, true)
+        .decide_now(
+            source.preview_request_now(&request_one).unwrap(),
+            APPROVE_ALL,
+        )
         .unwrap()
         .unwrap();
     viewer.incorporate(&grant_one).unwrap();
@@ -262,6 +277,14 @@ fn v10_v16_v23_reverse_order_conflict_and_private_markers() {
 use sealedlines_diagnostics::testing::{capture, capture_lines, named};
 use sealedlines_diagnostics::{Config, Format};
 
+/// Mayor desplazamiento de un tramo de `count` mensajes en su cubo.
+fn padded_slack(count: u16) -> u16 {
+    let bucket = [16, 32, 64, 128, 256]
+        .into_iter()
+        .find(|bucket| *bucket >= count)
+        .unwrap();
+    bucket - count
+}
 /// Tramo sintético v2 con el desplazamiento fijado o aleatorio.
 fn source_v2(n: u16, offset: Option<u16>) -> SourceCase {
     SourceCase::issue(
@@ -276,8 +299,9 @@ fn source_v2(n: u16, offset: Option<u16>) -> SourceCase {
             })
             .collect(),
         "Destino de prueba".into(),
-        2,
-        offset,
+        Layout::Padded {
+            offset: offset.unwrap_or_else(|| uniform(padded_slack(n))),
+        },
     )
     .unwrap()
 }
@@ -320,10 +344,10 @@ fn v2_roundtrip_pads_the_receipt_and_keeps_requests_and_consent() {
 /// Entrega inicial con el último mensaje; el relleno no se puede elegir.
 fn v2_initial_reveals_one_position(source: &mut SourceCase, first: u16, filler: u16) -> Vec<u8> {
     assert!(matches!(
-        source.preview_initial(&[filler]),
+        source.preview_initial_now(&[filler]),
         Err(Error::Profile)
     ));
-    let preview = source.preview_initial(&[first + 2]).unwrap();
+    let preview = source.preview_initial_now(&[first + 2]).unwrap();
     assert_eq!(preview.output().len(), 16);
     assert_eq!(
         preview
@@ -333,7 +357,7 @@ fn v2_initial_reveals_one_position(source: &mut SourceCase, first: u16, filler: 
             .count(),
         1
     );
-    source.decide(preview, true, false).unwrap().unwrap()
+    source.decide_now(preview, APPROVE).unwrap().unwrap()
 }
 /// El visor ve las 16 posiciones y solo el mensaje revelado.
 fn v2_viewer_sees_the_padded_receipt(initial: &[u8], first: u16) -> ViewerCase {
@@ -370,7 +394,7 @@ fn v2_filler_request_leaves_no_trace(
     let before = source.snapshot().unwrap();
     let revision = source.revision();
     assert!(matches!(
-        source.preview_request(&request),
+        source.preview_request_now(&request),
         Err(Error::Filler)
     ));
     assert_eq!(*source.snapshot().unwrap(), *before);
@@ -386,10 +410,10 @@ fn v2_grant_keeps_the_receipt(
     let request = viewer.make_request(first + 1).unwrap();
     let envelope: Value = serde_json::from_slice(&request).unwrap();
     assert_eq!(envelope["v"], 1, "la petición no tiene versión 2");
-    let preview = source.preview_request(&request).unwrap();
+    let preview = source.preview_request_now(&request).unwrap();
     assert_eq!(preview.cumulative(), &[first + 1, first + 2]);
     assert!(!preview.all_visible());
-    let grant = source.decide(preview, true, false).unwrap().unwrap();
+    let grant = source.decide_now(preview, APPROVE).unwrap().unwrap();
     let (delivery, receipt_again) = signed(&grant);
     assert_eq!(delivery["v"], 2);
     assert_eq!(
@@ -407,14 +431,14 @@ fn v2_last_message_requires_full_consent(
     first: u16,
 ) {
     let request = viewer.make_request(first).unwrap();
-    let preview = source.preview_request(&request).unwrap();
+    let preview = source.preview_request_now(&request).unwrap();
     assert!(preview.all_visible());
     assert!(matches!(
-        source.decide(preview, true, false),
+        source.decide_now(preview, APPROVE),
         Err(Error::ConsentRequired)
     ));
     let grant = source
-        .decide(source.preview_request(&request).unwrap(), true, true)
+        .decide_now(source.preview_request_now(&request).unwrap(), APPROVE_ALL)
         .unwrap()
         .unwrap();
     viewer.incorporate(&grant).unwrap();
@@ -451,7 +475,12 @@ fn v2_real_size_is_not_deducible_inside_the_bucket() {
             let mut source = source_v2(size, Some(bucket - size));
             assert_eq!(source.receipt_positions(), bucket);
             let initial = source
-                .decide(source.preview_initial(&[bucket]).unwrap(), true, size == 1)
+                .decide_now(
+                    source.preview_initial_now(&[bucket]).unwrap(),
+                    Decision::Approve {
+                        confirm_all: size == 1,
+                    },
+                )
                 .unwrap()
                 .unwrap();
             lengths.insert(initial.len());
@@ -515,12 +544,17 @@ fn v2_buckets_and_offset_stay_inside_the_receipt() {
             let mut source = source;
             let last = source.first_position() + size - 1;
             source
-                .decide(source.preview_initial(&[last]).unwrap(), true, size == 1)
+                .decide_now(
+                    source.preview_initial_now(&[last]).unwrap(),
+                    Decision::Approve {
+                        confirm_all: size == 1,
+                    },
+                )
                 .unwrap();
             SourceCase::restore(&source.snapshot().unwrap()).unwrap()
         };
         assert_eq!(restored.receipt_positions(), bucket);
-        assert_eq!(restored.private_lines().len(), size as usize);
+        assert_eq!(restored.private_lines().len(), usize::from(size));
     }
     // Un desplazamiento que saque el tramo del cubo no se emite.
     assert!(
@@ -530,17 +564,16 @@ fn v2_buckets_and_offset_stay_inside_the_receipt() {
                 text: "Texto sintético".into()
             }],
             "Destino de prueba".into(),
-            2,
-            Some(16)
+            Layout::Padded { offset: 16 },
         )
         .is_err()
     );
     // El muestreo cubre todo su rango sin salir de él y sin sesgo grosero.
     for max in [0u16, 1, 13, 15, 127, 255] {
-        let mut counts = vec![0u32; max as usize + 1];
+        let mut counts = vec![0u32; usize::from(max) + 1];
         let draws = 400 * (u32::from(max) + 1);
         for _ in 0..draws {
-            counts[uniform(max) as usize] += 1;
+            counts[usize::from(uniform(max))] += 1;
         }
         assert!(
             counts.iter().all(|c| (200..=600).contains(c)),
@@ -617,12 +650,12 @@ fn v2_version_mix_and_unknown_buckets_are_rejected() {
 fn log_filler_request_names_the_reason_and_no_position() {
     let mut source = source_v2(3, Some(5));
     let initial = source
-        .decide(source.preview_initial(&[8]).unwrap(), true, false)
+        .decide_now(source.preview_initial_now(&[8]).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
     let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
     let request = viewer.make_request(13).unwrap();
-    let (result, events) = capture(|| source.preview_request(&request).map(|_| ()));
+    let (result, events) = capture(|| source.preview_request_now(&request).map(|_| ()));
     assert_eq!(result, Err(Error::Filler));
     let rejected = named(&events, "request.rejected");
     assert_eq!(rejected.len(), 1);
@@ -637,8 +670,8 @@ fn log_filler_request_names_the_reason_and_no_position() {
 fn log_issuance_and_signing_events() {
     let ((), events) = capture(|| {
         let mut source = source(3);
-        let preview = source.preview_initial(&[1, 3]).unwrap();
-        source.decide(preview, true, false).unwrap().unwrap();
+        let preview = source.preview_initial_now(&[1, 3]).unwrap();
+        source.decide_now(preview, APPROVE).unwrap().unwrap();
     });
     let created = named(&events, "issuance.created");
     assert_eq!(created.len(), 1);
@@ -666,23 +699,23 @@ fn log_issuance_consent_and_request_rejections() {
     let ((), events) = capture(|| {
         assert!(SourceCase::new(Vec::new(), "Destino de prueba".into()).is_err());
         let mut source = source(2);
-        let stale = source.preview_initial(&[1]).unwrap();
-        assert!(source.preview_initial(&[2, 1]).is_err());
+        let stale = source.preview_initial_now(&[1]).unwrap();
+        assert!(source.preview_initial_now(&[2, 1]).is_err());
         let initial = source
-            .decide(source.preview_initial(&[2]).unwrap(), true, false)
+            .decide_now(source.preview_initial_now(&[2]).unwrap(), APPROVE)
             .unwrap()
             .unwrap();
-        assert!(source.decide(stale, true, false).is_err());
-        assert!(source.preview_request(&initial).is_err());
+        assert!(source.decide_now(stale, APPROVE).is_err());
+        assert!(source.preview_request_now(&initial).is_err());
         let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
         let request = viewer.make_request(1).unwrap();
-        let preview = source.preview_request(&request).unwrap();
-        assert!(source.decide(preview, true, false).is_err());
-        let mut expired = source.preview_request(&request).unwrap();
+        let preview = source.preview_request_now(&request).unwrap();
+        assert!(source.decide_now(preview, APPROVE).is_err());
+        let mut expired = source.preview_request_now(&request).unwrap();
         expired.expires = Instant::now();
-        assert!(source.decide(expired, true, true).is_err());
+        assert!(source.decide_now(expired, APPROVE_ALL).is_err());
         let other = super::tests::source(2);
-        assert!(other.preview_request(&request).is_err());
+        assert!(other.preview_request_now(&request).is_err());
     });
     let one = |name: &str| {
         let found = named(&events, name);
@@ -716,13 +749,13 @@ fn log_issuance_consent_and_request_rejections() {
 fn log_restore_ok_and_integrity_failures() {
     let mut source = source(3);
     let initial = source
-        .decide(source.preview_initial(&[3]).unwrap(), true, false)
+        .decide_now(source.preview_initial_now(&[3]).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
     let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
     let request = viewer.make_request(2).unwrap();
     source
-        .decide(source.preview_request(&request).unwrap(), true, false)
+        .decide_now(source.preview_request_now(&request).unwrap(), APPROVE)
         .unwrap();
     let stored = source.snapshot().unwrap();
     let (restored, events) = capture(|| SourceCase::restore(&stored));
@@ -849,8 +882,8 @@ fn checks_agree_with_actions(viewer: &ViewerCase) -> [usize; 3] {
 fn projection_request_checks_are_the_decision_in_every_state() {
     use crate::RequestState::{Cancelled, Pending, Satisfied};
     let mut source = source(4);
-    let preview = source.preview_initial(&[3]).unwrap();
-    let initial = source.decide(preview, true, false).unwrap().unwrap();
+    let preview = source.preview_initial_now(&[3]).unwrap();
+    let initial = source.decide_now(preview, APPROVE).unwrap().unwrap();
     let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
     // Sin peticiones: se pueden pedir las tres privadas y nada más.
     assert!(viewer.can_exchange());
@@ -869,8 +902,8 @@ fn projection_request_checks_are_the_decision_in_every_state() {
         [(1, Cancelled), (2, Pending), (4, Pending)]
     );
     assert_eq!(checks_agree_with_actions(&viewer), [2, 2, 1]);
-    let preview = source.preview_request(&request).unwrap();
-    let grant = source.decide(preview, true, false).unwrap().unwrap();
+    let preview = source.preview_request_now(&request).unwrap();
+    let grant = source.decide_now(preview, APPROVE).unwrap().unwrap();
     assert_eq!(viewer.incorporate(&grant), Ok(ImportResult::Applied));
     assert_eq!(
         viewer.request_states(),

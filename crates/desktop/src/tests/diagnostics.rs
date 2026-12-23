@@ -375,12 +375,13 @@ fn assert_nothing_private(r: &mut Recorder, temp: &std::path::Path) {
     }
 }
 
-#[test]
-fn diag_full_flow_one_operation_per_action_and_no_private_data() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+/// Recorre la aplicación entera sobre SQLCipher y disco reales, con cada
+/// acción grabada. Devuelve la grabación y el directorio de sus archivos.
+fn recorded_full_flow() -> (Recorder, tempfile::TempDir) {
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join(ROOT));
+    let mut c = disk_controller(temp.path().join(ROOT));
     let mut r = Recorder::default();
     let chat = temp.path().join(CHAT);
     std::fs::write(
@@ -399,9 +400,23 @@ fn diag_full_flow_one_operation_per_action_and_no_private_data() {
     let grant = source_decides(&mut r, &mut c, &d, temp.path(), request);
     viewer_incorporates_scans_deletes_and_locks(&mut r, &mut c, &d, &id, grant);
     demo_and_panic(&mut r, &mut c, &d);
-    assert_every_action_was_an_operation(&r);
-    assert_controller_transitions(&r);
-    assert_nothing_private(&mut r, temp.path());
+    (r, temp)
+}
+
+#[test]
+fn diag_full_flow_every_action_is_one_operation() {
+    let (recorder, _temp) = recorded_full_flow();
+    assert_every_action_was_an_operation(&recorder);
+}
+#[test]
+fn diag_full_flow_records_the_controller_transitions() {
+    let (recorder, _temp) = recorded_full_flow();
+    assert_controller_transitions(&recorder);
+}
+#[test]
+fn diag_full_flow_logs_no_private_data() {
+    let (mut recorder, temp) = recorded_full_flow();
+    assert_nothing_private(&mut recorder, temp.path());
 }
 
 /// La acción falla con ese código y ese texto, que no sale en el registro. Devuelve los eventos.
@@ -522,8 +537,10 @@ fn source_confirmation_and_import_failures(c: &mut Controller, d: &Dialog, temp:
             participants: false,
             warnings: true,
         },
-        "UI_CONFIRMATION",
-        "Confirma los límites, participantes y advertencias",
+        // Sin tramo revisado no hay nada que confirmar; con él, la falta de
+        // una confirmación la rechaza el dominio (`IMP_REVIEW`).
+        "UI_STATE",
+        "Revisa el tramo",
     );
     assert_failure(
         c,
@@ -547,23 +564,31 @@ fn source_confirmation_and_import_failures(c: &mut Controller, d: &Dialog, temp:
     assert!(code.starts_with("IMP_") || code == "APP_INPUT", "{code}");
     assert!(view.error.is_some());
 }
+// Cada fallo deja su código en la operación y conserva el texto que ve la
+// persona, que nunca llega al registro.
 #[test]
-fn diag_failures_record_error_code_and_keep_user_text() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
-    let temp = tempfile::tempdir().unwrap();
-    let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
-    locked_and_unlock_failures(&mut c, &d);
-    wrong_mode_and_missing_state(&mut c, &d);
-    source_confirmation_and_import_failures(&mut c, &d, temp.path());
+fn diag_locked_and_unlock_failures_record_their_code() {
+    let mut desk = Desk::disk();
+    let (c, d, _) = desk.parts();
+    locked_and_unlock_failures(c, d);
+}
+#[test]
+fn diag_wrong_mode_and_missing_state_record_their_code() {
+    let mut desk = Desk::memory();
+    let (c, d, _) = desk.parts();
+    wrong_mode_and_missing_state(c, d);
+}
+#[test]
+fn diag_confirmation_and_import_failures_record_their_code() {
+    let mut desk = Desk::memory();
+    let (c, d, temp) = desk.parts();
+    source_confirmation_and_import_failures(c, d, temp);
 }
 
 #[test]
 fn diag_polling_is_silent_at_info_level() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
-    let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = controller();
     let config = Config {
         level: LevelFilter::INFO,
         format: Format::Json,
@@ -578,7 +603,7 @@ fn diag_polling_is_silent_at_info_level() {
                 c.dispatch(Action::Interact {}, &d);
             }
             // El adaptador bloquea de forma redundante desde varios hilos.
-            if c.session.vault.is_none() {
+            if !probe::is_open(c) {
                 c.lock();
                 c.lock();
             }
@@ -614,13 +639,11 @@ fn diag_polling_is_silent_at_info_level() {
 
 #[test]
 fn diag_auto_lock_and_redundant_lock_events() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
-    let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = controller();
     // Inactividad detectada por el hilo de vigilancia (`view`).
     unlock(&mut c, DesktopMode::Source, &d);
-    c.session.last_activity = wall_now() - Duration::from_secs(301);
+    elapse(Duration::from_secs(301));
     let (view, events) = capture(|| {
         let view = c.view();
         c.view();
@@ -638,7 +661,7 @@ fn diag_auto_lock_and_redundant_lock_events() {
     assert_eq!(lock[0]["level"], "DEBUG");
     // El reloj retrocede: se detecta dentro de una acción y es un aviso.
     unlock(&mut c, DesktopMode::Viewer, &d);
-    c.session.last_activity = wall_now() + Duration::from_secs(3600);
+    clock().turn_back(Duration::from_secs(3600));
     let (view, events) = capture(|| c.dispatch(Action::Status {}, &d));
     assert!(view.locked && view.error.is_none());
     let auto = named(&events, "session.auto_lock");

@@ -34,6 +34,6 @@ fn rejection_category_is_a_fixed_token() {
         (b"[\"Clave repetida\", 1.5]", "value"),
         (b"{}{}", "trailing"),
     ] {
-        assert_eq!(parse_classified(bytes).unwrap_err(), reason);
+        assert_eq!(parse_classified(bytes).unwrap_err().reason(), reason);
     }
 }

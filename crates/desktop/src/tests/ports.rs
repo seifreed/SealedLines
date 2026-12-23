@@ -3,7 +3,7 @@
 use super::*;
 use sealedlines_app::{
     Mode as StoreMode,
-    ports::{CaseStore as _, StoreGate as _},
+    ports::{Cases as _, ExchangeFiles as _, StoreGate as _},
     test_support::{FakeClock, MemoryFiles, MemoryGate},
 };
 
@@ -11,17 +11,34 @@ use sealedlines_app::{
 fn drafted() -> (Controller, FakeClock, MemoryGate, Dialog) {
     let clock = FakeClock::new();
     let gate = MemoryGate::default();
+    let files = MemoryFiles::default();
     let mut c = Controller::new(Adapters {
         gate: Box::new(gate.clone()),
-        files: Box::new(MemoryFiles::default()),
+        files: Box::new(files.clone()),
         clock: Box::new(clock.clone()),
     });
     let d = dialogs();
     unlock(&mut c, DesktopMode::Source, &d);
-    c.drafting.draft = Some(vec![FrozenLine {
-        alias: "A".into(),
-        text: "Mensaje ficticio".into(),
-    }]);
+    // La persona importa una conversación de un mensaje y acepta el tramo.
+    let chat = PathBuf::from("/intercambio/chat.txt");
+    files
+        .write_new(
+            &chat,
+            "21/12/26, 9:15 - Iris: Mensaje ficticio\n".as_bytes(),
+        )
+        .unwrap();
+    d.open.borrow_mut().push_back(chat);
+    run(&mut c, Action::Import {}, &d);
+    run(&mut c, Action::PrepareRange { start: 1, end: 1 }, &d);
+    run(
+        &mut c,
+        Action::AcceptRange {
+            boundaries: true,
+            participants: true,
+            warnings: true,
+        },
+        &d,
+    );
     (c, clock, gate, d)
 }
 fn review(c: &mut Controller, d: &Dialog) -> String {
@@ -73,7 +90,7 @@ fn port_idle_session_locks_and_keeps_the_store() {
     clock.advance(Duration::from_secs(1));
     let view = c.dispatch(Action::Status {}, &d);
     assert!(view.locked);
-    assert!(c.drafting.draft.is_none());
+    assert!(!probe::has_draft(&c));
     assert!(matches!(view.screen, Screen::Unlock { exists: true }));
     assert!(gate.exists(StoreMode::Source));
 }
@@ -84,5 +101,5 @@ fn port_wall_clock_going_backwards_locks_the_session() {
     clock.turn_back(Duration::from_secs(3600));
     let view = c.dispatch(Action::Status {}, &d);
     assert!(view.locked);
-    assert!(c.session.vault.is_none());
+    assert!(!probe::is_open(&c));
 }

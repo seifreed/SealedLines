@@ -2,22 +2,19 @@ use super::*;
 
 #[test]
 fn v22_v27_role_mode_and_inactivity_clear_private_views() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
-    let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = controller();
     unlock(&mut c, DesktopMode::Viewer, &d);
     assert!(c.dispatch(Action::Import {}, &d).error.is_some());
-    c.session.last_activity = wall_now() - Duration::from_secs(301);
+    elapse(Duration::from_secs(301));
     assert!(c.view().locked);
     unlock(&mut c, DesktopMode::Source, &d);
-    c.drafting.draft = Some(vec![FrozenLine {
-        alias: "A".into(),
-        text: "PRIVATE_SENTINEL".into(),
-    }]);
-    c.display.screen = Screen::Draft {
-        lines: private_lines(c.drafting.draft.as_ref().unwrap()),
-    };
+    let drafted = draft_of(&mut c, &d, &["PRIVATE_SENTINEL"]);
+    assert!(
+        serde_json::to_string(&drafted)
+            .unwrap()
+            .contains("PRIVATE_SENTINEL")
+    );
     run(
         &mut c,
         Action::SelectMode {
@@ -30,8 +27,8 @@ fn v22_v27_role_mode_and_inactivity_clear_private_views() {
             .unwrap()
             .contains("PRIVATE_SENTINEL")
     );
-    assert!(c.drafting.draft.is_none());
-    assert!(c.session.vault.is_none());
+    assert!(!probe::has_draft(&c));
+    assert!(!probe::is_open(&c));
     assert!(serde_json::from_str::<Action>(r#"{"type":"import","path":"forbidden"}"#).is_err());
 }
 fn write_file(temp: &std::path::Path, name: &str, bytes: &[u8]) -> PathBuf {
@@ -40,7 +37,10 @@ fn write_file(temp: &std::path::Path, name: &str, bytes: &[u8]) -> PathBuf {
     path
 }
 /// Archivo sin prueba del orden de fecha: se pregunta antes de revisar.
-fn ambiguous_date_is_asked_before_review(c: &mut Controller, d: &Dialog, temp: &std::path::Path) {
+#[test]
+fn imp_desktop_ambiguous_date_is_asked_before_review() {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    let (c, d, temp) = desk.parts();
     d.open.borrow_mut().push_back(write_file(
         temp,
         "ambigua.txt",
@@ -79,7 +79,10 @@ fn ambiguous_date_is_asked_before_review(c: &mut Controller, d: &Dialog, temp: &
     assert!(warnings.iter().any(|w| w.starts_with("Fecha ambigua")));
 }
 /// Archivo no reconocido: código estable, frase clara y nada guardado.
-fn unrecognised_files_have_stable_codes(c: &mut Controller, d: &Dialog, temp: &std::path::Path) {
+#[test]
+fn imp_desktop_unrecognised_files_have_stable_codes_and_save_nothing() {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    let (c, d, temp) = desk.parts();
     for (name, bytes, code) in [
         (
             "compra.txt",
@@ -103,18 +106,16 @@ fn unrecognised_files_have_stable_codes(c: &mut Controller, d: &Dialog, temp: &s
             "{name}"
         );
     }
-    assert!(
-        c.session
-            .vault
-            .as_ref()
-            .unwrap()
-            .list_cases(0)
-            .unwrap()
-            .is_empty()
-    );
+    let Screen::Cases { cases, .. } = run(c, Action::List { page: 0 }, d).screen else {
+        panic!("Lista de expedientes")
+    };
+    assert!(cases.is_empty());
 }
 /// Telegram se detecta por el archivo elegido, sin preguntar la fuente.
-fn telegram_is_detected_from_the_file(c: &mut Controller, d: &Dialog, temp: &std::path::Path) {
+#[test]
+fn imp_desktop_telegram_is_detected_from_the_file() {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    let (c, d, temp) = desk.parts();
     d.open.borrow_mut().push_back(write_file(
         temp,
         "result.JSON",
@@ -155,17 +156,6 @@ fn telegram_is_detected_from_the_file(c: &mut Controller, d: &Dialog, temp: &std
     };
     assert_eq!(lines.len(), 3);
 }
-#[test]
-fn imp_desktop_date_question_error_codes_and_detected_source() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
-    let temp = tempfile::tempdir().unwrap();
-    let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
-    unlock(&mut c, DesktopMode::Source, &d);
-    ambiguous_date_is_asked_before_review(&mut c, &d, temp.path());
-    unrecognised_files_have_stable_codes(&mut c, &d, temp.path());
-    telegram_is_detected_from_the_file(&mut c, &d, temp.path());
-}
 /// La fuente emite la entrega inicial; el tique no vale dos veces. Devuelve el recibo y el archivo.
 fn source_issues_initial(
     c: &mut Controller,
@@ -173,9 +163,12 @@ fn source_issues_initial(
     temp: &std::path::Path,
 ) -> (String, PathBuf) {
     unlock(c, DesktopMode::Source, d);
-    c.drafting.import = Some(
-        ImportSession::parse(include_bytes!("../../../../examples/whatsapp/android.txt")).unwrap(),
-    );
+    d.open.borrow_mut().push_back(write_file(
+        temp,
+        "android.txt",
+        include_bytes!("../../../../examples/whatsapp/android.txt"),
+    ));
+    run(c, Action::Import {}, d);
     run(c, Action::PrepareRange { start: 2, end: 4 }, d);
     run(
         c,
@@ -297,24 +290,59 @@ fn viewer_sees_the_grant_until_locked(c: &mut Controller, d: &Dialog, id: String
             .contains("Voy a denunciar")
     );
 }
+// Cada etapa del intercambio es una prueba sobre almacenes en memoria, con
+// las etapas anteriores como preparación; la última lo recorre entero sobre
+// SQLCipher y disco reales.
 #[test]
-fn v02_v05_v15_desktop_controller_full_flow_and_minimal_projections() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
-    let temp = tempfile::tempdir().unwrap();
-    let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
-    let (id, initial) = source_issues_initial(&mut c, &d, temp.path());
-    let request = viewer_accepts_and_requests(&mut c, &d, temp.path(), initial);
-    let grant = source_grants(&mut c, &d, temp.path(), request);
-    viewer_sees_the_grant_until_locked(&mut c, &d, id, grant);
+fn v02_source_issues_the_initial_delivery_and_its_ticket_is_single_use() {
+    let mut desk = Desk::memory();
+    let (c, d, temp) = desk.parts();
+    let (id, initial) = source_issues_initial(c, d, temp);
+    assert!(!id.is_empty());
+    assert!(initial.is_file());
+}
+#[test]
+fn v05_viewer_accepts_the_delivery_without_private_lines_and_requests_more() {
+    let mut desk = Desk::memory();
+    let (c, d, temp) = desk.parts();
+    let (_, initial) = source_issues_initial(c, d, temp);
+    let request = viewer_accepts_and_requests(c, d, temp, initial);
+    assert!(request.is_file());
+}
+#[test]
+fn v05_source_grants_the_request_as_a_file() {
+    let mut desk = Desk::memory();
+    let (c, d, temp) = desk.parts();
+    let (_, initial) = source_issues_initial(c, d, temp);
+    let request = viewer_accepts_and_requests(c, d, temp, initial);
+    let grant = source_grants(c, d, temp, request);
+    assert!(grant.is_file());
+}
+#[test]
+fn v15_viewer_sees_the_grant_and_nothing_private_survives_the_lock() {
+    let mut desk = Desk::memory();
+    let (c, d, temp) = desk.parts();
+    let (id, initial) = source_issues_initial(c, d, temp);
+    let request = viewer_accepts_and_requests(c, d, temp, initial);
+    let grant = source_grants(c, d, temp, request);
+    viewer_sees_the_grant_until_locked(c, d, id, grant);
+}
+#[test]
+fn v02_v05_v15_full_exchange_over_real_stores() {
+    let mut desk = Desk::disk();
+    let (c, d, temp) = desk.parts();
+    let (id, initial) = source_issues_initial(c, d, temp);
+    let request = viewer_accepts_and_requests(c, d, temp, initial);
+    let grant = source_grants(c, d, temp, request);
+    viewer_sees_the_grant_until_locked(c, d, id, grant);
 }
 #[test]
 fn v18_preview_expiry_and_demo_use_real_verifier_without_persistence() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let root = temp.path().join("vaults");
-    let mut c = controller(root.clone());
+    let mut c = disk_controller(root.clone());
     let view = run(&mut c, Action::Demo {}, &d);
     assert!(!root.exists());
     assert!(!serde_json::to_string(&view).unwrap().contains("La cita"));
@@ -336,10 +364,7 @@ fn v18_preview_expiry_and_demo_use_real_verifier_without_persistence() {
     );
     assert!(!root.exists());
     unlock(&mut c, DesktopMode::Source, &d);
-    c.drafting.draft = Some(vec![FrozenLine {
-        alias: "A".into(),
-        text: "Ficticio".into(),
-    }]);
+    draft_of(&mut c, &d, &["Ficticio"]);
     let id = preview_id(run(
         &mut c,
         Action::PreviewInitial {
@@ -348,7 +373,7 @@ fn v18_preview_expiry_and_demo_use_real_verifier_without_persistence() {
         },
         &d,
     ));
-    c.focus.ticket.as_mut().unwrap().created = wall_now() - Duration::from_secs(121);
+    elapse(Duration::from_secs(121));
     assert!(
         c.dispatch(
             Action::Commit {
@@ -361,28 +386,20 @@ fn v18_preview_expiry_and_demo_use_real_verifier_without_persistence() {
         .error
         .is_some()
     );
-    assert!(
-        c.session
-            .vault
-            .as_ref()
-            .unwrap()
-            .list_cases(0)
-            .unwrap()
-            .is_empty()
-    );
+    assert!(probe::store(&mut c).list_cases(0).unwrap().is_empty());
 }
 #[test]
 fn demo_denial_discrepancies_recipient_and_restart_are_ephemeral() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("sin-almacen");
     let d = dialogs();
-    let mut c = controller(root.clone());
+    let mut c = disk_controller(root.clone());
     run(&mut c, Action::Demo {}, &d);
-    let id = c.demo.as_ref().unwrap().viewer().receipt_id().to_owned();
+    let id = probe::demo_receipt(&c);
     run(&mut c, Action::DemoStep { approve: true }, &d);
     let denied = run(&mut c, Action::DemoStep { approve: false }, &d);
     assert!(denied.message.contains("no se ha creado ninguna respuesta"));
-    assert_eq!(c.demo.as_ref().unwrap().files().len(), 1);
+    assert_eq!(probe::demo_deliveries(&c), 1);
     assert!(
         !serde_json::to_string(&denied)
             .unwrap()
@@ -390,15 +407,12 @@ fn demo_denial_discrepancies_recipient_and_restart_are_ephemeral() {
     );
     run(&mut c, Action::DemoStep { approve: true }, &d);
     run(&mut c, Action::DemoStep { approve: true }, &d);
-    let before = c.demo.as_ref().unwrap().viewer().snapshot().unwrap();
+    let before = probe::demo_snapshot(&c);
     for different_receipt in [false, true] {
         let v = run(&mut c, Action::DemoCheck { different_receipt }, &d);
         assert!(v.message.contains("verificador rechazó"));
-        assert_eq!(id, c.demo.as_ref().unwrap().viewer().receipt_id());
-        assert_eq!(
-            *before,
-            *c.demo.as_ref().unwrap().viewer().snapshot().unwrap()
-        );
+        assert_eq!(id, probe::demo_receipt(&c));
+        assert_eq!(before, probe::demo_snapshot(&c));
         let json = serde_json::to_string(&v).unwrap();
         assert!(json.contains("Voy a denunciar") && json.contains("Si haces eso"));
         assert!(!json.contains("La cita"));
@@ -415,10 +429,10 @@ fn demo_denial_discrepancies_recipient_and_restart_are_ephemeral() {
         read_document(Document::Envelope, file.as_bytes()).unwrap();
     }
     run(&mut c, Action::Demo {}, &d);
-    assert_ne!(id, c.demo.as_ref().unwrap().viewer().receipt_id());
+    assert_ne!(id, probe::demo_receipt(&c));
     run(&mut c, Action::Home {}, &d);
-    assert!(c.demo.is_none() && !root.exists());
-    assert!(controller(root.clone()).demo.is_none());
+    assert!(!probe::has_demo(&c) && !root.exists());
+    assert!(!probe::has_demo(&disk_controller(root.clone())));
     assert!(!root.exists());
 }
 #[test]
@@ -444,9 +458,9 @@ fn exposure_counts_cumulative_positions_without_anonymity_score() {
             })
             .collect();
         let report = Exposure::from_lines(&lines);
-        assert_eq!(report.total, total as usize);
-        assert_eq!(report.shared, shared as usize);
-        assert_eq!(report.private, (total - shared) as usize);
+        assert_eq!(report.total, usize::from(total));
+        assert_eq!(report.shared, usize::from(shared));
+        assert_eq!(report.private, usize::from(total - shared));
         assert_eq!(report.private_percent, expected);
     }
 }

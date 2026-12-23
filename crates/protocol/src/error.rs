@@ -4,18 +4,36 @@ use std::fmt;
 /// Motivo por el que el dominio rechaza un documento o una operación.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
+    /// El documento no tiene la estructura del formato.
     Format,
+    /// El documento es de una versión que este lector no implementa.
     Version,
+    /// El documento supera un límite de tamaño.
     Limit,
+    /// Lo que se comprueba incumple una regla del perfil: un documento
+    /// cuyo contenido firmado y declarado no concuerdan, o un tramo, un
+    /// rótulo o una selección que no sirven para emitir.
     Profile,
+    /// La emisión no pudo generarse o no superó su propia comprobación: un
+    /// defecto del programa o del sistema, no de lo que la persona escribió.
+    Internal,
+    /// La firma no corresponde a la clave del expediente.
     Signature,
+    /// No hay entrega inicial de ese recibo.
     UnknownReceipt,
+    /// La entrega pertenece a otro recibo o a otra clave.
     ReceiptConflict,
+    /// El identificador cotejado no es el del recibo.
     CompareMismatch,
+    /// La petición o la ampliación no corresponden a lo pendiente.
     RequestMismatch,
+    /// La posición ya está autorizada o a la vista.
     AlreadyExposed,
+    /// La vista de consentimiento caducó o ya no es de este expediente.
     StalePreview,
+    /// Falta confirmar que todo el tramo quedará visible.
     ConsentRequired,
+    /// La posición pedida es relleno, sin mensaje.
     Filler,
 }
 
@@ -27,6 +45,7 @@ impl Error {
             Self::Version => "PROTO_VERSION",
             Self::Limit => "PROTO_LIMIT",
             Self::Profile => "PROTO_PROFILE",
+            Self::Internal => "PROTO_INTERNAL",
             Self::Signature => "PROTO_SIGNATURE",
             Self::UnknownReceipt => "PROTO_UNKNOWN_RECEIPT",
             Self::ReceiptConflict => "PROTO_RECEIPT_CONFLICT",
@@ -47,6 +66,7 @@ impl fmt::Display for Error {
             Self::Version => "Formato de otra versión",
             Self::Limit => "El archivo supera el límite admitido",
             Self::Profile => "No se pudo comprobar el perfil",
+            Self::Internal => "No se pudo generar la entrega. No se ha creado nada",
             Self::Signature => "No se pudo comprobar la entrega",
             Self::UnknownReceipt => "Falta la entrega inicial de este caso",
             Self::ReceiptConflict => "La referencia difiere de la que conservas",
@@ -60,37 +80,3 @@ impl fmt::Display for Error {
     }
 }
 impl std::error::Error for Error {}
-
-/// Expediente guardado que se restaura repitiendo toda su verificación.
-#[derive(Clone, Copy)]
-pub(crate) enum StoredCase {
-    /// El de la fuente, con su clave privada.
-    Emission,
-    /// El del lector.
-    Reading,
-}
-
-impl StoredCase {
-    /// El estado guardado no supera de nuevo la verificación: señal de
-    /// integridad, anotada una sola vez con el paso y con el componente del
-    /// expediente que la detecta. Devuelve el mismo error.
-    pub(crate) fn restore_failed(self, step: &'static str, error: Error) -> Error {
-        match self {
-            Self::Emission => tracing::error!(
-                target: crate::source::LOG_TARGET,
-                event_name = "case.restore_failed",
-                error_code = error.code(),
-                step,
-                "El expediente de emisión guardado no supera la comprobación"
-            ),
-            Self::Reading => tracing::error!(
-                target: crate::viewer::LOG_TARGET,
-                event_name = "case.restore_failed",
-                error_code = error.code(),
-                step,
-                "El expediente de lectura guardado no supera la comprobación"
-            ),
-        }
-        error
-    }
-}

@@ -1,21 +1,16 @@
 //! Entrega inicial: la fuente la revisa y la emite; el lector la acepta.
 use super::{
     LOG_TARGET,
+    cases::require,
     error::AppError,
     export::{ExportResult, Output, fits, publish, resolved},
+    operation::{OperationId, Reservation},
     ports::{CaseStore, Clock, Exchange, Mode},
 };
 use sealedlines_protocol::{
-    Error, FrozenLine, ImportResult, SourceCase, SourcePreview, ViewerCase, verify_initial,
+    Decision, Error, FrozenLine, ImportResult, Operation, SourceCase, SourcePreview, ViewerCase,
+    verify_initial,
 };
-
-/// Resultado como etiqueta fija para el registro.
-pub(super) fn import_token(result: ImportResult) -> &'static str {
-    match result {
-        ImportResult::Applied => "applied",
-        ImportResult::AlreadyApplied => "already_applied",
-    }
-}
 
 /// Firma el recibo de un borrador y prepara la vista de lo que verá el
 /// destinatario si se entregan `slots`. Nada se guarda todavía.
@@ -26,12 +21,13 @@ pub fn preview_initial(
     slots: &[u16],
 ) -> Result<(SourceCase, SourcePreview), Error> {
     let source = SourceCase::new(draft, label)?;
-    let preview = source.preview_initial_at(slots, clock.now())?;
+    let preview = source.preview_initial(slots, clock.now())?;
     Ok((source, preview))
 }
 
 /// Emite la entrega inicial revisada: la compromete en el almacén y después
 /// la saca por el medio elegido. Sin medio, la persona canceló.
+/// `confirm_all` dice si confirmó que todo el tramo quedará visible.
 pub fn commit_initial(
     ports: &mut Exchange<'_>,
     mut source: SourceCase,
@@ -39,22 +35,36 @@ pub fn commit_initial(
     output: Option<Output<'_>>,
     confirm_all: bool,
 ) -> Result<ExportResult, AppError> {
-    ports.store.require(Mode::Source)?;
+    require(&*ports.store, Mode::Source)?;
     let Some(output) = output else {
         return Ok(resolved!("delivery.initial", ExportResult::Cancelled));
     };
-    let bytes = source
-        .decide_at(preview, true, confirm_all, ports.clock.now())?
-        .ok_or(Error::Profile)?;
-    fits(output, bytes.len())?;
-    let operation = ports.store.reserve_source(&source, None)?;
-    let result = publish(ports, source.receipt_id(), &operation, output)?;
+    let issued = source
+        .decide(
+            preview,
+            Decision::Approve { confirm_all },
+            ports.clock.now(),
+        )?
+        .ok_or(Error::Internal)?;
+    fits(output, issued.bytes.len())?;
+    // La entrega inicial no responde a ninguna petición: su salida lleva el
+    // nombre de la propia operación.
+    let operation_id = OperationId::initial();
+    ports.store.save_source(
+        &source,
+        Some(Reservation {
+            operation_id: &operation_id,
+            kind: Operation::Initial,
+            bytes: &issued.bytes,
+        }),
+    )?;
+    let result = publish(ports, source.receipt_id(), &operation_id, output)?;
     Ok(resolved!("delivery.initial", result))
 }
 
 /// Incorpora una entrega inicial al almacén del lector. Devuelve el recibo.
-pub fn accept_initial(store: &mut dyn CaseStore, bytes: &[u8]) -> Result<String, AppError> {
-    store.require(Mode::Viewer)?;
+pub(crate) fn accept_initial(store: &mut dyn CaseStore, bytes: &[u8]) -> Result<String, AppError> {
+    require(&*store, Mode::Viewer)?;
     let verified = verify_initial(bytes)?;
     let id = verified.receipt_id().to_owned();
     let (case, result) = if store.contains_case(&id)? {
@@ -64,12 +74,12 @@ pub fn accept_initial(store: &mut dyn CaseStore, bytes: &[u8]) -> Result<String,
     } else {
         (ViewerCase::open(verified)?, ImportResult::Applied)
     };
-    store.save_viewer(&case)?;
+    store.save_viewer(&case, None)?;
     // El controlador anuncia la entrega aceptada; aquí solo queda el detalle.
     tracing::debug!(
         target: LOG_TARGET,
         event_name = "delivery.accept_initial",
-        result = import_token(result),
+        result = result.token(),
         bytes = bytes.len(),
         "Entrega inicial incorporada y guardada"
     );

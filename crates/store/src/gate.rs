@@ -50,14 +50,13 @@ impl StoreGate for VaultGate {
     fn unlock(&self, mode: Mode, phrase: Zeroizing<String>) -> Result<OpenStore, VaultError> {
         Ok(Box::new(duress::unlock(&self.root, mode, phrase)?))
     }
-    fn configure_duress(
+    fn set_duress(
         &self,
         mode: Mode,
         current: &Zeroizing<String>,
         phrase: &Zeroizing<String>,
-        confirmation: &Zeroizing<String>,
     ) -> Result<(), DuressError> {
-        duress::configure(&self.store(mode), current, phrase, confirmation)
+        duress::set(&self.store(mode), current, phrase)
     }
     fn clear_duress(&self, mode: Mode) -> Result<(), DuressError> {
         duress::clear(&self.store(mode))

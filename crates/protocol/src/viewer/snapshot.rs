@@ -4,13 +4,15 @@ use super::{
     Comparison, ImportResult, LOG_TARGET, Origin, ViewerCase, request::ContextRequest,
     verify_initial_from,
 };
-use crate::{Document, Error, Operation, error::StoredCase, read_document};
+use crate::{Envelope, Error, Operation};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 /// Códigos de [`Comparison`] en la instantánea.
 const COMPARISON_PENDING: u8 = 0;
+/// Código de [`Comparison::Matched`].
 const COMPARISON_MATCHED: u8 = 1;
+/// Código de [`Comparison::Mismatch`].
 const COMPARISON_MISMATCH: u8 = 2;
 
 #[derive(Serialize, Deserialize)]
@@ -78,7 +80,7 @@ impl ViewerCase {
             target: LOG_TARGET,
             event_name = "case.restored",
             revision = case.revision,
-            entries = case.n,
+            entries = case.total,
             positions = case.lines.len(),
             pending = case.pending.len(),
             count = snapshot.deliveries.len(),
@@ -97,22 +99,24 @@ impl ViewerCase {
         envelope: String,
         active: bool,
     ) -> Result<(), Error> {
-        let request = read_document(Document::Envelope, envelope.as_bytes())
+        let request = Envelope::read(envelope.as_bytes())
             .map_err(|e| restore_failed("request_document", e))?;
-        if request["kind"] != Operation::Request.as_str()
-            || request["receiptId"] != self.receipt_id
-            || request["slot"].as_u64() != Some(u64::from(position))
+        let declared = request
+            .declared()
+            .map_err(|e| restore_failed("request_binding", e))?;
+        if request.kind() != Operation::Request
+            || declared.receipt_id != self.receipt_id
+            || declared.positions != [position]
             || position == 0
-            || position > self.n
+            || position > self.total
             || self.lines.contains_key(&position)
             || self.requests.contains_key(&position)
         {
             return Err(restore_failed("request_binding", Error::RequestMismatch));
         }
-        let id = request["requestId"]
-            .as_str()
-            .ok_or_else(|| restore_failed("request_id", Error::Format))?
-            .to_owned();
+        let id = declared
+            .request_id
+            .ok_or_else(|| restore_failed("request_id", Error::Format))?;
         if self.pending.insert(id.clone(), position).is_some() {
             return Err(restore_failed("request_duplicate", Error::RequestMismatch));
         }
@@ -173,7 +177,16 @@ fn restored_comparison(code: u8) -> Result<Comparison, Error> {
     }
 }
 
-/// El expediente de lectura guardado no supera de nuevo la verificación.
+/// El expediente de lectura guardado no supera de nuevo la verificación:
+/// señal de integridad, anotada una sola vez con el paso. Devuelve el mismo
+/// error.
 fn restore_failed(step: &'static str, error: Error) -> Error {
-    StoredCase::Reading.restore_failed(step, error)
+    tracing::error!(
+        target: LOG_TARGET,
+        event_name = "case.restore_failed",
+        error_code = error.code(),
+        step,
+        "El expediente de lectura guardado no supera la comprobación"
+    );
+    error
 }

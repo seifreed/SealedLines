@@ -4,12 +4,15 @@ use super::{
     action::Action,
     failure::Failure,
     handlers::codes::Scan,
+    ids,
+    routing::Routed,
     session::{Focus, Session},
     view::{Limits, Screen, View},
 };
 use sealedlines_app::{
     demo::Demo,
     ports::{Clock, ExchangeFiles, StoreGate},
+    session::store_exists,
 };
 use sealedlines_protocol::{
     FrozenLine,
@@ -17,17 +20,33 @@ use sealedlines_protocol::{
 };
 use std::path::PathBuf;
 
+/// Qué clase de archivo se pide a la persona que elija.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileKind {
+    /// Conversación exportada: `.txt` de WhatsApp o `.json` de Telegram.
+    Transcript,
+    /// Archivo de intercambio `.slines`.
+    Exchange,
+}
+
 /// Diálogos nativos de archivo, que solo puede abrir quien tiene la ventana.
+/// El controlador no ve el sistema de archivos: recibe la ruta que la
+/// persona eligió, o `None` si canceló.
 pub trait Dialogs {
-    fn open(&self, transcript: bool) -> Option<PathBuf>;
+    /// Pide elegir un archivo existente de la clase dada.
+    fn open(&self, kind: FileKind) -> Option<PathBuf>;
+    /// Pide dónde guardar una salida, con `name` como nombre propuesto.
     fn save(&self, name: &str) -> Option<PathBuf>;
 }
 
 /// Adaptadores del sistema que el controlador recibe ya construidos: los
 /// compone quien arranca la aplicación.
 pub struct Adapters {
+    /// Puerta de los almacenes.
     pub gate: Box<dyn StoreGate + Send>,
+    /// Archivos que la persona elige.
     pub files: Box<dyn ExchangeFiles + Send>,
+    /// Reloj del equipo.
     pub clock: Box<dyn Clock + Send>,
 }
 
@@ -35,24 +54,36 @@ pub struct Adapters {
 /// revisión y borrador congelado. Solo vive en memoria.
 #[derive(Default)]
 pub(super) struct Drafting {
+    /// Conversación importada.
     pub(super) import: Option<ImportSession>,
+    /// Tramo en revisión.
     pub(super) range: Option<RangeReview>,
+    /// Tramo aceptado, sin nombres.
     pub(super) draft: Option<Vec<FrozenLine>>,
 }
 /// Lo que la interfaz tiene delante: pantalla y mensaje de estado.
 pub(super) struct Display {
+    /// Pantalla actual.
     pub(super) screen: Screen,
+    /// Mensaje de estado.
     pub(super) message: String,
 }
 
 /// Controlador sin ventana: recibe acciones y devuelve proyecciones.
 pub struct Controller {
+    /// Adaptadores del sistema.
     pub(super) adapters: Adapters,
+    /// Modo, almacén abierto e inactividad.
     pub(super) session: Session,
+    /// Trabajo de la fuente antes de emitir.
     pub(super) drafting: Drafting,
+    /// Expediente abierto y vista de consentimiento.
     pub(super) focus: Focus,
+    /// Ejemplo ficticio en curso.
     pub(super) demo: Option<Demo>,
+    /// Lectura con cámara en curso.
     pub(super) scan: Option<Scan>,
+    /// Lo que la interfaz tiene delante.
     pub(super) display: Display,
 }
 impl Controller {
@@ -76,6 +107,7 @@ impl Controller {
         self.check_time();
         self.projection(None)
     }
+    /// Proyección del estado actual, con el fallo de la acción si lo hubo.
     fn projection(&self, failure: Option<Failure>) -> View {
         let (error, error_code, help) = match failure {
             Some(failure) => (Some(failure.message), Some(failure.code), failure.help),
@@ -115,7 +147,7 @@ impl Controller {
                 exists: self
                     .session
                     .mode
-                    .is_some_and(|mode| self.adapters.gate.exists(mode.core())),
+                    .is_some_and(|mode| store_exists(&*self.adapters.gate, mode.core())),
             }
         } else {
             Screen::Home {}
@@ -133,7 +165,7 @@ impl Controller {
                 target: LOG_TARGET,
                 "operation",
                 operation = action.name(),
-                correlation_id = %uuid::Uuid::new_v4().simple(),
+                correlation_id = %ids::correlation_id(),
                 outcome = tracing::field::Empty,
                 error_code = tracing::field::Empty,
             )
@@ -142,7 +174,7 @@ impl Controller {
                 target: LOG_TARGET,
                 "operation",
                 operation = action.name(),
-                correlation_id = %uuid::Uuid::new_v4().simple(),
+                correlation_id = %ids::correlation_id(),
                 outcome = tracing::field::Empty,
                 error_code = tracing::field::Empty,
             )
@@ -163,104 +195,16 @@ impl Controller {
             }
         }
     }
-    /// Sesión, almacén, importación y ejemplo: un método por acción. Las de
-    /// intercambio siguen en `handle_exchange`.
+    /// Asigna la acción a su familia; cada familia tiene un método por acción.
     fn handle(&mut self, action: Action, dialogs: &dyn Dialogs) -> Result<(), Failure> {
         self.close_reader_before(&action)?;
-        match action {
-            Action::Status {} => Ok(()),
-            Action::Interact {} => self.interact(),
-            Action::Home {} => self.go_home(),
-            Action::Lock {} => self.lock_store(),
-            Action::SelectMode { mode } => self.select_mode(mode),
-            Action::Unlock {
-                phrase,
-                confirmation,
-            } => self.unlock(phrase, confirmation),
-            Action::List { page } => self.list(page),
-            Action::OpenCase { id } => self.open_case(id),
-            Action::Delete { confirmed } => self.delete(confirmed),
-            Action::Discard {} => self.discard(),
-            Action::Import {} => self.import(dialogs),
-            Action::ReviewPage { page, query } => self.review_page(page, &query),
-            Action::MarkBarrier { record } => self.mark_barrier(record),
-            Action::SetDateOrder { day_first } => self.set_date_order(day_first),
-            Action::PrepareRange { start, end } => self.prepare_range(start, end),
-            Action::AcceptRange {
-                boundaries,
-                participants,
-                warnings,
-            } => self.accept_range(boundaries, participants, warnings),
-            Action::Panic { scope, confirmed } => self.panic(scope, confirmed),
-            Action::SetDuress {
-                current,
-                phrase,
-                confirmation,
-            } => self.set_duress(current, phrase, confirmation),
-            Action::ClearDuress {} => self.clear_duress(),
-            Action::Demo {} => self.demo(),
-            Action::DemoStep { approve } => self.demo_step(approve),
-            Action::DemoCheck { different_receipt } => self.demo_check(different_receipt),
-            Action::DemoRecipient {} => self.demo_recipient(),
-            exchange => self.handle_exchange(exchange, dialogs),
-        }
-    }
-    /// Consentimiento, entregas, peticiones y códigos: un método por acción.
-    fn handle_exchange(&mut self, action: Action, dialogs: &dyn Dialogs) -> Result<(), Failure> {
-        match action {
-            Action::PreviewInitial { label, slots } => self.preview_initial(label, &slots),
-            Action::Commit {
-                preview_id,
-                confirm_all,
-                codes,
-            } => self.commit(&preview_id, confirm_all, codes, dialogs),
-            Action::Decide {
-                preview_id,
-                approve,
-                confirm_all,
-                codes,
-            } => self.decide(&preview_id, approve, confirm_all, codes, dialogs),
-            Action::ShareAgain {} => self.share_again(),
-            Action::Retry { operation } => self.retry(operation),
-            Action::ChooseExchange {} => self.choose_exchange(dialogs),
-            Action::AcceptDelivery { preview_id } => self.accept_delivery(&preview_id),
-            Action::Request { position, codes } => self.request(position, codes, dialogs),
-            Action::Compare { id } => self.compare(&id),
-            Action::CancelRequest { position } => self.cancel_request(position),
-            Action::ReactivateRequest { position } => self.reactivate_request(position),
-            Action::CodesDone {} => self.codes_done(),
-            Action::ScanStart {} => self.scan_start(),
-            Action::ScanFrame {
-                width,
-                height,
-                luma,
-            } => self.scan_frame(width, height, &luma),
-            Action::ScanCancel {} => self.scan_cancel(),
-            // Ya atendidas en `handle`. Se enumeran para que una acción nueva
-            // no compile hasta tener su método.
-            Action::Status {}
-            | Action::Interact {}
-            | Action::Home {}
-            | Action::Lock {}
-            | Action::SelectMode { .. }
-            | Action::Unlock { .. }
-            | Action::List { .. }
-            | Action::OpenCase { .. }
-            | Action::Delete { .. }
-            | Action::Discard {}
-            | Action::Import {}
-            | Action::ReviewPage { .. }
-            | Action::MarkBarrier { .. }
-            | Action::SetDateOrder { .. }
-            | Action::PrepareRange { .. }
-            | Action::AcceptRange { .. }
-            | Action::Panic { .. }
-            | Action::SetDuress { .. }
-            | Action::ClearDuress {}
-            | Action::Demo {}
-            | Action::DemoStep { .. }
-            | Action::DemoCheck { .. }
-            | Action::DemoRecipient {} => Ok(()),
+        match Routed::try_from(action)? {
+            Routed::Session(action) => self.handle_session(action),
+            Routed::Case(action) => self.handle_case(action),
+            Routed::Import(action) => self.handle_import(action, dialogs),
+            Routed::Exchange(action) => self.handle_exchange(action, dialogs),
+            Routed::Codes(action) => self.handle_codes(action),
+            Routed::Demo(action) => self.handle_demo(action),
         }
     }
 }

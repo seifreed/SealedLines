@@ -8,7 +8,12 @@ use super::{
 #[derive(Debug, PartialEq, Eq)]
 pub enum Progress {
     /// Faltan tramas. `received` cuenta las distintas ya leídas.
-    Partial { received: usize, total: usize },
+    Partial {
+        /// Tramas distintas ya leídas.
+        received: usize,
+        /// Tramas del envío.
+        total: usize,
+    },
     /// Envío completo y con la huella comprobada: los bytes del archivo.
     Complete(Vec<u8>),
 }
@@ -16,8 +21,11 @@ pub enum Progress {
 /// Recompone un envío a partir de tramas repetidas, desordenadas o con huecos.
 #[derive(Default)]
 pub struct Assembler {
+    /// Envío en curso, fijado por la primera trama.
     transfer: Option<Transfer>,
+    /// Trozo de cada trama, si ya se leyó.
     chunks: Vec<Option<Vec<u8>>>,
+    /// Tramas distintas leídas.
     received: usize,
 }
 impl Assembler {
@@ -26,6 +34,7 @@ impl Assembler {
         Self::default()
     }
     /// Tramas distintas leídas y total anunciado (cero antes de la primera).
+    #[cfg(feature = "testing")]
     pub fn progress(&self) -> (usize, usize) {
         (self.received, self.transfer.map_or(0, |t| t.total))
     }
@@ -57,8 +66,10 @@ impl Assembler {
     }
     /// Guarda el trozo si es nuevo: una repetición no sustituye al ya leído.
     fn store(&mut self, index: usize, chunk: &[u8]) {
-        if self.chunks[index].is_none() {
-            self.chunks[index] = Some(chunk.to_vec());
+        if let Some(slot) = self.chunks.get_mut(index)
+            && slot.is_none()
+        {
+            *slot = Some(chunk.to_vec());
             self.received += 1;
         }
     }

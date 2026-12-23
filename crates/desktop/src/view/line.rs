@@ -10,12 +10,18 @@ const HUNDREDTHS_PER_POINT: usize = 100;
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Line {
+    /// Posición sin revelar.
     Private {
+        /// Posición en el recibo.
         position: u16,
     },
+    /// Posición revelada.
     Revealed {
+        /// Posición en el recibo.
         position: u16,
+        /// Alias del participante.
         alias: String,
+        /// Texto del mensaje.
         text: String,
     },
 }
@@ -70,9 +76,13 @@ pub(crate) fn visible_lines(viewer: &ViewerCase) -> Vec<Line> {
 /// Cuánto del tramo quedaría compartido y cuánto privado.
 #[derive(Clone, Serialize)]
 pub struct Exposure {
+    /// Posiciones del tramo.
     pub total: usize,
+    /// Posiciones a la vista.
     pub shared: usize,
+    /// Posiciones privadas.
     pub private: usize,
+    /// Porcentaje privado, ya formateado.
     pub private_percent: String,
 }
 impl Exposure {

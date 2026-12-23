@@ -1,6 +1,7 @@
 //! Solo material ficticio, claves efímeras que no se escriben en disco.
-use sealedlines_protocol::{FrozenLine, SourceCase, ViewerCase, verify_initial};
-use std::time::Instant;
+use sealedlines_protocol::{
+    Decision, FrozenLine, SourceCase, ViewerCase, test_support::SystemTimed as _, verify_initial,
+};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let directory = std::env::args_os()
         .nth(1)
@@ -24,21 +25,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "Destinatario ficticio de ensayo".into(),
     )?;
     let initial = source
-        .decide_at(
-            source.preview_initial_at(&[3], Instant::now())?,
-            true,
-            false,
-            Instant::now(),
+        .decide_now(
+            source.preview_initial_now(&[3])?,
+            Decision::Approve { confirm_all: false },
         )?
         .ok_or("Entrega ausente")?;
     let mut viewer = ViewerCase::open(verify_initial(&initial)?)?;
     let request = viewer.make_request(2)?;
     let grant = source
-        .decide_at(
-            source.preview_request_at(&request, Instant::now())?,
-            true,
-            false,
-            Instant::now(),
+        .decide_now(
+            source.preview_request_now(&request)?,
+            Decision::Approve { confirm_all: false },
         )?
         .ok_or("Ampliación ausente")?;
     viewer.incorporate(&grant)?;

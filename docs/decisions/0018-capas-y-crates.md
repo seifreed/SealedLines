@@ -1,6 +1,6 @@
 # 0018 · Capas del núcleo en cuatro crates
 
-2026-12-23. Cierre de la refactorización Rust: el compilador garantiza la regla de dependencias, sin cambiar formatos, la API IPC, los textos ni los eventos de registro.
+2026-12-23. Actualizada por la [decisión 0020](0020-casos-de-uso-y-medida.md), que parte `CaseStore`, concentra el azar, mueve el candado de las pruebas y endurece la medida. Cierre de la refactorización Rust: el compilador garantiza la regla de dependencias, sin cambiar formatos, la API IPC, los textos ni los eventos de registro.
 
 ## Motivo
 

@@ -1,10 +1,13 @@
 //! Expediente de lectura: lo que el receptor ha verificado de un recibo y las
 //! ampliaciones que ha pedido e incorporado.
+mod origin;
 mod request;
 mod snapshot;
 mod verify;
 
-use crate::{Document, Error, Operation, VisibleLine, read_document};
+use crate::{Envelope, Error, Operation, VisibleLine};
+pub(crate) use origin::Origin;
+use origin::{Evidence, Rejected};
 use request::ContextRequest;
 pub use request::RequestState;
 use serde_json::Value;
@@ -17,41 +20,27 @@ pub(crate) use verify::{verify, verify_initial_from};
 /// módulo, no el archivo que emite el evento.
 pub(crate) const LOG_TARGET: &str = module_path!();
 
-/// De dónde viene lo que se comprueba. Solo decide el nivel del registro,
-/// nunca el resultado: un archivo ajeno rechazado es un aviso; estado propio
-/// que no supera de nuevo la comprobación baja a DEBUG, porque quien lo
-/// restaura deja el único evento de integridad.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Origin {
-    /// Archivo o códigos que llegan de fuera.
-    External,
-    /// Datos que este mismo equipo guardó.
-    Stored,
-}
-
-/// Comprueba de nuevo una entrega que este mismo equipo guardó, con la clave
-/// de su recibo. Un fallo es de integridad del estado propio, no un rechazo
-/// de un archivo ajeno: quien la restaura deja el único evento.
-pub fn verify_stored(envelope: &Value, key: &Value) -> Result<VerifiedDelivery, Error> {
-    verify(envelope, key, Origin::Stored)
-}
-
 /// Cotejo del identificador del recibo que hace el lector.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Comparison {
+    /// Aún no se ha cotejado.
     Pending,
+    /// El identificador dictado es el del recibo.
     Matched,
+    /// El identificador dictado es otro: el expediente queda en pausa.
     Mismatch,
 }
 /// Efecto de incorporar una entrega al expediente del lector.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImportResult {
+    /// La entrega era nueva y cambió el expediente.
     Applied,
+    /// La entrega ya estaba incorporada: nada cambia.
     AlreadyApplied,
 }
 impl ImportResult {
-    /// Nombre fijo para el registro.
-    fn name(self) -> &'static str {
+    /// Palabra fija para el registro.
+    pub fn token(self) -> &'static str {
         match self {
             Self::Applied => "applied",
             Self::AlreadyApplied => "already_applied",
@@ -62,18 +51,21 @@ impl ImportResult {
 /// Clase de entrega: la inicial abre el expediente, una ampliación lo extiende.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum DeliveryKind {
+    /// Primera entrega de un recibo.
     Initial,
+    /// Ampliación concedida a una petición.
     Grant,
 }
 impl DeliveryKind {
-    /// Valor de `kind` en el sobre y en la entrega firmada.
-    fn from_name(name: &str) -> Option<Self> {
-        match Operation::parse(name)? {
+    /// Clase de entrega de una operación; una petición no es una entrega.
+    fn of(operation: Operation) -> Option<Self> {
+        match operation {
             Operation::Initial => Some(Self::Initial),
             Operation::Grant => Some(Self::Grant),
             Operation::Request => None,
         }
     }
+    /// Palabra fija para el registro: la de su operación.
     fn name(self) -> &'static str {
         match self {
             Self::Initial => Operation::Initial,
@@ -86,30 +78,38 @@ impl DeliveryKind {
 /// Línea que una entrega ha revelado.
 #[derive(Clone)]
 struct RevealedLine {
+    /// Alias del participante.
     alias: String,
+    /// Texto del mensaje.
     text: String,
 }
 
 /// No ofrece cuerpos: la proyección solo existe después de incorporar la entrega.
 pub struct VerifiedDelivery {
+    /// Entrega inicial o ampliación.
     kind: DeliveryKind,
+    /// Identificador del recibo.
     receipt_id: String,
     /// JWS compacto del recibo.
     receipt: String,
+    /// Clave pública con la que se comprobó.
     key: Value,
     /// Número de posiciones del recibo.
-    n: u16,
+    total: u16,
     /// JWS compacto de la entrega exterior.
     outer: String,
+    /// Petición a la que responde una ampliación.
     request_id: Option<String>,
+    /// Bytes del sobre.
     envelope: Vec<u8>,
+    /// Líneas que revela, por posición.
     lines: BTreeMap<u16, RevealedLine>,
-    version: u8,
 }
 impl VerifiedDelivery {
     /// Versión de formato: en la 2 una posición privada puede ser relleno.
+    #[cfg(feature = "testing")]
     pub fn format_version(&self) -> u8 {
-        self.version
+        verify::receipt_version(&self.receipt)
     }
     /// Identificador del recibo.
     pub fn receipt_id(&self) -> &str {
@@ -121,30 +121,40 @@ impl VerifiedDelivery {
     }
 }
 
-/// Estado transitorio para el ensayo. No sustituye a un almacén cifrado.
+/// Expediente de lectura: el recibo, lo que cada entrega ha revelado, las
+/// peticiones hechas y el cotejo con la fuente. Solo sale de la memoria
+/// cifrado por el almacén.
 #[derive(Clone)]
 pub struct ViewerCase {
+    /// Identificador del recibo.
     receipt_id: String,
+    /// JWS compacto del recibo.
     receipt: String,
+    /// Clave pública de la fuente, fijada por la entrega inicial.
     key: Value,
-    n: u16,
+    /// Número de posiciones del recibo.
+    total: u16,
     /// JWS compacto de la entrega inicial: clave de su sobre en `applied`.
     initial: String,
     /// Sobres incorporados, por el JWS compacto de su entrega.
     applied: BTreeMap<String, Vec<u8>>,
     /// Posición que espera cada petición activa, por identificador.
     pending: HashMap<String, u16>,
+    /// Petición hecha para cada posición.
     requests: BTreeMap<u16, ContextRequest>,
+    /// Líneas reveladas, por posición.
     lines: BTreeMap<u16, RevealedLine>,
+    /// Estado del cotejo con la fuente.
     comparison: Comparison,
+    /// Número de cambios guardables.
     revision: u64,
-    version: u8,
 }
 impl ViewerCase {
     /// Versión de formato del recibo. En la 2 el número de posiciones es un
     /// cubo fijo y una posición privada puede ser relleno sin mensaje.
+    #[cfg(feature = "testing")]
     pub fn format_version(&self) -> u8 {
-        self.version
+        verify::receipt_version(&self.receipt)
     }
     /// Número de cambios guardables del expediente.
     pub fn revision(&self) -> u64 {
@@ -159,7 +169,7 @@ impl ViewerCase {
             receipt_id: delivery.receipt_id,
             receipt: delivery.receipt,
             key: delivery.key,
-            n: delivery.n,
+            total: delivery.total,
             initial: delivery.outer.clone(),
             applied: BTreeMap::from([(delivery.outer, delivery.envelope)]),
             pending: HashMap::new(),
@@ -167,7 +177,6 @@ impl ViewerCase {
             lines: delivery.lines,
             comparison: Comparison::Pending,
             revision: 0,
-            version: delivery.version,
         })
     }
     /// Identificador del recibo.
@@ -193,7 +202,7 @@ impl ViewerCase {
     }
     /// Todas las posiciones del recibo, reveladas o privadas, en orden.
     pub fn visible_lines(&self) -> Vec<VisibleLine> {
-        (1..=self.n)
+        (1..=self.total)
             .map(|position| match self.lines.get(&position) {
                 Some(line) => VisibleLine::Revealed {
                     position,
@@ -210,14 +219,14 @@ impl ViewerCase {
         match result {
             ImportResult::Applied => tracing::info!(
                 event_name = "delivery.incorporated",
-                result = result.name(),
+                result = result.token(),
                 bytes = bytes.len(),
                 revision = self.revision,
                 "Entrega incorporada al expediente"
             ),
             ImportResult::AlreadyApplied => tracing::debug!(
                 event_name = "delivery.incorporated",
-                result = result.name(),
+                result = result.token(),
                 bytes = bytes.len(),
                 "Entrega ya incorporada; sin cambios"
             ),
@@ -231,7 +240,7 @@ impl ViewerCase {
         let result = self.apply(bytes, Origin::External)?;
         tracing::debug!(
             event_name = "delivery.previewed",
-            result = result.name(),
+            result = result.token(),
             bytes = bytes.len(),
             "Entrega comprobada para la vista previa; nada guardado"
         );
@@ -243,7 +252,7 @@ impl ViewerCase {
         let result = self.apply(bytes, Origin::External)?;
         tracing::debug!(
             event_name = "delivery.incorporated",
-            result = result.name(),
+            result = result.token(),
             bytes = bytes.len(),
             revision = self.revision,
             "Entrega incorporada en memoria; pendiente de guardar"
@@ -255,11 +264,8 @@ impl ViewerCase {
     /// de firma ya quedan registrados en la verificación.
     fn apply(&mut self, bytes: &[u8], origin: Origin) -> Result<ImportResult, Error> {
         let delivery_rejected = |reason, error| delivery_rejected(origin, reason, error);
-        let envelope = read_document(Document::Envelope, bytes)
-            .map_err(|e| delivery_rejected("envelope", e))?;
-        let kind = envelope["kind"]
-            .as_str()
-            .and_then(DeliveryKind::from_name)
+        let envelope = Envelope::read(bytes).map_err(|e| delivery_rejected("envelope", e))?;
+        let kind = DeliveryKind::of(envelope.kind())
             .ok_or_else(|| delivery_rejected("kind", Error::Format))?;
         let verified = match kind {
             DeliveryKind::Initial => verify_initial_from(bytes, origin)?,
@@ -313,22 +319,11 @@ impl ViewerCase {
 
 /// Entrega válida que este expediente no puede aceptar.
 fn delivery_rejected(origin: Origin, reason: &'static str, error: Error) -> Error {
-    if origin == Origin::Stored {
-        tracing::debug!(
-            event_name = "delivery.rejected",
-            error_code = error.code(),
-            reason,
-            "Entrega guardada no incorporada al restaurar"
-        );
-    } else {
-        tracing::warn!(
-            event_name = "delivery.rejected",
-            error_code = error.code(),
-            reason,
-            "Entrega no incorporada al expediente"
-        );
-    }
-    error
+    let evidence = Evidence {
+        reason: Some(reason),
+        ..Evidence::default()
+    };
+    origin.log_rejected(Rejected::Incorporation, evidence, error)
 }
 
 #[cfg(test)]

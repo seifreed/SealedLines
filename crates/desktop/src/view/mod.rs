@@ -20,7 +20,9 @@ pub use preview::{PreviewView, Purpose};
 /// Un expediente en la lista del almacén.
 #[derive(Clone, Serialize)]
 pub struct CaseSummary {
+    /// Identificador del recibo.
     pub id: String,
+    /// Nombre con el que se enseña en la lista.
     pub label: String,
 }
 
@@ -48,11 +50,17 @@ impl Limits {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ImportReason {
+    /// El archivo no se pudo abrir o no es de una clase admitida.
     Input,
+    /// No es texto UTF-8 legible.
     Encoding,
+    /// No tiene el formato de una conversación exportada.
     Header,
+    /// No es la exportación de un chat de Telegram.
     Json,
+    /// Supera el tamaño máximo.
     Size,
+    /// Tiene demasiados registros.
     Count,
 }
 
@@ -61,64 +69,100 @@ pub enum ImportReason {
 #[serde(tag = "topic", rename_all = "lowercase")]
 pub enum Help {
     /// Qué archivo se esperaba y cómo exportarlo.
-    Import { reason: ImportReason },
+    Import {
+        /// Motivo por el que no se leyó.
+        reason: ImportReason,
+    },
 }
 
 /// Pantalla que la interfaz debe mostrar, con sus datos.
 #[derive(Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Screen {
+    /// Pantalla de inicio: elegir modo o abrir el ejemplo.
     Home {},
+    /// Abrir o crear el almacén del modo elegido.
     Unlock {
+        /// Ya hay un almacén creado para el modo.
         exists: bool,
     },
+    /// Lista de expedientes del almacén abierto.
     Cases {
+        /// Página, desde 0.
         page: usize,
+        /// Expedientes de la página.
         cases: Vec<CaseSummary>,
         /// Hay otra página detrás de esta.
         has_next: bool,
     },
+    /// Conversación importada, por páginas.
     Import {
+        /// Página, desde 0.
         page: usize,
+        /// Registros de la conversación.
         total: usize,
+        /// Fuente detectada.
         profile: Profile,
+        /// Orden de las fechas, si ya se conoce.
         date_order: Option<DateOrder>,
+        /// El orden lo indicó la persona y no el archivo.
         date_by_person: bool,
         /// Dos primeros campos de una fecha del archivo si hay que preguntar.
         date_question: Option<(u16, u16)>,
+        /// Registros de la página.
         rows: Vec<ReviewRow>,
         /// Hay otra página de registros detrás de esta.
         has_next: bool,
     },
+    /// Tramo en revisión, ya con alias.
     Range {
+        /// Mensajes del tramo.
         lines: Vec<Line>,
+        /// Avisos que la persona debe aceptar.
         warnings: Vec<String>,
     },
+    /// Borrador aceptado, listo para elegir qué entregar.
     Draft {
+        /// Mensajes del borrador.
         lines: Vec<Line>,
     },
+    /// Expediente abierto.
     Case {
+        /// El expediente.
         case: CaseView,
     },
+    /// Vista de consentimiento antes de una decisión.
     Preview {
+        /// Lo que se revisa.
         preview: PreviewView,
     },
     /// Una salida ya reservada, como códigos para la cámara del otro equipo.
     Codes {
+        /// Qué es la salida.
         kind: OperationKind,
+        /// Tamaño de la salida, en bytes.
         bytes: usize,
+        /// Un código por trama, en orden.
         frames: Vec<Matrix>,
     },
     /// Lector con cámara abierto: tramas distintas leídas y total anunciado.
     Scan {
+        /// Tramas distintas ya leídas.
         received: usize,
+        /// Tramas del envío; cero antes de la primera.
         total: usize,
     },
+    /// Ejemplo ficticio en memoria.
     Demo {
+        /// Etapa del ejemplo.
         stage: u8,
+        /// Lo que tiene delante quien actúa en esa etapa.
         lines: Vec<Line>,
+        /// Recibo del ejemplo.
         receipt_id: String,
+        /// Documentos que conoce el destinatario ficticio, si se han pedido.
         files: Option<Vec<String>>,
+        /// Cuánto queda compartido y cuánto privado.
         exposure: Exposure,
         /// Posiciones ya entregadas que la fuente ficticia ve al decidir.
         authorized: Vec<u16>,
@@ -129,14 +173,20 @@ pub enum Screen {
 /// Proyección completa que recibe la interfaz tras cada acción.
 #[derive(Clone, Serialize)]
 pub struct View {
+    /// Modo elegido.
     pub mode: Option<DesktopMode>,
+    /// No hay ningún almacén abierto.
     pub locked: bool,
+    /// Pantalla que toca enseñar.
     pub screen: Screen,
+    /// Mensaje de estado para la persona.
     pub message: String,
+    /// Texto del fallo de la última acción.
     pub error: Option<String>,
     /// Código estable del fallo, para el diagnóstico.
     pub error_code: Option<&'static str>,
     /// Ayuda que acompaña al fallo, si el núcleo decide que la merece.
     pub help: Option<Help>,
+    /// Límites que aplican los formularios.
     pub limits: Limits,
 }

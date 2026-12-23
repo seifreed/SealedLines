@@ -1,18 +1,42 @@
 //! Emisión: valida el tramo, genera la clave y firma el recibo.
-use super::{
-    LOG_TARGET, RECEIPT_TYPE, Signer, SourceCase, claim_name, label_is_valid, line_at, public_jwk,
-};
+use super::{LOG_TARGET, Signer, SourceCase, label_is_valid, line_at, public_jwk};
 use crate::{
-    Error, FrozenLine,
-    limits::{BUCKETS, FIRST_FORMAT_VERSION, LINE_LIMIT, PADDED_FORMAT_VERSION, TEXT_LIMIT},
+    Error, FrozenLine, entropy,
+    format::{self, RECEIPT_TYPE},
+    limits::{FIRST_FORMAT_VERSION, LINE_LIMIT, TEXT_LIMIT},
     viewer::Origin,
 };
 use affinidi_sd_jwt::{SdHasher, SdJwt, Sha256Hasher, issuer};
 use jsonwebtoken::EncodingKey;
-use p256::{SecretKey, elliptic_curve::Generate, pkcs8::EncodePrivateKey};
-use rand::RngExt;
-use serde_json::{Value, json};
+use p256::pkcs8::EncodePrivateKey;
+use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
+
+/// Cómo se reparten las posiciones del recibo.
+#[derive(Clone, Copy)]
+pub(super) enum Layout {
+    /// Versión 1: una posición por mensaje, sin relleno.
+    Compact,
+    /// Versión 2: el tramo se coloca dentro del menor cubo que lo contiene,
+    /// tras `offset` posiciones de relleno. El desplazamiento llega decidido:
+    /// el azar no entra en el reparto, que es determinista. La aplicación
+    /// aún no emite este formato.
+    #[cfg(feature = "testing")]
+    Padded {
+        /// Posiciones de relleno que preceden al tramo.
+        offset: u16,
+    },
+}
+impl Layout {
+    /// Versión de formato del recibo que produce.
+    fn version(self) -> u8 {
+        match self {
+            Self::Compact => FIRST_FORMAT_VERSION,
+            #[cfg(feature = "testing")]
+            Self::Padded { .. } => crate::limits::PADDED_FORMAT_VERSION,
+        }
+    }
+}
 
 /// Sitio del tramo dentro del recibo.
 struct Placement {
@@ -25,27 +49,30 @@ struct Placement {
 impl SourceCase {
     /// Emite un recibo v1: una posición por mensaje, numeradas desde 1.
     pub fn new(lines: Vec<FrozenLine>, label: String) -> Result<Self, Error> {
-        Self::issue(lines, label, FIRST_FORMAT_VERSION, None)
+        Self::issue(lines, label, Layout::Compact)
     }
     /// Emite un recibo v2: el tramo se rellena con resúmenes señuelo hasta el
     /// menor cubo admitido (16, 32, 64, 128 o 256 posiciones) y se coloca en un
     /// desplazamiento aleatorio, de modo que el recibo no revela su tamaño ni dónde empieza.
     /// Las posiciones de la selección y de las peticiones son las del recibo:
-    /// consulta [`Self::first_position`].
+    /// consulta [`Self::first_position`]. La aplicación todavía no emite este
+    /// formato: solo lo usan los ejemplos de interoperabilidad y las pruebas.
+    #[cfg(feature = "testing")]
     pub fn new_v2(lines: Vec<FrozenLine>, label: String) -> Result<Self, Error> {
-        Self::issue(lines, label, PADDED_FORMAT_VERSION, None)
+        let offset = padded_slack(lines.len()).map_or(0, entropy::uniform);
+        Self::issue(lines, label, Layout::Padded { offset })
     }
-    /// `fixed_offset` solo lo fijan las pruebas; en uso real es aleatorio.
+    /// Valida el tramo, genera la clave, firma el recibo y lo comprueba.
     pub(super) fn issue(
         lines: Vec<FrozenLine>,
         label: String,
-        version: u8,
-        fixed_offset: Option<u16>,
+        layout: Layout,
     ) -> Result<Self, Error> {
         check_input(&lines, &label)?;
         let started = crate::metrics::start();
         let (signer, key) = generate_key()?;
-        let Placement { total, offset } = place(lines.len(), version, fixed_offset)?;
+        let Placement { total, offset } = place(lines.len(), layout)?;
+        let version = layout.version();
         let full = sign_receipt(&lines, version, total, offset, &signer)?;
         let receipt_id = Sha256Hasher.hash_b64(full.jws.as_bytes());
         let result = Self {
@@ -97,8 +124,7 @@ fn check_input(lines: &[FrozenLine], label: &str) -> Result<(), Error> {
 
 /// Alias de una letra mayúscula y texto visible dentro del límite.
 fn line_is_valid(line: &FrozenLine) -> bool {
-    line.alias.len() == 1
-        && line.alias.as_bytes()[0].is_ascii_uppercase()
+    matches!(line.alias.as_bytes(), [letter] if letter.is_ascii_uppercase())
         && !line.text.is_empty()
         && line.text.len() <= TEXT_LIMIT
         && !line.text.trim().is_empty()
@@ -107,7 +133,7 @@ fn line_is_valid(line: &FrozenLine) -> bool {
 
 /// Clave nueva del expediente: el firmante y su clave pública.
 fn generate_key() -> Result<(Signer, Value), Error> {
-    let secret = SecretKey::try_generate().map_err(|_| issuance_failed("key_generation"))?;
+    let secret = entropy::signing_key().ok_or_else(|| issuance_failed("key_generation"))?;
     let key = public_jwk(&secret).ok_or_else(|| issuance_failed("public_key"))?;
     let der = secret
         .to_pkcs8_der()
@@ -119,31 +145,39 @@ fn generate_key() -> Result<(Signer, Value), Error> {
 }
 
 /// Tamaño del recibo y desplazamiento del tramo. La v1 no rellena; la v2
-/// usa el menor cubo que contiene el tramo y un desplazamiento aleatorio.
-fn place(lines: usize, version: u8, fixed_offset: Option<u16>) -> Result<Placement, Error> {
+/// usa el menor cubo que contiene el tramo y el desplazamiento pedido, que
+/// debe caber.
+fn place(lines: usize, layout: Layout) -> Result<Placement, Error> {
     let count = u16::try_from(lines).map_err(|_| issuance_rejected("line_count"))?;
-    if version != PADDED_FORMAT_VERSION {
-        return Ok(Placement {
+    match layout {
+        Layout::Compact => Ok(Placement {
             total: count,
             offset: 0,
-        });
+        }),
+        #[cfg(feature = "testing")]
+        Layout::Padded { offset } => {
+            let total = padded_total(count).ok_or_else(|| issuance_failed("bucket"))?;
+            if offset > total - count {
+                return Err(issuance_failed("offset"));
+            }
+            Ok(Placement { total, offset })
+        }
     }
-    let total = BUCKETS
-        .into_iter()
-        .find(|bucket| *bucket >= count)
-        .ok_or_else(|| issuance_failed("bucket"))?;
-    let offset = match fixed_offset {
-        Some(offset) if offset <= total - count => offset,
-        Some(_) => return Err(issuance_failed("offset")),
-        None => uniform(total - count),
-    };
-    Ok(Placement { total, offset })
 }
 
-/// Entero uniforme en `0..=max`, sin sesgo, del generador criptográfico de
-/// `rand` sembrado por el sistema.
-pub(super) fn uniform(max: u16) -> u16 {
-    rand::rng().random_range(0..=max)
+/// Menor cubo de la v2 que contiene `count` mensajes.
+#[cfg(feature = "testing")]
+fn padded_total(count: u16) -> Option<u16> {
+    crate::limits::BUCKETS
+        .into_iter()
+        .find(|bucket| *bucket >= count)
+}
+
+/// Mayor desplazamiento que admite un tramo de `lines` mensajes en la v2.
+#[cfg(feature = "testing")]
+fn padded_slack(lines: usize) -> Option<u16> {
+    let count = u16::try_from(lines).ok()?;
+    Some(padded_total(count)? - count)
 }
 
 /// Firma el recibo: una revelación por mensaje y un señuelo por relleno.
@@ -154,26 +188,37 @@ fn sign_receipt(
     offset: u16,
     signer: &Signer,
 ) -> Result<SdJwt, Error> {
-    let mut claims =
-        json!({"v":version,"iss":format!("urn:uuid:{}",uuid::Uuid::new_v4()),"n":total});
-    let mut frame = json!({});
+    let issuer_id = format!("urn:uuid:{}", entropy::identifier());
+    let mut claims = Map::new();
+    claims.insert(format::VERSION.into(), version.into());
+    claims.insert(format::RECEIPT_ISSUER.into(), issuer_id.into());
+    claims.insert(format::RECEIPT_TOTAL.into(), total.into());
+    let mut frame = Map::new();
     for position in 1..=total {
-        let name = claim_name(position);
+        let name = format::claim_name(position);
         match line_at(lines, offset, position) {
             Some(line) => {
-                claims[&name] = json!({&name:{"alias":line.alias,"text":line.text}});
-                frame[&name] = json!({"_sd":[name]});
+                let message = json!({format::LINE_ALIAS: line.alias, format::LINE_TEXT: line.text});
+                claims.insert(name.clone(), json!({&name: message}));
+                frame.insert(name.clone(), json!({"_sd": [name]}));
             }
             // Relleno: un resumen señuelo de la biblioteca (RFC 9901 §4.2.5),
             // con la misma forma que una posición real sin revelar.
             None => {
-                claims[&name] = json!({});
-                frame[&name] = json!({"_sd_decoy":1});
+                claims.insert(name.clone(), json!({}));
+                frame.insert(name, json!({"_sd_decoy": 1}));
             }
         }
     }
-    issuer::issue_with_typ(&claims, &frame, signer, &Sha256Hasher, None, RECEIPT_TYPE)
-        .map_err(|_| issuance_failed("sd_jwt_issue"))
+    issuer::issue_with_typ(
+        &Value::Object(claims),
+        &Value::Object(frame),
+        signer,
+        &Sha256Hasher,
+        None,
+        RECEIPT_TYPE,
+    )
+    .map_err(|_| issuance_failed("sd_jwt_issue"))
 }
 
 /// Datos de entrada que no pueden emitirse.
@@ -193,11 +238,11 @@ fn issuance_failed(step: &'static str) -> Error {
     tracing::error!(
         target: LOG_TARGET,
         event_name = "issuance.failed",
-        error_code = Error::Profile.code(),
+        error_code = Error::Internal.code(),
         step,
         "No se pudo generar la emisión"
     );
-    Error::Profile
+    Error::Internal
 }
 
 /// La emisión recién firmada no supera la verificación propia: es un defecto.

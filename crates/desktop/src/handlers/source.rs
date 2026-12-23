@@ -5,15 +5,16 @@ use super::super::{
     action::DesktopMode,
     controller::{Controller, Dialogs},
     failure::{Failure, UI_INPUT, UI_STATE, UI_TICKET, fail},
+    routing::Medium,
     session::Pending,
-    view::{PreviewView, Purpose, Screen, private_lines},
+    view::{PreviewView, Purpose},
 };
 use super::output;
 use sealedlines_app::{self as app, ExportResult, import::Incoming};
-use sealedlines_protocol::Error;
+use sealedlines_protocol::{Decision, Error};
 
 impl Controller {
-    pub(crate) fn preview_initial(&mut self, label: String, slots: &[u16]) -> Result<(), Failure> {
+    pub(super) fn preview_initial(&mut self, label: String, slots: &[u16]) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
         self.focus.ticket = None;
         let draft = self
@@ -44,21 +45,20 @@ impl Controller {
         );
         Ok(())
     }
-    pub(crate) fn commit(
+    pub(super) fn commit(
         &mut self,
         preview_id: &str,
         confirm_all: bool,
-        codes: bool,
+        medium: Medium,
         dialogs: &dyn Dialogs,
     ) -> Result<(), Failure> {
         self.vault()?;
-        let path = if codes {
-            None
-        } else {
-            dialogs.save("entrega.slines")
+        let path = match medium {
+            Medium::Codes => None,
+            Medium::File => dialogs.save("entrega.slines"),
         };
         self.vault()?;
-        let output = output(codes, &path);
+        let output = output(medium, &path);
         let pending = self.ticket(preview_id)?;
         let result = match pending {
             Pending::Initial { source, preview } => {
@@ -71,23 +71,24 @@ impl Controller {
                     confirm_all,
                 )?
             }
-            Pending::Retry { id, operation } => {
-                app::retry::retry_export(&mut self.exchange()?, &id, &operation, output)?
+            Pending::Retry { id, operation_id } => {
+                app::retry::retry_export(&mut self.exchange()?, &id, &operation_id, output)?
             }
             _ => return Err(fail(UI_TICKET, "La vista no corresponde a esta decisión")),
         };
         self.finish_export(result)
     }
-    pub(crate) fn decide(
+    pub(super) fn decide(
         &mut self,
         preview_id: &str,
-        approve: bool,
-        confirm_all: bool,
-        codes: bool,
+        decision: Decision,
+        medium: Medium,
         dialogs: &dyn Dialogs,
     ) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
-        let path = if approve && !codes {
+        let approve = decision != Decision::Deny;
+        // Solo una concesión que sale como archivo necesita una ruta.
+        let path = if approve && medium == Medium::File {
             dialogs.save("ampliacion.slines")
         } else {
             None
@@ -100,9 +101,8 @@ impl Controller {
             &mut self.exchange()?,
             &id,
             preview,
-            approve,
-            output(codes, &path),
-            confirm_all,
+            decision,
+            output(medium, &path),
         )?;
         // Guardado cancelado: no hay decisión que anotar.
         if result != ExportResult::Cancelled {
@@ -114,17 +114,6 @@ impl Controller {
             );
         }
         self.finish_export(result)
-    }
-    pub(crate) fn share_again(&mut self) -> Result<(), Failure> {
-        self.role(DesktopMode::Source)?;
-        let id = self.id()?;
-        let rows = self.vault()?.load_source(&id)?.private_lines().to_vec();
-        self.drafting.draft = Some(rows.clone());
-        self.focus.ticket = None;
-        self.display.screen = Screen::Draft {
-            lines: private_lines(&rows),
-        };
-        Ok(())
     }
     /// Archivo de intercambio abierto en modo fuente: solo vale una petición.
     pub(super) fn open_request(&mut self, incoming: &Incoming) -> Result<(), Failure> {

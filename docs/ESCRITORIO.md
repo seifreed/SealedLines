@@ -41,7 +41,7 @@ Estos nombres son el contrato propuesto de comandos Tauri. Transportar identific
 | `review_page`, `mark_barrier` | sesión, página o registro | Vista de análisis local y advertencias, o nueva revisión. |
 | `set_date_order` | sesión y si el día va primero | Fija el orden de día y mes cuando el archivo no lo demuestra. Invalida la revisión anterior. |
 | `prepare_range` | sesión, registro inicial y final inclusivos | Vista de triples, numeración local, alias y alertas. |
-| `accept_range` | sesión, revisión y confirmaciones | Borrador temporal revisado. Descartar TXT y mapeo nominal. |
+| `accept_range` | sesión, revisión y confirmaciones | Borrador temporal revisado. Descartar TXT y mapeo nominal. Las tres confirmaciones las comprueba el dominio: si falta una, `IMP_REVIEW`, y la conversación y la revisión siguen en memoria. |
 | `preview_initial` | borrador o tramo fijado, etiqueta local y posiciones | Vista de destinatario, contadores y confirmación de alcance. Ningún efecto persistente. |
 | `commit_initial` | ID de vista y confirmaciones | Selecciona salida, crea el caso y la entrega. Devuelve ID del caso y estado de exportación. |
 | `choose_exchange` | Ninguna | Selector nativo. En el visor, una entrega válida produce solo un resumen de tipo, referencia y posiciones, sin texto ni alias. Una solicitud válida abre su revisión. Una ampliación válida requiere caso y petición. |
