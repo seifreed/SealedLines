@@ -55,6 +55,8 @@ const failures: Messages["core"]["failures"] = {
   reviewRange: "Revisa eth tram",
   reviewSelection: "Torna a revisar era seleccion",
   reviewDraft: "Revisa era etiqueta deth destinatari e tria aumens un messatge",
+  labelTaken:
+    "Ja i a un expedient damb aguesta etiqueta. Emplega'n ua auta entad aguest destinatari",
   reviewRequest: "Revisa era peticion",
   reviewDelivery: "Revisa eth liurament",
   wrongPreview: "Era vista non correspon cap ad aguesta decision",
@@ -68,7 +70,6 @@ const failures: Messages["core"]["failures"] = {
   directory: "Non se pòt cap preparar eth repertòri privat",
   phrasePolicy:
     "Revisa era frasa d'accès e era sua confirmacion ({min} caractèrs a {max} bytes)",
-  demoCreate: "Non s'a pogut crear er exemple",
   demoNoRequest: "Peticion absenta",
   demoNoDelivery: "Liurament absent",
   demoPrepare: "Er exemple non s'a pogut preparar",

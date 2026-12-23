@@ -54,6 +54,8 @@ const failures: Messages["core"]["failures"] = {
   reviewSelection: "Volve revisar a selección",
   reviewDraft:
     "Revisa a etiqueta do destinatario e elixe polo menos unha mensaxe",
+  labelTaken:
+    "Xa hai un expediente con esa etiqueta. Usa outra para este destinatario",
   reviewRequest: "Revisa a petición",
   reviewDelivery: "Revisa a entrega",
   wrongPreview: "A vista non corresponde a esta decisión",
@@ -67,7 +69,6 @@ const failures: Messages["core"]["failures"] = {
   directory: "Non se pode preparar o directorio privado",
   phrasePolicy:
     "Revisa a frase e a súa confirmación ({min} caracteres a {max} bytes)",
-  demoCreate: "Non se puido crear o exemplo",
   demoNoRequest: "Falta a petición",
   demoNoDelivery: "Falta a entrega",
   demoPrepare: "O exemplo non se puido preparar",

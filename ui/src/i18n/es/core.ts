@@ -57,6 +57,8 @@ const failures = {
   reviewSelection: "Vuelve a revisar la selección",
   reviewDraft:
     "Revisa la etiqueta del destinatario y elige al menos un mensaje",
+  labelTaken:
+    "Ya hay un expediente con esa etiqueta. Usa otra para este destinatario",
   reviewRequest: "Revisa la petición",
   reviewDelivery: "Revisa la entrega",
   wrongPreview: "La vista no corresponde a esta decisión",
@@ -70,7 +72,6 @@ const failures = {
   directory: "No se puede preparar el directorio privado",
   phrasePolicy:
     "Revisa la frase y su confirmación ({min} caracteres a {max} bytes)",
-  demoCreate: "No se pudo crear el ejemplo",
   demoNoRequest: "Petición ausente",
   demoNoDelivery: "Entrega ausente",
   demoPrepare: "El ejemplo no se pudo preparar",

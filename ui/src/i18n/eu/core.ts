@@ -55,6 +55,8 @@ const failures: Messages["core"]["failures"] = {
   reviewSelection: "Berrikusi berriro hautapena",
   reviewDraft:
     "Berrikusi hartzailearen etiketa eta aukeratu gutxienez mezu bat",
+  labelTaken:
+    "Badago etiketa hori duen espediente bat. Erabili beste bat hartzaile honentzat",
   reviewRequest: "Berrikusi eskaera",
   reviewDelivery: "Berrikusi entrega",
   wrongPreview: "Ikuspegia ez dagokio erabaki honi",
@@ -69,7 +71,6 @@ const failures: Messages["core"]["failures"] = {
   directory: "Ezin da direktorio pribatua prestatu",
   phrasePolicy:
     "Berrikusi pasaesaldia eta haren berrespena ({min} karakteretik {max} bytera)",
-  demoCreate: "Ezin izan da adibidea sortu",
   demoNoRequest: "Eskaera falta da",
   demoNoDelivery: "Entrega falta da",
   demoPrepare: "Ezin izan da adibidea prestatu",

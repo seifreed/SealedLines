@@ -53,6 +53,8 @@ const failures: Messages["core"]["failures"] = {
   reviewRange: "Revisa el tram",
   reviewSelection: "Torna a revisar la selecció",
   reviewDraft: "Revisa l'etiqueta del destinatari i tria almenys un missatge",
+  labelTaken:
+    "Ja hi ha un expedient amb aquesta etiqueta. Fes-ne servir una altra per a aquest destinatari",
   reviewRequest: "Revisa la petició",
   reviewDelivery: "Revisa el lliurament",
   wrongPreview: "La vista no correspon a aquesta decisió",
@@ -66,7 +68,6 @@ const failures: Messages["core"]["failures"] = {
   directory: "No es pot preparar el directori privat",
   phrasePolicy:
     "Revisa la frase i la seva confirmació ({min} caràcters a {max} bytes)",
-  demoCreate: "No s'ha pogut crear l'exemple",
   demoNoRequest: "Falta la petició",
   demoNoDelivery: "Falta el lliurament",
   demoPrepare: "L'exemple no s'ha pogut preparar",

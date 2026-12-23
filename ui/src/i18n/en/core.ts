@@ -54,6 +54,8 @@ const failures: Messages["core"]["failures"] = {
   reviewRange: "Review the range",
   reviewSelection: "Review the selection again",
   reviewDraft: "Check the recipient label and choose at least one message",
+  labelTaken:
+    "There is already a case file with that label. Use a different one for this recipient",
   reviewRequest: "Review the request",
   reviewDelivery: "Review the delivery",
   wrongPreview: "The view does not correspond to this decision",
@@ -67,7 +69,6 @@ const failures: Messages["core"]["failures"] = {
   directory: "The private directory cannot be prepared",
   phrasePolicy:
     "Check the passphrase and its confirmation ({min} characters to {max} bytes)",
-  demoCreate: "The example could not be created",
   demoNoRequest: "Request missing",
   demoNoDelivery: "Delivery missing",
   demoPrepare: "The example could not be prepared",
