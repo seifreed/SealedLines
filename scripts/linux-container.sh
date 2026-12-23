@@ -1,5 +1,6 @@
 #!/bin/sh
-# Compilación y pruebas Linux aisladas; solo se monta código y evidencia sintética.
+# Etapa funcional (`scripts/functional.sh`) y paquete Debian en un contenedor Linux aislado;
+# solo se monta código y evidencia sintética.
 set -eu
 mkdir -p artifacts/linux
 if ! git diff --quiet || ! git diff --cached --quiet; then
@@ -19,28 +20,29 @@ docker run -i --rm --name "sealedlines-linux-$$" --memory=6g --cpus=4 \
 set -o pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y --no-install-recommends ca-certificates curl xz-utils build-essential perl pkg-config libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev patchelf libdbus-1-dev libwayland-dev xvfb xauth
+apt-get install -y --no-install-recommends ca-certificates curl git xz-utils build-essential perl pkg-config libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev patchelf libdbus-1-dev libwayland-dev xvfb xauth
 mkdir -p /work
 tar -C /work -xf /snapshot/source.tar
 cd /work
-curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.100.1
+# Las versiones salen de su única fuente en el propio snapshot.
+rust_version=$(sh scripts/version.sh rust)
+node_version=$(sh scripts/version.sh node)
+npm_version=$(sh scripts/version.sh npm)
+curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain "$rust_version"
 export PATH="/root/.cargo/bin:$PATH"
 rustup component add clippy rustfmt
 case "$(dpkg --print-architecture)" in arm64) node_arch=arm64;; amd64) node_arch=x64;; *) echo "Arquitectura no admitida: $(dpkg --print-architecture)" >&2; exit 1;; esac
-curl -fsSLO "https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-$node_arch.tar.xz"
-curl -fsSLO https://nodejs.org/dist/v26.15.1/SHASUMS256.txt
-grep " node-v26.15.1-linux-$node_arch.tar.xz\$" SHASUMS256.txt | sha256sum --check
-tar -xJf "node-v26.15.1-linux-$node_arch.tar.xz" -C /usr/local --strip-components=1
-npm install --global npm@11.21.3
+node_archive="node-v$node_version-linux-$node_arch.tar.xz"
+curl -fsSLO "https://nodejs.org/dist/v$node_version/$node_archive"
+curl -fsSLO "https://nodejs.org/dist/v$node_version/SHASUMS256.txt"
+grep " $node_archive\$" SHASUMS256.txt | sha256sum --check
+tar -xJf "$node_archive" -C /usr/local --strip-components=1
+npm install --global "npm@$npm_version"
 npm ci
-npm run build
-npm test
-npm run accessibility
-npm run inventory
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --workspace --locked
-npm run interop
+npm --prefix verify ci
+npm --prefix lint ci
+# La misma etapa funcional que `scripts/check.sh`, sin la consulta de dependencias.
+sh scripts/functional.sh
 npm run package -- --bundles deb
 mkdir -p /evidence/interop
 cargo run --locked -p sealedlines-protocol --example interop_generate -- /evidence/interop
