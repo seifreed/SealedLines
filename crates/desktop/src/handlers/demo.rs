@@ -4,7 +4,6 @@ use super::super::{
     LOG_TARGET,
     controller::Controller,
     failure::{Failure, no_demo},
-    routing::DemoAction,
     view::{Exposure, Line, Screen, reveal, visible_lines},
 };
 use sealedlines_app::demo::{Demo, DemoError, Forgery, Step};
@@ -29,15 +28,7 @@ fn viewer_screen(demo: &Demo) -> Screen {
 }
 
 impl Controller {
-    pub(crate) fn handle_demo(&mut self, action: DemoAction) -> Result<(), Failure> {
-        match action {
-            DemoAction::Start => self.demo(),
-            DemoAction::Step(decision) => self.demo_step(decision),
-            DemoAction::Check(forgery) => self.demo_check(forgery),
-            DemoAction::Recipient => self.demo_recipient(),
-        }
-    }
-    fn demo(&mut self) -> Result<(), Failure> {
+    pub(super) fn demo(&mut self) -> Result<(), Failure> {
         self.lock();
         self.session.mode = None;
         let demo = Demo::start(&*self.adapters.clock)?;
@@ -51,7 +42,7 @@ impl Controller {
         );
         Ok(())
     }
-    fn demo_recipient(&mut self) -> Result<(), Failure> {
+    pub(super) fn demo_recipient(&mut self) -> Result<(), Failure> {
         let demo = self.demo.as_ref().ok_or_else(no_demo)?;
         let Screen::Demo { files, .. } = &mut self.display.screen else {
             return Err(no_demo());
@@ -66,7 +57,7 @@ impl Controller {
         *files = Some(known);
         Ok(())
     }
-    fn demo_check(&mut self, forgery: Forgery) -> Result<(), Failure> {
+    pub(super) fn demo_check(&mut self, forgery: Forgery) -> Result<(), Failure> {
         let demo = self.demo.as_mut().ok_or_else(no_demo)?;
         if let Err(error) = demo.check(&*self.adapters.clock, forgery) {
             if error == DemoError::VerifierAccepted {
@@ -95,7 +86,7 @@ impl Controller {
         }
         Ok(())
     }
-    fn demo_step(&mut self, decision: Decision) -> Result<(), Failure> {
+    pub(super) fn demo_step(&mut self, decision: Decision) -> Result<(), Failure> {
         let demo = self.demo.as_mut().ok_or_else(no_demo)?;
         match demo.step(&*self.adapters.clock, decision)? {
             Step::Asked { lines, visible } => {

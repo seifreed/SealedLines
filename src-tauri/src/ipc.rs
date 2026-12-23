@@ -261,7 +261,7 @@ fn run_action(shared: &Arc<Shared>, action: Action) -> Result<View, Rejection> {
     if shared.revoked.swap(false, Ordering::SeqCst) {
         controller.lock();
     }
-    if matches!(action, Action::Unlock { .. }) && !shared.monitor_ready.load(Ordering::SeqCst) {
+    if matches!(action, Action::Unlock(_)) && !shared.monitor_ready.load(Ordering::SeqCst) {
         tracing::warn!(target: LOG_TARGET, event_name = "session.monitor_unavailable",
             "Apertura rechazada: no hay vigilancia de bloqueo del sistema"
         );

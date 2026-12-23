@@ -4,7 +4,7 @@
 use sealedlines_desktop::{
     Action, CaseSummary, CaseView, Comparison, DateOrder, DesktopMode, Exposure, Help,
     ImportReason, Limits, Line, OperationKind, PreviewView, PreviousOption, PreviousStatus,
-    Profile, Purpose, RequestState, ReviewRow, Screen, View, WipeScope,
+    Profile, Purpose, RequestState, ReviewRow, Screen, View, WipeScope, payload,
 };
 use sealedlines_protocol::codes::Matrix;
 
@@ -21,60 +21,67 @@ const ACTIONS: [(&str, Check); 38] = [
     (r#"{"type":"lock"}"#, |a| matches!(a, Action::Lock {})),
     (
         r#"{"type":"select_mode","mode":"viewer"}"#,
-        |a| matches!(a, Action::SelectMode { mode } if *mode == DesktopMode::Viewer),
+        |a| matches!(a, Action::SelectMode(payload::SelectMode { mode }) if *mode == DesktopMode::Viewer),
     ),
     (
         r#"{"type":"unlock","phrase":"frase","confirmation":"otra"}"#,
         |a| {
-            matches!(a, Action::Unlock { phrase, confirmation }
-                if phrase == "frase" && confirmation.as_deref() == Some("otra"))
+            matches!(a, Action::Unlock(payload::Unlock { phrase, confirmation })
+                if phrase.as_str() == "frase"
+                    && confirmation.as_ref().map(|text| text.as_str()) == Some("otra"))
         },
     ),
     (r#"{"type":"list","page":3}"#, |a| {
-        matches!(a, Action::List { page: 3 })
+        matches!(a, Action::List(payload::List { page: 3 }))
     }),
     (
         r#"{"type":"open_case","id":"caso"}"#,
-        |a| matches!(a, Action::OpenCase { id } if id == "caso"),
+        |a| matches!(a, Action::OpenCase(payload::OpenCase { id }) if id == "caso"),
     ),
     (r#"{"type":"import"}"#, |a| matches!(a, Action::Import {})),
     (
         r#"{"type":"review_page","page":2,"query":"busca"}"#,
-        |a| matches!(a, Action::ReviewPage { page: 2, query } if query == "busca"),
+        |a| matches!(a, Action::ReviewPage(payload::ReviewPage { page: 2, query }) if query == "busca"),
     ),
     (r#"{"type":"mark_barrier","record":7}"#, |a| {
-        matches!(a, Action::MarkBarrier { record: 7 })
+        matches!(a, Action::MarkBarrier(payload::MarkBarrier { record: 7 }))
     }),
     (r#"{"type":"set_date_order","day_first":true}"#, |a| {
-        matches!(a, Action::SetDateOrder { day_first: true })
+        matches!(
+            a,
+            Action::SetDateOrder(payload::SetDateOrder { day_first: true })
+        )
     }),
     (r#"{"type":"prepare_range","start":4,"end":9}"#, |a| {
-        matches!(a, Action::PrepareRange { start: 4, end: 9 })
+        matches!(
+            a,
+            Action::PrepareRange(payload::PrepareRange { start: 4, end: 9 })
+        )
     }),
     (
         r#"{"type":"accept_range","boundaries":true,"participants":false,"warnings":true}"#,
         |a| {
             matches!(
                 a,
-                Action::AcceptRange {
+                Action::AcceptRange(payload::AcceptRange {
                     boundaries: true,
                     participants: false,
                     warnings: true
-                }
+                })
             )
         },
     ),
     (
         r#"{"type":"preview_initial","label":"rótulo","slots":[1,5]}"#,
         |a| {
-            matches!(a, Action::PreviewInitial { label, slots }
+            matches!(a, Action::PreviewInitial(payload::PreviewInitial { label, slots })
                 if label == "rótulo" && slots == &[1, 5])
         },
     ),
     (
         r#"{"type":"commit","preview_id":"vista","confirm_all":true,"codes":true}"#,
         |a| {
-            matches!(a, Action::Commit { preview_id, confirm_all: true, codes: true }
+            matches!(a, Action::Commit(payload::Commit { preview_id, confirm_all: true, codes: true })
                 if preview_id == "vista")
         },
     ),
@@ -89,47 +96,53 @@ const ACTIONS: [(&str, Check); 38] = [
     }),
     (
         r#"{"type":"scan_frame","width":64,"height":48,"luma":"AAEC"}"#,
-        |a| matches!(a, Action::ScanFrame { width: 64, height: 48, luma } if luma == "AAEC"),
+        |a| matches!(a, Action::ScanFrame(payload::ScanFrame { width: 64, height: 48, luma }) if luma == "AAEC"),
     ),
     (r#"{"type":"scan_cancel"}"#, |a| {
         matches!(a, Action::ScanCancel {})
     }),
     (
         r#"{"type":"accept_delivery","preview_id":"vista"}"#,
-        |a| matches!(a, Action::AcceptDelivery { preview_id } if preview_id == "vista"),
+        |a| matches!(a, Action::AcceptDelivery(payload::AcceptDelivery { preview_id }) if preview_id == "vista"),
     ),
     (
         r#"{"type":"decide","preview_id":"vista","approve":true,"confirm_all":false,"codes":true}"#,
         |a| {
-            matches!(a, Action::Decide { preview_id, approve: true, confirm_all: false, codes: true }
+            matches!(a, Action::Decide(payload::Decide { preview_id, approve: true, confirm_all: false, codes: true })
                 if preview_id == "vista")
         },
     ),
     (r#"{"type":"request","position":12,"codes":true}"#, |a| {
         matches!(
             a,
-            Action::Request {
+            Action::Request(payload::Request {
                 position: 12,
                 codes: true
-            }
+            })
         )
     }),
     (
         r#"{"type":"compare","id":"abc"}"#,
-        |a| matches!(a, Action::Compare { id } if id == "abc"),
+        |a| matches!(a, Action::Compare(payload::Compare { id }) if id == "abc"),
     ),
     (r#"{"type":"cancel_request","position":3}"#, |a| {
-        matches!(a, Action::CancelRequest { position: 3 })
+        matches!(
+            a,
+            Action::CancelRequest(payload::CancelRequest { position: 3 })
+        )
     }),
     (r#"{"type":"reactivate_request","position":4}"#, |a| {
-        matches!(a, Action::ReactivateRequest { position: 4 })
+        matches!(
+            a,
+            Action::ReactivateRequest(payload::ReactivateRequest { position: 4 })
+        )
     }),
     (
         r#"{"type":"retry","operation":"op"}"#,
-        |a| matches!(a, Action::Retry { operation } if operation == "op"),
+        |a| matches!(a, Action::Retry(payload::Retry { operation }) if operation == "op"),
     ),
     (r#"{"type":"delete","confirmed":true}"#, |a| {
-        matches!(a, Action::Delete { confirmed: true })
+        matches!(a, Action::Delete(payload::Delete { confirmed: true }))
     }),
     (r#"{"type":"share_again"}"#, |a| {
         matches!(a, Action::ShareAgain {})
@@ -137,14 +150,14 @@ const ACTIONS: [(&str, Check); 38] = [
     (r#"{"type":"discard"}"#, |a| matches!(a, Action::Discard {})),
     (r#"{"type":"demo"}"#, |a| matches!(a, Action::Demo {})),
     (r#"{"type":"demo_step","approve":false}"#, |a| {
-        matches!(a, Action::DemoStep { approve: false })
+        matches!(a, Action::DemoStep(payload::DemoStep { approve: false }))
     }),
     (r#"{"type":"demo_check","different_receipt":true}"#, |a| {
         matches!(
             a,
-            Action::DemoCheck {
+            Action::DemoCheck(payload::DemoCheck {
                 different_receipt: true
-            }
+            })
         )
     }),
     (r#"{"type":"demo_recipient"}"#, |a| {
@@ -152,13 +165,13 @@ const ACTIONS: [(&str, Check); 38] = [
     }),
     (
         r#"{"type":"panic","scope":"current","confirmed":true}"#,
-        |a| matches!(a, Action::Panic { scope, confirmed: true } if *scope == WipeScope::Current),
+        |a| matches!(a, Action::Panic(payload::Panic { scope, confirmed: true }) if *scope == WipeScope::Current),
     ),
     (
         r#"{"type":"set_duress","current":"a","phrase":"b","confirmation":"c"}"#,
         |a| {
-            matches!(a, Action::SetDuress { current, phrase, confirmation }
-                if current == "a" && phrase == "b" && confirmation == "c")
+            matches!(a, Action::SetDuress(payload::SetDuress { current, phrase, confirmation })
+                if current.as_str() == "a" && phrase.as_str() == "b" && confirmation.as_str() == "c")
         },
     ),
     (r#"{"type":"clear_duress"}"#, |a| {
@@ -188,15 +201,15 @@ fn ipc_golden_action_defaults_and_rejections() {
     // `codes` es el único campo con valor por omisión.
     assert!(matches!(
         parse(r#"{"type":"commit","preview_id":"x","confirm_all":false}"#).unwrap(),
-        Action::Commit { codes: false, .. }
+        Action::Commit(payload::Commit { codes: false, .. })
     ));
     assert!(matches!(
         parse(r#"{"type":"decide","preview_id":"x","approve":false,"confirm_all":false}"#).unwrap(),
-        Action::Decide { codes: false, .. }
+        Action::Decide(payload::Decide { codes: false, .. })
     ));
     assert!(matches!(
         parse(r#"{"type":"request","position":1}"#).unwrap(),
-        Action::Request { codes: false, .. }
+        Action::Request(payload::Request { codes: false, .. })
     ));
     // La confirmación de la frase admite `null` y también su ausencia.
     for json in [
@@ -205,19 +218,19 @@ fn ipc_golden_action_defaults_and_rejections() {
     ] {
         assert!(matches!(
             parse(json).unwrap(),
-            Action::Unlock {
+            Action::Unlock(payload::Unlock {
                 confirmation: None,
                 ..
-            }
+            })
         ));
     }
     assert!(matches!(
         parse(r#"{"type":"select_mode","mode":"source"}"#).unwrap(),
-        Action::SelectMode { mode } if mode == DesktopMode::Source
+        Action::SelectMode(payload::SelectMode { mode }) if mode == DesktopMode::Source
     ));
     assert!(matches!(
         parse(r#"{"type":"panic","scope":"all","confirmed":false}"#).unwrap(),
-        Action::Panic { scope, confirmed: false } if scope == WipeScope::All
+        Action::Panic(payload::Panic { scope, confirmed: false }) if scope == WipeScope::All
     ));
     for json in [
         // Etiqueta desconocida, ausente o con otra grafía.
@@ -240,6 +253,60 @@ fn ipc_golden_action_defaults_and_rejections() {
     ] {
         assert!(parse(json).is_err(), "{json}");
     }
+}
+
+/// Ninguna acción admite un campo que no sea suyo, lleve o no datos.
+#[test]
+fn ipc_golden_every_action_rejects_an_unknown_field() {
+    for (json, _) in ACTIONS {
+        let body = json.strip_suffix('}').unwrap_or(json);
+        let extended = format!(r#"{body},"extra":1}}"#);
+        assert!(parse(&extended).is_err(), "{extended}");
+    }
+}
+
+/// Texto del rechazo de un JSON que no es una acción.
+fn rejection(json: &str) -> String {
+    parse(json)
+        .err()
+        .map(|error| error.to_string())
+        .unwrap_or_default()
+}
+
+/// El rechazo dice qué sobra, qué falta o qué etiqueta no existe: quien
+/// depura la frontera no tiene que adivinarlo.
+#[test]
+fn ipc_golden_rejections_name_what_is_wrong() {
+    let unknown_tag = rejection(r#"{"type":"desconocida"}"#);
+    assert!(
+        unknown_tag.starts_with("unknown variant `desconocida`"),
+        "{unknown_tag}"
+    );
+    let missing_tag = rejection(r#"{"page":0}"#);
+    assert!(
+        missing_tag.starts_with("missing field `type`"),
+        "{missing_tag}"
+    );
+    let unknown_field = rejection(r#"{"type":"list","page":0,"extra":1}"#);
+    assert!(
+        unknown_field.starts_with("unknown field `extra`"),
+        "{unknown_field}"
+    );
+    let bare_unknown_field = rejection(r#"{"type":"status","extra":1}"#);
+    assert!(
+        bare_unknown_field.starts_with("unknown field `extra`"),
+        "{bare_unknown_field}"
+    );
+    let missing_field = rejection(r#"{"type":"list"}"#);
+    assert!(
+        missing_field.starts_with("missing field `page`"),
+        "{missing_field}"
+    );
+    let wrong_type = rejection(r#"{"type":"list","page":"0"}"#);
+    assert!(
+        wrong_type.starts_with("invalid type: string \"0\""),
+        "{wrong_type}"
+    );
 }
 
 fn view(screen: Screen) -> View {

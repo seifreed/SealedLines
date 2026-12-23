@@ -1,4 +1,5 @@
 use super::*;
+use crate::payload::*;
 use sealedlines_app::{
     OperationId, Reservation,
     test_support::{FakeClock, MemoryGate},
@@ -18,6 +19,11 @@ use std::{cell::RefCell, collections::VecDeque};
 use std::{path::PathBuf, time::Duration};
 use tracing::level_filters::LevelFilter;
 use zeroize::Zeroizing;
+
+/// Una frase tal como la lleva una acción.
+fn secret(text: &str) -> Zeroizing<String> {
+    Zeroizing::new(text.to_owned())
+}
 
 mod actions;
 mod diagnostics;
@@ -138,14 +144,18 @@ fn draft_of(controller: &mut Controller, dialogs: &Dialog, texts: &[&str]) -> Vi
         .collect();
     import_file(controller, dialogs, ".txt", transcript.as_bytes());
     let end = texts.len();
-    run(controller, Action::PrepareRange { start: 1, end }, dialogs);
     run(
         controller,
-        Action::AcceptRange {
+        Action::PrepareRange(PrepareRange { start: 1, end }),
+        dialogs,
+    );
+    run(
+        controller,
+        Action::AcceptRange(AcceptRange {
             boundaries: true,
             participants: true,
             warnings: true,
-        },
+        }),
         dialogs,
     )
 }
@@ -206,13 +216,13 @@ fn run(controller: &mut Controller, action: Action, dialogs: &Dialog) -> View {
 }
 /// Elige el modo y abre su almacén, creándolo si hace falta.
 fn unlock(controller: &mut Controller, mode: DesktopMode, dialogs: &Dialog) {
-    run(controller, Action::SelectMode { mode }, dialogs);
+    run(controller, Action::SelectMode(SelectMode { mode }), dialogs);
     run(
         controller,
-        Action::Unlock {
-            phrase: PHRASE.into(),
-            confirmation: Some(PHRASE.into()),
-        },
+        Action::Unlock(Unlock {
+            phrase: secret(PHRASE),
+            confirmation: Some(secret(PHRASE)),
+        }),
         dialogs,
     );
 }
@@ -318,39 +328,39 @@ fn action_index(action: &Action) -> usize {
         Action::Interact {} => 1,
         Action::Home {} => 2,
         Action::Lock {} => 3,
-        Action::SelectMode { .. } => 4,
-        Action::Unlock { .. } => 5,
-        Action::List { .. } => 6,
-        Action::OpenCase { .. } => 7,
+        Action::SelectMode(_) => 4,
+        Action::Unlock(_) => 5,
+        Action::List(_) => 6,
+        Action::OpenCase(_) => 7,
         Action::Import {} => 8,
-        Action::ReviewPage { .. } => 9,
-        Action::MarkBarrier { .. } => 10,
-        Action::SetDateOrder { .. } => 11,
-        Action::PrepareRange { .. } => 12,
-        Action::AcceptRange { .. } => 13,
-        Action::PreviewInitial { .. } => 14,
-        Action::Commit { .. } => 15,
+        Action::ReviewPage(_) => 9,
+        Action::MarkBarrier(_) => 10,
+        Action::SetDateOrder(_) => 11,
+        Action::PrepareRange(_) => 12,
+        Action::AcceptRange(_) => 13,
+        Action::PreviewInitial(_) => 14,
+        Action::Commit(_) => 15,
         Action::ChooseExchange {} => 16,
         Action::CodesDone {} => 17,
         Action::ScanStart {} => 18,
-        Action::ScanFrame { .. } => 19,
+        Action::ScanFrame(_) => 19,
         Action::ScanCancel {} => 20,
-        Action::AcceptDelivery { .. } => 21,
-        Action::Decide { .. } => 22,
-        Action::Request { .. } => 23,
-        Action::Compare { .. } => 24,
-        Action::CancelRequest { .. } => 25,
-        Action::ReactivateRequest { .. } => 26,
-        Action::Retry { .. } => 27,
-        Action::Delete { .. } => 28,
+        Action::AcceptDelivery(_) => 21,
+        Action::Decide(_) => 22,
+        Action::Request(_) => 23,
+        Action::Compare(_) => 24,
+        Action::CancelRequest(_) => 25,
+        Action::ReactivateRequest(_) => 26,
+        Action::Retry(_) => 27,
+        Action::Delete(_) => 28,
         Action::ShareAgain {} => 29,
         Action::Discard {} => 30,
         Action::Demo {} => 31,
-        Action::DemoStep { .. } => 32,
-        Action::DemoCheck { .. } => 33,
+        Action::DemoStep(_) => 32,
+        Action::DemoCheck(_) => 33,
         Action::DemoRecipient {} => 34,
-        Action::Panic { .. } => 35,
-        Action::SetDuress { .. } => 36,
+        Action::Panic(_) => 35,
+        Action::SetDuress(_) => 36,
         Action::ClearDuress {} => 37,
     }
 }
@@ -452,48 +462,56 @@ fn exchange_until_request(
         ".txt",
         include_bytes!("../../../../examples/whatsapp/android.txt"),
     );
-    run(c, Action::PrepareRange { start: 2, end: 4 }, d);
     run(
         c,
-        Action::AcceptRange {
+        Action::PrepareRange(PrepareRange { start: 2, end: 4 }),
+        d,
+    );
+    run(
+        c,
+        Action::AcceptRange(AcceptRange {
             boundaries: true,
             participants: true,
             warnings: true,
-        },
+        }),
         d,
     );
     let ticket = preview_id(run(
         c,
-        Action::PreviewInitial {
+        Action::PreviewInitial(PreviewInitial {
             label: "Redacción ficticia".into(),
             slots: vec![3],
-        },
+        }),
         d,
     ));
     let initial = temp.join("initial.slines");
     d.save.borrow_mut().push_back(initial.clone());
     let id = case_of(run(
         c,
-        Action::Commit {
+        Action::Commit(Commit {
             preview_id: ticket,
             confirm_all: false,
             codes: false,
-        },
+        }),
         d,
     ))
     .receipt_id;
     unlock(c, DesktopMode::Viewer, d);
     d.open.borrow_mut().push_back(initial);
     let ticket = preview_id(run(c, Action::ChooseExchange {}, d));
-    run(c, Action::AcceptDelivery { preview_id: ticket }, d);
+    run(
+        c,
+        Action::AcceptDelivery(AcceptDelivery { preview_id: ticket }),
+        d,
+    );
     let request = temp.join("request.slines");
     d.save.borrow_mut().push_back(request.clone());
     run(
         c,
-        Action::Request {
+        Action::Request(Request {
             position: 2,
             codes: false,
-        },
+        }),
         d,
     );
     (id, request)
@@ -503,19 +521,19 @@ fn exchange_until_request(
 fn frame_action(matrix: &Matrix) -> Action {
     use base64::{Engine, prelude::BASE64_STANDARD};
     let (width, height, luma) = sealedlines_protocol::test_support::render(matrix, 4, 24).unwrap();
-    Action::ScanFrame {
+    Action::ScanFrame(ScanFrame {
         width,
         height,
         luma: BASE64_STANDARD.encode(luma),
-    }
+    })
 }
 fn blank_frame() -> Action {
     use base64::{Engine, prelude::BASE64_STANDARD};
-    Action::ScanFrame {
+    Action::ScanFrame(ScanFrame {
         width: 64,
         height: 64,
         luma: BASE64_STANDARD.encode([200u8; 64 * 64]),
-    }
+    })
 }
 fn frames_of(view: View, expected: OperationKind) -> Vec<Matrix> {
     let Screen::Codes { kind, frames, .. } = view.screen else {

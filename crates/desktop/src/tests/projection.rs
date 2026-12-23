@@ -13,7 +13,7 @@ fn accepted(c: &mut Controller, action: Action, d: &Dialog) -> bool {
 }
 /// Vuelve a abrir el expediente: la proyección del estado guardado.
 fn reopened(c: &mut Controller, id: &str, d: &Dialog) -> CaseView {
-    case_of(run(c, Action::OpenCase { id: id.into() }, d))
+    case_of(run(c, Action::OpenCase(OpenCase { id: id.into() }), d))
 }
 /// Posiciones del recibo y sus dos vecinas de fuera del tramo.
 fn every_position(case: &CaseView) -> std::ops::RangeInclusive<u16> {
@@ -31,7 +31,7 @@ fn permissions_are_the_decision(c: &mut Controller, id: &str, d: &Dialog) -> [us
         let allowed = case.requestable.contains(&position);
         let codes = true;
         assert_eq!(
-            accepted(c, Action::Request { position, codes }, d),
+            accepted(c, Action::Request(Request { position, codes }), d),
             allowed,
             "pedir {position}"
         );
@@ -41,7 +41,7 @@ fn permissions_are_the_decision(c: &mut Controller, id: &str, d: &Dialog) -> [us
         let case = reopened(c, id, d);
         let allowed = case.cancellable.contains(&position);
         assert_eq!(
-            accepted(c, Action::CancelRequest { position }, d),
+            accepted(c, Action::CancelRequest(CancelRequest { position }), d),
             allowed,
             "cancelar {position}"
         );
@@ -51,7 +51,11 @@ fn permissions_are_the_decision(c: &mut Controller, id: &str, d: &Dialog) -> [us
         let case = reopened(c, id, d);
         let allowed = case.reactivable.contains(&position);
         assert_eq!(
-            accepted(c, Action::ReactivateRequest { position }, d),
+            accepted(
+                c,
+                Action::ReactivateRequest(ReactivateRequest { position }),
+                d
+            ),
             allowed,
             "reactivar {position}"
         );
@@ -87,10 +91,10 @@ fn previous_is_the_decision(c: &mut Controller, id: &str, d: &Dialog) {
         };
         assert_eq!(option.status, expected, "anterior de {}", option.position);
         assert!(option.request.is_none_or(|position| position == target));
-        let action = Action::Request {
+        let action = Action::Request(Request {
             position: target,
             codes: true,
-        };
+        });
         assert_eq!(
             accepted(c, action, d),
             option.request.is_some(),
@@ -121,12 +125,12 @@ fn grant_and_accept(c: &mut Controller, d: &Dialog, request: PathBuf, temp: &std
     d.save.borrow_mut().push_back(grant.clone());
     let source = case_of(run(
         c,
-        Action::Decide {
+        Action::Decide(Decide {
             preview_id: ticket,
             approve: true,
             confirm_all: false,
             codes: false,
-        },
+        }),
         d,
     ));
     // En la fuente, la entrega inicial lleva su nombre y lo demás amplía.
@@ -144,7 +148,30 @@ fn grant_and_accept(c: &mut Controller, d: &Dialog, request: PathBuf, temp: &std
     unlock(c, DesktopMode::Viewer, d);
     d.open.borrow_mut().push_back(grant);
     let ticket = preview_id(run(c, Action::ChooseExchange {}, d));
-    run(c, Action::AcceptDelivery { preview_id: ticket }, d);
+    run(
+        c,
+        Action::AcceptDelivery(AcceptDelivery { preview_id: ticket }),
+        d,
+    );
+}
+
+/// Las salidas del lector son peticiones; mostrarlas dice lo mismo.
+fn outputs_are_requests(c: &mut Controller, case: CaseView, d: &Dialog) {
+    assert_eq!(case.operation_kinds.len(), 1);
+    for (operation, _) in case.operations {
+        assert_eq!(case.operation_kinds[&operation], OperationKind::Request);
+        let ticket = preview_id(run(c, Action::Retry(Retry { operation }), d));
+        let shown = run(
+            c,
+            Action::Commit(Commit {
+                preview_id: ticket,
+                confirm_all: false,
+                codes: true,
+            }),
+            d,
+        );
+        frames_of(shown, OperationKind::Request);
+    }
 }
 
 #[test]
@@ -162,22 +189,7 @@ fn projection_case_permissions_are_the_decision() {
         (&case.cancellable[..], &case.reactivable[..]),
         (&[2][..], &[][..])
     );
-    // Las salidas del lector son peticiones; mostrarlas dice lo mismo.
-    assert_eq!(case.operation_kinds.len(), 1);
-    for (operation, _) in case.operations {
-        assert_eq!(case.operation_kinds[&operation], OperationKind::Request);
-        let ticket = preview_id(run(&mut c, Action::Retry { operation }, &d));
-        let shown = run(
-            &mut c,
-            Action::Commit {
-                preview_id: ticket,
-                confirm_all: false,
-                codes: true,
-            },
-            &d,
-        );
-        frames_of(shown, OperationKind::Request);
-    }
+    outputs_are_requests(&mut c, case, &d);
     assert!(exchange_is_the_decision(&mut c, &id, &d));
     previous_is_the_decision(&mut c, &id, &d);
     // Se piden todas las privadas, se cancelan todas y se reactivan todas.
@@ -190,14 +202,18 @@ fn projection_case_permissions_are_the_decision() {
     assert!(case.requests.contains(&(2, RequestState::Satisfied)));
     assert!(!case.cancellable.contains(&2) && !case.reactivable.contains(&2));
     previous_is_the_decision(&mut c, &id, &d);
-    run(&mut c, Action::CancelRequest { position: 1 }, &d);
+    run(
+        &mut c,
+        Action::CancelRequest(CancelRequest { position: 1 }),
+        &d,
+    );
     // Una cancelada no se pide; una satisfecha ni se cancela ni se reactiva.
     assert_eq!(
         permissions_are_the_decision(&mut c, &id, &d),
         [private - 2, private - 2, private - 1]
     );
     // Con discrepancia en el cotejo solo queda cancelar.
-    let view = c.dispatch(Action::Compare { id: "otro".into() }, &d);
+    let view = c.dispatch(Action::Compare(Compare { id: "otro".into() }), &d);
     assert_eq!(view.error_code, Some("PROTO_COMPARE_MISMATCH"));
     let case = case_of(view);
     assert_eq!(case.comparison, Some(Comparison::Mismatch));
@@ -209,7 +225,7 @@ fn projection_case_permissions_are_the_decision() {
         permissions_are_the_decision(&mut c, &id, &d),
         [0, private - 1, 0]
     );
-    let case = case_of(run(&mut c, Action::Compare { id: id.clone() }, &d));
+    let case = case_of(run(&mut c, Action::Compare(Compare { id: id.clone() }), &d));
     assert_eq!(case.comparison, Some(Comparison::Matched));
     assert!(exchange_is_the_decision(&mut c, &id, &d));
 }
@@ -228,7 +244,7 @@ fn transcript(count: usize) -> Vec<u8> {
 }
 fn review(c: &mut Controller, page: usize, d: &Dialog) -> (usize, bool) {
     let query = String::new();
-    let view = run(c, Action::ReviewPage { page, query }, d);
+    let view = run(c, Action::ReviewPage(ReviewPage { page, query }), d);
     let Screen::Import { rows, has_next, .. } = view.screen else {
         panic!("Revisión de la importación")
     };
@@ -237,7 +253,7 @@ fn review(c: &mut Controller, page: usize, d: &Dialog) -> (usize, bool) {
 fn listed(c: &mut Controller, page: usize, d: &Dialog) -> (usize, bool) {
     let Screen::Cases {
         cases, has_next, ..
-    } = run(c, Action::List { page }, d).screen
+    } = run(c, Action::List(List { page }), d).screen
     else {
         panic!("Lista de expedientes")
     };
@@ -300,13 +316,13 @@ fn projection_limits_are_the_ones_the_core_enforces() {
     let mode = DesktopMode::Source;
     let create = |root: &str, phrase: String| {
         let mut c = disk_controller(temp.path().join(root));
-        let limits = run(&mut c, Action::SelectMode { mode }, &d).limits;
+        let limits = run(&mut c, Action::SelectMode(SelectMode { mode }), &d).limits;
         let confirmation = Some(phrase.clone());
         let view = c.dispatch(
-            Action::Unlock {
-                phrase,
-                confirmation,
-            },
+            Action::Unlock(Unlock {
+                phrase: phrase.into(),
+                confirmation: confirmation.map(Into::into),
+            }),
             &d,
         );
         (c, limits, view.error_code)
@@ -323,7 +339,7 @@ fn projection_limits_are_the_ones_the_core_enforces() {
     assert_eq!(code, None);
     draft_of(&mut c, &d, &["Texto ficticio"]);
     let mut preview = |label: String, slots: Vec<u16>| {
-        c.dispatch(Action::PreviewInitial { label, slots }, &d)
+        c.dispatch(Action::PreviewInitial(PreviewInitial { label, slots }), &d)
             .error_code
     };
     assert_eq!(preview("ñ".repeat(limits.label_max_chars), vec![1]), None);
@@ -387,7 +403,7 @@ fn projection_help_follows_the_import_read_failures() {
     // La ayuda acompaña al fallo, no se queda en la pantalla.
     assert_eq!(run(&mut c, Action::Status {}, &d).help, None);
     import_file(&mut c, &d, ".txt", &transcript(3));
-    let view = c.dispatch(Action::PrepareRange { start: 3, end: 9 }, &d);
+    let view = c.dispatch(Action::PrepareRange(PrepareRange { start: 3, end: 9 }), &d);
     assert_eq!((view.error_code, view.help), (Some("IMP_RANGE"), None));
 }
 
@@ -399,7 +415,8 @@ fn projection_import_rows_cite_lines_and_flag_invisible_text() {
     let rows_of = |c: &mut Controller, suffix: &str, bytes: &[u8]| {
         import_file(c, &d, suffix, bytes);
         let query = String::new();
-        let Screen::Import { rows, .. } = run(c, Action::ReviewPage { page: 0, query }, &d).screen
+        let Screen::Import { rows, .. } =
+            run(c, Action::ReviewPage(ReviewPage { page: 0, query }), &d).screen
         else {
             panic!("Revisión de la importación")
         };
@@ -445,7 +462,8 @@ fn projection_demo_marks_what_the_example_delivered_and_asked() {
         assert!(authorized.iter().all(shown));
         (stage, authorized, proposed)
     };
-    let step = |c: &mut Controller, approve| marks(run(c, Action::DemoStep { approve }, &d));
+    let step =
+        |c: &mut Controller, approve| marks(run(c, Action::DemoStep(DemoStep { approve }), &d));
     assert_eq!(marks(run(&mut c, Action::Demo {}, &d)), (0, vec![], vec![]));
     assert_eq!(step(&mut c, true), (1, vec![3], vec![2]));
     // Denegada: se vuelve al principio sin nada señalado.

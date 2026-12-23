@@ -4,7 +4,6 @@ use super::super::{
     action::DesktopMode,
     controller::{Controller, Drafting},
     failure::{Failure, UI_STATE, fail, no_mode},
-    routing::{CaseAction, SessionAction},
     session::Pending,
     view::{CaseSummary, CaseView, PreviewView, Screen, private_lines, reveal},
 };
@@ -32,51 +31,21 @@ fn summary(entry: CaseEntry) -> CaseSummary {
 }
 
 impl Controller {
-    pub(crate) fn handle_session(&mut self, action: SessionAction) -> Result<(), Failure> {
-        match action {
-            SessionAction::Status => Ok(()),
-            SessionAction::Interact => self.interact(),
-            SessionAction::Home => self.go_home(),
-            SessionAction::Lock => self.lock_store(),
-            SessionAction::SelectMode(mode) => self.select_mode(mode),
-            SessionAction::Unlock {
-                phrase,
-                confirmation,
-            } => self.unlock(phrase, confirmation),
-            SessionAction::Panic { scope, confirmed } => self.panic(scope, confirmed),
-            SessionAction::SetDuress {
-                current,
-                phrase,
-                confirmation,
-            } => self.set_duress(&current, &phrase, &confirmation),
-            SessionAction::ClearDuress => self.clear_duress(),
-        }
-    }
-    pub(crate) fn handle_case(&mut self, action: CaseAction) -> Result<(), Failure> {
-        match action {
-            CaseAction::List { page } => self.list(page),
-            CaseAction::Open { id } => self.open_case(id),
-            CaseAction::Delete { confirmed } => self.delete(confirmed),
-            CaseAction::Discard => self.discard(),
-            CaseAction::ShareAgain => self.share_again(),
-            CaseAction::Retry(operation_id) => self.retry(operation_id),
-        }
-    }
-    fn interact(&mut self) -> Result<(), Failure> {
+    pub(super) fn interact(&mut self) -> Result<(), Failure> {
         self.vault()?;
         Ok(())
     }
-    fn go_home(&mut self) -> Result<(), Failure> {
+    pub(super) fn go_home(&mut self) -> Result<(), Failure> {
         self.lock();
         self.session.mode = None;
         self.display.screen = Screen::Home {};
         Ok(())
     }
-    fn lock_store(&mut self) -> Result<(), Failure> {
+    pub(super) fn lock_store(&mut self) -> Result<(), Failure> {
         self.lock();
         Ok(())
     }
-    fn select_mode(&mut self, mode: DesktopMode) -> Result<(), Failure> {
+    pub(super) fn select_mode(&mut self, mode: DesktopMode) -> Result<(), Failure> {
         self.lock();
         self.session.mode = Some(mode);
         tracing::info!(
@@ -90,7 +59,7 @@ impl Controller {
         };
         Ok(())
     }
-    fn unlock(
+    pub(super) fn unlock(
         &mut self,
         phrase: Zeroizing<String>,
         confirmation: Option<Zeroizing<String>>,
@@ -129,7 +98,7 @@ impl Controller {
         self.display.screen = Screen::Case { case };
         Ok(())
     }
-    fn delete(&mut self, confirmed: bool) -> Result<(), Failure> {
+    pub(super) fn delete(&mut self, confirmed: bool) -> Result<(), Failure> {
         let id = self.id()?;
         app::cases::delete_case(self.vault()?, &id, confirmed)?;
         // El almacén anuncia el borrado real; aquí solo el paso de la vista.
@@ -142,13 +111,13 @@ impl Controller {
         self.display.message = "Expediente eliminado solo de este almacén. Las copias compartidas permanecen fuera de tu control".into();
         self.list(0)
     }
-    fn discard(&mut self) -> Result<(), Failure> {
+    pub(super) fn discard(&mut self) -> Result<(), Failure> {
         self.drafting = Drafting::default();
         self.focus.ticket = None;
         self.list(0)
     }
     /// Ofrece el tramo de un expediente ya emitido a otro destinatario.
-    fn share_again(&mut self) -> Result<(), Failure> {
+    pub(super) fn share_again(&mut self) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
         let id = self.id()?;
         let rows = app::cases::source_lines(self.vault()?, &id)?;
@@ -160,7 +129,7 @@ impl Controller {
         Ok(())
     }
     /// Vuelve a enseñar una salida reservada antes de exportarla otra vez.
-    fn retry(&mut self, operation_id: OperationId) -> Result<(), Failure> {
+    pub(super) fn retry(&mut self, operation_id: OperationId) -> Result<(), Failure> {
         let id = self.id()?;
         let (positions, lines) = match app::retry::preview_retry(self.vault()?, &id, &operation_id)?
         {

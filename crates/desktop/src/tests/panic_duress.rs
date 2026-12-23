@@ -8,12 +8,12 @@ const REAL: &str = "frase real sintética del escritorio";
 const DURESS: &str = "frase de coacción sintética escritorio";
 
 fn enter(c: &mut Controller, mode: DesktopMode, phrase: &str, create: bool, d: &Dialog) -> View {
-    run(c, Action::SelectMode { mode }, d);
+    run(c, Action::SelectMode(SelectMode { mode }), d);
     c.dispatch(
-        Action::Unlock {
-            phrase: phrase.into(),
-            confirmation: create.then(|| phrase.into()),
-        },
+        Action::Unlock(Unlock {
+            phrase: secret(phrase),
+            confirmation: create.then(|| secret(phrase)),
+        }),
         d,
     )
 }
@@ -49,11 +49,11 @@ fn coercible(c: &mut Controller, d: &Dialog) {
     probe::store(c).save_source(&stored_case(), None).unwrap();
     run(
         c,
-        Action::SetDuress {
-            current: REAL.into(),
-            phrase: DURESS.into(),
-            confirmation: DURESS.into(),
-        },
+        Action::SetDuress(SetDuress {
+            current: secret(REAL),
+            phrase: secret(DURESS),
+            confirmation: secret(DURESS),
+        }),
         d,
     );
     run(c, Action::Lock {}, d);
@@ -95,17 +95,17 @@ fn fresh_install_unlock(d: &Dialog, fresh_root: PathBuf) -> (View, View, Vec<Val
     run(&mut fresh, Action::Lock {}, d);
     run(
         &mut fresh,
-        Action::SelectMode {
+        Action::SelectMode(SelectMode {
             mode: DesktopMode::Source,
-        },
+        }),
         d,
     );
     let (normal, normal_events) = capture(|| {
         fresh.dispatch(
-            Action::Unlock {
-                phrase: DURESS.into(),
+            Action::Unlock(Unlock {
+                phrase: secret(DURESS),
                 confirmation: None,
-            },
+            }),
             d,
         )
     });
@@ -117,18 +117,18 @@ fn coerced_unlock(c: &mut Controller, d: &Dialog) -> (View, Vec<Value>) {
     coercible(c, d);
     let screen = run(
         c,
-        Action::SelectMode {
+        Action::SelectMode(SelectMode {
             mode: DesktopMode::Source,
-        },
+        }),
         d,
     );
     assert!(matches!(screen.screen, Screen::Unlock { exists: true }));
     let (coerced, coerced_events) = capture(|| {
         c.dispatch(
-            Action::Unlock {
-                phrase: DURESS.into(),
+            Action::Unlock(Unlock {
+                phrase: secret(DURESS),
                 confirmation: None,
-            },
+            }),
             d,
         )
     });
@@ -143,9 +143,9 @@ fn only_the_duress_phrase_opens_afterwards(c: &mut Controller, d: &Dialog) {
     assert!(view.error.is_none());
     let view = run(
         c,
-        Action::SelectMode {
+        Action::SelectMode(SelectMode {
             mode: DesktopMode::Viewer,
-        },
+        }),
         d,
     );
     assert!(matches!(view.screen, Screen::Unlock { exists: false }));
@@ -153,10 +153,10 @@ fn only_the_duress_phrase_opens_afterwards(c: &mut Controller, d: &Dialog) {
     // Tras una coacción el registro sigue anotando las creaciones corrientes.
     let (view, events) = capture(|| {
         c.dispatch(
-            Action::Unlock {
-                phrase: REAL.into(),
-                confirmation: Some(REAL.into()),
-            },
+            Action::Unlock(Unlock {
+                phrase: secret(REAL),
+                confirmation: Some(secret(REAL)),
+            }),
             d,
         )
     });
@@ -228,17 +228,17 @@ fn real_and_wrong_phrases_behave_as_before_with_a_duress_phrase_set() {
     let wrong = |c: &mut Controller| {
         run(
             c,
-            Action::SelectMode {
+            Action::SelectMode(SelectMode {
                 mode: DesktopMode::Source,
-            },
+            }),
             &d,
         );
         capture(|| {
             c.dispatch(
-                Action::Unlock {
-                    phrase: "otra frase sintética que no abre".into(),
+                Action::Unlock(Unlock {
+                    phrase: secret("otra frase sintética que no abre"),
                     confirmation: None,
-                },
+                }),
                 &d,
             )
         })
@@ -282,17 +282,17 @@ fn duress_that_cannot_finish_looks_like_a_wrong_phrase() {
     run(&mut plain, Action::Lock {}, &d);
     run(
         &mut plain,
-        Action::SelectMode {
+        Action::SelectMode(SelectMode {
             mode: DesktopMode::Source,
-        },
+        }),
         &d,
     );
     let (expected, expected_events) = capture(|| {
         plain.dispatch(
-            Action::Unlock {
-                phrase: DURESS.into(),
+            Action::Unlock(Unlock {
+                phrase: secret(DURESS),
                 confirmation: None,
-            },
+            }),
             &d,
         )
     });
@@ -301,17 +301,17 @@ fn duress_that_cannot_finish_looks_like_a_wrong_phrase() {
     let other = other_session(&root, sealedlines_app::Mode::Viewer);
     run(
         &mut c,
-        Action::SelectMode {
+        Action::SelectMode(SelectMode {
             mode: DesktopMode::Source,
-        },
+        }),
         &d,
     );
     let (view, events) = capture(|| {
         c.dispatch(
-            Action::Unlock {
-                phrase: DURESS.into(),
+            Action::Unlock(Unlock {
+                phrase: secret(DURESS),
                 confirmation: None,
-            },
+            }),
             &d,
         )
     });
@@ -329,16 +329,18 @@ fn duress_settings_leave_no_log_and_need_an_open_vault() {
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = disk_controller(temp.path().join("vaults"));
-    let set = |current: &str, phrase: &str, confirmation: &str| Action::SetDuress {
-        current: current.into(),
-        phrase: phrase.into(),
-        confirmation: confirmation.into(),
+    let set = |current: &str, phrase: &str, confirmation: &str| {
+        Action::SetDuress(SetDuress {
+            current: secret(current),
+            phrase: secret(phrase),
+            confirmation: secret(confirmation),
+        })
     };
     run(
         &mut c,
-        Action::SelectMode {
+        Action::SelectMode(SelectMode {
             mode: DesktopMode::Source,
-        },
+        }),
         &d,
     );
     let (view, events) = capture(|| c.dispatch(set(REAL, DURESS, DURESS), &d));
@@ -386,10 +388,10 @@ fn duress_settings_leave_no_log_and_need_an_open_vault() {
 }
 
 fn wipe(scope: WipeScope) -> Action {
-    Action::Panic {
+    Action::Panic(Panic {
         scope,
         confirmed: true,
-    }
+    })
 }
 /// Sin confirmación no se borra nada y el almacén sigue abierto.
 fn unconfirmed_wipe_changes_nothing(
@@ -400,10 +402,10 @@ fn unconfirmed_wipe_changes_nothing(
 ) {
     let (view, events) = capture(|| {
         c.dispatch(
-            Action::Panic {
+            Action::Panic(Panic {
                 scope: WipeScope::All,
                 confirmed: false,
-            },
+            }),
             d,
         )
     });
@@ -440,9 +442,9 @@ fn wipe_current_mode_from_open_vault(
     // El modo borrado vuelve a ofrecer la creación, con cualquier frase.
     let view = run(
         c,
-        Action::SelectMode {
+        Action::SelectMode(SelectMode {
             mode: DesktopMode::Source,
-        },
+        }),
         d,
     );
     assert!(matches!(view.screen, Screen::Unlock { exists: false }));
@@ -456,9 +458,9 @@ fn wipe_everything_from_lock_screen(
 ) {
     let view = run(
         c,
-        Action::SelectMode {
+        Action::SelectMode(SelectMode {
             mode: DesktopMode::Viewer,
-        },
+        }),
         d,
     );
     assert!(matches!(view.screen, Screen::Unlock { exists: true }));
@@ -515,10 +517,10 @@ fn panic_wipe_that_cannot_finish_says_so_and_can_be_repeated() {
     coercible(&mut c, &d);
     // Otra sesión mantiene abierto el lector.
     let other = other_session(&root, sealedlines_app::Mode::Viewer);
-    let wipe = Action::Panic {
+    let wipe = Action::Panic(Panic {
         scope: WipeScope::All,
         confirmed: true,
-    };
+    });
     let (view, events) = capture(|| c.dispatch(wipe, &d));
     assert_eq!(
         view.error.as_deref(),
@@ -536,10 +538,10 @@ fn panic_wipe_that_cannot_finish_says_so_and_can_be_repeated() {
     drop(other);
     run(
         &mut c,
-        Action::Panic {
+        Action::Panic(Panic {
             scope: WipeScope::All,
             confirmed: true,
-        },
+        }),
         &d,
     );
     assert!(!root.exists());

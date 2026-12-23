@@ -9,13 +9,13 @@ const CHAT: &str = "CHAT_CENTINELA.txt";
 const OTHER_RECEIPT: &str = "RECIBO_CENTINELA_ajeno";
 
 fn unlock_with(r: &mut Recorder, c: &mut Controller, d: &Dialog, mode: DesktopMode) {
-    r.ok(c, Action::SelectMode { mode }, d);
+    r.ok(c, Action::SelectMode(SelectMode { mode }), d);
     r.ok(
         c,
-        Action::Unlock {
-            phrase: PHRASE.into(),
-            confirmation: Some(PHRASE.into()),
-        },
+        Action::Unlock(Unlock {
+            phrase: secret(PHRASE),
+            confirmation: Some(secret(PHRASE)),
+        }),
         d,
     );
 }
@@ -31,7 +31,7 @@ fn locked_polling_and_refusal(r: &mut Recorder, c: &mut Controller, d: &Dialog) 
 fn source_imports_and_reviews(r: &mut Recorder, c: &mut Controller, d: &Dialog, chat: PathBuf) {
     unlock_with(r, c, d, DesktopMode::Source);
     r.ok(c, Action::Interact {}, d);
-    r.ok(c, Action::List { page: 0 }, d);
+    r.ok(c, Action::List(List { page: 0 }), d);
     r.ok(c, Action::Import {}, d); // diálogo cancelado
     d.open.borrow_mut().push_back(chat);
     let v = r.ok(c, Action::Import {}, d);
@@ -42,31 +42,39 @@ fn source_imports_and_reviews(r: &mut Recorder, c: &mut Controller, d: &Dialog, 
     );
     r.ok(
         c,
-        Action::ReviewPage {
+        Action::ReviewPage(ReviewPage {
             page: 0,
             query: QUERY.into(),
-        },
+        }),
         d,
     );
     // El archivo ya demuestra el orden de fecha: no se puede imponer otro.
     assert_eq!(
-        r.act(c, Action::SetDateOrder { day_first: false }, d)
-            .error
-            .as_deref(),
+        r.act(
+            c,
+            Action::SetDateOrder(SetDateOrder { day_first: false }),
+            d
+        )
+        .error
+        .as_deref(),
         Some(ImportError::DateOrder.message())
     );
-    r.ok(c, Action::PrepareRange { start: 2, end: 4 }, d);
     r.ok(
         c,
-        Action::AcceptRange {
+        Action::PrepareRange(PrepareRange { start: 2, end: 4 }),
+        d,
+    );
+    r.ok(
+        c,
+        Action::AcceptRange(AcceptRange {
             boundaries: true,
             participants: true,
             warnings: true,
-        },
+        }),
         d,
     );
     assert_eq!(
-        r.act(c, Action::MarkBarrier { record: 1 }, d)
+        r.act(c, Action::MarkBarrier(MarkBarrier { record: 1 }), d)
             .error
             .as_deref(),
         Some("Importa una conversación")
@@ -81,32 +89,32 @@ fn source_issues_and_retries(
 ) -> (String, PathBuf) {
     let ticket = preview_id(r.ok(
         c,
-        Action::PreviewInitial {
+        Action::PreviewInitial(PreviewInitial {
             label: LABEL.into(),
             slots: vec![3],
-        },
+        }),
         d,
     ));
     let initial = temp.join("initial.slines");
     d.save.borrow_mut().push_back(initial.clone());
     let case = case_of(r.ok(
         c,
-        Action::Commit {
+        Action::Commit(Commit {
             preview_id: ticket.clone(),
             confirm_all: false,
             codes: false,
-        },
+        }),
         d,
     ));
     let id = case.receipt_id.clone();
     assert!(
         r.act(
             c,
-            Action::Commit {
+            Action::Commit(Commit {
                 preview_id: ticket,
                 confirm_all: false,
                 codes: false
-            },
+            }),
             d
         )
         .error
@@ -114,21 +122,21 @@ fn source_issues_and_retries(
     );
     let ticket = preview_id(r.ok(
         c,
-        Action::Retry {
+        Action::Retry(Retry {
             operation: case.operations[0].0.clone(),
-        },
+        }),
         d,
     ));
     r.ok(
         c,
-        Action::Commit {
+        Action::Commit(Commit {
             preview_id: ticket,
             confirm_all: false,
             codes: false,
-        },
+        }),
         d,
     ); // exportación cancelada
-    r.ok(c, Action::OpenCase { id: id.clone() }, d);
+    r.ok(c, Action::OpenCase(OpenCase { id: id.clone() }), d);
     r.ok(c, Action::ShareAgain {}, d);
     r.ok(c, Action::Discard {}, d);
     (id, initial)
@@ -145,31 +153,39 @@ fn viewer_accepts_requests_and_compares(
     unlock_with(r, c, d, DesktopMode::Viewer);
     d.open.borrow_mut().push_back(initial);
     let ticket = preview_id(r.ok(c, Action::ChooseExchange {}, d));
-    r.ok(c, Action::AcceptDelivery { preview_id: ticket }, d);
+    r.ok(
+        c,
+        Action::AcceptDelivery(AcceptDelivery { preview_id: ticket }),
+        d,
+    );
     let request = temp.join("request.slines");
     d.save.borrow_mut().push_back(request.clone());
     r.ok(
         c,
-        Action::Request {
+        Action::Request(Request {
             position: 2,
             codes: false,
-        },
+        }),
         d,
     );
-    r.ok(c, Action::CancelRequest { position: 2 }, d);
-    r.ok(c, Action::ReactivateRequest { position: 2 }, d);
+    r.ok(c, Action::CancelRequest(CancelRequest { position: 2 }), d);
+    r.ok(
+        c,
+        Action::ReactivateRequest(ReactivateRequest { position: 2 }),
+        d,
+    );
     assert!(
         r.act(
             c,
-            Action::Compare {
+            Action::Compare(Compare {
                 id: OTHER_RECEIPT.into()
-            },
+            }),
             d
         )
         .error
         .is_some()
     );
-    r.ok(c, Action::Compare { id: id.to_owned() }, d);
+    r.ok(c, Action::Compare(Compare { id: id.to_owned() }), d);
     request
 }
 /// Fuente: decisión sobre la petición. Devuelve el archivo de la ampliación.
@@ -187,12 +203,12 @@ fn source_decides(
     d.save.borrow_mut().push_back(grant.clone());
     r.ok(
         c,
-        Action::Decide {
+        Action::Decide(Decide {
             preview_id: ticket,
             approve: true,
             confirm_all: false,
             codes: false,
-        },
+        }),
         d,
     );
     grant
@@ -206,10 +222,14 @@ fn viewer_incorporates_scans_deletes_and_locks(
     grant: PathBuf,
 ) {
     unlock_with(r, c, d, DesktopMode::Viewer);
-    r.ok(c, Action::OpenCase { id: id.to_owned() }, d);
+    r.ok(c, Action::OpenCase(OpenCase { id: id.to_owned() }), d);
     d.open.borrow_mut().push_back(grant);
     let ticket = preview_id(r.ok(c, Action::ChooseExchange {}, d));
-    let v = r.ok(c, Action::AcceptDelivery { preview_id: ticket }, d);
+    let v = r.ok(
+        c,
+        Action::AcceptDelivery(AcceptDelivery { preview_id: ticket }),
+        d,
+    );
     assert!(
         serde_json::to_string(&v)
             .unwrap()
@@ -223,19 +243,19 @@ fn viewer_incorporates_scans_deletes_and_locks(
         r.act(c, Action::CodesDone {}, d).error.as_deref(),
         Some("No hay códigos en pantalla")
     );
-    r.ok(c, Action::Delete { confirmed: true }, d);
+    r.ok(c, Action::Delete(Delete { confirmed: true }), d);
     r.ok(c, Action::Lock {}, d);
 }
 /// Ejemplo ficticio y borrado de pánico de todo lo anterior.
 fn demo_and_panic(r: &mut Recorder, c: &mut Controller, d: &Dialog) {
     r.ok(c, Action::Demo {}, d);
-    r.ok(c, Action::DemoStep { approve: true }, d);
-    r.ok(c, Action::DemoStep { approve: true }, d);
+    r.ok(c, Action::DemoStep(DemoStep { approve: true }), d);
+    r.ok(c, Action::DemoStep(DemoStep { approve: true }), d);
     r.ok(
         c,
-        Action::DemoCheck {
+        Action::DemoCheck(DemoCheck {
             different_receipt: false,
-        },
+        }),
         d,
     );
     r.ok(c, Action::DemoRecipient {}, d);
@@ -244,10 +264,10 @@ fn demo_and_panic(r: &mut Recorder, c: &mut Controller, d: &Dialog) {
     // Borrado de pánico de todo lo anterior.
     r.ok(
         c,
-        Action::Panic {
+        Action::Panic(Panic {
             scope: WipeScope::All,
             confirmed: true,
-        },
+        }),
         d,
     );
 }
@@ -444,7 +464,7 @@ fn locked_and_unlock_failures(c: &mut Controller, d: &Dialog) {
     let events = assert_failure(
         c,
         d,
-        Action::List { page: 0 },
+        Action::List(List { page: 0 }),
         "UI_LOCKED",
         "Desbloquea el almacén",
     );
@@ -455,37 +475,37 @@ fn locked_and_unlock_failures(c: &mut Controller, d: &Dialog) {
     assert_failure(
         c,
         d,
-        Action::Unlock {
-            phrase: "frase sintética de pruebas desktop".into(),
+        Action::Unlock(Unlock {
+            phrase: secret("frase sintética de pruebas desktop"),
             confirmation: None,
-        },
+        }),
         "UI_MODE",
         "Elige un modo",
     );
     run(
         c,
-        Action::SelectMode {
+        Action::SelectMode(SelectMode {
             mode: DesktopMode::Viewer,
-        },
+        }),
         d,
     );
     assert_failure(
         c,
         d,
-        Action::Unlock {
-            phrase: "frase sintética de pruebas desktop".into(),
+        Action::Unlock(Unlock {
+            phrase: secret("frase sintética de pruebas desktop"),
             confirmation: None,
-        },
+        }),
         "UI_CONFIRMATION",
         "Repite la frase para crear el almacén",
     );
     assert_failure(
         c,
         d,
-        Action::Unlock {
-            phrase: "corta".into(),
-            confirmation: Some("corta".into()),
-        },
+        Action::Unlock(Unlock {
+            phrase: secret("corta"),
+            confirmation: Some(secret("corta")),
+        }),
         "VAULT_PHRASE",
         "Revisa la frase y su confirmación (15 caracteres a 512 bytes)",
     );
@@ -507,21 +527,21 @@ fn wrong_mode_and_missing_state(c: &mut Controller, d: &Dialog) {
     assert_failure(
         c,
         d,
-        Action::Compare { id: "x".into() },
+        Action::Compare(Compare { id: "x".into() }),
         "UI_STATE",
         "Abre un expediente",
     );
     assert_failure(
         c,
         d,
-        Action::Delete { confirmed: true },
+        Action::Delete(Delete { confirmed: true }),
         "UI_STATE",
         "Abre un expediente",
     );
     assert_failure(
         c,
         d,
-        Action::DemoStep { approve: true },
+        Action::DemoStep(DemoStep { approve: true }),
         "UI_STATE",
         "Abre el ejemplo ficticio",
     );
@@ -532,11 +552,11 @@ fn source_confirmation_and_import_failures(c: &mut Controller, d: &Dialog, temp:
     assert_failure(
         c,
         d,
-        Action::AcceptRange {
+        Action::AcceptRange(AcceptRange {
             boundaries: true,
             participants: false,
             warnings: true,
-        },
+        }),
         // Sin tramo revisado no hay nada que confirmar; con él, la falta de
         // una confirmación la rechaza el dominio (`IMP_REVIEW`).
         "UI_STATE",
@@ -545,10 +565,10 @@ fn source_confirmation_and_import_failures(c: &mut Controller, d: &Dialog, temp:
     assert_failure(
         c,
         d,
-        Action::ReviewPage {
+        Action::ReviewPage(ReviewPage {
             page: usize::MAX,
             query: String::new(),
-        },
+        }),
         "UI_STATE",
         "Importa una conversación",
     );
@@ -631,7 +651,7 @@ fn diag_polling_is_silent_at_info_level() {
     assert_eq!(done[0]["level"], "TRACE");
     // Una acción real sí aparece a nivel INFO, una sola vez.
     let ((), lines) = capture_lines(&config, || {
-        c.dispatch(Action::List { page: 0 }, &d);
+        c.dispatch(Action::List(List { page: 0 }), &d);
     });
     assert_eq!(lines.lines().count(), 1, "{lines}");
     assert!(lines.contains(r#""operation":"list""#) && lines.contains(r#""level":"INFO""#));

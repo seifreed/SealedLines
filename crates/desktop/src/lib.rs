@@ -5,11 +5,10 @@ mod controller;
 mod failure;
 mod handlers;
 mod ids;
-mod routing;
 mod session;
 mod view;
 
-pub use action::{Action, DesktopMode, WipeScope};
+pub use action::{Action, DesktopMode, WipeScope, payload};
 pub use controller::{Adapters, Controller, Dialogs, FileKind};
 pub use view::{
     CaseSummary, CaseView, Comparison, DateOrder, Exposure, Help, ImportReason, Limits, Line,

@@ -9,22 +9,26 @@ fn initial_ticket(c: &mut Controller, d: &Dialog) -> String {
         ".txt",
         include_bytes!("../../../../examples/whatsapp/android.txt"),
     );
-    run(c, Action::PrepareRange { start: 2, end: 4 }, d);
     run(
         c,
-        Action::AcceptRange {
+        Action::PrepareRange(PrepareRange { start: 2, end: 4 }),
+        d,
+    );
+    run(
+        c,
+        Action::AcceptRange(AcceptRange {
             boundaries: true,
             participants: true,
             warnings: true,
-        },
+        }),
         d,
     );
     preview_id(run(
         c,
-        Action::PreviewInitial {
+        Action::PreviewInitial(PreviewInitial {
             label: "Redacción ficticia".into(),
             slots: vec![3],
-        },
+        }),
         d,
     ))
 }
@@ -34,11 +38,11 @@ fn source_shows_initial_as_codes(c: &mut Controller, d: &Dialog) -> (Vec<Matrix>
     let (view, events) = capture(|| {
         run(
             c,
-            Action::Commit {
+            Action::Commit(Commit {
                 preview_id: ticket,
                 confirm_all: false,
                 codes: true,
-            },
+            }),
             d,
         )
     });
@@ -78,18 +82,18 @@ fn source_shows_initial_as_codes(c: &mut Controller, d: &Dialog) -> (Vec<Matrix>
 fn retry_shows_the_same_codes(c: &mut Controller, d: &Dialog, initial: &[Matrix]) {
     let ticket = preview_id(run(
         c,
-        Action::Retry {
+        Action::Retry(Retry {
             operation: "initial".into(),
-        },
+        }),
         d,
     ));
     let again = run(
         c,
-        Action::Commit {
+        Action::Commit(Commit {
             preview_id: ticket,
             confirm_all: false,
             codes: true,
-        },
+        }),
         d,
     );
     assert_eq!(frames_of(again, OperationKind::Initial), initial);
@@ -117,7 +121,11 @@ fn viewer_reads_initial_and_requests(
     assert_eq!(preview.purpose, Purpose::Delivery);
     assert_eq!(preview.positions, [3]);
     let ticket = preview_id(view);
-    let view = run(c, Action::AcceptDelivery { preview_id: ticket }, d);
+    let view = run(
+        c,
+        Action::AcceptDelivery(AcceptDelivery { preview_id: ticket }),
+        d,
+    );
     let json = serde_json::to_string(&view).unwrap();
     assert!(json.contains("Si haces") && !json.contains("La cita"));
 
@@ -125,10 +133,10 @@ fn viewer_reads_initial_and_requests(
     let request = frames_of(
         run(
             c,
-            Action::Request {
+            Action::Request(Request {
                 position: 2,
                 codes: true,
-            },
+            }),
             d,
         ),
         OperationKind::Request,
@@ -153,12 +161,12 @@ fn source_reads_request_and_grants(
     let grant = frames_of(
         run(
             c,
-            Action::Decide {
+            Action::Decide(Decide {
                 preview_id: preview_id(view),
                 approve: true,
                 confirm_all: false,
                 codes: true,
-            },
+            }),
             d,
         ),
         OperationKind::Grant,
@@ -179,7 +187,7 @@ fn source_reads_request_and_grants(
 /// Una copia alterada llega completa por la cámara y se rechaza en la verificación de siempre, sin tocar el expediente.
 fn viewer_rejects_tampered_grant(c: &mut Controller, d: &Dialog, grant_bytes: &[u8], id: &str) {
     unlock(c, DesktopMode::Viewer, d);
-    run(c, Action::OpenCase { id: id.to_owned() }, d);
+    run(c, Action::OpenCase(OpenCase { id: id.to_owned() }), d);
     let mut tampered = grant_bytes.to_vec();
     let middle = tampered.len() / 2;
     tampered[middle] = if tampered[middle] == b'A' { b'B' } else { b'A' };
@@ -229,9 +237,9 @@ fn viewer_reads_grant_through_noise(
     }
     let view = run(
         c,
-        Action::AcceptDelivery {
+        Action::AcceptDelivery(AcceptDelivery {
             preview_id: preview_id(view.unwrap()),
-        },
+        }),
         d,
     );
     let json = serde_json::to_string(&view).unwrap();
@@ -268,11 +276,11 @@ fn reader_survives_malformed_images(c: &mut Controller, d: &Dialog) {
         (64, 64, "A".repeat(2_000_000)),
     ] {
         let view = c.dispatch(
-            Action::ScanFrame {
+            Action::ScanFrame(ScanFrame {
                 width,
                 height,
                 luma,
-            },
+            }),
             d,
         );
         assert_eq!(
@@ -310,7 +318,7 @@ fn qr_reader_closes_on_lock_cancel_and_any_other_action() {
     assert!(matches!(late.screen, Screen::Cases { .. }));
     // Otra acción cierra el lector.
     run(&mut c, Action::ScanStart {}, &d);
-    run(&mut c, Action::List { page: 0 }, &d);
+    run(&mut c, Action::List(List { page: 0 }), &d);
     assert!(!probe::is_scanning(&c));
     // También cuando la acción no cambia de pantalla por sí misma: un
     // diálogo de archivo cancelado no deja el lector a medias.
@@ -350,19 +358,19 @@ fn qr_output_too_large_for_codes_is_refused_before_reserving() {
     draft_of(&mut c, &d, &texts);
     let ticket = preview_id(run(
         &mut c,
-        Action::PreviewInitial {
+        Action::PreviewInitial(PreviewInitial {
             label: "Ejemplo".into(),
             slots: (1..=8).collect(),
-        },
+        }),
         &d,
     ));
     let (view, events) = capture(|| {
         c.dispatch(
-            Action::Commit {
+            Action::Commit(Commit {
                 preview_id: ticket,
                 confirm_all: true,
                 codes: true,
-            },
+            }),
             &d,
         )
     });

@@ -29,14 +29,18 @@ fn drafted() -> (Controller, FakeClock, MemoryGate, Dialog) {
         .unwrap();
     d.open.borrow_mut().push_back(chat);
     run(&mut c, Action::Import {}, &d);
-    run(&mut c, Action::PrepareRange { start: 1, end: 1 }, &d);
     run(
         &mut c,
-        Action::AcceptRange {
+        Action::PrepareRange(PrepareRange { start: 1, end: 1 }),
+        &d,
+    );
+    run(
+        &mut c,
+        Action::AcceptRange(AcceptRange {
             boundaries: true,
             participants: true,
             warnings: true,
-        },
+        }),
         &d,
     );
     (c, clock, gate, d)
@@ -44,20 +48,20 @@ fn drafted() -> (Controller, FakeClock, MemoryGate, Dialog) {
 fn review(c: &mut Controller, d: &Dialog) -> String {
     preview_id(run(
         c,
-        Action::PreviewInitial {
+        Action::PreviewInitial(PreviewInitial {
             label: "Destino ficticio".into(),
             slots: vec![1],
-        },
+        }),
         d,
     ))
 }
 fn commit(c: &mut Controller, preview_id: String, d: &Dialog) -> View {
     c.dispatch(
-        Action::Commit {
+        Action::Commit(Commit {
             preview_id,
             confirm_all: true,
             codes: true,
-        },
+        }),
         d,
     )
 }

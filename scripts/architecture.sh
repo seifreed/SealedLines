@@ -582,7 +582,7 @@ node - crates/desktop/src/action.rs crates/desktop/src/view/mod.rs "$golden" >"$
 const { readFileSync } = require("node:fs");
 const [action, view, golden] = process.argv.slice(2).map((file) => readFileSync(file, "utf8"));
 // Nombre de cada acción: las ramas de `Action::name`.
-const names = [...action.matchAll(/Self::[A-Za-z]+ (?:\{ \.\. \}|\{\}) => "([a-z_]+)"/g)].map((m) => m[1]);
+const names = [...action.matchAll(/Self::[A-Za-z]+(?:\(_\)| \{\}) => "([a-z_]+)"/g)].map((m) => m[1]);
 if (names.length === 0) console.log("Action::name no tiene ramas legibles");
 for (const name of names) {
   if (!golden.includes(`"type":"${name}"`)) console.log(`acción sin caso en la dorada: ${name}`);

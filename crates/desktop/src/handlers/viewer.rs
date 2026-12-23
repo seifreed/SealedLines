@@ -3,9 +3,9 @@
 use super::super::{
     LOG_TARGET,
     action::DesktopMode,
+    action::Medium,
     controller::{Controller, Dialogs},
     failure::{Failure, UI_TICKET, fail},
-    routing::Medium,
     session::Pending,
     view::{Line, PreviewView, Screen},
 };

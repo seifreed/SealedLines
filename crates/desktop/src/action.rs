@@ -1,4 +1,6 @@
 //! Acciones que la interfaz puede pedir. `Action` es el contrato de entrada IPC.
+pub mod payload;
+
 use sealedlines_app::Mode;
 use serde::{Deserialize, Serialize};
 
@@ -40,7 +42,25 @@ impl WipeScope {
     }
 }
 
-/// Lo que la interfaz puede pedir al núcleo. Es una lista cerrada.
+/// Medio que la persona eligió para una salida.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Medium {
+    /// Archivo de intercambio, en la ruta que elija en el diálogo.
+    File,
+    /// Códigos en pantalla, sin archivo.
+    Codes,
+}
+impl Medium {
+    /// El medio que indica el campo `codes` de una acción.
+    fn of(codes: bool) -> Self {
+        if codes { Self::Codes } else { Self::File }
+    }
+}
+
+/// Lo que la interfaz puede pedir al núcleo. Es una lista cerrada: el JSON
+/// lleva el nombre de la acción en `type` y, al mismo nivel, los campos de
+/// su carga. Una acción con datos los lleva en el tipo de [`payload`] que se
+/// llama como ella.
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
@@ -53,79 +73,29 @@ pub enum Action {
     /// Bloquear el almacén abierto.
     Lock {},
     /// Elegir el modo de trabajo.
-    SelectMode {
-        /// Modo elegido.
-        mode: DesktopMode,
-    },
+    SelectMode(payload::SelectMode),
     /// Abrir el almacén del modo elegido o, si no existe, crearlo.
-    Unlock {
-        /// Frase del almacén.
-        phrase: String,
-        /// La frase repetida; solo hace falta para crear.
-        confirmation: Option<String>,
-    },
+    Unlock(payload::Unlock),
     /// Enseñar una página de la lista de expedientes.
-    List {
-        /// Página, desde 0.
-        page: usize,
-    },
+    List(payload::List),
     /// Abrir un expediente de la lista.
-    OpenCase {
-        /// Identificador de su recibo.
-        id: String,
-    },
+    OpenCase(payload::OpenCase),
     /// Elegir una conversación exportada e importarla.
     Import {},
     /// Enseñar una página de la conversación importada.
-    ReviewPage {
-        /// Página, desde 0.
-        page: usize,
-        /// Texto buscado; vacío para verlo todo.
-        query: String,
-    },
+    ReviewPage(payload::ReviewPage),
     /// Marcar un registro como barrera que ningún tramo cruza.
-    MarkBarrier {
-        /// Número del registro, desde 1.
-        record: usize,
-    },
+    MarkBarrier(payload::MarkBarrier),
     /// Indicar el orden de las fechas cuando el archivo no lo demuestra.
-    SetDateOrder {
-        /// El día va antes que el mes.
-        day_first: bool,
-    },
+    SetDateOrder(payload::SetDateOrder),
     /// Preparar la revisión de un tramo.
-    PrepareRange {
-        /// Primer registro del tramo, desde 1.
-        start: usize,
-        /// Último registro del tramo.
-        end: usize,
-    },
+    PrepareRange(payload::PrepareRange),
     /// Aceptar el tramo revisado como borrador.
-    AcceptRange {
-        /// Confirma los extremos.
-        boundaries: bool,
-        /// Confirma los participantes.
-        participants: bool,
-        /// Confirma haber leído los avisos.
-        warnings: bool,
-    },
+    AcceptRange(payload::AcceptRange),
     /// Ver lo que recibiría el destinatario de una entrega inicial.
-    PreviewInitial {
-        /// Etiqueta local del destinatario.
-        label: String,
-        /// Posiciones que se entregarían.
-        slots: Vec<u16>,
-    },
+    PreviewInitial(payload::PreviewInitial),
     /// Emitir la entrega inicial revisada o repetir una salida reservada.
-    Commit {
-        /// Vista de consentimiento que se revisó.
-        preview_id: String,
-        /// Confirma que todo el tramo quedará visible.
-        confirm_all: bool,
-        /// Mostrar la salida como códigos en lugar de guardar un archivo.
-        #[serde(default)]
-        codes: bool,
-    },
+    Commit(payload::Commit),
     /// Elegir un archivo de intercambio y abrirlo.
     ChooseExchange {},
     /// Retirar los códigos de la pantalla.
@@ -133,66 +103,25 @@ pub enum Action {
     /// Abrir el lector de códigos.
     ScanStart {},
     /// Una imagen de la cámara para el lector de códigos.
-    ScanFrame {
-        /// Ancho, en píxeles.
-        width: usize,
-        /// Alto, en píxeles.
-        height: usize,
-        /// Luminancia por filas, un byte por píxel, en base64.
-        luma: String,
-    },
+    ScanFrame(payload::ScanFrame),
     /// Cerrar el lector de códigos.
     ScanCancel {},
     /// Incorporar la entrega revisada.
-    AcceptDelivery {
-        /// Vista de consentimiento que se revisó.
-        preview_id: String,
-    },
+    AcceptDelivery(payload::AcceptDelivery),
     /// Decidir sobre una petición revisada.
-    Decide {
-        /// Vista de consentimiento que se revisó.
-        preview_id: String,
-        /// Conceder (`true`) o denegar.
-        approve: bool,
-        /// Confirma que todo el tramo quedará visible.
-        confirm_all: bool,
-        /// Mostrar la ampliación como códigos en lugar de guardar un archivo.
-        #[serde(default)]
-        codes: bool,
-    },
+    Decide(payload::Decide),
     /// Pedir una posición privada del expediente abierto.
-    Request {
-        /// Posición pedida.
-        position: u16,
-        /// Mostrar la petición como códigos en lugar de guardar un archivo.
-        #[serde(default)]
-        codes: bool,
-    },
+    Request(payload::Request),
     /// Cotejar el recibo con el identificador que dicta la fuente.
-    Compare {
-        /// Identificador dictado.
-        id: String,
-    },
+    Compare(payload::Compare),
     /// Cancelar la petición pendiente de una posición.
-    CancelRequest {
-        /// Posición de la petición.
-        position: u16,
-    },
+    CancelRequest(payload::CancelRequest),
     /// Reactivar la petición cancelada de una posición.
-    ReactivateRequest {
-        /// Posición de la petición.
-        position: u16,
-    },
+    ReactivateRequest(payload::ReactivateRequest),
     /// Volver a enseñar una salida reservada para exportarla otra vez.
-    Retry {
-        /// Nombre de la salida, tal como lo lista el expediente.
-        operation: String,
-    },
+    Retry(payload::Retry),
     /// Borrar el expediente abierto, solo de este almacén.
-    Delete {
-        /// Confirmación expresa del borrado.
-        confirmed: bool,
-    },
+    Delete(payload::Delete),
     /// Ofrecer el tramo del expediente abierto a otro destinatario.
     ShareAgain {},
     /// Descartar el borrador y la importación en curso.
@@ -200,33 +129,15 @@ pub enum Action {
     /// Abrir el ejemplo ficticio.
     Demo {},
     /// Avanzar un paso del ejemplo.
-    DemoStep {
-        /// La fuente ficticia concede (`true`) o deniega.
-        approve: bool,
-    },
+    DemoStep(payload::DemoStep),
     /// Presentar al lector ficticio una copia que debe rechazar.
-    DemoCheck {
-        /// Otro recibo (`true`) o la última entrega alterada.
-        different_receipt: bool,
-    },
+    DemoCheck(payload::DemoCheck),
     /// Enseñar lo que conoce el destinatario ficticio.
     DemoRecipient {},
     /// Borrado de pánico.
-    Panic {
-        /// Qué almacenes se destruyen.
-        scope: WipeScope,
-        /// Confirmación expresa del borrado.
-        confirmed: bool,
-    },
+    Panic(payload::Panic),
     /// Guardar la frase de coacción del modo abierto.
-    SetDuress {
-        /// Frase real del almacén.
-        current: String,
-        /// Frase de coacción.
-        phrase: String,
-        /// La frase de coacción repetida.
-        confirmation: String,
-    },
+    SetDuress(payload::SetDuress),
     /// Retirar la frase de coacción del modo abierto.
     ClearDuress {},
 }
@@ -240,53 +151,53 @@ impl Action {
             Self::Interact {} => "interact",
             Self::Home {} => "home",
             Self::Lock {} => "lock",
-            Self::SelectMode { .. } => "select_mode",
-            Self::Unlock { .. } => "unlock",
-            Self::List { .. } => "list",
-            Self::OpenCase { .. } => "open_case",
+            Self::SelectMode(_) => "select_mode",
+            Self::Unlock(_) => "unlock",
+            Self::List(_) => "list",
+            Self::OpenCase(_) => "open_case",
             Self::Import {} => "import",
-            Self::ReviewPage { .. } => "review_page",
-            Self::MarkBarrier { .. } => "mark_barrier",
-            Self::SetDateOrder { .. } => "set_date_order",
-            Self::PrepareRange { .. } => "prepare_range",
-            Self::AcceptRange { .. } => "accept_range",
-            Self::PreviewInitial { .. } => "preview_initial",
-            Self::Commit { .. } => "commit",
+            Self::ReviewPage(_) => "review_page",
+            Self::MarkBarrier(_) => "mark_barrier",
+            Self::SetDateOrder(_) => "set_date_order",
+            Self::PrepareRange(_) => "prepare_range",
+            Self::AcceptRange(_) => "accept_range",
+            Self::PreviewInitial(_) => "preview_initial",
+            Self::Commit(_) => "commit",
             Self::ChooseExchange {} => "choose_exchange",
             Self::CodesDone {} => "codes_done",
             Self::ScanStart {} => "scan_start",
-            Self::ScanFrame { .. } => "scan_frame",
+            Self::ScanFrame(_) => "scan_frame",
             Self::ScanCancel {} => "scan_cancel",
-            Self::AcceptDelivery { .. } => "accept_delivery",
-            Self::Decide { .. } => "decide",
-            Self::Request { .. } => "request",
-            Self::Compare { .. } => "compare",
-            Self::CancelRequest { .. } => "cancel_request",
-            Self::ReactivateRequest { .. } => "reactivate_request",
-            Self::Retry { .. } => "retry",
-            Self::Delete { .. } => "delete",
+            Self::AcceptDelivery(_) => "accept_delivery",
+            Self::Decide(_) => "decide",
+            Self::Request(_) => "request",
+            Self::Compare(_) => "compare",
+            Self::CancelRequest(_) => "cancel_request",
+            Self::ReactivateRequest(_) => "reactivate_request",
+            Self::Retry(_) => "retry",
+            Self::Delete(_) => "delete",
             Self::ShareAgain {} => "share_again",
             Self::Discard {} => "discard",
             Self::Demo {} => "demo",
-            Self::DemoStep { .. } => "demo_step",
-            Self::DemoCheck { .. } => "demo_check",
+            Self::DemoStep(_) => "demo_step",
+            Self::DemoCheck(_) => "demo_check",
             Self::DemoRecipient {} => "demo_recipient",
-            Self::Panic { .. } => "panic",
-            Self::SetDuress { .. } => "set_duress",
+            Self::Panic(_) => "panic",
+            Self::SetDuress(_) => "set_duress",
             Self::ClearDuress {} => "clear_duress",
         }
     }
     /// Acciones que no dejan ninguna constancia, ni siquiera su nombre: un
     /// registro que dijera que se configuró una frase de coacción la delataría.
     pub(super) fn is_unlogged(&self) -> bool {
-        matches!(self, Self::SetDuress { .. } | Self::ClearDuress {})
+        matches!(self, Self::SetDuress(_) | Self::ClearDuress {})
     }
     /// Sondeo periódico, señal de actividad o imagen de la cámara: no describe
     /// una decisión del usuario y llega varias veces por segundo.
     pub(super) fn is_polling(&self) -> bool {
         matches!(
             self,
-            Self::Status {} | Self::Interact {} | Self::ScanFrame { .. }
+            Self::Status {} | Self::Interact {} | Self::ScanFrame(_)
         )
     }
 }

@@ -17,9 +17,9 @@ fn v22_v27_role_mode_and_inactivity_clear_private_views() {
     );
     run(
         &mut c,
-        Action::SelectMode {
+        Action::SelectMode(SelectMode {
             mode: DesktopMode::Viewer,
-        },
+        }),
         &d,
     );
     assert!(
@@ -58,11 +58,15 @@ fn imp_desktop_ambiguous_date_is_asked_before_review() {
         }
     ));
     assert_eq!(v.error_code, None);
-    let v = c.dispatch(Action::PrepareRange { start: 2, end: 4 }, d);
+    let v = c.dispatch(Action::PrepareRange(PrepareRange { start: 2, end: 4 }), d);
     assert_eq!(v.error_code, Some("IMP_DATE_ORDER"));
     assert_eq!(v.error.as_deref(), Some(ImportError::DateOrder.message()));
     assert!(matches!(v.screen, Screen::Import { .. }));
-    let v = run(c, Action::SetDateOrder { day_first: false }, d);
+    let v = run(
+        c,
+        Action::SetDateOrder(SetDateOrder { day_first: false }),
+        d,
+    );
     assert!(matches!(
         v.screen,
         Screen::Import {
@@ -72,7 +76,11 @@ fn imp_desktop_ambiguous_date_is_asked_before_review() {
             ..
         }
     ));
-    let v = run(c, Action::PrepareRange { start: 2, end: 4 }, d);
+    let v = run(
+        c,
+        Action::PrepareRange(PrepareRange { start: 2, end: 4 }),
+        d,
+    );
     let Screen::Range { warnings, .. } = v.screen else {
         panic!("Revisión del tramo")
     };
@@ -106,7 +114,7 @@ fn imp_desktop_unrecognised_files_have_stable_codes_and_save_nothing() {
             "{name}"
         );
     }
-    let Screen::Cases { cases, .. } = run(c, Action::List { page: 0 }, d).screen else {
+    let Screen::Cases { cases, .. } = run(c, Action::List(List { page: 0 }), d).screen else {
         panic!("Lista de expedientes")
     };
     assert!(cases.is_empty());
@@ -150,7 +158,11 @@ fn imp_desktop_telegram_is_detected_from_the_file() {
             .iter()
             .any(|w| w.starts_with("Mensaje reenviado"))
     );
-    let v = run(c, Action::PrepareRange { start: 2, end: 4 }, d);
+    let v = run(
+        c,
+        Action::PrepareRange(PrepareRange { start: 2, end: 4 }),
+        d,
+    );
     let Screen::Range { lines, .. } = v.screen else {
         panic!("Revisión del tramo")
     };
@@ -169,33 +181,37 @@ fn source_issues_initial(
         include_bytes!("../../../../examples/whatsapp/android.txt"),
     ));
     run(c, Action::Import {}, d);
-    run(c, Action::PrepareRange { start: 2, end: 4 }, d);
     run(
         c,
-        Action::AcceptRange {
+        Action::PrepareRange(PrepareRange { start: 2, end: 4 }),
+        d,
+    );
+    run(
+        c,
+        Action::AcceptRange(AcceptRange {
             boundaries: true,
             participants: true,
             warnings: true,
-        },
+        }),
         d,
     );
     let ticket = preview_id(run(
         c,
-        Action::PreviewInitial {
+        Action::PreviewInitial(PreviewInitial {
             label: "Redacción ficticia".into(),
             slots: vec![3],
-        },
+        }),
         d,
     ));
     let initial = temp.join("initial.slines");
     d.save.borrow_mut().push_back(initial.clone());
     let v = run(
         c,
-        Action::Commit {
+        Action::Commit(Commit {
             preview_id: ticket.clone(),
             confirm_all: false,
             codes: false,
-        },
+        }),
         d,
     );
     let Screen::Case { case } = v.screen else {
@@ -204,11 +220,11 @@ fn source_issues_initial(
     let id = case.receipt_id;
     assert!(
         c.dispatch(
-            Action::Commit {
+            Action::Commit(Commit {
                 preview_id: ticket,
                 confirm_all: false,
                 codes: false
-            },
+            }),
             d
         )
         .error
@@ -230,7 +246,11 @@ fn viewer_accepts_and_requests(
     assert!(!json.contains("Si haces"));
     assert!(!json.contains("La cita"));
     let ticket = preview_id(v);
-    let v = run(c, Action::AcceptDelivery { preview_id: ticket }, d);
+    let v = run(
+        c,
+        Action::AcceptDelivery(AcceptDelivery { preview_id: ticket }),
+        d,
+    );
     let json = serde_json::to_string(&v).unwrap();
     assert!(json.contains("Si haces"));
     assert!(!json.contains("La cita"));
@@ -239,14 +259,18 @@ fn viewer_accepts_and_requests(
     d.save.borrow_mut().push_back(request.clone());
     run(
         c,
-        Action::Request {
+        Action::Request(Request {
             position: 2,
             codes: false,
-        },
+        }),
         d,
     );
-    run(c, Action::CancelRequest { position: 2 }, d);
-    run(c, Action::ReactivateRequest { position: 2 }, d);
+    run(c, Action::CancelRequest(CancelRequest { position: 2 }), d);
+    run(
+        c,
+        Action::ReactivateRequest(ReactivateRequest { position: 2 }),
+        d,
+    );
     request
 }
 /// La fuente aprueba la petición. Devuelve el archivo de la ampliación.
@@ -263,12 +287,12 @@ fn source_grants(
     d.save.borrow_mut().push_back(grant.clone());
     run(
         c,
-        Action::Decide {
+        Action::Decide(Decide {
             preview_id: ticket,
             approve: true,
             confirm_all: false,
             codes: false,
-        },
+        }),
         d,
     );
     grant
@@ -276,10 +300,14 @@ fn source_grants(
 /// El lector incorpora la ampliación y, al bloquear, nada privado queda en la vista.
 fn viewer_sees_the_grant_until_locked(c: &mut Controller, d: &Dialog, id: String, grant: PathBuf) {
     unlock(c, DesktopMode::Viewer, d);
-    run(c, Action::OpenCase { id }, d);
+    run(c, Action::OpenCase(OpenCase { id }), d);
     d.open.borrow_mut().push_back(grant);
     let ticket = preview_id(run(c, Action::ChooseExchange {}, d));
-    let v = run(c, Action::AcceptDelivery { preview_id: ticket }, d);
+    let v = run(
+        c,
+        Action::AcceptDelivery(AcceptDelivery { preview_id: ticket }),
+        d,
+    );
     let json = serde_json::to_string(&v).unwrap();
     assert!(json.contains("Voy a denunciar"));
     assert!(!json.contains("La cita"));
@@ -346,7 +374,7 @@ fn v18_preview_expiry_and_demo_use_real_verifier_without_persistence() {
     let view = run(&mut c, Action::Demo {}, &d);
     assert!(!root.exists());
     assert!(!serde_json::to_string(&view).unwrap().contains("La cita"));
-    let preview = run(&mut c, Action::DemoStep { approve: true }, &d);
+    let preview = run(&mut c, Action::DemoStep(DemoStep { approve: true }), &d);
     let Screen::Demo { lines, .. } = preview.screen else {
         panic!("Falta consentimiento ficticio")
     };
@@ -356,7 +384,7 @@ fn v18_preview_expiry_and_demo_use_real_verifier_without_persistence() {
         matches!(lines[2], Line::Revealed { position: 3, .. }),
         "El 03 ya está autorizado y debe permanecer en el acumulado"
     );
-    let view = run(&mut c, Action::DemoStep { approve: true }, &d);
+    let view = run(&mut c, Action::DemoStep(DemoStep { approve: true }), &d);
     assert!(
         serde_json::to_string(&view)
             .unwrap()
@@ -367,20 +395,20 @@ fn v18_preview_expiry_and_demo_use_real_verifier_without_persistence() {
     draft_of(&mut c, &d, &["Ficticio"]);
     let id = preview_id(run(
         &mut c,
-        Action::PreviewInitial {
+        Action::PreviewInitial(PreviewInitial {
             label: "Ejemplo".into(),
             slots: vec![1],
-        },
+        }),
         &d,
     ));
     elapse(Duration::from_secs(121));
     assert!(
         c.dispatch(
-            Action::Commit {
+            Action::Commit(Commit {
                 preview_id: id,
                 confirm_all: true,
                 codes: false
-            },
+            }),
             &d
         )
         .error
@@ -396,8 +424,8 @@ fn demo_denial_discrepancies_recipient_and_restart_are_ephemeral() {
     let mut c = disk_controller(root.clone());
     run(&mut c, Action::Demo {}, &d);
     let id = probe::demo_receipt(&c);
-    run(&mut c, Action::DemoStep { approve: true }, &d);
-    let denied = run(&mut c, Action::DemoStep { approve: false }, &d);
+    run(&mut c, Action::DemoStep(DemoStep { approve: true }), &d);
+    let denied = run(&mut c, Action::DemoStep(DemoStep { approve: false }), &d);
     assert!(denied.message.contains("no se ha creado ninguna respuesta"));
     assert_eq!(probe::demo_deliveries(&c), 1);
     assert!(
@@ -405,11 +433,15 @@ fn demo_denial_discrepancies_recipient_and_restart_are_ephemeral() {
             .unwrap()
             .contains("Voy a denunciar")
     );
-    run(&mut c, Action::DemoStep { approve: true }, &d);
-    run(&mut c, Action::DemoStep { approve: true }, &d);
+    run(&mut c, Action::DemoStep(DemoStep { approve: true }), &d);
+    run(&mut c, Action::DemoStep(DemoStep { approve: true }), &d);
     let before = probe::demo_snapshot(&c);
     for different_receipt in [false, true] {
-        let v = run(&mut c, Action::DemoCheck { different_receipt }, &d);
+        let v = run(
+            &mut c,
+            Action::DemoCheck(DemoCheck { different_receipt }),
+            &d,
+        );
         assert!(v.message.contains("verificador rechazó"));
         assert_eq!(id, probe::demo_receipt(&c));
         assert_eq!(before, probe::demo_snapshot(&c));

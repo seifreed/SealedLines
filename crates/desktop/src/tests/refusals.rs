@@ -21,10 +21,10 @@ fn info_names(events: &[Value]) -> Vec<&str> {
 fn viewer_cancelled_request_creates_nothing(c: &mut Controller, d: &Dialog) {
     let (view, events) = capture(|| {
         c.dispatch(
-            Action::Request {
+            Action::Request(Request {
                 position: 1,
                 codes: false,
-            },
+            }),
             d,
         )
     });
@@ -48,12 +48,12 @@ fn source_cancels_then_approves(
     let ticket = preview_id(run(c, Action::ChooseExchange {}, d));
     let (view, events) = capture(|| {
         c.dispatch(
-            Action::Decide {
+            Action::Decide(Decide {
                 preview_id: ticket,
                 approve: true,
                 confirm_all: false,
                 codes: false,
-            },
+            }),
             d,
         )
     });
@@ -71,12 +71,12 @@ fn source_cancels_then_approves(
     d.save.borrow_mut().push_back(grant.clone());
     let (view, events) = capture(|| {
         c.dispatch(
-            Action::Decide {
+            Action::Decide(Decide {
                 preview_id: ticket,
                 approve: true,
                 confirm_all: false,
                 codes: false,
-            },
+            }),
             d,
         )
     });
@@ -92,7 +92,7 @@ fn viewer_discards_grant_preview(
     grant: &std::path::Path,
 ) {
     unlock(c, DesktopMode::Viewer, d);
-    run(c, Action::OpenCase { id: id.to_owned() }, d);
+    run(c, Action::OpenCase(OpenCase { id: id.to_owned() }), d);
     d.open.borrow_mut().push_back(grant.to_owned());
     let (view, events) = capture(|| c.dispatch(Action::ChooseExchange {}, d));
     assert!(view.error.is_none());
@@ -119,7 +119,12 @@ fn viewer_discards_grant_preview(
 fn viewer_accepts_grant_and_deletes(c: &mut Controller, d: &Dialog, grant: PathBuf) {
     d.open.borrow_mut().push_back(grant);
     let ticket = preview_id(run(c, Action::ChooseExchange {}, d));
-    let (view, events) = capture(|| c.dispatch(Action::AcceptDelivery { preview_id: ticket }, d));
+    let (view, events) = capture(|| {
+        c.dispatch(
+            Action::AcceptDelivery(AcceptDelivery { preview_id: ticket }),
+            d,
+        )
+    });
     assert!(view.error.is_none());
     assert_eq!(info_names(&events), ["delivery.accepted"]);
     assert_eq!(named(&events, "delivery.accepted")[0]["result"], "applied");
@@ -128,7 +133,7 @@ fn viewer_accepts_grant_and_deletes(c: &mut Controller, d: &Dialog, grant: PathB
     assert!(high(&events).is_empty());
 
     // Borrado: un único INFO, el del almacén, con las filas borradas.
-    let (view, events) = capture(|| c.dispatch(Action::Delete { confirmed: true }, d));
+    let (view, events) = capture(|| c.dispatch(Action::Delete(Delete { confirmed: true }), d));
     assert!(view.error.is_none());
     assert_eq!(info_names(&events), ["case.delete"]);
     assert_eq!(named(&events, "case.delete")[0]["rows"], 1);
@@ -194,7 +199,7 @@ fn diag_stored_outbox_failing_its_checks_is_one_error() {
     let mut c = disk_controller(temp.path().join("vaults"));
     let (id, _) = exchange_until_request(&mut c, &d, temp.path());
     unlock(&mut c, DesktopMode::Source, &d);
-    let case = case_of(run(&mut c, Action::OpenCase { id }, &d));
+    let case = case_of(run(&mut c, Action::OpenCase(OpenCase { id }), &d));
     let operation = case.operations[0].0.clone();
     let tampered = tamper_signature(&temp.path().join("initial.slines"));
     for (bytes, step, code) in [
@@ -207,9 +212,9 @@ fn diag_stored_outbox_failing_its_checks_is_one_error() {
             .unwrap();
         let (view, events) = capture(|| {
             c.dispatch(
-                Action::Retry {
+                Action::Retry(Retry {
                     operation: operation.clone(),
-                },
+                }),
                 &d,
             )
         });
@@ -233,12 +238,12 @@ fn diag_stored_outbox_failing_its_checks_is_one_error() {
 fn assert_ticket_rejected(c: &mut Controller, d: &Dialog, preview_id: String, reason: &str) {
     let (view, events) = capture(|| {
         c.dispatch(
-            Action::Decide {
+            Action::Decide(Decide {
                 preview_id,
                 approve: true,
                 confirm_all: false,
                 codes: false,
-            },
+            }),
             d,
         )
     });
@@ -255,7 +260,7 @@ fn assert_ticket_rejected(c: &mut Controller, d: &Dialog, preview_id: String, re
 }
 /// Cotejo del recibo: la discrepancia es un aviso con su código.
 fn compare_reports_mismatch_and_match(c: &mut Controller, d: &Dialog, id: &str) {
-    let (view, events) = capture(|| c.dispatch(Action::Compare { id: "otro".into() }, d));
+    let (view, events) = capture(|| c.dispatch(Action::Compare(Compare { id: "otro".into() }), d));
     assert_eq!(
         view.error.as_deref(),
         Some("Los identificadores no coinciden. Confírmalo con la fuente")
@@ -268,7 +273,7 @@ fn compare_reports_mismatch_and_match(c: &mut Controller, d: &Dialog, id: &str) 
         named(&events, "operation.completed")[0]["error_code"],
         "PROTO_COMPARE_MISMATCH"
     );
-    let (view, events) = capture(|| c.dispatch(Action::Compare { id: id.to_owned() }, d));
+    let (view, events) = capture(|| c.dispatch(Action::Compare(Compare { id: id.to_owned() }), d));
     assert!(view.error.is_none());
     let compared = named(&events, "receipt.compared");
     assert_eq!(compared[0]["result"], "matched");
@@ -325,12 +330,12 @@ fn decisions_are_logged_once(
         }
         let (view, events) = capture(|| {
             c.dispatch(
-                Action::Decide {
+                Action::Decide(Decide {
                     preview_id: ticket,
                     approve,
                     confirm_all: false,
                     codes: false,
-                },
+                }),
                 d,
             )
         });
