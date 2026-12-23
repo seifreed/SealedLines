@@ -4,8 +4,8 @@
 //! El orden de las comprobaciones es parte del contrato: decide qué error
 //! recibe quien llama y qué `step` y `reason` lleva `signature.rejected`.
 use super::{
-    DeliveryKind, FIRST_FORMAT_VERSION, LOG_TARGET, PADDED_FORMAT_VERSION, RevealedLine,
-    VerifiedDelivery, stored::rechecking_stored_state,
+    DeliveryKind, FIRST_FORMAT_VERSION, LOG_TARGET, Origin, PADDED_FORMAT_VERSION, RevealedLine,
+    VerifiedDelivery,
 };
 use crate::{Document, Error, read_compact, read_document};
 use affinidi_sd_jwt::{
@@ -15,32 +15,44 @@ use jsonwebtoken::{Algorithm, DecodingKey, Validation, errors::ErrorKind};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+/// Comprueba una entrega inicial que llega de fuera.
 pub fn verify_initial(bytes: &[u8]) -> Result<VerifiedDelivery, Error> {
-    let envelope = read_document(Document::Envelope, bytes).map_err(|e| rejected("envelope", e))?;
+    verify_initial_from(bytes, Origin::External)
+}
+
+/// Comprueba una entrega inicial, venga de fuera o del propio almacén.
+pub(crate) fn verify_initial_from(bytes: &[u8], origin: Origin) -> Result<VerifiedDelivery, Error> {
+    let envelope =
+        read_document(Document::Envelope, bytes).map_err(|e| origin.rejected("envelope", e))?;
     match envelope["kind"].as_str().and_then(DeliveryKind::from_name) {
         Some(DeliveryKind::Initial) => {
-            let mut verified = verify(&envelope, &envelope["key"])?;
+            let mut verified = verify(&envelope, &envelope["key"], origin)?;
             verified.envelope = bytes.to_vec();
             Ok(verified)
         }
-        Some(DeliveryKind::Grant) => Err(rejected("kind", Error::UnknownReceipt)),
-        None => Err(rejected("kind", Error::Format)),
+        Some(DeliveryKind::Grant) => Err(origin.rejected("kind", Error::UnknownReceipt)),
+        None => Err(origin.rejected("kind", Error::Format)),
     }
 }
 
-pub(crate) fn verify(envelope: &Value, key: &Value) -> Result<VerifiedDelivery, Error> {
+pub(crate) fn verify(
+    envelope: &Value,
+    key: &Value,
+    origin: Origin,
+) -> Result<VerifiedDelivery, Error> {
     let started = crate::metrics::start();
-    let outer = verify_outer_delivery(envelope, key)?;
+    let outer = verify_outer_delivery(envelope, key, origin)?;
     let receipt = verify_receipt(&outer.payload, outer.verifier.for_receipt())?;
-    let count = receipt_count(&receipt.payload)?;
-    let lines = disclosed_lines(&receipt.claims, count)?;
-    check_declared_slots(&outer.payload, &lines, receipt.disclosures)?;
+    let count = receipt_count(&receipt.payload, origin)?;
+    let lines = disclosed_lines(&receipt.claims, count, origin)?;
+    check_declared_slots(&outer.payload, &lines, receipt.disclosures, origin)?;
     let verified = VerifiedDelivery {
-        envelope: serde_json::to_vec(envelope).map_err(|_| rejected("envelope", Error::Format))?,
+        envelope: serde_json::to_vec(envelope)
+            .map_err(|_| origin.rejected("envelope", Error::Format))?,
         kind: outer.payload["kind"]
             .as_str()
             .and_then(DeliveryKind::from_name)
-            .ok_or_else(|| rejected("kind", Error::Profile))?,
+            .ok_or_else(|| origin.rejected("kind", Error::Profile))?,
         receipt_id: receipt.id,
         receipt: receipt.compact,
         key: key.clone(),
@@ -79,21 +91,26 @@ struct OuterDelivery<'a> {
 }
 
 /// Comprueba la firma de la entrega y que declara lo mismo que su sobre.
-fn verify_outer_delivery<'a>(envelope: &'a Value, key: &Value) -> Result<OuterDelivery<'a>, Error> {
+fn verify_outer_delivery<'a>(
+    envelope: &'a Value,
+    key: &Value,
+    origin: Origin,
+) -> Result<OuterDelivery<'a>, Error> {
     let verifier = JoseVerifier {
-        key: decoding_key(key)?,
+        key: decoding_key(key, origin)?,
         part: SignedPart::Delivery,
+        origin,
     };
     let compact = envelope["delivery"]
         .as_str()
-        .ok_or_else(|| rejected("envelope", Error::Format))?;
+        .ok_or_else(|| origin.rejected("envelope", Error::Format))?;
     let payload = verifier.check(compact)?;
     // Sobre, entrega y recibo declaran la misma versión de formato.
     if payload["v"] != envelope["v"] {
-        return Err(rejected("version", Error::Version));
+        return Err(origin.rejected("version", Error::Version));
     }
     if payload["kind"] != envelope["kind"] {
-        return Err(rejected("kind", Error::Profile));
+        return Err(origin.rejected("kind", Error::Profile));
     }
     Ok(OuterDelivery {
         compact,
@@ -102,16 +119,16 @@ fn verify_outer_delivery<'a>(envelope: &'a Value, key: &Value) -> Result<OuterDe
     })
 }
 
-fn decoding_key(key: &Value) -> Result<DecodingKey, Error> {
+fn decoding_key(key: &Value, origin: Origin) -> Result<DecodingKey, Error> {
     DecodingKey::from_ec_components(
         key["x"]
             .as_str()
-            .ok_or_else(|| rejected("key", Error::Profile))?,
+            .ok_or_else(|| origin.rejected("key", Error::Profile))?,
         key["y"]
             .as_str()
-            .ok_or_else(|| rejected("key", Error::Profile))?,
+            .ok_or_else(|| origin.rejected("key", Error::Profile))?,
     )
-    .map_err(|_| rejected("key", Error::Profile))
+    .map_err(|_| origin.rejected("key", Error::Profile))
 }
 
 /// Recibo firmado que viaja dentro de la presentación de una entrega.
@@ -129,18 +146,19 @@ struct SignedReceipt {
 /// Comprueba la presentación de la entrega: identificador, firma del recibo,
 /// versión, revelaciones y ausencia de vínculo de clave.
 fn verify_receipt(delivery: &Value, verifier: JoseVerifier) -> Result<SignedReceipt, Error> {
+    let origin = verifier.origin;
     let presentation = delivery["presentation"]
         .as_str()
-        .ok_or_else(|| rejected("presentation", Error::Profile))?;
+        .ok_or_else(|| origin.rejected("presentation", Error::Profile))?;
     let sd_jwt = SdJwt::parse(presentation, &Sha256Hasher)
-        .map_err(|_| rejected("presentation", Error::Profile))?;
+        .map_err(|_| origin.rejected("presentation", Error::Profile))?;
     let id = Sha256Hasher.hash_b64(sd_jwt.jws.as_bytes());
     if delivery["receiptId"] != id {
-        return Err(rejected("receipt_id", Error::ReceiptConflict));
+        return Err(origin.rejected("receipt_id", Error::ReceiptConflict));
     }
     let payload = verifier.check(&sd_jwt.jws)?;
     if payload["v"] != delivery["v"] {
-        return Err(rejected("version", Error::Version));
+        return Err(origin.rejected("version", Error::Version));
     }
     let claims = verifier::verify(
         &sd_jwt,
@@ -148,10 +166,10 @@ fn verify_receipt(delivery: &Value, verifier: JoseVerifier) -> Result<SignedRece
         &Sha256Hasher,
         &VerificationOptions::default(),
     )
-    .map_err(|_| rejected("sd_jwt", Error::Profile))?
+    .map_err(|_| origin.rejected("sd_jwt", Error::Profile))?
     .claims;
     if sd_jwt.kb_jwt.is_some() {
-        return Err(rejected("key_binding", Error::Profile));
+        return Err(origin.rejected("key_binding", Error::Profile));
     }
     Ok(SignedReceipt {
         disclosures: sd_jwt.disclosures.len(),
@@ -163,17 +181,21 @@ fn verify_receipt(delivery: &Value, verifier: JoseVerifier) -> Result<SignedRece
 }
 
 /// Número de posiciones del recibo. El esquema ya lo acota.
-fn receipt_count(receipt: &Value) -> Result<u16, Error> {
+fn receipt_count(receipt: &Value, origin: Origin) -> Result<u16, Error> {
     receipt["n"]
         .as_u64()
         .and_then(|count| u16::try_from(count).ok())
-        .ok_or_else(|| rejected("receipt_count", Error::Profile))
+        .ok_or_else(|| origin.rejected("receipt_count", Error::Profile))
 }
 
 /// Líneas que esta entrega revela, por posición. Una posición sin revelar
 /// llega como objeto vacío; una revelada, con un único miembro.
-fn disclosed_lines(claims: &Value, count: u16) -> Result<BTreeMap<u16, RevealedLine>, Error> {
-    let undisclosed = || rejected("disclosures", Error::Profile);
+fn disclosed_lines(
+    claims: &Value,
+    count: u16,
+    origin: Origin,
+) -> Result<BTreeMap<u16, RevealedLine>, Error> {
+    let undisclosed = || origin.rejected("disclosures", Error::Profile);
     let mut lines = BTreeMap::new();
     for position in 1..=count {
         let name = format!("m{position:03}");
@@ -205,19 +227,20 @@ fn check_declared_slots(
     delivery: &Value,
     lines: &BTreeMap<u16, RevealedLine>,
     disclosures: usize,
+    origin: Origin,
 ) -> Result<(), Error> {
     let declared: Vec<u16> = delivery["slots"]
         .as_array()
-        .ok_or_else(|| rejected("slots", Error::Profile))?
+        .ok_or_else(|| origin.rejected("slots", Error::Profile))?
         .iter()
         .map(|slot| {
             slot.as_u64()
                 .and_then(|slot| u16::try_from(slot).ok())
-                .ok_or_else(|| rejected("slots", Error::Profile))
+                .ok_or_else(|| origin.rejected("slots", Error::Profile))
         })
         .collect::<Result<_, _>>()?;
     if lines.keys().copied().collect::<Vec<_>>() != declared || disclosures != lines.len() {
-        return Err(rejected("slots", Error::Profile));
+        return Err(origin.rejected("slots", Error::Profile));
     }
     Ok(())
 }
@@ -254,6 +277,8 @@ impl SignedPart {
 struct JoseVerifier {
     key: DecodingKey,
     part: SignedPart,
+    /// Viaja con el verificador porque la biblioteca de SD-JWT también lo usa.
+    origin: Origin,
 }
 impl JoseVerifier {
     /// El recibo se comprueba con la misma clave que la entrega exterior.
@@ -261,6 +286,7 @@ impl JoseVerifier {
         Self {
             key: self.key,
             part: SignedPart::Receipt,
+            origin: self.origin,
         }
     }
     fn check(&self, compact: &str) -> Result<Value, Error> {
@@ -275,7 +301,7 @@ impl JoseVerifier {
         Ok(payload)
     }
     fn rejected(&self, reason: &'static str, error: Error) -> Error {
-        if rechecking_stored_state() {
+        if self.origin == Origin::Stored {
             tracing::debug!(
                 target: LOG_TARGET,
                 event_name = "signature.rejected",
@@ -305,7 +331,7 @@ impl JoseVerifier {
             ErrorKind::InvalidEcdsaKey | ErrorKind::InvalidKeyFormat => "invalid_key",
             _ => "other",
         };
-        if rechecking_stored_state() {
+        if self.origin == Origin::Stored {
             tracing::debug!(
                 target: LOG_TARGET,
                 event_name = "signature.rejected",
@@ -346,25 +372,27 @@ fn signature_policy() -> Validation {
     policy
 }
 
-/// Deja constancia de qué comprobación de una entrega externa falló y devuelve
-/// el mismo error. Solo nombres fijos: ni identificadores ni contenido.
-fn rejected(step: &'static str, error: Error) -> Error {
-    if rechecking_stored_state() {
-        tracing::debug!(
-            target: LOG_TARGET,
-            event_name = "signature.rejected",
-            error_code = error.code(),
-            step,
-            "Estado guardado rechazado en la verificación"
-        );
-    } else {
-        tracing::warn!(
-            target: LOG_TARGET,
-            event_name = "signature.rejected",
-            error_code = error.code(),
-            step,
-            "Entrega rechazada en la verificación"
-        );
+impl Origin {
+    /// Deja constancia de qué comprobación de una entrega falló y devuelve el
+    /// mismo error. Solo nombres fijos: ni identificadores ni contenido.
+    fn rejected(self, step: &'static str, error: Error) -> Error {
+        if self == Self::Stored {
+            tracing::debug!(
+                target: LOG_TARGET,
+                event_name = "signature.rejected",
+                error_code = error.code(),
+                step,
+                "Estado guardado rechazado en la verificación"
+            );
+        } else {
+            tracing::warn!(
+                target: LOG_TARGET,
+                event_name = "signature.rejected",
+                error_code = error.code(),
+                step,
+                "Entrega rechazada en la verificación"
+            );
+        }
+        error
     }
-    error
 }

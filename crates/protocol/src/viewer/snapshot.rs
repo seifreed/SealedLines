@@ -1,8 +1,8 @@
 //! Instantánea del expediente de lectura para el almacén cifrado, y su
 //! restauración: nada de lo guardado se da por bueno sin comprobarlo de nuevo.
 use super::{
-    Comparison, ImportResult, LOG_TARGET, ViewerCase, request::ContextRequest,
-    stored::stored_scope, verify_initial,
+    Comparison, ImportResult, LOG_TARGET, Origin, ViewerCase, request::ContextRequest,
+    verify_initial_from,
 };
 use crate::{Document, Error, read_document};
 use serde::{Deserialize, Serialize};
@@ -57,12 +57,11 @@ impl ViewerCase {
 
     pub(crate) fn restore(bytes: &[u8]) -> Result<Self, Error> {
         let started = crate::metrics::start();
-        // Estado propio: un fallo es de integridad (`case.restore_failed`), no
-        // un rechazo de un archivo ajeno.
-        let _stored = stored_scope();
+        // Estado propio (`Origin::Stored`): un fallo es de integridad
+        // (`case.restore_failed`), no un rechazo de un archivo ajeno.
         let snapshot: Snapshot = serde_json::from_slice(bytes)
             .map_err(|_| restore_failed("snapshot_json", Error::Format))?;
-        let initial = verify_initial(snapshot.initial.as_bytes())
+        let initial = verify_initial_from(snapshot.initial.as_bytes(), Origin::Stored)
             .map_err(|e| restore_failed("initial_verify", e))?;
         let mut case = Self::open(initial).map_err(|e| restore_failed("initial_open", e))?;
         for (position, envelope, active) in snapshot.requests {
@@ -130,7 +129,7 @@ impl ViewerCase {
     fn reapply_deliveries(&mut self, deliveries: &[String]) -> Result<(), Error> {
         for delivery in deliveries {
             let result = self
-                .apply(delivery.as_bytes())
+                .apply(delivery.as_bytes(), Origin::Stored)
                 .map_err(|e| restore_failed("delivery", e))?;
             if result != ImportResult::Applied {
                 return Err(restore_failed("delivery_duplicate", Error::Profile));

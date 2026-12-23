@@ -216,11 +216,9 @@ impl Controller {
     ) -> Result<(Vec<u16>, Vec<Line>), Failure> {
         let source = self.vault()?.load_source(id)?;
         let key = read_document(Document::Envelope, &source.retry_export(None)?)?["key"].take();
-        let verified = {
-            let _stored = crate::viewer::stored_scope();
-            crate::viewer::verify(envelope, &key)
-        }
-        .map_err(|e| app::outbox_mismatch(mode, "verify", e))?;
+        // La salida la guardó este almacén: su rechazo no es un aviso.
+        let verified = crate::viewer::verify(envelope, &key, crate::viewer::Origin::Stored)
+            .map_err(|e| app::outbox_mismatch(mode, "verify", e))?;
         let positions = verified.positions();
         let lines = reveal(source.private_lines(), |position| {
             positions.contains(&position)

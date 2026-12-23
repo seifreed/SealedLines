@@ -2,7 +2,10 @@
 //! verificación completa con la que se recupera.
 use super::{LOG_TARGET, Signer, SourceCase, claim_name, label_is_valid, public_jwk};
 use crate::{
-    Document, Error, FrozenLine, line::Operation, read_compact, read_document, verify_initial,
+    Document, Error, FrozenLine,
+    line::Operation,
+    read_compact, read_document,
+    viewer::{Origin, verify, verify_initial_from},
 };
 use affinidi_sd_jwt::{SdHasher, SdJwt, Sha256Hasher};
 use jsonwebtoken::EncodingKey;
@@ -109,7 +112,7 @@ impl SourceCase {
             total: receipt.total,
         };
         result
-            .self_check(&positions)
+            .self_check(&positions, Origin::Stored)
             .map_err(|failure| restore_failed(failure.step.restore_name(), failure.error))?;
         tracing::debug!(
             target: LOG_TARGET,
@@ -244,7 +247,8 @@ fn restore_initial(
     let initial = stored
         .ok_or_else(|| restore_failed("initial_missing", Error::UnknownReceipt))?
         .into_bytes();
-    let first = verify_initial(&initial).map_err(|e| restore_failed("initial_verify", e))?;
+    let first = verify_initial_from(&initial, Origin::Stored)
+        .map_err(|e| restore_failed("initial_verify", e))?;
     if first.receipt_id() != receipt_id {
         return Err(restore_failed("initial_receipt", Error::ReceiptConflict));
     }
@@ -289,7 +293,7 @@ fn granted_positions(id: &str, bytes: &[u8], check: &GrantCheck<'_>) -> Result<V
     if payload["requestId"] != id {
         return Err(restore_failed("grant_request", Error::RequestMismatch));
     }
-    let verified = crate::viewer::verify(&envelope, check.key)
+    let verified = verify(&envelope, check.key, Origin::Stored)
         .map_err(|e| restore_failed("grant_verify", e))?;
     if verified.receipt_id() != check.receipt_id {
         return Err(restore_failed("grant_receipt", Error::ReceiptConflict));

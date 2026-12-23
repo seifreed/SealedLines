@@ -6,6 +6,7 @@ use super::{
 use crate::{
     Error, FrozenLine,
     limits::{BUCKETS, LINE_LIMIT, TEXT_LIMIT},
+    viewer::Origin,
 };
 use affinidi_sd_jwt::{SdHasher, SdJwt, Sha256Hasher, issuer};
 use jsonwebtoken::EncodingKey;
@@ -67,7 +68,7 @@ impl SourceCase {
         };
         // Comprueba toda la emisión sin publicar ni autorizar ninguna posición.
         result
-            .self_check(&result.real_positions())
+            .self_check(&result.real_positions(), Origin::External)
             .map_err(|failure| self_check_failed(failure.step.name(), failure.error))?;
         tracing::info!(
             target: LOG_TARGET,

@@ -151,12 +151,7 @@ impl Vault {
     pub fn load_source(&self, id: &str) -> Result<SourceCase, VaultError> {
         self.require(Mode::Source)?;
         let (revision, bytes) = self.load(id)?;
-        let case = {
-            // El caso de origen reutiliza la verificación de entregas: aquí
-            // comprueba estado propio, no un archivo ajeno.
-            let _stored = crate::viewer::stored_scope();
-            SourceCase::restore(&bytes).map_err(|e| Failure::restore(e).reported())?
-        };
+        let case = SourceCase::restore(&bytes).map_err(|e| Failure::restore(e).reported())?;
         self.confirm_loaded(
             (id, revision),
             (case.receipt_id(), case.revision()),
