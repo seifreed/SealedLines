@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BLANK_VIEW } from "../ipc/blank";
-import { dispatch } from "../ipc/dispatch";
+import { dispatch, rejectionOf } from "../ipc/dispatch";
 import { subscribe } from "../ipc/events";
 import { reportUiError } from "../ipc/report";
 import type { Action, View } from "../ipc/types";
-import { useMessages } from "../i18n/I18nProvider";
 import {
   NO_NOTES,
   afterRejection,
   afterResponse,
   leaves,
-  withOwnError,
+  withGesture,
+  type Gesture,
   type LocalNotes,
 } from "./localNotes";
 
@@ -20,18 +20,19 @@ export type Act = (action: Action, background?: boolean) => Promise<boolean>;
 /** Envía una acción sin esperar su resultado. */
 export type Send = (action: Action) => void;
 
-/** Muestra un fallo de un gesto local; con `null` lo retira. */
-export type ShowError = (message: string | null) => void;
+/** Muestra el fallo de un gesto local; con `null` lo retira. */
+export type ShowError = (gesture: Gesture | null) => void;
 
 export interface Controller {
   /** Última proyección aceptada del núcleo. Nunca se modifica aquí. */
   view: View;
   /** Hay una acción del usuario en curso. */
   busy: boolean;
-  /** Error que se pinta: el de la interfaz, si lo hay, o el del núcleo. */
-  error: string | null;
-  /** Mensaje que se pinta: el aviso de la interfaz, si lo hay, o el del núcleo. */
-  message: string;
+  /**
+   * Lo que la interfaz dice por su cuenta, sin redactar: `Notices` lo
+   * antepone a lo que diga el núcleo y lo escribe en el idioma activo.
+   */
+  notes: LocalNotes;
   act: Act;
   /** Como `act`, para manejadores que no esperan el resultado. */
   send: Send;
@@ -58,33 +59,29 @@ function useExchanges() {
   const working = useRef(false);
   /** La proyección aplicada, para saber si la siguiente cambia de pantalla. */
   const applied = useRef<View>(BLANK_VIEW);
-  const { rejected } = useMessages().errors;
 
-  const exchange = useCallback(
-    async (action: Action, background: boolean) => {
-      working.current = true;
-      const id = ++sequence.current;
-      try {
-        const next = await dispatch(action);
-        if (id !== sequence.current) return false;
-        const left = leaves(applied.current, next);
-        applied.current = next;
-        setView(next);
-        setNotes((current) => afterResponse(current, background, left));
-        return true;
-      } catch (error) {
-        if (id === sequence.current) {
-          reportUiError("ipc_rejected");
-          const message = typeof error === "string" ? error : rejected;
-          setNotes((current) => afterRejection(current, message));
-        }
-        return false;
-      } finally {
-        working.current = false;
+  const exchange = useCallback(async (action: Action, background: boolean) => {
+    working.current = true;
+    const id = ++sequence.current;
+    try {
+      const next = await dispatch(action);
+      if (id !== sequence.current) return false;
+      const left = leaves(applied.current, next);
+      applied.current = next;
+      setView(next);
+      setNotes((current) => afterResponse(current, background, left));
+      return true;
+    } catch (error) {
+      if (id === sequence.current) {
+        reportUiError("ipc_rejected");
+        const rejection = rejectionOf(error);
+        setNotes((current) => afterRejection(current, rejection));
       }
-    },
-    [rejected],
-  );
+      return false;
+    } finally {
+      working.current = false;
+    }
+  }, []);
 
   const attempt = useCallback(
     (action: Action) =>
@@ -92,15 +89,20 @@ function useExchanges() {
     [exchange],
   );
 
-  /** Sustituye la proyección sin el núcleo y descarta la respuesta pendiente. */
-  const replace = useCallback((next: View, notice: string) => {
+  /**
+   * El núcleo ha bloqueado por su cuenta: se retira lo que hubiera en
+   * pantalla sin esperarle y se descarta la respuesta pendiente. Solo se
+   * avisa del bloqueo si había un almacén abierto que bloquear.
+   */
+  const blank = useCallback(() => {
     sequence.current++;
-    applied.current = next;
-    setView(next);
-    setNotes({ error: null, notice });
+    const wasOpen = !applied.current.locked;
+    applied.current = BLANK_VIEW;
+    setView(BLANK_VIEW);
+    setNotes({ error: null, locked: wasOpen });
   }, []);
 
-  return { view, notes, setNotes, exchange, attempt, replace };
+  return { view, notes, setNotes, exchange, attempt, blank };
 }
 
 /**
@@ -108,9 +110,8 @@ function useExchanges() {
  * curso, el sondeo periódico y lo que la interfaz dice por su cuenta.
  */
 export function useController(): Controller {
-  const { view, notes, setNotes, exchange, attempt, replace } = useExchanges();
+  const { view, notes, setNotes, exchange, attempt, blank } = useExchanges();
   const [busy, setBusy] = useState(false);
-  const { locked } = useMessages().errors;
 
   const act = useCallback<Act>(
     async (action, background = false) => {
@@ -128,15 +129,11 @@ export function useController(): Controller {
   const send = useCallback((action: Action) => void act(action), [act]);
 
   const showError = useCallback<ShowError>(
-    (message) => {
-      setNotes((current) => withOwnError(current, message));
+    (gesture) => {
+      setNotes((current) => withGesture(current, gesture));
     },
     [setNotes],
   );
-
-  const showLocked = useCallback(() => {
-    replace(BLANK_VIEW, locked);
-  }, [replace, locked]);
 
   useEffect(() => {
     const poll = () => void attempt({ type: "status" });
@@ -153,11 +150,10 @@ export function useController(): Controller {
   return {
     view,
     busy,
-    error: notes.error?.message ?? view.error,
-    message: notes.notice ?? view.message,
+    notes,
     act,
     send,
     showError,
-    showLocked,
+    showLocked: blank,
   };
 }

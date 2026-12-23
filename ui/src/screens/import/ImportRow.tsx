@@ -1,8 +1,9 @@
-import { useCoreText, useFormat, useMessages } from "../../i18n/I18nProvider";
+import { useFormat, useMessages } from "../../i18n/I18nProvider";
 import type { Messages } from "../../i18n/catalog";
 import type { Format } from "../../i18n/format";
 import type { ReviewRow } from "../../ipc/types";
 import type { Send } from "../../state/useController";
+import { useCoreText } from "../coreText";
 
 /** Número del registro y, si el origen las tiene, las líneas que ocupa. */
 function numbered(
@@ -57,7 +58,7 @@ export function ImportRow({ row, send }: { row: ReviewRow; send: Send }) {
       )}
       {row.warnings.map((warning) => (
         <p className="warning" key={warning}>
-          {core(warning)}
+          {core.warning(warning)}
         </p>
       ))}
       {!row.barrier && (

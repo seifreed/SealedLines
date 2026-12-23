@@ -4,6 +4,7 @@ mod case;
 mod import;
 mod line;
 mod preview;
+mod text;
 
 use super::action::DesktopMode;
 use sealedlines_app::{
@@ -18,19 +19,22 @@ use sealedlines_protocol::{
 use serde::Serialize;
 
 pub use case::{CaseView, Comparison, OperationKind, PreviousOption, PreviousStatus, RequestState};
-pub(crate) use import::warning;
 pub use import::{DateOrder, Profile, RangeBounds, ReviewRow, Segment};
 pub use line::{Exposure, Line};
 pub(crate) use line::{private_lines, shown_lines, visible_lines};
 pub use preview::{PreviewView, Purpose};
+pub use text::{ImportWarning, Notice, Refusal};
 
 /// Un expediente en la lista del almacén.
 #[derive(Clone, Serialize)]
 pub struct CaseSummary {
     /// Identificador del recibo.
     pub id: String,
-    /// Nombre con el que se enseña en la lista.
-    pub label: String,
+    /// Etiqueta que puso la persona; nulo si el expediente no tiene. Nunca
+    /// lleva un nombre generado: ese lo compone la interfaz con `short_id`.
+    pub label: Option<String>,
+    /// Principio del recibo, para nombrar un expediente sin etiqueta.
+    pub short_id: String,
 }
 
 /// Límites del núcleo que un formulario enseña o aplica mientras se escribe.
@@ -170,15 +174,16 @@ pub enum Screen {
         rows: Vec<ReviewRow>,
         /// Hay otra página de registros detrás de esta.
         has_next: bool,
-        /// Registros entre los que cabe un tramo.
-        bounds: RangeBounds,
+        /// Registros entre los que cabe un tramo; nulo si ninguno puede
+        /// entrar en uno.
+        bounds: Option<RangeBounds>,
     },
     /// Tramo en revisión, ya con alias.
     Range {
         /// Mensajes del tramo.
         lines: Vec<Line>,
         /// Avisos que la persona debe aceptar.
-        warnings: Vec<String>,
+        warnings: Vec<ImportWarning>,
     },
     /// Borrador aceptado, listo para elegir qué entregar.
     Draft {
@@ -242,10 +247,10 @@ pub struct View {
     pub locked: bool,
     /// Pantalla que toca enseñar.
     pub screen: Screen,
-    /// Mensaje de estado para la persona.
-    pub message: String,
-    /// Texto del fallo de la última acción.
-    pub error: Option<String>,
+    /// Aviso de estado para la persona, si hay alguno vigente.
+    pub notice: Option<Notice>,
+    /// Motivo del fallo de la última acción, para la persona.
+    pub error: Option<Refusal>,
     /// Código estable del fallo, para el diagnóstico.
     pub error_code: Option<&'static str>,
     /// Ayuda que acompaña al fallo, si el núcleo decide que la merece.

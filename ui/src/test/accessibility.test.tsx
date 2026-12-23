@@ -51,7 +51,7 @@ const SCREENS: Record<Screen["type"], View[]> = {
       {
         type: "cases",
         page: 0,
-        cases: [{ id: "id", label: "Expediente ficticio" }],
+        cases: [{ id: "id", label: "Expediente ficticio", short_id: "id" }],
         has_next: true,
       },
       "source",
@@ -63,7 +63,7 @@ const SCREENS: Record<Screen["type"], View[]> = {
         date_order: null,
         date_question: [3, 4],
         rows: [
-          rowOf({ invisible: true, truncated: true, warnings: ["Aviso"] }),
+          rowOf({ invisible: true, truncated: true, warnings: ["edited"] }),
         ],
       }),
       "source",
@@ -71,11 +71,11 @@ const SCREENS: Record<Screen["type"], View[]> = {
     {
       ...openView({ type: "cases", page: 0, cases: [], has_next: false }),
       mode: "source",
-      error: "Fallo ficticio",
+      error: { key: "import_header" },
       help: { topic: "import", reason: "header" },
     },
   ],
-  range: [openView({ type: "range", lines, warnings: ["Aviso"] }, "source")],
+  range: [openView({ type: "range", lines, warnings: ["edited"] }, "source")],
   draft: [openView({ type: "draft", lines }, "source")],
   case: [
     openView({

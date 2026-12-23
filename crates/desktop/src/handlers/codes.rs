@@ -5,7 +5,7 @@ use super::super::{
     action::{Action, payload::ScanFrame},
     controller::Controller,
     failure::{Failure, UI_STATE, fail},
-    view::Screen,
+    view::{Notice, Refusal, Screen},
 };
 use sealedlines_app::{self as app, OperationId};
 use sealedlines_protocol::codes::{self, Assembler, CodeError, Progress};
@@ -59,7 +59,7 @@ impl Controller {
         );
         self.focus.current = Some(id);
         self.focus.ticket = None;
-        self.display.message = "Muestra estos códigos a la cámara del otro equipo. No se ha escrito ningún archivo y esto no confirma su recepción".into();
+        self.display.notice = Some(Notice::CodesShown);
         self.display.screen = Screen::Codes {
             kind: reserved.kind.into(),
             bytes: reserved.size,
@@ -70,9 +70,9 @@ impl Controller {
     pub(super) fn codes_done(&mut self) -> Result<(), Failure> {
         self.vault()?;
         if !matches!(self.display.screen, Screen::Codes { .. }) {
-            return Err(fail(UI_STATE, "No hay códigos en pantalla"));
+            return Err(fail(UI_STATE, Refusal::NoCodes));
         }
-        self.display.message = "Códigos retirados. La salida sigue disponible en este expediente; mostrarla no confirma su recepción".into();
+        self.display.notice = Some(Notice::CodesWithdrawn);
         self.open_case(self.id()?)
     }
     pub(super) fn scan_start(&mut self) -> Result<(), Failure> {
@@ -88,8 +88,7 @@ impl Controller {
             mode = self.session.mode_token(),
             "Lector de códigos abierto"
         );
-        self.display.message =
-            "Apunta la cámara a los códigos del otro equipo. Las imágenes no se guardan".into();
+        self.display.notice = Some(Notice::ScanStarted);
         self.display.screen = Screen::Scan {
             received: 0,
             total: 0,
@@ -105,7 +104,7 @@ impl Controller {
                 "Lector de códigos cerrado sin completar un envío"
             );
         }
-        self.display.message = "Lectura cancelada. La cámara se ha cerrado".into();
+        self.display.notice = Some(Notice::ScanCancelled);
         self.leave_scan()
     }
     /// Cierra el lector y vuelve al expediente abierto o a la lista.
@@ -124,7 +123,7 @@ impl Controller {
             if matches!(self.display.screen, Screen::Scan { .. }) {
                 self.leave_scan()?;
             }
-            return Err(fail(UI_STATE, "Abre de nuevo el lector de códigos"));
+            return Err(fail(UI_STATE, Refusal::ReopenScanner));
         }
         let luma = decode_luma(&frame.luma)?;
         let mut rejected = None;
@@ -161,7 +160,7 @@ impl Controller {
             bytes = bytes.len(),
             "Envío por códigos completo; pasa a la comprobación habitual"
         );
-        self.display.message = "Códigos leídos. La cámara se ha cerrado".into();
+        self.display.notice = Some(Notice::ScanDone);
         self.leave_scan()?;
         self.open_exchange(bytes)
     }

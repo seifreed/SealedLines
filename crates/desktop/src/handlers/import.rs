@@ -5,7 +5,7 @@ use super::super::{
     action::DesktopMode,
     controller::{Controller, Dialogs, FileKind},
     failure::{Failure, UI_INPUT, UI_STATE, fail, no_import},
-    view::{RangeBounds, ReviewRow, Screen, private_lines, warning},
+    view::{ImportWarning, RangeBounds, Refusal, ReviewRow, Screen, private_lines},
 };
 use sealedlines_app as app;
 use sealedlines_protocol::transcript::{Confirmations, DateOrder, Record};
@@ -53,7 +53,7 @@ impl Controller {
         let import = self.drafting.import.as_ref().ok_or_else(no_import)?;
         let skip = page
             .checked_mul(REVIEW_PAGE)
-            .ok_or_else(|| fail(UI_INPUT, "Página fuera de límites"))?;
+            .ok_or_else(|| fail(UI_INPUT, Refusal::PageOutOfRange))?;
         let query = query.to_lowercase();
         let mut rows = import
             .records()
@@ -123,7 +123,7 @@ impl Controller {
             .review_range(start, end)?;
         self.display.screen = Screen::Range {
             lines: private_lines(review.rows()),
-            warnings: review.warnings().iter().map(warning).collect(),
+            warnings: review.warnings().iter().map(ImportWarning::from).collect(),
         };
         self.drafting.range = Some(review);
         Ok(())
@@ -136,7 +136,7 @@ impl Controller {
             .drafting
             .range
             .as_ref()
-            .ok_or_else(|| fail(UI_STATE, "Revisa el tramo"))?;
+            .ok_or_else(|| fail(UI_STATE, Refusal::ReviewRange))?;
         let import = self.drafting.import.as_ref().ok_or_else(no_import)?;
         let rows = import.accept(review, confirmations)?;
         // Aceptado: la conversación con nombres ya no hace falta.

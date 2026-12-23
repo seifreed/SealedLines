@@ -4,9 +4,9 @@
 use sealedlines_app::demo::Stage;
 use sealedlines_desktop::{
     Action, CaseSummary, CaseView, Comparison, DateOrder, DemoPhase, DemoScript, DesktopMode,
-    Exposure, Help, ImportReason, Limits, Line, OperationKind, PreviewView, PreviousOption,
-    PreviousStatus, Profile, Purpose, RangeBounds, RequestState, ReviewRow, Screen, Segment,
-    UiErrorKind, UiEvent, View, WipeScope, payload,
+    Exposure, Help, ImportReason, ImportWarning, Limits, Line, Notice, OperationKind, PreviewView,
+    PreviousOption, PreviousStatus, Profile, Purpose, RangeBounds, Refusal, RequestState,
+    ReviewRow, Screen, Segment, UiErrorKind, UiEvent, View, WipeScope, payload,
 };
 use sealedlines_protocol::codes::Matrix;
 
@@ -316,7 +316,7 @@ fn view(screen: Screen) -> View {
         mode: Some(DesktopMode::Source),
         locked: false,
         screen,
-        message: "mensaje".into(),
+        notice: Some(Notice::VaultOpen),
         error: None,
         error_code: None,
         help: None,
@@ -348,7 +348,7 @@ fn exposure() -> Exposure {
         total: 2,
         shared: 1,
         private: 1,
-        private_percent: "50,00".into(),
+        private_hundredths: 5000,
         dates_shared: 0,
         names_shared: 0,
     }
@@ -356,7 +356,7 @@ fn exposure() -> Exposure {
 
 /// `dates_shared` y `names_shared` (decisión 0021): fechas y nombres de
 /// cabecera del archivo original que quedan compartidos.
-const EXPOSURE: &str = r#"{"total":2,"shared":1,"private":1,"private_percent":"50,00","dates_shared":0,"names_shared":0}"#;
+const EXPOSURE: &str = r#"{"total":2,"shared":1,"private":1,"private_hundredths":5000,"dates_shared":0,"names_shared":0}"#;
 
 /// Límites del núcleo que la interfaz enseña o aplica, con los valores de sus
 /// constantes: frase de 15 caracteres a 512 bytes y rótulo de 64 caracteres
@@ -372,7 +372,7 @@ const LIMITS: &str = concat!(
 /// - `limits`: límites que un formulario enseña o aplica.
 fn framed(screen: &str) -> String {
     format!(
-        r#"{{"mode":"source","locked":false,"screen":{screen},"message":"mensaje","error":null,"error_code":null,"help":null,"limits":{LIMITS}}}"#
+        r#"{{"mode":"source","locked":false,"screen":{screen},"notice":{{"key":"vault_open"}},"error":null,"error_code":null,"help":null,"limits":{LIMITS}}}"#
     )
 }
 
@@ -384,8 +384,8 @@ fn ipc_golden_view_envelope() {
         mode: None,
         locked: true,
         screen: Screen::Home {},
-        message: String::new(),
-        error: Some("fallo".into()),
+        notice: None,
+        error: Some(Refusal::ImportHeader),
         error_code: Some("CODIGO"),
         help: Some(Help::Import {
             reason: ImportReason::Header,
@@ -395,7 +395,7 @@ fn ipc_golden_view_envelope() {
     assert_eq!(
         json(&locked),
         format!(
-            r#"{{"mode":null,"locked":true,"screen":{{"type":"home"}},"message":"","error":"fallo","error_code":"CODIGO","help":{{"topic":"import","reason":"header"}},"limits":{LIMITS}}}"#
+            r#"{{"mode":null,"locked":true,"screen":{{"type":"home"}},"notice":null,"error":{{"key":"import_header"}},"error_code":"CODIGO","help":{{"topic":"import","reason":"header"}},"limits":{LIMITS}}}"#
         )
     );
     let viewer = View {
@@ -405,7 +405,7 @@ fn ipc_golden_view_envelope() {
     assert_eq!(
         json(&viewer),
         format!(
-            r#"{{"mode":"viewer","locked":false,"screen":{{"type":"unlock","exists":true}},"message":"mensaje","error":null,"error_code":null,"help":null,"limits":{LIMITS}}}"#
+            r#"{{"mode":"viewer","locked":false,"screen":{{"type":"unlock","exists":true}},"notice":{{"key":"vault_open"}},"error":null,"error_code":null,"help":null,"limits":{LIMITS}}}"#
         )
     );
 }
@@ -417,24 +417,25 @@ fn ipc_golden_simple_screens() {
         page: 1,
         cases: vec![CaseSummary {
             id: "id".into(),
-            label: "rótulo".into(),
+            label: Some("rótulo".into()),
+            short_id: "id".into(),
         }],
         has_next: true,
     };
     assert_eq!(
         json(&view(cases)),
         framed(
-            r#"{"type":"cases","page":1,"cases":[{"id":"id","label":"rótulo"}],"has_next":true}"#
+            r#"{"type":"cases","page":1,"cases":[{"id":"id","label":"rótulo","short_id":"id"}],"has_next":true}"#
         )
     );
     let range = Screen::Range {
         lines: lines(),
-        warnings: vec!["aviso".into()],
+        warnings: vec![ImportWarning::Edited],
     };
     assert_eq!(
         json(&view(range)),
         framed(&format!(
-            r#"{{"type":"range","lines":{LINES},"warnings":["aviso"]}}"#
+            r#"{{"type":"range","lines":{LINES},"warnings":["edited"]}}"#
         ))
     );
     assert_eq!(
@@ -492,7 +493,7 @@ fn ipc_golden_import_screen() {
             label: Some("A".into()),
             text: "texto".into(),
             barrier: true,
-            warnings: vec!["aviso".into()],
+            warnings: vec![ImportWarning::Invisible],
             truncated: false,
             lines: Some((1, 2)),
             invisible: true,
@@ -503,7 +504,7 @@ fn ipc_golden_import_screen() {
             ]),
         }],
         has_next: true,
-        bounds: RangeBounds { first: 1, last: 1 },
+        bounds: Some(RangeBounds { first: 1, last: 1 }),
     };
     assert_eq!(
         json(&view(import)),
@@ -511,7 +512,7 @@ fn ipc_golden_import_screen() {
             r#"{"type":"import","page":0,"total":1,"profile":"android","date_order":"day_month","#,
             r#""date_by_person":false,"date_question":[3,4],"rows":[{"record":1,"first_line":1,"#,
             r#""last_line":2,"header":"cabecera","label":"A","text":"texto","barrier":true,"#,
-            r#""warnings":["aviso"],"truncated":false,"lines":[1,2],"invisible":true,"#,
+            r#""warnings":["invisible"],"truncated":false,"lines":[1,2],"invisible":true,"#,
             r#""marked":[{"text":"te"},{"code":"U+200B"},{"text":"xto"}]}],"#,
             r#""has_next":true,"bounds":{"first":1,"last":1}}"#
         ))
@@ -543,7 +544,7 @@ fn ipc_golden_import_screen_without_file_lines() {
             marked: None,
         }],
         has_next: false,
-        bounds: RangeBounds { first: 1, last: 1 },
+        bounds: None,
     };
     assert_eq!(
         json(&view(telegram)),
@@ -552,7 +553,7 @@ fn ipc_golden_import_screen_without_file_lines() {
             r#""date_by_person":true,"date_question":null,"rows":[{"record":1,"first_line":1,"#,
             r#""last_line":1,"header":"","label":null,"text":"texto","barrier":false,"#,
             r#""warnings":[],"truncated":true,"lines":null,"invisible":false,"marked":null}],"#,
-            r#""has_next":false,"bounds":{"first":1,"last":1}}"#
+            r#""has_next":false,"bounds":null}"#
         ))
     );
 }

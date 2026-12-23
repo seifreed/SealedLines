@@ -1,150 +1,161 @@
-// Textos del núcleo en valenciano. Cada clave traduce la entrada de `es/core.ts`
-// que el núcleo envía en castellano; los huecos `{nombre}` se conservan.
+// Textos de lo que dice el núcleo, en valenciano. Cada entrada es la de la clave
+// que el núcleo envía; los huecos `{nombre}` son los datos de esa clave.
 import type { Catalog } from "../messages";
 
 const notices: Catalog["core"]["notices"] = {
   locked: "Magatzem bloquejat. Els esborranys s'han descartat",
-  vaultOpen: "Magatzem obert. La frase no té recuperació remota",
-  caseRemoved:
+  vault_open: "Magatzem obert. La frase no té recuperació remota",
+  case_removed:
     "Expedient eliminat només d'este magatzem. Les còpies compartides continuen fora del teu control",
-  exportCancelled: "Cancel·lat. No s'ha creat cap fitxer",
-  requestDenied:
+  export_cancelled: "Cancel·lat. No s'ha creat cap fitxer",
+  request_denied:
     "Petició denegada només en este dispositiu. No s'ha creat cap resposta",
-  fileWritten:
+  file_written:
     "Fitxer creat. Envia'l per un canal privat. Açò no en confirma la recepció",
-  filePending:
+  file_pending:
     "Pot ser que el fitxer s'haja guardat. Pots repetir l'exportació des de les eixides",
-  deliveryVerified:
+  delivery_verified:
     "La signatura coincidix amb la clau inclosa. Encara no has acarat el rebut amb la font",
-  grantVerified: "El missatge {position} coincidix amb el rebut inicial",
-  alreadyVerified: "Ja s'havia comprovat. L'expedient no s'ha modificat",
-  codesShown:
+  grant_verified: "El missatge {position} coincidix amb el rebut inicial",
+  already_verified: "Ja s'havia comprovat. L'expedient no s'ha modificat",
+  codes_shown:
     "Mostra estos codis a la càmera de l'altre equip. No s'ha escrit cap fitxer i açò no en confirma la recepció",
-  codesWithdrawn:
+  codes_withdrawn:
     "Codis retirats. L'eixida continua disponible en este expedient; mostrar-la no en confirma la recepció",
-  scanStarted:
+  scan_started:
     "Apunta la càmera als codis de l'altre equip. Les imatges no es guarden",
-  scanCancelled: "Lectura cancel·lada. La càmera s'ha tancat",
-  scanDone: "Codis llegits. La càmera s'ha tancat",
-  duressSaved:
+  scan_cancelled: "Lectura cancel·lada. La càmera s'ha tancat",
+  scan_done: "Codis llegits. La càmera s'ha tancat",
+  duress_saved:
     "Frase de coacció guardada. Si algú t'obliga a obrir este mode, escriu-la en lloc de la teua",
-  duressCleared: "Este mode ja no té frase de coacció",
-  demoStarted: "Conversa fictícia en memòria. No es guarda ni s'exporta",
-  demoOtherReceipt:
+  duress_cleared: "Este mode ja no té frase de coacció",
+  demo_started: "Conversa fictícia en memòria. No es guarda ni s'exporta",
+  demo_other_receipt:
     "El verificador ha rebutjat l'altre rebut. Es conserva l'última lectura vàlida i la seua referència",
-  demoTampered:
+  demo_tampered:
     "El verificador ha rebutjat la còpia modificada. Es conserva l'última lectura vàlida. Els canvis anteriors a la primera signatura queden fora d'esta comprovació",
-  demoGranted:
+  demo_granted:
     "L'ampliació conserva el mateix rebut inicial. Només s'hi afegeix el {position}",
-  demoDenied:
+  demo_denied:
     "Decisió local de la font: no s'ha creat cap resposta. El missatge {position} continua privat",
 };
 
-const failures: Catalog["core"]["failures"] = {
-  noMode: "Tria un mode",
-  otherMode: "Esta operació pertany a l'altre mode",
-  unlockFirst: "Desbloqueja el magatzem",
-  lockFirst: "Bloqueja el magatzem abans d'obrir-ne un altre",
-  noImport: "Importa una conversa",
-  noDemo: "Obri l'exemple fictici",
-  noCase: "Obri un expedient",
-  noRange: "Prepara un tram",
-  noCodes: "No hi ha codis en pantalla",
-  reviewRange: "Revisa el tram",
-  reviewSelection: "Torna a revisar la selecció",
-  reviewDraft: "Revisa l'etiqueta del destinatari i tria almenys un missatge",
-  reviewRequest: "Revisa la petició",
-  reviewDelivery: "Revisa el lliurament",
-  wrongPreview: "La vista no correspon a esta decisió",
-  reopenScanner: "Torna a obrir el lector de codis",
-  pageOutOfRange: "Pàgina fora de límits",
-  unreadableFile: "Fitxer incompatible o il·legible",
-  onlyRequests: "En este mode només s'obren peticions",
-  onlyDeliveries: "En este mode només s'obren lliuraments o ampliacions",
-  repeatPhrase: "Repetix la frase per a crear el magatzem",
-  confirmWipe: "Confirma l'esborrament per a continuar",
+const refusals: Catalog["core"]["refusals"] = {
+  no_mode: "Tria un mode",
+  other_mode: "Esta operació pertany a l'altre mode",
+  unlock_first: "Desbloqueja el magatzem",
+  lock_first: "Bloqueja el magatzem abans d'obrir-ne un altre",
+  no_import: "Importa una conversa",
+  no_demo: "Obri l'exemple fictici",
+  no_case: "Obri un expedient",
+  no_range: "Prepara un tram",
+  no_codes: "No hi ha codis en pantalla",
+  review_range: "Revisa el tram",
+  review_selection: "Torna a revisar la selecció",
+  review_draft: "Revisa l'etiqueta del destinatari i tria almenys un missatge",
+  review_request: "Revisa la petició",
+  review_delivery: "Revisa el lliurament",
+  wrong_preview: "La vista no correspon a esta decisió",
+  reopen_scanner: "Torna a obrir el lector de codis",
+  page_out_of_range: "Pàgina fora de límits",
+  unreadable_file: "Fitxer incompatible o il·legible",
+  only_requests: "En este mode només s'obren peticions",
+  only_deliveries: "En este mode només s'obren lliuraments o ampliacions",
+  repeat_phrase: "Repetix la frase per a crear el magatzem",
+  confirm_wipe: "Confirma l'esborrament per a continuar",
   directory: "No es pot preparar el directori privat",
-  phrasePolicy:
-    "Revisa la frase i la seua confirmació ({min} caràcters a {max} bytes)",
-  demoCreate: "No s'ha pogut crear l'exemple",
-  demoNoRequest: "Falta la petició",
-  demoNoDelivery: "Falta el lliurament",
-  demoPrepare: "L'exemple no s'ha pogut preparar",
-  demoNotGranted: "Autoritza primer el context fictici",
-  demoVerifier: "L'assaig no ha conservat la lectura vàlida",
+  phrase_policy:
+    "Revisa la frase i la seua confirmació ({min_chars} caràcters a {max_bytes} bytes)",
+  demo_create: "No s'ha pogut crear l'exemple",
+  demo_no_request: "Falta la petició",
+  demo_no_delivery: "Falta el lliurament",
+  demo_prepare: "L'exemple no s'ha pogut preparar",
+  demo_not_granted: "Autoritza primer el context fictici",
+  demo_verifier: "L'assaig no ha conservat la lectura vàlida",
   format: "No es pot llegir este lliurament",
   version: "Format d'una altra versió",
   limit: "El fitxer supera el límit admés",
   profile: "No s'ha pogut comprovar el perfil",
   internal: "No s'ha pogut generar el lliurament. No s'ha creat res",
   signature: "No s'ha pogut comprovar el lliurament",
-  unknownReceipt: "Falta el lliurament inicial d'este cas",
-  receiptConflict: "La referència diferix de la que conserves",
-  compareMismatch: "Els identificadors no coincidixen. Confirma-ho amb la font",
-  requestMismatch:
+  unknown_receipt: "Falta el lliurament inicial d'este cas",
+  receipt_conflict: "La referència diferix de la que conserves",
+  compare_mismatch:
+    "Els identificadors no coincidixen. Confirma-ho amb la font",
+  request_mismatch:
     "No hi ha cap petició pendent que corresponga a este missatge",
-  alreadyExposed: "Eixa posició ja està autoritzada en este expedient",
-  consentRequired: "Confirma que tot el tram quedarà visible",
+  already_exposed: "Eixa posició ja està autoritzada en este expedient",
+  consent_required: "Confirma que tot el tram quedarà visible",
   filler: "Eixa posició és de farciment: no hi ha cap missatge per a compartir",
-  importInput: "No s'ha pogut obrir eixe fitxer. Tria un fitxer de conversa",
-  importSize:
-    "El fitxer supera la grandària màxima de {size} MiB. No se n'ha llegit cap part",
-  importEncoding: "El fitxer no és text UTF-8 llegible",
-  importHeader: "El fitxer no té el format d'una conversa exportada",
-  importCount: "El fitxer té més de {count} registres",
-  importRange:
-    "Tria un tram continu de {min} a {max} missatges dins del fitxer",
-  importBarrier:
+  import_input: "No s'ha pogut obrir eixe fitxer. Tria un fitxer de conversa",
+  import_size:
+    "El fitxer supera la grandària màxima de {max_mebibytes} MiB. No se n'ha llegit cap part",
+  import_encoding: "El fitxer no és text UTF-8 llegible",
+  import_header: "El fitxer no té el format d'una conversa exportada",
+  import_count: "El fitxer té més de {max_records} registres",
+  import_range:
+    "Tria un tram continu de 1 a {max_messages} missatges dins del fitxer",
+  import_barrier:
     "El tram travessa un esdeveniment, un adjunt o un missatge no apte. Tria uns altres extrems",
-  importParticipants:
-    "El tram té més de {count} participants. Tria'n un de més xicotet",
-  importReview: "La revisió ha canviat. Torna a revisar el tram",
-  importDateOrder:
+  import_participants:
+    "El tram té més de {max_participants} participants. Tria'n un de més xicotet",
+  import_review: "La revisió ha canviat. Torna a revisar el tram",
+  import_date_order:
     "Indica abans si les dates del fitxer comencen pel dia o pel mes",
-  importJson: "El fitxer no és l'exportació d'un xat de Telegram",
-  codesEmpty: "No hi ha res per a mostrar com a codis",
-  codesTooLarge:
+  import_json: "El fitxer no és l'exportació d'un xat de Telegram",
+  codes_empty: "No hi ha res per a mostrar com a codis",
+  codes_too_large:
     "Esta eixida és massa gran per a mostrar-la com a codis. Guarda-la com a fitxer",
-  codesFrame: "Eixe codi no pertany a un intercanvi de SealedLines",
-  codesVersion:
+  codes_frame: "Eixe codi no pertany a un intercanvi de SealedLines",
+  codes_version:
     "Els codis utilitzen un format d'una altra versió. Utilitza l'intercanvi per fitxer",
-  codesForeign:
+  codes_foreign:
     "Eixe codi pertany a un altre enviament. Cancel·la la lectura i torna a començar",
-  codesDigest:
+  codes_digest:
     "Els codis llegits no formen un enviament íntegre. La lectura torna a començar",
-  codesImage: "No s'ha pogut llegir la imatge de la càmera",
-  vaultExists: "El magatzem ja existix. No s'ha substituït",
-  vaultUnopenable: "No es pot obrir el magatzem",
-  vaultEngine: "El xifratge local no està disponible",
-  vaultMode: "El magatzem pertany a un altre mode",
-  vaultBusy: "El magatzem està obert en una altra sessió",
-  vaultWrite: "No s'ha pogut guardar l'operació",
-  vaultWipe:
+  codes_image: "No s'ha pogut llegir la imatge de la càmera",
+  vault_exists: "El magatzem ja existix. No s'ha substituït",
+  vault_unopenable: "No es pot obrir el magatzem",
+  vault_engine: "El xifratge local no està disponible",
+  vault_mode: "El magatzem pertany a un altre mode",
+  vault_busy: "El magatzem està obert en una altra sessió",
+  vault_write: "No s'ha pogut guardar l'operació",
+  vault_wipe:
     "No s'ha pogut completar l'esborrament. El magatzem pot continuar en este equip. Torna-ho a provar",
-  vaultWipeResidue:
+  vault_wipe_residue:
     "El magatzem ja no es pot obrir, però queden fitxers sense eliminar a la carpeta de dades. Torna-ho a provar o elimina'ls a mà",
-  duressCurrent: "La frase actual del magatzem no és correcta",
-  duressSame: "La frase de coacció ha de ser diferent de la frase del magatzem",
-  duressWrite: "No s'ha pogut guardar el canvi. No s'ha modificat res",
-  bridgeWindow: "Finestra no autoritzada",
-  bridgeTask: "No s'ha pogut completar l'operació",
-  bridgeRestart: "Reinicia l'aplicació",
-  bridgeMonitor: "No està disponible el control de bloqueig del sistema",
+  duress_current: "La frase actual del magatzem no és correcta",
+  duress_same:
+    "La frase de coacció ha de ser diferent de la frase del magatzem",
+  duress_write: "No s'ha pogut guardar el canvi. No s'ha modificat res",
+};
+
+const rejections: Catalog["core"]["rejections"] = {
+  unauthorized_window: "Finestra no autoritzada",
+  task_failed: "No s'ha pogut completar l'operació",
+  controller_poisoned: "Reinicia l'aplicació",
+  monitor_unavailable: "No està disponible el control de bloqueig del sistema",
 };
 
 const warnings: Catalog["core"]["warnings"] = {
   continuation: "Missatge amb continuacions: revisa'n els límits",
-  ambiguousDate: "Data ambigua: l'ordre de dia i mes l'has indicat tu",
-  clockBackwards: "L'hora retrocedix: es conserva l'ordre del TXT",
+  ambiguous_date: "Data ambigua: l'ordre de dia i mes l'has indicat tu",
+  clock_backwards: "L'hora retrocedix: es conserva l'ordre del TXT",
   delimiters: "Diversos delimitadors: confirma on comença el cos",
   invisible: "Hi ha caràcters invisibles o bidireccionals",
-  similarLabels: "Hi ha etiquetes semblants: no es fusionen participants",
+  similar_labels: "Hi ha etiquetes semblants: no es fusionen participants",
   edited: "Missatge editat: es conserva el text exportat, amb la seua marca",
   forwarded: "Missatge reenviat: l'àlies és de qui el va reenviar",
 };
 
 const labels: Catalog["core"]["labels"] = {
-  receipt: "Rebut {short}…",
+  receipt: "Rebut {short_id}…",
 };
 
-export const core: Catalog["core"] = { notices, failures, warnings, labels };
+export const core: Catalog["core"] = {
+  notices,
+  refusals,
+  rejections,
+  warnings,
+  labels,
+};

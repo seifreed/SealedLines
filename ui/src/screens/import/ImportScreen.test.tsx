@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   expectAccessible,
@@ -124,7 +124,7 @@ it("F01: cada registro muestra sus avisos, sus barreras y los caracteres invisib
             ],
             label: null,
             text: "Texto\u200bficticio",
-            warnings: ["Contiene caracteres invisibles", "Aviso ficticio"],
+            warnings: ["invisible", "edited"],
           }),
           rowOf({ record: 2, barrier: true, truncated: true }),
         ],
@@ -139,8 +139,10 @@ it("F01: cada registro muestra sus avisos, sus barreras y los caracteres invisib
   const [first, second] = screen.getAllByRole("listitem");
   if (!first || !second) throw new Error("Faltan registros");
   within(first).getByText("Registro 1 · líneas 1–2");
-  within(first).getByText("Contiene caracteres invisibles");
-  within(first).getByText("Aviso ficticio");
+  within(first).getByText("Hay caracteres invisibles o bidireccionales");
+  within(first).getByText(
+    "Mensaje editado: se conserva el texto exportado, con su marca",
+  );
   within(first).getByText("Texto[U+200B]ficticio");
   within(first).getByText("Ver caracteres invisibles como códigos");
   within(second).getByText("Registro 2 · línea 1 · Barrera");
@@ -235,6 +237,27 @@ it("F01: el tramo empieza y se acota donde dice el núcleo, no donde suponga la 
     screen.getByRole("button", { name: "Revisar tramo continuo" }),
   );
   expect(requested()).toEqual([{ type: "prepare_range", start: 3, end: 3 }]);
+});
+
+it("F01: si ningún registro puede entrar en un tramo, el formulario queda vacío y no se puede enviar", async () => {
+  await show(openView(importOf({ total: 2, bounds: null }), "source"));
+  const start =
+    await screen.findByLabelText<HTMLInputElement>("Primer registro");
+  const end = screen.getByLabelText<HTMLInputElement>(
+    "Último registro (incluido)",
+  );
+  // Ni un 1–1 inventado ni límites supuestos: no hay tramo que proponer.
+  expect([start.value, start.min, start.max]).toEqual(["", "", ""]);
+  expect([end.value, end.min, end.max]).toEqual(["", "", ""]);
+  const prepare = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Revisar tramo continuo",
+  });
+  expect(prepare.disabled).toBe(true);
+  // Enviar el formulario por otra vía tampoco pide un tramo sin extremos.
+  const form = prepare.closest("form");
+  if (!form) throw new Error("Falta el formulario del tramo");
+  fireEvent.submit(form);
+  expect(requested()).toEqual([]);
 });
 
 it("F01: los caracteres invisibles se pintan como los señala el núcleo, sin buscarlos en el texto", async () => {

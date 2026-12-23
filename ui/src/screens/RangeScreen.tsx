@@ -1,9 +1,10 @@
 import { Lines } from "../components/Lines";
 import { ScreenTitle } from "../components/ScreenTitle";
-import { useCoreText, useMessages } from "../i18n/I18nProvider";
+import { useMessages } from "../i18n/I18nProvider";
 import type { ScreenOf } from "../ipc/types";
 import type { Send } from "../state/useController";
 import type { Form, RangeChecks } from "../state/useForms";
+import { useCoreText } from "./coreText";
 
 /** Orden en que se pintan las comprobaciones. */
 const CHECKS = [
@@ -33,7 +34,7 @@ export function RangeScreen({
       <Lines lines={screen.lines} />
       {screen.warnings.map((warning) => (
         <p className="warning" key={warning}>
-          {core(warning)}
+          {core.warning(warning)}
         </p>
       ))}
       <p>{t.note}</p>

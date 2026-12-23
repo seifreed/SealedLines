@@ -10,12 +10,13 @@ mod session;
 mod view;
 
 pub use action::{Action, DesktopMode, WipeScope, payload};
-pub use bridge::{UiErrorKind, UiEvent};
+pub use bridge::{Rejection, UiErrorKind, UiEvent};
 pub use controller::{Adapters, Controller, Dialogs, FileKind};
 pub use view::{
     CaseSummary, CaseView, Comparison, DateOrder, DemoPhase, DemoScript, Exposure, Help,
-    ImportReason, Limits, Line, OperationKind, PreviewView, PreviousOption, PreviousStatus,
-    Profile, Purpose, RangeBounds, RequestState, ReviewRow, Screen, Segment, View,
+    ImportReason, ImportWarning, Limits, Line, Notice, OperationKind, PreviewView, PreviousOption,
+    PreviousStatus, Profile, Purpose, RangeBounds, Refusal, RequestState, ReviewRow, Screen,
+    Segment, View,
 };
 
 /// Destino de todos los eventos del controlador: el diagnóstico deriva de él

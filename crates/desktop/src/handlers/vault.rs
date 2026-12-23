@@ -5,7 +5,9 @@ use super::super::{
     controller::{Controller, Drafting},
     failure::{Failure, UI_STATE, fail, no_mode},
     session::Pending,
-    view::{CaseSummary, CaseView, PreviewView, Screen, private_lines, shown_lines},
+    view::{
+        CaseSummary, CaseView, Notice, PreviewView, Refusal, Screen, private_lines, shown_lines,
+    },
 };
 use sealedlines_app::{
     self as app, OperationId,
@@ -17,16 +19,13 @@ use zeroize::Zeroizing;
 /// Caracteres del recibo que identifican un expediente en la lista del lector.
 const SHORT_ID: usize = 8;
 
-/// Nombre con el que la lista enseña un expediente: la etiqueta que puso la
-/// fuente o, para el lector, el principio de su recibo.
+/// Un expediente en la lista: la etiqueta que puso la fuente, si la hay, y
+/// el principio del recibo con el que la interfaz nombra los que no tienen.
 fn summary(entry: CaseEntry) -> CaseSummary {
-    let label = entry.label.unwrap_or_else(|| {
-        let short: String = entry.id.chars().take(SHORT_ID).collect();
-        format!("Recibo {short}…")
-    });
     CaseSummary {
+        short_id: entry.id.chars().take(SHORT_ID).collect(),
         id: entry.id,
-        label,
+        label: entry.label,
     }
 }
 
@@ -65,12 +64,12 @@ impl Controller {
         confirmation: Option<Zeroizing<String>>,
     ) -> Result<(), Failure> {
         if self.session.vault.is_some() {
-            return Err(fail(UI_STATE, "Bloquea el almacén antes de abrir otro"));
+            return Err(fail(UI_STATE, Refusal::LockFirst));
         }
         let mode = self.session.mode.ok_or_else(no_mode)?.core();
         let store = app::session::open_or_create(&*self.adapters.gate, mode, phrase, confirmation)?;
         self.session.vault = Some(store);
-        self.display.message = "Almacén abierto. La frase no tiene recuperación remota".into();
+        self.display.notice = Some(Notice::VaultOpen);
         self.list(0)
     }
     pub(super) fn list(&mut self, page: usize) -> Result<(), Failure> {
@@ -108,7 +107,7 @@ impl Controller {
             confirmed,
             "Expediente eliminado de este almacén"
         );
-        self.display.message = "Expediente eliminado solo de este almacén. Las copias compartidas permanecen fuera de tu control".into();
+        self.display.notice = Some(Notice::CaseRemoved);
         self.list(0)
     }
     pub(super) fn discard(&mut self) -> Result<(), Failure> {

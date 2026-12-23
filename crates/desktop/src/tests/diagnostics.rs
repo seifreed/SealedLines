@@ -22,8 +22,8 @@ fn unlock_with(recorder: &mut Recorder, desk: &mut Desk, mode: DesktopMode) {
 fn locked_polling_and_refusal(recorder: &mut Recorder, desk: &mut Desk) {
     recorder.ok(desk, Action::Status {});
     assert_eq!(
-        recorder.act(desk, Action::Interact {}).error.as_deref(),
-        Some("Desbloquea el almacén")
+        recorder.act(desk, Action::Interact {}).error,
+        Some(Refusal::UnlockFirst)
     );
 }
 /// Fuente: importación y revisión hasta congelar el tramo.
@@ -53,9 +53,8 @@ fn source_imports_and_reviews(recorder: &mut Recorder, desk: &mut Desk, chat: Pa
                 desk,
                 Action::SetDateOrder(SetDateOrder { day_first: false })
             )
-            .error
-            .as_deref(),
-        Some(ImportError::DateOrder.message())
+            .error,
+        Some(Refusal::ImportDateOrder)
     );
     recorder.ok(
         desk,
@@ -72,9 +71,8 @@ fn source_imports_and_reviews(recorder: &mut Recorder, desk: &mut Desk, chat: Pa
     assert_eq!(
         recorder
             .act(desk, Action::MarkBarrier(MarkBarrier { record: 1 }))
-            .error
-            .as_deref(),
-        Some("Importa una conversación")
+            .error,
+        Some(Refusal::NoImport)
     );
 }
 /// Fuente: entrega inicial, tique gastado, reintento cancelado y descarte. Devuelve el recibo y el archivo.
@@ -214,8 +212,8 @@ fn viewer_incorporates_scans_deletes_and_locks(
     recorder.ok(desk, blank_frame());
     recorder.ok(desk, Action::ScanCancel {});
     assert_eq!(
-        recorder.act(desk, Action::CodesDone {}).error.as_deref(),
-        Some("No hay códigos en pantalla")
+        recorder.act(desk, Action::CodesDone {}).error,
+        Some(Refusal::NoCodes)
     );
     recorder.ok(desk, Action::Delete(Delete { confirmed: true }));
     recorder.ok(desk, Action::Lock {});
@@ -420,18 +418,20 @@ fn diag_full_flow_logs_no_private_data() {
     assert_nothing_private(full_flow());
 }
 
-/// La acción falla con ese código y ese texto, que no sale en el registro. Devuelve los eventos.
-fn assert_failure(desk: &mut Desk, action: Action, code: &str, text: &str) -> Vec<Value> {
+/// La acción falla con ese código y ese motivo, que no sale en el registro. Devuelve los eventos.
+fn assert_failure(desk: &mut Desk, action: Action, code: &str, refusal: Refusal) -> Vec<Value> {
     let name = action.name();
     let (view, events) = capture(|| desk.attempt(action));
-    assert_eq!(view.error.as_deref(), Some(text), "{name}");
+    assert_eq!(view.error, Some(refusal), "{name}");
     let done = named(&events, "operation.completed");
     assert_eq!(done.len(), 1, "{name}");
     assert_eq!(done[0]["operation"], name);
     assert_eq!(done[0]["outcome"], "error", "{name}");
     assert_eq!(done[0]["error_code"], code, "{name}");
     assert_eq!(done[0]["level"], "WARN", "{name}");
-    assert!(!serde_json::to_string(&events).unwrap().contains(text));
+    // El motivo es para la persona: al registro solo llega el código.
+    let key = serde_json::to_string(&refusal).unwrap();
+    assert!(!serde_json::to_string(&events).unwrap().contains(&key));
     events
 }
 /// Almacén bloqueado, sin modo y frases que no sirven para crear.
@@ -440,7 +440,7 @@ fn locked_and_unlock_failures(desk: &mut Desk) {
         desk,
         Action::List(List { page: 0 }),
         "UI_LOCKED",
-        "Desbloquea el almacén",
+        Refusal::UnlockFirst,
     );
     let denied = named(&events, "session.guard_denied");
     assert_eq!(denied.len(), 1);
@@ -453,7 +453,7 @@ fn locked_and_unlock_failures(desk: &mut Desk) {
             confirmation: None,
         }),
         "UI_MODE",
-        "Elige un modo",
+        Refusal::NoMode,
     );
     desk.run(Action::SelectMode(SelectMode {
         mode: DesktopMode::Viewer,
@@ -465,7 +465,7 @@ fn locked_and_unlock_failures(desk: &mut Desk) {
             confirmation: None,
         }),
         "UI_CONFIRMATION",
-        "Repite la frase para crear el almacén",
+        Refusal::RepeatPhrase,
     );
     assert_failure(
         desk,
@@ -474,18 +474,13 @@ fn locked_and_unlock_failures(desk: &mut Desk) {
             confirmation: Some(secret("corta")),
         }),
         "VAULT_PHRASE",
-        "Revisa la frase y su confirmación (15 caracteres a 512 bytes)",
+        Refusal::PHRASE_POLICY,
     );
 }
 /// Acción del otro modo y acciones sin expediente o sin ejemplo abierto.
 fn wrong_mode_and_missing_state(desk: &mut Desk) {
     desk.unlock(DesktopMode::Viewer);
-    let events = assert_failure(
-        desk,
-        Action::Import {},
-        "UI_MODE",
-        "Esta operación pertenece al otro modo",
-    );
+    let events = assert_failure(desk, Action::Import {}, "UI_MODE", Refusal::OtherMode);
     assert_eq!(
         named(&events, "session.guard_denied")[0]["reason"],
         "wrong_mode"
@@ -494,19 +489,19 @@ fn wrong_mode_and_missing_state(desk: &mut Desk) {
         desk,
         Action::Compare(Compare { id: "x".into() }),
         "UI_STATE",
-        "Abre un expediente",
+        Refusal::NoCase,
     );
     assert_failure(
         desk,
         Action::Delete(Delete { confirmed: true }),
         "UI_STATE",
-        "Abre un expediente",
+        Refusal::NoCase,
     );
     assert_failure(
         desk,
         Action::DemoStep(DemoStep { approve: true }),
         "UI_STATE",
-        "Abre el ejemplo ficticio",
+        Refusal::NoDemo,
     );
 }
 /// Confirmaciones incompletas, revisión sin importar y un TXT ilegible, que conserva el código tipado de la capa de importación.
@@ -521,7 +516,7 @@ fn source_confirmation_and_import_failures(desk: &mut Desk) {
         }), // Sin tramo revisado no hay nada que confirmar; con él, la falta de
         // una confirmación la rechaza el dominio (`IMP_REVIEW`).
         "UI_STATE",
-        "Revisa el tramo",
+        Refusal::ReviewRange,
     );
     assert_failure(
         desk,
@@ -530,7 +525,7 @@ fn source_confirmation_and_import_failures(desk: &mut Desk) {
             query: String::new(),
         }),
         "UI_STATE",
-        "Importa una conversación",
+        Refusal::NoImport,
     );
     // Un TXT ilegible conserva el código tipado de la capa de importación.
     let broken = desk.file("roto.txt");

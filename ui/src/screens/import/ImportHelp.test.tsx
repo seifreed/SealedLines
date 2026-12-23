@@ -13,7 +13,7 @@ const cases = openView(
 it("F01: un archivo no reconocido explica qué se esperaba y que nada se guardó", async () => {
   const { container } = await show({
     ...cases,
-    error: "El archivo no tiene el formato de una conversación exportada",
+    error: { key: "import_header" },
     error_code: "IMP_HEADER",
     help: { topic: "import", reason: "header" },
   });
@@ -33,7 +33,7 @@ it("F01: un archivo no reconocido explica qué se esperaba y que nada se guardó
 it("F01: un fallo que no es de lectura no muestra la ayuda de exportación", async () => {
   await show({
     ...cases,
-    error: "El tramo cruza un evento",
+    error: { key: "import_barrier" },
     error_code: "IMP_BARRIER",
   });
   await screen.findByRole("alert");

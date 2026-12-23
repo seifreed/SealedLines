@@ -30,10 +30,7 @@ fn accept_range_without_a_confirmation_is_the_domain_rejection_and_can_be_retrie
     // Solo el dominio comprueba las confirmaciones: su código y su texto.
     let refused = desk.attempt(accept(false));
     assert_eq!(refused.error_code, Some("IMP_REVIEW"));
-    assert_eq!(
-        refused.error.as_deref(),
-        Some(ImportError::Review.message())
-    );
+    assert_eq!(refused.error, Some(Refusal::ImportReview));
     assert!(matches!(refused.screen, Screen::Range { .. }));
     // Nada se ha perdido: con las tres confirmaciones el tramo se acepta.
     let accepted = desk.run(accept(true));

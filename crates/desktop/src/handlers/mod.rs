@@ -14,6 +14,7 @@ use super::{
     action::{Action, DesktopMode, Medium},
     controller::{Controller, Dialogs, FileKind},
     failure::Failure,
+    view::Notice,
 };
 use sealedlines_app::{self as app, ExportResult, Output};
 use std::path::PathBuf;
@@ -114,24 +115,21 @@ impl Controller {
         log_export(&result);
         match result {
             ExportResult::Cancelled => {
-                self.display.message = "Cancelado. No se ha creado un archivo".into();
+                self.display.notice = Some(Notice::ExportCancelled);
                 self.focus.ticket = None;
                 self.list(0)?;
             }
             ExportResult::Denied => {
-                self.display.message =
-                    "Petición denegada solo en este dispositivo. No se ha creado respuesta".into();
+                self.display.notice = Some(Notice::RequestDenied);
                 self.open_case(self.id()?)?;
             }
             ExportResult::Written { receipt_id, .. } => {
-                self.display.message =
-                    "Archivo creado. Envíalo por un canal privado. Esto no confirma su recepción"
-                        .into();
+                self.display.notice = Some(Notice::FileWritten);
                 self.drafting.draft = None;
                 self.open_case(receipt_id)?;
             }
             ExportResult::Pending { receipt_id, .. } => {
-                self.display.message = "El archivo podría haberse guardado. Puedes repetir la exportación desde las salidas".into();
+                self.display.notice = Some(Notice::FilePending);
                 self.drafting.draft = None;
                 self.open_case(receipt_id)?;
             }

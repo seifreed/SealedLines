@@ -51,12 +51,12 @@ const limitsJson = () =>
     `{"phrase_min_chars":15,"phrase_max_bytes":512,"label_max_chars":64,`,
     `"import_max_bytes":10485760,"import_max_records":50000,"scan_max_pixels":1000000}`,
   );
-const FRAME = `{{"mode":"source","locked":false,"screen":{screen},"message":"mensaje","error":null,"error_code":null,"help":null,"limits":{LIMITS}}}`;
+const FRAME = `{{"mode":"source","locked":false,"screen":{screen},"notice":{{"key":"vault_open"}},"error":null,"error_code":null,"help":null,"limits":{LIMITS}}}`;
 const framed = (screen: string) =>
   format([FRAME], { screen, LIMITS: limitsJson() });
 /** Las dos envolturas que la dorada escribe enteras, con sus límites. */
-const HOME = `{{"mode":null,"locked":true,"screen":{{"type":"home"}},"message":"","error":"fallo","error_code":"CODIGO","help":{{"topic":"import","reason":"header"}},"limits":{LIMITS}}}`;
-const UNLOCK = `{{"mode":"viewer","locked":false,"screen":{{"type":"unlock","exists":true}},"message":"mensaje","error":null,"error_code":null,"help":null,"limits":{LIMITS}}}`;
+const HOME = `{{"mode":null,"locked":true,"screen":{{"type":"home"}},"notice":null,"error":{{"key":"import_header"}},"error_code":"CODIGO","help":{{"topic":"import","reason":"header"}},"limits":{LIMITS}}}`;
+const UNLOCK = `{{"mode":"viewer","locked":false,"screen":{{"type":"unlock","exists":true}},"notice":{{"key":"vault_open"}},"error":null,"error_code":null,"help":null,"limits":{LIMITS}}}`;
 
 const lines = [
   { kind: "private", position: 1 },
@@ -83,7 +83,7 @@ const view = <S extends Screen>(screen: S) =>
     mode: "source",
     locked: false,
     screen,
-    message: "mensaje",
+    notice: { key: "vault_open" },
     error: null,
     error_code: null,
     help: null,
@@ -98,8 +98,8 @@ const views = () =>
         mode: null,
         locked: true,
         screen: { type: "home" },
-        message: "",
-        error: "fallo",
+        notice: null,
+        error: { key: "import_header" },
         error_code: "CODIGO",
         help: { topic: "import", reason: "header" },
         limits,
@@ -112,23 +112,23 @@ const views = () =>
     [
       framed(
         raw(
-          `{"type":"cases","page":1,"cases":[{"id":"id","label":"rótulo"}],"has_next":true}`,
+          `{"type":"cases","page":1,"cases":[{"id":"id","label":"rótulo","short_id":"id"}],"has_next":true}`,
         ),
       ),
       view({
         type: "cases",
         page: 1,
-        cases: [{ id: "id", label: "rótulo" }],
+        cases: [{ id: "id", label: "rótulo", short_id: "id" }],
         has_next: true,
       }),
     ],
     [
       framed(
-        format([`{{"type":"range","lines":{LINES},"warnings":["aviso"]}}`], {
+        format([`{{"type":"range","lines":{LINES},"warnings":["edited"]}}`], {
           LINES,
         }),
       ),
-      view({ type: "range", lines: [...lines], warnings: ["aviso"] }),
+      view({ type: "range", lines: [...lines], warnings: ["edited"] }),
     ],
     [
       framed(format([`{{"type":"draft","lines":{LINES}}}`], { LINES })),
@@ -157,7 +157,7 @@ const views = () =>
           `{"type":"import","page":0,"total":1,"profile":"android","date_order":"day_month",`,
           `"date_by_person":false,"date_question":[3,4],"rows":[{"record":1,"first_line":1,`,
           `"last_line":2,"header":"cabecera","label":"A","text":"texto","barrier":true,`,
-          `"warnings":["aviso"],"truncated":false,"lines":[1,2],"invisible":true,`,
+          `"warnings":["invisible"],"truncated":false,"lines":[1,2],"invisible":true,`,
           `"marked":[{"text":"te"},{"code":"U+200B"},{"text":"xto"}]}],`,
           `"has_next":true,"bounds":{"first":1,"last":1}}`,
         ),
@@ -179,7 +179,7 @@ const views = () =>
             label: "A",
             text: "texto",
             barrier: true,
-            warnings: ["aviso"],
+            warnings: ["invisible"],
             truncated: false,
             lines: [1, 2],
             invisible: true,
@@ -197,7 +197,7 @@ const views = () =>
           `"date_by_person":true,"date_question":null,"rows":[{"record":1,"first_line":1,`,
           `"last_line":1,"header":"","label":null,"text":"texto","barrier":false,`,
           `"warnings":[],"truncated":true,"lines":null,"invisible":false,"marked":null}],`,
-          `"has_next":false,"bounds":{"first":1,"last":1}}`,
+          `"has_next":false,"bounds":null}`,
         ),
       ),
       view({
@@ -225,7 +225,7 @@ const views = () =>
           },
         ],
         has_next: false,
-        bounds: { first: 1, last: 1 },
+        bounds: null,
       }),
     ],
     [

@@ -46,8 +46,10 @@ it("foco: una actualización de la misma pantalla no lo mueve", async () => {
   if (!first) throw new Error("Faltan las comprobaciones");
   await user.click(first);
   expect(document.activeElement).toBe(first);
-  await project({ ...range, message: "Mensaje ficticio" });
-  await screen.findByText("Mensaje ficticio");
+  await project({ ...range, notice: { key: "vault_open" } });
+  await screen.findByText(
+    "Almacén abierto. La frase no tiene recuperación remota",
+  );
   expect(document.activeElement).toBe(first);
   // Una acción que deja la misma pantalla tampoco: el control la conserva.
   const change = screen.getByRole("button", { name: "Cambiar tramo" });
@@ -101,7 +103,7 @@ it("foco: con un diálogo abierto no se le quita; al cerrarse va al título nuev
   });
   understood.focus();
   // Misma pantalla, otra proyección: el diálogo sigue y conserva el foco.
-  await project({ ...viewer, message: "Mensaje ficticio" });
+  await project({ ...viewer, notice: { key: "vault_open" } });
   expect(dialog.isConnected).toBe(true);
   expect(document.activeElement).toBe(understood);
   // Mientras la vista está cubierta tampoco se mueve nada.

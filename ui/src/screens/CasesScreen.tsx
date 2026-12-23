@@ -1,8 +1,9 @@
 import { ScreenTitle } from "../components/ScreenTitle";
 import { Pager } from "../components/Pager";
-import { useCoreText, useMessages } from "../i18n/I18nProvider";
+import { useMessages } from "../i18n/I18nProvider";
 import type { Mode, ScreenOf } from "../ipc/types";
 import type { Send } from "../state/useController";
+import { useCoreText } from "./coreText";
 
 /** Expedientes del almacén abierto y las formas de empezar un intercambio. */
 export function CasesScreen({
@@ -46,7 +47,7 @@ export function CasesScreen({
           {screen.cases.map((c) => (
             <li key={c.id}>
               <button onClick={() => send({ type: "open_case", id: c.id })}>
-                <strong>{core(c.label, "labels")}</strong>
+                <strong>{c.label ?? core.receipt(c.short_id)}</strong>
                 <small>{c.id}</small>
               </button>
             </li>

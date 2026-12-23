@@ -1,150 +1,156 @@
-// Textos del núcleo en aranés. Cada clave traduce la entrada de `es/core.ts`
-// que el núcleo envía en castellano; los huecos `{nombre}` se conservan.
+// Textos de lo que dice el núcleo, en aranés. Cada entrada es la de la clave
+// que el núcleo envía; los huecos `{nombre}` son los datos de esa clave.
 import type { Catalog } from "../messages";
 
 const notices: Catalog["core"]["notices"] = {
   locked: "Magasèm blocat. Es esbòssi que s'an descartat",
-  vaultOpen:
+  vault_open:
     "Magasèm dubèrt. Era frasa d'accès non a cap de recuperacion remòta",
-  caseRemoved:
+  case_removed:
     "Expedient eliminat sonque d'aguest magasèm. Es còpies compartides que demoren dehòra deth tòn contraròtle",
-  exportCancelled: "Anullat. Non s'a creat cap de fichèr",
-  requestDenied:
+  export_cancelled: "Anullat. Non s'a creat cap de fichèr",
+  request_denied:
     "Peticion denegada sonque en aguest dispositiu. Non s'a creat cap de responsa",
-  fileWritten:
+  file_written:
     "Fichèr creat. Envia-lo per un canau privat. Açò non confirme cap era sua recepcion",
-  filePending:
+  file_pending:
     "Eth fichèr dilhèu s'a sauvat. Que pòs repetir era exportacion des des gessudes",
-  deliveryVerified:
+  delivery_verified:
     "Era signatura que coincidís damb era clau includida. Encara non as comparat eth recebut damb era hònt",
-  grantVerified:
+  grant_verified:
     "Eth messatge {position} que coincidís damb eth recebut iniciau",
-  alreadyVerified: "Ja s'auie comprovat. Non s'a modificat cap er expedient",
-  codesShown:
+  already_verified: "Ja s'auie comprovat. Non s'a modificat cap er expedient",
+  codes_shown:
     "Mòstra aguesti còdis ara camèra der aute aparelh. Non s'a escrit cap de fichèr e açò non confirme cap era sua recepcion",
-  codesWithdrawn:
+  codes_withdrawn:
     "Còdis retirats. Era gessuda que seguís disponibla en aguest expedient; mostrar-la non confirme cap era sua recepcion",
-  scanStarted:
+  scan_started:
     "Apunta era camèra entàs còdis der aute aparelh. Es imatges non se sauven cap",
-  scanCancelled: "Lectura anullada. Era camèra que s'a barrat",
-  scanDone: "Còdis liejuts. Era camèra que s'a barrat",
-  duressSaved:
+  scan_cancelled: "Lectura anullada. Era camèra que s'a barrat",
+  scan_done: "Còdis liejuts. Era camèra que s'a barrat",
+  duress_saved:
     "Frasa de coaccion sauvada. Se quauquarrés t'obligue a daurir aguest mòde, escriu-la en lòc dera tua",
-  duressCleared: "Aguest mòde ja non a cap de frasa de coaccion",
-  demoStarted: "Convèrsa fictícia en memòria. Non se sauve ne s'expòrte",
-  demoOtherReceipt:
+  duress_cleared: "Aguest mòde ja non a cap de frasa de coaccion",
+  demo_started: "Convèrsa fictícia en memòria. Non se sauve ne s'expòrte",
+  demo_other_receipt:
     "Eth verificador qu'a refusat er aute recebut. Que se sauve era darrèra lectura valida e era sua referéncia",
-  demoTampered:
+  demo_tampered:
     "Eth verificador qu'a refusat era còpia modificada. Que se sauve era darrèra lectura valida. Es cambis anteriors ara prumèra signatura que demoren dehòra d'aguesta comprovacion",
-  demoGranted:
+  demo_granted:
     "Era ampliacion que sauve eth madeish recebut iniciau. Sonque s'ahig eth {position}",
-  demoDenied:
+  demo_denied:
     "Decision locau dera hònt: non s'a creat cap de responsa. Eth messatge {position} que seguís privat",
 };
 
-const failures: Catalog["core"]["failures"] = {
-  noMode: "Tria un mòde",
-  otherMode: "Aguesta operacion que perten ar aute mòde",
-  unlockFirst: "Desblòca eth magasèm",
-  lockFirst: "Blòca eth magasèm abans de daurir-ne un aute",
-  noImport: "Impòrta ua convèrsa",
-  noDemo: "Daurís er exemple fictiu",
-  noCase: "Daurís un expedient",
-  noRange: "Prepara un tram",
-  noCodes: "Non i a cap de còdi en pantalha",
-  reviewRange: "Revisa eth tram",
-  reviewSelection: "Torna a revisar era seleccion",
-  reviewDraft: "Revisa era etiqueta deth destinatari e tria aumens un messatge",
-  reviewRequest: "Revisa era peticion",
-  reviewDelivery: "Revisa eth liurament",
-  wrongPreview: "Era vista non correspon cap ad aguesta decision",
-  reopenScanner: "Torna a daurir eth lector de còdis",
-  pageOutOfRange: "Pagina dehòra de limits",
-  unreadableFile: "Fichèr incompatible o illegible",
-  onlyRequests: "En aguest mòde sonque se daurissen peticions",
-  onlyDeliveries: "En aguest mòde sonque se daurissen liuraments o ampliacions",
-  repeatPhrase: "Repetís era frasa d'accès entà crear eth magasèm",
-  confirmWipe: "Confirma er esfaçament entà contunhar",
+const refusals: Catalog["core"]["refusals"] = {
+  no_mode: "Tria un mòde",
+  other_mode: "Aguesta operacion que perten ar aute mòde",
+  unlock_first: "Desblòca eth magasèm",
+  lock_first: "Blòca eth magasèm abans de daurir-ne un aute",
+  no_import: "Impòrta ua convèrsa",
+  no_demo: "Daurís er exemple fictiu",
+  no_case: "Daurís un expedient",
+  no_range: "Prepara un tram",
+  no_codes: "Non i a cap de còdi en pantalha",
+  review_range: "Revisa eth tram",
+  review_selection: "Torna a revisar era seleccion",
+  review_draft:
+    "Revisa era etiqueta deth destinatari e tria aumens un messatge",
+  review_request: "Revisa era peticion",
+  review_delivery: "Revisa eth liurament",
+  wrong_preview: "Era vista non correspon cap ad aguesta decision",
+  reopen_scanner: "Torna a daurir eth lector de còdis",
+  page_out_of_range: "Pagina dehòra de limits",
+  unreadable_file: "Fichèr incompatible o illegible",
+  only_requests: "En aguest mòde sonque se daurissen peticions",
+  only_deliveries:
+    "En aguest mòde sonque se daurissen liuraments o ampliacions",
+  repeat_phrase: "Repetís era frasa d'accès entà crear eth magasèm",
+  confirm_wipe: "Confirma er esfaçament entà contunhar",
   directory: "Non se pòt cap preparar eth repertòri privat",
-  phrasePolicy:
-    "Revisa era frasa d'accès e era sua confirmacion ({min} caractèrs a {max} bytes)",
-  demoCreate: "Non s'a pogut crear er exemple",
-  demoNoRequest: "Peticion absenta",
-  demoNoDelivery: "Liurament absent",
-  demoPrepare: "Er exemple non s'a pogut preparar",
-  demoNotGranted: "Autoriza prumèr eth contèxte fictiu",
-  demoVerifier: "Er assag non a cap sauvat era lectura valida",
+  phrase_policy:
+    "Revisa era frasa d'accès e era sua confirmacion ({min_chars} caractèrs a {max_bytes} bytes)",
+  demo_create: "Non s'a pogut crear er exemple",
+  demo_no_request: "Peticion absenta",
+  demo_no_delivery: "Liurament absent",
+  demo_prepare: "Er exemple non s'a pogut preparar",
+  demo_not_granted: "Autoriza prumèr eth contèxte fictiu",
+  demo_verifier: "Er assag non a cap sauvat era lectura valida",
   format: "Non se pòt cap liéger aguest liurament",
   version: "Format d'ua auta version",
   limit: "Eth fichèr que depasse eth limit admetut",
   profile: "Non s'a pogut comprovar eth perfil",
   internal: "Non s'a pogut generar eth liurament. Non s'a creat arren",
   signature: "Non s'a pogut comprovar eth liurament",
-  unknownReceipt: "Que manque eth liurament iniciau d'aguest cas",
-  receiptConflict: "Era referéncia qu'ei diferenta dera que sauves",
-  compareMismatch:
+  unknown_receipt: "Que manque eth liurament iniciau d'aguest cas",
+  receipt_conflict: "Era referéncia qu'ei diferenta dera que sauves",
+  compare_mismatch:
     "Es identificadors non coincidissen cap. Confirma-ac damb era hònt",
-  requestMismatch:
+  request_mismatch:
     "Non i a cap de peticion pendenta que corresponge ad aguest messatge",
-  alreadyExposed: "Aguesta posicion ja ei autorizada en aguest expedient",
-  consentRequired: "Confirma que tot eth tram demorarà visible",
+  already_exposed: "Aguesta posicion ja ei autorizada en aguest expedient",
+  consent_required: "Confirma que tot eth tram demorarà visible",
   filler:
     "Aguesta posicion qu'ei de plenatge: non i a cap de messatge entà compartir",
-  importInput: "Non s'a pogut daurir aguest fichèr. Tria un fichèr de convèrsa",
-  importSize:
-    "Eth fichèr que depasse era mida maxima de {size} MiB. Non se n'a liejut cap de part",
-  importEncoding: "Eth fichèr non ei cap tèxte UTF-8 legible",
-  importHeader: "Eth fichèr non a cap eth format d'ua convèrsa exportada",
-  importCount: "Eth fichèr qu'a mès de {count} registres",
-  importRange:
-    "Tria un tram contunh de {min} a {max} messatges laguens deth fichèr",
-  importBarrier:
+  import_input:
+    "Non s'a pogut daurir aguest fichèr. Tria un fichèr de convèrsa",
+  import_size:
+    "Eth fichèr que depasse era mida maxima de {max_mebibytes} MiB. Non se n'a liejut cap de part",
+  import_encoding: "Eth fichèr non ei cap tèxte UTF-8 legible",
+  import_header: "Eth fichèr non a cap eth format d'ua convèrsa exportada",
+  import_count: "Eth fichèr qu'a mès de {max_records} registres",
+  import_range:
+    "Tria un tram contunh de 1 a {max_messages} messatges laguens deth fichèr",
+  import_barrier:
     "Eth tram que crotze un eveniment, un adjunt o un messatge non apte. Tria uns auti extrèms",
-  importParticipants:
-    "Eth tram qu'a mès de {count} participants. Tria-ne un de mès petit",
-  importReview: "Era revision qu'a cambiat. Torna a revisar eth tram",
-  importDateOrder:
+  import_participants:
+    "Eth tram qu'a mès de {max_participants} participants. Tria-ne un de mès petit",
+  import_review: "Era revision qu'a cambiat. Torna a revisar eth tram",
+  import_date_order:
     "Indica abans s'es dates deth fichèr comencen peth dia o peth mes",
-  importJson: "Eth fichèr non ei cap era exportacion d'un chat de Telegram",
-  codesEmpty: "Non i a arren entà mostrar coma còdis",
-  codesTooLarge:
+  import_json: "Eth fichèr non ei cap era exportacion d'un chat de Telegram",
+  codes_empty: "Non i a arren entà mostrar coma còdis",
+  codes_too_large:
     "Aguesta gessuda qu'ei massa grana entà mostrar-la coma còdis. Sauva-la coma fichèr",
-  codesFrame: "Aguest còdi non perten cap a un escambi de SealedLines",
-  codesVersion:
+  codes_frame: "Aguest còdi non perten cap a un escambi de SealedLines",
+  codes_version:
     "Es còdis que tien un format d'ua auta version. Tie er escambi per fichèr",
-  codesForeign:
+  codes_foreign:
     "Aguest còdi que perten a un aute enviament. Anulla era lectura e torna a començar",
-  codesDigest:
+  codes_digest:
     "Es còdis liejuts non formen cap un enviament intègre. Era lectura que torne a començar",
-  codesImage: "Non s'a pogut liéger era imatge dera camèra",
-  vaultExists: "Eth magasèm ja existís. Non s'a cap substituït",
-  vaultUnopenable: "Non se pòt cap daurir eth magasèm",
-  vaultEngine: "Eth chifratge locau non ei cap disponible",
-  vaultMode: "Eth magasèm que perten a un aute mòde",
-  vaultBusy: "Eth magasèm qu'ei dubèrt en ua auta session",
-  vaultWrite: "Non s'a pogut sauvar era operacion",
-  vaultWipe:
+  codes_image: "Non s'a pogut liéger era imatge dera camèra",
+  vault_exists: "Eth magasèm ja existís. Non s'a cap substituït",
+  vault_unopenable: "Non se pòt cap daurir eth magasèm",
+  vault_engine: "Eth chifratge locau non ei cap disponible",
+  vault_mode: "Eth magasèm que perten a un aute mòde",
+  vault_busy: "Eth magasèm qu'ei dubèrt en ua auta session",
+  vault_write: "Non s'a pogut sauvar era operacion",
+  vault_wipe:
     "Non s'a pogut completar er esfaçament. Eth magasèm que pòt seguir en aguest aparelh. Torna a sajar-ac",
-  vaultWipeResidue:
+  vault_wipe_residue:
     "Eth magasèm ja non se pòt cap daurir, mès que demoren fichèrs sense eliminar en dossièr de donades. Torna a sajar-ac o elimina-les a man",
-  duressCurrent: "Era frasa d'accès actuau deth magasèm non ei cap corrècta",
-  duressSame:
+  duress_current: "Era frasa d'accès actuau deth magasèm non ei cap corrècta",
+  duress_same:
     "Era frasa de coaccion que li cau èster diferenta dera frasa d'accès deth magasèm",
-  duressWrite: "Non s'a pogut sauvar eth cambi. Non s'a modificat arren",
-  bridgeWindow: "Hièstra non autorizada",
-  bridgeTask: "Non s'a pogut completar era operacion",
-  bridgeRestart: "Reinicia era aplicacion",
-  bridgeMonitor:
+  duress_write: "Non s'a pogut sauvar eth cambi. Non s'a modificat arren",
+};
+
+const rejections: Catalog["core"]["rejections"] = {
+  unauthorized_window: "Hièstra non autorizada",
+  task_failed: "Non s'a pogut completar era operacion",
+  controller_poisoned: "Reinicia era aplicacion",
+  monitor_unavailable:
     "Non ei cap disponible eth contraròtle de blocatge deth sistèma",
 };
 
 const warnings: Catalog["core"]["warnings"] = {
   continuation: "Messatge damb continuacions: revisa es sòns limits",
-  ambiguousDate: "Data ambigua: er orde de dia e mes que l'as indicat tu",
-  clockBackwards: "Era ora que recule: que se sauve er orde deth TXT",
+  ambiguous_date: "Data ambigua: er orde de dia e mes que l'as indicat tu",
+  clock_backwards: "Era ora que recule: que se sauve er orde deth TXT",
   delimiters: "Diuèrsi delimitadors: confirma a on comence eth còs",
   invisible: "Que i a caractèrs invisibles o bidireccionaus",
-  similarLabels:
+  similar_labels:
     "Que i a etiquetes semblantes: non se fusionen cap es participants",
   edited:
     "Messatge editat: que se sauve eth tèxte exportat, damb era sua mèrca",
@@ -152,7 +158,13 @@ const warnings: Catalog["core"]["warnings"] = {
 };
 
 const labels: Catalog["core"]["labels"] = {
-  receipt: "Recebut {short}…",
+  receipt: "Recebut {short_id}…",
 };
 
-export const core: Catalog["core"] = { notices, failures, warnings, labels };
+export const core: Catalog["core"] = {
+  notices,
+  refusals,
+  rejections,
+  warnings,
+  labels,
+};

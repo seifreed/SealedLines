@@ -6,7 +6,7 @@ use super::{
     controller::Controller,
     failure::{Failure, UI_LOCKED, UI_MODE, UI_STATE, UI_TICKET, fail},
     ids,
-    view::{PreviewView, Purpose, Screen},
+    view::{PreviewView, Purpose, Refusal, Screen},
 };
 use sealedlines_app::{
     OperationId,
@@ -91,7 +91,7 @@ pub(super) struct Focus {
 }
 
 fn locked() -> Failure {
-    fail(UI_LOCKED, "Desbloquea el almacén")
+    fail(UI_LOCKED, Refusal::UnlockFirst)
 }
 
 impl Controller {
@@ -166,7 +166,7 @@ impl Controller {
                 reason = "wrong_mode",
                 "Acción denegada: pertenece al otro modo"
             );
-            return Err(fail(UI_MODE, "Esta operación pertenece al otro modo"));
+            return Err(fail(UI_MODE, Refusal::OtherMode));
         }
         Ok(())
     }
@@ -175,7 +175,7 @@ impl Controller {
         self.focus
             .current
             .clone()
-            .ok_or_else(|| fail(UI_STATE, "Abre un expediente"))
+            .ok_or_else(|| fail(UI_STATE, Refusal::NoCase))
     }
     /// Canjea el tique: vale una vez, para la vista que se revisó y a tiempo.
     pub(super) fn ticket(&mut self, id: &str) -> Result<Pending, Failure> {
@@ -192,7 +192,7 @@ impl Controller {
             reason,
             "Vista de consentimiento rechazada; hay que revisarla de nuevo"
         );
-        Err(fail(UI_TICKET, "Vuelve a revisar la selección"))
+        Err(fail(UI_TICKET, Refusal::ReviewSelection))
     }
     /// Enseña la vista de consentimiento y guarda lo que queda por decidir.
     pub(super) fn show_ticket(&mut self, pending: Pending, mut view: PreviewView) {

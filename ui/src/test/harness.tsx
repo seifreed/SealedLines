@@ -28,7 +28,7 @@ export function viewOf(overrides: Partial<View> = {}): View {
     mode: null,
     locked: true,
     screen: { type: "home" },
-    message: "",
+    notice: null,
     error: null,
     error_code: null,
     help: null,
@@ -65,6 +65,8 @@ export const core = {
   fail: null as "reject" | "throw" | null,
   /** Avisos del núcleo a los que la interfaz se ha suscrito. */
   listeners: new Map<string, () => void>(),
+  /** Cada alta y cada baja de un aviso, en orden: `+nombre` y `-nombre`. */
+  subscriptions: [] as string[],
   zoom: vi.fn<(scale: number) => Promise<void>>(),
 };
 
@@ -95,8 +97,10 @@ vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn((name: string, callback: () => void) => {
     if (core.fail) return Promise.reject(new Error("Fallo ficticio"));
     core.listeners.set(name, callback);
+    core.subscriptions.push(`+${name}`);
     // Cada baja retira solo su propia suscripción, como hace Tauri.
     return Promise.resolve(() => {
+      core.subscriptions.push(`-${name}`);
       if (core.listeners.get(name) === callback) core.listeners.delete(name);
     });
   }),
@@ -111,6 +115,7 @@ beforeEach(() => {
   core.latency = null;
   core.fail = null;
   core.listeners.clear();
+  core.subscriptions = [];
   core.zoom.mockReset().mockResolvedValue(undefined);
 });
 

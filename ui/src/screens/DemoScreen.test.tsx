@@ -57,8 +57,7 @@ it("la demo envía las pruebas al motor y conserva la lectura válida tras un re
     // Lo que el núcleo responderá a la comprobación.
     state.view = {
       ...view,
-      message:
-        "El verificador rechazó la copia. Última lectura válida conservada",
+      notice: { key: "demo_tampered" },
     };
     await user.click(await screen.findByRole("button", { name }));
     await waitFor(() =>

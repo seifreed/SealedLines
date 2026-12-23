@@ -2,6 +2,8 @@
 // repite los valores que emite `crates/desktop/src/view/`. La proyección llega
 // decidida: la interfaz no deduce permisos ni límites de otros campos.
 // Motivo y tabla de campos: docs/decisions/0019-la-proyeccion-decide.md.
+import type { ImportWarning, Notice, Refusal } from "./text";
+
 export type Mode = "source" | "viewer";
 /** Alcance del borrado de pánico: el almacén del modo elegido o los dos. */
 export type WipeScope = "current" | "all";
@@ -97,7 +99,10 @@ export interface CodeFrame {
 }
 /** Trozo de un texto: lo que se ve tal cual o el código de un carácter invisible. */
 export type Segment = { text: string } | { code: string };
-/** Registros entre los que cabe un tramo: el primero y el último admitidos. */
+/**
+ * Registros entre los que cabe un tramo: el primero y el último que pueden
+ * entrar en uno. Fuera de ellos solo hay barreras.
+ */
 export interface RangeBounds {
   first: number;
   last: number;
@@ -111,7 +116,7 @@ export interface ReviewRow {
   label: string | null;
   text: string;
   barrier: boolean;
-  warnings: string[];
+  warnings: ImportWarning[];
   truncated: boolean;
   /** Primera y última línea del archivo; nulo si la fuente no las tiene. */
   lines: [number, number] | null;
@@ -141,13 +146,22 @@ export interface Limits {
   scan_max_pixels: number;
 }
 
+/** Un expediente en la lista del almacén. */
+export interface CaseSummary {
+  id: string;
+  /** Etiqueta que escribió la persona; nulo si el expediente no tiene. */
+  label: string | null;
+  /** Principio del recibo, para nombrar un expediente sin etiqueta. */
+  short_id: string;
+}
+
 export type Screen =
   | { type: "home" }
   | { type: "unlock"; exists: boolean }
   | {
       type: "cases";
       page: number;
-      cases: { id: string; label: string }[];
+      cases: CaseSummary[];
       has_next: boolean;
     }
   | {
@@ -160,9 +174,10 @@ export type Screen =
       date_question: [number, number] | null;
       rows: ReviewRow[];
       has_next: boolean;
-      bounds: RangeBounds;
+      /** Nulo si ningún registro puede entrar en un tramo. */
+      bounds: RangeBounds | null;
     }
-  | { type: "range"; lines: Line[]; warnings: string[] }
+  | { type: "range"; lines: Line[]; warnings: ImportWarning[] }
   | { type: "draft"; lines: Line[] }
   | { type: "case"; case: CaseView }
   | { type: "preview"; preview: Preview }
@@ -189,8 +204,10 @@ export interface View {
   mode: Mode | null;
   locked: boolean;
   screen: Screen;
-  message: string;
-  error: string | null;
+  /** Aviso de estado vigente, si hay alguno. */
+  notice: Notice | null;
+  /** Motivo del fallo de la última acción, para la persona. */
+  error: Refusal | null;
   /** Código estable del fallo; el núcleo lo envía siempre, nulo si no hay. */
   error_code: string | null;
   /** Ayuda que acompaña al fallo, si el núcleo decide que la merece. */

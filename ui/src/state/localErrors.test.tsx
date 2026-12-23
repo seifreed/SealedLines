@@ -2,10 +2,11 @@
 // segundo porque lo borraba el sondeo. Aquí el reloj es ficticio: se ve pasar
 // el sondeo y lo que retira, o no, cada fallo.
 import { act, renderHook, screen } from "@testing-library/react";
-import { core, emit, openView, show } from "../test/harness";
+import { core, emit, openView, show, viewOf } from "../test/harness";
 import { useController } from "./useController";
 
-const OWN = "Fallo ficticio de la interfaz";
+/** El fallo de un gesto local, tal como lo guarda la interfaz: sin texto. */
+const OWN = { kind: "gesture", gesture: "zoom" } as const;
 const cases = openView({ type: "cases", page: 0, cases: [], has_next: false });
 const polls = () => core.actions.filter(({ type }) => type === "status").length;
 
@@ -29,92 +30,109 @@ afterEach(() => {
 it("un fallo propio sobrevive al sondeo y a los intercambios de fondo", async () => {
   const result = await mount();
   act(() => {
-    result.current.showError(OWN);
+    result.current.showError("zoom");
   });
   await elapse(5000);
   expect(polls()).toBeGreaterThanOrEqual(5);
-  expect(result.current.error).toBe(OWN);
+  expect(result.current.notes.error).toEqual(OWN);
   await act(() => result.current.act({ type: "interact" }, true));
   emit("vault-status");
   await elapse(0);
-  expect(result.current.error).toBe(OWN);
+  expect(result.current.notes.error).toEqual(OWN);
 });
 
 it("un fallo propio se retira con la siguiente acción de la persona", async () => {
   const result = await mount();
   act(() => {
-    result.current.showError(OWN);
+    result.current.showError("zoom");
   });
   await elapse(2000);
   await act(() => result.current.act({ type: "list", page: 0 }));
-  expect(result.current.error).toBeNull();
+  expect(result.current.notes.error).toBeNull();
 });
 
 it("un fallo propio se retira cuando el sondeo trae otra pantalla o el bloqueo", async () => {
   const result = await mount();
   act(() => {
-    result.current.showError(OWN);
+    result.current.showError("zoom");
   });
   core.view = openView({ type: "home" });
   await elapse(1000);
   expect(result.current.view.screen.type).toBe("home");
-  expect(result.current.error).toBeNull();
+  expect(result.current.notes.error).toBeNull();
   act(() => {
-    result.current.showError(OWN);
+    result.current.showError("zoom");
   });
   core.view = { ...openView({ type: "home" }), locked: true };
   await elapse(1000);
-  expect(result.current.error).toBeNull();
+  expect(result.current.notes.error).toBeNull();
   // Desbloquear no saca a nadie de donde vio el fallo.
   act(() => {
-    result.current.showError(OWN);
+    result.current.showError("zoom");
   });
   core.view = openView({ type: "home" });
   await elapse(1000);
-  expect(result.current.error).toBe(OWN);
+  expect(result.current.notes.error).toEqual(OWN);
   act(() => {
     result.current.showLocked();
   });
-  expect(result.current.error).toBeNull();
+  expect(result.current.notes.error).toBeNull();
 });
 
 it("un fallo propio se retira cuando el gesto que falló sale bien", async () => {
   const result = await mount();
   act(() => {
-    result.current.showError(OWN);
+    result.current.showError("zoom");
   });
   act(() => {
     result.current.showError(null);
   });
-  expect(result.current.error).toBeNull();
+  expect(result.current.notes.error).toBeNull();
 });
 
 it("el rechazo de un intercambio deja de pintarse en cuanto el núcleo vuelve a responder", async () => {
   const result = await mount();
-  core.rejection = "Rechazo ficticio";
+  core.rejection = { key: "task_failed" };
   await act(() => result.current.act({ type: "list", page: 0 }));
-  expect(result.current.error).toBe("Rechazo ficticio");
+  expect(result.current.notes.error).toEqual({
+    kind: "exchange",
+    rejection: { key: "task_failed" },
+  });
   core.rejection = undefined;
   await elapse(1000);
-  expect(result.current.error).toBeNull();
+  expect(result.current.notes.error).toBeNull();
 });
 
-it("el aviso de bloqueo sustituye al mensaje del núcleo hasta su siguiente respuesta", async () => {
+it("el aviso de bloqueo sustituye al del núcleo hasta su siguiente respuesta", async () => {
   const result = await mount();
   const projection = result.current.view;
   act(() => {
     result.current.showLocked();
   });
-  expect(result.current.message).toBe(
-    "Almacén bloqueado. Vuelve a elegir el modo.",
-  );
-  // No se fabrica una proyección con ese texto: el mensaje del núcleo no cambia.
+  expect(result.current.notes.locked).toBe(true);
+  // No se fabrica una proyección con ese aviso: el del núcleo no cambia.
   expect(result.current.view).not.toBe(projection);
-  expect(result.current.view.message).toBe("");
+  expect(result.current.view.notice).toBeNull();
   expect(result.current.view.locked).toBe(true);
-  core.view = { ...cases, message: "Mensaje del núcleo" };
+  core.view = { ...cases, notice: { key: "vault_open" } };
   await elapse(1000);
-  expect(result.current.message).toBe("Mensaje del núcleo");
+  expect(result.current.notes.locked).toBe(false);
+  expect(result.current.view.notice).toEqual({ key: "vault_open" });
+});
+
+it("sin almacén abierto, un bloqueo del núcleo no anuncia nada: no había qué bloquear", async () => {
+  core.view = viewOf();
+  const result = await mount();
+  expect(result.current.view.locked).toBe(true);
+  act(() => {
+    result.current.showLocked();
+  });
+  expect(result.current.notes.locked).toBe(false);
+  // Tampoco al repetirse el aviso con la pantalla ya en blanco.
+  act(() => {
+    result.current.showLocked();
+  });
+  expect(result.current.notes.locked).toBe(false);
 });
 
 it("el núcleo pide refrescar el estado y la interfaz no espera al sondeo", async () => {

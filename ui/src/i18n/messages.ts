@@ -8,7 +8,7 @@ import type { PluralForms } from "./plural";
 declare const HOLES: unique symbol;
 
 /** Nombres de los huecos `{nombre}` de un texto. */
-type Holes<S> = S extends `${string}{${infer Name}}${infer Rest}`
+export type Holes<S> = S extends `${string}{${infer Name}}${infer Rest}`
   ? Name | Holes<Rest>
   : never;
 
