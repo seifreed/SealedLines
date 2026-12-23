@@ -16,6 +16,7 @@ export const app = {
   lock: "Bloquear",
   leaveMode: "Salir del modo",
   panic: "Borrado de pánico",
+  language: "Idioma",
 } as const;
 
 export const footer = {
