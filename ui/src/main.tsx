@@ -16,7 +16,7 @@ createRoot(root, {
   onRecoverableError: () => undefined,
 }).render(
   <I18nProvider>
-    <ErrorBoundary>
+    <ErrorBoundary onError={() => reportUiError("render")}>
       <App />
     </ErrorBoundary>
   </I18nProvider>,

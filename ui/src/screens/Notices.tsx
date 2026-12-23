@@ -2,21 +2,29 @@ import type { View } from "../ipc/types";
 import { ImportHelp } from "./import/ImportHelp";
 
 /**
- * Avisos sobre la pantalla: el mensaje del núcleo, el fallo y la ayuda que el
+ * Avisos sobre la pantalla: el mensaje vigente, el fallo y la ayuda que el
  * núcleo pide enseñar con él.
  */
-export function Notices({ view, error }: { view: View; error: string | null }) {
+export function Notices({
+  message,
+  error,
+  help,
+}: {
+  message: string;
+  error: string | null;
+  help: View["help"];
+}) {
   return (
     <>
       <div role="status" aria-live="polite" className="notice">
-        {view.message}
+        {message}
       </div>
       {error && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
-      {view.help && <ImportHelp reason={view.help.reason} />}
+      {help && <ImportHelp reason={help.reason} />}
     </>
   );
 }

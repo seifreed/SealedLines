@@ -1,3 +1,4 @@
+import { ScreenTitle } from "../components/ScreenTitle";
 import { Lines } from "../components/Lines";
 import { useMessages } from "../i18n/I18nProvider";
 import type { Limits, ScreenOf } from "../ipc/types";
@@ -31,7 +32,7 @@ export function DraftScreen({
   return (
     <>
       <p className="eyebrow">{t.eyebrow}</p>
-      <h1>{t.title}</h1>
+      <ScreenTitle>{t.title}</ScreenTitle>
       <label>
         {t.label}
         <input

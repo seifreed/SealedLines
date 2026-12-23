@@ -1,8 +1,9 @@
 import { Lines } from "../../components/Lines";
+import { ScreenTitle } from "../../components/ScreenTitle";
 import { useMessages } from "../../i18n/I18nProvider";
 import type { Mode, ScreenOf } from "../../ipc/types";
 import type { Confirmation } from "../../state/useConfirm";
-import type { Send } from "../../state/useController";
+import type { Send, ShowError } from "../../state/useController";
 import type { Form } from "../../state/useForms";
 import { AuthorizedPanel } from "./AuthorizedPanel";
 import { ComparisonPanel } from "./ComparisonPanel";
@@ -24,7 +25,7 @@ export function CaseScreen({
   form: Form<"case">;
   send: Send;
   ask: (confirmation: Confirmation) => void;
-  showError: (message: string) => void;
+  showError: ShowError;
 }) {
   const t = useMessages().caseFile;
   const c = screen.case;
@@ -36,7 +37,7 @@ export function CaseScreen({
       <div className="section-title">
         <div>
           <p className="eyebrow">{t.eyebrow[side]}</p>
-          <h2>{c.label ?? t.untitled}</h2>
+          <ScreenTitle look="section">{c.label ?? t.untitled}</ScreenTitle>
         </div>
         <div className="actions">
           <button
@@ -64,7 +65,7 @@ export function CaseScreen({
       )}
       <div className={source ? "columns" : "reading"}>
         <section>
-          <h3>{t.reading[side]}</h3>
+          <h2 className="title-sub">{t.reading[side]}</h2>
           <Lines
             lines={c.lines}
             newPositions={c.new_positions}

@@ -30,6 +30,8 @@ export function useDialogs(screen: Screen["type"]) {
     ask,
     cancelConfirm: cancel,
     panel,
+    /** Hay un diálogo abierto. */
+    open: pending !== null || panel !== null,
     openPanel: setPanel,
     closePanel,
     close,

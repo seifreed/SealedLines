@@ -2,7 +2,8 @@ import { listen } from "@tauri-apps/api/event";
 import { reportUiError } from "./report";
 
 /** Avisos que el núcleo emite sin que la interfaz los pida. */
-export type CoreEvent = "privacy-lock" | "privacy-cover" | "privacy-focus";
+export type CoreEvent =
+  "privacy-lock" | "privacy-cover" | "privacy-focus" | "vault-status";
 
 /**
  * Escucha un aviso del núcleo y devuelve cómo dejar de escucharlo. Un fallo al

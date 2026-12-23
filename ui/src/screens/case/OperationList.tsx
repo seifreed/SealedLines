@@ -27,7 +27,7 @@ export function OperationList({
   const t = useMessages().caseFile.operations;
   return (
     <section>
-      <h3>{t.title}</h3>
+      <h2 className="title-sub">{t.title}</h2>
       {operations.length === 0 && <p>{t.empty}</p>}
       {operations.map(([operation, written]) => (
         <div className="operation" key={operation}>

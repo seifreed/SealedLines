@@ -1,3 +1,4 @@
+import { ScreenTitle } from "../../components/ScreenTitle";
 import { useEffect, type RefObject } from "react";
 import type { Messages } from "../../i18n/catalog";
 import { useMessages } from "../../i18n/I18nProvider";
@@ -65,7 +66,7 @@ export function ScanScreen({
   return (
     <section className="narrow">
       <p className="eyebrow">{t.eyebrow}</p>
-      <h1>{t.title}</h1>
+      <ScreenTitle>{t.title}</ScreenTitle>
       {failure ? (
         <p role="alert" className="error">
           {t.failures[failure]}

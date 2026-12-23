@@ -1,14 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { BLANK_VIEW } from "../ipc/blank";
 import { dispatch } from "../ipc/dispatch";
+import { subscribe } from "../ipc/events";
 import { reportUiError } from "../ipc/report";
 import type { Action, View } from "../ipc/types";
 import { useMessages } from "../i18n/I18nProvider";
+import {
+  NO_NOTES,
+  afterRejection,
+  afterResponse,
+  leaves,
+  withOwnError,
+  type LocalNotes,
+} from "./localNotes";
 
 /** Envía una acción al núcleo; resuelve a `true` si su respuesta se aplicó. */
 export type Act = (action: Action, background?: boolean) => Promise<boolean>;
 
 /** Envía una acción sin esperar su resultado. */
 export type Send = (action: Action) => void;
+
+/** Muestra un fallo de un gesto local; con `null` lo retira. */
+export type ShowError = (message: string | null) => void;
 
 export interface Controller {
   /** Última proyección aceptada del núcleo. Nunca se modifica aquí. */
@@ -17,11 +30,16 @@ export interface Controller {
   busy: boolean;
   /** Error que se pinta: el de la interfaz, si lo hay, o el del núcleo. */
   error: string | null;
+  /** Mensaje que se pinta: el aviso de la interfaz, si lo hay, o el del núcleo. */
+  message: string;
   act: Act;
   /** Como `act`, para manejadores que no esperan el resultado. */
   send: Send;
-  /** Muestra un fallo propio de la interfaz hasta la siguiente respuesta. */
-  showError: (message: string) => void;
+  /**
+   * Fallo propio de la interfaz. No lo borran el sondeo ni los intercambios de
+   * fondo: dura hasta la siguiente acción, otra pantalla o el bloqueo.
+   */
+  showError: ShowError;
   /** El núcleo ha bloqueado por su cuenta: descarta lo que hubiera en curso. */
   showLocked: () => void;
 }
@@ -30,49 +48,35 @@ export interface Controller {
 const POLL_MS = 1000;
 
 /**
- * Proyección hasta que el núcleo responde por primera vez: la pantalla de
- * inicio, que no tiene formularios. Los límites reales llegan con la primera
- * respuesta; aquí no se adelanta ninguno.
+ * Los intercambios con el núcleo. Solo se aplica la respuesta más reciente, y
+ * uno de fondo se omite si ya hay otro en curso.
  */
-const EMPTY: View = {
-  mode: null,
-  locked: true,
-  screen: { type: "home" },
-  message: "",
-  error: null,
-  error_code: null,
-  help: null,
-  limits: { phrase_min_chars: 0, phrase_max_bytes: 0, label_max_chars: 0 },
-};
-
-/**
- * Estado de la conversación con el núcleo: la proyección vigente, la acción en
- * curso y el sondeo periódico. Una respuesta que llega después de otra acción
- * más reciente se descarta.
- */
-export function useController(): Controller {
-  const [view, setView] = useState<View>(EMPTY);
-  const [busy, setBusy] = useState(false);
-  const [localError, setLocalError] = useState<string | null>(null);
+function useExchanges() {
+  const [view, setView] = useState<View>(BLANK_VIEW);
+  const [notes, setNotes] = useState<LocalNotes>(NO_NOTES);
   const sequence = useRef(0);
   const working = useRef(false);
-  const { rejected, locked } = useMessages().errors;
+  /** La proyección aplicada, para saber si la siguiente cambia de pantalla. */
+  const applied = useRef<View>(BLANK_VIEW);
+  const { rejected } = useMessages().errors;
 
-  /** Un intercambio con el núcleo; solo se aplica la respuesta más reciente. */
   const exchange = useCallback(
-    async (action: Action) => {
+    async (action: Action, background: boolean) => {
       working.current = true;
       const id = ++sequence.current;
       try {
         const next = await dispatch(action);
         if (id !== sequence.current) return false;
+        const left = leaves(applied.current, next);
+        applied.current = next;
         setView(next);
-        setLocalError(null);
+        setNotes((current) => afterResponse(current, background, left));
         return true;
       } catch (error) {
         if (id === sequence.current) {
           reportUiError("ipc_rejected");
-          setLocalError(typeof error === "string" ? error : rejected);
+          const message = typeof error === "string" ? error : rejected;
+          setNotes((current) => afterRejection(current, message));
         }
         return false;
       } finally {
@@ -82,19 +86,38 @@ export function useController(): Controller {
     [rejected],
   );
 
-  /** En segundo plano: se omite si ya hay un intercambio en curso. */
   const attempt = useCallback(
     (action: Action) =>
-      working.current ? Promise.resolve(false) : exchange(action),
+      working.current ? Promise.resolve(false) : exchange(action, true),
     [exchange],
   );
+
+  /** Sustituye la proyección sin el núcleo y descarta la respuesta pendiente. */
+  const replace = useCallback((next: View, notice: string) => {
+    sequence.current++;
+    applied.current = next;
+    setView(next);
+    setNotes({ error: null, notice });
+  }, []);
+
+  return { view, notes, setNotes, exchange, attempt, replace };
+}
+
+/**
+ * Estado de la conversación con el núcleo: la proyección vigente, la acción en
+ * curso, el sondeo periódico y lo que la interfaz dice por su cuenta.
+ */
+export function useController(): Controller {
+  const { view, notes, setNotes, exchange, attempt, replace } = useExchanges();
+  const [busy, setBusy] = useState(false);
+  const { locked } = useMessages().errors;
 
   const act = useCallback<Act>(
     async (action, background = false) => {
       if (background) return attempt(action);
       setBusy(true);
       try {
-        return await exchange(action);
+        return await exchange(action, false);
       } finally {
         setBusy(false);
       }
@@ -104,28 +127,37 @@ export function useController(): Controller {
 
   const send = useCallback((action: Action) => void act(action), [act]);
 
+  const showError = useCallback<ShowError>(
+    (message) => {
+      setNotes((current) => withOwnError(current, message));
+    },
+    [setNotes],
+  );
+
   const showLocked = useCallback(() => {
-    sequence.current++;
-    setView({ ...EMPTY, message: locked });
-    setLocalError(null);
-  }, [locked]);
+    replace(BLANK_VIEW, locked);
+  }, [replace, locked]);
 
   useEffect(() => {
     const poll = () => void attempt({ type: "status" });
     poll();
     const timer = setInterval(poll, POLL_MS);
+    // El núcleo pide refrescar el estado sin esperar al siguiente sondeo.
+    const stop = subscribe("vault-status", poll);
     return () => {
       clearInterval(timer);
+      stop();
     };
   }, [attempt]);
 
   return {
     view,
     busy,
-    error: localError ?? view.error,
+    error: notes.error?.message ?? view.error,
+    message: notes.notice ?? view.message,
     act,
     send,
-    showError: setLocalError,
+    showError,
     showLocked,
   };
 }

@@ -47,11 +47,14 @@ export const demo = {
     decision: "La fuente decide sobre el contexto",
     reading: "Comprueba y pide contexto",
   },
-  stages: [
-    "Solo se ha compartido 03. ¿A qué se refiere «eso»?",
-    "El 03 ya está autorizado. Se propone añadir solo el 02; el 01 permanece privado.",
-    "El mensaje 02 coincide con el recibo inicial. La posición 01 sigue privada.",
-  ],
+  /** Qué ha pasado en cada etapa del ejemplo. */
+  stages: {
+    delivered: "Solo se ha compartido 03. ¿A qué se refiere «eso»?",
+    requested:
+      "El 03 ya está autorizado. Se propone añadir solo el 02; el 01 permanece privado.",
+    granted:
+      "El mensaje 02 coincide con el recibo inicial. La posición 01 sigue privada.",
+  },
   reading: "Lectura del ejemplo",
   receipt: "Identificador del recibo: {id}",
   recipient: "Ver exactamente qué información conoce el destinatario",

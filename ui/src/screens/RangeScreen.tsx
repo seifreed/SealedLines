@@ -1,8 +1,16 @@
 import { Lines } from "../components/Lines";
+import { ScreenTitle } from "../components/ScreenTitle";
 import { useMessages } from "../i18n/I18nProvider";
 import type { ScreenOf } from "../ipc/types";
 import type { Send } from "../state/useController";
-import type { Form } from "../state/useForms";
+import type { Form, RangeChecks } from "../state/useForms";
+
+/** Orden en que se pintan las comprobaciones. */
+const CHECKS = [
+  "boundaries",
+  "participants",
+  "warnings",
+] as const satisfies readonly (keyof RangeChecks)[];
 
 /** Interpretación del tramo elegido: se acepta marcando las tres comprobaciones. */
 export function RangeScreen({
@@ -16,13 +24,11 @@ export function RangeScreen({
 }) {
   const t = useMessages().range;
   const { checks } = form.value;
-  const toggle = (index: number, checked: boolean) =>
-    form.set((old) => ({
-      checks: old.checks.map((value, i) => (i === index ? checked : value)),
-    }));
+  const toggle = (name: keyof RangeChecks, checked: boolean) =>
+    form.set((old) => ({ checks: { ...old.checks, [name]: checked } }));
   return (
     <>
-      <h1>{t.title}</h1>
+      <ScreenTitle>{t.title}</ScreenTitle>
       <Lines lines={screen.lines} />
       {screen.warnings.map((warning) => (
         <p className="warning" key={warning}>
@@ -30,14 +36,14 @@ export function RangeScreen({
         </p>
       ))}
       <p>{t.note}</p>
-      {t.checks.map((text, index) => (
-        <label className="check" key={text}>
+      {CHECKS.map((name) => (
+        <label className="check" key={name}>
           <input
             type="checkbox"
-            checked={checks[index] ?? false}
-            onChange={(e) => toggle(index, e.target.checked)}
+            checked={checks[name]}
+            onChange={(e) => toggle(name, e.target.checked)}
           />
-          {text}
+          {t.checks[name]}
         </label>
       ))}
       <div className="actions">
@@ -48,15 +54,8 @@ export function RangeScreen({
         </button>
         <button
           className="primary"
-          disabled={!checks.every(Boolean)}
-          onClick={() =>
-            send({
-              type: "accept_range",
-              boundaries: checks[0] ?? false,
-              participants: checks[1] ?? false,
-              warnings: checks[2] ?? false,
-            })
-          }
+          disabled={!CHECKS.every((name) => checks[name])}
+          onClick={() => send({ type: "accept_range", ...checks })}
         >
           {t.accept}
         </button>

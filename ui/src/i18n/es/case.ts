@@ -1,4 +1,9 @@
 // Textos del expediente y de la revisión previa a una salida.
+import { listFor } from "../list";
+import { pluralFor } from "../plural";
+
+const plural = pluralFor("es");
+const list = listFor("es");
 
 export const caseFile = {
   eyebrow: {
@@ -31,6 +36,12 @@ export const caseFile = {
     channel:
       "Compara el identificador completo por otro canal de confianza. Su igualdad no identifica por sí sola a una persona.",
     state: "Estado del cotejo: {state}",
+    /** Nombre de cada resultado que da el núcleo. */
+    states: {
+      pendiente: "pendiente",
+      cotejado: "cotejado",
+      discrepancia: "discrepancia",
+    },
     received: "Identificador recibido por otro canal",
     submit: "Cotejar",
   },
@@ -55,14 +66,23 @@ export const caseFile = {
   authorized: {
     title: "Ya autorizado o reservado para exportar",
     count: (authorized: number, total: number) =>
-      `${authorized} de ${total} posiciones. La escritura local no confirma recepción.`,
+      `${authorized} de ${plural(total, {
+        one: `${total} posición`,
+        other: `${total} posiciones`,
+      })}. La escritura local no confirma recepción.`,
     label: "Acumulado autorizado",
     shareAgain: "Compartir con otra persona",
     shareAgainNote: "Creará otro expediente, clave y recibo.",
   },
   requests: {
     title: "Peticiones locales",
-    /** `state` es el estado que envía el núcleo, ya en castellano. */
+    /** Nombre de cada estado que da el núcleo. */
+    states: {
+      satisfecha: "satisfecha",
+      pendiente: "pendiente",
+      cancelada: "cancelada",
+    },
+    /** `state` es una entrada de `states`. */
     row: (position: string, state: string) => `Mensaje ${position} · ${state}`,
     cancel: "Cancelar petición",
     cancelBody:
@@ -96,15 +116,24 @@ export const preview = {
     delivery: "Resumen verificado · sin contenido hasta guardar",
     outgoing: "Revisión antes de compartir",
   },
+  /** Las posiciones de una salida, enumeradas como pide el idioma. */
+  positions: (positions: readonly string[]) => list(positions),
   title: {
-    grant: (positions: string) => `Compartir solo el ${positions}`,
+    /** `positions` es la enumeración de `count` posiciones. */
+    grant: (positions: string, count: number) =>
+      `Compartir solo ${plural(count, { one: "el", other: "los" })} ${positions}`,
     delivery: "Conservar esta entrega",
     outgoing: "Lo que podrá leer",
   },
   summary: {
-    labelled:
-      "Destinatario previsto según tu etiqueta: {label}. Posiciones: {positions}.",
-    plain: (positions: string) => `Posiciones: ${positions}.`,
+    /** Texto con huecos `{label}` y `{positions}`, según cuántas posiciones hay. */
+    labelled: (count: number) =>
+      `Destinatario previsto según tu etiqueta: {label}. ${plural(count, {
+        one: "Posición",
+        other: "Posiciones",
+      })}: {positions}.`,
+    plain: (positions: string, count: number) =>
+      `${plural(count, { one: "Posición", other: "Posiciones" })}: ${positions}.`,
   },
   unproven:
     "Esta petición no prueba identidad. Comprueba quién te la ha enviado.",

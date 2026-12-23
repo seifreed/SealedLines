@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ScreenTitle } from "../../components/ScreenTitle";
 import { useMessages } from "../../i18n/I18nProvider";
 import type { CodeFrame, ScreenOf } from "../../ipc/types";
 import { QUIET, modulePath } from "../../lib/qr";
@@ -39,9 +40,9 @@ function NoCodes({ onDone }: { onDone: () => void }) {
   const t = useMessages().codes;
   return (
     <section className="narrow">
-      <p role="alert" className="error">
-        {t.empty}
-      </p>
+      <div role="alert">
+        <ScreenTitle look="plain">{t.empty}</ScreenTitle>
+      </div>
       <div className="actions">
         <button className="primary" onClick={onDone}>
           {t.done}
@@ -112,7 +113,7 @@ export function CodesScreen({
   return (
     <section className="narrow">
       <p className="eyebrow">{t.eyebrow(t.kinds[screen.kind])}</p>
-      <h1>{t.title}</h1>
+      <ScreenTitle>{t.title}</ScreenTitle>
       <p>{t.instructions(total, screen.bytes)}</p>
       <CodeImage frame={frame} label={position} />
       <p aria-live={manual ? "polite" : "off"}>{position}</p>

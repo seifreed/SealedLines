@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import type { Screen, View } from "../ipc/types";
+import type { Action, Screen, View } from "../ipc/types";
 
 /**
  * Lo que la persona ha escrito o marcado en cada pantalla y aún no ha enviado.
@@ -9,11 +9,16 @@ import type { Screen, View } from "../ipc/types";
 export interface Forms {
   unlock: { phrase: string; confirmation: string };
   import: { query: string; start: number; end: number };
-  range: { checks: readonly boolean[] };
+  range: { checks: RangeChecks };
   draft: { label: string; slots: readonly number[] };
   case: { comparison: string };
   preview: { all: boolean };
 }
+/** Las tres confirmaciones que el núcleo exige para aceptar un tramo. */
+export type RangeChecks = Pick<
+  Extract<Action, { type: "accept_range" }>,
+  "boundaries" | "participants" | "warnings"
+>;
 export type FormName = keyof Forms;
 type Update<K extends FormName> =
   Partial<Forms[K]> | ((current: Forms[K]) => Partial<Forms[K]>);
@@ -26,7 +31,9 @@ export interface Form<K extends FormName> {
 export const EMPTY_FORMS: Forms = {
   unlock: { phrase: "", confirmation: "" },
   import: { query: "", start: 1, end: 1 },
-  range: { checks: [false, false, false] },
+  range: {
+    checks: { boundaries: false, participants: false, warnings: false },
+  },
   draft: { label: "", slots: [] },
   case: { comparison: "" },
   preview: { all: false },
