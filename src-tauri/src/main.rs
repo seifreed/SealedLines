@@ -137,11 +137,15 @@ impl Dialogs for NativeDialogs {
     fn open(&self, transcript: bool) -> Option<PathBuf> {
         let dialog = rfd::FileDialog::new().add_filter(
             if transcript {
-                "Conversación TXT"
+                "Conversación exportada"
             } else {
                 "Archivo SealedLines"
             },
-            if transcript { &["txt"] } else { &["slines"] },
+            if transcript {
+                &["txt", "json"]
+            } else {
+                &["slines"]
+            },
         );
         let path = dialog.pick_file();
         if self.shared.revoked.load(Ordering::SeqCst) {

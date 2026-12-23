@@ -1,0 +1,25 @@
+{
+ "about": "Exportación ficticia de una cuenta completa: no es un único chat.",
+ "chats": {
+  "about": "Lista ficticia de chats.",
+  "list": [
+   {
+    "name": "Álex",
+    "type": "personal_chat",
+    "id": 700000001,
+    "messages": [
+     {
+      "id": 1,
+      "type": "message",
+      "date": "2026-12-21T09:15:00",
+      "date_unixtime": "1797844500",
+      "from": "Iris",
+      "from_id": "user700000002",
+      "text": "La cita es el martes.",
+      "text_entities": []
+     }
+    ]
+   }
+  ]
+ }
+}

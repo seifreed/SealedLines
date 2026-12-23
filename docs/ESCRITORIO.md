@@ -39,6 +39,7 @@ Estos nombres son el contrato propuesto de comandos Tauri. Transportar identific
 | `list_cases`, `open_case` | página o ID local | Resumen por rol o proyección de trabajo. Máximo de 100 elementos por página. |
 | `choose_transcript` | Ninguna | Selector nativo de solo lectura y resumen de sesión temporal. |
 | `review_page`, `mark_barrier` | sesión, página o registro | Vista de análisis local y advertencias, o nueva revisión. |
+| `set_date_order` | sesión y si el día va primero | Fija el orden de día y mes cuando el archivo no lo demuestra. Invalida la revisión anterior. |
 | `prepare_range` | sesión, registro inicial y final inclusivos | Vista de triples, numeración local, alias y alertas. |
 | `accept_range` | sesión, revisión y confirmaciones | Borrador temporal revisado. Descartar TXT y mapeo nominal. |
 | `preview_initial` | borrador o tramo fijado, etiqueta local y posiciones | Vista de destinatario, contadores y confirmación de alcance. Ningún efecto persistente. |

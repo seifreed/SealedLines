@@ -55,7 +55,7 @@ Núcleo        Rust: permisos, consentimiento, persistencia y verificación
 Formatos      Perfil SealedLines v1 sobre JOSE y SD-JWT, contratos JSON Schema
 Almacén       SQLCipher, un almacén por modo (fuente y visor)
 Verificador   SealedLines Verify, CLI de Node sin dependencia del núcleo
-Entrada       TXT exportado de la conversación, dos perfiles probados
+Entrada       TXT de WhatsApp (Android e iOS) o JSON de un chat de Telegram Desktop
 ```
 
 El núcleo Rust tiene la última palabra en permisos, selección, firma y verificación; React solo presenta proyecciones tipadas.
@@ -108,7 +108,7 @@ El ejemplo utiliza el verificador real, solo en memoria; al salir se descarta su
 
 ### Cómo funciona
 
-1. La fuente importa un TXT, revisa su interpretación y elige un tramo continuo de hasta 256 entradas. Ninguna posición viene marcada para compartir.
+1. La fuente importa una conversación exportada, revisa su interpretación y elige un tramo continuo de hasta 256 entradas. Ninguna posición viene marcada para compartir.
 2. Revisa lo que podrá leer el destinatario y el acumulado autorizado. El informe de exposición cuenta mensajes privados; su porcentaje **no mide anonimato**. Los nombres y fechas de cabecera no viajan, pero los datos escritos en los cuerpos se mantienen.
 3. Guarda una entrega y la traslada por un canal privado. Quien tenga ese archivo podrá leerlo y reenviarlo.
 4. El visor verifica ambas firmas y guarda el recibo. El estado del cotejo externo permanece visible. La periodista puede pedir una posición oculta; la fuente revisa lo nuevo, lo ya autorizado y lo que seguirá privado.
@@ -148,7 +148,7 @@ Audita el conjunto de archivos indicado; no administra el estado persistente del
 - En el formato v1, el que emite hoy la aplicación, los huecos revelan sus posiciones y el número exacto de mensajes del tramo. El formato v2, disponible en el núcleo y legible por el visor y por Verify, rellena el recibo hasta un tamaño fijo (16, 32, 64, 128 o 256 posiciones) y coloca el tramo en un punto aleatorio: oculta cuántos mensajes hay y cuántos quedan antes y después de lo revelado. Sigue revelando el cubo de tamaño, las distancias entre mensajes revelados y la longitud de cada texto entregado.
 - Los cuerpos y su combinación pueden identificar a personas. Una entrega previa no puede revocarse.
 - El cifrado protege el almacén cerrado. No impide capturas, reenvíos, copias de seguridad ni un sistema operativo comprometido.
-- Los dos perfiles TXT se prueban con muestras sintéticas. No se anuncia compatibilidad universal ni verificación mediante teléfonos reales todavía.
+- El importador se prueba solo con muestras sintéticas: trece formas de exportación de WhatsApp (cabecera de Android y de iOS; fechas día/mes, mes/día y año primero con barra, punto o guion; reloj de 12 y de 24 horas; marcadores de multimedia, adjunto, eliminado y editado) y el JSON de un chat de Telegram Desktop. La lista exacta, lo que se rechaza y lo que queda sin verificar están en [docs/IMPORTADOR.md](docs/IMPORTADOR.md). No se anuncia compatibilidad universal ni se ha verificado con exportaciones de teléfonos reales.
 
 [Modelo de amenazas y aceptación](docs/VALIDACION.md) · [Formatos v1 y v2](docs/INTERCAMBIO.md)
 

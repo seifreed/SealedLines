@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { reportUiError } from "./report";
+import { ImportHelp, SOURCES, hasImportHelp } from "./ImportHelp";
 import type { Action, CaseView, Exposure, Line, Preview, View } from "./types";
 
 const empty: View = {
@@ -715,6 +716,9 @@ export function App() {
               {view.error}
             </p>
           )}
+          {view.error_code && hasImportHelp(view.error_code) && (
+            <ImportHelp code={view.error_code} />
+          )}
           <fieldset className="workspace" disabled={busy}>
             {screen.type === "home" && (
               <section className="hero">
@@ -826,7 +830,7 @@ export function App() {
                         className="primary"
                         onClick={() => send({ type: "import" })}
                       >
-                        Importar TXT
+                        Importar conversación
                       </button>
                     )}
                     <button onClick={() => send({ type: "choose_exchange" })}>
@@ -875,12 +879,65 @@ export function App() {
             )}
             {screen.type === "import" && (
               <>
-                <p className="eyebrow">Solo tú · revisión del TXT en memoria</p>
+                <p className="eyebrow">
+                  Solo tú · revisión del archivo en memoria
+                </p>
                 <h1>Revisa antes de fijar el tramo</h1>
                 <p>
-                  {screen.total} registros · perfil {screen.profile}. Los
-                  eventos y adjuntos son barreras. No se pueden saltar.
+                  {screen.total} registros · origen:{" "}
+                  {SOURCES[screen.profile] ?? screen.profile}. Los eventos y
+                  adjuntos son barreras. No se pueden saltar.
                 </p>
+                {screen.date_question && (
+                  <section
+                    className="date-order"
+                    aria-labelledby="date-order-title"
+                  >
+                    <h2 id="date-order-title">
+                      ¿Cómo están escritas las fechas de este archivo?
+                    </h2>
+                    <p>
+                      En el archivo aparece la fecha «{screen.date_question[0]}/
+                      {screen.date_question[1]}» y nada en él permite saber qué
+                      número es el día. No lo adivinamos: elígelo tú.
+                    </p>
+                    <div className="actions">
+                      <button
+                        aria-pressed={screen.date_order === "day_month"}
+                        onClick={() =>
+                          send({ type: "set_date_order", day_first: true })
+                        }
+                      >
+                        Día {screen.date_question[0]} del mes{" "}
+                        {screen.date_question[1]}
+                      </button>
+                      <button
+                        aria-pressed={screen.date_order === "month_day"}
+                        onClick={() =>
+                          send({ type: "set_date_order", day_first: false })
+                        }
+                      >
+                        Día {screen.date_question[1]} del mes{" "}
+                        {screen.date_question[0]}
+                      </button>
+                    </div>
+                    {!screen.date_order && (
+                      <p className="warning">
+                        Hasta que elijas no se puede revisar ningún tramo.
+                      </p>
+                    )}
+                  </section>
+                )}
+                {screen.date_order && !screen.date_by_person && (
+                  <p>
+                    {screen.date_order === "day_month" &&
+                      "Las fechas se leen como día/mes/año: el propio archivo lo demuestra."}
+                    {screen.date_order === "month_day" &&
+                      "Las fechas se leen como mes/día/año: el propio archivo lo demuestra."}
+                    {screen.date_order === "year_first" &&
+                      "Las fechas se leen como año, mes y día."}
+                  </p>
+                )}
                 <form
                   className="actions"
                   onSubmit={(e) => {
@@ -889,7 +946,7 @@ export function App() {
                   }}
                 >
                   <label>
-                    Buscar en este TXT
+                    Buscar en este archivo
                     <input
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
@@ -902,8 +959,9 @@ export function App() {
                   {screen.rows.map((r) => (
                     <li key={r.record}>
                       <strong>
-                        Registro {r.record} · líneas {r.first_line}–
-                        {r.last_line}
+                        Registro {r.record}
+                        {screen.profile !== "telegram" &&
+                          ` · líneas ${r.first_line}–${r.last_line}`}
                         {r.barrier ? " · Barrera" : ""}
                       </strong>
                       <small>
@@ -915,7 +973,7 @@ export function App() {
                       {r.truncated && (
                         <p className="warning">
                           Vista limitada por longitud. Este registro es una
-                          barrera; no se ha recortado el TXT.
+                          barrera; no se ha recortado el archivo.
                         </p>
                       )}
                       {r.warnings.some((w) => w.includes("invisibles")) && (
@@ -1002,7 +1060,9 @@ export function App() {
                       onChange={(e) => setEnd(Number(e.target.value))}
                     />
                   </label>
-                  <button className="primary">Revisar tramo continuo</button>
+                  <button className="primary" disabled={!screen.date_order}>
+                    Revisar tramo continuo
+                  </button>
                 </form>
                 <button onClick={() => send({ type: "discard" })}>
                   Cancelar importación
@@ -1027,7 +1087,7 @@ export function App() {
                 {[
                   "He comprobado dónde comienza y termina cada mensaje.",
                   "He comprobado participantes y alias. No hay etiquetas indistinguibles.",
-                  "He revisado las advertencias y comprendo los límites del TXT.",
+                  "He revisado las advertencias y comprendo los límites del archivo.",
                 ].map((text, i) => (
                   <label className="check" key={text}>
                     <input
@@ -1062,7 +1122,7 @@ export function App() {
                       })
                     }
                   >
-                    Aceptar interpretación y descartar TXT
+                    Aceptar interpretación y descartar el archivo
                   </button>
                 </div>
               </>

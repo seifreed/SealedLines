@@ -246,6 +246,132 @@ it("F05: una previsualización de entrega no muestra cuerpos ni alias", async ()
   await screen.findByRole("button", { name: "Guardar y mostrar mensajes" });
   expect(screen.queryByLabelText("Mensajes")).toBeNull();
 });
+it("F01: un archivo no reconocido explica qué se esperaba y que nada se guardó", async () => {
+  state.view = {
+    mode: "source",
+    locked: false,
+    screen: { type: "cases", page: 0, cases: [] },
+    message: "",
+    error: "El archivo no tiene el formato de una conversación exportada",
+    error_code: "IMP_HEADER",
+  };
+  const { container } = render(<App />);
+  await screen.findByRole("heading", {
+    name: "No hemos podido leer este archivo",
+  });
+  expect(screen.getByRole("alert").textContent).not.toContain("IMP_");
+  expect(container.textContent).not.toContain("IMP_HEADER");
+  screen.getByText(/No reconocemos este archivo como una conversación/);
+  screen.getByText(/elige la opción sin archivos multimedia/);
+  screen.getByText(/result\.json/, { selector: "p" });
+  screen.getByText("No se ha guardado nada.");
+  screen.getByRole("button", { name: "Importar conversación" });
+  const results = await axe.run(container);
+  expect(results.violations).toEqual([]);
+});
+it("F01: un fallo que no es de lectura no muestra la ayuda de exportación", async () => {
+  state.view = {
+    mode: "source",
+    locked: false,
+    screen: { type: "cases", page: 0, cases: [] },
+    message: "",
+    error: "El tramo cruza un evento",
+    error_code: "IMP_BARRIER",
+  };
+  render(<App />);
+  await screen.findByRole("alert");
+  expect(
+    screen.queryByRole("heading", {
+      name: "No hemos podido leer este archivo",
+    }),
+  ).toBeNull();
+});
+it("F01: el orden de día y mes se pregunta y no se revisa hasta elegir", async () => {
+  const row = {
+    record: 1,
+    first_line: 1,
+    last_line: 1,
+    header: "3/4/26, 9:15 - ",
+    label: "Iris",
+    text: "Texto ficticio",
+    barrier: false,
+    warnings: [],
+    truncated: false,
+  };
+  state.view = {
+    mode: "source",
+    locked: false,
+    screen: {
+      type: "import",
+      page: 0,
+      total: 1,
+      profile: "android",
+      date_order: null,
+      date_by_person: false,
+      date_question: [3, 4],
+      rows: [row],
+    },
+    message: "",
+    error: null,
+  };
+  const { container } = render(<App />);
+  const user = userEvent.setup();
+  await screen.findByRole("heading", {
+    name: "¿Cómo están escritas las fechas de este archivo?",
+  });
+  screen.getByText(/origen: WhatsApp \(formato de Android\)/);
+  screen.getByText(/Registro 1 · líneas 1–1/);
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", {
+      name: "Revisar tramo continuo",
+    }).disabled,
+  ).toBe(true);
+  expect((await axe.run(container)).violations).toEqual([]);
+  await user.click(screen.getByRole("button", { name: "Día 4 del mes 3" }));
+  expect(state.actions.at(-1)).toEqual({
+    type: "set_date_order",
+    day_first: false,
+  });
+});
+it("F01: un chat de Telegram se identifica por su nombre y sin líneas", async () => {
+  state.view = {
+    mode: "source",
+    locked: false,
+    screen: {
+      type: "import",
+      page: 0,
+      total: 1,
+      profile: "telegram",
+      date_order: "year_first",
+      date_by_person: false,
+      date_question: null,
+      rows: [
+        {
+          record: 1,
+          first_line: 1,
+          last_line: 1,
+          header: "2026-12-21T09:15:00",
+          label: "Iris",
+          text: "Texto ficticio",
+          barrier: false,
+          warnings: [],
+          truncated: false,
+        },
+      ],
+    },
+    message: "",
+    error: null,
+  };
+  render(<App />);
+  await screen.findByText(/origen: Telegram Desktop/);
+  expect(screen.queryByText(/líneas/)).toBeNull();
+  expect(screen.queryByText(/¿Cómo están escritas las fechas/)).toBeNull();
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", {
+      name: "Revisar tramo continuo",
+    }).disabled,
+  ).toBe(false);
+});
 it("V24: estructura accesible automática de la pantalla inicial", async () => {
   render(<App />);
   await screen.findByRole("button", { name: "Preparar una entrega" });

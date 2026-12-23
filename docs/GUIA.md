@@ -5,13 +5,23 @@ Versión de evaluación. Usa material ficticio hasta que el estado de candidatur
 ## Preparar una entrega
 
 1. Elige **Preparar una entrega** y crea su almacén. Repite una frase larga y única; no tiene recuperación remota. Este almacén es independiente del visor.
-2. Pulsa **Importar TXT**. Elige un TXT UTF-8 del perfil Android con guion o iOS con corchetes documentados en IMPORTADOR. Revisa cabeceras, líneas, participantes y advertencias. Busca localmente si lo necesitas. Puedes marcar un registro como evento o adjunto; una barrera nunca se salta para unir los mensajes a ambos lados.
+2. Pulsa **Importar conversación** y elige el archivo. Sirve el archivo de texto (`.txt`) que crea WhatsApp con «Exportar chat» o el `result.json` de un chat exportado con Telegram Desktop; la aplicación reconoce cuál es. Los formatos probados están en [IMPORTADOR](IMPORTADOR.md). Si en las fechas del archivo no se puede saber qué número es el día y cuál el mes, la aplicación te lo pregunta con una fecha del propio archivo: no lo adivina. Revisa cabeceras, líneas, participantes y advertencias. Busca localmente si lo necesitas. Puedes marcar un registro como evento o adjunto; una barrera nunca se salta para unir los mensajes a ambos lados.
 3. Indica primer y último registro, incluidos. Revisa el tramo continuo (hasta 256 entradas) y confirma sus límites, alias y advertencias. El año se interpreta según el perfil; no acredita la fecha real. Si la interpretación es incorrecta, vuelve o cancela. No hay edición libre del cuerpo.
 4. Escribe una etiqueta privada para el destinatario. Usa una etiqueta breve sin nombres reales. Ninguna posición está marcada de antemano. Elige explícitamente qué mensajes compartir y pulsa **Ver como destinatario**.
 5. Revisa la salida y el acumulado. Los nombres, teléfonos y otros datos del cuerpo se mantienen. Si vas a revelar todo el tramo, confirma la advertencia específica. La vista caduca a los dos minutos.
 6. Confirma y elige un archivo nuevo. Cancelar antes del compromiso no genera una entrega. Tras guardar, traslada el archivo por un canal privado y comprueba el destino. «Escrita localmente» no significa enviada ni recibida.
 
-El TXT original no se modifica. No se guardan en el almacén el TXT completo, sus fechas, nombres de cabecera ni ruta. Al confirmar se conserva el tramo con alias y el material necesario para responder a futuras peticiones. El texto y el alias de una posición no autorizada no viajan en la entrega.
+### Cómo conseguir el archivo
+
+- **WhatsApp en Android**: abre el chat, toca los tres puntos, **Más** y **Exportar chat**. Elige la opción sin archivos multimedia.
+- **WhatsApp en iPhone**: abre el chat, toca el nombre del contacto o del grupo y baja hasta **Exportar chat**. Elige la opción sin archivos multimedia.
+- **Telegram Desktop**: abre el chat, pulsa los tres puntos y **Exportar historial del chat**. Desmarca fotos, vídeos y archivos, elige el formato JSON y usa el `result.json` de la carpeta que se crea. Tiene que ser un solo chat, no la exportación de toda la cuenta.
+
+Pasa el archivo a este ordenador por un medio de tu confianza. Si WhatsApp te da un archivo comprimido (`.zip`), ábrelo y elige el `.txt` que hay dentro. Signal no ofrece una exportación de un chat que se pueda importar.
+
+Si la aplicación no reconoce el archivo, te explica qué esperaba y cómo exportarlo. En ese caso no se guarda nada y tu archivo no cambia. Los mensajes de sistema, las fotos y adjuntos omitidos y los mensajes eliminados aparecen como barreras: se ven en la revisión, pero un tramo no puede cruzarlos. Un mensaje editado se puede elegir; conserva la marca de edición que escribió la aplicación de origen.
+
+El archivo original no se modifica. No se guardan en el almacén el archivo completo, sus fechas, nombres de cabecera ni ruta. Al confirmar se conserva el tramo con alias y el material necesario para responder a futuras peticiones. El texto y el alias de una posición no autorizada no viajan en la entrega.
 
 Para compartir el mismo tramo con otra persona, abre el expediente y elige **Compartir con otra persona**. Se exige una nueva etiqueta, selección y consentimiento. Se crea un expediente con otra clave, sales, emisor y recibo.
 

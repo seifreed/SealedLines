@@ -1,0 +1,4 @@
+[2026-12-21, 09:14:00] Aviso del sistema
+[2026-12-21, 09:15:00] Iris: La cita es el martes.
+[2026-12-21, 09:16:02] Iris: Voy a denunciar el vertido.
+[2026-12-21, 09:16:02] Álex: Si haces eso, no vuelvas mañana.
