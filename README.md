@@ -52,7 +52,7 @@
 ### Componentes
 
 ```text
-Aplicación    Tauri 2 + React, interfaz y guía en castellano
+Aplicación    Tauri 2 + React, interfaz en siete idiomas y guía en castellano
 Núcleo        Rust: permisos, consentimiento, persistencia y verificación
 Formatos      Perfil SealedLines v1 sobre JOSE y SD-JWT, contratos JSON Schema
 Almacén       SQLCipher, un almacén por modo (fuente y visor)
