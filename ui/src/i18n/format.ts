@@ -41,6 +41,11 @@ export interface Format {
       ? []
       : [Readonly<Record<Exclude<H, "count">, Value>>]
   ) => string;
+  /**
+   * Forma que pide la gramática para `count`, sin rellenar: para quien pone
+   * nodos, y no textos, en sus huecos.
+   */
+  form: <H extends string>(forms: Plural<H>, count: number) => Template<H>;
   /** Enumeración: «02», «02 y 03», «02, 03 y 04». */
   list: (items: readonly string[]) => string;
   /** Entero con los millares separados: «50 000». */
@@ -55,10 +60,14 @@ export interface Format {
 export function formatFor(locale: Locale): Format {
   const choose = pluralFor(locale);
   const numbers = numbersFor(locale);
+  // La forma elegida tiene los huecos del conjunto: lo exige la paridad.
+  const form = <H extends string>(forms: Plural<H>, count: number) =>
+    choose(count, forms) as Template<H>;
   return {
     text: (template, values) => fill(template, values),
     plural: (forms, count, ...[values]) =>
-      fill(choose(count, forms), { ...values, count }),
+      fill(form(forms, count), { ...values, count }),
+    form,
     list: listFor(locale),
     ...numbers,
   };

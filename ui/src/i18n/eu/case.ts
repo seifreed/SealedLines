@@ -1,10 +1,5 @@
 // Expediente y revisión previa a una salida, en euskera.
-import { listFor } from "../list";
 import type { Catalog } from "../messages";
-import { pluralFor } from "../plural";
-
-const plural = pluralFor("eu");
-const list = listFor("eu");
 
 export const caseFile: Catalog["caseFile"] = {
   eyebrow: {
@@ -50,26 +45,26 @@ export const caseFile: Catalog["caseFile"] = {
     viewer: "Tartearen posizioak",
   },
   request: {
-    message: (position) => `${position}. mezua`,
+    message: "{position}. mezua",
     ask: "Mezu hau eskatu",
-    title: (position) => `${position}. mezua eskatu`,
+    title: "{position}. mezua eskatu",
     body: "Eskaera bat sortuko da, testurik, ezizenik eta harremanetarako daturik gabe. Helarazi zuk zeuk iturriari. «Berretsi» sakatuta fitxategi bat gordetzen da; kode gisa ere erakuts diezaiokezu iturriaren kamerari.",
   },
   previous: {
-    context: (position) => `${position} posizioaren testuingurua`,
+    context: "{position} posizioaren testuingurua",
     ask: "Aurrekoa eskatu",
-    title: (position) => `${position} posizioaren aurrekoa eskatu`,
+    title: "{position} posizioaren aurrekoa eskatu",
     body: "Aurreko alboko posizioa soilik eskatuko da. «Berretsi» sakatuta fitxategi bat gordetzen da; kode gisa ere erakuts diezaiokezu iturriaren kamerari.",
     start: "Tartearen hasiera da.",
     visible: "Aurrekoa dagoeneko ikusgai dago.",
   },
   authorized: {
     title: "Lehendik baimenduta edo esportatzeko erreserbatuta",
-    count: (authorized, total) =>
-      `Baimenduta: ${authorized}. Guztira: ${plural(total, {
-        one: `posizio ${total}`,
-        other: `${total} posizio`,
-      })}. Idazketa lokalak ez du jaso izana berresten.`,
+    count: {
+      one: "Baimenduta: {authorized}. Guztira: posizio {count}. Idazketa lokalak ez du jaso izana berresten.",
+      other:
+        "Baimenduta: {authorized}. Guztira: {count} posizio. Idazketa lokalak ez du jaso izana berresten.",
+    },
     label: "Baimendutako metatua",
     shareAgain: "Beste pertsona batekin partekatu",
     shareAgainNote: "Beste espediente, gako eta hartu-agiri bat sortuko du.",
@@ -81,7 +76,7 @@ export const caseFile: Catalog["caseFile"] = {
       pendiente: "zain",
       cancelada: "bertan behera utzita",
     },
-    row: (position, state) => `${position}. mezua · ${state}`,
+    row: "{position}. mezua · {state}",
     cancel: "Eskaera bertan behera utzi",
     cancelBody:
       "Erantzun bat ez da txertatuko eskaera hau bera berraktibatu arte.",
@@ -97,8 +92,8 @@ export const caseFile: Catalog["caseFile"] = {
       pending: "Hasierako entrega · Berriro saiatzeko zain",
     },
     other: {
-      written: (operation) => `${operation} eragiketa · Lokalki idatzita`,
-      pending: (operation) => `${operation} eragiketa · Berriro saiatzeko zain`,
+      written: "{operation} eragiketa · Lokalki idatzita",
+      pending: "{operation} eragiketa · Berriro saiatzeko zain",
     },
     retry: "Berrikusi eta errepikatu esportazioa",
   },
@@ -112,23 +107,18 @@ export const preview: Catalog["preview"] = {
     delivery: "Egiaztatutako laburpena · edukirik ez gorde arte",
     outgoing: "Partekatu aurreko berrikuspena",
   },
-  positions: (positions) => list(positions),
   title: {
-    grant: (positions) => `${positions} soilik partekatu`,
+    grant: { other: "{positions} soilik partekatu" },
     delivery: "Entrega hau gorde",
     outgoing: "Irakurri ahal izango duena",
   },
   summary: {
-    labelled: (count) =>
-      `Aurreikusitako hartzailea, zure etiketaren arabera: {label}. ${plural(
-        count,
-        {
-          one: "Posizioa",
-          other: "Posizioak",
-        },
-      )}: {positions}.`,
-    plain: (positions, count) =>
-      `${plural(count, { one: "Posizioa", other: "Posizioak" })}: ${positions}.`,
+    labelled: {
+      one: "Aurreikusitako hartzailea, zure etiketaren arabera: {label}. Posizioa: {positions}.",
+      other:
+        "Aurreikusitako hartzailea, zure etiketaren arabera: {label}. Posizioak: {positions}.",
+    },
+    plain: { one: "Posizioa: {positions}.", other: "Posizioak: {positions}." },
   },
   unproven:
     "Eskaera honek ez du nortasunik frogatzen. Egiaztatu nork bidali dizun.",

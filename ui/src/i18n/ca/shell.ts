@@ -9,8 +9,8 @@ export const app: Catalog["app"] = {
     viewer: "Comprovar un lliurament",
   },
   motto: "Comparteix un missatge. Conserva la resta en privat.",
-  zoomIn: (percent) => `Amplia al ${percent} %`,
-  zoomOut: (percent) => `Torna al ${percent} %`,
+  zoomIn: "Amplia al {percent} %",
+  zoomOut: "Torna al {percent} %",
   locked: "Bloquejat",
   unlocked: "Magatzem obert",
   lock: "Bloqueja",
@@ -53,14 +53,14 @@ export const confirm: Catalog["confirm"] = {
 };
 
 export const pager: Catalog["pager"] = {
-  page: (number) => `Pàgina ${number}`,
+  page: "Pàgina {number}",
 };
 
 export const lines: Catalog["lines"] = {
   label: "Missatges",
-  position: (position) => `Posició ${position}`,
+  position: "Posició {position}",
   private: "Missatge privat",
-  alias: (alias) => `Àlies ${alias}`,
+  alias: "Àlies {alias}",
   added: "Nou",
   authorized: "Ja autoritzat",
   sourceOnly: "Només tu",
@@ -73,7 +73,7 @@ export const exposure: Catalog["exposure"] = {
   shared: "Missatges compartits o reservats",
   private: "Missatges privats",
   kept: "Missatges conservats en privat",
-  percent: (value) => `${value} %`,
+  percent: "{value} %",
   dates: "Dates de capçalera compartides",
   names: "Noms originals de capçalera compartits",
   note: "És un recompte de missatges, no una mesura d'anonimat. Inclou el que s'havia autoritzat abans i aquesta proposta; no confirma la recepció. Els noms, les dates i altres dades escrites dins del cos es mantenen.",

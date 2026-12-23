@@ -1,4 +1,4 @@
-import { useMessages } from "../../i18n/I18nProvider";
+import { useFormat, useMessages } from "../../i18n/I18nProvider";
 import type { DateOrder } from "../../ipc/types";
 import type { Send } from "../../state/useController";
 
@@ -13,22 +13,23 @@ export function DateOrderQuestion({
   send: Send;
 }) {
   const t = useMessages().review.dateQuestion;
+  const format = useFormat();
   return (
     <section className="date-order" aria-labelledby="date-order-title">
       <h2 id="date-order-title">{t.title}</h2>
-      <p>{t.body(first, second)}</p>
+      <p>{format.text(t.body, { first, second })}</p>
       <div className="actions">
         <button
           aria-pressed={order === "day_month"}
           onClick={() => send({ type: "set_date_order", day_first: true })}
         >
-          {t.option(first, second)}
+          {format.text(t.option, { day: first, month: second })}
         </button>
         <button
           aria-pressed={order === "month_day"}
           onClick={() => send({ type: "set_date_order", day_first: false })}
         >
-          {t.option(second, first)}
+          {format.text(t.option, { day: second, month: first })}
         </button>
       </div>
       {!order && <p className="warning">{t.pending}</p>}

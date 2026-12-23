@@ -175,7 +175,7 @@ export function previewOf(overrides: Partial<Preview> = {}): Preview {
 
 /** Informe de exposición sintético: nada de la cabecera queda compartido. */
 export function exposureOf(
-  counts: Pick<Exposure, "total" | "shared" | "private" | "private_percent">,
+  counts: Pick<Exposure, "total" | "shared" | "private" | "private_hundredths">,
 ): Exposure {
   return { ...counts, dates_shared: 0, names_shared: 0 };
 }
@@ -197,7 +197,7 @@ export function demoOf(
       total: 3,
       shared: 2,
       private: 1,
-      private_percent: "33,33",
+      private_hundredths: 3333,
     }),
     // Lo que el núcleo señala en cada paso del ejemplo.
     authorized: phase === "requested" ? [3] : [],

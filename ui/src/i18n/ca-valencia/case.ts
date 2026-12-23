@@ -1,10 +1,5 @@
 // Expediente y revisión previa a una salida, en valenciano.
-import { listFor } from "../list";
 import type { Catalog } from "../messages";
-import { pluralFor } from "../plural";
-
-const plural = pluralFor("ca-valencia");
-const list = listFor("ca-valencia");
 
 export const caseFile: Catalog["caseFile"] = {
   eyebrow: {
@@ -50,26 +45,26 @@ export const caseFile: Catalog["caseFile"] = {
     viewer: "Posicions del tram",
   },
   request: {
-    message: (position) => `Missatge ${position}`,
+    message: "Missatge {position}",
     ask: "Demana este missatge",
-    title: (position) => `Demana el missatge ${position}`,
+    title: "Demana el missatge {position}",
     body: "Es crearà una petició sense text, àlies ni dades de contacte. Fes-la arribar pel teu compte a la font. «Confirma» guarda un fitxer; també la pots mostrar com a codis a la càmera de la font.",
   },
   previous: {
-    context: (position) => `Context de ${position}`,
+    context: "Context de {position}",
     ask: "Demana l'anterior",
-    title: (position) => `Demana l'anterior a ${position}`,
+    title: "Demana l'anterior a {position}",
     body: "Es demanarà únicament la posició contigua anterior. «Confirma» guarda un fitxer; també la pots mostrar com a codis a la càmera de la font.",
     start: "És l'inici del tram.",
     visible: "L'anterior ja és visible.",
   },
   authorized: {
     title: "Ja autoritzat o reservat per a exportar",
-    count: (authorized, total) =>
-      `${authorized} de ${plural(total, {
-        one: `${total} posició`,
-        other: `${total} posicions`,
-      })}. L'escriptura local no confirma la recepció.`,
+    count: {
+      one: "{authorized} de {count} posició. L'escriptura local no confirma la recepció.",
+      other:
+        "{authorized} de {count} posicions. L'escriptura local no confirma la recepció.",
+    },
     label: "Acumulat autoritzat",
     shareAgain: "Compartix amb una altra persona",
     shareAgainNote:
@@ -82,7 +77,7 @@ export const caseFile: Catalog["caseFile"] = {
       pendiente: "pendent",
       cancelada: "cancel·lada",
     },
-    row: (position, state) => `Missatge ${position} · ${state}`,
+    row: "Missatge {position} · {state}",
     cancel: "Cancel·la la petició",
     cancelBody:
       "Una resposta no s'incorporarà fins que es reactive esta mateixa petició.",
@@ -98,8 +93,8 @@ export const caseFile: Catalog["caseFile"] = {
       pending: "Lliurament inicial · Pendent de reintent",
     },
     other: {
-      written: (operation) => `Operació ${operation} · Escrita localment`,
-      pending: (operation) => `Operació ${operation} · Pendent de reintent`,
+      written: "Operació {operation} · Escrita localment",
+      pending: "Operació {operation} · Pendent de reintent",
     },
     retry: "Revisa i repetix l'exportació",
   },
@@ -113,21 +108,21 @@ export const preview: Catalog["preview"] = {
     delivery: "Resum verificat · sense contingut fins que es guarde",
     outgoing: "Revisió abans de compartir",
   },
-  positions: (positions) => list(positions),
   title: {
-    grant: (positions, count) =>
-      `Compartix només ${plural(count, { one: "el", other: "els" })} ${positions}`,
+    grant: {
+      one: "Compartix només el {positions}",
+      other: "Compartix només els {positions}",
+    },
     delivery: "Conserva este lliurament",
     outgoing: "El que podrà llegir",
   },
   summary: {
-    labelled: (count) =>
-      `Destinatari previst segons la teua etiqueta: {label}. ${plural(count, {
-        one: "Posició",
-        other: "Posicions",
-      })}: {positions}.`,
-    plain: (positions, count) =>
-      `${plural(count, { one: "Posició", other: "Posicions" })}: ${positions}.`,
+    labelled: {
+      one: "Destinatari previst segons la teua etiqueta: {label}. Posició: {positions}.",
+      other:
+        "Destinatari previst segons la teua etiqueta: {label}. Posicions: {positions}.",
+    },
+    plain: { one: "Posició: {positions}.", other: "Posicions: {positions}." },
   },
   unproven: "Esta petició no prova la identitat. Comprova qui te l'ha enviada.",
   denied: "Ja havies denegat esta posició. La decisió anterior no l'autoritza.",

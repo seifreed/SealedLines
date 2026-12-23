@@ -28,7 +28,7 @@ const exposure = exposureOf({
   total: 3,
   shared: 1,
   private: 2,
-  private_percent: "66,67",
+  private_hundredths: 6667,
 });
 const demo = (phase: DemoPhase): ScreenOf<"demo"> =>
   demoOf(phase, {

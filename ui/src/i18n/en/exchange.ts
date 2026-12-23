@@ -1,8 +1,5 @@
 // Intercambio sin archivos en inglés: códigos en pantalla y lectura con cámara.
 import type { Catalog } from "../messages";
-import { pluralFor } from "../plural";
-
-const plural = pluralFor("en");
 
 export const codes: Catalog["codes"] = {
   empty: "There are no codes to show.",
@@ -11,17 +8,14 @@ export const codes: Catalog["codes"] = {
     request: "Request",
     grant: "Extension",
   },
-  eyebrow: (kind) => `Exchange without files · ${kind}`,
+  eyebrow: "Exchange without files · {kind}",
   title: "Show these codes to the other camera",
-  instructions: (total, bytes) =>
-    `On the other device, choose “Read with the camera” and point it at this screen. ${plural(
-      total,
-      {
-        one: "It is a single code.",
-        other: `There are ${total} codes, repeating in a loop until the other device has them all.`,
-      },
-    )} They contain the same ${bytes} bytes as the exchange file.`,
-  position: (current, total) => `Code ${current} of ${total}`,
+  instructions: {
+    one: "On the other device, choose “Read with the camera” and point it at this screen. It is a single code. They contain the same {bytes} bytes as the exchange file.",
+    other:
+      "On the other device, choose “Read with the camera” and point it at this screen. There are {count} codes, repeating in a loop until the other device has them all. They contain the same {bytes} bytes as the exchange file.",
+  },
+  position: "Code {current} of {total}",
   manual: "Advance by hand, no animation",
   previous: "Previous code",
   next: "Next code",
@@ -47,7 +41,7 @@ export const scan: Catalog["scan"] = {
   camera: "Camera view",
   opening: "Opening the camera…",
   searching: "Looking for the first code…",
-  progress: (received, total) => `Frames received: ${received} of ${total}`,
+  progress: "Frames received: {received} of {total}",
   progressLabel: "Frames received",
   cancel: "Cancel the reading",
   back: "Back",

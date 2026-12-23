@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { es } from "../../i18n/es";
+import { fill } from "../../i18n/format";
 import type { ImportReason } from "../../ipc/types";
 import { expectAccessible, openView, show, viewOf } from "../../test/harness";
 import { ImportHelp } from "./ImportHelp";
@@ -59,9 +60,10 @@ it.each(REASONS)(
     const { container } = render(
       <ImportHelp reason={reason} limits={limits} />,
     );
-    const explanation = es.importHelp.reasons[reason]({
-      maxBytes: limits.import_max_bytes,
-      maxRecords: limits.import_max_records,
+    // Megabytes y registros de los límites sintéticos, como los escribe «es».
+    const explanation = fill(es.importHelp.reasons[reason], {
+      megabytes: "10",
+      records: "50 000",
     });
     expect(screen.getByText(explanation)).toBeTruthy();
     expect(container.textContent).not.toContain("IMP_");

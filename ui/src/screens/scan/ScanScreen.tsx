@@ -1,7 +1,8 @@
 import { ScreenTitle } from "../../components/ScreenTitle";
 import { useEffect, type RefObject } from "react";
 import type { Messages } from "../../i18n/catalog";
-import { useMessages } from "../../i18n/I18nProvider";
+import type { Format } from "../../i18n/format";
+import { useFormat, useMessages } from "../../i18n/I18nProvider";
 import type { Mode, ScreenOf } from "../../ipc/types";
 import type { Act } from "../../state/useController";
 import { captureLuma, clearCanvas } from "./luma";
@@ -41,6 +42,7 @@ function useFrames(
 }
 
 function progressText(
+  format: Format,
   t: Messages["scan"],
   ready: boolean,
   screen: ScreenOf<"scan">,
@@ -48,7 +50,10 @@ function progressText(
   if (!ready) return t.opening;
   return screen.total === 0
     ? t.searching
-    : t.progress(screen.received, screen.total);
+    : format.text(t.progress, {
+        received: screen.received,
+        total: screen.total,
+      });
 }
 
 /** Lee con la cámara los códigos que muestra el otro equipo. */
@@ -65,6 +70,7 @@ export function ScanScreen({
   maxPixels: number;
 }) {
   const t = useMessages().scan;
+  const format = useFormat();
   const { video, failure, ready } = useCamera();
   useFrames(video, ready, act, maxPixels);
   return (
@@ -85,7 +91,10 @@ export function ScanScreen({
             playsInline
             aria-label={t.camera}
           />
-          <p>{progressText(t, ready, screen)}</p>
+          {/* Un lector de pantalla anuncia cada trama recibida. */}
+          <p role="status" aria-live="polite">
+            {progressText(format, t, ready, screen)}
+          </p>
           {screen.total > 0 && (
             <progress
               aria-label={t.progressLabel}

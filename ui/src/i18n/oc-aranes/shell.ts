@@ -9,8 +9,8 @@ export const app: Catalog["app"] = {
     viewer: "Comprovar un liurament",
   },
   motto: "Compartís un messatge. Sauva era rèsta en privat.",
-  zoomIn: (percent) => `Ampliar ath ${percent} %`,
-  zoomOut: (percent) => `Tornar ath ${percent} %`,
+  zoomIn: "Ampliar ath {percent} %",
+  zoomOut: "Tornar ath {percent} %",
   locked: "Blocat",
   unlocked: "Magasèm dubèrt",
   lock: "Blocar",
@@ -54,14 +54,14 @@ export const confirm: Catalog["confirm"] = {
 };
 
 export const pager: Catalog["pager"] = {
-  page: (number) => `Pagina ${number}`,
+  page: "Pagina {number}",
 };
 
 export const lines: Catalog["lines"] = {
   label: "Messatges",
-  position: (position) => `Posicion ${position}`,
+  position: "Posicion {position}",
   private: "Messatge privat",
-  alias: (alias) => `Alias ${alias}`,
+  alias: "Alias {alias}",
   added: "Nau",
   authorized: "Ja autorizat",
   sourceOnly: "Sonque tu",
@@ -74,7 +74,7 @@ export const exposure: Catalog["exposure"] = {
   shared: "Messatges compartits o reservats",
   private: "Messatges privats",
   kept: "Messatges sauvats en privat",
-  percent: (value) => `${value} %`,
+  percent: "{value} %",
   dates: "Dates de capçalèra compartides",
   names: "Nòms originaus de capçalèra compartits",
   note: "Qu'ei un compde de messatges, non cap ua mesura d'anonimat. Qu'includís çò autorizat abans e aguesta proposicion; non confirme cap era recepcion. Es nòms, dates e d'autes donades escrites laguens deth còs que se mantien.",

@@ -1,8 +1,5 @@
 // Intercambio sin archivos en aranés: códigos en pantalla y lectura con cámara.
 import type { Catalog } from "../messages";
-import { pluralFor } from "../plural";
-
-const plural = pluralFor("oc-aranes");
 
 export const codes: Catalog["codes"] = {
   empty: "Non i a cap de còdi entà mostrar.",
@@ -11,17 +8,14 @@ export const codes: Catalog["codes"] = {
     request: "Peticion",
     grant: "Ampliacion",
   },
-  eyebrow: (kind) => `Escambi sense fichèrs · ${kind}`,
+  eyebrow: "Escambi sense fichèrs · {kind}",
   title: "Mòstra aguesti còdis ara auta camèra",
-  instructions: (total, bytes) =>
-    `En aute aparelh, tria «Liéger damb era camèra» e apunta entad aguesta pantalha. ${plural(
-      total,
-      {
-        one: "Qu'ei un solet còdi.",
-        other: `Que son ${total} còdis que se repetissen en bocla enquia qu'er aute aparelh les age toti.`,
-      },
-    )} Que contien es madeishi ${bytes} bytes qu'eth fichèr d'escambi.`,
-  position: (current, total) => `Còdi ${current} de ${total}`,
+  instructions: {
+    one: "En aute aparelh, tria «Liéger damb era camèra» e apunta entad aguesta pantalha. Qu'ei un solet còdi. Que contien es madeishi {bytes} bytes qu'eth fichèr d'escambi.",
+    other:
+      "En aute aparelh, tria «Liéger damb era camèra» e apunta entad aguesta pantalha. Que son {count} còdis que se repetissen en bocla enquia qu'er aute aparelh les age toti. Que contien es madeishi {bytes} bytes qu'eth fichèr d'escambi.",
+  },
+  position: "Còdi {current} de {total}",
   manual: "Auançament manuau, sense animacion",
   previous: "Còdi anterior",
   next: "Còdi següent",
@@ -47,7 +41,7 @@ export const scan: Catalog["scan"] = {
   camera: "Vista dera camèra",
   opening: "Se daurís era camèra…",
   searching: "Se cèrque eth prumèr còdi…",
-  progress: (received, total) => `Trames recebudes: ${received} de ${total}`,
+  progress: "Trames recebudes: {received} de {total}",
   progressLabel: "Trames recebudes",
   cancel: "Anullar era lectura",
   back: "Tornar",

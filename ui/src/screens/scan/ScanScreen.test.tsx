@@ -18,6 +18,9 @@ import { cameraFailure } from "./useCamera";
 
 installCameraStubs();
 
+/** Un minuto de reloj ficticio: cientos de capturas al ritmo del lector. */
+const MINUTE_MS = 60_000;
+
 it("QR: el lector envía luminancia reducida y suelta la cámara al cambiar de pantalla", async () => {
   const camera = fakeCamera();
   await show(open({ type: "scan", received: 0, total: 0 }));
@@ -41,7 +44,10 @@ it("QR: el lector envía luminancia reducida y suelta la cámara al cambiar de p
   expect(camera.track.stop).not.toHaveBeenCalled();
   // El núcleo anuncia progreso y después pasa al resumen: la cámara se cierra.
   await project(open({ type: "scan", received: 2, total: 5 }));
-  await screen.findByText("Tramas recibidas: 2 de 5");
+  // El progreso se anuncia: es una región de estado, no un párrafo mudo.
+  const progress = await screen.findByText("Tramas recibidas: 2 de 5");
+  expect(screen.getAllByRole("status")).toContain(progress);
+  expect(progress.getAttribute("aria-live")).toBe("polite");
   expect(
     screen.getByRole<HTMLProgressElement>("progressbar", {
       name: "Tramas recibidas",
@@ -56,8 +62,21 @@ it("QR: el lector envía luminancia reducida y suelta la cámara al cambiar de p
   );
   await screen.findByRole("button", { name: "Guardar y mostrar mensajes" });
   expect(camera.track.stop).toHaveBeenCalledOnce();
+});
+
+it("QR: con la pantalla cerrada no se captura ni se envía ninguna imagen más", async () => {
+  // Reloj ficticio: las capturas se cuentan por su ritmo, sin esperar.
+  vi.useFakeTimers();
+  fakeCamera();
+  await show(open({ type: "scan", received: 0, total: 0 }));
+  await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS));
+  expect(sent("scan_frame").length).toBeGreaterThan(1);
+  await project(
+    open({ type: "preview", preview: previewOf({ purpose: "delivery" }) }),
+  );
+  screen.getByRole("button", { name: "Guardar y mostrar mensajes" });
   const before = sent("scan_frame").length;
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS));
   expect(sent("scan_frame").length).toBe(before);
 });
 

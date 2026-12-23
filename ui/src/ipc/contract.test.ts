@@ -44,7 +44,7 @@ function raw(...pieces: string[]): string {
 }
 
 const LINES = `[{"kind":"private","position":1},{"kind":"revealed","position":2,"alias":"A","text":"Texto sintético"}]`;
-const EXPOSURE = `{"total":2,"shared":1,"private":1,"private_percent":"50,00","dates_shared":0,"names_shared":0}`;
+const EXPOSURE = `{"total":2,"shared":1,"private":1,"private_hundredths":5000,"dates_shared":0,"names_shared":0}`;
 /** Los límites, tal como la dorada los escribe en su constante `LIMITS`. */
 const limitsJson = () =>
   raw(
@@ -66,7 +66,7 @@ const exposure = {
   total: 2,
   shared: 1,
   private: 1,
-  private_percent: "50,00",
+  private_hundredths: 5000,
   dates_shared: 0,
   names_shared: 0,
 } as const;

@@ -9,8 +9,8 @@ export const app: Catalog["app"] = {
     viewer: "Check a delivery",
   },
   motto: "Share one message. Keep the rest private.",
-  zoomIn: (percent) => `Zoom to ${percent}%`,
-  zoomOut: (percent) => `Back to ${percent}%`,
+  zoomIn: "Zoom to {percent}%",
+  zoomOut: "Back to {percent}%",
   locked: "Locked",
   unlocked: "Vault open",
   lock: "Lock",
@@ -53,14 +53,14 @@ export const confirm: Catalog["confirm"] = {
 };
 
 export const pager: Catalog["pager"] = {
-  page: (number) => `Page ${number}`,
+  page: "Page {number}",
 };
 
 export const lines: Catalog["lines"] = {
   label: "Messages",
-  position: (position) => `Position ${position}`,
+  position: "Position {position}",
   private: "Private message",
-  alias: (alias) => `Alias ${alias}`,
+  alias: "Alias {alias}",
   added: "New",
   authorized: "Already authorised",
   sourceOnly: "Only you",
@@ -74,7 +74,7 @@ export const exposure: Catalog["exposure"] = {
   private: "Private messages",
   kept: "Messages kept private",
   // El núcleo escribe el decimal con coma; en inglés va con punto.
-  percent: (value) => `${value.replace(",", ".")}%`,
+  percent: "{value}%",
   dates: "Header dates shared",
   names: "Original header names shared",
   note: "This is a count of messages, not a measure of anonymity. It includes what was authorised before and this proposal; it does not confirm receipt. Names, dates and other details written inside a message body are kept.",

@@ -25,21 +25,17 @@ interface Forms {
 
 type Widen<T> = T extends string
   ? string
-  : T extends (...args: infer A) => string
-    ? (...args: A) => string
-    : T extends Forms
-      ? PluralForms
-      : { readonly [K in keyof T]: Widen<T[K]> };
+  : T extends Forms
+    ? PluralForms
+    : { readonly [K in keyof T]: Widen<T[K]> };
 
 type Typed<T> = T extends string
   ? [Holes<T>] extends [never]
     ? string
     : Template<Holes<T>>
-  : T extends (...args: infer A) => string
-    ? (...args: A) => string
-    : T extends Forms
-      ? Plural<Holes<T[keyof T]>>
-      : { readonly [K in keyof T]: Typed<T[K]> };
+  : T extends Forms
+    ? Plural<Holes<T[keyof T]>>
+    : { readonly [K in keyof T]: Typed<T[K]> };
 
 /** Lo que escribe un idioma: no compila si le falta o le sobra una entrada. */
 export type Catalog = Widen<typeof es>;

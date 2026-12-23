@@ -1,10 +1,5 @@
 // Expediente y revisión previa a una salida, en aranés.
-import { listFor } from "../list";
 import type { Catalog } from "../messages";
-import { pluralFor } from "../plural";
-
-const plural = pluralFor("oc-aranes");
-const list = listFor("oc-aranes");
 
 export const caseFile: Catalog["caseFile"] = {
   eyebrow: {
@@ -50,26 +45,26 @@ export const caseFile: Catalog["caseFile"] = {
     viewer: "Posicions deth tram",
   },
   request: {
-    message: (position) => `Messatge ${position}`,
+    message: "Messatge {position}",
     ask: "Demanar aguest messatge",
-    title: (position) => `Demanar eth messatge ${position}`,
+    title: "Demanar eth messatge {position}",
     body: "Que se crearà ua peticion sense tèxte, alias ne donades de contacte. Hè-la arribar tu madeish ara hònt. «Confirmar» que sauve un fichèr; tanben la pòs mostrar coma còdis ara camèra dera hònt.",
   },
   previous: {
-    context: (position) => `Contèxte de ${position}`,
+    context: "Contèxte de {position}",
     ask: "Demanar er anterior",
-    title: (position) => `Demanar er anterior a ${position}`,
+    title: "Demanar er anterior a {position}",
     body: "Que se demanarà sonque era posicion contigua anteriora. «Confirmar» que sauve un fichèr; tanben la pòs mostrar coma còdis ara camèra dera hònt.",
     start: "Qu'ei er inici deth tram.",
     visible: "Er anterior ja ei visible.",
   },
   authorized: {
     title: "Ja autorizat o reservat entà exportar",
-    count: (authorized, total) =>
-      `${authorized} de ${plural(total, {
-        one: `${total} posicion`,
-        other: `${total} posicions`,
-      })}. Era escritura locau non confirme cap era recepcion.`,
+    count: {
+      one: "{authorized} de {count} posicion. Era escritura locau non confirme cap era recepcion.",
+      other:
+        "{authorized} de {count} posicions. Era escritura locau non confirme cap era recepcion.",
+    },
     label: "Acumulat autorizat",
     shareAgain: "Compartir damb ua auta persona",
     shareAgainNote: "Que crearà un aute expedient, clau e recebut.",
@@ -81,7 +76,7 @@ export const caseFile: Catalog["caseFile"] = {
       pendiente: "pendenta",
       cancelada: "anullada",
     },
-    row: (position, state) => `Messatge ${position} · ${state}`,
+    row: "Messatge {position} · {state}",
     cancel: "Anullar era peticion",
     cancelBody:
       "Ua responsa non s'incorporarà cap enquia reactivar aguesta madeisha peticion.",
@@ -97,9 +92,8 @@ export const caseFile: Catalog["caseFile"] = {
       pending: "Liurament iniciau · Pendent de tornar a sajar",
     },
     other: {
-      written: (operation) => `Operacion ${operation} · Escrita locaument`,
-      pending: (operation) =>
-        `Operacion ${operation} · Pendenta de tornar a sajar`,
+      written: "Operacion {operation} · Escrita locaument",
+      pending: "Operacion {operation} · Pendenta de tornar a sajar",
     },
     retry: "Revisar e repetir era exportacion",
   },
@@ -113,21 +107,21 @@ export const preview: Catalog["preview"] = {
     delivery: "Resumit verificat · sense contengut enquia sauvar",
     outgoing: "Revision abans de compartir",
   },
-  positions: (positions) => list(positions),
   title: {
-    grant: (positions, count) =>
-      `Compartir sonque ${plural(count, { one: "eth", other: "es" })} ${positions}`,
+    grant: {
+      one: "Compartir sonque eth {positions}",
+      other: "Compartir sonque es {positions}",
+    },
     delivery: "Sauvar aguest liurament",
     outgoing: "Çò que poirà liéger",
   },
   summary: {
-    labelled: (count) =>
-      `Destinatari previst segontes era tua etiqueta: {label}. ${plural(count, {
-        one: "Posicion",
-        other: "Posicions",
-      })}: {positions}.`,
-    plain: (positions, count) =>
-      `${plural(count, { one: "Posicion", other: "Posicions" })}: ${positions}.`,
+    labelled: {
+      one: "Destinatari previst segontes era tua etiqueta: {label}. Posicion: {positions}.",
+      other:
+        "Destinatari previst segontes era tua etiqueta: {label}. Posicions: {positions}.",
+    },
+    plain: { one: "Posicion: {positions}.", other: "Posicions: {positions}." },
   },
   unproven:
     "Aguesta peticion non pròve cap era identitat. Compròva qui te l'a enviada.",

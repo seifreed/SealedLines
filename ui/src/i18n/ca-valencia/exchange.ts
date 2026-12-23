@@ -1,8 +1,5 @@
 // Intercambio sin archivos en valenciano: códigos en pantalla y lectura con cámara.
 import type { Catalog } from "../messages";
-import { pluralFor } from "../plural";
-
-const plural = pluralFor("ca-valencia");
 
 export const codes: Catalog["codes"] = {
   empty: "No hi ha codis per a mostrar.",
@@ -11,17 +8,14 @@ export const codes: Catalog["codes"] = {
     request: "Petició",
     grant: "Ampliació",
   },
-  eyebrow: (kind) => `Intercanvi sense fitxers · ${kind}`,
+  eyebrow: "Intercanvi sense fitxers · {kind}",
   title: "Mostra estos codis a l'altra càmera",
-  instructions: (total, bytes) =>
-    `A l'altre equip, tria «Llig amb la càmera» i apunta a esta pantalla. ${plural(
-      total,
-      {
-        one: "És un únic codi.",
-        other: `Són ${total} codis que es repetixen en bucle fins que l'altre equip els tinga tots.`,
-      },
-    )} Contenen els mateixos ${bytes} bytes que el fitxer d'intercanvi.`,
-  position: (current, total) => `Codi ${current} de ${total}`,
+  instructions: {
+    one: "A l'altre equip, tria «Llig amb la càmera» i apunta a esta pantalla. És un únic codi. Contenen els mateixos {bytes} bytes que el fitxer d'intercanvi.",
+    other:
+      "A l'altre equip, tria «Llig amb la càmera» i apunta a esta pantalla. Són {count} codis que es repetixen en bucle fins que l'altre equip els tinga tots. Contenen els mateixos {bytes} bytes que el fitxer d'intercanvi.",
+  },
+  position: "Codi {current} de {total}",
   manual: "Avanç manual, sense animació",
   previous: "Codi anterior",
   next: "Codi següent",
@@ -47,7 +41,7 @@ export const scan: Catalog["scan"] = {
   camera: "Vista de la càmera",
   opening: "S'està obrint la càmera…",
   searching: "S'està buscant el primer codi…",
-  progress: (received, total) => `Trames rebudes: ${received} de ${total}`,
+  progress: "Trames rebudes: {received} de {total}",
   progressLabel: "Trames rebudes",
   cancel: "Cancel·la la lectura",
   back: "Torna",

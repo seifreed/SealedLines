@@ -71,7 +71,8 @@ export interface Exposure {
   total: number;
   shared: number;
   private: number;
-  private_percent: string;
+  /** Parte privada, en centésimas de punto porcentual: 6667 es el 66,67 %. */
+  private_hundredths: number;
   /** Fechas de cabecera del archivo original que quedan compartidas. */
   dates_shared: number;
   /** Nombres de cabecera del archivo original que quedan compartidos. */

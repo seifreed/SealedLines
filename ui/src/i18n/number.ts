@@ -17,11 +17,12 @@ const GROUPS: Record<Locale, string> = {
 };
 
 /**
- * Cifras de un idioma para los textos: enteros con los millares separados por
- * `group`, tamaños en megabytes con un decimal como mucho y centésimas con
+ * Cifras de un idioma para los textos: enteros con los millares separados como
+ * pide el idioma, tamaños en megabytes con un decimal como mucho y centésimas con
  * el signo decimal del idioma.
  */
-export function numbersFor(locale: Locale, group = GROUPS[locale]) {
+export function numbersFor(locale: Locale) {
+  const group = GROUPS[locale];
   // Sin datos del idioma (el aranés), `Intl` usaría los del sistema: rigen los
   // del castellano, que comparte la coma decimal.
   const data =
@@ -42,7 +43,7 @@ export function numbersFor(locale: Locale, group = GROUPS[locale]) {
   return {
     /** «66,67»: un valor dado en centésimas. */
     hundredths: (value: number): string => cents.format(value / HUNDREDTHS),
-    /** «50 000»: el separador de millares es el que pide el catálogo. */
+    /** «50 000»: el separador de millares es el del idioma. */
     integer: (value: number): string =>
       integers
         .formatToParts(value)

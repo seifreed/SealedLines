@@ -1,14 +1,20 @@
-import { useMessages } from "../i18n/I18nProvider";
+import { useFormat, useMessages } from "../i18n/I18nProvider";
 import type { Exposure } from "../ipc/types";
 
 /** Recuento de lo que queda compartido tras una salida. No mide anonimato. */
 export function ExposureReport({ report }: { report: Exposure }) {
   const t = useMessages().exposure;
+  const format = useFormat();
   const rows: [string, string | number][] = [
     [t.total, report.total],
     [t.shared, report.shared],
     [t.private, report.private],
-    [t.kept, t.percent(report.private_percent)],
+    [
+      t.kept,
+      format.text(t.percent, {
+        value: format.hundredths(report.private_hundredths),
+      }),
+    ],
     [t.dates, report.dates_shared],
     [t.names, report.names_shared],
   ];

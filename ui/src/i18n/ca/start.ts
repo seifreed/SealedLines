@@ -1,10 +1,5 @@
 // Pantallas de entrada en catalán: inicio, almacén, expedientes y ejemplo.
-import { listFor } from "../list";
 import type { Catalog } from "../messages";
-import { pluralFor } from "../plural";
-
-const plural = pluralFor("ca");
-const list = listFor("ca");
 
 export const home: Catalog["home"] = {
   eyebrow: "Privadesa, posició a posició",
@@ -29,8 +24,8 @@ export const unlock: Catalog["unlock"] = {
     existing: "Desbloqueja el magatzem",
     fresh: "Crea un magatzem xifrat",
   },
-  advice: (minChars, maxBytes) =>
-    `Fes servir una frase llarga i única: almenys ${minChars} caràcters i com a màxim ${maxBytes} bytes. No hi ha recuperació remota. Les còpies enviades són llegibles per a qui les rep.`,
+  advice:
+    "Fes servir una frase llarga i única: almenys {minChars} caràcters i com a màxim {maxBytes} bytes. No hi ha recuperació remota. Les còpies enviades són llegibles per a qui les rep.",
   phrase: "Frase del magatzem",
   confirmation: "Repeteix la frase",
   submit: { existing: "Desbloqueja", fresh: "Crea el magatzem" },
@@ -57,12 +52,17 @@ export const demo: Catalog["demo"] = {
     reading: "Comprova i demana context",
   },
   stages: {
-    delivered: ({ delivered }) =>
-      `Només s'ha compartit el ${delivered}. A què es refereix «això»?`,
-    requested: ({ delivered, requested, withheld }) =>
-      `El ${delivered} ja està autoritzat. Es proposa afegir només el ${requested}; ${plural(withheld.length, { one: `el ${list(withheld)} continua privat`, other: `els ${list(withheld)} continuen privats` })}.`,
-    granted: ({ requested, withheld }) =>
-      `El missatge ${requested} coincideix amb el rebut inicial. ${plural(withheld.length, { one: `La posició ${list(withheld)} continua privada`, other: `Les posicions ${list(withheld)} continuen privades` })}.`,
+    delivered: "Només s'ha compartit el {delivered}. A què es refereix «això»?",
+    requested: {
+      one: "El {delivered} ja està autoritzat. Es proposa afegir només el {requested}; el {withheld} continua privat.",
+      other:
+        "El {delivered} ja està autoritzat. Es proposa afegir només el {requested}; els {withheld} continuen privats.",
+    },
+    granted: {
+      one: "El missatge {requested} coincideix amb el rebut inicial. La posició {withheld} continua privada.",
+      other:
+        "El missatge {requested} coincideix amb el rebut inicial. Les posicions {withheld} continuen privades.",
+    },
   },
   reading: "Lectura de l'exemple",
   receipt: "Identificador del rebut: {id}",
@@ -70,10 +70,10 @@ export const demo: Catalog["demo"] = {
   filesLabel: "Fitxers coneguts pel destinatari",
   filesNote:
     "Aquests són els fitxers complets de l'exemple que coneix el destinatari, inclosa la seva petició local. Els buits són posicions del rebut i inclouen farciment: no revelen quants missatges té el tram ni on comença. No inclouen noms ni dates de capçalera. Els cossos visibles poden identificar persones.",
-  file: (number) => `Fitxer fictici ${number}`,
-  request: (position) => `Demana l'anterior: ${position}`,
+  file: "Fitxer fictici {number}",
+  request: "Demana l'anterior: {position}",
   deny: "Denega sense resposta",
-  approve: (position) => `Comparteix només el ${position}`,
+  approve: "Comparteix només el {position}",
   tampered: "Comprova una còpia modificada",
   otherReceipt: "Intenta continuar amb un altre rebut",
   backToReading: "Torna a la lectura vàlida",

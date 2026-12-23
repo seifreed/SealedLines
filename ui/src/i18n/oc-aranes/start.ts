@@ -1,10 +1,5 @@
 // Pantallas de entrada en aranés: inicio, almacén, expedientes y ejemplo.
-import { listFor } from "../list";
 import type { Catalog } from "../messages";
-import { pluralFor } from "../plural";
-
-const plural = pluralFor("oc-aranes");
-const list = listFor("oc-aranes");
 
 export const home: Catalog["home"] = {
   eyebrow: "Privacitat, posicion a posicion",
@@ -29,8 +24,8 @@ export const unlock: Catalog["unlock"] = {
     existing: "Desblocar eth magasèm",
     fresh: "Crear un magasèm chifrat",
   },
-  advice: (minChars, maxBytes) =>
-    `Tie ua frasa longa e unica: aumens ${minChars} caractèrs e coma maxim ${maxBytes} bytes. Non i a cap de recuperacion remòta. Es còpies enviades que son legibles entà qui les recep.`,
+  advice:
+    "Tie ua frasa longa e unica: aumens {minChars} caractèrs e coma maxim {maxBytes} bytes. Non i a cap de recuperacion remòta. Es còpies enviades que son legibles entà qui les recep.",
   phrase: "Frasa d'accès deth magasèm",
   confirmation: "Repetís era frasa",
   submit: { existing: "Desblocar", fresh: "Crear eth magasèm" },
@@ -57,12 +52,17 @@ export const demo: Catalog["demo"] = {
     reading: "Compròva e demana contèxte",
   },
   stages: {
-    delivered: ({ delivered }) =>
-      `Sonque s'a compartit eth ${delivered}. A qué se referís «açò»?`,
-    requested: ({ delivered, requested, withheld }) =>
-      `Eth ${delivered} ja ei autorizat. Que se prepause d'ahíger sonque eth ${requested}; ${plural(withheld.length, { one: `eth ${list(withheld)} que demore privat`, other: `es ${list(withheld)} que demoren privats` })}.`,
-    granted: ({ requested, withheld }) =>
-      `Eth messatge ${requested} que coincidís damb eth recebut iniciau. ${plural(withheld.length, { one: `Era posicion ${list(withheld)} que seguís privada`, other: `Es posicions ${list(withheld)} que seguissen privades` })}.`,
+    delivered: "Sonque s'a compartit eth {delivered}. A qué se referís «açò»?",
+    requested: {
+      one: "Eth {delivered} ja ei autorizat. Que se prepause d'ahíger sonque eth {requested}; eth {withheld} que demore privat.",
+      other:
+        "Eth {delivered} ja ei autorizat. Que se prepause d'ahíger sonque eth {requested}; es {withheld} que demoren privats.",
+    },
+    granted: {
+      one: "Eth messatge {requested} que coincidís damb eth recebut iniciau. Era posicion {withheld} que seguís privada.",
+      other:
+        "Eth messatge {requested} que coincidís damb eth recebut iniciau. Es posicions {withheld} que seguissen privades.",
+    },
   },
   reading: "Lectura der exemple",
   receipt: "Identificador deth recebut: {id}",
@@ -70,10 +70,10 @@ export const demo: Catalog["demo"] = {
   filesLabel: "Fichèrs coneishuts peth destinatari",
   filesNote:
     "Aguesti que son es fichèrs complets der exemple que coneish eth destinatari, damb era sua peticion locau. Es uets que son posicions deth recebut e qu'includissen farciment: non revèlen guaires messatges a eth tram ne a on comence. Non includissen cap nòms ne dates de capçalèra. Es còssi visibles que pòden identificar persones.",
-  file: (number) => `Fichèr fictiu ${number}`,
-  request: (position) => `Demanar er anterior: ${position}`,
+  file: "Fichèr fictiu {number}",
+  request: "Demanar er anterior: {position}",
   deny: "Denegar sense responsa",
-  approve: (position) => `Compartir sonque eth ${position}`,
+  approve: "Compartir sonque eth {position}",
   tampered: "Comprovar ua còpia modificada",
   otherReceipt: "Sajar de contunhar damb un aute recebut",
   backToReading: "Tornar ara lectura valida",

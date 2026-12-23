@@ -32,11 +32,11 @@ it("i18n: el castellano es el idioma de referencia y los siete tienen catálogo"
   expect(new Set(LOCALES.map(messagesFor)).size).toBe(LOCALES.length);
 });
 
-it("i18n: la comparación detecta una clave que falta, una que sobra y un texto que debía ser función", () => {
+it("i18n: la comparación detecta una clave que falta, una que sobra y un texto que debía ser formas plurales", () => {
   const { motto, ...rest } = es.app;
   const missing = { ...es, app: rest };
   const extra = { ...es, app: { ...es.app, sobrante: motto } };
-  const wrongKind = { ...es, pager: { page: "Página" } };
+  const wrongKind = { ...es, draft: { ...es.draft, count: "Mensajes" } };
   const shorter = {
     ...es,
     range: { ...es.range, checks: { boundaries: es.range.checks.boundaries } },
@@ -44,7 +44,12 @@ it("i18n: la comparación detecta una clave que falta, una que sobra y un texto 
   for (const catalog of [missing, extra, wrongKind, shorter])
     expect(entryPaths(catalog).sort()).not.toEqual(reference);
   expect(reference).toContain("app.motto:string");
-  expect(reference).toContain("pager.page:function");
+  expect(reference).toContain("pager.page:string");
+  expect(reference).toContain("draft.count:plural");
+  // Las formas que escribe cada idioma no cambian la entrada.
+  expect(entryPaths({ count: { other: "Mensajes" } })).toEqual([
+    "count:plural",
+  ]);
   expect(reference).toContain("range.checks.warnings:string");
 });
 

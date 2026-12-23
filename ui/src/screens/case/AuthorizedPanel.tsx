@@ -1,5 +1,5 @@
 import { Lines } from "../../components/Lines";
-import { useMessages } from "../../i18n/I18nProvider";
+import { useFormat, useMessages } from "../../i18n/I18nProvider";
 import type { CaseView } from "../../ipc/types";
 import type { Send } from "../../state/useController";
 
@@ -12,10 +12,15 @@ export function AuthorizedPanel({
   send: Send;
 }) {
   const t = useMessages().caseFile.authorized;
+  const format = useFormat();
   return (
     <section className="preview-panel">
       <h2 className="title-sub">{t.title}</h2>
-      <p>{t.count(caseView.authorized.length, caseView.lines.length)}</p>
+      <p>
+        {format.plural(t.count, caseView.lines.length, {
+          authorized: caseView.authorized.length,
+        })}
+      </p>
       <Lines label={t.label} lines={caseView.recipient} />
       <button onClick={() => send({ type: "share_again" })}>
         {t.shareAgain}

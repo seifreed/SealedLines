@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ScreenTitle } from "../../components/ScreenTitle";
-import { useMessages } from "../../i18n/I18nProvider";
+import { useFormat, useMessages } from "../../i18n/I18nProvider";
 import type { CodeFrame, ScreenOf } from "../../ipc/types";
 import { QUIET, modulePath } from "../../lib/qr";
 import type { Send } from "../../state/useController";
@@ -92,6 +92,7 @@ export function CodesScreen({
   send: Send;
 }) {
   const t = useMessages().codes;
+  const format = useFormat();
   const [step, setStep] = useState(0);
   const [manual, setManual] = useState(reducedMotion);
   const total = screen.frames.length;
@@ -109,12 +110,14 @@ export function CodesScreen({
     };
   }, [manual, total]);
   if (!frame) return <NoCodes onDone={done} />;
-  const position = t.position(index + 1, total);
+  const position = format.text(t.position, { current: index + 1, total });
   return (
     <section className="narrow">
-      <p className="eyebrow">{t.eyebrow(t.kinds[screen.kind])}</p>
+      <p className="eyebrow">
+        {format.text(t.eyebrow, { kind: t.kinds[screen.kind] })}
+      </p>
       <ScreenTitle>{t.title}</ScreenTitle>
-      <p>{t.instructions(total, screen.bytes)}</p>
+      <p>{format.plural(t.instructions, total, { bytes: screen.bytes })}</p>
       <CodeImage frame={frame} label={position} />
       <p aria-live={manual ? "polite" : "off"}>{position}</p>
       {total > 1 && (

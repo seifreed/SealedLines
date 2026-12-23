@@ -1,26 +1,19 @@
 // Importación en inglés: ayuda de lectura, revisión, tramo y borrador.
 import type { Catalog } from "../messages";
-import { numbersFor } from "../number";
-import { pluralFor } from "../plural";
-
-const plural = pluralFor("en");
-const numbers = numbersFor("en", ",");
 
 export const importHelp: Catalog["importHelp"] = {
   title: "We could not read this file",
   reasons: {
-    input: () =>
+    input:
       "That file cannot be opened as a conversation. It may be a folder, a compressed file or a different kind of file.",
-    encoding: () =>
+    encoding:
       "The file does not contain text we can read. It may have been opened and saved with another program after it was exported.",
-    header: () =>
+    header:
       "We do not recognise this file as a conversation exported from WhatsApp. Its lines do not start with the date, the time and the name as they do in an export.",
-    json: () =>
-      "We do not recognise this file as a chat exported from Telegram. It has to be the result.json file of a single chat, not of the whole account.",
-    size: ({ maxBytes }) =>
-      `The file is larger than ${numbers.megabytes(maxBytes)} MB. We have not read just a part of it: nothing has been read.`,
-    count: ({ maxRecords }) =>
-      `The conversation has more than ${numbers.integer(maxRecords)} messages. We have not read just a part of it: nothing has been read.`,
+    json: "We do not recognise this file as a chat exported from Telegram. It has to be the result.json file of a single chat, not of the whole account.",
+    size: "The file is larger than {megabytes} MB. We have not read just a part of it: nothing has been read.",
+    count:
+      "The conversation has more than {records} messages. We have not read just a part of it: nothing has been read.",
   },
   expectedTitle: "Which file we expected",
   expected:
@@ -42,10 +35,6 @@ export const importHelp: Catalog["importHelp"] = {
     "<strong>Nothing has been saved.</strong> Your file is still where it was, unchanged, and the application keeps no copy.",
 };
 
-/** Líneas del archivo que ocupa un registro: una sola o un intervalo. */
-const fileSpan = ([first, last]: readonly [number, number]) =>
-  first === last ? `line ${first}` : `lines ${first}–${last}`;
-
 export const review: Catalog["review"] = {
   eyebrow: "Only you · reviewing the file in memory",
   title: "Review before fixing the range",
@@ -54,16 +43,15 @@ export const review: Catalog["review"] = {
     ios: "WhatsApp (iPhone format)",
     telegram: "Telegram Desktop",
   },
-  summary: (total, source) =>
-    `${plural(total, {
-      one: `${total} record`,
-      other: `${total} records`,
-    })} · origin: ${source}. Events and attachments are barriers. They cannot be skipped.`,
+  summary: {
+    one: "{count} record · origin: {source}. Events and attachments are barriers. They cannot be skipped.",
+    other:
+      "{count} records · origin: {source}. Events and attachments are barriers. They cannot be skipped.",
+  },
   dateQuestion: {
     title: "How are the dates in this file written?",
-    body: (first, second) =>
-      `The date “${first}/${second}” appears in the file and nothing in it tells which number is the day. We do not guess: you choose.`,
-    option: (day, month) => `Day ${day} of month ${month}`,
+    body: "The date “{first}/{second}” appears in the file and nothing in it tells which number is the day. We do not guess: you choose.",
+    option: "Day {day} of month {month}",
     pending: "Until you choose, no range can be reviewed.",
   },
   dateOrder: {
@@ -73,12 +61,18 @@ export const review: Catalog["review"] = {
   },
   search: "Search in this file",
   searchSubmit: "Search",
-  record: (record, fileLines, barrier) =>
-    `Record ${record}${fileLines ? ` · ${fileSpan(fileLines)}` : ""}${barrier ? " · Barrier" : ""}`,
+  /** Título de un registro: sin líneas que citar, con una o con un intervalo. */
+  record: {
+    plain: "Record {record}",
+    line: "Record {record} · line {first}",
+    lines: "Record {record} · lines {first}–{last}",
+  },
+  /** Título de un registro que es una barrera. */
+  barrier: "{title} · Barrier",
   truncated:
     "View limited by length. This record is a barrier; the file has not been trimmed.",
   invisible: "Show invisible characters as codes",
-  invisibleCode: (code) => `[${code}]`,
+  invisibleCode: "[{code}]",
   markBarrier: "Mark as event or attachment",
   previous: "Previous",
   next: "Next",
@@ -109,12 +103,11 @@ export const draft: Catalog["draft"] = {
   placeholder: "For example, Newsroom A",
   labelNote:
     "Use a short label with no real names. It never travels in the file.",
-  share: (position) => `Share message ${position}`,
-  count: (chosen, total) =>
-    `You are going to share ${chosen} of ${plural(total, {
-      one: `${total} message`,
-      other: `${total} messages`,
-    })}.`,
+  share: "Share message {position}",
+  count: {
+    one: "You are going to share {chosen} of {count} message.",
+    other: "You are going to share {chosen} of {count} messages.",
+  },
   discard: "Discard draft",
   preview: "View as recipient",
 };

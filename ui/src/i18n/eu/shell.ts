@@ -9,8 +9,8 @@ export const app: Catalog["app"] = {
     viewer: "Entrega bat egiaztatu",
   },
   motto: "Partekatu mezu bat. Gorde gainerakoa pribatuan.",
-  zoomIn: (percent) => `Handitu % ${percent}era`,
-  zoomOut: (percent) => `Itzuli % ${percent}era`,
+  zoomIn: "Handitu % {percent}era",
+  zoomOut: "Itzuli % {percent}era",
   locked: "Blokeatuta",
   unlocked: "Biltegia irekita",
   lock: "Blokeatu",
@@ -53,14 +53,14 @@ export const confirm: Catalog["confirm"] = {
 };
 
 export const pager: Catalog["pager"] = {
-  page: (number) => `${number}. orrialdea`,
+  page: "{number}. orrialdea",
 };
 
 export const lines: Catalog["lines"] = {
   label: "Mezuak",
-  position: (position) => `${position}. posizioa`,
+  position: "{position}. posizioa",
   private: "Mezu pribatua",
-  alias: (alias) => `${alias} ezizena`,
+  alias: "{alias} ezizena",
   added: "Berria",
   authorized: "Lehendik baimenduta",
   sourceOnly: "Zuk bakarrik",
@@ -73,7 +73,7 @@ export const exposure: Catalog["exposure"] = {
   shared: "Partekatutako edo erreserbatutako mezuak",
   private: "Mezu pribatuak",
   kept: "Pribatuan gordetako mezuak",
-  percent: (value) => `% ${value}`,
+  percent: "% {value}",
   dates: "Partekatutako goiburuko datak",
   names: "Partekatutako goiburuko jatorrizko izenak",
   note: "Mezuen zenbaketa bat da, ez anonimotasunaren neurri bat. Lehendik baimendutakoa eta proposamen hau hartzen ditu barnean; ez du jaso izana berresten. Gorputzaren barruan idatzitako izenak, datak eta bestelako datuak bere horretan geratzen dira.",
