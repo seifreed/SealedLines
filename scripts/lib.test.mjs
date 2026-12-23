@@ -1,0 +1,157 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { digest, sha256 } from "./lib/hash.mjs";
+import { capture, excerpt, outcome, run } from "./lib/process.mjs";
+import { byCodeUnit, byLocale, relativePosix, walkFiles } from "./lib/walk.mjs";
+
+const ABC = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+const node = (source, options) =>
+  run(process.execPath, ["-e", source], options);
+
+async function withTree(check) {
+  const directory = await mkdtemp(join(tmpdir(), "sealedlines-lib-test-"));
+  try {
+    await mkdir(join(directory, "b/c/d"), { recursive: true });
+    for (const file of [
+      "Z.txt",
+      "a.txt",
+      "b/uno.txt",
+      "b/c/dos.txt",
+      "b/c/d/tres.txt",
+    ])
+      await writeFile(join(directory, file), "ficticio");
+    await check(directory);
+  } finally {
+    await rm(directory, { recursive: true });
+  }
+}
+const list = async (directory, options) => {
+  const files = [];
+  for await (const file of walkFiles(directory, options))
+    files.push(relativePosix(directory, file));
+  return files;
+};
+
+test("sha256 y digest dan el resumen conocido en la codificación pedida", () => {
+  assert.equal(sha256("abc"), ABC);
+  assert.equal(sha256(Buffer.from("abc")), ABC);
+  assert.equal(digest("sha256", "abc"), ABC);
+  assert.equal(
+    sha256("abc", "base64url"),
+    Buffer.from(ABC, "hex").toString("base64url"),
+  );
+  assert.equal(
+    digest("sha1", "abc"),
+    "a9993e364706816aba3e25717850c26c9cd0d89d",
+  );
+});
+
+test("el motivo distingue arranque fallido, señal y estado de salida", () => {
+  assert.equal(outcome({ status: 3, signal: null }), "estado 3");
+  assert.equal(outcome({ status: null, signal: "SIGKILL" }), "señal SIGKILL");
+  assert.equal(outcome({ error: { code: "ENOENT" }, status: null }), "ENOENT");
+  assert.equal(outcome(run("orden-sintetica-inexistente", [])), "ENOENT");
+});
+
+test("el extracto conserva la primera línea útil, sin rutas y acotada", () => {
+  assert.equal(excerpt(undefined), "");
+  assert.equal(excerpt("\n  \n"), "");
+  assert.equal(
+    excerpt(
+      "\n  fatal: no existe /home/ficticio/repo ni C:\\Ficticio\\repo\notra",
+    ),
+    "fatal: no existe <ruta> ni <ruta>",
+  );
+  assert.equal(excerpt("x".repeat(500)).length, 200);
+});
+
+test("capture devuelve la salida recortada o falla con motivo y extracto", () => {
+  assert.equal(
+    capture(process.execPath, ["-e", "console.log(' hola ')"]),
+    "hola",
+  );
+  assert.throws(
+    () =>
+      capture(process.execPath, [
+        "-e",
+        "console.error('fallo en /tmp/ficticio'); process.exit(4)",
+      ]),
+    {
+      message: "Falló " + process.execPath + " -e (estado 4): fallo en <ruta>",
+    },
+  );
+  assert.throws(() => capture("orden-sintetica-inexistente", []), {
+    message: "Falló orden-sintetica-inexistente  (ENOENT)",
+  });
+});
+
+test("run entrega la salida como texto y respeta las opciones", () => {
+  const result = node("console.log(process.env.SL_LIB_TEST)", {
+    env: { ...process.env, SL_LIB_TEST: "sintético" },
+  });
+  assert.equal(result.status, 0);
+  assert.equal(result.stdout, "sintético\n");
+});
+
+test("los órdenes de recorrido son los dos que usan los informes", () => {
+  const names = ["b", "Z", "a"].map((name) => ({ name }));
+  assert.deepEqual(
+    [...names].sort(byCodeUnit).map((entry) => entry.name),
+    ["Z", "a", "b"],
+  );
+  assert.deepEqual(
+    [...names].sort(byLocale).map((entry) => entry.name),
+    ["a", "b", "Z"],
+  );
+});
+
+test("walkFiles recorre en profundidad con orden, exclusiones y límite", () =>
+  withTree(async (directory) => {
+    assert.deepEqual(await list(directory, { compare: byCodeUnit }), [
+      "Z.txt",
+      "a.txt",
+      "b/c/d/tres.txt",
+      "b/c/dos.txt",
+      "b/uno.txt",
+    ]);
+    assert.deepEqual(
+      await list(directory, {
+        compare: byCodeUnit,
+        skip: (name) => name === "c",
+      }),
+      ["Z.txt", "a.txt", "b/uno.txt"],
+    );
+    assert.deepEqual(
+      await list(directory, {
+        compare: byCodeUnit,
+        skip: (name) => name === "a.txt",
+      }),
+      ["Z.txt", "b/c/d/tres.txt", "b/c/dos.txt", "b/uno.txt"],
+    );
+    assert.deepEqual(
+      await list(directory, { compare: byCodeUnit, descend: () => false }),
+      ["Z.txt", "a.txt"],
+    );
+    assert.deepEqual(
+      await list(directory, {
+        compare: byCodeUnit,
+        descend: (depth) => depth < 1,
+      }),
+      ["Z.txt", "a.txt", "b/uno.txt"],
+    );
+    assert.equal((await list(directory)).length, 5);
+  }));
+
+test("walkFiles solo tolera la carpeta ausente si se le pide", () =>
+  withTree(async (directory) => {
+    const absent = join(directory, "ausente");
+    assert.deepEqual(await list(absent, { tolerateMissing: true }), []);
+    await assert.rejects(list(absent), { code: "ENOENT" });
+    await assert.rejects(
+      list(join(directory, "a.txt"), { tolerateMissing: true }),
+      { code: "ENOTDIR" },
+    );
+  }));

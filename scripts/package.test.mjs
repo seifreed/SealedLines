@@ -4,6 +4,7 @@ import {
   mkdir,
   writeFile,
   copyFile,
+  cp,
   readFile,
   rm,
 } from "node:fs/promises";
@@ -28,6 +29,7 @@ try {
     recursive: true,
   });
   await copyFile("scripts/package.mjs", join(directory, "scripts/package.mjs"));
+  await cp("scripts/lib", join(directory, "scripts/lib"), { recursive: true });
   await writeFile(
     join(directory, ".gitignore"),
     "node_modules/\ntarget/\nui/dist/\nartifacts/\n",
