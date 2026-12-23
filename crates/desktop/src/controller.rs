@@ -10,12 +10,9 @@ use super::{
 };
 use sealedlines_app::{
     demo::Demo,
+    drafting::Drafting,
     ports::{Clock, ExchangeFiles, StoreGate},
     session::store_exists,
-};
-use sealedlines_protocol::{
-    FrozenLine,
-    transcript::{ImportSession, RangeReview},
 };
 use std::path::PathBuf;
 
@@ -49,17 +46,6 @@ pub struct Adapters {
     pub clock: Box<dyn Clock + Send>,
 }
 
-/// Trabajo de la fuente antes de emitir: conversación importada, tramo en
-/// revisión y borrador congelado. Solo vive en memoria.
-#[derive(Default)]
-pub(super) struct Drafting {
-    /// Conversación importada.
-    pub(super) import: Option<ImportSession>,
-    /// Tramo en revisión.
-    pub(super) range: Option<RangeReview>,
-    /// Tramo aceptado, sin nombres.
-    pub(super) draft: Option<Vec<FrozenLine>>,
-}
 /// Lo que la interfaz tiene delante: pantalla y aviso de estado.
 pub(super) struct Display {
     /// Pantalla actual.

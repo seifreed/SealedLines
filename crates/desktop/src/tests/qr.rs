@@ -32,10 +32,6 @@ fn source_shows_initial_as_codes(desk: &mut Desk) -> (Vec<Matrix>, String, Vec<u
     assert!(!json.contains("Si haces") && !json.contains("La cita"));
     let initial = frames_of(view, OperationKind::Initial);
     assert!(initial.len() > 1);
-    assert_eq!(
-        named(&events, "delivery.export_result")[0]["result"],
-        "reserved"
-    );
     let shown = named(&events, "codes.shown");
     assert_eq!(shown.len(), 1);
     assert_eq!(shown[0]["kind"], "initial");

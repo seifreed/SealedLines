@@ -5,6 +5,8 @@
 pub mod cases;
 /// Ejemplo ficticio en memoria, sin almacén ni archivos.
 pub mod demo;
+/// Trabajo de la fuente antes de emitir: conversación, tramo y borrador.
+pub mod drafting;
 mod error;
 mod export;
 /// Ampliación: revisar, conceder o denegar una petición, e incorporarla.

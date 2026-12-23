@@ -2,7 +2,7 @@
 use super::super::{
     LOG_TARGET,
     action::DesktopMode,
-    controller::{Controller, Drafting},
+    controller::Controller,
     failure::{Failure, UI_STATE, fail, no_mode},
     session::Pending,
     view::{
@@ -12,6 +12,7 @@ use super::super::{
 use sealedlines_app::{
     self as app, OperationId,
     cases::{CaseEntry, OpenedCase},
+    drafting::Drafting,
     retry::RetryPreview,
 };
 use zeroize::Zeroizing;
@@ -121,9 +122,8 @@ impl Controller {
         let id = self.id()?;
         let rows = app::cases::source_lines(self.vault()?, &id)?;
         self.display.screen = Screen::Draft {
-            lines: private_lines(&rows),
+            lines: private_lines(self.drafting.offer(rows)),
         };
-        self.drafting.draft = Some(rows);
         self.focus.ticket = None;
         Ok(())
     }

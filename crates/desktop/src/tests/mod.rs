@@ -233,7 +233,7 @@ mod probe {
 
     /// Hay un borrador en memoria.
     pub(super) fn has_draft(controller: &Controller) -> bool {
-        controller.drafting.draft.is_some()
+        controller.drafting.draft().is_ok()
     }
     /// Hay un almacén abierto.
     pub(super) fn is_open(controller: &Controller) -> bool {

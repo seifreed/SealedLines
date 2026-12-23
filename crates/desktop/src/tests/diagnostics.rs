@@ -267,7 +267,7 @@ fn assert_controller_transitions(recorder: &Recorder) {
         "consent.decided",
         "exchange.opened",
         "delivery.accepted",
-        "delivery.export_result",
+        "delivery.export_cancelled",
         "request.created",
         "request.cancelled",
         "request.reactivated",
@@ -297,10 +297,12 @@ fn assert_controller_transitions(recorder: &Recorder) {
         results("exchange.opened", "kind"),
         ["\"initial\"", "\"request\"", "\"grant\""]
     );
+    // Una exportación cancelada y tres escritas: de cada una, un evento.
     assert_eq!(
-        results("delivery.export_result", "result"),
-        ["\"written\"", "\"cancelled\"", "\"written\"", "\"written\""]
+        named(&recorder.events, "delivery.export_cancelled").len(),
+        1
     );
+    assert_eq!(named(&recorder.events, "delivery.written").len(), 3);
     assert_eq!(
         results("delivery.accepted", "result"),
         ["\"applied\"", "\"applied\""]

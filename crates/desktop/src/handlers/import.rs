@@ -1,27 +1,14 @@
 //! Importación de la fuente: conversación, revisión por páginas, barreras,
-//! orden de fecha y tramo aceptado como borrador.
+//! orden de fecha y tramo aceptado como borrador. Qué invalida a qué, la
+//! búsqueda y la paginación son del caso de uso; aquí se piden y se pintan.
 use super::super::{
     LOG_TARGET,
     action::DesktopMode,
     controller::{Controller, Dialogs, FileKind},
-    failure::{Failure, UI_INPUT, UI_STATE, fail, no_import},
-    view::{ImportWarning, RangeBounds, Refusal, ReviewRow, Screen, private_lines},
+    failure::Failure,
+    view::{ImportWarning, RangeBounds, ReviewRow, Screen, private_lines},
 };
-use sealedlines_app as app;
-use sealedlines_protocol::transcript::{Confirmations, DateOrder, Record};
-
-/// Registros por página de revisión.
-const REVIEW_PAGE: usize = 100;
-
-/// La búsqueda, ya en minúsculas, aparece en el texto o en la etiqueta.
-fn matches(record: &Record, query: &str) -> bool {
-    query.is_empty()
-        || record.text.to_lowercase().contains(query)
-        || record
-            .label
-            .as_ref()
-            .is_some_and(|l| l.to_lowercase().contains(query))
-}
+use sealedlines_protocol::transcript::{Confirmations, DateOrder};
 
 impl Controller {
     pub(super) fn import(&mut self, dialogs: &dyn Dialogs) -> Result<(), Failure> {
@@ -39,10 +26,7 @@ impl Controller {
         );
         self.vault()?;
         if let Some(path) = path {
-            let import = app::import::read_transcript(&*self.adapters.files, &path)?;
-            self.drafting.import = Some(import);
-            self.drafting.range = None;
-            self.drafting.draft = None;
+            self.drafting.import(&*self.adapters.files, &path)?;
             self.focus.ticket = None;
             self.review_page(0, "")?;
         }
@@ -50,23 +34,13 @@ impl Controller {
     }
     pub(super) fn review_page(&mut self, page: usize, query: &str) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
-        let import = self.drafting.import.as_ref().ok_or_else(no_import)?;
-        let skip = page
-            .checked_mul(REVIEW_PAGE)
-            .ok_or_else(|| fail(UI_INPUT, Refusal::PageOutOfRange))?;
-        let query = query.to_lowercase();
-        let mut rows = import
-            .records()
+        let listed = self.drafting.page(page, query)?;
+        let import = listed.session;
+        let rows: Vec<_> = listed
+            .rows
             .iter()
-            .enumerate()
-            .filter(|(_, record)| matches(record, &query))
-            .skip(skip)
-            // Un registro de más dice si hay otra página; no se proyecta.
-            .take(REVIEW_PAGE + 1)
-            .map(|(index, record)| ReviewRow::of(index, record, import.profile()))
-            .collect::<Vec<_>>();
-        let has_next = rows.len() > REVIEW_PAGE;
-        rows.truncate(REVIEW_PAGE);
+            .map(|(index, record)| ReviewRow::of(*index, record, import.profile()))
+            .collect();
         // La búsqueda no se registra: solo la página y cuántas filas devuelve.
         tracing::trace!(
             target: LOG_TARGET,
@@ -83,65 +57,38 @@ impl Controller {
             date_by_person: import.date_order_by_person(),
             date_question: import.date_question(),
             rows,
-            has_next,
+            has_next: listed.has_next,
             bounds: RangeBounds::of(import),
         };
         Ok(())
     }
     pub(super) fn mark_barrier(&mut self, record: usize) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
-        self.drafting
-            .import
-            .as_mut()
-            .ok_or_else(no_import)?
-            .mark_barrier(record)?;
-        self.drafting.range = None;
+        self.drafting.mark_barrier(record)?;
         self.focus.ticket = None;
         self.review_page(0, "")
     }
     pub(super) fn set_date_order(&mut self, order: DateOrder) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
-        self.drafting
-            .import
-            .as_mut()
-            .ok_or_else(no_import)?
-            .set_date_order(order)?;
-        self.drafting.range = None;
+        self.drafting.set_date_order(order)?;
         self.focus.ticket = None;
         self.review_page(0, "")
     }
     pub(super) fn prepare_range(&mut self, start: usize, end: usize) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
-        self.drafting.range = None;
         self.focus.ticket = None;
-        self.drafting.draft = None;
-        let review = self
-            .drafting
-            .import
-            .as_mut()
-            .ok_or_else(no_import)?
-            .review_range(start, end)?;
+        let review = self.drafting.review_range(start, end)?;
         self.display.screen = Screen::Range {
             lines: private_lines(review.rows()),
             warnings: review.warnings().iter().map(ImportWarning::from).collect(),
         };
-        self.drafting.range = Some(review);
         Ok(())
     }
     /// Fija el tramo revisado como borrador. Si el dominio lo rechaza, la
     /// conversación y la revisión siguen en memoria para confirmar de nuevo.
     pub(super) fn accept_range(&mut self, confirmations: Confirmations) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
-        let review = self
-            .drafting
-            .range
-            .as_ref()
-            .ok_or_else(|| fail(UI_STATE, Refusal::ReviewRange))?;
-        let import = self.drafting.import.as_ref().ok_or_else(no_import)?;
-        let rows = import.accept(review, confirmations)?;
-        // Aceptado: la conversación con nombres ya no hace falta.
-        self.drafting.range = None;
-        self.drafting.import = None;
+        let rows = self.drafting.accept(confirmations)?;
         tracing::info!(
             target: LOG_TARGET,
             event_name = "import.range_accepted",
@@ -149,9 +96,8 @@ impl Controller {
             "Tramo aceptado y congelado como borrador"
         );
         self.display.screen = Screen::Draft {
-            lines: private_lines(&rows),
+            lines: private_lines(rows),
         };
-        self.drafting.draft = Some(rows);
         Ok(())
     }
 }

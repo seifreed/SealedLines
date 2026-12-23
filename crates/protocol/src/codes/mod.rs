@@ -7,7 +7,7 @@ mod qr;
 
 use std::fmt;
 
-pub use assembler::{Assembler, Progress};
+pub use assembler::{Assembler, Progress, Reading};
 pub use frame::{MAX_TRANSFER, check_size};
 pub use qr::{MAX_PIXELS, Matrix, matrices, read_image};
 

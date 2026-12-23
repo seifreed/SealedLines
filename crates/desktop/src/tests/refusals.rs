@@ -28,11 +28,7 @@ fn viewer_cancelled_request_creates_nothing(desk: &mut Desk, position: u16) {
     });
     assert!(view.error.is_none());
     assert!(named(&events, "request.created").is_empty());
-    assert_eq!(info_names(&events), ["delivery.export_result"]);
-    assert_eq!(
-        named(&events, "delivery.export_result")[0]["result"],
-        "cancelled"
-    );
+    assert_eq!(info_names(&events), ["delivery.export_cancelled"]);
 }
 /// Fuente: aprobar y cancelar el guardado no es una decisión; después sí se aprueba y se escribe la ampliación, cuya ruta devuelve.
 fn source_cancels_then_approves(desk: &mut Desk, request: PathBuf) -> PathBuf {
@@ -49,11 +45,7 @@ fn source_cancels_then_approves(desk: &mut Desk, request: PathBuf) -> PathBuf {
     });
     assert!(view.error.is_none());
     assert!(named(&events, "consent.decided").is_empty());
-    assert_eq!(info_names(&events), ["delivery.export_result"]);
-    assert_eq!(
-        named(&events, "delivery.export_result")[0]["result"],
-        "cancelled"
-    );
+    assert_eq!(info_names(&events), ["delivery.export_cancelled"]);
     // Ahora sí se aprueba y se escribe la ampliación.
     desk.offer(request);
     let ticket = preview_id(desk.run(Action::ChooseExchange {}));
@@ -307,13 +299,13 @@ fn decisions_are_logged_once(desk: &mut Desk, request: &std::path::Path) {
         assert_eq!(decided[0]["approve"], approve);
         assert_eq!(decided[0]["level"], "INFO");
         assert_eq!(decided[0]["operation"], "decide");
-        let export = named(&events, "delivery.export_result");
-        assert_eq!(export.len(), 1);
+        // Concedida, el archivo escrito lo anota la aplicación; denegada,
+        // no hay más que la decisión.
         assert_eq!(
-            export[0]["result"],
-            if approve { "written" } else { "denied" }
+            named(&events, "delivery.written").len(),
+            usize::from(approve)
         );
-        assert_eq!(level(&events, "delivery.export_result"), ["INFO"]);
+        assert_eq!(info_names(&events).len(), 1 + usize::from(approve));
     }
 }
 

@@ -6,6 +6,6 @@ use crate::test_support::TransferProgress;
 
 impl TransferProgress for Assembler {
     fn progress(&self) -> (usize, usize) {
-        (self.received, self.transfer.map_or(0, |t| t.total))
+        self.state()
     }
 }

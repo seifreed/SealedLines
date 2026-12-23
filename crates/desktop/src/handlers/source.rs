@@ -7,7 +7,7 @@ use super::super::{
         payload::{Commit, Decide},
     },
     controller::{Controller, Dialogs},
-    failure::{Failure, UI_INPUT, UI_STATE, UI_TICKET, fail},
+    failure::{Failure, UI_INPUT, UI_TICKET, fail},
     session::Pending,
     view::{PreviewView, Purpose, Refusal},
 };
@@ -19,12 +19,7 @@ impl Controller {
     pub(super) fn preview_initial(&mut self, label: String, slots: &[u16]) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
         self.focus.ticket = None;
-        let draft = self
-            .drafting
-            .draft
-            .as_ref()
-            .ok_or_else(|| fail(UI_STATE, Refusal::NoRange))?
-            .clone();
+        let draft = self.drafting.draft()?.to_vec();
         // El borrador llega tal cual lo dejó la persona, sin que la interfaz
         // lo valide: si el dominio lo rechaza, aquí se dice qué revisar.
         let (source, preview) =

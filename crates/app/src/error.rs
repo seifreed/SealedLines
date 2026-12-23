@@ -122,6 +122,14 @@ pub enum AppError {
     /// Ya hay un expediente para un destinatario con esa etiqueta: cada
     /// uno lleva la suya.
     LabelTaken,
+    /// No hay conversación importada con la que trabajar.
+    NoImport,
+    /// No hay tramo en revisión que aceptar.
+    NoRange,
+    /// No hay borrador aceptado del que entregar nada.
+    NoDraft,
+    /// La página pedida queda fuera de lo que se puede numerar.
+    PageOutOfRange,
     /// La acción necesita un modo elegido.
     ModeRequired,
     /// La carpeta privada de los almacenes no se pudo preparar.
