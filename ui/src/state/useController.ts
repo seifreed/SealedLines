@@ -49,11 +49,10 @@ export function useController(): Controller {
   const sequence = useRef(0);
   const working = useRef(false);
 
-  const act = useCallback<Act>(async (action, background = false) => {
-    if (working.current && background) return false;
+  /** Un intercambio con el núcleo; solo se aplica la respuesta más reciente. */
+  const exchange = useCallback(async (action: Action) => {
     working.current = true;
     const id = ++sequence.current;
-    if (!background) setBusy(true);
     try {
       const next = await dispatch(action);
       if (id !== sequence.current) return false;
@@ -68,9 +67,28 @@ export function useController(): Controller {
       return false;
     } finally {
       working.current = false;
-      if (!background) setBusy(false);
     }
   }, []);
+
+  /** En segundo plano: se omite si ya hay un intercambio en curso. */
+  const attempt = useCallback(
+    (action: Action) =>
+      working.current ? Promise.resolve(false) : exchange(action),
+    [exchange],
+  );
+
+  const act = useCallback<Act>(
+    async (action, background = false) => {
+      if (background) return attempt(action);
+      setBusy(true);
+      try {
+        return await exchange(action);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [attempt, exchange],
+  );
 
   const send = useCallback((action: Action) => void act(action), [act]);
 
@@ -81,15 +99,13 @@ export function useController(): Controller {
   }, []);
 
   useEffect(() => {
-    void act({ type: "status" }, true);
-    const timer = setInterval(
-      () => void act({ type: "status" }, true),
-      POLL_MS,
-    );
+    const poll = () => void attempt({ type: "status" });
+    poll();
+    const timer = setInterval(poll, POLL_MS);
     return () => {
       clearInterval(timer);
     };
-  }, [act]);
+  }, [attempt]);
 
   return {
     view,

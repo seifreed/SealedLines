@@ -34,8 +34,8 @@ const PENDING = [
   "max-lines",
   "max-lines-per-function",
   "no-nested-ternary",
-  "no-restricted-imports",
   "one-var",
+  "react-hooks/set-state-in-effect",
 ];
 
 const limits = {
@@ -126,10 +126,6 @@ export default tseslint.config(
     },
   },
   {
-    files: ["ui/src/ipc/**"],
-    rules: { "no-restricted-imports": "off" },
-  },
-  {
     files: TESTS,
     rules: {
       "max-lines": [
@@ -142,6 +138,10 @@ export default tseslint.config(
   {
     files: UI,
     rules: Object.fromEntries(PENDING.map((name) => [name, "warn"])),
+  },
+  {
+    files: ["ui/src/ipc/**"],
+    rules: { "no-restricted-imports": "off" },
   },
   {
     files: SCRIPTS,
