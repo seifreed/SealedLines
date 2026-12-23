@@ -4,27 +4,31 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { importJWK } from "jose";
+import { cargo } from "./interop/cargo.mjs";
 import {
-  DELIVERY_TYPE,
-  RECEIPT_TYPE,
-  cargo,
-  createReader,
-  createSigner,
-  issueReceipt,
   issuerKey,
   objectAt,
-  openDelivery,
   parseDelivery,
   parseExpectation,
   parseRequest,
+} from "./interop/documents.mjs";
+import {
+  DELIVERY_TYPE,
+  RECEIPT_TYPE,
   receiptIdOf,
   slotName,
+} from "./interop/format.mjs";
+import {
+  createSigner,
+  issueReceipt,
   writeEnvelopes,
-} from "./interop/factories.mjs";
+} from "./interop/issuer.mjs";
+import { createReader, openDelivery } from "./interop/reader.mjs";
 
 /**
  * @import { Line } from "../verify/types.mjs"
- * @import { SignedDelivery, Signer } from "./interop/factories.mjs"
+ * @import { SignedDelivery } from "./interop/documents.mjs"
+ * @import { Signer } from "./interop/issuer.mjs"
  */
 
 const PRIVATE_MARKER = "PRIVADO_INTEROP_01";

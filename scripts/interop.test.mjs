@@ -7,20 +7,23 @@ import { importJWK } from "jose";
 import { verifyChain } from "../verify/verify.mjs";
 import { at } from "./testing.mjs";
 import {
-  DELIVERY_TYPE,
-  RECEIPT_TYPE,
-  createReader,
-  createSigner,
-  issueReceipt,
   issuerKey,
-  openDelivery,
   parseDelivery,
   parseExpectation,
   parseRequest,
+} from "./interop/documents.mjs";
+import {
+  DELIVERY_TYPE,
+  RECEIPT_TYPE,
   receiptIdOf,
   slotName,
+} from "./interop/format.mjs";
+import {
+  createSigner,
+  issueReceipt,
   writeEnvelopes,
-} from "./interop/factories.mjs";
+} from "./interop/issuer.mjs";
+import { createReader, openDelivery } from "./interop/reader.mjs";
 
 /** @import { Line } from "../verify/types.mjs" */
 
