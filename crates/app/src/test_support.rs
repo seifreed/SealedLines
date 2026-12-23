@@ -341,7 +341,7 @@ pub mod internals {
 
     /// Incorpora una entrega inicial al almacén del lector. Devuelve el recibo.
     pub fn accept_initial(store: &mut dyn CaseStore, bytes: &[u8]) -> Result<String, AppError> {
-        initial::accept_initial(store, bytes)
+        initial::accept_initial(store, bytes).map(|accepted| accepted.receipt_id)
     }
     /// Incorpora una ampliación al expediente del lector y lo guarda.
     pub fn accept_grant(

@@ -80,7 +80,7 @@ impl DeliveryKind {
 pub struct Accepted {
     /// Si la entrega cambió el expediente o ya estaba incorporada.
     pub result: ImportResult,
-    /// Posiciones que añade una ampliación recién aplicada.
+    /// Posiciones que añade la entrega si se acaba de aplicar.
     pub added: Vec<u16>,
 }
 
@@ -180,23 +180,20 @@ pub fn open_delivery(
     })
 }
 
-/// Incorpora al almacén del lector una entrega ya revisada.
+/// Incorpora al almacén del lector una entrega ya revisada. Lo que añade
+/// son las posiciones que revela, si de verdad cambió el expediente: una
+/// entrega ya incorporada, inicial o ampliación, no añade nada.
 pub fn accept_delivery(
     store: &mut dyn CaseStore,
     delivery: &IncomingDelivery,
 ) -> Result<Accepted, AppError> {
-    if delivery.kind == DeliveryKind::Initial {
-        accept_initial(store, &delivery.bytes)?;
-        return Ok(Accepted {
-            result: ImportResult::Applied,
-            added: Vec::new(),
-        });
-    }
-    let result = accept_grant(store, &delivery.receipt_id, &delivery.bytes)?;
-    let added = if result == ImportResult::Applied {
-        delivery.positions.clone()
-    } else {
-        Vec::new()
+    let result = match delivery.kind {
+        DeliveryKind::Initial => accept_initial(store, &delivery.bytes)?.result,
+        DeliveryKind::Grant => accept_grant(store, &delivery.receipt_id, &delivery.bytes)?,
+    };
+    let added = match result {
+        ImportResult::Applied => delivery.positions.clone(),
+        ImportResult::AlreadyApplied => Vec::new(),
     };
     Ok(Accepted { result, added })
 }

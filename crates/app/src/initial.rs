@@ -72,13 +72,25 @@ pub fn commit_initial(
     Ok(resolved!("delivery.initial", result))
 }
 
-/// Incorpora una entrega inicial al almacén del lector. Devuelve el recibo.
-pub(crate) fn accept_initial(store: &mut dyn CaseStore, bytes: &[u8]) -> Result<String, AppError> {
+/// Entrega inicial incorporada al almacén del lector.
+pub(crate) struct AcceptedInitial {
+    /// Recibo del expediente que abre.
+    pub(crate) receipt_id: String,
+    /// Si abrió el expediente o ya estaba incorporada.
+    pub(crate) result: ImportResult,
+}
+
+/// Incorpora una entrega inicial al almacén del lector: abre el expediente
+/// o, si ya existe, comprueba que es la misma entrega.
+pub(crate) fn accept_initial(
+    store: &mut dyn CaseStore,
+    bytes: &[u8],
+) -> Result<AcceptedInitial, AppError> {
     require(&*store, Mode::Viewer)?;
     let verified = verify_initial(bytes)?;
-    let id = verified.receipt_id().to_owned();
-    let (case, result) = if store.contains_case(&id)? {
-        let mut case = store.load_viewer(&id)?;
+    let receipt_id = verified.receipt_id().to_owned();
+    let (case, result) = if store.contains_case(&receipt_id)? {
+        let mut case = store.load_viewer(&receipt_id)?;
         let result = case.incorporate_unsaved(bytes)?;
         (case, result)
     } else {
@@ -93,5 +105,5 @@ pub(crate) fn accept_initial(store: &mut dyn CaseStore, bytes: &[u8]) -> Result<
         bytes = bytes.len(),
         "Entrega inicial incorporada y guardada"
     );
-    Ok(id)
+    Ok(AcceptedInitial { receipt_id, result })
 }
