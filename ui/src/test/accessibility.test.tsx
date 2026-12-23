@@ -3,7 +3,7 @@
 // título y todo el contenido dentro de un punto de referencia.
 import { render, screen } from "@testing-library/react";
 import { ErrorBoundary } from "../components/ErrorBoundary";
-import type { DemoPhase, Screen, ScreenOf, View } from "../ipc/types";
+import type { DemoPhase } from "../ipc/types";
 import { fakeCamera, installCameraStubs } from "./camera";
 import {
   caseOf,
@@ -19,6 +19,9 @@ import {
   rowOf,
   show,
   viewOf,
+  type Screen,
+  type ScreenOf,
+  type View,
 } from "./harness";
 
 installCameraStubs();

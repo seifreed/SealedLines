@@ -17,10 +17,27 @@ import type {
   Line,
   Preview,
   ReviewRow,
-  Screen,
-  ScreenOf,
-  View,
+  ScreenOf as ReadScreenOf,
+  View as ReadView,
+  Wire,
+  WireScreen,
+  WireView,
 } from "../ipc/types";
+
+/**
+ * Las pruebas hacen de núcleo: escriben la proyección como viaja, con los
+ * campos que la interfaz no lee (`error_code`, `stage`) a la vista.
+ */
+export type View = WireView;
+export type Screen = WireScreen;
+export type ScreenOf<T extends Screen["type"]> = ReadScreenOf<T, Wire>;
+
+/**
+ * La misma proyección tal como la tiene la interfaz al recibirla: los datos
+ * no cambian, solo el tipo de lo que no lee. Es lo que hace `dispatch` al
+ * dar tipo a la respuesta del núcleo; por eso aquí hace falta afirmarlo.
+ */
+export const received = (view: View): ReadView => view as unknown as ReadView;
 
 /** Proyección sintética: pantalla inicial bloqueada salvo lo que se indique. */
 export function viewOf(overrides: Partial<View> = {}): View {

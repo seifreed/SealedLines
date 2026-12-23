@@ -29,8 +29,31 @@ export interface PreviousOption {
 export type ImportProfile = "android" | "ios" | "telegram";
 /** Orden de los campos de fecha en las cabeceras del archivo. */
 export type DateOrder = "day_month" | "month_day" | "year_first";
-/** Número de la etapa del ejemplo ficticio. La interfaz se guía por `phase`. */
+/** Número de la etapa del ejemplo ficticio, tal como viaja. */
 export type DemoStage = 0 | 1 | 2;
+
+declare const UNREAD: unique symbol;
+/**
+ * Campo que cruza la frontera y la interfaz no lee. Su tipo no dice qué
+ * lleva: compararlo, pintarlo o decidir con él no compila.
+ */
+export interface Unread<Name extends string> {
+  readonly [UNREAD]: Name;
+}
+/** Los campos que la interfaz no lee, tal como los escribe el núcleo. */
+export interface Wire {
+  /** Código estable del fallo: es para el diagnóstico. */
+  error_code: string;
+  /** Número de la etapa del ejemplo: la interfaz se guía por `phase`. */
+  stage: DemoStage;
+}
+/** Los mismos campos, tal como los tiene la interfaz: ilegibles. */
+export interface Seen {
+  error_code: Unread<"error_code">;
+  stage: Unread<"stage">;
+}
+/** Una de las dos formas de ver esos campos. */
+export type Fields = Wire | Seen;
 /** Etapa del ejemplo ficticio: entrega hecha, petición hecha o ampliación incorporada. */
 export type DemoPhase = "delivered" | "requested" | "granted";
 /** Posiciones que nombran los textos del ejemplo ficticio. */
@@ -155,7 +178,7 @@ export interface CaseSummary {
   short_id: string;
 }
 
-export type Screen =
+export type ScreenAs<F extends Fields> =
   | { type: "home" }
   | { type: "unlock"; exists: boolean }
   | {
@@ -185,7 +208,7 @@ export type Screen =
   | { type: "scan"; received: number; total: number }
   | {
       type: "demo";
-      stage: DemoStage;
+      stage: F["stage"];
       lines: Line[];
       receipt_id: string;
       files: string[] | null;
@@ -197,23 +220,37 @@ export type Screen =
       phase: DemoPhase;
       script: DemoScript;
     };
+/** Pantalla que pinta la interfaz. */
+export type Screen = ScreenAs<Seen>;
 /** La variante de `Screen` con ese `type`: la proyección de una pantalla. */
-export type ScreenOf<T extends Screen["type"]> = Extract<Screen, { type: T }>;
+export type ScreenOf<
+  T extends Screen["type"],
+  F extends Fields = Seen,
+> = Extract<ScreenAs<F>, { type: T }>;
 
-export interface View {
+export interface ViewAs<F extends Fields> {
   mode: Mode | null;
   locked: boolean;
-  screen: Screen;
+  screen: ScreenAs<F>;
   /** Aviso de estado vigente, si hay alguno. */
   notice: Notice | null;
   /** Motivo del fallo de la última acción, para la persona. */
   error: Refusal | null;
-  /** Código estable del fallo; el núcleo lo envía siempre, nulo si no hay. */
-  error_code: string | null;
+  /** Código estable del fallo, para el diagnóstico; nulo si no hay. */
+  error_code: F["error_code"] | null;
   /** Ayuda que acompaña al fallo, si el núcleo decide que la merece. */
   help: Help | null;
   limits: Limits;
 }
+/** La proyección que pinta la interfaz. */
+export type View = ViewAs<Seen>;
+/**
+ * La proyección tal como la escribe el núcleo, con todos sus campos
+ * legibles. Solo la usan las pruebas, que hacen de núcleo.
+ */
+export type WireView = ViewAs<Wire>;
+/** Una pantalla tal como la escribe el núcleo. */
+export type WireScreen = ScreenAs<Wire>;
 export type Action =
   | {
       type:

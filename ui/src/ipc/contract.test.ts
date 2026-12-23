@@ -20,8 +20,9 @@ import type {
   PreviousStatus,
   RequestState,
   Screen,
-  View,
   WipeScope,
+  WireScreen,
+  WireView,
 } from "./types";
 
 /** Lo que hace `format!` de Rust con unos trozos ya presentes en la dorada. */
@@ -78,7 +79,7 @@ const limits = {
   import_max_records: 50000,
   scan_max_pixels: 1000000,
 } as const;
-const view = <S extends Screen>(screen: S) =>
+const view = <S extends WireScreen>(screen: S) =>
   ({
     mode: "source",
     locked: false,
@@ -314,7 +315,7 @@ const views = () =>
         script: { delivered: 3, requested: 2, withheld: [1] },
       }),
     ],
-  ] as const satisfies readonly (readonly [string, View])[];
+  ] as const satisfies readonly (readonly [string, WireView])[];
 
 // Si `types.ts` gana una pantalla sin instantánea, esto no compila.
 type Uncovered<All, Seen> = [Exclude<All, Seen>] extends [never] ? true : never;

@@ -1,11 +1,5 @@
 // Lienzo intermedio de la lectura: reduce la imagen de la cámara a luminancia.
-
-/** Lado mayor de la imagen reducida que la interfaz prefiere enviar. */
-const CAPTURE_SIDE = 800;
-/** Píxeles que se convierten de una vez, para no desbordar la pila. */
-const CHUNK = 8192;
-/** `HTMLMediaElement.HAVE_CURRENT_DATA`: ya hay una imagen que leer. */
-const HAVE_CURRENT_DATA = 2;
+import { CAPTURE_SIDE, CHUNK, HAVE_CURRENT_DATA } from "../../lib/figures";
 
 /** Imagen reducida de la cámara: un byte de luminancia por píxel, en base64. */
 export interface LumaFrame {

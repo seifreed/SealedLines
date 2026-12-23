@@ -4,12 +4,10 @@ import type { Messages } from "../../i18n/catalog";
 import type { Format } from "../../i18n/format";
 import { useFormat, useMessages } from "../../i18n/I18nProvider";
 import type { Mode, ScreenOf } from "../../ipc/types";
+import { CAPTURE_MS } from "../../lib/figures";
 import type { Act } from "../../state/useController";
 import { captureLuma, clearCanvas } from "./luma";
 import { useCamera } from "./useCamera";
-
-/** Pausa entre dos imágenes enviadas al núcleo. */
-const CAPTURE_MS = 120;
 
 /** Envía al núcleo, una tras otra y en segundo plano, las imágenes del vídeo. */
 function useFrames(

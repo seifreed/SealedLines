@@ -1,6 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { DemoPhase, Line, ScreenOf } from "../ipc/types";
+import type { DemoPhase, Line } from "../ipc/types";
 import {
   demoOf,
   expectAccessible,
@@ -11,6 +11,7 @@ import {
   core as state,
   viewOf,
   project,
+  type ScreenOf,
 } from "../test/harness";
 
 function demo(

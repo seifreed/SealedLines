@@ -26,7 +26,8 @@ import {
   CORE_STATE,
   DECIDED,
   FIXED_FIGURE,
-  OWN_FIGURES,
+  KEY_READERS,
+  MESSAGE_KEY,
 } from "./decided.js";
 
 // `pathname` da «/D:/…» en Windows; fileURLToPath devuelve la ruta nativa.
@@ -182,9 +183,14 @@ export default tseslint.config(
     },
   },
   {
-    files: OWN_FIGURES,
+    // Los dos sitios que leen la clave de un mensaje del núcleo: quien lo
+    // redacta y quien reconoce un rechazo del adaptador.
+    files: KEY_READERS,
     rules: {
-      "no-restricted-syntax": ["error", ...CATALOG_TEXT, ...DECIDED],
+      "no-restricted-syntax": [
+        "error",
+        ...DECIDED.filter((rule) => rule !== MESSAGE_KEY),
+      ],
     },
   },
   {

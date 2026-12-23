@@ -17,8 +17,8 @@ import {
   rowOf,
   settled,
   viewOf,
+  type View,
 } from "../test/harness";
-import type { View } from "../ipc/types";
 
 /** Pinta la aplicación con su proveedor de idioma, como hace el arranque. */
 async function showIn(locale: Locale | undefined, view?: View) {
