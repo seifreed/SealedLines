@@ -116,6 +116,7 @@ Además, por convención comprobada con pruebas:
 - **Identificadores**: no se registra el identificador del recibo, de la petición, del expediente ni del tique de consentimiento, ni siquiera truncados.
 - **Posiciones**: se registran cantidades, no qué posiciones.
 - **Fallos no controlados**: `process.panic` anota el archivo y la línea del código, no el mensaje del fallo. En compilaciones de desarrollo se conserva además el aviso habitual de Rust por stderr, que sí incluye ese mensaje.
+- **Lo que se dice a la persona**: el núcleo lo envía a la interfaz como una clave con datos (`Notice`, `Refusal`; [decisión 0026](decisions/0026-mensajes-por-clave.md)) y la interfaz lo redacta. Ni la clave ni el texto se registran: al registro solo llega `error_code`, que no ha cambiado.
 - **Interfaz**: `report_ui_error` solo admite uno de cuatro valores (`render`, `unhandled_error`, `unhandled_rejection`, `ipc_rejected`). La ventana, que es donde están los mensajes, no puede escribir texto libre en el registro.
 - Ningún tipo con secretos implementa `Debug`, y no se usa `#[tracing::instrument]`, que registraría los argumentos.
 
