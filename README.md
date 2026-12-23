@@ -152,7 +152,7 @@ Audita el conjunto de archivos indicado; no administra el estado persistente del
 - El cifrado protege el almacén cerrado. No impide capturas, reenvíos, copias de seguridad ni un sistema operativo comprometido.
 - El importador se prueba solo con muestras sintéticas: trece formas de exportación de WhatsApp (cabecera de Android y de iOS; fechas día/mes, mes/día y año primero con barra, punto o guion; reloj de 12 y de 24 horas; marcadores de multimedia, adjunto, eliminado y editado) y el JSON de un chat de Telegram Desktop. La lista exacta, lo que se rechaza y lo que queda sin verificar están en [docs/IMPORTADOR.md](docs/IMPORTADOR.md). No se anuncia compatibilidad universal ni se ha verificado con exportaciones de teléfonos reales.
 
-[Modelo de amenazas y aceptación](docs/VALIDACION.md) · [Formatos v1 y v2](docs/INTERCAMBIO.md)
+[A quién protege y de qué: un caso completo](docs/CASO.md) · [Modelo de amenazas y aceptación](docs/VALIDACION.md) · [Formatos v1 y v2](docs/INTERCAMBIO.md)
 
 ---
 
@@ -174,6 +174,7 @@ En macOS pasan 114 pruebas Rust (núcleo, diagnóstico y adaptador), 23 de inter
 ## Documentación
 
 - Guía de usuario: [docs/GUIA.md](docs/GUIA.md)
+- A quién protege y de qué, con un caso completo: [docs/CASO.md](docs/CASO.md)
 - Demostración con datos ficticios: [docs/DEMO.md](docs/DEMO.md)
 - Formato de intercambio v1 y v2: [docs/INTERCAMBIO.md](docs/INTERCAMBIO.md)
 - Modelo de amenazas y validación: [docs/VALIDACION.md](docs/VALIDACION.md)
