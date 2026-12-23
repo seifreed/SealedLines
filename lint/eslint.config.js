@@ -184,6 +184,12 @@ export default tseslint.config(
     },
   },
   {
+    // La página de Verify se ejecuta en un navegador y tampoco usa red ni almacenamiento.
+    files: ["verify/web/*.mjs"],
+    languageOptions: { globals: globals.browser },
+    rules: noNetwork,
+  },
+  {
     files: SCRIPT_TESTS,
     rules: {
       "max-lines": [

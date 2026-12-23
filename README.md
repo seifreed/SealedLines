@@ -120,6 +120,8 @@ El ejemplo utiliza el verificador real, solo en memoria; al salir se descarta su
 
 [SealedLines Verify](verify/README.md) comprueba una entrega sin instalar Tauri ni compilar Rust. Funciona sin red después de preparar sus dependencias.
 
+Quien solo recibe un archivo no necesita Node: `sealedlines-verify.html` es el mismo verificador en una sola página que se abre con doble clic, sin instalar nada y sin red. Se publica con cada versión; para construirlo, `npm run build:verify-html`. Su uso está en la [guía](docs/GUIA.md#comprobar-un-recibo-sin-instalar-nada).
+
 ```sh
 # Preparar el verificador
 npm --prefix verify ci --ignore-scripts

@@ -1,0 +1,259 @@
+// La página construida da el mismo veredicto que la línea de órdenes y no puede usar la red.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { buildPage } from "../../../scripts/verify-html.mjs";
+import {
+  contentPolicy,
+  inlineContent,
+} from "../../../scripts/verify-html/page.mjs";
+import { MAX_FILE } from "../../limits.mjs";
+import { builder } from "../dom.mjs";
+import { FALLBACK } from "../texts.mjs";
+import { resultView } from "../view.mjs";
+import { check, openPage, showMessages, shown } from "./page.mjs";
+
+const CLI = fileURLToPath(new URL("../../cli.mjs", import.meta.url));
+const EXAMPLES = new URL("../../../examples/", import.meta.url);
+const REJECTION = /^No se pudo verificar \((E_[A-Z_]+)(?:, archivo (\d))?\)\./;
+/** Interfaces y funciones con las que una página se conecta, guarda datos o ejecuta texto. */
+const FORBIDDEN =
+  /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|serviceWorker|RTCPeerConnection|localStorage|sessionStorage|indexedDB|innerHTML|outerHTML|insertAdjacentHTML|eval)\b|\bimport\(|document\.write|document\.cookie/;
+const LOADS_RESOURCES =
+  /<(link|img|iframe|object|embed|audio|video|source|form|base|a)\b|\s(src|href|srcset|action)=|url\(|@import/i;
+const ADDRESS = /\b(?:https?|wss?|ftp):\/\/[^\s"'`)]*/g;
+/**
+ * Direcciones que quedan en el guion. Son constantes de `zod`, que llega con la biblioteca
+ * SD-JWT: tres nombres de dialecto de JSON Schema y el prefijo con el que valida una IPv6.
+ * Nada las solicita, y la política de contenido impide cualquier conexión.
+ */
+const INERT_ADDRESSES = [
+  "http://[${e}]",
+  "http://json-schema.org/draft-04/schema#",
+  "http://json-schema.org/draft-07/schema#",
+  "https://json-schema.org/draft/2020-12/schema",
+];
+
+/** @type {string} */
+let html;
+/** @type {string} */
+let directory;
+before(async () => {
+  html = await buildPage();
+  directory = await mkdtemp(join(tmpdir(), "sealedlines-verify-html-"));
+});
+after(() => rm(directory, { recursive: true }));
+
+/** @param {string} name Ejemplo de `examples/`, sin extensión. */
+const example = async (name) =>
+  new Uint8Array(await readFile(new URL(`${name}.slines`, EXAMPLES)));
+
+/**
+ * Copia con un carácter cambiado en la posición indicada desde el final.
+ * @param {Uint8Array<ArrayBuffer>} bytes
+ * @param {number} fromEnd
+ */
+function altered(bytes, fromEnd) {
+  const copy = Uint8Array.from(bytes);
+  const at = copy.length - fromEnd;
+  copy[at] = copy[at] === 0x41 ? 0x42 : 0x41;
+  return copy;
+}
+
+/**
+ * Veredicto de la línea de órdenes para los mismos bytes.
+ * @param {Uint8Array[]} files
+ * @param {string | null} expected
+ */
+async function cli(files, expected) {
+  const paths = files.map((_, i) => join(directory, `archivo-${i + 1}.slines`));
+  await Promise.all(files.map((bytes, i) => writeFile(paths[i] ?? "", bytes)));
+  const reference = expected === null ? [] : ["--receipt-id", expected];
+  const result = spawnSync(
+    process.execPath,
+    [CLI, ...paths, "--show-text", ...reference],
+    { encoding: "utf8" },
+  );
+  if (result.status === 0) return { report: JSON.parse(result.stdout) };
+  const [, code, file] = REJECTION.exec(result.stderr) ?? [];
+  assert.ok(code, "la línea de órdenes debe rechazar con un código");
+  return { code, file: file === undefined ? null : Number(file) };
+}
+
+/**
+ * La página y la línea de órdenes coinciden para una misma entrada.
+ * @param {Uint8Array<ArrayBuffer>[]} files
+ * @param {string | null} [expected]
+ * @returns {Promise<string>} `valid` o el código del rechazo.
+ */
+async function sameVerdict(files, expected = null) {
+  const window = openPage(html);
+  try {
+    const reference = await cli(files, expected);
+    const hidden = await check(window, files, expected);
+    if (!reference.report) {
+      assert.equal(hidden.verdict, "invalid");
+      assert.equal(hidden.code, reference.code);
+      assert.equal(hidden.file, reference.file);
+      assert.deepEqual(hidden.lines, []);
+      return hidden.code ?? "";
+    }
+    const { report } = reference;
+    assert.equal(hidden.verdict, "valid");
+    assert.deepEqual(hidden.details.slice(0, 2), [
+      String(report.format),
+      report.receipt_id,
+    ]);
+    assert.equal(hidden.comparison, report.comparison);
+    assert.match(
+      hidden.text,
+      /No es un certificado de autenticidad de WhatsApp/,
+    );
+    assert.equal(hidden.text.includes("Formato 2:"), "relleno" in report);
+    // Sin pedirlo no hay alias ni texto en la página; al pedirlo, los mismos que da el CLI.
+    assert.ok(
+      hidden.lines.every(
+        (line) => line.kind === "private" || line.alias + line.text === "",
+      ),
+    );
+    showMessages(window);
+    assert.deepEqual(shown(window).lines, report.lines);
+    return hidden.verdict;
+  } finally {
+    window.close();
+  }
+}
+
+test("página: construcción reproducible, byte a byte", async () => {
+  assert.equal(await buildPage(), html);
+});
+
+test("página: política de contenido estricta y ligada al guion y al estilo", () => {
+  const policy = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(
+    html,
+  )?.[1];
+  const inline = inlineContent(html);
+  assert.equal(policy, contentPolicy(inline.style, inline.script));
+  assert.match(policy, /^default-src 'none'; script-src 'sha256-[^' ]+'; /);
+  assert.match(policy, /connect-src 'none'/);
+  assert.doesNotMatch(policy, /unsafe|\*|https?:|data:|blob:/);
+  assert.equal(html.match(/<script/g)?.length, 1);
+  assert.equal(html.match(/<style/g)?.length, 1);
+  assert.doesNotMatch(html, /\son[a-z]+=|\sstyle=/i);
+});
+
+test("página: sin red, sin recursos externos, sin almacenamiento y sin HTML interpretado", () => {
+  assert.doesNotMatch(html, FORBIDDEN);
+  const { script, style } = inlineContent(html);
+  const markup = html.replace(script, "").replace(style, "");
+  assert.doesNotMatch(markup, LOADS_RESOURCES);
+  assert.doesNotMatch(style, /url\(|@import/i);
+  assert.deepEqual(html.replace(script, "").match(ADDRESS), null);
+  assert.deepEqual([...new Set(script.match(ADDRESS))].sort(), INERT_ADDRESSES);
+  assert.ok(Buffer.byteLength(html) < 512 * 1024);
+});
+
+test("página: los ejemplos válidos dan el mismo resultado que la línea de órdenes", async () => {
+  for (const set of ["interop", "interop-v2"]) {
+    const initial = await example(`${set}/01-inicial`);
+    const request = await example(`${set}/02-pedir-contexto`);
+    const grant = await example(`${set}/03-ampliacion`);
+    const expected = JSON.parse(
+      await readFile(new URL(`${set}/esperado.json`, EXAMPLES), "utf8"),
+    );
+    assert.equal(await sameVerdict([initial]), "valid");
+    assert.equal(await sameVerdict([initial, request, grant]), "valid");
+    assert.equal(await sameVerdict([initial], expected.receiptId), "valid");
+  }
+  assert.equal(
+    await sameVerdict([await example("interop/05-otro-recibo")]),
+    "valid",
+  );
+});
+
+test("página: los ejemplos manipulados o mal combinados se rechazan con el mismo código y archivo", async () => {
+  const initial = await example("interop/01-inicial");
+  const request = await example("interop/02-pedir-contexto");
+  const grant = await example("interop/03-ampliacion");
+  const other = await example("interop/05-otro-recibo");
+  const { otherReceiptId } = JSON.parse(
+    await readFile(new URL("interop/esperado.json", EXAMPLES), "utf8"),
+  );
+  const v2 = await example("interop-v2/01-inicial");
+  const text = (/** @type {string} */ value) => new TextEncoder().encode(value);
+  /** @type {[files: Uint8Array<ArrayBuffer>[], expected?: string][]} */
+  const rejected = [
+    [[altered(initial, 20)]],
+    [[altered(initial, 400)]],
+    [[initial.slice(0, initial.length / 2)]],
+    [[new Uint8Array()]],
+    [[text("hola")]],
+    [[Uint8Array.of(0xef, 0xbb, 0xbf, ...initial)]],
+    [[Uint8Array.of(0xff, 0xfe)]],
+    [[new Uint8Array(MAX_FILE + 1)]],
+    [[request]],
+    [[grant]],
+    [[initial, grant, request]],
+    [[initial, await example("interop/04-pedir-privado"), grant]],
+    [[other, request, grant]],
+    [[initial, request, altered(grant, 20)]],
+    [[initial, request, await example("interop-v2/03-ampliacion")]],
+    [[v2, await example("interop-v2/04-pedir-relleno"), grant]],
+    [[altered(v2, 20)]],
+    [[initial], otherReceiptId],
+  ];
+  const codes = new Set();
+  for (const [files, expected] of rejected)
+    codes.add(await sameVerdict(files, expected));
+  assert.ok(!codes.has("valid"));
+  assert.ok(codes.size >= 8, "los casos cubren clases de fallo distintas");
+});
+
+test("página: sin WebCrypto avisa y no ofrece comprobar", () => {
+  // jsdom no trae `crypto.subtle`: abierta sin prestárselo, es un navegador sin lo necesario.
+  const window = openPage(html, false);
+  try {
+    const { document } = window;
+    assert.equal(document.documentElement.dataset.ready, "false");
+    assert.match(
+      document.querySelector("#result")?.textContent ?? "",
+      /no puede comprobar recibos/,
+    );
+    assert.ok(document.querySelector("#check")?.hasAttribute("disabled"));
+  } finally {
+    window.close();
+  }
+});
+
+test("vista: el contenido de un recibo se pinta como texto y con los controles a la vista", () => {
+  const window = openPage("<!doctype html><title>vacía</title>", false);
+  try {
+    const hostile = '<img src=x onerror="alert(1)">\u202e\u0007\nfin';
+    const view = resultView(builder(window.document), FALLBACK, {
+      format: 1,
+      receipt_id: "<b>referencia</b>",
+      comparison: "pendiente",
+      lines: [
+        { kind: "private", position: 1 },
+        { kind: "revealed", position: 2, alias: "<i>A</i>", text: hostile },
+      ],
+    });
+    window.document.body.append(...view);
+    showMessages(window, "body");
+    assert.equal(window.document.querySelector("img, b, i, script"), null);
+    assert.equal(
+      window.document.querySelector(".message")?.textContent,
+      '<img src=x onerror="alert(1)">\\u202e\\u0007\nfin',
+    );
+    assert.equal(
+      window.document.querySelector(".alias")?.textContent,
+      "<i>A</i>",
+    );
+  } finally {
+    window.close();
+  }
+});

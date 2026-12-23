@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="%CSP%" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Comprobar un recibo de SealedLines</title>
+    <style>
+      %STYLE%
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1 data-text="title">Comprobar un recibo de SealedLines</h1>
+      <p data-text="lead"></p>
+      <p class="offline" data-text="offline"></p>
+    </header>
+    <main>
+      <section aria-labelledby="step1">
+        <h2 id="step1">
+          <span class="step" aria-hidden="true">1</span>
+          <span data-text="step1"></span>
+        </h2>
+        <div id="drop" class="drop">
+          <label for="initial" data-text="initialLabel"></label>
+          <input id="initial" type="file" />
+          <p class="hint" data-text="dropHint"></p>
+          <p id="chosen" class="chosen" aria-live="polite"></p>
+        </div>
+        <details>
+          <summary data-text="moreSummary"></summary>
+          <p class="hint" data-text="moreHelp"></p>
+          <label for="request" data-text="requestLabel"></label>
+          <input id="request" type="file" />
+          <label for="grant" data-text="grantLabel"></label>
+          <input id="grant" type="file" />
+          <label for="expected" data-text="expectedLabel"></label>
+          <input
+            id="expected"
+            type="text"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            aria-describedby="expected-help"
+          />
+          <p id="expected-help" class="hint" data-text="expectedHelp"></p>
+        </details>
+      </section>
+      <section aria-labelledby="step2">
+        <h2 id="step2">
+          <span class="step" aria-hidden="true">2</span>
+          <span data-text="step2"></span>
+        </h2>
+        <div class="actions">
+          <button
+            id="check"
+            type="button"
+            class="primary"
+            disabled
+            data-text="check"
+          ></button>
+          <button
+            id="reset"
+            type="button"
+            class="secondary"
+            data-text="reset"
+          ></button>
+        </div>
+      </section>
+      <section aria-labelledby="step3">
+        <h2 id="step3">
+          <span class="step" aria-hidden="true">3</span>
+          <span data-text="step3"></span>
+        </h2>
+        <div id="result"></div>
+      </section>
+    </main>
+    <noscript>
+      <p>
+        Esta página necesita JavaScript para comprobar el recibo. No usa la red.
+      </p>
+    </noscript>
+    <script>
+      %SCRIPT%
+    </script>
+  </body>
+</html>

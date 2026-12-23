@@ -68,6 +68,8 @@ La reconstrucción fija HEAD al empezar y comprueba la revisión inicial/final d
 
 `npm --prefix verify ci --ignore-scripts` prepara solo SealedLines Verify. Usa el Node fijado; no requiere Rust ni Tauri. La [guía del verificador](verify/README.md) describe sus comandos, límites y salida. Las pruebas funcionales incluyen ocho pruebas Node del módulo, además de las de UI y Rust; dependencies.sh audita ambos lockfiles npm.
 
+`npm run build:verify-html` construye `target/verify-html/sealedlines-verify.html`, el mismo verificador en una sola página para navegador, e imprime su SHA-256; `--out RUTA` cambia el destino. Usa Vite y Ajv del entorno completo (`npm ci` en la raíz), no añade dependencias y con las mismas fuentes y `package-lock.json` produce los mismos bytes. `npm run test:verify-html` lo comprueba, junto con su política de contenido y con que da el mismo veredicto que la línea de órdenes; `functional.sh` ejecuta ambos. El flujo de publicación lo adjunta a la release y su huella entra en `SHA256SUMS`. El motivo y los límites están en la [decisión 0022](docs/decisions/0022-verificador-en-una-pagina.md).
+
 ## Análisis estático
 
 El núcleo Rust se comprueba con el comando literal `cargo clippy --workspace --all-targets --locked -- -D warnings` (los lints del área de trabajo están en `deny`) y con `sh scripts/architecture.sh --enforce`, que mide la regla de dependencias entre crates y el resto de criterios de la [decisión 0018](docs/decisions/0018-capas-y-crates.md) y falla si alguno incumple. Ambos forman parte de `sh scripts/functional.sh`.
