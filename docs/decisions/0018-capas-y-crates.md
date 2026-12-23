@@ -78,3 +78,5 @@ Todo el núcleo vivía en `sealedlines-protocol`: formato y verificación, casos
 - C6: los catorce lints en `deny` y heredados por todos los crates, el Clippy literal sin fallos, ningún guion ni flujo que rebaje un lint, `forbid(unsafe_code)` en tres crates, `unsafe` solo en los tres archivos citados y como mucho dos `#[expect]`, ambos de `clippy::expect_used` y con razón.
 - C9: `src-tauri` no nombra el dominio ni la aplicación, y de `sealedlines_store` solo los tres adaptadores, en un único archivo.
 - C10: número de pruebas, `examples/` y `schemas/` sin cambios, y la prueba dorada del contrato IPC.
+
+La [decisión 0026](0026-medida-de-arquitectura-en-modulos.md) reescribe la medida en módulos con pruebas y sustituye las cifras de esta lista (número de pruebas, tope de `#[expect]`) por invariantes; `examples/` y `schemas/` se comparan con un manifiesto de huellas.
