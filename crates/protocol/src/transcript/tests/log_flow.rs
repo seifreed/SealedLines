@@ -44,6 +44,13 @@ fn segments(file: &[u8], into: &mut Vec<String>) {
     );
 }
 
+/// Un cotejo con una referencia ajena y después con la del recibo.
+fn compare_wrong_then_right(viewer: &mut ViewerCase, receipt_id: &str) {
+    use crate::Comparison::{Matched, Mismatch};
+    assert_eq!(viewer.compare_receipt("REFERENCIA_CENTINELA"), Mismatch);
+    assert_eq!(viewer.compare_receipt(receipt_id), Matched);
+}
+
 /// Recorrido completo con rechazos. Devuelve lo que no puede aparecer en el registro.
 fn full_flow_with_rejections(text: &str) -> Vec<String> {
     let mut secrets = Vec::new();
@@ -67,15 +74,8 @@ fn full_flow_with_rejections(text: &str) -> Vec<String> {
         .unwrap();
     let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
     secrets.push(viewer.receipt_id().to_owned());
-    assert_eq!(
-        viewer.compare_receipt("REFERENCIA_CENTINELA"),
-        crate::Comparison::Mismatch
-    );
+    compare_wrong_then_right(&mut viewer, source.receipt_id());
     secrets.push("REFERENCIA_CENTINELA".into());
-    assert_eq!(
-        viewer.compare_receipt(source.receipt_id()),
-        crate::Comparison::Matched
-    );
     let request = viewer.make_request(2).unwrap();
     viewer.make_request(2).unwrap();
     let denied = viewer.make_request(1).unwrap();
