@@ -85,8 +85,8 @@ it("V23 V24: un hueco solo contiene posición y estado privado", () => {
     />,
   );
   const rows = screen.getAllByRole("listitem");
-  expect(rows[0].textContent).toBe("01Mensaje privado");
-  expect(rows[0].querySelector("[title],input,textarea")).toBeNull();
+  expect(rows[0]?.textContent).toBe("01Mensaje privado");
+  expect(rows[0]?.querySelector("[title],input,textarea")).toBeNull();
   expect(screen.queryByRole("link")).toBeNull();
   expect(
     screen.getByText("<b>Texto literal</b> https://invalid.test"),

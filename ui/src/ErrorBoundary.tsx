@@ -9,14 +9,14 @@ export class ErrorBoundary extends Component<
   { children: ReactNode },
   { failed: boolean }
 > {
-  state = { failed: false };
+  override state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
   }
-  componentDidCatch() {
+  override componentDidCatch() {
     reportUiError("render");
   }
-  render() {
+  override render() {
     if (!this.state.failed) return this.props.children;
     return (
       <main>

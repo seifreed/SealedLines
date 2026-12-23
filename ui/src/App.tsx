@@ -70,7 +70,7 @@ function Confirm({
   title: string;
   children: React.ReactNode;
   onConfirm: () => void;
-  onCodes?: () => void;
+  onCodes?: (() => void) | undefined;
   onCancel: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -174,7 +174,7 @@ export function App() {
       title: string;
       body: string;
       action: Action;
-      codes?: Action;
+      codes?: Action | undefined;
     } | null>(null);
   const [panel, setPanel] = useState<"panic" | "duress" | null>(null);
   const sequence = useRef(0),
@@ -1175,9 +1175,9 @@ export function App() {
                     onClick={() =>
                       send({
                         type: "accept_range",
-                        boundaries: checks[0],
-                        participants: checks[1],
-                        warnings: checks[2],
+                        boundaries: checks[0] ?? false,
+                        participants: checks[1] ?? false,
+                        warnings: checks[2] ?? false,
                       })
                     }
                   >
