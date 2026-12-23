@@ -1,0 +1,8 @@
+plugins {
+    id 'com.android.application' version '9.5.3' apply false
+}
+
+// Toda la salida de Gradle queda bajo `target/android`, junto a la de Cargo.
+allprojects {
+    layout.buildDirectory = rootProject.file("../../target/android/${project.name}")
+}

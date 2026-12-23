@@ -48,6 +48,7 @@
 | **Diagnóstico sin exposición** | Registro local estructurado que nunca contiene mensajes, rutas ni identificadores; sin archivo salvo petición expresa      |
 | **Verificador independiente**  | SealedLines Verify comprueba los archivos con Node, sin Tauri ni Rust                                                      |
 | **Compilación reproducible**   | Dos clones limpios se compilan y se comparan sus huellas; estado en [REPRODUCIBILITY.md](REPRODUCIBILITY.md)               |
+| **Verificador para Android**   | Aplicación Android que solo verifica una entrega, por archivo o por códigos, con el mismo núcleo Rust y sin permiso de red |
 
 ### Componentes
 
@@ -168,6 +169,7 @@ Utiliza material ficticio mientras se cierran las verificaciones pendientes.
 | macOS Intel           | Control completo y paquete `app` en la integración continua                                                         | Abrir y usar la aplicación                                                                          |
 | GNU/Linux x64 y ARM64 | Control completo y paquete `deb` en la integración continua (Ubuntu)                                                | Instalación en un escritorio, portales, sesión y cámara reales                                      |
 | Windows x64 y ARM64   | Control completo e instalador NSIS en una ejecución de la integración continua; en las posteriores falla un control | Corregir ese control; instalar y ejecutar ambos modos                                               |
+| Android 10+           | APK de depuración; archivo y códigos leídos en un emulador                                                          | Teléfono y cámara reales, TalkBack, firma de distribución                                           |
 
 La integración continua compila, prueba y empaqueta, pero no abre la ventana. El recuento de pruebas, las ejecuciones concretas y lo que sigue pendiente (release con huellas, ensayo cruzado entre sistemas, prueba con personas, exportaciones de teléfonos reales) están en [docs/RESULTADOS.md](docs/RESULTADOS.md). La lista para comprobarlo a mano está en [docs/VERIFICACION-MANUAL.md](docs/VERIFICACION-MANUAL.md).
 

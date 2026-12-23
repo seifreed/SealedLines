@@ -1,0 +1,54 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Bibliotecas nativas que deja `scripts/android.sh` al compilar el núcleo Rust.
+def rustLibraries = rootProject.file('../../target/android/jniLibs')
+
+android {
+    namespace = 'org.sealedlines.verify'
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
+    ndkVersion = '30.0.16248370'
+
+    defaultConfig {
+        applicationId = 'org.sealedlines.verify'
+        minSdk = 29
+        targetSdk = 37
+        versionCode = 1
+        versionName = '0.1.0'
+    }
+    sourceSets {
+        main {
+            jniLibs.srcDirs = [rustLibraries]
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildTypes {
+        // Sin variante firmada de distribución: no se presupone ningún
+        // certificado. `debug` usa la clave de depuración local de Android.
+        debug {
+            debuggable = true
+        }
+    }
+    lint {
+        abortOnError = true
+        warningsAsErrors = true
+        checkReleaseBuilds = false
+    }
+}
+
+// La aplicación no se compila sin el núcleo: una APK sin verificador no sirve.
+tasks.named('preBuild') {
+    doFirst {
+        if (!rustLibraries.isDirectory() || rustLibraries.list().length == 0) {
+            throw new GradleException('Falta el núcleo Rust. Compila con: sh scripts/android.sh')
+        }
+    }
+}

@@ -5,6 +5,7 @@ members = [
     "crates/store",
     "crates/desktop",
     "crates/diagnostics",
+    "crates/mobile",
     "src-tauri",
 ]
 resolver = "3"

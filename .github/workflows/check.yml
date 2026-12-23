@@ -81,6 +81,30 @@ jobs:
           name: interop-${{ matrix.os }}
           path: artifacts/interop/*.slines
           retention-days: 7
+  android:
+    # APK de depuración de SealedLines Verify para Android. Opcional: su fallo
+    # no bloquea el resto. No firma para distribución ni publica nada; la APK
+    # lleva la clave de depuración efímera del propio ejecutor.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: NDK y plataforma fijados en scripts/android.sh y mobile/android
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" "platforms;android-37.2"
+      - name: Núcleo Rust, APK de depuración, Android Lint y permisos
+        run: JAVA_HOME="$JAVA_HOME_17_X64" sh scripts/android.sh --lint
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-verify-debug
+          path: target/android/app/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
   sbom:
     # Valida y puntúa el inventario de cada destino que haya compilado.
     needs: native
