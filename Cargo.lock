@@ -3197,6 +3197,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tracing",
+ "webkit2gtk",
  "zbus",
 ]
 

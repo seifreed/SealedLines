@@ -1076,8 +1076,7 @@ impl Controller {
     }
     fn handle(&mut self, action: Action, dialogs: &dyn Dialogs) -> Result<(), Failure> {
         // Cualquier otra acción cierra el lector: no sobrevive a un cambio de pantalla.
-        if !action.is_polling() && !matches!(action, Action::ScanCancel {} | Action::ScanStart {})
-        {
+        if !action.is_polling() && !matches!(action, Action::ScanCancel {} | Action::ScanStart {}) {
             self.scan = None;
             if matches!(self.screen, Screen::Scan { .. }) && self.vault.is_some() {
                 self.leave_scan()?;
