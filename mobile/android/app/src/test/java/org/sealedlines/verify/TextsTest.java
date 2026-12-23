@@ -55,4 +55,34 @@ class TextsTest {
             assertEquals(notice == ViewState.Notice.NONE, Texts.home(notice) == 0, notice.name());
         }
     }
+
+    @Test
+    void everyComparisonButNoneHasText() {
+        assertEquals(0, Texts.comparison(Comparison.NONE));
+        assertEquals(
+                R.string.compare_matched,
+                Texts.comparison(Comparison.parse(Contract.read("compared-matched.json"))));
+        assertEquals(
+                R.string.reject_proto_compare_mismatch,
+                Texts.comparison(Comparison.parse(Contract.read("compared-mismatch.json"))));
+        assertEquals(
+                R.string.compare_unavailable,
+                Texts.comparison(Comparison.parse(Contract.read("compared-unavailable.json"))));
+    }
+
+    @Test
+    void comparisonThatFailedSaysWhyInsteadOfMatching() {
+        assertEquals(
+                R.string.reject_mobile_unreadable,
+                Texts.comparison(Comparison.failed(Report.UNREADABLE)));
+        assertEquals(
+                R.string.reject_mobile_internal,
+                Texts.comparison(Comparison.failed(Report.INTERNAL)));
+    }
+
+    @Test
+    void answerTheAppCannotReadHasItsOwnTextAndCode() {
+        assertEquals(R.string.reject_mobile_unreadable, Texts.rejection(Report.UNREADABLE));
+        assertNotEquals(Report.INTERNAL, Report.UNREADABLE);
+    }
 }

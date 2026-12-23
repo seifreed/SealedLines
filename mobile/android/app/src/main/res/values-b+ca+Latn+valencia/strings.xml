@@ -78,6 +78,7 @@
     <string name="reject_proto_consent_required">Confirma que tot el tram quedarà visible</string>
     <string name="reject_proto_filler">Eixa posició és de farciment: no hi ha cap missatge per a compartir</string>
     <string name="reject_mobile_internal">No s\'ha pogut mostrar el resultat</string>
+    <string name="reject_mobile_unreadable">L\'aplicació no entén el resultat de la comprovació. El lliurament no es dona per comprovat</string>
     <string name="reject_unknown">No s\'ha pogut comprovar el lliurament</string>
 
     <!-- Avisos del lector de códigos, por código -->

@@ -19,6 +19,7 @@ import java.util.concurrent.Executors;
 public final class VerifyApplication extends Application {
     private Handler core;
     private Executor io;
+    private Presenter.Engine engine = new NativeEngine();
 
     @Override
     public void onCreate() {
@@ -47,9 +48,18 @@ public final class VerifyApplication extends Application {
         return core;
     }
 
+    /**
+     * Cambia el verificador de los estados que se creen después. La aplicación
+     * no lo llama nunca: es la costura por la que las pruebas en dispositivo
+     * inyectan respuestas que el núcleo real no da. En el hilo principal.
+     */
+    void engine(Presenter.Engine replacement) {
+        engine = replacement;
+    }
+
     /** Estado nuevo de la aplicación, con el núcleo vacío. */
     Presenter newPresenter() {
-        Presenter presenter = new Presenter(new NativeEngine(), io, core::post, getMainExecutor());
+        Presenter presenter = new Presenter(engine, io, core::post, getMainExecutor());
         presenter.home();
         return presenter;
     }

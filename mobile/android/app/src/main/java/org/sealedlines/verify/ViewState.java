@@ -32,6 +32,12 @@ final class ViewState {
     final ScanEvent progress;
     /** Veredicto a la vista; `null` fuera de la pantalla de veredicto. */
     final Report report;
+    /**
+     * Referencia que la persona tiene escrita para cotejar. Solo en memoria:
+     * sobrevive al giro de pantalla y se olvida con el veredicto.
+     */
+    final String reference;
+    /** Resultado de cotejar {@link #reference}, no otra anterior. */
     final Comparison comparison;
 
     private ViewState(
@@ -40,38 +46,58 @@ final class ViewState {
             Notice notice,
             ScanEvent progress,
             Report report,
+            String reference,
             Comparison comparison) {
         this.ticket = ticket;
         this.screen = screen;
         this.notice = notice;
         this.progress = progress;
         this.report = report;
+        this.reference = reference;
         this.comparison = comparison;
     }
 
     static ViewState home(long ticket, Notice notice) {
         return new ViewState(
-                ticket, Screen.HOME, notice, ScanEvent.WAITING, null, Comparison.NONE);
+                ticket, Screen.HOME, notice, ScanEvent.WAITING, null, "", Comparison.NONE);
     }
 
     static ViewState scan(long ticket) {
         return new ViewState(
-                ticket, Screen.SCAN, Notice.NONE, ScanEvent.WAITING, null, Comparison.NONE);
+                ticket, Screen.SCAN, Notice.NONE, ScanEvent.WAITING, null, "", Comparison.NONE);
     }
 
     /** La misma lectura con otro progreso. */
     ViewState scanning(ScanEvent event) {
-        return new ViewState(ticket, Screen.SCAN, Notice.NONE, event, null, Comparison.NONE);
+        return new ViewState(ticket, Screen.SCAN, Notice.NONE, event, null, "", Comparison.NONE);
     }
 
     /** El veredicto de la misma petición. */
     ViewState result(Report verdict) {
         return new ViewState(
-                ticket, Screen.RESULT, Notice.NONE, ScanEvent.WAITING, verdict, Comparison.NONE);
+                ticket,
+                Screen.RESULT,
+                Notice.NONE,
+                ScanEvent.WAITING,
+                verdict,
+                "",
+                Comparison.NONE);
     }
 
-    /** El mismo veredicto con el resultado de un cotejo. */
+    /** El mismo veredicto con otra referencia escrita y, por tanto, sin cotejar. */
+    ViewState typed(String typed) {
+        return new ViewState(
+                ticket, Screen.RESULT, Notice.NONE, progress, report, typed, Comparison.NONE);
+    }
+
+    /** El mismo veredicto con el resultado de cotejar la referencia escrita. */
     ViewState compared(Comparison result) {
-        return new ViewState(ticket, Screen.RESULT, Notice.NONE, progress, report, result);
+        return new ViewState(
+                ticket, Screen.RESULT, Notice.NONE, progress, report, reference, result);
+    }
+
+    /** Hay una entrega comprobada a la vista: lo único que se puede cotejar. */
+    boolean verified() {
+        return screen == Screen.RESULT && report.status == Report.Status.VERIFIED;
     }
 }

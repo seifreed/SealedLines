@@ -77,25 +77,104 @@ class ReportTest {
                 "[]",
                 "{}",
                 "{\"status\":\"otro\"}",
-                "{\"status\":\"verified\"}",
-                "{\"status\":\"verified\",\"receiptId\":\"\",\"lines\":[]}",
-                "{\"status\":\"rejected\"}"
+                "{\"status\":7}",
+                "{\"status\":\"rejected\"}",
+                "{\"status\":\"rejected\",\"code\":7}",
+                "{\"status\":\"rejected\",\"code\":\"\"}",
+                "{\"status\":\"rejected\",\"code\":\"PROTO_FORMAT\",\"otro\":1}",
+                "{\"status\":\"unsupported\"}",
+                "{\"status\":\"unsupported\",\"kind\":7}",
+                "{\"status\":\"unsupported\",\"kind\":\"grant\",\"otro\":1}"
             })
-    void whatIsNotUnderstoodIsNeverAVerifiedDelivery(String json) {
+    void whatIsNotUnderstoodIsARejectionOfItsOwn(String json) {
         Report report = Report.parse(json);
 
         assertEquals(Report.Status.REJECTED, report.status);
-        assertEquals(Report.INTERNAL, report.code);
+        assertEquals(Report.UNREADABLE, report.code);
     }
 
     @Test
-    void malformedPositionsAreSkipped() {
-        Report report =
-                Report.parse(
-                        "{\"status\":\"verified\",\"receiptId\":\"r\",\"lines\":[7,{\"position\":2}]}");
+    void missingAnswerIsARejection() {
+        assertEquals(Report.UNREADABLE, Report.parse(null).code);
+        assertEquals(Report.UNREADABLE, Report.from(null).code);
+    }
 
-        assertEquals(1, report.lines.size());
-        assertEquals(2, report.lines.get(0).position);
+    /** Un informe «verified» con esas posiciones en `lines`. */
+    private static String verified(String lines) {
+        return "{\"status\":\"verified\",\"receiptId\":\"r\",\"lines\":" + lines + "}";
+    }
+
+    /**
+     * Hallazgo 22 de la cuarta auditoría: un informe que no se entiende entero
+     * no es una entrega comprobada, aunque diga «verified».
+     */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                // Posición que no es un objeto, junto a otra válida.
+                "[7,{\"position\":2}]",
+                "[{\"position\":1},null]",
+                "[{\"position\":1},\"2\"]",
+                // Posición sin número, con otro tipo o fuera de su sitio.
+                "[{}]",
+                "[{\"alias\":\"A\",\"text\":\"hola\"}]",
+                "[{\"position\":\"1\"}]",
+                "[{\"position\":1.5}]",
+                "[{\"position\":null}]",
+                "[{\"position\":0}]",
+                "[{\"position\":2}]",
+                "[{\"position\":1},{\"position\":1}]",
+                "[{\"position\":1},{\"position\":3}]",
+                "[{\"position\":2},{\"position\":1}]",
+                // Mensaje a medias o con otro tipo.
+                "[{\"position\":1,\"text\":\"hola\"}]",
+                "[{\"position\":1,\"alias\":\"A\"}]",
+                "[{\"position\":1,\"alias\":\"A\",\"text\":7}]",
+                "[{\"position\":1,\"alias\":7,\"text\":\"hola\"}]",
+                "[{\"position\":1,\"alias\":\"A\",\"text\":null}]",
+                // Campo que esta aplicación no conoce.
+                "[{\"position\":1,\"nota\":\"x\"}]",
+                // Sin posiciones.
+                "[]",
+                "{}",
+                "7",
+                "null"
+            })
+    void verifiedReportWithAnUnreadablePositionIsRejected(String lines) {
+        Report report = Report.parse(verified(lines));
+
+        assertEquals(Report.Status.REJECTED, report.status);
+        assertEquals(Report.UNREADABLE, report.code);
+        assertTrue(report.lines.isEmpty());
+        assertEquals("", report.receiptId);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"status\":\"verified\"}",
+                "{\"status\":\"verified\",\"receiptId\":\"r\"}",
+                "{\"status\":\"verified\",\"lines\":[{\"position\":1}]}",
+                "{\"status\":\"verified\",\"receiptId\":\"\",\"lines\":[{\"position\":1}]}",
+                "{\"status\":\"verified\",\"receiptId\":7,\"lines\":[{\"position\":1}]}",
+                "{\"status\":\"verified\",\"receiptId\":\"r\",\"lines\":[{\"position\":1}],"
+                        + "\"aviso\":\"x\"}"
+            })
+    void verifiedReportWithoutItsReferenceOrItsPositionsIsRejected(String json) {
+        Report report = Report.parse(json);
+
+        assertEquals(Report.Status.REJECTED, report.status);
+        assertEquals(Report.UNREADABLE, report.code);
+    }
+
+    @Test
+    void verifiedReportReadInFullIsStillVerified() {
+        Report report =
+                Report.parse(verified("[{\"position\":1,\"alias\":\"A\",\"text\":\"\"}]"));
+
+        assertEquals(Report.Status.VERIFIED, report.status);
+        assertEquals("", report.lines.get(0).text);
+        assertTrue(report.lines.get(0).revealed());
     }
 
     @Test

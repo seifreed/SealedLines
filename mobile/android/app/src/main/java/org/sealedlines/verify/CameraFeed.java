@@ -157,13 +157,23 @@ final class CameraFeed {
 
         @Override
         public void onDisconnected(CameraDevice camera) {
-            camera.close();
-            fail();
+            lost(camera);
         }
 
         @Override
         public void onError(CameraDevice camera, int error) {
-            camera.close();
+            lost(camera);
+        }
+
+        /**
+         * La cámara deja de servir. Si la lectura ya se quedó con ella, la
+         * cierra al terminar; si el fallo llega antes que la apertura, nadie
+         * la tiene y se cierra aquí.
+         */
+        private void lost(CameraDevice camera) {
+            if (!lifecycle.open()) {
+                camera.close();
+            }
             fail();
         }
     }

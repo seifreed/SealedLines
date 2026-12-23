@@ -126,8 +126,7 @@
 
             <TextView
                 android:id="@+id/verdict"
-                style="@style/Heading"
-                android:accessibilityLiveRegion="polite" />
+                style="@style/Heading" />
 
             <TextView
                 android:id="@+id/verdict_body"
