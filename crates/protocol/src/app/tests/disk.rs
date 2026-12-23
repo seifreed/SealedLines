@@ -11,7 +11,7 @@ use crate::{
     test_support::SystemTimed as _,
     transcript::{ImportError, ImportSession},
 };
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 fn phrase() -> Zeroizing<String> {
     Zeroizing::new("frase exclusiva del ensayo de archivos".into())
@@ -37,41 +37,94 @@ fn source() -> SourceCase {
     )
     .unwrap()
 }
-#[test]
-fn v05_v19_v20_real_files_two_vaults_retry_and_cancel() {
-    let _serial = crate::test_support::TEST_LOCK.lock();
-    let directory = directory();
-    let source_path = directory.path().join("source.db");
-    let viewer_path = directory.path().join("viewer.db");
-    let mut source_vault = Vault::create(&source_path, Mode::Source, phrase(), phrase()).unwrap();
-    let mut viewer_vault = Vault::create(&viewer_path, Mode::Viewer, phrase(), phrase()).unwrap();
+/// Almacén de la fuente y del lector en una misma carpeta privada.
+struct TwoVaults {
+    directory: tempfile::TempDir,
+    source: Vault,
+    viewer: Vault,
+}
+impl TwoVaults {
+    fn create() -> Self {
+        let directory = directory();
+        let source = Vault::create(
+            &directory.path().join("source.db"),
+            Mode::Source,
+            phrase(),
+            phrase(),
+        )
+        .unwrap();
+        let viewer = Vault::create(
+            &directory.path().join("viewer.db"),
+            Mode::Viewer,
+            phrase(),
+            phrase(),
+        )
+        .unwrap();
+        Self {
+            directory,
+            source,
+            viewer,
+        }
+    }
+    fn path(&self, name: &str) -> PathBuf {
+        self.directory.path().join(name)
+    }
+    /// Cierra los dos almacenes y los vuelve a abrir, como tras reiniciar.
+    fn restart(self) -> Self {
+        let Self {
+            directory,
+            source,
+            viewer,
+        } = self;
+        source.lock();
+        viewer.lock();
+        let source =
+            Vault::unlock(&directory.path().join("source.db"), Mode::Source, phrase()).unwrap();
+        let viewer =
+            Vault::unlock(&directory.path().join("viewer.db"), Mode::Viewer, phrase()).unwrap();
+        Self {
+            directory,
+            source,
+            viewer,
+        }
+    }
+    /// Emite la entrega inicial de `draft` en `initial.slines`. Devuelve el recibo.
+    fn deliver(&mut self, draft: SourceCase, slots: &[u16]) -> String {
+        let preview = draft.preview_initial(slots).unwrap();
+        let path = self.path("initial.slines");
+        let result = commit_initial(
+            &mut self.source,
+            draft,
+            preview,
+            Some(Output::File(&path)),
+            false,
+        )
+        .unwrap();
+        let ExportResult::Written { receipt_id: id, .. } = result else {
+            panic!("Se debe crear la entrega");
+        };
+        id
+    }
+}
+
+/// Una emisión cancelada no deja nada; una emitida no se duplica ni se
+/// sustituye su archivo.
+fn initial_is_committed_once(vaults: &mut TwoVaults) -> String {
     let draft = source();
     let preview = draft.preview_initial(&[3]).unwrap();
     assert_eq!(
-        commit_initial(&mut source_vault, draft, preview, None, false).unwrap(),
+        commit_initial(&mut vaults.source, draft, preview, None, false).unwrap(),
         ExportResult::Cancelled
     );
-    assert!(source_vault.list_cases(0).unwrap().is_empty());
-    let draft = source();
-    let preview = draft.preview_initial(&[3]).unwrap();
-    let initial_path = directory.path().join("initial.slines");
-    let result = commit_initial(
-        &mut source_vault,
-        draft,
-        preview,
-        Some(Output::File(&initial_path)),
-        false,
-    )
-    .unwrap();
-    let ExportResult::Written { receipt_id: id, .. } = result else {
-        panic!("Se debe crear la entrega");
-    };
+    assert!(vaults.source.list_cases(0).unwrap().is_empty());
+    let id = vaults.deliver(source(), &[3]);
+    let initial_path = vaults.path("initial.slines");
     let duplicate = source();
     let preview = duplicate.preview_initial(&[3]).unwrap();
-    let forbidden = directory.path().join("duplicate.slines");
+    let forbidden = vaults.path("duplicate.slines");
     assert_eq!(
         commit_initial(
-            &mut source_vault,
+            &mut vaults.source,
             duplicate,
             preview,
             Some(Output::File(&forbidden)),
@@ -80,11 +133,11 @@ fn v05_v19_v20_real_files_two_vaults_retry_and_cancel() {
         Err(AppError::Vault(VaultError::Write))
     );
     assert!(!forbidden.exists());
-    assert_eq!(source_vault.list_cases(0).unwrap().len(), 1);
+    assert_eq!(vaults.source.list_cases(0).unwrap().len(), 1);
     let original = std::fs::read(&initial_path).unwrap();
     assert!(matches!(
         retry_export(
-            &mut source_vault,
+            &mut vaults.source,
             &id,
             "initial",
             Some(Output::File(&initial_path))
@@ -93,23 +146,18 @@ fn v05_v19_v20_real_files_two_vaults_retry_and_cancel() {
         ExportResult::Pending { .. }
     ));
     assert_eq!(std::fs::read(&initial_path).unwrap(), original);
-    accept_initial(&mut viewer_vault, &read_exchange(&initial_path).unwrap()).unwrap();
-    let request_path = directory.path().join("request.slines");
-    assert!(matches!(
-        make_request(&mut viewer_vault, &id, 2, Some(Output::File(&request_path))).unwrap(),
-        ExportResult::Written { .. }
-    ));
-    source_vault.lock();
-    viewer_vault.lock();
-    let mut source_vault = Vault::unlock(&source_path, Mode::Source, phrase()).unwrap();
-    let mut viewer_vault = Vault::unlock(&viewer_path, Mode::Viewer, phrase()).unwrap();
-    let request = read_exchange(&request_path).unwrap();
-    let case = source_vault.load_source(&id).unwrap();
+    id
+}
+/// La ampliación que no se pudo escribir queda pendiente y se recupera sin
+/// volver a firmar; el lector la incorpora una sola vez.
+fn grant_is_recovered_and_applied_once(vaults: &mut TwoVaults, id: &str) {
+    let request = read_exchange(&vaults.path("request.slines")).unwrap();
+    let case = vaults.source.load_source(id).unwrap();
     let preview = case.preview_request(&request).unwrap();
-    let absent = directory.path().join("absent").join("grant.slines");
+    let absent = vaults.path("absent").join("grant.slines");
     let result = decide_request(
-        &mut source_vault,
-        &id,
+        &mut vaults.source,
+        id,
         preview,
         true,
         Some(Output::File(&absent)),
@@ -119,11 +167,11 @@ fn v05_v19_v20_real_files_two_vaults_retry_and_cancel() {
     let ExportResult::Pending { operation_id, .. } = result else {
         panic!("Salida recuperable");
     };
-    let grant_path = directory.path().join("grant.slines");
+    let grant_path = vaults.path("grant.slines");
     assert!(matches!(
         retry_export(
-            &mut source_vault,
-            &id,
+            &mut vaults.source,
+            id,
             &operation_id,
             Some(Output::File(&grant_path))
         )
@@ -132,21 +180,21 @@ fn v05_v19_v20_real_files_two_vaults_retry_and_cancel() {
     ));
     let grant = read_exchange(&grant_path).unwrap();
     assert_eq!(
-        accept_grant(&mut viewer_vault, &id, &grant).unwrap(),
+        accept_grant(&mut vaults.viewer, id, &grant).unwrap(),
         ImportResult::Applied
     );
     assert_eq!(
-        accept_grant(&mut viewer_vault, &id, &grant).unwrap(),
+        accept_grant(&mut vaults.viewer, id, &grant).unwrap(),
         ImportResult::AlreadyApplied
     );
     assert!(matches!(
-        viewer_vault.load_viewer(&id).unwrap().visible_lines()[0],
+        vaults.viewer.load_viewer(id).unwrap().visible_lines()[0],
         crate::VisibleLine::Private { position: 1 }
     ));
-    let second_path = directory.path().join("grant-copy.slines");
+    let second_path = vaults.path("grant-copy.slines");
     retry_export(
-        &mut source_vault,
-        &id,
+        &mut vaults.source,
+        id,
         &operation_id,
         Some(Output::File(&second_path)),
     )
@@ -154,68 +202,60 @@ fn v05_v19_v20_real_files_two_vaults_retry_and_cancel() {
     assert_eq!(read_exchange(&second_path).unwrap(), grant);
 }
 #[test]
-fn v2_real_files_two_vaults_keep_the_padding_across_restarts() {
+fn v05_v19_v20_real_files_two_vaults_retry_and_cancel() {
     let _serial = crate::test_support::TEST_LOCK.lock();
-    let directory = directory();
-    let source_path = directory.path().join("source.db");
-    let viewer_path = directory.path().join("viewer.db");
-    let mut source_vault = Vault::create(&source_path, Mode::Source, phrase(), phrase()).unwrap();
-    let mut viewer_vault = Vault::create(&viewer_path, Mode::Viewer, phrase(), phrase()).unwrap();
+    let mut vaults = TwoVaults::create();
+    let id = initial_is_committed_once(&mut vaults);
+    let initial = read_exchange(&vaults.path("initial.slines")).unwrap();
+    accept_initial(&mut vaults.viewer, &initial).unwrap();
+    let request_path = vaults.path("request.slines");
+    assert!(matches!(
+        make_request(
+            &mut vaults.viewer,
+            &id,
+            2,
+            Some(Output::File(&request_path))
+        )
+        .unwrap(),
+        ExportResult::Written { .. }
+    ));
+    let mut vaults = vaults.restart();
+    grant_is_recovered_and_applied_once(&mut vaults, &id);
+}
+
+/// Borrador v2 del tramo de ejemplo.
+fn padded_source() -> SourceCase {
     let mut session = ImportSession::parse(include_bytes!(
         "../../../../../examples/whatsapp/android.txt"
     ))
     .unwrap();
     let review = session.review_range(2, 4).unwrap();
-    let draft = SourceCase::new_v2(
+    SourceCase::new_v2(
         session.accept(review, true, true, true).unwrap(),
         "Destino ficticio".into(),
     )
-    .unwrap();
-    let first = draft.first_position();
-    let filler = if first > 1 { 1 } else { 16 };
-    let preview = draft.preview_initial(&[first + 2]).unwrap();
-    let initial_path = directory.path().join("initial.slines");
-    let result = commit_initial(
-        &mut source_vault,
-        draft,
-        preview,
-        Some(Output::File(&initial_path)),
-        false,
-    )
-    .unwrap();
-    let ExportResult::Written { receipt_id: id, .. } = result else {
-        panic!("Se debe crear la entrega");
-    };
-    accept_initial(&mut viewer_vault, &read_exchange(&initial_path).unwrap()).unwrap();
-    let request_path = directory.path().join("request.slines");
-    let filler_path = directory.path().join("filler.slines");
-    for (position, path) in [(first + 1, &request_path), (filler, &filler_path)] {
-        assert!(matches!(
-            make_request(&mut viewer_vault, &id, position, Some(Output::File(path))).unwrap(),
-            ExportResult::Written { .. }
-        ));
-    }
-    source_vault.lock();
-    viewer_vault.lock();
-    let mut source_vault = Vault::unlock(&source_path, Mode::Source, phrase()).unwrap();
-    let mut viewer_vault = Vault::unlock(&viewer_path, Mode::Viewer, phrase()).unwrap();
-    let case = source_vault.load_source(&id).unwrap();
+    .unwrap()
+}
+/// Tras reiniciar, el expediente conserva versión y relleno: el relleno
+/// pedido se descarta sin archivo y el mensaje real se concede.
+fn padding_survives_and_only_the_message_is_granted(vaults: &mut TwoVaults, id: &str, first: u16) {
+    let case = vaults.source.load_source(id).unwrap();
     assert_eq!(case.format_version(), 2);
     assert_eq!(case.first_position(), first);
     assert_eq!(case.receipt_positions(), 16);
     // El relleno pedido se descarta sin archivo; el mensaje real se concede.
     assert!(matches!(
-        case.preview_request(&read_exchange(&filler_path).unwrap()),
+        case.preview_request(&read_exchange(&vaults.path("filler.slines")).unwrap()),
         Err(Error::Filler)
     ));
     let preview = case
-        .preview_request(&read_exchange(&request_path).unwrap())
+        .preview_request(&read_exchange(&vaults.path("request.slines")).unwrap())
         .unwrap();
-    let grant_path = directory.path().join("grant.slines");
+    let grant_path = vaults.path("grant.slines");
     assert!(matches!(
         decide_request(
-            &mut source_vault,
-            &id,
+            &mut vaults.source,
+            id,
             preview,
             true,
             Some(Output::File(&grant_path)),
@@ -225,10 +265,31 @@ fn v2_real_files_two_vaults_keep_the_padding_across_restarts() {
         ExportResult::Written { .. }
     ));
     assert_eq!(
-        accept_grant(&mut viewer_vault, &id, &read_exchange(&grant_path).unwrap()).unwrap(),
+        accept_grant(&mut vaults.viewer, id, &read_exchange(&grant_path).unwrap()).unwrap(),
         ImportResult::Applied
     );
-    let viewer = viewer_vault.load_viewer(&id).unwrap();
+}
+#[test]
+fn v2_real_files_two_vaults_keep_the_padding_across_restarts() {
+    let _serial = crate::test_support::TEST_LOCK.lock();
+    let mut vaults = TwoVaults::create();
+    let draft = padded_source();
+    let first = draft.first_position();
+    let filler = if first > 1 { 1 } else { 16 };
+    let id = vaults.deliver(draft, &[first + 2]);
+    let initial = read_exchange(&vaults.path("initial.slines")).unwrap();
+    accept_initial(&mut vaults.viewer, &initial).unwrap();
+    let request_path = vaults.path("request.slines");
+    let filler_path = vaults.path("filler.slines");
+    for (position, path) in [(first + 1, &request_path), (filler, &filler_path)] {
+        assert!(matches!(
+            make_request(&mut vaults.viewer, &id, position, Some(Output::File(path))).unwrap(),
+            ExportResult::Written { .. }
+        ));
+    }
+    let mut vaults = vaults.restart();
+    padding_survives_and_only_the_message_is_granted(&mut vaults, &id, first);
+    let viewer = vaults.viewer.load_viewer(&id).unwrap();
     assert_eq!(viewer.format_version(), 2);
     let lines = viewer.visible_lines();
     assert_eq!(lines.len(), 16);
@@ -381,33 +442,23 @@ fn assert_clean(events: &[Value]) {
     }
 }
 
-#[test]
-fn log_export_results_overwrite_refused_and_pending_carry_step_and_kind() {
-    let _serial = crate::test_support::TEST_LOCK.lock();
-    let directory = directory();
-    let mut vault = Vault::create(
-        &directory.path().join("source.db"),
-        Mode::Source,
-        phrase(),
-        phrase(),
-    )
-    .unwrap();
+/// Emisión cancelada: un único evento de detalle, sin avisos.
+fn assert_cancelled_commit_logged(vault: &mut Vault) {
     let draft = source();
     let preview = draft.preview_initial(&[3]).unwrap();
-    let (result, events) =
-        capture(|| commit_initial(&mut vault, draft, preview, None, false).unwrap());
+    let (result, events) = capture(|| commit_initial(vault, draft, preview, None, false).unwrap());
     assert_eq!(result, ExportResult::Cancelled);
     assert_clean(&events);
     assert_eq!(events.len(), 1);
     assert_eq!(events[0]["event_name"], "delivery.initial");
     assert_eq!(events[0]["result"], "cancelled");
-
+}
+/// Emisión escrita: reserva, escritura y resultado, con el tamaño del archivo.
+fn assert_written_commit_logged(vault: &mut Vault, path: &Path) -> String {
     let draft = source();
     let preview = draft.preview_initial(&[3]).unwrap();
-    let path = directory.path().join("initial.slines");
-    let (result, events) = capture(|| {
-        commit_initial(&mut vault, draft, preview, Some(Output::File(&path)), false).unwrap()
-    });
+    let (result, events) =
+        capture(|| commit_initial(vault, draft, preview, Some(Output::File(path)), false).unwrap());
     let ExportResult::Written { receipt_id: id, .. } = result else {
         panic!("Se debe crear la entrega");
     };
@@ -417,7 +468,7 @@ fn log_export_results_overwrite_refused_and_pending_carry_step_and_kind() {
             .iter()
             .all(|e| e["level"] != "WARN" && e["level"] != "ERROR")
     );
-    let size = std::fs::metadata(&path).unwrap().len();
+    let size = std::fs::metadata(path).unwrap().len();
     let reserved = named(&events, "outbox.reserve");
     assert_eq!(reserved[0]["kind"], "initial");
     assert_eq!(reserved[0]["bytes"], size);
@@ -429,10 +480,12 @@ fn log_export_results_overwrite_refused_and_pending_carry_step_and_kind() {
     assert_eq!(resolved.len(), 1);
     assert_eq!(resolved[0]["level"], "DEBUG");
     assert_eq!(resolved[0]["result"], "written");
-
-    // El destino existe: no se sustituye y la salida queda pendiente.
+    id
+}
+/// El destino existe: no se sustituye y la salida queda pendiente.
+fn assert_overwrite_refusal_logged(vault: &mut Vault, id: &str, path: &Path) {
     let (result, events) =
-        capture(|| retry_export(&mut vault, &id, "initial", Some(Output::File(&path))).unwrap());
+        capture(|| retry_export(vault, id, "initial", Some(Output::File(path))).unwrap());
     assert!(matches!(result, ExportResult::Pending { .. }));
     assert_clean(&events);
     let refused = named(&events, "file.overwrite_refused");
@@ -443,11 +496,11 @@ fn log_export_results_overwrite_refused_and_pending_carry_step_and_kind() {
     assert!(named(&events, "delivery.pending").is_empty());
     assert_eq!(named(&events, "delivery.retry")[0]["result"], "pending");
     assert!(events.iter().all(|e| e["level"] != "ERROR"));
-
-    // La carpeta de destino no existe: pendiente, con el paso y el tipo de error.
-    let absent = directory.path().join("absent").join("initial.slines");
+}
+/// La carpeta de destino no existe: pendiente, con el paso y el tipo de error.
+fn assert_missing_folder_logged(vault: &mut Vault, id: &str, absent: &Path) {
     let (result, events) =
-        capture(|| retry_export(&mut vault, &id, "initial", Some(Output::File(&absent))).unwrap());
+        capture(|| retry_export(vault, id, "initial", Some(Output::File(absent))).unwrap());
     assert!(matches!(result, ExportResult::Pending { .. }));
     assert_clean(&events);
     let pending = named(&events, "delivery.pending");
@@ -457,18 +510,38 @@ fn log_export_results_overwrite_refused_and_pending_carry_step_and_kind() {
     assert_eq!(pending[0]["error_type"], "NotFound");
     assert!(named(&events, "file.overwrite_refused").is_empty());
     assert_eq!(named(&events, "delivery.retry")[0]["result"], "pending");
-
-    // Operación inexistente: un aviso del almacén y ningún resultado.
+}
+/// Operación inexistente: un aviso del almacén y ningún resultado.
+fn assert_unknown_operation_logged(vault: &mut Vault, id: &str, absent: &Path) {
     let (result, events) =
-        capture(|| retry_export(&mut vault, &id, "desconocida", Some(Output::File(&absent))));
+        capture(|| retry_export(vault, id, "desconocida", Some(Output::File(absent))));
     assert_eq!(result, Err(AppError::Vault(VaultError::Open)));
     assert_clean(&events);
     assert_eq!(events.len(), 1);
     assert_eq!(events[0]["event_name"], "outbox.not_found");
     assert_eq!(events[0]["level"], "WARN");
     for event in &events {
-        assert!(!event.to_string().contains(&id));
+        assert!(!event.to_string().contains(id));
     }
+}
+#[test]
+fn log_export_results_overwrite_refused_and_pending_carry_step_and_kind() {
+    let _serial = crate::test_support::TEST_LOCK.lock();
+    let directory = directory();
+    let mut vault = Vault::create(
+        &directory.path().join("source.db"),
+        Mode::Source,
+        phrase(),
+        phrase(),
+    )
+    .unwrap();
+    assert_cancelled_commit_logged(&mut vault);
+    let path = directory.path().join("initial.slines");
+    let id = assert_written_commit_logged(&mut vault, &path);
+    assert_overwrite_refusal_logged(&mut vault, &id, &path);
+    let absent = directory.path().join("absent").join("initial.slines");
+    assert_missing_folder_logged(&mut vault, &id, &absent);
+    assert_unknown_operation_logged(&mut vault, &id, &absent);
 }
 
 #[test]
@@ -513,72 +586,177 @@ fn log_read_rejections_carry_reason_kind_and_limit() {
     assert_eq!(rejected[3]["reason"], "extension");
 }
 
-#[test]
-fn log_never_leaks_paths_phrases_text_labels_or_identifiers() {
-    let _serial = crate::test_support::TEST_LOCK.lock();
-    const PHRASE: &str = "FRASE_CENTINELA_de_acceso_91";
-    const WRONG: &str = "OTRA_FRASE_CENTINELA_err_92";
-    const FOLDER: &str = "CARPETA_CENTINELA_";
-    const FILE: &str = "ARCHIVO_CENTINELA";
-    const TEXT: &str = "TEXTO_CENTINELA_PRIVADO";
-    const LABEL: &str = "ETIQUETA_CENTINELA";
-    let secret = |text: &str| Zeroizing::new(String::from(text));
-    let directory = tempfile::Builder::new().prefix(FOLDER).tempdir().unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+const LEAK_PHRASE: &str = "FRASE_CENTINELA_de_acceso_91";
+const LEAK_WRONG: &str = "OTRA_FRASE_CENTINELA_err_92";
+const LEAK_FOLDER: &str = "CARPETA_CENTINELA_";
+const LEAK_FILE: &str = "ARCHIVO_CENTINELA";
+const LEAK_TEXT: &str = "TEXTO_CENTINELA_PRIVADO";
+const LEAK_LABEL: &str = "ETIQUETA_CENTINELA";
+/// Eventos por los que la prueba de fugas debe pasar: éxitos, avisos y errores.
+const LEAK_EVENTS: [&str; 35] = [
+    "vault.create",
+    "vault.open",
+    "vault.close",
+    "vault.migrate",
+    "vault.save",
+    "vault.key_rejected",
+    "vault.lock_contention",
+    "vault.open_rejected",
+    "vault.create_rejected",
+    "vault.mode_mismatch",
+    "vault.stale_write",
+    "vault.write_failed",
+    "outbox.reserve",
+    "outbox.read",
+    "outbox.mark_written",
+    "outbox.not_found",
+    "outbox.list",
+    "case.load",
+    "case.list",
+    "case.not_found",
+    "case.delete",
+    "case.delete_refused",
+    "file.read",
+    "file.read_rejected",
+    "file.overwrite_refused",
+    "privacy.directory_failed",
+    "delivery.pending",
+    "delivery.written",
+    "delivery.initial",
+    "delivery.decision",
+    "delivery.accept_initial",
+    "delivery.accept_grant",
+    "delivery.rejected",
+    "delivery.retry",
+    "request.make",
+];
+
+fn leak_secret(text: &str) -> Zeroizing<String> {
+    Zeroizing::new(String::from(text))
+}
+/// Carpeta y nombres de archivo con centinelas que no pueden salir en un registro.
+struct LeakBench {
+    directory: tempfile::TempDir,
+}
+/// Lo que el camino feliz deja para provocar después los fallos.
+struct LeakExchange {
+    id: String,
+    request_id: String,
+    grant_id: String,
+    delivery: Vec<u8>,
+    grant: Vec<u8>,
+    request_path: PathBuf,
+    grant_path: PathBuf,
+}
+impl LeakBench {
+    fn new() -> Self {
+        let directory = tempfile::Builder::new()
+            .prefix(LEAK_FOLDER)
+            .tempdir()
+            .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700))
+                .unwrap();
+        }
+        Self { directory }
     }
-    let file = |name: &str| directory.path().join(format!("{FILE}_{name}"));
-    let draft = || {
+    fn file(&self, name: &str) -> PathBuf {
+        self.directory.path().join(format!("{LEAK_FILE}_{name}"))
+    }
+    fn draft(&self) -> SourceCase {
         SourceCase::new(
             (1..=3)
                 .map(|n| crate::FrozenLine {
                     // El protocolo solo admite alias de una letra.
                     alias: if n == 2 { "B" } else { "A" }.into(),
-                    text: format!("{TEXT} número {n}"),
+                    text: format!("{LEAK_TEXT} número {n}"),
                 })
                 .collect(),
-            LABEL.into(),
+            LEAK_LABEL.into(),
         )
         .unwrap()
-    };
-    let (identifiers, events) = capture_all(|| {
-        let source_path = file("source.db");
-        let viewer_path = file("viewer.db");
-        let mut origin =
-            Vault::create(&source_path, Mode::Source, secret(PHRASE), secret(PHRASE)).unwrap();
-        let mut viewer =
-            Vault::create(&viewer_path, Mode::Viewer, secret(PHRASE), secret(PHRASE)).unwrap();
-
-        // Camino feliz completo entre los dos almacenes.
-        let case = draft();
-        let preview = case.preview_initial(&[3]).unwrap();
-        let initial = file("initial.slines");
-        let ExportResult::Written { receipt_id: id, .. } = commit_initial(
-            &mut origin,
-            case,
-            preview,
-            Some(Output::File(&initial)),
-            false,
+    }
+    /// Todo lo que la prueba ejerce, entre dos almacenes. Devuelve los
+    /// identificadores que tampoco pueden salir en el registro.
+    fn exercise(&self) -> Vec<String> {
+        let source_path = self.file("source.db");
+        let viewer_path = self.file("viewer.db");
+        let mut origin = Vault::create(
+            &source_path,
+            Mode::Source,
+            leak_secret(LEAK_PHRASE),
+            leak_secret(LEAK_PHRASE),
         )
-        .unwrap() else {
+        .unwrap();
+        let mut viewer = Vault::create(
+            &viewer_path,
+            Mode::Viewer,
+            leak_secret(LEAK_PHRASE),
+            leak_secret(LEAK_PHRASE),
+        )
+        .unwrap();
+        let exchange = self.happy_path(&mut origin, &mut viewer);
+        self.failed_exports(&mut origin, &mut viewer, &exchange);
+        self.failed_inputs(&mut viewer, &exchange.id);
+        assert!(origin.delete_case(&exchange.id, false).is_err());
+        assert!(Vault::unlock(&source_path, Mode::Source, leak_secret(LEAK_PHRASE)).is_err());
+        origin.delete_case(&exchange.id, true).unwrap();
+        origin.lock();
+        viewer.lock();
+        self.failed_openings(&source_path);
+        Vault::unlock(&viewer_path, Mode::Viewer, leak_secret(LEAK_PHRASE))
+            .unwrap()
+            .lock();
+        vec![exchange.id, exchange.request_id, exchange.grant_id]
+    }
+    /// Camino feliz completo entre los dos almacenes.
+    fn happy_path(&self, origin: &mut Vault, viewer: &mut Vault) -> LeakExchange {
+        let case = self.draft();
+        let preview = case.preview_initial(&[3]).unwrap();
+        let initial = self.file("initial.slines");
+        let ExportResult::Written { receipt_id: id, .. } =
+            commit_initial(origin, case, preview, Some(Output::File(&initial)), false).unwrap()
+        else {
             panic!("Se debe crear la entrega");
         };
         let delivery = read_exchange(&initial).unwrap();
-        assert_eq!(accept_initial(&mut viewer, &delivery).unwrap(), id);
-        assert_eq!(accept_initial(&mut viewer, &delivery).unwrap(), id);
-        let request_path = file("request.slines");
+        assert_eq!(accept_initial(viewer, &delivery).unwrap(), id);
+        assert_eq!(accept_initial(viewer, &delivery).unwrap(), id);
+        let request_path = self.file("request.slines");
         let ExportResult::Written {
             operation_id: request_id,
             ..
-        } = make_request(&mut viewer, &id, 2, Some(Output::File(&request_path))).unwrap()
+        } = make_request(viewer, &id, 2, Some(Output::File(&request_path))).unwrap()
         else {
             panic!("Petición escrita");
         };
-        let request = read_exchange(&request_path).unwrap();
+        let (grant_id, grant_path, grant) = self.granted(origin, viewer, &id, &request_path);
+        assert_eq!(origin.list_cases(0).unwrap(), std::slice::from_ref(&id));
+        assert_eq!(origin.operations(&id).unwrap().len(), 2);
+        LeakExchange {
+            id,
+            request_id,
+            grant_id,
+            delivery,
+            grant,
+            request_path,
+            grant_path,
+        }
+    }
+    /// La fuente concede la petición —primero hacia una carpeta ausente— y el
+    /// lector incorpora la ampliación.
+    fn granted(
+        &self,
+        origin: &mut Vault,
+        viewer: &mut Vault,
+        id: &str,
+        request_path: &Path,
+    ) -> (String, PathBuf, Vec<u8>) {
+        let request = read_exchange(request_path).unwrap();
         let preview = origin
-            .load_source(&id)
+            .load_source(id)
             .unwrap()
             .preview_request(&request)
             .unwrap();
@@ -586,186 +764,190 @@ fn log_never_leaks_paths_phrases_text_labels_or_identifiers() {
             operation_id: grant_id,
             ..
         } = decide_request(
-            &mut origin,
-            &id,
+            origin,
+            id,
             preview,
             true,
-            Some(Output::File(&file("absent").join("grant.slines"))),
+            Some(Output::File(&self.file("absent").join("grant.slines"))),
             false,
         )
         .unwrap()
         else {
             panic!("Salida recuperable");
         };
-        let grant_path = file("grant.slines");
+        let grant_path = self.file("grant.slines");
         assert!(matches!(
-            retry_export(&mut origin, &id, &grant_id, Some(Output::File(&grant_path))).unwrap(),
+            retry_export(origin, id, &grant_id, Some(Output::File(&grant_path))).unwrap(),
             ExportResult::Written { .. }
         ));
         let grant = read_exchange(&grant_path).unwrap();
         assert_eq!(
-            accept_grant(&mut viewer, &id, &grant).unwrap(),
+            accept_grant(viewer, id, &grant).unwrap(),
             ImportResult::Applied
         );
         assert_eq!(
-            accept_grant(&mut viewer, &id, &grant).unwrap(),
+            accept_grant(viewer, id, &grant).unwrap(),
             ImportResult::AlreadyApplied
         );
-        assert_eq!(origin.list_cases(0).unwrap(), std::slice::from_ref(&id));
-        assert_eq!(origin.operations(&id).unwrap().len(), 2);
-
-        // Caminos de fallo.
+        (grant_id, grant_path, grant)
+    }
+    /// Caminos de fallo de las salidas y de las entregas.
+    fn failed_exports(&self, origin: &mut Vault, viewer: &mut Vault, exchange: &LeakExchange) {
+        let LeakExchange {
+            id,
+            grant_id,
+            delivery,
+            grant,
+            request_path,
+            grant_path,
+            ..
+        } = exchange;
         assert!(matches!(
-            retry_export(&mut origin, &id, &grant_id, Some(Output::File(&grant_path))).unwrap(),
+            retry_export(origin, id, grant_id, Some(Output::File(grant_path))).unwrap(),
             ExportResult::Pending { .. }
         ));
         assert!(
             retry_export(
-                &mut origin,
-                &id,
+                origin,
+                id,
                 "OPERACION_CENTINELA",
-                Some(Output::File(&grant_path))
+                Some(Output::File(grant_path))
             )
             .is_err()
         );
-        assert!(retry_export(&mut origin, &id, &grant_id, None).is_ok());
-        let duplicate = draft();
+        assert!(retry_export(origin, id, grant_id, None).is_ok());
+        let duplicate = self.draft();
         let preview = duplicate.preview_initial(&[3]).unwrap();
         assert!(
             commit_initial(
-                &mut origin,
+                origin,
                 duplicate,
                 preview,
-                Some(Output::File(&file("duplicate.slines"))),
+                Some(Output::File(&self.file("duplicate.slines"))),
                 false
             )
             .is_err()
         );
-        assert!(accept_grant(&mut viewer, &id, &delivery).is_err());
-        assert!(accept_grant(&mut viewer, "RECIBO_CENTINELA", &grant).is_err());
-        assert!(accept_initial(&mut origin, &delivery).is_err());
-        assert!(make_request(&mut origin, &id, 1, Some(Output::File(&request_path))).is_err());
+        assert!(accept_grant(viewer, id, delivery).is_err());
+        assert!(accept_grant(viewer, "RECIBO_CENTINELA", grant).is_err());
+        assert!(accept_initial(origin, delivery).is_err());
+        assert!(make_request(origin, id, 1, Some(Output::File(request_path))).is_err());
         assert!(origin.load_source("RECIBO_CENTINELA").is_err());
-        let mut stale = viewer.load_viewer(&id).unwrap();
-        let mut current = viewer.load_viewer(&id).unwrap();
-        current.compare_receipt(&id).unwrap();
+    }
+    /// Escritura obsoleta y archivos de entrada que se rechazan.
+    fn failed_inputs(&self, viewer: &mut Vault, id: &str) {
+        let mut stale = viewer.load_viewer(id).unwrap();
+        let mut current = viewer.load_viewer(id).unwrap();
+        current.compare_receipt(id).unwrap();
         viewer.save_viewer(&current).unwrap();
         stale.make_request(1).unwrap();
         assert!(viewer.save_viewer(&stale).is_err());
-        assert!(read_exchange(&file("ausente.slines")).is_err());
-        assert!(read_exchange(directory.path()).is_err());
-        assert!(read_transcript(&file("conversation.zip")).is_err());
-        std::fs::write(file("conversation.txt"), format!("{TEXT} sin formato")).unwrap();
-        let _ = read_transcript(&file("conversation.txt"));
-        assert!(read_bounded(&file("conversation.txt"), 3).is_err());
+        assert!(read_exchange(&self.file("ausente.slines")).is_err());
+        assert!(read_exchange(self.directory.path()).is_err());
+        assert!(read_transcript(&self.file("conversation.zip")).is_err());
+        std::fs::write(
+            self.file("conversation.txt"),
+            format!("{LEAK_TEXT} sin formato"),
+        )
+        .unwrap();
+        let _ = read_transcript(&self.file("conversation.txt"));
+        assert!(read_bounded(&self.file("conversation.txt"), 3).is_err());
         assert!(
-            crate::store::privacy::private_directory(&file("conversation.txt").join("sub"))
+            crate::store::privacy::private_directory(&self.file("conversation.txt").join("sub"))
                 .is_err()
         );
-        assert!(origin.delete_case(&id, false).is_err());
-        assert!(Vault::unlock(&source_path, Mode::Source, secret(PHRASE)).is_err());
-        origin.delete_case(&id, true).unwrap();
-        origin.lock();
-        viewer.lock();
-        assert!(Vault::unlock(&source_path, Mode::Source, secret(WRONG)).is_err());
-        assert!(Vault::unlock(&source_path, Mode::Viewer, secret(PHRASE)).is_err());
-        assert!(Vault::unlock(&source_path, Mode::Source, secret("corta")).is_err());
-        assert!(Vault::create(&source_path, Mode::Source, secret(PHRASE), secret(PHRASE)).is_err());
+    }
+    /// Aperturas y creaciones que el almacén rechaza.
+    fn failed_openings(&self, source_path: &Path) {
+        let secret = leak_secret;
+        assert!(Vault::unlock(source_path, Mode::Source, secret(LEAK_WRONG)).is_err());
+        assert!(Vault::unlock(source_path, Mode::Viewer, secret(LEAK_PHRASE)).is_err());
+        assert!(Vault::unlock(source_path, Mode::Source, secret("corta")).is_err());
         assert!(
             Vault::create(
-                &file("otra.db"),
+                source_path,
                 Mode::Source,
-                secret(PHRASE),
-                secret(WRONG)
+                secret(LEAK_PHRASE),
+                secret(LEAK_PHRASE)
             )
             .is_err()
         );
-        assert!(Vault::unlock(&file("ausente.db"), Mode::Source, secret(PHRASE)).is_err());
-        std::fs::write(file("ajeno.db"), format!("{TEXT} que no es un almacén")).unwrap();
+        assert!(
+            Vault::create(
+                &self.file("otra.db"),
+                Mode::Source,
+                secret(LEAK_PHRASE),
+                secret(LEAK_WRONG)
+            )
+            .is_err()
+        );
+        assert!(
+            Vault::unlock(&self.file("ausente.db"), Mode::Source, secret(LEAK_PHRASE)).is_err()
+        );
+        std::fs::write(
+            self.file("ajeno.db"),
+            format!("{LEAK_TEXT} que no es un almacén"),
+        )
+        .unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(file("ajeno.db"), std::fs::Permissions::from_mode(0o600))
-                .unwrap();
+            std::fs::set_permissions(
+                self.file("ajeno.db"),
+                std::fs::Permissions::from_mode(0o600),
+            )
+            .unwrap();
         }
-        assert!(Vault::unlock(&file("ajeno.db"), Mode::Source, secret(PHRASE)).is_err());
-        Vault::unlock(&viewer_path, Mode::Viewer, secret(PHRASE))
+        assert!(Vault::unlock(&self.file("ajeno.db"), Mode::Source, secret(LEAK_PHRASE)).is_err());
+    }
+    /// Textos que ningún evento puede contener.
+    fn forbidden(&self, identifiers: Vec<String>) -> Vec<String> {
+        let folder = self.directory.path().to_string_lossy().into_owned();
+        let folder_name = self
+            .directory
+            .path()
+            .file_name()
             .unwrap()
-            .lock();
-        vec![id, request_id, grant_id]
-    });
+            .to_string_lossy()
+            .into_owned();
+        let mut forbidden: Vec<String> = [
+            LEAK_PHRASE,
+            LEAK_WRONG,
+            "corta",
+            LEAK_FOLDER,
+            LEAK_FILE,
+            LEAK_TEXT,
+            LEAK_LABEL,
+            "CENTINELA",
+            ".slines",
+            ".db",
+            ".txt",
+            ".zip",
+        ]
+        .map(String::from)
+        .to_vec();
+        forbidden.push(folder);
+        forbidden.push(folder_name);
+        if let Some(temporary) = std::env::temp_dir().to_str() {
+            forbidden.push(temporary.trim_end_matches('/').to_owned());
+        }
+        forbidden.extend(identifiers);
+        forbidden
+    }
+}
+
+#[test]
+fn log_never_leaks_paths_phrases_text_labels_or_identifiers() {
+    let _serial = crate::test_support::TEST_LOCK.lock();
+    let bench = LeakBench::new();
+    let (identifiers, events) = capture_all(|| bench.exercise());
     assert_clean(&events);
     // La prueba no es vacía: ha pasado por éxitos, avisos y errores.
-    for name in [
-        "vault.create",
-        "vault.open",
-        "vault.close",
-        "vault.migrate",
-        "vault.save",
-        "vault.key_rejected",
-        "vault.lock_contention",
-        "vault.open_rejected",
-        "vault.create_rejected",
-        "vault.mode_mismatch",
-        "vault.stale_write",
-        "vault.write_failed",
-        "outbox.reserve",
-        "outbox.read",
-        "outbox.mark_written",
-        "outbox.not_found",
-        "outbox.list",
-        "case.load",
-        "case.list",
-        "case.not_found",
-        "case.delete",
-        "case.delete_refused",
-        "file.read",
-        "file.read_rejected",
-        "file.overwrite_refused",
-        "privacy.directory_failed",
-        "delivery.pending",
-        "delivery.written",
-        "delivery.initial",
-        "delivery.decision",
-        "delivery.accept_initial",
-        "delivery.accept_grant",
-        "delivery.rejected",
-        "delivery.retry",
-        "request.make",
-    ] {
+    for name in LEAK_EVENTS {
         assert!(!named(&events, name).is_empty(), "falta {name}");
     }
     let all: String = events.iter().map(|e| format!("{e}\n")).collect();
-    let folder = directory.path().to_string_lossy().into_owned();
-    let folder_name = directory
-        .path()
-        .file_name()
-        .unwrap()
-        .to_string_lossy()
-        .into_owned();
-    let mut forbidden: Vec<String> = [
-        PHRASE,
-        WRONG,
-        "corta",
-        FOLDER,
-        FILE,
-        TEXT,
-        LABEL,
-        "CENTINELA",
-        ".slines",
-        ".db",
-        ".txt",
-        ".zip",
-    ]
-    .map(String::from)
-    .to_vec();
-    forbidden.push(folder);
-    forbidden.push(folder_name);
-    if let Some(temporary) = std::env::temp_dir().to_str() {
-        forbidden.push(temporary.trim_end_matches('/').to_owned());
-    }
-    forbidden.extend(identifiers);
-    for secret in &forbidden {
+    for secret in &bench.forbidden(identifiers) {
         assert!(secret.len() >= 3, "centinela demasiado corto");
         assert!(!all.contains(secret.as_str()), "fuga de {secret:?}");
     }

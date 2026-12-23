@@ -252,8 +252,10 @@ fn view(screen: Screen) -> View {
     }
 }
 
+/// JSON de la vista. Si no se pudiera serializar, la cadena vacía hace
+/// fallar la comparación con el texto dorado.
 fn json(view: &View) -> String {
-    serde_json::to_string(view).unwrap()
+    serde_json::to_string(view).unwrap_or_default()
 }
 
 fn lines() -> Vec<Line> {
@@ -409,8 +411,7 @@ fn ipc_golden_import_screen() {
     );
 }
 
-#[test]
-fn ipc_golden_case_preview_and_demo_screens() {
+fn assert_case_screen_is_golden() {
     let case = Screen::Case {
         case: CaseView {
             receipt_id: "recibo".into(),
@@ -434,6 +435,9 @@ fn ipc_golden_case_preview_and_demo_screens() {
             LINES
         ))
     );
+}
+
+fn assert_preview_screen_is_golden() {
     let preview = Screen::Preview {
         preview: PreviewView {
             exposure: Some(exposure()),
@@ -459,6 +463,9 @@ fn ipc_golden_case_preview_and_demo_screens() {
             EXPOSURE, LINES
         ))
     );
+}
+
+fn assert_demo_screen_is_golden() {
     let demo = Screen::Demo {
         stage: 2,
         lines: lines(),
@@ -476,4 +483,11 @@ fn ipc_golden_case_preview_and_demo_screens() {
             LINES, EXPOSURE
         ))
     );
+}
+
+#[test]
+fn ipc_golden_case_preview_and_demo_screens() {
+    assert_case_screen_is_golden();
+    assert_preview_screen_is_golden();
+    assert_demo_screen_is_golden();
 }

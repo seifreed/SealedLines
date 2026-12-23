@@ -30,12 +30,14 @@ existing() {
   return 0
 }
 all_sources=$(existing crates/*/src src-tauri/src)
-# Dominio y aplicación: las capas que no pueden tocar el sistema.
+# Dominio y aplicación: las capas que no pueden tocar el sistema. Mientras
+# `store` y `desktop` sean árboles de módulos del dominio, se descuentan.
 inner_sources=$(existing crates/protocol/src crates/app/src)
 # shellcheck disable=SC2086
 production $all_sources >"$work/production"
 # shellcheck disable=SC2086
-production $inner_sources >"$work/inner"
+production $inner_sources |
+  grep -v -e '^crates/protocol/src/store/' -e '^crates/protocol/src/desktop/' >"$work/inner" || true
 
 # Cuenta las líneas que casan con el patrón en la lista de archivos dada.
 matches() {
@@ -121,6 +123,74 @@ row C2 "Dependencias entre crates fuera de la lista" "$(dependency_rows C2 | wc 
 dependency_rows C2 | detail
 row C2 "Crates de la estructura final sin extraer" "$(dependency_rows C2M | wc -l | tr -d ' ')" 0
 dependency_rows C2M | detail
+
+# Regla de dependencias entre las cuatro capas, por las rutas que nombra cada
+# archivo de producción. Vale igual cuando las capas son árboles de módulos
+# de un crate (`crate::store`) que cuando son crates (`sealedlines_store`).
+node - "$work/production" >"$work/layers" <<'EOF'
+const { readFileSync } = require("node:fs");
+const files = readFileSync(process.argv[2], "utf8").split("\n").filter(Boolean);
+// Capas que cada una no puede nombrar. El dominio no figura: todas lo usan.
+const forbidden = {
+  domain: ["app", "store", "desktop"],
+  app: ["store", "desktop"],
+  store: ["desktop"],
+  desktop: ["store"],
+};
+const layerOf = (file) => {
+  const match = file.match(/^crates\/(protocol|app|store|desktop)\/src\/(?:(app|store|desktop)\/)?/);
+  if (!match) return null;
+  if (match[1] !== "protocol") return match[1];
+  return match[2] ?? "domain";
+};
+// Primer segmento de cada elemento de un árbol `{a::b, c, d::{e}}`.
+const heads = (tree) => {
+  const names = [];
+  let depth = 0;
+  let item = "";
+  for (const character of `${tree},`) {
+    if (character === "{") depth += 1;
+    if (character === "}") depth -= 1;
+    if (character === "," && depth === 0) {
+      const name = item.match(/^\s*([a-z_]+)/);
+      if (name) names.push(name[1]);
+      item = "";
+    } else {
+      item += character;
+    }
+  }
+  return names;
+};
+// Capas que nombra el código: `crate::capa`, `crate::{capa::…}`, `super::capa`
+// y los crates `sealedlines_capa`.
+const named = (source) => {
+  const code = source.replace(/\/\/.*$/gm, "");
+  const names = new Set();
+  for (const match of code.matchAll(/\b(?:crate|super)::([a-z_]+)/g)) names.add(match[1]);
+  for (const match of code.matchAll(/\bsealedlines_([a-z]+)/g)) names.add(match[1]);
+  for (const match of code.matchAll(/\bcrate::\{/g)) {
+    let depth = 1;
+    let end = match.index + match[0].length;
+    while (depth > 0 && end < code.length) {
+      if (code[end] === "{") depth += 1;
+      if (code[end] === "}") depth -= 1;
+      end += 1;
+    }
+    for (const name of heads(code.slice(match.index + match[0].length, end - 1))) names.add(name);
+  }
+  return names;
+};
+for (const file of files) {
+  const layer = layerOf(file);
+  if (!layer) continue;
+  const names = named(readFileSync(file, "utf8"));
+  for (const other of forbidden[layer]) {
+    if (names.has(other)) console.log(`${file}: ${layer} -> ${other}`);
+  }
+}
+EOF
+row C2 "Importaciones entre capas fuera de la regla" "$(wc -l <"$work/layers" | tr -d ' ')" 0
+detail <"$work/layers"
 
 # --- C3: el dominio y la aplicación no tocan el sistema ---------------------
 grep -v '/metrics\.rs$' "$work/inner" >"$work/inner_no_metrics" || true

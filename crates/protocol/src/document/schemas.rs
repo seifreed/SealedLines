@@ -33,6 +33,9 @@ const ALL: [Schema; 8] = [
     Schema::ReceiptV2,
 ];
 
+// Punto único de `expect` de los esquemas: son archivos del repositorio
+// embebidos al compilar y `tests/contracts.rs` los ejercita todos, así que
+// un fallo aquí es un defecto de compilación, no una entrada del usuario.
 static VALIDATORS: LazyLock<[jsonschema::Validator; 8]> = LazyLock::new(|| {
     let started = crate::metrics::start();
     let validators = ALL.map(|schema| {

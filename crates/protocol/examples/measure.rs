@@ -4,18 +4,24 @@ use sealedlines_protocol::{
     transcript::{INPUT_LIMIT, ImportSession},
     verify_initial,
 };
-use std::time::Instant;
-fn measure(mut operation: impl FnMut()) -> (f64, f64) {
+use std::{io::Write, time::Instant};
+
+type Outcome = Result<(), Box<dyn std::error::Error>>;
+/// Mediana y máximo, en milisegundos, de diez ejecuciones.
+fn measure(
+    mut operation: impl FnMut() -> Outcome,
+) -> Result<(f64, f64), Box<dyn std::error::Error>> {
     let mut samples = Vec::new();
     for _ in 0..10 {
         let start = Instant::now();
-        operation();
+        operation()?;
         samples.push(start.elapsed().as_secs_f64() * 1000.0);
     }
     samples.sort_by(f64::total_cmp);
-    ((samples[4] + samples[5]) / 2.0, samples[9])
+    Ok(((samples[4] + samples[5]) / 2.0, samples[9]))
 }
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> Outcome {
+    let mut output = std::io::stdout();
     let mut line = "21/12/26, 9:15 - A: ".to_string();
     line.push_str(&"x".repeat(255 - line.len()));
     line.push('\n');
@@ -23,12 +29,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let transcript = line.repeat(INPUT_LIMIT / 256);
     assert_eq!(transcript.len(), INPUT_LIMIT);
     let (median, max) = measure(|| {
-        let session = ImportSession::parse(transcript.as_bytes()).unwrap();
+        let session = ImportSession::parse(transcript.as_bytes())?;
         assert_eq!(session.records().len(), 40960);
-    });
-    println!(
+        Ok(())
+    })?;
+    writeln!(
+        output,
         "parser_10mib_40960_registros: mediana_ms={median:.2}, maximo_ms={max:.2}, muestras=10"
-    );
+    )?;
     let mut source = SourceCase::new(
         (1..=256)
             .map(|p| FrozenLine {
@@ -47,8 +55,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         )?
         .ok_or("Falta entrega")?;
     let (median, max) = measure(|| {
-        assert_eq!(verify_initial(&initial).unwrap().positions().len(), 256);
-    });
-    println!("verificador_256_posiciones: mediana_ms={median:.2}, maximo_ms={max:.2}, muestras=10");
+        assert_eq!(verify_initial(&initial)?.positions().len(), 256);
+        Ok(())
+    })?;
+    writeln!(
+        output,
+        "verificador_256_posiciones: mediana_ms={median:.2}, maximo_ms={max:.2}, muestras=10"
+    )?;
     Ok(())
 }
