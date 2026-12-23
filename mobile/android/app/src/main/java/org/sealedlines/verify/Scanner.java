@@ -4,18 +4,10 @@ import android.app.Activity;
 import android.content.res.Configuration;
 import android.graphics.ImageFormat;
 import android.hardware.camera2.CameraAccessException;
-import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraCharacteristics;
-import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
-import android.hardware.camera2.CaptureRequest;
-import android.hardware.camera2.params.OutputConfiguration;
-import android.hardware.camera2.params.SessionConfiguration;
 import android.hardware.camera2.params.StreamConfigurationMap;
-import android.media.Image;
-import android.media.ImageReader;
 import android.os.Handler;
-import android.os.HandlerThread;
 import android.util.Size;
 import android.view.Gravity;
 import android.view.Surface;
@@ -23,52 +15,43 @@ import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
 import android.widget.FrameLayout;
-import java.nio.ByteBuffer;
-import java.util.List;
-import org.json.JSONException;
-import org.json.JSONObject;
 
 /**
- * Cámara trasera mientras dura una lectura de códigos. Cada imagen pasa al
- * núcleo como luminancia y se descarta; nada se guarda. La cámara se cierra
- * con {@link #close()}.
+ * Lectura de códigos en pantalla: elige la cámara trasera, muestra su vista
+ * previa y pone en marcha un {@link CameraFeed}. Vive lo que la pantalla de
+ * lectura; {@link #close()} suelta la cámara. Se usa en el hilo principal.
  */
 final class Scanner implements SurfaceHolder.Callback {
-    /** Lo que la pantalla recibe de la lectura. Siempre en el hilo principal. */
+    /** Lo que la pantalla recibe de la lectura. */
     interface Listener {
-        /** Progreso o veredicto que devuelve el núcleo. */
-        void onScan(JSONObject scan);
+        /** Imagen de luminancia. En el hilo del núcleo. */
+        void onFrame(int width, int height, byte[] luma);
 
-        /** No hay cámara o no se pudo abrir. */
+        /** No hay cámara o no se pudo usar. En el hilo principal. */
         void onUnavailable();
     }
 
     private final Activity activity;
     private final FrameLayout container;
+    private final Handler core;
     private final Listener listener;
-    private final HandlerThread thread = new HandlerThread("lector-de-codigos");
-    private Handler handler;
     private SurfaceView preview;
     private Size size;
-    private String cameraId;
-    private ImageReader reader;
-    private CameraDevice device;
-    private byte[] luma;
-    private boolean opening;
-    private volatile boolean closed;
-    private volatile boolean complete;
+    private CameraFeed feed;
+    private boolean started;
+    private boolean closed;
 
-    Scanner(Activity activity, FrameLayout container, Listener listener) {
+    Scanner(Activity activity, FrameLayout container, Handler core, Listener listener) {
         this.activity = activity;
         this.container = container;
+        this.core = core;
         this.listener = listener;
     }
 
     /** Elige cámara y tamaño y muestra la vista previa; al estar lista, abre. */
     void open() {
-        thread.start();
-        handler = new Handler(thread.getLooper());
         CameraManager manager = activity.getSystemService(CameraManager.class);
+        String cameraId = null;
         try {
             cameraId = pickCamera(manager);
             size = cameraId == null ? null : pickSize(manager, cameraId);
@@ -76,10 +59,10 @@ final class Scanner implements SurfaceHolder.Callback {
             size = null;
         }
         if (size == null) {
-            unavailable();
+            container.post(this::unavailable);
             return;
         }
-        luma = new byte[size.getWidth() * size.getHeight()];
+        feed = new CameraFeed(manager, cameraId, size, core, new FeedListener());
         preview = new SurfaceView(activity);
         preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         preview.getHolder().setFixedSize(size.getWidth(), size.getHeight());
@@ -87,7 +70,7 @@ final class Scanner implements SurfaceHolder.Callback {
         container.post(this::attachPreview);
     }
 
-    /** Cierra la cámara y retira la vista previa. Se puede llamar dos veces. */
+    /** Suelta la cámara y retira la vista previa. Se puede llamar dos veces. */
     void close() {
         if (closed) {
             return;
@@ -97,10 +80,9 @@ final class Scanner implements SurfaceHolder.Callback {
             preview.getHolder().removeCallback(this);
             container.removeView(preview);
         }
-        if (handler != null) {
-            handler.post(this::release);
+        if (feed != null) {
+            core.post(feed::stop);
         }
-        thread.quitSafely();
     }
 
     /** Vista previa centrada con la proporción de la imagen de la cámara. */
@@ -126,7 +108,8 @@ final class Scanner implements SurfaceHolder.Callback {
         container.addView(preview, new FrameLayout.LayoutParams(width, height, Gravity.CENTER));
     }
 
-    private static String pickCamera(CameraManager manager) throws CameraAccessException {
+    /** La cámara trasera o, si no hay, la primera. `null` si no hay ninguna. */
+    static String pickCamera(CameraManager manager) throws CameraAccessException {
         String fallback = null;
         for (String id : manager.getCameraIdList()) {
             Integer facing =
@@ -142,7 +125,7 @@ final class Scanner implements SurfaceHolder.Callback {
     }
 
     /** El mayor tamaño que el núcleo admite: más detalle para los códigos. */
-    private static Size pickSize(CameraManager manager, String id) throws CameraAccessException {
+    static Size pickSize(CameraManager manager, String id) throws CameraAccessException {
         StreamConfigurationMap map =
                 manager.getCameraCharacteristics(id)
                         .get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
@@ -168,165 +151,35 @@ final class Scanner implements SurfaceHolder.Callback {
 
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-        if (closed || opening) {
+        if (closed || started) {
             return;
         }
-        opening = true;
-        reader =
-                ImageReader.newInstance(
-                        size.getWidth(), size.getHeight(), ImageFormat.YUV_420_888, 2);
-        reader.setOnImageAvailableListener(this::analyse, handler);
-        try {
-            activity.getSystemService(CameraManager.class)
-                    .openCamera(cameraId, handler::post, new DeviceCallback(holder.getSurface()));
-        } catch (CameraAccessException | SecurityException | IllegalArgumentException e) {
-            unavailable();
-        }
+        started = true;
+        Surface surface = holder.getSurface();
+        core.post(() -> feed.start(surface));
     }
 
     @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
-        if (!closed) {
-            unavailable();
-        }
-    }
-
-    /** En el hilo de la cámara: copia la luminancia y la entrega al núcleo. */
-    private void analyse(ImageReader source) {
-        if (closed || complete) {
-            return;
-        }
-        int width;
-        int height;
-        try (Image image = source.acquireLatestImage()) {
-            if (image == null) {
-                return;
-            }
-            width = image.getWidth();
-            height = image.getHeight();
-            if (luma.length != width * height) {
-                return;
-            }
-            Image.Plane plane = image.getPlanes()[0];
-            ByteBuffer buffer = plane.getBuffer();
-            int stride = plane.getRowStride();
-            for (int row = 0; row < height; row++) {
-                buffer.position(row * stride);
-                buffer.get(luma, row * width, width);
-            }
-        } catch (IllegalStateException | IllegalArgumentException e) {
-            // La cámara se cerró mientras llegaba la imagen: no hay nada que analizar.
-            return;
-        }
-        JSONObject scan;
-        try {
-            scan = new JSONObject(Core.scanFrame(width, height, luma));
-        } catch (JSONException e) {
-            return;
-        }
-        if ("complete".equals(scan.optString("status"))) {
-            // El veredicto ya está en el núcleo: no se analiza ninguna imagen más.
-            complete = true;
-        }
-        activity.runOnUiThread(
-                () -> {
-                    if (!closed) {
-                        listener.onScan(scan);
-                    }
-                });
+        unavailable();
     }
 
     private void unavailable() {
-        activity.runOnUiThread(
-                () -> {
-                    if (!closed) {
-                        listener.onUnavailable();
-                    }
-                });
-    }
-
-    /** En el hilo de la cámara: suelta el dispositivo y el lector de imágenes. */
-    private void release() {
-        if (device != null) {
-            device.close();
-            device = null;
-        }
-        if (reader != null) {
-            reader.close();
-            reader = null;
+        if (!closed) {
+            listener.onUnavailable();
         }
     }
 
-    /** Apertura del dispositivo: vista previa y análisis en la misma sesión. */
-    private final class DeviceCallback extends CameraDevice.StateCallback {
-        private final Surface previewSurface;
-
-        DeviceCallback(Surface previewSurface) {
-            this.previewSurface = previewSurface;
+    /** Del hilo del núcleo a la pantalla. */
+    private final class FeedListener implements CameraFeed.Listener {
+        @Override
+        public void onFrame(int width, int height, byte[] luma) {
+            listener.onFrame(width, height, luma);
         }
 
         @Override
-        public void onOpened(CameraDevice camera) {
-            if (closed || reader == null) {
-                camera.close();
-                return;
-            }
-            device = camera;
-            try {
-                Surface analysis = reader.getSurface();
-                CaptureRequest.Builder request =
-                        camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
-                request.addTarget(previewSurface);
-                request.addTarget(analysis);
-                request.set(
-                        CaptureRequest.CONTROL_AF_MODE,
-                        CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
-                camera.createCaptureSession(
-                        new SessionConfiguration(
-                                SessionConfiguration.SESSION_REGULAR,
-                                List.of(
-                                        new OutputConfiguration(previewSurface),
-                                        new OutputConfiguration(analysis)),
-                                handler::post,
-                                new SessionCallback(request.build())));
-            } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
-                unavailable();
-            }
-        }
-
-        @Override
-        public void onDisconnected(CameraDevice camera) {
-            camera.close();
-            unavailable();
-        }
-
-        @Override
-        public void onError(CameraDevice camera, int error) {
-            camera.close();
-            unavailable();
-        }
-    }
-
-    /** Sesión de captura: repite la misma petición hasta que se cierra. */
-    private final class SessionCallback extends CameraCaptureSession.StateCallback {
-        private final CaptureRequest request;
-
-        SessionCallback(CaptureRequest request) {
-            this.request = request;
-        }
-
-        @Override
-        public void onConfigured(CameraCaptureSession session) {
-            try {
-                session.setRepeatingRequest(request, null, handler);
-            } catch (CameraAccessException | IllegalStateException e) {
-                unavailable();
-            }
-        }
-
-        @Override
-        public void onConfigureFailed(CameraCaptureSession session) {
-            unavailable();
+        public void onFailure() {
+            activity.runOnUiThread(Scanner.this::unavailable);
         }
     }
 }

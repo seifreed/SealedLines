@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Valenciano (ca-ES-valencia). La carpeta lleva la escritura (Latn) y no la región: es la única forma que conserva la variante al compilar y que no desplaza al catalán de «ca-ES». Las claves `reject_` y `notice_` traducen los códigos que
+     envía el núcleo Rust, con el mismo texto que la aplicación de escritorio. -->
+<resources>
+
+    <!-- Inicio -->
+    <string name="home_title">Comprovar un lliurament</string>
+    <string name="home_intro">Obri el fitxer .slines que t\'han enviat o llig els codis de l\'altra pantalla. La comprovació es fa en este telèfon: no es guarda res i l\'aplicació no té accés a la xarxa.</string>
+    <string name="open_file">Obri un fitxer</string>
+    <string name="scan_codes">Llig codis amb la càmera</string>
+    <string name="disclaimer_title">Què demostra i què no</string>
+    <string name="disclaimer">SealedLines comprova que les posicions visibles pertanyen a un tram signat localment per qui el va emetre. No és un certificat d\'autenticitat de WhatsApp ni una prova d\'autoria, de dates reals, de veracitat o de validesa judicial. La referència del rebut s\'ha d\'acarar amb la font per un altre canal de confiança.</string>
+    <string name="scope">Esta aplicació només comprova lliuraments inicials. Per a demanar context, incorporar ampliacions o preparar lliuraments, utilitza SealedLines d\'escriptori.</string>
+    <string name="working">S\'està comprovant…</string>
+    <string name="file_unreadable">No s\'ha pogut obrir eixe fitxer.</string>
+
+    <!-- Selector de idioma -->
+    <string name="language_label">Llengua</string>
+    <string name="language_system">La del sistema</string>
+
+    <!-- Lectura con la cámara -->
+    <string name="scan_title">Llig amb la càmera</string>
+    <string name="scan_hint">Apunta als codis de l\'altra pantalla i mantín el telèfon quiet. Les imatges s\'analitzen ací i no es guarden.</string>
+    <string name="scan_waiting">S\'estan buscant codis…</string>
+    <string name="scan_progress">Trames rebudes: %1$d de %2$d</string>
+    <string name="scan_cancel">Cancel·la la lectura</string>
+    <string name="camera_preview">Imatge de la càmera</string>
+    <string name="camera_denied">No hi ha permís per a utilitzar la càmera. El pots concedir a la configuració del sistema o obrir un fitxer.</string>
+    <string name="camera_unavailable">No s\'ha pogut utilitzar la càmera. Obri un fitxer en lloc seu.</string>
+
+    <!-- Veredicto -->
+    <string name="verified_title">Lliurament comprovat</string>
+    <string name="verified_body">Les dues signatures són vàlides i les posicions visibles pertanyen a este rebut.</string>
+    <string name="rejected_title">Lliurament no vàlid</string>
+    <string name="unsupported_title">No és un lliurament inicial</string>
+    <string name="error_code">Codi: %1$s</string>
+    <string name="reference_title">Referència del rebut</string>
+    <string name="reference_help">Demana a la font que et dicte la seua referència per un altre canal (en persona o per telèfon) i acara-la ací. Si no coincidix, no et fies d\'este lliurament.</string>
+    <string name="reference_label">Referència que t\'ha donat la font</string>
+    <string name="compare">Acara</string>
+    <string name="compare_matched">Coincidix amb la referència d\'este rebut.</string>
+    <string name="compare_unavailable">No hi ha cap rebut comprovat.</string>
+    <string name="lines_title">Posicions del rebut</string>
+    <plurals name="lines_summary_revealed">
+        <item quantity="one">%1$d missatge a la vista</item>
+        <item quantity="many">%1$d de missatges a la vista</item>
+        <item quantity="other">%1$d missatges a la vista</item>
+    </plurals>
+    <plurals name="lines_summary_private">
+        <item quantity="one">%1$d posició privada</item>
+        <item quantity="many">%1$d de posicions privades</item>
+        <item quantity="other">%1$d posicions privades</item>
+    </plurals>
+    <string name="lines_summary">%1$s i %2$s.</string>
+    <string name="line_revealed">Posició %1$d · %2$s</string>
+    <string name="line_private">Posició %1$d · Missatge privat</string>
+    <string name="again">Comprova un altre lliurament</string>
+
+    <!-- Archivos que no son una entrega inicial, por la clase que indica el núcleo -->
+    <string name="unsupported_grant">Este fitxer és una ampliació. Només es pot comprovar en l\'expedient d\'escriptori que va fer la petició</string>
+    <string name="unsupported_request">Este fitxer és una petició de context. No conté cap rebut per a comprovar</string>
+    <string name="unsupported_other">Este fitxer no és un lliurament inicial</string>
+
+    <!-- Rechazos del verificador, por código -->
+    <string name="reject_proto_format">No es pot llegir este lliurament</string>
+    <string name="reject_proto_version">Format d\'una altra versió</string>
+    <string name="reject_proto_limit">El fitxer supera el límit admés</string>
+    <string name="reject_proto_profile">No s\'ha pogut comprovar el perfil</string>
+    <string name="reject_proto_internal">No s\'ha pogut generar el lliurament. No s\'ha creat res</string>
+    <string name="reject_proto_signature">No s\'ha pogut comprovar el lliurament</string>
+    <string name="reject_proto_unknown_receipt">Falta el lliurament inicial d\'este cas</string>
+    <string name="reject_proto_receipt_conflict">La referència diferix de la que conserves</string>
+    <string name="reject_proto_compare_mismatch">Els identificadors no coincidixen. Confirma-ho amb la font</string>
+    <string name="reject_proto_request_mismatch">No hi ha cap petició pendent que corresponga a este missatge</string>
+    <string name="reject_proto_already_exposed">Eixa posició ja està autoritzada en este expedient</string>
+    <string name="reject_proto_stale_preview">Torna a revisar la selecció</string>
+    <string name="reject_proto_consent_required">Confirma que tot el tram quedarà visible</string>
+    <string name="reject_proto_filler">Eixa posició és de farciment: no hi ha cap missatge per a compartir</string>
+    <string name="reject_mobile_internal">No s\'ha pogut mostrar el resultat</string>
+    <string name="reject_unknown">No s\'ha pogut comprovar el lliurament</string>
+
+    <!-- Avisos del lector de códigos, por código -->
+    <string name="notice_qr_empty">No hi ha res per a mostrar com a codis</string>
+    <string name="notice_qr_too_large">Esta eixida és massa gran per a mostrar-la com a codis. Guarda-la com a fitxer</string>
+    <string name="notice_qr_frame">Eixe codi no pertany a un intercanvi de SealedLines</string>
+    <string name="notice_qr_version">Els codis utilitzen un format d\'una altra versió. Utilitza l\'intercanvi per fitxer</string>
+    <string name="notice_qr_foreign">Eixe codi pertany a un altre enviament. Cancel·la la lectura i torna a començar</string>
+    <string name="notice_qr_digest">Els codis llegits no formen un enviament íntegre. La lectura torna a començar</string>
+    <string name="notice_qr_image">No s\'ha pogut llegir la imatge de la càmera</string>
+    <string name="notice_unknown">Eixe codi no es pot utilitzar</string>
+</resources>

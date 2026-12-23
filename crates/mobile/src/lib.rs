@@ -22,8 +22,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
 
 /// Respuesta si una proyección no pudiera escribirse como JSON.
-const UNWRITABLE: &str =
-    r#"{"status":"rejected","code":"MOBILE_INTERNAL","message":"No se pudo mostrar el resultado"}"#;
+const UNWRITABLE: &str = r#"{"status":"rejected","code":"MOBILE_INTERNAL"}"#;
 
 /// Sesión en curso. Un hilo que fallara con el candado tomado no deja a los
 /// demás sin sesión: su estado sigue siendo coherente tras cada operación.

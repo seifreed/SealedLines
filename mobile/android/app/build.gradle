@@ -22,10 +22,15 @@ android {
         targetSdk = pinned('targetSdk') as int
         versionCode = 1
         versionName = '0.1.0'
+        testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
     }
     sourceSets {
         main {
             jniLibs.srcDirs = [rustLibraries]
+        }
+        // Las pruebas en dispositivo leen los ejemplos públicos tal como están.
+        androidTest {
+            assets.srcDirs = [rootProject.file('../../examples')]
         }
     }
     compileOptions {
@@ -43,6 +48,63 @@ android {
         abortOnError = true
         warningsAsErrors = true
         checkReleaseBuilds = false
+    }
+    testOptions {
+        unitTests.all {
+            useJUnitPlatform()
+        }
+    }
+}
+
+// Los avisos del compilador de Java también son errores.
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs.addAll(['-Xlint:all', '-Werror'])
+}
+
+// Solo para pruebas: la aplicación instalada sigue sin dependencias de
+// terceros. `org.json` es la misma API que trae Android, que en el
+// `android.jar` de compilación no tiene implementación. El ejecutor de
+// AndroidX va en la APK de pruebas en dispositivo, nunca en la aplicación.
+dependencies {
+    androidTestImplementation 'androidx.test:runner:1.7.0'
+    testImplementation platform('org.junit:junit-bom:6.1.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation 'org.json:json:20261213'
+}
+
+/**
+ * Copia los textos de referencia (`res/values`, castellano) a `values-es`.
+ * Android busca primero entre todos los idiomas que la persona prefiere y solo
+ * después recurre a `values`: sin esta carpeta, quien tiene «español, inglés»
+ * vería la aplicación en inglés. Los textos que no se traducen no se copian.
+ */
+abstract class SpanishResources extends DefaultTask {
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getReference()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @TaskAction
+    void copy() {
+        def lines = reference.get().asFile.readLines('UTF-8')
+        def translatable = lines.findAll { !it.contains('translatable="false"') }
+        def target = outputDirectory.get().file('values-es/strings.xml').asFile
+        target.parentFile.mkdirs()
+        target.setText(translatable.join('\n') + '\n', 'UTF-8')
+    }
+}
+
+def spanishResources = tasks.register('spanishResources', SpanishResources) {
+    reference = layout.projectDirectory.file('src/main/res/values/strings.xml')
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.res.addGeneratedSourceDirectory(
+                spanishResources, SpanishResources::getOutputDirectory)
     }
 }
 

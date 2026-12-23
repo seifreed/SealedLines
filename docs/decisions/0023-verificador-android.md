@@ -11,7 +11,7 @@ Quien recibe una entrega suele tener a mano un teléfono, no un equipo con la ap
 | Vía                                                                           | Núcleo                       | Piezas nuevas                                                                                                                                                                                                                                   | Resultado                                                                                                                                           |
 | ----------------------------------------------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **a) Objetivo Android de Tauri 2** en un paquete aparte                       | El mismo Rust                | Proyecto Android generado por Tauri, `tauri`, `wry` y sus complementos para Android, una segunda interfaz web con su compilación npm, vista web del sistema, permisos de cámara de la vista web y un complemento de diálogo para abrir archivos | Descartada: más dependencias y más superficie (vista web) para tres pantallas, y la cámara dentro de la vista web de Android depende del fabricante |
-| **b) Biblioteca Rust por JNI y pantalla nativa con las API de la plataforma** | El mismo Rust                | Un crate `cdylib` con `jni`, un proyecto Gradle con tres clases Java y ninguna dependencia de terceros en la aplicación                                                                                                                         | **Elegida**                                                                                                                                         |
+| **b) Biblioteca Rust por JNI y pantalla nativa con las API de la plataforma** | El mismo Rust                | Un crate `cdylib` con `jni`, un proyecto Gradle en Java y ninguna dependencia de terceros en la aplicación                                                                                                                                      | **Elegida**                                                                                                                                         |
 | c) UniFFI o un generador de enlaces                                           | El mismo Rust                | Generador, tiempo de ejecución y Kotlin                                                                                                                                                                                                         | Descartada: cinco funciones no justifican un generador                                                                                              |
 | d) Página web autocontenida abierta en el navegador del teléfono              | Otro (`verify/`, TypeScript) | Ninguna en Android                                                                                                                                                                                                                              | Es otro entregable (el verificador sin instalación); no reutiliza el núcleo Rust ni lee códigos con la misma función                                |
 | e) Reescribir el verificador en Kotlin                                        | Otro                         | Bibliotecas JOSE y SD-JWT de la JVM                                                                                                                                                                                                             | Descartada: tercera implementación del formato                                                                                                      |
@@ -19,13 +19,13 @@ Quien recibe una entrega suele tener a mano un teléfono, no un equipo con la ap
 ## Decisión
 
 1. **Crate `sealedlines-mobile`** (`crates/mobile`), miembro del área de trabajo. Depende solo de `sealedlines-protocol` (regla añadida a `scripts/architecture.sh`): no enlaza el almacén, SQLCipher ni OpenSSL, así que la compilación cruzada es Rust puro. Tiene dos archivos:
-   - `session.rs`, con `#![forbid(unsafe_code)]`: la sesión en memoria. Abre un archivo con `Envelope::read`, `verify_initial` y `ViewerCase::open`; lee imágenes con `codes::read_image` y `codes::Assembler`; coteja la referencia con `ViewerCase::compare_receipt`. Devuelve proyecciones (`Report`, `Scan`, `Compared`) que se serializan como JSON. Las pruebas de este módulo se ejecutan en el escritorio con el resto del área de trabajo.
+   - `session.rs`, con `#![forbid(unsafe_code)]`: la sesión en memoria. Abre un archivo con `Envelope::read`, `verify_initial` y `ViewerCase::open`; lee imágenes con `codes::read_image` y `codes::Assembler`; coteja la referencia con `ViewerCase::compare_receipt`. Devuelve proyecciones (`Report`, `Scan`, `Compared`) que se serializan como JSON y no llevan texto redactado: cada rechazo o aviso viaja como código estable y sus cifras. Las pruebas de este módulo se ejecutan en el escritorio con el resto del área de trabajo.
    - `lib.rs`: seis funciones nativas con `jni` 0.22.5, la última versión estable del registro. Lo único `unsafe` son los atributos `#[unsafe(export_name = …)]` que publican cada función con el nombre que busca la máquina virtual; no hay ningún bloque `unsafe`. `jni` envuelve cada llamada y convierte un fallo en una excepción de Java, sin cruzar la frontera.
-2. **Aplicación `org.sealedlines.verify`** (`mobile/android`), en Java y solo con las API de Android: `Activity`, selector de documentos del sistema, `camera2` e `ImageReader`. Sin AndroidX, sin Kotlin, sin vista web. La pantalla presenta el JSON del núcleo y no decide nada: los textos de rechazo y sus códigos son los del dominio.
+2. **Aplicación `org.sealedlines.verify`** (`mobile/android`), en Java y solo con las API de Android: `Activity`, selector de documentos del sistema, `camera2` e `ImageReader`. Sin AndroidX, sin Kotlin, sin vista web. La pantalla presenta el JSON del núcleo y no decide nada: los códigos de rechazo son los del dominio y su texto sale de los recursos de la aplicación, en el idioma de la persona.
 3. **Qué comprueba.** Una entrega inicial, v1 o v2. Una ampliación suelta se identifica y se explica que solo puede comprobarse en el expediente de escritorio que la pidió (la regla del visor exige la petición pendiente); una petición se identifica como tal. Es el mismo alcance que el visor ante un archivo sin expediente.
-4. **Cámara.** La imagen pasa al núcleo como luminancia (plano Y), en el mayor tamaño que no supere `codes::MAX_PIXELS`. El núcleo busca los códigos, recompone el envío y, al completarse, verifica los bytes sin devolverlos a Java. La cámara se abre al entrar en la pantalla de lectura y se cierra al salir de ella, al cancelar, al terminar y al pasar la aplicación a segundo plano.
-5. **Privacidad.** El manifiesto solo pide `CAMERA`; `scripts/android.sh` falla si la APK declara cualquier otro permiso. Sin copia de seguridad ni traspaso entre dispositivos. La ventana lleva `FLAG_SECURE`: el contenido no aparece en capturas ni en la vista de aplicaciones recientes. El veredicto vive en la memoria del proceso para sobrevivir a un giro de pantalla; no se escribe en el estado guardado de la actividad ni en disco. El campo de cotejo no aprende del teclado ni se guarda. El crate no instala ningún suscriptor de `tracing`: no hay registro.
-6. **Compilación.** `sh scripts/android.sh` compila el núcleo para `arm64-v8a`, `armeabi-v7a` y `x86_64` con el enlazador del NDK (sin `cargo-ndk`), monta la APK de depuración con el envoltorio de Gradle y comprueba los permisos. Queda fuera de `scripts/check.sh`, que sigue funcionando sin SDK de Android: allí el crate se compila para el equipo y pasa Clippy y sus pruebas. Toda la salida va a `target/android`.
+4. **Cámara.** La imagen pasa al núcleo como luminancia (plano Y), en el mayor tamaño que no supere `codes::MAX_PIXELS`. El núcleo busca los códigos, recompone el envío y, al completarse, verifica los bytes sin devolverlos a Java. La cámara se abre al entrar en la pantalla de lectura y se cierra al salir de ella, al cancelar, al terminar y al pasar la aplicación a segundo plano. Al girar la pantalla se suelta y se vuelve a abrir, y las tramas ya recibidas se conservan.
+5. **Privacidad.** El manifiesto solo pide `CAMERA`; `scripts/android.sh` falla si la APK declara cualquier otro permiso. Sin copia de seguridad ni traspaso entre dispositivos. La ventana lleva `FLAG_SECURE`: el contenido no aparece en capturas ni en la vista de aplicaciones recientes. El estado vive en un objeto en memoria que la actividad entrega a su sucesora en el giro de pantalla (`onRetainNonConfigurationInstance`), sin campos estáticos; no se escribe en el estado guardado de la actividad ni en disco. El campo de cotejo no aprende del teclado ni se guarda. El crate no instala ningún suscriptor de `tracing`: no hay registro.
+6. **Compilación.** `sh scripts/android.sh` compila el núcleo para `arm64-v8a`, `armeabi-v7a` y `x86_64` con el enlazador del NDK (sin `cargo-ndk`), ejecuta las pruebas Java, monta la APK de depuración con el envoltorio de Gradle y comprueba los permisos. Queda fuera de `scripts/check.sh`, que sigue funcionando sin SDK de Android: allí el crate se compila para el equipo y pasa Clippy y sus pruebas. Toda la salida va a `target/android`.
 
 ## Versiones
 
@@ -39,6 +39,9 @@ Consultadas el 2026-12-23 en su registro oficial.
 | NDK                                | 30.0.16248370 (r30) | Alinea las bibliotecas a 16 KiB por defecto.                                                         |
 | Plataforma de compilación          | 37.2                | `targetSdk` 37, `minSdk` 29 (Android 10).                                                            |
 | JDK                                | 17                  | El que exige el complemento.                                                                         |
+| JUnit                              | 6.1.3               | Maven Central. Solo pruebas en la JVM; 6.2.0 está en versión preliminar.                             |
+| `org.json`                         | 20261213            | Maven Central. Solo pruebas en la JVM: la misma API que trae Android.                                |
+| `androidx.test:runner`             | 1.7.0               | Repositorio de Google. Solo en la APK de pruebas en dispositivo; 1.8.0 está en alfa.                 |
 
 `eol-cli` no cataloga el NDK ni el complemento de Android: se usa el listado de `sdkmanager` y el repositorio Maven de Google.
 
@@ -46,16 +49,13 @@ Consultadas el 2026-12-23 en su registro oficial.
 
 - `Cargo.lock` añade `jni` 0.22.5, `jni-macros`, `simd_cesu8`, `simdutf8`, `android_system_properties` y `windows-link`. Solo los enlaza `sealedlines-mobile`; el ejecutable de escritorio no cambia.
 - `minSdk` 29: `SessionConfiguration` de `camera2` y el tema claro/oscuro del sistema existen sin bibliotecas de compatibilidad desde Android 10.
-- «Atrás» sale de la aplicación desde cualquier pantalla. Interceptarlo en todas las versiones admitidas requiere AndroidX; se navega con los botones «Cancelar la lectura» y «Comprobar otra entrega».
 - El filtro «Abrir con» solo actúa cuando el proveedor del archivo expone un nombre acabado en `.slines`; en otro caso se usa «Abrir un archivo».
 - La APK de depuración va firmada con la clave de depuración local de Android, distinta en cada equipo: dos compilaciones no son idénticas byte a byte. No hay variante de distribución ni certificado; no se publica en ninguna tienda.
-- Sin verificación de huellas de las dependencias de compilación de Gradle (`verification-metadata.xml`): los artefactos del complemento difieren por sistema y habría que generar el archivo en cada uno. Pendiente.
-- La aplicación está solo en castellano.
 - El lector `rqrr` no leyó en el emulador un código visto muy en oblicuo y sí de frente. No se ha probado con la cámara de un teléfono real ni con una pantalla real.
 
 ## Pruebas
 
-- `cargo test -p sealedlines-mobile`: 20 pruebas sobre `examples/interop/` y `examples/interop-v2/`: veredicto y referencia de la entrega inicial, cubo v2, copia alterada (`PROTO_SIGNATURE`), bytes ilegibles, exceso de tamaño, ampliación y petición sueltas, contrato JSON con la interfaz, lectura por códigos con el mismo veredicto que por archivo, progreso, imagen sin códigos, imagen mal formada, dimensiones negativas, código de otro envío sin perder el progreso, envío alterado, y cotejo que coincide, difiere o no tiene recibo.
+- `cargo test -p sealedlines-mobile`: 23 pruebas (20 antes de la revisión de abajo) sobre `examples/interop/` y `examples/interop-v2/`: veredicto y referencia de la entrega inicial, cubo v2, copia alterada (`PROTO_SIGNATURE`), bytes ilegibles, exceso de tamaño, ampliación y petición sueltas, contrato JSON con la interfaz, lectura por códigos con el mismo veredicto que por archivo, progreso, imagen sin códigos, imagen mal formada, dimensiones negativas, código de otro envío sin perder el progreso, envío alterado, y cotejo que coincide, difiere o no tiene recibo.
 - `sh scripts/android.sh --lint` en macOS ARM64: tres bibliotecas, APK de depuración, Android Lint con los avisos como errores y permisos de la APK (solo `android.permission.CAMERA`). `zipalign -c -P 16` confirma la alineación a 16 KiB.
 - Emulador Android 15 (API 35, ARM64), con la APK instalada por `adb`:
   - `examples/interop/01-inicial.slines` elegido en el selector del sistema: «Entrega comprobada», referencia `456Dnf6b…k1bQ` igual a `esperado.json`, posición 3 revelada y posiciones 1 y 2 privadas.
@@ -64,3 +64,91 @@ Consultadas el 2026-12-23 en su registro oficial.
   - Cámara de la escena virtual del emulador: los ocho códigos de la misma entrega, mostrados de uno en uno, desordenados y con uno repetido, llevan el progreso de 1 a 7 de 8 y terminan en «Entrega comprobada» con la misma referencia. El código único de `02-pedir-contexto.slines` termina en «No es una entrega inicial».
   - El registro del sistema no contiene la referencia ni el texto revelado.
 - Sin ejecutar: un teléfono real, Android 10 a 14 y 16 o posterior, dispositivos con páginas de 16 KiB, las ABI `armeabi-v7a` y `x86_64` (solo compiladas), TalkBack y el trabajo `android` de la integración continua.
+
+## Revisión del 2026-12-23: tercera auditoría
+
+La auditoría de `planning/AUDITORIA-3-JS.md` puso a la aplicación un 5,5 con siete hallazgos (22 a 28). Esta revisión los resuelve; lo que sigue sustituye a lo que arriba se contradiga.
+
+### Estado y resultados atrasados (23, 24, 25)
+
+`MainActivity` (381 líneas) hacía de todo y guardaba el veredicto en campos `static`. Ahora:
+
+| Clase                                                                   | Qué hace                                                                                             | Android |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------- |
+| `Presenter`                                                             | Estado y transiciones: inicio, archivo, lectura, veredicto, cotejo, «atrás»                          | No      |
+| `ViewState`, `Report`, `ScanEvent`, `Comparison`                        | Valores inmutables; las tres últimas leen el JSON del núcleo                                         | No      |
+| `Texts`, `Languages`                                                    | Recurso de cada código del núcleo; idiomas que se ofrecen                                            | No      |
+| `CameraLifecycle`, `BoundedInput`                                       | Vida del dispositivo de cámara; lectura acotada                                                      | No      |
+| `MainActivity`                                                          | Recibe a la persona y al sistema (archivo, permiso, «atrás», ciclo de vida) y lo pasa al `Presenter` | Sí      |
+| `Screens`, `ReportView`, `LanguageMenu`                                 | Pintan un `ViewState`; las posiciones salen de `item_line.xml`                                       | Sí      |
+| `Scanner`, `CameraFeed`                                                 | Vista previa y elección de cámara; dispositivo, sesión e imágenes                                    | Sí      |
+| `DocumentReader`, `BackNavigation`, `NativeEngine`, `VerifyApplication` | Documento elegido; «atrás»; puente al núcleo; hilos del proceso                                      | Sí      |
+
+- **Identificador de petición.** Abrir un archivo, empezar una lectura y volver al inicio piden un identificador nuevo y encolan el vaciado de la sesión del núcleo. Un resultado solo se acepta con el identificador vigente, comprobado en el hilo del núcleo antes de llamar al verificador y en el principal antes de pintar. Un veredicto atrasado ya no cierra el lector.
+- **Un solo hilo habla con el núcleo.** Verificación, tramas de la cámara, cotejo y vaciado pasan por el mismo hilo, en orden. Como el vaciado de una petición se encola al crearla, una llamada atrasada que llegara a ejecutarse queda siempre seguida de su vaciado: no puede dejar un recibo en el núcleo ni una trama suelta en la lectura siguiente.
+- **Giro de pantalla.** El `Presenter` pasa de una actividad a la siguiente por `onRetainNonConfigurationInstance`, que es API de la plataforma y no está obsoleta. Un resultado que llega entre las dos se guarda en el estado y se pinta al engancharse la nueva. Si el sistema destruye la actividad sin girar, el estado se pierde y el núcleo se vacía.
+- Alternativa descartada: conservar el estado en la clase `Application`. Viviría más que la pantalla que lo enseña y obligaría a olvidarlo a mano en cada salida.
+
+### Fuga de la cámara (22)
+
+`close()` paraba el hilo de la cámara con `quitSafely()`; si la apertura seguía en curso, su aviso `onOpened` se descartaba y el dispositivo quedaba abierto hasta morir el proceso.
+
+- El hilo del núcleo y de la cámara lo crea `VerifyApplication` y dura lo que el proceso, así que ningún aviso se descarta. Es el mismo hilo que serializa las llamadas al núcleo.
+- `CameraLifecycle` garantiza que todo dispositivo entregado se cierra exactamente una vez: el que llega cuando la lectura ya terminó se cierra al llegar.
+- Alternativas descartadas: parar el hilo desde `onClosed` (hay que contar dispositivos pendientes y el hilo no para nunca si el servicio de cámara no responde) y un hilo por actividad (el aviso tardío sigue llegando a un hilo que puede haber terminado).
+
+### «Atrás» (27)
+
+«Atrás» vuelve al inicio desde la lectura y desde el veredicto y olvida el resultado; en el inicio lo atiende el sistema y sale. Sin AndroidX y sin suprimir avisos:
+
+- **Android 16 o posterior**: `OnBackInvokedCallback`, registrado solo mientras hay adónde volver, de modo que el gesto de salir conserva su animación. Para aplicaciones con destino 36 o superior el sistema ya no entrega la tecla.
+- **Android 10 a 15**: la tecla «atrás» en `onKeyUp`, que no está obsoleto. `onBackPressed` sí lo está y no se usa.
+- Descartado: declarar `android:enableOnBackInvokedCallback` en el manifiesto para usar el aviso también en Android 13 a 15. Android Lint lo marca como `UnusedAttribute` con `minSdk` 29 y solo se podría silenciar. Sin el atributo esas versiones siguen entregando la tecla, que es lo que se usa.
+
+### Idiomas (28)
+
+Los siete del escritorio. El núcleo dejó de enviar texto en castellano: `Report`, `Scan` y `Compared` llevan códigos, y `Texts` elige el recurso. `mobile/android/app/src/test/resources/contract/codes.txt` enumera los 24 códigos que el núcleo puede enviar; una prueba Rust falla si el dominio añade uno y una prueba Java si alguno no tiene texto propio. Los textos de esos códigos son los de `ui/src/i18n/<idioma>/core.ts`; el resto reutiliza su glosario. Ningún hablante nativo los ha revisado todavía.
+
+Calificadores de recursos, probados en emulador con `LanguagesTest`:
+
+| Carpeta                         | Resultado                                                                                                                                                                                                                                                            |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `values-b+ca+ES+valencia`       | El complemento de Android 9.5.3 pierde la variante al compilar (el recurso queda como `ca-ES-`) y el enlazado lo funde con `values-ca` sin avisar. `aapt2` a mano sí la conserva                                                                                     |
+| `values-b+ca+Latn+ES+valencia`  | Conserva la variante, pero Android lo prefiere a `values-ca` para `ca-ES` porque coincide la región: el catalán de España vería valenciano                                                                                                                           |
+| **`values-b+ca+Latn+valencia`** | **Elegida.** `ca`, `ca-ES`, `ca-AD`, `ca-FR` y `ca-IT` ven catalán; `ca-ES-valencia` y `ca-valencia`, valenciano                                                                                                                                                     |
+| **`values-oc`**                 | **Elegida** para el aranés: `oc`, `oc-ES`, `oc-FR` y `oc-ES-aranes`. Es el criterio del escritorio (cualquier occitano). La carpeta `b+oc+ES+aranes` no se probó: lleva región y variante, como la primera fila, y dejaría sin aranés al occitano de fuera de España |
+| `values-es` (generada)          | Android busca entre todos los idiomas preferidos antes de recurrir a `values`: con «español, inglés» elegía `values-en`. Una tarea de Gradle copia `values` a `values-es` al compilar                                                                                |
+
+- **Selector en el inicio.** Los ajustes de Android no ofrecen valenciano ni occitano: en el emulador de Android 15 la lista de idiomas de la aplicación solo muestra català, English, español, euskara y galego. Por eso el inicio lleva un selector con los siete, que usa el idioma por aplicación del sistema (`LocaleManager`, Android 13 o posterior); la elección la guarda el sistema, no la aplicación. En Android 10 a 12 el selector no aparece y se sigue el idioma del sistema.
+- Desde Android 14 la aplicación declara además sus idiomas al sistema (`setOverrideLocaleConfig`). El atributo `android:localeConfig` del manifiesto se descartó por el mismo aviso `UnusedAttribute`.
+- Como el estado guarda códigos y no textos, cambiar de idioma con un veredicto a la vista lo vuelve a escribir en el idioma nuevo.
+
+### Otros (26)
+
+El aviso «Hecho» del teclado devuelve `true` cuando coteja y cierra el teclado; el tamaño de lectura es una constante con nombre en `BoundedInput`.
+
+### Dependencias de compilación verificadas
+
+`mobile/android/gradle/verification-metadata.xml` fija el SHA-256 de 217 componentes (artefactos y metadatos), generado desde una carpeta de Gradle vacía. El único artefacto distinto por sistema es `aapt2`: se añadieron los de GNU/Linux y Windows con la huella del archivo descargado de `maven.google.com`, cuyo SHA-1 coincide con el publicado. Comprobado: una compilación desde cero pasa con el archivo, y un proyecto de prueba resuelve los dos artefactos añadidos y falla si se altera una huella.
+
+### Pruebas de la revisión
+
+- `cargo test -p sealedlines-mobile`: 23 pruebas; las del contrato comparan cada proyección con su ejemplo.
+- JVM, `testDebugUnitTest`: 99 pruebas JUnit. Las de `Presenter` usan hilos de pega que solo avanzan cuando la prueba lo dice y reproducen cada orden de llegada: veredicto atrasado con el lector abierto, con otro archivo y tras volver al inicio; resultado que llega durante el giro; trama de una lectura cancelada; cotejo atrasado.
+- Dispositivo, `connectedDebugAndroidTest`: 21 pruebas, en emuladores de Android 13 (API 33), 15 (API 35) y 17 (API 37), ARM64. `CameraReleaseTest` cancela la lectura en el mismo hilo que la pide, antes de que pueda llegar `onOpened`, y espera a que el sistema anuncie la cámara libre. `CoreContractTest` usa el núcleo real por JNI y el `org.json` de la plataforma con `examples/interop/` y `examples/interop-v2/`. `LanguagesTest` comprueba qué recurso elige Android para cada idioma y cada orden de preferencia.
+- `sh scripts/android.sh --lint`: avisos del compilador (`-Xlint:all -Werror`) y de Android Lint como errores, sin supresiones.
+- A mano en los tres emuladores, con la APK instalada por `adb`:
+  - `01-inicial.slines` v1 y v2 por el selector de documentos y por «Abrir con»: «Entrega comprobada», referencia de `esperado.json`, 1 mensaje a la vista y 2 (v1) o 15 (v2) posiciones privadas. Copia alterada: `PROTO_SIGNATURE`. Petición y ampliación sueltas: «No es una entrega inicial».
+  - Cotejo que difiere y que coincide, este con «Hecho» del teclado; el veredicto y el cotejo siguen tras girar.
+  - Cámara de la escena virtual con las ocho tramas desordenadas y una repetida: el progreso se conserva tras dos giros a mitad de lectura y termina en «Entrega comprobada»; al acabar no queda ningún cliente de cámara.
+  - Abrir el lector y cerrarlo enseguida, 20 veces en Android 15 y 15 en Android 17 con esperas de 0 a 0,4 s: tantas desconexiones como conexiones en el servicio de cámara y ningún cliente al final.
+  - «Atrás» desde el veredicto y desde la lectura vuelve al inicio y suelta la cámara; en el inicio sale. En Android 13 y 15 por tecla; en Android 17 por `OnBackInvokedCallback`.
+  - Permiso de cámara denegado y concedido desde el diálogo del sistema.
+  - Idioma del sistema en `ca-ES-valencia`, `oc-ES` y `gl-ES`: valenciano, aranés y gallego. Selector del inicio: valenciano, aranés, castellano (con inglés como segundo idioma del sistema), euskera y «el del sistema». Cambio de idioma con un rechazo a la vista en los siete.
+- Sin ejecutar: un teléfono real y su cámara, Android 10 a 12, 14 y 16 (no hay imagen instalada; el camino de «atrás» por tecla y la ausencia de selector en 10 a 12 no se han visto en ejecución), dispositivos con páginas de 16 KiB, las ABI `armeabi-v7a` y `x86_64`, TalkBack, y el trabajo `android` de la integración continua con la verificación de dependencias en GNU/Linux.
+
+### Límites que siguen
+
+- El fallo del complemento de Android con las variantes de idioma hay que volver a comprobarlo al subir su versión; `LanguagesTest` en dispositivo lo detecta.
+- Las pruebas en dispositivo no forman parte de `scripts/android.sh` ni de la integración continua: necesitan un emulador.
+- Las pruebas de la JVM usan la implementación de `org.json` de Maven Central, no la de Android; `CoreContractTest` cubre la de la plataforma en dispositivo.

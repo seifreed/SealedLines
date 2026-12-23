@@ -1,7 +1,11 @@
 //! La sesión móvil contra los ejemplos públicos: mismo veredicto que el
 //! visor de escritorio, por archivo y por códigos.
 use super::{Compared, FILE_LIMIT, Line, Report, Scan, Session};
-use sealedlines_protocol::{altered_copy, codes::matrices, test_support::render};
+use sealedlines_protocol::{
+    Error, Operation, altered_copy,
+    codes::{CodeError, matrices},
+    test_support::render,
+};
 
 const INITIAL: &[u8] = include_bytes!("../../../../examples/interop/01-inicial.slines");
 const REQUEST: &[u8] = include_bytes!("../../../../examples/interop/02-pedir-contexto.slines");
@@ -62,7 +66,7 @@ fn expected_initial() -> Report {
 
 fn code_of(report: &Report) -> Option<&'static str> {
     match report {
-        Report::Rejected { code, .. } => Some(code),
+        Report::Rejected { code } => Some(code),
         Report::Verified { .. } | Report::Unsupported { .. } => None,
     }
 }
@@ -103,56 +107,168 @@ fn oversized_file_is_rejected_by_the_domain_limit() {
 #[test]
 fn grant_alone_is_not_verified() {
     let report = Session::default().open(GRANT);
-    assert!(matches!(report, Report::Unsupported { kind: "grant", .. }));
+    assert_eq!(report, Report::Unsupported { kind: "grant" });
 }
 
 #[test]
 fn request_is_not_a_receipt() {
     let report = Session::default().open(REQUEST);
-    assert!(matches!(
-        report,
-        Report::Unsupported {
-            kind: "request",
-            ..
-        }
-    ));
+    assert_eq!(report, Report::Unsupported { kind: "request" });
 }
 
-#[test]
-fn verified_report_json_is_the_interface_contract() -> Outcome {
-    let json = serde_json::to_string(&Session::default().open(INITIAL))?;
-    assert_eq!(
-        json,
-        format!(
-            "{{\"status\":\"verified\",\"receiptId\":\"{RECEIPT_ID}\",\"lines\":[\
-             {{\"position\":1}},{{\"position\":2}},\
-             {{\"position\":3,\"alias\":\"B\",\"text\":\"Si haces eso, no vuelvas mañana.\"}}]}}"
-        )
-    );
+/// Ejemplos del contrato JSON con la interfaz. Los mismos archivos alimentan
+/// las pruebas Java de la aplicación: si una proyección cambia, fallan ambas.
+macro_rules! contract {
+    ($name:literal) => {
+        include_str!(concat!(
+            "../../../../mobile/android/app/src/test/resources/contract/",
+            $name
+        ))
+    };
+}
+
+/// Afirma que la proyección se escribe exactamente como el ejemplo.
+fn assert_contract(projection: &impl serde::Serialize, example: &str) -> Outcome {
+    assert_eq!(serde_json::to_string(projection)?, example.trim_end());
     Ok(())
 }
 
 #[test]
-fn rejected_and_progress_json_are_the_interface_contract() -> Outcome {
-    let rejected = serde_json::to_string(&Session::default().open(b"{}"))?;
+fn report_json_is_the_interface_contract() -> Outcome {
+    let mut session = Session::default();
+    assert_contract(&session.open(INITIAL), contract!("verified.json"))?;
+    assert_contract(&session.open(b"{}"), contract!("rejected.json"))?;
+    assert_contract(&session.open(GRANT), contract!("unsupported-grant.json"))?;
+    assert_contract(
+        &session.open(REQUEST),
+        contract!("unsupported-request.json"),
+    )
+}
+
+#[test]
+fn scan_json_is_the_interface_contract() -> Outcome {
+    let mut session = Session::default();
+    assert_contract(
+        &session.scan(64, 64, &[235; 64 * 64]),
+        contract!("scan-idle.json"),
+    )?;
+    assert_contract(
+        &session.scan(64, 64, &[0; 10]),
+        contract!("scan-notice.json"),
+    )?;
+    let images = frames(INITIAL)?;
+    let (width, height, luma) = images.first().ok_or("sin tramas")?;
+    assert_contract(
+        &session.scan(*width, *height, luma),
+        contract!("scan-partial.json"),
+    )?;
+    assert_contract(
+        &scan_all(&mut session, INITIAL)?,
+        contract!("scan-complete.json"),
+    )
+}
+
+#[test]
+fn comparison_json_is_the_interface_contract() -> Outcome {
+    let mut session = Session::default();
+    assert_contract(
+        &session.compare(RECEIPT_ID),
+        contract!("compared-unavailable.json"),
+    )?;
+    session.open(INITIAL);
+    assert_contract(
+        &session.compare("otra-referencia"),
+        contract!("compared-mismatch.json"),
+    )?;
+    assert_contract(
+        &session.compare(RECEIPT_ID),
+        contract!("compared-matched.json"),
+    )
+}
+
+/// Todos los rechazos del dominio. El `match` de [`listed`] no compila si se
+/// añade una variante sin incluirla aquí.
+const REJECTIONS: [Error; 14] = [
+    Error::Format,
+    Error::Version,
+    Error::Limit,
+    Error::Profile,
+    Error::Internal,
+    Error::Signature,
+    Error::UnknownReceipt,
+    Error::ReceiptConflict,
+    Error::CompareMismatch,
+    Error::RequestMismatch,
+    Error::AlreadyExposed,
+    Error::StalePreview,
+    Error::ConsentRequired,
+    Error::Filler,
+];
+/// Todos los avisos del lector de códigos, con la misma garantía.
+const NOTICES: [CodeError; 7] = [
+    CodeError::Empty,
+    CodeError::TooLarge,
+    CodeError::Frame,
+    CodeError::Version,
+    CodeError::Foreign,
+    CodeError::Digest,
+    CodeError::Image,
+];
+
+fn listed(rejection: Error, notice: CodeError) -> bool {
+    let rejection = match rejection {
+        Error::Format
+        | Error::Version
+        | Error::Limit
+        | Error::Profile
+        | Error::Internal
+        | Error::Signature
+        | Error::UnknownReceipt
+        | Error::ReceiptConflict
+        | Error::CompareMismatch
+        | Error::RequestMismatch
+        | Error::AlreadyExposed
+        | Error::StalePreview
+        | Error::ConsentRequired
+        | Error::Filler => REJECTIONS.contains(&rejection),
+    };
+    let notice = match notice {
+        CodeError::Empty
+        | CodeError::TooLarge
+        | CodeError::Frame
+        | CodeError::Version
+        | CodeError::Foreign
+        | CodeError::Digest
+        | CodeError::Image => NOTICES.contains(&notice),
+    };
+    rejection && notice
+}
+
+/// La interfaz traduce cada código con sus recursos. `codes.txt` enumera los
+/// que el núcleo puede enviar; las pruebas Java exigen un texto para cada uno.
+#[test]
+fn every_code_the_core_can_send_is_in_the_interface_contract() {
+    assert!(listed(Error::Format, CodeError::Frame));
+    let mut expected = String::new();
+    for rejection in REJECTIONS {
+        expected.push_str(&format!("rejected {}\n", rejection.code()));
+    }
+    expected.push_str("rejected MOBILE_INTERNAL\n");
+    for notice in NOTICES {
+        expected.push_str(&format!("notice {}\n", notice.code()));
+    }
+    for kind in [Operation::Grant, Operation::Request] {
+        expected.push_str(&format!("unsupported {}\n", kind.as_str()));
+    }
+    assert_eq!(contract!("codes.txt"), expected);
+}
+
+#[test]
+fn unwritable_projection_is_a_rejection_the_interface_can_read() {
     assert_eq!(
-        rejected,
-        "{\"status\":\"rejected\",\"code\":\"PROTO_FORMAT\",\"message\":\"No se puede leer esta entrega\"}"
+        crate::UNWRITABLE,
+        contract!("rejected-internal.json").trim_end()
     );
-    let partial = serde_json::to_string(&Scan::Partial {
-        received: 1,
-        total: 2,
-    })?;
-    assert_eq!(
-        partial,
-        "{\"status\":\"partial\",\"received\":1,\"total\":2}"
-    );
-    assert_eq!(serde_json::to_string(&Scan::Idle)?, "{\"status\":\"idle\"}");
-    assert_eq!(
-        serde_json::to_string(&Compared::Matched)?,
-        "{\"status\":\"matched\"}"
-    );
-    Ok(())
 }
 
 #[test]
@@ -191,25 +307,13 @@ fn image_without_codes_is_idle() {
 #[test]
 fn image_with_wrong_shape_is_a_notice() {
     let scan = Session::default().scan(64, 64, &[0; 10]);
-    assert!(matches!(
-        scan,
-        Scan::Notice {
-            code: "QR_IMAGE",
-            ..
-        }
-    ));
+    assert_eq!(scan, Scan::Notice { code: "QR_IMAGE" });
 }
 
 #[test]
 fn negative_dimensions_are_a_notice() {
     let scan = Session::default().scan(-1, 64, &[0; 64]);
-    assert!(matches!(
-        scan,
-        Scan::Notice {
-            code: "QR_IMAGE",
-            ..
-        }
-    ));
+    assert_eq!(scan, Scan::Notice { code: "QR_IMAGE" });
 }
 
 #[test]
@@ -221,13 +325,7 @@ fn code_of_another_transfer_does_not_lose_progress() -> Outcome {
     session.scan(first.0, first.1, &first.2);
     let (width, height, luma) = foreign.first().ok_or("sin tramas")?;
     let scan = session.scan(*width, *height, luma);
-    assert!(matches!(
-        scan,
-        Scan::Notice {
-            code: "QR_FOREIGN",
-            ..
-        }
-    ));
+    assert_eq!(scan, Scan::Notice { code: "QR_FOREIGN" });
     let mut last = Scan::Idle;
     for (width, height, luma) in rest {
         last = session.scan(*width, *height, luma);
@@ -265,10 +363,12 @@ fn dictated_reference_matches_ignoring_surrounding_spaces() {
 fn another_reference_is_a_mismatch() {
     let mut session = Session::default();
     session.open(INITIAL);
-    assert!(matches!(
+    assert_eq!(
         session.compare("otra-referencia"),
-        Compared::Mismatch { .. }
-    ));
+        Compared::Mismatch {
+            code: "PROTO_COMPARE_MISMATCH"
+        }
+    );
 }
 
 #[test]
