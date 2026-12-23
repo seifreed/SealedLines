@@ -35,16 +35,17 @@
 
 ### Características principales
 
-| Característica                | Descripción                                                                             |
-| ----------------------------- | --------------------------------------------------------------------------------------- |
-| **Divulgación selectiva**     | La fuente elige qué posiciones de un tramo de hasta 256 entradas puede leer el receptor |
-| **Consentimiento por pasos**  | Cada ampliación se revisa antes de autorizarla: lo nuevo, lo ya compartido y lo privado |
-| **Recibo conservado**         | Una ampliación válida mantiene literalmente el recibo inicial; nunca se emite uno nuevo |
-| **Verificación de firmas**    | El visor comprueba la firma exterior y la interior con bibliotecas JOSE y SD-JWT        |
-| **Almacenes cifrados**        | Fuente y visor guardan su estado en almacenes SQLCipher independientes                  |
-| **Sin red en ejecución**      | Sin cuentas, telemetría ni sincronización; el intercambio es manual mediante archivos   |
-| **Verificador independiente** | SealedLines Verify comprueba los archivos con Node, sin Tauri ni Rust                   |
-| **Compilación reproducible**  | Dos clones limpios por destino producen el mismo ejecutable y los mismos recursos web   |
+| Característica                 | Descripción                                                                                                           |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| **Divulgación selectiva**      | La fuente elige qué posiciones de un tramo de hasta 256 entradas puede leer el receptor                               |
+| **Consentimiento por pasos**   | Cada ampliación se revisa antes de autorizarla: lo nuevo, lo ya compartido y lo privado                               |
+| **Recibo conservado**          | Una ampliación válida mantiene literalmente el recibo inicial; nunca se emite uno nuevo                               |
+| **Verificación de firmas**     | El visor comprueba la firma exterior y la interior con bibliotecas JOSE y SD-JWT                                      |
+| **Almacenes cifrados**         | Fuente y visor guardan su estado en almacenes SQLCipher independientes                                                |
+| **Sin red en ejecución**       | Sin cuentas, telemetría ni sincronización; el intercambio es manual mediante archivos                                 |
+| **Diagnóstico sin exposición** | Registro local estructurado que nunca contiene mensajes, rutas ni identificadores; sin archivo salvo petición expresa |
+| **Verificador independiente**  | SealedLines Verify comprueba los archivos con Node, sin Tauri ni Rust                                                 |
+| **Compilación reproducible**   | Dos clones limpios por destino producen el mismo ejecutable y los mismos recursos web                                 |
 
 ### Componentes
 
@@ -163,7 +164,7 @@ Utiliza material ficticio mientras se cierran las verificaciones pendientes.
 | Ubuntu 24.04 x64 | Receta preparada                                               | Compilar, instalar y ejecutar ambos modos                   |
 | Windows 11 x64   | Instalador NSIS sin conexión y receta preparados               | Compilar, instalar y ejecutar ambos modos                   |
 
-La candidata registra 41 pruebas Rust, 16 de interfaz y ocho de Verify correctas en macOS; Linux registra 40 Rust, 16 de interfaz y ocho de Verify. Hay interoperabilidad Rust ↔ TypeScript y cuatro parejas de núcleo y archivos comprobadas entre macOS y Linux. Las cinco parejas con Windows y la validación con personas siguen pendientes. La igualdad comprobada de ejecutable y recursos web no implica igualdad de instaladores.
+En macOS pasan 91 pruebas Rust (núcleo, diagnóstico y adaptador), 23 de interfaz y 14 de Verify; el resto de destinos se comprueba en la integración continua. Hay interoperabilidad Rust ↔ TypeScript y cuatro parejas de núcleo y archivos comprobadas entre macOS y Linux. Las cinco parejas con Windows y la validación con personas siguen pendientes. La igualdad comprobada de ejecutable y recursos web no implica igualdad de instaladores.
 
 ---
 
@@ -176,6 +177,7 @@ La candidata registra 41 pruebas Rust, 16 de interfaz y ocho de Verify correctas
 - Importación de conversaciones: [docs/IMPORTADOR.md](docs/IMPORTADOR.md)
 - Arquitectura y almacenamiento: [docs/ESCRITORIO.md](docs/ESCRITORIO.md)
 - Resultados y límites: [docs/RESULTADOS.md](docs/RESULTADOS.md)
+- Registro y diagnóstico: [docs/OBSERVABILIDAD.md](docs/OBSERVABILIDAD.md)
 - Reconstrucciones y huellas: [REPRODUCIBILITY.md](REPRODUCIBILITY.md)
 - Registro de decisiones: [docs/decisions/](docs/decisions/)
 
