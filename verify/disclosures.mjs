@@ -1,5 +1,5 @@
 import { SdJwtInstance } from "@sd-jwt/core";
-import { document } from "./document.mjs";
+import { readDocument } from "./document.mjs";
 import { decodeBase64Url, sha256, utf8, utf8Length } from "./encoding.mjs";
 import { VerifyError, check, regroup } from "./errors.mjs";
 import { isRecord } from "./guards.mjs";
@@ -13,6 +13,7 @@ import {
 } from "./limits.mjs";
 
 /**
+ * @import { Validators } from "./contracts.mjs"
  * @import { JwsProfile } from "./jws.mjs"
  * @import { Disclosure, Line, Message } from "./types.mjs"
  */
@@ -24,11 +25,13 @@ const FORBIDDEN_CHARACTER = /[\r\0]/;
 /**
  * Una revelación descodificada: sal, nombre de posición y mensaje.
  * @param {string} encoded
+ * @param {Validators} validators
  * @returns {Disclosure}
  */
-function readDisclosure(encoded) {
+function readDisclosure(encoded, validators) {
   try {
-    return document(
+    return readDocument(
+      validators,
       "disclosure",
       decodeBase64Url(encoded, MAX_DISCLOSURE_BASE64URL, "E_DISCLOSURE"),
     );
@@ -41,13 +44,14 @@ function readDisclosure(encoded) {
  * Lee las revelaciones de la presentación: sal canónica de tamaño admitido, texto visible sin
  * caracteres prohibidos y una sola revelación por posición.
  * @param {string[]} encodedDisclosures
+ * @param {Validators} validators
  * @returns {Map<string, Message>} Mensaje revelado por nombre de posición.
  */
-export function readDisclosures(encodedDisclosures) {
+export function readDisclosures(encodedDisclosures, validators) {
   /** @type {Map<string, Message>} */
   const disclosed = new Map();
   for (const encoded of encodedDisclosures) {
-    const [salt, name, message] = readDisclosure(encoded);
+    const [salt, name, message] = readDisclosure(encoded, validators);
     const saltBytes = decodeBase64Url(salt, MAX_SALT_BASE64URL, "E_DISCLOSURE");
     check(
       saltBytes.length >= MIN_SALT_BYTES && saltBytes.length <= MAX_SALT_BYTES,

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { randomUUID, createHash } from "node:crypto";
-import { document, verifyChain } from "../verify.mjs";
+import { readDocument, verifyChain } from "../verify.mjs";
 import {
   bytes,
   fails,
@@ -28,7 +28,7 @@ test("cinco contratos fijos y lectura del recibo conservado", async () => {
     "04-pedir-privado",
     "05-otro-recibo",
   ])
-    document("envelope", await fixed(name));
+    readDocument("envelope", await fixed(name));
   const first = await verifyChain(initial);
   const expanded = await verifyChain(initial, request, grant);
   assert.equal(first.receipt_id, expanded.receipt_id);

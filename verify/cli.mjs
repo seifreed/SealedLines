@@ -1,9 +1,10 @@
+// Adaptador de Node: línea de órdenes del verificador.
 import { escapeUnsafe } from "./display.mjs";
-import { CODES, VerifyError } from "./errors.mjs";
-import { InputError, inputs } from "./input.mjs";
+import { VerifyError, diagnosis } from "./errors.mjs";
+import { inputs } from "./input.mjs";
 
 /**
- * @import { ErrorCode } from "./errors.mjs"
+ * @import { ErrorCode, FileIndex } from "./errors.mjs"
  * @import { ChainResult, Line } from "./types.mjs"
  */
 
@@ -27,8 +28,6 @@ const EXIT_REJECTED = 1;
 const EXIT_USAGE = 2;
 /** Una inicial sola o el trío inicial, petición y ampliación. */
 const FILE_COUNTS = [1, 3];
-/** @type {readonly number[]} */
-const FILE_INDEXES = [1, 2, 3];
 const JSON_INDENT = 2;
 const OPTION_PREFIX = "--";
 
@@ -36,11 +35,10 @@ const OPTION_PREFIX = "--";
  * Única línea de error: texto constante, código estable e índice de archivo. Nunca incluye
  * contenido de los archivos, argumentos, rutas ni mensajes de bibliotecas.
  * @param {ErrorCode} code
- * @param {number | null} [file]
+ * @param {FileIndex | null} [file]
  */
 function fail(code, file = null) {
-  const where =
-    file !== null && FILE_INDEXES.includes(file) ? `, archivo ${file}` : "";
+  const where = file === null ? "" : `, archivo ${file}`;
   console.error(
     `No se pudo verificar (${code}${where}). No se muestra contenido.`,
   );
@@ -104,20 +102,6 @@ function report(result, show) {
     ...(result.format === 2 && { relleno: PADDING_NOTICE }),
   };
   return terminalSafe(JSON.stringify(summary, null, JSON_INDENT));
-}
-
-/**
- * Código y archivo que se comunican por un fallo. Solo un `VerifyError` con código conocido
- * se muestra tal cual; lo demás es un fallo interno sin archivo.
- * @param {unknown} error
- * @returns {{ code: ErrorCode, file: number | null }}
- */
-function diagnosis(error) {
-  const failedInput = error instanceof InputError;
-  const source = failedInput ? error.cause : error;
-  if (!(source instanceof VerifyError && CODES.includes(source.code)))
-    return { code: "E_INTERNAL", file: null };
-  return { code: source.code, file: failedInput ? error.file : source.file };
 }
 
 /**

@@ -1,23 +1,11 @@
-// Lectura acotada de los archivos de la línea de órdenes. No depende de bibliotecas externas.
+// Adaptador de Node: lectura acotada de los archivos de la línea de órdenes. No depende de
+// bibliotecas externas, para poder informar de que faltan.
 import { open } from "node:fs/promises";
 import { constants } from "node:fs";
-import { VerifyError } from "./errors.mjs";
+import { FILE_INDEXES, VerifyError, checkFileSize } from "./errors.mjs";
 import { MAX_FILE } from "./limits.mjs";
 
 /** @import { FileHandle } from "node:fs/promises" */
-
-/** Fallo al leer uno de los archivos de la línea de órdenes; el error original queda en `cause`. */
-export class InputError extends Error {
-  /**
-   * @param {number} file Posición del archivo en la línea de órdenes, desde 1.
-   * @param {unknown} cause
-   */
-  constructor(file, cause) {
-    super("Lectura fallida", { cause });
-    this.name = "InputError";
-    this.file = file;
-  }
-}
 
 /**
  * Abre solo para leer, sin seguir enlaces simbólicos ni bloquearse en un dispositivo.
@@ -44,7 +32,7 @@ async function openForReading(path) {
 async function readBounded(file) {
   const stat = await file.stat();
   if (!stat.isFile()) throw new VerifyError("E_READ");
-  if (stat.size > MAX_FILE) throw new VerifyError("E_SIZE");
+  checkFileSize(stat.size);
   const buffer = Buffer.alloc(MAX_FILE + 1);
   let used = 0;
   while (used < buffer.length) {
@@ -57,7 +45,7 @@ async function readBounded(file) {
     if (!bytesRead) break;
     used += bytesRead;
   }
-  if (used > MAX_FILE) throw new VerifyError("E_SIZE");
+  checkFileSize(used);
   return buffer.subarray(0, used);
 }
 
@@ -80,9 +68,10 @@ async function input(path) {
 }
 
 /**
- * Lee los archivos en orden; un fallo queda atribuido a la posición de su archivo.
- * @param {string[]} paths
+ * Lee los archivos en orden; un rechazo queda atribuido a la posición de su archivo.
+ * @param {string[]} paths Inicial y, si procede, petición y ampliación.
  * @returns {Promise<Buffer[]>}
+ * @throws {VerifyError} `E_READ` o `E_SIZE`, con `file`.
  */
 export async function inputs(paths) {
   const bytes = [];
@@ -90,7 +79,10 @@ export async function inputs(paths) {
     try {
       bytes.push(await input(path));
     } catch (error) {
-      throw new InputError(i + 1, error);
+      const file = FILE_INDEXES[i];
+      if (error instanceof VerifyError && file !== undefined)
+        error.file ??= file;
+      throw error;
     }
   }
   return bytes;

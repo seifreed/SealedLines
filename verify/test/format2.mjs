@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
-import { document, verifyChain } from "../verify.mjs";
+import { readDocument, verifyChain } from "../verify.mjs";
 import {
   bytes,
   EXAMPLES_DIR,
@@ -49,7 +49,7 @@ test("formato 2: ejemplos fijos, cubo completo y petición sobre relleno", async
     });
   assert.ok(!JSON.stringify(expanded).includes("PRIVADO_INTEROP_01"));
   // La petición sobre relleno es un documento v1 válido, pero esa ampliación no la responde.
-  const fillerRequest = document("envelope", filler);
+  const fillerRequest = readDocument("envelope", filler);
   assert.equal(
     fillerRequest.kind === "request" && fillerRequest.slot,
     expected.fillerRequested,

@@ -5,6 +5,10 @@ import { sha256 } from "../lib/hash.mjs";
 const STYLE_SLOT = "%STYLE%";
 const SCRIPT_SLOT = "%SCRIPT%";
 const CSP_SLOT = "%CSP%";
+const NOSCRIPT_SLOT = "%NOSCRIPT%";
+const MARKUP = /[&<>"]/g;
+/** @type {Record<string, string>} */
+const ENTITIES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 /** Lo que cerraría antes de tiempo el elemento que lo contiene. */
 const CLOSING_SCRIPT = /<\/script/gi;
 const UNSAFE_IN_SCRIPT = /<!--|<script/i;
@@ -45,20 +49,46 @@ export function inlineContent(html) {
   return { style, script };
 }
 
+/** @param {string} text */
+const escapeHtml = (text) =>
+  text.replace(MARKUP, (character) => ENTITIES[character] ?? character);
+
 /**
- * Página completa a partir de la plantilla.
- * @param {string} template Plantilla con los huecos de estilo, guion y política.
- * @param {string} css
- * @param {string} code Guion ya empaquetado.
+ * Aviso para quien abre la página sin JavaScript: un párrafo por idioma, marcado con su código.
+ * Sin guion no se puede elegir idioma, así que van todos.
+ * @param {readonly (readonly [language: string, text: string])[]} notes
  * @returns {string}
  */
-export function assemblePage(template, css, code) {
+export const noscriptNotes = (notes) =>
+  notes
+    .map(
+      ([language, text]) =>
+        `<p lang="${escapeHtml(language)}">${escapeHtml(text)}</p>`,
+    )
+    .join("\n      ");
+
+/**
+ * Partes que se incrustan en la plantilla.
+ * @typedef {object} PageParts
+ * @property {string} css
+ * @property {string} code Guion ya empaquetado.
+ * @property {string} noscript Marcado del aviso sin JavaScript (`noscriptNotes`).
+ */
+
+/**
+ * Página completa a partir de la plantilla.
+ * @param {string} template Plantilla con los huecos de estilo, guion, aviso y política.
+ * @param {PageParts} parts
+ * @returns {string}
+ */
+export function assemblePage(template, { css, code, noscript }) {
   const script = code.trim().replace(CLOSING_SCRIPT, "<\\/script");
   if (UNSAFE_IN_SCRIPT.test(script) || UNSAFE_IN_STYLE.test(css))
     throw new Error("El guion o el estilo no se pueden incrustar tal cual");
   // Las sustituciones son funciones: el guion puede contener `$&` y similares.
   const page = template
     .replaceAll("\r\n", "\n")
+    .replace(NOSCRIPT_SLOT, () => noscript)
     .replace(STYLE_SLOT, () => css.replaceAll("\r\n", "\n").trim())
     .replace(SCRIPT_SLOT, () => script);
   const inline = inlineContent(page);

@@ -6,14 +6,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
     <meta name="color-scheme" content="light dark" />
-    <title>Comprobar un recibo de SealedLines</title>
+    <title>SealedLines Verify</title>
     <style>
       %STYLE%
     </style>
   </head>
   <body>
     <header>
-      <h1 data-text="title">Comprobar un recibo de SealedLines</h1>
+      <div class="language">
+        <label for="language" data-text="language"></label>
+        <select id="language" autocomplete="off"></select>
+      </div>
+      <h1 data-text="title"></h1>
       <p data-text="lead"></p>
       <p class="offline" data-text="offline"></p>
     </header>
@@ -74,14 +78,10 @@
           <span class="step" aria-hidden="true">3</span>
           <span data-text="step3"></span>
         </h2>
-        <div id="result"></div>
+        <div id="result" aria-live="polite"></div>
       </section>
     </main>
-    <noscript>
-      <p>
-        Esta página necesita JavaScript para comprobar el recibo. No usa la red.
-      </p>
-    </noscript>
+    <noscript> %NOSCRIPT% </noscript>
     <script>
       %SCRIPT%
     </script>
