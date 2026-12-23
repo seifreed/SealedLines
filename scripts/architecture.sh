@@ -155,6 +155,8 @@ const allowed = {
   "sealedlines-app": ["sealedlines-protocol"],
   "sealedlines-store": ["sealedlines-app", "sealedlines-protocol"],
   "sealedlines-desktop": ["sealedlines-app", "sealedlines-protocol"],
+  // Puente JNI del verificador de Android: solo el dominio, sin almacén.
+  "sealedlines-mobile": ["sealedlines-protocol"],
   sealedlines: ["sealedlines-desktop", "sealedlines-store", "sealedlines-diagnostics"],
 };
 const names = new Set(packages.map((p) => p.name));
