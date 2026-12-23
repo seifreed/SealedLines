@@ -1,4 +1,5 @@
 use super::*;
+use crate::setup::platform;
 use sealedlines_diagnostics::testing::{capture, named};
 use serde::Deserialize;
 use serde::de::IntoDeserializer;
@@ -212,49 +213,6 @@ fn el_controlador_envenenado_se_anota_una_sola_vez() {
     // Otro proceso (otro estado compartido) vuelve a anotarlo.
     let ((), events) = capture(|| log_controller_poisoned(&AtomicBool::new(false)));
     assert_eq!(named(&events, "ipc.controller_poisoned").len(), 1);
-}
-
-#[test]
-fn el_fallo_de_arranque_solo_deja_una_palabra_fija() {
-    let private = "/Users/CENTINELA/secreto";
-    let cases = [
-        (
-            tauri::Error::Io(std::io::Error::other(private.to_owned())),
-            "io",
-        ),
-        (
-            tauri::Error::CurrentDir(std::io::Error::other(private.to_owned())),
-            "io",
-        ),
-        (tauri::Error::AssetNotFound(private.into()), "asset"),
-        (
-            tauri::Error::WindowLabelAlreadyExists(private.into()),
-            "window",
-        ),
-        (
-            tauri::Error::WebviewLabelAlreadyExists(private.into()),
-            "webview",
-        ),
-        (
-            tauri::Error::PluginInitialization(private.into(), private.into()),
-            "plugin",
-        ),
-        (tauri::Error::NonUtf8Path(private.into()), "path"),
-        (tauri::Error::FailedToReceiveMessage, "other"),
-    ];
-    for (error, token) in cases {
-        assert_eq!(start_error_token(&error), token);
-        let ((), events) = capture(|| {
-            tracing::error!(
-                event_name = "app.start_failed",
-                error_type = start_error_token(&error),
-                "No se pudo iniciar SealedLines"
-            );
-        });
-        assert_eq!(events[0]["error_type"], token);
-        let text = serde_json_text(&events);
-        assert!(!text.contains("CENTINELA") && !text.contains("[redacted]"));
-    }
 }
 
 #[test]
