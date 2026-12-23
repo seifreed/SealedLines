@@ -37,9 +37,9 @@ const fails = (code, file) => (error) => {
 const bytes = (value) => Buffer.from(JSON.stringify(value));
 const fixed = async (name) =>
   readFile(new URL(`../examples/interop/${name}.slines`, import.meta.url));
-const initial = await fixed("01-inicial"),
-  request = await fixed("02-pedir-contexto"),
-  grant = await fixed("03-ampliacion");
+const initial = await fixed("01-inicial");
+const request = await fixed("02-pedir-contexto");
+const grant = await fixed("03-ampliacion");
 async function fresh(text = "Mensaje nuevo") {
   const { privateKey, publicKey } = generateKeyPairSync("ec", {
     namedCurve: "P-256",
@@ -90,10 +90,10 @@ async function fresh(text = "Mensaje nuevo") {
     }),
     ...(kind === "grant" ? { requestId } : {}),
   });
-  const first = await make("initial", 3),
-    second = await make("grant", 2);
-  const { kty, crv, x, y } = publicKey.export({ format: "jwk" }),
-    key = { kty, crv, x, y };
+  const first = await make("initial", 3);
+  const second = await make("grant", 2);
+  const { kty, crv, x, y } = publicKey.export({ format: "jwk" });
+  const key = { kty, crv, x, y };
   return {
     key,
     privateKey,
@@ -120,8 +120,8 @@ test("cinco contratos fijos y lectura del recibo conservado", async () => {
     "05-otro-recibo",
   ])
     document("envelope", await fixed(name));
-  const first = await verifyChain(initial),
-    expanded = await verifyChain(initial, request, grant);
+  const first = await verifyChain(initial);
+  const expanded = await verifyChain(initial, request, grant);
   assert.equal(first.receipt_id, expanded.receipt_id);
   assert.deepEqual(
     first.lines.map((l) => l.kind),
@@ -238,8 +238,8 @@ test("firma interior inválida aunque la exterior sea válida", async () => {
   );
 });
 test("perfil del recibo y revelación comprobados con firmas nuevas válidas", async () => {
-  const parts = newCase.first.presentation.split("~"),
-    claims = JSON.parse(Buffer.from(parts[0].split(".")[1], "base64url"));
+  const parts = newCase.first.presentation.split("~");
+  const claims = JSON.parse(Buffer.from(parts[0].split(".")[1], "base64url"));
   // Recibos con firma válida cuyo contenido no cumple el perfil v1.
   for (const patch of [
     { n: 4 },
@@ -320,9 +320,9 @@ test("JSON estricto: duplicados, enteros, Unicode, profundidad, BOM y límites",
 });
 test("cada clase de fallo conserva su código y el archivo al que corresponde", async () => {
   const flip = (envelopeBytes) => {
-    const envelope = JSON.parse(envelopeBytes),
-      parts = envelope.delivery.split("."),
-      signature = Buffer.from(parts[2], "base64url");
+    const envelope = JSON.parse(envelopeBytes);
+    const parts = envelope.delivery.split(".");
+    const signature = Buffer.from(parts[2], "base64url");
     signature[0] ^= 1;
     parts[2] = signature.toString("base64url");
     return bytes({ ...envelope, delivery: parts.join(".") });
@@ -549,9 +549,9 @@ test("CLI: cada fallo sale con código, índice de archivo y nada más", () =>
     rejected(runCli([initial, secret, grant]), "E_SCHEMA", 2);
     rejected(runCli([initial, grant, request]), "E_KIND", 2);
     rejected(runCli([initial, request, request]), "E_KIND", 3);
-    const envelope = JSON.parse(newCase.grant),
-      parts = envelope.delivery.split("."),
-      signature = Buffer.from(parts[2], "base64url");
+    const envelope = JSON.parse(newCase.grant);
+    const parts = envelope.delivery.split(".");
+    const signature = Buffer.from(parts[2], "base64url");
     signature[5] ^= 1;
     parts[2] = signature.toString("base64url");
     const tampered = join(dir, "alterada.slines");
@@ -609,8 +609,8 @@ test("CLI: sin schemas/ o sin dependencias informa con código, sin traza ni rut
     const productionModules = (
       await readdir(new URL(".", import.meta.url))
     ).filter((name) => name.endsWith(".mjs") && !name.endsWith(".test.mjs"));
-    const copy = join(dir, "sin-esquemas", "verify"),
-      bare = join(dir, "sin-dependencias", "verify");
+    const copy = join(dir, "sin-esquemas", "verify");
+    const bare = join(dir, "sin-dependencias", "verify");
     for (const target of [copy, bare]) {
       await mkdir(target, { recursive: true });
       for (const name of productionModules)
@@ -679,8 +679,8 @@ async function freshV2({
         dsaEncoding: "ieee-p1363",
       }).toString("base64url"),
   });
-  const claims = { v: receiptV, iss: `urn:uuid:${randomUUID()}`, n: bucket },
-    frame = {};
+  const claims = { v: receiptV, iss: `urn:uuid:${randomUUID()}`, n: bucket };
+  const frame = {};
   for (let slot = 1; slot <= bucket; slot++) {
     const name = position(slot);
     if (slot >= start && slot < start + size) {
@@ -715,8 +715,8 @@ async function freshV2({
   });
   const last = start + size - 1;
   const first = await make("initial", last);
-  const { kty, crv, x, y } = publicKey.export({ format: "jwk" }),
-    key = { kty, crv, x, y };
+  const { kty, crv, x, y } = publicKey.export({ format: "jwk" });
+  const key = { kty, crv, x, y };
   const result = {
     key,
     signJws,
@@ -751,12 +751,12 @@ async function freshV2({
 }
 test("formato 2: ejemplos fijos, cubo completo y petición sobre relleno", async () => {
   const expected = JSON.parse(await fixedV2("esperado.json"));
-  const first = await fixedV2("01-inicial.slines"),
-    ask = await fixedV2("02-pedir-contexto.slines"),
-    more = await fixedV2("03-ampliacion.slines"),
-    filler = await fixedV2("04-pedir-relleno.slines");
-  const opened = await verifyChain(first),
-    expanded = await verifyChain(first, ask, more);
+  const first = await fixedV2("01-inicial.slines");
+  const ask = await fixedV2("02-pedir-contexto.slines");
+  const more = await fixedV2("03-ampliacion.slines");
+  const filler = await fixedV2("04-pedir-relleno.slines");
+  const opened = await verifyChain(first);
+  const expanded = await verifyChain(first, ask, more);
   assert.equal(opened.format, 2);
   assert.equal(opened.receipt_id, expected.receiptId);
   assert.equal(opened.lines.length, expected.positions);
@@ -806,8 +806,8 @@ test("formato 2: emisión nueva de Node con señuelos de la biblioteca", async (
 });
 test("formato 2: el archivo no depende del tamaño real dentro del cubo", async () => {
   // Mismo mensaje revelado en la posición 16 para tramos de 1 a 16 mensajes.
-  const lengths = new Set(),
-    shapes = new Set();
+  const lengths = new Set();
+  const shapes = new Set();
   for (let size = 1; size <= 16; size++) {
     const made = await freshV2({ size, start: 17 - size });
     const result = await verifyChain(made.initial);

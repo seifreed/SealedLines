@@ -119,9 +119,9 @@ export async function collectCrates(context) {
   const included = metadata.packages.filter((p) => phases.has(p.id));
   const refs = new Map(included.map((p) => [p.id, crateRef(p, rootId, app)]));
   const deps = new Map(metadata.resolve.nodes.map((n) => [n.id, n.deps]));
-  const components = [],
-    edges = [],
-    missing = [];
+  const components = [];
+  const edges = [];
+  const missing = [];
   for (const p of included) {
     const ref = refs.get(p.id);
     edges.push([ref, rust]);

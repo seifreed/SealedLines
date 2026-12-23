@@ -47,9 +47,9 @@ const crossCheck = (name, directory, expectation) =>
 async function checkRustV1(directory) {
   const read = async (name) =>
     JSON.parse(await readFile(join(directory, name), "utf8"));
-  const initial = await read("initial.slines"),
-    grant = await read("grant.slines"),
-    request = await read("request.slines");
+  const initial = await read("initial.slines");
+  const grant = await read("grant.slines");
+  const request = await read("request.slines");
   const independent = await verifyChain(
     Buffer.from(JSON.stringify(initial)),
     Buffer.from(JSON.stringify(request)),
@@ -63,8 +63,8 @@ async function checkRustV1(directory) {
     assert.equal(type, DELIVERY_TYPE);
     return payload;
   };
-  const first = await outer(initial),
-    second = await outer(grant);
+  const first = await outer(initial);
+  const second = await outer(grant);
   assert.deepEqual(first.slots, [3]);
   assert.deepEqual(second.slots, [2]);
   assert.equal(second.requestId, request.requestId);

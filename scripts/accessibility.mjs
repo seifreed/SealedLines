@@ -105,8 +105,8 @@ export function luminance(hex) {
  */
 export function contrasts(rules, pairs = PAIRS) {
   return pairs.map(([foreground, background]) => {
-    const a = luminance(color(rules, foreground, "color")),
-      b = luminance(color(rules, background, "background"));
+    const a = luminance(color(rules, foreground, "color"));
+    const b = luminance(color(rules, background, "background"));
     const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     assert.ok(
       ratio >= MINIMUM_RATIO,

@@ -133,9 +133,9 @@ async function countNotices(notices, installed) {
  */
 export async function collectNpm({ lock, node, notices }) {
   const refs = new Map();
-  const components = [],
-    edges = [],
-    missing = [];
+  const components = [];
+  const edges = [];
+  const missing = [];
   for (const [path, entry] of Object.entries(lock.packages)) {
     if (!(await isInstalled(path, entry))) continue;
     const name = entry.name ?? path.split("node_modules/").at(-1);

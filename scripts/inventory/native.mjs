@@ -80,8 +80,8 @@ function wrapperOf(source, context) {
  * @returns {{ components: object[], edges: string[][] }} Componentes y aristas del inventario.
  */
 export function nativeComponents(context) {
-  const components = [],
-    edges = [];
+  const components = [];
+  const edges = [];
   const refs = new Map();
   for (const source of NATIVE_SOURCES) {
     const wrapper = wrapperOf(source, context);
