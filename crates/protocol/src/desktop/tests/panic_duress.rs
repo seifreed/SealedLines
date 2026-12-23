@@ -81,7 +81,7 @@ fn listing(root: &std::path::Path) -> Vec<(String, u64)> {
 
 #[test]
 fn duress_unlock_matches_a_normal_unlock_in_view_log_and_disk() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
 
@@ -187,7 +187,7 @@ fn duress_unlock_matches_a_normal_unlock_in_view_log_and_disk() {
 
 #[test]
 fn real_and_wrong_phrases_behave_as_before_with_a_duress_phrase_set() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let root = temp.path().join("vaults");
@@ -244,7 +244,7 @@ fn real_and_wrong_phrases_behave_as_before_with_a_duress_phrase_set() {
 
 #[test]
 fn duress_that_cannot_finish_looks_like_a_wrong_phrase() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let root = temp.path().join("vaults");
@@ -308,7 +308,7 @@ fn duress_that_cannot_finish_looks_like_a_wrong_phrase() {
 
 #[test]
 fn duress_settings_leave_no_log_and_need_an_open_vault() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = Controller::new(temp.path().join("vaults"));
@@ -370,7 +370,7 @@ fn duress_settings_leave_no_log_and_need_an_open_vault() {
 
 #[test]
 fn panic_wipe_from_open_vault_and_lock_screen_leaves_a_fresh_install() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let root = temp.path().join("vaults");
@@ -468,7 +468,7 @@ fn panic_wipe_from_open_vault_and_lock_screen_leaves_a_fresh_install() {
 
 #[test]
 fn panic_wipe_that_cannot_finish_says_so_and_can_be_repeated() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let root = temp.path().join("vaults");

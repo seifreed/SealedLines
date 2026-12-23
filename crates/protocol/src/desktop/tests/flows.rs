@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn v22_v27_role_mode_and_inactivity_clear_private_views() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = Controller::new(temp.path().join("vaults"));
@@ -36,7 +36,7 @@ fn v22_v27_role_mode_and_inactivity_clear_private_views() {
 }
 #[test]
 fn imp_desktop_date_question_error_codes_and_detected_source() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = Controller::new(temp.path().join("vaults"));
@@ -149,7 +149,7 @@ fn imp_desktop_date_question_error_codes_and_detected_source() {
 }
 #[test]
 fn v02_v05_v15_desktop_controller_full_flow_and_minimal_projections() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = Controller::new(temp.path().join("vaults"));
@@ -261,7 +261,7 @@ fn v02_v05_v15_desktop_controller_full_flow_and_minimal_projections() {
 }
 #[test]
 fn v18_preview_expiry_and_demo_use_real_verifier_without_persistence() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let root = temp.path().join("vaults");

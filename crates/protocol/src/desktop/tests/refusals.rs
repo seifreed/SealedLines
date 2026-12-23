@@ -18,7 +18,7 @@ fn info_names(events: &[Value]) -> Vec<&str> {
 
 #[test]
 fn diag_cancelled_dialogs_previews_and_duplicates_stay_truthful() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = Controller::new(temp.path().join("vaults"));
@@ -143,7 +143,7 @@ fn tamper_signature(file: &std::path::Path) -> Vec<u8> {
 
 #[test]
 fn diag_rejected_exchange_is_not_reported_as_opened() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = Controller::new(temp.path().join("vaults"));
@@ -166,7 +166,7 @@ fn diag_rejected_exchange_is_not_reported_as_opened() {
 
 #[test]
 fn diag_stored_outbox_failing_its_checks_is_one_error() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = Controller::new(temp.path().join("vaults"));
@@ -211,7 +211,7 @@ fn diag_stored_outbox_failing_its_checks_is_one_error() {
 
 #[test]
 fn diag_consent_decision_receipt_mismatch_and_ticket_rejection() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = Controller::new(temp.path().join("vaults"));

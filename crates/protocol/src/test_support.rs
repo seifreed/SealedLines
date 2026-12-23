@@ -13,10 +13,15 @@ pub(crate) static TEST_LOCK: TestLock = TestLock(std::sync::Mutex::new(()));
 /// `issuance.created` a nivel INFO). Con dos registros vivos ese atajo no se usa.
 pub(crate) struct TestLock(std::sync::Mutex<()>);
 impl TestLock {
-    pub(crate) fn lock(&self) -> std::sync::LockResult<std::sync::MutexGuard<'_, ()>> {
+    /// Una prueba que falla con el candado tomado lo deja envenenado. El
+    /// candado no protege ningún dato, solo el turno: se recupera para que las
+    /// demás pruebas no caigan en cascada y oculten el fallo real.
+    pub(crate) fn lock(&self) -> std::sync::MutexGuard<'_, ()> {
         static ANCHOR: std::sync::OnceLock<tracing::Dispatch> = std::sync::OnceLock::new();
         ANCHOR.get_or_init(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()));
-        self.0.lock()
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 

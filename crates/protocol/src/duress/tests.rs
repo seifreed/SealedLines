@@ -50,7 +50,7 @@ fn populated(root: &Path) -> (PathBuf, String) {
 
 #[test]
 fn panic_wipe_removes_store_and_companions_and_old_phrase_no_longer_opens() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let (store, _) = populated(temp.path());
     let viewer = temp.path().join(store_name(Mode::Viewer));
@@ -94,7 +94,7 @@ fn panic_wipe_removes_store_and_companions_and_old_phrase_no_longer_opens() {
 
 #[test]
 fn guard_record_has_fixed_size_and_only_the_duress_phrase_opens_it() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let (store, _) = populated(temp.path());
     let guard = guard_path(&store);
@@ -135,7 +135,7 @@ fn guard_record_has_fixed_size_and_only_the_duress_phrase_opens_it() {
 
 #[test]
 fn configure_demands_real_phrase_policy_and_a_different_phrase() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let (store, _) = populated(temp.path());
     let before = std::fs::read(guard_path(&store)).unwrap();
@@ -156,7 +156,7 @@ fn configure_demands_real_phrase_policy_and_a_different_phrase() {
 
 #[test]
 fn duress_phrase_destroys_both_modes_and_opens_an_empty_store() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let root = temp.path();
     let (store, id) = populated(root);
@@ -209,7 +209,7 @@ fn duress_phrase_destroys_both_modes_and_opens_an_empty_store() {
 
 #[test]
 fn real_phrase_keeps_working_and_wrong_phrase_behaves_as_before() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let root = temp.path();
     let (store, id) = populated(root);
@@ -245,7 +245,7 @@ fn real_phrase_keeps_working_and_wrong_phrase_behaves_as_before() {
 
 #[test]
 fn legacy_store_without_guard_gets_one_on_unlock() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let (store, _) = populated(temp.path());
     std::fs::remove_file(guard_path(&store)).unwrap();
@@ -257,7 +257,7 @@ fn legacy_store_without_guard_gets_one_on_unlock() {
 
 #[test]
 fn wipe_refuses_a_store_open_in_another_session_and_touches_nothing() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let (store, id) = populated(temp.path());
     let before = std::fs::read(&store).unwrap();
@@ -274,7 +274,7 @@ fn wipe_refuses_a_store_open_in_another_session_and_touches_nothing() {
 #[test]
 fn io_failure_midway_is_reported_and_never_looks_like_a_clean_wipe() {
     use std::os::unix::fs::PermissionsExt;
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     if unsafe { libc::geteuid() } == 0 {
         eprintln!("Como superusuario los permisos no impiden la escritura: prueba omitida");
         return;
@@ -325,7 +325,7 @@ fn io_failure_midway_is_reported_and_never_looks_like_a_clean_wipe() {
 #[test]
 fn wipe_events_carry_step_and_kind_and_duress_paths_are_silent() {
     use sealedlines_diagnostics::testing::capture;
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let (store, _) = populated(temp.path());
     let ((), events) = capture(|| {
@@ -374,7 +374,7 @@ fn wipe_events_carry_step_and_kind_and_duress_paths_are_silent() {
 #[test]
 #[ignore = "medición manual del canal de tiempo"]
 fn measure_unlock_timings_for_real_wrong_and_duress_phrases() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     let median = |mut samples: Vec<u128>| {
         samples.sort();
         samples[samples.len() / 2]

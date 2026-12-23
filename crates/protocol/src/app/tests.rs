@@ -24,7 +24,7 @@ fn source() -> SourceCase {
 }
 #[test]
 fn v05_v19_v20_real_files_two_vaults_retry_and_cancel() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let directory = directory();
     let source_path = directory.path().join("source.db");
     let viewer_path = directory.path().join("viewer.db");
@@ -140,7 +140,7 @@ fn v05_v19_v20_real_files_two_vaults_retry_and_cancel() {
 }
 #[test]
 fn v2_real_files_two_vaults_keep_the_padding_across_restarts() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let directory = directory();
     let source_path = directory.path().join("source.db");
     let viewer_path = directory.path().join("viewer.db");
@@ -226,7 +226,7 @@ fn v2_real_files_two_vaults_keep_the_padding_across_restarts() {
 }
 #[test]
 fn v14_v15_cancelled_request_cannot_be_reexported_or_answered() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let directory = directory();
     let mut origin = Vault::create(
         &directory.path().join("source.db"),
@@ -286,7 +286,7 @@ fn v14_v15_cancelled_request_cannot_be_reexported_or_answered() {
 
 #[test]
 fn imp_input_single_descriptor_regular_files_and_limits() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let directory = directory();
     let path = directory.path().join("conversation.TXT");
     let original = include_bytes!("../../../../examples/whatsapp/ios.txt");
@@ -366,7 +366,7 @@ fn assert_clean(events: &[Value]) {
 
 #[test]
 fn log_export_results_overwrite_refused_and_pending_carry_step_and_kind() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let directory = directory();
     let mut vault = Vault::create(
         &directory.path().join("source.db"),
@@ -456,7 +456,7 @@ fn log_export_results_overwrite_refused_and_pending_carry_step_and_kind() {
 
 #[test]
 fn log_read_rejections_carry_reason_kind_and_limit() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let directory = directory();
     let path = directory.path().join("conversation.TXT");
     std::fs::write(
@@ -498,7 +498,7 @@ fn log_read_rejections_carry_reason_kind_and_limit() {
 
 #[test]
 fn log_never_leaks_paths_phrases_text_labels_or_identifiers() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     const PHRASE: &str = "FRASE_CENTINELA_de_acceso_91";
     const WRONG: &str = "OTRA_FRASE_CENTINELA_err_92";
     const FOLDER: &str = "CARPETA_CENTINELA_";

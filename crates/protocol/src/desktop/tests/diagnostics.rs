@@ -8,7 +8,7 @@ fn diag_full_flow_one_operation_per_action_and_no_private_data() {
     const ROOT: &str = "RAIZ_CENTINELA_almacenes";
     const CHAT: &str = "CHAT_CENTINELA.txt";
     const OTHER_RECEIPT: &str = "RECIBO_CENTINELA_ajeno";
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = Controller::new(temp.path().join(ROOT));
@@ -355,7 +355,7 @@ fn diag_full_flow_one_operation_per_action_and_no_private_data() {
 
 #[test]
 fn diag_failures_record_error_code_and_keep_user_text() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = Controller::new(temp.path().join("vaults"));
@@ -480,7 +480,7 @@ fn diag_failures_record_error_code_and_keep_user_text() {
 
 #[test]
 fn diag_polling_is_silent_at_info_level() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = Controller::new(temp.path().join("vaults"));
@@ -534,7 +534,7 @@ fn diag_polling_is_silent_at_info_level() {
 
 #[test]
 fn diag_auto_lock_and_redundant_lock_events() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = Controller::new(temp.path().join("vaults"));

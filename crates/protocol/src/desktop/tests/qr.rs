@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn qr_full_exchange_by_codes_uses_the_same_checks_and_writes_no_file() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = Controller::new(temp.path().join("vaults"));
@@ -219,7 +219,7 @@ fn qr_full_exchange_by_codes_uses_the_same_checks_and_writes_no_file() {
 
 #[test]
 fn qr_reader_closes_on_lock_cancel_and_any_other_action() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = Controller::new(temp.path().join("vaults"));
@@ -296,7 +296,7 @@ fn qr_reader_closes_on_lock_cancel_and_any_other_action() {
 
 #[test]
 fn qr_output_too_large_for_codes_is_refused_before_reserving() {
-    let _serial = crate::test_support::TEST_LOCK.lock().unwrap();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = Controller::new(temp.path().join("vaults"));

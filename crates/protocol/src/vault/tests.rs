@@ -14,7 +14,7 @@ fn phrase() -> Zeroizing<String> {
 }
 #[test]
 fn v21_real_cipher_reopen_wrong_phrase_and_no_overwrite() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let path = temp.path().join("source.db");
     let mut vault = Vault::create(&path, Mode::Source, phrase(), phrase()).unwrap();
@@ -75,7 +75,7 @@ fn v21_real_cipher_reopen_wrong_phrase_and_no_overwrite() {
 }
 #[test]
 fn v27_independent_modes_and_transaction_rollback() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let source = temp.path().join("source.db");
     let viewer = temp.path().join("viewer.db");
@@ -106,7 +106,7 @@ fn v27_independent_modes_and_transaction_rollback() {
 }
 #[test]
 fn v21_phrase_policy_missing_file_and_symlinks() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let path = temp.path().join("absent.db");
     assert!(matches!(
@@ -148,7 +148,7 @@ fn v21_phrase_policy_missing_file_and_symlinks() {
 
 #[test]
 fn v03_v05_v19_v26_v27_two_vaults_reopen_and_continue_same_receipt() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     use crate::{Comparison, FrozenLine, ImportResult, VisibleLine, verify_initial};
     let temp = private_temp();
     let source_path = temp.path().join("source.db");
@@ -244,7 +244,7 @@ fn v03_v05_v19_v26_v27_two_vaults_reopen_and_continue_same_receipt() {
 
 #[test]
 fn v19_v21_stale_writes_migration_rollback_and_invalid_state() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     use crate::{FrozenLine, verify_initial};
     let temp = private_temp();
     let path = temp.path().join("viewer.db");
@@ -361,7 +361,7 @@ fn v19_v21_process_cut_encrypted_journal_and_full_database() {
             std::thread::park();
         }
     }
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let path = temp.path().join("cut.db");
     let vault = Vault::create(&path, Mode::Source, phrase(), phrase()).unwrap();
@@ -393,7 +393,24 @@ fn v19_v21_process_cut_encrypted_journal_and_full_database() {
         let mut found_journal = false;
         for entry in std::fs::read_dir(temp.path()).unwrap() {
             let entry = entry.unwrap();
-            let bytes = std::fs::read(entry.path()).unwrap();
+            let bytes = match std::fs::read(entry.path()) {
+                Ok(bytes) => bytes,
+                // En Windows el bloqueo de sesión que conserva el proceso hijo
+                // es obligatorio y abarca todo el archivo `.lock`: leerlo da
+                // ERROR_LOCK_VIOLATION (33). Solo se omite si está vacío, y un
+                // archivo vacío no puede contener el marcador.
+                #[cfg(windows)]
+                Err(error) if error.raw_os_error() == Some(33) => {
+                    assert_eq!(
+                        entry.metadata().unwrap().len(),
+                        0,
+                        "{:?}",
+                        entry.file_name()
+                    );
+                    continue;
+                }
+                Err(error) => panic!("{error:?}"),
+            };
             assert!(
                 !bytes
                     .windows(MARKER.len())
@@ -456,7 +473,7 @@ fn v19_v21_process_cut_encrypted_journal_and_full_database() {
 
 #[test]
 fn v05_process_restart() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     use crate::{FrozenLine, ImportResult, VisibleLine, verify_initial};
     if let Some(directory) = std::env::var_os("SEALEDLINES_TEST_RESTART_DIR") {
         let directory = std::path::PathBuf::from(directory);
@@ -591,7 +608,7 @@ fn synthetic_viewer() -> ViewerCase {
 
 #[test]
 fn log_create_open_and_close_carry_mode_and_duration() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let path = temp.path().join("source.db");
     let ((), events) = capture(|| {
@@ -657,7 +674,7 @@ fn log_create_open_and_close_carry_mode_and_duration() {
 
 #[test]
 fn log_wrong_phrase_is_a_warning_and_never_an_error() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let path = temp.path().join("source.db");
     Vault::create(&path, Mode::Source, phrase(), phrase())
@@ -688,7 +705,7 @@ fn log_wrong_phrase_is_a_warning_and_never_an_error() {
 
 #[test]
 fn log_rejections_lock_contention_mode_and_insecure_parent() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let path = temp.path().join("source.db");
     let mut vault = Vault::create(&path, Mode::Source, phrase(), phrase()).unwrap();
@@ -779,7 +796,7 @@ fn log_rejections_lock_contention_mode_and_insecure_parent() {
 
 #[test]
 fn log_migration_reports_schema_versions() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let path = temp.path().join("viewer.db");
     let vault = Vault::create(&path, Mode::Viewer, phrase(), phrase()).unwrap();
@@ -822,7 +839,7 @@ fn log_migration_reports_schema_versions() {
 
 #[test]
 fn log_stale_write_outbox_conflict_sql_failures_and_integrity() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let path = temp.path().join("viewer.db");
     let mut vault = Vault::create(&path, Mode::Viewer, phrase(), phrase()).unwrap();
@@ -951,7 +968,7 @@ fn loud(events: &[Value]) -> Vec<&Value> {
 
 #[test]
 fn log_corrupted_stored_case_is_one_error_and_no_security_warning() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     use crate::FrozenLine;
     let temp = private_temp();
     // Lector: estado ilegible y entrega guardada con la firma alterada.
@@ -1082,7 +1099,7 @@ fn log_corrupted_stored_case_is_one_error_and_no_security_warning() {
 
 #[test]
 fn log_stored_request_failing_its_checks_is_one_error() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     use crate::app::{AppError, ExportResult, Output, make_request, retry_export};
     let temp = private_temp();
     let mut vault = Vault::create(
@@ -1137,7 +1154,7 @@ fn log_stored_request_failing_its_checks_is_one_error() {
 
 #[test]
 fn log_delete_announces_only_a_real_deletion() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let mut vault = Vault::create(
         &temp.path().join("viewer.db"),
@@ -1168,7 +1185,7 @@ fn log_delete_announces_only_a_real_deletion() {
 
 #[test]
 fn log_export_unmarked_and_tampered_outbox() {
-    let _serial = TEST_LOCK.lock().unwrap();
+    let _serial = TEST_LOCK.lock();
     use crate::FrozenLine;
     use crate::app::{ExportResult, Output, commit_initial, retry_export};
     let temp = private_temp();
