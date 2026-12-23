@@ -2,7 +2,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { installGlobalReporting, reportUiError } from "./ipc/report";
-import "./style.css";
+import "./styles/index.css";
 installGlobalReporting();
 // React escribiría el error completo en la consola: aquí solo se anota el tipo.
 const root = document.getElementById("root");

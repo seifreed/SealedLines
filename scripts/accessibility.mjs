@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 const LITERAL = "#[0-9a-f]{3}(?:[0-9a-f]{3})?|white";
 const REFERENCE = "var\\(\\s*--[\\w-]+\\s*\\)";
 const MINIMUM_RATIO = 4.5;
-const STYLESHEET = "ui/src/style.css";
+const STYLESHEET = "ui/src/styles/index.css";
 const IMPORT = /@import\s+"(\.[^"]+)"\s*;/g;
 const COMMENT = /\/\*[\s\S]*?\*\//g;
 // Pares «texto, fondo» que la interfaz muestra juntos.
@@ -143,7 +143,7 @@ export function contrasts(rules, pairs = PAIRS) {
 }
 
 /**
- * Comprueba el contraste de la paleta de `ui/src/style.css` y lo deja en
+ * Comprueba el contraste de la paleta de `ui/src/styles/` y lo deja en
  * `artifacts/accessibility.json`.
  * @returns {Promise<number>} Código de salida.
  */

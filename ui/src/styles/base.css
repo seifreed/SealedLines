@@ -1,0 +1,59 @@
+/* Reinicio, tipografía y elementos sin clase. */
+:root {
+  font-family: var(--font-sans);
+  color: var(--color-text);
+  background: var(--color-page);
+  font-synthesis: none;
+  line-height: var(--line-height-base);
+  font-size: var(--font-size-base);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+a {
+  color: var(--color-accent);
+}
+:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: var(--focus-ring-width);
+}
+h1 {
+  font-size: clamp(2rem, 4vw, 3.8rem);
+  line-height: 1.12;
+  letter-spacing: -0.045em;
+  font-weight: var(--font-weight-strong);
+  margin: var(--space-xs) 0 var(--space-lg);
+}
+h2 {
+  font-size: 1.7rem;
+  line-height: 1.25;
+}
+h3 {
+  font-size: 1.1rem;
+}
+p {
+  max-width: 75ch;
+}
+small {
+  display: block;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+details {
+  border: 1px solid var(--color-details-border);
+  border-radius: var(--radius-control);
+  padding: var(--space-md);
+  margin: var(--space-md) 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: var(--font-weight-strong);
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+  }
+}
