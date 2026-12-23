@@ -1,8 +1,11 @@
-use super::{SourceCase, issue::Layout};
+use super::SourceCase;
 use crate::{
     Decision, Error, FrozenLine, ImportResult, ViewerCase, VisibleLine,
     entropy::uniform,
-    test_support::{Document, SystemTimed as _, read_compact, read_document},
+    test_support::{
+        Document, FormatVersion as _, ReceiptLayout as _, SystemTimed as _, issue_v1, read_compact,
+        read_document,
+    },
     verify_initial,
 };
 use affinidi_sd_jwt::{JwtSigner, SdHasher, SdJwt, Sha256Hasher};
@@ -14,7 +17,7 @@ const APPROVE: Decision = Decision::Approve { confirm_all: false };
 /// Aprobar confirmando que todo el tramo quedará visible.
 const APPROVE_ALL: Decision = Decision::Approve { confirm_all: true };
 fn source(n: u16) -> SourceCase {
-    SourceCase::new(
+    issue_v1(
         (1..=n)
             .map(|p| FrozenLine {
                 alias: "A".into(),
@@ -287,7 +290,7 @@ fn padded_slack(count: u16) -> u16 {
 }
 /// Tramo sintético v2 con el desplazamiento fijado o aleatorio.
 fn source_v2(n: u16, offset: Option<u16>) -> SourceCase {
-    SourceCase::issue(
+    SourceCase::issue_padded(
         (1..=n)
             .map(|p| FrozenLine {
                 alias: "A".into(),
@@ -299,9 +302,7 @@ fn source_v2(n: u16, offset: Option<u16>) -> SourceCase {
             })
             .collect(),
         "Destino de prueba".into(),
-        Layout::Padded {
-            offset: offset.unwrap_or_else(|| uniform(padded_slack(n))),
-        },
+        offset.unwrap_or_else(|| uniform(padded_slack(n))),
     )
     .unwrap()
 }
@@ -558,13 +559,13 @@ fn v2_buckets_and_offset_stay_inside_the_receipt() {
     }
     // Un desplazamiento que saque el tramo del cubo no se emite.
     assert!(
-        SourceCase::issue(
+        SourceCase::issue_padded(
             vec![FrozenLine {
                 alias: "A".into(),
                 text: "Texto sintético".into()
             }],
             "Destino de prueba".into(),
-            Layout::Padded { offset: 16 },
+            16,
         )
         .is_err()
     );
@@ -697,7 +698,7 @@ fn log_issuance_and_signing_events() {
 #[test]
 fn log_issuance_consent_and_request_rejections() {
     let ((), events) = capture(|| {
-        assert!(SourceCase::new(Vec::new(), "Destino de prueba".into()).is_err());
+        assert!(issue_v1(Vec::new(), "Destino de prueba".into()).is_err());
         let mut source = source(2);
         let stale = source.preview_initial_now(&[1]).unwrap();
         assert!(source.preview_initial_now(&[2, 1]).is_err());

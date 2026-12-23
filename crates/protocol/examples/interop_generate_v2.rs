@@ -1,6 +1,7 @@
 //! Formato v2. Solo material ficticio, claves efímeras que no se escriben en disco.
 use sealedlines_protocol::{
-    Decision, Error, FrozenLine, SourceCase, ViewerCase, test_support::SystemTimed as _,
+    Decision, Error, FrozenLine, SourceCase, ViewerCase,
+    test_support::{ReceiptLayout as _, SystemTimed as _},
     verify_initial,
 };
 /// Tramo ficticio: el primer mensaje nunca se divulga.

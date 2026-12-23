@@ -440,6 +440,12 @@ impl StoreGate for MemoryGate {
     }
 }
 
+/// Entregas del ejemplo ficticio, tal como las miran las pruebas.
+pub trait DemoFiles {
+    /// Entregas que la fuente ficticia ha emitido, en orden.
+    fn files(&self) -> &[Vec<u8>];
+}
+
 /// Piezas de los casos de uso que la producción solo usa por dentro, para
 /// las pruebas que las ejercitan sobre adaptadores reales.
 pub mod internals {

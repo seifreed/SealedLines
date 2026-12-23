@@ -1,5 +1,5 @@
 use super::*;
-use crate::test_support::{Document, read_compact, read_document};
+use crate::test_support::{Document, FormatVersion as _, read_compact, read_document};
 const INITIAL: &[u8] = include_bytes!("../../../../examples/interop/01-inicial.slines");
 const GRANT: &[u8] = include_bytes!("../../../../examples/interop/03-ampliacion.slines");
 const OTHER: &[u8] = include_bytes!("../../../../examples/interop/05-otro-recibo.slines");

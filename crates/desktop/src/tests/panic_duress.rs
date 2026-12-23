@@ -15,7 +15,7 @@ fn enter(desk: &mut Desk, mode: DesktopMode, phrase: &str, create: bool) -> View
     }))
 }
 fn stored_case() -> SourceCase {
-    let mut case = SourceCase::new(
+    let mut case = issue_v1(
         (1..=3)
             .map(|number| FrozenLine {
                 alias: "A".into(),

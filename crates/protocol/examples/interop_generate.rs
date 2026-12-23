@@ -1,13 +1,15 @@
 //! Solo material ficticio, claves efímeras que no se escriben en disco.
 use sealedlines_protocol::{
-    Decision, FrozenLine, SourceCase, ViewerCase, test_support::SystemTimed as _, verify_initial,
+    Decision, FrozenLine, ViewerCase,
+    test_support::{SystemTimed as _, issue_v1},
+    verify_initial,
 };
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let directory = std::env::args_os()
         .nth(1)
         .ok_or("Falta directorio temporal de prueba")?;
     let directory = std::path::PathBuf::from(directory);
-    let mut source = SourceCase::new(
+    let mut source = issue_v1(
         vec![
             FrozenLine {
                 alias: "A".into(),

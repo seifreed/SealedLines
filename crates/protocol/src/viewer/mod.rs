@@ -1,6 +1,9 @@
 //! Expediente de lectura: lo que el receptor ha verificado de un recibo y las
 //! ampliaciones que ha pedido e incorporado.
 mod origin;
+/// Datos que solo miran las pruebas, con la característica `testing`.
+#[cfg(feature = "testing")]
+mod probe;
 mod request;
 mod snapshot;
 mod verify;
@@ -106,11 +109,6 @@ pub struct VerifiedDelivery {
     lines: BTreeMap<u16, RevealedLine>,
 }
 impl VerifiedDelivery {
-    /// Versión de formato: en la 2 una posición privada puede ser relleno.
-    #[cfg(feature = "testing")]
-    pub fn format_version(&self) -> u8 {
-        verify::receipt_version(&self.receipt)
-    }
     /// Identificador del recibo.
     pub fn receipt_id(&self) -> &str {
         &self.receipt_id
@@ -150,12 +148,6 @@ pub struct ViewerCase {
     revision: u64,
 }
 impl ViewerCase {
-    /// Versión de formato del recibo. En la 2 el número de posiciones es un
-    /// cubo fijo y una posición privada puede ser relleno sin mensaje.
-    #[cfg(feature = "testing")]
-    pub fn format_version(&self) -> u8 {
-        verify::receipt_version(&self.receipt)
-    }
     /// Número de cambios guardables del expediente.
     pub fn revision(&self) -> u64 {
         self.revision

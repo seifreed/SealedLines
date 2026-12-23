@@ -3,7 +3,10 @@ use crate::{VaultGate, test_support::TEST_LOCK, vault::Vault};
 use sealedlines_app::DuressError;
 use sealedlines_app::ports::{CaseStore as _, OpenStore};
 use sealedlines_protocol::Decision;
-use sealedlines_protocol::{FrozenLine, SourceCase, test_support::SystemTimed as _};
+use sealedlines_protocol::{
+    FrozenLine,
+    test_support::{SystemTimed as _, issue_v1},
+};
 use std::time::Instant;
 
 /// Aprobar una vista que no deja todo el tramo a la vista.
@@ -93,7 +96,7 @@ fn populated(root: &Path) -> (PathBuf, String) {
     let store = root.join(store_name(Mode::Source));
     let mut vault = Vault::create(&store, Mode::Source, phrase(REAL)).unwrap();
     ensure_guard(&store);
-    let mut case = SourceCase::new(
+    let mut case = issue_v1(
         (1..=3)
             .map(|n| FrozenLine {
                 alias: "A".into(),
@@ -254,7 +257,7 @@ fn duress_phrase_destroys_both_modes_and_opens_an_empty_store() {
     );
     assert!(!vault::phrase_opens(&guard_path(&store), DURESS));
     let mut vault = unlock(root, Mode::Source, phrase(DURESS)).unwrap();
-    let mut case = SourceCase::new(
+    let mut case = issue_v1(
         vec![FrozenLine {
             alias: "A".into(),
             text: "Mensaje ficticio posterior".into(),

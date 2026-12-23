@@ -11,7 +11,7 @@ use sealedlines_app::ports::CaseStore as _;
 use sealedlines_app::{AppError, ExportResult, Output, VaultError};
 use sealedlines_protocol::{
     Decision, Error, ImportResult, SourceCase,
-    test_support::SystemTimed as _,
+    test_support::{FormatVersion as _, ReceiptLayout as _, SystemTimed as _, issue_v1},
     transcript::{Confirmations, ImportError, ImportSession},
 };
 use std::path::{Path, PathBuf};
@@ -34,7 +34,7 @@ fn source() -> SourceCase {
     let mut session =
         ImportSession::parse(include_bytes!("../../../../examples/whatsapp/android.txt")).unwrap();
     let review = session.review_range(2, 4).unwrap();
-    SourceCase::new(
+    issue_v1(
         session.accept(&review, Confirmations::ALL).unwrap(),
         "Destino ficticio".into(),
     )
@@ -632,7 +632,7 @@ impl LeakBench {
         self.directory.path().join(format!("{LEAK_FILE}_{name}"))
     }
     fn draft(&self) -> SourceCase {
-        SourceCase::new(
+        issue_v1(
             (1..=3)
                 .map(|n| sealedlines_protocol::FrozenLine {
                     // El protocolo solo admite alias de una letra.

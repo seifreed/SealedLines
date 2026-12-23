@@ -25,12 +25,23 @@ pub fn preview_initial(
     chosen: &[u16],
 ) -> Result<(SourceCase, SourcePreview), Error> {
     let source = SourceCase::new_v2(draft, label)?;
+    let preview = preview_chosen(&source, clock, chosen)?;
+    Ok((source, preview))
+}
+
+/// Vista de entregar los mensajes `chosen` de un recibo ya firmado: traduce
+/// el número de cada mensaje en el borrador a su posición en el recibo, esté
+/// donde esté el tramo.
+pub(crate) fn preview_chosen(
+    source: &SourceCase,
+    clock: &dyn Clock,
+    chosen: &[u16],
+) -> Result<SourcePreview, Error> {
     let slots: Vec<u16> = chosen
         .iter()
         .map(|ordinal| source.position_of(*ordinal))
         .collect();
-    let preview = source.preview_initial(&slots, clock.now())?;
-    Ok((source, preview))
+    source.preview_initial(&slots, clock.now())
 }
 
 /// Emite la entrega inicial revisada: la compromete en el almacén y después

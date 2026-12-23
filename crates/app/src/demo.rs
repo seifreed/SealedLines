@@ -201,11 +201,6 @@ impl Demo {
     pub fn viewer(&self) -> &ViewerCase {
         &self.viewer
     }
-    /// Entregas que la fuente ficticia ha emitido.
-    #[cfg(feature = "testing")]
-    pub fn files(&self) -> &[Vec<u8>] {
-        &self.deliveries
-    }
     /// Todo lo que el destinatario ficticio conoce, como texto: las entregas
     /// y, si la hay, su petición.
     pub fn recipient_files(&self) -> Result<Vec<String>, DemoError> {
@@ -278,3 +273,7 @@ impl Demo {
         deliver(&mut other, clock)
     }
 }
+
+/// Lo que las pruebas miran del ejemplo, con la característica `testing`.
+#[cfg(feature = "testing")]
+mod probe;

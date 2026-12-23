@@ -11,7 +11,7 @@ use sealedlines_diagnostics::{Config, Format};
 use sealedlines_protocol::{
     Decision, FrozenLine, Operation, SourceCase,
     codes::{self, CodeError, Matrix},
-    test_support::{Document, SystemTimed as _, read_document},
+    test_support::{Document, FormatVersion as _, SystemTimed as _, issue_v1, read_document},
     transcript::ImportError,
 };
 use sealedlines_store::{DiskFiles, VaultGate};
@@ -232,7 +232,7 @@ impl Desk {
 /// Es el único sitio que lee su estado, y no lo escribe.
 mod probe {
     use super::Controller;
-    use sealedlines_app::ports::CaseStore;
+    use sealedlines_app::{ports::CaseStore, test_support::DemoFiles as _};
 
     /// Hay un borrador en memoria.
     pub(super) fn has_draft(controller: &Controller) -> bool {

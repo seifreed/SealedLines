@@ -6,7 +6,10 @@ use sealedlines_app::phrase::Phrase;
 use sealedlines_app::ports::CaseStore as _;
 use sealedlines_app::{AppError, Confirmation};
 use sealedlines_protocol::{Comparison, Decision, transcript::Confirmations};
-use sealedlines_protocol::{SourceCase, ViewerCase, test_support::SystemTimed as _};
+use sealedlines_protocol::{
+    SourceCase, ViewerCase,
+    test_support::{SystemTimed as _, issue_v1},
+};
 use std::path::Path;
 use zeroize::Zeroizing;
 /// Aprobar una vista que no deja todo el tramo a la vista.
@@ -171,7 +174,7 @@ fn user_version(vault: &Vault) -> u32 {
         .unwrap()
 }
 fn persistence_case() -> SourceCase {
-    SourceCase::new(
+    issue_v1(
         frozen(&[
             ("A", "PRIVADO_PERSISTENCIA"),
             ("A", "Contexto ficticio"),
@@ -563,7 +566,7 @@ fn v05_process_restart() {
     let mut viewer_vault =
         Vault::create(&temp.path().join("viewer.db"), Mode::Viewer, phrase()).unwrap();
     let rows = imported_rows();
-    let mut source = SourceCase::new(rows, "Destinatario ficticio".into()).unwrap();
+    let mut source = issue_v1(rows, "Destinatario ficticio".into()).unwrap();
     let initial = source
         .decide_now(source.preview_initial_now(&[3]).unwrap(), APPROVE)
         .unwrap()
@@ -623,7 +626,7 @@ fn at_level(events: &[Value], level: &str) -> usize {
     events.iter().filter(|e| e["level"] == level).count()
 }
 fn synthetic_source() -> SourceCase {
-    SourceCase::new(
+    issue_v1(
         frozen(&[("A", "Uno ficticio"), ("B", "Dos ficticio")]),
         "Prueba".into(),
     )
@@ -1158,7 +1161,7 @@ fn assert_corrupted_viewer_case_logged(root: &Path) {
 /// Fuente: la entrega inicial guardada deja de verificar.
 fn assert_corrupted_source_case_logged(root: &Path) {
     let mut vault = Vault::create(&root.join("source.db"), Mode::Source, phrase()).unwrap();
-    let mut source = SourceCase::new(frozen(&[("A", "Uno ficticio")]), "Prueba".into()).unwrap();
+    let mut source = issue_v1(frozen(&[("A", "Uno ficticio")]), "Prueba".into()).unwrap();
     source
         .decide_now(source.preview_initial_now(&[1]).unwrap(), APPROVE_ALL)
         .unwrap()

@@ -1,7 +1,7 @@
 //! Medición reproducible de datos ficticios en memoria, sin ventana ni escritura.
 use sealedlines_protocol::{
-    Decision, FrozenLine, SourceCase,
-    test_support::SystemTimed as _,
+    Decision, FrozenLine,
+    test_support::{SystemTimed as _, issue_v1},
     transcript::{INPUT_LIMIT, ImportSession},
     verify_initial,
 };
@@ -41,7 +41,7 @@ fn main() -> Outcome {
         output,
         "parser_10mib_40960_registros: mediana_ms={median:.2}, maximo_ms={max:.2}, muestras=10"
     )?;
-    let mut source = SourceCase::new(
+    let mut source = issue_v1(
         (1..=256)
             .map(|p| FrozenLine {
                 alias: "A".into(),

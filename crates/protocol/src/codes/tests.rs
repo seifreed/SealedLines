@@ -2,7 +2,7 @@ use super::{
     frame::{CHUNK, FRAME_VERSION, HEADER, MAX_FRAMES},
     *,
 };
-use crate::test_support::{render, split};
+use crate::test_support::{TransferProgress as _, render, split};
 use base64::{Engine, prelude::BASE64_STANDARD};
 
 /// Bytes sintéticos deterministas, sin relación con ninguna conversación.

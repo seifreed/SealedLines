@@ -1,6 +1,8 @@
 use super::*;
 use crate::{
-    Decision, SourceCase, ViewerCase, VisibleLine, test_support::SystemTimed as _, verify_initial,
+    Decision, SourceCase, ViewerCase, VisibleLine,
+    test_support::{SystemTimed as _, issue_v1},
+    verify_initial,
 };
 /// Aprobar una vista que no deja todo el tramo a la vista.
 const APPROVE: Decision = Decision::Approve { confirm_all: false };
@@ -254,7 +256,7 @@ fn imp15_imp16_imp18_import_to_two_deliveries() {
     let text = "21/12/26, 9:15 - ETIQUETA_FICTICIA: CUERPO_PRIVADO\n21/12/26, 9:16 - ETIQUETA_FICTICIA: <b>Literal</b> https://invalid.test 555000\n21/12/26, 9:16 - OTRA_ETIQUETA: Público\n";
     let mut session = parse(text);
     let review = session.review_range(1, 3).unwrap();
-    let mut source = SourceCase::new(
+    let mut source = issue_v1(
         session.accept(&review, Confirmations::ALL).unwrap(),
         "DESTINO_LOCAL".into(),
     )
@@ -1080,7 +1082,7 @@ fn full_flow_with_rejections(text: &str) -> Vec<String> {
     let mut session = parse(text);
     assert!(session.review_range(1, 9).is_err());
     let review = session.review_range(1, 3).unwrap();
-    let mut source = SourceCase::new(
+    let mut source = issue_v1(
         session.accept(&review, Confirmations::ALL).unwrap(),
         "DESTINO_CENTINELA".into(),
     )
@@ -1134,7 +1136,7 @@ fn full_flow_with_rejections(text: &str) -> Vec<String> {
 fn accepted_flow(text: &str) {
     let mut session = parse(text);
     let review = session.review_range(1, 3).unwrap();
-    let mut source = SourceCase::new(
+    let mut source = issue_v1(
         session.accept(&review, Confirmations::ALL).unwrap(),
         "DESTINO_CENTINELA".into(),
     )

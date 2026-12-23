@@ -2,12 +2,15 @@
 //! el disco reales no dejan provocar, y caducidades con un reloj falso.
 use crate::{
     AppError, ExportResult, Mode, OperationId, Output, ReservedOutput,
-    initial::{commit_initial, preview_initial},
+    initial::{commit_initial, preview_chosen, preview_initial},
     ports::{CaseStore as _, Clock as _, Exchange, WriteStep},
     retry::retry_export,
     test_support::{FakeClock, MemoryFiles, MemoryStore},
 };
-use sealedlines_protocol::{Error, FrozenLine, SourceCase, SourcePreview};
+use sealedlines_protocol::{
+    Error, FrozenLine, SourceCase, SourcePreview,
+    test_support::{FormatVersion as _, ReceiptLayout as _, issue_v2_at},
+};
 use std::{path::Path, time::Duration};
 
 /// Almacén de la fuente, archivos y reloj, todo en memoria.
@@ -173,7 +176,7 @@ fn initial_new_cases_are_padded_and_the_choice_is_translated_to_receipt_position
 }
 
 /// Un número que no es de ningún mensaje del borrador se rechaza: nunca
-/// selecciona una posición de relleno.
+/// selecciona una posición de relleno, empiece donde empiece el tramo.
 #[test]
 fn initial_choice_outside_the_draft_is_rejected() {
     let bench = Bench::new();
@@ -185,13 +188,21 @@ fn initial_choice_outside_the_draft_is_rejected() {
             })
             .collect::<Vec<_>>()
     };
-    // Se repite porque el desplazamiento del tramo es aleatorio.
-    for _ in 0..8 {
+    // Tres mensajes en un recibo de dieciséis posiciones: el tramo al
+    // principio, en medio y al final.
+    for offset in [0, 6, 13] {
+        let source = issue_v2_at(draft(), "Destino".into(), offset).unwrap();
+        assert_eq!(source.first_position(), offset + 1);
         for chosen in [&[0][..], &[4], &[16], &[3, 4], &[u16::MAX], &[]] {
-            let refused = preview_initial(&bench.clock, draft(), "Destino".into(), chosen);
-            assert!(matches!(refused, Err(Error::Draft)), "{chosen:?}");
+            let refused = preview_chosen(&source, &bench.clock, chosen);
+            assert!(matches!(refused, Err(Error::Draft)), "{offset}: {chosen:?}");
         }
+        let accepted = preview_chosen(&source, &bench.clock, &[1, 3]).unwrap();
+        assert_eq!(accepted.cumulative(), [offset + 1, offset + 3]);
     }
+    // Lo que el caso de uso completo rechaza es lo mismo.
+    let refused = preview_initial(&bench.clock, draft(), "Destino".into(), &[4]);
+    assert!(matches!(refused, Err(Error::Draft)));
 }
 
 /// Decisión 0006: cada destinatario lleva una etiqueta distinta. Lo decide

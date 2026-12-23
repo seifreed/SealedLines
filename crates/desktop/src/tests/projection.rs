@@ -282,7 +282,7 @@ fn projection_cases_has_next_is_what_the_store_returns_for_the_next_page() {
         // Cada destinatario lleva su rótulo: el almacén no admite repetidos.
         for number in already..stored {
             let label = format!("Destino ficticio {number}");
-            let mut case = SourceCase::new(lines.clone(), label).unwrap();
+            let mut case = issue_v1(lines.clone(), label).unwrap();
             let preview = case.preview_initial_now(&[1]).unwrap();
             // El único mensaje del tramo queda a la vista: se confirma.
             case.decide_now(preview, APPROVE_ALL).unwrap();

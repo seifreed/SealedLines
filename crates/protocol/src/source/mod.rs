@@ -2,6 +2,12 @@
 mod consent;
 mod delivery;
 mod issue;
+/// Emisión v1, solo con la característica `testing`.
+#[cfg(feature = "testing")]
+pub(crate) mod legacy;
+/// Datos que solo miran las pruebas, con la característica `testing`.
+#[cfg(feature = "testing")]
+mod probe;
 mod snapshot;
 #[cfg(test)]
 mod tests;
@@ -72,21 +78,6 @@ impl SourceCase {
     /// Nunca salen del equipo de la fuente.
     pub fn private_lines(&self) -> &[FrozenLine] {
         &self.lines
-    }
-    /// Versión de formato del recibo de este expediente.
-    #[cfg(feature = "testing")]
-    pub fn format_version(&self) -> u8 {
-        self.version
-    }
-    /// Posición del recibo que ocupa el primer mensaje del tramo. En la v1 es 1.
-    #[cfg(feature = "testing")]
-    pub fn first_position(&self) -> u16 {
-        self.offset + 1
-    }
-    /// Número de posiciones del recibo, incluido el relleno de la v2.
-    #[cfg(feature = "testing")]
-    pub fn receipt_positions(&self) -> u16 {
-        self.total
     }
     /// Posición del recibo que ocupa el mensaje número `ordinal` del tramo,
     /// contando desde 1. En la v1 es el propio número; en la v2 depende del

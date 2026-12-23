@@ -33,11 +33,6 @@ impl Assembler {
     pub fn new() -> Self {
         Self::default()
     }
-    /// Tramas distintas leídas y total anunciado (cero antes de la primera).
-    #[cfg(feature = "testing")]
-    pub fn progress(&self) -> (usize, usize) {
-        (self.received, self.transfer.map_or(0, |t| t.total))
-    }
     /// Incorpora una trama. Un rechazo no altera lo ya leído, salvo la huella
     /// que no coincide: entonces se descarta todo y la lectura vuelve a empezar.
     pub fn push(&mut self, frame: &[u8]) -> Result<Progress, CodeError> {
@@ -87,3 +82,7 @@ impl Assembler {
         Ok(bytes)
     }
 }
+
+/// Lo que las pruebas miran del ensamblador, con la característica `testing`.
+#[cfg(feature = "testing")]
+mod probe;

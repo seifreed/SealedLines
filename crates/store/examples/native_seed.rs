@@ -1,8 +1,23 @@
 //! Almacenes vacíos para ensayo nativo aislado; nunca usa el identificador de producción.
-use sealedlines_app::{Mode, phrase::Phrase, ports::StoreGate as _};
+use sealedlines_app::{Mode, ports::OpenStore, session::open_or_create};
 use sealedlines_store::VaultGate;
 use std::{io::Write, path::PathBuf};
 use zeroize::Zeroizing;
+
+/// Crea el almacén del modo con la frase del ensayo o, sin `confirmation`,
+/// abre el que ya existe.
+fn open(
+    gate: &VaultGate,
+    mode: Mode,
+    confirmation: Option<Zeroizing<String>>,
+) -> Result<OpenStore, Box<dyn std::error::Error>> {
+    let phrase = Zeroizing::new(String::from(PHRASE));
+    open_or_create(gate, mode, phrase, confirmation)
+        .map_err(|error| format!("No se pudo preparar el almacén: {error:?}").into())
+}
+
+/// Frase pública, exclusiva de este ensayo de desarrollo.
+const PHRASE: &str = "frase pública exclusiva del ensayo nativo";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = PathBuf::from(
@@ -26,15 +41,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700))?;
     }
-    let phrase = || {
-        Phrase::new(Zeroizing::new(
-            "frase pública exclusiva del ensayo nativo".into(),
-        ))
-    };
+    // Los crea y los reabre como la aplicación: con el caso de uso, que deja
+    // cada almacén con su registro de guarda.
+    let confirmation = || Zeroizing::new(String::from(PHRASE));
     let gate = VaultGate::new(root);
     for mode in Mode::ALL {
-        drop(gate.create(mode, phrase()?)?);
-        let store = gate.unlock(mode, phrase()?)?;
+        drop(open(&gate, mode, Some(confirmation()))?);
+        let store = open(&gate, mode, None)?;
         assert_eq!(store.mode(), mode);
     }
     writeln!(

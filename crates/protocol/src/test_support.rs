@@ -2,9 +2,9 @@
 //! él. Solo existe con la característica `testing`, que se activa desde
 //! dev-dependencies: no se compila en producción.
 use crate::{
-    Decision, Error, SourceCase, SourcePreview,
+    Decision, Error, FrozenLine, SourceCase, SourcePreview,
     codes::{self, CodeError, Matrix},
-    document,
+    document, source,
 };
 use base64::{Engine, prelude::BASE64_STANDARD};
 use serde_json::Value;
@@ -37,6 +37,47 @@ pub fn render(
         }
     }
     Ok((side, side, luma))
+}
+
+/// Emite un recibo v1: una posición por mensaje, sin relleno. La aplicación
+/// ya no crea expedientes así (decisión 0025), pero los guardados se siguen
+/// abriendo y ampliando: de aquí salen los de las pruebas y los ejemplos
+/// congelados de la v1.
+pub fn issue_v1(lines: Vec<FrozenLine>, label: String) -> Result<SourceCase, Error> {
+    source::legacy::issue(lines, label)
+}
+
+/// Emite un recibo v2 con el tramo tras `offset` posiciones de relleno, sin
+/// azar: para comprobar el reparto en un desplazamiento concreto.
+pub fn issue_v2_at(
+    lines: Vec<FrozenLine>,
+    label: String,
+    offset: u16,
+) -> Result<SourceCase, Error> {
+    SourceCase::issue_padded(lines, label, offset)
+}
+
+/// Versión de formato del recibo de un expediente o de una entrega. En la 2
+/// el número de posiciones es un cubo fijo y una posición privada puede ser
+/// relleno sin mensaje.
+pub trait FormatVersion {
+    /// La versión: 1 o 2.
+    fn format_version(&self) -> u8;
+}
+
+/// Reparto del recibo de un expediente de emisión.
+pub trait ReceiptLayout {
+    /// Posición del recibo que ocupa el primer mensaje del tramo. En la v1
+    /// es 1.
+    fn first_position(&self) -> u16;
+    /// Número de posiciones del recibo, incluido el relleno de la v2.
+    fn receipt_positions(&self) -> u16;
+}
+
+/// Avance de una lectura por códigos.
+pub trait TransferProgress {
+    /// Tramas distintas leídas y total anunciado (cero antes de la primera).
+    fn progress(&self) -> (usize, usize);
 }
 
 /// Las pruebas del dominio leen la hora del sistema; en producción la hora
