@@ -26,16 +26,36 @@ export const byLocale = (a, b) => a.name.localeCompare(b.name);
 export const relativePosix = (directory, file) =>
   relative(directory, file).split("\\").join("/");
 
+/**
+ * Ajustes ya resueltos de un recorrido.
+ * @typedef {object} Walk
+ * @property {((a: import("node:fs").Dirent, b: import("node:fs").Dirent) => number) | undefined} compare
+ * @property {(name: string) => boolean} skip
+ * @property {(depth: number) => boolean} descend
+ * @property {boolean} tolerateMissing
+ */
+
+/**
+ * @param {string} path
+ * @param {boolean} tolerateMissing
+ */
 async function entriesOf(path, tolerateMissing) {
   try {
     return await readdir(path, { withFileTypes: true });
   } catch (error) {
     // Solo se tolera la carpeta ausente; cualquier otro fallo de lectura debe verse.
-    if (tolerateMissing && error.code === "ENOENT") return [];
+    const { code } = /** @type {NodeJS.ErrnoException} */ (error);
+    if (tolerateMissing && code === "ENOENT") return [];
     throw error;
   }
 }
 
+/**
+ * @param {string} path
+ * @param {number} depth
+ * @param {Walk} options
+ * @returns {AsyncGenerator<string>}
+ */
 async function* visit(path, depth, options) {
   const entries = await entriesOf(path, options.tolerateMissing);
   if (options.compare) entries.sort(options.compare);

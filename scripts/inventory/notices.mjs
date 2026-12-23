@@ -3,6 +3,10 @@ import { basename, join, relative } from "node:path";
 import { sha256 } from "../lib/hash.mjs";
 import { walkFiles } from "../lib/walk.mjs";
 
+/**
+ * @import { Notices, NoticeTexts } from "./types.mjs"
+ */
+
 const NOTICE =
   /^(licen[cs]e|copying|notice|third[-_]party[-_]licen[cs]e)([._-].*)?$/i;
 const SUPPLEMENTS = "docs/third-party";
@@ -13,8 +17,7 @@ const HEADER =
 
 /**
  * Cuaderno donde se acumulan los textos de licencia de la compilación.
- * @returns {Promise<{ texts: Map<string, { text: string, components: string[] }>, supplements: object }>}
- *   Textos por huella y avisos suplementarios declarados en `docs/third-party/sources.json`.
+ * @returns {Promise<Notices>} Textos por huella y avisos suplementarios declarados en `docs/third-party/sources.json`.
  */
 export const openNotices = async () => ({
   texts: new Map(),
@@ -23,6 +26,11 @@ export const openNotices = async () => ({
   ),
 });
 
+/**
+ * @param {NoticeTexts} texts
+ * @param {string} text
+ * @param {string} label
+ */
 function record(texts, text, label) {
   const hash = sha256(text);
   const value = texts.get(hash) ?? { text, components: [] };
@@ -32,7 +40,7 @@ function record(texts, text, label) {
 
 /**
  * Anota los avisos suplementarios de un componente, comprobando que no han cambiado.
- * @param {Awaited<ReturnType<typeof openNotices>>} notices Cuaderno de avisos.
+ * @param {Notices} notices Cuaderno de avisos.
  * @param {string} ref Referencia del componente.
  * @param {string} component Etiqueta `nombre@versión`.
  * @returns {Promise<number>} Avisos anotados.
@@ -50,7 +58,7 @@ export async function collectSupplemental(notices, ref, component) {
 
 /**
  * Anota los archivos de licencia que incluye un paquete instalado.
- * @param {Awaited<ReturnType<typeof openNotices>>} notices Cuaderno de avisos.
+ * @param {Notices} notices Cuaderno de avisos.
  * @param {string} directory Carpeta del paquete; si no existe no aporta avisos.
  * @param {string} component Etiqueta del componente.
  * @param {boolean} [native] Busca también en subcarpetas, como hacen falta en los paquetes
@@ -82,7 +90,7 @@ export async function collectNotices(
 
 /**
  * Texto de `THIRD_PARTY_LICENSES.txt`: cada aviso distinto con los componentes que lo traen.
- * @param {Map<string, { text: string, components: string[] }>} texts Textos por huella.
+ * @param {NoticeTexts} texts Textos por huella.
  * @returns {string} Documento completo.
  */
 export function renderThirdParty(texts) {

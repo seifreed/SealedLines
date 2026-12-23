@@ -2,6 +2,10 @@ import { sha256 } from "../lib/hash.mjs";
 import { TREE_SCOPE } from "./tree.mjs";
 
 /**
+ * @import { Build, Component, Pending, Product } from "./types.mjs"
+ */
+
+/**
  * Identificador estable del documento: mismo commit y destino, mismo número.
  * @param {string} revision Revisión de Git inventariada.
  * @param {string} host Destino de compilación.
@@ -21,9 +25,9 @@ export const iconRef = (app) => `${app}#src-tauri/icons/source.svg`;
 
 /**
  * Componente del icono original, obra del propio proyecto.
- * @param {object} product Identidad del producto (véase {@link buildBom}).
+ * @param {Product} product Identidad del producto.
  * @param {string} hash SHA-256 del archivo del icono.
- * @returns {object} Componente de tipo archivo.
+ * @returns {Component} Componente de tipo archivo.
  */
 export const iconComponent = (product, hash) => ({
   type: "file",
@@ -37,6 +41,7 @@ export const iconComponent = (product, hash) => ({
   licenses: [{ expression: product.license }],
 });
 
+/** @param {Product} product */
 const toolComponent = (product) => ({
   type: "application",
   ...product.project,
@@ -46,6 +51,7 @@ const toolComponent = (product) => ({
     "scripts/inventory.mjs: inventario a partir de cargo metadata, Cargo.lock y package-lock.json",
 });
 
+/** @param {Product} product */
 const productComponent = (product) => ({
   type: "application",
   "bom-ref": product.app,
@@ -68,6 +74,10 @@ const productComponent = (product) => ({
   ],
 });
 
+/**
+ * @param {Product} product
+ * @param {Build} build
+ */
 const metadataSection = (product, build) => ({
   timestamp: new Date(Number(build.epoch) * 1000).toISOString(),
   lifecycles: [{ phase: "build" }],
@@ -89,11 +99,9 @@ const metadataSection = (product, build) => ({
 /**
  * Documento CycloneDX 1.6 del inventario.
  * @param {object} inventory Datos ya recogidos.
- * @param {object} inventory.product Identidad del producto: `app` (referencia), `project`
- *   (proveedor y autores), `version`, `license`, `repository` y `hashes` de sus fuentes.
- * @param {{ revision: string, host: string, epoch: string | number }} inventory.build
- *   Revisión, destino y fecha de la compilación en segundos Unix.
- * @param {object[]} inventory.components Componentes sin repetir y ordenados.
+ * @param {Product} inventory.product Identidad del producto.
+ * @param {Build} inventory.build Revisión, destino y fecha de la compilación.
+ * @param {Component[]} inventory.components Componentes sin repetir y ordenados.
  * @param {{ ref: string, dependsOn: string[] }[]} inventory.dependencies Grafo de dependencias.
  * @returns {object} Documento listo para serializar.
  */
@@ -113,9 +121,9 @@ export const buildBom = ({ product, build, components, dependencies }) => ({
 /**
  * Resumen de las licencias que quedan por revisar a mano.
  * @param {string} host Destino de compilación.
- * @param {object[]} components Componentes del inventario.
- * @param {object[]} missing Componentes sin declaración o sin texto de licencia.
- * @returns {{ target: string, components: number, missing: object[] }} Contenido de
+ * @param {Component[]} components Componentes del inventario.
+ * @param {Pending[]} missing Componentes sin declaración o sin texto de licencia.
+ * @returns {{ target: string, components: number, missing: Pending[] }} Contenido de
  *   `license-review.json`.
  */
 export const licenseReview = (host, components, missing) => ({

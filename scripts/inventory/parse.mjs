@@ -77,7 +77,7 @@ export const sri = (integrity) =>
   (integrity ?? "")
     .split(" ")
     .map((entry) => /^(sha(?:1|256|384|512))-(.+)$/.exec(entry))
-    .filter(Boolean)
+    .filter((match) => match !== null)
     .map(([, algorithm, value]) => ({
       alg: `SHA-${algorithm.slice(3)}`,
       content: Buffer.from(value, "base64").toString("hex"),

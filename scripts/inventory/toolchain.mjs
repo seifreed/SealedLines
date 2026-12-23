@@ -4,6 +4,10 @@ import { sha256 } from "../lib/hash.mjs";
 import { capture } from "../lib/process.mjs";
 import { hostOf, releaseOf } from "./parse.mjs";
 
+/**
+ * @import { Component, Edge, Toolchain } from "./types.mjs"
+ */
+
 const TOOL_SCOPE = Object.freeze({
   name: "sealedlines:hash-scope",
   value: "SHA-256 del ejecutable usado en esta compilación",
@@ -11,8 +15,7 @@ const TOOL_SCOPE = Object.freeze({
 
 /**
  * Cadenas de herramientas en uso: destino, versiones y huella de los ejecutables.
- * @returns {Promise<{ host: string, rust: { version: string, sha256: string }, node: { version: string, sha256: string } }>}
- *   Datos del Rust fijado y del Node que ejecuta este script.
+ * @returns {Promise<Toolchain>} Datos del Rust fijado y del Node que ejecuta este script.
  */
 export async function readToolchain() {
   const verbose = capture("rustc", ["-vV"]);
@@ -34,6 +37,11 @@ export async function readToolchain() {
   };
 }
 
+/**
+ * @param {string} ref
+ * @param {Toolchain} toolchain
+ * @returns {Component}
+ */
 const rustComponent = (ref, toolchain) => ({
   type: "application",
   "bom-ref": ref,
@@ -60,6 +68,11 @@ const rustComponent = (ref, toolchain) => ({
   ],
 });
 
+/**
+ * @param {string} ref
+ * @param {Toolchain} toolchain
+ * @returns {Component}
+ */
 const nodeComponent = (ref, toolchain) => ({
   type: "platform",
   "bom-ref": ref,
@@ -83,8 +96,8 @@ const nodeComponent = (ref, toolchain) => ({
  * Componentes de las dos cadenas de herramientas, que forman parte de lo que se compila:
  * cada crate se compila y enlaza con el Rust fijado y cada herramienta npm se ejecuta con
  * el Node en uso. La huella es la del ejecutable realmente utilizado.
- * @param {Awaited<ReturnType<typeof readToolchain>>} toolchain Datos de {@link readToolchain}.
- * @returns {{ refs: { rust: string, node: string }, components: object[], edges: [string][] }}
+ * @param {Toolchain} toolchain Datos de {@link readToolchain}.
+ * @returns {{ refs: { rust: string, node: string }, components: Component[], edges: Edge[] }}
  *   Referencias, componentes y aristas del inventario.
  */
 export function toolComponents(toolchain) {
