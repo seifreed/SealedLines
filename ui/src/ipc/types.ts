@@ -29,8 +29,6 @@ export interface PreviousOption {
 export type ImportProfile = "android" | "ios" | "telegram";
 /** Orden de los campos de fecha en las cabeceras del archivo. */
 export type DateOrder = "day_month" | "month_day" | "year_first";
-/** Número de la etapa del ejemplo ficticio, tal como viaja. */
-export type DemoStage = 0 | 1 | 2;
 
 declare const UNREAD: unique symbol;
 /**
@@ -44,13 +42,10 @@ export interface Unread<Name extends string> {
 export interface Wire {
   /** Código estable del fallo: es para el diagnóstico. */
   error_code: string;
-  /** Número de la etapa del ejemplo: la interfaz se guía por `phase`. */
-  stage: DemoStage;
 }
 /** Los mismos campos, tal como los tiene la interfaz: ilegibles. */
 export interface Seen {
   error_code: Unread<"error_code">;
-  stage: Unread<"stage">;
 }
 /** Una de las dos formas de ver esos campos. */
 export type Fields = Wire | Seen;
@@ -98,10 +93,6 @@ export interface Exposure {
   private: number;
   /** Parte privada, en centésimas de punto porcentual: 6667 es el 66,67 %. */
   private_hundredths: number;
-  /** Fechas de cabecera del archivo original que quedan compartidas. */
-  dates_shared: number;
-  /** Nombres de cabecera del archivo original que quedan compartidos. */
-  names_shared: number;
 }
 export interface Preview {
   exposure: Exposure | null;
@@ -133,8 +124,6 @@ export interface RangeBounds {
 /** Un registro del archivo importado, tal como se revisa antes de fijar el tramo. */
 export interface ReviewRow {
   record: number;
-  first_line: number;
-  last_line: number;
   header: string;
   label: string | null;
   text: string;
@@ -143,9 +132,7 @@ export interface ReviewRow {
   truncated: boolean;
   /** Primera y última línea del archivo; nulo si la fuente no las tiene. */
   lines: [number, number] | null;
-  /** El texto lleva caracteres invisibles o bidireccionales. */
-  invisible: boolean;
-  /** `text` con cada carácter invisible ya señalado; nulo si no lleva el aviso. */
+  /** `text` con cada carácter invisible o bidireccional ya señalado; nulo si no lleva el aviso. */
   marked: Segment[] | null;
 }
 /** Por qué no se pudo leer el archivo elegido como conversación. */
@@ -178,7 +165,8 @@ export interface CaseSummary {
   short_id: string;
 }
 
-export type ScreenAs<F extends Fields> =
+/** Pantalla que pinta la interfaz. */
+export type Screen =
   | { type: "home" }
   | { type: "unlock"; exists: boolean }
   | {
@@ -208,7 +196,6 @@ export type ScreenAs<F extends Fields> =
   | { type: "scan"; received: number; total: number }
   | {
       type: "demo";
-      stage: F["stage"];
       lines: Line[];
       receipt_id: string;
       files: string[] | null;
@@ -220,18 +207,13 @@ export type ScreenAs<F extends Fields> =
       phase: DemoPhase;
       script: DemoScript;
     };
-/** Pantalla que pinta la interfaz. */
-export type Screen = ScreenAs<Seen>;
 /** La variante de `Screen` con ese `type`: la proyección de una pantalla. */
-export type ScreenOf<
-  T extends Screen["type"],
-  F extends Fields = Seen,
-> = Extract<ScreenAs<F>, { type: T }>;
+export type ScreenOf<T extends Screen["type"]> = Extract<Screen, { type: T }>;
 
 export interface ViewAs<F extends Fields> {
   mode: Mode | null;
   locked: boolean;
-  screen: ScreenAs<F>;
+  screen: Screen;
   /** Aviso de estado vigente, si hay alguno. */
   notice: Notice | null;
   /** Motivo del fallo de la última acción, para la persona. */
@@ -249,8 +231,6 @@ export type View = ViewAs<Seen>;
  * legibles. Solo la usan las pruebas, que hacen de núcleo.
  */
 export type WireView = ViewAs<Wire>;
-/** Una pantalla tal como la escribe el núcleo. */
-export type WireScreen = ScreenAs<Wire>;
 export type Action =
   | {
       type:

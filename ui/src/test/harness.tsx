@@ -17,20 +17,18 @@ import type {
   Line,
   Preview,
   ReviewRow,
-  ScreenOf as ReadScreenOf,
+  Screen,
+  ScreenOf,
   View as ReadView,
-  Wire,
-  WireScreen,
   WireView,
 } from "../ipc/types";
 
 /**
  * Las pruebas hacen de núcleo: escriben la proyección como viaja, con los
- * campos que la interfaz no lee (`error_code`, `stage`) a la vista.
+ * campo que la interfaz no lee (`error_code`) a la vista.
  */
 export type View = WireView;
-export type Screen = WireScreen;
-export type ScreenOf<T extends Screen["type"]> = ReadScreenOf<T, Wire>;
+export type { Screen, ScreenOf };
 
 /**
  * La misma proyección tal como la tiene la interfaz al recibirla: los datos
@@ -195,11 +193,9 @@ export function previewOf(overrides: Partial<Preview> = {}): Preview {
   };
 }
 
-/** Informe de exposición sintético: nada de la cabecera queda compartido. */
-export function exposureOf(
-  counts: Pick<Exposure, "total" | "shared" | "private" | "private_hundredths">,
-): Exposure {
-  return { ...counts, dates_shared: 0, names_shared: 0 };
+/** Informe de exposición sintético. */
+export function exposureOf(counts: Exposure): Exposure {
+  return { ...counts };
 }
 
 /** Pantalla sintética del ejemplo ficticio en la etapa indicada. */
@@ -207,10 +203,8 @@ export function demoOf(
   phase: DemoPhase,
   overrides: Partial<ScreenOf<"demo">> = {},
 ): ScreenOf<"demo"> {
-  const stages = { delivered: 0, requested: 1, granted: 2 } as const;
   return {
     type: "demo",
-    stage: stages[phase],
     phase,
     lines: [],
     receipt_id: "RECIBO_FICTICIO",
@@ -233,8 +227,6 @@ export function demoOf(
 export function rowOf(overrides: Partial<ReviewRow> = {}): ReviewRow {
   return {
     record: 1,
-    first_line: 1,
-    last_line: 1,
     header: "3/4/26, 9:15 - ",
     label: "Iris",
     text: "Texto ficticio",
@@ -242,7 +234,6 @@ export function rowOf(overrides: Partial<ReviewRow> = {}): ReviewRow {
     warnings: [],
     truncated: false,
     lines: [1, 1],
-    invisible: false,
     marked: null,
     ...overrides,
   };

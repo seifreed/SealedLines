@@ -135,19 +135,14 @@ it("informe de exposición: porcentaje de huecos y aviso de cuerpos", () => {
   expect(screen.getByText(/no una medida de anonimato/)).toBeTruthy();
 });
 
-it("informe de exposición: las fechas y los nombres de cabecera compartidos son los que cuenta el núcleo", () => {
+it("informe de exposición: de la cabecera del archivo no cuenta nada, lo afirma en su texto", () => {
   const counts = { total: 9, shared: 4, private: 5, private_hundredths: 5556 };
-  const shown = (name: string) =>
-    screen.getByRole("rowheader", { name }).nextElementSibling?.textContent;
-  const { rerender } = render(<ExposureReport report={exposureOf(counts)} />);
-  expect(shown("Fechas de cabecera compartidas")).toBe("0");
-  expect(shown("Nombres originales de cabecera compartidos")).toBe("0");
-  // La interfaz no afirma el cero: pinta lo que reciba.
-  rerender(
-    <ExposureReport report={{ ...counts, dates_shared: 2, names_shared: 3 }} />,
-  );
-  expect(shown("Fechas de cabecera compartidas")).toBe("2");
-  expect(shown("Nombres originales de cabecera compartidos")).toBe("3");
+  render(<ExposureReport report={exposureOf(counts)} />);
+  expect(
+    screen.getByText(/De la cabecera del archivo original no se comparte nada/),
+  ).toBeTruthy();
+  // Solo filas de mensajes: ninguna cifra sobre fechas o nombres.
+  expect(screen.getAllByRole("rowheader")).toHaveLength(4);
 });
 
 it("tramo: cada posición dice su número, su alias y si es nueva, autorizada o solo de la fuente", () => {

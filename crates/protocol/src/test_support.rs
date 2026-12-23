@@ -6,33 +6,28 @@ use crate::{
     codes::{self, CodeError, Matrix},
     document, source,
 };
-use base64::{Engine, prelude::BASE64_STANDARD};
 use serde_json::Value;
 use std::time::Instant;
 
 /// Dibuja la matriz como la vería una cámara: fondo claro, margen y escala.
-/// Devuelve ancho, alto y luminancia; falla si los módulos no son base64.
+/// Devuelve ancho, alto y luminancia; falla si la matriz no tiene un valor
+/// por módulo.
 pub fn render(
     matrix: &Matrix,
     scale: usize,
     margin: usize,
-) -> Result<(usize, usize, Vec<u8>), base64::DecodeError> {
-    let packed = BASE64_STANDARD.decode(&matrix.modules)?;
+) -> Result<(usize, usize, Vec<u8>), CodeError> {
+    if matrix.dark.len() != matrix.size * matrix.size {
+        return Err(CodeError::Image);
+    }
     let side = matrix.size * scale + 2 * margin;
     let mut luma = vec![235u8; side * side];
-    for y in 0..matrix.size {
-        for x in 0..matrix.size {
-            let i = y * matrix.size + x;
-            let dark = packed
-                .get(i / 8)
-                .is_some_and(|byte| byte & (0x80 >> (i % 8)) != 0);
-            if dark {
-                for dy in 0..scale {
-                    let row = (margin + y * scale + dy) * side + margin + x * scale;
-                    if let Some(pixels) = luma.get_mut(row..row + scale) {
-                        pixels.fill(20);
-                    }
-                }
+    for (index, _) in matrix.dark.iter().enumerate().filter(|(_, dark)| **dark) {
+        let (y, x) = (index / matrix.size, index % matrix.size);
+        for dy in 0..scale {
+            let row = (margin + y * scale + dy) * side + margin + x * scale;
+            if let Some(pixels) = luma.get_mut(row..row + scale) {
+                pixels.fill(20);
             }
         }
     }

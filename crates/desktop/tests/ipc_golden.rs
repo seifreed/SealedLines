@@ -3,12 +3,11 @@
 //! omisión u orden rompe esta prueba antes de llegar a la interfaz.
 use sealedlines_app::demo::Stage;
 use sealedlines_desktop::{
-    Action, CaseSummary, CaseView, Comparison, DateOrder, DemoPhase, DemoScript, DesktopMode,
-    Exposure, Help, ImportReason, ImportWarning, Limits, Line, Notice, OperationKind, PreviewView,
-    PreviousOption, PreviousStatus, Profile, Purpose, RangeBounds, Refusal, RequestState,
-    ReviewRow, Screen, Segment, UiErrorKind, UiEvent, View, WipeScope, payload,
+    Action, CaseSummary, CaseView, CodeMatrix, Comparison, DateOrder, DemoPhase, DemoScript,
+    DesktopMode, Exposure, Help, ImportReason, ImportWarning, Limits, Line, Notice, OperationKind,
+    PreviewView, PreviousOption, PreviousStatus, Profile, Purpose, RangeBounds, Refusal,
+    RequestState, ReviewRow, Screen, Segment, UiErrorKind, UiEvent, View, WipeScope, payload,
 };
-use sealedlines_protocol::codes::Matrix;
 
 type Check = fn(&Action) -> bool;
 
@@ -349,14 +348,12 @@ fn exposure() -> Exposure {
         shared: 1,
         private: 1,
         private_hundredths: 5000,
-        dates_shared: 0,
-        names_shared: 0,
     }
 }
 
-/// `dates_shared` y `names_shared` (decisión 0021): fechas y nombres de
-/// cabecera del archivo original que quedan compartidos.
-const EXPOSURE: &str = r#"{"total":2,"shared":1,"private":1,"private_hundredths":5000,"dates_shared":0,"names_shared":0}"#;
+/// Solo cuenta mensajes (decisión 0029): que de la cabecera del archivo
+/// original no queda nada compartido lo afirma la interfaz en su texto.
+const EXPOSURE: &str = r#"{"total":2,"shared":1,"private":1,"private_hundredths":5000}"#;
 
 /// Límites del núcleo que la interfaz enseña o aplica, con los valores de sus
 /// constantes: frase de 15 caracteres a 512 bytes y rótulo de 64 caracteres
@@ -445,7 +442,7 @@ fn ipc_golden_simple_screens() {
     let codes = Screen::Codes {
         kind: OperationKind::Initial,
         bytes: 10,
-        frames: vec![Matrix {
+        frames: vec![CodeMatrix {
             size: 2,
             modules: "gA==".into(),
         }],
@@ -487,8 +484,6 @@ fn ipc_golden_import_screen() {
         date_question: Some((3, 4)),
         rows: vec![ReviewRow {
             record: 1,
-            first_line: 1,
-            last_line: 2,
             header: "cabecera".into(),
             label: Some("A".into()),
             text: "texto".into(),
@@ -496,7 +491,6 @@ fn ipc_golden_import_screen() {
             warnings: vec![ImportWarning::Invisible],
             truncated: false,
             lines: Some((1, 2)),
-            invisible: true,
             marked: Some(vec![
                 Segment::Text("te".into()),
                 Segment::Code("U+200B".into()),
@@ -510,9 +504,9 @@ fn ipc_golden_import_screen() {
         json(&view(import)),
         framed(concat!(
             r#"{"type":"import","page":0,"total":1,"profile":"android","date_order":"day_month","#,
-            r#""date_by_person":false,"date_question":[3,4],"rows":[{"record":1,"first_line":1,"#,
-            r#""last_line":2,"header":"cabecera","label":"A","text":"texto","barrier":true,"#,
-            r#""warnings":["invisible"],"truncated":false,"lines":[1,2],"invisible":true,"#,
+            r#""date_by_person":false,"date_question":[3,4],"rows":[{"record":1,"#,
+            r#""header":"cabecera","label":"A","text":"texto","barrier":true,"#,
+            r#""warnings":["invisible"],"truncated":false,"lines":[1,2],"#,
             r#""marked":[{"text":"te"},{"code":"U+200B"},{"text":"xto"}]}],"#,
             r#""has_next":true,"bounds":{"first":1,"last":1}}"#
         ))
@@ -531,8 +525,6 @@ fn ipc_golden_import_screen_without_file_lines() {
         date_question: None,
         rows: vec![ReviewRow {
             record: 1,
-            first_line: 1,
-            last_line: 1,
             header: String::new(),
             label: None,
             text: "texto".into(),
@@ -540,7 +532,6 @@ fn ipc_golden_import_screen_without_file_lines() {
             warnings: Vec::new(),
             truncated: true,
             lines: None,
-            invisible: false,
             marked: None,
         }],
         has_next: false,
@@ -550,9 +541,9 @@ fn ipc_golden_import_screen_without_file_lines() {
         json(&view(telegram)),
         framed(concat!(
             r#"{"type":"import","page":0,"total":1,"profile":"telegram","date_order":null,"#,
-            r#""date_by_person":true,"date_question":null,"rows":[{"record":1,"first_line":1,"#,
-            r#""last_line":1,"header":"","label":null,"text":"texto","barrier":false,"#,
-            r#""warnings":[],"truncated":true,"lines":null,"invisible":false,"marked":null}],"#,
+            r#""date_by_person":true,"date_question":null,"rows":[{"record":1,"#,
+            r#""header":"","label":null,"text":"texto","barrier":false,"#,
+            r#""warnings":[],"truncated":true,"lines":null,"marked":null}],"#,
             r#""has_next":false,"bounds":null}"#
         ))
     );
@@ -645,7 +636,6 @@ fn assert_preview_screen_is_golden() {
 /// ejemplo.
 fn assert_demo_screen_is_golden() {
     let demo = Screen::Demo {
-        stage: 2,
         lines: lines(),
         receipt_id: "recibo".into(),
         files: Some(vec!["a.slines".into()]),
@@ -663,7 +653,7 @@ fn assert_demo_screen_is_golden() {
         json(&view(demo)),
         framed(&format!(
             concat!(
-                r#"{{"type":"demo","stage":2,"lines":{},"receipt_id":"recibo","#,
+                r#"{{"type":"demo","lines":{},"receipt_id":"recibo","#,
                 r#""files":["a.slines"],"exposure":{},"authorized":[3],"proposed":[2],"#,
                 r#""phase":"granted","script":{{"delivered":3,"requested":2,"withheld":[1]}}}}"#
             ),
@@ -826,7 +816,6 @@ fn ipc_golden_closed_sets_of_events_and_demo_stages() {
         }
     }
     let stages = [Stage::Delivered, Stage::Requested, Stage::Granted];
-    assert_eq!(token(stages.map(Stage::number)), r#"[0,1,2]"#);
     assert_eq!(
         token(stages.map(DemoPhase::from)),
         r#"["delivered","requested","granted"]"#

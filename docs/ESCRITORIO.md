@@ -70,13 +70,11 @@ Cada acción devuelve una proyección `View`: `mode`, `locked`, `screen`, `notic
 | `limits` | `phrase_min_chars`, `phrase_max_bytes` y `label_max_chars`: lo que un formulario enseña o aplica mientras se escribe. `import_max_bytes` e `import_max_records`: los límites del importador que cita la ayuda. `scan_max_pixels`: el tamaño máximo de una imagen para el lector de códigos. El núcleo los vuelve a comprobar. |
 | `cases.has_next`, `import.has_next` | Hay otra página detrás de esta. |
 | `import.rows[].lines` | Primera y última línea del archivo que ocupa el registro; nulo si la fuente no tiene líneas que citar (Telegram). |
-| `import.rows[].invisible` | El texto lleva caracteres invisibles o bidireccionales. |
 | `import.rows[].marked` | Ese mismo texto en trozos, con cada carácter invisible señalado: `{"text":…}` o `{"code":"U+200B"}`. Nulo si el registro no lleva el aviso. |
 | `import.bounds` | `first` y `last`: el primer y el último registro que pueden entrar en un tramo; las barreras de los extremos quedan fuera. Nulo si ninguno puede. |
 | `import.rows[].warnings`, `range.warnings` | Advertencias del importador, cada una por su clave (`continuation`, `ambiguous_date`, `clock_backwards`, `delimiters`, `invisible`, `similar_labels`, `edited`, `forwarded`). |
 | `cases[].label`, `cases[].short_id` | La etiqueta que escribió la persona, o nulo, y el principio del recibo con el que la interfaz nombra un expediente sin etiqueta. |
 | `exposure.private_hundredths` | Parte privada del tramo en centésimas de punto porcentual: 6667 es el 66,67 %. |
-| `exposure.dates_shared`, `exposure.names_shared` | Fechas y nombres de cabecera del archivo original que quedan compartidos. |
 | `case.recipient` | El recibo tal como lo tiene a la vista quien recibe, con todas sus posiciones: lo no autorizado y el relleno del formato v2 son huecos; solo en la fuente. |
 | `case.can_exchange` | El expediente admite abrir un intercambio, leer códigos y pedir contexto. Falso mientras el cotejo del lector discrepe. |
 | `case.requestable` | Posiciones cuya petición el núcleo aceptaría ahora. |

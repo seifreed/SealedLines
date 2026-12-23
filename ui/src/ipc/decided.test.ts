@@ -7,7 +7,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LOCALES } from "../i18n/locales";
-import type { ScreenOf, View, Wire, WireView } from "./types";
+import type { View, WireView } from "./types";
 
 const root = join(import.meta.dirname, "..");
 /** Catálogo de un idioma: `i18n/es.ts`, `i18n/gl/case.ts`… */
@@ -132,16 +132,14 @@ it("la proyección decide: la comprobación reconoce las formas que busca", () =
 });
 
 it("la proyección decide: lo que la interfaz no debe leer no tiene tipo que leer", () => {
-  // El código de diagnóstico y el número de etapa viajan, pero para la
-  // interfaz no son ni texto ni número: compararlos o pintarlos no compila.
+  // El código de diagnóstico viaja, pero para la interfaz no es un texto:
+  // compararlo o pintarlo no compila.
   expectTypeOf<NonNullable<View["error_code"]>>().not.toBeString();
-  expectTypeOf<ScreenOf<"demo">["stage"]>().not.toBeNumber();
   expectTypeOf<View["error_code"]>().not.toEqualTypeOf<
     WireView["error_code"]
   >();
   // En el cable siguen siendo lo que eran: el contrato no cambia.
   expectTypeOf<WireView["error_code"]>().toEqualTypeOf<string | null>();
-  expectTypeOf<ScreenOf<"demo", Wire>["stage"]>().toEqualTypeOf<0 | 1 | 2>();
   // Y lo que dice el núcleo no es nunca un texto que buscar o comparar.
   expectTypeOf<NonNullable<View["notice"]>>().not.toBeString();
   expectTypeOf<NonNullable<View["error"]>>().not.toBeString();

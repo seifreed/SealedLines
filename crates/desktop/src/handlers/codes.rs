@@ -5,7 +5,7 @@ use super::super::{
     action::{Action, payload::ScanFrame},
     controller::Controller,
     failure::{Failure, UI_STATE, fail},
-    view::{Notice, Refusal, Screen},
+    view::{CodeMatrix, Notice, Refusal, Screen},
 };
 use sealedlines_app::{self as app, OperationId};
 use sealedlines_protocol::codes::{self, Assembler, CodeError, Progress};
@@ -63,7 +63,7 @@ impl Controller {
         self.display.screen = Screen::Codes {
             kind: reserved.kind.into(),
             bytes: reserved.size,
-            frames: reserved.frames,
+            frames: reserved.frames.iter().map(CodeMatrix::from).collect(),
         };
         Ok(())
     }

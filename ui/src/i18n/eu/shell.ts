@@ -74,7 +74,7 @@ export const exposure: Catalog["exposure"] = {
   private: "Mezu pribatuak",
   kept: "Pribatuan gordetako mezuak",
   percent: "% {value}",
-  dates: "Partekatutako goiburuko datak",
-  names: "Partekatutako goiburuko jatorrizko izenak",
+  header:
+    "Jatorrizko fitxategiaren goiburutik ez da ezer partekatzen: ez datarik, ez izenik. Mezu bakoitza bere aliasarekin eta testuarekin soilik bidaiatzen da.",
   note: "Mezuen zenbaketa bat da, ez anonimotasunaren neurri bat. Lehendik baimendutakoa eta proposamen hau hartzen ditu barnean; ez du jaso izana berresten. Gorputzaren barruan idatzitako izenak, datak eta bestelako datuak bere horretan geratzen dira.",
 };

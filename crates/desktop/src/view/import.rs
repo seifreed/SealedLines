@@ -92,10 +92,6 @@ impl From<Fragment> for Segment {
 pub struct ReviewRow {
     /// Número del registro, desde 1.
     pub record: usize,
-    /// Primera línea del archivo que ocupa.
-    pub first_line: usize,
-    /// Última línea del archivo que ocupa.
-    pub last_line: usize,
     /// Cabecera tal como está en el archivo.
     pub header: String,
     /// Nombre del participante, si lo hay.
@@ -111,10 +107,8 @@ pub struct ReviewRow {
     /// Primera y última línea del archivo que ocupa el registro; nulo si la
     /// fuente no tiene líneas que citar.
     pub lines: Option<(usize, usize)>,
-    /// El texto lleva caracteres invisibles o bidireccionales.
-    pub invisible: bool,
-    /// El texto de `text` con cada carácter invisible sustituido por su
-    /// código; nulo si el registro no lleva el aviso.
+    /// El texto de `text` con cada carácter invisible o bidireccional
+    /// sustituido por su código; nulo si el registro no lleva el aviso.
     pub marked: Option<Vec<Segment>>,
 }
 impl ReviewRow {
@@ -124,8 +118,6 @@ impl ReviewRow {
         let invisible = record.warnings.contains(&Warning::Invisible);
         Self {
             record: index + 1,
-            first_line: record.first_line,
-            last_line: record.last_line,
             header: record.header.clone(),
             label: record.label.clone(),
             marked: invisible.then(|| fragments(&text).into_iter().map(Segment::from).collect()),
@@ -136,7 +128,6 @@ impl ReviewRow {
             lines: profile
                 .cites_lines()
                 .then_some((record.first_line, record.last_line)),
-            invisible,
         }
     }
 }

@@ -3,7 +3,6 @@ use super::{
     *,
 };
 use crate::test_support::{TransferProgress as _, render, split};
-use base64::{Engine, prelude::BASE64_STANDARD};
 
 /// Bytes sintéticos deterministas, sin relación con ninguna conversación.
 fn sample(length: usize) -> Vec<u8> {
@@ -261,16 +260,13 @@ fn qr10_images_without_codes_or_with_invalid_shape() {
 #[test]
 fn qr11_a_foreign_code_is_read_but_never_accepted_as_a_frame() {
     let code = qrcode::QrCode::new(b"https://example.invalid/otro").unwrap();
-    let size = code.width();
-    let mut packed = vec![0u8; (size * size).div_ceil(8)];
-    for (i, color) in code.to_colors().into_iter().enumerate() {
-        if color == qrcode::Color::Dark {
-            packed[i / 8] |= 0x80 >> (i % 8);
-        }
-    }
     let matrix = Matrix {
-        size,
-        modules: BASE64_STANDARD.encode(packed),
+        size: code.width(),
+        dark: code
+            .to_colors()
+            .into_iter()
+            .map(|color| color == qrcode::Color::Dark)
+            .collect(),
     };
     let (width, height, luma) = render(&matrix, 6, 30).unwrap();
     let read = read_image(width, height, &luma).unwrap();

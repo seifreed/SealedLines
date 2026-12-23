@@ -1,7 +1,5 @@
 //! Códigos QR: generación con `qrcode` y lectura de imágenes con `rqrr`.
 use super::{CodeError, frame};
-use base64::{Engine, prelude::BASE64_STANDARD};
-use serde::Serialize;
 
 /// Píxeles máximos de una imagen de cámara entregada al lector.
 pub const MAX_PIXELS: usize = 1_000_000;
@@ -9,20 +7,15 @@ pub const MAX_PIXELS: usize = 1_000_000;
 const MIN_SIDE: usize = 32;
 /// Versión 11 con corrección M: 61 módulos por lado y sitio para una trama completa.
 const QR_VERSION: i16 = 11;
-/// Módulos que se empaquetan en cada byte de la matriz.
-const MODULES_PER_BYTE: usize = 8;
-/// Bit del primer módulo de cada byte: el más significativo.
-const FIRST_MODULE: u8 = 0x80;
-
-/// Matriz de un código QR para la interfaz: `size` módulos por lado y los
-/// módulos por filas, un bit cada uno (el más significativo primero, 1 es
-/// oscuro), en base64.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+/// Matriz de un código QR: `size` módulos por lado y, por filas, si cada
+/// módulo es oscuro. Cómo se dibuja o se envía a una pantalla es cosa de
+/// quien la presenta.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Matrix {
     /// Módulos por lado.
     pub size: usize,
-    /// Módulos por filas, un bit cada uno, en base64.
-    pub modules: String,
+    /// Un valor por módulo, por filas: `true` es oscuro.
+    pub dark: Vec<bool>,
 }
 impl Matrix {
     fn from_frame(frame: &[u8]) -> Result<Self, CodeError> {
@@ -32,18 +25,13 @@ impl Matrix {
             qrcode::EcLevel::M,
         )
         .map_err(|_| CodeError::TooLarge)?;
-        let size = code.width();
-        let mut packed = vec![0u8; (size * size).div_ceil(MODULES_PER_BYTE)];
-        for (i, color) in code.to_colors().into_iter().enumerate() {
-            if color == qrcode::Color::Dark
-                && let Some(byte) = packed.get_mut(i / MODULES_PER_BYTE)
-            {
-                *byte |= FIRST_MODULE >> (i % MODULES_PER_BYTE);
-            }
-        }
         Ok(Self {
-            size,
-            modules: BASE64_STANDARD.encode(packed),
+            size: code.width(),
+            dark: code
+                .to_colors()
+                .into_iter()
+                .map(|color| color == qrcode::Color::Dark)
+                .collect(),
         })
     }
 }

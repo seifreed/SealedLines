@@ -418,12 +418,13 @@ fn projection_import_rows_cite_lines_and_flag_invisible_text() {
     };
     let text = "21/12/26, 9:15 - Iris: Texto ficticio\n21/12/26, 9:16 - Iris: Con\u{200b}marca\n";
     let rows = rows_of(&mut desk, ".txt", text.as_bytes());
-    let flagged: Vec<_> = rows.iter().map(|row| row.invisible).collect();
+    let flagged: Vec<_> = rows.iter().map(|row| row.marked.is_some()).collect();
     assert_eq!(flagged, [false, true]);
+    assert_eq!(rows[0].lines, Some((1, 1)));
+    assert_eq!(rows[1].lines, Some((2, 2)));
     for row in &rows {
-        assert_eq!(row.lines, Some((row.first_line, row.last_line)));
         assert_eq!(
-            row.invisible,
+            row.marked.is_some(),
             row.warnings.contains(&ImportWarning::Invisible)
         );
     }
@@ -434,10 +435,11 @@ fn projection_import_rows_cite_lines_and_flag_invisible_text() {
 
 #[test]
 fn projection_demo_marks_what_the_example_delivered_and_asked() {
+    use DemoPhase::{Delivered, Granted, Requested};
     let mut desk = Desk::memory();
     let marks = |view: View| {
         let Screen::Demo {
-            stage,
+            phase,
             lines,
             authorized,
             proposed,
@@ -453,7 +455,7 @@ fn projection_demo_marks_what_the_example_delivered_and_asked() {
         };
         // Lo señalado como ya entregado está siempre a la vista.
         assert!(authorized.iter().all(shown));
-        (stage, authorized, proposed)
+        (phase, authorized, proposed)
     };
     let step = |desk: &mut Desk, approve| marks(desk.run(Action::DemoStep(DemoStep { approve })));
     let started = desk.run(Action::Demo {});
@@ -461,12 +463,18 @@ fn projection_demo_marks_what_the_example_delivered_and_asked() {
         panic!("Ejemplo ficticio")
     };
     let (delivered, requested) = (script.delivered, script.requested);
-    assert_eq!(marks(started), (0, vec![], vec![]));
-    assert_eq!(step(&mut desk, true), (1, vec![delivered], vec![requested]));
+    assert_eq!(marks(started), (Delivered, vec![], vec![]));
+    assert_eq!(
+        step(&mut desk, true),
+        (Requested, vec![delivered], vec![requested])
+    );
     // Denegada: se vuelve al principio sin nada señalado.
-    assert_eq!(step(&mut desk, false), (0, vec![], vec![]));
-    assert_eq!(step(&mut desk, true), (1, vec![delivered], vec![requested]));
-    assert_eq!(step(&mut desk, true), (2, vec![], vec![requested]));
+    assert_eq!(step(&mut desk, false), (Delivered, vec![], vec![]));
+    assert_eq!(
+        step(&mut desk, true),
+        (Requested, vec![delivered], vec![requested])
+    );
+    assert_eq!(step(&mut desk, true), (Granted, vec![], vec![requested]));
 }
 
 /// Importa una conversación y devuelve el código del rechazo y su motivo.
@@ -534,9 +542,8 @@ fn projection_marked_text_is_the_row_text_with_its_invisible_characters_named() 
     let [plain, flagged] = &rows[..] else {
         panic!("Dos registros")
     };
-    assert_eq!((plain.invisible, &plain.marked), (false, &None));
+    assert_eq!(plain.marked, None);
     let segments = flagged.marked.clone().unwrap();
-    assert!(flagged.invisible);
     let text = |text: &str| Segment::Text(text.into());
     let code = |code: &str| Segment::Code(code.into());
     assert_eq!(
@@ -660,7 +667,6 @@ fn projection_exposure_header_fields_are_what_a_delivery_carries() {
     };
     let exposure = preview.exposure.unwrap();
     assert_eq!((exposure.total, exposure.shared), (3, 2));
-    assert_eq!((exposure.dates_shared, exposure.names_shared), (0, 0));
 }
 
 #[test]
@@ -669,7 +675,6 @@ fn projection_demo_script_names_the_positions_the_example_uses() {
     let walk = |view: View| {
         let notice = view.notice;
         let Screen::Demo {
-            stage,
             phase,
             script,
             lines,
@@ -682,13 +687,13 @@ fn projection_demo_script_names_the_positions_the_example_uses() {
         };
         // El informe cuenta los tres mensajes del tramo, nunca el relleno.
         assert_eq!(exposure.total, 3);
-        (stage, phase, script, lines, proposed, notice)
+        (phase, script, lines, proposed, notice)
     };
     // Al empezar solo está a la vista la posición entregada.
     // El lector tiene delante las dieciséis posiciones del recibo v2: el
     // resto del tramo y el relleno son huecos iguales.
-    let (stage, phase, script, lines, proposed, _) = walk(desk.run(Action::Demo {}));
-    assert_eq!((stage, phase), (0, DemoPhase::Delivered));
+    let (phase, script, lines, proposed, _) = walk(desk.run(Action::Demo {}));
+    assert_eq!(phase, DemoPhase::Delivered);
     assert_eq!(lines.len(), 16);
     assert_eq!(revealed(&lines), [script.delivered]);
     assert_eq!(
@@ -698,15 +703,15 @@ fn projection_demo_script_names_the_positions_the_example_uses() {
     assert!(proposed.is_empty());
     // El lector pide justo la posición del guion.
     let step = |desk: &mut Desk, approve| desk.run(Action::DemoStep(DemoStep { approve }));
-    let (stage, phase, asked, _, proposed, _) = walk(step(&mut desk, true));
-    assert_eq!((stage, phase), (1, DemoPhase::Requested));
+    let (phase, asked, _, proposed, _) = walk(step(&mut desk, true));
+    assert_eq!(phase, DemoPhase::Requested);
     assert_eq!(
         (asked, &proposed[..]),
         (script.clone(), &[script.requested][..])
     );
     // Concedida, lo que sigue privado es lo que el guion dice que no se entrega.
-    let (stage, phase, _, lines, _, notice) = walk(step(&mut desk, true));
-    assert_eq!((stage, phase), (2, DemoPhase::Granted));
+    let (phase, _, lines, _, notice) = walk(step(&mut desk, true));
+    assert_eq!(phase, DemoPhase::Granted);
     assert_eq!(lines.len(), 16);
     assert_eq!(revealed(&lines), [script.requested, script.delivered]);
     assert_eq!(

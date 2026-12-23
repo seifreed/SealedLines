@@ -12,7 +12,7 @@ use sealedlines_protocol::{
 const DELIVERED_MESSAGE: u16 = 3;
 const REQUESTED_MESSAGE: u16 = 2;
 
-/// Etapa del ejemplo. Su número es el que recibe la interfaz.
+/// Etapa del ejemplo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
     /// Entrega inicial hecha.
@@ -23,12 +23,12 @@ pub enum Stage {
     Granted,
 }
 impl Stage {
-    /// Número de la etapa, tal como lo recibe la interfaz.
-    pub fn number(self) -> u8 {
+    /// Palabra fija de la etapa para el diagnóstico.
+    pub fn name(self) -> &'static str {
         match self {
-            Self::Delivered => 0,
-            Self::Requested => 1,
-            Self::Granted => 2,
+            Self::Delivered => "delivered",
+            Self::Requested => "requested",
+            Self::Granted => "granted",
         }
     }
 }

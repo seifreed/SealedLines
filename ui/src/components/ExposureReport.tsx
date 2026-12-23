@@ -15,8 +15,6 @@ export function ExposureReport({ report }: { report: Exposure }) {
         value: format.hundredths(report.private_hundredths),
       }),
     ],
-    [t.dates, report.dates_shared],
-    [t.names, report.names_shared],
   ];
   return (
     <section aria-label={t.label}>
@@ -31,6 +29,7 @@ export function ExposureReport({ report }: { report: Exposure }) {
           ))}
         </tbody>
       </table>
+      <p>{t.header}</p>
       <p>{t.note}</p>
     </section>
   );

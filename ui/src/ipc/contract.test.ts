@@ -10,7 +10,6 @@ import type {
   Comparison,
   DateOrder,
   DemoPhase,
-  DemoStage,
   ImportProfile,
   ImportReason,
   Line,
@@ -21,7 +20,6 @@ import type {
   RequestState,
   Screen,
   WipeScope,
-  WireScreen,
   WireView,
 } from "./types";
 
@@ -45,7 +43,7 @@ function raw(...pieces: string[]): string {
 }
 
 const LINES = `[{"kind":"private","position":1},{"kind":"revealed","position":2,"alias":"A","text":"Texto sintético"}]`;
-const EXPOSURE = `{"total":2,"shared":1,"private":1,"private_hundredths":5000,"dates_shared":0,"names_shared":0}`;
+const EXPOSURE = `{"total":2,"shared":1,"private":1,"private_hundredths":5000}`;
 /** Los límites, tal como la dorada los escribe en su constante `LIMITS`. */
 const limitsJson = () =>
   raw(
@@ -68,8 +66,6 @@ const exposure = {
   shared: 1,
   private: 1,
   private_hundredths: 5000,
-  dates_shared: 0,
-  names_shared: 0,
 } as const;
 const limits = {
   phrase_min_chars: 15,
@@ -79,7 +75,7 @@ const limits = {
   import_max_records: 50000,
   scan_max_pixels: 1000000,
 } as const;
-const view = <S extends WireScreen>(screen: S) =>
+const view = <S extends Screen>(screen: S) =>
   ({
     mode: "source",
     locked: false,
@@ -156,9 +152,9 @@ const views = () =>
       framed(
         raw(
           `{"type":"import","page":0,"total":1,"profile":"android","date_order":"day_month",`,
-          `"date_by_person":false,"date_question":[3,4],"rows":[{"record":1,"first_line":1,`,
-          `"last_line":2,"header":"cabecera","label":"A","text":"texto","barrier":true,`,
-          `"warnings":["invisible"],"truncated":false,"lines":[1,2],"invisible":true,`,
+          `"date_by_person":false,"date_question":[3,4],"rows":[{"record":1,`,
+          `"header":"cabecera","label":"A","text":"texto","barrier":true,`,
+          `"warnings":["invisible"],"truncated":false,"lines":[1,2],`,
           `"marked":[{"text":"te"},{"code":"U+200B"},{"text":"xto"}]}],`,
           `"has_next":true,"bounds":{"first":1,"last":1}}`,
         ),
@@ -174,8 +170,6 @@ const views = () =>
         rows: [
           {
             record: 1,
-            first_line: 1,
-            last_line: 2,
             header: "cabecera",
             label: "A",
             text: "texto",
@@ -183,7 +177,6 @@ const views = () =>
             warnings: ["invisible"],
             truncated: false,
             lines: [1, 2],
-            invisible: true,
             marked: [{ text: "te" }, { code: "U+200B" }, { text: "xto" }],
           },
         ],
@@ -195,9 +188,9 @@ const views = () =>
       framed(
         raw(
           `{"type":"import","page":0,"total":1,"profile":"telegram","date_order":null,`,
-          `"date_by_person":true,"date_question":null,"rows":[{"record":1,"first_line":1,`,
-          `"last_line":1,"header":"","label":null,"text":"texto","barrier":false,`,
-          `"warnings":[],"truncated":true,"lines":null,"invisible":false,"marked":null}],`,
+          `"date_by_person":true,"date_question":null,"rows":[{"record":1,`,
+          `"header":"","label":null,"text":"texto","barrier":false,`,
+          `"warnings":[],"truncated":true,"lines":null,"marked":null}],`,
           `"has_next":false,"bounds":null}`,
         ),
       ),
@@ -212,8 +205,6 @@ const views = () =>
         rows: [
           {
             record: 1,
-            first_line: 1,
-            last_line: 1,
             header: "",
             label: null,
             text: "texto",
@@ -221,7 +212,6 @@ const views = () =>
             warnings: [],
             truncated: true,
             lines: null,
-            invisible: false,
             marked: null,
           },
         ],
@@ -295,7 +285,7 @@ const views = () =>
       framed(
         format(
           [
-            `{{"type":"demo","stage":2,"lines":{},"receipt_id":"recibo",`,
+            `{{"type":"demo","lines":{},"receipt_id":"recibo",`,
             `"files":["a.slines"],"exposure":{},"authorized":[3],"proposed":[2],`,
             `"phase":"granted","script":{{"delivered":3,"requested":2,"withheld":[1]}}}}`,
           ],
@@ -304,7 +294,6 @@ const views = () =>
       ),
       view({
         type: "demo",
-        stage: 2,
         lines: [...lines],
         receipt_id: "recibo",
         files: ["a.slines"],
@@ -375,7 +364,6 @@ const CLOSED_SETS = [
     "privacy-focus",
     "vault-status",
   ]),
-  closed<DemoStage>()([0, 1, 2]),
   closed<DemoPhase>()(["delivered", "requested", "granted"]),
 ];
 
