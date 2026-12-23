@@ -1,0 +1,18 @@
+{
+  "afterGrantVisible": [
+    4,
+    5
+  ],
+  "declineProducesFile": false,
+  "fillerRequested": 1,
+  "firstVisible": [
+    5
+  ],
+  "format": 2,
+  "neverDisclosed": [
+    3
+  ],
+  "positions": 16,
+  "privateKeyIncluded": false,
+  "receiptId": "4TNYL2u80FELDSHtiF9fqDmh493tc0SADyleKK8p1hQ"
+}

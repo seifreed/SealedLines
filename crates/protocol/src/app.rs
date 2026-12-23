@@ -536,6 +536,94 @@ mod tests {
         assert_eq!(read_exchange(&second_path).unwrap(), grant);
     }
     #[test]
+    fn v2_real_files_two_vaults_keep_the_padding_across_restarts() {
+        let _serial = crate::vault::TEST_LOCK.lock().unwrap();
+        let directory = directory();
+        let source_path = directory.path().join("source.db");
+        let viewer_path = directory.path().join("viewer.db");
+        let mut source_vault =
+            Vault::create(&source_path, Mode::Source, phrase(), phrase()).unwrap();
+        let mut viewer_vault =
+            Vault::create(&viewer_path, Mode::Viewer, phrase(), phrase()).unwrap();
+        let mut session =
+            ImportSession::parse(include_bytes!("../../../examples/whatsapp/android.txt")).unwrap();
+        let review = session.review_range(2, 4).unwrap();
+        let draft = SourceCase::new_v2(
+            session.accept(review, true, true, true).unwrap(),
+            "Destino ficticio".into(),
+        )
+        .unwrap();
+        let first = draft.first_position();
+        let filler = if first > 1 { 1 } else { 16 };
+        let preview = draft.preview_initial(&[first + 2]).unwrap();
+        let initial_path = directory.path().join("initial.slines");
+        let result = commit_initial(
+            &mut source_vault,
+            draft,
+            preview,
+            Some(&initial_path),
+            false,
+        )
+        .unwrap();
+        let ExportResult::Written { receipt_id: id, .. } = result else {
+            panic!("Se debe crear la entrega");
+        };
+        accept_initial(&mut viewer_vault, &read_exchange(&initial_path).unwrap()).unwrap();
+        let request_path = directory.path().join("request.slines");
+        let filler_path = directory.path().join("filler.slines");
+        for (position, path) in [(first + 1, &request_path), (filler, &filler_path)] {
+            assert!(matches!(
+                make_request(&mut viewer_vault, &id, position, Some(path)).unwrap(),
+                ExportResult::Written { .. }
+            ));
+        }
+        source_vault.lock();
+        viewer_vault.lock();
+        let mut source_vault = Vault::unlock(&source_path, Mode::Source, phrase()).unwrap();
+        let mut viewer_vault = Vault::unlock(&viewer_path, Mode::Viewer, phrase()).unwrap();
+        let case = source_vault.load_source(&id).unwrap();
+        assert_eq!(case.format_version(), 2);
+        assert_eq!(case.first_position(), first);
+        assert_eq!(case.receipt_positions(), 16);
+        // El relleno pedido se descarta sin archivo; el mensaje real se concede.
+        assert!(matches!(
+            case.preview_request(&read_exchange(&filler_path).unwrap()),
+            Err(Error::Filler)
+        ));
+        let preview = case
+            .preview_request(&read_exchange(&request_path).unwrap())
+            .unwrap();
+        let grant_path = directory.path().join("grant.slines");
+        assert!(matches!(
+            decide_request(
+                &mut source_vault,
+                &id,
+                preview,
+                true,
+                Some(&grant_path),
+                false
+            )
+            .unwrap(),
+            ExportResult::Written { .. }
+        ));
+        assert_eq!(
+            accept_grant(&mut viewer_vault, &id, &read_exchange(&grant_path).unwrap()).unwrap(),
+            ImportResult::Applied
+        );
+        let viewer = viewer_vault.load_viewer(&id).unwrap();
+        assert_eq!(viewer.format_version(), 2);
+        let lines = viewer.visible_lines();
+        assert_eq!(lines.len(), 16);
+        let shown: Vec<_> = lines
+            .iter()
+            .filter_map(|line| match line {
+                crate::VisibleLine::Revealed { position, .. } => Some(*position),
+                crate::VisibleLine::Private { .. } => None,
+            })
+            .collect();
+        assert_eq!(shown, [first + 1, first + 2]);
+    }
+    #[test]
     fn v14_v15_cancelled_request_cannot_be_reexported_or_answered() {
         let _serial = crate::vault::TEST_LOCK.lock().unwrap();
         let directory = directory();

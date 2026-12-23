@@ -876,6 +876,106 @@ mod tests {
         assert!(case.visible_lines() == before);
     }
 
+    const INITIAL_V2: &[u8] = include_bytes!("../../../examples/interop-v2/01-inicial.slines");
+    const REQUEST_V2: &[u8] =
+        include_bytes!("../../../examples/interop-v2/02-pedir-contexto.slines");
+    const GRANT_V2: &[u8] = include_bytes!("../../../examples/interop-v2/03-ampliacion.slines");
+    const FILLER_V2: &[u8] = include_bytes!("../../../examples/interop-v2/04-pedir-relleno.slines");
+    fn positions(value: &Value) -> Vec<u16> {
+        value
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p.as_u64().unwrap() as u16)
+            .collect()
+    }
+    fn revealed(case: &ViewerCase) -> Vec<u16> {
+        case.visible_lines()
+            .iter()
+            .filter_map(|line| match line {
+                VisibleLine::Revealed { position, .. } => Some(*position),
+                VisibleLine::Private { .. } => None,
+            })
+            .collect()
+    }
+    #[test]
+    fn v2_fixed_vectors_two_deliveries_padding_and_no_mixing() {
+        let expected: Value =
+            serde_json::from_slice(include_bytes!("../../../examples/interop-v2/esperado.json"))
+                .unwrap();
+        let verified = verify_initial(INITIAL_V2).unwrap();
+        assert_eq!(verified.format_version(), 2);
+        assert_eq!(verified.receipt_id(), expected["receiptId"]);
+        assert_eq!(verified.positions(), positions(&expected["firstVisible"]));
+        let mut case = ViewerCase::open(verified).unwrap();
+        assert_eq!(case.format_version(), 2);
+        // El visor ve el cubo entero: no sabe cuántas posiciones son mensajes.
+        assert_eq!(case.visible_lines().len(), 16);
+        assert_eq!(revealed(&case), positions(&expected["firstVisible"]));
+        assert!(
+            matches!(&case.visible_lines()[4], VisibleLine::Revealed { alias, text, .. } if alias == "B" && text == "Si haces eso, no vuelvas mañana.")
+        );
+        // Sin petición pendiente la ampliación no entra; con ella, una sola vez.
+        assert_eq!(case.incorporate(GRANT_V2), Err(Error::RequestMismatch));
+        let request = read_document(Document::Envelope, REQUEST_V2).unwrap();
+        let slot = request["slot"].as_u64().unwrap() as u16;
+        case.pending
+            .insert(request["requestId"].as_str().unwrap().into(), slot);
+        assert_eq!(case.incorporate(GRANT_V2), Ok(ImportResult::Applied));
+        assert_eq!(revealed(&case), positions(&expected["afterGrantVisible"]));
+        assert!(
+            matches!(&case.visible_lines()[3], VisibleLine::Revealed { alias, text, .. } if alias == "A" && text == "Voy a denunciar el vertido.")
+        );
+        assert_eq!(case.incorporate(GRANT_V2), Ok(ImportResult::AlreadyApplied));
+        assert_eq!(
+            case.incorporate(INITIAL_V2),
+            Ok(ImportResult::AlreadyApplied)
+        );
+        // Una posición de relleno se puede pedir como cualquier hueco.
+        let filler = read_document(Document::Envelope, FILLER_V2).unwrap();
+        let filler = filler["slot"].as_u64().unwrap() as u16;
+        assert_eq!(u64::from(filler), expected["fillerRequested"]);
+        assert!(case.make_request(filler).is_ok());
+        // Los expedientes v1 y v2 no se mezclan en ningún sentido: una
+        // ampliación ajena no supera la firma y otra inicial es otro recibo.
+        let before = case.visible_lines();
+        assert_eq!(case.incorporate(GRANT), Err(Error::Signature));
+        assert_eq!(case.incorporate(INITIAL), Err(Error::ReceiptConflict));
+        assert!(case.visible_lines() == before);
+        let mut first = self::case();
+        assert_eq!(first.incorporate(GRANT_V2), Err(Error::Signature));
+        assert_eq!(first.incorporate(INITIAL_V2), Err(Error::ReceiptConflict));
+        assert!(matches!(
+            verify_initial(GRANT_V2),
+            Err(Error::UnknownReceipt)
+        ));
+    }
+    #[test]
+    #[ignore = "requiere vectores v2 sintéticos generados por otra implementación"]
+    fn interop_v2_cross_platform() {
+        let directory = std::path::PathBuf::from(
+            std::env::var_os("SEALEDLINES_INTEROP_DIR")
+                .expect("Define SEALEDLINES_INTEROP_DIR con los vectores sintéticos"),
+        );
+        let initial = std::fs::read(directory.join("initial.slines")).unwrap();
+        let request = std::fs::read(directory.join("request.slines")).unwrap();
+        let grant = std::fs::read(directory.join("grant.slines")).unwrap();
+        let mut case = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
+        assert_eq!(case.format_version(), 2);
+        assert_eq!(case.visible_lines().len(), 16);
+        let before = revealed(&case);
+        assert_eq!(before.len(), 1);
+        let request = read_document(Document::Envelope, &request).unwrap();
+        assert_eq!(request["receiptId"], case.receipt_id);
+        let slot = request["slot"].as_u64().unwrap() as u16;
+        assert_eq!(slot + 1, before[0]);
+        case.pending
+            .insert(request["requestId"].as_str().unwrap().into(), slot);
+        assert_eq!(case.incorporate(&grant), Ok(ImportResult::Applied));
+        assert_eq!(revealed(&case), [slot, slot + 1]);
+        assert_eq!(case.incorporate(&grant), Ok(ImportResult::AlreadyApplied));
+    }
+
     use sealedlines_diagnostics::testing::{capture, named};
 
     fn tampered() -> Vec<u8> {
