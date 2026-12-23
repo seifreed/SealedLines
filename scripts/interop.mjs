@@ -11,8 +11,12 @@ import {
   createReader,
   createSigner,
   issueReceipt,
+  issuerKey,
   objectAt,
   openDelivery,
+  parseDelivery,
+  parseExpectation,
+  parseRequest,
   receiptIdOf,
   slotName,
   writeEnvelopes,
@@ -69,20 +73,18 @@ const textOf = (line) => (line?.kind === "revealed" ? line.text : undefined);
 /** @param {string} directory */
 async function checkRustV1(directory) {
   /** @param {string} name */
-  const read = async (name) =>
-    JSON.parse(await readFile(join(directory, name), "utf8"));
-  const initial = await read("initial.slines");
-  const grant = await read("grant.slines");
-  const request = await read("request.slines");
-  const independent = await verifyChain(
-    Buffer.from(JSON.stringify(initial)),
-    Buffer.from(JSON.stringify(request)),
-    Buffer.from(JSON.stringify(grant)),
-  );
+  const bytesOf = (name) => readFile(join(directory, name));
+  const initialBytes = await bytesOf("initial.slines");
+  const requestBytes = await bytesOf("request.slines");
+  const grantBytes = await bytesOf("grant.slines");
+  const initial = parseDelivery(initialBytes);
+  const grant = parseDelivery(grantBytes);
+  const request = parseRequest(requestBytes);
+  const independent = await verifyChain(initialBytes, requestBytes, grantBytes);
   const [firstLine, secondLine] = independent.lines;
   assert.equal(firstLine?.kind, "private");
   assert.equal(textOf(secondLine), "Contexto sintético interop");
-  const key = await importJWK(initial.key, "ES256");
+  const key = await importJWK(issuerKey(initial), "ES256");
   /** @param {{ delivery: string }} envelope */
   const outer = async (envelope) => {
     const { type, payload } = await openDelivery(envelope, key);
@@ -149,9 +151,7 @@ async function roundTripV1(directory, signer) {
 async function checkRustV2(directory) {
   /** @param {string} name */
   const bytesOf = (name) => readFile(join(directory, name));
-  const expected = JSON.parse(
-    (await bytesOf("esperado.json")).toString("utf8"),
-  );
+  const expected = parseExpectation(await bytesOf("esperado.json"));
   const initial = await bytesOf("01-inicial.slines");
   const checked = await verifyChain(
     initial,
@@ -180,8 +180,8 @@ async function checkRustV2(directory) {
  * @param {{ firstVisible: number[] }} expected
  */
 async function checkLibraryV2(initial, expected) {
-  const envelope = JSON.parse(initial.toString("utf8"));
-  const key = await importJWK(envelope.key, "ES256");
+  const envelope = parseDelivery(initial);
+  const key = await importJWK(issuerKey(envelope), "ES256");
   const { payload: signed } = await openDelivery(envelope, key);
   assert.equal(signed.v, 2);
   const resolved = (await createReader(key).verify(signed.presentation))
