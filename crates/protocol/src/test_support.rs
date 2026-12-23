@@ -1,10 +1,13 @@
-//! Soporte compartido por las pruebas del crate. No se compila en producción.
+//! Soporte compartido por las pruebas de este crate y de los que dependen de
+//! él. Solo existe con la característica `testing`, que se activa desde
+//! dev-dependencies: no se compila en producción.
 use crate::{Error, SourceCase, SourcePreview, codes::Matrix};
 use base64::{Engine, prelude::BASE64_STANDARD};
 use std::time::Instant;
 
-// Los procesos del harness no deben heredar fugazmente bloqueos de otras pruebas.
-pub(crate) static TEST_LOCK: TestLock = TestLock(std::sync::Mutex::new(()));
+/// Candado único de las pruebas que abren almacenes: los procesos del harness
+/// no deben heredar fugazmente bloqueos de otras pruebas.
+pub static TEST_LOCK: TestLock = TestLock(std::sync::Mutex::new(()));
 
 /// Serializa las pruebas que abren almacenes. Al primer uso deja además un
 /// registro `tracing` vacío y permanente: tracing-core, mientras solo ha visto
@@ -12,12 +15,12 @@ pub(crate) static TEST_LOCK: TestLock = TestLock(std::sync::Mutex::new(()));
 /// registro del hilo que lo estrena, y si ese hilo no captura el punto queda
 /// desactivado para la prueba que sí captura en otro hilo (se perdía
 /// `issuance.created` a nivel INFO). Con dos registros vivos ese atajo no se usa.
-pub(crate) struct TestLock(std::sync::Mutex<()>);
+pub struct TestLock(std::sync::Mutex<()>);
 impl TestLock {
     /// Una prueba que falla con el candado tomado lo deja envenenado. El
     /// candado no protege ningún dato, solo el turno: se recupera para que las
     /// demás pruebas no caigan en cascada y oculten el fallo real.
-    pub(crate) fn lock(&self) -> std::sync::MutexGuard<'_, ()> {
+    pub fn lock(&self) -> std::sync::MutexGuard<'_, ()> {
         static ANCHOR: std::sync::OnceLock<tracing::Dispatch> = std::sync::OnceLock::new();
         ANCHOR.get_or_init(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()));
         self.0
@@ -27,8 +30,13 @@ impl TestLock {
 }
 
 /// Dibuja la matriz como la vería una cámara: fondo claro, margen y escala.
-pub(crate) fn render(matrix: &Matrix, scale: usize, margin: usize) -> (usize, usize, Vec<u8>) {
-    let packed = BASE64_STANDARD.decode(&matrix.modules).unwrap();
+/// Devuelve ancho, alto y luminancia; falla si los módulos no son base64.
+pub fn render(
+    matrix: &Matrix,
+    scale: usize,
+    margin: usize,
+) -> Result<(usize, usize, Vec<u8>), base64::DecodeError> {
+    let packed = BASE64_STANDARD.decode(&matrix.modules)?;
     let side = matrix.size * scale + 2 * margin;
     let mut luma = vec![235u8; side * side];
     for y in 0..matrix.size {
@@ -43,14 +51,17 @@ pub(crate) fn render(matrix: &Matrix, scale: usize, margin: usize) -> (usize, us
             }
         }
     }
-    (side, side, luma)
+    Ok((side, side, luma))
 }
 
 /// Las pruebas del dominio leen la hora del sistema; en producción la hora
 /// llega por parámetro desde el puerto de reloj.
-pub(crate) trait SystemTimed {
+pub trait SystemTimed {
+    /// [`SourceCase::preview_initial_at`] con la hora del sistema.
     fn preview_initial(&self, slots: &[u16]) -> Result<SourcePreview, Error>;
+    /// [`SourceCase::preview_request_at`] con la hora del sistema.
     fn preview_request(&self, bytes: &[u8]) -> Result<SourcePreview, Error>;
+    /// [`SourceCase::decide_at`] con la hora del sistema.
     fn decide(
         &mut self,
         preview: SourcePreview,

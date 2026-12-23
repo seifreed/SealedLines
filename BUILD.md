@@ -56,7 +56,7 @@ Consulta [REPRODUCIBILITY.md](REPRODUCIBILITY.md). Los paquetes solo se publican
 
 ## Ensayo de selectores con datos ficticios
 
-`cargo run --locked -p sealedlines-protocol --example native_seed -- RUTA_ABSOLUTA/artifacts/org.sealedlines.synthetic-ensayo` crea y reabre dos almacenes vacíos. Rechaza directorios cuyo último componente no empiece por `org.sealedlines.synthetic-` y no sustituye bases existentes. La frase pública está en ese ejemplo de desarrollo; nunca se usa en los almacenes ordinarios de la aplicación.
+`cargo run --locked -p sealedlines-store --example native_seed -- RUTA_ABSOLUTA/artifacts/org.sealedlines.synthetic-ensayo` crea y reabre dos almacenes vacíos. Rechaza directorios cuyo último componente no empiece por `org.sealedlines.synthetic-` y no sustituye bases existentes. La frase pública está en ese ejemplo de desarrollo; nunca se usa en los almacenes ordinarios de la aplicación.
 
 Compila un sabor de ensayo mediante un JSON adicional de Tauri, con un identificador nuevo `org.sealedlines.synthetic-*`, nombre de producto `SealedLines Sintético` y `app.appDirectoriesOverride` igual a aquella ruta absoluta. Usa `CARGO_TARGET_DIR` propio dentro de `artifacts/` y `npm run tauri -- build --bundles app --config RUTA_ABSOLUTA/config-ensayo.json -- --locked`. Así el ensayo no abre directorios de la instalación ordinaria. En macOS comprueba también el sello de la app de ensayo con codesign. La lógica, capacidades y núcleo son los mismos; la evidencia debe identificar que cambian nombre, identificador y directorio.
 
@@ -69,6 +69,8 @@ La reconstrucción fija HEAD al empezar y comprueba la revisión inicial/final d
 `npm --prefix verify ci --ignore-scripts` prepara solo SealedLines Verify. Usa el Node fijado; no requiere Rust ni Tauri. La [guía del verificador](verify/README.md) describe sus comandos, límites y salida. Las pruebas funcionales incluyen ocho pruebas Node del módulo, además de las de UI y Rust; dependencies.sh audita ambos lockfiles npm.
 
 ## Análisis estático
+
+El núcleo Rust se comprueba con el comando literal `cargo clippy --workspace --all-targets --locked -- -D warnings` (los lints del área de trabajo están en `deny`) y con `sh scripts/architecture.sh --enforce`, que mide la regla de dependencias entre crates y el resto de criterios de la [decisión 0018](docs/decisions/0018-capas-y-crates.md) y falla si alguno incumple. Ambos forman parte de `sh scripts/functional.sh`.
 
 `npm --prefix lint ci` prepara ESLint en su propia carpeta, con TypeScript 6 solo para el analizador; `npm run lint` lo ejecuta sobre `ui/src`, `vite.config.ts`, `verify/`, `scripts/` y `lint/`. El motivo de la carpeta separada y las versiones retenidas están en la [decisión 0016](docs/decisions/0016-lint-y-tipos-estrictos.md). `functional.sh` incluye el análisis y `dependencies.sh` audita también ese lockfile.
 

@@ -38,7 +38,7 @@ npm test
 npm run accessibility
 npm run inventory
 cargo fmt --all -- --check
-sh scripts/clippy.sh
+cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 npm run interop
 npm run package -- --bundles deb

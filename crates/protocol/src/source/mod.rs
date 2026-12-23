@@ -63,7 +63,9 @@ pub struct SourceCase {
 }
 
 impl SourceCase {
-    pub(crate) fn private_lines(&self) -> &[FrozenLine] {
+    /// Mensajes del tramo tal como se importaron, también los no revelados.
+    /// Nunca salen del equipo de la fuente.
+    pub fn private_lines(&self) -> &[FrozenLine] {
         &self.lines
     }
     /// Versión de formato del recibo de este expediente.
@@ -78,16 +80,20 @@ impl SourceCase {
     pub fn receipt_positions(&self) -> u16 {
         self.total
     }
+    /// Identificador del recibo de este expediente.
     pub fn receipt_id(&self) -> &str {
         &self.receipt_id
     }
+    /// Etiqueta local del destinatario. No sale del equipo de la fuente.
     pub fn recipient_label(&self) -> &str {
         &self.label
     }
-    pub(crate) fn authorized(&self) -> Vec<u16> {
+    /// Posiciones del recibo que la fuente ya ha autorizado revelar.
+    pub fn authorized(&self) -> Vec<u16> {
         self.exposed.iter().copied().collect()
     }
-    pub(crate) fn revision(&self) -> u64 {
+    /// Número de cambios guardables del expediente; crece con cada decisión.
+    pub fn revision(&self) -> u64 {
         self.revision
     }
     /// Posiciones del recibo que ocupan los mensajes reales, en orden.

@@ -46,7 +46,9 @@ struct GrantCheck<'a> {
 }
 
 impl SourceCase {
-    pub(crate) fn snapshot(&self) -> Result<Zeroizing<Vec<u8>>, Error> {
+    /// Estado completo del expediente para guardarlo cifrado. Contiene la
+    /// clave privada de emisión: no debe salir del almacén.
+    pub fn snapshot(&self) -> Result<Zeroizing<Vec<u8>>, Error> {
         let initial = self.initial.as_ref().ok_or(Error::UnknownReceipt)?;
         let snapshot = Snapshot {
             label: Zeroizing::new(self.label.clone()),
@@ -76,7 +78,7 @@ impl SourceCase {
     }
     /// Recupera un expediente guardado repitiendo toda la verificación: nada
     /// de la instantánea se da por bueno.
-    pub(crate) fn restore(bytes: &[u8]) -> Result<Self, Error> {
+    pub fn restore(bytes: &[u8]) -> Result<Self, Error> {
         let started = crate::metrics::start();
         let snapshot = read_snapshot(bytes)?;
         let key = restore_key(&snapshot.private_der)?;

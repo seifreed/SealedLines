@@ -30,14 +30,13 @@ existing() {
   return 0
 }
 all_sources=$(existing crates/*/src src-tauri/src)
-# Dominio y aplicación: las capas que no pueden tocar el sistema. Mientras
-# `store` y `desktop` sean árboles de módulos del dominio, se descuentan.
-inner_sources=$(existing crates/protocol/src crates/app/src)
+# Dominio, aplicación y presentación: las capas que no pueden tocar el
+# sistema. Solo `store` (adaptadores) y `src-tauri` (composición) lo hacen.
+inner_sources=$(existing crates/protocol/src crates/app/src crates/desktop/src)
 # shellcheck disable=SC2086
 production $all_sources >"$work/production"
 # shellcheck disable=SC2086
-production $inner_sources |
-  grep -v -e '^crates/protocol/src/store/' -e '^crates/protocol/src/desktop/' >"$work/inner" || true
+production $inner_sources >"$work/inner"
 
 # Cuenta las líneas que casan con el patrón en la lista de archivos dada.
 matches() {
@@ -84,18 +83,16 @@ const { packages } = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const forbidden = new Set(["rusqlite", "tempfile", "libc", "windows-sys"]);
 const outer = ["sealedlines-app", "sealedlines-store", "sealedlines-desktop"];
 // Flechas admitidas entre los crates del proyecto (sin contar las de pruebas).
+// `sealedlines` (src-tauri) es la raíz de composición: nombra la presentación,
+// los adaptadores que le inyecta y el diagnóstico; nunca el dominio ni la
+// aplicación directamente.
 const allowed = {
   "sealedlines-protocol": [],
   "sealedlines-diagnostics": [],
   "sealedlines-app": ["sealedlines-protocol"],
   "sealedlines-store": ["sealedlines-app", "sealedlines-protocol"],
   "sealedlines-desktop": ["sealedlines-app", "sealedlines-protocol"],
-  sealedlines: [
-    "sealedlines-desktop",
-    "sealedlines-store",
-    "sealedlines-app",
-    "sealedlines-diagnostics",
-  ],
+  sealedlines: ["sealedlines-desktop", "sealedlines-store", "sealedlines-diagnostics"],
 };
 const names = new Set(packages.map((p) => p.name));
 for (const p of packages) {
@@ -109,6 +106,12 @@ for (const p of packages) {
     if (!(allowed[p.name] ?? []).includes(d)) console.log(`C2 ${p.name} -> ${d}`);
   }
   if (!(p.name in allowed)) console.log(`C2 crate sin regla: ${p.name}`);
+  // El soporte de pruebas (`testing`) solo se activa desde dev-dependencies.
+  for (const d of p.dependencies) {
+    if (d.kind !== "dev" && names.has(d.name) && d.features.includes("testing")) {
+      console.log(`C5T ${p.name} -> ${d.name} activa testing fuera de dev-dependencies`);
+    }
+  }
 }
 for (const name of outer) {
   if (!names.has(name)) console.log(`C2M falta el crate ${name}`);
@@ -124,61 +127,29 @@ dependency_rows C2 | detail
 row C2 "Crates de la estructura final sin extraer" "$(dependency_rows C2M | wc -l | tr -d ' ')" 0
 dependency_rows C2M | detail
 
-# Regla de dependencias entre las cuatro capas, por las rutas que nombra cada
-# archivo de producción. Vale igual cuando las capas son árboles de módulos
-# de un crate (`crate::store`) que cuando son crates (`sealedlines_store`).
+# Regla de dependencias entre las capas, por los crates que nombra cada
+# archivo de producción (`sealedlines_<capa>`). Repite en el código fuente lo
+# que `cargo metadata` comprueba en los manifiestos.
 node - "$work/production" >"$work/layers" <<'EOF'
 const { readFileSync } = require("node:fs");
 const files = readFileSync(process.argv[2], "utf8").split("\n").filter(Boolean);
-// Capas que cada una no puede nombrar. El dominio no figura: todas lo usan.
+// Capas que cada una no puede nombrar.
 const forbidden = {
-  domain: ["app", "store", "desktop"],
-  app: ["store", "desktop"],
-  store: ["desktop"],
-  desktop: ["store"],
+  protocol: ["app", "store", "desktop", "diagnostics"],
+  app: ["store", "desktop", "diagnostics"],
+  store: ["desktop", "diagnostics"],
+  desktop: ["store", "diagnostics"],
+  tauri: ["protocol", "app"],
 };
 const layerOf = (file) => {
-  const match = file.match(/^crates\/(protocol|app|store|desktop)\/src\/(?:(app|store|desktop)\/)?/);
-  if (!match) return null;
-  if (match[1] !== "protocol") return match[1];
-  return match[2] ?? "domain";
+  if (file.startsWith("src-tauri/src/")) return "tauri";
+  const match = file.match(/^crates\/(protocol|app|store|desktop)\/src\//);
+  return match ? match[1] : null;
 };
-// Primer segmento de cada elemento de un árbol `{a::b, c, d::{e}}`.
-const heads = (tree) => {
-  const names = [];
-  let depth = 0;
-  let item = "";
-  for (const character of `${tree},`) {
-    if (character === "{") depth += 1;
-    if (character === "}") depth -= 1;
-    if (character === "," && depth === 0) {
-      const name = item.match(/^\s*([a-z_]+)/);
-      if (name) names.push(name[1]);
-      item = "";
-    } else {
-      item += character;
-    }
-  }
-  return names;
-};
-// Capas que nombra el código: `crate::capa`, `crate::{capa::…}`, `super::capa`
-// y los crates `sealedlines_capa`.
+// Crates del proyecto que nombra el código, sin contar los comentarios.
 const named = (source) => {
   const code = source.replace(/\/\/.*$/gm, "");
-  const names = new Set();
-  for (const match of code.matchAll(/\b(?:crate|super)::([a-z_]+)/g)) names.add(match[1]);
-  for (const match of code.matchAll(/\bsealedlines_([a-z]+)/g)) names.add(match[1]);
-  for (const match of code.matchAll(/\bcrate::\{/g)) {
-    let depth = 1;
-    let end = match.index + match[0].length;
-    while (depth > 0 && end < code.length) {
-      if (code[end] === "{") depth += 1;
-      if (code[end] === "}") depth -= 1;
-      end += 1;
-    }
-    for (const name of heads(code.slice(match.index + match[0].length, end - 1))) names.add(name);
-  }
-  return names;
+  return new Set([...code.matchAll(/\bsealedlines_([a-z]+)/g)].map((match) => match[1]));
 };
 for (const file of files) {
   const layer = layerOf(file);
@@ -194,9 +165,9 @@ detail <"$work/layers"
 
 # --- C3: el dominio y la aplicación no tocan el sistema ---------------------
 grep -v '/metrics\.rs$' "$work/inner" >"$work/inner_no_metrics" || true
-row C3 "std::fs en dominio y aplicación" "$(count '(^|[^A-Za-z_])fs::' "$work/inner")" 0
-row C3 "SystemTime en dominio y aplicación" "$(count 'SystemTime' "$work/inner")" 0
-row C3 "thread_local! en dominio y aplicación" "$(count 'thread_local!' "$work/inner")" 0
+row C3 "std::fs en dominio, aplicación y presentación" "$(count '(^|[^A-Za-z_])fs::' "$work/inner")" 0
+row C3 "SystemTime en dominio, aplicación y presentación" "$(count 'SystemTime' "$work/inner")" 0
+row C3 "thread_local! en dominio, aplicación y presentación" "$(count 'thread_local!' "$work/inner")" 0
 row C3 "Instant::now fuera de metrics.rs" "$(count 'Instant::now' "$work/inner_no_metrics")" 0
 
 # --- C4: tamaño de archivos y funciones -------------------------------------
@@ -208,8 +179,12 @@ done <"$work/production"
 row C4 "Archivos de producción de más de $max_file_lines líneas" "$(wc -l <"$work/long_files" | tr -d ' ')" 0
 detail <"$work/long_files"
 
-# Un único pase de Clippy con los mismos argumentos que el control.
-sh scripts/clippy.sh --message-format=json >"$work/clippy.json" 2>/dev/null || true
+# Un único pase de Clippy con los mismos argumentos que el control. Con los
+# lints en `deny` un incumplimiento detiene la compilación del crate, así que
+# `--keep-going` deja ver también los de los crates que no dependen de él.
+clippy_failed=0
+cargo clippy --workspace --all-targets --locked --keep-going --message-format=json \
+  -- -D warnings >"$work/clippy.json" 2>/dev/null || clippy_failed=1
 node - "$work/clippy.json" >"$work/lints" <<'EOF'
 const { readFileSync } = require("node:fs");
 const counts = new Map();
@@ -251,17 +226,58 @@ while IFS= read -r file; do
 done <"$work/production"
 row C5 "cfg(test) de producción que no declara un módulo" "$(wc -l <"$work/cfg_test" | tr -d ' ')" 0
 detail <"$work/cfg_test"
+# El soporte de pruebas compartido solo existe con la característica `testing`
+# (o con `cfg(test)`), y esa característica solo se activa desde
+# dev-dependencies: no se compila en producción.
+: >"$work/ungated"
+while IFS= read -r file; do
+  awk -v file="$file" '
+    /^[[:space:]]*(pub(\([a-z]+\))? )?mod (test_support|testing);/ && !gated { print file ":" NR }
+    { gated = 0 }
+    /#\[cfg\((test|feature = "testing")\)\]/ { gated = 1 }
+  ' "$file" >>"$work/ungated"
+done <"$work/production"
+row C5 "Soporte de pruebas sin cfg(test) ni característica testing" "$(wc -l <"$work/ungated" | tr -d ' ')" 0
+detail <"$work/ungated"
+row C5 "Característica testing activada fuera de dev-dependencies" "$(dependency_rows C5T | wc -l | tr -d ' ')" 0
+dependency_rows C5T | detail
 
 # --- C6: lints ---------------------------------------------------------------
 for name in unwrap_used expect_used panic todo dbg_macro print_stdout \
   cast_possible_truncation cast_sign_loss too_many_arguments cognitive_complexity \
-  wildcard_imports; do
+  wildcard_imports undocumented_unsafe_blocks; do
   total=$(($(lint "clippy::$name" produccion) + $(lint "clippy::$name" pruebas)))
   row C6 "clippy::$name" "$total" 0
 done
-row C6 "Lints del área de trabajo que no están en deny" "$(grep -c '= "warn"' Cargo.toml || true)" 0
-row C6 "Lints aún tolerados por scripts/clippy.sh" "$(grep -c -E '^(clippy::[a-z_]+|[a-z]+_[a-z_]+)$' scripts/clippy.sh || true)" 0
-row C6 "unsafe en dominio y aplicación" "$(count '(^|[^A-Za-z_])unsafe[[:space:]]' "$work/inner")" 0
+row C6 "El Clippy literal del control falla (-D warnings)" "$clippy_failed" 0
+# Cada lint del criterio debe constar en `deny` en `[workspace.lints]`, y cada
+# crate debe heredarlos.
+: >"$work/not_denied"
+for name in unreachable_pub unwrap_used expect_used panic todo dbg_macro print_stdout \
+  cast_possible_truncation cast_sign_loss too_many_lines too_many_arguments \
+  cognitive_complexity wildcard_imports undocumented_unsafe_blocks; do
+  grep -q "^$name = \"deny\"\$" Cargo.toml || printf '%s\n' "$name" >>"$work/not_denied"
+done
+row C6 "Lints del criterio que no están en deny" "$(wc -l <"$work/not_denied" | tr -d ' ')" 0
+detail <"$work/not_denied"
+: >"$work/not_inherited"
+for manifest in crates/*/Cargo.toml src-tauri/Cargo.toml; do
+  awk '
+    /^\[lints\]$/ { lints = 1; next }
+    /^\[/ { lints = 0 }
+    lints && /^workspace = true$/ { found = 1 }
+    END { exit !found }
+  ' "$manifest" || printf '%s\n' "$manifest" >>"$work/not_inherited"
+done
+row C6 "Crates que no heredan los lints del área de trabajo" "$(wc -l <"$work/not_inherited" | tr -d ' ')" 0
+detail <"$work/not_inherited"
+# El control es el comando literal: ningún script ni flujo rebaja un lint.
+grep -n -E -e '--force-warn|--cap-lints|-A ?clippy::|-W ?clippy::' \
+  scripts/*.sh .github/workflows/*.yml 2>/dev/null |
+  grep -v '^scripts/architecture.sh:' >"$work/relaxed" || true
+row C6 "Lints rebajados en scripts o flujos" "$(wc -l <"$work/relaxed" | tr -d ' ')" 0
+detail <"$work/relaxed"
+row C6 "unsafe en dominio, aplicación y presentación" "$(count '(^|[^A-Za-z_])unsafe[[:space:]]' "$work/inner")" 0
 : >"$work/forbid"
 for crate in protocol app desktop; do
   [ -f "crates/$crate/src/lib.rs" ] &&
@@ -269,8 +285,33 @@ for crate in protocol app desktop; do
   printf 'crates/%s\n' "$crate" >>"$work/forbid"
 done
 row C6 "Crates sin #![forbid(unsafe_code)] (protocol, app, desktop)" "$(wc -l <"$work/forbid" | tr -d ' ')" 0
-row C6 "#[allow(…)] en el código" "$(count '#!?\[allow\(' "$work/production")" 0
-row C6 "#[expect(…)] en el código (máximo $max_expects)" "$(count '#!?\[expect\(' "$work/production")" "$max_expects"
+row C6 "#[allow(…)] en el código" "$(count '#!?\[(cfg_attr\(.*)?allow\(' "$work/production")" 0
+row C6 "#[expect(…)] en el código (máximo $max_expects)" "$(count '#!?\[(cfg_attr\(.*)?expect\(' "$work/production")" "$max_expects"
+# Los `expect` admitidos llevan su razón y solo cubren `clippy::expect_used`.
+: >"$work/expects"
+while IFS= read -r file; do
+  awk -v file="$file" '
+    function close_attribute() {
+      if (!lint || !reason) print file ":" line
+      open = 0
+    }
+    open { if (/clippy::expect_used/) lint = 1; if (/reason = "/) reason = 1; if (/\)\]/) close_attribute() }
+    /#!?\[expect\(/ {
+      open = 1; line = NR; lint = /clippy::expect_used/; reason = /reason = "/
+      if (/\)\]/) close_attribute()
+    }
+  ' "$file" >>"$work/expects"
+done <"$work/production"
+row C6 "#[expect(…)] sin razón o de otro lint" "$(wc -l <"$work/expects" | tr -d ' ')" 0
+detail <"$work/expects"
+# Fuera de los crates con `forbid`, cada bloque `unsafe` lleva su `// SAFETY:`
+# (lo exige `clippy::undocumented_unsafe_blocks`). Aquí se fija además dónde
+# puede haberlos, para que uno nuevo en otro archivo no pase inadvertido.
+matches '(^|[^A-Za-z_])unsafe[[:space:]]*(\{|fn|impl|extern)' "$work/production" |
+  cut -d: -f1 | sort -u |
+  grep -v -E '^crates/store/src/(files\.rs|vault/open\.rs|privacy/windows\.rs)$' >"$work/unsafe_files" || true
+row C6 "Archivos con unsafe fuera de los tres adaptadores admitidos" "$(wc -l <"$work/unsafe_files" | tr -d ' ')" 0
+detail <"$work/unsafe_files"
 
 # --- C7: límites y operaciones definidos una vez -----------------------------
 grep -v '/limits\.rs$' "$work/production" >"$work/no_limits" || true
@@ -286,7 +327,36 @@ row C8 "Errores tupla" "$(count 'Result<[^;{()]*, \([^)]+\)>' "$work/production"
 # --- C9: superficie pública mínima -------------------------------------------
 : >"$work/tauri"
 [ -d src-tauri/src ] && find src-tauri/src -name '*.rs' >"$work/tauri"
-row C9 "Usos en src-tauri de crates que no son desktop" "$(count 'sealedlines_(protocol|app|store)' "$work/tauri")" 0
+# `src-tauri` es la raíz de composición: nombra la presentación y, en un único
+# archivo, los tres adaptadores de `sealedlines_store` que le inyecta. Nunca
+# el dominio ni la aplicación, ni el almacén por dentro.
+row C9 "Usos en src-tauri del dominio o la aplicación" "$(count 'sealedlines_(protocol|app)' "$work/tauri")" 0
+node - "$work/tauri" >"$work/composition" <<'EOF'
+const { readFileSync } = require("node:fs");
+const adapters = new Set(["DiskFiles", "SystemClock", "VaultGate"]);
+const files = readFileSync(process.argv[2], "utf8").split("\n").filter(Boolean).sort();
+const roots = [];
+for (const file of files) {
+  const code = readFileSync(file, "utf8").replace(/\/\/.*$/gm, "");
+  const uses = [...code.matchAll(/\bsealedlines_store\b(::\{[^}]*\}|(?:::[A-Za-z_]+)*)/g)];
+  if (uses.length === 0) continue;
+  roots.push(file);
+  for (const use of uses) {
+    const names = use[1].match(/[A-Za-z_]+/g) ?? [];
+    if (names.length === 0 || names.some((name) => !adapters.has(name))) {
+      console.log(`C9A ${file}: ${use[0].replace(/\s+/g, " ")}`);
+    }
+  }
+}
+for (const file of roots.slice(1)) console.log(`C9R ${file}`);
+EOF
+composition_rows() {
+  grep "^$1 " "$work/composition" | cut -d' ' -f2- || true
+}
+row C9 "Usos en src-tauri de sealedlines_store que no son adaptadores" "$(composition_rows C9A | wc -l | tr -d ' ')" 0
+composition_rows C9A | detail
+row C9 "Archivos de src-tauri que componen adaptadores, además del primero" "$(composition_rows C9R | wc -l | tr -d ' ')" 0
+composition_rows C9R | detail
 row C9 "unreachable_pub" "$(($(lint unreachable_pub produccion) + $(lint unreachable_pub pruebas)))" 0
 
 # --- C10: comportamiento intacto ---------------------------------------------
@@ -300,7 +370,7 @@ else
     "sin comprobar (falta $baseline_commit)"
 fi
 golden=1
-[ -f crates/protocol/tests/ipc_golden.rs ] || [ -f crates/desktop/tests/ipc_golden.rs ] && golden=0
+[ -f crates/desktop/tests/ipc_golden.rs ] && golden=0
 row C10 "Falta la prueba dorada del JSON de Action y View" "$golden" 0
 
 printf '\nMedidas que incumplen: %s\n' "$failures"

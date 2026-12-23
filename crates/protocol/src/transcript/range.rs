@@ -10,6 +10,7 @@ use unicode_normalization::UnicodeNormalization;
 /// Letra del primer participante de un tramo.
 const FIRST_ALIAS: u8 = b'A';
 
+/// Tramo elegido, ya con alias, pendiente de que la persona lo acepte.
 pub struct RangeReview {
     session: uuid::Uuid,
     revision: u64,
@@ -18,9 +19,11 @@ pub struct RangeReview {
     warnings: Vec<Warning>,
 }
 impl RangeReview {
+    /// Mensajes del tramo con alias en lugar de etiquetas.
     pub fn rows(&self) -> &[FrozenLine] {
         &self.rows
     }
+    /// Avisos que la persona debe aceptar antes de fijar el tramo.
     pub fn warnings(&self) -> &[Warning] {
         &self.warnings
     }
@@ -34,6 +37,7 @@ struct Frozen {
 }
 
 impl ImportSession {
+    /// Marca a mano un registro (desde 1) como barrera: ningún tramo lo cruza.
     pub fn mark_barrier(&mut self, record: usize) -> Result<(), ImportError> {
         let Some(target) = record
             .checked_sub(1)
@@ -57,6 +61,7 @@ impl ImportSession {
         );
         Ok(())
     }
+    /// Prepara la revisión del tramo entre dos registros, ambos incluidos.
     pub fn review_range(&mut self, start: usize, end: usize) -> Result<RangeReview, ImportError> {
         // Los extremos sitúan mensajes: solo se registran recuentos.
         match self.review_inner(start, end) {

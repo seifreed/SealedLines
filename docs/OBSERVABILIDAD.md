@@ -9,7 +9,7 @@ Motivos y alternativas: [decisión 0012](decisions/0012-registro-y-diagnostico.m
 ```text
 ui (React)            report_ui_error(tipo fijo)  ─┐
 src-tauri (adaptador) eventos de proceso, sesión e IPC ─┤
-crates/protocol       eventos del núcleo (fachada tracing) ─┤
+crates/{protocol,app,store,desktop}  eventos del núcleo (fachada tracing) ─┤
                                                         ▼
 crates/diagnostics    capa única: normaliza, correlaciona, redacta, limita
                                                         ▼
@@ -235,7 +235,8 @@ assert!(!serde_json::to_string(&events).unwrap().contains("[redacted]"));
 
 ```sh
 cargo test -p sealedlines-diagnostics   # capa, configuración, archivo, retención, pánico
-cargo test -p sealedlines-protocol      # eventos del núcleo y ausencia de datos privados
+cargo test -p sealedlines-protocol      # eventos del dominio y ausencia de datos privados
+cargo test -p sealedlines-app -p sealedlines-store -p sealedlines-desktop   # casos de uso, almacén y controlador
 cargo test -p sealedlines               # adaptador
 npm test                                # interfaz
 node --test verify/verify.test.mjs      # códigos de error de Verify

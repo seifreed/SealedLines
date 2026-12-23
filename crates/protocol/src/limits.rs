@@ -6,7 +6,7 @@ pub const DELIVERY_LIMIT: usize = 12 * 1024 * 1024;
 pub const REQUEST_LIMIT: usize = 4096;
 /// Tamaños de recibo admitidos en la versión 2: el tramo real se rellena hasta
 /// el menor que lo contiene.
-pub const BUCKETS: [u16; 5] = [16, 32, 64, 128, 256];
+pub(crate) const BUCKETS: [u16; 5] = [16, 32, 64, 128, 256];
 /// Archivo de conversación que acepta el importador.
 pub const INPUT_LIMIT: usize = 10 * 1024 * 1024;
 
@@ -21,7 +21,7 @@ pub(crate) const RECEIPT_LIMIT: usize = 256 * 1024;
 /// Revelación de una línea.
 pub(crate) const DISCLOSURE_LIMIT: usize = 32 * 1024;
 /// Texto de un mensaje, en bytes.
-pub(crate) const TEXT_LIMIT: usize = 8192;
+pub const TEXT_LIMIT: usize = 8192;
 /// Mensajes de un tramo o de un recibo.
 pub(crate) const LINE_LIMIT: usize = 256;
 

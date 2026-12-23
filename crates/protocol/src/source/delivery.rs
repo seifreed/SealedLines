@@ -77,6 +77,8 @@ fn failed(step: Step) -> impl FnOnce(Error) -> Failure {
 }
 
 impl SourceCase {
+    /// Bytes ya firmados de la entrega inicial, o de la ampliación de una
+    /// petición, para exportarlos otra vez sin firmar de nuevo.
     pub fn retry_export(&self, request_id: Option<&str>) -> Result<Vec<u8>, Error> {
         match request_id {
             Some(id) => self.grants.get(id),

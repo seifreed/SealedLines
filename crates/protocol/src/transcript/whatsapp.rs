@@ -42,14 +42,14 @@ const LAST_SECOND: u16 = 59;
 const LABEL_DELIMITER: &str = ": ";
 
 /// Gramáticas de cabecera, compiladas una vez.
-struct Grammar {
+pub(super) struct Grammar {
     android: Regex,
     ios: Regex,
     /// Línea que parece una cabecera sin serlo: se rechaza en vez de adjuntarse.
     suspicious: Regex,
 }
 impl Grammar {
-    fn compile() -> Result<Self, regex::Error> {
+    pub(super) fn compile() -> Result<Self, regex::Error> {
         Ok(Self {
             android: Regex::new(&format!(
                 r"^[\x{{200e}}\x{{200f}}]{{0,2}}{DATE_TIME} - (.*)$"
@@ -63,8 +63,10 @@ impl Grammar {
         })
     }
 }
-/// Único punto donde una expresión integrada podría no compilar: las tres son
-/// constantes del programa y las pruebas del importador las ejercitan todas.
+#[expect(
+    clippy::expect_used,
+    reason = "las tres expresiones son constantes del binario y la prueba `embedded_grammar_compiles` falla si alguna no compila: aquí no llega ninguna entrada del usuario"
+)]
 static GRAMMAR: LazyLock<Grammar> =
     LazyLock::new(|| Grammar::compile().expect("Gramáticas de cabecera integradas válidas"));
 

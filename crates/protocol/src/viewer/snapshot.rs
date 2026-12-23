@@ -25,7 +25,8 @@ struct Snapshot {
 }
 
 impl ViewerCase {
-    pub(crate) fn snapshot(&self) -> Result<Zeroizing<Vec<u8>>, Error> {
+    /// Estado completo del expediente del lector para guardarlo cifrado.
+    pub fn snapshot(&self) -> Result<Zeroizing<Vec<u8>>, Error> {
         let initial = self.applied.get(&self.initial).ok_or(Error::Profile)?;
         let snapshot = Snapshot {
             initial: stored_text(initial)?,
@@ -55,7 +56,9 @@ impl ViewerCase {
             .map_err(|_| Error::Format)
     }
 
-    pub(crate) fn restore(bytes: &[u8]) -> Result<Self, Error> {
+    /// Recupera un expediente guardado repitiendo toda la verificación: nada
+    /// de la instantánea se da por bueno.
+    pub fn restore(bytes: &[u8]) -> Result<Self, Error> {
         let started = crate::metrics::start();
         // Estado propio (`Origin::Stored`): un fallo es de integridad
         // (`case.restore_failed`), no un rechazo de un archivo ajeno.

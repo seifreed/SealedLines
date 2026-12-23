@@ -1209,3 +1209,10 @@ fn log_full_flow_leaks_no_content_identifiers_or_signed_material() {
         ]
     );
 }
+
+/// Respalda el único `expect` del importador: las tres expresiones de
+/// cabecera embebidas compilan.
+#[test]
+fn embedded_grammar_compiles() {
+    assert!(whatsapp::Grammar::compile().is_ok());
+}

@@ -3191,14 +3191,44 @@ dependencies = [
  "futures-util",
  "rfd",
  "rightkit-power",
+ "sealedlines-desktop",
  "sealedlines-diagnostics",
- "sealedlines-protocol",
+ "sealedlines-store",
  "serde",
  "tauri",
  "tauri-build",
  "tracing",
  "webkit2gtk",
  "zbus",
+]
+
+[[package]]
+name = "sealedlines-app"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "sealedlines-app",
+ "sealedlines-protocol",
+ "serde_json",
+ "tracing",
+ "zeroize",
+]
+
+[[package]]
+name = "sealedlines-desktop"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "sealedlines-app",
+ "sealedlines-diagnostics",
+ "sealedlines-protocol",
+ "sealedlines-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+ "uuid",
+ "zeroize",
 ]
 
 [[package]]
@@ -3223,19 +3253,34 @@ dependencies = [
  "base64 0.23.1",
  "jsonschema",
  "jsonwebtoken",
- "libc",
  "p256",
  "qrcode",
  "rand",
  "regex",
  "rqrr",
- "rusqlite",
  "sealedlines-diagnostics",
+ "sealedlines-protocol",
  "serde",
+ "serde_json",
+ "tracing",
+ "unicode-normalization",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
+name = "sealedlines-store"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "rusqlite",
+ "sealedlines-app",
+ "sealedlines-diagnostics",
+ "sealedlines-protocol",
+ "sealedlines-store",
  "serde_json",
  "tempfile",
  "tracing",
- "unicode-normalization",
  "uuid",
  "windows-sys 0.101.0",
  "zeroize",

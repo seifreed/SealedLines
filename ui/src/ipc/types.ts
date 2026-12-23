@@ -1,5 +1,5 @@
 // Proyecciones y acciones de la frontera con el núcleo. Cada conjunto cerrado
-// repite los valores que emite `crates/protocol/src/desktop.rs`.
+// repite los valores que emite `crates/desktop/src/view.rs`.
 export type Mode = "source" | "viewer";
 /** Cotejo del identificador del recibo en el modo de comprobación. */
 export type Comparison = "pendiente" | "cotejado" | "discrepancia";

@@ -1,5 +1,5 @@
 // Contrato de tipos con el núcleo. Cada instantánea es el JSON exacto de la
-// prueba dorada `crates/protocol/tests/ipc_golden.rs`, que se lee tal cual, y
+// prueba dorada `crates/desktop/tests/ipc_golden.rs`, que se lee tal cual, y
 // un valor que debe cumplir `types.ts`: el compilador comprueba el tipo y la
 // prueba, que ambos son el mismo JSON, campo a campo y en el mismo orden.
 import { readFileSync } from "node:fs";
@@ -7,7 +7,7 @@ import { join } from "node:path";
 import type { Action, Line, Screen, View } from "./types";
 
 const golden = readFileSync(
-  join(import.meta.dirname, "../../../crates/protocol/tests/ipc_golden.rs"),
+  join(import.meta.dirname, "../../../crates/desktop/tests/ipc_golden.rs"),
   "utf8",
 );
 /** Todas las cadenas literales `r#"…"#` de la prueba dorada. */

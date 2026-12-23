@@ -20,6 +20,7 @@ use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
 use schemas::Schema;
 use serde_json::Value;
 
+/// Clase de documento del formato, cada una con su contrato y su límite.
 #[derive(Clone, Copy)]
 pub enum Document {
     Envelope,
