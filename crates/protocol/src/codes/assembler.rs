@@ -26,6 +26,7 @@ impl Assembler {
         Self::default()
     }
     /// Tramas distintas leídas y total anunciado (cero antes de la primera).
+    #[cfg(feature = "testing")]
     pub fn progress(&self) -> (usize, usize) {
         (self.received, self.transfer.map_or(0, |t| t.total))
     }

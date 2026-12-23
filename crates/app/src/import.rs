@@ -2,29 +2,27 @@
 //! intercambio y aceptar una entrega en el almacén del lector.
 use super::{
     LOG_TARGET,
-    error::{AppError, Malformed},
-    grant::{accept_grant, check_grant, delivery_payload, granted_positions},
+    error::{AppError, INPUT_CODE},
+    grant::{accept_grant, check_grant},
     initial::accept_initial,
     ports::{CaseStore, ExchangeFiles, Mode, ReadStep},
 };
 use sealedlines_protocol::{
-    DELIVERY_LIMIT, Document, Error, ImportResult, Operation, read_document,
+    DELIVERY_LIMIT, Envelope, Error, ImportResult, Operation,
     transcript::{INPUT_LIMIT, ImportError, ImportSession},
     verify_initial,
 };
-use serde_json::Value;
 use std::path::Path;
 
 /// Sobre de intercambio ya leído, venga de un archivo o de la cámara.
 pub struct Incoming {
-    kind: Option<Operation>,
-    envelope: Value,
+    envelope: Envelope,
     bytes: Vec<u8>,
 }
 impl Incoming {
-    /// Tipo que declara el sobre; `None` si este lector no lo conoce.
-    pub fn kind(&self) -> Option<Operation> {
-        self.kind
+    /// Operación que declara el sobre.
+    pub fn kind(&self) -> Operation {
+        self.envelope.kind()
     }
     /// Tamaño del sobre, en bytes.
     pub fn size(&self) -> usize {
@@ -33,15 +31,16 @@ impl Incoming {
     /// El sobre es de un tipo que el modo dado abre: la fuente, peticiones;
     /// el lector, entregas y ampliaciones.
     pub fn belongs_to(&self, mode: Mode) -> bool {
-        match (mode, self.kind) {
-            (_, None) => false,
-            (Mode::Source, Some(kind)) => kind == Operation::Request,
-            (Mode::Viewer, Some(kind)) => kind != Operation::Request,
+        match mode {
+            Mode::Source => self.kind() == Operation::Request,
+            Mode::Viewer => self.kind() != Operation::Request,
         }
     }
-    pub(super) fn envelope(&self) -> &Value {
+    /// El sobre ya leído.
+    pub(super) fn envelope(&self) -> &Envelope {
         &self.envelope
     }
+    /// Los bytes tal como llegaron.
     pub(super) fn bytes(&self) -> &[u8] {
         &self.bytes
     }
@@ -49,15 +48,37 @@ impl Incoming {
 
 /// Entrega o ampliación comprobada, a la espera de que el lector la acepte.
 pub struct IncomingDelivery {
+    /// Recibo al que pertenece.
     pub receipt_id: String,
     /// Posiciones que revela.
     pub positions: Vec<u16>,
-    pub initial: bool,
+    /// Entrega inicial o ampliación.
+    pub kind: DeliveryKind,
+    /// Bytes exactos del sobre.
     pub bytes: Vec<u8>,
+}
+
+/// Clase de entrega que abre el lector.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeliveryKind {
+    /// Abre un expediente nuevo.
+    Initial,
+    /// Amplía uno guardado.
+    Grant,
+}
+impl DeliveryKind {
+    /// Operación del protocolo a la que corresponde.
+    pub fn operation(self) -> Operation {
+        match self {
+            Self::Initial => Operation::Initial,
+            Self::Grant => Operation::Grant,
+        }
+    }
 }
 
 /// Entrega aceptada e incorporada al almacén del lector.
 pub struct Accepted {
+    /// Si la entrega cambió el expediente o ya estaba incorporada.
     pub result: ImportResult,
     /// Posiciones que añade una ampliación recién aplicada.
     pub added: Vec<u16>,
@@ -102,17 +123,17 @@ pub fn read_bounded(
     limit: usize,
 ) -> Result<Vec<u8>, AppError> {
     let bytes = files.read(path, limit).map_err(|failure| {
-        let error = if failure.step == ReadStep::Limit {
-            Error::Limit.into()
+        let (error, code) = if failure.step == ReadStep::Limit {
+            (Error::Limit.into(), Error::Limit.code())
         } else {
-            AppError::Input
+            (AppError::Input, INPUT_CODE)
         };
         tracing::warn!(
             target: LOG_TARGET,
             event_name = "file.read_rejected",
             reason = failure.step.name(),
             limit,
-            error_code = error.code(),
+            error_code = code,
             error_type = failure.kind.map(tracing::field::debug),
             "Archivo de entrada rechazado"
         );
@@ -129,13 +150,8 @@ pub fn read_bounded(
 
 /// Interpreta los bytes de un archivo de intercambio como sobre.
 pub fn classify(bytes: Vec<u8>) -> Result<Incoming, AppError> {
-    let envelope = read_document(Document::Envelope, &bytes)?;
-    let kind = envelope["kind"].as_str().ok_or(Malformed::Format)?;
-    Ok(Incoming {
-        kind: Operation::parse(kind),
-        envelope,
-        bytes,
-    })
+    let envelope = Envelope::read(&bytes)?;
+    Ok(Incoming { envelope, bytes })
 }
 
 /// Archivo de intercambio abierto en modo lector: una entrega inicial o una
@@ -144,21 +160,22 @@ pub fn open_delivery(
     store: &dyn CaseStore,
     incoming: Incoming,
 ) -> Result<IncomingDelivery, AppError> {
-    let (receipt_id, positions, initial) = match incoming.kind {
-        Some(Operation::Initial) => {
+    let (receipt_id, positions, kind) = match incoming.kind() {
+        Operation::Initial => {
             let verified = verify_initial(&incoming.bytes)?;
-            (verified.receipt_id().to_owned(), verified.positions(), true)
+            let id = verified.receipt_id().to_owned();
+            (id, verified.positions(), DeliveryKind::Initial)
         }
-        Some(Operation::Grant) => {
+        Operation::Grant => {
             let (id, positions) = check_grant(store, &incoming.envelope, &incoming.bytes)?;
-            (id, positions, false)
+            (id, positions, DeliveryKind::Grant)
         }
-        Some(Operation::Request) | None => return Err(AppError::ExchangeKind(Mode::Viewer)),
+        Operation::Request => return Err(AppError::ExchangeKind(Mode::Viewer)),
     };
     Ok(IncomingDelivery {
         receipt_id,
         positions,
-        initial,
+        kind,
         bytes: incoming.bytes,
     })
 }
@@ -168,7 +185,7 @@ pub fn accept_delivery(
     store: &mut dyn CaseStore,
     delivery: &IncomingDelivery,
 ) -> Result<Accepted, AppError> {
-    if delivery.initial {
+    if delivery.kind == DeliveryKind::Initial {
         accept_initial(store, &delivery.bytes)?;
         return Ok(Accepted {
             result: ImportResult::Applied,
@@ -177,8 +194,7 @@ pub fn accept_delivery(
     }
     let result = accept_grant(store, &delivery.receipt_id, &delivery.bytes)?;
     let added = if result == ImportResult::Applied {
-        let envelope = read_document(Document::Envelope, &delivery.bytes)?;
-        granted_positions(&delivery_payload(&envelope)?)?
+        delivery.positions.clone()
     } else {
         Vec::new()
     };

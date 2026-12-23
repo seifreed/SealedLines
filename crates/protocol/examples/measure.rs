@@ -1,6 +1,7 @@
 //! Medición reproducible de datos ficticios en memoria, sin ventana ni escritura.
 use sealedlines_protocol::{
-    FrozenLine, SourceCase,
+    Decision, FrozenLine, SourceCase,
+    test_support::SystemTimed as _,
     transcript::{INPUT_LIMIT, ImportSession},
     verify_initial,
 };
@@ -47,11 +48,9 @@ fn main() -> Outcome {
         "Medición sintética".into(),
     )?;
     let initial = source
-        .decide_at(
-            source.preview_initial_at(&(1..=256).collect::<Vec<_>>(), Instant::now())?,
-            true,
-            true,
-            Instant::now(),
+        .decide_now(
+            source.preview_initial_now(&(1..=256).collect::<Vec<_>>())?,
+            Decision::Approve { confirm_all: true },
         )?
         .ok_or("Falta entrega")?;
     let (median, max) = measure(|| {

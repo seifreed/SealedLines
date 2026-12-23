@@ -1,35 +1,67 @@
+//! JSON estricto: sin claves repetidas, sin decimales ni exponentes, sin nada
+//! detrás del valor y con profundidad acotada.
 use serde::de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value};
 use std::fmt;
 
 const DEPTH: &str = "Profundidad excesiva";
 const DUPLICATE: &str = "Clave repetida";
+/// Niveles de listas y objetos anidados que se admiten.
+const MAX_DEPTH: usize = 12;
+
+/// Por qué una entrada no es JSON estricto.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Flaw {
+    /// Hay algo detrás del valor.
+    Trailing,
+    /// No es JSON bien formado.
+    Syntax,
+    /// Demasiados niveles anidados.
+    Depth,
+    /// Un objeto repite una clave.
+    DuplicateKey,
+    /// Un valor que el formato no admite, como un decimal.
+    Value,
+}
+impl Flaw {
+    /// Palabra fija para el campo `reason` del registro.
+    pub(crate) fn reason(self) -> &'static str {
+        match self {
+            Self::Trailing => "trailing",
+            Self::Syntax => "syntax",
+            Self::Depth => "depth",
+            Self::DuplicateKey => "duplicate_key",
+            Self::Value => "value",
+        }
+    }
+}
 
 /// Lee JSON estricto sin registrar nada: devuelve la categoría del rechazo
 /// para que quien conoce el tipo de documento lo registre una sola vez.
-pub(crate) fn parse_classified(bytes: &[u8]) -> Result<Value, &'static str> {
+pub(crate) fn parse_classified(bytes: &[u8]) -> Result<Value, Flaw> {
     let mut deserializer = serde_json::Deserializer::from_slice(bytes);
     let value = Seed(0).deserialize(&mut deserializer).map_err(classify)?;
-    deserializer.end().map_err(|_| "trailing")?;
+    deserializer.end().map_err(|_| Flaw::Trailing)?;
     Ok(value)
 }
 
 /// Categoría fija del rechazo. El texto del error de serde solo se compara con
 /// las dos constantes propias; nunca se registra, porque puede citar la entrada.
-fn classify(error: serde_json::Error) -> &'static str {
+fn classify(error: serde_json::Error) -> Flaw {
     if !error.is_data() {
-        return "syntax";
+        return Flaw::Syntax;
     }
     let text = error.to_string();
     if text.starts_with(DEPTH) {
-        "depth"
+        Flaw::Depth
     } else if text.starts_with(DUPLICATE) {
-        "duplicate_key"
+        Flaw::DuplicateKey
     } else {
-        "value"
+        Flaw::Value
     }
 }
 
+/// Lector de un valor a la profundidad dada.
 struct Seed(usize);
 impl<'de> DeserializeSeed<'de> for Seed {
     type Value = Value;
@@ -61,7 +93,7 @@ impl<'de> Visitor<'de> for Seed {
         Ok(Value::Null)
     }
     fn visit_seq<A: SeqAccess<'de>>(self, mut a: A) -> Result<Value, A::Error> {
-        if self.0 >= 12 {
+        if self.0 >= MAX_DEPTH {
             return Err(de::Error::custom(DEPTH));
         }
         let mut values = Vec::new();
@@ -71,7 +103,7 @@ impl<'de> Visitor<'de> for Seed {
         Ok(Value::Array(values))
     }
     fn visit_map<A: MapAccess<'de>>(self, mut a: A) -> Result<Value, A::Error> {
-        if self.0 >= 12 {
+        if self.0 >= MAX_DEPTH {
             return Err(de::Error::custom(DEPTH));
         }
         let mut values = Map::new();

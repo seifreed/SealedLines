@@ -2,7 +2,7 @@
 //! ofrecer llega decidido: cada permiso se calcula con la misma comprobación
 //! que ejecuta la acción correspondiente.
 use super::line::{Line, private_lines, visible_lines};
-use sealedlines_app::{Mode, retry::operation_kind};
+use sealedlines_app::{Mode, ReservedOutput};
 use sealedlines_protocol::{
     Comparison as CoreComparison, Error, Operation, RequestState as CoreRequestState, SourceCase,
     ViewerCase, VisibleLine,
@@ -132,20 +132,27 @@ pub struct CaseView {
 }
 
 /// Clase de cada salida reservada en un almacén del modo dado.
-fn kinds(mode: Mode, operations: &[(String, bool)]) -> BTreeMap<String, OperationKind> {
-    operations
+fn kinds(mode: Mode, outputs: &[ReservedOutput]) -> BTreeMap<String, OperationKind> {
+    outputs
         .iter()
-        .map(|(operation, _)| (operation.clone(), operation_kind(mode, operation).into()))
+        .map(|output| {
+            let name = output.operation_id.as_str().to_owned();
+            (name, output.operation_id.kind(mode).into())
+        })
+        .collect()
+}
+/// Las salidas como pares de nombre y «escrita», la forma que tiene el
+/// contrato IPC.
+fn pairs(outputs: &[ReservedOutput]) -> Vec<(String, bool)> {
+    outputs
+        .iter()
+        .map(|output| (output.operation_id.as_str().to_owned(), output.written))
         .collect()
 }
 
 impl CaseView {
     /// Expediente de la fuente: todo el tramo y lo ya autorizado.
-    pub(crate) fn of_source(
-        id: String,
-        source: &SourceCase,
-        operations: Vec<(String, bool)>,
-    ) -> Self {
+    pub(crate) fn of_source(id: String, source: &SourceCase, outputs: &[ReservedOutput]) -> Self {
         Self {
             receipt_id: id,
             label: Some(source.recipient_label().into()),
@@ -159,16 +166,12 @@ impl CaseView {
             previous: Vec::new(),
             cancellable: Vec::new(),
             reactivable: Vec::new(),
-            operation_kinds: kinds(Mode::Source, &operations),
-            operations,
+            operation_kinds: kinds(Mode::Source, outputs),
+            operations: pairs(outputs),
         }
     }
     /// Expediente del lector: lo recibido, el cotejo y sus peticiones.
-    pub(crate) fn of_viewer(
-        id: String,
-        viewer: &ViewerCase,
-        operations: Vec<(String, bool)>,
-    ) -> Self {
+    pub(crate) fn of_viewer(id: String, viewer: &ViewerCase, outputs: &[ReservedOutput]) -> Self {
         let states = viewer.request_states();
         let asked = || states.iter().map(|(position, _)| *position);
         let positions = viewer.visible_lines();
@@ -207,8 +210,8 @@ impl CaseView {
                 .iter()
                 .map(|(position, state)| (*position, (*state).into()))
                 .collect(),
-            operation_kinds: kinds(Mode::Viewer, &operations),
-            operations,
+            operation_kinds: kinds(Mode::Viewer, outputs),
+            operations: pairs(outputs),
         }
     }
 }

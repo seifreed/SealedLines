@@ -1,19 +1,16 @@
 use super::view::private_lines;
 use super::*;
 use sealedlines_app::ports::Clock as _;
+use sealedlines_app::{OperationId, Reservation};
 use sealedlines_diagnostics::testing::{capture, capture_lines, named};
 use sealedlines_diagnostics::{Config, Format};
 use sealedlines_protocol::{
-    Document, FrozenLine, SourceCase,
+    Decision, FrozenLine, Operation, SourceCase,
     codes::{self, CodeError, Matrix},
-    read_document,
-    test_support::SystemTimed as _,
+    test_support::{Document, SystemTimed as _, read_document},
     transcript::{ImportError, ImportSession},
 };
-use sealedlines_store::{
-    DiskFiles, SystemClock, VaultGate,
-    vault::{Mode, Vault},
-};
+use sealedlines_store::{DiskFiles, SystemClock, VaultGate};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::{cell::RefCell, collections::VecDeque};
@@ -35,7 +32,7 @@ struct Dialog {
     save: RefCell<VecDeque<PathBuf>>,
 }
 impl Dialogs for Dialog {
-    fn open(&self, _: bool) -> Option<PathBuf> {
+    fn open(&self, _: FileKind) -> Option<PathBuf> {
         self.open.borrow_mut().pop_front()
     }
     fn save(&self, _: &str) -> Option<PathBuf> {

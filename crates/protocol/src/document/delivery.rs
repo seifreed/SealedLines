@@ -1,7 +1,7 @@
 //! Entrega: recibo firmado y revelaciones de las posiciones compartidas.
 use super::{
-    Document, Rejection, because, compact::read_compact, decode, decode_exact, nested, over,
-    read_document,
+    DeliveryClaims, Document, Rejection, because, compact::read_compact, decode, decode_exact,
+    nested, over, read_document,
 };
 use crate::{
     Error,
@@ -9,16 +9,18 @@ use crate::{
 };
 use serde_json::Value;
 
+/// Reglas de una entrega que el esquema no expresa.
 pub(super) fn validate(value: &Value) -> Result<(), Rejection> {
-    let slots = value["slots"].as_array().ok_or(Error::Format)?;
-    if slots.windows(2).any(|s| s[0].as_u64() >= s[1].as_u64()) {
+    let claims = DeliveryClaims(value);
+    let slots = claims.slots().ok_or(Error::Format)?;
+    if !slots.is_sorted_by(|before, after| before < after) {
         return Err(because("slot_order", Error::Profile));
     }
     decode_exact(
-        value["receiptId"].as_str().ok_or(Error::Format)?,
+        claims.receipt_id().as_str().ok_or(Error::Format)?,
         DIGEST_BYTES,
     )?;
-    let presentation = value["presentation"].as_str().ok_or(Error::Format)?;
+    let presentation = claims.presentation().ok_or(Error::Format)?;
     if presentation.len() > PRESENTATION_LIMIT {
         return Err(over(PRESENTATION_LIMIT));
     }

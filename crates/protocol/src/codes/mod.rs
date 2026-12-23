@@ -2,13 +2,13 @@
 //! intercambio, troceados en tramas. Aquí no se verifica ninguna firma: lo
 //! recompuesto entra después por el verificador de siempre.
 mod assembler;
-mod frame;
+pub(crate) mod frame;
 mod qr;
 
 use std::fmt;
 
 pub use assembler::{Assembler, Progress};
-pub use frame::{MAX_TRANSFER, check_size, split};
+pub use frame::{MAX_TRANSFER, check_size};
 pub use qr::{MAX_PIXELS, Matrix, matrices, read_image};
 
 /// Motivo por el que un envío por códigos no se puede preparar o leer.

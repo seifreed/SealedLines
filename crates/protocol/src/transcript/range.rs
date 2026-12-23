@@ -12,10 +12,15 @@ const FIRST_ALIAS: u8 = b'A';
 
 /// Tramo elegido, ya con alias, pendiente de que la persona lo acepte.
 pub struct RangeReview {
-    session: uuid::Uuid,
+    /// Sesión de importación que lo preparó.
+    session: String,
+    /// Revisión de esa sesión en el momento de prepararlo.
     revision: u64,
+    /// Participantes distintos del tramo.
     participants: usize,
+    /// Mensajes con alias.
     rows: Vec<FrozenLine>,
+    /// Avisos reunidos de sus registros.
     warnings: Vec<Warning>,
 }
 impl RangeReview {
@@ -29,10 +34,37 @@ impl RangeReview {
     }
 }
 
+/// Lo que la persona confirma antes de fijar un tramo. Las tres hacen falta.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Confirmations {
+    /// Los extremos del tramo son los que quiere.
+    pub boundaries: bool,
+    /// Los participantes son los que espera.
+    pub participants: bool,
+    /// Ha leído los avisos del tramo.
+    pub warnings: bool,
+}
+impl Confirmations {
+    /// Las tres confirmaciones dadas.
+    pub const ALL: Self = Self {
+        boundaries: true,
+        participants: true,
+        warnings: true,
+    };
+
+    /// No falta ninguna.
+    fn complete(self) -> bool {
+        self.boundaries && self.participants && self.warnings
+    }
+}
+
 /// Un tramo ya sin etiquetas: filas con alias y avisos reunidos.
 struct Frozen {
+    /// Participantes distintos.
     participants: usize,
+    /// Mensajes con alias.
     rows: Vec<FrozenLine>,
+    /// Avisos reunidos.
     warnings: Vec<Warning>,
 }
 
@@ -88,6 +120,7 @@ impl ImportSession {
             }
         }
     }
+    /// Valida los extremos y congela el tramo.
     fn review_inner(&mut self, start: usize, end: usize) -> Result<RangeReview, ImportError> {
         if self.order.is_none() {
             return Err(ImportError::DateOrder);
@@ -99,25 +132,27 @@ impl ImportSession {
             self.revision += 1;
             self.last_range = Some((start, end));
         }
-        let frozen = freeze(&self.records[start - 1..end])?;
+        let chosen = self.records.get(start - 1..end).ok_or(ImportError::Range)?;
+        let frozen = freeze(chosen)?;
         Ok(RangeReview {
-            session: self.id,
+            session: self.id.clone(),
             revision: self.revision,
             participants: frozen.participants,
             rows: frozen.rows,
             warnings: frozen.warnings,
         })
     }
-    /// Consume la instantánea: el resultado carece de nombres, cabeceras y líneas originales.
+    /// Acepta un tramo revisado: exige las tres confirmaciones y que la
+    /// revisión sea la última de esta sesión. El resultado carece de nombres,
+    /// cabeceras y líneas originales; quien lo recibe ya no necesita la
+    /// conversación y debe descartarla.
     pub fn accept(
-        self,
-        review: RangeReview,
-        boundaries: bool,
-        participants: bool,
-        warnings: bool,
+        &self,
+        review: &RangeReview,
+        confirmations: Confirmations,
     ) -> Result<Vec<FrozenLine>, ImportError> {
         let stale = review.session != self.id || review.revision != self.revision;
-        if stale || !boundaries || !participants || !warnings {
+        if stale || !confirmations.complete() {
             let reason = if stale {
                 "stale_review"
             } else {
@@ -138,7 +173,7 @@ impl ImportSession {
             rows = review.rows.len(),
             "Tramo aceptado"
         );
-        Ok(review.rows)
+        Ok(review.rows.clone())
     }
 }
 
@@ -191,7 +226,7 @@ fn alias_letter(index: usize) -> Result<String, ImportError> {
 /// mayúsculas, espacios en los extremos ni forma de composición.
 fn has_similar_labels(labels: &[&str]) -> bool {
     labels.iter().enumerate().any(|(index, label)| {
-        labels[index + 1..].iter().any(|other| {
+        labels.iter().skip(index + 1).any(|other| {
             label
                 .trim()
                 .to_lowercase()

@@ -1,6 +1,6 @@
 //! Frontera con la vista web: los dos comandos que admite el núcleo, quién
 //! puede llamarlos y cómo se revoca la sesión mientras hay una llamada en curso.
-use sealedlines_desktop::{Action, Adapters, Controller, Dialogs, Screen, View};
+use sealedlines_desktop::{Action, Adapters, Controller, Dialogs, FileKind, Screen, View};
 use sealedlines_store::{DiskFiles, SystemClock, VaultGate};
 use std::{
     path::PathBuf,
@@ -186,19 +186,12 @@ impl NativeDialogs {
 }
 
 impl Dialogs for NativeDialogs {
-    fn open(&self, transcript: bool) -> Option<PathBuf> {
-        let dialog = rfd::FileDialog::new().add_filter(
-            if transcript {
-                "Conversación exportada"
-            } else {
-                "Archivo SealedLines"
-            },
-            if transcript {
-                &["txt", "json"]
-            } else {
-                &["slines"]
-            },
-        );
+    fn open(&self, kind: FileKind) -> Option<PathBuf> {
+        let (name, extensions): (&str, &[&str]) = match kind {
+            FileKind::Transcript => ("Conversación exportada", &["txt", "json"]),
+            FileKind::Exchange => ("Archivo SealedLines", &["slines"]),
+        };
+        let dialog = rfd::FileDialog::new().add_filter(name, extensions);
         self.unless_revoked(dialog.pick_file())
     }
     fn save(&self, name: &str) -> Option<PathBuf> {

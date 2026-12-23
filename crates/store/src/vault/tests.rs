@@ -1,10 +1,17 @@
 use super::*;
-use sealedlines_protocol::{
-    SourceCase, ViewerCase,
-    test_support::{SystemTimed as _, TEST_LOCK},
-};
+use crate::test_support::TEST_LOCK;
+use crate::tests::compose::ByStoredText as _;
+use crate::tests::compose::save_raw_output;
+use sealedlines_app::ports::Cases as _;
+use sealedlines_app::{AppError, Confirmation};
+use sealedlines_protocol::{Comparison, Decision, transcript::Confirmations};
+use sealedlines_protocol::{SourceCase, ViewerCase, test_support::SystemTimed as _};
 use std::path::Path;
 use zeroize::Zeroizing;
+/// Aprobar una vista que no deja todo el tramo a la vista.
+const APPROVE: Decision = Decision::Approve { confirm_all: false };
+/// Aprobar confirmando que todo el tramo quedará visible.
+const APPROVE_ALL: Decision = Decision::Approve { confirm_all: true };
 fn private_temp() -> tempfile::TempDir {
     let directory = tempfile::tempdir().unwrap();
     #[cfg(unix)]
@@ -191,7 +198,7 @@ fn assert_grant_survives_reopen(source_path: &Path, viewer_path: &Path, id: &str
         matches!(&viewer.visible_lines()[1],VisibleLine::Revealed {position:2,text,..} if text=="Contexto ficticio")
     );
     assert_eq!(viewer.receipt_id(), id);
-    source_vault.delete_case(id, true).unwrap();
+    source_vault.delete_case_with(id, true).unwrap();
     assert!(source_vault.load_source(id).is_err());
     assert_eq!(viewer_vault.load_viewer(id).unwrap().receipt_id(), id);
 }
@@ -219,23 +226,23 @@ fn v03_v05_v19_v26_v27_two_vaults_reopen_and_continue_same_receipt() {
     let mut viewer_vault = Vault::create(&viewer_path, Mode::Viewer, phrase(), phrase()).unwrap();
     let mut source = persistence_case();
     let initial = source
-        .decide(source.preview_initial(&[3]).unwrap(), true, false)
+        .decide_now(source.preview_initial_now(&[3]).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
-    source_vault.save_source(&source).unwrap();
+    source_vault.save_source(&source, None).unwrap();
     let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
-    viewer_vault.save_viewer(&viewer).unwrap();
+    viewer_vault.save_viewer(&viewer, None).unwrap();
     let id = viewer.receipt_id().to_owned();
     viewer.compare_receipt(&id).unwrap();
-    viewer_vault.save_viewer(&viewer).unwrap();
+    viewer_vault.save_viewer(&viewer, None).unwrap();
     let request = viewer.make_request(2).unwrap();
-    viewer_vault.save_viewer(&viewer).unwrap();
+    viewer_vault.save_viewer(&viewer, None).unwrap();
     assert!(matches!(
-        source_vault.save_viewer(&viewer),
+        source_vault.save_viewer(&viewer, None),
         Err(VaultError::Mode)
     ));
     assert!(matches!(
-        viewer_vault.save_source(&source),
+        viewer_vault.save_source(&source, None),
         Err(VaultError::Mode)
     ));
     drop(viewer);
@@ -250,12 +257,12 @@ fn v03_v05_v19_v26_v27_two_vaults_reopen_and_continue_same_receipt() {
     assert_eq!(source.retry_export(None).unwrap(), initial);
     assert_eq!(viewer.make_request(2).unwrap(), request);
     let grant = source
-        .decide(source.preview_request(&request).unwrap(), true, false)
+        .decide_now(source.preview_request_now(&request).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
-    source_vault.save_source(&source).unwrap();
+    source_vault.save_source(&source, None).unwrap();
     assert_eq!(viewer.incorporate(&grant), Ok(ImportResult::Applied));
-    viewer_vault.save_viewer(&viewer).unwrap();
+    viewer_vault.save_viewer(&viewer, None).unwrap();
     drop(viewer);
     drop(source);
     source_vault.lock();
@@ -264,45 +271,67 @@ fn v03_v05_v19_v26_v27_two_vaults_reopen_and_continue_same_receipt() {
     assert_no_plaintext_on_disk([&source_path, &viewer_path]);
 }
 
+/// Almacén del lector recién creado con un expediente sintético guardado.
+fn viewer_vault(path: &Path) -> (Vault, ViewerCase) {
+    let mut vault = Vault::create(path, Mode::Viewer, phrase(), phrase()).unwrap();
+    let viewer = synthetic_viewer();
+    vault.save_viewer(&viewer, None).unwrap();
+    (vault, viewer)
+}
+/// Cotejo guardado del expediente `id`.
+fn stored_comparison(vault: &Vault, id: &str) -> Comparison {
+    vault.load_viewer(id).unwrap().comparison()
+}
+
 #[test]
-fn v19_v21_stale_writes_migration_rollback_and_invalid_state() {
+fn v19_stale_write_is_refused_and_keeps_the_stored_case() {
     let _serial = TEST_LOCK.lock();
     let temp = private_temp();
-    let path = temp.path().join("viewer.db");
-    let mut vault = Vault::create(&path, Mode::Viewer, phrase(), phrase()).unwrap();
-    let viewer = synthetic_viewer();
-    vault.save_viewer(&viewer).unwrap();
+    let (mut vault, viewer) = viewer_vault(&temp.path().join("viewer.db"));
     let id = viewer.receipt_id();
     let mut first = vault.load_viewer(id).unwrap();
     let mut stale = vault.load_viewer(id).unwrap();
     first.make_request(1).unwrap();
-    vault.save_viewer(&first).unwrap();
+    vault.save_viewer(&first, None).unwrap();
     stale.compare_receipt(id).unwrap();
-    assert!(matches!(vault.save_viewer(&stale), Err(VaultError::Write)));
-    assert_eq!(
-        vault.load_viewer(id).unwrap().comparison(),
-        sealedlines_protocol::Comparison::Pending
-    );
+    assert!(matches!(
+        vault.save_viewer(&stale, None),
+        Err(VaultError::Write)
+    ));
+    assert_eq!(stored_comparison(&vault, id), Comparison::Pending);
+}
+
+#[test]
+fn v20_failed_write_rolls_back_and_keeps_the_stored_case() {
+    let _serial = TEST_LOCK.lock();
+    let temp = private_temp();
+    let (mut vault, viewer) = viewer_vault(&temp.path().join("viewer.db"));
+    let id = viewer.receipt_id();
+    let mut first = vault.load_viewer(id).unwrap();
+    first.make_request(1).unwrap();
+    vault.save_viewer(&first, None).unwrap();
     vault.connection.execute_batch("CREATE TRIGGER synthetic_write_failure BEFORE UPDATE ON cases BEGIN SELECT RAISE(FAIL,'synthetic'); END;").unwrap();
     first.compare_receipt(id).unwrap();
-    assert!(matches!(vault.save_viewer(&first), Err(VaultError::Write)));
-    assert_eq!(
-        vault.load_viewer(id).unwrap().comparison(),
-        sealedlines_protocol::Comparison::Pending
-    );
-    vault
-        .connection
-        .execute_batch("DROP TRIGGER synthetic_write_failure;")
-        .unwrap();
+    assert!(matches!(
+        vault.save_viewer(&first, None),
+        Err(VaultError::Write)
+    ));
+    assert_eq!(stored_comparison(&vault, id), Comparison::Pending);
+}
+
+#[test]
+fn v21_migration_keeps_cases_rolls_back_on_failure_and_rejects_invalid_state() {
+    let _serial = TEST_LOCK.lock();
+    let temp = private_temp();
+    let path = temp.path().join("viewer.db");
+    let (mut vault, viewer) = viewer_vault(&path);
+    let id = viewer.receipt_id();
     vault
         .connection
         .execute_batch("DROP TABLE outbox; PRAGMA user_version=2;")
         .unwrap();
     vault.migrate().unwrap();
-    assert_eq!(
-        vault.load_viewer(id).unwrap().comparison(),
-        sealedlines_protocol::Comparison::Pending
-    );
+    assert_eq!(stored_comparison(&vault, id), Comparison::Pending);
     vault
         .connection
         .execute("UPDATE cases SET state=x'00' WHERE receipt_id=?1", [id])
@@ -488,15 +517,15 @@ fn continue_case_after_restart(directory: &Path) {
     let mut viewer = viewer_vault.load_viewer(&id).unwrap();
     let request = viewer.make_request(2).unwrap();
     let grant = source
-        .decide(source.preview_request(&request).unwrap(), true, false)
+        .decide_now(source.preview_request_now(&request).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
-    source_vault.save_source(&source).unwrap();
+    source_vault.save_source(&source, None).unwrap();
     assert_eq!(
         viewer.incorporate(&grant),
         Ok(sealedlines_protocol::ImportResult::Applied)
     );
-    viewer_vault.save_viewer(&viewer).unwrap();
+    viewer_vault.save_viewer(&viewer, None).unwrap();
 }
 fn imported_rows() -> Vec<sealedlines_protocol::FrozenLine> {
     let session = sealedlines_protocol::transcript::ImportSession::parse(include_bytes!(
@@ -505,7 +534,7 @@ fn imported_rows() -> Vec<sealedlines_protocol::FrozenLine> {
     .unwrap();
     let mut session = session;
     let review = session.review_range(2, 4).unwrap();
-    session.accept(review, true, true, true).unwrap()
+    session.accept(&review, Confirmations::ALL).unwrap()
 }
 fn rerun_restart_test_in_new_process(directory: &Path) -> std::process::Output {
     std::process::Command::new(std::env::current_exe().unwrap())
@@ -545,15 +574,15 @@ fn v05_process_restart() {
     let rows = imported_rows();
     let mut source = SourceCase::new(rows, "Destinatario ficticio".into()).unwrap();
     let initial = source
-        .decide(source.preview_initial(&[3]).unwrap(), true, false)
+        .decide_now(source.preview_initial_now(&[3]).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
-    source_vault.save_source(&source).unwrap();
+    source_vault.save_source(&source, None).unwrap();
     let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
     let id = viewer.receipt_id().to_owned();
-    viewer_vault.save_viewer(&viewer).unwrap();
+    viewer_vault.save_viewer(&viewer, None).unwrap();
     viewer.make_request(2).unwrap();
-    viewer_vault.save_viewer(&viewer).unwrap();
+    viewer_vault.save_viewer(&viewer, None).unwrap();
     drop(viewer);
     drop(source);
     source_vault.lock();
@@ -612,7 +641,7 @@ fn synthetic_source() -> SourceCase {
 fn synthetic_viewer() -> ViewerCase {
     let mut source = synthetic_source();
     let initial = source
-        .decide(source.preview_initial(&[2]).unwrap(), true, false)
+        .decide_now(source.preview_initial_now(&[2]).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
     ViewerCase::open(sealedlines_protocol::verify_initial(&initial).unwrap()).unwrap()
@@ -732,9 +761,12 @@ fn assert_lock_contention_logged(path: &Path) {
 fn assert_mode_mismatch_and_absent_case_logged(vault: &mut Vault) {
     let ((), events) = capture(|| {
         assert_eq!(vault.require(Mode::Viewer), Err(VaultError::Mode));
-        assert_eq!(vault.delete_case("ausente", false), Err(VaultError::Write));
+        assert_eq!(
+            vault.delete_case_with("ausente", false),
+            Err(AppError::Unconfirmed(Confirmation::DeleteCase))
+        );
         assert!(vault.load_source("ausente").is_err());
-        vault.delete_case("ausente", true).unwrap();
+        vault.delete_case_with("ausente", true).unwrap();
         assert!(vault.list_cases(0).unwrap().is_empty());
     });
     assert_clean(&events);
@@ -862,7 +894,7 @@ fn log_migration_reports_schema_versions() {
 }
 
 fn assert_save_logged(vault: &mut Vault, viewer: &ViewerCase) {
-    let ((), events) = capture(|| vault.save_viewer(viewer).unwrap());
+    let ((), events) = capture(|| vault.save_viewer(viewer, None).unwrap());
     assert_clean(&events);
     let saved = named(&events, "vault.save");
     assert_eq!(saved[0]["level"], "DEBUG");
@@ -874,9 +906,9 @@ fn assert_stale_write_logged(vault: &mut Vault, id: &str) -> ViewerCase {
     let mut first = vault.load_viewer(id).unwrap();
     let mut stale = vault.load_viewer(id).unwrap();
     first.make_request(1).unwrap();
-    vault.save_viewer(&first).unwrap();
+    vault.save_viewer(&first, None).unwrap();
     stale.compare_receipt(id).unwrap();
-    let (result, events) = capture(|| vault.save_viewer(&stale));
+    let (result, events) = capture(|| vault.save_viewer(&stale, None));
     assert_eq!(result, Err(VaultError::Write));
     assert_clean(&events);
     assert_eq!(events.len(), 1);
@@ -888,12 +920,10 @@ fn assert_stale_write_logged(vault: &mut Vault, id: &str) -> ViewerCase {
 }
 /// Misma operación con otros bytes: conflicto de la salida reservada.
 fn assert_outbox_conflict_logged(vault: &mut Vault, id: &str, first: &ViewerCase) {
-    let state = first.snapshot().unwrap();
+    assert_eq!(id, first.receipt_id());
     let (result, events) = capture(|| {
-        vault
-            .save(id, None, first.revision(), &state, Some(("op", b"uno")))
-            .unwrap();
-        vault.save(id, None, first.revision(), &state, Some(("op", b"dos")))
+        save_raw_output(vault, first, "op", b"uno").unwrap();
+        save_raw_output(vault, first, "op", b"dos")
     });
     assert_eq!(result, Err(VaultError::Write));
     assert_clean(&events);
@@ -906,7 +936,7 @@ fn assert_outbox_conflict_logged(vault: &mut Vault, id: &str, first: &ViewerCase
 fn assert_constraint_violation_logged(vault: &mut Vault, id: &str, first: &mut ViewerCase) {
     vault.connection.execute_batch("CREATE TRIGGER synthetic_write_failure BEFORE UPDATE ON cases BEGIN SELECT RAISE(FAIL,'TEXTO_DEL_MOTOR'); END;").unwrap();
     first.compare_receipt(id).unwrap();
-    let (result, events) = capture(|| vault.save_viewer(first));
+    let (result, events) = capture(|| vault.save_viewer(first, None));
     assert_eq!(result, Err(VaultError::Write));
     assert_clean(&events);
     assert_eq!(events.len(), 1);
@@ -1034,7 +1064,7 @@ fn assert_corrupted_viewer_case_logged(root: &Path) {
         Vault::create(&root.join("viewer.db"), Mode::Viewer, phrase(), phrase()).unwrap();
     let case = synthetic_viewer();
     let id = case.receipt_id().to_owned();
-    vault.save_viewer(&case).unwrap();
+    vault.save_viewer(&case, None).unwrap();
     let altered = with_altered_signature(&stored_state(&vault));
     for (state, step, code) in [
         (vec![0], "snapshot_json", "PROTO_FORMAT"),
@@ -1069,11 +1099,11 @@ fn assert_corrupted_source_case_logged(root: &Path) {
         Vault::create(&root.join("source.db"), Mode::Source, phrase(), phrase()).unwrap();
     let mut source = SourceCase::new(frozen(&[("A", "Uno ficticio")]), "Prueba".into()).unwrap();
     source
-        .decide(source.preview_initial(&[1]).unwrap(), true, true)
+        .decide_now(source.preview_initial_now(&[1]).unwrap(), APPROVE_ALL)
         .unwrap()
         .unwrap();
     let id = source.receipt_id().to_owned();
-    vault.save_source(&source).unwrap();
+    vault.save_source(&source, None).unwrap();
     let stored = stored_state(&vault);
     vault
         .connection
@@ -1117,7 +1147,7 @@ fn log_corrupted_stored_case_is_one_error_and_no_security_warning() {
 #[test]
 fn log_stored_request_failing_its_checks_is_one_error() {
     let _serial = TEST_LOCK.lock();
-    use crate::test_support::{make_request, retry_export};
+    use crate::tests::compose::{make_request, retry_export};
     use sealedlines_app::{AppError, ExportResult, Output};
     let temp = private_temp();
     let mut vault = Vault::create(
@@ -1129,7 +1159,7 @@ fn log_stored_request_failing_its_checks_is_one_error() {
     .unwrap();
     let case = synthetic_viewer();
     let id = case.receipt_id().to_owned();
-    vault.save_viewer(&case).unwrap();
+    vault.save_viewer(&case, None).unwrap();
     let first = temp.path().join("request.slines");
     let ExportResult::Written { operation_id, .. } =
         make_request(&mut vault, &id, 1, Some(Output::File(&first))).unwrap()
@@ -1187,16 +1217,17 @@ fn log_delete_announces_only_a_real_deletion() {
     .unwrap();
     let case = synthetic_viewer();
     let id = case.receipt_id().to_owned();
-    vault.save_viewer(&case).unwrap();
-    let ((), events) = capture(|| vault.delete_case(&id, true).unwrap());
+    vault.save_viewer(&case, None).unwrap();
+    let ((), events) = capture(|| vault.delete_case_with(&id, true).unwrap());
     assert_clean(&events);
     assert_eq!(events.len(), 1);
     assert_eq!(events[0]["event_name"], "case.delete");
     assert_eq!(events[0]["level"], "INFO");
     assert_eq!(events[0]["rows"], 1);
-    assert_eq!(events[0]["confirmed"], true);
+    // La confirmación es una regla del caso de uso: el almacén ya no la ve.
+    assert!(events[0].get("confirmed").is_none());
     // Repetirlo no borra nada y no lo anuncia.
-    let ((), events) = capture(|| vault.delete_case(&id, true).unwrap());
+    let ((), events) = capture(|| vault.delete_case_with(&id, true).unwrap());
     assert_clean(&events);
     assert_eq!(events.len(), 1);
     assert_eq!(events[0]["event_name"], "case.not_found");
@@ -1207,7 +1238,7 @@ fn log_delete_announces_only_a_real_deletion() {
 
 /// La salida reservada ya no es la que el caso emitiría: defecto de integridad.
 fn assert_tampered_outbox_logged(vault: &mut Vault, root: &Path, id: &str) {
-    use crate::test_support::retry_export;
+    use crate::tests::compose::retry_export;
     use sealedlines_app::Output;
     vault
         .connection
@@ -1240,7 +1271,7 @@ fn assert_tampered_outbox_logged(vault: &mut Vault, root: &Path, id: &str) {
 #[test]
 fn log_export_unmarked_and_tampered_outbox() {
     let _serial = TEST_LOCK.lock();
-    use crate::test_support::commit_initial;
+    use crate::tests::compose::commit_initial;
     use sealedlines_app::{ExportResult, Output};
     let temp = private_temp();
     let mut vault = Vault::create(
@@ -1251,7 +1282,7 @@ fn log_export_unmarked_and_tampered_outbox() {
     )
     .unwrap();
     let draft = synthetic_source();
-    let preview = draft.preview_initial(&[2]).unwrap();
+    let preview = draft.preview_initial_now(&[2]).unwrap();
     // El archivo se escribe pero la anotación falla: queda pendiente.
     vault.connection.execute_batch("CREATE TRIGGER synthetic_mark_failure BEFORE UPDATE ON outbox BEGIN SELECT RAISE(FAIL,'synthetic'); END;").unwrap();
     let first = temp.path().join("initial.slines");

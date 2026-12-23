@@ -4,13 +4,12 @@ mod error;
 mod lockfile;
 mod open;
 mod outbox;
-mod port;
 mod schema;
 
 pub(crate) use error::Failure;
 pub(crate) use lockfile::lock_file;
 pub(crate) use open::{apply_key, phrase_opens};
-pub use sealedlines_app::{Mode, VaultError};
+pub(crate) use sealedlines_app::{Mode, VaultError};
 
 use rusqlite::Connection;
 use std::fs::File;
@@ -20,11 +19,13 @@ const LOG_TARGET: &str = module_path!();
 
 /// Almacén cifrado de un modo, abierto y con el bloqueo de sesión tomado. Al
 /// soltarlo se cierra.
-pub struct Vault {
+pub(crate) struct Vault {
+    /// Conexión SQLCipher con la clave ya entregada.
     connection: Connection,
+    /// Bloqueo de sesión: vive lo que el almacén.
     _lock: File,
+    /// Modo al que pertenece.
     mode: Mode,
-    cipher_version: String,
     // Solo un almacén que llegó a entregarse abierto anuncia su cierre.
     open: bool,
 }
@@ -41,6 +42,7 @@ impl Drop for Vault {
     }
 }
 impl Vault {
+    /// El almacén solo guarda y carga expedientes de su modo.
     pub(crate) fn require(&self, mode: Mode) -> Result<(), VaultError> {
         if self.mode != mode {
             tracing::warn!(
@@ -54,22 +56,22 @@ impl Vault {
         }
         Ok(())
     }
-    /// Modo al que pertenece este almacén.
-    pub fn mode(&self) -> Mode {
-        self.mode
-    }
     /// Versión de SQLCipher que informa el motor.
-    pub fn cipher_version(&self) -> &str {
-        &self.cipher_version
+    #[cfg(test)]
+    pub(crate) fn cipher_version(&self) -> String {
+        self.connection
+            .pragma_query_value(None, "cipher_version", |r| r.get(0))
+            .unwrap_or_default()
     }
     /// Cierra el almacén y suelta el bloqueo de sesión.
-    pub fn lock(self) {
+    #[cfg(test)]
+    pub(crate) fn lock(self) {
         drop(self);
     }
 }
 
 /// Acceso de las pruebas al estado guardado, solo con la característica `testing`.
 #[cfg(feature = "testing")]
-pub mod test_support;
+pub(crate) mod test_support;
 #[cfg(test)]
 mod tests;

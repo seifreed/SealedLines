@@ -2,6 +2,8 @@ use super::*;
 
 // --- Borrado de pánico y frase de coacción ---
 
+/// Aprobar una vista que no deja todo el tramo a la vista.
+const APPROVE: Decision = Decision::Approve { confirm_all: false };
 const REAL: &str = "frase real sintética del escritorio";
 const DURESS: &str = "frase de coacción sintética escritorio";
 
@@ -26,9 +28,19 @@ fn stored_case() -> SourceCase {
         "Destino ficticio".into(),
     )
     .unwrap();
-    case.decide(case.preview_initial(&[3]).unwrap(), true, false)
+    case.decide_now(case.preview_initial_now(&[3]).unwrap(), APPROVE)
         .unwrap();
     case
+}
+/// Otra sesión, ajena al controlador, con el almacén de `mode` abierto.
+fn other_session(
+    root: &std::path::Path,
+    mode: sealedlines_app::Mode,
+) -> sealedlines_app::ports::OpenStore {
+    use sealedlines_app::ports::StoreGate as _;
+    VaultGate::new(root.to_path_buf())
+        .unlock(mode, Zeroizing::new(REAL.into()))
+        .unwrap()
 }
 /// Fuente con un expediente y frase de coacción, lector creado, todo bloqueado.
 fn coercible(c: &mut Controller, d: &Dialog) {
@@ -38,7 +50,7 @@ fn coercible(c: &mut Controller, d: &Dialog) {
         .vault
         .as_mut()
         .unwrap()
-        .save_source(&stored_case())
+        .save_source(&stored_case(), None)
         .unwrap();
     run(
         c,
@@ -159,7 +171,7 @@ fn only_the_duress_phrase_opens_afterwards(c: &mut Controller, d: &Dialog) {
 
 #[test]
 fn duress_unlock_matches_a_normal_unlock_in_view_log_and_disk() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
 
@@ -202,7 +214,7 @@ fn duress_unlock_matches_a_normal_unlock_in_view_log_and_disk() {
 
 #[test]
 fn real_and_wrong_phrases_behave_as_before_with_a_duress_phrase_set() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let root = temp.path().join("vaults");
@@ -259,7 +271,7 @@ fn real_and_wrong_phrases_behave_as_before_with_a_duress_phrase_set() {
 
 #[test]
 fn duress_that_cannot_finish_looks_like_a_wrong_phrase() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let root = temp.path().join("vaults");
@@ -291,12 +303,7 @@ fn duress_that_cannot_finish_looks_like_a_wrong_phrase() {
     });
 
     // Otra sesión mantiene abierto el lector: su destrucción no puede completarse.
-    let other = Vault::unlock(
-        &root.join("viewer.db"),
-        Mode::Viewer,
-        Zeroizing::new(REAL.into()),
-    )
-    .unwrap();
+    let other = other_session(&root, sealedlines_app::Mode::Viewer);
     run(
         &mut c,
         Action::SelectMode {
@@ -318,12 +325,12 @@ fn duress_that_cannot_finish_looks_like_a_wrong_phrase() {
     assert_eq!(stable(&events), stable(&expected_events));
     // El almacén del modo actual se destruyó aunque el otro siguiera ocupado.
     assert!(!root.join("source.db").exists());
-    other.lock();
+    drop(other);
 }
 
 #[test]
 fn duress_settings_leave_no_log_and_need_an_open_vault() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = controller(temp.path().join("vaults"));
@@ -473,7 +480,7 @@ fn wipe_everything_from_lock_screen(
 
 #[test]
 fn panic_wipe_from_open_vault_and_lock_screen_leaves_a_fresh_install() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let root = temp.path().join("vaults");
@@ -508,19 +515,14 @@ fn panic_wipe_from_open_vault_and_lock_screen_leaves_a_fresh_install() {
 
 #[test]
 fn panic_wipe_that_cannot_finish_says_so_and_can_be_repeated() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let root = temp.path().join("vaults");
     let mut c = controller(root.clone());
     coercible(&mut c, &d);
     // Otra sesión mantiene abierto el lector.
-    let other = Vault::unlock(
-        &root.join("viewer.db"),
-        Mode::Viewer,
-        Zeroizing::new(REAL.into()),
-    )
-    .unwrap();
+    let other = other_session(&root, sealedlines_app::Mode::Viewer);
     let wipe = Action::Panic {
         scope: WipeScope::All,
         confirmed: true,
@@ -539,7 +541,7 @@ fn panic_wipe_that_cannot_finish_says_so_and_can_be_repeated() {
     // Lo que sí pudo borrarse se borró; lo ocupado sigue intacto y abierto.
     assert!(!root.join("source.db").exists());
     assert!(other.list_cases(0).is_ok());
-    other.lock();
+    drop(other);
     run(
         &mut c,
         Action::Panic {

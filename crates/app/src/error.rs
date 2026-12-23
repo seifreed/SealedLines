@@ -1,17 +1,24 @@
 //! Errores de la aplicación y de sus puertos: un código estable para el
 //! diagnóstico y el texto que ve la persona.
-use super::ports::Mode;
+use super::{phrase, ports::Mode};
 use sealedlines_protocol::{Error, codes::CodeError, transcript::ImportError};
 
 /// Fallo del almacén de expedientes, sea cual sea el adaptador.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VaultError {
+    /// La frase o su confirmación no cumplen la política.
     Phrase,
+    /// Ya hay un almacén: no se sustituye.
     Exists,
+    /// El almacén, o lo que se le pide, no se puede abrir o leer.
     Open,
+    /// El motor de cifrado no está disponible.
     Engine,
+    /// El almacén pertenece al otro modo.
     Mode,
+    /// Otra sesión lo tiene abierto.
     Locked,
+    /// No se pudo guardar.
     Write,
     /// El borrado no se completó y puede quedar material que aún se abre.
     Wipe,
@@ -37,7 +44,7 @@ impl VaultError {
 impl std::fmt::Display for VaultError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Self::Phrase => "Revisa la frase y su confirmación (15 caracteres a 512 bytes)",
+            Self::Phrase => return phrase::write_policy(f),
             Self::Exists => "El almacén ya existe. No se ha sustituido",
             Self::Open => "No se puede abrir el almacén",
             Self::Engine => "El cifrado local no está disponible",
@@ -58,16 +65,20 @@ impl std::error::Error for VaultError {}
 /// Motivo por el que no se guardó o retiró la frase de coacción.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DuressError {
+    /// La frase actual no abre el almacén.
     Current,
+    /// La frase de coacción o su confirmación no cumplen la política.
     Phrase,
+    /// La frase de coacción es la misma que la del almacén.
     Same,
+    /// No se pudo guardar el cambio.
     Write,
 }
 impl std::fmt::Display for DuressError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             Self::Current => "La frase actual del almacén no es correcta",
-            Self::Phrase => "Revisa la frase y su confirmación (15 caracteres a 512 bytes)",
+            Self::Phrase => return phrase::write_policy(f),
             Self::Same => "La frase de coacción debe ser distinta de la frase del almacén",
             Self::Write => "No se pudo guardar el cambio. No se ha modificado nada",
         })
@@ -75,44 +86,43 @@ impl std::fmt::Display for DuressError {
 }
 impl std::error::Error for DuressError {}
 
-/// Parte de un archivo de intercambio que no tiene la forma esperada.
+/// Confirmación expresa que una acción irreversible exige a la persona.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Malformed {
-    /// El sobre no dice de qué tipo es.
-    Format,
-    /// Falta el identificador del recibo.
-    Reference,
-    /// La entrega firmada no viaja como texto.
-    Delivery,
-    /// La entrega no declara sus posiciones.
-    Positions,
-    /// La petición no declara una posición válida.
-    Slot,
-}
-impl Malformed {
-    fn text(self) -> &'static str {
-        match self {
-            Self::Format => "Formato incompatible",
-            Self::Reference => "Referencia inválida",
-            Self::Delivery => "Entrega inválida",
-            Self::Positions => "Posiciones inválidas",
-            Self::Slot => "Posición inválida",
-        }
-    }
+pub enum Confirmation {
+    /// Repetir la frase al crear un almacén.
+    NewPhrase,
+    /// Confirmar el borrado de un expediente.
+    DeleteCase,
+    /// Confirmar el borrado de pánico.
+    Wipe,
 }
 
-/// Fallo de un caso de uso: el error de la capa que lo originó o una entrada inválida.
+/// Código estable de una entrada que no se pudo leer.
+pub const INPUT_CODE: &str = "APP_INPUT";
+
+/// Fallo de un caso de uso: el error de la capa que lo originó o una regla
+/// de la aplicación que no se cumple. El código y el texto de las reglas
+/// propias los pone la presentación.
 #[derive(Debug, PartialEq, Eq)]
 pub enum AppError {
+    /// Rechazo del dominio.
     Protocol(Error),
+    /// Fallo del almacén.
     Vault(VaultError),
+    /// Conversación exportada que no se acepta.
     Import(ImportError),
+    /// Envío por códigos que no se puede preparar o leer.
     Codes(CodeError),
+    /// El archivo elegido no se pudo leer.
     Input,
-    /// El archivo de intercambio se lee, pero le falta una parte.
-    Malformed(Malformed),
     /// El archivo de intercambio es de un tipo que el modo dado no abre.
     ExchangeKind(Mode),
+    /// Falta una confirmación expresa de la persona.
+    Unconfirmed(Confirmation),
+    /// La acción necesita un modo elegido.
+    ModeRequired,
+    /// La carpeta privada de los almacenes no se pudo preparar.
+    Directory,
 }
 impl From<Error> for AppError {
     fn from(e: Error) -> Self {
@@ -134,41 +144,3 @@ impl From<CodeError> for AppError {
         Self::Codes(e)
     }
 }
-impl From<Malformed> for AppError {
-    fn from(e: Malformed) -> Self {
-        Self::Malformed(e)
-    }
-}
-impl AppError {
-    /// Código estable para diagnóstico; no contiene datos del usuario.
-    pub fn code(&self) -> &'static str {
-        match self {
-            Self::Protocol(e) => e.code(),
-            Self::Vault(e) => e.code(),
-            Self::Import(e) => e.code(),
-            Self::Codes(e) => e.code(),
-            Self::Input => "APP_INPUT",
-            Self::Malformed(_) => "UI_DOCUMENT",
-            Self::ExchangeKind(_) => "UI_EXCHANGE_KIND",
-        }
-    }
-}
-impl std::fmt::Display for AppError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Protocol(e) => e.fmt(f),
-            Self::Vault(e) => e.fmt(f),
-            Self::Import(e) => e.fmt(f),
-            Self::Codes(e) => e.fmt(f),
-            Self::Input => f.write_str("Archivo incompatible o ilegible"),
-            Self::Malformed(part) => f.write_str(part.text()),
-            Self::ExchangeKind(Mode::Source) => {
-                f.write_str("En este modo solo se abren peticiones")
-            }
-            Self::ExchangeKind(Mode::Viewer) => {
-                f.write_str("En este modo solo se abren entregas o ampliaciones")
-            }
-        }
-    }
-}
-impl std::error::Error for AppError {}

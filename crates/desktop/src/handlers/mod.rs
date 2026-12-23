@@ -1,6 +1,6 @@
 //! Un método del controlador por acción, repartidos por área. Aquí queda lo
-//! que comparten los dos modos: abrir un archivo de intercambio, cerrar una
-//! exportación y repetir una salida reservada.
+//! que comparten los dos modos: abrir un archivo de intercambio y cerrar una
+//! exportación.
 pub(super) mod codes;
 mod demo;
 mod duress;
@@ -12,25 +12,19 @@ mod viewer;
 use super::{
     LOG_TARGET,
     action::DesktopMode,
-    controller::{Controller, Dialogs},
+    controller::{Controller, Dialogs, FileKind},
     failure::Failure,
-    session::Pending,
-    view::{PreviewView, reveal},
+    routing::{ExchangeAction, Medium},
 };
-use sealedlines_app::{self as app, ExportResult, Mode, Output, retry::RetryPreview};
-use sealedlines_protocol::Operation;
+use sealedlines_app::{self as app, ExportResult, Output};
 use std::path::PathBuf;
 
-/// Palabra del registro para un sobre de un tipo que este lector no conoce.
-const KIND_OTHER: &str = "other";
-
 /// Medio de una salida: códigos en pantalla o la ruta elegida en el diálogo.
-/// Sin códigos y sin ruta, la persona canceló.
-fn output(codes: bool, path: &Option<PathBuf>) -> Option<Output<'_>> {
-    if codes {
-        Some(Output::Codes)
-    } else {
-        path.as_deref().map(Output::File)
+/// Como archivo y sin ruta, la persona canceló.
+fn output(medium: Medium, path: &Option<PathBuf>) -> Option<Output<'_>> {
+    match medium {
+        Medium::Codes => Some(Output::Codes),
+        Medium::File => path.as_deref().map(Output::File),
     }
 }
 /// Solo una palabra fija por variante: llevan identificadores dentro.
@@ -70,6 +64,32 @@ fn log_export(result: &ExportResult) {
 }
 
 impl Controller {
+    pub(super) fn handle_exchange(
+        &mut self,
+        action: ExchangeAction,
+        dialogs: &dyn Dialogs,
+    ) -> Result<(), Failure> {
+        match action {
+            ExchangeAction::PreviewInitial { label, slots } => self.preview_initial(label, &slots),
+            ExchangeAction::Commit {
+                preview_id,
+                confirm_all,
+                medium,
+            } => self.commit(&preview_id, confirm_all, medium, dialogs),
+            ExchangeAction::Decide {
+                preview_id,
+                decision,
+                medium,
+            } => self.decide(&preview_id, decision, medium, dialogs),
+            ExchangeAction::Choose => self.choose_exchange(dialogs),
+            ExchangeAction::AcceptDelivery { preview_id } => self.accept_delivery(&preview_id),
+            ExchangeAction::Request { position, medium } => self.request(position, medium, dialogs),
+            ExchangeAction::Compare { id } => self.compare(&id),
+            ExchangeAction::CancelRequest { position } => self.cancel_request(position),
+            ExchangeAction::ReactivateRequest { position } => self.reactivate_request(position),
+        }
+    }
+    /// Cierra una exportación: anota su resultado y enseña lo que toca.
     fn finish_export(&mut self, result: ExportResult) -> Result<(), Failure> {
         log_export(&result);
         match result {
@@ -113,16 +133,14 @@ impl Controller {
         let viewer = self.session.mode == Some(DesktopMode::Viewer);
         let current = self.focus.current.clone();
         let vault = self.vault()?;
-        if let Some(id) = current.filter(|_| viewer)
-            && !vault.load_viewer(&id)?.can_exchange()
-        {
-            return Err(sealedlines_protocol::Error::CompareMismatch.into());
+        if let Some(id) = current.filter(|_| viewer) {
+            app::cases::check_exchange(vault, &id)?;
         }
         Ok(())
     }
-    pub(super) fn choose_exchange(&mut self, dialogs: &dyn Dialogs) -> Result<(), Failure> {
+    fn choose_exchange(&mut self, dialogs: &dyn Dialogs) -> Result<(), Failure> {
         self.require_exchange()?;
-        let path = dialogs.open(false);
+        let path = dialogs.open(FileKind::Exchange);
         self.vault()?;
         if path.is_none() {
             tracing::debug!(
@@ -140,13 +158,14 @@ impl Controller {
     }
     /// Bytes de un archivo de intercambio, vengan del diálogo o de la cámara:
     /// las mismas comprobaciones y la misma vista de decisión.
-    fn open_exchange(&mut self, bytes: Vec<u8>) -> Result<(), Failure> {
+    pub(super) fn open_exchange(&mut self, bytes: Vec<u8>) -> Result<(), Failure> {
         let incoming = app::import::classify(bytes)?;
-        let kind = incoming.kind().map_or(KIND_OTHER, Operation::as_str);
-        let source = self.session.mode == Some(DesktopMode::Source);
+        let kind = incoming.kind().as_str();
+        // Quien llega aquí tiene el almacén abierto y, por tanto, un modo.
+        let mode = self.session.mode.unwrap_or(DesktopMode::Viewer);
+        let source = mode == DesktopMode::Source;
         let size = incoming.size();
-        let mode = if source { Mode::Source } else { Mode::Viewer };
-        if !incoming.belongs_to(mode) {
+        if !incoming.belongs_to(mode.core()) {
             tracing::warn!(
                 target: LOG_TARGET,
                 event_name = "exchange.kind_rejected",
@@ -170,25 +189,6 @@ impl Controller {
             kind,
             bytes = size,
             "Archivo de intercambio comprobado; pendiente de decisión"
-        );
-        Ok(())
-    }
-    /// Vuelve a enseñar una salida reservada antes de exportarla otra vez.
-    pub(super) fn retry(&mut self, operation: String) -> Result<(), Failure> {
-        let id = self.id()?;
-        let (positions, lines) = match app::retry::preview_retry(self.vault()?, &id, &operation)? {
-            RetryPreview::Request { position } => (vec![position], Vec::new()),
-            RetryPreview::Delivery { lines, positions } => {
-                let lines = reveal(&lines, |position| positions.contains(&position));
-                (positions, lines)
-            }
-        };
-        self.show_ticket(
-            Pending::Retry {
-                id: id.clone(),
-                operation,
-            },
-            PreviewView::of_retry(id, positions, lines),
         );
         Ok(())
     }

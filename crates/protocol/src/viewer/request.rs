@@ -1,11 +1,12 @@
 //! Peticiones de contexto del visor: una por posición privada, que se puede
 //! cancelar y volver a activar.
 use super::{Comparison, LOG_TARGET, ViewerCase};
-use crate::{Document, Error, Operation, limits::REQUEST_FORMAT_VERSION, read_document};
+use crate::{Envelope, Error, document::request_envelope, entropy, limits::REQUEST_FORMAT_VERSION};
 
 /// Petición de contexto emitida por este expediente.
 #[derive(Clone)]
 pub(super) struct ContextRequest {
+    /// Identificador de la petición.
     pub(super) id: String,
     /// Sobre de la petición, tal como se exporta.
     pub(super) envelope: Vec<u8>,
@@ -30,6 +31,7 @@ impl ViewerCase {
     pub fn can_exchange(&self) -> bool {
         self.comparison != Comparison::Mismatch
     }
+    /// Falla si el cotejo discrepa.
     fn exchange_open(&self) -> Result<(), Error> {
         if self.can_exchange() {
             Ok(())
@@ -37,6 +39,7 @@ impl ViewerCase {
             Err(Error::CompareMismatch)
         }
     }
+    /// Estado de la petición de una posición.
     fn state_of(&self, position: u16, request: &ContextRequest) -> RequestState {
         if self.lines.contains_key(&position) {
             RequestState::Satisfied
@@ -56,7 +59,7 @@ impl ViewerCase {
     /// La posición existe en el recibo y sigue privada: `Profile` si queda
     /// fuera del tramo y `AlreadyExposed` si ya está a la vista.
     pub fn check_position(&self, position: u16) -> Result<(), Error> {
-        if position == 0 || position > self.n {
+        if position == 0 || position > self.total {
             return Err(Error::Profile);
         }
         if self.lines.contains_key(&position) {
@@ -102,16 +105,15 @@ impl ViewerCase {
         if let Some(request) = self.requests.get(&position) {
             return Ok(reuse_request(request));
         }
-        let id = uuid::Uuid::new_v4().to_string();
-        let envelope = serde_json::to_vec(&serde_json::json!({
-            "v": REQUEST_FORMAT_VERSION,
-            "kind": Operation::Request.as_str(),
-            "receiptId": self.receipt_id,
-            "requestId": id,
-            "slot": position,
-        }))
+        let id = entropy::identifier();
+        let envelope = serde_json::to_vec(&request_envelope(
+            REQUEST_FORMAT_VERSION,
+            &self.receipt_id,
+            &id,
+            position,
+        ))
         .map_err(|_| Error::Format)?;
-        read_document(Document::Envelope, &envelope)?;
+        Envelope::read(&envelope)?;
         self.pending.insert(id.clone(), position);
         self.requests.insert(
             position,
@@ -143,6 +145,16 @@ impl ViewerCase {
             .get(&position)
             .filter(|request| request.active)
             .map(|request| request.envelope.as_slice())
+            .ok_or(Error::RequestMismatch)
+    }
+
+    /// Identificador de la petición activa de una posición, con las mismas
+    /// comprobaciones que [`Self::request_bytes`].
+    pub fn request_id(&self, position: u16) -> Result<&str, Error> {
+        self.request_bytes(position)?;
+        self.requests
+            .get(&position)
+            .map(|request| request.id.as_str())
             .ok_or(Error::RequestMismatch)
     }
 

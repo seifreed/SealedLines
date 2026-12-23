@@ -1,85 +1,41 @@
-//! Composición para las pruebas con SQLCipher y disco reales: los casos de
-//! uso de `app` sobre los adaptadores de este árbol, con la firma que tenían
-//! antes de trabajar contra puertos. Solo existe con la característica
-//! `testing`, que se activa desde dev-dependencies.
-use super::{DiskFiles, SystemClock, vault::Vault};
-use sealedlines_app::{
-    AppError, ExportResult, Output, grant, import, initial, ports::Exchange, request, retry,
-};
-use sealedlines_protocol::{ImportResult, SourceCase, SourcePreview, transcript::ImportSession};
-use std::path::Path;
+//! Soporte de las pruebas con SQLCipher y disco reales, para este crate y
+//! para `sealedlines-desktop`. Solo existe con la característica `testing`,
+//! que se activa desde dev-dependencies.
+use super::{DiskFiles, SystemClock};
+use sealedlines_app::ports::{CaseStore, Exchange};
 
-fn exchange(vault: &mut Vault) -> Exchange<'_> {
-    Exchange {
-        store: vault,
-        files: &DiskFiles,
-        clock: &SystemClock,
+pub use super::vault::test_support::raw_connection;
+
+/// Candado único de las pruebas que abren almacenes: los procesos del harness
+/// no deben heredar fugazmente bloqueos de otras pruebas.
+pub static TEST_LOCK: TestLock = TestLock(std::sync::Mutex::new(()));
+
+/// Serializa las pruebas que abren almacenes. Al primer uso deja además un
+/// registro `tracing` vacío y permanente: tracing-core, mientras solo ha visto
+/// un registro vivo, fija el interés de un punto de emisión nuevo con el
+/// registro del hilo que lo estrena, y si ese hilo no captura el punto queda
+/// desactivado para la prueba que sí captura en otro hilo (se perdía
+/// `issuance.created` a nivel INFO). Con dos registros vivos ese atajo no se usa.
+pub struct TestLock(std::sync::Mutex<()>);
+impl TestLock {
+    /// Una prueba que falla con el candado tomado lo deja envenenado. El
+    /// candado no protege ningún dato, solo el turno: se recupera para que las
+    /// demás pruebas no caigan en cascada y oculten el fallo real.
+    pub fn lock(&self) -> std::sync::MutexGuard<'_, ()> {
+        static ANCHOR: std::sync::OnceLock<tracing::Dispatch> = std::sync::OnceLock::new();
+        ANCHOR.get_or_init(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()));
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
-/// [`import::read_exchange`] sobre el disco real.
-pub fn read_exchange(path: &Path) -> Result<Vec<u8>, AppError> {
-    import::read_exchange(&DiskFiles, path)
-}
-/// [`import::read_transcript`] sobre el disco real.
-pub fn read_transcript(path: &Path) -> Result<ImportSession, AppError> {
-    import::read_transcript(&DiskFiles, path)
-}
-/// [`import::read_bounded`] sobre el disco real.
-pub fn read_bounded(path: &Path, limit: usize) -> Result<Vec<u8>, AppError> {
-    import::read_bounded(&DiskFiles, path, limit)
-}
-/// [`initial::commit_initial`] sobre almacén, disco y reloj reales.
-pub fn commit_initial(
-    vault: &mut Vault,
-    source: SourceCase,
-    preview: SourcePreview,
-    output: Option<Output<'_>>,
-    confirm_all: bool,
-) -> Result<ExportResult, AppError> {
-    initial::commit_initial(&mut exchange(vault), source, preview, output, confirm_all)
-}
-/// [`grant::decide_request`] sobre almacén, disco y reloj reales.
-pub fn decide_request(
-    vault: &mut Vault,
-    id: &str,
-    preview: SourcePreview,
-    approve: bool,
-    output: Option<Output<'_>>,
-    confirm_all: bool,
-) -> Result<ExportResult, AppError> {
-    grant::decide_request(
-        &mut exchange(vault),
-        id,
-        preview,
-        approve,
-        output,
-        confirm_all,
-    )
-}
-/// [`initial::accept_initial`] sobre el almacén real.
-pub fn accept_initial(vault: &mut Vault, bytes: &[u8]) -> Result<String, AppError> {
-    initial::accept_initial(vault, bytes)
-}
-/// [`grant::accept_grant`] sobre el almacén real.
-pub fn accept_grant(vault: &mut Vault, id: &str, bytes: &[u8]) -> Result<ImportResult, AppError> {
-    grant::accept_grant(vault, id, bytes)
-}
-/// [`request::make_request`] sobre almacén, disco y reloj reales.
-pub fn make_request(
-    vault: &mut Vault,
-    id: &str,
-    position: u16,
-    output: Option<Output<'_>>,
-) -> Result<ExportResult, AppError> {
-    request::make_request(&mut exchange(vault), id, position, output)
-}
-/// [`retry::retry_export`] sobre almacén, disco y reloj reales.
-pub fn retry_export(
-    vault: &mut Vault,
-    id: &str,
-    operation: &str,
-    output: Option<Output<'_>>,
-) -> Result<ExportResult, AppError> {
-    retry::retry_export(&mut exchange(vault), id, operation, output)
+/// Puertos de un caso de uso de intercambio sobre un almacén abierto, con el
+/// disco y el reloj reales.
+pub fn exchange(store: &mut dyn CaseStore) -> Exchange<'_> {
+    Exchange {
+        store,
+        files: &DiskFiles,
+        clock: &SystemClock,
+    }
 }

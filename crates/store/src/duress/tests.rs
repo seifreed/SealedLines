@@ -1,15 +1,34 @@
 use super::*;
+use crate::test_support::TEST_LOCK;
 use sealedlines_app::DuressError;
-use sealedlines_protocol::{
-    FrozenLine, SourceCase,
-    test_support::{SystemTimed as _, TEST_LOCK},
-};
+use sealedlines_app::ports::Cases as _;
+use sealedlines_protocol::Decision;
+use sealedlines_protocol::{FrozenLine, SourceCase, test_support::SystemTimed as _};
 use std::time::Instant;
 
+/// Aprobar una vista que no deja todo el tramo a la vista.
+const APPROVE: Decision = Decision::Approve { confirm_all: false };
+/// Aprobar confirmando que todo el tramo quedará visible.
+const APPROVE_ALL: Decision = Decision::Approve { confirm_all: true };
 const REAL: &str = "frase real sintética de las pruebas";
 const DURESS: &str = "frase de coacción sintética de pruebas";
 const WRONG: &str = "otra frase sintética que no abre nada";
 
+/// El caso de uso de la frase de coacción sobre la puerta real del almacén
+/// `store`.
+fn configure(
+    store: &Path,
+    current: &Zeroizing<String>,
+    phrase: &Zeroizing<String>,
+    confirmation: &Zeroizing<String>,
+) -> Result<(), DuressError> {
+    let gate = crate::VaultGate::new(store.parent().unwrap().to_path_buf());
+    let mode = Mode::ALL
+        .into_iter()
+        .find(|mode| store.file_name().unwrap() == store_name(*mode))
+        .unwrap();
+    sealedlines_app::session::configure_duress(&gate, mode, current, phrase, confirmation)
+}
 fn secret(text: &str) -> Zeroizing<String> {
     Zeroizing::new(text.into())
 }
@@ -45,9 +64,9 @@ fn populated(root: &Path) -> (PathBuf, String) {
         "Destino ficticio".into(),
     )
     .unwrap();
-    case.decide(case.preview_initial(&[3]).unwrap(), true, false)
+    case.decide_now(case.preview_initial_now(&[3]).unwrap(), APPROVE)
         .unwrap();
-    vault.save_source(&case).unwrap();
+    vault.save_source(&case, None).unwrap();
     let id = case.receipt_id().to_owned();
     vault.lock();
     (store, id)
@@ -204,9 +223,9 @@ fn duress_phrase_destroys_both_modes_and_opens_an_empty_store() {
         "Destino ficticio".into(),
     )
     .unwrap();
-    case.decide(case.preview_initial(&[1]).unwrap(), true, true)
+    case.decide_now(case.preview_initial_now(&[1]).unwrap(), APPROVE_ALL)
         .unwrap();
-    vault.save_source(&case).unwrap();
+    vault.save_source(&case, None).unwrap();
     vault.lock();
     let vault = unlock(root, Mode::Source, secret(DURESS)).unwrap();
     assert_eq!(vault.list_cases(0).unwrap().len(), 1);

@@ -4,9 +4,11 @@ use super::super::{
     LOG_TARGET,
     controller::Controller,
     failure::{Failure, no_demo},
+    routing::DemoAction,
     view::{Exposure, Line, Screen, reveal, visible_lines},
 };
-use sealedlines_app::demo::{Demo, DemoError, Step};
+use sealedlines_app::demo::{Demo, DemoError, Forgery, Step};
+use sealedlines_protocol::Decision;
 
 /// Pantalla del ejemplo con las líneas dadas y lo que el propio ejemplo
 /// señala en ellas.
@@ -25,16 +27,17 @@ fn screen(demo: &Demo, lines: Vec<Line>) -> Screen {
 fn viewer_screen(demo: &Demo) -> Screen {
     screen(demo, visible_lines(demo.viewer()))
 }
-fn check_kind(different_receipt: bool) -> &'static str {
-    if different_receipt {
-        "other_receipt"
-    } else {
-        "tampered"
-    }
-}
 
 impl Controller {
-    pub(crate) fn demo(&mut self) -> Result<(), Failure> {
+    pub(crate) fn handle_demo(&mut self, action: DemoAction) -> Result<(), Failure> {
+        match action {
+            DemoAction::Start => self.demo(),
+            DemoAction::Step(decision) => self.demo_step(decision),
+            DemoAction::Check(forgery) => self.demo_check(forgery),
+            DemoAction::Recipient => self.demo_recipient(),
+        }
+    }
+    fn demo(&mut self) -> Result<(), Failure> {
         self.lock();
         self.session.mode = None;
         let demo = Demo::start(&*self.adapters.clock)?;
@@ -48,7 +51,7 @@ impl Controller {
         );
         Ok(())
     }
-    pub(crate) fn demo_recipient(&mut self) -> Result<(), Failure> {
+    fn demo_recipient(&mut self) -> Result<(), Failure> {
         let demo = self.demo.as_ref().ok_or_else(no_demo)?;
         let Screen::Demo { files, .. } = &mut self.display.screen else {
             return Err(no_demo());
@@ -63,28 +66,27 @@ impl Controller {
         *files = Some(known);
         Ok(())
     }
-    pub(crate) fn demo_check(&mut self, different_receipt: bool) -> Result<(), Failure> {
+    fn demo_check(&mut self, forgery: Forgery) -> Result<(), Failure> {
         let demo = self.demo.as_mut().ok_or_else(no_demo)?;
-        if let Err(error) = demo.check(&*self.adapters.clock, different_receipt) {
+        if let Err(error) = demo.check(&*self.adapters.clock, forgery) {
             if error == DemoError::VerifierAccepted {
                 tracing::error!(
                     target: LOG_TARGET,
                     event_name = "demo.verifier_accepted_tampered",
-                    kind = check_kind(different_receipt),
+                    kind = forgery.name(),
                     "El verificador aceptó una copia que debía rechazar"
                 );
             }
             return Err(error.into());
         }
-        self.display.message = if different_receipt {
-            "El verificador rechazó el otro recibo. Se conserva la última lectura válida y su referencia"
-        } else {
-            "El verificador rechazó la copia modificada. Se conserva la última lectura válida. Los cambios anteriores a la primera firma quedan fuera de esta comprobación"
+        self.display.message = match forgery {
+            Forgery::OtherReceipt => "El verificador rechazó el otro recibo. Se conserva la última lectura válida y su referencia",
+            Forgery::Tampered => "El verificador rechazó la copia modificada. Se conserva la última lectura válida. Los cambios anteriores a la primera firma quedan fuera de esta comprobación",
         }.into();
         tracing::debug!(
             target: LOG_TARGET,
             event_name = "demo.check",
-            kind = check_kind(different_receipt),
+            kind = forgery.name(),
             result = "rejected",
             "El verificador rechazó la copia de ensayo"
         );
@@ -93,20 +95,20 @@ impl Controller {
         }
         Ok(())
     }
-    pub(crate) fn demo_step(&mut self, approve: bool) -> Result<(), Failure> {
+    fn demo_step(&mut self, decision: Decision) -> Result<(), Failure> {
         let demo = self.demo.as_mut().ok_or_else(no_demo)?;
-        match demo.step(&*self.adapters.clock, approve)? {
+        match demo.step(&*self.adapters.clock, decision)? {
             Step::Asked { lines, visible } => {
                 let lines = reveal(&lines, |position| visible.contains(&position));
                 self.display.screen = screen(demo, lines);
             }
-            Step::Answered { granted } => {
-                self.display.message = if granted {
-                    "La ampliación conserva el mismo recibo inicial. Solo se añade 02"
-                } else {
-                    "Decisión local de la fuente: no se ha creado ninguna respuesta. El mensaje 02 sigue privado"
-                }
-                .into();
+            Step::Granted => {
+                self.display.message =
+                    "La ampliación conserva el mismo recibo inicial. Solo se añade 02".into();
+                self.display.screen = viewer_screen(demo);
+            }
+            Step::Denied => {
+                self.display.message = "Decisión local de la fuente: no se ha creado ninguna respuesta. El mensaje 02 sigue privado".into();
                 self.display.screen = viewer_screen(demo);
             }
             Step::Idle => {}
@@ -115,7 +117,7 @@ impl Controller {
             target: LOG_TARGET,
             event_name = "demo.step",
             stage = demo.stage().number(),
-            approve,
+            approve = decision != Decision::Deny,
             "Paso del ejemplo ficticio"
         );
         Ok(())

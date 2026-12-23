@@ -1,5 +1,9 @@
 use super::*;
-use crate::{SourceCase, ViewerCase, VisibleLine, test_support::SystemTimed as _, verify_initial};
+use crate::{
+    Decision, SourceCase, ViewerCase, VisibleLine, test_support::SystemTimed as _, verify_initial,
+};
+/// Aprobar una vista que no deja todo el tramo a la vista.
+const APPROVE: Decision = Decision::Approve { confirm_all: false };
 const ANDROID: &[u8] = include_bytes!("../../../../examples/whatsapp/android.txt");
 const IOS: &[u8] = include_bytes!("../../../../examples/whatsapp/ios.txt");
 fn parse(text: &str) -> ImportSession {
@@ -18,7 +22,7 @@ fn imp01_imp02_profiles_and_single_last_message() {
         assert_eq!(review.rows()[2].alias, "B");
         assert_eq!(session.review_range(4, 4).unwrap().rows()[0].alias, "A");
         let review = session.review_range(2, 4).unwrap();
-        let rows = session.accept(review, true, true, true).unwrap();
+        let rows = session.accept(&review, Confirmations::ALL).unwrap();
         assert_eq!(rows.len(), 3);
     }
     let text = std::str::from_utf8(ANDROID).unwrap().trim_end_matches('\n');
@@ -59,7 +63,7 @@ fn imp05_imp06_dates_encoding_and_nul() {
         session.review_range(1, 1),
         Err(ImportError::DateOrder)
     ));
-    session.set_date_order(true).unwrap();
+    session.set_date_order(DateOrder::DayMonth).unwrap();
     assert_eq!(session.date_order(), Some(DateOrder::DayMonth));
     assert!(
         session.records[0]
@@ -164,13 +168,13 @@ fn imp14_imp17_revision_confirmation_and_cancel() {
     let review = session.review_range(1, 1).unwrap();
     session.mark_barrier(3).unwrap();
     assert!(matches!(
-        session.accept(review, true, true, true),
+        session.accept(&review, Confirmations::ALL),
         Err(ImportError::Review)
     ));
     let mut session = parse(&lines(1));
     let review = session.review_range(1, 1).unwrap();
     assert!(matches!(
-        session.accept(review, true, false, true),
+        session.accept(&review, WITHOUT_PARTICIPANTS,),
         Err(ImportError::Review)
     ));
     let mut bytes = lines(3).into_bytes();
@@ -180,7 +184,7 @@ fn imp14_imp17_revision_confirmation_and_cancel() {
     assert_eq!(review.rows()[0].text, "Texto ficticio");
     session.review_range(2, 2).unwrap();
     assert!(matches!(
-        session.accept(review, true, true, true),
+        session.accept(&review, Confirmations::ALL),
         Err(ImportError::Review)
     ));
     drop(parse(&lines(1)));
@@ -230,7 +234,7 @@ fn imp_fixed_expected_contract_and_review_warnings() {
     let mut session = parse(
         "\u{200e}3/4/26, 9:15 - Álex: Parte: uno\n\u{200e}continuación\n3/4/26, 9:15 - A\u{301}lex: Otro",
     );
-    session.set_date_order(true).unwrap();
+    session.set_date_order(DateOrder::DayMonth).unwrap();
     let review = session.review_range(1, 2).unwrap();
     assert_eq!(review.rows()[0].alias, "A");
     assert_eq!(review.rows()[1].alias, "B");
@@ -251,18 +255,18 @@ fn imp15_imp16_imp18_import_to_two_deliveries() {
     let mut session = parse(text);
     let review = session.review_range(1, 3).unwrap();
     let mut source = SourceCase::new(
-        session.accept(review, true, true, true).unwrap(),
+        session.accept(&review, Confirmations::ALL).unwrap(),
         "DESTINO_LOCAL".into(),
     )
     .unwrap();
     let initial = source
-        .decide(source.preview_initial(&[3]).unwrap(), true, false)
+        .decide_now(source.preview_initial_now(&[3]).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
     let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
     let request = viewer.make_request(2).unwrap();
     let grant = source
-        .decide(source.preview_request(&request).unwrap(), true, false)
+        .decide_now(source.preview_request_now(&request).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
     viewer.incorporate(&grant).unwrap();
@@ -292,6 +296,19 @@ fn numbers(value: &serde_json::Value) -> Vec<usize> {
         .unwrap_or_default()
 }
 /// Comprueba una sesión ya leída contra su contrato de `esperado*.json`.
+/// Todas las confirmaciones menos la de los participantes.
+const WITHOUT_PARTICIPANTS: Confirmations = Confirmations {
+    participants: false,
+    ..Confirmations::ALL
+};
+/// Orden que indica la persona: día primero o mes primero.
+fn person_order(day_first: bool) -> DateOrder {
+    if day_first {
+        DateOrder::DayMonth
+    } else {
+        DateOrder::MonthDay
+    }
+}
 fn check_contract(name: &str, mut session: ImportSession, contract: &serde_json::Value) {
     assert_eq!(session.profile().token(), contract["profile"], "{name}");
     assert_eq!(session.records().len(), contract["records"], "{name}");
@@ -316,7 +333,7 @@ fn check_contract(name: &str, mut session: ImportSession, contract: &serde_json:
             Err(ImportError::DateOrder)
         ));
         session
-            .set_date_order(day_first.as_bool().unwrap())
+            .set_date_order(person_order(day_first.as_bool().unwrap()))
             .unwrap();
     }
     let barriers: Vec<_> = session
@@ -491,7 +508,7 @@ fn imp21_date_order_is_proven_by_the_file_or_asked() {
     // Lo que demuestra el archivo no se puede cambiar a mano.
     let revision = session.revision;
     assert!(matches!(
-        session.set_date_order(true),
+        session.set_date_order(DateOrder::DayMonth),
         Err(ImportError::DateOrder)
     ));
     assert_eq!(session.revision, revision);
@@ -506,7 +523,7 @@ fn imp21_date_order_is_proven_by_the_file_or_asked() {
     assert_eq!(session.date_order(), None);
     assert_eq!(session.date_question(), Some((1, 2)));
     assert!(session.records().iter().all(|r| r.warnings.is_empty()));
-    session.set_date_order(true).unwrap();
+    session.set_date_order(DateOrder::DayMonth).unwrap();
     // 1 de febrero y después 2 de enero: retrocede.
     assert!(
         session.records()[1]
@@ -516,7 +533,7 @@ fn imp21_date_order_is_proven_by_the_file_or_asked() {
     let stale = session.review_range(1, 2).unwrap();
     assert!(stale.warnings().contains(&Warning::AmbiguousDate));
     // Cambiar la respuesta invalida la revisión anterior.
-    session.set_date_order(false).unwrap();
+    session.set_date_order(DateOrder::MonthDay).unwrap();
     assert_eq!(session.date_order(), Some(DateOrder::MonthDay));
     assert!(session.date_order_by_person());
     assert!(
@@ -525,7 +542,7 @@ fn imp21_date_order_is_proven_by_the_file_or_asked() {
             .contains(&Warning::ClockBackwards)
     );
     assert!(matches!(
-        session.accept(stale, true, true, true),
+        session.accept(&stale, Confirmations::ALL),
         Err(ImportError::Review)
     ));
 }
@@ -654,7 +671,7 @@ fn imp23_telegram_single_chat_json() {
             .unwrap();
     assert_eq!(session.date_order(), Some(DateOrder::YearFirst));
     assert_eq!(session.date_question(), None);
-    assert!(session.set_date_order(true).is_err());
+    assert!(session.set_date_order(DateOrder::DayMonth).is_err());
     // Texto con formato: se concatena literal, sin etiquetas ni enlaces activos.
     let review = session.review_range(6, 7).unwrap();
     assert_eq!(
@@ -862,9 +879,9 @@ fn read_new_sources_and_rejections(json: &str) {
     ImportSession::parse_telegram(json.as_bytes()).unwrap();
     let mut session = parse("3/4/26, 9:15 - ALIAS_CENTINELA: CUERPO_CENTINELA");
     assert!(session.review_range(1, 1).is_err());
-    session.set_date_order(true).unwrap();
+    session.set_date_order(DateOrder::DayMonth).unwrap();
     let mut proven = parse("21/12/26, 9:15 - ALIAS_CENTINELA: CUERPO_CENTINELA");
-    assert!(proven.set_date_order(false).is_err());
+    assert!(proven.set_date_order(DateOrder::MonthDay).is_err());
     for (bytes, reason) in [
         (json.replace("\"messages\"", "\"chats\""), "account_export"),
         (json.replace("\"messages\"", "\"otros\""), "not_chat"),
@@ -974,13 +991,13 @@ fn log_review_accept_and_barrier_events() {
         session.mark_barrier(27).unwrap();
         let stale = session.review_range(1, 2).unwrap();
         session.mark_barrier(26).unwrap();
-        assert!(session.accept(stale, true, true, true).is_err());
+        assert!(session.accept(&stale, Confirmations::ALL).is_err());
         let mut session = parse(&text);
         let review = session.review_range(1, 2).unwrap();
-        assert!(session.accept(review, true, false, true).is_err());
+        assert!(session.accept(&review, WITHOUT_PARTICIPANTS,).is_err());
         let mut session = parse(&text);
         let review = session.review_range(1, 5).unwrap();
-        session.accept(review, true, true, true).unwrap();
+        session.accept(&review, Confirmations::ALL).unwrap();
     });
     // Los submódulos del importador siguen emitiendo como `transcript`.
     assert!(events.iter().all(|e| e["component"] == "transcript"));
@@ -1033,7 +1050,7 @@ fn segments(file: &[u8], into: &mut Vec<String>) {
         return;
     };
     into.extend(delivery.split('.').map(str::to_owned));
-    let (_, payload) = crate::read_compact(delivery).unwrap();
+    let (_, payload) = crate::test_support::read_compact(delivery).unwrap();
     let payload: serde_json::Value = serde_json::from_slice(&payload).unwrap();
     into.push(payload["receiptId"].as_str().unwrap().into());
     if let Some(id) = payload.get("requestId").and_then(|v| v.as_str()) {
@@ -1061,13 +1078,13 @@ fn full_flow_with_rejections(text: &str) -> Vec<String> {
     assert!(session.review_range(1, 9).is_err());
     let review = session.review_range(1, 3).unwrap();
     let mut source = SourceCase::new(
-        session.accept(review, true, true, true).unwrap(),
+        session.accept(&review, Confirmations::ALL).unwrap(),
         "DESTINO_CENTINELA".into(),
     )
     .unwrap();
     secrets.push(source.receipt_id().to_owned());
     let initial = source
-        .decide(source.preview_initial(&[3]).unwrap(), true, false)
+        .decide_now(source.preview_initial_now(&[3]).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
     let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
@@ -1080,15 +1097,15 @@ fn full_flow_with_rejections(text: &str) -> Vec<String> {
     let denied = viewer.make_request(1).unwrap();
     assert!(
         source
-            .decide(source.preview_request(&denied).unwrap(), false, false)
+            .decide_now(source.preview_request_now(&denied).unwrap(), Decision::Deny)
             .unwrap()
             .is_none()
     );
     let grant = source
-        .decide(source.preview_request(&request).unwrap(), true, false)
+        .decide_now(source.preview_request_now(&request).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
-    assert!(source.preview_request(&request).is_err());
+    assert!(source.preview_request_now(&request).is_err());
     // Una entrega manipulada pasa por los rechazos de verificación.
     let mut tampered = grant.clone();
     let at = tampered.len() - 12;
@@ -1115,18 +1132,18 @@ fn accepted_flow(text: &str) {
     let mut session = parse(text);
     let review = session.review_range(1, 3).unwrap();
     let mut source = SourceCase::new(
-        session.accept(review, true, true, true).unwrap(),
+        session.accept(&review, Confirmations::ALL).unwrap(),
         "DESTINO_CENTINELA".into(),
     )
     .unwrap();
     let initial = source
-        .decide(source.preview_initial(&[3]).unwrap(), true, false)
+        .decide_now(source.preview_initial_now(&[3]).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
     let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
     let request = viewer.make_request(2).unwrap();
     let grant = source
-        .decide(source.preview_request(&request).unwrap(), true, false)
+        .decide_now(source.preview_request_now(&request).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
     viewer.incorporate(&grant).unwrap();

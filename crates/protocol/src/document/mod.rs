@@ -1,5 +1,6 @@
 //! Lectura estructural de los documentos v1 y v2: tamaño, JSON estricto,
 //! esquema y reglas propias de cada uno. No comprueba ninguna firma.
+mod altered;
 mod compact;
 mod delivery;
 mod disclosure;
@@ -10,7 +11,12 @@ mod strict;
 #[cfg(test)]
 mod tests;
 
-pub use compact::read_compact;
+pub use altered::altered_copy;
+pub(crate) use compact::read_compact;
+pub use envelope::{Declared, Envelope};
+pub(crate) use envelope::{
+    DeliveryClaims, answer_request, delivery_claims, delivery_envelope, request_envelope,
+};
 
 use crate::{
     Error,
@@ -22,11 +28,16 @@ use serde_json::Value;
 
 /// Clase de documento del formato, cada una con su contrato y su límite.
 #[derive(Clone, Copy)]
-pub enum Document {
+pub(crate) enum Document {
+    /// Sobre de intercambio.
     Envelope,
+    /// Cabecera JOSE.
     Header,
+    /// Contenido firmado de una entrega.
     Delivery,
+    /// Contenido firmado del recibo.
     Receipt,
+    /// Revelación de una línea.
     Disclosure,
 }
 
@@ -101,7 +112,7 @@ fn because(reason: &'static str, error: Error) -> Rejection {
 }
 
 /// Devuelve JSON no verificado. No debe proyectarse a una vista de mensajes.
-pub fn read_document(document: Document, bytes: &[u8]) -> Result<Value, Error> {
+pub(crate) fn read_document(document: Document, bytes: &[u8]) -> Result<Value, Error> {
     match read_inner(document, bytes) {
         Ok(value) => {
             // Las revelaciones se leen una vez por línea: no dejan evento propio,
@@ -141,7 +152,8 @@ fn read_inner(document: Document, bytes: &[u8]) -> Result<Value, Rejection> {
     if bytes.len() > limit {
         return Err(over(limit));
     }
-    let value = strict::parse_classified(bytes).map_err(|reason| because(reason, Error::Format))?;
+    let value =
+        strict::parse_classified(bytes).map_err(|flaw| because(flaw.reason(), Error::Format))?;
     let schema = Schema::of(document, &value)?;
     if matches!(document, Document::Envelope) {
         envelope::check_request_size(&value, bytes.len())?;
@@ -161,7 +173,9 @@ fn decode(text: &str, limit: usize, exact: Option<usize>) -> Result<Vec<u8>, Rej
     if bytes.len() > limit {
         return Err(over(limit));
     }
-    if exact.is_some_and(|n| bytes.len() != n) || BASE64_URL_SAFE_NO_PAD.encode(&bytes) != text {
+    if exact.is_some_and(|size| bytes.len() != size)
+        || BASE64_URL_SAFE_NO_PAD.encode(&bytes) != text
+    {
         return Err(because("base64", Error::Format));
     }
     Ok(bytes)

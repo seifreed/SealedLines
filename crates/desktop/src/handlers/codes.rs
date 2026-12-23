@@ -5,14 +5,16 @@ use super::super::{
     action::Action,
     controller::Controller,
     failure::{Failure, UI_STATE, fail},
+    routing::CodesAction,
     view::Screen,
 };
-use sealedlines_app as app;
+use sealedlines_app::{self as app, OperationId};
 use sealedlines_protocol::codes::{self, Assembler, CodeError, Progress};
 
 /// Lectura con cámara en curso. Solo existe mientras la pantalla del lector
 /// está abierta; no guarda imágenes.
 pub(crate) struct Scan {
+    /// Tramas leídas hasta ahora.
     assembler: Assembler,
     /// Motivos de rechazo ya anotados: ninguno se repite en cada imagen.
     rejected: Vec<CodeError>,
@@ -40,9 +42,25 @@ impl Controller {
         }
         Ok(())
     }
+    pub(crate) fn handle_codes(&mut self, action: CodesAction) -> Result<(), Failure> {
+        match action {
+            CodesAction::Done => self.codes_done(),
+            CodesAction::ScanStart => self.scan_start(),
+            CodesAction::ScanFrame {
+                width,
+                height,
+                luma,
+            } => self.scan_frame(width, height, &luma),
+            CodesAction::ScanCancel => self.scan_cancel(),
+        }
+    }
     /// Muestra como códigos los bytes exactos de una salida ya reservada.
-    pub(super) fn show_codes(&mut self, id: String, operation: &str) -> Result<(), Failure> {
-        let reserved = app::retry::reserved_codes(self.vault()?, &id, operation)?;
+    pub(super) fn show_codes(
+        &mut self,
+        id: String,
+        operation_id: &OperationId,
+    ) -> Result<(), Failure> {
+        let reserved = app::retry::reserved_codes(self.vault()?, &id, operation_id)?;
         let kind = reserved.kind.as_str();
         tracing::info!(
             target: LOG_TARGET,
@@ -62,7 +80,7 @@ impl Controller {
         };
         Ok(())
     }
-    pub(crate) fn codes_done(&mut self) -> Result<(), Failure> {
+    fn codes_done(&mut self) -> Result<(), Failure> {
         self.vault()?;
         if !matches!(self.display.screen, Screen::Codes { .. }) {
             return Err(fail(UI_STATE, "No hay códigos en pantalla"));
@@ -70,7 +88,7 @@ impl Controller {
         self.display.message = "Códigos retirados. La salida sigue disponible en este expediente; mostrarla no confirma su recepción".into();
         self.open_case(self.id()?)
     }
-    pub(crate) fn scan_start(&mut self) -> Result<(), Failure> {
+    fn scan_start(&mut self) -> Result<(), Failure> {
         self.require_exchange()?;
         self.focus.ticket = None;
         self.scan = Some(Scan {
@@ -91,7 +109,7 @@ impl Controller {
         };
         Ok(())
     }
-    pub(crate) fn scan_cancel(&mut self) -> Result<(), Failure> {
+    fn scan_cancel(&mut self) -> Result<(), Failure> {
         self.vault()?;
         if self.scan.is_some() {
             tracing::info!(
@@ -113,12 +131,7 @@ impl Controller {
     }
     /// Una imagen de la cámara: busca códigos, incorpora las tramas y, con el
     /// envío completo, lo abre igual que un archivo elegido en el diálogo.
-    pub(crate) fn scan_frame(
-        &mut self,
-        width: usize,
-        height: usize,
-        luma: &str,
-    ) -> Result<(), Failure> {
+    fn scan_frame(&mut self, width: usize, height: usize, luma: &str) -> Result<(), Failure> {
         self.vault()?;
         if self.scan.is_none() {
             if matches!(self.display.screen, Screen::Scan { .. }) {

@@ -1,6 +1,7 @@
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
 use sealedlines_protocol::{
-    DELIVERY_LIMIT, Document, Error, REQUEST_LIMIT, read_compact, read_document,
+    DELIVERY_LIMIT, Error, REQUEST_LIMIT,
+    test_support::{Document, read_compact, read_document},
 };
 
 const INITIAL: &[u8] = include_bytes!("../../../examples/interop/01-inicial.slines");

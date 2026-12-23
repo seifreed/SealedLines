@@ -4,10 +4,10 @@ mod range;
 mod telegram;
 mod whatsapp;
 
-use crate::limits::TEXT_LIMIT;
+use crate::{entropy, limits::TEXT_LIMIT};
 
 pub use crate::limits::INPUT_LIMIT;
-pub use range::RangeReview;
+pub use range::{Confirmations, RangeReview};
 
 /// Destino de los eventos de todo el importador: los submódulos emiten con
 /// él para que `component` siga siendo `transcript`.
@@ -153,7 +153,9 @@ impl Record {
 }
 /// Conversación importada en memoria, mientras la persona la revisa.
 pub struct ImportSession {
-    id: uuid::Uuid,
+    /// Identificador de la sesión: ata cada revisión de tramo a su origen.
+    id: String,
+    /// Cambios hechos desde que se leyó el archivo.
     revision: u64,
     profile: Profile,
     records: Vec<Record>,
@@ -246,7 +248,7 @@ impl ImportSession {
     }
     fn new(profile: Profile, records: Vec<Record>, order: Option<DateOrder>) -> Self {
         Self {
-            id: uuid::Uuid::new_v4(),
+            id: entropy::identifier(),
             revision: 0,
             profile,
             records,
@@ -311,7 +313,12 @@ impl ImportSession {
         whatsapp::undecided_date(&self.records)
     }
     /// Respuesta de la persona cuando el archivo no demuestra el orden.
-    pub fn set_date_order(&mut self, day_first: bool) -> Result<(), ImportError> {
+    /// Solo puede elegir entre día o mes primero: el año primero no es
+    /// ambiguo y lo demuestra el archivo.
+    pub fn set_date_order(&mut self, order: DateOrder) -> Result<(), ImportError> {
+        if order == DateOrder::YearFirst {
+            return Err(ImportError::DateOrder);
+        }
         if self.order.is_some() && !self.order_by_person {
             tracing::warn!(
                 event_name = "import.date_order_rejected",
@@ -320,11 +327,6 @@ impl ImportSession {
             );
             return Err(ImportError::DateOrder);
         }
-        let order = if day_first {
-            DateOrder::DayMonth
-        } else {
-            DateOrder::MonthDay
-        };
         self.order = Some(order);
         self.order_by_person = true;
         self.revision += 1;

@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn v22_v27_role_mode_and_inactivity_clear_private_views() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = controller(temp.path().join("vaults"));
@@ -157,7 +157,7 @@ fn telegram_is_detected_from_the_file(c: &mut Controller, d: &Dialog, temp: &std
 }
 #[test]
 fn imp_desktop_date_question_error_codes_and_detected_source() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = controller(temp.path().join("vaults"));
@@ -299,7 +299,7 @@ fn viewer_sees_the_grant_until_locked(c: &mut Controller, d: &Dialog, id: String
 }
 #[test]
 fn v02_v05_v15_desktop_controller_full_flow_and_minimal_projections() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = controller(temp.path().join("vaults"));
@@ -310,7 +310,7 @@ fn v02_v05_v15_desktop_controller_full_flow_and_minimal_projections() {
 }
 #[test]
 fn v18_preview_expiry_and_demo_use_real_verifier_without_persistence() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let root = temp.path().join("vaults");

@@ -1,8 +1,8 @@
 //! Contratos JSON Schema integrados y elección del que corresponde a cada
 //! documento según su versión.
-use super::Document;
+use super::{Document, envelope::kind_of};
 use crate::{
-    Error, Operation,
+    Error, Operation, format,
     limits::{FIRST_FORMAT_VERSION, PADDED_FORMAT_VERSION},
 };
 use serde_json::Value;
@@ -11,27 +11,26 @@ use std::sync::LazyLock;
 /// Los cinco contratos v1 y los tres que cambian en la versión 2.
 #[derive(Clone, Copy)]
 pub(super) enum Schema {
+    /// Sobre v1.
     Envelope,
+    /// Cabecera JOSE.
     Header,
+    /// Entrega v1.
     Delivery,
+    /// Recibo v1.
     Receipt,
+    /// Revelación.
     Disclosure,
+    /// Sobre v2.
     EnvelopeV2,
+    /// Entrega v2.
     DeliveryV2,
+    /// Recibo v2.
     ReceiptV2,
 }
 
-/// Todos los contratos, en el orden de declaración de [`Schema`].
-const ALL: [Schema; 8] = [
-    Schema::Envelope,
-    Schema::Header,
-    Schema::Delivery,
-    Schema::Receipt,
-    Schema::Disclosure,
-    Schema::EnvelopeV2,
-    Schema::DeliveryV2,
-    Schema::ReceiptV2,
-];
+/// Número de contratos embebidos.
+const SCHEMA_COUNT: usize = 8;
 
 /// Por qué un contrato embebido no sirve. Solo puede darse por un defecto
 /// del repositorio, nunca por una entrada del usuario.
@@ -45,27 +44,63 @@ pub(super) enum Defect {
     Compile,
 }
 
-/// Compila los ocho contratos embebidos, en el orden de [`ALL`].
-pub(super) fn compile_all() -> Result<[jsonschema::Validator; 8], Defect> {
-    let mut validators = Vec::with_capacity(ALL.len());
-    for schema in ALL {
-        let schema: Value = serde_json::from_str(schema.source()).map_err(|_| Defect::Json)?;
-        jsonschema::meta::validate(&schema).map_err(|_| Defect::Contract)?;
-        validators.push(jsonschema::validator_for(&schema).map_err(|_| Defect::Compile)?);
+/// Los ocho contratos compilados, cada uno con su nombre.
+pub(super) struct Validators {
+    envelope: jsonschema::Validator,
+    header: jsonschema::Validator,
+    delivery: jsonschema::Validator,
+    receipt: jsonschema::Validator,
+    disclosure: jsonschema::Validator,
+    envelope_v2: jsonschema::Validator,
+    delivery_v2: jsonschema::Validator,
+    receipt_v2: jsonschema::Validator,
+}
+impl Validators {
+    fn of(&self, schema: Schema) -> &jsonschema::Validator {
+        match schema {
+            Schema::Envelope => &self.envelope,
+            Schema::Header => &self.header,
+            Schema::Delivery => &self.delivery,
+            Schema::Receipt => &self.receipt,
+            Schema::Disclosure => &self.disclosure,
+            Schema::EnvelopeV2 => &self.envelope_v2,
+            Schema::DeliveryV2 => &self.delivery_v2,
+            Schema::ReceiptV2 => &self.receipt_v2,
+        }
     }
-    validators.try_into().map_err(|_| Defect::Compile)
+}
+
+/// Compila un contrato embebido.
+fn compile(schema: Schema) -> Result<jsonschema::Validator, Defect> {
+    let schema: Value = serde_json::from_str(schema.source()).map_err(|_| Defect::Json)?;
+    jsonschema::meta::validate(&schema).map_err(|_| Defect::Contract)?;
+    jsonschema::validator_for(&schema).map_err(|_| Defect::Compile)
+}
+
+/// Compila los ocho contratos embebidos.
+pub(super) fn compile_all() -> Result<Validators, Defect> {
+    Ok(Validators {
+        envelope: compile(Schema::Envelope)?,
+        header: compile(Schema::Header)?,
+        delivery: compile(Schema::Delivery)?,
+        receipt: compile(Schema::Receipt)?,
+        disclosure: compile(Schema::Disclosure)?,
+        envelope_v2: compile(Schema::EnvelopeV2)?,
+        delivery_v2: compile(Schema::DeliveryV2)?,
+        receipt_v2: compile(Schema::ReceiptV2)?,
+    })
 }
 
 #[expect(
     clippy::expect_used,
     reason = "los esquemas van embebidos en el binario y la prueba `embedded_schemas_compile` falla si alguno no compila: aquí no llega ninguna entrada del usuario"
 )]
-static VALIDATORS: LazyLock<[jsonschema::Validator; 8]> = LazyLock::new(|| {
+static VALIDATORS: LazyLock<Validators> = LazyLock::new(|| {
     let started = crate::metrics::start();
     let validators = compile_all().expect("Contratos integrados válidos y compilables sin red");
     tracing::debug!(
         event_name = "schema.initialized",
-        count = validators.len(),
+        count = SCHEMA_COUNT,
         duration_ms = started.elapsed_ms(),
         "Esquemas integrados compilados"
     );
@@ -85,16 +120,14 @@ impl Schema {
             Document::Header => (Self::Header, None),
             Document::Disclosure => (Self::Disclosure, None),
         };
-        let (Some(second), Some(version)) = (second, value.get("v").and_then(Value::as_u64)) else {
+        let declared = value.get(format::VERSION).and_then(Value::as_u64);
+        let (Some(second), Some(version)) = (second, declared) else {
             return Ok(first);
         };
         if version == u64::from(FIRST_FORMAT_VERSION) {
             return Ok(first);
         }
-        let kind = value
-            .get("kind")
-            .and_then(Value::as_str)
-            .and_then(Operation::parse);
+        let kind = kind_of(value);
         let implemented = version == u64::from(PADDED_FORMAT_VERSION)
             && (!matches!(document, Document::Envelope)
                 || matches!(kind, Some(Operation::Initial | Operation::Grant)));
@@ -105,9 +138,9 @@ impl Schema {
         }
     }
 
+    /// El documento cumple este contrato.
     pub(super) fn is_valid(self, value: &Value) -> bool {
-        // `VALIDATORS` sigue el orden de declaración de la enumeración.
-        VALIDATORS[self as usize].is_valid(value)
+        VALIDATORS.of(self).is_valid(value)
     }
 
     fn source(self) -> &'static str {

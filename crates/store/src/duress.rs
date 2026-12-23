@@ -128,21 +128,15 @@ pub(crate) fn ensure_guard(store: &Path) {
     }
 }
 
-/// Guarda la frase de coacción del almacén abierto. Exige la frase real para
-/// garantizar que ambas son distintas: nunca se conserva tras abrir.
-pub(crate) fn configure(
+/// Guarda `phrase` como frase de coacción del almacén, si `current` lo abre:
+/// la frase real nunca se conserva tras abrir, así que hay que probarla. Las
+/// reglas sobre las dos frases las aplica el caso de uso antes de llamar.
+pub(crate) fn set(
     store: &Path,
     current: &Zeroizing<String>,
     phrase: &Zeroizing<String>,
-    confirmation: &Zeroizing<String>,
 ) -> Result<(), DuressError> {
-    if validate_phrase(phrase).is_err() || phrase.as_str() != confirmation.as_str() {
-        return Err(DuressError::Phrase);
-    }
-    if phrase.as_str() == current.as_str() {
-        return Err(DuressError::Same);
-    }
-    if validate_phrase(current).is_err() || !vault::phrase_opens(store, current) {
+    if !vault::phrase_opens(store, current) {
         return Err(DuressError::Current);
     }
     write_guard(store, phrase).map_err(|_| DuressError::Write)

@@ -1,5 +1,5 @@
 use super::*;
-use sealedlines_store::vault::test_support::raw_connection;
+use sealedlines_store::test_support::raw_connection;
 
 /// Avisos y errores propios de la acción, sin el cierre de la operación.
 fn high(events: &[Value]) -> Vec<&Value> {
@@ -137,7 +137,7 @@ fn viewer_accepts_grant_and_deletes(c: &mut Controller, d: &Dialog, grant: PathB
 
 #[test]
 fn diag_cancelled_dialogs_previews_and_duplicates_stay_truthful() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = controller(temp.path().join("vaults"));
@@ -164,7 +164,7 @@ fn tamper_signature(file: &std::path::Path) -> Vec<u8> {
 
 #[test]
 fn diag_rejected_exchange_is_not_reported_as_opened() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = controller(temp.path().join("vaults"));
@@ -187,7 +187,7 @@ fn diag_rejected_exchange_is_not_reported_as_opened() {
 
 #[test]
 fn diag_stored_outbox_failing_its_checks_is_one_error() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = controller(temp.path().join("vaults"));
@@ -351,7 +351,7 @@ fn decisions_are_logged_once(
 
 #[test]
 fn diag_consent_decision_receipt_mismatch_and_ticket_rejection() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = controller(temp.path().join("vaults"));

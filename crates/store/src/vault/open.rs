@@ -129,8 +129,9 @@ fn open_engine(path: &Path) -> Result<Connection, VaultError> {
     })
 }
 
-/// Entrega la frase y comprueba que el motor cifra de verdad.
-fn cipher_version(connection: &Connection, phrase: &str) -> Result<String, VaultError> {
+/// Entrega la frase y comprueba que el motor cifra de verdad: un SQLite sin
+/// SQLCipher no informa de ninguna versión de cifrado.
+fn require_cipher(connection: &Connection, phrase: &str) -> Result<(), VaultError> {
     if !apply_key(connection, phrase) {
         return Err(Failure::engine("key", None).reported());
     }
@@ -140,13 +141,13 @@ fn cipher_version(connection: &Connection, phrase: &str) -> Result<String, Vault
     if cipher_version.is_empty() {
         return Err(Failure::engine("cipher_version", None).reported());
     }
-    Ok(cipher_version)
+    Ok(())
 }
 
 impl Vault {
     /// Crea un almacén nuevo en `path`, que no debe existir, cifrado con la
     /// frase confirmada, y lo entrega abierto.
-    pub fn create(
+    pub(crate) fn create(
         path: &Path,
         mode: Mode,
         phrase: Zeroizing<String>,
@@ -176,7 +177,11 @@ impl Vault {
     }
 
     /// Abre con su frase un almacén existente del modo dado.
-    pub fn unlock(path: &Path, mode: Mode, phrase: Zeroizing<String>) -> Result<Self, VaultError> {
+    pub(crate) fn unlock(
+        path: &Path,
+        mode: Mode,
+        phrase: Zeroizing<String>,
+    ) -> Result<Self, VaultError> {
         let start = sealedlines_protocol::metrics::start();
         validate_phrase(&phrase)
             .map_err(|error| Failure::open(mode, "phrase", error, None).reported())?;
@@ -210,7 +215,7 @@ impl Vault {
 
     fn connect(path: &Path, mode: Mode, phrase: &str, file: File) -> Result<Self, VaultError> {
         let connection = open_engine(path)?;
-        let cipher_version = cipher_version(&connection, phrase)?;
+        require_cipher(&connection, phrase)?;
         // Primera lectura cifrada: falla igual con una frase incorrecta que con un
         // archivo dañado o ajeno; SQLCipher no permite distinguirlos.
         first_encrypted_read(&connection)
@@ -222,7 +227,6 @@ impl Vault {
             connection,
             _lock: file,
             mode,
-            cipher_version,
             open: false,
         })
     }

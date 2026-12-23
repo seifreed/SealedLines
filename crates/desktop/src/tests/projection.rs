@@ -5,6 +5,8 @@ use super::*;
 use crate::failure::Failure;
 use sealedlines_protocol::transcript::Warning;
 
+/// Aprobar confirmando que todo el tramo quedará visible.
+const APPROVE_ALL: Decision = Decision::Approve { confirm_all: true };
 /// Ejecuta la acción y dice si el núcleo la aceptó.
 fn accepted(c: &mut Controller, action: Action, d: &Dialog) -> bool {
     c.dispatch(action, d).error.is_none()
@@ -147,7 +149,7 @@ fn grant_and_accept(c: &mut Controller, d: &Dialog, request: PathBuf, temp: &std
 
 #[test]
 fn projection_case_permissions_are_the_decision() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = controller(temp.path().join("vaults"));
@@ -244,7 +246,7 @@ fn listed(c: &mut Controller, page: usize, d: &Dialog) -> (usize, bool) {
 
 #[test]
 fn projection_has_next_is_what_the_next_page_returns() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = controller(temp.path().join("vaults"));
@@ -274,10 +276,15 @@ fn projection_has_next_is_what_the_next_page_returns() {
         for number in already..stored {
             let label = format!("Destino ficticio {number}");
             let mut case = SourceCase::new(lines.clone(), label).unwrap();
-            let preview = case.preview_initial(&[1]).unwrap();
+            let preview = case.preview_initial_now(&[1]).unwrap();
             // El único mensaje del tramo queda a la vista: se confirma.
-            case.decide(preview, true, true).unwrap();
-            vault.reserve_source(&case, None).unwrap();
+            case.decide_now(preview, APPROVE_ALL).unwrap();
+            let reservation = Reservation {
+                operation_id: &OperationId::initial(),
+                kind: Operation::Initial,
+                bytes: &case.retry_export(None).unwrap(),
+            };
+            vault.save_source(&case, Some(reservation)).unwrap();
         }
         for (page, expected) in pages.into_iter().enumerate() {
             assert_eq!(listed(&mut c, page, &d), expected, "{stored} expedientes");
@@ -287,7 +294,7 @@ fn projection_has_next_is_what_the_next_page_returns() {
 
 #[test]
 fn projection_limits_are_the_ones_the_core_enforces() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mode = DesktopMode::Source;
@@ -371,7 +378,7 @@ fn projection_help_follows_the_import_read_failures() {
             ("IMP_JSON", import(ImportReason::Json)),
         ]
     );
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = controller(temp.path().join("vaults"));
@@ -390,7 +397,7 @@ fn projection_help_follows_the_import_read_failures() {
 
 #[test]
 fn projection_import_rows_cite_lines_and_flag_invisible_text() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = controller(temp.path().join("vaults"));

@@ -3,12 +3,13 @@
 use super::super::{
     LOG_TARGET,
     action::DesktopMode,
-    controller::{Controller, Dialogs},
-    failure::{Failure, UI_CONFIRMATION, UI_INPUT, UI_STATE, fail, no_import},
+    controller::{Controller, Dialogs, FileKind},
+    failure::{Failure, UI_INPUT, UI_STATE, fail, no_import},
+    routing::ImportAction,
     view::{ReviewRow, Screen, private_lines, warning},
 };
 use sealedlines_app as app;
-use sealedlines_protocol::transcript::Record;
+use sealedlines_protocol::transcript::{Confirmations, DateOrder, Record};
 
 /// Registros por página de revisión.
 const REVIEW_PAGE: usize = 100;
@@ -24,9 +25,23 @@ fn matches(record: &Record, query: &str) -> bool {
 }
 
 impl Controller {
-    pub(crate) fn import(&mut self, dialogs: &dyn Dialogs) -> Result<(), Failure> {
+    pub(crate) fn handle_import(
+        &mut self,
+        action: ImportAction,
+        dialogs: &dyn Dialogs,
+    ) -> Result<(), Failure> {
+        match action {
+            ImportAction::Import => self.import(dialogs),
+            ImportAction::ReviewPage { page, query } => self.review_page(page, &query),
+            ImportAction::MarkBarrier { record } => self.mark_barrier(record),
+            ImportAction::SetDateOrder(order) => self.set_date_order(order),
+            ImportAction::PrepareRange { start, end } => self.prepare_range(start, end),
+            ImportAction::AcceptRange(confirmations) => self.accept_range(confirmations),
+        }
+    }
+    fn import(&mut self, dialogs: &dyn Dialogs) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
-        let path = dialogs.open(true);
+        let path = dialogs.open(FileKind::Transcript);
         tracing::info!(
             target: LOG_TARGET,
             event_name = "import.started",
@@ -48,7 +63,7 @@ impl Controller {
         }
         Ok(())
     }
-    pub(crate) fn review_page(&mut self, page: usize, query: &str) -> Result<(), Failure> {
+    fn review_page(&mut self, page: usize, query: &str) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
         let import = self.drafting.import.as_ref().ok_or_else(no_import)?;
         let skip = page
@@ -87,7 +102,7 @@ impl Controller {
         };
         Ok(())
     }
-    pub(crate) fn mark_barrier(&mut self, record: usize) -> Result<(), Failure> {
+    fn mark_barrier(&mut self, record: usize) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
         self.drafting
             .import
@@ -98,18 +113,18 @@ impl Controller {
         self.focus.ticket = None;
         self.review_page(0, "")
     }
-    pub(crate) fn set_date_order(&mut self, day_first: bool) -> Result<(), Failure> {
+    fn set_date_order(&mut self, order: DateOrder) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
         self.drafting
             .import
             .as_mut()
             .ok_or_else(no_import)?
-            .set_date_order(day_first)?;
+            .set_date_order(order)?;
         self.drafting.range = None;
         self.focus.ticket = None;
         self.review_page(0, "")
     }
-    pub(crate) fn prepare_range(&mut self, start: usize, end: usize) -> Result<(), Failure> {
+    fn prepare_range(&mut self, start: usize, end: usize) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
         self.drafting.range = None;
         self.focus.ticket = None;
@@ -127,26 +142,20 @@ impl Controller {
         self.drafting.range = Some(review);
         Ok(())
     }
-    pub(crate) fn accept_range(
-        &mut self,
-        boundaries: bool,
-        participants: bool,
-        warnings: bool,
-    ) -> Result<(), Failure> {
+    /// Fija el tramo revisado como borrador. Si el dominio lo rechaza, la
+    /// conversación y la revisión siguen en memoria para confirmar de nuevo.
+    fn accept_range(&mut self, confirmations: Confirmations) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
-        if !(boundaries && participants && warnings) {
-            return Err(fail(
-                UI_CONFIRMATION,
-                "Confirma los límites, participantes y advertencias",
-            ));
-        }
         let review = self
             .drafting
             .range
-            .take()
+            .as_ref()
             .ok_or_else(|| fail(UI_STATE, "Revisa el tramo"))?;
-        let import = self.drafting.import.take().ok_or_else(no_import)?;
-        let rows = import.accept(review, boundaries, participants, warnings)?;
+        let import = self.drafting.import.as_ref().ok_or_else(no_import)?;
+        let rows = import.accept(review, confirmations)?;
+        // Aceptado: la conversación con nombres ya no hace falta.
+        self.drafting.range = None;
+        self.drafting.import = None;
         tracing::info!(
             target: LOG_TARGET,
             event_name = "import.range_accepted",

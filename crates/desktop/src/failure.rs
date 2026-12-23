@@ -1,7 +1,12 @@
 //! Fallos de una acción: el texto que ve la persona y el código estable que
 //! sale en el diagnóstico.
-use super::view::{Help, ImportReason};
-use sealedlines_app::{AppError, DuressError, Malformed, VaultError, demo::DemoError};
+use super::{
+    routing::Unrouted,
+    view::{Help, ImportReason},
+};
+use sealedlines_app::{
+    AppError, Confirmation, DuressError, INPUT_CODE, Mode, VaultError, demo::DemoError,
+};
 use sealedlines_protocol::{codes::CodeError, transcript::ImportError};
 
 /// La acción no corresponde a lo que hay en pantalla o en memoria.
@@ -15,9 +20,11 @@ pub(super) const UI_INPUT: &str = "UI_INPUT";
 /// La vista de consentimiento falta, caducó o no es la que se decide.
 pub(super) const UI_TICKET: &str = "UI_TICKET";
 /// Falta una confirmación expresa.
-pub(super) const UI_CONFIRMATION: &str = "UI_CONFIRMATION";
+const UI_CONFIRMATION: &str = "UI_CONFIRMATION";
 /// No se pudo preparar el directorio privado.
-pub(super) const UI_DIRECTORY: &str = "UI_DIRECTORY";
+const UI_DIRECTORY: &str = "UI_DIRECTORY";
+/// El archivo de intercambio es de un tipo que este modo no abre.
+const UI_EXCHANGE_KIND: &str = "UI_EXCHANGE_KIND";
 /// Fallo interno del ejemplo ficticio.
 const DEMO_INTERNAL: &str = "DEMO_INTERNAL";
 /// El verificador del ejemplo aceptó una copia que debía rechazar.
@@ -30,7 +37,9 @@ const NO_DEMO: &str = "Abre el ejemplo ficticio";
 /// Fallo de una acción: `message` es el texto que ve el usuario y `code` el
 /// código estable que sale en el diagnóstico. El mensaje nunca se registra.
 pub(super) struct Failure {
+    /// Texto para la persona.
     pub(super) message: String,
+    /// Código estable para el diagnóstico.
     pub(super) code: &'static str,
     /// Ayuda que la interfaz debe enseñar junto al mensaje.
     pub(super) help: Option<Help>,
@@ -82,12 +91,29 @@ impl From<ImportError> for Failure {
 impl From<AppError> for Failure {
     fn from(error: AppError) -> Self {
         match error {
+            AppError::Protocol(error) => error.into(),
+            AppError::Vault(error) => error.into(),
             AppError::Import(error) => error.into(),
-            other => Self {
-                message: other.to_string(),
-                code: other.code(),
-                help: None,
-            },
+            AppError::Codes(error) => error.into(),
+            AppError::Input => fail(INPUT_CODE, "Archivo incompatible o ilegible"),
+            AppError::ExchangeKind(Mode::Source) => {
+                fail(UI_EXCHANGE_KIND, "En este modo solo se abren peticiones")
+            }
+            AppError::ExchangeKind(Mode::Viewer) => fail(
+                UI_EXCHANGE_KIND,
+                "En este modo solo se abren entregas o ampliaciones",
+            ),
+            AppError::Unconfirmed(Confirmation::NewPhrase) => {
+                fail(UI_CONFIRMATION, "Repite la frase para crear el almacén")
+            }
+            AppError::Unconfirmed(Confirmation::Wipe) => {
+                fail(UI_CONFIRMATION, "Confirma el borrado para continuar")
+            }
+            // Código y texto que este rechazo ha tenido siempre, de cuando
+            // la regla vivía en el almacén.
+            AppError::Unconfirmed(Confirmation::DeleteCase) => VaultError::Write.into(),
+            AppError::ModeRequired => no_mode(),
+            AppError::Directory => fail(UI_DIRECTORY, "No se puede preparar el directorio privado"),
         }
     }
 }
@@ -102,6 +128,13 @@ impl From<DuressError> for Failure {
     }
 }
 
+/// Una acción que su familia no atiende es un defecto del controlador.
+impl From<Unrouted> for Failure {
+    fn from(_: Unrouted) -> Self {
+        fail(UI_STATE, "Acción no disponible")
+    }
+}
+
 /// Fallo detectado en el propio controlador, con un código explícito.
 pub(super) fn fail(code: &'static str, message: &'static str) -> Failure {
     Failure {
@@ -110,18 +143,15 @@ pub(super) fn fail(code: &'static str, message: &'static str) -> Failure {
         help: None,
     }
 }
-/// Fallos del ejemplo ficticio. De uno interno la interfaz conserva el
-/// texto; el diagnóstico solo recibe el código.
+/// Fallos del ejemplo ficticio.
 impl From<DemoError> for Failure {
     fn from(error: DemoError) -> Self {
         match error {
             DemoError::Protocol(error) => error.into(),
-            DemoError::Internal(message) => Self {
-                message,
-                code: DEMO_INTERNAL,
-                help: None,
-            },
-            DemoError::Delivery => AppError::Malformed(Malformed::Delivery).into(),
+            DemoError::NotIssued => fail(DEMO_INTERNAL, "No se pudo crear el ejemplo"),
+            DemoError::NoRequest => fail(DEMO_INTERNAL, "Petición ausente"),
+            DemoError::NoDelivery => fail(DEMO_INTERNAL, "Entrega ausente"),
+            DemoError::Encoding => fail(DEMO_INTERNAL, "El ejemplo no se pudo preparar"),
             DemoError::NotGranted => fail(UI_STATE, "Autoriza primero el contexto ficticio"),
             DemoError::VerifierAccepted => fail(
                 DEMO_VERIFIER,

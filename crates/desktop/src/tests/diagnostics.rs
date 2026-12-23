@@ -377,7 +377,7 @@ fn assert_nothing_private(r: &mut Recorder, temp: &std::path::Path) {
 
 #[test]
 fn diag_full_flow_one_operation_per_action_and_no_private_data() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = controller(temp.path().join(ROOT));
@@ -522,8 +522,10 @@ fn source_confirmation_and_import_failures(c: &mut Controller, d: &Dialog, temp:
             participants: false,
             warnings: true,
         },
-        "UI_CONFIRMATION",
-        "Confirma los límites, participantes y advertencias",
+        // Sin tramo revisado no hay nada que confirmar; con él, la falta de
+        // una confirmación la rechaza el dominio (`IMP_REVIEW`).
+        "UI_STATE",
+        "Revisa el tramo",
     );
     assert_failure(
         c,
@@ -549,7 +551,7 @@ fn source_confirmation_and_import_failures(c: &mut Controller, d: &Dialog, temp:
 }
 #[test]
 fn diag_failures_record_error_code_and_keep_user_text() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = controller(temp.path().join("vaults"));
@@ -560,7 +562,7 @@ fn diag_failures_record_error_code_and_keep_user_text() {
 
 #[test]
 fn diag_polling_is_silent_at_info_level() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = controller(temp.path().join("vaults"));
@@ -614,7 +616,7 @@ fn diag_polling_is_silent_at_info_level() {
 
 #[test]
 fn diag_auto_lock_and_redundant_lock_events() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = controller(temp.path().join("vaults"));

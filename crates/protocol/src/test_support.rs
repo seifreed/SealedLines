@@ -1,33 +1,14 @@
 //! Soporte compartido por las pruebas de este crate y de los que dependen de
 //! él. Solo existe con la característica `testing`, que se activa desde
 //! dev-dependencies: no se compila en producción.
-use crate::{Error, SourceCase, SourcePreview, codes::Matrix};
+use crate::{
+    Decision, Error, SourceCase, SourcePreview,
+    codes::{self, CodeError, Matrix},
+    document,
+};
 use base64::{Engine, prelude::BASE64_STANDARD};
+use serde_json::Value;
 use std::time::Instant;
-
-/// Candado único de las pruebas que abren almacenes: los procesos del harness
-/// no deben heredar fugazmente bloqueos de otras pruebas.
-pub static TEST_LOCK: TestLock = TestLock(std::sync::Mutex::new(()));
-
-/// Serializa las pruebas que abren almacenes. Al primer uso deja además un
-/// registro `tracing` vacío y permanente: tracing-core, mientras solo ha visto
-/// un registro vivo, fija el interés de un punto de emisión nuevo con el
-/// registro del hilo que lo estrena, y si ese hilo no captura el punto queda
-/// desactivado para la prueba que sí captura en otro hilo (se perdía
-/// `issuance.created` a nivel INFO). Con dos registros vivos ese atajo no se usa.
-pub struct TestLock(std::sync::Mutex<()>);
-impl TestLock {
-    /// Una prueba que falla con el candado tomado lo deja envenenado. El
-    /// candado no protege ningún dato, solo el turno: se recupera para que las
-    /// demás pruebas no caigan en cascada y oculten el fallo real.
-    pub fn lock(&self) -> std::sync::MutexGuard<'_, ()> {
-        static ANCHOR: std::sync::OnceLock<tracing::Dispatch> = std::sync::OnceLock::new();
-        ANCHOR.get_or_init(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()));
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-}
 
 /// Dibuja la matriz como la vería una cámara: fondo claro, margen y escala.
 /// Devuelve ancho, alto y luminancia; falla si los módulos no son base64.
@@ -57,31 +38,69 @@ pub fn render(
 /// Las pruebas del dominio leen la hora del sistema; en producción la hora
 /// llega por parámetro desde el puerto de reloj.
 pub trait SystemTimed {
-    /// [`SourceCase::preview_initial_at`] con la hora del sistema.
-    fn preview_initial(&self, slots: &[u16]) -> Result<SourcePreview, Error>;
-    /// [`SourceCase::preview_request_at`] con la hora del sistema.
-    fn preview_request(&self, bytes: &[u8]) -> Result<SourcePreview, Error>;
-    /// [`SourceCase::decide_at`] con la hora del sistema.
-    fn decide(
+    /// [`SourceCase::preview_initial`] con la hora del sistema.
+    fn preview_initial_now(&self, slots: &[u16]) -> Result<SourcePreview, Error>;
+    /// [`SourceCase::preview_request`] con la hora del sistema.
+    fn preview_request_now(&self, bytes: &[u8]) -> Result<SourcePreview, Error>;
+    /// [`SourceCase::decide`] con la hora del sistema: los bytes de la
+    /// entrega firmada, o `None` si se denegó.
+    fn decide_now(
         &mut self,
         preview: SourcePreview,
-        approve: bool,
-        confirm_all: bool,
+        decision: Decision,
     ) -> Result<Option<Vec<u8>>, Error>;
 }
 impl SystemTimed for SourceCase {
-    fn preview_initial(&self, slots: &[u16]) -> Result<SourcePreview, Error> {
-        self.preview_initial_at(slots, Instant::now())
+    fn preview_initial_now(&self, slots: &[u16]) -> Result<SourcePreview, Error> {
+        self.preview_initial(slots, Instant::now())
     }
-    fn preview_request(&self, bytes: &[u8]) -> Result<SourcePreview, Error> {
-        self.preview_request_at(bytes, Instant::now())
+    fn preview_request_now(&self, bytes: &[u8]) -> Result<SourcePreview, Error> {
+        self.preview_request(bytes, Instant::now())
     }
-    fn decide(
+    fn decide_now(
         &mut self,
         preview: SourcePreview,
-        approve: bool,
-        confirm_all: bool,
+        decision: Decision,
     ) -> Result<Option<Vec<u8>>, Error> {
-        self.decide_at(preview, approve, confirm_all, Instant::now())
+        let issued = self.decide(preview, decision, Instant::now())?;
+        Ok(issued.map(|issued| issued.bytes))
     }
+}
+
+/// Clase de documento del formato, para las pruebas que leen documentos
+/// sueltos. Producción solo lee sobres, con [`crate::Envelope`].
+#[derive(Clone, Copy)]
+pub enum Document {
+    /// Sobre de intercambio.
+    Envelope,
+    /// Cabecera JOSE.
+    Header,
+    /// Contenido firmado de una entrega.
+    Delivery,
+    /// Contenido firmado del recibo.
+    Receipt,
+    /// Revelación de una línea.
+    Disclosure,
+}
+
+/// Lee un documento como JSON sin verificar ninguna firma.
+pub fn read_document(document: Document, bytes: &[u8]) -> Result<Value, Error> {
+    let document = match document {
+        Document::Envelope => document::Document::Envelope,
+        Document::Header => document::Document::Header,
+        Document::Delivery => document::Document::Delivery,
+        Document::Receipt => document::Document::Receipt,
+        Document::Disclosure => document::Document::Disclosure,
+    };
+    document::read_document(document, bytes)
+}
+
+/// Separa un JWS compacto en cabecera y contenido, sin verificar su firma.
+pub fn read_compact(compact: &str) -> Result<(Value, Vec<u8>), Error> {
+    document::read_compact(compact)
+}
+
+/// Trocea los bytes de un archivo de intercambio en tramas de códigos.
+pub fn split(bytes: &[u8]) -> Result<Vec<Vec<u8>>, CodeError> {
+    codes::frame::split(bytes)
 }

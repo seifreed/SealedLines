@@ -66,7 +66,7 @@ fn source_shows_initial_as_codes(c: &mut Controller, d: &Dialog) -> (Vec<Matrix>
         .vault
         .as_mut()
         .unwrap()
-        .outbox(&id, "initial")
+        .reserved(&id, &OperationId::initial())
         .unwrap();
     assert_eq!(initial, codes::matrices(&stored).unwrap());
     (initial, id, stored)
@@ -162,14 +162,14 @@ fn source_reads_request_and_grants(
     );
     let grant_bytes = {
         let vault = c.session.vault.as_mut().unwrap();
-        let operation = vault
-            .operations(id)
+        let operation_id = vault
+            .outputs(id)
             .unwrap()
             .into_iter()
-            .map(|(operation, _)| operation)
-            .find(|operation| operation != "initial")
+            .map(|output| output.operation_id)
+            .find(|operation_id| *operation_id != OperationId::initial())
             .unwrap();
-        vault.outbox(id, &operation).unwrap()
+        vault.reserved(id, &operation_id).unwrap()
     };
     (grant, grant_bytes)
 }
@@ -237,7 +237,7 @@ fn viewer_reads_grant_through_noise(
 
 #[test]
 fn qr_full_exchange_by_codes_uses_the_same_checks_and_writes_no_file() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = controller(temp.path().join("vaults"));
@@ -283,7 +283,7 @@ fn reader_survives_malformed_images(c: &mut Controller, d: &Dialog) {
 
 #[test]
 fn qr_reader_closes_on_lock_cancel_and_any_other_action() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = controller(temp.path().join("vaults"));
@@ -337,7 +337,7 @@ fn qr_reader_closes_on_lock_cancel_and_any_other_action() {
 
 #[test]
 fn qr_output_too_large_for_codes_is_refused_before_reserving() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let mut c = controller(temp.path().join("vaults"));

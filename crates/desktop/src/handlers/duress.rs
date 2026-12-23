@@ -1,66 +1,41 @@
 //! Coacción y pánico: frase alternativa del modo y borrado de los almacenes.
 use super::super::{
-    LOG_TARGET,
-    action::WipeScope,
+    action::{DesktopMode, WipeScope},
     controller::Controller,
-    failure::{Failure, UI_CONFIRMATION, fail, no_mode},
+    failure::{Failure, no_mode},
     view::Screen,
 };
-use sealedlines_app::Mode;
+use sealedlines_app::session::{self, Wipe};
 use zeroize::Zeroizing;
 
 impl Controller {
-    pub(crate) fn panic(&mut self, scope: WipeScope, confirmed: bool) -> Result<(), Failure> {
-        if !confirmed {
-            tracing::warn!(
-                target: LOG_TARGET,
-                event_name = "vault.wipe_refused",
-                confirmed,
-                "Borrado de pánico sin confirmación: no se ha borrado nada"
-            );
-            return Err(fail(UI_CONFIRMATION, "Confirma el borrado para continuar"));
-        }
-        let targets = match scope {
-            WipeScope::All => Mode::ALL.to_vec(),
-            WipeScope::Current => vec![self.session.mode.ok_or_else(no_mode)?.core()],
-        };
+    pub(super) fn panic(&mut self, scope: WipeScope, confirmed: bool) -> Result<(), Failure> {
+        let current = self.session.mode.map(DesktopMode::core);
+        let wipe = Wipe::confirm(scope.core(), current, confirmed)?;
         // Primero se cierra el almacén y se vacía la memoria; después, el disco.
         self.lock();
         self.session.mode = None;
         self.display.screen = Screen::Home {};
         self.display.message.clear();
-        self.adapters.gate.destroy(&targets)?;
-        if scope == WipeScope::All {
-            self.adapters.gate.forget_directory();
-        }
-        tracing::info!(
-            target: LOG_TARGET,
-            event_name = "vault.wiped",
-            "Borrado de pánico completado"
-        );
+        wipe.run(&*self.adapters.gate)?;
         Ok(())
     }
-    pub(crate) fn set_duress(
+    pub(super) fn set_duress(
         &mut self,
-        current: String,
-        phrase: String,
-        confirmation: String,
+        current: &Zeroizing<String>,
+        phrase: &Zeroizing<String>,
+        confirmation: &Zeroizing<String>,
     ) -> Result<(), Failure> {
-        let current = Zeroizing::new(current);
-        let phrase = Zeroizing::new(phrase);
-        let confirmation = Zeroizing::new(confirmation);
         self.vault()?;
         let mode = self.session.mode.ok_or_else(no_mode)?.core();
-        self.adapters
-            .gate
-            .configure_duress(mode, &current, &phrase, &confirmation)?;
+        session::configure_duress(&*self.adapters.gate, mode, current, phrase, confirmation)?;
         self.display.message = "Frase de coacción guardada. Si alguien te obliga a abrir este modo, escríbela en lugar de la tuya".into();
         Ok(())
     }
-    pub(crate) fn clear_duress(&mut self) -> Result<(), Failure> {
+    pub(super) fn clear_duress(&mut self) -> Result<(), Failure> {
         self.vault()?;
         let mode = self.session.mode.ok_or_else(no_mode)?.core();
-        self.adapters.gate.clear_duress(mode)?;
+        session::clear_duress(&*self.adapters.gate, mode)?;
         self.display.message = "Este modo ya no tiene frase de coacción".into();
         Ok(())
     }

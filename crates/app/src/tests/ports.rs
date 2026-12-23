@@ -1,9 +1,9 @@
 //! Casos de uso sobre dobles en memoria: fallos entre pasos que el almacén y
 //! el disco reales no dejan provocar, y caducidades con un reloj falso.
 use crate::{
-    AppError, ExportResult, Mode, Output,
+    AppError, ExportResult, Mode, OperationId, Output, ReservedOutput,
     initial::{commit_initial, preview_initial},
-    ports::{CaseStore, Exchange, WriteStep},
+    ports::{Cases as _, Exchange, Outbox as _, WriteStep},
     retry::retry_export,
     test_support::{FakeClock, MemoryFiles, MemoryStore},
 };
@@ -54,7 +54,13 @@ impl Bench {
         .unwrap()
     }
     fn retry(&mut self, id: &str, path: &Path) -> ExportResult {
-        retry_export(&mut self.ports(), id, "initial", Some(Output::File(path))).unwrap()
+        retry_export(
+            &mut self.ports(),
+            id,
+            &OperationId::initial(),
+            Some(Output::File(path)),
+        )
+        .unwrap()
     }
 }
 fn pending_id(result: ExportResult) -> String {
@@ -63,10 +69,17 @@ fn pending_id(result: ExportResult) -> String {
     };
     receipt_id
 }
+/// La salida inicial de un expediente, escrita o no.
+fn initial_output(written: bool) -> ReservedOutput {
+    ReservedOutput {
+        operation_id: OperationId::initial(),
+        written,
+    }
+}
 fn written(id: &str) -> ExportResult {
     ExportResult::Written {
         receipt_id: id.into(),
-        operation_id: "initial".into(),
+        operation_id: OperationId::initial(),
     }
 }
 
@@ -77,12 +90,9 @@ fn port_file_written_but_not_marked_stays_pending_and_can_be_repeated() {
     bench.store.refuse_mark(true);
     let id = pending_id(bench.commit(first));
     // El archivo existe con los bytes reservados, pero no consta como escrito.
-    let reserved = bench.store.outbox(&id, "initial").unwrap();
+    let reserved = bench.store.reserved(&id, &OperationId::initial()).unwrap();
     assert_eq!(bench.files.contents(first), Some(reserved.clone()));
-    assert_eq!(
-        bench.store.operations(&id).unwrap(),
-        [("initial".to_owned(), false)]
-    );
+    assert_eq!(bench.store.outputs(&id).unwrap(), [initial_output(false)]);
     // Repetir sobre el mismo archivo no lo sustituye: sigue pendiente.
     bench.store.refuse_mark(false);
     assert_eq!(pending_id(bench.retry(&id, first)), id);
@@ -91,10 +101,7 @@ fn port_file_written_but_not_marked_stays_pending_and_can_be_repeated() {
     let second = Path::new("/intercambio/copia.slines");
     assert_eq!(bench.retry(&id, second), written(&id));
     assert_eq!(bench.files.contents(second), Some(reserved));
-    assert_eq!(
-        bench.store.operations(&id).unwrap(),
-        [("initial".to_owned(), true)]
-    );
+    assert_eq!(bench.store.outputs(&id).unwrap(), [initial_output(true)]);
 }
 
 #[test]
@@ -111,17 +118,11 @@ fn port_failed_write_keeps_the_reserved_output_for_a_retry() {
         bench.store.list_cases(0).unwrap(),
         std::slice::from_ref(&id)
     );
-    assert_eq!(
-        bench.store.operations(&id).unwrap(),
-        [("initial".to_owned(), false)]
-    );
-    let reserved = bench.store.outbox(&id, "initial").unwrap();
+    assert_eq!(bench.store.outputs(&id).unwrap(), [initial_output(false)]);
+    let reserved = bench.store.reserved(&id, &OperationId::initial()).unwrap();
     assert_eq!(bench.retry(&id, path), written(&id));
     assert_eq!(bench.files.contents(path), Some(reserved));
-    assert_eq!(
-        bench.store.operations(&id).unwrap(),
-        [("initial".to_owned(), true)]
-    );
+    assert_eq!(bench.store.outputs(&id).unwrap(), [initial_output(true)]);
 }
 
 #[test]

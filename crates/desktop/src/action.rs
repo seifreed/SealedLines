@@ -6,10 +6,13 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum DesktopMode {
+    /// Quien emite.
     Source,
+    /// Quien comprueba.
     Viewer,
 }
 impl DesktopMode {
+    /// El modo tal como lo conoce la aplicación.
     pub(super) fn core(self) -> Mode {
         match self {
             Self::Source => Mode::Source,
@@ -22,8 +25,19 @@ impl DesktopMode {
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum WipeScope {
+    /// Solo el almacén del modo elegido.
     Current,
+    /// Los almacenes de los dos modos.
     All,
+}
+impl WipeScope {
+    /// El alcance tal como lo conoce la aplicación.
+    pub(super) fn core(self) -> sealedlines_app::session::WipeScope {
+        match self {
+            Self::Current => sealedlines_app::session::WipeScope::Current,
+            Self::All => sealedlines_app::session::WipeScope::All,
+        }
+    }
 }
 
 /// Lo que la interfaz puede pedir al núcleo. Es una lista cerrada.

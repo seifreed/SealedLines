@@ -56,7 +56,7 @@ pub(super) fn digest(bytes: &[u8]) -> Digest {
 }
 
 /// Trocea los bytes exactos de un archivo de intercambio en tramas v1.
-pub fn split(bytes: &[u8]) -> Result<Vec<Vec<u8>>, CodeError> {
+pub(crate) fn split(bytes: &[u8]) -> Result<Vec<Vec<u8>>, CodeError> {
     check_size(bytes.len())?;
     // `check_size` ya garantiza que los tres valores caben en sus campos.
     let total = u16::try_from(bytes.len().div_ceil(CHUNK)).map_err(|_| CodeError::TooLarge)?;

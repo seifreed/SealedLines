@@ -151,7 +151,7 @@ fn revocar_cierra_un_controlador_real_envenenado() {
 fn la_camara_sigue_al_lector_del_nucleo_y_se_retira_al_revocar() {
     struct NoDialogs;
     impl Dialogs for NoDialogs {
-        fn open(&self, _: bool) -> Option<PathBuf> {
+        fn open(&self, _: sealedlines_desktop::FileKind) -> Option<PathBuf> {
             None
         }
         fn save(&self, _: &str) -> Option<PathBuf> {

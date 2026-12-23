@@ -1,18 +1,22 @@
+use crate::tests::compose::ByStoredText as _;
 use crate::{
-    test_support::{
+    tests::compose::{
         accept_grant, accept_initial, commit_initial, decide_request, make_request, read_bounded,
         read_exchange, read_transcript, retry_export,
     },
     vault::{Mode, Vault},
 };
+use sealedlines_app::ports::Cases as _;
 use sealedlines_app::{AppError, ExportResult, Output, VaultError};
 use sealedlines_protocol::{
-    Error, ImportResult, SourceCase,
+    Decision, Error, ImportResult, SourceCase,
     test_support::SystemTimed as _,
-    transcript::{ImportError, ImportSession},
+    transcript::{Confirmations, ImportError, ImportSession},
 };
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
+/// Aprobar una vista que no deja todo el tramo a la vista.
+const APPROVE: Decision = Decision::Approve { confirm_all: false };
 fn phrase() -> Zeroizing<String> {
     Zeroizing::new("frase exclusiva del ensayo de archivos".into())
 }
@@ -30,7 +34,7 @@ fn source() -> SourceCase {
         ImportSession::parse(include_bytes!("../../../../examples/whatsapp/android.txt")).unwrap();
     let review = session.review_range(2, 4).unwrap();
     SourceCase::new(
-        session.accept(review, true, true, true).unwrap(),
+        session.accept(&review, Confirmations::ALL).unwrap(),
         "Destino ficticio".into(),
     )
     .unwrap()
@@ -88,7 +92,7 @@ impl TwoVaults {
     }
     /// Emite la entrega inicial de `draft` en `initial.slines`. Devuelve el recibo.
     fn deliver(&mut self, draft: SourceCase, slots: &[u16]) -> String {
-        let preview = draft.preview_initial(slots).unwrap();
+        let preview = draft.preview_initial_now(slots).unwrap();
         let path = self.path("initial.slines");
         let result = commit_initial(
             &mut self.source,
@@ -109,7 +113,7 @@ impl TwoVaults {
 /// sustituye su archivo.
 fn initial_is_committed_once(vaults: &mut TwoVaults) -> String {
     let draft = source();
-    let preview = draft.preview_initial(&[3]).unwrap();
+    let preview = draft.preview_initial_now(&[3]).unwrap();
     assert_eq!(
         commit_initial(&mut vaults.source, draft, preview, None, false).unwrap(),
         ExportResult::Cancelled
@@ -118,7 +122,7 @@ fn initial_is_committed_once(vaults: &mut TwoVaults) -> String {
     let id = vaults.deliver(source(), &[3]);
     let initial_path = vaults.path("initial.slines");
     let duplicate = source();
-    let preview = duplicate.preview_initial(&[3]).unwrap();
+    let preview = duplicate.preview_initial_now(&[3]).unwrap();
     let forbidden = vaults.path("duplicate.slines");
     assert_eq!(
         commit_initial(
@@ -151,15 +155,14 @@ fn initial_is_committed_once(vaults: &mut TwoVaults) -> String {
 fn grant_is_recovered_and_applied_once(vaults: &mut TwoVaults, id: &str) {
     let request = read_exchange(&vaults.path("request.slines")).unwrap();
     let case = vaults.source.load_source(id).unwrap();
-    let preview = case.preview_request(&request).unwrap();
+    let preview = case.preview_request_now(&request).unwrap();
     let absent = vaults.path("absent").join("grant.slines");
     let result = decide_request(
         &mut vaults.source,
         id,
         preview,
-        true,
+        APPROVE,
         Some(Output::File(&absent)),
-        false,
     )
     .unwrap();
     let ExportResult::Pending { operation_id, .. } = result else {
@@ -201,7 +204,7 @@ fn grant_is_recovered_and_applied_once(vaults: &mut TwoVaults, id: &str) {
 }
 #[test]
 fn v05_v19_v20_real_files_two_vaults_retry_and_cancel() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let mut vaults = TwoVaults::create();
     let id = initial_is_committed_once(&mut vaults);
     let initial = read_exchange(&vaults.path("initial.slines")).unwrap();
@@ -227,7 +230,7 @@ fn padded_source() -> SourceCase {
         ImportSession::parse(include_bytes!("../../../../examples/whatsapp/android.txt")).unwrap();
     let review = session.review_range(2, 4).unwrap();
     SourceCase::new_v2(
-        session.accept(review, true, true, true).unwrap(),
+        session.accept(&review, Confirmations::ALL).unwrap(),
         "Destino ficticio".into(),
     )
     .unwrap()
@@ -241,11 +244,11 @@ fn padding_survives_and_only_the_message_is_granted(vaults: &mut TwoVaults, id: 
     assert_eq!(case.receipt_positions(), 16);
     // El relleno pedido se descarta sin archivo; el mensaje real se concede.
     assert!(matches!(
-        case.preview_request(&read_exchange(&vaults.path("filler.slines")).unwrap()),
+        case.preview_request_now(&read_exchange(&vaults.path("filler.slines")).unwrap()),
         Err(Error::Filler)
     ));
     let preview = case
-        .preview_request(&read_exchange(&vaults.path("request.slines")).unwrap())
+        .preview_request_now(&read_exchange(&vaults.path("request.slines")).unwrap())
         .unwrap();
     let grant_path = vaults.path("grant.slines");
     assert!(matches!(
@@ -253,9 +256,8 @@ fn padding_survives_and_only_the_message_is_granted(vaults: &mut TwoVaults, id: 
             &mut vaults.source,
             id,
             preview,
-            true,
+            APPROVE,
             Some(Output::File(&grant_path)),
-            false
         )
         .unwrap(),
         ExportResult::Written { .. }
@@ -267,7 +269,7 @@ fn padding_survives_and_only_the_message_is_granted(vaults: &mut TwoVaults, id: 
 }
 #[test]
 fn v2_real_files_two_vaults_keep_the_padding_across_restarts() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let mut vaults = TwoVaults::create();
     let draft = padded_source();
     let first = draft.first_position();
@@ -300,7 +302,7 @@ fn v2_real_files_two_vaults_keep_the_padding_across_restarts() {
 }
 #[test]
 fn v14_v15_cancelled_request_cannot_be_reexported_or_answered() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let directory = directory();
     let mut origin = Vault::create(
         &directory.path().join("source.db"),
@@ -317,7 +319,7 @@ fn v14_v15_cancelled_request_cannot_be_reexported_or_answered() {
     )
     .unwrap();
     let draft = source();
-    let preview = draft.preview_initial(&[3]).unwrap();
+    let preview = draft.preview_initial_now(&[3]).unwrap();
     let initial = directory.path().join("initial.slines");
     commit_initial(
         &mut origin,
@@ -336,15 +338,15 @@ fn v14_v15_cancelled_request_cannot_be_reexported_or_answered() {
     let preview = origin
         .load_source(&id)
         .unwrap()
-        .preview_request(&read_exchange(&request_path).unwrap())
+        .preview_request_now(&read_exchange(&request_path).unwrap())
         .unwrap();
     assert_eq!(
-        decide_request(&mut origin, &id, preview, false, None, false).unwrap(),
+        decide_request(&mut origin, &id, preview, Decision::Deny, None).unwrap(),
         ExportResult::Denied
     );
     let mut case = viewer.load_viewer(&id).unwrap();
     case.cancel_request(1).unwrap();
-    viewer.save_viewer(&case).unwrap();
+    viewer.save_viewer(&case, None).unwrap();
     let copy = directory.path().join("copy.slines");
     assert!(retry_export(&mut viewer, &id, &operation_id, Some(Output::File(&copy))).is_err());
     assert!(!copy.exists());
@@ -360,7 +362,7 @@ fn v14_v15_cancelled_request_cannot_be_reexported_or_answered() {
 
 #[test]
 fn imp_input_single_descriptor_regular_files_and_limits() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let directory = directory();
     let path = directory.path().join("conversation.TXT");
     let original = include_bytes!("../../../../examples/whatsapp/ios.txt");
@@ -441,7 +443,7 @@ fn assert_clean(events: &[Value]) {
 /// Emisión cancelada: un único evento de detalle, sin avisos.
 fn assert_cancelled_commit_logged(vault: &mut Vault) {
     let draft = source();
-    let preview = draft.preview_initial(&[3]).unwrap();
+    let preview = draft.preview_initial_now(&[3]).unwrap();
     let (result, events) = capture(|| commit_initial(vault, draft, preview, None, false).unwrap());
     assert_eq!(result, ExportResult::Cancelled);
     assert_clean(&events);
@@ -452,7 +454,7 @@ fn assert_cancelled_commit_logged(vault: &mut Vault) {
 /// Emisión escrita: reserva, escritura y resultado, con el tamaño del archivo.
 fn assert_written_commit_logged(vault: &mut Vault, path: &Path) -> String {
     let draft = source();
-    let preview = draft.preview_initial(&[3]).unwrap();
+    let preview = draft.preview_initial_now(&[3]).unwrap();
     let (result, events) =
         capture(|| commit_initial(vault, draft, preview, Some(Output::File(path)), false).unwrap());
     let ExportResult::Written { receipt_id: id, .. } = result else {
@@ -522,7 +524,7 @@ fn assert_unknown_operation_logged(vault: &mut Vault, id: &str, absent: &Path) {
 }
 #[test]
 fn log_export_results_overwrite_refused_and_pending_carry_step_and_kind() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let directory = directory();
     let mut vault = Vault::create(
         &directory.path().join("source.db"),
@@ -542,7 +544,7 @@ fn log_export_results_overwrite_refused_and_pending_carry_step_and_kind() {
 
 #[test]
 fn log_read_rejections_carry_reason_kind_and_limit() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let directory = directory();
     let path = directory.path().join("conversation.TXT");
     std::fs::write(
@@ -696,9 +698,9 @@ impl LeakBench {
         let exchange = self.happy_path(&mut origin, &mut viewer);
         self.failed_exports(&mut origin, &mut viewer, &exchange);
         self.failed_inputs(&mut viewer, &exchange.id);
-        assert!(origin.delete_case(&exchange.id, false).is_err());
+        assert!(origin.delete_case_with(&exchange.id, false).is_err());
         assert!(Vault::unlock(&source_path, Mode::Source, leak_secret(LEAK_PHRASE)).is_err());
-        origin.delete_case(&exchange.id, true).unwrap();
+        origin.delete_case_with(&exchange.id, true).unwrap();
         origin.lock();
         viewer.lock();
         self.failed_openings(&source_path);
@@ -710,7 +712,7 @@ impl LeakBench {
     /// Camino feliz completo entre los dos almacenes.
     fn happy_path(&self, origin: &mut Vault, viewer: &mut Vault) -> LeakExchange {
         let case = self.draft();
-        let preview = case.preview_initial(&[3]).unwrap();
+        let preview = case.preview_initial_now(&[3]).unwrap();
         let initial = self.file("initial.slines");
         let ExportResult::Written { receipt_id: id, .. } =
             commit_initial(origin, case, preview, Some(Output::File(&initial)), false).unwrap()
@@ -733,7 +735,7 @@ impl LeakBench {
         assert_eq!(origin.operations(&id).unwrap().len(), 2);
         LeakExchange {
             id,
-            request_id,
+            request_id: request_id.as_str().to_owned(),
             grant_id,
             delivery,
             grant,
@@ -754,7 +756,7 @@ impl LeakBench {
         let preview = origin
             .load_source(id)
             .unwrap()
-            .preview_request(&request)
+            .preview_request_now(&request)
             .unwrap();
         let ExportResult::Pending {
             operation_id: grant_id,
@@ -763,9 +765,8 @@ impl LeakBench {
             origin,
             id,
             preview,
-            true,
+            APPROVE,
             Some(Output::File(&self.file("absent").join("grant.slines"))),
-            false,
         )
         .unwrap()
         else {
@@ -785,7 +786,7 @@ impl LeakBench {
             accept_grant(viewer, id, &grant).unwrap(),
             ImportResult::AlreadyApplied
         );
-        (grant_id, grant_path, grant)
+        (grant_id.as_str().to_owned(), grant_path, grant)
     }
     /// Caminos de fallo de las salidas y de las entregas.
     fn failed_exports(&self, origin: &mut Vault, viewer: &mut Vault, exchange: &LeakExchange) {
@@ -813,7 +814,7 @@ impl LeakBench {
         );
         assert!(retry_export(origin, id, grant_id, None).is_ok());
         let duplicate = self.draft();
-        let preview = duplicate.preview_initial(&[3]).unwrap();
+        let preview = duplicate.preview_initial_now(&[3]).unwrap();
         assert!(
             commit_initial(
                 origin,
@@ -835,9 +836,9 @@ impl LeakBench {
         let mut stale = viewer.load_viewer(id).unwrap();
         let mut current = viewer.load_viewer(id).unwrap();
         current.compare_receipt(id).unwrap();
-        viewer.save_viewer(&current).unwrap();
+        viewer.save_viewer(&current, None).unwrap();
         stale.make_request(1).unwrap();
-        assert!(viewer.save_viewer(&stale).is_err());
+        assert!(viewer.save_viewer(&stale, None).is_err());
         assert!(read_exchange(&self.file("ausente.slines")).is_err());
         assert!(read_exchange(self.directory.path()).is_err());
         assert!(read_transcript(&self.file("conversation.zip")).is_err());
@@ -933,7 +934,7 @@ impl LeakBench {
 
 #[test]
 fn log_never_leaks_paths_phrases_text_labels_or_identifiers() {
-    let _serial = sealedlines_protocol::test_support::TEST_LOCK.lock();
+    let _serial = crate::test_support::TEST_LOCK.lock();
     let bench = LeakBench::new();
     let (identifiers, events) = capture_all(|| bench.exercise());
     assert_clean(&events);
