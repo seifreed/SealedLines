@@ -68,7 +68,13 @@ function EntryScreen({
     case "home":
       return <HomeScreen send={send} />;
     case "unlock":
-      return <UnlockScreen screen={screen} form={form.unlock} send={send} />;
+      return (
+        <UnlockScreen
+          {...{ screen, send }}
+          limits={view.limits}
+          form={form.unlock}
+        />
+      );
     case "cases":
       return <CasesScreen {...{ screen, send, onDuress }} mode={view.mode} />;
     case "import":
@@ -76,7 +82,13 @@ function EntryScreen({
     case "range":
       return <RangeScreen screen={screen} form={form.range} send={send} />;
     case "draft":
-      return <DraftScreen screen={screen} form={form.draft} send={send} />;
+      return (
+        <DraftScreen
+          {...{ screen, send }}
+          limits={view.limits}
+          form={form.draft}
+        />
+      );
   }
 }
 

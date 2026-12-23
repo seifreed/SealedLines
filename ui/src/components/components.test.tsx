@@ -7,15 +7,14 @@ import { ExposureReport } from "./ExposureReport";
 import { Lines } from "./Lines";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Modal } from "./Modal";
-import { PAGE_SIZE } from "../lib/rules";
 import { Pager } from "./Pager";
 
-it("paginación: la primera página no retrocede y una página incompleta no avanza", () => {
+it("paginación: la primera página no retrocede y la última no avanza", () => {
   const onPage = vi.fn();
   const { rerender } = render(
     <Pager
       page={0}
-      count={PAGE_SIZE}
+      hasNext
       previous="Anterior"
       next="Siguiente"
       onPage={onPage}
@@ -31,7 +30,7 @@ it("paginación: la primera página no retrocede y una página incompleta no ava
   rerender(
     <Pager
       page={2}
-      count={PAGE_SIZE - 1}
+      hasNext={false}
       previous="Anterior"
       next="Siguiente"
       showNumber

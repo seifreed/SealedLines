@@ -1,6 +1,6 @@
 import { useMessages } from "../../i18n/I18nProvider";
 import { Rich } from "../../i18n/Rich";
-import type { ImportReadFailure } from "../../lib/rules";
+import type { ImportReason } from "../../ipc/types";
 
 function Steps({ steps }: { steps: readonly string[] }) {
   return (
@@ -13,12 +13,12 @@ function Steps({ steps }: { steps: readonly string[] }) {
 }
 
 /** Qué archivo se esperaba y cómo obtenerlo, cuando no se pudo leer el elegido. */
-export function ImportHelp({ code }: { code: ImportReadFailure }) {
+export function ImportHelp({ reason }: { reason: ImportReason }) {
   const t = useMessages().importHelp;
   return (
     <section className="import-help" aria-labelledby="import-help-title">
       <h2 id="import-help-title">{t.title}</h2>
-      <p>{t.reasons[code]}</p>
+      <p>{t.reasons[reason]}</p>
       <h3>{t.expectedTitle}</h3>
       <p>{t.expected}</p>
       <h3>{t.whatsappTitle}</h3>

@@ -1,19 +1,22 @@
 // Contrato de tipos con el núcleo. Cada instantánea es el JSON exacto de la
 // prueba dorada `crates/desktop/tests/ipc_golden.rs`, que se lee tal cual, y
 // un valor que debe cumplir `types.ts`: el compilador comprueba el tipo y la
-// prueba, que ambos son el mismo JSON, campo a campo y en el mismo orden.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import type { Action, Line, Screen, View } from "./types";
-
-const golden = readFileSync(
-  join(import.meta.dirname, "../../../crates/desktop/tests/ipc_golden.rs"),
-  "utf8",
-);
-/** Todas las cadenas literales `r#"…"#` de la prueba dorada. */
-const literals = new Set(
-  Array.from(golden.matchAll(/r#"(.*?)"#/gs), (match) => match[1] ?? ""),
-);
+// prueba, que ambos son el mismo JSON, campo a campo y en el mismo orden. Las
+// acciones están en `contract.actions.test.ts`.
+import { golden, literals } from "../test/golden";
+import type {
+  Comparison,
+  DateOrder,
+  ImportProfile,
+  ImportReason,
+  Line,
+  OperationKind,
+  PreviewPurpose,
+  PreviousStatus,
+  RequestState,
+  Screen,
+  View,
+} from "./types";
 
 /** Lo que hace `format!` de Rust con unos trozos ya presentes en la dorada. */
 function format(pieces: string[], args: Record<string, string> = {}): string {
@@ -36,7 +39,8 @@ function raw(...pieces: string[]): string {
 
 const LINES = `[{"kind":"private","position":1},{"kind":"revealed","position":2,"alias":"A","text":"Texto sintético"}]`;
 const EXPOSURE = `{"total":2,"shared":1,"private":1,"private_percent":"50,00"}`;
-const FRAME = `{{"mode":"source","locked":false,"screen":{screen},"message":"mensaje","error":null,"error_code":null}}`;
+const LIMITS = `{"phrase_min_chars":15,"phrase_max_bytes":512,"label_max_chars":64}`;
+const FRAME = `{{"mode":"source","locked":false,"screen":{screen},"message":"mensaje","error":null,"error_code":null,"help":null,"limits":{${LIMITS}}}}`;
 const framed = (screen: string) => format([FRAME], { screen });
 
 const lines = [
@@ -49,6 +53,11 @@ const exposure = {
   private: 1,
   private_percent: "50,00",
 } as const;
+const limits = {
+  phrase_min_chars: 15,
+  phrase_max_bytes: 512,
+  label_max_chars: 64,
+} as const;
 const view = <S extends Screen>(screen: S) =>
   ({
     mode: "source",
@@ -57,19 +66,13 @@ const view = <S extends Screen>(screen: S) =>
     message: "mensaje",
     error: null,
     error_code: null,
+    help: null,
+    limits,
   }) as const;
-
-/**
- * La dorada usa «abcd» como cotejo, un valor que el núcleo nunca emite: su
- * tipo es un texto libre y el de la interfaz, un conjunto cerrado. Aquí se
- * sustituye por un valor real; el resto de la instantánea no se toca.
- */
-const UNREAL_COMPARISON = `"comparison":"abcd"`;
-const REAL_COMPARISON = `"comparison":"pendiente"`;
 
 const VIEWS = [
   [
-    `{"mode":null,"locked":true,"screen":{"type":"home"},"message":"","error":"fallo","error_code":"CODIGO"}`,
+    `{"mode":null,"locked":true,"screen":{"type":"home"},"message":"","error":"fallo","error_code":"CODIGO","help":{"topic":"import","reason":"header"},"limits":${LIMITS}}`,
     {
       mode: null,
       locked: true,
@@ -77,17 +80,26 @@ const VIEWS = [
       message: "",
       error: "fallo",
       error_code: "CODIGO",
+      help: { topic: "import", reason: "header" },
+      limits,
     },
   ],
   [
-    `{"mode":"viewer","locked":false,"screen":{"type":"unlock","exists":true},"message":"mensaje","error":null,"error_code":null}`,
+    `{"mode":"viewer","locked":false,"screen":{"type":"unlock","exists":true},"message":"mensaje","error":null,"error_code":null,"help":null,"limits":${LIMITS}}`,
     { ...view({ type: "unlock", exists: true }), mode: "viewer" },
   ],
   [
     framed(
-      raw(`{"type":"cases","page":1,"cases":[{"id":"id","label":"rótulo"}]}`),
+      raw(
+        `{"type":"cases","page":1,"cases":[{"id":"id","label":"rótulo"}],"has_next":true}`,
+      ),
     ),
-    view({ type: "cases", page: 1, cases: [{ id: "id", label: "rótulo" }] }),
+    view({
+      type: "cases",
+      page: 1,
+      cases: [{ id: "id", label: "rótulo" }],
+      has_next: true,
+    }),
   ],
   [
     framed(
@@ -124,7 +136,8 @@ const VIEWS = [
         `{"type":"import","page":0,"total":1,"profile":"android","date_order":"day_month",`,
         `"date_by_person":false,"date_question":[3,4],"rows":[{"record":1,"first_line":1,`,
         `"last_line":2,"header":"cabecera","label":"A","text":"texto","barrier":true,`,
-        `"warnings":["aviso"],"truncated":false}]}`,
+        `"warnings":["aviso"],"truncated":false,"lines":[1,2],"invisible":true}],`,
+        `"has_next":true}`,
       ),
     ),
     view({
@@ -146,26 +159,47 @@ const VIEWS = [
           barrier: true,
           warnings: ["aviso"],
           truncated: false,
+          lines: [1, 2],
+          invisible: true,
         },
       ],
+      has_next: true,
     }),
   ],
   [
     framed(
       raw(
-        `{"type":"import","page":0,"total":0,"profile":"telegram","date_order":null,`,
-        `"date_by_person":true,"date_question":null,"rows":[]}`,
+        `{"type":"import","page":0,"total":1,"profile":"telegram","date_order":null,`,
+        `"date_by_person":true,"date_question":null,"rows":[{"record":1,"first_line":1,`,
+        `"last_line":1,"header":"","label":null,"text":"texto","barrier":false,`,
+        `"warnings":[],"truncated":true,"lines":null,"invisible":false}],`,
+        `"has_next":false}`,
       ),
     ),
     view({
       type: "import",
       page: 0,
-      total: 0,
+      total: 1,
       profile: "telegram",
       date_order: null,
       date_by_person: true,
       date_question: null,
-      rows: [],
+      rows: [
+        {
+          record: 1,
+          first_line: 1,
+          last_line: 1,
+          header: "",
+          label: null,
+          text: "texto",
+          barrier: false,
+          warnings: [],
+          truncated: true,
+          lines: null,
+          invisible: false,
+        },
+      ],
+      has_next: false,
     }),
   ],
   [
@@ -173,12 +207,14 @@ const VIEWS = [
       format(
         [
           `{{"type":"case","case":{{"receipt_id":"recibo","label":null,"lines":{},`,
-          `"authorized":[2],"comparison":"abcd","requests":[[3,"pendiente"]],`,
-          `"operations":[["op",true]],"new_positions":[2]}}}}`,
+          `"authorized":[2],"comparison":"pendiente","requests":[[3,"pendiente"]],`,
+          `"operations":[["op",true]],"new_positions":[2],"can_exchange":true,`,
+          `"requestable":[1],"previous":[{{"position":2,"status":"eligible","request":1}}],`,
+          `"cancellable":[3],"reactivable":[4],"operation_kinds":{{"op":"grant"}}}}}}`,
         ],
         { 0: LINES },
       ),
-    ).replace(UNREAL_COMPARISON, REAL_COMPARISON),
+    ),
     view({
       type: "case",
       case: {
@@ -190,6 +226,12 @@ const VIEWS = [
         requests: [[3, "pendiente"]],
         operations: [["op", true]],
         new_positions: [2],
+        can_exchange: true,
+        requestable: [1],
+        previous: [{ position: 2, status: "eligible", request: 1 }],
+        cancellable: [3],
+        reactivable: [4],
+        operation_kinds: { op: "grant" },
       },
     }),
   ],
@@ -225,7 +267,7 @@ const VIEWS = [
       format(
         [
           `{{"type":"demo","stage":2,"lines":{},"receipt_id":"recibo",`,
-          `"files":["a.slines"],"exposure":{}}}`,
+          `"files":["a.slines"],"exposure":{},"authorized":[3],"proposed":[2]}}`,
         ],
         { 0: LINES, 1: EXPOSURE },
       ),
@@ -237,125 +279,17 @@ const VIEWS = [
       receipt_id: "recibo",
       files: ["a.slines"],
       exposure,
+      authorized: [3],
+      proposed: [2],
     }),
   ],
 ] as const satisfies readonly (readonly [string, View])[];
 
-const ACTIONS = [
-  [`{"type":"status"}`, { type: "status" }],
-  [`{"type":"interact"}`, { type: "interact" }],
-  [`{"type":"home"}`, { type: "home" }],
-  [`{"type":"lock"}`, { type: "lock" }],
-  [
-    `{"type":"select_mode","mode":"viewer"}`,
-    { type: "select_mode", mode: "viewer" },
-  ],
-  [
-    `{"type":"unlock","phrase":"frase","confirmation":"otra"}`,
-    { type: "unlock", phrase: "frase", confirmation: "otra" },
-  ],
-  [`{"type":"list","page":3}`, { type: "list", page: 3 }],
-  [`{"type":"open_case","id":"caso"}`, { type: "open_case", id: "caso" }],
-  [`{"type":"import"}`, { type: "import" }],
-  [
-    `{"type":"review_page","page":2,"query":"busca"}`,
-    { type: "review_page", page: 2, query: "busca" },
-  ],
-  [`{"type":"mark_barrier","record":7}`, { type: "mark_barrier", record: 7 }],
-  [
-    `{"type":"set_date_order","day_first":true}`,
-    { type: "set_date_order", day_first: true },
-  ],
-  [
-    `{"type":"prepare_range","start":4,"end":9}`,
-    { type: "prepare_range", start: 4, end: 9 },
-  ],
-  [
-    `{"type":"accept_range","boundaries":true,"participants":false,"warnings":true}`,
-    {
-      type: "accept_range",
-      boundaries: true,
-      participants: false,
-      warnings: true,
-    },
-  ],
-  [
-    `{"type":"preview_initial","label":"rótulo","slots":[1,5]}`,
-    { type: "preview_initial", label: "rótulo", slots: [1, 5] },
-  ],
-  [
-    `{"type":"commit","preview_id":"vista","confirm_all":true,"codes":true}`,
-    { type: "commit", preview_id: "vista", confirm_all: true, codes: true },
-  ],
-  [`{"type":"choose_exchange"}`, { type: "choose_exchange" }],
-  [`{"type":"codes_done"}`, { type: "codes_done" }],
-  [`{"type":"scan_start"}`, { type: "scan_start" }],
-  [
-    `{"type":"scan_frame","width":64,"height":48,"luma":"AAEC"}`,
-    { type: "scan_frame", width: 64, height: 48, luma: "AAEC" },
-  ],
-  [`{"type":"scan_cancel"}`, { type: "scan_cancel" }],
-  [
-    `{"type":"accept_delivery","preview_id":"vista"}`,
-    { type: "accept_delivery", preview_id: "vista" },
-  ],
-  [
-    `{"type":"decide","preview_id":"vista","approve":true,"confirm_all":false,"codes":true}`,
-    {
-      type: "decide",
-      preview_id: "vista",
-      approve: true,
-      confirm_all: false,
-      codes: true,
-    },
-  ],
-  [
-    `{"type":"request","position":12,"codes":true}`,
-    { type: "request", position: 12, codes: true },
-  ],
-  [`{"type":"compare","id":"abc"}`, { type: "compare", id: "abc" }],
-  [
-    `{"type":"cancel_request","position":3}`,
-    { type: "cancel_request", position: 3 },
-  ],
-  [
-    `{"type":"reactivate_request","position":4}`,
-    { type: "reactivate_request", position: 4 },
-  ],
-  [`{"type":"retry","operation":"op"}`, { type: "retry", operation: "op" }],
-  [`{"type":"delete","confirmed":true}`, { type: "delete", confirmed: true }],
-  [`{"type":"share_again"}`, { type: "share_again" }],
-  [`{"type":"discard"}`, { type: "discard" }],
-  [`{"type":"demo"}`, { type: "demo" }],
-  [
-    `{"type":"demo_step","approve":false}`,
-    { type: "demo_step", approve: false },
-  ],
-  [
-    `{"type":"demo_check","different_receipt":true}`,
-    { type: "demo_check", different_receipt: true },
-  ],
-  [`{"type":"demo_recipient"}`, { type: "demo_recipient" }],
-  [
-    `{"type":"panic","scope":"current","confirmed":true}`,
-    { type: "panic", scope: "current", confirmed: true },
-  ],
-  [
-    `{"type":"set_duress","current":"a","phrase":"b","confirmation":"c"}`,
-    { type: "set_duress", current: "a", phrase: "b", confirmation: "c" },
-  ],
-  [`{"type":"clear_duress"}`, { type: "clear_duress" }],
-] as const satisfies readonly (readonly [string, Action])[];
-
-// Si `types.ts` gana una pantalla o una acción sin instantánea, esto no compila.
+// Si `types.ts` gana una pantalla sin instantánea, esto no compila.
 type Uncovered<All, Seen> = [Exclude<All, Seen>] extends [never] ? true : never;
 const everyScreen: Uncovered<
   Screen["type"],
   (typeof VIEWS)[number][1]["screen"]["type"]
-> = true;
-const everyAction: Uncovered<
-  Action["type"],
-  (typeof ACTIONS)[number][1]["type"]
 > = true;
 
 it("contrato: cada proyección de la prueba dorada es un `View` válido, campo a campo", () => {
@@ -371,17 +305,33 @@ it("contrato: cada proyección de la prueba dorada es un `View` válido, campo a
   expect(golden).toContain(`const EXPOSURE: &str = r#"${EXPOSURE}"#;`);
 });
 
-it("contrato: la dorada sigue usando un cotejo que el núcleo no emite", () => {
-  // Cuando la dorada use un valor real, esta sustitución sobra y debe retirarse.
-  expect(golden).toContain(UNREAL_COMPARISON);
-});
+/** Todos los valores de un conjunto cerrado, sin que falte ninguno. */
+const closed = <T extends string>() => {
+  return <const V extends readonly T[]>(
+    values: V & ([Exclude<T, V[number]>] extends [never] ? V : never),
+  ): readonly T[] => values;
+};
+const CLOSED_SETS = [
+  closed<Comparison>()(["pendiente", "cotejado", "discrepancia"]),
+  closed<RequestState>()(["satisfecha", "pendiente", "cancelada"]),
+  closed<PreviewPurpose>()(["initial", "grant", "delivery", "retry"]),
+  closed<OperationKind>()(["initial", "request", "grant"]),
+  closed<PreviousStatus>()(["eligible", "start", "visible"]),
+  closed<ImportProfile>()(["android", "ios", "telegram"]),
+  closed<DateOrder>()(["day_month", "month_day", "year_first"]),
+  closed<ImportReason>()([
+    "input",
+    "encoding",
+    "header",
+    "json",
+    "size",
+    "count",
+  ]),
+];
 
-it("contrato: cada acción que envía la interfaz es el JSON que lee el núcleo", () => {
-  expect(everyAction).toBe(true);
-  const declared = /const ACTIONS: \[\(&str, Check\); (\d+)\]/.exec(golden);
-  expect(Number(declared?.[1])).toBe(ACTIONS.length);
-  for (const [json, action] of ACTIONS) {
-    expect(literals).toContain(json);
-    expect(JSON.stringify(action)).toBe(json);
-  }
+it("contrato: cada conjunto cerrado tiene los mismos valores que emite el núcleo", () => {
+  // Un valor de más o de menos en `types.ts` no compila; otra grafía no
+  // está en la dorada.
+  for (const values of CLOSED_SETS)
+    expect(literals).toContain(JSON.stringify(values));
 });

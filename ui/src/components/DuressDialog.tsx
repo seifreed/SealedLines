@@ -1,15 +1,16 @@
 import { useState } from "react";
 import { useMessages } from "../i18n/I18nProvider";
-import type { Action } from "../ipc/types";
-import { PHRASE_MIN_CHARS } from "../lib/rules";
+import type { Action, Limits } from "../ipc/types";
 import { Modal } from "./Modal";
 
 function PhraseField({
   label,
+  minLength,
   value,
   onChange,
 }: {
   label: string;
+  minLength: number;
   value: string;
   onChange: (value: string) => void;
 }) {
@@ -22,7 +23,7 @@ function PhraseField({
         onChange={(e) => onChange(e.target.value)}
         autoComplete="off"
         spellCheck={false}
-        minLength={PHRASE_MIN_CHARS}
+        minLength={minLength}
         required
       />
     </label>
@@ -31,9 +32,11 @@ function PhraseField({
 
 /** Frase de coacción del modo abierto. Las frases no salen de este diálogo. */
 export function DuressDialog({
+  limits,
   onAction,
   onCancel,
 }: {
+  limits: Limits;
   onAction: (action: Action) => void;
   onCancel: () => void;
 }) {
@@ -41,6 +44,7 @@ export function DuressDialog({
   const [current, setCurrent] = useState("");
   const [phrase, setPhrase] = useState("");
   const [confirmation, setConfirmation] = useState("");
+  const minLength = limits.phrase_min_chars;
   return (
     <Modal title={t.title} onCancel={onCancel}>
       <p>{t.purpose}</p>
@@ -52,10 +56,21 @@ export function DuressDialog({
           onAction({ type: "set_duress", current, phrase, confirmation });
         }}
       >
-        <PhraseField label={t.current} value={current} onChange={setCurrent} />
-        <PhraseField label={t.phrase} value={phrase} onChange={setPhrase} />
+        <PhraseField
+          label={t.current}
+          minLength={minLength}
+          value={current}
+          onChange={setCurrent}
+        />
+        <PhraseField
+          label={t.phrase}
+          minLength={minLength}
+          value={phrase}
+          onChange={setPhrase}
+        />
         <PhraseField
           label={t.confirmation}
+          minLength={minLength}
           value={confirmation}
           onChange={setConfirmation}
         />

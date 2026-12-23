@@ -29,7 +29,11 @@ it.each<[Comparison, string]>([
   async (comparison, text) => {
     state.view = open({
       type: "case",
-      case: caseOf({ receipt_id: "referencia sintética", comparison }),
+      case: caseOf({
+        receipt_id: "referencia sintética",
+        comparison,
+        can_exchange: comparison !== "discrepancia",
+      }),
     });
     render(<App />);
     const result = await screen.findByText(text);
@@ -105,6 +109,12 @@ it("lectura: solo se pide el anterior si existe y sigue privado; el identificado
           hidden(3),
           revealed(4, "A", "Cuarto ficticio"),
         ],
+        requestable: [3],
+        previous: [
+          { position: 1, status: "start", request: null },
+          { position: 2, status: "visible", request: null },
+          { position: 4, status: "eligible", request: 3 },
+        ],
         comparison: "cotejado",
       }),
     }),
@@ -157,6 +167,9 @@ it("una discrepancia pausa peticiones, ampliaciones y lecturas, y se anuncia com
       case: caseOf({
         lines: [hidden(1), revealed(2, "A", "Texto ficticio")],
         comparison: "discrepancia",
+        can_exchange: false,
+        requestable: [],
+        previous: [{ position: 2, status: "eligible", request: null }],
       }),
     }),
   );
@@ -184,6 +197,8 @@ it("peticiones locales: se cancelan y se reactivan con confirmación; una satisf
           [2, "cancelada"],
           [3, "satisfecha"],
         ],
+        cancellable: [1],
+        reactivable: [2],
       }),
     }),
   );
@@ -214,4 +229,40 @@ it("peticiones locales: se cancelan y se reactivan con confirmación; una satisf
       { type: "reactivate_request", position: 2 },
     ]),
   );
+});
+
+it("los permisos llegan decididos: sin ellos no se ofrece pedir, cancelar ni reactivar", async () => {
+  show(
+    open({
+      type: "case",
+      case: caseOf({
+        lines: [hidden(1), hidden(2), revealed(3, "A", "Texto ficticio")],
+        requests: [
+          [1, "pendiente"],
+          [2, "cancelada"],
+        ],
+        // El núcleo solo admite pedir el primero: el segundo está cancelado.
+        requestable: [1],
+        previous: [{ position: 3, status: "eligible", request: null }],
+        cancellable: [],
+        reactivable: [],
+      }),
+    }),
+  );
+  await screen.findByRole("heading", { name: "Peticiones locales" });
+  expect(
+    screen
+      .getAllByRole<HTMLButtonElement>("button", { name: "Pedir este mensaje" })
+      .map((button) => button.disabled),
+  ).toEqual([false, true]);
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", { name: "Pedir el anterior" })
+      .disabled,
+  ).toBe(true);
+  expect(
+    screen.queryByRole("button", { name: "Cancelar petición" }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Reactivar petición" }),
+  ).toBeNull();
 });

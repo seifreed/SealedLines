@@ -21,6 +21,8 @@ const sourceCase = caseOf({
     ["initial", true],
     ["op-7", false],
   ],
+  operation_kinds: { initial: "initial", "op-7": "grant" },
+  requestable: [],
 });
 
 function clipboard(writeText: (text: string) => Promise<void>) {
@@ -88,6 +90,7 @@ it("salidas: cada una dice si se escribió y se puede repetir; sin salidas se in
           ["initial", false],
           ["op-8", true],
         ],
+        operation_kinds: { initial: "initial", "op-8": "grant" },
       }),
     },
     "source",

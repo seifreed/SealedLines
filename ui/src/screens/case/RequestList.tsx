@@ -1,40 +1,32 @@
 import { useMessages } from "../../i18n/I18nProvider";
-import type { CaseView, Line } from "../../ipc/types";
+import type { CaseView, PreviousOption } from "../../ipc/types";
 import { pos } from "../../lib/format";
-import {
-  canCancelRequest,
-  canReactivateRequest,
-  exchangesPaused,
-  previousRequest,
-} from "../../lib/rules";
 import type { Confirmation } from "../../state/useConfirm";
 
 type Ask = (confirmation: Confirmation) => void;
 
-function PreviousOption({
-  line,
-  caseView,
+/** Pedir el anterior a una línea visible, si el núcleo lo admite. */
+function PreviousRequest({
+  option,
   ask,
 }: {
-  line: Line;
-  caseView: CaseView;
+  option: PreviousOption;
   ask: Ask;
 }) {
   const t = useMessages().caseFile.previous;
-  const position = line.position - 1;
-  const status = previousRequest(caseView.lines, line.position);
-  const blocked = status !== "eligible" || exchangesPaused(caseView.comparison);
+  const { position, status, request } = option;
   return (
     <div>
-      <span>{t.context(pos(line.position))}</span>
+      <span>{t.context(pos(position))}</span>
       <button
-        disabled={blocked}
+        disabled={request === null}
         onClick={() =>
+          request !== null &&
           ask({
-            title: t.title(pos(line.position)),
+            title: t.title(pos(position)),
             body: t.body,
-            action: { type: "request", position },
-            codes: { type: "request", position, codes: true },
+            action: { type: "request", position: request },
+            codes: { type: "request", position: request, codes: true },
           })
         }
       >
@@ -54,16 +46,14 @@ export function RequestOptions({
   ask: Ask;
 }) {
   const t = useMessages().caseFile.request;
-  const paused = exchangesPaused(caseView.comparison);
   const hidden = caseView.lines.filter((line) => line.kind === "private");
-  const visible = caseView.lines.filter((line) => line.kind === "revealed");
   return (
     <div className="requests">
       {hidden.map(({ position }) => (
         <div key={position}>
           <span>{t.message(pos(position))}</span>
           <button
-            disabled={paused}
+            disabled={!caseView.requestable.includes(position)}
             onClick={() =>
               ask({
                 title: t.title(pos(position)),
@@ -77,13 +67,8 @@ export function RequestOptions({
           </button>
         </div>
       ))}
-      {visible.map((line) => (
-        <PreviousOption
-          key={line.position}
-          line={line}
-          caseView={caseView}
-          ask={ask}
-        />
+      {caseView.previous.map((option) => (
+        <PreviousRequest key={option.position} option={option} ask={ask} />
       ))}
     </div>
   );
@@ -91,13 +76,14 @@ export function RequestOptions({
 
 /** Peticiones ya creadas en este dispositivo y su estado. */
 export function RequestList({
-  requests,
+  caseView,
   ask,
 }: {
-  requests: CaseView["requests"];
+  caseView: CaseView;
   ask: Ask;
 }) {
   const t = useMessages().caseFile.requests;
+  const { requests, cancellable, reactivable } = caseView;
   if (requests.length === 0) return null;
   return (
     <section>
@@ -105,7 +91,7 @@ export function RequestList({
       {requests.map(([position, state]) => (
         <div className="operation" key={position}>
           <span>{t.row(pos(position), state)}</span>
-          {canCancelRequest(state) && (
+          {cancellable.includes(position) && (
             <button
               onClick={() =>
                 ask({
@@ -118,7 +104,7 @@ export function RequestList({
               {t.cancel}
             </button>
           )}
-          {canReactivateRequest(state) && (
+          {reactivable.includes(position) && (
             <button
               onClick={() =>
                 ask({

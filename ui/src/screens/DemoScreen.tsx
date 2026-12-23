@@ -4,7 +4,6 @@ import { Lines } from "../components/Lines";
 import { useMessages } from "../i18n/I18nProvider";
 import { Rich } from "../i18n/Rich";
 import type { DemoStage, ScreenOf } from "../ipc/types";
-import { DEMO_AUTHORIZED, DEMO_PROPOSED } from "../lib/rules";
 import type { Send } from "../state/useController";
 
 /** Paso en el que la fuente ficticia decide si amplía el contexto. */
@@ -93,8 +92,8 @@ export function DemoScreen({
         <Lines
           lines={screen.lines}
           source={deciding}
-          authorizedPositions={deciding ? DEMO_AUTHORIZED : []}
-          newPositions={screen.stage > 0 ? DEMO_PROPOSED : []}
+          authorizedPositions={screen.authorized}
+          newPositions={screen.proposed}
         />
       </section>
       <ExposureReport report={screen.exposure} heading="h2" />

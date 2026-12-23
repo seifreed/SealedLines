@@ -69,7 +69,10 @@ it("F02: cambiar de tramo vuelve a la revisión sin búsqueda y descarta lo marc
   await waitFor(() =>
     expect(requested()).toEqual([{ type: "review_page", page: 0, query: "" }]),
   );
-  state.view = openView({ type: "cases", page: 0, cases: [] }, "source");
+  state.view = openView(
+    { type: "cases", page: 0, cases: [], has_next: false },
+    "source",
+  );
   await screen.findByRole("heading", { name: "Tus expedientes" });
   state.view = range;
   expect(

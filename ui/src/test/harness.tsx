@@ -27,6 +27,12 @@ export function viewOf(overrides: Partial<View> = {}): View {
     message: "",
     error: null,
     error_code: null,
+    help: null,
+    limits: {
+      phrase_min_chars: 15,
+      phrase_max_bytes: 512,
+      label_max_chars: 64,
+    },
     ...overrides,
   };
 }
@@ -108,7 +114,10 @@ export const revealed = (
   text,
 });
 
-/** Expediente sintético con un hueco y sin peticiones ni salidas. */
+/**
+ * Expediente sintético con un hueco y sin peticiones ni salidas. Los permisos
+ * los decide el núcleo: cada prueba indica los que su caso necesita.
+ */
 export function caseOf(overrides: Partial<CaseView> = {}): CaseView {
   return {
     receipt_id: "RECIBO_FICTICIO",
@@ -119,6 +128,12 @@ export function caseOf(overrides: Partial<CaseView> = {}): CaseView {
     requests: [],
     operations: [],
     new_positions: [],
+    can_exchange: true,
+    requestable: [1],
+    previous: [],
+    cancellable: [],
+    reactivable: [],
+    operation_kinds: {},
     ...overrides,
   };
 }
@@ -152,6 +167,8 @@ export function rowOf(overrides: Partial<ReviewRow> = {}): ReviewRow {
     barrier: false,
     warnings: [],
     truncated: false,
+    lines: [1, 1],
+    invisible: false,
     ...overrides,
   };
 }
@@ -169,6 +186,7 @@ export function importOf(
     date_by_person: false,
     date_question: null,
     rows: [rowOf()],
+    has_next: false,
     ...overrides,
   };
 }

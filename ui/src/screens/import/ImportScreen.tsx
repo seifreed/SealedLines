@@ -52,17 +52,12 @@ export function ImportScreen({
       </form>
       <ol className="import-records">
         {screen.rows.map((row) => (
-          <ImportRow
-            key={row.record}
-            row={row}
-            profile={screen.profile}
-            send={send}
-          />
+          <ImportRow key={row.record} row={row} send={send} />
         ))}
       </ol>
       <Pager
         page={screen.page}
-        count={screen.rows.length}
+        hasNext={screen.has_next}
         previous={t.previous}
         next={t.next}
         onPage={(page) => send({ type: "review_page", page, query })}
