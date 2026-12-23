@@ -148,33 +148,73 @@ fn v21_phrase_policy_missing_file_and_symlinks() {
     }
 }
 
+fn frozen(rows: &[(&str, &str)]) -> Vec<crate::FrozenLine> {
+    rows.iter()
+        .map(|(alias, text)| crate::FrozenLine {
+            alias: (*alias).into(),
+            text: (*text).into(),
+        })
+        .collect()
+}
+fn user_version(vault: &Vault) -> u32 {
+    vault
+        .connection
+        .pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))
+        .unwrap()
+}
+fn persistence_case() -> SourceCase {
+    SourceCase::new(
+        frozen(&[
+            ("A", "PRIVADO_PERSISTENCIA"),
+            ("A", "Contexto ficticio"),
+            ("B", "Mensaje ficticio"),
+        ]),
+        "DESTINO_PRIVADO".into(),
+    )
+    .unwrap()
+}
+/// Tercera sesión: la ampliación ya aplicada sigue ahí y cada almacén borra lo suyo.
+fn assert_grant_survives_reopen(source_path: &Path, viewer_path: &Path, id: &str, grant: &[u8]) {
+    use crate::{ImportResult, VisibleLine};
+    let mut source_vault = Vault::unlock(source_path, Mode::Source, phrase()).unwrap();
+    let viewer_vault = Vault::unlock(viewer_path, Mode::Viewer, phrase()).unwrap();
+    let mut viewer = viewer_vault.load_viewer(id).unwrap();
+    assert_eq!(viewer.incorporate(grant), Ok(ImportResult::AlreadyApplied));
+    assert!(matches!(
+        viewer.visible_lines()[0],
+        VisibleLine::Private { position: 1 }
+    ));
+    assert!(
+        matches!(&viewer.visible_lines()[1],VisibleLine::Revealed {position:2,text,..} if text=="Contexto ficticio")
+    );
+    assert_eq!(viewer.receipt_id(), id);
+    source_vault.delete_case(id, true).unwrap();
+    assert!(source_vault.load_source(id).is_err());
+    assert_eq!(viewer_vault.load_viewer(id).unwrap().receipt_id(), id);
+}
+fn assert_no_plaintext_on_disk(paths: [&Path; 2]) {
+    for path in paths {
+        let bytes = std::fs::read(path).unwrap();
+        for marker in [
+            "PRIVADO_PERSISTENCIA",
+            "DESTINO_PRIVADO",
+            "Contexto ficticio",
+        ] {
+            assert!(!bytes.windows(marker.len()).any(|w| w == marker.as_bytes()));
+        }
+    }
+}
+
 #[test]
 fn v03_v05_v19_v26_v27_two_vaults_reopen_and_continue_same_receipt() {
     let _serial = TEST_LOCK.lock();
-    use crate::{Comparison, FrozenLine, ImportResult, VisibleLine, verify_initial};
+    use crate::{Comparison, ImportResult, verify_initial};
     let temp = private_temp();
     let source_path = temp.path().join("source.db");
     let viewer_path = temp.path().join("viewer.db");
     let mut source_vault = Vault::create(&source_path, Mode::Source, phrase(), phrase()).unwrap();
     let mut viewer_vault = Vault::create(&viewer_path, Mode::Viewer, phrase(), phrase()).unwrap();
-    let mut source = SourceCase::new(
-        vec![
-            FrozenLine {
-                alias: "A".into(),
-                text: "PRIVADO_PERSISTENCIA".into(),
-            },
-            FrozenLine {
-                alias: "A".into(),
-                text: "Contexto ficticio".into(),
-            },
-            FrozenLine {
-                alias: "B".into(),
-                text: "Mensaje ficticio".into(),
-            },
-        ],
-        "DESTINO_PRIVADO".into(),
-    )
-    .unwrap();
+    let mut source = persistence_case();
     let initial = source
         .decide(source.preview_initial(&[3]).unwrap(), true, false)
         .unwrap()
@@ -217,59 +257,17 @@ fn v03_v05_v19_v26_v27_two_vaults_reopen_and_continue_same_receipt() {
     drop(source);
     source_vault.lock();
     viewer_vault.lock();
-    let mut source_vault = Vault::unlock(&source_path, Mode::Source, phrase()).unwrap();
-    let viewer_vault = Vault::unlock(&viewer_path, Mode::Viewer, phrase()).unwrap();
-    let mut viewer = viewer_vault.load_viewer(&id).unwrap();
-    assert_eq!(viewer.incorporate(&grant), Ok(ImportResult::AlreadyApplied));
-    assert!(matches!(
-        viewer.visible_lines()[0],
-        VisibleLine::Private { position: 1 }
-    ));
-    assert!(
-        matches!(&viewer.visible_lines()[1],VisibleLine::Revealed {position:2,text,..} if text=="Contexto ficticio")
-    );
-    assert_eq!(viewer.receipt_id(), id);
-    source_vault.delete_case(&id, true).unwrap();
-    assert!(source_vault.load_source(&id).is_err());
-    assert_eq!(viewer_vault.load_viewer(&id).unwrap().receipt_id(), id);
-    for path in [&source_path, &viewer_path] {
-        let bytes = std::fs::read(path).unwrap();
-        for marker in [
-            "PRIVADO_PERSISTENCIA",
-            "DESTINO_PRIVADO",
-            "Contexto ficticio",
-        ] {
-            assert!(!bytes.windows(marker.len()).any(|w| w == marker.as_bytes()));
-        }
-    }
+    assert_grant_survives_reopen(&source_path, &viewer_path, &id, &grant);
+    assert_no_plaintext_on_disk([&source_path, &viewer_path]);
 }
 
 #[test]
 fn v19_v21_stale_writes_migration_rollback_and_invalid_state() {
     let _serial = TEST_LOCK.lock();
-    use crate::{FrozenLine, verify_initial};
     let temp = private_temp();
     let path = temp.path().join("viewer.db");
     let mut vault = Vault::create(&path, Mode::Viewer, phrase(), phrase()).unwrap();
-    let mut source = SourceCase::new(
-        vec![
-            FrozenLine {
-                alias: "A".into(),
-                text: "Uno ficticio".into(),
-            },
-            FrozenLine {
-                alias: "B".into(),
-                text: "Dos ficticio".into(),
-            },
-        ],
-        "Prueba".into(),
-    )
-    .unwrap();
-    let initial = source
-        .decide(source.preview_initial(&[2]).unwrap(), true, false)
-        .unwrap()
-        .unwrap();
-    let viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
+    let viewer = synthetic_viewer();
     vault.save_viewer(&viewer).unwrap();
     let id = viewer.receipt_id();
     let mut first = vault.load_viewer(id).unwrap();
@@ -312,13 +310,7 @@ fn v19_v21_stale_writes_migration_rollback_and_invalid_state() {
         .execute_batch("PRAGMA user_version=1;")
         .unwrap();
     assert!(matches!(vault.migrate(), Err(VaultError::Write)));
-    assert_eq!(
-        vault
-            .connection
-            .pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))
-            .unwrap(),
-        1
-    );
+    assert_eq!(user_version(&vault), 1);
     vault
         .connection
         .execute_batch("DROP TABLE outbox; DROP TABLE cases; PRAGMA user_version=1;")
@@ -326,125 +318,103 @@ fn v19_v21_stale_writes_migration_rollback_and_invalid_state() {
     vault.lock();
     let vault = Vault::unlock(&path, Mode::Viewer, phrase()).unwrap();
     assert!(vault.list_cases(0).unwrap().is_empty());
-    assert_eq!(
-        vault
-            .connection
-            .pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))
-            .unwrap(),
-        3
-    );
+    assert_eq!(user_version(&vault), 3);
 }
 
-#[test]
-fn v19_v21_process_cut_encrypted_journal_and_full_database() {
-    use std::{
-        process::Command,
-        time::{Duration, Instant},
-    };
-    const MARKER: &str = "MARCADOR_FICTICIO_DE_CORTE_7842";
-    if let Ok(directory) = std::env::var("SEALEDLINES_CRASH_TEST") {
-        let directory = Path::new(&directory);
-        let mut vault = Vault::unlock(&directory.join("cut.db"), Mode::Source, phrase()).unwrap();
-        vault
-            .connection
-            .execute_batch("PRAGMA cache_size=2")
-            .unwrap();
-        let tx = vault.connection.transaction().unwrap();
-        tx.execute("INSERT INTO crash_probe VALUES(?1)", [MARKER.repeat(40000)])
-            .unwrap();
-        if std::env::var("SEALEDLINES_CRASH_PHASE").unwrap() == "after" {
-            tx.commit().unwrap();
-        } else {
-            // Mantener la transacción viva hasta que el padre termine este proceso.
-            std::mem::forget(tx);
-        }
-        std::fs::write(directory.join("ready"), b"ready").unwrap();
-        loop {
-            std::thread::park();
-        }
-    }
-    let _serial = TEST_LOCK.lock();
-    let temp = private_temp();
-    let path = temp.path().join("cut.db");
-    let vault = Vault::create(&path, Mode::Source, phrase(), phrase()).unwrap();
+const CUT_MARKER: &str = "MARCADOR_FICTICIO_DE_CORTE_7842";
+
+/// Proceso hijo: deja una transacción a medias o confirmada y espera a que lo maten.
+fn hold_transaction_until_killed(directory: &Path) -> ! {
+    let mut vault = Vault::unlock(&directory.join("cut.db"), Mode::Source, phrase()).unwrap();
     vault
         .connection
-        .execute_batch("CREATE TABLE crash_probe(value BLOB NOT NULL)")
+        .execute_batch("PRAGMA cache_size=2")
         .unwrap();
-    vault.lock();
-    for (phase, expected) in [("before", 0i64), ("after", 1)] {
-        let mut child = Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "vault::tests::v19_v21_process_cut_encrypted_journal_and_full_database",
-                "--nocapture",
-            ])
-            .env("SEALEDLINES_CRASH_TEST", temp.path())
-            .env("SEALEDLINES_CRASH_PHASE", phase)
-            .spawn()
-            .unwrap();
-        let deadline = Instant::now() + Duration::from_secs(30);
-        while !temp.path().join("ready").exists() {
-            if child.try_wait().unwrap().is_some() || Instant::now() > deadline {
-                let _ = child.kill();
-                let _ = child.wait();
-                panic!("El proceso de ensayo no llegó al punto de corte");
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let mut found_journal = false;
-        for entry in std::fs::read_dir(temp.path()).unwrap() {
-            let entry = entry.unwrap();
-            let bytes = match std::fs::read(entry.path()) {
-                Ok(bytes) => bytes,
-                // En Windows el bloqueo de sesión que conserva el proceso hijo
-                // es obligatorio y abarca todo el archivo `.lock`: leerlo da
-                // ERROR_LOCK_VIOLATION (33). Solo se omite si está vacío, y un
-                // archivo vacío no puede contener el marcador.
-                #[cfg(windows)]
-                Err(error) if error.raw_os_error() == Some(33) => {
-                    assert_eq!(
-                        entry.metadata().unwrap().len(),
-                        0,
-                        "{:?}",
-                        entry.file_name()
-                    );
-                    continue;
-                }
-                Err(error) => panic!("{error:?}"),
-            };
-            assert!(
-                !bytes
-                    .windows(MARKER.len())
-                    .any(|part| part == MARKER.as_bytes())
-            );
-            found_journal |= entry.file_name().to_string_lossy().ends_with("-journal");
-        }
-        if phase == "before" {
-            assert!(found_journal);
-        }
-        child.kill().unwrap();
-        child.wait().unwrap();
-        std::fs::remove_file(temp.path().join("ready")).unwrap();
-        let vault = Vault::unlock(&path, Mode::Source, phrase()).unwrap();
-        assert_eq!(
-            vault
-                .connection
-                .query_row("SELECT count(*) FROM crash_probe", [], |row| row
-                    .get::<_, i64>(0))
-                .unwrap(),
-            expected
-        );
-        assert_eq!(
-            vault
-                .connection
-                .query_row("PRAGMA integrity_check", [], |row| row.get::<_, String>(0))
-                .unwrap(),
-            "ok"
-        );
-        vault.lock();
+    let tx = vault.connection.transaction().unwrap();
+    tx.execute(
+        "INSERT INTO crash_probe VALUES(?1)",
+        [CUT_MARKER.repeat(40000)],
+    )
+    .unwrap();
+    if std::env::var("SEALEDLINES_CRASH_PHASE").unwrap() == "after" {
+        tx.commit().unwrap();
+    } else {
+        // Mantener la transacción viva hasta que el padre termine este proceso.
+        std::mem::forget(tx);
     }
-    let mut vault = Vault::unlock(&path, Mode::Source, phrase()).unwrap();
+    std::fs::write(directory.join("ready"), b"ready").unwrap();
+    loop {
+        std::thread::park();
+    }
+}
+fn spawn_cut_child(directory: &Path, phase: &str) -> std::process::Child {
+    std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "vault::tests::v19_v21_process_cut_encrypted_journal_and_full_database",
+            "--nocapture",
+        ])
+        .env("SEALEDLINES_CRASH_TEST", directory)
+        .env("SEALEDLINES_CRASH_PHASE", phase)
+        .spawn()
+        .unwrap()
+}
+fn wait_for_cut_point(child: &mut std::process::Child, ready: &Path) {
+    use std::time::{Duration, Instant};
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !ready.exists() {
+        if child.try_wait().unwrap().is_some() || Instant::now() > deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("El proceso de ensayo no llegó al punto de corte");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+/// Ningún archivo de la carpeta contiene el marcador en claro. Devuelve si
+/// había un diario de transacción.
+fn assert_marker_never_on_disk(directory: &Path) -> bool {
+    let mut found_journal = false;
+    for entry in std::fs::read_dir(directory).unwrap() {
+        let entry = entry.unwrap();
+        let bytes = match std::fs::read(entry.path()) {
+            Ok(bytes) => bytes,
+            // En Windows el bloqueo de sesión que conserva el proceso hijo
+            // es obligatorio y abarca todo el archivo `.lock`: leerlo da
+            // ERROR_LOCK_VIOLATION (33). Solo se omite si está vacío, y un
+            // archivo vacío no puede contener el marcador.
+            #[cfg(windows)]
+            Err(error) if error.raw_os_error() == Some(33) => {
+                assert_eq!(
+                    entry.metadata().unwrap().len(),
+                    0,
+                    "{:?}",
+                    entry.file_name()
+                );
+                continue;
+            }
+            Err(error) => panic!("{error:?}"),
+        };
+        assert!(
+            !bytes
+                .windows(CUT_MARKER.len())
+                .any(|part| part == CUT_MARKER.as_bytes())
+        );
+        found_journal |= entry.file_name().to_string_lossy().ends_with("-journal");
+    }
+    found_journal
+}
+fn probe_rows(vault: &Vault) -> i64 {
+    vault
+        .connection
+        .query_row("SELECT count(*) FROM crash_probe", [], |row| {
+            row.get::<_, i64>(0)
+        })
+        .unwrap()
+}
+/// Una base llena rechaza la escritura y, al reabrir, conserva lo confirmado.
+fn assert_full_database_keeps_committed_rows(path: &Path) {
+    let mut vault = Vault::unlock(path, Mode::Source, phrase()).unwrap();
     let pages: u32 = vault
         .connection
         .query_row("PRAGMA page_count", [], |row| row.get(0))
@@ -462,38 +432,93 @@ fn v19_v21_process_cut_encrypted_journal_and_full_database() {
     );
     drop(tx);
     vault.lock();
-    let vault = Vault::unlock(&path, Mode::Source, phrase()).unwrap();
-    assert_eq!(
-        vault
-            .connection
-            .query_row("SELECT count(*) FROM crash_probe", [], |row| row
-                .get::<_, i64>(0))
-            .unwrap(),
-        1
-    );
+    let vault = Vault::unlock(path, Mode::Source, phrase()).unwrap();
+    assert_eq!(probe_rows(&vault), 1);
+}
+
+#[test]
+fn v19_v21_process_cut_encrypted_journal_and_full_database() {
+    if let Ok(directory) = std::env::var("SEALEDLINES_CRASH_TEST") {
+        hold_transaction_until_killed(Path::new(&directory));
+    }
+    let _serial = TEST_LOCK.lock();
+    let temp = private_temp();
+    let path = temp.path().join("cut.db");
+    let vault = Vault::create(&path, Mode::Source, phrase(), phrase()).unwrap();
+    vault
+        .connection
+        .execute_batch("CREATE TABLE crash_probe(value BLOB NOT NULL)")
+        .unwrap();
+    vault.lock();
+    for (phase, expected) in [("before", 0i64), ("after", 1)] {
+        let mut child = spawn_cut_child(temp.path(), phase);
+        wait_for_cut_point(&mut child, &temp.path().join("ready"));
+        let found_journal = assert_marker_never_on_disk(temp.path());
+        if phase == "before" {
+            assert!(found_journal);
+        }
+        child.kill().unwrap();
+        child.wait().unwrap();
+        std::fs::remove_file(temp.path().join("ready")).unwrap();
+        let vault = Vault::unlock(&path, Mode::Source, phrase()).unwrap();
+        assert_eq!(probe_rows(&vault), expected);
+        assert_eq!(
+            vault
+                .connection
+                .query_row("PRAGMA integrity_check", [], |row| row.get::<_, String>(0))
+                .unwrap(),
+            "ok"
+        );
+        vault.lock();
+    }
+    assert_full_database_keeps_committed_rows(&path);
+}
+
+/// Proceso reiniciado: continúa el caso guardado con una ampliación.
+fn continue_case_after_restart(directory: &Path) {
+    let mut source_vault =
+        Vault::unlock(&directory.join("source.db"), Mode::Source, phrase()).unwrap();
+    let mut viewer_vault =
+        Vault::unlock(&directory.join("viewer.db"), Mode::Viewer, phrase()).unwrap();
+    let id = viewer_vault.list_cases(0).unwrap().remove(0);
+    let mut source = source_vault.load_source(&id).unwrap();
+    let mut viewer = viewer_vault.load_viewer(&id).unwrap();
+    let request = viewer.make_request(2).unwrap();
+    let grant = source
+        .decide(source.preview_request(&request).unwrap(), true, false)
+        .unwrap()
+        .unwrap();
+    source_vault.save_source(&source).unwrap();
+    assert_eq!(viewer.incorporate(&grant), Ok(crate::ImportResult::Applied));
+    viewer_vault.save_viewer(&viewer).unwrap();
+}
+fn imported_rows() -> Vec<crate::FrozenLine> {
+    let session = crate::transcript::ImportSession::parse(include_bytes!(
+        "../../../../examples/whatsapp/android.txt"
+    ))
+    .unwrap();
+    let mut session = session;
+    let review = session.review_range(2, 4).unwrap();
+    session.accept(review, true, true, true).unwrap()
+}
+fn rerun_restart_test_in_new_process(directory: &Path) -> std::process::Output {
+    std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "vault::tests::v05_process_restart",
+            "--nocapture",
+        ])
+        .env("SEALEDLINES_TEST_RESTART_DIR", directory)
+        .output()
+        .unwrap()
 }
 
 #[test]
 fn v05_process_restart() {
     let _serial = TEST_LOCK.lock();
-    use crate::{FrozenLine, ImportResult, VisibleLine, verify_initial};
+    use crate::{VisibleLine, verify_initial};
     if let Some(directory) = std::env::var_os("SEALEDLINES_TEST_RESTART_DIR") {
-        let directory = std::path::PathBuf::from(directory);
-        let mut source_vault =
-            Vault::unlock(&directory.join("source.db"), Mode::Source, phrase()).unwrap();
-        let mut viewer_vault =
-            Vault::unlock(&directory.join("viewer.db"), Mode::Viewer, phrase()).unwrap();
-        let id = viewer_vault.list_cases(0).unwrap().remove(0);
-        let mut source = source_vault.load_source(&id).unwrap();
-        let mut viewer = viewer_vault.load_viewer(&id).unwrap();
-        let request = viewer.make_request(2).unwrap();
-        let grant = source
-            .decide(source.preview_request(&request).unwrap(), true, false)
-            .unwrap()
-            .unwrap();
-        source_vault.save_source(&source).unwrap();
-        assert_eq!(viewer.incorporate(&grant), Ok(ImportResult::Applied));
-        viewer_vault.save_viewer(&viewer).unwrap();
+        continue_case_after_restart(&std::path::PathBuf::from(directory));
         return;
     }
     let temp = private_temp();
@@ -511,13 +536,7 @@ fn v05_process_restart() {
         phrase(),
     )
     .unwrap();
-    let session = crate::transcript::ImportSession::parse(include_bytes!(
-        "../../../../examples/whatsapp/android.txt"
-    ))
-    .unwrap();
-    let mut session = session;
-    let review = session.review_range(2, 4).unwrap();
-    let rows: Vec<FrozenLine> = session.accept(review, true, true, true).unwrap();
+    let rows = imported_rows();
     let mut source = SourceCase::new(rows, "Destinatario ficticio".into()).unwrap();
     let initial = source
         .decide(source.preview_initial(&[3]).unwrap(), true, false)
@@ -533,15 +552,7 @@ fn v05_process_restart() {
     drop(source);
     source_vault.lock();
     viewer_vault.lock();
-    let result = std::process::Command::new(std::env::current_exe().unwrap())
-        .args([
-            "--exact",
-            "vault::tests::v05_process_restart",
-            "--nocapture",
-        ])
-        .env("SEALEDLINES_TEST_RESTART_DIR", temp.path())
-        .output()
-        .unwrap();
+    let result = rerun_restart_test_in_new_process(temp.path());
     assert!(
         result.status.success(),
         "El proceso de ensayo debe completar la ampliación"
@@ -585,27 +596,30 @@ fn assert_clean(events: &[Value]) {
 fn at_level(events: &[Value], level: &str) -> usize {
     events.iter().filter(|e| e["level"] == level).count()
 }
-fn synthetic_viewer() -> ViewerCase {
-    use crate::{FrozenLine, verify_initial};
-    let mut source = SourceCase::new(
-        vec![
-            FrozenLine {
-                alias: "A".into(),
-                text: "Uno ficticio".into(),
-            },
-            FrozenLine {
-                alias: "B".into(),
-                text: "Dos ficticio".into(),
-            },
-        ],
+fn synthetic_source() -> SourceCase {
+    SourceCase::new(
+        frozen(&[("A", "Uno ficticio"), ("B", "Dos ficticio")]),
         "Prueba".into(),
     )
-    .unwrap();
+    .unwrap()
+}
+fn synthetic_viewer() -> ViewerCase {
+    let mut source = synthetic_source();
     let initial = source
         .decide(source.preview_initial(&[2]).unwrap(), true, false)
         .unwrap()
         .unwrap();
-    ViewerCase::open(verify_initial(&initial).unwrap()).unwrap()
+    ViewerCase::open(crate::verify_initial(&initial).unwrap()).unwrap()
+}
+fn sorted_keys(event: &Value) -> Vec<&str> {
+    let mut keys: Vec<&str> = event
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    keys
 }
 
 #[test]
@@ -642,15 +656,8 @@ fn log_create_open_and_close_carry_mode_and_duration() {
     for event in closed {
         assert_eq!(event["level"], "INFO");
         assert_eq!(event["mode"], "source");
-        let mut keys: Vec<&str> = event
-            .as_object()
-            .unwrap()
-            .keys()
-            .map(String::as_str)
-            .collect();
-        keys.sort_unstable();
         assert_eq!(
-            keys,
+            sorted_keys(event),
             [
                 "component",
                 "environment",
@@ -705,13 +712,8 @@ fn log_wrong_phrase_is_a_warning_and_never_an_error() {
     assert!(named(&events, "vault.close").is_empty());
 }
 
-#[test]
-fn log_rejections_lock_contention_mode_and_insecure_parent() {
-    let _serial = TEST_LOCK.lock();
-    let temp = private_temp();
-    let path = temp.path().join("source.db");
-    let mut vault = Vault::create(&path, Mode::Source, phrase(), phrase()).unwrap();
-    let (result, events) = capture(|| Vault::unlock(&path, Mode::Source, phrase()).map(|_| ()));
+fn assert_lock_contention_logged(path: &Path) {
+    let (result, events) = capture(|| Vault::unlock(path, Mode::Source, phrase()).map(|_| ()));
     assert_eq!(result, Err(VaultError::Locked));
     assert_clean(&events);
     assert_eq!(events.len(), 1);
@@ -720,7 +722,8 @@ fn log_rejections_lock_contention_mode_and_insecure_parent() {
     assert_eq!(contention[0]["reason"], "held");
     assert_eq!(contention[0]["error_code"], "VAULT_LOCKED");
     assert_eq!(contention[0]["error_type"], "WouldBlock");
-
+}
+fn assert_mode_mismatch_and_absent_case_logged(vault: &mut Vault) {
     let ((), events) = capture(|| {
         assert_eq!(vault.require(Mode::Viewer), Err(VaultError::Mode));
         assert_eq!(vault.delete_case("ausente", false), Err(VaultError::Write));
@@ -745,11 +748,11 @@ fn log_rejections_lock_contention_mode_and_insecure_parent() {
     let listed = named(&events, "case.list");
     assert_eq!(listed[0]["level"], "TRACE");
     assert_eq!(listed[0]["count"], 0);
-    vault.lock();
-
+}
+fn assert_create_and_open_rejections_logged(root: &Path, path: &Path) {
     let (result, events) = capture(|| {
         let short = Vault::create(
-            &temp.path().join("otra.db"),
+            &root.join("otra.db"),
             Mode::Source,
             Zeroizing::new("corta".into()),
             phrase(),
@@ -757,14 +760,14 @@ fn log_rejections_lock_contention_mode_and_insecure_parent() {
         .map(|_| ());
         assert_eq!(short, Err(VaultError::Phrase));
         assert_eq!(
-            Vault::create(&path, Mode::Source, phrase(), phrase()).map(|_| ()),
+            Vault::create(path, Mode::Source, phrase(), phrase()).map(|_| ()),
             Err(VaultError::Exists)
         );
         assert_eq!(
-            Vault::unlock(&temp.path().join("ausente.db"), Mode::Source, phrase()).map(|_| ()),
+            Vault::unlock(&root.join("ausente.db"), Mode::Source, phrase()).map(|_| ()),
             Err(VaultError::Open)
         );
-        Vault::unlock(&path, Mode::Viewer, phrase()).map(|_| ())
+        Vault::unlock(path, Mode::Viewer, phrase()).map(|_| ())
     });
     assert_eq!(result, Err(VaultError::Mode));
     assert_clean(&events);
@@ -781,19 +784,32 @@ fn log_rejections_lock_contention_mode_and_insecure_parent() {
     assert_eq!(rejected[1]["reason"], "mode");
     assert_eq!(rejected[1]["error_code"], "VAULT_MODE");
     assert_eq!(rejected[1]["mode"], "viewer");
+}
+#[cfg(unix)]
+fn assert_insecure_parent_logged(root: &Path, path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let (result, events) = capture(|| Vault::unlock(path, Mode::Source, phrase()).map(|_| ()));
+    assert_eq!(result, Err(VaultError::Open));
+    assert_clean(&events);
+    assert_eq!(events.len(), 1);
+    let insecure = named(&events, "vault.parent_insecure");
+    assert_eq!(insecure[0]["level"], "WARN");
+    assert_eq!(insecure[0]["reason"], "permissions");
+}
 
+#[test]
+fn log_rejections_lock_contention_mode_and_insecure_parent() {
+    let _serial = TEST_LOCK.lock();
+    let temp = private_temp();
+    let path = temp.path().join("source.db");
+    let mut vault = Vault::create(&path, Mode::Source, phrase(), phrase()).unwrap();
+    assert_lock_contention_logged(&path);
+    assert_mode_mismatch_and_absent_case_logged(&mut vault);
+    vault.lock();
+    assert_create_and_open_rejections_logged(temp.path(), &path);
     #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(temp.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
-        let (result, events) = capture(|| Vault::unlock(&path, Mode::Source, phrase()).map(|_| ()));
-        assert_eq!(result, Err(VaultError::Open));
-        assert_clean(&events);
-        assert_eq!(events.len(), 1);
-        let insecure = named(&events, "vault.parent_insecure");
-        assert_eq!(insecure[0]["level"], "WARN");
-        assert_eq!(insecure[0]["reason"], "permissions");
-    }
+    assert_insecure_parent_logged(temp.path(), &path);
 }
 
 #[test]
@@ -839,22 +855,16 @@ fn log_migration_reports_schema_versions() {
     assert_eq!(failed[0]["error_type"], "Unknown");
 }
 
-#[test]
-fn log_stale_write_outbox_conflict_sql_failures_and_integrity() {
-    let _serial = TEST_LOCK.lock();
-    let temp = private_temp();
-    let path = temp.path().join("viewer.db");
-    let mut vault = Vault::create(&path, Mode::Viewer, phrase(), phrase()).unwrap();
-    let viewer = synthetic_viewer();
-    let id = viewer.receipt_id().to_owned();
-    let id = id.as_str();
-    let ((), events) = capture(|| vault.save_viewer(&viewer).unwrap());
+fn assert_save_logged(vault: &mut Vault, viewer: &ViewerCase) {
+    let ((), events) = capture(|| vault.save_viewer(viewer).unwrap());
     assert_clean(&events);
     let saved = named(&events, "vault.save");
     assert_eq!(saved[0]["level"], "DEBUG");
     assert_eq!(saved[0]["revision"], viewer.revision());
     assert!(saved[0]["bytes"].as_u64().unwrap() > 0);
-
+}
+/// Devuelve la copia del caso que sí llegó a guardarse.
+fn assert_stale_write_logged(vault: &mut Vault, id: &str) -> ViewerCase {
     let mut first = vault.load_viewer(id).unwrap();
     let mut stale = vault.load_viewer(id).unwrap();
     first.make_request(1).unwrap();
@@ -868,8 +878,10 @@ fn log_stale_write_outbox_conflict_sql_failures_and_integrity() {
     assert_eq!(stale_write[0]["level"], "WARN");
     assert_eq!(stale_write[0]["revision"], stale.revision());
     assert_eq!(stale_write[0]["error_code"], "VAULT_WRITE");
-
-    // Misma operación con otros bytes: conflicto de la salida reservada.
+    first
+}
+/// Misma operación con otros bytes: conflicto de la salida reservada.
+fn assert_outbox_conflict_logged(vault: &mut Vault, id: &str, first: &ViewerCase) {
     let state = first.snapshot().unwrap();
     let (result, events) = capture(|| {
         vault
@@ -883,11 +895,12 @@ fn log_stale_write_outbox_conflict_sql_failures_and_integrity() {
     assert_eq!(conflict.len(), 1);
     assert_eq!(conflict[0]["level"], "ERROR");
     assert_eq!(at_level(&events, "ERROR"), 1);
-
-    // Restricción incumplida: rechazo previsto, con el código de SQLite.
+}
+/// Restricción incumplida: rechazo previsto, con el código de SQLite.
+fn assert_constraint_violation_logged(vault: &mut Vault, id: &str, first: &mut ViewerCase) {
     vault.connection.execute_batch("CREATE TRIGGER synthetic_write_failure BEFORE UPDATE ON cases BEGIN SELECT RAISE(FAIL,'TEXTO_DEL_MOTOR'); END;").unwrap();
     first.compare_receipt(id).unwrap();
-    let (result, events) = capture(|| vault.save_viewer(&first));
+    let (result, events) = capture(|| vault.save_viewer(first));
     assert_eq!(result, Err(VaultError::Write));
     assert_clean(&events);
     assert_eq!(events.len(), 1);
@@ -900,8 +913,9 @@ fn log_stale_write_outbox_conflict_sql_failures_and_integrity() {
         .connection
         .execute_batch("DROP TRIGGER synthetic_write_failure;")
         .unwrap();
-
-    // Disco lleno real: el código queda visible y es un error.
+}
+/// Disco lleno real: el código queda visible y es un error.
+fn assert_disk_full_logged(vault: &Vault) {
     let pages: u32 = vault
         .connection
         .query_row("PRAGMA page_count", [], |row| row.get(0))
@@ -924,8 +938,9 @@ fn log_stale_write_outbox_conflict_sql_failures_and_integrity() {
     assert_eq!(events[0]["event_name"], "vault.write_failed");
     assert_eq!(events[0]["error_type"], "DiskFull");
     assert_eq!(events[0]["step"], "commit");
-
-    // Integridad: revisión que no corresponde y estado ilegible.
+}
+/// Integridad: revisión que no corresponde y estado ilegible.
+fn assert_integrity_failures_logged(vault: &Vault, id: &str) {
     let (loaded, events) = capture(|| vault.load_viewer(id).map(|_| ()));
     assert_eq!(loaded, Ok(()));
     assert_eq!(named(&events, "case.load")[0]["level"], "DEBUG");
@@ -960,6 +975,23 @@ fn log_stale_write_outbox_conflict_sql_failures_and_integrity() {
     }
 }
 
+#[test]
+fn log_stale_write_outbox_conflict_sql_failures_and_integrity() {
+    let _serial = TEST_LOCK.lock();
+    let temp = private_temp();
+    let path = temp.path().join("viewer.db");
+    let mut vault = Vault::create(&path, Mode::Viewer, phrase(), phrase()).unwrap();
+    let viewer = synthetic_viewer();
+    let id = viewer.receipt_id().to_owned();
+    let id = id.as_str();
+    assert_save_logged(&mut vault, &viewer);
+    let mut first = assert_stale_write_logged(&mut vault, id);
+    assert_outbox_conflict_logged(&mut vault, id, &first);
+    assert_constraint_violation_logged(&mut vault, id, &mut first);
+    assert_disk_full_logged(&vault);
+    assert_integrity_failures_logged(&vault, id);
+}
+
 /// Solo avisos y errores, de cualquier componente.
 fn loud(events: &[Value]) -> Vec<&Value> {
     events
@@ -968,28 +1000,17 @@ fn loud(events: &[Value]) -> Vec<&Value> {
         .collect()
 }
 
-#[test]
-fn log_corrupted_stored_case_is_one_error_and_no_security_warning() {
-    let _serial = TEST_LOCK.lock();
-    use crate::FrozenLine;
-    let temp = private_temp();
-    // Lector: estado ilegible y entrega guardada con la firma alterada.
-    let mut vault = Vault::create(
-        &temp.path().join("viewer.db"),
-        Mode::Viewer,
-        phrase(),
-        phrase(),
-    )
-    .unwrap();
-    let case = synthetic_viewer();
-    let id = case.receipt_id().to_owned();
-    vault.save_viewer(&case).unwrap();
-    let stored: Vec<u8> = vault
+fn stored_state(vault: &Vault) -> Vec<u8> {
+    vault
         .connection
         .query_row("SELECT state FROM cases", [], |r| r.get(0))
-        .unwrap();
-    let mut snapshot: Value = serde_json::from_slice(&stored).unwrap();
-    let mut envelope: Value = serde_json::from_str(snapshot["initial"].as_str().unwrap()).unwrap();
+        .unwrap()
+}
+/// El mismo estado guardado, con un carácter de la firma de la entrega cambiado.
+fn with_altered_signature(stored: &[u8]) -> Vec<u8> {
+    let mut snapshot: Value = serde_json::from_slice(stored).unwrap();
+    let initial = snapshot["initial"].as_str().unwrap().to_owned();
+    let mut envelope: Value = serde_json::from_str(&initial).unwrap();
     let delivery = envelope["delivery"].as_str().unwrap().to_owned();
     let cut = delivery.len() - 12;
     let flipped = if delivery.as_bytes()[cut] == b'A' {
@@ -999,13 +1020,19 @@ fn log_corrupted_stored_case_is_one_error_and_no_security_warning() {
     };
     envelope["delivery"] = format!("{}{flipped}{}", &delivery[..cut], &delivery[cut + 1..]).into();
     snapshot["initial"] = serde_json::to_string(&envelope).unwrap().into();
+    serde_json::to_vec(&snapshot).unwrap()
+}
+/// Lector: estado ilegible y entrega guardada con la firma alterada.
+fn assert_corrupted_viewer_case_logged(root: &Path) {
+    let mut vault =
+        Vault::create(&root.join("viewer.db"), Mode::Viewer, phrase(), phrase()).unwrap();
+    let case = synthetic_viewer();
+    let id = case.receipt_id().to_owned();
+    vault.save_viewer(&case).unwrap();
+    let altered = with_altered_signature(&stored_state(&vault));
     for (state, step, code) in [
         (vec![0], "snapshot_json", "PROTO_FORMAT"),
-        (
-            serde_json::to_vec(&snapshot).unwrap(),
-            "initial_verify",
-            "PROTO_SIGNATURE",
-        ),
+        (altered, "initial_verify", "PROTO_SIGNATURE"),
     ] {
         vault
             .connection
@@ -1029,50 +1056,24 @@ fn log_corrupted_stored_case_is_one_error_and_no_security_warning() {
         assert!(named(&events, "case.load").is_empty());
     }
     vault.lock();
-
-    // Fuente: la entrega inicial guardada deja de verificar.
-    let mut vault = Vault::create(
-        &temp.path().join("source.db"),
-        Mode::Source,
-        phrase(),
-        phrase(),
-    )
-    .unwrap();
-    let mut source = SourceCase::new(
-        vec![FrozenLine {
-            alias: "A".into(),
-            text: "Uno ficticio".into(),
-        }],
-        "Prueba".into(),
-    )
-    .unwrap();
+}
+/// Fuente: la entrega inicial guardada deja de verificar.
+fn assert_corrupted_source_case_logged(root: &Path) {
+    let mut vault =
+        Vault::create(&root.join("source.db"), Mode::Source, phrase(), phrase()).unwrap();
+    let mut source = SourceCase::new(frozen(&[("A", "Uno ficticio")]), "Prueba".into()).unwrap();
     source
         .decide(source.preview_initial(&[1]).unwrap(), true, true)
         .unwrap()
         .unwrap();
     let id = source.receipt_id().to_owned();
     vault.save_source(&source).unwrap();
-    let stored: Vec<u8> = vault
-        .connection
-        .query_row("SELECT state FROM cases", [], |r| r.get(0))
-        .unwrap();
-    let mut snapshot: Value = serde_json::from_slice(&stored).unwrap();
-    let initial = snapshot["initial"].as_str().unwrap().to_owned();
-    let mut envelope: Value = serde_json::from_str(&initial).unwrap();
-    let delivery = envelope["delivery"].as_str().unwrap().to_owned();
-    let cut = delivery.len() - 12;
-    let flipped = if delivery.as_bytes()[cut] == b'A' {
-        "B"
-    } else {
-        "A"
-    };
-    envelope["delivery"] = format!("{}{flipped}{}", &delivery[..cut], &delivery[cut + 1..]).into();
-    snapshot["initial"] = serde_json::to_string(&envelope).unwrap().into();
+    let stored = stored_state(&vault);
     vault
         .connection
         .execute(
             "UPDATE cases SET state=?1",
-            [serde_json::to_vec(&snapshot).unwrap()],
+            [with_altered_signature(&stored)],
         )
         .unwrap();
     let (result, events) = capture_all(|| vault.load_source(&id).map(|_| ()));
@@ -1097,6 +1098,14 @@ fn log_corrupted_stored_case_is_one_error_and_no_security_warning() {
     assert_eq!(high[0]["level"], "ERROR");
     assert_eq!(high[0]["event_name"], "vault.integrity_failure");
     assert_eq!(high[0]["step"], "revision");
+}
+
+#[test]
+fn log_corrupted_stored_case_is_one_error_and_no_security_warning() {
+    let _serial = TEST_LOCK.lock();
+    let temp = private_temp();
+    assert_corrupted_viewer_case_logged(temp.path());
+    assert_corrupted_source_case_logged(temp.path());
 }
 
 #[test]
@@ -1185,11 +1194,39 @@ fn log_delete_announces_only_a_real_deletion() {
     assert!(!events[0].to_string().contains(&id));
 }
 
+/// La salida reservada ya no es la que el caso emitiría: defecto de integridad.
+fn assert_tampered_outbox_logged(vault: &mut Vault, root: &Path, id: &str) {
+    use crate::app::{Output, retry_export};
+    vault
+        .connection
+        .execute("UPDATE outbox SET bytes=x'7b7d'", [])
+        .unwrap();
+    let copy = root.join("copy.slines");
+    let (result, events) =
+        capture(|| retry_export(vault, id, "initial", Some(Output::File(&copy))));
+    assert_eq!(
+        result,
+        Err(crate::app::AppError::Protocol(crate::Error::Profile))
+    );
+    assert!(!copy.exists());
+    assert_clean(&events);
+    let mismatch = named(&events, "delivery.retry_mismatch");
+    assert_eq!(mismatch.len(), 1);
+    assert_eq!(mismatch[0]["level"], "ERROR");
+    assert_eq!(mismatch[0]["mode"], "source");
+    assert_eq!(mismatch[0]["step"], "state");
+    assert_eq!(mismatch[0]["error_code"], "PROTO_PROFILE");
+    assert_eq!(at_level(&events, "ERROR"), 1);
+    assert!(named(&events, "delivery.retry").is_empty());
+    for event in &events {
+        assert!(!event.to_string().contains(id));
+    }
+}
+
 #[test]
 fn log_export_unmarked_and_tampered_outbox() {
     let _serial = TEST_LOCK.lock();
-    use crate::FrozenLine;
-    use crate::app::{ExportResult, Output, commit_initial, retry_export};
+    use crate::app::{ExportResult, Output, commit_initial};
     let temp = private_temp();
     let mut vault = Vault::create(
         &temp.path().join("source.db"),
@@ -1198,20 +1235,7 @@ fn log_export_unmarked_and_tampered_outbox() {
         phrase(),
     )
     .unwrap();
-    let draft = SourceCase::new(
-        vec![
-            FrozenLine {
-                alias: "A".into(),
-                text: "Uno ficticio".into(),
-            },
-            FrozenLine {
-                alias: "B".into(),
-                text: "Dos ficticio".into(),
-            },
-        ],
-        "Prueba".into(),
-    )
-    .unwrap();
+    let draft = synthetic_source();
     let preview = draft.preview_initial(&[2]).unwrap();
     // El archivo se escribe pero la anotación falla: queda pendiente.
     vault.connection.execute_batch("CREATE TRIGGER synthetic_mark_failure BEFORE UPDATE ON outbox BEGIN SELECT RAISE(FAIL,'synthetic'); END;").unwrap();
@@ -1246,30 +1270,5 @@ fn log_export_unmarked_and_tampered_outbox() {
         .connection
         .execute_batch("DROP TRIGGER synthetic_mark_failure;")
         .unwrap();
-
-    // La salida reservada ya no es la que el caso emitiría: defecto de integridad.
-    vault
-        .connection
-        .execute("UPDATE outbox SET bytes=x'7b7d'", [])
-        .unwrap();
-    let copy = temp.path().join("copy.slines");
-    let (result, events) =
-        capture(|| retry_export(&mut vault, &id, "initial", Some(Output::File(&copy))));
-    assert_eq!(
-        result,
-        Err(crate::app::AppError::Protocol(crate::Error::Profile))
-    );
-    assert!(!copy.exists());
-    assert_clean(&events);
-    let mismatch = named(&events, "delivery.retry_mismatch");
-    assert_eq!(mismatch.len(), 1);
-    assert_eq!(mismatch[0]["level"], "ERROR");
-    assert_eq!(mismatch[0]["mode"], "source");
-    assert_eq!(mismatch[0]["step"], "state");
-    assert_eq!(mismatch[0]["error_code"], "PROTO_PROFILE");
-    assert_eq!(at_level(&events, "ERROR"), 1);
-    assert!(named(&events, "delivery.retry").is_empty());
-    for event in &events {
-        assert!(!event.to_string().contains(&id));
-    }
+    assert_tampered_outbox_logged(&mut vault, temp.path(), &id);
 }
