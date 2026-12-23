@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
 import { sha256 } from "../lib/hash.mjs";
+import { parseJson, requireRecord } from "../lib/json.mjs";
 import { walkFiles } from "../lib/walk.mjs";
 
 /**
@@ -19,12 +20,21 @@ const HEADER =
  * Cuaderno donde se acumulan los textos de licencia de la compilación.
  * @returns {Promise<Notices>} Textos por huella y avisos suplementarios declarados en `docs/third-party/sources.json`.
  */
-export const openNotices = async () => ({
-  texts: new Map(),
-  supplements: JSON.parse(
-    await readFile(join(SUPPLEMENTS, "sources.json"), "utf8"),
-  ),
-});
+export async function openNotices() {
+  const name = "docs/third-party/sources.json";
+  const supplements = requireRecord(
+    parseJson(await readFile(join(SUPPLEMENTS, "sources.json"), "utf8"), name),
+    name,
+  );
+  for (const [ref, sources] of Object.entries(supplements)) {
+    if (!Array.isArray(sources))
+      throw new Error(`${name}: «${ref}» no es una lista de avisos`);
+  }
+  return {
+    texts: new Map(),
+    supplements: /** @type {Notices["supplements"]} */ (supplements),
+  };
+}
 
 /**
  * @param {NoticeTexts} texts

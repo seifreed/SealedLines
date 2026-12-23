@@ -7,18 +7,18 @@
 #   sh scripts/android.sh --lint     además pasa Android Lint
 #
 # Variables: ANDROID_HOME (o ANDROID_SDK_ROOT) y, si el NDK no está en
-# `$ANDROID_HOME/ndk/<versión>`, ANDROID_NDK_HOME.
+# `$ANDROID_HOME/ndk/<versión>`, ANDROID_NDK_HOME. Las versiones del NDK y de
+# la API mínima se leen de `mobile/android/gradle.properties`.
 set -eu
 
-ndk_version=30.0.16248370
-# Android 10: la API mínima que declara la aplicación.
-api=29
 abis="arm64-v8a:aarch64-linux-android:aarch64-linux-android
 armeabi-v7a:armv7-linux-androideabi:armv7a-linux-androideabi
 x86_64:x86_64-linux-android:x86_64-linux-android"
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
+ndk_version=$(sh scripts/version.sh android-ndk)
+api=$(sh scripts/version.sh android-minSdk)
 
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
 if [ -z "$sdk" ]; then

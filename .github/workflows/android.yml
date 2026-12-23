@@ -1,0 +1,45 @@
+name: SealedLines Verify para Android
+# APK de depuración del verificador de Android: núcleo Rust para tres ABI, Android Lint con los
+# avisos como errores y comprobación de que la APK solo pide la cámara. Es bloqueante: lo llaman
+# las verificaciones de cada cambio y la release, que no publica si falla. No firma para
+# distribución ni publica nada; la APK lleva la clave de depuración efímera del ejecutor.
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  apk:
+    # El ejecutor trae el SDK de Android (ANDROID_HOME), sus herramientas de línea de órdenes,
+    # los JDK (JAVA_HOME_<versión>_X64) y rustup; el NDK y la plataforma se instalan aquí.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: NDK y plataforma fijados en mobile/android/gradle.properties
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          # `yes` termina por SIGPIPE al cerrarse la tubería; si queda una licencia sin aceptar,
+          # falla la instalación de la línea siguiente.
+          yes | "$sdkmanager" --licenses >/dev/null || true
+          "$sdkmanager" "ndk;$(sh scripts/version.sh android-ndk)" \
+            "platforms;android-$(sh scripts/version.sh android-compileSdk).$(sh scripts/version.sh android-compileSdkMinor)"
+      - name: Núcleo Rust, APK de depuración, Android Lint y permisos
+        run: |
+          java_home="JAVA_HOME_$(sh scripts/version.sh android-java)_X64"
+          if [ -z "${!java_home:-}" ]; then
+            echo "El ejecutor no define $java_home." >&2
+            exit 1
+          fi
+          JAVA_HOME="${!java_home}" sh scripts/android.sh --lint
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-verify-debug
+          path: target/android/app/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7

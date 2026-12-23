@@ -5,7 +5,7 @@ Ejecuta los comandos desde la raíz de un clon del repositorio. Usa únicamente 
 ## Entorno
 
 - Rust **1.100.1**, fijado en `rust-toolchain.toml`, con rustfmt y Clippy.
-- Node **26.15.1**, fijado en `.node-version`, y npm **11.21.3**.
+- Node **26.15.1**, fijado en `.node-version`, y npm **11.21.3**, fijado en `scripts/tools.properties`.
 - macOS: Xcode y sus herramientas de línea de comandos, compilador C, make y Perl.
 - Windows: Visual Studio con herramientas C++ y SDK de Windows, Strawberry Perl (el perl de Git no basta para OpenSSL; indícalo con `OPENSSL_SRC_PERL` si no es el primero del PATH) y los [requisitos oficiales de Tauri](https://v2.tauri.app/start/prerequisites/).
 - Ubuntu: `build-essential perl pkg-config libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev patchelf libdbus-1-dev libwayland-dev`.
@@ -13,12 +13,18 @@ Ejecuta los comandos desde la raíz de un clon del repositorio. Usa únicamente 
 Las dependencias se descargan durante desarrollo. `npm ci` no ejecuta scripts de terceros. Los dos archivos de bloqueo están versionados. El motor SQLCipher se compila desde fuentes con OpenSSL integrado; no se sustituye por SQLite sin cifrado.
 
 ```sh
-npm install --global npm@11.21.3
+npm install --global "npm@$(sh scripts/version.sh npm)"
 npm ci
-cargo install cargo-audit --version 0.23.0
-cargo install cargo-machete --version 0.10.1
+npm --prefix verify ci
+npm --prefix lint ci
+cargo install cargo-audit --version "$(sh scripts/version.sh cargo-audit)"
+cargo install cargo-machete --version "$(sh scripts/version.sh cargo-machete)"
 sh scripts/check.sh
 ```
+
+`sh scripts/check.sh` es el control completo y su única definición: `npm run check` y los flujos de GitHub ejecutan ese mismo guion.
+
+Cada versión de herramienta tiene una sola fuente, y las recetas la leen con `sh scripts/version.sh <herramienta>` en lugar de repetirla: Rust en `rust-toolchain.toml`, Node en `.node-version`, npm, cargo-audit, cargo-machete y sbom-tools en `scripts/tools.properties`, y las de Android (NDK, plataforma, API mínima y JDK) en `mobile/android/gradle.properties`. Para cambiar una versión se edita ese archivo y nada más.
 
 Las herramientas de auditoría se instalan con su resolución compatible actual para evitar los paquetes retirados presentes en sus bloqueos de publicación. Las compilaciones y pruebas del **producto** siempre usan `--locked`. Consulta el soporte con `eol-cli products release rust latest --json` y `eol-cli products release nodejs latest --json`; las versiones de EOL no sustituyen las pruebas de compatibilidad.
 
@@ -48,7 +54,7 @@ cargo run --release --locked -p sealedlines-protocol --example measure
 
 `interop` genera expedientes nuevos con claves efímeras y verifica en ambos sentidos con Rust y Identity Common TS. No exporta claves privadas. `npm run accessibility` verifica 19 pares de texto de la paleta CSS contra 4,5:1 y produce un informe local. No sustituye el ensayo con lector de pantalla y zoom nativo. `measure` mide diez muestras en memoria; no acredita el rendimiento de una ventana ni de otro equipo.
 
-Con Docker disponible, `sh scripts/linux-container.sh` ejecuta compilación, Clippy, pruebas, intercambio y empaquetado Debian en Ubuntu 26.04 de la arquitectura del host. Solo monta código de este repositorio y evidencia sintética; usa volúmenes propios de caché. Los resultados quedan en `artifacts/linux/`. Un contenedor no acredita instalación en un escritorio limpio, bloqueo de sesión ni suspensión.
+Con Docker disponible, `sh scripts/linux-container.sh` ejecuta la etapa funcional (`sh scripts/functional.sh`, la misma del control) y el empaquetado Debian en Ubuntu 26.04 de la arquitectura del host, con las versiones de Rust, Node y npm que fija el propio commit. Solo monta código de este repositorio y evidencia sintética; usa volúmenes propios de caché. Los resultados quedan en `artifacts/linux/`. Un contenedor no acredita instalación en un escritorio limpio, bloqueo de sesión ni suspensión.
 
 ## Estado de distribución
 
@@ -60,7 +66,7 @@ Consulta [REPRODUCIBILITY.md](REPRODUCIBILITY.md). Los paquetes solo se publican
 
 Compila un sabor de ensayo mediante un JSON adicional de Tauri, con un identificador nuevo `org.sealedlines.synthetic-*`, nombre de producto `SealedLines Sintético` y `app.appDirectoriesOverride` igual a aquella ruta absoluta. Usa `CARGO_TARGET_DIR` propio dentro de `artifacts/` y `npm run tauri -- build --bundles app --config RUTA_ABSOLUTA/config-ensayo.json -- --locked`. Así el ensayo no abre directorios de la instalación ordinaria. En macOS comprueba también el sello de la app de ensayo con codesign. La lógica, capacidades y núcleo son los mismos; la evidencia debe identificar que cambian nombre, identificador y directorio.
 
-Puedes ejecutar por separado `sh scripts/functional.sh` (función, formato y recetas) y `sh scripts/dependencies.sh` (audit, machete y actualizaciones). `sh scripts/check.sh` conserva ambas etapas. Un fallo de consulta de dependencias no se describe como fallo de una prueba funcional.
+Puedes ejecutar por separado `sh scripts/functional.sh` (función, formato, recetas, contratos congelados y medida de arquitectura) y `sh scripts/dependencies.sh` (audit, machete y actualizaciones). `sh scripts/check.sh` ejecuta ambas etapas, y no hay otro «check»: `npm run check` lo invoca. Un fallo de consulta de dependencias no se describe como fallo de una prueba funcional.
 
 La reconstrucción fija HEAD al empezar y comprueba la revisión inicial/final de cada informe. Sobrescribe `CARGO_TARGET_DIR` con un target absoluto distinto por clon y descarta metadatos de archivos de fuentes heredados. Conserva `artifacts/rebuild-A.json`, `rebuild-B.json` y el resumen incluso si falla la compilación, falta un informe o difieren los resultados. El resumen solo es válido si ambos procesos e informes son correctos. Los temporales de ejecuciones fallidas se conservan para inspección local.
 
@@ -72,12 +78,13 @@ La reconstrucción fija HEAD al empezar y comprueba la revisión inicial/final d
 
 ## Android: SealedLines Verify
 
-`sh scripts/android.sh` compila la aplicación Android que solo verifica entregas ([decisión 0023](docs/decisions/0023-verificador-android.md)). No forma parte de `sh scripts/check.sh`, que no necesita el SDK de Android: ahí el crate `sealedlines-mobile` se compila para el equipo y pasa Clippy y sus pruebas (`cargo test --locked -p sealedlines-mobile`).
+`sh scripts/android.sh` compila la aplicación Android que solo verifica entregas ([decisión 0023](docs/decisions/0023-verificador-android.md)). No forma parte de `sh scripts/check.sh`, que no necesita el SDK de Android: ahí el crate `sealedlines-mobile` se compila para el equipo y pasa Clippy y sus pruebas (`cargo test --locked -p sealedlines-mobile`). En GitHub lo ejecuta el flujo `.github/workflows/android.yml`, que es bloqueante: lo llaman las verificaciones de cada cambio y la release, que no se publica si la APK no compila, no pasa Android Lint o declara otro permiso.
 
-Requisitos: JDK 17, el SDK de Android con `ANDROID_HOME` definido (o en su ruta habitual), el NDK 30.0.16248370 y la plataforma 37.2:
+Requisitos: JDK 17, el SDK de Android con `ANDROID_HOME` definido (o en su ruta habitual), el NDK 30.0.16248370 y la plataforma 37.2. Esas versiones están fijadas en `mobile/android/gradle.properties`, de donde las leen Gradle, el script y el flujo:
 
 ```sh
-sdkmanager "ndk;30.0.16248370" "platforms;android-37.2"
+sdkmanager "ndk;$(sh scripts/version.sh android-ndk)" \
+  "platforms;android-$(sh scripts/version.sh android-compileSdk).$(sh scripts/version.sh android-compileSdkMinor)"
 sh scripts/android.sh          # núcleo Rust para tres ABI y APK de depuración
 sh scripts/android.sh --lint   # además, Android Lint con los avisos como errores
 ```
@@ -90,7 +97,15 @@ Para instalarla en un dispositivo o emulador con la depuración activada: `adb i
 
 ## Análisis estático
 
-El núcleo Rust se comprueba con el comando literal `cargo clippy --workspace --all-targets --locked -- -D warnings` (los lints del área de trabajo están en `deny`) y con `sh scripts/architecture.sh --enforce`, que mide la regla de dependencias entre crates y el resto de criterios de la [decisión 0018](docs/decisions/0018-capas-y-crates.md) y falla si alguno incumple. Ambos forman parte de `sh scripts/functional.sh`.
+El núcleo Rust se comprueba con el comando literal `cargo clippy --workspace --all-targets --locked -- -D warnings` (los lints del área de trabajo están en `deny`) y con `sh scripts/architecture.sh --enforce` (o `npm run architecture -- --enforce`), que mide la regla de dependencias entre crates y el resto de criterios de la [decisión 0018](docs/decisions/0018-capas-y-crates.md) y falla si alguno incumple. Ambos forman parte de `sh scripts/functional.sh`.
+
+La medida está en `scripts/architecture.mjs` y `scripts/architecture/`: un módulo por familia de medidas, funciones puras que reciben el árbol de archivos ya leído y devuelven incumplimientos, con tipos, ESLint y pruebas (`npm run test:scripts`) que introducen cada infracción en un árbol sintético. Imprime una fila por medida con su criterio (C1–C10), el número de incumplimientos y, debajo, cada uno con su archivo y línea. Ninguna medida compara con una cifra de referencia ni puede cumplirse en vacío: una capa sin archivos, una exención sin su archivo, un Clippy que no llega a compilar o un registro de pruebas sin objetivos cuentan como incumplimiento. `ARCHITECTURE_TEST_LOG` permite pasarle la salida de un `cargo test --workspace --locked` recién hecho para no repetir las pruebas. El motivo y la lista de cambios están en la [decisión 0028](docs/decisions/0028-medida-de-arquitectura-en-modulos.md).
+
+### Contratos congelados
+
+`examples/` y `schemas/` son contratos de lectura y no se modifican. `npm run contracts` compara cada archivo con el manifiesto SHA-256 versionado `scripts/architecture/contracts.sha256` (formato de `sha256sum`) y falla si alguno difiere, falta o sobra; la medida de arquitectura repite la comparación en C10. No depende del historial de Git, así que se aplica igual en un clon superficial.
+
+Para añadir un caso nuevo, crea el archivo y ejecuta `npm run contracts -- --add`: añade al manifiesto solo los archivos que aún no constan, y ese cambio del manifiesto se confirma junto al caso. `--add` nunca reescribe una línea existente. Cambiar o retirar un contrato exige editar su línea a mano, con una decisión en `docs/decisions/` y, si el cambio es incompatible, una nueva versión de formato.
 
 `npm --prefix lint ci` prepara ESLint en su propia carpeta, con TypeScript 6 solo para el analizador; `npm run lint` lo ejecuta sobre `ui/src`, `vite.config.ts`, `verify/`, `scripts/` y `lint/`. El motivo de la carpeta separada y las versiones retenidas están en la [decisión 0016](docs/decisions/0016-lint-y-tipos-estrictos.md). `functional.sh` incluye el análisis y `dependencies.sh` audita también ese lockfile.
 

@@ -1,7 +1,13 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { sha256 } from "./lib/hash.mjs";
-import { formatJson } from "./lib/json.mjs";
+import {
+  field,
+  formatJson,
+  isRecord,
+  parseJson,
+  requireLists,
+} from "./lib/json.mjs";
 import { capture } from "./lib/process.mjs";
 import { collectCrates } from "./inventory/cargo.mjs";
 import {
@@ -24,33 +30,47 @@ import { readToolchain, toolComponents } from "./inventory/toolchain.mjs";
 import { treeHash } from "./inventory/tree.mjs";
 
 /**
- * @import { CargoMetadata, Product, RootPackage } from "./inventory/types.mjs"
+ * @import { CargoMetadata, NpmLock, Product, RootPackage } from "./inventory/types.mjs"
  */
 
 const ICON = "src-tauri/icons/source.svg";
-/** @param {string} path */
-const readJson = async (path) => JSON.parse(await readFile(path, "utf8"));
+const LOCK = "package-lock.json";
+
+/**
+ * Lee el archivo de bloqueo de npm; uno ilegible o sin su sección `packages` falla aquí,
+ * nombrando el archivo, y no más adelante con un error sin contexto.
+ * @returns {Promise<NpmLock>}
+ */
+async function readLock() {
+  const lock = parseJson(await readFile(LOCK, "utf8"), LOCK);
+  if (!isRecord(field(lock, "packages")))
+    throw new Error(`${LOCK}: falta la sección «packages»`);
+  return /** @type {NpmLock} */ (lock);
+}
 
 /**
  * @param {string} host
  * @returns {{ metadata: CargoMetadata, root: RootPackage }}
  */
 function cargoMetadata(host) {
-  /** @type {CargoMetadata} */
-  const metadata = JSON.parse(
-    capture(
-      "cargo",
-      [
-        "metadata",
-        "--locked",
-        "--format-version",
-        "1",
-        "--filter-platform",
-        host,
-      ],
-      { maxBuffer: 64 * 1024 * 1024 },
-    ),
+  const output = capture(
+    "cargo",
+    [
+      "metadata",
+      "--locked",
+      "--format-version",
+      "1",
+      "--filter-platform",
+      host,
+    ],
+    { maxBuffer: 64 * 1024 * 1024 },
   );
+  const read = requireLists(
+    parseJson(output, "cargo metadata"),
+    "cargo metadata",
+    [["packages"], ["resolve", "nodes"]],
+  );
+  const metadata = /** @type {CargoMetadata} */ (/** @type {unknown} */ (read));
   const root = metadata.packages.find((p) => p.name === "sealedlines");
   if (!root) throw new Error("No se encontró el paquete sealedlines");
   // El paquete del producto declara autores, repositorio y licencia en Cargo.toml.
@@ -97,7 +117,7 @@ async function collect() {
     checksums,
     notices,
   });
-  const lock = await readJson("package-lock.json");
+  const lock = await readLock();
   const npm = await collectNpm({ lock, node: tools.refs.node, notices });
   const native = nativeComponents({
     packages: metadata.packages,

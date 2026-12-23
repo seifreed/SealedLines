@@ -4,7 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { digest, sha256 } from "./lib/hash.mjs";
-import { formatJson } from "./lib/json.mjs";
+import {
+  field,
+  formatJson,
+  isRecord,
+  parseJson,
+  requireLists,
+  requireRecord,
+} from "./lib/json.mjs";
 import { platformTag } from "./lib/platform.mjs";
 import { capture, excerpt, outcome, run } from "./lib/process.mjs";
 import { byCodeUnit, byLocale, relativePosix, walkFiles } from "./lib/walk.mjs";
@@ -201,3 +208,54 @@ test("walkFiles solo tolera la carpeta ausente si se le pide", () =>
       { code: "ENOTDIR" },
     );
   }));
+
+test("parseJson nombra el documento y no vuelca su contenido", () => {
+  assert.deepEqual(parseJson('{"a":[1]}', "informe"), { a: [1] });
+  assert.throws(() => parseJson("<html>secreto</html>", "informe"), {
+    message: "informe: JSON no válido",
+  });
+});
+
+test("field sigue claves sin dar la forma por supuesta", () => {
+  const value = { a: { b: [1, 2] }, nulo: null };
+  assert.deepEqual(field(value, "a", "b"), [1, 2]);
+  assert.equal(field(value), value);
+  assert.equal(field(value, "a", "x", "y"), undefined);
+  assert.equal(field(value, "nulo", "x"), undefined);
+  assert.equal(field([1], "length"), undefined);
+  assert.equal(field("texto", "length"), undefined);
+  assert.deepEqual([{}, [], null, "a", 1].map(isRecord), [
+    true,
+    false,
+    false,
+    false,
+    false,
+  ]);
+});
+
+test("requireRecord y requireLists rechazan un documento con otra forma", () => {
+  const document = { packages: [], resolve: { nodes: [] } };
+  assert.equal(requireRecord(document, "cargo metadata"), document);
+  assert.equal(
+    requireLists(document, "cargo metadata", [
+      ["packages"],
+      ["resolve", "nodes"],
+    ]),
+    document,
+  );
+  for (const value of [null, [], "x"])
+    assert.throws(() => requireRecord(value, "informe"), {
+      message: "informe: no es un objeto",
+    });
+  assert.throws(
+    () =>
+      requireLists({ packages: [] }, "cargo metadata", [["resolve", "nodes"]]),
+    { message: "cargo metadata: falta la lista «resolve.nodes»" },
+  );
+  assert.throws(
+    () => requireLists({ packages: {} }, "informe", [["packages"]]),
+    {
+      message: "informe: falta la lista «packages»",
+    },
+  );
+});

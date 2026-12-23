@@ -2,7 +2,7 @@
 # Valida y puntúa el inventario con sbom-tools (https://github.com/sbom-tool/sbom-tools).
 # Sin argumentos usa el inventario local; admite varios archivos.
 set -eu
-version=0.5.0
+version=$(sh "$(dirname "$0")/version.sh" sbom-tools)
 if ! command -v sbom-tools >/dev/null; then
   echo "Falta sbom-tools. Instálalo con: cargo install sbom-tools --version $version --locked" >&2
   exit 1
