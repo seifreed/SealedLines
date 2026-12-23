@@ -10,7 +10,6 @@ use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 
 pub use verify::verify_initial;
-pub use verify::verify_stored;
 pub(crate) use verify::{verify, verify_initial_from};
 
 /// Destino de registro de todo el visor: el componente del diagnóstico es el
@@ -27,6 +26,13 @@ pub(crate) enum Origin {
     External,
     /// Datos que este mismo equipo guardó.
     Stored,
+}
+
+/// Comprueba de nuevo una entrega que este mismo equipo guardó, con la clave
+/// de su recibo. Un fallo es de integridad del estado propio, no un rechazo
+/// de un archivo ajeno: quien la restaura deja el único evento.
+pub fn verify_stored(envelope: &Value, key: &Value) -> Result<VerifiedDelivery, Error> {
+    verify(envelope, key, Origin::Stored)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

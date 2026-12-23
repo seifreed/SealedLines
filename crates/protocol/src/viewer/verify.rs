@@ -21,13 +21,6 @@ pub fn verify_initial(bytes: &[u8]) -> Result<VerifiedDelivery, Error> {
     verify_initial_from(bytes, Origin::External)
 }
 
-/// Comprueba de nuevo una entrega que este mismo equipo guardó, con la clave
-/// de su recibo. Un fallo es de integridad del estado propio, no un rechazo
-/// de un archivo ajeno: quien la restaura deja el único evento.
-pub fn verify_stored(envelope: &Value, key: &Value) -> Result<VerifiedDelivery, Error> {
-    verify(envelope, key, Origin::Stored)
-}
-
 /// Comprueba una entrega inicial, venga de fuera o del propio almacén.
 pub(crate) fn verify_initial_from(bytes: &[u8], origin: Origin) -> Result<VerifiedDelivery, Error> {
     let envelope =
