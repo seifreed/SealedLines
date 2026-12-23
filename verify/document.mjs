@@ -111,6 +111,18 @@ function parseStrictJson(text) {
 }
 
 /**
+ * Valor de un documento aún sin contrato: tamaño, codificación y JSON estricto, en ese orden.
+ * @param {Uint8Array} bytes
+ * @param {number} [limit] Tamaño máximo en bytes; por defecto, el de un archivo.
+ * @returns {unknown}
+ * @throws {VerifyError} `E_SIZE`, `E_ENCODING` o `E_JSON`.
+ */
+export function parseDocument(bytes, limit = MAX_FILE) {
+  check(bytes.length > 0 && bytes.length <= limit, "E_SIZE");
+  return parseStrictJson(decodeUtf8(bytes));
+}
+
+/**
  * Contrato que corresponde a un documento. El sobre declara su propia versión; a la entrega y
  * al recibo se la fija el sobre que los transporta. Cabecera y revelación son comunes.
  * @param {DocumentName} name
@@ -162,8 +174,7 @@ const fulfils = (validators, name, value, version) =>
  */
 export function readDocument(validators, name, bytes, options = {}) {
   const { limit = MAX_FILE, version = 1 } = options;
-  check(bytes.length > 0 && bytes.length <= limit, "E_SIZE");
-  const value = parseStrictJson(decodeUtf8(bytes));
+  const value = parseDocument(bytes, limit);
   const isRequest =
     name === "envelope" && isRecord(value) && value.kind === "request";
   check(fulfils(validators, name, value, version), "E_SCHEMA");
