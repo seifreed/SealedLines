@@ -22,7 +22,7 @@ fn interop_cross_platform() {
             .map(|e| e.unwrap().path())
             .filter(|p| p.join("initial.slines").is_file())
             .collect();
-        assert_eq!(cases.len(), 3, "Se requieren los tres emisores nativos");
+        assert_eq!(cases.len(), 6, "Se requieren los seis emisores nativos");
         cases
     };
     for directory in cases {
