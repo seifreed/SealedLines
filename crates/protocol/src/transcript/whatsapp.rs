@@ -1,7 +1,8 @@
 //! TXT de «Exportar chat» de WhatsApp: gramática de las cabeceras, lectura
 //! línea a línea y orden de los campos de fecha.
 use super::{
-    DateOrder, Profile, Record, Rejection, Warning, decode, direction_mark, invisible, markers,
+    DateOrder, Profile, Record, Rejection, Warning, decode, direction_mark, invisible, label_edge,
+    markers, valid_date,
 };
 use crate::limits::RECORD_LIMIT;
 use regex::{Captures, Regex};
@@ -82,14 +83,14 @@ pub(super) struct Stamp {
     first: u16,
     second: u16,
     year: u16,
-    hour: u16,
-    minute: u16,
-    seconds: u16,
+    /// Hora, minutos y segundos en reloj de 24 horas.
+    clock: (u16, u16, u16),
 }
-/// Cabecera reconocida y el resto de su línea.
+/// Cabecera reconocida: su texto literal y el resto de la línea.
 struct Header<'a> {
     shape: Shape,
     stamp: Stamp,
+    text: &'a str,
     rest: &'a str,
 }
 /// Resultado de leer un TXT completo.
@@ -119,17 +120,12 @@ struct Reader {
 impl Reader {
     fn read_line(&mut self, number: usize, line: &str) -> Result<(), Rejection> {
         match header_of(line)? {
-            Some(header) => self.open_record(number, line, &header),
+            Some(header) => self.open_record(number, &header),
             None => self.continue_record(number, line),
         }
     }
     /// Una cabecera empieza un registro con la misma forma que las anteriores.
-    fn open_record(
-        &mut self,
-        number: usize,
-        line: &str,
-        header: &Header<'_>,
-    ) -> Result<(), Rejection> {
+    fn open_record(&mut self, number: usize, header: &Header<'_>) -> Result<(), Rejection> {
         if self.shape.is_some_and(|shape| shape != header.shape) {
             return Err(Rejection::MixedProfiles);
         }
@@ -152,7 +148,7 @@ impl Reader {
         self.records.push(Record {
             first_line: number,
             last_line: number,
-            header: line[..line.len() - rest.len()].into(),
+            header: header.text.into(),
             label,
             text: body.into(),
             warnings,
@@ -170,11 +166,7 @@ impl Reader {
             return Err(Rejection::Header);
         }
         let Some(record) = self.records.last_mut() else {
-            return if line.is_empty() {
-                Ok(())
-            } else {
-                Err(Rejection::OrphanLine)
-            };
+            return line.is_empty().then_some(()).ok_or(Rejection::OrphanLine);
         };
         record.text.push('\n');
         record.text.push_str(line);
@@ -218,9 +210,6 @@ fn split_label(rest: &str) -> (Option<String>, &str) {
         _ => (None, rest),
     }
 }
-fn label_edge(c: char) -> bool {
-    c.is_whitespace() || direction_mark(c)
-}
 
 /// Cabecera de la línea, si tiene una de las formas admitidas.
 fn header_of(line: &str) -> Result<Option<Header<'_>>, Rejection> {
@@ -235,7 +224,13 @@ fn header_of(line: &str) -> Result<Option<Header<'_>>, Rejection> {
         return Ok(None);
     };
     let rest = captures.get(REST).map_or("", |rest| rest.as_str());
-    Ok(Some(Header { shape, stamp, rest }))
+    let text = &line[..line.len() - rest.len()];
+    Ok(Some(Header {
+        shape,
+        stamp,
+        text,
+        rest,
+    }))
 }
 
 /// Lee los campos de una cabecera. `None` si la línea no tiene una forma
@@ -254,7 +249,7 @@ fn read_header(
     let afternoon = captures
         .get(MERIDIEM)
         .map(|m| m.as_str().eq_ignore_ascii_case("p"));
-    let (hour, minute, seconds) = read_time(captures, afternoon)?;
+    let clock = read_time(captures, afternoon)?;
     Ok(Some((
         Shape {
             profile,
@@ -267,9 +262,7 @@ fn read_header(
             first,
             second,
             year,
-            hour,
-            minute,
-            seconds,
+            clock,
         },
     )))
 }
@@ -348,21 +341,18 @@ fn proven_order(year_first: bool, records: &[Record]) -> Result<Option<DateOrder
     let stamps = || records.iter().filter_map(|record| record.stamp);
     // Solo decide una prueba del propio archivo: un campo mayor que 12
     // no puede ser un mes. Sin ella, decide la persona.
-    Ok(
-        match (
-            stamps().any(|stamp| stamp.first > MONTHS),
-            stamps().any(|stamp| stamp.second > MONTHS),
-        ) {
-            (true, true) => return Err(Rejection::DateOrder),
-            (true, false) => Some(DateOrder::DayMonth),
-            (false, true) => Some(DateOrder::MonthDay),
-            // Si ambos campos coinciden siempre, el orden no cambia nada.
-            (false, false) if stamps().all(|stamp| stamp.first == stamp.second) => {
-                Some(DateOrder::DayMonth)
-            }
-            (false, false) => None,
-        },
-    )
+    let day_first = stamps().any(|stamp| stamp.first > MONTHS);
+    let month_first = stamps().any(|stamp| stamp.second > MONTHS);
+    match (day_first, month_first) {
+        (true, true) => Err(Rejection::DateOrder),
+        (true, false) => Ok(Some(DateOrder::DayMonth)),
+        (false, true) => Ok(Some(DateOrder::MonthDay)),
+        // Si ambos campos coinciden siempre, el orden no cambia nada.
+        (false, false) if stamps().all(|stamp| stamp.first == stamp.second) => {
+            Ok(Some(DateOrder::DayMonth))
+        }
+        (false, false) => Ok(None),
+    }
 }
 
 /// Los dos primeros campos de la primera fecha cuyo orden cambia la lectura.
@@ -391,14 +381,7 @@ pub(super) fn check_calendar(
         if !valid_date(day, month, stamp.year) {
             return Err(Rejection::Date);
         }
-        let time = (
-            stamp.year,
-            month,
-            day,
-            stamp.hour,
-            stamp.minute,
-            stamp.seconds,
-        );
+        let time = (stamp.year, month, day, stamp.clock);
         record
             .warnings
             .retain(|w| !matches!(w, Warning::AmbiguousDate | Warning::ClockBackwards));
@@ -411,16 +394,4 @@ pub(super) fn check_calendar(
         last = Some(time);
     }
     Ok(())
-}
-
-fn valid_date(day: u16, month: u16, year: u16) -> bool {
-    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
-    let days = match month {
-        2 if leap => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        _ => 0,
-    };
-    year > 0 && day > 0 && day <= days
 }

@@ -10,6 +10,10 @@ use std::time::Instant;
 pub use crate::limits::INPUT_LIMIT;
 pub use range::RangeReview;
 
+/// Destino de los eventos de todo el importador: los submódulos emiten con
+/// él para que `component` siga siendo `transcript`.
+const LOG_TARGET: &str = module_path!();
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImportError {
     Input,
@@ -333,6 +337,21 @@ fn invisible(text: &str) -> bool {
 /// Marcas de dirección que WhatsApp añade alrededor de nombres y teléfonos.
 fn direction_mark(c: char) -> bool {
     matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+/// Extremo que no cuenta como parte de una etiqueta.
+fn label_edge(c: char) -> bool {
+    c.is_whitespace() || direction_mark(c)
+}
+fn valid_date(day: u16, month: u16, year: u16) -> bool {
+    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
+    let days = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        _ => 0,
+    };
+    year > 0 && day > 0 && day <= days
 }
 /// Valida tamaño y codificación y unifica los saltos de línea.
 fn decode(bytes: &[u8]) -> Result<String, Rejection> {

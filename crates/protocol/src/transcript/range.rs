@@ -1,5 +1,5 @@
 //! Revisión y aceptación de un tramo continuo: barreras, alias y avisos.
-use super::{ImportError, ImportSession, Record, Warning};
+use super::{ImportError, ImportSession, LOG_TARGET, Record, Warning};
 use crate::{
     FrozenLine,
     limits::{LINE_LIMIT, PARTICIPANT_LIMIT},
@@ -40,6 +40,7 @@ impl ImportSession {
             .and_then(|index| self.records.get_mut(index))
         else {
             tracing::warn!(
+                target: LOG_TARGET,
                 event_name = "import.barrier_rejected",
                 error_code = ImportError::Range.code(),
                 "Marca de barrera fuera del archivo"
@@ -49,6 +50,7 @@ impl ImportSession {
         target.manual_barrier = true;
         self.revision += 1;
         tracing::debug!(
+            target: LOG_TARGET,
             event_name = "import.barrier_marked",
             revision = self.revision,
             "Barrera manual marcada"
@@ -60,6 +62,7 @@ impl ImportSession {
         match self.review_inner(start, end) {
             Ok(review) => {
                 tracing::debug!(
+                    target: LOG_TARGET,
                     event_name = "import.range_reviewed",
                     rows = review.rows.len(),
                     participants = review.participants,
@@ -71,6 +74,7 @@ impl ImportSession {
             }
             Err(error) => {
                 tracing::warn!(
+                    target: LOG_TARGET,
                     event_name = "import.range_rejected",
                     error_code = error.code(),
                     "Tramo rechazado"
@@ -115,6 +119,7 @@ impl ImportSession {
                 "missing_confirmation"
             };
             tracing::warn!(
+                target: LOG_TARGET,
                 event_name = "import.accept_rejected",
                 error_code = ImportError::Review.code(),
                 reason,
@@ -123,6 +128,7 @@ impl ImportSession {
             return Err(ImportError::Review);
         }
         tracing::info!(
+            target: LOG_TARGET,
             event_name = "import.accepted",
             rows = review.rows.len(),
             "Tramo aceptado"
