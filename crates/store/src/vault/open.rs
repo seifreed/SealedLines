@@ -6,6 +6,7 @@ use super::{
     schema::SCHEMA_VERSION,
 };
 use rusqlite::{Connection, OpenFlags};
+use sealedlines_app::phrase::validate_phrase;
 use sealedlines_protocol::metrics::Stopwatch;
 use std::{
     fs::{File, OpenOptions},
@@ -13,20 +14,9 @@ use std::{
 };
 use zeroize::Zeroizing;
 
-/// Política de frases: longitud mínima en caracteres y máxima en bytes.
-const PHRASE_MIN_CHARS: usize = 15;
-const PHRASE_MAX_BYTES: usize = 512;
-
 /// Lectura que solo prospera si la clave descifra el archivo.
 const FIRST_ENCRYPTED_READ: &str = "SELECT count(*) FROM sqlite_master";
 const SESSION_PRAGMAS: &str = "PRAGMA foreign_keys=ON; PRAGMA temp_store=MEMORY; PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA secure_delete=ON; PRAGMA cipher_memory_security=ON;";
-
-pub(crate) fn validate_phrase(phrase: &str) -> Result<(), VaultError> {
-    if phrase.chars().count() < PHRASE_MIN_CHARS || phrase.len() > PHRASE_MAX_BYTES {
-        return Err(VaultError::Phrase);
-    }
-    Ok(())
-}
 
 /// Entrega la frase al motor. El llamante mantiene vivas conexión y frase;
 /// SQLCipher copia la clave antes de retornar.

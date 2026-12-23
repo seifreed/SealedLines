@@ -11,6 +11,8 @@ pub mod grant;
 pub mod import;
 /// Entrega inicial: revisarla, emitirla y aceptarla.
 pub mod initial;
+/// Política de frases de los almacenes.
+pub mod phrase;
 /// Puertos: lo que los casos de uso piden al sistema.
 pub mod ports;
 /// Peticiones del lector: pedir, cancelar y reactivar.

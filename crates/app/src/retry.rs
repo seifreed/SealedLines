@@ -46,6 +46,18 @@ fn outbox_mismatch(mode: Mode, step: &'static str, error: Error) -> Error {
     error
 }
 
+/// Qué es una salida reservada, por el modo del almacén y el nombre de su
+/// operación: el lector solo reserva peticiones; en la fuente, la entrega
+/// inicial lleva el nombre de la propia entrega y cada ampliación, el de la
+/// petición a la que responde.
+pub fn operation_kind(mode: Mode, operation: &str) -> Operation {
+    match mode {
+        Mode::Viewer => Operation::Request,
+        Mode::Source if operation == Operation::Initial.as_str() => Operation::Initial,
+        Mode::Source => Operation::Grant,
+    }
+}
+
 /// Posición que pide el sobre de una petición.
 fn requested_slot(envelope: &Value) -> Option<u16> {
     envelope["slot"]
@@ -80,7 +92,8 @@ fn check_reserved(
 ) -> Result<(), AppError> {
     let mode = store.mode();
     let mismatch = |step: &'static str, error: Error| outbox_mismatch(mode, step, error);
-    if mode == Mode::Viewer {
+    let kind = operation_kind(mode, operation);
+    if kind == Operation::Request {
         let case = store.load_viewer(id)?;
         let request =
             read_document(Document::Envelope, bytes).map_err(|e| mismatch("document", e))?;
@@ -90,11 +103,7 @@ fn check_reserved(
         }
     } else {
         let case = store.load_source(id)?;
-        let request = if operation == Operation::Initial.as_str() {
-            None
-        } else {
-            Some(operation)
-        };
+        let request = (kind == Operation::Grant).then_some(operation);
         if case.retry_export(request)? != bytes {
             return Err(mismatch("state", Error::Profile).into());
         }
