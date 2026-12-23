@@ -27,10 +27,45 @@ pub struct Config {
     pub invalid: Vec<&'static str>,
 }
 
-pub const ENV_LEVEL: &str = "SEALEDLINES_LOG_LEVEL";
-pub const ENV_FORMAT: &str = "SEALEDLINES_LOG_FORMAT";
-pub const ENV_DIRECTORY: &str = "SEALEDLINES_LOG_DIR";
-pub const ENV_FILES: &str = "SEALEDLINES_LOG_FILES";
+const ENV_LEVEL: &str = "SEALEDLINES_LOG_LEVEL";
+const ENV_FORMAT: &str = "SEALEDLINES_LOG_FORMAT";
+const ENV_DIRECTORY: &str = "SEALEDLINES_LOG_DIR";
+const ENV_FILES: &str = "SEALEDLINES_LOG_FILES";
+
+/// Archivos diarios que se conservan si no se indica otra cosa.
+const DEFAULT_MAX_FILES: usize = 7;
+/// Retención máxima que admite la configuración, en archivos diarios.
+const MAX_FILES_LIMIT: usize = 30;
+/// Eventos por segundo que se admiten desde un mismo punto del código.
+const DEFAULT_BURST: u32 = 20;
+
+fn parse_level(value: &str) -> Option<LevelFilter> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "off" => Some(LevelFilter::OFF),
+        "error" => Some(LevelFilter::ERROR),
+        "warn" => Some(LevelFilter::WARN),
+        "info" => Some(LevelFilter::INFO),
+        "debug" => Some(LevelFilter::DEBUG),
+        "trace" => Some(LevelFilter::TRACE),
+        _ => None,
+    }
+}
+
+fn parse_format(value: &str) -> Option<Format> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "json" => Some(Format::Json),
+        "text" => Some(Format::Text),
+        _ => None,
+    }
+}
+
+fn parse_max_files(value: &str) -> Option<usize> {
+    value
+        .trim()
+        .parse()
+        .ok()
+        .filter(|files| (1..=MAX_FILES_LIMIT).contains(files))
+}
 
 impl Default for Config {
     fn default() -> Self {
@@ -47,8 +82,8 @@ impl Default for Config {
                 Format::Json
             },
             directory: None,
-            max_files: 7,
-            burst: 20,
+            max_files: DEFAULT_MAX_FILES,
+            burst: DEFAULT_BURST,
             environment: if development {
                 "development"
             } else {
@@ -70,21 +105,15 @@ impl Config {
         let mut config = Self::default();
         let read = |key| lookup(key).filter(|value| !value.trim().is_empty());
         if let Some(value) = read(ENV_LEVEL) {
-            match value.trim().to_ascii_lowercase().as_str() {
-                "off" => config.level = LevelFilter::OFF,
-                "error" => config.level = LevelFilter::ERROR,
-                "warn" => config.level = LevelFilter::WARN,
-                "info" => config.level = LevelFilter::INFO,
-                "debug" => config.level = LevelFilter::DEBUG,
-                "trace" => config.level = LevelFilter::TRACE,
-                _ => config.invalid.push(ENV_LEVEL),
+            match parse_level(&value) {
+                Some(level) => config.level = level,
+                None => config.invalid.push(ENV_LEVEL),
             }
         }
         if let Some(value) = read(ENV_FORMAT) {
-            match value.trim().to_ascii_lowercase().as_str() {
-                "json" => config.format = Format::Json,
-                "text" => config.format = Format::Text,
-                _ => config.invalid.push(ENV_FORMAT),
+            match parse_format(&value) {
+                Some(format) => config.format = format,
+                None => config.invalid.push(ENV_FORMAT),
             }
         }
         if let Some(value) = read(ENV_DIRECTORY) {
@@ -96,9 +125,9 @@ impl Config {
             }
         }
         if let Some(value) = read(ENV_FILES) {
-            match value.trim().parse::<usize>() {
-                Ok(files) if (1..=30).contains(&files) => config.max_files = files,
-                _ => config.invalid.push(ENV_FILES),
+            match parse_max_files(&value) {
+                Some(files) => config.max_files = files,
+                None => config.invalid.push(ENV_FILES),
             }
         }
         config

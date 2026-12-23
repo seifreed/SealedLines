@@ -28,6 +28,9 @@ use tracing_subscriber::util::SubscriberInitExt;
 pub const SERVICE: &str = "sealedlines";
 /// Líneas en memoria antes de descartar: el registro nunca bloquea la aplicación.
 const BUFFERED_LINES: usize = 4096;
+/// Permisos del directorio de registro que crea la aplicación: solo su dueño.
+#[cfg(unix)]
+const PRIVATE_DIRECTORY_MODE: u32 = 0o700;
 
 static WRITE_FAILURES: AtomicU64 = AtomicU64::new(0);
 static SUPPRESSED: AtomicU64 = AtomicU64::new(0);
@@ -48,9 +51,9 @@ pub fn health() -> Health {
     Health {
         write_failures: WRITE_FAILURES.load(Ordering::Relaxed),
         suppressed: SUPPRESSED.load(Ordering::Relaxed),
-        dropped_lines: FILE_ERRORS
-            .get()
-            .map_or(0, |counter| counter.dropped_lines() as u64),
+        dropped_lines: FILE_ERRORS.get().map_or(0, |counter| {
+            u64::try_from(counter.dropped_lines()).unwrap_or(u64::MAX)
+        }),
     }
 }
 
@@ -83,7 +86,10 @@ fn file_sink(directory: &Path, max_files: usize) -> io::Result<(Sink, WorkerGuar
     #[cfg(unix)]
     if created {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700))?;
+        std::fs::set_permissions(
+            directory,
+            std::fs::Permissions::from_mode(PRIVATE_DIRECTORY_MODE),
+        )?;
     }
     let appender = Builder::new()
         .rotation(Rotation::DAILY)

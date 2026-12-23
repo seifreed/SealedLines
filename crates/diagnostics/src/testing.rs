@@ -43,7 +43,9 @@ pub fn capture<T>(run: impl FnOnce() -> T) -> (T, Vec<Value>) {
     let (result, lines) = capture_lines(&config, run);
     let events = lines
         .lines()
-        .map(|line| serde_json::from_str(line).expect("cada línea es un objeto JSON"))
+        // Cada línea es un objeto JSON; si alguna no lo fuera, queda tal cual
+        // como texto para que la aserción de la prueba la muestre.
+        .map(|line| serde_json::from_str(line).unwrap_or_else(|_| Value::String(line.to_owned())))
         .collect();
     (result, events)
 }
