@@ -1,7 +1,10 @@
 //! Contratos JSON Schema integrados y elección del que corresponde a cada
 //! documento según su versión.
 use super::Document;
-use crate::Error;
+use crate::{
+    Error, Operation,
+    limits::{FIRST_FORMAT_VERSION, PADDED_FORMAT_VERSION},
+};
 use serde_json::Value;
 use std::sync::LazyLock;
 
@@ -63,13 +66,16 @@ impl Schema {
         let (Some(second), Some(version)) = (second, value.get("v").and_then(Value::as_u64)) else {
             return Ok(first);
         };
-        if version == 1 {
+        if version == u64::from(FIRST_FORMAT_VERSION) {
             return Ok(first);
         }
-        let kind = value.get("kind").and_then(Value::as_str);
-        let implemented = version == 2
+        let kind = value
+            .get("kind")
+            .and_then(Value::as_str)
+            .and_then(Operation::parse);
+        let implemented = version == u64::from(PADDED_FORMAT_VERSION)
             && (!matches!(document, Document::Envelope)
-                || matches!(kind, Some("initial" | "grant")));
+                || matches!(kind, Some(Operation::Initial | Operation::Grant)));
         if implemented {
             Ok(second)
         } else {

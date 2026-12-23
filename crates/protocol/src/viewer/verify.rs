@@ -3,11 +3,12 @@
 //!
 //! El orden de las comprobaciones es parte del contrato: decide qué error
 //! recibe quien llama y qué `step` y `reason` lleva `signature.rejected`.
-use super::{
-    DeliveryKind, FIRST_FORMAT_VERSION, LOG_TARGET, Origin, PADDED_FORMAT_VERSION, RevealedLine,
-    VerifiedDelivery,
+use super::{DeliveryKind, LOG_TARGET, Origin, RevealedLine, VerifiedDelivery};
+use crate::{
+    Document, Error,
+    limits::{FIRST_FORMAT_VERSION, PADDED_FORMAT_VERSION},
+    read_compact, read_document,
 };
-use crate::{Document, Error, read_compact, read_document};
 use affinidi_sd_jwt::{
     JwtVerifier, SdHasher, SdJwt, SdJwtError, Sha256Hasher, VerificationOptions, verifier,
 };

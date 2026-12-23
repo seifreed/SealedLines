@@ -18,6 +18,6 @@ mod viewer;
 pub use document::{Document, read_compact, read_document};
 pub use error::Error;
 pub use limits::{BUCKETS, DELIVERY_LIMIT, REQUEST_LIMIT};
-pub use line::{FrozenLine, VisibleLine};
+pub use line::{FrozenLine, Operation, VisibleLine};
 pub use source::{SourceCase, SourcePreview};
 pub use viewer::{Comparison, ImportResult, VerifiedDelivery, ViewerCase, verify_initial};

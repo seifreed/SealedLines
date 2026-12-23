@@ -1,9 +1,7 @@
 //! Entregas: presentación de las posiciones elegidas, firma y comprobación.
 use super::{DELIVERY_TYPE, LOG_TARGET, SourceCase, claim_name};
 use crate::{
-    Document, Error, ViewerCase,
-    line::Operation,
-    read_document,
+    Document, Error, Operation, ViewerCase, read_document,
     viewer::{Origin, verify, verify_initial_from},
 };
 use affinidi_sd_jwt::{JwtSigner, Sha256Hasher, holder};

@@ -21,14 +21,11 @@ use std::{
 
 /// Componente de todos los eventos del emisor, sea cual sea el archivo que
 /// los emite: el registro lo deriva del último tramo de este nombre.
-const LOG_TARGET: &str = module_path!();
+pub(crate) const LOG_TARGET: &str = module_path!();
 /// Tipo JOSE del recibo.
 const RECEIPT_TYPE: &str = "sealedlines+sd-jwt";
 /// Tipo JOSE de una entrega.
 const DELIVERY_TYPE: &str = "sealedlines-delivery+jwt";
-/// Versiones de formato del recibo.
-const FORMAT_V1: u8 = 1;
-const FORMAT_V2: u8 = 2;
 
 struct Signer {
     key: EncodingKey,

@@ -4,7 +4,7 @@ use super::{
     Comparison, ImportResult, LOG_TARGET, Origin, ViewerCase, request::ContextRequest,
     verify_initial_from,
 };
-use crate::{Document, Error, read_document};
+use crate::{Document, Error, Operation, error::StoredCase, read_document};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
@@ -96,7 +96,7 @@ impl ViewerCase {
     ) -> Result<(), Error> {
         let request = read_document(Document::Envelope, envelope.as_bytes())
             .map_err(|e| restore_failed("request_document", e))?;
-        if request["kind"] != "request"
+        if request["kind"] != Operation::Request.as_str()
             || request["receiptId"] != self.receipt_id
             || request["slot"].as_u64() != Some(u64::from(position))
             || position == 0
@@ -170,15 +170,7 @@ fn restored_comparison(code: u8) -> Result<Comparison, Error> {
     }
 }
 
-/// El estado guardado no supera de nuevo la verificación: señal de integridad.
-/// El caso de origen tiene una función gemela con su propio texto.
+/// El expediente de lectura guardado no supera de nuevo la verificación.
 fn restore_failed(step: &'static str, error: Error) -> Error {
-    tracing::error!(
-        target: LOG_TARGET,
-        event_name = "case.restore_failed",
-        error_code = error.code(),
-        step,
-        "El expediente de lectura guardado no supera la comprobación"
-    );
-    error
+    StoredCase::Reading.restore_failed(step, error)
 }

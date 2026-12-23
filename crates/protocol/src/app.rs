@@ -1,6 +1,6 @@
 //! Servicio local: comprometer antes de escribir, recuperar sin volver a firmar.
 use crate::{
-    Document, Error, ImportResult, SourceCase, SourcePreview, ViewerCase,
+    Document, Error, ImportResult, Operation, SourceCase, SourcePreview, ViewerCase,
     codes::{self, CodeError},
     read_compact, read_document,
     transcript::{INPUT_LIMIT, ImportError, ImportSession},
@@ -272,7 +272,7 @@ pub fn accept_initial(vault: &mut Vault, bytes: &[u8]) -> Result<String, AppErro
 }
 pub fn accept_grant(vault: &mut Vault, id: &str, bytes: &[u8]) -> Result<ImportResult, AppError> {
     vault.require(Mode::Viewer)?;
-    if read_document(Document::Envelope, bytes)?["kind"] != "grant" {
+    if read_document(Document::Envelope, bytes)?["kind"] != Operation::Grant.as_str() {
         tracing::warn!(
             event_name = "delivery.rejected",
             reason = "kind",
@@ -341,13 +341,14 @@ pub fn retry_export(
             read_document(Document::Envelope, &bytes).map_err(|e| mismatch("document", e))?;
         let position = request["slot"]
             .as_u64()
-            .ok_or_else(|| mismatch("slot", Error::Format))? as u16;
+            .and_then(|slot| u16::try_from(slot).ok())
+            .ok_or_else(|| mismatch("slot", Error::Format))?;
         if case.request_bytes(position)? != bytes {
             return Err(mismatch("state", Error::RequestMismatch).into());
         }
     } else {
         let case = vault.load_source(id)?;
-        let request = if operation == "initial" {
+        let request = if operation == Operation::Initial.as_str() {
             None
         } else {
             Some(operation)

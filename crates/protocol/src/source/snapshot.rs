@@ -2,8 +2,9 @@
 //! verificación completa con la que se recupera.
 use super::{LOG_TARGET, Signer, SourceCase, claim_name, label_is_valid, public_jwk};
 use crate::{
-    Document, Error, FrozenLine,
-    line::Operation,
+    Document, Error, FrozenLine, Operation,
+    error::StoredCase,
+    limits::REQUEST_FORMAT_VERSION,
     read_compact, read_document,
     viewer::{Origin, verify, verify_initial_from},
 };
@@ -196,7 +197,8 @@ fn real_positions(receipt: &Receipt) -> Result<Vec<u16>, Error> {
         || all.first().is_none_or(|first| *first == 0)
         || all.last().is_none_or(|last| *last > receipt.total)
         || all.windows(2).any(|pair| pair[0] + 1 != pair[1])
-        || (receipt.version == super::FORMAT_V1 && all.len() != usize::from(receipt.total))
+        || (receipt.version == crate::limits::FIRST_FORMAT_VERSION
+            && all.len() != usize::from(receipt.total))
     {
         return Err(restore_failed("disclosures", Error::Profile));
     }
@@ -315,22 +317,17 @@ fn check_history(history: &BTreeMap<String, u16>, receipt: &Receipt) -> Result<(
         if *slot > receipt.total {
             return Err(restore_failed("history", Error::RequestMismatch));
         }
-        let request = serde_json::to_vec(&json!({"v":1,"kind":Operation::Request.as_str(),
-            "receiptId":receipt.id,"requestId":id,"slot":slot}))
+        let request = serde_json::to_vec(
+            &json!({"v":REQUEST_FORMAT_VERSION,"kind":Operation::Request.as_str(),
+            "receiptId":receipt.id,"requestId":id,"slot":slot}),
+        )
         .map_err(|_| restore_failed("history", Error::Format))?;
         read_document(Document::Envelope, &request).map_err(|e| restore_failed("history", e))?;
     }
     Ok(())
 }
 
-/// El estado guardado no supera de nuevo la verificación: señal de integridad.
+/// El expediente de emisión guardado no supera de nuevo la verificación.
 fn restore_failed(step: &'static str, error: Error) -> Error {
-    tracing::error!(
-        target: LOG_TARGET,
-        event_name = "case.restore_failed",
-        error_code = error.code(),
-        step,
-        "El expediente de emisión guardado no supera la comprobación"
-    );
-    error
+    StoredCase::Emission.restore_failed(step, error)
 }

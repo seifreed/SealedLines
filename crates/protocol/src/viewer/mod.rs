@@ -4,7 +4,7 @@ mod request;
 mod snapshot;
 mod verify;
 
-use crate::{Document, Error, VisibleLine, read_document};
+use crate::{Document, Error, Operation, VisibleLine, read_document};
 use request::ContextRequest;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -14,12 +14,7 @@ pub(crate) use verify::{verify, verify_initial_from};
 
 /// Destino de registro de todo el visor: el componente del diagnóstico es el
 /// módulo, no el archivo que emite el evento.
-const LOG_TARGET: &str = module_path!();
-
-/// Versiones de formato del recibo. En la segunda el número de posiciones es
-/// un cubo fijo y una posición privada puede ser relleno.
-const FIRST_FORMAT_VERSION: u8 = 1;
-const PADDED_FORMAT_VERSION: u8 = 2;
+pub(crate) const LOG_TARGET: &str = module_path!();
 
 /// De dónde viene lo que se comprueba. Solo decide el nivel del registro,
 /// nunca el resultado: un archivo ajeno rechazado es un aviso; estado propio
@@ -63,17 +58,18 @@ enum DeliveryKind {
 impl DeliveryKind {
     /// Valor de `kind` en el sobre y en la entrega firmada.
     fn from_name(name: &str) -> Option<Self> {
-        match name {
-            "initial" => Some(Self::Initial),
-            "grant" => Some(Self::Grant),
-            _ => None,
+        match Operation::parse(name)? {
+            Operation::Initial => Some(Self::Initial),
+            Operation::Grant => Some(Self::Grant),
+            Operation::Request => None,
         }
     }
     fn name(self) -> &'static str {
         match self {
-            Self::Initial => "initial",
-            Self::Grant => "grant",
+            Self::Initial => Operation::Initial,
+            Self::Grant => Operation::Grant,
         }
+        .as_str()
     }
 }
 

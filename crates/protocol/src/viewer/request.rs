@@ -1,10 +1,7 @@
 //! Peticiones de contexto del visor: una por posición privada, que se puede
 //! cancelar y volver a activar.
 use super::{Comparison, LOG_TARGET, ViewerCase};
-use crate::{Document, Error, read_document};
-
-/// Versión del sobre de una petición: no depende de la del recibo.
-const REQUEST_ENVELOPE_VERSION: u8 = 1;
+use crate::{Document, Error, Operation, limits::REQUEST_FORMAT_VERSION, read_document};
 
 /// Petición de contexto emitida por este expediente.
 #[derive(Clone)]
@@ -48,8 +45,8 @@ impl ViewerCase {
         }
         let id = uuid::Uuid::new_v4().to_string();
         let envelope = serde_json::to_vec(&serde_json::json!({
-            "v": REQUEST_ENVELOPE_VERSION,
-            "kind": "request",
+            "v": REQUEST_FORMAT_VERSION,
+            "kind": Operation::Request.as_str(),
             "receiptId": self.receipt_id,
             "requestId": id,
             "slot": position,

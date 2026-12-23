@@ -1,11 +1,10 @@
 //! Emisión: valida el tramo, genera la clave y firma el recibo.
 use super::{
-    FORMAT_V1, FORMAT_V2, LOG_TARGET, RECEIPT_TYPE, Signer, SourceCase, claim_name, label_is_valid,
-    line_at, public_jwk,
+    LOG_TARGET, RECEIPT_TYPE, Signer, SourceCase, claim_name, label_is_valid, line_at, public_jwk,
 };
 use crate::{
     Error, FrozenLine,
-    limits::{BUCKETS, LINE_LIMIT, TEXT_LIMIT},
+    limits::{BUCKETS, FIRST_FORMAT_VERSION, LINE_LIMIT, PADDED_FORMAT_VERSION, TEXT_LIMIT},
     viewer::Origin,
 };
 use affinidi_sd_jwt::{SdHasher, SdJwt, Sha256Hasher, issuer};
@@ -26,7 +25,7 @@ struct Placement {
 impl SourceCase {
     /// Emite un recibo v1: una posición por mensaje, numeradas desde 1.
     pub fn new(lines: Vec<FrozenLine>, label: String) -> Result<Self, Error> {
-        Self::issue(lines, label, FORMAT_V1, None)
+        Self::issue(lines, label, FIRST_FORMAT_VERSION, None)
     }
     /// Emite un recibo v2: el tramo se rellena con resúmenes señuelo hasta el
     /// menor cubo de [`crate::BUCKETS`] y se coloca en un desplazamiento
@@ -34,7 +33,7 @@ impl SourceCase {
     /// Las posiciones de la selección y de las peticiones son las del recibo:
     /// consulta [`Self::first_position`].
     pub fn new_v2(lines: Vec<FrozenLine>, label: String) -> Result<Self, Error> {
-        Self::issue(lines, label, FORMAT_V2, None)
+        Self::issue(lines, label, PADDED_FORMAT_VERSION, None)
     }
     /// `fixed_offset` solo lo fijan las pruebas; en uso real es aleatorio.
     pub(super) fn issue(
@@ -123,7 +122,7 @@ fn generate_key() -> Result<(Signer, Value), Error> {
 /// usa el menor cubo que contiene el tramo y un desplazamiento aleatorio.
 fn place(lines: usize, version: u8, fixed_offset: Option<u16>) -> Result<Placement, Error> {
     let count = u16::try_from(lines).map_err(|_| issuance_rejected("line_count"))?;
-    if version != FORMAT_V2 {
+    if version != PADDED_FORMAT_VERSION {
         return Ok(Placement {
             total: count,
             offset: 0,

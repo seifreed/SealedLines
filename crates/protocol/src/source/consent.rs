@@ -1,6 +1,6 @@
 //! Consentimiento: vista previa de lo que verá el destinatario y decisión.
 use super::{LOG_TARGET, SourceCase, system_now};
-use crate::{Document, Error, VisibleLine, line::Operation, read_document};
+use crate::{Document, Error, Operation, VisibleLine, read_document};
 use serde_json::Value;
 use std::{
     collections::BTreeSet,

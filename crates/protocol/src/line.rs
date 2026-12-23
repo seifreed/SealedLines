@@ -21,8 +21,8 @@ pub enum VisibleLine {
 }
 
 /// Operación del protocolo: el valor de `kind` en sobres y entregas.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Operation {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Operation {
     /// Primera entrega de un recibo, con la clave pública.
     Initial,
     /// Ampliación concedida a una petición.
@@ -32,12 +32,21 @@ pub(crate) enum Operation {
 }
 
 impl Operation {
+    /// Todas las operaciones, en el orden en que ocurren.
+    const ALL: [Self; 3] = [Self::Initial, Self::Request, Self::Grant];
+
     /// Nombre tal como viaja en los documentos y en el registro.
-    pub(crate) fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::Initial => "initial",
             Self::Grant => "grant",
             Self::Request => "request",
         }
+    }
+    /// Operación que nombra `name`; `None` si no es ninguna.
+    pub fn parse(name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|operation| operation.as_str() == name)
     }
 }
