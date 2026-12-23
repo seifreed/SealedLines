@@ -1,0 +1,128 @@
+//! Revisión: instantánea, confirmaciones, contrato fijo de las muestras y avisos.
+use super::*;
+
+#[test]
+fn imp14_marking_a_barrier_after_reviewing_demands_a_new_review() {
+    let mut session = parse(&lines(3));
+    let review = session.review_range(1, 1).unwrap();
+    session.mark_barrier(3).unwrap();
+    assert!(matches!(
+        session.accept(&review, Confirmations::ALL),
+        Err(ImportError::Review)
+    ));
+}
+
+#[test]
+fn imp14_review_without_every_confirmation_is_not_accepted() {
+    let mut session = parse(&lines(1));
+    let review = session.review_range(1, 1).unwrap();
+    assert!(matches!(
+        session.accept(&review, WITHOUT_PARTICIPANTS,),
+        Err(ImportError::Review)
+    ));
+}
+
+#[test]
+fn imp14_changing_the_source_bytes_does_not_alter_the_snapshot() {
+    let mut bytes = lines(3).into_bytes();
+    let mut session = ImportSession::parse(&bytes).unwrap();
+    bytes.fill(b'X');
+    let review = session.review_range(1, 1).unwrap();
+    assert_eq!(review.rows()[0].text, "Texto ficticio");
+}
+
+#[test]
+fn imp14_reviewing_other_bounds_invalidates_the_earlier_review() {
+    let mut session = parse(&lines(3));
+    let review = session.review_range(1, 1).unwrap();
+    session.review_range(2, 2).unwrap();
+    assert!(matches!(
+        session.accept(&review, Confirmations::ALL),
+        Err(ImportError::Review)
+    ));
+}
+
+/// IMP-17: cancelar es soltar la sesión; no queda nada que limpiar.
+#[test]
+fn imp17_cancelled_session_is_dropped_without_side_effects() {
+    drop(parse(&lines(1)));
+}
+
+#[test]
+fn imp_fixed_samples_match_their_expected_contract() {
+    let expected: serde_json::Value = serde_json::from_slice(include_bytes!(
+        "../../../../../examples/whatsapp/esperado.json"
+    ))
+    .unwrap();
+    for (name, bytes) in [
+        ("android.txt", ANDROID),
+        ("ios.txt", IOS),
+        (
+            "multilinea.txt",
+            include_bytes!("../../../../../examples/whatsapp/multilinea.txt").as_slice(),
+        ),
+        (
+            "barrera.txt",
+            include_bytes!("../../../../../examples/whatsapp/barrera.txt").as_slice(),
+        ),
+        (
+            "mezcla.txt",
+            include_bytes!("../../../../../examples/whatsapp/mezcla.txt").as_slice(),
+        ),
+    ] {
+        let contract = &expected[name];
+        let actual = ImportSession::parse(bytes).and_then(|mut session| {
+            session.review_range(
+                usize::try_from(contract["range"][0].as_u64().unwrap_or(1)).unwrap(),
+                usize::try_from(contract["range"][1].as_u64().unwrap_or(1)).unwrap(),
+            )
+        });
+        match actual {
+            Err(error) => assert_eq!(error.code(), contract["error"].as_str().unwrap()),
+            Ok(review) => {
+                let rows: Vec<_> = review
+                    .rows()
+                    .iter()
+                    .map(|r| serde_json::json!({"alias":r.alias,"text":r.text}))
+                    .collect();
+                assert_eq!(serde_json::json!(rows), contract["rows"]);
+            }
+        }
+    }
+}
+
+/// Dos etiquetas casi iguales, continuación, fecha ambigua y marcas invisibles.
+fn reviewed_with_every_warning() -> RangeReview {
+    let mut session = parse(
+        "\u{200e}3/4/26, 9:15 - Álex: Parte: uno\n\u{200e}continuación\n3/4/26, 9:15 - A\u{301}lex: Otro",
+    );
+    session.set_date_order(DateOrder::DayMonth).unwrap();
+    session.review_range(1, 2).unwrap()
+}
+
+#[test]
+fn review_similar_labels_get_different_aliases() {
+    let review = reviewed_with_every_warning();
+    assert_eq!(review.rows()[0].alias, "A");
+    assert_eq!(review.rows()[1].alias, "B");
+}
+
+#[test]
+fn review_collects_every_warning_of_its_rows() {
+    let review = reviewed_with_every_warning();
+    for warning in [
+        Warning::Continuation,
+        Warning::AmbiguousDate,
+        Warning::MultipleDelimiters,
+        Warning::Invisible,
+        Warning::SimilarLabels,
+    ] {
+        assert!(review.warnings().contains(&warning));
+    }
+}
+
+#[test]
+fn review_keeps_invisible_characters_in_the_text() {
+    let review = reviewed_with_every_warning();
+    assert!(review.rows()[0].text.contains('\u{200e}'));
+}

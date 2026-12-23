@@ -1,0 +1,132 @@
+//! Cabeceras de WhatsApp: variantes admitidas, formas dudosas y fechas que no existen.
+use super::*;
+
+#[test]
+fn imp05_leap_day_is_a_header_error_outside_leap_years() {
+    assert!(matches!(
+        ImportSession::parse(b"29/2/25, 9:15 - Iris: Texto"),
+        Err(ImportError::Header)
+    ));
+    assert_eq!(parse("29/2/2000, 0:00 - Iris: Texto").records.len(), 1);
+    assert!(matches!(
+        ImportSession::parse(b"29/2/1900, 9:15 - Iris: Texto"),
+        Err(ImportError::Header)
+    ));
+}
+
+#[test]
+fn imp13_mixed_profiles_are_a_header_error() {
+    assert!(matches!(
+        ImportSession::parse(include_bytes!(
+            "../../../../../examples/whatsapp/mezcla.txt"
+        )),
+        Err(ImportError::Header)
+    ));
+}
+
+#[test]
+fn imp13_dubious_line_start_is_rejected_instead_of_joining_the_previous_body() {
+    for line in [
+        "29/2/25, 9:15 - Iris: Texto",
+        "21-12-26 9:15 texto",
+        "21/12/26, 25:00 - Iris: Texto",
+        "[21/12/2026, 09:15:00] Iris: Otro",
+    ] {
+        assert!(matches!(
+            ImportSession::parse(format!("{}{}", lines(1), line).as_bytes()),
+            Err(ImportError::Header)
+        ));
+    }
+}
+
+#[test]
+fn imp20_header_variants_reach_the_same_message() {
+    // Cada cabecera lleva al mismo mensaje; la hora de la tarde ordena bien.
+    for header in [
+        "21/12/26, 9:15 - ",
+        "21/12/2026, 09:15 - ",
+        "21/12/26 9:15 - ",
+        "21.12.2026, 09:15 - ",
+        "21-12-2026 09:15 - ",
+        "2026-12-21, 09:15 - ",
+        "2026/12/21, 9:15 - ",
+        "12/21/26, 9:15 AM - ",
+        "12/21/26, 9:15\u{202f}AM - ",
+        "12/21/26, 9:15\u{a0}am - ",
+        "21/12/26, 9:15 a. m. - ",
+        "21/12/26, 9:15\u{202f}a.\u{202f}m. - ",
+        "21/12/26, 9:15 a.\u{a0}m. - ",
+        "21/12/26, 9:15 a.m. - ",
+        "\u{200e}21/12/26, 9:15 - ",
+        "[21/12/26, 9:15:00] ",
+        "[21/12/26 9:15:00] ",
+        "\u{200e}[21/12/26, 9:15:00\u{202f}AM] ",
+        "\u{200f}[21.12.26, 09:15:00] ",
+        "[2026-12-21, 09:15:00] ",
+    ] {
+        let mut session = parse(&format!("{header}\u{200e}Iris\u{200e}: Texto ficticio"));
+        assert!(session.date_order().is_some(), "{header}");
+        let record = &session.records()[0];
+        assert_eq!(record.label.as_deref(), Some("Iris"), "{header}");
+        assert_eq!(record.text, "Texto ficticio", "{header}");
+        assert_eq!(record.header, header);
+        assert!(record.warnings.contains(&Warning::Invisible));
+        assert_eq!(session.review_range(1, 1).unwrap().rows()[0].alias, "A");
+    }
+}
+
+#[test]
+fn imp20_meridiem_orders_midnight_and_noon() {
+    // 12 a. m. es medianoche y 12 p. m. mediodía: no hay retroceso.
+    let session = parse(
+        "12/21/26, 12:05 AM - Iris: Uno\n12/21/26, 11:59 AM - Iris: Dos\n12/21/26, 12:01 PM - Iris: Tres\n12/21/26, 1:00 PM - Iris: Cuatro\n12/21/26, 9:00 AM - Iris: Cinco",
+    );
+    let backwards: Vec<_> = session
+        .records()
+        .iter()
+        .map(|r| r.warnings.contains(&Warning::ClockBackwards))
+        .collect();
+    assert_eq!(backwards, [false, false, false, false, true]);
+    assert_eq!(session.date_order(), Some(DateOrder::MonthDay));
+}
+
+#[test]
+fn imp20_unsupported_header_shapes_are_rejected_after_a_valid_line() {
+    // Formas no admitidas: se rechazan, nunca se adjuntan al mensaje previo.
+    for line in [
+        "21/12/26, 0:15 AM - Iris: Texto",
+        "21/12/26, 13:15 p. m. - Iris: Texto",
+        "21/12/26, 9:60 - Iris: Texto",
+        "21/12/026, 9:15 - Iris: Texto",
+        "121/12/26, 9:15 - Iris: Texto",
+        "21.12/26, 9:15 - Iris: Texto",
+        "21.12.26, 9:15 nachm. - Iris: Texto",
+        "21/12/26, 9:15 PM - Iris: Texto",
+        "21.12.26, 9:15 - Iris: Texto",
+        "2026-12-21, 9:15 - Iris: Texto",
+        "[21/12/26, 9:15:00] Iris: Texto",
+        "31/4/26, 9:15 - Iris: Texto",
+        "12/21/26, 9:15 - Iris: Texto",
+    ] {
+        assert!(
+            matches!(
+                ImportSession::parse(format!("{}{}", lines(1), line).as_bytes()),
+                Err(ImportError::Header)
+            ),
+            "{line}"
+        );
+    }
+}
+
+#[test]
+fn imp20_year_first_and_month_first_dates_are_validated_alone() {
+    // Sin el otro archivo delante, año primero valida mes y día.
+    assert!(matches!(
+        ImportSession::parse(b"2026-13-01, 9:15 - Iris: Texto"),
+        Err(ImportError::Header)
+    ));
+    assert!(matches!(
+        ImportSession::parse(b"2/30/26, 9:15 - Iris: Texto"),
+        Err(ImportError::Header)
+    ));
+}
