@@ -375,7 +375,7 @@ fn wipe_events_carry_step_and_kind_and_duress_paths_are_silent() {
 }
 
 /// Medición, no comprobación: tiempos de los tres desenlaces de un desbloqueo.
-/// `cargo test --release -p sealedlines-protocol --lib measure_unlock -- --ignored --nocapture`
+/// `cargo test --release -p sealedlines-store --lib measure_unlock -- --ignored --nocapture`
 #[test]
 #[ignore = "medición manual del canal de tiempo"]
 fn measure_unlock_timings_for_real_wrong_and_duress_phrases() {

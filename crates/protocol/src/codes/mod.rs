@@ -8,7 +8,7 @@ mod qr;
 use std::fmt;
 
 pub use assembler::{Assembler, Progress};
-pub use frame::{CHUNK, FRAME_VERSION, MAX_FRAMES, MAX_TRANSFER, check_size, split};
+pub use frame::{MAX_TRANSFER, check_size, split};
 pub use qr::{MAX_PIXELS, Matrix, matrices, read_image};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

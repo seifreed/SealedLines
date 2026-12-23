@@ -28,7 +28,7 @@ impl SourceCase {
         Self::issue(lines, label, FIRST_FORMAT_VERSION, None)
     }
     /// Emite un recibo v2: el tramo se rellena con resúmenes señuelo hasta el
-    /// menor cubo de [`crate::BUCKETS`] y se coloca en un desplazamiento
+    /// menor cubo de [`BUCKETS`] y se coloca en un desplazamiento
     /// aleatorio, de modo que el recibo no revela su tamaño ni dónde empieza.
     /// Las posiciones de la selección y de las peticiones son las del recibo:
     /// consulta [`Self::first_position`].

@@ -1,4 +1,7 @@
-use super::{frame::HEADER, *};
+use super::{
+    frame::{CHUNK, FRAME_VERSION, HEADER, MAX_FRAMES},
+    *,
+};
 use crate::test_support::render;
 use base64::{Engine, prelude::BASE64_STANDARD};
 

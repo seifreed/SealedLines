@@ -12,7 +12,7 @@ pub mod transcript;
 mod viewer;
 pub use document::{Document, read_compact, read_document};
 pub use error::Error;
-pub use limits::{BUCKETS, DELIVERY_LIMIT, REQUEST_LIMIT, TEXT_LIMIT};
+pub use limits::{DELIVERY_LIMIT, REQUEST_LIMIT, TEXT_LIMIT};
 pub use line::{FrozenLine, Operation, VisibleLine};
 pub use source::{SourceCase, SourcePreview};
 pub use viewer::{

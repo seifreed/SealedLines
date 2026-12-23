@@ -56,7 +56,7 @@ Consulta [REPRODUCIBILITY.md](REPRODUCIBILITY.md). Los paquetes solo se publican
 
 ## Ensayo de selectores con datos ficticios
 
-`cargo run --locked -p sealedlines-protocol --example native_seed -- RUTA_ABSOLUTA/artifacts/org.sealedlines.synthetic-ensayo` crea y reabre dos almacenes vacíos. Rechaza directorios cuyo último componente no empiece por `org.sealedlines.synthetic-` y no sustituye bases existentes. La frase pública está en ese ejemplo de desarrollo; nunca se usa en los almacenes ordinarios de la aplicación.
+`cargo run --locked -p sealedlines-store --example native_seed -- RUTA_ABSOLUTA/artifacts/org.sealedlines.synthetic-ensayo` crea y reabre dos almacenes vacíos. Rechaza directorios cuyo último componente no empiece por `org.sealedlines.synthetic-` y no sustituye bases existentes. La frase pública está en ese ejemplo de desarrollo; nunca se usa en los almacenes ordinarios de la aplicación.
 
 Compila un sabor de ensayo mediante un JSON adicional de Tauri, con un identificador nuevo `org.sealedlines.synthetic-*`, nombre de producto `SealedLines Sintético` y `app.appDirectoriesOverride` igual a aquella ruta absoluta. Usa `CARGO_TARGET_DIR` propio dentro de `artifacts/` y `npm run tauri -- build --bundles app --config RUTA_ABSOLUTA/config-ensayo.json -- --locked`. Así el ensayo no abre directorios de la instalación ordinaria. En macOS comprueba también el sello de la app de ensayo con codesign. La lógica, capacidades y núcleo son los mismos; la evidencia debe identificar que cambian nombre, identificador y directorio.
 

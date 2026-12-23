@@ -292,9 +292,6 @@ impl ViewerCase {
         self.revision += 1;
         Ok(())
     }
-    pub fn initial_delivery(&self) -> &str {
-        &self.initial
-    }
 }
 
 /// Entrega válida que este expediente no puede aceptar.

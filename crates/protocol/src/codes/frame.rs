@@ -5,11 +5,11 @@ use crate::limits::DIGEST_BYTES;
 use affinidi_sd_jwt::{SdHasher, Sha256Hasher};
 
 /// Versión del formato de trama. Un cambio incompatible exige otro número.
-pub const FRAME_VERSION: u8 = 1;
+pub(super) const FRAME_VERSION: u8 = 1;
 /// Bytes del archivo que transporta cada trama, salvo la última.
-pub const CHUNK: usize = 192;
+pub(super) const CHUNK: usize = 192;
 /// Número máximo de tramas de un envío.
-pub const MAX_FRAMES: usize = 256;
+pub(super) const MAX_FRAMES: usize = 256;
 /// Tamaño máximo de un archivo que puede mostrarse como códigos.
 pub const MAX_TRANSFER: usize = CHUNK * MAX_FRAMES;
 
