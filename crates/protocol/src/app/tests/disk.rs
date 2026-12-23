@@ -1,4 +1,4 @@
-use super::{AppError, ExportResult, Output, VaultError};
+use crate::app::{AppError, ExportResult, Output, VaultError};
 use crate::{
     Error, ImportResult, SourceCase,
     store::{
@@ -26,8 +26,10 @@ fn directory() -> tempfile::TempDir {
     directory
 }
 fn source() -> SourceCase {
-    let mut session =
-        ImportSession::parse(include_bytes!("../../../../examples/whatsapp/android.txt")).unwrap();
+    let mut session = ImportSession::parse(include_bytes!(
+        "../../../../../examples/whatsapp/android.txt"
+    ))
+    .unwrap();
     let review = session.review_range(2, 4).unwrap();
     SourceCase::new(
         session.accept(review, true, true, true).unwrap(),
@@ -159,8 +161,10 @@ fn v2_real_files_two_vaults_keep_the_padding_across_restarts() {
     let viewer_path = directory.path().join("viewer.db");
     let mut source_vault = Vault::create(&source_path, Mode::Source, phrase(), phrase()).unwrap();
     let mut viewer_vault = Vault::create(&viewer_path, Mode::Viewer, phrase(), phrase()).unwrap();
-    let mut session =
-        ImportSession::parse(include_bytes!("../../../../examples/whatsapp/android.txt")).unwrap();
+    let mut session = ImportSession::parse(include_bytes!(
+        "../../../../../examples/whatsapp/android.txt"
+    ))
+    .unwrap();
     let review = session.review_range(2, 4).unwrap();
     let draft = SourceCase::new_v2(
         session.accept(review, true, true, true).unwrap(),
@@ -302,7 +306,7 @@ fn imp_input_single_descriptor_regular_files_and_limits() {
     let _serial = crate::test_support::TEST_LOCK.lock();
     let directory = directory();
     let path = directory.path().join("conversation.TXT");
-    let original = include_bytes!("../../../../examples/whatsapp/ios.txt");
+    let original = include_bytes!("../../../../../examples/whatsapp/ios.txt");
     std::fs::write(&path, original).unwrap();
     let mut session = read_transcript(&path).unwrap();
     assert_eq!(session.review_range(2, 4).unwrap().rows().len(), 3);
@@ -325,7 +329,7 @@ fn imp_input_single_descriptor_regular_files_and_limits() {
     let json = directory.path().join("RESULT.Json");
     std::fs::write(
         &json,
-        include_bytes!("../../../../examples/telegram/result.json"),
+        include_bytes!("../../../../../examples/telegram/result.json"),
     )
     .unwrap();
     assert_eq!(
@@ -474,7 +478,7 @@ fn log_read_rejections_carry_reason_kind_and_limit() {
     let path = directory.path().join("conversation.TXT");
     std::fs::write(
         &path,
-        include_bytes!("../../../../examples/whatsapp/ios.txt"),
+        include_bytes!("../../../../../examples/whatsapp/ios.txt"),
     )
     .unwrap();
     let ((), events) = capture(|| {

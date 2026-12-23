@@ -25,6 +25,7 @@ mod actions;
 mod diagnostics;
 mod flows;
 mod panic_duress;
+mod ports;
 mod qr;
 mod refusals;
 
