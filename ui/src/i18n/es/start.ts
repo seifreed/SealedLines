@@ -88,7 +88,7 @@ export const demo = {
   recipient: "Ver exactamente qué información conoce el destinatario",
   filesLabel: "Archivos conocidos por el destinatario",
   filesNote:
-    "Estos son los archivos completos del ejemplo que conoce el destinatario, incluida su petición local. Los huecos revelan el tamaño y las posiciones del tramo. No incluyen nombres ni fechas de cabecera. Los cuerpos visibles pueden identificar a personas.",
+    "Estos son los archivos completos del ejemplo que conoce el destinatario, incluida su petición local. Los huecos son posiciones del recibo e incluyen relleno: no revelan cuántos mensajes tiene el tramo ni dónde empieza. No incluyen nombres ni fechas de cabecera. Los cuerpos visibles pueden identificar a personas.",
   file: (number: number) => `Archivo ficticio ${number}`,
   request: (position: string) => `Pedir el anterior: ${position}`,
   deny: "Denegar sin respuesta",

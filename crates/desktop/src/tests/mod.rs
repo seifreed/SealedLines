@@ -30,6 +30,7 @@ fn secret(text: &str) -> Zeroizing<String> {
 mod actions;
 mod diagnostics;
 mod flows;
+mod format;
 mod panic_duress;
 mod ports;
 mod projection;

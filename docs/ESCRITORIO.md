@@ -42,7 +42,7 @@ Estos nombres son el contrato propuesto de comandos Tauri. Transportar identific
 | `set_date_order` | sesión y si el día va primero | Fija el orden de día y mes cuando el archivo no lo demuestra. Invalida la revisión anterior. |
 | `prepare_range` | sesión, registro inicial y final inclusivos | Vista de triples, numeración local, alias y alertas. |
 | `accept_range` | sesión, revisión y confirmaciones | Borrador temporal revisado. Descartar TXT y mapeo nominal. Las tres confirmaciones las comprueba el dominio: si falta una, `IMP_REVIEW`, y la conversación y la revisión siguen en memoria. |
-| `preview_initial` | borrador o tramo fijado, etiqueta local y posiciones | Vista de destinatario, contadores y confirmación de alcance. Ningún efecto persistente. |
+| `preview_initial` | borrador o tramo fijado, etiqueta local y, en `slots`, el número de orden en el borrador de cada mensaje elegido | Emite el recibo en formato v2 y traduce cada número a su posición del recibo. Vista de destinatario, contadores y confirmación de alcance. Ningún efecto persistente. |
 | `commit_initial` | ID de vista y confirmaciones | Selecciona salida, crea el caso y la entrega. Devuelve ID del caso y estado de exportación. |
 | `choose_exchange` | Ninguna | Selector nativo. En el visor, una entrega válida produce solo un resumen de tipo, referencia y posiciones, sin texto ni alias. Una solicitud válida abre su revisión. Una ampliación válida requiere caso y petición. |
 | `accept_delivery` | ID de vista verificada y revisión | Guarda o amplía la referencia en el visor. Revalidar estado y bytes en la misma operación. |
@@ -71,7 +71,7 @@ Cada acción devuelve una proyección `View`: `mode`, `locked`, `screen`, `messa
 | `import.rows[].marked` | Ese mismo texto en trozos, con cada carácter invisible señalado: `{"text":…}` o `{"code":"U+200B"}`. Nulo si el registro no lleva el aviso. |
 | `import.bounds` | `first` y `last`: registros entre los que cabe un tramo. |
 | `exposure.dates_shared`, `exposure.names_shared` | Fechas y nombres de cabecera del archivo original que quedan compartidos. |
-| `case.recipient` | El tramo tal como lo tiene a la vista quien recibe; solo en la fuente. |
+| `case.recipient` | El recibo tal como lo tiene a la vista quien recibe, con todas sus posiciones: lo no autorizado y el relleno del formato v2 son huecos; solo en la fuente. |
 | `case.can_exchange` | El expediente admite abrir un intercambio, leer códigos y pedir contexto. Falso mientras el cotejo del lector discrepe. |
 | `case.requestable` | Posiciones cuya petición el núcleo aceptaría ahora. |
 | `case.previous[]` | «Pedir el anterior» de cada línea visible del lector: `position`, `status` (`eligible`, `start`, `visible`) y `request`, la posición que se pediría o nulo si el núcleo no aceptaría la petición. |
@@ -79,6 +79,8 @@ Cada acción devuelve una proyección `View`: `mode`, `locked`, `screen`, `messa
 | `case.operation_kinds` | Qué es cada salida de `operations`, por su nombre: `initial`, `request` o `grant`. |
 | `demo.authorized`, `demo.proposed` | Lo que el ejemplo ficticio señala en cada paso: las posiciones ya entregadas mientras la fuente decide y la posición pedida desde que se pide. |
 | `demo.phase`, `demo.script` | La etapa del ejemplo por su nombre (`delivered`, `requested`, `granted`) y las posiciones que nombran sus textos: `delivered`, `requested` y `withheld`. |
+
+**Formato y posiciones.** Todo expediente nuevo se emite en el formato v2 ([decisión 0025](decisions/0025-emision-v2-por-defecto.md)); la interfaz no lo elige ni lo conoce. Un expediente conserva la versión de su recibo: los v1 que ya existían se abren y se amplían en v1, en el mismo almacén. En un borrador las líneas se numeran por orden, desde 1. Desde que hay recibo, toda posición de la proyección (`lines`, `authorized`, `positions`, `cumulative`, `recipient`, `requests`, el guion del ejemplo) es una posición del recibo, la misma para la fuente y para el lector; en la v2 el tramo empieza en una posición aleatoria del cubo. `case.lines` y `preview.cumulative` de la fuente llevan solo los mensajes del tramo, y de ellos sale `exposure`; `preview.lines` y `case.recipient` llevan todas las posiciones del recibo.
 
 Los conjuntos cerrados son enums en Rust y uniones literales en `ui/src/ipc/types.ts`, con los mismos valores: `comparison` (`pendiente`, `cotejado`, `discrepancia`), el estado de una petición (`satisfecha`, `pendiente`, `cancelada`), `purpose` (`initial`, `grant`, `delivery`, `retry`), `kind` de los códigos (`initial`, `request`, `grant`), `profile` (`android`, `ios`, `telegram`), `date_order` (`day_month`, `month_day`, `year_first`), el modo (`source`, `viewer`), el alcance del pánico (`current`, `all`), las clases de fallo que notifica la interfaz (`render`, `unhandled_error`, `unhandled_rejection`, `ipc_rejected`), los avisos del adaptador (`privacy-lock`, `privacy-cover`, `privacy-focus`, `vault-status`) y las etapas del ejemplo. `error_code` es texto: es para el diagnóstico y la interfaz no decide con él.
 

@@ -54,7 +54,7 @@
 ```text
 Aplicación    Tauri 2 + React, interfaz y guía en castellano
 Núcleo        Rust: permisos, consentimiento, persistencia y verificación
-Formatos      Perfil SealedLines v1 sobre JOSE y SD-JWT, contratos JSON Schema
+Formatos      Perfil SealedLines v1 y v2 sobre JOSE y SD-JWT, contratos JSON Schema
 Almacén       SQLCipher, un almacén por modo (fuente y visor)
 Verificador   SealedLines Verify, CLI de Node sin dependencia del núcleo
 Entrada       TXT de WhatsApp (Android e iOS) o JSON de un chat de Telegram Desktop
@@ -147,7 +147,7 @@ Audita el conjunto de archivos indicado; no administra el estado persistente del
 
 - La comprobación vincula texto, alias y posición al tramo firmado. **No acredita autenticidad de WhatsApp, autoría, fechas reales, chat completo, veracidad ni valor judicial.** El TXT puede haberse editado antes de la primera firma.
 - La primera clave viene de quien envía. Cotejar el identificador íntegro por otro canal compara referencias; no identifica por sí mismo a una persona. Una discrepancia pausa nuevas peticiones y ampliaciones.
-- En el formato v1, el que emite hoy la aplicación, los huecos revelan sus posiciones y el número exacto de mensajes del tramo. El formato v2, disponible en el núcleo y legible por el visor y por Verify, rellena el recibo hasta un tamaño fijo (16, 32, 64, 128 o 256 posiciones) y coloca el tramo en un punto aleatorio: oculta cuántos mensajes hay y cuántos quedan antes y después de lo revelado. Sigue revelando el cubo de tamaño, las distancias entre mensajes revelados y la longitud de cada texto entregado.
+- Las entregas nuevas usan el formato v2: el recibo se rellena hasta un tamaño fijo (16, 32, 64, 128 o 256 posiciones) y el tramo se coloca en un punto aleatorio, así que quien recibe no sabe cuántos mensajes hay ni cuántos quedan antes y después de lo revelado. Sigue viendo el cubo de tamaño, las distancias entre mensajes revelados y la longitud de cada texto entregado. Los expedientes creados antes con el formato v1 lo conservan: en ellos los huecos revelan sus posiciones y el número exacto de mensajes del tramo.
 - Los cuerpos y su combinación pueden identificar a personas. Una entrega previa no puede revocarse.
 - El cifrado protege el almacén cerrado. No impide capturas, reenvíos, copias de seguridad ni un sistema operativo comprometido.
 - El importador se prueba solo con muestras sintéticas: trece formas de exportación de WhatsApp (cabecera de Android y de iOS; fechas día/mes, mes/día y año primero con barra, punto o guion; reloj de 12 y de 24 horas; marcadores de multimedia, adjunto, eliminado y editado) y el JSON de un chat de Telegram Desktop. La lista exacta, lo que se rechaza y lo que queda sin verificar están en [docs/IMPORTADOR.md](docs/IMPORTADOR.md). No se anuncia compatibilidad universal ni se ha verificado con exportaciones de teléfonos reales.

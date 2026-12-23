@@ -134,9 +134,7 @@ impl Controller {
         let (positions, lines) = match app::retry::preview_retry(self.vault()?, &id, &operation_id)?
         {
             RetryPreview::Request { position } => (vec![position], Vec::new()),
-            RetryPreview::Delivery { lines, positions } => {
-                (positions, shown_lines(lines))
-            }
+            RetryPreview::Delivery { lines, positions } => (positions, shown_lines(lines)),
         };
         self.show_ticket(
             Pending::Retry {

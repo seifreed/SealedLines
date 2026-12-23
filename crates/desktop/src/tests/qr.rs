@@ -210,8 +210,7 @@ fn qr_full_exchange_by_codes_uses_the_same_checks_and_writes_no_file() {
     let (initial, id, stored) = source_shows_initial_as_codes(&mut desk);
     retry_shows_the_same_codes(&mut desk, &initial);
     let (request, requested) = viewer_reads_initial_and_requests(&mut desk, &initial, &stored);
-    let (grant, grant_bytes) =
-        source_reads_request_and_grants(&mut desk, &request, requested, &id);
+    let (grant, grant_bytes) = source_reads_request_and_grants(&mut desk, &request, requested, &id);
     viewer_rejects_tampered_grant(&mut desk, &grant_bytes, &id);
     viewer_reads_grant_through_noise(&mut desk, &grant, &initial);
 

@@ -1,6 +1,6 @@
 # 0015 · Formato v2: menos metadatos en los huecos
 
-2026-12-23. Diseño previo a la implementación. La v1 no cambia.
+2026-12-23. Diseño previo a la implementación. La v1 no cambia. Actualizada por la [decisión 0025](0025-emision-v2-por-defecto.md): la aplicación emite ya la v2 por defecto y las pantallas de la fuente usan las posiciones del recibo, así que el último punto de «Compatibilidad» queda sustituido.
 
 ## Motivo
 

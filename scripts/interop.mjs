@@ -34,15 +34,21 @@ const BUCKET = 16;
  * @param {string} example
  * @param {string} directory
  * @param {string} expectation
+ * @param {string} [crate] Crate que contiene el ejemplo.
  */
-const generate = (example, directory, expectation) =>
+const generate = (
+  example,
+  directory,
+  expectation,
+  crate = "sealedlines-protocol",
+) =>
   cargo(
     [
       "run",
       "--locked",
       "--quiet",
       "-p",
-      "sealedlines-protocol",
+      crate,
       "--example",
       example,
       "--",
@@ -235,8 +241,29 @@ async function roundTripV2(directory, signer) {
   );
 }
 
+// Lo que la aplicación de escritorio emite por defecto: el controlador real recorre el
+// intercambio sobre SQLCipher y disco, y el verificador independiente y la biblioteca TS leen
+// los archivos que dejó escritos. Deben ser del formato 2.
+/** @param {string} directory */
+async function checkDesktop(directory) {
+  const desktop = join(directory, "escritorio");
+  await mkdir(desktop);
+  generate(
+    "interop_desktop",
+    desktop,
+    "El escritorio debe completar el intercambio del ensayo",
+    "sealedlines-desktop",
+  );
+  const { initial, expected } = await checkRustV2(desktop);
+  await checkLibraryV2(initial, expected);
+  console.log(
+    "Escritorio → Verify e Identity Common TS: la entrega y la ampliación que escribe la aplicación son del formato 2, con cubo de 16 y solo lo autorizado a la vista.",
+  );
+}
+
 /**
- * Ensayo de ida y vuelta entre el núcleo Rust y la segunda implementación en los formatos 1 y 2.
+ * Ensayo de ida y vuelta entre el núcleo Rust y la segunda implementación en los formatos 1 y 2,
+ * y de lo que emite el escritorio contra el verificador independiente.
  * @returns {Promise<number>} Código de salida.
  */
 export async function main() {
@@ -245,6 +272,7 @@ export async function main() {
     const signer = createSigner();
     await roundTripV1(directory, signer);
     await roundTripV2(directory, signer);
+    await checkDesktop(directory);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
