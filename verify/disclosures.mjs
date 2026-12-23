@@ -1,7 +1,6 @@
-import { createHash } from "node:crypto";
 import { SdJwtInstance } from "@sd-jwt/core";
 import { document } from "./document.mjs";
-import { decodeBase64Url } from "./encoding.mjs";
+import { decodeBase64Url, sha256, utf8, utf8Length } from "./encoding.mjs";
 import { VerifyError, check, regroup } from "./errors.mjs";
 import { isRecord } from "./guards.mjs";
 import { verifyJws } from "./jws.mjs";
@@ -55,7 +54,7 @@ export function readDisclosures(encodedDisclosures) {
       "E_DISCLOSURE",
     );
     check(
-      Buffer.byteLength(message.text) <= MAX_TEXT_BYTES &&
+      utf8Length(message.text) <= MAX_TEXT_BYTES &&
         VISIBLE_CHARACTER.test(message.text) &&
         !FORBIDDEN_CHARACTER.test(message.text) &&
         !disclosed.has(name),
@@ -76,8 +75,9 @@ const sdJwtVerifier = (receiptProfile) =>
     hashAlg: SD_HASH_ALGORITHM,
     hasher: async (data, algorithm) => {
       check(algorithm === SD_HASH_ALGORITHM, "E_SD_JWT");
-      const input = typeof data === "string" ? data : new Uint8Array(data);
-      return new Uint8Array(createHash("sha256").update(input).digest());
+      return sha256(
+        typeof data === "string" ? utf8(data) : new Uint8Array(data),
+      );
     },
     verifier: async (data, signature) => {
       try {

@@ -1,6 +1,6 @@
-import { compactVerify } from "jose";
+import { base64url, compactVerify } from "jose";
 import { document } from "./document.mjs";
-import { decodeBase64Url } from "./encoding.mjs";
+import { decodeBase64Url, sameBytes } from "./encoding.mjs";
 import { VerifyError, check, regroup } from "./errors.mjs";
 import {
   MAX_FILE,
@@ -62,7 +62,7 @@ function protectedHeader(encoded, signatureCode) {
 /**
  * Verifica la firma con la biblioteca y exige que el contenido verificado sea el leído.
  * @param {string} compact
- * @param {Buffer} payload
+ * @param {Uint8Array} payload
  * @param {JwsProfile} profile
  */
 async function checkSignature(compact, payload, { key, signatureCode }) {
@@ -72,7 +72,7 @@ async function checkSignature(compact, payload, { key, signatureCode }) {
   } catch (error) {
     throw new VerifyError(signatureCode, { cause: error });
   }
-  check(Buffer.from(result.payload).equals(payload), signatureCode);
+  check(sameBytes(result.payload, payload), signatureCode);
 }
 
 /**
@@ -125,8 +125,8 @@ export function declaredVersion(compact) {
   const encodedPayload = compact.split(".")[1];
   if (encodedPayload === undefined) return undefined;
   try {
-    const payload = Buffer.from(encodedPayload, "base64url");
-    return JSON.parse(payload.toString("utf8"))?.v;
+    const payload = base64url.decode(encodedPayload);
+    return JSON.parse(new TextDecoder().decode(payload))?.v;
   } catch {
     return undefined;
   }

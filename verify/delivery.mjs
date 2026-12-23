@@ -5,7 +5,7 @@ import {
   resolvePresentation,
 } from "./disclosures.mjs";
 import { document } from "./document.mjs";
-import { sha256Base64Url } from "./encoding.mjs";
+import { sha256Base64Url, utf8 } from "./encoding.mjs";
 import { check } from "./errors.mjs";
 import {
   DELIVERY_TYP,
@@ -85,7 +85,7 @@ export async function verifyDelivery(envelope, key) {
   const { receipt, disclosures } = splitPresentation(outer.presentation);
   const profile = receiptProfile(key, version);
   const claims = await verifyJws(receipt, profile);
-  const receiptId = sha256Base64Url(Buffer.from(receipt, "ascii"));
+  const receiptId = await sha256Base64Url(utf8(receipt));
   check(receiptId === outer.receiptId, "E_RECEIPT_ID");
   const names = positionNames(claims.n);
   checkReceiptProfile(claims, names);

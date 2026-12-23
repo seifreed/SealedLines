@@ -1,4 +1,4 @@
-import { decodeBase64Url } from "./encoding.mjs";
+import { decodeBase64Url, utf8Length } from "./encoding.mjs";
 import { check } from "./errors.mjs";
 import {
   DIGEST_BASE64URL,
@@ -19,10 +19,10 @@ const SEPARATOR = "~";
  * @returns {{ receipt: string, disclosures: string[] }}
  */
 export function splitPresentation(presentation) {
-  check(Buffer.byteLength(presentation) <= MAX_PRESENTATION_BYTES, "E_SIZE");
+  check(utf8Length(presentation) <= MAX_PRESENTATION_BYTES, "E_SIZE");
   const [receipt, ...disclosures] = presentation.split(SEPARATOR);
   check(
-    receipt !== undefined && Buffer.byteLength(receipt) <= MAX_RECEIPT_BYTES,
+    receipt !== undefined && utf8Length(receipt) <= MAX_RECEIPT_BYTES,
     "E_SIZE",
   );
   // La presentación termina en separador: tras la última revelación no queda nada.
