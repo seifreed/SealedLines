@@ -1,5 +1,10 @@
 // Pantallas de entrada en gallego: inicio, almacén, expedientes y ejemplo.
+import { listFor } from "../list";
 import type { Messages } from "../messages";
+import { pluralFor } from "../plural";
+
+const plural = pluralFor("gl");
+const list = listFor("gl");
 
 export const home: Messages["home"] = {
   eyebrow: "Privacidade, posición a posición",
@@ -52,11 +57,12 @@ export const demo: Messages["demo"] = {
     reading: "Comproba e pide contexto",
   },
   stages: {
-    delivered: "Só se compartiu a 03. A que se refire «iso»?",
-    requested:
-      "A 03 xa está autorizada. Proponse engadir só a 02; a 01 permanece privada.",
-    granted:
-      "A mensaxe 02 coincide co recibo inicial. A posición 01 segue privada.",
+    delivered: ({ delivered }) =>
+      `Só se compartiu a ${delivered}. A que se refire «iso»?`,
+    requested: ({ delivered, requested, withheld }) =>
+      `A ${delivered} xa está autorizada. Proponse engadir só a ${requested}; ${plural(withheld.length, { one: `a ${list(withheld)} permanece privada`, other: `as ${list(withheld)} permanecen privadas` })}.`,
+    granted: ({ requested, withheld }) =>
+      `A mensaxe ${requested} coincide co recibo inicial. ${plural(withheld.length, { one: `A posición ${list(withheld)} segue privada`, other: `As posicións ${list(withheld)} seguen privadas` })}.`,
   },
   reading: "Lectura do exemplo",
   receipt: "Identificador do recibo: {id}",
@@ -65,9 +71,9 @@ export const demo: Messages["demo"] = {
   filesNote:
     "Estes son os ficheiros completos do exemplo que coñece o destinatario, incluída a súa petición local. Os ocos revelan o tamaño e as posicións do tramo. Non inclúen nomes nin datas de cabeceira. Os corpos visibles poden identificar persoas.",
   file: (number) => `Ficheiro ficticio ${number}`,
-  request: "Pedir a anterior: 02",
+  request: (position) => `Pedir a anterior: ${position}`,
   deny: "Denegar sen resposta",
-  approve: "Compartir só a 02",
+  approve: (position) => `Compartir só a ${position}`,
   tampered: "Comprobar unha copia modificada",
   otherReceipt: "Tentar continuar con outro recibo",
   backToReading: "Volver á lectura válida",

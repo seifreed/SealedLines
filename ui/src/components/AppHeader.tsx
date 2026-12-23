@@ -8,6 +8,7 @@ export function AppHeader({
   mode,
   locked,
   largeText,
+  zoomPercent,
   onZoom,
   onHome,
   onLock,
@@ -16,6 +17,8 @@ export function AppHeader({
   mode: Mode | null;
   locked: boolean;
   largeText: boolean;
+  /** Tamaño al que pasaría el texto, en porcentaje. */
+  zoomPercent: number;
   onZoom: () => void;
   onHome: () => void;
   onLock: () => void;
@@ -33,7 +36,9 @@ export function AppHeader({
       <span>{mode ? t.taglines[mode] : t.motto}</span>
       <div className="header-actions">
         <LanguageSelect />
-        <button onClick={onZoom}>{largeText ? t.zoomOut : t.zoomIn}</button>
+        <button onClick={onZoom}>
+          {largeText ? t.zoomOut(zoomPercent) : t.zoomIn(zoomPercent)}
+        </button>
         <span>{locked ? t.locked : t.unlocked}</span>
         {!locked && <button onClick={onLock}>{t.lock}</button>}
         <button onClick={onHome}>{t.leaveMode}</button>

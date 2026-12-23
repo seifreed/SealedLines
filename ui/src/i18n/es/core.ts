@@ -37,9 +37,9 @@ const notices = {
   demoTampered:
     "El verificador rechazó la copia modificada. Se conserva la última lectura válida. Los cambios anteriores a la primera firma quedan fuera de esta comprobación",
   demoGranted:
-    "La ampliación conserva el mismo recibo inicial. Solo se añade 02",
+    "La ampliación conserva el mismo recibo inicial. Solo se añade {position}",
   demoDenied:
-    "Decisión local de la fuente: no se ha creado ninguna respuesta. El mensaje 02 sigue privado",
+    "Decisión local de la fuente: no se ha creado ninguna respuesta. El mensaje {position} sigue privado",
 } as const;
 
 /** Fallos de una acción: el texto que acompaña a cada rechazo del núcleo. */
@@ -53,7 +53,6 @@ const failures = {
   noCase: "Abre un expediente",
   noRange: "Prepara un tramo",
   noCodes: "No hay códigos en pantalla",
-  unavailable: "Acción no disponible",
   reviewRange: "Revisa el tramo",
   reviewSelection: "Vuelve a revisar la selección",
   reviewDraft:

@@ -37,9 +37,9 @@ const notices: Messages["core"]["notices"] = {
   demoTampered:
     "Eth verificador qu'a refusat era còpia modificada. Que se sauve era darrèra lectura valida. Es cambis anteriors ara prumèra signatura que demoren dehòra d'aguesta comprovacion",
   demoGranted:
-    "Era ampliacion que sauve eth madeish recebut iniciau. Sonque s'ahig eth 02",
+    "Era ampliacion que sauve eth madeish recebut iniciau. Sonque s'ahig eth {position}",
   demoDenied:
-    "Decision locau dera hònt: non s'a creat cap de responsa. Eth messatge 02 que seguís privat",
+    "Decision locau dera hònt: non s'a creat cap de responsa. Eth messatge {position} que seguís privat",
 };
 
 const failures: Messages["core"]["failures"] = {
@@ -52,7 +52,6 @@ const failures: Messages["core"]["failures"] = {
   noCase: "Daurís un expedient",
   noRange: "Prepara un tram",
   noCodes: "Non i a cap de còdi en pantalha",
-  unavailable: "Accion non disponibla",
   reviewRange: "Revisa eth tram",
   reviewSelection: "Torna a revisar era seleccion",
   reviewDraft: "Revisa era etiqueta deth destinatari e tria aumens un messatge",

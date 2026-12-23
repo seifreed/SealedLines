@@ -10,10 +10,12 @@ export function Notices({
   message,
   error,
   help,
+  limits,
 }: {
   message: string;
   error: string | null;
   help: View["help"];
+  limits: View["limits"];
 }) {
   const core = useCoreText();
   return (
@@ -26,7 +28,7 @@ export function Notices({
           {core(error)}
         </p>
       )}
-      {help && <ImportHelp reason={help.reason} />}
+      {help && <ImportHelp reason={help.reason} limits={limits} />}
     </>
   );
 }

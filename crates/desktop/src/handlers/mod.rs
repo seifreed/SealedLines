@@ -11,10 +11,9 @@ mod viewer;
 
 use super::{
     LOG_TARGET,
-    action::DesktopMode,
+    action::{Action, DesktopMode, Medium},
     controller::{Controller, Dialogs, FileKind},
     failure::Failure,
-    routing::{ExchangeAction, Medium},
 };
 use sealedlines_app::{self as app, ExportResult, Output};
 use std::path::PathBuf;
@@ -64,29 +63,50 @@ fn log_export(result: &ExportResult) {
 }
 
 impl Controller {
-    pub(super) fn handle_exchange(
-        &mut self,
-        action: ExchangeAction,
-        dialogs: &dyn Dialogs,
-    ) -> Result<(), Failure> {
+    /// Atiende una acción con el método que le corresponde. Cada acción
+    /// aparece una vez y sin comodín: una nueva no compila hasta tener el
+    /// suyo.
+    pub(crate) fn handle(&mut self, action: Action, dialogs: &dyn Dialogs) -> Result<(), Failure> {
+        self.close_reader_before(&action)?;
         match action {
-            ExchangeAction::PreviewInitial { label, slots } => self.preview_initial(label, &slots),
-            ExchangeAction::Commit {
-                preview_id,
-                confirm_all,
-                medium,
-            } => self.commit(&preview_id, confirm_all, medium, dialogs),
-            ExchangeAction::Decide {
-                preview_id,
-                decision,
-                medium,
-            } => self.decide(&preview_id, decision, medium, dialogs),
-            ExchangeAction::Choose => self.choose_exchange(dialogs),
-            ExchangeAction::AcceptDelivery { preview_id } => self.accept_delivery(&preview_id),
-            ExchangeAction::Request { position, medium } => self.request(position, medium, dialogs),
-            ExchangeAction::Compare { id } => self.compare(&id),
-            ExchangeAction::CancelRequest { position } => self.cancel_request(position),
-            ExchangeAction::ReactivateRequest { position } => self.reactivate_request(position),
+            Action::Status {} => Ok(()),
+            Action::Interact {} => self.interact(),
+            Action::Home {} => self.go_home(),
+            Action::Lock {} => self.lock_store(),
+            Action::SelectMode(chosen) => self.select_mode(chosen.mode),
+            Action::Unlock(unlock) => self.unlock(unlock.phrase, unlock.confirmation),
+            Action::List(list) => self.list(list.page),
+            Action::OpenCase(case) => self.open_case(case.id),
+            Action::Import {} => self.import(dialogs),
+            Action::ReviewPage(review) => self.review_page(review.page, &review.query),
+            Action::MarkBarrier(mark) => self.mark_barrier(mark.record),
+            Action::SetDateOrder(dates) => self.set_date_order(dates.order()),
+            Action::PrepareRange(range) => self.prepare_range(range.start, range.end),
+            Action::AcceptRange(accepted) => self.accept_range(accepted.confirmations()),
+            Action::PreviewInitial(draft) => self.preview_initial(draft.label, &draft.slots),
+            Action::Commit(commit) => self.commit(&commit, dialogs),
+            Action::ChooseExchange {} => self.choose_exchange(dialogs),
+            Action::CodesDone {} => self.codes_done(),
+            Action::ScanStart {} => self.scan_start(),
+            Action::ScanFrame(frame) => self.scan_frame(&frame),
+            Action::ScanCancel {} => self.scan_cancel(),
+            Action::AcceptDelivery(accepted) => self.accept_delivery(&accepted.preview_id),
+            Action::Decide(decide) => self.decide(&decide, dialogs),
+            Action::Request(request) => self.request(request.position, request.medium(), dialogs),
+            Action::Compare(compare) => self.compare(&compare.id),
+            Action::CancelRequest(request) => self.cancel_request(request.position),
+            Action::ReactivateRequest(request) => self.reactivate_request(request.position),
+            Action::Retry(retry) => self.retry(retry.operation_id()),
+            Action::Delete(delete) => self.delete(delete.confirmed),
+            Action::ShareAgain {} => self.share_again(),
+            Action::Discard {} => self.discard(),
+            Action::Demo {} => self.demo(),
+            Action::DemoStep(step) => self.demo_step(step.decision()),
+            Action::DemoCheck(check) => self.demo_check(check.forgery()),
+            Action::DemoRecipient {} => self.demo_recipient(),
+            Action::Panic(panic) => self.panic(panic.scope, panic.confirmed),
+            Action::SetDuress(duress) => self.set_duress(duress),
+            Action::ClearDuress {} => self.clear_duress(),
         }
     }
     /// Cierra una exportación: anota su resultado y enseña lo que toca.

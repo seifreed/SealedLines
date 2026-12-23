@@ -1,9 +1,6 @@
 //! Fallos de una acción: el texto que ve la persona y el código estable que
 //! sale en el diagnóstico.
-use super::{
-    routing::Unrouted,
-    view::{Help, ImportReason},
-};
+use super::view::{Help, ImportReason};
 use sealedlines_app::{
     AppError, Confirmation, DuressError, INPUT_CODE, Mode, VaultError, demo::DemoError,
 };
@@ -125,13 +122,6 @@ impl From<DuressError> for Failure {
             code: UI_INPUT,
             help: None,
         }
-    }
-}
-
-/// Una acción que su familia no atiende es un defecto del controlador.
-impl From<Unrouted> for Failure {
-    fn from(_: Unrouted) -> Self {
-        fail(UI_STATE, "Acción no disponible")
     }
 }
 

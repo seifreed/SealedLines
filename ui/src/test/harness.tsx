@@ -12,6 +12,8 @@ import { resetReports } from "../ipc/report";
 import type {
   Action,
   CaseView,
+  DemoPhase,
+  Exposure,
   Line,
   Preview,
   ReviewRow,
@@ -34,6 +36,9 @@ export function viewOf(overrides: Partial<View> = {}): View {
       phrase_min_chars: 15,
       phrase_max_bytes: 512,
       label_max_chars: 64,
+      import_max_bytes: 10 * 1024 * 1024,
+      import_max_records: 50_000,
+      scan_max_pixels: 1_000_000,
     },
     ...overrides,
   };
@@ -52,6 +57,8 @@ export const core = {
   actions: [] as Action[],
   /** Todas las llamadas IPC, con su orden y sus argumentos. */
   calls: [] as [string, unknown][],
+  /** Lo que tarda el núcleo en responder a `dispatch`; nulo, nada. */
+  latency: null as (() => Promise<void>) | null,
   /** Si no es `undefined`, `dispatch` se rechaza con este valor. */
   rejection: undefined as unknown,
   /** Fallo de cualquier orden: promesa rechazada o excepción síncrona. */
@@ -74,7 +81,10 @@ function invoke(command: string, args: { action: Action }): Promise<unknown> {
   if (command !== "dispatch") return Promise.resolve(undefined);
   if (core.rejection !== undefined) return rejectWith(core.rejection);
   core.actions.push(args.action);
-  return Promise.resolve(core.view);
+  const answer = core.view;
+  return core.latency
+    ? core.latency().then(() => answer)
+    : Promise.resolve(answer);
 }
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(invoke) }));
@@ -98,6 +108,7 @@ beforeEach(() => {
   core.actions = [];
   core.calls = [];
   core.rejection = undefined;
+  core.latency = null;
   core.fail = null;
   core.listeners.clear();
   core.zoom.mockReset().mockResolvedValue(undefined);
@@ -140,6 +151,7 @@ export function caseOf(overrides: Partial<CaseView> = {}): CaseView {
     cancellable: [],
     reactivable: [],
     operation_kinds: {},
+    recipient: [],
     ...overrides,
   };
 }
@@ -161,6 +173,40 @@ export function previewOf(overrides: Partial<Preview> = {}): Preview {
   };
 }
 
+/** Informe de exposición sintético: nada de la cabecera queda compartido. */
+export function exposureOf(
+  counts: Pick<Exposure, "total" | "shared" | "private" | "private_percent">,
+): Exposure {
+  return { ...counts, dates_shared: 0, names_shared: 0 };
+}
+
+/** Pantalla sintética del ejemplo ficticio en la etapa indicada. */
+export function demoOf(
+  phase: DemoPhase,
+  overrides: Partial<ScreenOf<"demo">> = {},
+): ScreenOf<"demo"> {
+  const stages = { delivered: 0, requested: 1, granted: 2 } as const;
+  return {
+    type: "demo",
+    stage: stages[phase],
+    phase,
+    lines: [],
+    receipt_id: "RECIBO_FICTICIO",
+    files: null,
+    exposure: exposureOf({
+      total: 3,
+      shared: 2,
+      private: 1,
+      private_percent: "33,33",
+    }),
+    // Lo que el núcleo señala en cada paso del ejemplo.
+    authorized: phase === "requested" ? [3] : [],
+    proposed: phase === "delivered" ? [] : [2],
+    script: { delivered: 3, requested: 2, withheld: [1] },
+    ...overrides,
+  };
+}
+
 /** Registro sintético de un archivo importado. */
 export function rowOf(overrides: Partial<ReviewRow> = {}): ReviewRow {
   return {
@@ -175,6 +221,7 @@ export function rowOf(overrides: Partial<ReviewRow> = {}): ReviewRow {
     truncated: false,
     lines: [1, 1],
     invisible: false,
+    marked: null,
     ...overrides,
   };
 }
@@ -193,6 +240,7 @@ export function importOf(
     date_question: null,
     rows: [rowOf()],
     has_next: false,
+    bounds: { first: 1, last: overrides.total ?? 1 },
     ...overrides,
   };
 }
@@ -218,6 +266,31 @@ const TURNS = 20;
 export async function settled(): Promise<void> {
   await act(async () => {
     for (let turn = 0; turn < TURNS; turn++) await Promise.resolve();
+  });
+}
+
+/** La interfaz tiene una acción de la persona en curso y no admite gestos. */
+const busy = () => document.querySelector('[aria-busy="true"]') !== null;
+
+/**
+ * Espera a que termine la acción en curso, si la hay: resuelve cuando la
+ * interfaz deja de anunciarse ocupada. Mira el estado del documento, no el
+ * reloj, así que no depende de la velocidad de la máquina.
+ */
+export function idle(): Promise<void> {
+  if (!busy()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const observer = new MutationObserver(() => {
+      if (busy()) return;
+      observer.disconnect();
+      resolve();
+    });
+    observer.observe(document, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["aria-busy"],
+      childList: true,
+    });
   });
 }
 

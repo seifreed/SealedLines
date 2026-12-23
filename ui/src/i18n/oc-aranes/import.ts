@@ -1,22 +1,26 @@
 // Importación en aranés: ayuda de lectura, revisión, tramo y borrador.
 import type { Messages } from "../messages";
+import { numbersFor } from "../number";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("oc-aranes");
+const numbers = numbersFor("oc-aranes", " ");
 
 export const importHelp: Messages["importHelp"] = {
   title: "Non auem pogut liéger aguest fichèr",
   reasons: {
-    input:
+    input: () =>
       "Aguest fichèr non se pòt cap daurir coma convèrsa. Dilhèu ei un dossièr, un fichèr comprimit o un aute tipe de fichèr.",
-    encoding:
+    encoding: () =>
       "Eth fichèr non conten cap de tèxte que pogam liéger. Dilhèu s'a dubèrt e sauvat damb un aute programa dempús d'exportar-lo.",
-    header:
+    header: () =>
       "Non arreconeishem cap aguest fichèr coma ua convèrsa exportada de WhatsApp. Es sues linhes non comencen cap damb era data, era ora e eth nòm coma en ua exportacion.",
-    json: "Non arreconeishem cap aguest fichèr coma un chat exportat de Telegram. Que li cau èster eth fichèr result.json d'un solet chat, non cap de tot eth compde.",
-    size: "Eth fichèr qu'ocupe mès de 10 MB. Non n'auem cap liejut sonque ua part: non s'a liejut arren.",
-    count:
-      "Era convèrsa qu'a mès de 50 000 messatges. Non n'auem cap liejut sonque ua part: non s'a liejut arren.",
+    json: () =>
+      "Non arreconeishem cap aguest fichèr coma un chat exportat de Telegram. Que li cau èster eth fichèr result.json d'un solet chat, non cap de tot eth compde.",
+    size: ({ maxBytes }) =>
+      `Eth fichèr qu'ocupe mès de ${numbers.megabytes(maxBytes)} MB. Non n'auem cap liejut sonque ua part: non s'a liejut arren.`,
+    count: ({ maxRecords }) =>
+      `Era convèrsa qu'a mès de ${numbers.integer(maxRecords)} messatges. Non n'auem cap liejut sonque ua part: non s'a liejut arren.`,
   },
   expectedTitle: "Quin fichèr demoràuem",
   expected:
@@ -76,6 +80,7 @@ export const review: Messages["review"] = {
   truncated:
     "Vista limitada per longitud. Aguest registre qu'ei ua barrèra; non s'a retalhat cap eth fichèr.",
   invisible: "Veir es caractèrs invisibles coma còdis",
+  invisibleCode: (code) => `[${code}]`,
   markBarrier: "Mercar coma eveniment o adjunt",
   previous: "Anterior",
   next: "Següent",

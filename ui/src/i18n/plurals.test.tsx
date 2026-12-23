@@ -13,6 +13,7 @@ import {
 import { CATALOGS, LOCALES, type Locale } from "./catalog";
 import { es } from "./es";
 import { listFor } from "./list";
+import { numbersFor } from "./number";
 import { hasIntlData, pluralFor } from "./plural";
 
 it("plurales: un solo mensaje, registro o posición se dice en singular", () => {
@@ -158,6 +159,10 @@ it("plurales: el aranés usa su reserva: singular solo para el uno y enumeració
   ]);
   const { positions } = CATALOGS["oc-aranes"].preview;
   expect(positions(["02", "03", "04"])).toBe("02, 03 e 04");
+  // Tampoco las cifras toman el formato del sistema: millares y coma decimal.
+  const numbers = numbersFor("oc-aranes", " ");
+  expect(numbers.integer(50_000)).toBe("50 000");
+  expect(numbers.megabytes(1_572_864)).toBe("1,5");
 });
 
 /** Conjunción con la que cada idioma cierra una enumeración. */

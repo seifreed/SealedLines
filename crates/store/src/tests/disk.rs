@@ -6,6 +6,7 @@ use crate::{
     },
     vault::{Mode, Vault},
 };
+use sealedlines_app::phrase::Phrase;
 use sealedlines_app::ports::Cases as _;
 use sealedlines_app::{AppError, ExportResult, Output, VaultError};
 use sealedlines_protocol::{
@@ -17,8 +18,8 @@ use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 /// Aprobar una vista que no deja todo el tramo a la vista.
 const APPROVE: Decision = Decision::Approve { confirm_all: false };
-fn phrase() -> Zeroizing<String> {
-    Zeroizing::new("frase exclusiva del ensayo de archivos".into())
+fn phrase() -> Phrase {
+    leak_secret("frase exclusiva del ensayo de archivos")
 }
 fn directory() -> tempfile::TempDir {
     let directory = tempfile::tempdir().unwrap();
@@ -48,20 +49,10 @@ struct TwoVaults {
 impl TwoVaults {
     fn create() -> Self {
         let directory = directory();
-        let source = Vault::create(
-            &directory.path().join("source.db"),
-            Mode::Source,
-            phrase(),
-            phrase(),
-        )
-        .unwrap();
-        let viewer = Vault::create(
-            &directory.path().join("viewer.db"),
-            Mode::Viewer,
-            phrase(),
-            phrase(),
-        )
-        .unwrap();
+        let source =
+            Vault::create(&directory.path().join("source.db"), Mode::Source, phrase()).unwrap();
+        let viewer =
+            Vault::create(&directory.path().join("viewer.db"), Mode::Viewer, phrase()).unwrap();
         Self {
             directory,
             source,
@@ -304,20 +295,10 @@ fn v2_real_files_two_vaults_keep_the_padding_across_restarts() {
 fn v14_v15_cancelled_request_cannot_be_reexported_or_answered() {
     let _serial = crate::test_support::TEST_LOCK.lock();
     let directory = directory();
-    let mut origin = Vault::create(
-        &directory.path().join("source.db"),
-        Mode::Source,
-        phrase(),
-        phrase(),
-    )
-    .unwrap();
-    let mut viewer = Vault::create(
-        &directory.path().join("viewer.db"),
-        Mode::Viewer,
-        phrase(),
-        phrase(),
-    )
-    .unwrap();
+    let mut origin =
+        Vault::create(&directory.path().join("source.db"), Mode::Source, phrase()).unwrap();
+    let mut viewer =
+        Vault::create(&directory.path().join("viewer.db"), Mode::Viewer, phrase()).unwrap();
     let draft = source();
     let preview = draft.preview_initial_now(&[3]).unwrap();
     let initial = directory.path().join("initial.slines");
@@ -526,13 +507,8 @@ fn assert_unknown_operation_logged(vault: &mut Vault, id: &str, absent: &Path) {
 fn log_export_results_overwrite_refused_and_pending_carry_step_and_kind() {
     let _serial = crate::test_support::TEST_LOCK.lock();
     let directory = directory();
-    let mut vault = Vault::create(
-        &directory.path().join("source.db"),
-        Mode::Source,
-        phrase(),
-        phrase(),
-    )
-    .unwrap();
+    let mut vault =
+        Vault::create(&directory.path().join("source.db"), Mode::Source, phrase()).unwrap();
     assert_cancelled_commit_logged(&mut vault);
     let path = directory.path().join("initial.slines");
     let id = assert_written_commit_logged(&mut vault, &path);
@@ -629,8 +605,9 @@ const LEAK_EVENTS: [&str; 35] = [
     "request.make",
 ];
 
-fn leak_secret(text: &str) -> Zeroizing<String> {
-    Zeroizing::new(String::from(text))
+/// Una frase que cumple la política, como las que entrega el caso de uso.
+fn leak_secret(text: &str) -> Phrase {
+    Phrase::new(Zeroizing::new(String::from(text))).unwrap()
 }
 /// Carpeta y nombres de archivo con centinelas que no pueden salir en un registro.
 struct LeakBench {
@@ -681,20 +658,10 @@ impl LeakBench {
     fn exercise(&self) -> Vec<String> {
         let source_path = self.file("source.db");
         let viewer_path = self.file("viewer.db");
-        let mut origin = Vault::create(
-            &source_path,
-            Mode::Source,
-            leak_secret(LEAK_PHRASE),
-            leak_secret(LEAK_PHRASE),
-        )
-        .unwrap();
-        let mut viewer = Vault::create(
-            &viewer_path,
-            Mode::Viewer,
-            leak_secret(LEAK_PHRASE),
-            leak_secret(LEAK_PHRASE),
-        )
-        .unwrap();
+        let mut origin =
+            Vault::create(&source_path, Mode::Source, leak_secret(LEAK_PHRASE)).unwrap();
+        let mut viewer =
+            Vault::create(&viewer_path, Mode::Viewer, leak_secret(LEAK_PHRASE)).unwrap();
         let exchange = self.happy_path(&mut origin, &mut viewer);
         self.failed_exports(&mut origin, &mut viewer, &exchange);
         self.failed_inputs(&mut viewer, &exchange.id);
@@ -858,25 +825,7 @@ impl LeakBench {
         let secret = leak_secret;
         assert!(Vault::unlock(source_path, Mode::Source, secret(LEAK_WRONG)).is_err());
         assert!(Vault::unlock(source_path, Mode::Viewer, secret(LEAK_PHRASE)).is_err());
-        assert!(Vault::unlock(source_path, Mode::Source, secret("corta")).is_err());
-        assert!(
-            Vault::create(
-                source_path,
-                Mode::Source,
-                secret(LEAK_PHRASE),
-                secret(LEAK_PHRASE)
-            )
-            .is_err()
-        );
-        assert!(
-            Vault::create(
-                &self.file("otra.db"),
-                Mode::Source,
-                secret(LEAK_PHRASE),
-                secret(LEAK_WRONG)
-            )
-            .is_err()
-        );
+        assert!(Vault::create(source_path, Mode::Source, secret(LEAK_PHRASE)).is_err());
         assert!(
             Vault::unlock(&self.file("ausente.db"), Mode::Source, secret(LEAK_PHRASE)).is_err()
         );

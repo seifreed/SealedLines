@@ -35,9 +35,10 @@ const notices: Messages["core"]["notices"] = {
     "The verifier rejected the other receipt. The last valid reading and its reference are kept",
   demoTampered:
     "The verifier rejected the modified copy. The last valid reading is kept. Changes made before the first signature are outside this check",
-  demoGranted: "The extension keeps the same initial receipt. Only 02 is added",
+  demoGranted:
+    "The extension keeps the same initial receipt. Only {position} is added",
   demoDenied:
-    "Local decision by the source: no reply has been created. Message 02 is still private",
+    "Local decision by the source: no reply has been created. Message {position} is still private",
 };
 
 const failures: Messages["core"]["failures"] = {
@@ -50,7 +51,6 @@ const failures: Messages["core"]["failures"] = {
   noCase: "Open a case file",
   noRange: "Prepare a range",
   noCodes: "There are no codes on screen",
-  unavailable: "Action not available",
   reviewRange: "Review the range",
   reviewSelection: "Review the selection again",
   reviewDraft: "Check the recipient label and choose at least one message",

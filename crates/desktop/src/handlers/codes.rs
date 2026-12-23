@@ -2,10 +2,9 @@
 //! leer un envío con el lector.
 use super::super::{
     LOG_TARGET,
-    action::Action,
+    action::{Action, payload::ScanFrame},
     controller::Controller,
     failure::{Failure, UI_STATE, fail},
-    routing::CodesAction,
     view::Screen,
 };
 use sealedlines_app::{self as app, OperationId};
@@ -42,18 +41,6 @@ impl Controller {
         }
         Ok(())
     }
-    pub(crate) fn handle_codes(&mut self, action: CodesAction) -> Result<(), Failure> {
-        match action {
-            CodesAction::Done => self.codes_done(),
-            CodesAction::ScanStart => self.scan_start(),
-            CodesAction::ScanFrame {
-                width,
-                height,
-                luma,
-            } => self.scan_frame(width, height, &luma),
-            CodesAction::ScanCancel => self.scan_cancel(),
-        }
-    }
     /// Muestra como códigos los bytes exactos de una salida ya reservada.
     pub(super) fn show_codes(
         &mut self,
@@ -80,7 +67,7 @@ impl Controller {
         };
         Ok(())
     }
-    fn codes_done(&mut self) -> Result<(), Failure> {
+    pub(super) fn codes_done(&mut self) -> Result<(), Failure> {
         self.vault()?;
         if !matches!(self.display.screen, Screen::Codes { .. }) {
             return Err(fail(UI_STATE, "No hay códigos en pantalla"));
@@ -88,7 +75,7 @@ impl Controller {
         self.display.message = "Códigos retirados. La salida sigue disponible en este expediente; mostrarla no confirma su recepción".into();
         self.open_case(self.id()?)
     }
-    fn scan_start(&mut self) -> Result<(), Failure> {
+    pub(super) fn scan_start(&mut self) -> Result<(), Failure> {
         self.require_exchange()?;
         self.focus.ticket = None;
         self.scan = Some(Scan {
@@ -109,7 +96,7 @@ impl Controller {
         };
         Ok(())
     }
-    fn scan_cancel(&mut self) -> Result<(), Failure> {
+    pub(super) fn scan_cancel(&mut self) -> Result<(), Failure> {
         self.vault()?;
         if self.scan.is_some() {
             tracing::info!(
@@ -131,7 +118,7 @@ impl Controller {
     }
     /// Una imagen de la cámara: busca códigos, incorpora las tramas y, con el
     /// envío completo, lo abre igual que un archivo elegido en el diálogo.
-    fn scan_frame(&mut self, width: usize, height: usize, luma: &str) -> Result<(), Failure> {
+    pub(super) fn scan_frame(&mut self, frame: &ScanFrame) -> Result<(), Failure> {
         self.vault()?;
         if self.scan.is_none() {
             if matches!(self.display.screen, Screen::Scan { .. }) {
@@ -139,9 +126,9 @@ impl Controller {
             }
             return Err(fail(UI_STATE, "Abre de nuevo el lector de códigos"));
         }
-        let luma = decode_luma(luma)?;
+        let luma = decode_luma(&frame.luma)?;
         let mut rejected = None;
-        for content in codes::read_image(width, height, &luma)? {
+        for content in codes::read_image(frame.width, frame.height, &luma)? {
             let Some(scan) = self.scan.as_mut() else {
                 break;
             };

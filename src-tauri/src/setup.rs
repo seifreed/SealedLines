@@ -1,7 +1,8 @@
 //! Construcción de la aplicación: registro de diagnóstico, estado compartido,
 //! ventana, vigilancia de sesión y permisos de la vista web.
-use crate::ipc::{self, MAIN_WINDOW, Shared, emit_failed, notify, reason, ui_event};
+use crate::ipc::{self, MAIN_WINDOW, Shared, emit_failed, notify, reason};
 use crate::{LOG_TARGET, camera, lifecycle};
+use sealedlines_desktop::UiEvent;
 use std::{process::ExitCode, sync::Arc, time::Duration};
 use tauri::{Emitter, Manager};
 
@@ -139,7 +140,7 @@ fn watch_power(handle: &tauri::AppHandle, shared: &Shared, was_reading: bool) ->
         } else {
             // Misma revocación que antes en cada vuelta, ya anotada.
             shared.enforce_lock();
-            let _ = handle.emit(ui_event::PRIVACY_LOCK, ());
+            let _ = handle.emit(UiEvent::PrivacyLock.name(), ());
         }
     }
     for event in power.events() {
@@ -170,9 +171,9 @@ fn announce_locked(handle: &tauri::AppHandle, shared: &Shared, was_delivered: bo
     if !shared.is_idle_and_locked() {
         return was_delivered;
     }
-    let delivered = handle.emit(ui_event::VAULT_STATUS, ()).is_ok();
+    let delivered = handle.emit(UiEvent::VaultStatus.name(), ()).is_ok();
     if !delivered && was_delivered {
-        emit_failed(ui_event::VAULT_STATUS);
+        emit_failed(UiEvent::VaultStatus.name());
     }
     delivered
 }
@@ -184,14 +185,14 @@ fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
                 state = "blurred",
                 "Ventana sin foco"
             );
-            notify(window, ui_event::PRIVACY_COVER);
+            notify(window, UiEvent::PrivacyCover.name());
         }
         tauri::WindowEvent::Focused(true) => {
             tracing::trace!(target: LOG_TARGET, event_name = "window.focus_changed",
                 state = "focused",
                 "Ventana con foco"
             );
-            notify(window, ui_event::PRIVACY_FOCUS);
+            notify(window, UiEvent::PrivacyFocus.name());
         }
         tauri::WindowEvent::Destroyed | tauri::WindowEvent::CloseRequested { .. } => {
             window

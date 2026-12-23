@@ -2,10 +2,12 @@
 //! petición y nuevo destinatario para un tramo ya emitido.
 use super::super::{
     LOG_TARGET,
-    action::DesktopMode,
+    action::{
+        DesktopMode, Medium,
+        payload::{Commit, Decide},
+    },
     controller::{Controller, Dialogs},
     failure::{Failure, UI_INPUT, UI_STATE, UI_TICKET, fail},
-    routing::Medium,
     session::Pending,
     view::{PreviewView, Purpose},
 };
@@ -45,21 +47,16 @@ impl Controller {
         );
         Ok(())
     }
-    pub(super) fn commit(
-        &mut self,
-        preview_id: &str,
-        confirm_all: bool,
-        medium: Medium,
-        dialogs: &dyn Dialogs,
-    ) -> Result<(), Failure> {
+    pub(super) fn commit(&mut self, commit: &Commit, dialogs: &dyn Dialogs) -> Result<(), Failure> {
         self.vault()?;
+        let medium = commit.medium();
         let path = match medium {
             Medium::Codes => None,
             Medium::File => dialogs.save("entrega.slines"),
         };
         self.vault()?;
         let output = output(medium, &path);
-        let pending = self.ticket(preview_id)?;
+        let pending = self.ticket(&commit.preview_id)?;
         let result = match pending {
             Pending::Initial { source, preview } => {
                 self.role(DesktopMode::Source)?;
@@ -68,7 +65,7 @@ impl Controller {
                     *source,
                     preview,
                     output,
-                    confirm_all,
+                    commit.confirm_all,
                 )?
             }
             Pending::Retry { id, operation_id } => {
@@ -78,14 +75,9 @@ impl Controller {
         };
         self.finish_export(result)
     }
-    pub(super) fn decide(
-        &mut self,
-        preview_id: &str,
-        decision: Decision,
-        medium: Medium,
-        dialogs: &dyn Dialogs,
-    ) -> Result<(), Failure> {
+    pub(super) fn decide(&mut self, decide: &Decide, dialogs: &dyn Dialogs) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
+        let (decision, medium) = (decide.decision(), decide.medium());
         let approve = decision != Decision::Deny;
         // Solo una concesión que sale como archivo necesita una ruta.
         let path = if approve && medium == Medium::File {
@@ -94,7 +86,7 @@ impl Controller {
             None
         };
         self.vault()?;
-        let Pending::Grant { id, preview } = self.ticket(preview_id)? else {
+        let Pending::Grant { id, preview } = self.ticket(&decide.preview_id)? else {
             return Err(fail(UI_TICKET, "Revisa la petición"));
         };
         let result = app::grant::decide_request(

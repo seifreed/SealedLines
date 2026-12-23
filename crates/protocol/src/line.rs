@@ -8,6 +8,15 @@ pub struct FrozenLine {
     /// Texto del mensaje.
     pub text: String,
 }
+impl FrozenLine {
+    /// Fechas de la cabecera del archivo original que conserva un mensaje
+    /// fijado y que, por tanto, puede dejar a la vista una entrega. Al
+    /// aceptar un tramo solo quedan el alias y el texto: ninguna.
+    pub const HEADER_DATES: usize = 0;
+    /// Nombres de la cabecera del archivo original que conserva un mensaje
+    /// fijado: ninguno, el alias los sustituye.
+    pub const HEADER_NAMES: usize = 0;
+}
 
 /// Posición de un recibo tal como la ve quien lo lee.
 #[derive(Clone, PartialEq, Eq)]

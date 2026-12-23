@@ -84,6 +84,10 @@ pub struct Exposure {
     pub private: usize,
     /// Porcentaje privado, ya formateado.
     pub private_percent: String,
+    /// Fechas de cabecera del archivo original que quedan compartidas.
+    pub dates_shared: usize,
+    /// Nombres de cabecera del archivo original que quedan compartidos.
+    pub names_shared: usize,
 }
 impl Exposure {
     pub(crate) fn from_lines(lines: &[Line]) -> Self {
@@ -95,10 +99,14 @@ impl Exposure {
         let hundredths = (private * HUNDREDTHS_PER_UNIT + total / 2)
             .checked_div(total)
             .unwrap_or(0);
+        let shared = total - private;
         Self {
             total,
-            shared: total - private,
+            shared,
             private,
+            // Lo que cada posición a la vista conserva de su cabecera.
+            dates_shared: shared * FrozenLine::HEADER_DATES,
+            names_shared: shared * FrozenLine::HEADER_NAMES,
             private_percent: format!(
                 "{},{:02}",
                 hundredths / HUNDREDTHS_PER_POINT,

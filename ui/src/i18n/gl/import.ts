@@ -1,22 +1,26 @@
 // Importación en gallego: ayuda de lectura, revisión, tramo y borrador.
 import type { Messages } from "../messages";
+import { numbersFor } from "../number";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("gl");
+const numbers = numbersFor("gl", " ");
 
 export const importHelp: Messages["importHelp"] = {
   title: "Non puidemos ler este ficheiro",
   reasons: {
-    input:
+    input: () =>
       "Ese ficheiro non se pode abrir como conversa. Pode que sexa un cartafol, un ficheiro comprimido ou un tipo de ficheiro distinto.",
-    encoding:
+    encoding: () =>
       "O ficheiro non contén texto que poidamos ler. Pode que se abrise e se gardase con outro programa despois de exportalo.",
-    header:
+    header: () =>
       "Non recoñecemos este ficheiro como unha conversa exportada de WhatsApp. As súas liñas non comezan coa data, a hora e o nome como nunha exportación.",
-    json: "Non recoñecemos este ficheiro como un chat exportado de Telegram. Ten que ser o ficheiro result.json dun só chat, non de toda a conta.",
-    size: "O ficheiro ocupa máis de 10 MB. Non lemos só unha parte: non se leu nada.",
-    count:
-      "A conversa ten máis de 50 000 mensaxes. Non lemos só unha parte: non se leu nada.",
+    json: () =>
+      "Non recoñecemos este ficheiro como un chat exportado de Telegram. Ten que ser o ficheiro result.json dun só chat, non de toda a conta.",
+    size: ({ maxBytes }) =>
+      `O ficheiro ocupa máis de ${numbers.megabytes(maxBytes)} MB. Non lemos só unha parte: non se leu nada.`,
+    count: ({ maxRecords }) =>
+      `A conversa ten máis de ${numbers.integer(maxRecords)} mensaxes. Non lemos só unha parte: non se leu nada.`,
   },
   expectedTitle: "Que ficheiro agardabamos",
   expected:
@@ -74,6 +78,7 @@ export const review: Messages["review"] = {
   truncated:
     "Vista limitada pola lonxitude. Este rexistro é unha barreira; non se recortou o ficheiro.",
   invisible: "Ver os caracteres invisibles como códigos",
+  invisibleCode: (code) => `[${code}]`,
   markBarrier: "Marcar como evento ou anexo",
   previous: "Anterior",
   next: "Seguinte",

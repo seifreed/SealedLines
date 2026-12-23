@@ -35,9 +35,9 @@ const notices: Messages["core"]["notices"] = {
   demoTampered:
     "O verificador rexeitou a copia modificada. Consérvase a última lectura válida. Os cambios anteriores á primeira sinatura quedan fóra desta comprobación",
   demoGranted:
-    "A ampliación conserva o mesmo recibo inicial. Só se engade a 02",
+    "A ampliación conserva o mesmo recibo inicial. Só se engade a {position}",
   demoDenied:
-    "Decisión local da fonte: non se creou ningunha resposta. A mensaxe 02 segue privada",
+    "Decisión local da fonte: non se creou ningunha resposta. A mensaxe {position} segue privada",
 };
 
 const failures: Messages["core"]["failures"] = {
@@ -50,7 +50,6 @@ const failures: Messages["core"]["failures"] = {
   noCase: "Abre un expediente",
   noRange: "Prepara un tramo",
   noCodes: "Non hai códigos na pantalla",
-  unavailable: "Acción non dispoñible",
   reviewRange: "Revisa o tramo",
   reviewSelection: "Volve revisar a selección",
   reviewDraft:

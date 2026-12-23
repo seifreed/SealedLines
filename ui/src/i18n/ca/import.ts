@@ -1,22 +1,26 @@
 // Importación en catalán: ayuda de lectura, revisión, tramo y borrador.
 import type { Messages } from "../messages";
+import { numbersFor } from "../number";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("ca");
+const numbers = numbersFor("ca", ".");
 
 export const importHelp: Messages["importHelp"] = {
   title: "No hem pogut llegir aquest fitxer",
   reasons: {
-    input:
+    input: () =>
       "Aquest fitxer no es pot obrir com a conversa. Pot ser que sigui una carpeta, un fitxer comprimit o un altre tipus de fitxer.",
-    encoding:
+    encoding: () =>
       "El fitxer no conté text que puguem llegir. Pot ser que s'hagi obert i desat amb un altre programa després d'exportar-lo.",
-    header:
+    header: () =>
       "No reconeixem aquest fitxer com una conversa exportada de WhatsApp. Les línies no comencen amb la data, l'hora i el nom com en una exportació.",
-    json: "No reconeixem aquest fitxer com un xat exportat de Telegram. Ha de ser el fitxer result.json d'un sol xat, no de tot el compte.",
-    size: "El fitxer ocupa més de 10 MB. No n'hem llegit només una part: no s'ha llegit res.",
-    count:
-      "La conversa té més de 50.000 missatges. No n'hem llegit només una part: no s'ha llegit res.",
+    json: () =>
+      "No reconeixem aquest fitxer com un xat exportat de Telegram. Ha de ser el fitxer result.json d'un sol xat, no de tot el compte.",
+    size: ({ maxBytes }) =>
+      `El fitxer ocupa més de ${numbers.megabytes(maxBytes)} MB. No n'hem llegit només una part: no s'ha llegit res.`,
+    count: ({ maxRecords }) =>
+      `La conversa té més de ${numbers.integer(maxRecords)} missatges. No n'hem llegit només una part: no s'ha llegit res.`,
   },
   expectedTitle: "Quin fitxer esperàvem",
   expected:
@@ -76,6 +80,7 @@ export const review: Messages["review"] = {
   truncated:
     "Vista limitada per longitud. Aquest registre és una barrera; el fitxer no s'ha retallat.",
   invisible: "Mostra els caràcters invisibles com a codis",
+  invisibleCode: (code) => `[${code}]`,
   markBarrier: "Marca com a esdeveniment o adjunt",
   previous: "Anterior",
   next: "Següent",

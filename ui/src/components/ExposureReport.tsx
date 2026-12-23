@@ -1,9 +1,6 @@
 import { useMessages } from "../i18n/I18nProvider";
 import type { Exposure } from "../ipc/types";
 
-/** Ningún formato comparte fechas ni nombres originales de cabecera. */
-const HEADER_FIELDS_SHARED = 0;
-
 /** Recuento de lo que queda compartido tras una salida. No mide anonimato. */
 export function ExposureReport({ report }: { report: Exposure }) {
   const t = useMessages().exposure;
@@ -12,8 +9,8 @@ export function ExposureReport({ report }: { report: Exposure }) {
     [t.shared, report.shared],
     [t.private, report.private],
     [t.kept, t.percent(report.private_percent)],
-    [t.dates, HEADER_FIELDS_SHARED],
-    [t.names, HEADER_FIELDS_SHARED],
+    [t.dates, report.dates_shared],
+    [t.names, report.names_shared],
   ];
   return (
     <section aria-label={t.label}>

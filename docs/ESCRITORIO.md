@@ -59,23 +59,30 @@ Estos nombres son el contrato propuesto de comandos Tauri. Transportar identific
 
 ### Proyección: lo que llega decidido
 
-Cada acción devuelve una proyección `View`: `mode`, `locked`, `screen`, `message`, `error`, `error_code`, `help` y `limits`. La interfaz no deduce permisos, límites ni estados de otros campos: los lee ([decisión 0019](decisions/0019-la-proyeccion-decide.md)). Cada permiso se calcula con la misma función que comprueba la acción al ejecutarse, así que lo que la proyección anuncia es lo que el núcleo acepta.
+Cada acción devuelve una proyección `View`: `mode`, `locked`, `screen`, `message`, `error`, `error_code`, `help` y `limits`. La interfaz no deduce permisos, límites ni estados de otros campos: los lee ([decisión 0019](decisions/0019-la-proyeccion-decide.md)), y tampoco afirma cifras ni hechos del núcleo ([decisión 0021](decisions/0021-hechos-del-nucleo-y-un-solo-despacho.md)). Cada permiso se calcula con la misma función que comprueba la acción al ejecutarse, así que lo que la proyección anuncia es lo que el núcleo acepta.
 
 | Campo | Significado |
 |---|---|
 | `help` | Ayuda que acompaña al fallo, o nulo. Hoy solo `{"topic":"import","reason":…}`, con `reason` en `input`, `encoding`, `header`, `json`, `size`, `count`: el archivo elegido no se pudo leer como conversación. |
-| `limits` | `phrase_min_chars`, `phrase_max_bytes` y `label_max_chars`: lo que un formulario enseña o aplica mientras se escribe. El núcleo los vuelve a comprobar. |
+| `limits` | `phrase_min_chars`, `phrase_max_bytes` y `label_max_chars`: lo que un formulario enseña o aplica mientras se escribe. `import_max_bytes` e `import_max_records`: los límites del importador que cita la ayuda. `scan_max_pixels`: el tamaño máximo de una imagen para el lector de códigos. El núcleo los vuelve a comprobar. |
 | `cases.has_next`, `import.has_next` | Hay otra página detrás de esta. |
 | `import.rows[].lines` | Primera y última línea del archivo que ocupa el registro; nulo si la fuente no tiene líneas que citar (Telegram). |
 | `import.rows[].invisible` | El texto lleva caracteres invisibles o bidireccionales. |
+| `import.rows[].marked` | Ese mismo texto en trozos, con cada carácter invisible señalado: `{"text":…}` o `{"code":"U+200B"}`. Nulo si el registro no lleva el aviso. |
+| `import.bounds` | `first` y `last`: registros entre los que cabe un tramo. |
+| `exposure.dates_shared`, `exposure.names_shared` | Fechas y nombres de cabecera del archivo original que quedan compartidos. |
+| `case.recipient` | El tramo tal como lo tiene a la vista quien recibe; solo en la fuente. |
 | `case.can_exchange` | El expediente admite abrir un intercambio, leer códigos y pedir contexto. Falso mientras el cotejo del lector discrepe. |
 | `case.requestable` | Posiciones cuya petición el núcleo aceptaría ahora. |
 | `case.previous[]` | «Pedir el anterior» de cada línea visible del lector: `position`, `status` (`eligible`, `start`, `visible`) y `request`, la posición que se pediría o nulo si el núcleo no aceptaría la petición. |
 | `case.cancellable`, `case.reactivable` | Posiciones de `requests` cuya petición se puede cancelar o reactivar ahora. |
 | `case.operation_kinds` | Qué es cada salida de `operations`, por su nombre: `initial`, `request` o `grant`. |
 | `demo.authorized`, `demo.proposed` | Lo que el ejemplo ficticio señala en cada paso: las posiciones ya entregadas mientras la fuente decide y la posición pedida desde que se pide. |
+| `demo.phase`, `demo.script` | La etapa del ejemplo por su nombre (`delivered`, `requested`, `granted`) y las posiciones que nombran sus textos: `delivered`, `requested` y `withheld`. |
 
-Los conjuntos cerrados son enums en Rust y uniones literales en `ui/src/ipc/types.ts`, con los mismos valores: `comparison` (`pendiente`, `cotejado`, `discrepancia`), el estado de una petición (`satisfecha`, `pendiente`, `cancelada`), `purpose` (`initial`, `grant`, `delivery`, `retry`), `kind` de los códigos (`initial`, `request`, `grant`), `profile` (`android`, `ios`, `telegram`) y `date_order` (`day_month`, `month_day`, `year_first`). `error_code` es texto: es para el diagnóstico y la interfaz no decide con él.
+Los conjuntos cerrados son enums en Rust y uniones literales en `ui/src/ipc/types.ts`, con los mismos valores: `comparison` (`pendiente`, `cotejado`, `discrepancia`), el estado de una petición (`satisfecha`, `pendiente`, `cancelada`), `purpose` (`initial`, `grant`, `delivery`, `retry`), `kind` de los códigos (`initial`, `request`, `grant`), `profile` (`android`, `ios`, `telegram`), `date_order` (`day_month`, `month_day`, `year_first`), el modo (`source`, `viewer`), el alcance del pánico (`current`, `all`), las clases de fallo que notifica la interfaz (`render`, `unhandled_error`, `unhandled_rejection`, `ipc_rejected`), los avisos del adaptador (`privacy-lock`, `privacy-cover`, `privacy-focus`, `vault-status`) y las etapas del ejemplo. `error_code` es texto: es para el diagnóstico y la interfaz no decide con él.
+
+Cada acción es un objeto con su nombre en `type` y, al mismo nivel, los campos de su carga; ninguna admite un campo que no sea suyo. En Rust, la carga de una acción con datos es el tipo de `sealedlines_desktop::payload` que se llama como ella, y el controlador las atiende todas en un único `match` sin comodín.
 
 El JSON exacto de cada acción y de cada proyección lo fija `crates/desktop/tests/ipc_golden.rs`. `ui/src/ipc/contract.test.ts` y `contract.actions.test.ts` leen ese archivo y comprueban que los tipos de la interfaz son ese mismo JSON. Un cambio de contrato se hace en la dorada, a propósito y con su comentario.
 

@@ -1,5 +1,10 @@
 // Pantallas de entrada en aranés: inicio, almacén, expedientes y ejemplo.
+import { listFor } from "../list";
 import type { Messages } from "../messages";
+import { pluralFor } from "../plural";
+
+const plural = pluralFor("oc-aranes");
+const list = listFor("oc-aranes");
 
 export const home: Messages["home"] = {
   eyebrow: "Privacitat, posicion a posicion",
@@ -52,11 +57,12 @@ export const demo: Messages["demo"] = {
     reading: "Compròva e demana contèxte",
   },
   stages: {
-    delivered: "Sonque s'a compartit eth 03. A qué se referís «açò»?",
-    requested:
-      "Eth 03 ja ei autorizat. Que se prepause d'ahíger sonque eth 02; eth 01 que demore privat.",
-    granted:
-      "Eth messatge 02 que coincidís damb eth recebut iniciau. Era posicion 01 que seguís privada.",
+    delivered: ({ delivered }) =>
+      `Sonque s'a compartit eth ${delivered}. A qué se referís «açò»?`,
+    requested: ({ delivered, requested, withheld }) =>
+      `Eth ${delivered} ja ei autorizat. Que se prepause d'ahíger sonque eth ${requested}; ${plural(withheld.length, { one: `eth ${list(withheld)} que demore privat`, other: `es ${list(withheld)} que demoren privats` })}.`,
+    granted: ({ requested, withheld }) =>
+      `Eth messatge ${requested} que coincidís damb eth recebut iniciau. ${plural(withheld.length, { one: `Era posicion ${list(withheld)} que seguís privada`, other: `Es posicions ${list(withheld)} que seguissen privades` })}.`,
   },
   reading: "Lectura der exemple",
   receipt: "Identificador deth recebut: {id}",
@@ -65,9 +71,9 @@ export const demo: Messages["demo"] = {
   filesNote:
     "Aguesti que son es fichèrs complets der exemple que coneish eth destinatari, damb era sua peticion locau. Es uets que revèlen era mida e es posicions deth tram. Non includissen cap nòms ne dates de capçalèra. Es còssi visibles que pòden identificar persones.",
   file: (number) => `Fichèr fictiu ${number}`,
-  request: "Demanar er anterior: 02",
+  request: (position) => `Demanar er anterior: ${position}`,
   deny: "Denegar sense responsa",
-  approve: "Compartir sonque eth 02",
+  approve: (position) => `Compartir sonque eth ${position}`,
   tampered: "Comprovar ua còpia modificada",
   otherReceipt: "Sajar de contunhar damb un aute recebut",
   backToReading: "Tornar ara lectura valida",

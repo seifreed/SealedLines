@@ -12,7 +12,11 @@ import {
   createReader,
   createSigner,
   issueReceipt,
+  issuerKey,
   openDelivery,
+  parseDelivery,
+  parseExpectation,
+  parseRequest,
   receiptIdOf,
   slotName,
   writeEnvelopes,
@@ -100,8 +104,8 @@ test("la entrega va firmada y el lector exige el tipo de recibo indicado", async
     { version: 1, positions: 3, textOf: (slot) => `Ficticio ${slot}` },
     { initialSlot: 1, grantSlot: 2 },
   );
-  const envelope = JSON.parse(initial.toString("utf8"));
-  const key = await importJWK(envelope.key, "ES256");
+  const envelope = parseDelivery(initial);
+  const key = await importJWK(issuerKey(envelope), "ES256");
   const { type, payload } = await openDelivery(envelope, key);
   assert.equal(type, DELIVERY_TYPE);
   assert.deepEqual(Object.keys(payload), [
@@ -112,7 +116,7 @@ test("la entrega va firmada y el lector exige el tipo de recibo indicado", async
     "presentation",
   ]);
   assert.deepEqual(payload.slots, [1]);
-  const granted = await openDelivery(JSON.parse(grant.toString("utf8")), key);
+  const granted = await openDelivery(parseDelivery(grant), key);
   assert.equal(granted.payload.requestId, emission.requestId);
   for (const reader of [createReader(key), createReader(key, RECEIPT_TYPE)]) {
     const resolved = (await reader.verify(payload.presentation)).payload;
@@ -125,4 +129,52 @@ test("la entrega va firmada y el lector exige el tipo de recibo indicado", async
   const stranger = await importJWK(createSigner().jwk, "ES256");
   await assert.rejects(openDelivery(envelope, stranger));
   await assert.rejects(createReader(stranger).verify(payload.presentation));
+});
+
+test("un documento de Rust sin su forma se rechaza antes de usarlo", () => {
+  /** @param {unknown} value */
+  const bytes = (value) => Buffer.from(JSON.stringify(value));
+  const key = { kty: "EC" };
+  assert.deepEqual(parseDelivery(bytes({ delivery: "a.b.c", key })), {
+    delivery: "a.b.c",
+    key,
+  });
+  assert.deepEqual(
+    issuerKey(parseDelivery(bytes({ delivery: "x", key }))),
+    key,
+  );
+  assert.throws(() => issuerKey(parseDelivery(bytes({ delivery: "x" }))));
+  for (const broken of [
+    null,
+    [],
+    {},
+    { delivery: 1 },
+    { delivery: "x", key: "k" },
+    { delivery: "x", key: {} },
+  ])
+    assert.throws(() => parseDelivery(bytes(broken)), /forma esperada/);
+  const request = { receiptId: "r", requestId: "p" };
+  assert.deepEqual(parseRequest(bytes(request)), request);
+  for (const broken of [
+    null,
+    {},
+    { receiptId: "r" },
+    { receiptId: "r", requestId: 2 },
+  ])
+    assert.throws(() => parseRequest(bytes(broken)), /forma esperada/);
+  const expected = {
+    receiptId: "r",
+    positions: 16,
+    firstVisible: [11],
+    afterGrantVisible: [10, 11],
+  };
+  assert.deepEqual(parseExpectation(bytes(expected)), expected);
+  for (const broken of [
+    null,
+    { ...expected, positions: "16" },
+    { ...expected, firstVisible: ["11"] },
+    { ...expected, afterGrantVisible: undefined },
+  ])
+    assert.throws(() => parseExpectation(bytes(broken)), /forma esperada/);
+  assert.throws(() => parseDelivery(Buffer.from("{")), SyntaxError);
 });

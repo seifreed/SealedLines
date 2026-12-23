@@ -1,22 +1,26 @@
 // Importación en inglés: ayuda de lectura, revisión, tramo y borrador.
 import type { Messages } from "../messages";
+import { numbersFor } from "../number";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("en");
+const numbers = numbersFor("en", ",");
 
 export const importHelp: Messages["importHelp"] = {
   title: "We could not read this file",
   reasons: {
-    input:
+    input: () =>
       "That file cannot be opened as a conversation. It may be a folder, a compressed file or a different kind of file.",
-    encoding:
+    encoding: () =>
       "The file does not contain text we can read. It may have been opened and saved with another program after it was exported.",
-    header:
+    header: () =>
       "We do not recognise this file as a conversation exported from WhatsApp. Its lines do not start with the date, the time and the name as they do in an export.",
-    json: "We do not recognise this file as a chat exported from Telegram. It has to be the result.json file of a single chat, not of the whole account.",
-    size: "The file is larger than 10 MB. We have not read just a part of it: nothing has been read.",
-    count:
-      "The conversation has more than 50,000 messages. We have not read just a part of it: nothing has been read.",
+    json: () =>
+      "We do not recognise this file as a chat exported from Telegram. It has to be the result.json file of a single chat, not of the whole account.",
+    size: ({ maxBytes }) =>
+      `The file is larger than ${numbers.megabytes(maxBytes)} MB. We have not read just a part of it: nothing has been read.`,
+    count: ({ maxRecords }) =>
+      `The conversation has more than ${numbers.integer(maxRecords)} messages. We have not read just a part of it: nothing has been read.`,
   },
   expectedTitle: "Which file we expected",
   expected:
@@ -74,6 +78,7 @@ export const review: Messages["review"] = {
   truncated:
     "View limited by length. This record is a barrier; the file has not been trimmed.",
   invisible: "Show invisible characters as codes",
+  invisibleCode: (code) => `[${code}]`,
   markBarrier: "Mark as event or attachment",
   previous: "Previous",
   next: "Next",

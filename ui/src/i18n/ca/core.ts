@@ -35,9 +35,9 @@ const notices: Messages["core"]["notices"] = {
   demoTampered:
     "El verificador ha rebutjat la còpia modificada. Es conserva l'última lectura vàlida. Els canvis anteriors a la primera signatura queden fora d'aquesta comprovació",
   demoGranted:
-    "L'ampliació conserva el mateix rebut inicial. Només s'hi afegeix el 02",
+    "L'ampliació conserva el mateix rebut inicial. Només s'hi afegeix el {position}",
   demoDenied:
-    "Decisió local de la font: no s'ha creat cap resposta. El missatge 02 continua privat",
+    "Decisió local de la font: no s'ha creat cap resposta. El missatge {position} continua privat",
 };
 
 const failures: Messages["core"]["failures"] = {
@@ -50,7 +50,6 @@ const failures: Messages["core"]["failures"] = {
   noCase: "Obre un expedient",
   noRange: "Prepara un tram",
   noCodes: "No hi ha codis en pantalla",
-  unavailable: "Acció no disponible",
   reviewRange: "Revisa el tram",
   reviewSelection: "Torna a revisar la selecció",
   reviewDraft: "Revisa l'etiqueta del destinatari i tria almenys un missatge",

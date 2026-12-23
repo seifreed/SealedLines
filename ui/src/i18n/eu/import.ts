@@ -1,22 +1,26 @@
 // Importación en euskera: ayuda de lectura, revisión, tramo y borrador.
 import type { Messages } from "../messages";
+import { numbersFor } from "../number";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("eu");
+const numbers = numbersFor("eu", ".");
 
 export const importHelp: Messages["importHelp"] = {
   title: "Ezin izan dugu fitxategi hau irakurri",
   reasons: {
-    input:
+    input: () =>
       "Fitxategi hori ezin da elkarrizketa gisa ireki. Baliteke karpeta bat, fitxategi konprimatu bat edo beste mota bateko fitxategi bat izatea.",
-    encoding:
+    encoding: () =>
       "Fitxategiak ez du irakur dezakegun testurik. Baliteke esportatu ondoren beste programa batekin ireki eta gorde izana.",
-    header:
+    header: () =>
       "Ez dugu fitxategi hau WhatsAppetik esportatutako elkarrizketa gisa ezagutzen. Haren lerroak ez dira data, ordu eta izenarekin hasten, esportazio batean bezala.",
-    json: "Ez dugu fitxategi hau Telegrametik esportatutako txat gisa ezagutzen. Txat bakar baten result.json fitxategia izan behar du, ez kontu osoarena.",
-    size: "Fitxategiak 10 MB baino gehiago ditu. Ez dugu zati bat bakarrik irakurri: ez da ezer irakurri.",
-    count:
-      "Elkarrizketak 50.000 mezu baino gehiago ditu. Ez dugu zati bat bakarrik irakurri: ez da ezer irakurri.",
+    json: () =>
+      "Ez dugu fitxategi hau Telegrametik esportatutako txat gisa ezagutzen. Txat bakar baten result.json fitxategia izan behar du, ez kontu osoarena.",
+    size: ({ maxBytes }) =>
+      `Fitxategiak ${numbers.megabytes(maxBytes)} MB baino gehiago ditu. Ez dugu zati bat bakarrik irakurri: ez da ezer irakurri.`,
+    count: ({ maxRecords }) =>
+      `Elkarrizketak ${numbers.integer(maxRecords)} mezu baino gehiago ditu. Ez dugu zati bat bakarrik irakurri: ez da ezer irakurri.`,
   },
   expectedTitle: "Zer fitxategi espero genuen",
   expected:
@@ -76,6 +80,7 @@ export const review: Messages["review"] = {
   truncated:
     "Ikuspegia luzeragatik mugatuta. Erregistro hau hesi bat da; fitxategia ez da moztu.",
   invisible: "Ikusi karaktere ikusezinak kode gisa",
+  invisibleCode: (code) => `[${code}]`,
   markBarrier: "Markatu gertaera edo eranskin gisa",
   previous: "Aurrekoa",
   next: "Hurrengoa",

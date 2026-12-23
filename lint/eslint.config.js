@@ -20,6 +20,14 @@ import {
   noNetwork,
   restricted,
 } from "./borders.js";
+import {
+  CATALOG_FIGURE,
+  CATALOG_TEXT,
+  CORE_STATE,
+  DECIDED,
+  FIXED_FIGURE,
+  OWN_FIGURES,
+} from "./decided.js";
 
 // `pathname` da «/D:/…» en Windows; fileURLToPath devuelve la ruta nativa.
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -47,55 +55,6 @@ const limits = {
   "no-nested-ternary": "error",
   "one-var": ["error", "never"],
 };
-
-/** Atributos cuyo valor lee una persona o un lector de pantalla. */
-const TEXT_PROPS =
-  "/^(aria-label|aria-description|placeholder|title|alt|label)$/";
-/** Una cadena escrita en el código, con comillas o como plantilla. */
-const STRING = ":matches(Literal[raw=/^[\"']/], TemplateLiteral)";
-
-/**
- * La proyección decide (docs/decisions/0019-la-proyeccion-decide.md): la
- * interfaz no repite reglas del núcleo. Estas formas son las que tenían las
- * once reglas retiradas de `ui/src/lib/rules.ts`.
- */
-const CORE_STATE = {
-  // Los estados del núcleo solo se nombran como tipo en `ipc/types.ts`.
-  selector:
-    ":not(TSLiteralType) > Literal[value=/^(pendiente|cotejado|discrepancia|satisfecha|cancelada)$/]",
-  message:
-    "El estado lo decide el núcleo: usa can_exchange, cancellable, reactivable o el campo de la proyección que corresponda.",
-};
-const DECIDED = [
-  CORE_STATE,
-  {
-    selector: `CallExpression[callee.property.name=/^(includes|startsWith|endsWith|indexOf|search|match)$/] > ${STRING}.arguments`,
-    message:
-      "No se decide por el texto de un mensaje del núcleo: usa el campo de la proyección.",
-  },
-  {
-    selector:
-      ":not(TSLiteralType) > Literal[value=/^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$/]",
-    message:
-      "La interfaz no conoce los códigos de fallo del núcleo: la ayuda llega en `help`.",
-  },
-  {
-    selector: "MemberExpression[property.name='error_code']",
-    message:
-      "El código del fallo es para el diagnóstico: la interfaz usa `error` y `help`.",
-  },
-  {
-    selector:
-      "JSXAttribute[name.name=/^(minLength|maxLength)$/] > Literal, JSXAttribute[name.name=/^(minLength|maxLength)$/] > JSXExpressionContainer > Literal",
-    message: "Los límites del núcleo llegan en `limits`.",
-  },
-  {
-    selector:
-      "BinaryExpression[operator=/^[<>]=?$/][left.property.name='length'] > Literal.right[value>1]",
-    message:
-      "El tamaño de página es del núcleo: usa `has_next` o el campo que corresponda.",
-  },
-];
 
 export default tseslint.config(
   {
@@ -186,20 +145,19 @@ export default tseslint.config(
         "error",
         { noStrings: true, ignoreProps: true },
       ],
+      // Esta regla sustituye a la del bloque anterior: se repite su lista.
       "no-restricted-syntax": [
         "error",
-        {
-          selector: `JSXAttribute[name.name=${TEXT_PROPS}] > Literal`,
-          message: "Los textos visibles salen del catálogo ui/src/i18n/.",
-        },
-        {
-          // `react/jsx-no-literals` no mira dentro de `a ? "x" : "y"` ni de `a && "x"`.
-          selector: `:matches(JSXElement, JSXFragment) > JSXExpressionContainer :matches(ConditionalExpression, LogicalExpression) > ${STRING}`,
-          message: "Los textos visibles salen del catálogo ui/src/i18n/.",
-        },
-        // Esta regla sustituye a la del bloque anterior: se repite su lista.
+        ...CATALOG_TEXT,
         ...DECIDED,
+        FIXED_FIGURE,
       ],
+    },
+  },
+  {
+    files: OWN_FIGURES,
+    rules: {
+      "no-restricted-syntax": ["error", ...CATALOG_TEXT, ...DECIDED],
     },
   },
   {
@@ -209,6 +167,7 @@ export default tseslint.config(
       "no-restricted-syntax": [
         "error",
         ...DECIDED.filter((rule) => rule !== CORE_STATE),
+        ...CATALOG_FIGURE,
       ],
     },
   },

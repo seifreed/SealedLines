@@ -2,6 +2,7 @@ use super::*;
 use crate::test_support::TEST_LOCK;
 use crate::tests::compose::ByStoredText as _;
 use crate::tests::compose::save_raw_output;
+use sealedlines_app::phrase::Phrase;
 use sealedlines_app::ports::Cases as _;
 use sealedlines_app::{AppError, Confirmation};
 use sealedlines_protocol::{Comparison, Decision, transcript::Confirmations};
@@ -33,15 +34,19 @@ fn private_temp() -> tempfile::TempDir {
     }
     directory
 }
-fn phrase() -> Zeroizing<String> {
-    Zeroizing::new("frase sintética exclusiva de las pruebas".into())
+fn phrase() -> Phrase {
+    phrase_of("frase sintética exclusiva de las pruebas")
+}
+/// Una frase que cumple la política, como las que entrega el caso de uso.
+fn phrase_of(text: &str) -> Phrase {
+    Phrase::new(Zeroizing::new(text.into())).unwrap()
 }
 #[test]
 fn v21_real_cipher_reopen_wrong_phrase_and_no_overwrite() {
     let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let path = temp.path().join("source.db");
-    let mut vault = Vault::create(&path, Mode::Source, phrase(), phrase()).unwrap();
+    let mut vault = Vault::create(&path, Mode::Source, phrase()).unwrap();
     assert!(vault.cipher_version().starts_with('4'));
     vault.connection.execute_batch("CREATE TABLE synthetic (text TEXT NOT NULL); INSERT INTO synthetic VALUES ('MARCADOR_PRIVADO_SQLCIPHER');").unwrap();
     assert!(matches!(
@@ -60,12 +65,12 @@ fn v21_real_cipher_reopen_wrong_phrase_and_no_overwrite() {
         Vault::unlock(
             &path,
             Mode::Source,
-            Zeroizing::new("otra frase sintética incorrecta".into())
+            phrase_of("otra frase sintética incorrecta")
         ),
         Err(VaultError::Open)
     ));
     assert!(matches!(
-        Vault::create(&path, Mode::Source, phrase(), phrase()),
+        Vault::create(&path, Mode::Source, phrase()),
         Err(VaultError::Exists)
     ));
     assert_eq!(std::fs::read(&path).unwrap(), before);
@@ -103,13 +108,13 @@ fn v27_independent_modes_and_transaction_rollback() {
     let temp = private_temp();
     let source = temp.path().join("source.db");
     let viewer = temp.path().join("viewer.db");
-    let vault = Vault::create(&source, Mode::Source, phrase(), phrase()).unwrap();
+    let vault = Vault::create(&source, Mode::Source, phrase()).unwrap();
     vault.lock();
     assert!(matches!(
         Vault::unlock(&source, Mode::Viewer, phrase()),
         Err(VaultError::Mode)
     ));
-    let mut vault = Vault::create(&viewer, Mode::Viewer, phrase(), phrase()).unwrap();
+    let mut vault = Vault::create(&viewer, Mode::Viewer, phrase()).unwrap();
     let tx = vault.connection.transaction().unwrap();
     tx.execute_batch(
         "CREATE TABLE rollback_test (id INTEGER PRIMARY KEY); INSERT INTO rollback_test VALUES(1);",
@@ -138,25 +143,6 @@ fn v21_phrase_policy_missing_file_and_symlinks() {
         Err(VaultError::Open)
     ));
     assert!(!path.exists());
-    assert!(matches!(
-        Vault::create(
-            &path,
-            Mode::Source,
-            Zeroizing::new("corta".into()),
-            phrase()
-        ),
-        Err(VaultError::Phrase)
-    ));
-    assert!(!path.exists());
-    assert!(matches!(
-        Vault::create(
-            &path,
-            Mode::Source,
-            phrase(),
-            Zeroizing::new("confirmación diferente".into())
-        ),
-        Err(VaultError::Phrase)
-    ));
     #[cfg(unix)]
     {
         let actual = temp.path().join("actual.db");
@@ -234,8 +220,8 @@ fn v03_v05_v19_v26_v27_two_vaults_reopen_and_continue_same_receipt() {
     let temp = private_temp();
     let source_path = temp.path().join("source.db");
     let viewer_path = temp.path().join("viewer.db");
-    let mut source_vault = Vault::create(&source_path, Mode::Source, phrase(), phrase()).unwrap();
-    let mut viewer_vault = Vault::create(&viewer_path, Mode::Viewer, phrase(), phrase()).unwrap();
+    let mut source_vault = Vault::create(&source_path, Mode::Source, phrase()).unwrap();
+    let mut viewer_vault = Vault::create(&viewer_path, Mode::Viewer, phrase()).unwrap();
     let mut source = persistence_case();
     let initial = source
         .decide_now(source.preview_initial_now(&[3]).unwrap(), APPROVE)
@@ -285,7 +271,7 @@ fn v03_v05_v19_v26_v27_two_vaults_reopen_and_continue_same_receipt() {
 
 /// Almacén del lector recién creado con un expediente sintético guardado.
 fn viewer_vault(path: &Path) -> (Vault, ViewerCase) {
-    let mut vault = Vault::create(path, Mode::Viewer, phrase(), phrase()).unwrap();
+    let mut vault = Vault::create(path, Mode::Viewer, phrase()).unwrap();
     let viewer = synthetic_viewer();
     vault.save_viewer(&viewer, None).unwrap();
     (vault, viewer)
@@ -488,7 +474,7 @@ fn v19_v21_process_cut_encrypted_journal_and_full_database() {
     let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let path = temp.path().join("cut.db");
-    let vault = Vault::create(&path, Mode::Source, phrase(), phrase()).unwrap();
+    let vault = Vault::create(&path, Mode::Source, phrase()).unwrap();
     vault
         .connection
         .execute_batch("CREATE TABLE crash_probe(value BLOB NOT NULL)")
@@ -569,20 +555,10 @@ fn v05_process_restart() {
         return;
     }
     let temp = private_temp();
-    let mut source_vault = Vault::create(
-        &temp.path().join("source.db"),
-        Mode::Source,
-        phrase(),
-        phrase(),
-    )
-    .unwrap();
-    let mut viewer_vault = Vault::create(
-        &temp.path().join("viewer.db"),
-        Mode::Viewer,
-        phrase(),
-        phrase(),
-    )
-    .unwrap();
+    let mut source_vault =
+        Vault::create(&temp.path().join("source.db"), Mode::Source, phrase()).unwrap();
+    let mut viewer_vault =
+        Vault::create(&temp.path().join("viewer.db"), Mode::Viewer, phrase()).unwrap();
     let rows = imported_rows();
     let mut source = SourceCase::new(rows, "Destinatario ficticio".into()).unwrap();
     let initial = source
@@ -675,9 +651,7 @@ fn log_create_open_and_close_carry_mode_and_duration() {
     let temp = private_temp();
     let path = temp.path().join("source.db");
     let ((), events) = capture(|| {
-        Vault::create(&path, Mode::Source, phrase(), phrase())
-            .unwrap()
-            .lock();
+        Vault::create(&path, Mode::Source, phrase()).unwrap().lock();
         Vault::unlock(&path, Mode::Source, phrase()).unwrap().lock();
     });
     assert_clean(&events);
@@ -733,14 +707,12 @@ fn log_wrong_phrase_is_a_warning_and_never_an_error() {
     let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let path = temp.path().join("source.db");
-    Vault::create(&path, Mode::Source, phrase(), phrase())
-        .unwrap()
-        .lock();
+    Vault::create(&path, Mode::Source, phrase()).unwrap().lock();
     let (result, events) = capture(|| {
         Vault::unlock(
             &path,
             Mode::Source,
-            Zeroizing::new("otra frase sintética incorrecta".into()),
+            phrase_of("otra frase sintética incorrecta"),
         )
         .map(|_| ())
     });
@@ -801,16 +773,8 @@ fn assert_mode_mismatch_and_absent_case_logged(vault: &mut Vault) {
 }
 fn assert_create_and_open_rejections_logged(root: &Path, path: &Path) {
     let (result, events) = capture(|| {
-        let short = Vault::create(
-            &root.join("otra.db"),
-            Mode::Source,
-            Zeroizing::new("corta".into()),
-            phrase(),
-        )
-        .map(|_| ());
-        assert_eq!(short, Err(VaultError::Phrase));
         assert_eq!(
-            Vault::create(path, Mode::Source, phrase(), phrase()).map(|_| ()),
+            Vault::create(path, Mode::Source, phrase()).map(|_| ()),
             Err(VaultError::Exists)
         );
         assert_eq!(
@@ -821,13 +785,11 @@ fn assert_create_and_open_rejections_logged(root: &Path, path: &Path) {
     });
     assert_eq!(result, Err(VaultError::Mode));
     assert_clean(&events);
-    assert_eq!(events.len(), 4, "{events:?}");
-    assert_eq!(at_level(&events, "WARN"), 4);
+    assert_eq!(events.len(), 3, "{events:?}");
+    assert_eq!(at_level(&events, "WARN"), 3);
     let refused = named(&events, "vault.create_rejected");
-    assert_eq!(refused[0]["error_code"], "VAULT_PHRASE");
-    assert!(refused[0].get("error_type").is_none());
-    assert_eq!(refused[1]["error_code"], "VAULT_EXISTS");
-    assert_eq!(refused[1]["error_type"], "AlreadyExists");
+    assert_eq!(refused[0]["error_code"], "VAULT_EXISTS");
+    assert_eq!(refused[0]["error_type"], "AlreadyExists");
     let rejected = named(&events, "vault.open_rejected");
     assert_eq!(rejected[0]["reason"], "metadata");
     assert_eq!(rejected[0]["error_type"], "NotFound");
@@ -852,7 +814,7 @@ fn assert_insecure_parent_logged(root: &Path, path: &Path) {
 fn source_vault() -> (tempfile::TempDir, std::path::PathBuf, Vault) {
     let temp = private_temp();
     let path = temp.path().join("source.db");
-    let vault = Vault::create(&path, Mode::Source, phrase(), phrase()).unwrap();
+    let vault = Vault::create(&path, Mode::Source, phrase()).unwrap();
     (temp, path, vault)
 }
 
@@ -892,7 +854,7 @@ fn log_migration_reports_schema_versions() {
     let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let path = temp.path().join("viewer.db");
-    let vault = Vault::create(&path, Mode::Viewer, phrase(), phrase()).unwrap();
+    let vault = Vault::create(&path, Mode::Viewer, phrase()).unwrap();
     vault
         .connection
         .execute_batch("DROP TABLE outbox; PRAGMA user_version=2;")
@@ -1066,7 +1028,7 @@ fn log_viewer_vault_up_to(last: Stage) {
     let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let path = temp.path().join("viewer.db");
-    let mut vault = Vault::create(&path, Mode::Viewer, phrase(), phrase()).unwrap();
+    let mut vault = Vault::create(&path, Mode::Viewer, phrase()).unwrap();
     let viewer = synthetic_viewer();
     let id = viewer.receipt_id().to_owned();
     let id = id.as_str();
@@ -1152,8 +1114,7 @@ fn with_altered_signature(stored: &[u8]) -> Vec<u8> {
 }
 /// Lector: estado ilegible y entrega guardada con la firma alterada.
 fn assert_corrupted_viewer_case_logged(root: &Path) {
-    let mut vault =
-        Vault::create(&root.join("viewer.db"), Mode::Viewer, phrase(), phrase()).unwrap();
+    let mut vault = Vault::create(&root.join("viewer.db"), Mode::Viewer, phrase()).unwrap();
     let case = synthetic_viewer();
     let id = case.receipt_id().to_owned();
     vault.save_viewer(&case, None).unwrap();
@@ -1187,8 +1148,7 @@ fn assert_corrupted_viewer_case_logged(root: &Path) {
 }
 /// Fuente: la entrega inicial guardada deja de verificar.
 fn assert_corrupted_source_case_logged(root: &Path) {
-    let mut vault =
-        Vault::create(&root.join("source.db"), Mode::Source, phrase(), phrase()).unwrap();
+    let mut vault = Vault::create(&root.join("source.db"), Mode::Source, phrase()).unwrap();
     let mut source = SourceCase::new(frozen(&[("A", "Uno ficticio")]), "Prueba".into()).unwrap();
     source
         .decide_now(source.preview_initial_now(&[1]).unwrap(), APPROVE_ALL)
@@ -1242,13 +1202,7 @@ fn log_stored_request_failing_its_checks_is_one_error() {
     use crate::tests::compose::{make_request, retry_export};
     use sealedlines_app::{AppError, ExportResult, Output};
     let temp = private_temp();
-    let mut vault = Vault::create(
-        &temp.path().join("viewer.db"),
-        Mode::Viewer,
-        phrase(),
-        phrase(),
-    )
-    .unwrap();
+    let mut vault = Vault::create(&temp.path().join("viewer.db"), Mode::Viewer, phrase()).unwrap();
     let case = synthetic_viewer();
     let id = case.receipt_id().to_owned();
     vault.save_viewer(&case, None).unwrap();
@@ -1300,13 +1254,7 @@ fn log_stored_request_failing_its_checks_is_one_error() {
 fn log_delete_announces_only_a_real_deletion() {
     let _serial = TEST_LOCK.lock();
     let temp = private_temp();
-    let mut vault = Vault::create(
-        &temp.path().join("viewer.db"),
-        Mode::Viewer,
-        phrase(),
-        phrase(),
-    )
-    .unwrap();
+    let mut vault = Vault::create(&temp.path().join("viewer.db"), Mode::Viewer, phrase()).unwrap();
     let case = synthetic_viewer();
     let id = case.receipt_id().to_owned();
     vault.save_viewer(&case, None).unwrap();
@@ -1366,13 +1314,7 @@ fn log_export_unmarked_and_tampered_outbox() {
     use crate::tests::compose::commit_initial;
     use sealedlines_app::{ExportResult, Output};
     let temp = private_temp();
-    let mut vault = Vault::create(
-        &temp.path().join("source.db"),
-        Mode::Source,
-        phrase(),
-        phrase(),
-    )
-    .unwrap();
+    let mut vault = Vault::create(&temp.path().join("source.db"), Mode::Source, phrase()).unwrap();
     let draft = synthetic_source();
     let preview = draft.preview_initial_now(&[2]).unwrap();
     // El archivo se escribe pero la anotación falla: queda pendiente.

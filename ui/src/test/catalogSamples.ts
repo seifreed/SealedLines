@@ -4,7 +4,27 @@
 type Args = readonly unknown[];
 
 /** Llamadas de muestra de cada entrada que es una función, por su ruta. */
+const LIMITS = { maxBytes: 10_485_760, maxRecords: 50_000 };
+const SCRIPT = [
+  { delivered: "07", requested: "08", withheld: ["09"] },
+  { delivered: "07", requested: "08", withheld: ["05", "09"] },
+];
+
 export const SAMPLES: Readonly<Record<string, readonly Args[]>> = {
+  "app.zoomIn": [[200]],
+  "app.zoomOut": [[100]],
+  "demo.stages.delivered": SCRIPT.map((script) => [script]),
+  "demo.stages.requested": SCRIPT.map((script) => [script]),
+  "demo.stages.granted": SCRIPT.map((script) => [script]),
+  "demo.request": [["08"]],
+  "demo.approve": [["08"]],
+  "importHelp.reasons.input": [[LIMITS]],
+  "importHelp.reasons.encoding": [[LIMITS]],
+  "importHelp.reasons.header": [[LIMITS]],
+  "importHelp.reasons.json": [[LIMITS]],
+  "importHelp.reasons.size": [[LIMITS]],
+  "importHelp.reasons.count": [[LIMITS]],
+  "review.invisibleCode": [["U+200B"]],
   "pager.page": [[7]],
   "lines.position": [[7]],
   "lines.alias": [["K"]],
@@ -60,6 +80,11 @@ export const SAMPLES: Readonly<Record<string, readonly Args[]>> = {
 /** Los datos de una llamada, como texto: lo que debe verse en la frase. */
 export function dataOf(args: Args): string[] {
   return args
+    .flatMap((arg): unknown[] =>
+      typeof arg === "object" && arg !== null && !Array.isArray(arg)
+        ? Object.values(arg as Record<string, unknown>)
+        : [arg],
+    )
     .flat()
     .filter((arg) => typeof arg === "string" || typeof arg === "number")
     .map(String);

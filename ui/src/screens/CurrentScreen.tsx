@@ -90,6 +90,7 @@ const ROUTES: Routes = {
       screen={screen}
       mode={controller.view.mode}
       act={controller.act}
+      maxPixels={controller.view.limits.scan_max_pixels}
     />
   ),
   demo: (screen, { controller }) => (

@@ -1,5 +1,10 @@
 // Pantallas de entrada en valenciano: inicio, almacén, expedientes y ejemplo.
+import { listFor } from "../list";
 import type { Messages } from "../messages";
+import { pluralFor } from "../plural";
+
+const plural = pluralFor("ca-valencia");
+const list = listFor("ca-valencia");
 
 export const home: Messages["home"] = {
   eyebrow: "Privadesa, posició a posició",
@@ -52,11 +57,12 @@ export const demo: Messages["demo"] = {
     reading: "Comprova i demana context",
   },
   stages: {
-    delivered: "Només s'ha compartit el 03. A què es referix «això»?",
-    requested:
-      "El 03 ja està autoritzat. Es proposa afegir només el 02; el 01 continua privat.",
-    granted:
-      "El missatge 02 coincidix amb el rebut inicial. La posició 01 continua privada.",
+    delivered: ({ delivered }) =>
+      `Només s'ha compartit el ${delivered}. A què es referix «això»?`,
+    requested: ({ delivered, requested, withheld }) =>
+      `El ${delivered} ja està autoritzat. Es proposa afegir només el ${requested}; ${plural(withheld.length, { one: `el ${list(withheld)} continua privat`, other: `els ${list(withheld)} continuen privats` })}.`,
+    granted: ({ requested, withheld }) =>
+      `El missatge ${requested} coincidix amb el rebut inicial. ${plural(withheld.length, { one: `La posició ${list(withheld)} continua privada`, other: `Les posicions ${list(withheld)} continuen privades` })}.`,
   },
   reading: "Lectura de l'exemple",
   receipt: "Identificador del rebut: {id}",
@@ -65,9 +71,9 @@ export const demo: Messages["demo"] = {
   filesNote:
     "Estos són els fitxers complets de l'exemple que coneix el destinatari, inclosa la seua petició local. Els buits revelen la grandària i les posicions del tram. No inclouen noms ni dates de capçalera. Els cossos visibles poden identificar persones.",
   file: (number) => `Fitxer fictici ${number}`,
-  request: "Demana l'anterior: 02",
+  request: (position) => `Demana l'anterior: ${position}`,
   deny: "Denega sense resposta",
-  approve: "Compartix només el 02",
+  approve: (position) => `Compartix només el ${position}`,
   tampered: "Comprova una còpia modificada",
   otherReceipt: "Intenta continuar amb un altre rebut",
   backToReading: "Torna a la lectura vàlida",

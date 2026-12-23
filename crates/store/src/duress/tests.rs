@@ -27,7 +27,17 @@ fn configure(
         .into_iter()
         .find(|mode| store.file_name().unwrap() == store_name(*mode))
         .unwrap();
-    sealedlines_app::session::configure_duress(&gate, mode, current, phrase, confirmation)
+    sealedlines_app::session::configure_duress(
+        &gate,
+        mode,
+        current.clone(),
+        phrase.clone(),
+        confirmation,
+    )
+}
+/// Una frase que cumple la política, como las que entrega el caso de uso.
+fn phrase(text: &str) -> Phrase {
+    Phrase::new(secret(text)).unwrap()
 }
 fn secret(text: &str) -> Zeroizing<String> {
     Zeroizing::new(text.into())
@@ -52,7 +62,7 @@ fn names(root: &Path) -> Vec<String> {
 /// Almacén de fuente con un expediente guardado y su registro de guarda.
 fn populated(root: &Path) -> (PathBuf, String) {
     let store = root.join(store_name(Mode::Source));
-    let mut vault = Vault::create(&store, Mode::Source, secret(REAL), secret(REAL)).unwrap();
+    let mut vault = Vault::create(&store, Mode::Source, phrase(REAL)).unwrap();
     ensure_guard(&store);
     let mut case = SourceCase::new(
         (1..=3)
@@ -78,7 +88,7 @@ fn panic_wipe_removes_store_and_companions_and_old_phrase_no_longer_opens() {
     let temp = private_temp();
     let (store, _) = populated(temp.path());
     let viewer = temp.path().join(store_name(Mode::Viewer));
-    Vault::create(&viewer, Mode::Viewer, secret(REAL), secret(REAL))
+    Vault::create(&viewer, Mode::Viewer, phrase(REAL))
         .unwrap()
         .lock();
     ensure_guard(&viewer);
@@ -98,16 +108,16 @@ fn panic_wipe_removes_store_and_companions_and_old_phrase_no_longer_opens() {
     );
     assert_eq!(std::fs::read(&viewer).unwrap(), viewer_before);
     assert_eq!(
-        Vault::unlock(&store, Mode::Source, secret(REAL)).err(),
+        Vault::unlock(&store, Mode::Source, phrase(REAL)).err(),
         Some(VaultError::Open)
     );
     // Repetirlo no falla y el otro modo sigue abriéndose.
     assert_eq!(destroy_store(&store), Ok(()));
-    Vault::unlock(&viewer, Mode::Viewer, secret(REAL))
+    Vault::unlock(&viewer, Mode::Viewer, phrase(REAL))
         .unwrap()
         .lock();
     // Como recién instalado: se puede crear de nuevo con cualquier frase.
-    let vault = Vault::create(&store, Mode::Source, secret(WRONG), secret(WRONG)).unwrap();
+    let vault = Vault::create(&store, Mode::Source, phrase(WRONG)).unwrap();
     assert!(vault.list_cases(0).unwrap().is_empty());
     // Sin carpeta de datos tampoco hay nada que hacer.
     assert_eq!(
@@ -185,13 +195,13 @@ fn duress_phrase_destroys_both_modes_and_opens_an_empty_store() {
     let root = temp.path();
     let (store, id) = populated(root);
     let viewer = root.join(store_name(Mode::Viewer));
-    Vault::create(&viewer, Mode::Viewer, secret(REAL), secret(REAL))
+    Vault::create(&viewer, Mode::Viewer, phrase(REAL))
         .unwrap()
         .lock();
     ensure_guard(&viewer);
     configure(&store, &secret(REAL), &secret(DURESS), &secret(DURESS)).unwrap();
 
-    let vault = unlock(root, Mode::Source, secret(DURESS)).unwrap();
+    let vault = unlock(root, Mode::Source, phrase(DURESS)).unwrap();
     assert_eq!(vault.mode(), Mode::Source);
     assert!(vault.list_cases(0).unwrap().is_empty());
     assert!(vault.load_source(&id).is_err());
@@ -210,11 +220,11 @@ fn duress_phrase_destroys_both_modes_and_opens_an_empty_store() {
     // La frase real ya no abre nada; la de coacción es ahora la frase
     // corriente del almacén nuevo y no vuelve a destruir.
     assert_eq!(
-        unlock(root, Mode::Source, secret(REAL)).err(),
+        unlock(root, Mode::Source, phrase(REAL)).err(),
         Some(VaultError::Open)
     );
     assert!(!vault::phrase_opens(&guard_path(&store), DURESS));
-    let mut vault = unlock(root, Mode::Source, secret(DURESS)).unwrap();
+    let mut vault = unlock(root, Mode::Source, phrase(DURESS)).unwrap();
     let mut case = SourceCase::new(
         vec![FrozenLine {
             alias: "A".into(),
@@ -227,7 +237,7 @@ fn duress_phrase_destroys_both_modes_and_opens_an_empty_store() {
         .unwrap();
     vault.save_source(&case, None).unwrap();
     vault.lock();
-    let vault = unlock(root, Mode::Source, secret(DURESS)).unwrap();
+    let vault = unlock(root, Mode::Source, phrase(DURESS)).unwrap();
     assert_eq!(vault.list_cases(0).unwrap().len(), 1);
 }
 
@@ -242,22 +252,18 @@ fn real_phrase_keeps_working_and_wrong_phrase_behaves_as_before() {
     let guard = std::fs::read(guard_path(&store)).unwrap();
 
     assert_eq!(
-        unlock(root, Mode::Source, secret(WRONG)).err(),
+        unlock(root, Mode::Source, phrase(WRONG)).err(),
         Some(VaultError::Open)
     );
     assert_eq!(
-        unlock(root, Mode::Source, secret("corta")).err(),
-        Some(VaultError::Phrase)
-    );
-    assert_eq!(
-        unlock(root, Mode::Viewer, secret(REAL)).err(),
+        unlock(root, Mode::Viewer, phrase(REAL)).err(),
         Some(VaultError::Open)
     );
     assert_eq!(std::fs::read(&store).unwrap(), before);
     assert_eq!(std::fs::read(guard_path(&store)).unwrap(), guard);
 
     for _ in 0..2 {
-        let vault = unlock(root, Mode::Source, secret(REAL)).unwrap();
+        let vault = unlock(root, Mode::Source, phrase(REAL)).unwrap();
         assert_eq!(vault.list_cases(0).unwrap(), std::slice::from_ref(&id));
         assert!(vault.load_source(&id).is_ok());
         vault.lock();
@@ -273,7 +279,7 @@ fn legacy_store_without_guard_gets_one_on_unlock() {
     let temp = private_temp();
     let (store, _) = populated(temp.path());
     std::fs::remove_file(guard_path(&store)).unwrap();
-    unlock(temp.path(), Mode::Source, secret(REAL))
+    unlock(temp.path(), Mode::Source, phrase(REAL))
         .unwrap()
         .lock();
     assert!(guard_path(&store).is_file());
@@ -285,7 +291,7 @@ fn wipe_refuses_a_store_open_in_another_session_and_touches_nothing() {
     let temp = private_temp();
     let (store, id) = populated(temp.path());
     let before = std::fs::read(&store).unwrap();
-    let open = Vault::unlock(&store, Mode::Source, secret(REAL)).unwrap();
+    let open = Vault::unlock(&store, Mode::Source, phrase(REAL)).unwrap();
     assert_eq!(destroy_store(&store), Err(VaultError::Locked));
     assert_eq!(std::fs::read(&store).unwrap(), before);
     assert!(open.load_source(&id).is_ok());
@@ -318,7 +324,7 @@ fn io_failure_midway_is_reported_and_never_looks_like_a_clean_wipe() {
     chmod(temp.path(), 0o700);
     chmod(&store, 0o600);
     assert_eq!(std::fs::read(&store).unwrap(), before);
-    let vault = Vault::unlock(&store, Mode::Source, secret(REAL)).unwrap();
+    let vault = Vault::unlock(&store, Mode::Source, phrase(REAL)).unwrap();
     assert!(vault.load_source(&id).is_ok());
     vault.lock();
 
@@ -339,7 +345,7 @@ fn io_failure_midway_is_reported_and_never_looks_like_a_clean_wipe() {
     }
     assert_eq!(std::fs::metadata(&store).unwrap().len(), size);
     assert_eq!(
-        Vault::unlock(&store, Mode::Source, secret(REAL)).err(),
+        Vault::unlock(&store, Mode::Source, phrase(REAL)).err(),
         Some(VaultError::Open)
     );
     // Al repetirlo con la carpeta accesible no queda nada.
@@ -361,7 +367,7 @@ fn wipe_events_carry_step_and_kind_and_duress_paths_are_silent() {
     });
     assert!(events.is_empty(), "{events:?}");
 
-    let open = Vault::unlock(&store, Mode::Source, secret(REAL)).unwrap();
+    let open = Vault::unlock(&store, Mode::Source, phrase(REAL)).unwrap();
     let (result, events) = capture(|| destroy_store(&store));
     assert_eq!(result, Err(VaultError::Locked));
     assert_eq!(events.len(), 1);
@@ -412,13 +418,13 @@ fn measure_unlock_timings_for_real_wrong_and_duress_phrases() {
         let (store, _) = populated(root);
         configure(&store, &secret(REAL), &secret(DURESS), &secret(DURESS)).unwrap();
         let start = Instant::now();
-        unlock(root, Mode::Source, secret(REAL)).unwrap().lock();
+        unlock(root, Mode::Source, phrase(REAL)).unwrap().lock();
         real.push(start.elapsed().as_millis());
         let start = Instant::now();
-        assert!(unlock(root, Mode::Source, secret(WRONG)).is_err());
+        assert!(unlock(root, Mode::Source, phrase(WRONG)).is_err());
         wrong.push(start.elapsed().as_millis());
         let start = Instant::now();
-        unlock(root, Mode::Source, secret(DURESS)).unwrap().lock();
+        unlock(root, Mode::Source, phrase(DURESS)).unwrap().lock();
         duress.push(start.elapsed().as_millis());
     }
     eprintln!(

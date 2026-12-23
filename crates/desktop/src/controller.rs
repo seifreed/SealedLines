@@ -5,7 +5,6 @@ use super::{
     failure::Failure,
     handlers::codes::Scan,
     ids,
-    routing::Routed,
     session::{Focus, Session},
     view::{Limits, Screen, View},
 };
@@ -183,7 +182,7 @@ impl Controller {
         self.check_time();
         // Ni el sondeo ni las imágenes de la cámara cuentan como actividad de
         // la persona: no aplazan el bloqueo por inactividad.
-        if !matches!(action, Action::Status {} | Action::ScanFrame { .. }) {
+        if !matches!(action, Action::Status {} | Action::ScanFrame(_)) {
             self.touch();
         }
         match self.handle(action, dialogs) {
@@ -193,18 +192,6 @@ impl Controller {
                 span.record("error_code", failure.code);
                 self.projection(Some(failure))
             }
-        }
-    }
-    /// Asigna la acción a su familia; cada familia tiene un método por acción.
-    fn handle(&mut self, action: Action, dialogs: &dyn Dialogs) -> Result<(), Failure> {
-        self.close_reader_before(&action)?;
-        match Routed::try_from(action)? {
-            Routed::Session(action) => self.handle_session(action),
-            Routed::Case(action) => self.handle_case(action),
-            Routed::Import(action) => self.handle_import(action, dialogs),
-            Routed::Exchange(action) => self.handle_exchange(action, dialogs),
-            Routed::Codes(action) => self.handle_codes(action),
-            Routed::Demo(action) => self.handle_demo(action),
         }
     }
 }

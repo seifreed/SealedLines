@@ -6,13 +6,20 @@ mod line;
 mod preview;
 
 use super::action::DesktopMode;
-use sealedlines_app::phrase::{PHRASE_MAX_BYTES, PHRASE_MIN_CHARS};
-use sealedlines_protocol::{LABEL_LIMIT, codes::Matrix};
+use sealedlines_app::{
+    demo::{Script, Stage},
+    phrase::{PHRASE_MAX_BYTES, PHRASE_MIN_CHARS},
+};
+use sealedlines_protocol::{
+    LABEL_LIMIT,
+    codes::{MAX_PIXELS, Matrix},
+    transcript::{INPUT_LIMIT, RECORD_LIMIT},
+};
 use serde::Serialize;
 
 pub use case::{CaseView, Comparison, OperationKind, PreviousOption, PreviousStatus, RequestState};
 pub(crate) use import::warning;
-pub use import::{DateOrder, Profile, ReviewRow};
+pub use import::{DateOrder, Profile, RangeBounds, ReviewRow, Segment};
 pub use line::{Exposure, Line};
 pub(crate) use line::{private_lines, reveal, visible_lines};
 pub use preview::{PreviewView, Purpose};
@@ -36,6 +43,12 @@ pub struct Limits {
     pub phrase_max_bytes: usize,
     /// Longitud máxima del rótulo del destinatario, en caracteres.
     pub label_max_chars: usize,
+    /// Tamaño máximo del archivo de una conversación, en bytes.
+    pub import_max_bytes: usize,
+    /// Número máximo de registros de una conversación.
+    pub import_max_records: usize,
+    /// Número máximo de píxeles de una imagen para el lector de códigos.
+    pub scan_max_pixels: usize,
 }
 impl Limits {
     /// Los límites vigentes, tomados de las constantes que aplica el núcleo.
@@ -43,6 +56,9 @@ impl Limits {
         phrase_min_chars: PHRASE_MIN_CHARS,
         phrase_max_bytes: PHRASE_MAX_BYTES,
         label_max_chars: LABEL_LIMIT,
+        import_max_bytes: INPUT_LIMIT,
+        import_max_records: RECORD_LIMIT,
+        scan_max_pixels: MAX_PIXELS,
     };
 }
 
@@ -73,6 +89,47 @@ pub enum Help {
         /// Motivo por el que no se leyó.
         reason: ImportReason,
     },
+}
+
+/// Etapa del ejemplo ficticio, por su nombre.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DemoPhase {
+    /// Entrega inicial hecha: el lector puede pedir contexto.
+    Delivered,
+    /// Petición hecha: la fuente ficticia decide si amplía.
+    Requested,
+    /// Ampliación incorporada: el lector comprueba.
+    Granted,
+}
+impl From<Stage> for DemoPhase {
+    fn from(stage: Stage) -> Self {
+        match stage {
+            Stage::Delivered => Self::Delivered,
+            Stage::Requested => Self::Requested,
+            Stage::Granted => Self::Granted,
+        }
+    }
+}
+
+/// Guion del ejemplo ficticio: las posiciones que nombran sus textos.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct DemoScript {
+    /// Posición de la entrega inicial.
+    pub delivered: u16,
+    /// Posición que el lector pide.
+    pub requested: u16,
+    /// Posiciones que siguen privadas cuando el ejemplo termina.
+    pub withheld: Vec<u16>,
+}
+impl From<Script> for DemoScript {
+    fn from(script: Script) -> Self {
+        Self {
+            delivered: script.delivered,
+            requested: script.requested,
+            withheld: script.withheld,
+        }
+    }
 }
 
 /// Pantalla que la interfaz debe mostrar, con sus datos.
@@ -113,6 +170,8 @@ pub enum Screen {
         rows: Vec<ReviewRow>,
         /// Hay otra página de registros detrás de esta.
         has_next: bool,
+        /// Registros entre los que cabe un tramo.
+        bounds: RangeBounds,
     },
     /// Tramo en revisión, ya con alias.
     Range {
@@ -168,6 +227,10 @@ pub enum Screen {
         authorized: Vec<u16>,
         /// Posición que el lector ficticio ha pedido, desde que la pide.
         proposed: Vec<u16>,
+        /// Etapa del ejemplo, por su nombre: la misma que `stage`.
+        phase: DemoPhase,
+        /// Posiciones que nombran los textos del ejemplo.
+        script: DemoScript,
     },
 }
 /// Proyección completa que recibe la interfaz tras cada acción.

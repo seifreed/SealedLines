@@ -1,6 +1,6 @@
 import { useMessages } from "../../i18n/I18nProvider";
 import { Rich } from "../../i18n/Rich";
-import type { ImportReason } from "../../ipc/types";
+import type { ImportReason, Limits } from "../../ipc/types";
 
 function Steps({ steps }: { steps: readonly string[] }) {
   return (
@@ -13,12 +13,23 @@ function Steps({ steps }: { steps: readonly string[] }) {
 }
 
 /** Qué archivo se esperaba y cómo obtenerlo, cuando no se pudo leer el elegido. */
-export function ImportHelp({ reason }: { reason: ImportReason }) {
+export function ImportHelp({
+  reason,
+  limits,
+}: {
+  reason: ImportReason;
+  /** Límites del núcleo: los textos citan los del importador. */
+  limits: Limits;
+}) {
   const t = useMessages().importHelp;
+  const explanation = t.reasons[reason]({
+    maxBytes: limits.import_max_bytes,
+    maxRecords: limits.import_max_records,
+  });
   return (
     <section className="import-help" aria-labelledby="import-help-title">
       <h2 id="import-help-title">{t.title}</h2>
-      <p>{t.reasons[reason]}</p>
+      <p>{explanation}</p>
       <h3>{t.expectedTitle}</h3>
       <p>{t.expected}</p>
       <h3>{t.whatsappTitle}</h3>

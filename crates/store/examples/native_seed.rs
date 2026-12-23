@@ -1,5 +1,5 @@
 //! Almacenes vacíos para ensayo nativo aislado; nunca usa el identificador de producción.
-use sealedlines_app::{Mode, ports::StoreGate as _};
+use sealedlines_app::{Mode, phrase::Phrase, ports::StoreGate as _};
 use sealedlines_store::VaultGate;
 use std::{io::Write, path::PathBuf};
 use zeroize::Zeroizing;
@@ -26,11 +26,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700))?;
     }
-    let phrase = || Zeroizing::new("frase pública exclusiva del ensayo nativo".into());
+    let phrase = || {
+        Phrase::new(Zeroizing::new(
+            "frase pública exclusiva del ensayo nativo".into(),
+        ))
+    };
     let gate = VaultGate::new(root);
     for mode in Mode::ALL {
-        drop(gate.create(mode, phrase(), phrase())?);
-        let store = gate.unlock(mode, phrase())?;
+        drop(gate.create(mode, phrase()?)?);
+        let store = gate.unlock(mode, phrase()?)?;
         assert_eq!(store.mode(), mode);
     }
     writeln!(

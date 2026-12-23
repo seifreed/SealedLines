@@ -15,6 +15,7 @@ function useFrames(
   video: RefObject<HTMLVideoElement | null>,
   ready: boolean,
   act: Act,
+  maxPixels: number,
 ) {
   useEffect(() => {
     if (!ready) return;
@@ -26,7 +27,7 @@ function useFrames(
     const capture = async () => {
       const source = video.current;
       if (isClosed() || !source) return;
-      const frame = captureLuma(source, canvas);
+      const frame = captureLuma(source, canvas, maxPixels);
       if (frame) await act({ type: "scan_frame", ...frame }, true);
       if (!isClosed()) timer = setTimeout(() => void capture(), CAPTURE_MS);
     };
@@ -36,7 +37,7 @@ function useFrames(
       clearTimeout(timer);
       clearCanvas(canvas);
     };
-  }, [video, ready, act]);
+  }, [video, ready, act, maxPixels]);
 }
 
 function progressText(
@@ -55,14 +56,17 @@ export function ScanScreen({
   screen,
   mode,
   act,
+  maxPixels,
 }: {
   screen: ScreenOf<"scan">;
   mode: Mode | null;
   act: Act;
+  /** Píxeles que el núcleo admite en una imagen. */
+  maxPixels: number;
 }) {
   const t = useMessages().scan;
   const { video, failure, ready } = useCamera();
-  useFrames(video, ready, act);
+  useFrames(video, ready, act, maxPixels);
   return (
     <section className="narrow">
       <p className="eyebrow">{t.eyebrow}</p>

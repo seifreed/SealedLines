@@ -36,9 +36,9 @@ const notices: Messages["core"]["notices"] = {
   demoTampered:
     "Egiaztatzaileak aldatutako kopia baztertu du. Azken baliozko irakurketari eusten zaio. Lehen sinaduraren aurreko aldaketak egiaztapen honetatik kanpo geratzen dira",
   demoGranted:
-    "Zabalkuntzak hasierako hartu-agiri berari eusten dio. 02 soilik gehitzen da",
+    "Zabalkuntzak hasierako hartu-agiri berari eusten dio. {position} soilik gehitzen da",
   demoDenied:
-    "Iturriaren erabaki lokala: ez da erantzunik sortu. 02 mezuak pribatu jarraitzen du",
+    "Iturriaren erabaki lokala: ez da erantzunik sortu. {position} mezuak pribatu jarraitzen du",
 };
 
 const failures: Messages["core"]["failures"] = {
@@ -51,7 +51,6 @@ const failures: Messages["core"]["failures"] = {
   noCase: "Ireki espediente bat",
   noRange: "Prestatu tarte bat",
   noCodes: "Ez dago koderik pantailan",
-  unavailable: "Ekintza ez dago erabilgarri",
   reviewRange: "Berrikusi tartea",
   reviewSelection: "Berrikusi berriro hautapena",
   reviewDraft:

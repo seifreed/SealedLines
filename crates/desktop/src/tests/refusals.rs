@@ -5,28 +5,25 @@ use sealedlines_store::test_support::raw_connection;
 fn high(events: &[Value]) -> Vec<&Value> {
     events
         .iter()
-        .filter(|e| e["level"] == "WARN" || e["level"] == "ERROR")
-        .filter(|e| e["event_name"] != "operation.completed")
+        .filter(|event| event["level"] == "WARN" || event["level"] == "ERROR")
+        .filter(|event| event["event_name"] != "operation.completed")
         .collect()
 }
 fn info_names(events: &[Value]) -> Vec<&str> {
     events
         .iter()
-        .filter(|e| e["level"] == "INFO" && e["event_name"] != "operation.completed")
-        .map(|e| e["event_name"].as_str().unwrap())
+        .filter(|event| event["level"] == "INFO" && event["event_name"] != "operation.completed")
+        .map(|event| event["event_name"].as_str().unwrap())
         .collect()
 }
 
 /// Lector: guardar la petición se cancela. No se ha creado nada.
-fn viewer_cancelled_request_creates_nothing(c: &mut Controller, d: &Dialog) {
+fn viewer_cancelled_request_creates_nothing(desk: &mut Desk) {
     let (view, events) = capture(|| {
-        c.dispatch(
-            Action::Request {
-                position: 1,
-                codes: false,
-            },
-            d,
-        )
+        desk.attempt(Action::Request(Request {
+            position: 1,
+            codes: false,
+        }))
     });
     assert!(view.error.is_none());
     assert!(named(&events, "request.created").is_empty());
@@ -37,25 +34,17 @@ fn viewer_cancelled_request_creates_nothing(c: &mut Controller, d: &Dialog) {
     );
 }
 /// Fuente: aprobar y cancelar el guardado no es una decisión; después sí se aprueba y se escribe la ampliación, cuya ruta devuelve.
-fn source_cancels_then_approves(
-    c: &mut Controller,
-    d: &Dialog,
-    request: PathBuf,
-    temp: &std::path::Path,
-) -> PathBuf {
-    unlock(c, DesktopMode::Source, d);
-    d.open.borrow_mut().push_back(request.clone());
-    let ticket = preview_id(run(c, Action::ChooseExchange {}, d));
+fn source_cancels_then_approves(desk: &mut Desk, request: PathBuf) -> PathBuf {
+    desk.unlock(DesktopMode::Source);
+    desk.offer(request.clone());
+    let ticket = preview_id(desk.run(Action::ChooseExchange {}));
     let (view, events) = capture(|| {
-        c.dispatch(
-            Action::Decide {
-                preview_id: ticket,
-                approve: true,
-                confirm_all: false,
-                codes: false,
-            },
-            d,
-        )
+        desk.attempt(Action::Decide(Decide {
+            preview_id: ticket,
+            approve: true,
+            confirm_all: false,
+            codes: false,
+        }))
     });
     assert!(view.error.is_none());
     assert!(named(&events, "consent.decided").is_empty());
@@ -65,36 +54,28 @@ fn source_cancels_then_approves(
         "cancelled"
     );
     // Ahora sí se aprueba y se escribe la ampliación.
-    d.open.borrow_mut().push_back(request);
-    let ticket = preview_id(run(c, Action::ChooseExchange {}, d));
-    let grant = temp.join("grant.slines");
-    d.save.borrow_mut().push_back(grant.clone());
+    desk.offer(request);
+    let ticket = preview_id(desk.run(Action::ChooseExchange {}));
+    let grant = desk.file("grant.slines");
+    desk.save_to(grant.clone());
     let (view, events) = capture(|| {
-        c.dispatch(
-            Action::Decide {
-                preview_id: ticket,
-                approve: true,
-                confirm_all: false,
-                codes: false,
-            },
-            d,
-        )
+        desk.attempt(Action::Decide(Decide {
+            preview_id: ticket,
+            approve: true,
+            confirm_all: false,
+            codes: false,
+        }))
     });
     assert!(view.error.is_none());
     assert_eq!(named(&events, "consent.decided").len(), 1);
     grant
 }
 /// Lector: abrir la ampliación y descartar la vista previa no incorpora nada.
-fn viewer_discards_grant_preview(
-    c: &mut Controller,
-    d: &Dialog,
-    id: &str,
-    grant: &std::path::Path,
-) {
-    unlock(c, DesktopMode::Viewer, d);
-    run(c, Action::OpenCase { id: id.to_owned() }, d);
-    d.open.borrow_mut().push_back(grant.to_owned());
-    let (view, events) = capture(|| c.dispatch(Action::ChooseExchange {}, d));
+fn viewer_discards_grant_preview(desk: &mut Desk, id: &str, grant: &std::path::Path) {
+    desk.unlock(DesktopMode::Viewer);
+    desk.run(Action::OpenCase(OpenCase { id: id.to_owned() }));
+    desk.offer(grant.to_owned());
+    let (view, events) = capture(|| desk.attempt(Action::ChooseExchange {}));
     assert!(view.error.is_none());
     assert!(named(&events, "delivery.incorporated").is_empty());
     assert!(named(&events, "delivery.accepted").is_empty());
@@ -102,24 +83,28 @@ fn viewer_discards_grant_preview(
     assert_eq!(info_names(&events), ["exchange.opened"]);
     assert_eq!(named(&events, "exchange.opened")[0]["kind"], "grant");
     assert!(high(&events).is_empty());
-    for event in events.iter().filter(|e| e["level"] == "INFO") {
+    for event in events.iter().filter(|event| event["level"] == "INFO") {
         let message = event["message"].as_str().unwrap().to_lowercase();
         assert!(!message.contains("incorporad"), "{event}");
     }
-    let (_, events) = capture(|| c.dispatch(Action::Discard {}, d));
+    let (_, events) = capture(|| desk.attempt(Action::Discard {}));
     assert!(named(&events, "delivery.incorporated").is_empty());
     assert!(info_names(&events).is_empty());
-    let stored = probe::store(c).load_viewer(id).unwrap();
+    let stored = probe::store(&mut desk.controller).load_viewer(id).unwrap();
     assert!(matches!(
         stored.visible_lines()[1],
         sealedlines_protocol::VisibleLine::Private { position: 2 }
     ));
 }
 /// Aceptarla de verdad deja un único INFO de entrega aceptada, y el borrado un único INFO del almacén.
-fn viewer_accepts_grant_and_deletes(c: &mut Controller, d: &Dialog, grant: PathBuf) {
-    d.open.borrow_mut().push_back(grant);
-    let ticket = preview_id(run(c, Action::ChooseExchange {}, d));
-    let (view, events) = capture(|| c.dispatch(Action::AcceptDelivery { preview_id: ticket }, d));
+fn viewer_accepts_grant_and_deletes(desk: &mut Desk, grant: PathBuf) {
+    desk.offer(grant);
+    let ticket = preview_id(desk.run(Action::ChooseExchange {}));
+    let (view, events) = capture(|| {
+        desk.attempt(Action::AcceptDelivery(AcceptDelivery {
+            preview_id: ticket,
+        }))
+    });
     assert!(view.error.is_none());
     assert_eq!(info_names(&events), ["delivery.accepted"]);
     assert_eq!(named(&events, "delivery.accepted")[0]["result"], "applied");
@@ -128,7 +113,7 @@ fn viewer_accepts_grant_and_deletes(c: &mut Controller, d: &Dialog, grant: PathB
     assert!(high(&events).is_empty());
 
     // Borrado: un único INFO, el del almacén, con las filas borradas.
-    let (view, events) = capture(|| c.dispatch(Action::Delete { confirmed: true }, d));
+    let (view, events) = capture(|| desk.attempt(Action::Delete(Delete { confirmed: true })));
     assert!(view.error.is_none());
     assert_eq!(info_names(&events), ["case.delete"]);
     assert_eq!(named(&events, "case.delete")[0]["rows"], 1);
@@ -136,16 +121,28 @@ fn viewer_accepts_grant_and_deletes(c: &mut Controller, d: &Dialog, grant: PathB
 }
 
 #[test]
-fn diag_cancelled_dialogs_previews_and_duplicates_stay_truthful() {
-    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
-    let temp = tempfile::tempdir().unwrap();
-    let d = dialogs();
-    let mut c = disk_controller(temp.path().join("vaults"));
-    let (id, request) = exchange_until_request(&mut c, &d, temp.path());
-    viewer_cancelled_request_creates_nothing(&mut c, &d);
-    let grant = source_cancels_then_approves(&mut c, &d, request, temp.path());
-    viewer_discards_grant_preview(&mut c, &d, &id, &grant);
-    viewer_accepts_grant_and_deletes(&mut c, &d, grant);
+fn diag_cancelled_request_dialog_creates_nothing() {
+    let (mut desk, requested) = Desk::with_request();
+    desk.open(DesktopMode::Viewer, &requested);
+    viewer_cancelled_request_creates_nothing(&mut desk);
+}
+#[test]
+fn diag_cancelled_grant_dialog_is_not_a_decision() {
+    let (mut desk, requested) = Desk::with_request();
+    let grant = source_cancels_then_approves(&mut desk, requested.file);
+    assert!(grant.is_file());
+}
+#[test]
+fn diag_discarded_grant_preview_incorporates_nothing() {
+    let (mut desk, granted) = Desk::with_grant();
+    viewer_discards_grant_preview(&mut desk, &granted.receipt_id, &granted.file);
+}
+/// Sobre SQLCipher real: el INFO del borrado lo emite el almacén.
+#[test]
+fn diag_accepted_grant_and_deletion_are_one_info_each() {
+    let (mut desk, granted) = Desk::disk_with_grant();
+    desk.open(DesktopMode::Viewer, &granted);
+    viewer_accepts_grant_and_deletes(&mut desk, granted.file);
 }
 
 /// La misma entrega con un carácter de la firma exterior cambiado.
@@ -166,19 +163,13 @@ fn tamper_signature(file: &std::path::Path) -> Vec<u8> {
 
 #[test]
 fn diag_rejected_exchange_is_not_reported_as_opened() {
-    let temp = tempfile::tempdir().unwrap();
-    let d = dialogs();
-    let mut c = controller();
-    exchange_until_request(&mut c, &d, temp.path());
+    let (mut desk, requested) = Desk::with_request();
+    desk.open(DesktopMode::Viewer, &requested);
     // Una entrega con la firma alterada supera el tipo, no la verificación.
-    let tampered = temp.path().join("tampered.slines");
-    std::fs::write(
-        &tampered,
-        tamper_signature(&temp.path().join("initial.slines")),
-    )
-    .unwrap();
-    d.open.borrow_mut().push_back(tampered);
-    let (view, events) = capture(|| c.dispatch(Action::ChooseExchange {}, &d));
+    let tampered = desk.file("tampered.slines");
+    std::fs::write(&tampered, tamper_signature(&desk.file("initial.slines"))).unwrap();
+    desk.offer(tampered);
+    let (view, events) = capture(|| desk.attempt(Action::ChooseExchange {}));
     assert!(view.error.is_some());
     assert!(named(&events, "exchange.opened").is_empty());
     assert!(named(&events, "exchange.kind_rejected").is_empty());
@@ -188,30 +179,22 @@ fn diag_rejected_exchange_is_not_reported_as_opened() {
 
 #[test]
 fn diag_stored_outbox_failing_its_checks_is_one_error() {
-    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
-    let temp = tempfile::tempdir().unwrap();
-    let d = dialogs();
-    let mut c = disk_controller(temp.path().join("vaults"));
-    let (id, _) = exchange_until_request(&mut c, &d, temp.path());
-    unlock(&mut c, DesktopMode::Source, &d);
-    let case = case_of(run(&mut c, Action::OpenCase { id }, &d));
+    let (mut desk, issued) = Desk::disk_with_initial();
+    let case = desk.open(DesktopMode::Source, &issued);
     let operation = case.operations[0].0.clone();
-    let tampered = tamper_signature(&temp.path().join("initial.slines"));
+    let tampered = tamper_signature(&desk.file("initial.slines"));
     for (bytes, step, code) in [
         (b"{}".to_vec(), "document", "PROTO_FORMAT"),
         (tampered, "verify", "PROTO_SIGNATURE"),
     ] {
-        raw_connection(&temp.path().join("vaults").join("source.db"), PHRASE)
+        raw_connection(&desk.vaults().join("source.db"), PHRASE)
             .unwrap()
             .execute("UPDATE outbox SET bytes=?1", [bytes])
             .unwrap();
         let (view, events) = capture(|| {
-            c.dispatch(
-                Action::Retry {
-                    operation: operation.clone(),
-                },
-                &d,
-            )
+            desk.attempt(Action::Retry(Retry {
+                operation: operation.clone(),
+            }))
         });
         assert!(view.error.is_some(), "{step}");
         assert_eq!(named(&events, "operation.completed")[0]["error_code"], code);
@@ -230,17 +213,14 @@ fn diag_stored_outbox_failing_its_checks_is_one_error() {
 }
 
 /// Decidir con una vista ausente, distinta o caducada se rechaza con su motivo.
-fn assert_ticket_rejected(c: &mut Controller, d: &Dialog, preview_id: String, reason: &str) {
+fn assert_ticket_rejected(desk: &mut Desk, preview_id: String, reason: &str) {
     let (view, events) = capture(|| {
-        c.dispatch(
-            Action::Decide {
-                preview_id,
-                approve: true,
-                confirm_all: false,
-                codes: false,
-            },
-            d,
-        )
+        desk.attempt(Action::Decide(Decide {
+            preview_id,
+            approve: true,
+            confirm_all: false,
+            codes: false,
+        }))
     });
     assert_eq!(view.error.as_deref(), Some("Vuelve a revisar la selección"));
     let events_rejected = named(&events, "consent.ticket_rejected");
@@ -254,8 +234,8 @@ fn assert_ticket_rejected(c: &mut Controller, d: &Dialog, preview_id: String, re
     assert!(named(&events, "consent.decided").is_empty());
 }
 /// Cotejo del recibo: la discrepancia es un aviso con su código.
-fn compare_reports_mismatch_and_match(c: &mut Controller, d: &Dialog, id: &str) {
-    let (view, events) = capture(|| c.dispatch(Action::Compare { id: "otro".into() }, d));
+fn compare_reports_mismatch_and_match(desk: &mut Desk, id: &str) {
+    let (view, events) = capture(|| desk.attempt(Action::Compare(Compare { id: "otro".into() })));
     assert_eq!(
         view.error.as_deref(),
         Some("Los identificadores no coinciden. Confírmalo con la fuente")
@@ -268,33 +248,33 @@ fn compare_reports_mismatch_and_match(c: &mut Controller, d: &Dialog, id: &str) 
         named(&events, "operation.completed")[0]["error_code"],
         "PROTO_COMPARE_MISMATCH"
     );
-    let (view, events) = capture(|| c.dispatch(Action::Compare { id: id.to_owned() }, d));
+    let (view, events) = capture(|| desk.attempt(Action::Compare(Compare { id: id.to_owned() })));
     assert!(view.error.is_none());
     let compared = named(&events, "receipt.compared");
     assert_eq!(compared[0]["result"], "matched");
     assert_eq!(compared[0]["level"], "INFO");
 }
 /// Vistas de consentimiento: ausente, distinta y caducada.
-fn tickets_are_rejected_with_reason(c: &mut Controller, d: &Dialog, request: &std::path::Path) {
-    unlock(c, DesktopMode::Source, d);
-    assert_ticket_rejected(c, d, "sin-vista".into(), "missing");
-    d.open.borrow_mut().push_back(request.to_owned());
-    let (view, events) = capture(|| c.dispatch(Action::ChooseExchange {}, d));
+fn tickets_are_rejected_with_reason(desk: &mut Desk, request: &std::path::Path) {
+    desk.unlock(DesktopMode::Source);
+    assert_ticket_rejected(desk, "sin-vista".into(), "missing");
+    desk.offer(request.to_owned());
+    let (view, events) = capture(|| desk.attempt(Action::ChooseExchange {}));
     let issued = named(&events, "consent.ticket_issued");
     assert_eq!(issued.len(), 1);
     assert_eq!(issued[0]["purpose"], "grant");
     assert_eq!(issued[0]["level"], "DEBUG");
     let _ = preview_id(view);
-    assert_ticket_rejected(c, d, "otra-vista".into(), "mismatch");
-    d.open.borrow_mut().push_back(request.to_owned());
-    let ticket = preview_id(run(c, Action::ChooseExchange {}, d));
+    assert_ticket_rejected(desk, "otra-vista".into(), "mismatch");
+    desk.offer(request.to_owned());
+    let ticket = preview_id(desk.run(Action::ChooseExchange {}));
     elapse(Duration::from_secs(121));
-    assert_ticket_rejected(c, d, ticket, "expired");
+    assert_ticket_rejected(desk, ticket, "expired");
 }
 /// Un tipo de archivo que no corresponde al modo es un aviso.
-fn wrong_exchange_kind_is_a_warning(c: &mut Controller, d: &Dialog, temp: &std::path::Path) {
-    d.open.borrow_mut().push_back(temp.join("initial.slines"));
-    let (view, events) = capture(|| c.dispatch(Action::ChooseExchange {}, d));
+fn wrong_exchange_kind_is_a_warning(desk: &mut Desk) {
+    desk.offer(desk.file("initial.slines"));
+    let (view, events) = capture(|| desk.attempt(Action::ChooseExchange {}));
     assert_eq!(
         view.error.as_deref(),
         Some("En este modo solo se abren peticiones")
@@ -311,28 +291,20 @@ fn wrong_exchange_kind_is_a_warning(c: &mut Controller, d: &Dialog, temp: &std::
     );
 }
 /// Decisión de consentimiento: denegar y después aprobar.
-fn decisions_are_logged_once(
-    c: &mut Controller,
-    d: &Dialog,
-    request: &std::path::Path,
-    temp: &std::path::Path,
-) {
+fn decisions_are_logged_once(desk: &mut Desk, request: &std::path::Path) {
     for approve in [false, true] {
-        d.open.borrow_mut().push_back(request.to_owned());
-        let ticket = preview_id(run(c, Action::ChooseExchange {}, d));
+        desk.offer(request.to_owned());
+        let ticket = preview_id(desk.run(Action::ChooseExchange {}));
         if approve {
-            d.save.borrow_mut().push_back(temp.join("grant.slines"));
+            desk.save_to(desk.file("grant.slines"));
         }
         let (view, events) = capture(|| {
-            c.dispatch(
-                Action::Decide {
-                    preview_id: ticket,
-                    approve,
-                    confirm_all: false,
-                    codes: false,
-                },
-                d,
-            )
+            desk.attempt(Action::Decide(Decide {
+                preview_id: ticket,
+                approve,
+                confirm_all: false,
+                codes: false,
+            }))
         });
         assert!(view.error.is_none(), "{}", view.error.unwrap_or_default());
         let decided = named(&events, "consent.decided");
@@ -351,14 +323,28 @@ fn decisions_are_logged_once(
 }
 
 #[test]
-fn diag_consent_decision_receipt_mismatch_and_ticket_rejection() {
-    let temp = tempfile::tempdir().unwrap();
-    let d = dialogs();
-    let mut c = controller();
-    let (id, request) = exchange_until_request(&mut c, &d, temp.path());
+fn diag_consent_tickets_are_rejected_with_their_reason() {
+    let (mut desk, requested) = Desk::with_request();
+    tickets_are_rejected_with_reason(&mut desk, &requested.file);
+}
 
-    compare_reports_mismatch_and_match(&mut c, &d, &id);
-    tickets_are_rejected_with_reason(&mut c, &d, &request);
-    wrong_exchange_kind_is_a_warning(&mut c, &d, temp.path());
-    decisions_are_logged_once(&mut c, &d, &request, temp.path());
+#[test]
+fn diag_receipt_comparison_reports_mismatch_and_match() {
+    let (mut desk, requested) = Desk::with_request();
+    desk.open(DesktopMode::Viewer, &requested);
+    compare_reports_mismatch_and_match(&mut desk, &requested.receipt_id);
+}
+
+#[test]
+fn diag_exchange_of_the_other_mode_is_a_warning() {
+    let (mut desk, _) = Desk::with_initial();
+    desk.unlock(DesktopMode::Source);
+    wrong_exchange_kind_is_a_warning(&mut desk);
+}
+
+#[test]
+fn diag_consent_decisions_are_logged_once() {
+    let (mut desk, requested) = Desk::with_request();
+    desk.unlock(DesktopMode::Source);
+    decisions_are_logged_once(&mut desk, &requested.file);
 }

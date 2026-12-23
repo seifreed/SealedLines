@@ -3,8 +3,15 @@
 // texto sin traducir, y una que sobre, una justificación que ya no hace falta.
 import type { Locale } from "../i18n/locales";
 
-/** La marca y el nombre de un producto no se traducen en ningún idioma. */
-const PROPER_NAMES = ["app.brand", "review.sources.telegram"];
+/**
+ * La marca y el nombre de un producto no se traducen en ningún idioma, y el
+ * código de un carácter invisible se escribe igual en todos: «[U+200B]».
+ */
+const PROPER_NAMES = [
+  "app.brand",
+  "review.sources.telegram",
+  "review.invisibleCode",
+];
 
 export const SAME_AS_SPANISH: Record<
   Exclude<Locale, "es">,
