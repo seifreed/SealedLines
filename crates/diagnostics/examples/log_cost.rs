@@ -1,6 +1,7 @@
 //! Coste del registro: evento descartado por nivel, evento escrito y operación completa.
-//! `cargo run --release -p sealedlines-diagnostics --example measure`
+//! `cargo run --release -p sealedlines-diagnostics --example log_cost`
 
+use std::io::{self, Write};
 use std::time::Instant;
 
 use sealedlines_diagnostics::{Config, DiagnosticsLayer, Format, Sink};
@@ -32,7 +33,7 @@ fn run(level: LevelFilter, body: impl Fn()) -> f64 {
     })
 }
 
-fn main() {
+fn main() -> io::Result<()> {
     let event = || {
         tracing::debug!(target: "sealedlines::measure",
             event_name = "vault.save",
@@ -54,16 +55,20 @@ fn main() {
             "Entrega escrita"
         );
     };
-    println!(
+    let mut out = io::stdout().lock();
+    writeln!(
+        out,
         "evento_descartado_por_nivel: {:.0} ns",
         run(LevelFilter::INFO, event)
-    );
-    println!(
+    )?;
+    writeln!(
+        out,
         "evento_escrito_json: {:.0} ns",
         run(LevelFilter::TRACE, event)
-    );
-    println!(
+    )?;
+    writeln!(
+        out,
         "operacion_con_evento_y_cierre: {:.0} ns",
         run(LevelFilter::TRACE, operation)
-    );
+    )
 }

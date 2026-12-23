@@ -129,7 +129,7 @@ Las pruebas `log_never_leaks_paths_phrases_text_labels_or_identifiers`, `log_ful
 - **Límite de ráfaga**: cada punto de emisión admite 20 eventos por segundo, sea cual sea su nivel. El exceso se descarta y se anota `log.suppressed` con la cantidad en el segundo siguiente, desde cualquier evento, o al cerrar el registro.
 - **Fallo del destino**: nunca interrumpe una operación. `sealedlines_diagnostics::health()` expone tres contadores: escrituras que stderr rechazó, eventos descartados por ráfaga y líneas que el archivo no llegó a recibir por tener el búfer lleno. Un error de disco posterior a la apertura del archivo no se detecta: la biblioteca de escritura no lo comunica.
 - **Cierre**: al salir se vacía el búfer pendiente.
-- **Coste medido** (`cargo run --release -p sealedlines-diagnostics --example measure`, Apple M5 Max): un evento descartado por nivel no tiene coste apreciable; un evento escrito en JSON cuesta unos 0,7 µs; una operación completa con su cierre, unos 1,7 µs. No corresponde al equipo mínimo de referencia.
+- **Coste medido** (`cargo run --release -p sealedlines-diagnostics --example log_cost`, Apple M5 Max): un evento descartado por nivel no tiene coste apreciable; un evento escrito en JSON cuesta unos 0,7 µs; una operación completa con su cierre, unos 1,7 µs. No corresponde al equipo mínimo de referencia.
 - No hay muestreo ni tamaño máximo por archivo: el volumen queda acotado por el límite de ráfaga, la rotación diaria y la retención.
 
 ## Métricas y trazas distribuidas

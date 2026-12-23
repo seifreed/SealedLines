@@ -1,4 +1,5 @@
 use super::*;
+use crate::setup::platform;
 use sealedlines_diagnostics::testing::{capture, named};
 use serde::Deserialize;
 use serde::de::IntoDeserializer;
@@ -215,49 +216,6 @@ fn el_controlador_envenenado_se_anota_una_sola_vez() {
 }
 
 #[test]
-fn el_fallo_de_arranque_solo_deja_una_palabra_fija() {
-    let private = "/Users/CENTINELA/secreto";
-    let cases = [
-        (
-            tauri::Error::Io(std::io::Error::other(private.to_owned())),
-            "io",
-        ),
-        (
-            tauri::Error::CurrentDir(std::io::Error::other(private.to_owned())),
-            "io",
-        ),
-        (tauri::Error::AssetNotFound(private.into()), "asset"),
-        (
-            tauri::Error::WindowLabelAlreadyExists(private.into()),
-            "window",
-        ),
-        (
-            tauri::Error::WebviewLabelAlreadyExists(private.into()),
-            "webview",
-        ),
-        (
-            tauri::Error::PluginInitialization(private.into(), private.into()),
-            "plugin",
-        ),
-        (tauri::Error::NonUtf8Path(private.into()), "path"),
-        (tauri::Error::FailedToReceiveMessage, "other"),
-    ];
-    for (error, token) in cases {
-        assert_eq!(start_error_token(&error), token);
-        let ((), events) = capture(|| {
-            tracing::error!(
-                event_name = "app.start_failed",
-                error_type = start_error_token(&error),
-                "No se pudo iniciar SealedLines"
-            );
-        });
-        assert_eq!(events[0]["error_type"], token);
-        let text = serde_json_text(&events);
-        assert!(!text.contains("CENTINELA") && !text.contains("[redacted]"));
-    }
-}
-
-#[test]
 fn los_motivos_y_avisos_salen_sin_redactar() {
     let reasons = [
         reason::WINDOW_CLOSED,
@@ -315,6 +273,22 @@ fn los_motivos_y_avisos_salen_sin_redactar() {
     });
     assert_eq!(events[0]["platform"], platform().as_str());
     assert_eq!(events[0]["version"], env!("CARGO_PKG_VERSION"));
+}
+
+#[test]
+fn los_eventos_del_adaptador_conservan_su_componente() {
+    let ((), events) = capture(|| {
+        log_ui_error(UiErrorKind::Render);
+        log_ui_error(UiErrorKind::IpcRejected);
+        log_revoke(reason::SUSPEND, RevokeLock::Recovered);
+        emit_failed("privacy-lock");
+        assert!(!authorized("otra", "dispatch"));
+        log_controller_poisoned(&AtomicBool::new(false));
+    });
+    assert_eq!(events.len(), 7);
+    for event in &events {
+        assert_eq!(event["component"], "sealedlines", "{event}");
+    }
 }
 
 fn serde_json_text<T: std::fmt::Debug>(events: &[T]) -> String {

@@ -4,7 +4,7 @@ use tauri::webview::{PermissionKind, PermissionResponse};
 
 /// Decide una petición de permiso de la vista web. `reader_open` lo fija el
 /// núcleo: la interfaz no puede abrir la cámara por su cuenta.
-pub fn decide(kind: PermissionKind, reader_open: bool) -> PermissionResponse {
+pub(crate) fn decide(kind: PermissionKind, reader_open: bool) -> PermissionResponse {
     let camera = matches!(kind, PermissionKind::Camera);
     if camera && reader_open {
         tracing::info!(
@@ -27,7 +27,7 @@ pub fn decide(kind: PermissionKind, reader_open: bool) -> PermissionResponse {
 /// WebKitGTK trae desactivada la captura de medios: sin este ajuste la vista
 /// no ofrece cámara. El permiso de cada uso lo sigue decidiendo [`decide`].
 #[cfg(target_os = "linux")]
-pub fn enable(window: &tauri::WebviewWindow) {
+pub(crate) fn enable(window: &tauri::WebviewWindow) {
     use webkit2gtk::{SettingsExt, WebViewExt};
     let scheduled = window.with_webview(|webview| {
         if let Some(settings) = webview.inner().settings() {

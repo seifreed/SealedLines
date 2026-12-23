@@ -45,9 +45,16 @@ pub const SAFE_FIELDS: &[&str] = &[
     "warnings",
 ];
 
-pub const REDACTED: &str = "[redacted]";
+pub(crate) const REDACTED: &str = "[redacted]";
+/// Longitud máxima de un valor de texto admitido como identificador corto.
 const MAX_TOKEN: usize = 40;
+/// Caracteres del mensaje que se conservan.
 const MAX_MESSAGE: usize = 200;
+/// Longitud de un UUID sin guiones: 32 dígitos hexadecimales.
+const HEX_ID_LEN: usize = 32;
+/// Longitud de un UUID con guiones y tamaño de cada uno de sus grupos.
+const UUID_LEN: usize = 36;
+const UUID_GROUPS: [usize; 5] = [8, 4, 4, 4, 12];
 
 fn is_unsafe_char(c: char) -> bool {
     c.is_control()
@@ -79,8 +86,8 @@ fn is_token(value: &str) -> bool {
 fn looks_like_identifier(value: &str) -> bool {
     let hex = |text: &str| text.bytes().all(|b| b.is_ascii_hexdigit());
     match value.len() {
-        32 => hex(value),
-        36 => value.split('-').map(str::len).eq([8, 4, 4, 4, 12]) && hex(&value.replace('-', "")),
+        HEX_ID_LEN => hex(value),
+        UUID_LEN => value.split('-').map(str::len).eq(UUID_GROUPS) && hex(&value.replace('-', "")),
         _ => false,
     }
 }

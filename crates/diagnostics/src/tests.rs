@@ -3,7 +3,8 @@ use std::os::unix::fs::PermissionsExt;
 use super::file_sink;
 
 fn mode(path: &std::path::Path) -> u32 {
-    std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+    // Un directorio ausente da 0 y hace fallar la comparación de permisos.
+    std::fs::metadata(path).map_or(0, |metadata| metadata.permissions().mode() & 0o777)
 }
 
 #[test]

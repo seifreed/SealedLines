@@ -1,20 +1,24 @@
-use crate::{Shared, reason};
-use std::sync::{Arc, atomic::Ordering};
+//! Vigilancia de sesión y energía: cualquier señal del sistema de que la
+//! persona deja el equipo revoca la sesión.
+use crate::ipc::{Shared, reason};
+use std::sync::Arc;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 use tauri::Manager;
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-pub fn start(app: &mut tauri::App, shared: Arc<Shared>) {
+pub(crate) fn start(app: &mut tauri::App, shared: Arc<Shared>) {
     let handle = app.handle().clone();
     let signal = shared.clone();
-    // shortcut: cualquier cambio de sesión o energía bloquea, filtrar si el uso exige menos interrupciones.
+    // El monitor no distingue aquí el tipo de cambio de sesión o energía:
+    // todos revocan. Un bloqueo de más solo obliga a escribir la frase otra
+    // vez; uno de menos dejaría el almacén abierto sin la persona delante.
     let power = rightkit_power::Power::spawn(move || signal.revoke(&handle, reason::POWER_MONITOR));
     let handle = app.handle().clone();
     let signal = shared.clone();
     power.on_suspending(move || signal.revoke(&handle, reason::SUSPEND));
     let ready = power.is_reading();
-    shared.monitor_ready.store(ready, Ordering::SeqCst);
-    // Si no arranca, el vigilante de `main` lo anota como `session.monitor_lost`.
+    shared.set_monitor_ready(ready);
+    // Si no arranca, el vigilante de `setup` lo anota como `session.monitor_lost`.
     if ready {
         monitor_ready();
     }
@@ -22,11 +26,13 @@ pub fn start(app: &mut tauri::App, shared: Arc<Shared>) {
 }
 
 #[cfg(target_os = "linux")]
-pub fn start(app: &mut tauri::App, shared: Arc<Shared>) {
+pub(crate) fn start(app: &mut tauri::App, shared: Arc<Shared>) {
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
-        if watch_linux(&handle, &shared).await.is_err() {
-            shared.monitor_ready.store(false, Ordering::SeqCst);
+        let ready = || shared.set_monitor_ready(true);
+        let revoke = |reason: &'static str| shared.revoke(&handle, reason);
+        if watch_linux(ready, revoke).await.is_err() {
+            shared.set_monitor_ready(false);
             shared.revoke(&handle, reason::MONITOR_LOST);
         }
     });
@@ -50,9 +56,13 @@ fn monitor_failed(step: &'static str) -> &'static str {
     );
     step
 }
+
+/// Sigue las señales de logind de la sesión propia. Llama a `ready` cuando
+/// la vigilancia queda establecida y a `revoke` con el motivo de cada señal.
+/// Solo vuelve con el paso que falló. También se compila en las pruebas de
+/// macOS, que comprueban el fallo de conexión sin un bus del sistema.
 #[cfg(any(target_os = "linux", all(test, target_os = "macos")))]
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-async fn watch_linux(app: &tauri::AppHandle, shared: &Arc<Shared>) -> Result<(), &'static str> {
+async fn watch_linux(ready: impl Fn(), revoke: impl Fn(&'static str)) -> Result<(), &'static str> {
     use futures_util::{
         StreamExt,
         future::{Either, select},
@@ -89,18 +99,16 @@ async fn watch_linux(app: &tauri::AppHandle, shared: &Arc<Shared>) -> Result<(),
         .await
         .map_err(|_| monitor_failed("subscribe"))?;
     let mut active = session.receive_property_changed::<bool>("Active").await;
-    shared.monitor_ready.store(true, Ordering::SeqCst);
+    ready();
     monitor_ready();
     loop {
         let sleep_or_lock = Box::pin(select(sleep.next(), lock.next()));
         match select(sleep_or_lock, active.next()).await {
-            Either::Left((Either::Left((Some(_), _)), _)) => shared.revoke(app, reason::SUSPEND),
-            Either::Left((Either::Right((Some(_), _)), _)) => {
-                shared.revoke(app, reason::SESSION_LOCK)
-            }
+            Either::Left((Either::Left((Some(_), _)), _)) => revoke(reason::SUSPEND),
+            Either::Left((Either::Right((Some(_), _)), _)) => revoke(reason::SESSION_LOCK),
             Either::Right((Some(change), _)) => {
                 if !change.get().await.map_err(|_| monitor_failed("session"))? {
-                    shared.revoke(app, reason::SESSION_INACTIVE);
+                    revoke(reason::SESSION_INACTIVE);
                 }
             }
             _ => return Err(monitor_failed("stream_ended")),

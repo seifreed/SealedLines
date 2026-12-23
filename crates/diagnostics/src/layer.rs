@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fmt::{self, Write as _};
 use std::io;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
 use time::OffsetDateTime;
@@ -49,6 +49,9 @@ struct Limiter {
 /// Solo se aceptan eventos del propio producto. Las bibliotecas de terceros
 /// también usan `tracing` y sus mensajes pueden llevar rutas o identificadores.
 const OWN_TARGET: &str = "sealedlines";
+
+/// Ventana en la que se cuenta la ráfaga de cada punto de emisión.
+const BURST_WINDOW: Duration = Duration::from_secs(1);
 
 /// Convierte eventos y operaciones `tracing` en líneas normalizadas y seguras.
 pub struct DiagnosticsLayer {
@@ -125,9 +128,9 @@ impl DiagnosticsLayer {
         // Un candado envenenado no debe detener la aplicación: se sigue usando.
         let mut limiter = self.limiter.lock().unwrap_or_else(|e| e.into_inner());
         let mut dropped = 0;
-        // Una vez por segundo se recogen las ventanas vencidas, para que un
+        // Una vez por ventana se recogen las ventanas vencidas, para que un
         // descarte se notifique aunque ese punto no vuelva a emitir.
-        if now.duration_since(limiter.swept).as_secs() >= 1 {
+        if now.duration_since(limiter.swept) >= BURST_WINDOW {
             limiter.swept = now;
             dropped = self.sweep(&mut limiter, Some(now));
         }
@@ -148,7 +151,7 @@ impl DiagnosticsLayer {
     fn sweep(&self, limiter: &mut Limiter, now: Option<Instant>) -> u32 {
         let mut dropped = 0_u32;
         for window in limiter.windows.values_mut() {
-            if now.is_none_or(|now| now.duration_since(window.started).as_secs() >= 1) {
+            if now.is_none_or(|now| now.duration_since(window.started) >= BURST_WINDOW) {
                 dropped = dropped.saturating_add(window.seen.saturating_sub(self.burst));
                 window.seen = 0;
                 if let Some(now) = now {
