@@ -3,6 +3,7 @@ use crate::payload::*;
 use sealedlines_app::{
     OperationId, Reservation,
     phrase::Phrase,
+    ports::{ExchangeFiles, StoreGate},
     test_support::{FakeClock, MemoryGate},
 };
 use sealedlines_diagnostics::testing::{capture, capture_lines, named};
@@ -34,7 +35,14 @@ mod ports;
 mod projection;
 mod qr;
 mod refusals;
+mod stage;
 
+/// Carpeta de los almacenes en disco dentro del directorio temporal.
+const VAULTS: &str = "vaults";
+
+/// Diálogos de archivo: devuelven, en orden, lo que la prueba dejó elegido;
+/// sin nada pendiente, la persona cancela.
+#[derive(Default)]
 struct Dialog {
     open: RefCell<VecDeque<PathBuf>>,
     save: RefCell<VecDeque<PathBuf>>,
@@ -63,102 +71,161 @@ fn clock() -> FakeClock {
 fn elapse(time: Duration) {
     clock().advance(time);
 }
-/// Controlador sobre almacenes en memoria: lo que no necesita SQLCipher. Los
-/// archivos que la persona elige siguen en el directorio temporal.
-fn controller() -> Controller {
+/// Controlador sobre los adaptadores dados; el reloj es el de la prueba.
+fn controller_over(
+    gate: Box<dyn StoreGate + Send>,
+    files: Box<dyn ExchangeFiles + Send>,
+) -> Controller {
     Controller::new(Adapters {
-        gate: Box::new(MemoryGate::default()),
-        files: Box::new(DiskFiles),
+        gate,
+        files,
         clock: Box::new(clock()),
     })
 }
 /// Controlador de las pruebas de integración: SQLCipher y disco reales bajo
-/// `root`. El reloj sigue siendo el de la prueba.
+/// `root`.
 fn disk_controller(root: PathBuf) -> Controller {
-    Controller::new(Adapters {
-        gate: Box::new(VaultGate::new(root)),
-        files: Box::new(DiskFiles),
-        clock: Box::new(clock()),
-    })
+    controller_over(Box::new(VaultGate::new(root)), Box::new(DiskFiles))
 }
-fn dialogs() -> Dialog {
-    Dialog {
-        open: RefCell::new(VecDeque::new()),
-        save: RefCell::new(VecDeque::new()),
-    }
-}
-/// Accesorio común de una prueba: un controlador, sus diálogos y un
-/// directorio temporal para los archivos que la persona elige o guarda.
+/// Accesorio común de una prueba: un controlador, los diálogos que la
+/// persona atendería y un directorio temporal para los archivos que elige o
+/// guarda.
 struct Desk {
     controller: Controller,
     dialogs: Dialog,
     temp: tempfile::TempDir,
+    /// Nombre de la carpeta de los almacenes en disco, dentro de `temp`.
+    vaults: &'static str,
     /// Turno de las pruebas que abren almacenes en disco.
     _serial: Option<std::sync::MutexGuard<'static, ()>>,
 }
 impl Desk {
-    /// Sobre almacenes en memoria.
+    /// Sobre almacenes en memoria: lo que no necesita SQLCipher. Los
+    /// archivos que la persona elige siguen en el directorio temporal.
     fn memory() -> Self {
+        Self::over(Box::new(MemoryGate::default()))
+    }
+    /// Sobre una puerta de almacenes ya preparada por la prueba.
+    fn over(gate: Box<dyn StoreGate + Send>) -> Self {
+        Self::with(gate, Box::new(DiskFiles))
+    }
+    /// Sobre la puerta y los archivos que elija la prueba.
+    fn with(gate: Box<dyn StoreGate + Send>, files: Box<dyn ExchangeFiles + Send>) -> Self {
         Self {
-            controller: controller(),
-            dialogs: dialogs(),
+            controller: controller_over(gate, files),
+            dialogs: Dialog::default(),
             temp: tempfile::tempdir().unwrap(),
+            vaults: VAULTS,
             _serial: None,
         }
     }
-    /// Prueba de integración: SQLCipher y disco reales.
+    /// Prueba de integración: SQLCipher y disco reales, en `vaults` dentro
+    /// del directorio temporal.
     fn disk() -> Self {
+        Self::disk_in(VAULTS)
+    }
+    /// Como [`Desk::disk`], con otro nombre para la carpeta de los almacenes.
+    fn disk_in(vaults: &'static str) -> Self {
         let serial = sealedlines_store::test_support::TEST_LOCK.lock();
         let temp = tempfile::tempdir().unwrap();
         Self {
-            controller: disk_controller(temp.path().join("vaults")),
-            dialogs: dialogs(),
+            controller: disk_controller(temp.path().join(vaults)),
+            dialogs: Dialog::default(),
             temp,
+            vaults,
             _serial: Some(serial),
+        }
+    }
+    /// Otra instalación en disco, con su propia carpeta, mientras esta
+    /// prueba conserva el turno de las que abren almacenes.
+    fn another_install(&self) -> Self {
+        assert!(
+            self._serial.is_some(),
+            "la primera instalación guarda el turno"
+        );
+        let temp = tempfile::tempdir().unwrap();
+        Self {
+            controller: disk_controller(temp.path().join(VAULTS)),
+            dialogs: Dialog::default(),
+            temp,
+            vaults: VAULTS,
+            _serial: None,
         }
     }
     /// En memoria, con el almacén de `mode` ya abierto.
     fn unlocked(mode: DesktopMode) -> Self {
         let mut desk = Self::memory();
-        unlock(&mut desk.controller, mode, &desk.dialogs);
+        desk.unlock(mode);
         desk
     }
-    /// El controlador, los diálogos y el directorio de los archivos.
-    fn parts(&mut self) -> (&mut Controller, &Dialog, &std::path::Path) {
-        (&mut self.controller, &self.dialogs, self.temp.path())
+    /// Carpeta de los almacenes de [`Desk::disk`].
+    fn vaults(&self) -> PathBuf {
+        self.file(self.vaults)
     }
-}
-/// Importa una conversación como lo hace la persona: la elige en el diálogo.
-/// `suffix` es la extensión, que decide la fuente.
-fn import_file(controller: &mut Controller, dialogs: &Dialog, suffix: &str, bytes: &[u8]) -> View {
-    let file = tempfile::Builder::new().suffix(suffix).tempfile().unwrap();
-    std::fs::write(file.path(), bytes).unwrap();
-    dialogs.open.borrow_mut().push_back(file.path().to_owned());
-    run(controller, Action::Import {}, dialogs)
-}
-/// Deja como borrador un tramo de un solo participante con esos textos,
-/// por el camino de la persona: importar, revisar el tramo y aceptarlo.
-fn draft_of(controller: &mut Controller, dialogs: &Dialog, texts: &[&str]) -> View {
-    let transcript: String = texts
-        .iter()
-        .map(|text| format!("21/12/26, 9:15 - Persona ficticia: {text}\n"))
-        .collect();
-    import_file(controller, dialogs, ".txt", transcript.as_bytes());
-    let end = texts.len();
-    run(
-        controller,
-        Action::PrepareRange(PrepareRange { start: 1, end }),
-        dialogs,
-    );
-    run(
-        controller,
-        Action::AcceptRange(AcceptRange {
+    /// Ruta de un archivo del directorio temporal.
+    fn file(&self, name: &str) -> PathBuf {
+        self.temp.path().join(name)
+    }
+    /// Escribe un archivo en el directorio temporal y devuelve su ruta.
+    fn write(&self, name: &str, bytes: &[u8]) -> PathBuf {
+        let path = self.file(name);
+        std::fs::write(&path, bytes).unwrap();
+        path
+    }
+    /// El próximo diálogo de abrir devolverá este archivo.
+    fn offer(&self, path: PathBuf) {
+        self.dialogs.open.borrow_mut().push_back(path);
+    }
+    /// El próximo diálogo de guardar devolverá esta ruta.
+    fn save_to(&self, path: PathBuf) {
+        self.dialogs.save.borrow_mut().push_back(path);
+    }
+    /// Ejecuta una acción y devuelve su proyección, se acepte o no.
+    fn attempt(&mut self, action: Action) -> View {
+        self.controller.dispatch(action, &self.dialogs)
+    }
+    /// Ejecuta una acción que debe aceptarse y devuelve su proyección.
+    fn run(&mut self, action: Action) -> View {
+        let view = self.attempt(action);
+        assert!(
+            view.error.is_none(),
+            "{}",
+            view.error.as_deref().unwrap_or("")
+        );
+        view
+    }
+    /// Elige el modo y abre su almacén, creándolo si hace falta.
+    fn unlock(&mut self, mode: DesktopMode) {
+        self.run(Action::SelectMode(SelectMode { mode }));
+        self.run(Action::Unlock(Unlock {
+            phrase: secret(PHRASE),
+            confirmation: Some(secret(PHRASE)),
+        }));
+    }
+    /// Importa una conversación como lo hace la persona: la elige en el
+    /// diálogo. `suffix` es la extensión, que decide la fuente.
+    fn import(&mut self, suffix: &str, bytes: &[u8]) -> View {
+        self.offer(self.write(&format!("conversacion{suffix}"), bytes));
+        self.run(Action::Import {})
+    }
+    /// Deja como borrador un tramo de un solo participante con esos textos,
+    /// por el camino de la persona: importar, revisar el tramo y aceptarlo.
+    fn draft_of(&mut self, texts: &[&str]) -> View {
+        let transcript: String = texts
+            .iter()
+            .map(|text| format!("21/12/26, 9:15 - Persona ficticia: {text}\n"))
+            .collect();
+        self.import(".txt", transcript.as_bytes());
+        self.run(Action::PrepareRange(PrepareRange {
+            start: 1,
+            end: texts.len(),
+        }));
+        self.run(Action::AcceptRange(AcceptRange {
             boundaries: true,
             participants: true,
             warnings: true,
-        }),
-        dialogs,
-    )
+        }))
+    }
 }
 /// Lo que las pruebas miran del controlador sin pasar por la proyección.
 /// Es el único sitio que lee su estado, y no lo escribe.
@@ -204,28 +271,6 @@ mod probe {
     pub(super) fn store(controller: &mut Controller) -> &mut dyn CaseStore {
         controller.session.vault.as_deref_mut().unwrap()
     }
-}
-/// Ejecuta una acción que debe aceptarse y devuelve su proyección.
-fn run(controller: &mut Controller, action: Action, dialogs: &Dialog) -> View {
-    let view = controller.dispatch(action, dialogs);
-    assert!(
-        view.error.is_none(),
-        "{}",
-        view.error.as_deref().unwrap_or("")
-    );
-    view
-}
-/// Elige el modo y abre su almacén, creándolo si hace falta.
-fn unlock(controller: &mut Controller, mode: DesktopMode, dialogs: &Dialog) {
-    run(controller, Action::SelectMode(SelectMode { mode }), dialogs);
-    run(
-        controller,
-        Action::Unlock(Unlock {
-            phrase: secret(PHRASE),
-            confirmation: Some(secret(PHRASE)),
-        }),
-        dialogs,
-    );
 }
 /// Identificador de la vista de consentimiento que hay en pantalla.
 fn preview_id(view: View) -> String {
@@ -376,16 +421,19 @@ struct Recorder {
     ids: Vec<String>,
 }
 impl Recorder {
-    fn act(&mut self, c: &mut Controller, action: Action, d: &Dialog) -> View {
+    fn act(&mut self, desk: &mut Desk, action: Action) -> View {
         let name = action.name();
-        let (view, events) = capture(|| c.dispatch(action, d));
+        let (view, events) = capture(|| desk.attempt(action));
         let completed = named(&events, "operation.completed");
         assert_eq!(completed.len(), 1, "{name}: un único cierre por acción");
         let done = completed[0];
         assert_eq!(done["operation"], name);
         let correlation = done["correlation_id"].as_str().unwrap().to_owned();
         assert_eq!(correlation.len(), 32, "{name}");
-        assert!(correlation.bytes().all(|b| b.is_ascii_hexdigit()), "{name}");
+        assert!(
+            correlation.bytes().all(|byte| byte.is_ascii_hexdigit()),
+            "{name}"
+        );
         assert!(done["duration_ms"].is_u64(), "{name}");
         assert_eq!(
             done["outcome"],
@@ -411,8 +459,8 @@ impl Recorder {
         self.collect_ids(&view);
         view
     }
-    fn ok(&mut self, c: &mut Controller, action: Action, d: &Dialog) -> View {
-        let view = self.act(c, action, d);
+    fn ok(&mut self, desk: &mut Desk, action: Action) -> View {
+        let view = self.act(desk, action);
         assert!(
             view.error.is_none(),
             "{}",
@@ -422,7 +470,9 @@ impl Recorder {
     }
     fn collect_ids(&mut self, view: &View) {
         match &view.screen {
-            Screen::Cases { cases, .. } => self.ids.extend(cases.iter().map(|c| c.id.clone())),
+            Screen::Cases { cases, .. } => {
+                self.ids.extend(cases.iter().map(|case| case.id.clone()))
+            }
             Screen::Case { case } => {
                 self.ids.push(case.receipt_id.clone());
                 self.ids
@@ -446,78 +496,9 @@ fn case_of(view: View) -> CaseView {
 fn level<'a>(events: &'a [Value], name: &str) -> Vec<&'a str> {
     named(events, name)
         .iter()
-        .map(|e| e["level"].as_str().unwrap())
+        .map(|event| event["level"].as_str().unwrap())
         .collect()
 }
-/// Fuente con una entrega inicial y lector con una petición sobre el 02.
-/// Devuelve el recibo y deja al lector desbloqueado con el expediente abierto.
-fn exchange_until_request(
-    c: &mut Controller,
-    d: &Dialog,
-    temp: &std::path::Path,
-) -> (String, PathBuf) {
-    unlock(c, DesktopMode::Source, d);
-    import_file(
-        c,
-        d,
-        ".txt",
-        include_bytes!("../../../../examples/whatsapp/android.txt"),
-    );
-    run(
-        c,
-        Action::PrepareRange(PrepareRange { start: 2, end: 4 }),
-        d,
-    );
-    run(
-        c,
-        Action::AcceptRange(AcceptRange {
-            boundaries: true,
-            participants: true,
-            warnings: true,
-        }),
-        d,
-    );
-    let ticket = preview_id(run(
-        c,
-        Action::PreviewInitial(PreviewInitial {
-            label: "Redacción ficticia".into(),
-            slots: vec![3],
-        }),
-        d,
-    ));
-    let initial = temp.join("initial.slines");
-    d.save.borrow_mut().push_back(initial.clone());
-    let id = case_of(run(
-        c,
-        Action::Commit(Commit {
-            preview_id: ticket,
-            confirm_all: false,
-            codes: false,
-        }),
-        d,
-    ))
-    .receipt_id;
-    unlock(c, DesktopMode::Viewer, d);
-    d.open.borrow_mut().push_back(initial);
-    let ticket = preview_id(run(c, Action::ChooseExchange {}, d));
-    run(
-        c,
-        Action::AcceptDelivery(AcceptDelivery { preview_id: ticket }),
-        d,
-    );
-    let request = temp.join("request.slines");
-    d.save.borrow_mut().push_back(request.clone());
-    run(
-        c,
-        Action::Request(Request {
-            position: 2,
-            codes: false,
-        }),
-        d,
-    );
-    (id, request)
-}
-
 /// Imagen de cámara sintética con el código de una trama.
 fn frame_action(matrix: &Matrix) -> Action {
     use base64::{Engine, prelude::BASE64_STANDARD};
@@ -544,11 +525,11 @@ fn frames_of(view: View, expected: OperationKind) -> Vec<Matrix> {
     frames
 }
 /// Enseña todas las tramas al lector, de la última a la primera.
-fn scan_all(c: &mut Controller, d: &Dialog, frames: &[Matrix]) -> View {
-    run(c, Action::ScanStart {}, d);
+fn scan_all(desk: &mut Desk, frames: &[Matrix]) -> View {
+    desk.run(Action::ScanStart {});
     let mut last = None;
     for (seen, matrix) in frames.iter().rev().enumerate() {
-        let view = run(c, frame_action(matrix), d);
+        let view = desk.run(frame_action(matrix));
         if seen + 1 < frames.len() {
             assert!(matches!(view.screen, Screen::Scan { received, total }
                     if received == seen + 1 && total == frames.len()));
@@ -561,6 +542,11 @@ fn slines_in(directory: &std::path::Path) -> usize {
     std::fs::read_dir(directory)
         .unwrap()
         .filter_map(Result::ok)
-        .filter(|e| e.path().extension().is_some_and(|e| e == "slines"))
+        .filter(|entry| {
+            entry
+                .path()
+                .extension()
+                .is_some_and(|extension| extension == "slines")
+        })
         .count()
 }

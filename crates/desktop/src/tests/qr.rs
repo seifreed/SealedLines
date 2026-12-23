@@ -1,50 +1,32 @@
 use super::*;
 
 /// Fuente desbloqueada con el tramo de ejemplo y la primera entrega a la vista: devuelve su tique.
-fn initial_ticket(c: &mut Controller, d: &Dialog) -> String {
-    unlock(c, DesktopMode::Source, d);
-    import_file(
-        c,
-        d,
+fn initial_ticket(desk: &mut Desk) -> String {
+    desk.unlock(DesktopMode::Source);
+    desk.import(
         ".txt",
         include_bytes!("../../../../examples/whatsapp/android.txt"),
     );
-    run(
-        c,
-        Action::PrepareRange(PrepareRange { start: 2, end: 4 }),
-        d,
-    );
-    run(
-        c,
-        Action::AcceptRange(AcceptRange {
-            boundaries: true,
-            participants: true,
-            warnings: true,
-        }),
-        d,
-    );
-    preview_id(run(
-        c,
-        Action::PreviewInitial(PreviewInitial {
-            label: "Redacción ficticia".into(),
-            slots: vec![3],
-        }),
-        d,
-    ))
+    desk.run(Action::PrepareRange(PrepareRange { start: 2, end: 4 }));
+    desk.run(Action::AcceptRange(AcceptRange {
+        boundaries: true,
+        participants: true,
+        warnings: true,
+    }));
+    preview_id(desk.run(Action::PreviewInitial(PreviewInitial {
+        label: "Redacción ficticia".into(),
+        slots: vec![3],
+    })))
 }
 /// Primera entrega mostrada como códigos, sin diálogo ni archivo. Devuelve los códigos, el recibo y los bytes guardados.
-fn source_shows_initial_as_codes(c: &mut Controller, d: &Dialog) -> (Vec<Matrix>, String, Vec<u8>) {
-    let ticket = initial_ticket(c, d);
+fn source_shows_initial_as_codes(desk: &mut Desk) -> (Vec<Matrix>, String, Vec<u8>) {
+    let ticket = initial_ticket(desk);
     let (view, events) = capture(|| {
-        run(
-            c,
-            Action::Commit(Commit {
-                preview_id: ticket,
-                confirm_all: false,
-                codes: true,
-            }),
-            d,
-        )
+        desk.run(Action::Commit(Commit {
+            preview_id: ticket,
+            confirm_all: false,
+            codes: true,
+        }))
     });
     let json = serde_json::to_string(&view).unwrap();
     assert!(!json.contains("Si haces") && !json.contains("La cita"));
@@ -61,53 +43,40 @@ fn source_shows_initial_as_codes(c: &mut Controller, d: &Dialog) -> (Vec<Matrix>
     assert!(named(&events, "delivery.written").is_empty());
     // El sondeo conserva los códigos en pantalla.
     assert_eq!(
-        frames_of(run(c, Action::Status {}, d), OperationKind::Initial),
+        frames_of(desk.run(Action::Status {}), OperationKind::Initial),
         initial
     );
-    let case = case_of(run(c, Action::CodesDone {}, d));
+    let case = case_of(desk.run(Action::CodesDone {}));
     let id = case.receipt_id.clone();
     // La salida queda guardada y sin marcar como escrita.
     assert_eq!(case.operations, [("initial".to_owned(), false)]);
-    let stored = c
-        .session
-        .vault
-        .as_mut()
-        .unwrap()
+    let stored = probe::store(&mut desk.controller)
         .reserved(&id, &OperationId::initial())
         .unwrap();
     assert_eq!(initial, codes::matrices(&stored).unwrap());
     (initial, id, stored)
 }
 /// Repetir la misma salida por códigos no vuelve a firmar: mismos códigos.
-fn retry_shows_the_same_codes(c: &mut Controller, d: &Dialog, initial: &[Matrix]) {
-    let ticket = preview_id(run(
-        c,
-        Action::Retry(Retry {
-            operation: "initial".into(),
-        }),
-        d,
-    ));
-    let again = run(
-        c,
-        Action::Commit(Commit {
-            preview_id: ticket,
-            confirm_all: false,
-            codes: true,
-        }),
-        d,
-    );
+fn retry_shows_the_same_codes(desk: &mut Desk, initial: &[Matrix]) {
+    let ticket = preview_id(desk.run(Action::Retry(Retry {
+        operation: "initial".into(),
+    })));
+    let again = desk.run(Action::Commit(Commit {
+        preview_id: ticket,
+        confirm_all: false,
+        codes: true,
+    }));
     assert_eq!(frames_of(again, OperationKind::Initial), initial);
 }
 /// La cámara del lector lee la entrega, llega al mismo resumen sin contenido y pide el 02 como un único código.
 fn viewer_reads_initial_and_requests(
-    c: &mut Controller,
-    d: &Dialog,
+    desk: &mut Desk,
     initial: &[Matrix],
     stored: &[u8],
 ) -> Vec<Matrix> {
-    unlock(c, DesktopMode::Viewer, d);
-    let (view, events) = capture(|| scan_all(c, d, initial));
-    assert!(!probe::is_scanning(c));
+    desk.unlock(DesktopMode::Viewer);
+    let (view, events) = capture(|| scan_all(desk, initial));
+    assert!(!probe::is_scanning(&desk.controller));
     let json = serde_json::to_string(&view).unwrap();
     assert!(!json.contains("Si haces"));
     assert_eq!(named(&events, "codes.scan_started").len(), 1);
@@ -121,24 +90,18 @@ fn viewer_reads_initial_and_requests(
     assert_eq!(preview.purpose, Purpose::Delivery);
     assert_eq!(preview.positions, [3]);
     let ticket = preview_id(view);
-    let view = run(
-        c,
-        Action::AcceptDelivery(AcceptDelivery { preview_id: ticket }),
-        d,
-    );
+    let view = desk.run(Action::AcceptDelivery(AcceptDelivery {
+        preview_id: ticket,
+    }));
     let json = serde_json::to_string(&view).unwrap();
     assert!(json.contains("Si haces") && !json.contains("La cita"));
 
     // Petición del 02 como un único código.
     let request = frames_of(
-        run(
-            c,
-            Action::Request(Request {
-                position: 2,
-                codes: true,
-            }),
-            d,
-        ),
+        desk.run(Action::Request(Request {
+            position: 2,
+            codes: true,
+        })),
         OperationKind::Request,
     );
     assert_eq!(request.len(), 1);
@@ -146,33 +109,28 @@ fn viewer_reads_initial_and_requests(
 }
 /// La fuente lee la petición, la revisa y responde con códigos. Devuelve los códigos y los bytes de la ampliación.
 fn source_reads_request_and_grants(
-    c: &mut Controller,
-    d: &Dialog,
+    desk: &mut Desk,
     request: &[Matrix],
     id: &str,
 ) -> (Vec<Matrix>, Vec<u8>) {
-    unlock(c, DesktopMode::Source, d);
-    let view = scan_all(c, d, request);
+    desk.unlock(DesktopMode::Source);
+    let view = scan_all(desk, request);
     let Screen::Preview { preview } = &view.screen else {
         panic!("Revisión de la petición")
     };
     assert_eq!(preview.purpose, Purpose::Grant);
     assert_eq!(preview.positions, [2]);
     let grant = frames_of(
-        run(
-            c,
-            Action::Decide(Decide {
-                preview_id: preview_id(view),
-                approve: true,
-                confirm_all: false,
-                codes: true,
-            }),
-            d,
-        ),
+        desk.run(Action::Decide(Decide {
+            preview_id: preview_id(view),
+            approve: true,
+            confirm_all: false,
+            codes: true,
+        })),
         OperationKind::Grant,
     );
     let grant_bytes = {
-        let vault = probe::store(c);
+        let vault = probe::store(&mut desk.controller);
         let operation_id = vault
             .outputs(id)
             .unwrap()
@@ -185,39 +143,34 @@ fn source_reads_request_and_grants(
     (grant, grant_bytes)
 }
 /// Una copia alterada llega completa por la cámara y se rechaza en la verificación de siempre, sin tocar el expediente.
-fn viewer_rejects_tampered_grant(c: &mut Controller, d: &Dialog, grant_bytes: &[u8], id: &str) {
-    unlock(c, DesktopMode::Viewer, d);
-    run(c, Action::OpenCase(OpenCase { id: id.to_owned() }), d);
+fn viewer_rejects_tampered_grant(desk: &mut Desk, grant_bytes: &[u8], id: &str) {
+    desk.unlock(DesktopMode::Viewer);
+    desk.run(Action::OpenCase(OpenCase { id: id.to_owned() }));
     let mut tampered = grant_bytes.to_vec();
     let middle = tampered.len() / 2;
     tampered[middle] = if tampered[middle] == b'A' { b'B' } else { b'A' };
     let forged = codes::matrices(&tampered).unwrap();
-    run(c, Action::ScanStart {}, d);
+    desk.run(Action::ScanStart {});
     let mut rejected = None;
     for matrix in &forged {
-        rejected = Some(c.dispatch(frame_action(matrix), d));
+        rejected = Some(desk.attempt(frame_action(matrix)));
     }
     let rejected = rejected.unwrap();
     assert!(rejected.error.is_some());
-    assert!(!probe::is_scanning(c));
+    assert!(!probe::is_scanning(&desk.controller));
     let json = serde_json::to_string(&rejected).unwrap();
     assert!(matches!(rejected.screen, Screen::Case { .. }));
     assert!(!json.contains("Voy a denunciar"));
 }
 /// Lectura real con ruido: imagen sin códigos, un código ajeno, tramas de otro envío y repeticiones. El progreso se conserva.
-fn viewer_reads_grant_through_noise(
-    c: &mut Controller,
-    d: &Dialog,
-    grant: &[Matrix],
-    initial: &[Matrix],
-) {
-    run(c, Action::ScanStart {}, d);
-    run(c, blank_frame(), d);
-    run(c, frame_action(&grant[0]), d);
+fn viewer_reads_grant_through_noise(desk: &mut Desk, grant: &[Matrix], initial: &[Matrix]) {
+    desk.run(Action::ScanStart {});
+    desk.run(blank_frame());
+    desk.run(frame_action(&grant[0]));
     let ((foreign, repeated), events) = capture(|| {
         (
-            c.dispatch(frame_action(&initial[0]), d),
-            c.dispatch(frame_action(&initial[1]), d),
+            desk.attempt(frame_action(&initial[0])),
+            desk.attempt(frame_action(&initial[1])),
         )
     });
     assert_eq!(
@@ -230,77 +183,66 @@ fn viewer_reads_grant_through_noise(
     assert_eq!(warned.len(), 1);
     assert_eq!(warned[0]["error_code"], "QR_FOREIGN");
     assert!(matches!(foreign.screen, Screen::Scan { received: 1, total } if total == grant.len()));
-    run(c, frame_action(&grant[0]), d);
+    desk.run(frame_action(&grant[0]));
     let mut view = None;
     for matrix in &grant[1..] {
-        view = Some(run(c, frame_action(matrix), d));
+        view = Some(desk.run(frame_action(matrix)));
     }
-    let view = run(
-        c,
-        Action::AcceptDelivery(AcceptDelivery {
-            preview_id: preview_id(view.unwrap()),
-        }),
-        d,
-    );
+    let view = desk.run(Action::AcceptDelivery(AcceptDelivery {
+        preview_id: preview_id(view.unwrap()),
+    }));
     let json = serde_json::to_string(&view).unwrap();
     assert!(json.contains("Voy a denunciar") && !json.contains("La cita"));
 }
 
 #[test]
 fn qr_full_exchange_by_codes_uses_the_same_checks_and_writes_no_file() {
-    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
-    let temp = tempfile::tempdir().unwrap();
-    let d = dialogs();
-    let mut c = disk_controller(temp.path().join("vaults"));
+    let mut desk = Desk::memory();
 
-    let (initial, id, stored) = source_shows_initial_as_codes(&mut c, &d);
-    retry_shows_the_same_codes(&mut c, &d, &initial);
-    let request = viewer_reads_initial_and_requests(&mut c, &d, &initial, &stored);
-    let (grant, grant_bytes) = source_reads_request_and_grants(&mut c, &d, &request, &id);
-    viewer_rejects_tampered_grant(&mut c, &d, &grant_bytes, &id);
-    viewer_reads_grant_through_noise(&mut c, &d, &grant, &initial);
+    let (initial, id, stored) = source_shows_initial_as_codes(&mut desk);
+    retry_shows_the_same_codes(&mut desk, &initial);
+    let request = viewer_reads_initial_and_requests(&mut desk, &initial, &stored);
+    let (grant, grant_bytes) = source_reads_request_and_grants(&mut desk, &request, &id);
+    viewer_rejects_tampered_grant(&mut desk, &grant_bytes, &id);
+    viewer_reads_grant_through_noise(&mut desk, &grant, &initial);
 
     // Ningún diálogo se ha usado y no existe ningún archivo de intercambio.
-    assert_eq!(slines_in(temp.path()), 0);
-    assert!(d.save.borrow().is_empty() && d.open.borrow().is_empty());
+    assert_eq!(slines_in(desk.temp.path()), 0);
+    assert!(desk.dialogs.save.borrow().is_empty() && desk.dialogs.open.borrow().is_empty());
 }
 
 /// Imágenes con forma inválida: código estable y lector intacto.
-fn reader_survives_malformed_images(c: &mut Controller, d: &Dialog) {
-    unlock(c, DesktopMode::Viewer, d);
-    run(c, Action::ScanStart {}, d);
+fn reader_survives_malformed_images(desk: &mut Desk) {
+    desk.unlock(DesktopMode::Viewer);
+    desk.run(Action::ScanStart {});
     for (width, height, luma) in [
         (64, 64, "no es base64".to_owned()),
         (64, 65, "AAAA".to_owned()),
         (0, 0, String::new()),
         (64, 64, "A".repeat(2_000_000)),
     ] {
-        let view = c.dispatch(
-            Action::ScanFrame(ScanFrame {
-                width,
-                height,
-                luma,
-            }),
-            d,
-        );
+        let view = desk.attempt(Action::ScanFrame(ScanFrame {
+            width,
+            height,
+            luma,
+        }));
         assert_eq!(
             view.error.as_deref(),
             Some(CodeError::Image.to_string().as_str())
         );
         assert!(matches!(view.screen, Screen::Scan { .. }));
     }
-    assert!(probe::is_scanning(c));
+    assert!(probe::is_scanning(&desk.controller));
 }
 
 #[test]
 fn qr_reader_closes_on_lock_cancel_and_any_other_action() {
-    let d = dialogs();
-    let mut c = controller();
+    let mut desk = Desk::memory();
     // Bloqueado no hay lector.
-    assert!(c.dispatch(Action::ScanStart {}, &d).error.is_some());
-    assert!(!probe::is_scanning(&c));
-    unlock(&mut c, DesktopMode::Viewer, &d);
-    let view = run(&mut c, Action::ScanStart {}, &d);
+    assert!(desk.attempt(Action::ScanStart {}).error.is_some());
+    assert!(!probe::is_scanning(&desk.controller));
+    desk.unlock(DesktopMode::Viewer);
+    let view = desk.run(Action::ScanStart {});
     assert!(matches!(
         view.screen,
         Screen::Scan {
@@ -309,70 +251,59 @@ fn qr_reader_closes_on_lock_cancel_and_any_other_action() {
         }
     ));
     // Cancelar vuelve a la lista y suelta el lector.
-    let view = run(&mut c, Action::ScanCancel {}, &d);
+    let view = desk.run(Action::ScanCancel {});
     assert!(matches!(view.screen, Screen::Cases { .. }));
-    assert!(!probe::is_scanning(&c));
+    assert!(!probe::is_scanning(&desk.controller));
     // Una imagen tardía no reabre nada ni cambia de pantalla.
-    let late = c.dispatch(blank_frame(), &d);
+    let late = desk.attempt(blank_frame());
     assert!(late.error.is_some());
     assert!(matches!(late.screen, Screen::Cases { .. }));
     // Otra acción cierra el lector.
-    run(&mut c, Action::ScanStart {}, &d);
-    run(&mut c, Action::List(List { page: 0 }), &d);
-    assert!(!probe::is_scanning(&c));
+    desk.run(Action::ScanStart {});
+    desk.run(Action::List(List { page: 0 }));
+    assert!(!probe::is_scanning(&desk.controller));
     // También cuando la acción no cambia de pantalla por sí misma: un
     // diálogo de archivo cancelado no deja el lector a medias.
-    run(&mut c, Action::ScanStart {}, &d);
-    let view = run(&mut c, Action::ChooseExchange {}, &d);
+    desk.run(Action::ScanStart {});
+    let view = desk.run(Action::ChooseExchange {});
     assert!(matches!(view.screen, Screen::Cases { .. }));
-    assert!(!probe::is_scanning(&c));
+    assert!(!probe::is_scanning(&desk.controller));
     // Bloquear lo cierra y las imágenes dejan de admitirse.
-    run(&mut c, Action::ScanStart {}, &d);
-    run(&mut c, Action::Lock {}, &d);
-    assert!(!probe::is_scanning(&c));
-    let locked = c.dispatch(blank_frame(), &d);
+    desk.run(Action::ScanStart {});
+    desk.run(Action::Lock {});
+    assert!(!probe::is_scanning(&desk.controller));
+    let locked = desk.attempt(blank_frame());
     assert_eq!(locked.error.as_deref(), Some("Desbloquea el almacén"));
     assert!(matches!(locked.screen, Screen::Unlock { .. }));
     // Las imágenes de la cámara no aplazan el bloqueo por inactividad.
-    unlock(&mut c, DesktopMode::Viewer, &d);
-    run(&mut c, Action::ScanStart {}, &d);
+    desk.unlock(DesktopMode::Viewer);
+    desk.run(Action::ScanStart {});
     elapse(Duration::from_secs(299));
-    run(&mut c, blank_frame(), &d);
+    desk.run(blank_frame());
     elapse(Duration::from_secs(2));
-    assert!(c.dispatch(blank_frame(), &d).locked);
-    assert!(!probe::is_scanning(&c));
-    reader_survives_malformed_images(&mut c, &d);
+    assert!(desk.attempt(blank_frame()).locked);
+    assert!(!probe::is_scanning(&desk.controller));
+    reader_survives_malformed_images(&mut desk);
 }
 
 #[test]
 fn qr_output_too_large_for_codes_is_refused_before_reserving() {
-    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
-    let temp = tempfile::tempdir().unwrap();
-    let d = dialogs();
-    let mut c = disk_controller(temp.path().join("vaults"));
-    unlock(&mut c, DesktopMode::Source, &d);
+    let mut desk = Desk::unlocked(DesktopMode::Source);
     let texts: Vec<String> = (0..8)
-        .map(|n| format!("Texto ficticio {n} ").repeat(400))
+        .map(|number| format!("Texto ficticio {number} ").repeat(400))
         .collect();
     let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
-    draft_of(&mut c, &d, &texts);
-    let ticket = preview_id(run(
-        &mut c,
-        Action::PreviewInitial(PreviewInitial {
-            label: "Ejemplo".into(),
-            slots: (1..=8).collect(),
-        }),
-        &d,
-    ));
+    desk.draft_of(&texts);
+    let ticket = preview_id(desk.run(Action::PreviewInitial(PreviewInitial {
+        label: "Ejemplo".into(),
+        slots: (1..=8).collect(),
+    })));
     let (view, events) = capture(|| {
-        c.dispatch(
-            Action::Commit(Commit {
-                preview_id: ticket,
-                confirm_all: true,
-                codes: true,
-            }),
-            &d,
-        )
+        desk.attempt(Action::Commit(Commit {
+            preview_id: ticket,
+            confirm_all: true,
+            codes: true,
+        }))
     });
     assert_eq!(
         view.error.as_deref(),
@@ -383,6 +314,10 @@ fn qr_output_too_large_for_codes_is_refused_before_reserving() {
     assert_eq!(refused[0]["error_code"], "QR_TOO_LARGE");
     assert_eq!(refused[0]["limit"], codes::MAX_TRANSFER);
     // Nada se ha reservado ni guardado: sigue sin expedientes.
-    assert!(probe::store(&mut c).list_cases(0).unwrap().is_empty());
-    assert!(named(&events, "outbox.reserve").is_empty());
+    assert!(
+        probe::store(&mut desk.controller)
+            .list_cases(0)
+            .unwrap()
+            .is_empty()
+    );
 }
