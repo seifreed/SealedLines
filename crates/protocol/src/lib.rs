@@ -14,7 +14,7 @@ pub use viewer::{
 
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
 use serde_json::Value;
-use std::{fmt, sync::LazyLock};
+use std::{fmt, sync::LazyLock, time::Instant};
 
 pub const DELIVERY_LIMIT: usize = 12 * 1024 * 1024;
 pub const REQUEST_LIMIT: usize = 4096;
@@ -84,8 +84,60 @@ pub enum Document {
     Disclosure,
 }
 
+impl Document {
+    /// Nombre fijo para diagnóstico: no depende del contenido.
+    fn token(self) -> &'static str {
+        match self {
+            Self::Envelope => "envelope",
+            Self::Header => "header",
+            Self::Delivery => "delivery",
+            Self::Receipt => "receipt",
+            Self::Disclosure => "disclosure",
+        }
+    }
+}
+
+/// Rechazo estructural con lo necesario para registrarlo una sola vez.
+struct Rejection {
+    error: Error,
+    /// Límite superado, cuando esa fue la causa.
+    limit: Option<usize>,
+    reason: Option<&'static str>,
+    /// Un documento anidado ya dejó constancia de este rechazo.
+    logged: bool,
+}
+impl From<Error> for Rejection {
+    fn from(error: Error) -> Self {
+        Self {
+            error,
+            limit: None,
+            reason: None,
+            logged: false,
+        }
+    }
+}
+fn over(limit: usize) -> Rejection {
+    Rejection {
+        limit: Some(limit),
+        ..Error::Limit.into()
+    }
+}
+fn nested(error: Error) -> Rejection {
+    Rejection {
+        logged: true,
+        ..error.into()
+    }
+}
+fn because(reason: &'static str, error: Error) -> Rejection {
+    Rejection {
+        reason: Some(reason),
+        ..error.into()
+    }
+}
+
 static VALIDATORS: LazyLock<[jsonschema::Validator; 5]> = LazyLock::new(|| {
-    [
+    let started = Instant::now();
+    let validators = [
         include_str!("../../../schemas/envelope.schema.json"),
         include_str!("../../../schemas/header.schema.json"),
         include_str!("../../../schemas/delivery.schema.json"),
@@ -96,11 +148,54 @@ static VALIDATORS: LazyLock<[jsonschema::Validator; 5]> = LazyLock::new(|| {
         let schema: Value = serde_json::from_str(schema).expect("Esquema integrado válido");
         jsonschema::meta::validate(&schema).expect("Contrato JSON Schema 2020-12 válido");
         jsonschema::validator_for(&schema).expect("Contrato integrado compilable sin red")
-    })
+    });
+    tracing::debug!(
+        event_name = "schema.initialized",
+        count = validators.len(),
+        duration_ms = elapsed_ms(started),
+        "Esquemas integrados compilados"
+    );
+    validators
 });
+
+pub(crate) fn elapsed_ms(started: Instant) -> u64 {
+    u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
 
 /// Devuelve JSON no verificado. No debe proyectarse a una vista de mensajes.
 pub fn read_document(document: Document, bytes: &[u8]) -> Result<Value, Error> {
+    match read_inner(document, bytes) {
+        Ok(value) => {
+            // Las revelaciones se leen una vez por línea: no dejan evento propio,
+            // ni siquiera en TRACE, para no describir la longitud de cada mensaje.
+            if !matches!(document, Document::Disclosure) {
+                tracing::trace!(
+                    event_name = "document.read",
+                    kind = document.token(),
+                    bytes = bytes.len(),
+                    "Documento con estructura válida"
+                );
+            }
+            Ok(value)
+        }
+        Err(rejection) => {
+            if !rejection.logged {
+                tracing::debug!(
+                    event_name = "document.rejected",
+                    error_code = rejection.error.code(),
+                    kind = document.token(),
+                    bytes = bytes.len(),
+                    limit = rejection.limit,
+                    reason = rejection.reason,
+                    "Documento rechazado por su estructura"
+                );
+            }
+            Err(rejection.error)
+        }
+    }
+}
+
+fn read_inner(document: Document, bytes: &[u8]) -> Result<Value, Rejection> {
     let limit = match document {
         Document::Envelope => DELIVERY_LIMIT,
         Document::Header => 1024,
@@ -109,9 +204,9 @@ pub fn read_document(document: Document, bytes: &[u8]) -> Result<Value, Error> {
         Document::Disclosure => 32 * 1024,
     };
     if bytes.len() > limit {
-        return Err(Error::Limit);
+        return Err(over(limit));
     }
-    let value = strict::parse(bytes)?;
+    let value = strict::parse_classified(bytes).map_err(|reason| because(reason, Error::Format))?;
     if matches!(
         document,
         Document::Envelope | Document::Delivery | Document::Receipt
@@ -120,16 +215,16 @@ pub fn read_document(document: Document, bytes: &[u8]) -> Result<Value, Error> {
         .and_then(Value::as_u64)
         .is_some_and(|v| v != 1)
     {
-        return Err(Error::Version);
+        return Err(Error::Version.into());
     }
     if matches!(document, Document::Envelope)
         && value.get("kind").and_then(Value::as_str) == Some("request")
         && bytes.len() > REQUEST_LIMIT
     {
-        return Err(Error::Limit);
+        return Err(over(REQUEST_LIMIT));
     }
     if !VALIDATORS[document as usize].is_valid(&value) {
-        return Err(Error::Format);
+        return Err(because("schema", Error::Format));
     }
     match document {
         Document::Envelope => {
@@ -138,7 +233,7 @@ pub fn read_document(document: Document, bytes: &[u8]) -> Result<Value, Error> {
                 decode(key["y"].as_str().ok_or(Error::Format)?, 32, Some(32))?;
             }
             if let Some(delivery) = value.get("delivery") {
-                read_compact(delivery.as_str().ok_or(Error::Format)?)?;
+                read_compact(delivery.as_str().ok_or(Error::Format)?).map_err(nested)?;
             }
             if let Some(id) = value.get("receiptId") {
                 decode(id.as_str().ok_or(Error::Format)?, 32, Some(32))?;
@@ -147,7 +242,7 @@ pub fn read_document(document: Document, bytes: &[u8]) -> Result<Value, Error> {
         Document::Delivery => {
             let slots = value["slots"].as_array().ok_or(Error::Format)?;
             if slots.windows(2).any(|s| s[0].as_u64() >= s[1].as_u64()) {
-                return Err(Error::Profile);
+                return Err(because("slot_order", Error::Profile));
             }
             decode(
                 value["receiptId"].as_str().ok_or(Error::Format)?,
@@ -156,49 +251,49 @@ pub fn read_document(document: Document, bytes: &[u8]) -> Result<Value, Error> {
             )?;
             let presentation = value["presentation"].as_str().ok_or(Error::Format)?;
             if presentation.len() > 8 * 1024 * 1024 {
-                return Err(Error::Limit);
+                return Err(over(8 * 1024 * 1024));
             }
             let mut parts = presentation.split('~');
             let receipt = parts.next().ok_or(Error::Format)?;
             if receipt.len() > 256 * 1024 {
-                return Err(Error::Limit);
+                return Err(over(256 * 1024));
             }
-            read_compact(receipt)?;
+            read_compact(receipt).map_err(nested)?;
             for disclosure in parts.filter(|p| !p.is_empty()) {
                 if disclosure.len() > 32 * 1024 {
-                    return Err(Error::Limit);
+                    return Err(over(32 * 1024));
                 }
                 let bytes = decode(disclosure, 32 * 1024, None)?;
-                read_document(Document::Disclosure, &bytes)?;
+                read_document(Document::Disclosure, &bytes).map_err(nested)?;
             }
         }
         Document::Receipt => {
             let n = value["n"].as_u64().ok_or(Error::Format)?;
             if value.as_object().ok_or(Error::Format)?.len() != n as usize + 4 {
-                return Err(Error::Profile);
+                return Err(because("claim_count", Error::Profile));
             }
             let mut digests = std::collections::HashSet::new();
             for slot in 1..=n {
                 let digest = value[format!("m{slot:03}")]["_sd"][0]
                     .as_str()
-                    .ok_or(Error::Profile)?;
+                    .ok_or(because("digest", Error::Profile))?;
                 decode(digest, 32, Some(32))?;
                 if !digests.insert(digest) {
-                    return Err(Error::Profile);
+                    return Err(because("digest", Error::Profile));
                 }
             }
         }
         Document::Disclosure => {
             let salt = decode(value[0].as_str().ok_or(Error::Format)?, 64, None)?;
             if salt.len() < 16 {
-                return Err(Error::Profile);
+                return Err(because("salt", Error::Profile));
             }
             let text = value[2]["text"].as_str().ok_or(Error::Format)?;
             if text.len() > 8192 {
-                return Err(Error::Limit);
+                return Err(over(8192));
             }
             if text.trim().is_empty() || text.contains(['\0', '\r']) {
-                return Err(Error::Profile);
+                return Err(because("text", Error::Profile));
             }
         }
         Document::Header => {}
@@ -206,34 +301,182 @@ pub fn read_document(document: Document, bytes: &[u8]) -> Result<Value, Error> {
     Ok(value)
 }
 
-fn decode(text: &str, limit: usize, exact: Option<usize>) -> Result<Vec<u8>, Error> {
+fn decode(text: &str, limit: usize, exact: Option<usize>) -> Result<Vec<u8>, Rejection> {
     let bytes = BASE64_URL_SAFE_NO_PAD
         .decode(text)
-        .map_err(|_| Error::Format)?;
+        .map_err(|_| because("base64", Error::Format))?;
     if bytes.len() > limit {
-        return Err(Error::Limit);
+        return Err(over(limit));
     }
     if exact.is_some_and(|n| bytes.len() != n) || BASE64_URL_SAFE_NO_PAD.encode(&bytes) != text {
-        return Err(Error::Format);
+        return Err(because("base64", Error::Format));
     }
     Ok(bytes)
 }
 
 /// Separa un JWS sin verificar su firma ni interpretar el contenido como fiable.
 pub fn read_compact(compact: &str) -> Result<(Value, Vec<u8>), Error> {
+    compact_inner(compact).map_err(|rejection| {
+        if !rejection.logged {
+            tracing::debug!(
+                event_name = "document.rejected",
+                error_code = rejection.error.code(),
+                kind = "compact",
+                bytes = compact.len(),
+                limit = rejection.limit,
+                reason = rejection.reason,
+                "Documento rechazado por su estructura"
+            );
+        }
+        rejection.error
+    })
+}
+
+fn compact_inner(compact: &str) -> Result<(Value, Vec<u8>), Rejection> {
     if compact.len() > DELIVERY_LIMIT {
-        return Err(Error::Limit);
+        return Err(over(DELIVERY_LIMIT));
     }
     let parts: Vec<_> = compact.split('.').collect();
     if parts.len() != 3 {
-        return Err(Error::Format);
+        return Err(because("segments", Error::Format));
     }
     if parts[0].len() > 1366 {
-        return Err(Error::Limit);
+        return Err(over(1366));
     }
     let header = decode(parts[0], 1024, None)?;
-    let header = read_document(Document::Header, &header)?;
+    let header = read_document(Document::Header, &header).map_err(nested)?;
     let payload = decode(parts[1], DELIVERY_LIMIT, None)?;
     decode(parts[2], 64, Some(64))?;
     Ok((header, payload))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sealedlines_diagnostics::testing::{capture, named};
+    const INITIAL: &[u8] = include_bytes!("../../../examples/interop/01-inicial.slines");
+
+    #[test]
+    fn log_document_rejection_once_with_kind_and_cause() {
+        let long = format!(
+            r#"{{"v":1,"kind":"request","relleno":"{}"}}"#,
+            "CENTINELA".repeat(600)
+        );
+        let deep = format!("{}0{}", "[".repeat(13), "]".repeat(13));
+        for (document, bytes, code, kind, limit, reason) in [
+            (
+                Document::Header,
+                [b'a'; 1025].as_slice(),
+                "PROTO_LIMIT",
+                "header",
+                Some(1024),
+                None,
+            ),
+            (
+                Document::Envelope,
+                long.as_bytes(),
+                "PROTO_LIMIT",
+                "envelope",
+                Some(REQUEST_LIMIT),
+                None,
+            ),
+            (
+                Document::Envelope,
+                br#"{"v":2,"kind":"CENTINELA"}"#,
+                "PROTO_VERSION",
+                "envelope",
+                None,
+                None,
+            ),
+            (
+                Document::Envelope,
+                br#"{"v":1,"kind":"CENTINELA"}"#,
+                "PROTO_FORMAT",
+                "envelope",
+                None,
+                Some("schema"),
+            ),
+            (
+                Document::Receipt,
+                br#"{"CENTINELA":1,"CENTINELA":2}"#,
+                "PROTO_FORMAT",
+                "receipt",
+                None,
+                Some("duplicate_key"),
+            ),
+            (
+                Document::Disclosure,
+                deep.as_bytes(),
+                "PROTO_FORMAT",
+                "disclosure",
+                None,
+                Some("depth"),
+            ),
+            (
+                Document::Delivery,
+                br#"["CENTINELA""#,
+                "PROTO_FORMAT",
+                "delivery",
+                None,
+                Some("syntax"),
+            ),
+        ] {
+            let (result, events) = capture(|| read_document(document, bytes).map(|_| ()));
+            assert_eq!(result.unwrap_err().code(), code);
+            assert_eq!(events.len(), 1, "{kind} {code}");
+            let event = named(&events, "document.rejected")[0];
+            assert_eq!(event["level"], "DEBUG");
+            assert_eq!(event["error_code"], code);
+            assert_eq!(event["kind"], kind);
+            assert_eq!(event["bytes"], bytes.len());
+            assert_eq!(
+                event.get("limit").and_then(Value::as_u64),
+                limit.map(|l| l as u64)
+            );
+            assert_eq!(event.get("reason").and_then(Value::as_str), reason);
+            let line = event.to_string();
+            assert!(!line.contains("CENTINELA") && !line.contains("[redacted]"));
+        }
+    }
+    #[test]
+    fn log_nested_rejection_is_reported_by_the_innermost_document() {
+        // Cabecera JOSE con un campo que el esquema no admite.
+        let header = BASE64_URL_SAFE_NO_PAD.encode(br#"{"alg":"ES256","CENTINELA":1}"#);
+        let compact = format!("{header}.e30.{}", BASE64_URL_SAFE_NO_PAD.encode([0; 64]));
+        let mut envelope: Value = serde_json::from_slice(INITIAL).unwrap();
+        envelope["delivery"] = compact.into();
+        let bytes = serde_json::to_vec(&envelope).unwrap();
+        let (result, events) = capture(|| read_document(Document::Envelope, &bytes).map(|_| ()));
+        assert!(result.is_err());
+        let rejected = named(&events, "document.rejected");
+        assert_eq!(rejected.len(), 1);
+        assert_eq!(rejected[0]["kind"], "header");
+        assert!(
+            !serde_json::to_string(&events)
+                .unwrap()
+                .contains("CENTINELA")
+        );
+
+        let (result, events) = capture(|| read_compact("a.b").map(|_| ()));
+        assert_eq!(result, Err(Error::Format));
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["kind"], "compact");
+        assert_eq!(events[0]["reason"], "segments");
+        assert_eq!(events[0]["bytes"], 3);
+    }
+    #[test]
+    fn log_valid_documents_only_at_trace_and_never_per_disclosure() {
+        let (result, events) = capture(|| read_document(Document::Envelope, INITIAL).map(|_| ()));
+        assert!(result.is_ok());
+        let read = named(&events, "document.read");
+        assert!(!read.is_empty());
+        for event in &events {
+            if event["event_name"] != "schema.initialized" {
+                assert_eq!(event["level"], "TRACE");
+                assert_ne!(event["kind"], "disclosure");
+            }
+        }
+        assert_eq!(read.last().unwrap()["kind"], "envelope");
+        assert_eq!(read.last().unwrap()["bytes"], INITIAL.len());
+    }
 }

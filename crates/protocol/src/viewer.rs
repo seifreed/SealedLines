@@ -2,10 +2,13 @@ use crate::{Document, Error, read_compact, read_document};
 use affinidi_sd_jwt::{
     JwtVerifier, SdHasher, SdJwt, SdJwtError, Sha256Hasher, VerificationOptions, verifier,
 };
-use jsonwebtoken::{Algorithm, DecodingKey, Validation};
+use jsonwebtoken::{Algorithm, DecodingKey, Validation, errors::ErrorKind};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeMap, HashMap};
+use std::{
+    collections::{BTreeMap, HashMap},
+    time::Instant,
+};
 use zeroize::Zeroizing;
 
 #[derive(Serialize, Deserialize)]
@@ -128,10 +131,15 @@ impl ViewerCase {
             .map_err(|_| Error::Format)
     }
     pub(crate) fn restore(bytes: &[u8]) -> Result<Self, Error> {
-        let snapshot: Snapshot = serde_json::from_slice(bytes).map_err(|_| Error::Format)?;
-        let mut result = Self::open(verify_initial(snapshot.initial.as_bytes())?)?;
+        let started = Instant::now();
+        let snapshot: Snapshot = serde_json::from_slice(bytes)
+            .map_err(|_| restore_failed("snapshot_json", Error::Format))?;
+        let initial = verify_initial(snapshot.initial.as_bytes())
+            .map_err(|e| restore_failed("initial_verify", e))?;
+        let mut result = Self::open(initial).map_err(|e| restore_failed("initial_open", e))?;
         for (slot, bytes, active) in snapshot.requests {
-            let request = read_document(Document::Envelope, bytes.as_bytes())?;
+            let request = read_document(Document::Envelope, bytes.as_bytes())
+                .map_err(|e| restore_failed("request_document", e))?;
             if request["kind"] != "request"
                 || request["receiptId"] != result.receipt_id
                 || request["slot"].as_u64() != Some(slot as u64)
@@ -140,22 +148,27 @@ impl ViewerCase {
                 || result.lines.contains_key(&slot)
                 || result.requests.contains_key(&slot)
             {
-                return Err(Error::RequestMismatch);
+                return Err(restore_failed("request_binding", Error::RequestMismatch));
             }
             let id = request["requestId"]
                 .as_str()
-                .ok_or(Error::Format)?
+                .ok_or_else(|| restore_failed("request_id", Error::Format))?
                 .to_owned();
             if result.pending.insert(id.clone(), slot).is_some() {
-                return Err(Error::RequestMismatch);
+                return Err(restore_failed("request_duplicate", Error::RequestMismatch));
             }
             result
                 .requests
                 .insert(slot, (id, bytes.into_bytes(), active));
         }
+        let deliveries = snapshot.deliveries.len();
         for delivery in snapshot.deliveries {
-            if result.incorporate(delivery.as_bytes())? != ImportResult::Applied {
-                return Err(Error::Profile);
+            if result
+                .apply(delivery.as_bytes())
+                .map_err(|e| restore_failed("delivery", e))?
+                != ImportResult::Applied
+            {
+                return Err(restore_failed("delivery_duplicate", Error::Profile));
             }
         }
         for (id, _, active) in result.requests.values() {
@@ -164,15 +177,26 @@ impl ViewerCase {
             }
         }
         if snapshot.revision > i64::MAX as u64 {
-            return Err(Error::Profile);
+            return Err(restore_failed("revision", Error::Profile));
         }
         result.revision = snapshot.revision;
         result.comparison = match snapshot.comparison {
             0 => Comparison::Pending,
             1 => Comparison::Matched,
             2 => Comparison::Mismatch,
-            _ => return Err(Error::Profile),
+            _ => return Err(restore_failed("comparison", Error::Profile)),
         };
+        tracing::debug!(
+            event_name = "case.restored",
+            revision = result.revision,
+            entries = result.n,
+            positions = result.lines.len(),
+            pending = result.pending.len(),
+            count = deliveries,
+            bytes = bytes.len(),
+            duration_ms = crate::elapsed_ms(started),
+            "Expediente de lectura restaurado y comprobado de nuevo"
+        );
         Ok(result)
     }
     pub(crate) fn revision(&self) -> u64 {
@@ -211,6 +235,12 @@ impl ViewerCase {
         }
         if let Some((_, bytes, active)) = self.requests.get(&position) {
             return if *active {
+                tracing::debug!(
+                    event_name = "request.prepared",
+                    result = "reused",
+                    bytes = bytes.len(),
+                    "Petición de contexto ya existente reutilizada"
+                );
                 Ok(bytes.clone())
             } else {
                 Err(Error::RequestMismatch)
@@ -224,6 +254,12 @@ impl ViewerCase {
         self.pending.insert(id.clone(), position);
         self.requests.insert(position, (id, bytes.clone(), true));
         self.revision += 1;
+        tracing::debug!(
+            event_name = "request.prepared",
+            result = "created",
+            bytes = bytes.len(),
+            "Petición de contexto creada"
+        );
         Ok(bytes)
     }
     pub(crate) fn request_bytes(&self, position: u16) -> Result<&[u8], Error> {
@@ -293,29 +329,65 @@ impl ViewerCase {
             .collect()
     }
     pub fn incorporate(&mut self, bytes: &[u8]) -> Result<ImportResult, Error> {
-        let envelope = read_document(Document::Envelope, bytes)?;
-        let kind = envelope["kind"].as_str().ok_or(Error::Format)?;
+        let result = self.apply(bytes)?;
+        match result {
+            ImportResult::Applied => tracing::info!(
+                event_name = "delivery.incorporated",
+                result = "applied",
+                bytes = bytes.len(),
+                revision = self.revision,
+                "Entrega incorporada al expediente"
+            ),
+            ImportResult::AlreadyApplied => tracing::debug!(
+                event_name = "delivery.incorporated",
+                result = "already_applied",
+                bytes = bytes.len(),
+                "Entrega ya incorporada; sin cambios"
+            ),
+        }
+        Ok(result)
+    }
+    /// Incorpora sin anunciar el resultado: la restauración repite este paso por
+    /// cada entrega guardada. Los rechazos sí se registran aquí, una sola vez; los
+    /// de firma ya quedan registrados en la verificación.
+    fn apply(&mut self, bytes: &[u8]) -> Result<ImportResult, Error> {
+        let envelope = read_document(Document::Envelope, bytes)
+            .map_err(|e| delivery_rejected("envelope", e))?;
+        let kind = envelope["kind"]
+            .as_str()
+            .ok_or_else(|| delivery_rejected("kind", Error::Format))?;
         let verified = match kind {
             "initial" => verify_initial(bytes)?,
             "grant" => verify(&envelope, &self.key)?,
-            _ => return Err(Error::Format),
+            _ => return Err(delivery_rejected("kind", Error::Format)),
         };
         if verified.receipt_id != self.receipt_id || verified.receipt != self.receipt {
-            return Err(Error::ReceiptConflict);
+            return Err(delivery_rejected("receipt", Error::ReceiptConflict));
         }
         if self.applied.contains_key(&verified.outer) {
             return Ok(ImportResult::AlreadyApplied);
         }
         if kind == "initial" || verified.key != self.key {
-            return Err(Error::ReceiptConflict);
+            let reason = if kind == "initial" {
+                "second_initial"
+            } else {
+                "key"
+            };
+            return Err(delivery_rejected(reason, Error::ReceiptConflict));
         }
         if self.comparison == Comparison::Mismatch {
-            return Err(Error::CompareMismatch);
+            return Err(delivery_rejected("blocked", Error::CompareMismatch));
         }
-        let request_id = verified.request_id.ok_or(Error::RequestMismatch)?;
-        let position = *verified.lines.keys().next().ok_or(Error::Profile)?;
+        let request_id = verified
+            .request_id
+            .ok_or_else(|| delivery_rejected("request_id", Error::RequestMismatch))?;
+        let position = *verified
+            .lines
+            .keys()
+            .next()
+            .ok_or_else(|| delivery_rejected("positions", Error::Profile))?;
         if self.pending.get(&request_id) != Some(&position) || self.lines.contains_key(&position) {
-            return Err(Error::RequestMismatch);
+            return Err(delivery_rejected("request", Error::RequestMismatch));
         }
         self.lines.extend(verified.lines);
         self.pending.remove(&request_id);
@@ -328,16 +400,50 @@ impl ViewerCase {
     }
 }
 
+/// Deja constancia de qué comprobación de una entrega externa falló y devuelve
+/// el mismo error. Solo nombres fijos: ni identificadores ni contenido.
+fn rejected(step: &'static str, error: Error) -> Error {
+    tracing::warn!(
+        event_name = "signature.rejected",
+        error_code = error.code(),
+        step,
+        "Entrega rechazada en la verificación"
+    );
+    error
+}
+
+/// Entrega válida que este expediente no puede aceptar.
+fn delivery_rejected(reason: &'static str, error: Error) -> Error {
+    tracing::warn!(
+        event_name = "delivery.rejected",
+        error_code = error.code(),
+        reason,
+        "Entrega no incorporada al expediente"
+    );
+    error
+}
+
+/// El estado guardado no supera de nuevo la verificación: señal de integridad.
+fn restore_failed(step: &'static str, error: Error) -> Error {
+    tracing::error!(
+        event_name = "case.restore_failed",
+        error_code = error.code(),
+        step,
+        "El expediente de lectura guardado no supera la comprobación"
+    );
+    error
+}
+
 pub fn verify_initial(bytes: &[u8]) -> Result<VerifiedDelivery, Error> {
-    let envelope = read_document(Document::Envelope, bytes)?;
+    let envelope = read_document(Document::Envelope, bytes).map_err(|e| rejected("envelope", e))?;
     match envelope["kind"].as_str() {
         Some("initial") => {
             let mut verified = verify(&envelope, &envelope["key"])?;
             verified.envelope = bytes.to_vec();
             Ok(verified)
         }
-        Some("grant") => Err(Error::UnknownReceipt),
-        _ => Err(Error::Format),
+        Some("grant") => Err(rejected("kind", Error::UnknownReceipt)),
+        _ => Err(rejected("kind", Error::Format)),
     }
 }
 
@@ -348,17 +454,53 @@ struct JoseVerifier {
 }
 impl JoseVerifier {
     fn check(&self, compact: &str) -> Result<Value, Error> {
-        let (header, bytes) = read_compact(compact)?;
+        let (header, bytes) = read_compact(compact).map_err(|e| self.rejected("compact", e))?;
         if header["typ"] != self.typ {
-            return Err(Error::Profile);
+            return Err(self.rejected("typ", Error::Profile));
         }
-        let payload = read_document(self.document, &bytes)?;
+        let payload =
+            read_document(self.document, &bytes).map_err(|e| self.rejected("payload", e))?;
         let mut policy = Validation::new(Algorithm::ES256);
         policy.required_spec_claims.clear();
         policy.validate_exp = false;
         policy.validate_aud = false;
-        jsonwebtoken::decode::<Value>(compact, &self.key, &policy).map_err(|_| Error::Signature)?;
+        jsonwebtoken::decode::<Value>(compact, &self.key, &policy).map_err(|error| {
+            // Varias variantes llevan texto ajeno: solo sale un nombre fijo.
+            let error_type = match error.kind() {
+                ErrorKind::InvalidSignature => "invalid_signature",
+                ErrorKind::InvalidToken => "invalid_token",
+                ErrorKind::InvalidAlgorithm => "invalid_algorithm",
+                ErrorKind::InvalidEcdsaKey | ErrorKind::InvalidKeyFormat => "invalid_key",
+                _ => "other",
+            };
+            tracing::warn!(
+                event_name = "signature.rejected",
+                error_code = Error::Signature.code(),
+                step = self.step(),
+                reason = "signature",
+                error_type,
+                "Entrega rechazada en la verificación"
+            );
+            Error::Signature
+        })?;
         Ok(payload)
+    }
+    /// Qué JWS comprueba este verificador: la entrega exterior o el recibo.
+    fn step(&self) -> &'static str {
+        match self.document {
+            Document::Receipt => "receipt_jws",
+            _ => "outer_jws",
+        }
+    }
+    fn rejected(&self, reason: &'static str, error: Error) -> Error {
+        tracing::warn!(
+            event_name = "signature.rejected",
+            error_code = error.code(),
+            step = self.step(),
+            reason,
+            "Entrega rechazada en la verificación"
+        );
+        error
     }
 }
 impl JwtVerifier for JoseVerifier {
@@ -369,12 +511,19 @@ impl JwtVerifier for JoseVerifier {
 }
 
 pub(crate) fn verify(envelope: &Value, key: &Value) -> Result<VerifiedDelivery, Error> {
+    let started = Instant::now();
     let decoding_key = DecodingKey::from_ec_components(
-        key["x"].as_str().ok_or(Error::Profile)?,
-        key["y"].as_str().ok_or(Error::Profile)?,
+        key["x"]
+            .as_str()
+            .ok_or_else(|| rejected("key", Error::Profile))?,
+        key["y"]
+            .as_str()
+            .ok_or_else(|| rejected("key", Error::Profile))?,
     )
-    .map_err(|_| Error::Profile)?;
-    let outer = envelope["delivery"].as_str().ok_or(Error::Format)?;
+    .map_err(|_| rejected("key", Error::Profile))?;
+    let outer = envelope["delivery"]
+        .as_str()
+        .ok_or_else(|| rejected("envelope", Error::Format))?;
     let jose = JoseVerifier {
         key: decoding_key,
         document: Document::Delivery,
@@ -382,13 +531,16 @@ pub(crate) fn verify(envelope: &Value, key: &Value) -> Result<VerifiedDelivery, 
     };
     let delivery = jose.check(outer)?;
     if delivery["kind"] != envelope["kind"] {
-        return Err(Error::Profile);
+        return Err(rejected("kind", Error::Profile));
     }
-    let presentation = delivery["presentation"].as_str().ok_or(Error::Profile)?;
-    let sd = SdJwt::parse(presentation, &Sha256Hasher).map_err(|_| Error::Profile)?;
+    let presentation = delivery["presentation"]
+        .as_str()
+        .ok_or_else(|| rejected("presentation", Error::Profile))?;
+    let sd = SdJwt::parse(presentation, &Sha256Hasher)
+        .map_err(|_| rejected("presentation", Error::Profile))?;
     let receipt_id = Sha256Hasher.hash_b64(sd.jws.as_bytes());
     if delivery["receiptId"] != receipt_id {
-        return Err(Error::ReceiptConflict);
+        return Err(rejected("receipt_id", Error::ReceiptConflict));
     }
     let jose = JoseVerifier {
         key: jose.key,
@@ -397,46 +549,63 @@ pub(crate) fn verify(envelope: &Value, key: &Value) -> Result<VerifiedDelivery, 
     };
     let receipt = jose.check(&sd.jws)?;
     let resolved = verifier::verify(&sd, &jose, &Sha256Hasher, &VerificationOptions::default())
-        .map_err(|_| Error::Profile)?
+        .map_err(|_| rejected("sd_jwt", Error::Profile))?
         .claims;
     if sd.kb_jwt.is_some() {
-        return Err(Error::Profile);
+        return Err(rejected("key_binding", Error::Profile));
     }
-    let n = receipt["n"].as_u64().ok_or(Error::Profile)? as u16;
+    let n = receipt["n"]
+        .as_u64()
+        .ok_or_else(|| rejected("receipt_count", Error::Profile))? as u16;
     let mut lines = BTreeMap::new();
     for position in 1..=n {
         let name = format!("m{position:03}");
         let slot = resolved
             .get(&name)
             .and_then(Value::as_object)
-            .ok_or(Error::Profile)?;
+            .ok_or_else(|| rejected("disclosures", Error::Profile))?;
         if slot.is_empty() {
             continue;
         }
         if slot.len() != 1 {
-            return Err(Error::Profile);
+            return Err(rejected("disclosures", Error::Profile));
         }
-        let value = slot.get(&name).ok_or(Error::Profile)?;
+        let value = slot
+            .get(&name)
+            .ok_or_else(|| rejected("disclosures", Error::Profile))?;
         lines.insert(
             position,
             (
-                value["alias"].as_str().ok_or(Error::Profile)?.into(),
-                value["text"].as_str().ok_or(Error::Profile)?.into(),
+                value["alias"]
+                    .as_str()
+                    .ok_or_else(|| rejected("disclosures", Error::Profile))?
+                    .into(),
+                value["text"]
+                    .as_str()
+                    .ok_or_else(|| rejected("disclosures", Error::Profile))?
+                    .into(),
             ),
         );
     }
     let slots: Vec<_> = delivery["slots"]
         .as_array()
-        .ok_or(Error::Profile)?
+        .ok_or_else(|| rejected("slots", Error::Profile))?
         .iter()
-        .map(|s| s.as_u64().ok_or(Error::Profile).map(|s| s as u16))
+        .map(|s| {
+            s.as_u64()
+                .ok_or_else(|| rejected("slots", Error::Profile))
+                .map(|s| s as u16)
+        })
         .collect::<Result<_, _>>()?;
     if lines.keys().copied().collect::<Vec<_>>() != slots || sd.disclosures.len() != lines.len() {
-        return Err(Error::Profile);
+        return Err(rejected("slots", Error::Profile));
     }
-    Ok(VerifiedDelivery {
-        envelope: serde_json::to_vec(envelope).map_err(|_| Error::Format)?,
-        kind: delivery["kind"].as_str().ok_or(Error::Profile)?.into(),
+    let verified = VerifiedDelivery {
+        envelope: serde_json::to_vec(envelope).map_err(|_| rejected("envelope", Error::Format))?,
+        kind: delivery["kind"]
+            .as_str()
+            .ok_or_else(|| rejected("kind", Error::Profile))?
+            .into(),
         receipt_id,
         receipt: sd.jws,
         key: key.clone(),
@@ -447,7 +616,22 @@ pub(crate) fn verify(envelope: &Value, key: &Value) -> Result<VerifiedDelivery, 
             .and_then(Value::as_str)
             .map(str::to_owned),
         lines,
-    })
+    };
+    // `kind` solo puede ser uno de los dos valores que admite el esquema.
+    tracing::debug!(
+        event_name = "signature.verified",
+        kind = if verified.kind == "grant" {
+            "grant"
+        } else {
+            "initial"
+        },
+        entries = verified.n,
+        positions = verified.lines.len(),
+        bytes = verified.outer.len(),
+        duration_ms = crate::elapsed_ms(started),
+        "Firmas y selección comprobadas"
+    );
+    Ok(verified)
 }
 
 #[cfg(test)]
@@ -572,5 +756,206 @@ mod tests {
             Err(Error::Signature)
         );
         assert!(case.visible_lines() == before);
+    }
+
+    use sealedlines_diagnostics::testing::{capture, named};
+
+    fn tampered() -> Vec<u8> {
+        use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
+        let mut envelope: Value = serde_json::from_slice(INITIAL).unwrap();
+        let (_, payload) = read_compact(envelope["delivery"].as_str().unwrap()).unwrap();
+        let mut payload: Value = serde_json::from_slice(&payload).unwrap();
+        payload["slots"] = serde_json::json!([2]);
+        let parts: Vec<_> = envelope["delivery"].as_str().unwrap().split('.').collect();
+        envelope["delivery"] = format!(
+            "{}.{}.{}",
+            parts[0],
+            BASE64_URL_SAFE_NO_PAD.encode(serde_json::to_vec(&payload).unwrap()),
+            parts[2]
+        )
+        .into();
+        serde_json::to_vec(&envelope).unwrap()
+    }
+    #[test]
+    fn log_verification_success() {
+        let (verified, events) = capture(|| verify_initial(INITIAL));
+        assert!(verified.is_ok());
+        let found = named(&events, "signature.verified");
+        assert_eq!(found.len(), 1);
+        let event = found[0];
+        assert_eq!(event["level"], "DEBUG");
+        assert_eq!(event["component"], "viewer");
+        assert_eq!(event["kind"], "initial");
+        assert_eq!(event["entries"], 3);
+        assert_eq!(event["positions"], 1);
+        assert!(event["bytes"].as_u64().unwrap() > 0 && event["duration_ms"].is_u64());
+        assert!(
+            events
+                .iter()
+                .all(|e| e["level"] != "WARN" && e["level"] != "ERROR")
+        );
+    }
+    #[test]
+    fn log_verification_failure_names_the_failed_check() {
+        let bytes = tampered();
+        let (result, events) = capture(|| verify_initial(&bytes).map(|_| ()));
+        assert_eq!(result, Err(Error::Signature));
+        let found = named(&events, "signature.rejected");
+        assert_eq!(found.len(), 1);
+        let event = found[0];
+        assert_eq!(event["level"], "WARN");
+        assert_eq!(event["error_code"], "PROTO_SIGNATURE");
+        assert_eq!(event["step"], "outer_jws");
+        assert_eq!(event["reason"], "signature");
+        assert_eq!(event["error_type"], "invalid_signature");
+        assert!(events.iter().all(|e| e["level"] != "ERROR"));
+        assert!(named(&events, "signature.verified").is_empty());
+
+        // Cada comprobación deja su propio paso, no un error genérico.
+        let mut envelope: Value = serde_json::from_slice(INITIAL).unwrap();
+        let other: Value = serde_json::from_slice(OTHER).unwrap();
+        envelope["key"] = other["key"].clone();
+        let wrong_key = serde_json::to_vec(&envelope).unwrap();
+        for (bytes, step, code) in [
+            (b"{}".as_slice(), "envelope", "PROTO_FORMAT"),
+            (GRANT, "kind", "PROTO_UNKNOWN_RECEIPT"),
+            (REQUEST, "kind", "PROTO_FORMAT"),
+            (wrong_key.as_slice(), "outer_jws", "PROTO_SIGNATURE"),
+        ] {
+            let (result, events) = capture(|| verify_initial(bytes).map(|_| ()));
+            let found = named(&events, "signature.rejected");
+            assert_eq!(found.len(), 1, "{step}");
+            assert_eq!(found[0]["level"], "WARN");
+            assert_eq!(found[0]["step"], step);
+            assert_eq!(found[0]["error_code"], code);
+            assert_eq!(result.unwrap_err().code(), code);
+        }
+    }
+    #[test]
+    fn log_incorporate_applied_already_applied_and_conflicts() {
+        let mut case = case();
+        let (result, events) = capture(|| case.incorporate(GRANT));
+        assert_eq!(result, Err(Error::RequestMismatch));
+        let event = named(&events, "delivery.rejected")[0];
+        assert_eq!(event["level"], "WARN");
+        assert_eq!(event["error_code"], "PROTO_REQUEST_MISMATCH");
+        assert_eq!(event["reason"], "request");
+        assert!(named(&events, "delivery.incorporated").is_empty());
+
+        let (result, events) = capture(|| case.incorporate(OTHER));
+        assert_eq!(result, Err(Error::ReceiptConflict));
+        let found = named(&events, "delivery.rejected");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0]["level"], "WARN");
+        assert_eq!(found[0]["error_code"], "PROTO_RECEIPT_CONFLICT");
+        assert_eq!(found[0]["reason"], "receipt");
+
+        let bytes = tampered();
+        let (result, events) = capture(|| case.incorporate(&bytes));
+        assert_eq!(result, Err(Error::Signature));
+        assert_eq!(named(&events, "signature.rejected").len(), 1);
+        assert!(
+            named(&events, "delivery.rejected").is_empty(),
+            "un rechazo se registra una sola vez"
+        );
+
+        let request = read_document(Document::Envelope, REQUEST).unwrap();
+        case.pending
+            .insert(request["requestId"].as_str().unwrap().into(), 2);
+        let (result, events) = capture(|| case.incorporate(GRANT));
+        assert_eq!(result, Ok(ImportResult::Applied));
+        let found = named(&events, "delivery.incorporated");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0]["level"], "INFO");
+        assert_eq!(found[0]["result"], "applied");
+        assert_eq!(found[0]["bytes"], GRANT.len());
+        assert_eq!(found[0]["revision"], 1);
+
+        let (result, events) = capture(|| case.incorporate(GRANT));
+        assert_eq!(result, Ok(ImportResult::AlreadyApplied));
+        let found = named(&events, "delivery.incorporated");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0]["level"], "DEBUG");
+        assert_eq!(found[0]["result"], "already_applied");
+
+        case.compare_receipt("otra referencia").unwrap_err();
+        let mut blocked = self::case();
+        blocked.compare_receipt("otra referencia").unwrap_err();
+        blocked
+            .pending
+            .insert(request["requestId"].as_str().unwrap().into(), 2);
+        let (result, events) = capture(|| blocked.incorporate(GRANT));
+        assert_eq!(result, Err(Error::CompareMismatch));
+        let event = named(&events, "delivery.rejected")[0];
+        assert_eq!(event["error_code"], "PROTO_COMPARE_MISMATCH");
+        assert_eq!(event["reason"], "blocked");
+        assert!(events.iter().all(|e| e["level"] != "ERROR"));
+    }
+    #[test]
+    fn log_request_reuse_and_restore() {
+        let mut case = case();
+        let (first, events) = capture(|| case.make_request(2).unwrap());
+        let event = named(&events, "request.prepared")[0];
+        assert_eq!(event["level"], "DEBUG");
+        assert_eq!(event["result"], "created");
+        let (again, events) = capture(|| case.make_request(2).unwrap());
+        assert_eq!(first, again);
+        assert_eq!(named(&events, "request.prepared")[0]["result"], "reused");
+
+        let stored = case.snapshot().unwrap();
+        let (restored, events) = capture(|| ViewerCase::restore(&stored));
+        assert!(restored.is_ok());
+        let event = named(&events, "case.restored")[0];
+        assert_eq!(event["level"], "DEBUG");
+        assert_eq!(event["entries"], 3);
+        assert_eq!(event["positions"], 1);
+        assert_eq!(event["pending"], 1);
+        assert_eq!(event["count"], 0);
+        assert!(
+            events
+                .iter()
+                .all(|e| e["level"] != "WARN" && e["level"] != "ERROR")
+        );
+
+        let snapshot: Value = serde_json::from_slice(&stored).unwrap();
+        let change = |edit: &dyn Fn(&mut Value)| {
+            let mut snapshot = snapshot.clone();
+            edit(&mut snapshot);
+            serde_json::to_vec(&snapshot).unwrap()
+        };
+        for (bytes, step, code) in [
+            (b"[]".to_vec(), "snapshot_json", "PROTO_FORMAT"),
+            (
+                change(&|s| s["initial"] = String::from_utf8(tampered()).unwrap().into()),
+                "initial_verify",
+                "PROTO_SIGNATURE",
+            ),
+            (
+                change(&|s| s["requests"][0][0] = 1.into()),
+                "request_binding",
+                "PROTO_REQUEST_MISMATCH",
+            ),
+            (
+                change(&|s| {
+                    s["deliveries"] =
+                        serde_json::json!([String::from_utf8(GRANT.to_vec()).unwrap()])
+                }),
+                "delivery",
+                "PROTO_REQUEST_MISMATCH",
+            ),
+            (
+                change(&|s| s["comparison"] = 7.into()),
+                "comparison",
+                "PROTO_PROFILE",
+            ),
+        ] {
+            let (result, events) = capture(|| ViewerCase::restore(&bytes).map(|_| ()));
+            let failed = named(&events, "case.restore_failed");
+            assert_eq!(failed.len(), 1, "{step}");
+            assert_eq!(failed[0]["level"], "ERROR");
+            assert_eq!(failed[0]["step"], step);
+            assert_eq!(failed[0]["error_code"], code);
+            assert_eq!(result.unwrap_err().code(), code);
+        }
     }
 }

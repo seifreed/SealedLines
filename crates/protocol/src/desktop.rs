@@ -1,10 +1,10 @@
 //! Controlador local sin ventana. React solo recibe proyecciones por lista positiva.
 use crate::{
     Comparison, Document, FrozenLine, SourceCase, SourcePreview, ViewerCase, VisibleLine,
-    app::{self, ExportResult},
+    app::{self, AppError, ExportResult},
     read_compact, read_document,
-    transcript::{ImportSession, RangeReview, Warning},
-    vault::{Mode, Vault},
+    transcript::{ImportError, ImportSession, RangeReview, Warning},
+    vault::{Mode, Vault, VaultError},
     verify_initial,
 };
 use serde::{Deserialize, Serialize};
@@ -111,6 +111,110 @@ pub enum Action {
         different_receipt: bool,
     },
     DemoRecipient {},
+}
+impl Action {
+    /// Nombre estable de la acción: el mismo que su etiqueta serde. Es lo único
+    /// de una acción que puede salir en el diagnóstico; `Action` no deriva
+    /// `Debug` porque transporta frases, búsquedas, etiquetas e identificadores.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Status {} => "status",
+            Self::Interact {} => "interact",
+            Self::Home {} => "home",
+            Self::Lock {} => "lock",
+            Self::SelectMode { .. } => "select_mode",
+            Self::Unlock { .. } => "unlock",
+            Self::List { .. } => "list",
+            Self::OpenCase { .. } => "open_case",
+            Self::Import {} => "import",
+            Self::ReviewPage { .. } => "review_page",
+            Self::MarkBarrier { .. } => "mark_barrier",
+            Self::PrepareRange { .. } => "prepare_range",
+            Self::AcceptRange { .. } => "accept_range",
+            Self::PreviewInitial { .. } => "preview_initial",
+            Self::Commit { .. } => "commit",
+            Self::ChooseExchange {} => "choose_exchange",
+            Self::AcceptDelivery { .. } => "accept_delivery",
+            Self::Decide { .. } => "decide",
+            Self::Request { .. } => "request",
+            Self::Compare { .. } => "compare",
+            Self::CancelRequest { .. } => "cancel_request",
+            Self::ReactivateRequest { .. } => "reactivate_request",
+            Self::Retry { .. } => "retry",
+            Self::Delete { .. } => "delete",
+            Self::ShareAgain {} => "share_again",
+            Self::Discard {} => "discard",
+            Self::Demo {} => "demo",
+            Self::DemoStep { .. } => "demo_step",
+            Self::DemoCheck { .. } => "demo_check",
+            Self::DemoRecipient {} => "demo_recipient",
+        }
+    }
+    /// Sondeo periódico o señal de actividad: no describe una decisión del
+    /// usuario y llega hasta una vez por segundo.
+    fn is_polling(&self) -> bool {
+        matches!(self, Self::Status {} | Self::Interact {})
+    }
+}
+/// Fallo de una acción: `message` es el texto que ve el usuario y `code` el
+/// código estable que sale en el diagnóstico. El mensaje nunca se registra.
+struct Failure {
+    message: String,
+    code: &'static str,
+}
+impl From<crate::Error> for Failure {
+    fn from(error: crate::Error) -> Self {
+        Self {
+            message: error.to_string(),
+            code: error.code(),
+        }
+    }
+}
+impl From<VaultError> for Failure {
+    fn from(error: VaultError) -> Self {
+        Self {
+            message: error.to_string(),
+            code: error.code(),
+        }
+    }
+}
+impl From<ImportError> for Failure {
+    fn from(error: ImportError) -> Self {
+        Self {
+            message: error.to_string(),
+            code: error.code(),
+        }
+    }
+}
+impl From<AppError> for Failure {
+    fn from(error: AppError) -> Self {
+        Self {
+            message: error.to_string(),
+            code: error.code(),
+        }
+    }
+}
+/// Fallo detectado en el propio controlador, con un código explícito.
+fn fail(code: &'static str, message: &'static str) -> Failure {
+    Failure {
+        message: message.into(),
+        code,
+    }
+}
+/// Fallo de una biblioteca ajena en el ejemplo ficticio. La interfaz conserva
+/// su texto; el diagnóstico solo recibe el código.
+fn demo_internal(error: impl std::fmt::Display) -> Failure {
+    Failure {
+        message: error.to_string(),
+        code: "DEMO_INTERNAL",
+    }
+}
+fn mode_token(mode: Option<DesktopMode>) -> &'static str {
+    match mode {
+        Some(DesktopMode::Source) => "source",
+        Some(DesktopMode::Viewer) => "viewer",
+        None => "none",
+    }
 }
 pub trait Dialogs {
     fn open(&self, transcript: bool) -> Option<PathBuf>;
@@ -343,6 +447,16 @@ impl Controller {
         }
     }
     pub fn lock(&mut self) {
+        // Se llama de forma redundante desde varios hilos y caminos: solo se
+        // registra cuando de verdad se cierra un almacén abierto.
+        if self.vault.is_some() {
+            // El cierre del almacén lo anota `vault.close`; esto añade el contexto.
+            tracing::debug!(
+                event_name = "vault.lock",
+                mode = mode_token(self.mode),
+                "Almacén bloqueado y borradores descartados"
+            );
+        }
         self.vault = None;
         self.import = None;
         self.range = None;
@@ -360,60 +474,128 @@ impl Controller {
         self.message = "Almacén bloqueado. Los borradores se han descartado".into();
     }
     fn check_time(&mut self) {
-        if self.vault.is_some()
-            && SystemTime::now()
-                .duration_since(self.last_activity)
-                .map_or(true, |d| d >= Duration::from_secs(300))
-        {
-            self.lock();
+        if self.vault.is_none() {
+            return;
         }
+        match SystemTime::now().duration_since(self.last_activity) {
+            Ok(idle) if idle < Duration::from_secs(300) => return,
+            Ok(_) => tracing::info!(
+                event_name = "session.auto_lock",
+                reason = "idle",
+                "Bloqueo automático por inactividad"
+            ),
+            // El reloj del sistema retrocedió: no se puede medir la inactividad.
+            Err(_) => tracing::warn!(
+                event_name = "session.auto_lock",
+                reason = "clock",
+                "Bloqueo automático: el reloj del sistema retrocedió"
+            ),
+        }
+        self.lock();
     }
-    fn path(&self) -> Result<PathBuf, String> {
-        Ok(self.root.join(match self.mode.ok_or("Elige un modo")? {
-            DesktopMode::Source => "source.db",
-            DesktopMode::Viewer => "viewer.db",
-        }))
+    fn path(&self) -> Result<PathBuf, Failure> {
+        Ok(self.root.join(
+            match self.mode.ok_or_else(|| fail("UI_MODE", "Elige un modo"))? {
+                DesktopMode::Source => "source.db",
+                DesktopMode::Viewer => "viewer.db",
+            },
+        ))
     }
-    fn vault(&mut self) -> Result<&mut Vault, String> {
+    fn vault(&mut self) -> Result<&mut Vault, Failure> {
         self.check_time();
+        if self.vault.is_none() {
+            tracing::debug!(
+                event_name = "session.guard_denied",
+                reason = "locked",
+                "Acción denegada: el almacén está bloqueado"
+            );
+        }
         self.vault
             .as_mut()
-            .ok_or_else(|| "Desbloquea el almacén".into())
+            .ok_or_else(|| fail("UI_LOCKED", "Desbloquea el almacén"))
     }
-    fn role(&mut self, mode: DesktopMode) -> Result<(), String> {
+    fn role(&mut self, mode: DesktopMode) -> Result<(), Failure> {
         self.vault()?;
         if self.mode != Some(mode) {
-            return Err("Esta operación pertenece al otro modo".into());
+            tracing::debug!(
+                event_name = "session.guard_denied",
+                reason = "wrong_mode",
+                "Acción denegada: pertenece al otro modo"
+            );
+            return Err(fail("UI_MODE", "Esta operación pertenece al otro modo"));
         }
         Ok(())
     }
-    fn id(&self) -> Result<String, String> {
+    fn id(&self) -> Result<String, Failure> {
         self.current
             .clone()
-            .ok_or_else(|| "Abre un expediente".into())
+            .ok_or_else(|| fail("UI_STATE", "Abre un expediente"))
     }
     pub fn dispatch(&mut self, action: Action, dialogs: &dyn Dialogs) -> View {
+        // Una operación por acción, con un identificador aleatorio propio. El
+        // sondeo va a nivel TRACE para no escribir una línea por segundo.
+        let span = if action.is_polling() {
+            tracing::trace_span!(
+                "operation",
+                operation = action.name(),
+                correlation_id = %uuid::Uuid::new_v4().simple(),
+                outcome = tracing::field::Empty,
+                error_code = tracing::field::Empty,
+            )
+        } else {
+            tracing::info_span!(
+                "operation",
+                operation = action.name(),
+                correlation_id = %uuid::Uuid::new_v4().simple(),
+                outcome = tracing::field::Empty,
+                error_code = tracing::field::Empty,
+            )
+        };
+        let _operation = span.enter();
         self.check_time();
         if !matches!(action, Action::Status {}) {
             self.last_activity = SystemTime::now();
         }
         match self.handle(action, dialogs) {
             Ok(()) => self.projection(None),
-            Err(error) => self.projection(Some(error)),
+            Err(failure) => {
+                span.record("outcome", "error");
+                span.record("error_code", failure.code);
+                self.projection(Some(failure.message))
+            }
         }
     }
-    fn ticket(&mut self, id: &str) -> Result<Pending, String> {
-        let ticket = self.ticket.take().ok_or("Vuelve a revisar la selección")?;
-        if ticket.id != id
-            || SystemTime::now()
-                .duration_since(ticket.created)
-                .map_or(true, |d| d >= Duration::from_secs(120))
-        {
-            return Err("Vuelve a revisar la selección".into());
-        }
-        Ok(ticket.pending)
+    fn ticket(&mut self, id: &str) -> Result<Pending, Failure> {
+        let reason = match self.ticket.take() {
+            None => "missing",
+            Some(ticket) if ticket.id != id => "mismatch",
+            Some(ticket)
+                if SystemTime::now()
+                    .duration_since(ticket.created)
+                    .map_or(true, |d| d >= Duration::from_secs(120)) =>
+            {
+                "expired"
+            }
+            Some(ticket) => return Ok(ticket.pending),
+        };
+        tracing::warn!(
+            event_name = "consent.ticket_rejected",
+            reason,
+            "Vista de consentimiento rechazada; hay que revisarla de nuevo"
+        );
+        Err(fail("UI_TICKET", "Vuelve a revisar la selección"))
     }
     fn show_ticket(&mut self, pending: Pending, mut view: PreviewView) {
+        tracing::debug!(
+            event_name = "consent.ticket_issued",
+            purpose = match &pending {
+                Pending::Initial { .. } => "initial",
+                Pending::Grant { .. } => "grant",
+                Pending::Delivery { .. } => "delivery",
+                Pending::Retry { .. } => "retry",
+            },
+            "Vista de consentimiento emitida"
+        );
         let id = uuid::Uuid::new_v4().to_string();
         view.id = id.clone();
         self.ticket = Some(Ticket {
@@ -461,19 +643,15 @@ impl Controller {
             previously_denied: preview.previously_denied(),
         }
     }
-    fn list(&mut self, page: usize) -> Result<(), String> {
+    fn list(&mut self, page: usize) -> Result<(), Failure> {
         self.ticket = None;
         self.current = None;
         let mode = self.mode;
         let vault = self.vault()?;
         let mut cases = Vec::new();
-        for id in vault.list_cases(page).map_err(text)? {
+        for id in vault.list_cases(page)? {
             let label = if mode == Some(DesktopMode::Source) {
-                vault
-                    .load_source(&id)
-                    .map_err(text)?
-                    .recipient_label()
-                    .to_owned()
+                vault.load_source(&id)?.recipient_label().to_owned()
             } else {
                 format!("Recibo {}…", &id[..8])
             };
@@ -482,12 +660,12 @@ impl Controller {
         self.screen = Screen::Cases { page, cases };
         Ok(())
     }
-    fn open_case(&mut self, id: String) -> Result<(), String> {
+    fn open_case(&mut self, id: String) -> Result<(), Failure> {
         let mode = self.mode;
         let vault = self.vault()?;
-        let operations = vault.operations(&id).map_err(text)?;
+        let operations = vault.operations(&id)?;
         let case = if mode == Some(DesktopMode::Source) {
-            let source = vault.load_source(&id).map_err(text)?;
+            let source = vault.load_source(&id)?;
             CaseView {
                 receipt_id: id.clone(),
                 label: Some(source.recipient_label().into()),
@@ -499,7 +677,7 @@ impl Controller {
                 operations,
             }
         } else {
-            let viewer = vault.load_viewer(&id).map_err(text)?;
+            let viewer = vault.load_viewer(&id)?;
             CaseView {
                 receipt_id: id.clone(),
                 label: None,
@@ -523,10 +701,15 @@ impl Controller {
         self.screen = Screen::Case { case };
         Ok(())
     }
-    fn review_page(&mut self, page: usize, query: &str) -> Result<(), String> {
+    fn review_page(&mut self, page: usize, query: &str) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
-        let import = self.import.as_ref().ok_or("Importa un TXT")?;
-        let skip = page.checked_mul(100).ok_or("Página fuera de límites")?;
+        let import = self
+            .import
+            .as_ref()
+            .ok_or_else(|| fail("UI_STATE", "Importa un TXT"))?;
+        let skip = page
+            .checked_mul(100)
+            .ok_or_else(|| fail("UI_INPUT", "Página fuera de límites"))?;
         let query = query.to_lowercase();
         let rows = import
             .records()
@@ -552,7 +735,14 @@ impl Controller {
                 barrier: r.is_barrier(),
                 warnings: r.warnings.iter().map(warning).collect(),
             })
-            .collect();
+            .collect::<Vec<_>>();
+        // La búsqueda no se registra: solo la página y cuántas filas devuelve.
+        tracing::trace!(
+            event_name = "import.review_page",
+            page,
+            count = rows.len(),
+            "Página de revisión preparada"
+        );
         self.screen = Screen::Import {
             page,
             total: import.records().len(),
@@ -561,7 +751,30 @@ impl Controller {
         };
         Ok(())
     }
-    fn finish_export(&mut self, result: ExportResult) -> Result<(), String> {
+    fn finish_export(&mut self, result: ExportResult) -> Result<(), Failure> {
+        // Solo una palabra fija por variante: llevan identificadores dentro.
+        match &result {
+            ExportResult::Cancelled => tracing::info!(
+                event_name = "delivery.export_result",
+                result = "cancelled",
+                "Exportación cancelada; no se ha creado un archivo"
+            ),
+            ExportResult::Denied => tracing::info!(
+                event_name = "delivery.export_result",
+                result = "denied",
+                "Petición denegada; no se ha creado respuesta"
+            ),
+            ExportResult::Written { .. } => tracing::info!(
+                event_name = "delivery.export_result",
+                result = "written",
+                "Archivo de intercambio creado"
+            ),
+            ExportResult::Pending { .. } => tracing::warn!(
+                event_name = "delivery.export_result",
+                result = "pending",
+                "Exportación sin confirmar; puede repetirse desde las salidas"
+            ),
+        }
         match result {
             ExportResult::Cancelled => {
                 self.message = "Cancelado. No se ha creado un archivo".into();
@@ -588,7 +801,7 @@ impl Controller {
         }
         Ok(())
     }
-    fn handle(&mut self, action: Action, dialogs: &dyn Dialogs) -> Result<(), String> {
+    fn handle(&mut self, action: Action, dialogs: &dyn Dialogs) -> Result<(), Failure> {
         match action {
             Action::Status {} => {}
             Action::Interact {} => {
@@ -603,6 +816,11 @@ impl Controller {
             Action::SelectMode { mode } => {
                 self.lock();
                 self.mode = Some(mode);
+                tracing::info!(
+                    event_name = "session.select_mode",
+                    mode = mode_token(self.mode),
+                    "Modo seleccionado"
+                );
                 self.screen = Screen::Unlock {
                     exists: self.path()?.exists(),
                 };
@@ -614,22 +832,33 @@ impl Controller {
                 let phrase = Zeroizing::new(phrase);
                 let confirmation = confirmation.map(Zeroizing::new);
                 if self.vault.is_some() {
-                    return Err("Bloquea el almacén antes de abrir otro".into());
+                    return Err(fail("UI_STATE", "Bloquea el almacén antes de abrir otro"));
                 }
-                crate::privacy::directory(&self.root)
-                    .map_err(|_| "No se puede preparar el directorio privado")?;
+                crate::privacy::directory(&self.root).map_err(|_| {
+                    fail("UI_DIRECTORY", "No se puede preparar el directorio privado")
+                })?;
                 let path = self.path()?;
-                let mode = self.mode.ok_or("Elige un modo")?.core();
+                let mode = self
+                    .mode
+                    .ok_or_else(|| fail("UI_MODE", "Elige un modo"))?
+                    .core();
+                tracing::debug!(
+                    event_name = "vault.unlock_requested",
+                    mode = mode_token(self.mode),
+                    step = if path.exists() { "unlock" } else { "create" },
+                    "Apertura del almacén solicitada"
+                );
                 self.vault = Some(if path.exists() {
-                    Vault::unlock(&path, mode, phrase).map_err(text)?
+                    Vault::unlock(&path, mode, phrase)?
                 } else {
                     Vault::create(
                         &path,
                         mode,
                         phrase,
-                        confirmation.ok_or("Repite la frase para crear el almacén")?,
-                    )
-                    .map_err(text)?
+                        confirmation.ok_or_else(|| {
+                            fail("UI_CONFIRMATION", "Repite la frase para crear el almacén")
+                        })?,
+                    )?
                 });
                 self.message = "Almacén abierto. La frase no tiene recuperación remota".into();
                 self.list(0)?;
@@ -639,9 +868,18 @@ impl Controller {
             Action::Import {} => {
                 self.role(DesktopMode::Source)?;
                 let path = dialogs.open(true);
+                tracing::info!(
+                    event_name = "import.started",
+                    result = if path.is_some() {
+                        "selected"
+                    } else {
+                        "cancelled"
+                    },
+                    "Importación de un TXT iniciada"
+                );
                 self.vault()?;
                 if let Some(path) = path {
-                    let import = app::read_transcript(&path).map_err(text)?;
+                    let import = app::read_transcript(&path)?;
                     self.import = Some(import);
                     self.range = None;
                     self.draft = None;
@@ -654,9 +892,8 @@ impl Controller {
                 self.role(DesktopMode::Source)?;
                 self.import
                     .as_mut()
-                    .ok_or("Importa un TXT")?
-                    .mark_barrier(record)
-                    .map_err(text)?;
+                    .ok_or_else(|| fail("UI_STATE", "Importa un TXT"))?
+                    .mark_barrier(record)?;
                 self.range = None;
                 self.ticket = None;
                 self.review_page(0, "")?;
@@ -669,9 +906,8 @@ impl Controller {
                 let review = self
                     .import
                     .as_mut()
-                    .ok_or("Importa un TXT")?
-                    .review_range(start, end)
-                    .map_err(text)?;
+                    .ok_or_else(|| fail("UI_STATE", "Importa un TXT"))?
+                    .review_range(start, end)?;
                 self.screen = Screen::Range {
                     lines: private_lines(review.rows()),
                     warnings: review.warnings().iter().map(warning).collect(),
@@ -685,13 +921,25 @@ impl Controller {
             } => {
                 self.role(DesktopMode::Source)?;
                 if !(boundaries && participants && warnings) {
-                    return Err("Confirma los límites, participantes y advertencias".into());
+                    return Err(fail(
+                        "UI_CONFIRMATION",
+                        "Confirma los límites, participantes y advertencias",
+                    ));
                 }
-                let review = self.range.take().ok_or("Revisa el tramo")?;
-                let import = self.import.take().ok_or("Importa un TXT")?;
-                let rows = import
-                    .accept(review, boundaries, participants, warnings)
-                    .map_err(text)?;
+                let review = self
+                    .range
+                    .take()
+                    .ok_or_else(|| fail("UI_STATE", "Revisa el tramo"))?;
+                let import = self
+                    .import
+                    .take()
+                    .ok_or_else(|| fail("UI_STATE", "Importa un TXT"))?;
+                let rows = import.accept(review, boundaries, participants, warnings)?;
+                tracing::info!(
+                    event_name = "import.range_accepted",
+                    rows = rows.len(),
+                    "Tramo aceptado y congelado como borrador"
+                );
                 self.screen = Screen::Draft {
                     lines: private_lines(&rows),
                 };
@@ -701,11 +949,13 @@ impl Controller {
                 self.role(DesktopMode::Source)?;
                 self.ticket = None;
                 let source = SourceCase::new(
-                    self.draft.as_ref().ok_or("Prepara un tramo")?.clone(),
+                    self.draft
+                        .as_ref()
+                        .ok_or_else(|| fail("UI_STATE", "Prepara un tramo"))?
+                        .clone(),
                     label,
-                )
-                .map_err(text)?;
-                let preview = source.preview_initial(&slots).map_err(text)?;
+                )?;
+                let preview = source.preview_initial(&slots)?;
                 let view = Self::source_preview(&source, &preview, "initial");
                 self.show_ticket(
                     Pending::Initial {
@@ -732,14 +982,12 @@ impl Controller {
                             preview,
                             path.as_deref(),
                             confirm_all,
-                        )
-                        .map_err(text)?
+                        )?
                     }
                     Pending::Retry { id, operation } => {
-                        app::retry_export(self.vault()?, &id, &operation, path.as_deref())
-                            .map_err(text)?
+                        app::retry_export(self.vault()?, &id, &operation, path.as_deref())?
                     }
-                    _ => return Err("La vista no corresponde a esta decisión".into()),
+                    _ => return Err(fail("UI_TICKET", "La vista no corresponde a esta decisión")),
                 };
                 self.finish_export(result)?;
             }
@@ -747,51 +995,91 @@ impl Controller {
                 self.vault()?;
                 let path = dialogs.open(false);
                 self.vault()?;
+                if path.is_none() {
+                    tracing::debug!(
+                        event_name = "exchange.dialog_cancelled",
+                        mode = mode_token(self.mode),
+                        "Selección de archivo de intercambio cancelada"
+                    );
+                }
                 if let Some(path) = path {
-                    let bytes = app::read_exchange(&path).map_err(text)?;
-                    let envelope = read_document(Document::Envelope, &bytes).map_err(text)?;
-                    let kind = envelope["kind"].as_str().ok_or("Formato incompatible")?;
+                    let bytes = app::read_exchange(&path)?;
+                    let envelope = read_document(Document::Envelope, &bytes)?;
+                    let kind = envelope["kind"]
+                        .as_str()
+                        .ok_or_else(|| fail("UI_DOCUMENT", "Formato incompatible"))?;
+                    // El tipo viene del archivo: solo se registra como palabra fija.
+                    let kind_token = match kind {
+                        "request" => "request",
+                        "initial" => "initial",
+                        "grant" => "grant",
+                        _ => "other",
+                    };
+                    let source = self.mode == Some(DesktopMode::Source);
+                    if source == (kind_token == "request") && kind_token != "other" {
+                        tracing::info!(
+                            event_name = "exchange.opened",
+                            mode = mode_token(self.mode),
+                            kind = kind_token,
+                            bytes = bytes.len(),
+                            "Archivo de intercambio abierto para revisión"
+                        );
+                    } else {
+                        tracing::warn!(
+                            event_name = "exchange.kind_rejected",
+                            mode = mode_token(self.mode),
+                            kind = kind_token,
+                            bytes = bytes.len(),
+                            "El tipo de archivo no corresponde a este modo"
+                        );
+                    }
                     if self.mode == Some(DesktopMode::Source) {
                         self.role(DesktopMode::Source)?;
                         if kind != "request" {
-                            return Err("En este modo solo se abren peticiones".into());
+                            return Err(fail(
+                                "UI_EXCHANGE_KIND",
+                                "En este modo solo se abren peticiones",
+                            ));
                         }
                         let id = envelope["receiptId"]
                             .as_str()
-                            .ok_or("Referencia inválida")?
+                            .ok_or_else(|| fail("UI_DOCUMENT", "Referencia inválida"))?
                             .to_owned();
-                        let source = self.vault()?.load_source(&id).map_err(text)?;
-                        let preview = source.preview_request(&bytes).map_err(text)?;
+                        let source = self.vault()?.load_source(&id)?;
+                        let preview = source.preview_request(&bytes)?;
                         let view = Self::source_preview(&source, &preview, "grant");
                         self.current = Some(id.clone());
                         self.show_ticket(Pending::Grant { id, preview }, view);
                     } else {
                         self.role(DesktopMode::Viewer)?;
                         let (id, positions, initial) = if kind == "initial" {
-                            let verified = verify_initial(&bytes).map_err(text)?;
+                            let verified = verify_initial(&bytes)?;
                             (verified.receipt_id().to_owned(), verified.positions(), true)
                         } else if kind == "grant" {
                             let (_, payload) = read_compact(
-                                envelope["delivery"].as_str().ok_or("Entrega inválida")?,
-                            )
-                            .map_err(text)?;
-                            let payload =
-                                read_document(Document::Delivery, &payload).map_err(text)?;
+                                envelope["delivery"]
+                                    .as_str()
+                                    .ok_or_else(|| fail("UI_DOCUMENT", "Entrega inválida"))?,
+                            )?;
+                            let payload = read_document(Document::Delivery, &payload)?;
                             let id = payload["receiptId"]
                                 .as_str()
-                                .ok_or("Referencia inválida")?
+                                .ok_or_else(|| fail("UI_DOCUMENT", "Referencia inválida"))?
                                 .to_owned();
-                            let mut candidate = self.vault()?.load_viewer(&id).map_err(text)?;
-                            candidate.incorporate(&bytes).map_err(text)?;
+                            let mut candidate = self.vault()?.load_viewer(&id)?;
+                            candidate.incorporate(&bytes)?;
                             let positions = payload["slots"]
                                 .as_array()
-                                .ok_or("Posiciones inválidas")?
+                                .ok_or_else(|| fail("UI_DOCUMENT", "Posiciones inválidas"))?
                                 .iter()
                                 .map(|n| n.as_u64().unwrap_or(0) as u16)
                                 .collect();
                             (id, positions, false)
                         } else {
-                            return Err("En este modo solo se abren entregas o ampliaciones".into());
+                            return Err(fail(
+                                "UI_EXCHANGE_KIND",
+                                "En este modo solo se abren entregas o ampliaciones",
+                            ));
                         };
                         let view = PreviewView {
                             exposure: None,
@@ -812,35 +1100,59 @@ impl Controller {
             Action::AcceptDelivery { preview_id } => {
                 self.role(DesktopMode::Viewer)?;
                 let Pending::Delivery { id, bytes, initial } = self.ticket(&preview_id)? else {
-                    return Err("Revisa la entrega".into());
+                    return Err(fail("UI_TICKET", "Revisa la entrega"));
                 };
                 let mut added = Vec::new();
+                let mut applied = true;
                 if initial {
-                    app::accept_initial(self.vault()?, &bytes).map_err(text)?;
+                    app::accept_initial(self.vault()?, &bytes)?;
                     self.message="La firma coincide con la clave incluida. Todavía no has cotejado el recibo con la fuente".into();
                 } else {
-                    let result = app::accept_grant(self.vault()?, &id, &bytes).map_err(text)?;
+                    let result = app::accept_grant(self.vault()?, &id, &bytes)?;
                     if result == crate::ImportResult::Applied {
-                        let envelope = read_document(Document::Envelope, &bytes).map_err(text)?;
-                        let (_, payload) =
-                            read_compact(envelope["delivery"].as_str().ok_or("Entrega inválida")?)
-                                .map_err(text)?;
-                        let payload = read_document(Document::Delivery, &payload).map_err(text)?;
+                        let envelope = read_document(Document::Envelope, &bytes)?;
+                        let (_, payload) = read_compact(
+                            envelope["delivery"]
+                                .as_str()
+                                .ok_or_else(|| fail("UI_DOCUMENT", "Entrega inválida"))?,
+                        )?;
+                        let payload = read_document(Document::Delivery, &payload)?;
                         added = payload["slots"]
                             .as_array()
-                            .ok_or("Posiciones inválidas")?
+                            .ok_or_else(|| fail("UI_DOCUMENT", "Posiciones inválidas"))?
                             .iter()
                             .map(|n| n.as_u64().unwrap_or(0) as u16)
                             .collect();
                         self.message =
                             format!("El mensaje {:02} coincide con el recibo inicial", added[0]);
                     } else {
+                        applied = false;
                         self.message =
                             "Ya se había comprobado. No se ha modificado el expediente".into();
                     }
                 }
                 self.open_case(id)?;
                 if let Screen::Case { case } = &mut self.screen {
+                    // En la entrega inicial todo lo visible es nuevo.
+                    let count = if initial {
+                        case.lines
+                            .iter()
+                            .filter(|l| matches!(l, Line::Revealed { .. }))
+                            .count()
+                    } else {
+                        added.len()
+                    };
+                    tracing::info!(
+                        event_name = "delivery.accepted",
+                        kind = if initial { "initial" } else { "grant" },
+                        result = if applied {
+                            "applied"
+                        } else {
+                            "already_applied"
+                        },
+                        count,
+                        "Entrega incorporada al expediente"
+                    );
                     case.new_positions = added;
                 }
             }
@@ -857,7 +1169,7 @@ impl Controller {
                 };
                 self.vault()?;
                 let Pending::Grant { id, preview } = self.ticket(&preview_id)? else {
-                    return Err("Revisa la petición".into());
+                    return Err(fail("UI_TICKET", "Revisa la petición"));
                 };
                 let result = app::decide_request(
                     self.vault()?,
@@ -866,8 +1178,12 @@ impl Controller {
                     approve,
                     path.as_deref(),
                     confirm_all,
-                )
-                .map_err(text)?;
+                )?;
+                tracing::info!(
+                    event_name = "consent.decided",
+                    approve,
+                    "Decisión de la fuente sobre la petición registrada"
+                );
                 self.finish_export(result)?;
             }
             Action::Request { position } => {
@@ -875,55 +1191,78 @@ impl Controller {
                 let id = self.id()?;
                 let path = dialogs.save("solicitud.slines");
                 self.vault()?;
-                let result = app::make_request(self.vault()?, &id, position, path.as_deref())
-                    .map_err(text)?;
+                let result = app::make_request(self.vault()?, &id, position, path.as_deref())?;
+                tracing::info!(
+                    event_name = "request.created",
+                    "Petición de ampliación creada"
+                );
                 self.finish_export(result)?;
             }
             Action::Compare { id } => {
                 self.role(DesktopMode::Viewer)?;
                 let case_id = self.id()?;
-                let mut case = self.vault()?.load_viewer(&case_id).map_err(text)?;
+                let mut case = self.vault()?.load_viewer(&case_id)?;
                 let result = case.compare_receipt(&id);
-                self.vault()?.save_viewer(&case).map_err(text)?;
+                self.vault()?.save_viewer(&case)?;
                 self.open_case(case_id)?;
-                result.map_err(text)?;
+                match result {
+                    Ok(()) => tracing::info!(
+                        event_name = "receipt.compared",
+                        result = "matched",
+                        "El recibo coincide con el de la fuente"
+                    ),
+                    Err(_) => tracing::warn!(
+                        event_name = "receipt.compared",
+                        result = "mismatch",
+                        "El recibo no coincide con el de la fuente"
+                    ),
+                }
+                result?;
             }
             Action::CancelRequest { position } => {
                 self.role(DesktopMode::Viewer)?;
                 let id = self.id()?;
-                let mut case = self.vault()?.load_viewer(&id).map_err(text)?;
-                case.cancel_request(position).map_err(text)?;
-                self.vault()?.save_viewer(&case).map_err(text)?;
+                let mut case = self.vault()?.load_viewer(&id)?;
+                case.cancel_request(position)?;
+                self.vault()?.save_viewer(&case)?;
+                tracing::info!(
+                    event_name = "request.cancelled",
+                    "Petición pendiente cancelada"
+                );
                 self.open_case(id)?;
             }
             Action::ReactivateRequest { position } => {
                 self.role(DesktopMode::Viewer)?;
                 let id = self.id()?;
-                let mut case = self.vault()?.load_viewer(&id).map_err(text)?;
-                case.reactivate_request(position).map_err(text)?;
-                self.vault()?.save_viewer(&case).map_err(text)?;
+                let mut case = self.vault()?.load_viewer(&id)?;
+                case.reactivate_request(position)?;
+                self.vault()?.save_viewer(&case)?;
+                tracing::info!(
+                    event_name = "request.reactivated",
+                    "Petición cancelada reactivada"
+                );
                 self.open_case(id)?;
             }
             Action::Retry { operation } => {
                 let id = self.id()?;
-                let bytes = self.vault()?.outbox(&id, &operation).map_err(text)?;
-                let envelope = read_document(Document::Envelope, &bytes).map_err(text)?;
+                let bytes = self.vault()?.outbox(&id, &operation)?;
+                let envelope = read_document(Document::Envelope, &bytes)?;
                 let (positions, lines) = if envelope["kind"] == "request" {
                     (
-                        vec![envelope["slot"].as_u64().ok_or("Posición inválida")? as u16],
+                        vec![
+                            envelope["slot"]
+                                .as_u64()
+                                .ok_or_else(|| fail("UI_DOCUMENT", "Posición inválida"))?
+                                as u16,
+                        ],
                         Vec::new(),
                     )
                 } else {
-                    let source = self.vault()?.load_source(&id).map_err(text)?;
+                    let source = self.vault()?.load_source(&id)?;
                     let verified = crate::viewer::verify(
                         &envelope,
-                        &read_document(
-                            Document::Envelope,
-                            &source.retry_export(None).map_err(text)?,
-                        )
-                        .map_err(text)?["key"],
-                    )
-                    .map_err(text)?;
+                        &read_document(Document::Envelope, &source.retry_export(None)?)?["key"],
+                    )?;
                     let positions = verified.positions();
                     let lines = source
                         .private_lines()
@@ -965,19 +1304,19 @@ impl Controller {
             }
             Action::Delete { confirmed } => {
                 let id = self.id()?;
-                self.vault()?.delete_case(&id, confirmed).map_err(text)?;
+                self.vault()?.delete_case(&id, confirmed)?;
+                tracing::info!(
+                    event_name = "case.deleted",
+                    confirmed,
+                    "Expediente eliminado de este almacén"
+                );
                 self.message="Expediente eliminado solo de este almacén. Las copias compartidas permanecen fuera de tu control".into();
                 self.list(0)?;
             }
             Action::ShareAgain {} => {
                 self.role(DesktopMode::Source)?;
                 let id = self.id()?;
-                let rows = self
-                    .vault()?
-                    .load_source(&id)
-                    .map_err(text)?
-                    .private_lines()
-                    .to_vec();
+                let rows = self.vault()?.load_source(&id)?.private_lines().to_vec();
                 self.draft = Some(rows.clone());
                 self.ticket = None;
                 self.screen = Screen::Draft {
@@ -1010,14 +1349,11 @@ impl Controller {
                         },
                     ],
                     "Ejemplo ficticio".into(),
-                )
-                .map_err(text)?;
+                )?;
                 let initial = source
-                    .decide(source.preview_initial(&[3]).map_err(text)?, true, false)
-                    .map_err(text)?
-                    .ok_or("No se pudo crear el ejemplo")?;
-                let viewer =
-                    ViewerCase::open(verify_initial(&initial).map_err(text)?).map_err(text)?;
+                    .decide(source.preview_initial(&[3])?, true, false)?
+                    .ok_or_else(|| fail("DEMO_INTERNAL", "No se pudo crear el ejemplo"))?;
+                let viewer = ViewerCase::open(verify_initial(&initial)?)?;
                 self.screen = Screen::Demo {
                     receipt_id: viewer.receipt_id().into(),
                     exposure: Exposure::from_lines(
@@ -1032,91 +1368,134 @@ impl Controller {
                     lines: viewer.visible_lines().into_iter().map(Line::from).collect(),
                 };
                 self.demo = Some(Demo {
-                    files: vec![String::from_utf8(initial).map_err(text)?],
+                    files: vec![String::from_utf8(initial).map_err(demo_internal)?],
                     source,
                     viewer,
                     request: None,
                     stage: 0,
                 });
                 self.message = "Conversación ficticia en memoria. No se guarda ni exporta".into();
+                tracing::info!(
+                    event_name = "demo.started",
+                    "Demostración ficticia iniciada en memoria"
+                );
             }
             Action::DemoRecipient {} => {
-                let demo = self.demo.as_ref().ok_or("Abre el ejemplo ficticio")?;
+                let demo = self
+                    .demo
+                    .as_ref()
+                    .ok_or_else(|| fail("UI_STATE", "Abre el ejemplo ficticio"))?;
                 let Screen::Demo { files, .. } = &mut self.screen else {
-                    return Err("Abre el ejemplo ficticio".into());
+                    return Err(fail("UI_STATE", "Abre el ejemplo ficticio"));
                 };
                 let mut known = demo.files.clone();
                 if let Some(request) = &demo.request {
-                    known.push(String::from_utf8(request.clone()).map_err(text)?);
+                    known.push(String::from_utf8(request.clone()).map_err(demo_internal)?);
                 }
+                tracing::debug!(
+                    event_name = "demo.recipient",
+                    count = known.len(),
+                    "Archivos del destinatario ficticio mostrados"
+                );
                 *files = Some(known);
             }
             Action::DemoCheck { different_receipt } => {
                 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
-                let demo = self.demo.as_mut().ok_or("Abre el ejemplo ficticio")?;
+                let demo = self
+                    .demo
+                    .as_mut()
+                    .ok_or_else(|| fail("UI_STATE", "Abre el ejemplo ficticio"))?;
                 if demo.stage != 2 {
-                    return Err("Autoriza primero el contexto ficticio".into());
+                    return Err(fail("UI_STATE", "Autoriza primero el contexto ficticio"));
                 }
                 let bytes = if different_receipt {
                     let mut other = SourceCase::new(
                         demo.source.private_lines().to_vec(),
                         "Otro destinatario ficticio".into(),
-                    )
-                    .map_err(text)?;
+                    )?;
                     other
-                        .decide(other.preview_initial(&[3]).map_err(text)?, true, false)
-                        .map_err(text)?
-                        .ok_or("Entrega ausente")?
+                        .decide(other.preview_initial(&[3])?, true, false)?
+                        .ok_or_else(|| fail("DEMO_INTERNAL", "Entrega ausente"))?
                 } else {
                     // Se modifica el texto divulgado sin volver a firmar la copia sintética.
                     let mut envelope = read_document(
                         Document::Envelope,
-                        demo.files.last().ok_or("Entrega ausente")?.as_bytes(),
-                    )
-                    .map_err(text)?;
-                    let delivery = envelope["delivery"].as_str().ok_or("Entrega inválida")?;
-                    let (_, payload) = read_compact(delivery).map_err(text)?;
-                    let mut payload = read_document(Document::Delivery, &payload).map_err(text)?;
+                        demo.files
+                            .last()
+                            .ok_or_else(|| fail("DEMO_INTERNAL", "Entrega ausente"))?
+                            .as_bytes(),
+                    )?;
+                    let delivery = envelope["delivery"]
+                        .as_str()
+                        .ok_or_else(|| fail("UI_DOCUMENT", "Entrega inválida"))?;
+                    let (_, payload) = read_compact(delivery)?;
+                    let mut payload = read_document(Document::Delivery, &payload)?;
                     let mut parts: Vec<String> = payload["presentation"]
                         .as_str()
-                        .ok_or("Presentación inválida")?
+                        .ok_or_else(|| fail("DEMO_INTERNAL", "Presentación inválida"))?
                         .split('~')
                         .map(str::to_owned)
                         .collect();
                     let mut disclosure: serde_json::Value =
-                        serde_json::from_slice(&B64.decode(&parts[1]).map_err(text)?)
-                            .map_err(text)?;
+                        serde_json::from_slice(&B64.decode(&parts[1]).map_err(demo_internal)?)
+                            .map_err(demo_internal)?;
                     disclosure[2]["text"] = "Texto ficticio cambiado después de firmar".into();
-                    parts[1] = B64.encode(serde_json::to_vec(&disclosure).map_err(text)?);
+                    parts[1] = B64.encode(serde_json::to_vec(&disclosure).map_err(demo_internal)?);
                     payload["presentation"] = parts.join("~").into();
                     let mut compact: Vec<String> = delivery.split('.').map(str::to_owned).collect();
-                    compact[1] = B64.encode(serde_json::to_vec(&payload).map_err(text)?);
+                    compact[1] = B64.encode(serde_json::to_vec(&payload).map_err(demo_internal)?);
                     envelope["delivery"] = compact.join(".").into();
-                    serde_json::to_vec(&envelope).map_err(text)?
+                    serde_json::to_vec(&envelope).map_err(demo_internal)?
                 };
-                let before = demo.viewer.snapshot().map_err(text)?;
+                let before = demo.viewer.snapshot()?;
                 let result = demo.viewer.incorporate(&bytes);
-                if result.is_ok() || *before != *demo.viewer.snapshot().map_err(text)? {
-                    return Err("El ensayo no ha conservado la lectura válida".into());
+                if result.is_ok() || *before != *demo.viewer.snapshot()? {
+                    tracing::error!(
+                        event_name = "demo.verifier_accepted_tampered",
+                        kind = if different_receipt {
+                            "other_receipt"
+                        } else {
+                            "tampered"
+                        },
+                        "El verificador aceptó una copia que debía rechazar"
+                    );
+                    return Err(fail(
+                        "DEMO_VERIFIER",
+                        "El ensayo no ha conservado la lectura válida",
+                    ));
                 }
                 self.message = if different_receipt {
                     "El verificador rechazó el otro recibo. Se conserva la última lectura válida y su referencia"
                 } else {
                     "El verificador rechazó la copia modificada. Se conserva la última lectura válida. Los cambios anteriores a la primera firma quedan fuera de esta comprobación"
                 }.into();
+                tracing::debug!(
+                    event_name = "demo.check",
+                    kind = if different_receipt {
+                        "other_receipt"
+                    } else {
+                        "tampered"
+                    },
+                    result = "rejected",
+                    "El verificador rechazó la copia de ensayo"
+                );
                 if let Screen::Demo { files, .. } = &mut self.screen {
                     *files = None;
                 }
             }
             Action::DemoStep { approve } => {
-                let demo = self.demo.as_mut().ok_or("Abre el ejemplo ficticio")?;
+                let demo = self
+                    .demo
+                    .as_mut()
+                    .ok_or_else(|| fail("UI_STATE", "Abre el ejemplo ficticio"))?;
                 if demo.stage == 0 {
-                    demo.request = Some(demo.viewer.make_request(2).map_err(text)?);
+                    demo.request = Some(demo.viewer.make_request(2)?);
                     demo.stage = 1;
-                    let preview = demo
-                        .source
-                        .preview_request(demo.request.as_ref().ok_or("Petición ausente")?)
-                        .map_err(text)?;
+                    let preview = demo.source.preview_request(
+                        demo.request
+                            .as_ref()
+                            .ok_or_else(|| fail("DEMO_INTERNAL", "Petición ausente"))?,
+                    )?;
                     self.screen = Screen::Demo {
                         receipt_id: demo.viewer.receipt_id().into(),
                         exposure: Exposure::from_lines(
@@ -1127,14 +1506,16 @@ impl Controller {
                         lines: Self::source_preview(&demo.source, &preview, "grant").cumulative,
                     };
                 } else if demo.stage == 1 {
-                    let preview = demo
-                        .source
-                        .preview_request(demo.request.as_ref().ok_or("Petición ausente")?)
-                        .map_err(text)?;
-                    let grant = demo.source.decide(preview, approve, false).map_err(text)?;
+                    let preview = demo.source.preview_request(
+                        demo.request
+                            .as_ref()
+                            .ok_or_else(|| fail("DEMO_INTERNAL", "Petición ausente"))?,
+                    )?;
+                    let grant = demo.source.decide(preview, approve, false)?;
                     if let Some(grant) = grant {
-                        demo.viewer.incorporate(&grant).map_err(text)?;
-                        demo.files.push(String::from_utf8(grant).map_err(text)?);
+                        demo.viewer.incorporate(&grant)?;
+                        demo.files
+                            .push(String::from_utf8(grant).map_err(demo_internal)?);
                         demo.stage = 2;
                         self.message =
                             "La ampliación conserva el mismo recibo inicial. Solo se añade 02"
@@ -1163,13 +1544,16 @@ impl Controller {
                             .collect(),
                     };
                 }
+                tracing::debug!(
+                    event_name = "demo.step",
+                    stage = demo.stage,
+                    approve,
+                    "Paso del ejemplo ficticio"
+                );
             }
         }
         Ok(())
     }
-}
-fn text(error: impl std::fmt::Display) -> String {
-    error.to_string()
 }
 fn warning(w: &Warning) -> String {
     match w {
@@ -1491,6 +1875,902 @@ mod tests {
             assert_eq!(report.shared, shared as usize);
             assert_eq!(report.private, (total - shared) as usize);
             assert_eq!(report.private_percent, expected);
+        }
+    }
+
+    // --- Diagnóstico -------------------------------------------------------
+    use sealedlines_diagnostics::testing::{capture, capture_lines, named};
+    use sealedlines_diagnostics::{Config, Format};
+    use serde_json::Value;
+    use std::collections::BTreeSet;
+    use tracing::level_filters::LevelFilter;
+
+    /// Etiqueta serde y JSON mínimo de cada variante.
+    const ACTIONS: [(&str, &str); 30] = [
+        ("status", r#"{"type":"status"}"#),
+        ("interact", r#"{"type":"interact"}"#),
+        ("home", r#"{"type":"home"}"#),
+        ("lock", r#"{"type":"lock"}"#),
+        ("select_mode", r#"{"type":"select_mode","mode":"source"}"#),
+        (
+            "unlock",
+            r#"{"type":"unlock","phrase":"x","confirmation":null}"#,
+        ),
+        ("list", r#"{"type":"list","page":0}"#),
+        ("open_case", r#"{"type":"open_case","id":"x"}"#),
+        ("import", r#"{"type":"import"}"#),
+        (
+            "review_page",
+            r#"{"type":"review_page","page":0,"query":""}"#,
+        ),
+        ("mark_barrier", r#"{"type":"mark_barrier","record":1}"#),
+        (
+            "prepare_range",
+            r#"{"type":"prepare_range","start":1,"end":2}"#,
+        ),
+        (
+            "accept_range",
+            r#"{"type":"accept_range","boundaries":true,"participants":true,"warnings":true}"#,
+        ),
+        (
+            "preview_initial",
+            r#"{"type":"preview_initial","label":"x","slots":[1]}"#,
+        ),
+        (
+            "commit",
+            r#"{"type":"commit","preview_id":"x","confirm_all":false}"#,
+        ),
+        ("choose_exchange", r#"{"type":"choose_exchange"}"#),
+        (
+            "accept_delivery",
+            r#"{"type":"accept_delivery","preview_id":"x"}"#,
+        ),
+        (
+            "decide",
+            r#"{"type":"decide","preview_id":"x","approve":true,"confirm_all":false}"#,
+        ),
+        ("request", r#"{"type":"request","position":1}"#),
+        ("compare", r#"{"type":"compare","id":"x"}"#),
+        (
+            "cancel_request",
+            r#"{"type":"cancel_request","position":1}"#,
+        ),
+        (
+            "reactivate_request",
+            r#"{"type":"reactivate_request","position":1}"#,
+        ),
+        ("retry", r#"{"type":"retry","operation":"x"}"#),
+        ("delete", r#"{"type":"delete","confirmed":true}"#),
+        ("share_again", r#"{"type":"share_again"}"#),
+        ("discard", r#"{"type":"discard"}"#),
+        ("demo", r#"{"type":"demo"}"#),
+        ("demo_step", r#"{"type":"demo_step","approve":true}"#),
+        (
+            "demo_check",
+            r#"{"type":"demo_check","different_receipt":false}"#,
+        ),
+        ("demo_recipient", r#"{"type":"demo_recipient"}"#),
+    ];
+    /// Posición de la variante en `ACTIONS`. Al añadir una acción, este `match`
+    /// deja de compilar hasta que se incorpora a la lista y a la prueba.
+    fn action_index(action: &Action) -> usize {
+        match action {
+            Action::Status {} => 0,
+            Action::Interact {} => 1,
+            Action::Home {} => 2,
+            Action::Lock {} => 3,
+            Action::SelectMode { .. } => 4,
+            Action::Unlock { .. } => 5,
+            Action::List { .. } => 6,
+            Action::OpenCase { .. } => 7,
+            Action::Import {} => 8,
+            Action::ReviewPage { .. } => 9,
+            Action::MarkBarrier { .. } => 10,
+            Action::PrepareRange { .. } => 11,
+            Action::AcceptRange { .. } => 12,
+            Action::PreviewInitial { .. } => 13,
+            Action::Commit { .. } => 14,
+            Action::ChooseExchange {} => 15,
+            Action::AcceptDelivery { .. } => 16,
+            Action::Decide { .. } => 17,
+            Action::Request { .. } => 18,
+            Action::Compare { .. } => 19,
+            Action::CancelRequest { .. } => 20,
+            Action::ReactivateRequest { .. } => 21,
+            Action::Retry { .. } => 22,
+            Action::Delete { .. } => 23,
+            Action::ShareAgain {} => 24,
+            Action::Discard {} => 25,
+            Action::Demo {} => 26,
+            Action::DemoStep { .. } => 27,
+            Action::DemoCheck { .. } => 28,
+            Action::DemoRecipient {} => 29,
+        }
+    }
+    #[test]
+    fn diag_action_name_matches_serde_tag_for_every_variant() {
+        let mut names = BTreeSet::new();
+        for (index, (tag, json)) in ACTIONS.iter().enumerate() {
+            let action: Action = serde_json::from_str(json).unwrap();
+            assert_eq!(action.name(), *tag);
+            assert_eq!(action_index(&action), index, "{tag}");
+            assert!(names.insert(action.name()));
+        }
+        assert_eq!(names.len(), ACTIONS.len());
+    }
+
+    /// Ejecuta acciones de una en una, comprueba el contrato de cada operación
+    /// y acumula todos los eventos y los identificadores que salen en las vistas.
+    #[derive(Default)]
+    struct Recorder {
+        events: Vec<Value>,
+        correlations: Vec<String>,
+        operations: BTreeSet<String>,
+        ids: Vec<String>,
+    }
+    impl Recorder {
+        fn act(&mut self, c: &mut Controller, action: Action, d: &Dialog) -> View {
+            let name = action.name();
+            let (view, events) = capture(|| c.dispatch(action, d));
+            let completed = named(&events, "operation.completed");
+            assert_eq!(completed.len(), 1, "{name}: un único cierre por acción");
+            let done = completed[0];
+            assert_eq!(done["operation"], name);
+            let correlation = done["correlation_id"].as_str().unwrap().to_owned();
+            assert_eq!(correlation.len(), 32, "{name}");
+            assert!(correlation.bytes().all(|b| b.is_ascii_hexdigit()), "{name}");
+            assert!(done["duration_ms"].is_u64(), "{name}");
+            assert_eq!(
+                done["outcome"],
+                if view.error.is_some() { "error" } else { "ok" },
+                "{name}"
+            );
+            assert_eq!(
+                done["error_code"].is_string(),
+                view.error.is_some(),
+                "{name}"
+            );
+            for event in &events {
+                assert_eq!(event["operation"], name, "{event}");
+                assert_eq!(event["correlation_id"], correlation.as_str(), "{event}");
+            }
+            assert!(
+                !self.correlations.contains(&correlation),
+                "{name}: identificador repetido"
+            );
+            self.correlations.push(correlation);
+            self.operations.insert(name.into());
+            self.events.extend(events);
+            self.collect_ids(&view);
+            view
+        }
+        fn ok(&mut self, c: &mut Controller, action: Action, d: &Dialog) -> View {
+            let view = self.act(c, action, d);
+            assert!(
+                view.error.is_none(),
+                "{}",
+                view.error.as_deref().unwrap_or("")
+            );
+            view
+        }
+        fn collect_ids(&mut self, view: &View) {
+            match &view.screen {
+                Screen::Cases { cases, .. } => self.ids.extend(cases.iter().map(|c| c.id.clone())),
+                Screen::Case { case } => {
+                    self.ids.push(case.receipt_id.clone());
+                    self.ids
+                        .extend(case.operations.iter().map(|(id, _)| id.clone()));
+                }
+                Screen::Preview { preview } => {
+                    self.ids.push(preview.id.clone());
+                    self.ids.push(preview.receipt_id.clone());
+                }
+                Screen::Demo { receipt_id, .. } => self.ids.push(receipt_id.clone()),
+                _ => {}
+            }
+        }
+    }
+    fn case_of(view: View) -> CaseView {
+        let Screen::Case { case } = view.screen else {
+            panic!("Vista de expediente")
+        };
+        case
+    }
+    fn level<'a>(events: &'a [Value], name: &str) -> Vec<&'a str> {
+        named(events, name)
+            .iter()
+            .map(|e| e["level"].as_str().unwrap())
+            .collect()
+    }
+    /// Fuente con una entrega inicial y lector con una petición sobre el 02.
+    /// Devuelve el recibo y deja al lector desbloqueado con el expediente abierto.
+    fn exchange_until_request(
+        c: &mut Controller,
+        d: &Dialog,
+        temp: &std::path::Path,
+    ) -> (String, PathBuf) {
+        unlock(c, DesktopMode::Source, d);
+        c.import = Some(
+            ImportSession::parse(include_bytes!("../../../examples/whatsapp/android.txt")).unwrap(),
+        );
+        run(c, Action::PrepareRange { start: 2, end: 4 }, d);
+        run(
+            c,
+            Action::AcceptRange {
+                boundaries: true,
+                participants: true,
+                warnings: true,
+            },
+            d,
+        );
+        let ticket = preview_id(run(
+            c,
+            Action::PreviewInitial {
+                label: "Redacción ficticia".into(),
+                slots: vec![3],
+            },
+            d,
+        ));
+        let initial = temp.join("initial.slines");
+        d.save.borrow_mut().push_back(initial.clone());
+        let id = case_of(run(
+            c,
+            Action::Commit {
+                preview_id: ticket,
+                confirm_all: false,
+            },
+            d,
+        ))
+        .receipt_id;
+        unlock(c, DesktopMode::Viewer, d);
+        d.open.borrow_mut().push_back(initial);
+        let ticket = preview_id(run(c, Action::ChooseExchange {}, d));
+        run(c, Action::AcceptDelivery { preview_id: ticket }, d);
+        let request = temp.join("request.slines");
+        d.save.borrow_mut().push_back(request.clone());
+        run(c, Action::Request { position: 2 }, d);
+        (id, request)
+    }
+
+    #[test]
+    fn diag_full_flow_one_operation_per_action_and_no_private_data() {
+        const PHRASE: &str = "FRASE_CENTINELA_secreta_0001";
+        const LABEL: &str = "ETIQUETA_CENTINELA_destinatario";
+        const QUERY: &str = "CONSULTA_CENTINELA";
+        const ROOT: &str = "RAIZ_CENTINELA_almacenes";
+        const CHAT: &str = "CHAT_CENTINELA.txt";
+        const OTHER_RECEIPT: &str = "RECIBO_CENTINELA_ajeno";
+        let _serial = crate::vault::TEST_LOCK.lock().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let d = dialogs();
+        let mut c = Controller::new(temp.path().join(ROOT));
+        let mut r = Recorder::default();
+        let chat = temp.path().join(CHAT);
+        std::fs::write(
+            &chat,
+            "21/12/26, 9:14 - Aviso del sistema\n\
+             21/12/26, 9:15 - ALIAS_CENTINELA_UNO: TEXTO_CENTINELA_PRIMERO del martes.\n\
+             21/12/26, 9:16 - ALIAS_CENTINELA_UNO: TEXTO_CENTINELA_SEGUNDO del vertido.\n\
+             21/12/26, 9:16 - ALIAS_CENTINELA_DOS: TEXTO_CENTINELA_TERCERO de mañana.\n",
+        )
+        .unwrap();
+        let unlock_with = |r: &mut Recorder, c: &mut Controller, mode| {
+            r.ok(c, Action::SelectMode { mode }, &d);
+            r.ok(
+                c,
+                Action::Unlock {
+                    phrase: PHRASE.into(),
+                    confirmation: Some(PHRASE.into()),
+                },
+                &d,
+            );
+        };
+
+        // Sondeo y fallos con el almacén bloqueado.
+        r.ok(&mut c, Action::Status {}, &d);
+        assert_eq!(
+            r.act(&mut c, Action::Interact {}, &d).error.as_deref(),
+            Some("Desbloquea el almacén")
+        );
+
+        // Fuente: importación, revisión, entrega inicial y reintento.
+        unlock_with(&mut r, &mut c, DesktopMode::Source);
+        r.ok(&mut c, Action::Interact {}, &d);
+        r.ok(&mut c, Action::List { page: 0 }, &d);
+        r.ok(&mut c, Action::Import {}, &d); // diálogo cancelado
+        d.open.borrow_mut().push_back(chat);
+        let v = r.ok(&mut c, Action::Import {}, &d);
+        assert!(
+            serde_json::to_string(&v)
+                .unwrap()
+                .contains("TEXTO_CENTINELA_PRIMERO")
+        );
+        r.ok(
+            &mut c,
+            Action::ReviewPage {
+                page: 0,
+                query: QUERY.into(),
+            },
+            &d,
+        );
+        r.ok(&mut c, Action::PrepareRange { start: 2, end: 4 }, &d);
+        r.ok(
+            &mut c,
+            Action::AcceptRange {
+                boundaries: true,
+                participants: true,
+                warnings: true,
+            },
+            &d,
+        );
+        assert_eq!(
+            r.act(&mut c, Action::MarkBarrier { record: 1 }, &d)
+                .error
+                .as_deref(),
+            Some("Importa un TXT")
+        );
+        let ticket = preview_id(r.ok(
+            &mut c,
+            Action::PreviewInitial {
+                label: LABEL.into(),
+                slots: vec![3],
+            },
+            &d,
+        ));
+        let initial = temp.path().join("initial.slines");
+        d.save.borrow_mut().push_back(initial.clone());
+        let case = case_of(r.ok(
+            &mut c,
+            Action::Commit {
+                preview_id: ticket.clone(),
+                confirm_all: false,
+            },
+            &d,
+        ));
+        let id = case.receipt_id.clone();
+        assert!(
+            r.act(
+                &mut c,
+                Action::Commit {
+                    preview_id: ticket,
+                    confirm_all: false
+                },
+                &d
+            )
+            .error
+            .is_some()
+        );
+        let ticket = preview_id(r.ok(
+            &mut c,
+            Action::Retry {
+                operation: case.operations[0].0.clone(),
+            },
+            &d,
+        ));
+        r.ok(
+            &mut c,
+            Action::Commit {
+                preview_id: ticket,
+                confirm_all: false,
+            },
+            &d,
+        ); // exportación cancelada
+        r.ok(&mut c, Action::OpenCase { id: id.clone() }, &d);
+        r.ok(&mut c, Action::ShareAgain {}, &d);
+        r.ok(&mut c, Action::Discard {}, &d);
+
+        // Lector: entrega inicial, petición y cotejo.
+        unlock_with(&mut r, &mut c, DesktopMode::Viewer);
+        d.open.borrow_mut().push_back(initial);
+        let ticket = preview_id(r.ok(&mut c, Action::ChooseExchange {}, &d));
+        r.ok(&mut c, Action::AcceptDelivery { preview_id: ticket }, &d);
+        let request = temp.path().join("request.slines");
+        d.save.borrow_mut().push_back(request.clone());
+        r.ok(&mut c, Action::Request { position: 2 }, &d);
+        r.ok(&mut c, Action::CancelRequest { position: 2 }, &d);
+        r.ok(&mut c, Action::ReactivateRequest { position: 2 }, &d);
+        assert!(
+            r.act(
+                &mut c,
+                Action::Compare {
+                    id: OTHER_RECEIPT.into()
+                },
+                &d
+            )
+            .error
+            .is_some()
+        );
+        r.ok(&mut c, Action::Compare { id: id.clone() }, &d);
+
+        // Fuente: decisión sobre la petición.
+        unlock_with(&mut r, &mut c, DesktopMode::Source);
+        d.open.borrow_mut().push_back(request);
+        let ticket = preview_id(r.ok(&mut c, Action::ChooseExchange {}, &d));
+        let grant = temp.path().join("grant.slines");
+        d.save.borrow_mut().push_back(grant.clone());
+        r.ok(
+            &mut c,
+            Action::Decide {
+                preview_id: ticket,
+                approve: true,
+                confirm_all: false,
+            },
+            &d,
+        );
+
+        // Lector: ampliación, borrado y bloqueo.
+        unlock_with(&mut r, &mut c, DesktopMode::Viewer);
+        r.ok(&mut c, Action::OpenCase { id: id.clone() }, &d);
+        d.open.borrow_mut().push_back(grant);
+        let ticket = preview_id(r.ok(&mut c, Action::ChooseExchange {}, &d));
+        let v = r.ok(&mut c, Action::AcceptDelivery { preview_id: ticket }, &d);
+        assert!(
+            serde_json::to_string(&v)
+                .unwrap()
+                .contains("TEXTO_CENTINELA_SEGUNDO")
+        );
+        r.ok(&mut c, Action::Delete { confirmed: true }, &d);
+        r.ok(&mut c, Action::Lock {}, &d);
+
+        // Ejemplo ficticio.
+        r.ok(&mut c, Action::Demo {}, &d);
+        r.ok(&mut c, Action::DemoStep { approve: true }, &d);
+        r.ok(&mut c, Action::DemoStep { approve: true }, &d);
+        r.ok(
+            &mut c,
+            Action::DemoCheck {
+                different_receipt: false,
+            },
+            &d,
+        );
+        r.ok(&mut c, Action::DemoRecipient {}, &d);
+        r.ok(&mut c, Action::Home {}, &d);
+
+        // (a) Todas las acciones han pasado por el contrato de operación.
+        let expected: BTreeSet<String> = ACTIONS.iter().map(|(tag, _)| (*tag).to_owned()).collect();
+        assert_eq!(r.operations, expected);
+
+        // Transiciones del controlador presentes en el flujo.
+        for name in [
+            "session.select_mode",
+            "session.guard_denied",
+            "vault.unlock_requested",
+            "vault.lock",
+            "import.started",
+            "import.review_page",
+            "import.range_accepted",
+            "consent.ticket_issued",
+            "consent.ticket_rejected",
+            "consent.decided",
+            "exchange.opened",
+            "delivery.accepted",
+            "delivery.export_result",
+            "request.created",
+            "request.cancelled",
+            "request.reactivated",
+            "receipt.compared",
+            "case.deleted",
+            "demo.started",
+            "demo.step",
+            "demo.check",
+            "demo.recipient",
+        ] {
+            assert!(!named(&r.events, name).is_empty(), "falta {name}");
+        }
+        let results = |name: &str, field: &str| -> Vec<String> {
+            named(&r.events, name)
+                .iter()
+                .map(|e| e[field].to_string())
+                .collect()
+        };
+        assert_eq!(
+            results("import.started", "result"),
+            ["\"cancelled\"", "\"selected\""]
+        );
+        assert_eq!(results("import.range_accepted", "rows"), ["3"]);
+        assert_eq!(
+            results("exchange.opened", "kind"),
+            ["\"initial\"", "\"request\"", "\"grant\""]
+        );
+        assert_eq!(
+            results("delivery.export_result", "result"),
+            ["\"written\"", "\"cancelled\"", "\"written\"", "\"written\""]
+        );
+        assert_eq!(
+            results("delivery.accepted", "result"),
+            ["\"applied\"", "\"applied\""]
+        );
+        assert_eq!(results("delivery.accepted", "count"), ["1", "1"]);
+        assert_eq!(results("case.deleted", "confirmed"), ["true"]);
+        assert!(named(&r.events, "demo.verifier_accepted_tampered").is_empty());
+
+        // (f) Nada privado en ningún evento, propio o de las capas inferiores.
+        let all: String = r.events.iter().map(|e| format!("{e}\n")).collect();
+        let root = temp.path().to_string_lossy().into_owned();
+        let mut forbidden: Vec<String> = [
+            PHRASE,
+            LABEL,
+            QUERY,
+            ROOT,
+            CHAT,
+            OTHER_RECEIPT,
+            "CENTINELA",
+            "Aviso del sistema",
+            "del martes",
+            "del vertido",
+            "de mañana",
+            "Si haces eso",
+            "Voy a denunciar",
+            "Ejemplo ficticio",
+            "initial.slines",
+            "request.slines",
+            "grant.slines",
+            "source.db",
+            "viewer.db",
+        ]
+        .map(String::from)
+        .to_vec();
+        forbidden.push(root.clone());
+        forbidden.extend(
+            temp.path()
+                .components()
+                .filter_map(|part| part.as_os_str().to_str())
+                .filter(|part| part.len() >= 6)
+                .map(String::from),
+        );
+        r.ids.sort();
+        r.ids.dedup();
+        assert!(
+            r.ids.len() >= 8,
+            "identificadores recogidos: {}",
+            r.ids.len()
+        );
+        // La salida de la entrega inicial se llama siempre "initial": es una
+        // palabra fija del formato, no un identificador.
+        r.ids.retain(|id| id != "initial");
+        assert!(r.ids.iter().all(|id| id.len() >= 16));
+        forbidden.extend(r.ids.iter().cloned());
+        for secret in &forbidden {
+            assert!(!all.contains(secret.as_str()), "fuga en el diagnóstico");
+        }
+        assert!(!all.contains("[redacted]"), "campo o valor no admitido");
+        for event in &r.events {
+            assert!(event["event_name"].is_string(), "{event}");
+            assert!(event["message"].is_string(), "{event}");
+        }
+    }
+
+    #[test]
+    fn diag_failures_record_error_code_and_keep_user_text() {
+        let _serial = crate::vault::TEST_LOCK.lock().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let d = dialogs();
+        let mut c = Controller::new(temp.path().join("vaults"));
+        let check = |c: &mut Controller, action: Action, code: &str, text: &str| {
+            let name = action.name();
+            let (view, events) = capture(|| c.dispatch(action, &d));
+            assert_eq!(view.error.as_deref(), Some(text), "{name}");
+            let done = named(&events, "operation.completed");
+            assert_eq!(done.len(), 1, "{name}");
+            assert_eq!(done[0]["operation"], name);
+            assert_eq!(done[0]["outcome"], "error", "{name}");
+            assert_eq!(done[0]["error_code"], code, "{name}");
+            assert_eq!(done[0]["level"], "WARN", "{name}");
+            assert!(!serde_json::to_string(&events).unwrap().contains(text));
+            events
+        };
+        let events = check(
+            &mut c,
+            Action::List { page: 0 },
+            "UI_LOCKED",
+            "Desbloquea el almacén",
+        );
+        let denied = named(&events, "session.guard_denied");
+        assert_eq!(denied.len(), 1);
+        assert_eq!(denied[0]["reason"], "locked");
+        assert_eq!(denied[0]["level"], "DEBUG");
+        check(
+            &mut c,
+            Action::Unlock {
+                phrase: "frase sintética de pruebas desktop".into(),
+                confirmation: None,
+            },
+            "UI_MODE",
+            "Elige un modo",
+        );
+        run(
+            &mut c,
+            Action::SelectMode {
+                mode: DesktopMode::Viewer,
+            },
+            &d,
+        );
+        check(
+            &mut c,
+            Action::Unlock {
+                phrase: "frase sintética de pruebas desktop".into(),
+                confirmation: None,
+            },
+            "UI_CONFIRMATION",
+            "Repite la frase para crear el almacén",
+        );
+        check(
+            &mut c,
+            Action::Unlock {
+                phrase: "corta".into(),
+                confirmation: Some("corta".into()),
+            },
+            "VAULT_PHRASE",
+            "Revisa la frase y su confirmación (15 caracteres a 512 bytes)",
+        );
+        unlock(&mut c, DesktopMode::Viewer, &d);
+        let events = check(
+            &mut c,
+            Action::Import {},
+            "UI_MODE",
+            "Esta operación pertenece al otro modo",
+        );
+        assert_eq!(
+            named(&events, "session.guard_denied")[0]["reason"],
+            "wrong_mode"
+        );
+        check(
+            &mut c,
+            Action::Compare { id: "x".into() },
+            "UI_STATE",
+            "Abre un expediente",
+        );
+        check(
+            &mut c,
+            Action::Delete { confirmed: true },
+            "UI_STATE",
+            "Abre un expediente",
+        );
+        check(
+            &mut c,
+            Action::DemoStep { approve: true },
+            "UI_STATE",
+            "Abre el ejemplo ficticio",
+        );
+        unlock(&mut c, DesktopMode::Source, &d);
+        check(
+            &mut c,
+            Action::AcceptRange {
+                boundaries: true,
+                participants: false,
+                warnings: true,
+            },
+            "UI_CONFIRMATION",
+            "Confirma los límites, participantes y advertencias",
+        );
+        check(
+            &mut c,
+            Action::ReviewPage {
+                page: usize::MAX,
+                query: String::new(),
+            },
+            "UI_STATE",
+            "Importa un TXT",
+        );
+        // Un TXT ilegible conserva el código tipado de la capa de importación.
+        let broken = temp.path().join("roto.txt");
+        std::fs::write(&broken, [0xff, 0xfe, 0x00]).unwrap();
+        d.open.borrow_mut().push_back(broken);
+        let (view, events) = capture(|| c.dispatch(Action::Import {}, &d));
+        let code = named(&events, "operation.completed")[0]["error_code"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(code.starts_with("IMP_") || code == "APP_INPUT", "{code}");
+        assert!(view.error.is_some());
+    }
+
+    #[test]
+    fn diag_polling_is_silent_at_info_level() {
+        let _serial = crate::vault::TEST_LOCK.lock().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let d = dialogs();
+        let mut c = Controller::new(temp.path().join("vaults"));
+        let config = Config {
+            level: LevelFilter::INFO,
+            format: Format::Json,
+            burst: u32::MAX,
+            ..Config::default()
+        };
+        let poll = |c: &mut Controller| {
+            capture_lines(&config, || {
+                for _ in 0..50 {
+                    assert!(c.dispatch(Action::Status {}, &d).error.is_none());
+                    c.view();
+                    c.dispatch(Action::Interact {}, &d);
+                }
+                // El adaptador bloquea de forma redundante desde varios hilos.
+                if c.vault.is_none() {
+                    c.lock();
+                    c.lock();
+                }
+            })
+            .1
+        };
+        assert_eq!(poll(&mut c), "", "bloqueado");
+        unlock(&mut c, DesktopMode::Source, &d);
+        assert_eq!(poll(&mut c), "", "desbloqueado");
+        // A nivel TRACE el sondeo sí deja su operación, para depurar.
+        let (_, events) = capture(|| c.dispatch(Action::Status {}, &d));
+        let done = named(&events, "operation.completed");
+        assert_eq!(done.len(), 1);
+        assert_eq!(done[0]["operation"], "status");
+        assert_eq!(done[0]["level"], "TRACE");
+        // Una acción real sí aparece a nivel INFO, una sola vez.
+        let ((), lines) = capture_lines(&config, || {
+            c.dispatch(Action::List { page: 0 }, &d);
+        });
+        assert_eq!(lines.lines().count(), 1, "{lines}");
+        assert!(lines.contains(r#""operation":"list""#) && lines.contains(r#""level":"INFO""#));
+    }
+
+    #[test]
+    fn diag_auto_lock_and_redundant_lock_events() {
+        let _serial = crate::vault::TEST_LOCK.lock().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let d = dialogs();
+        let mut c = Controller::new(temp.path().join("vaults"));
+        // Inactividad detectada por el hilo de vigilancia (`view`).
+        unlock(&mut c, DesktopMode::Source, &d);
+        c.last_activity = SystemTime::now() - Duration::from_secs(301);
+        let (view, events) = capture(|| {
+            let view = c.view();
+            c.view();
+            c.lock();
+            view
+        });
+        assert!(view.locked);
+        let auto = named(&events, "session.auto_lock");
+        assert_eq!(auto.len(), 1);
+        assert_eq!(auto[0]["reason"], "idle");
+        assert_eq!(auto[0]["level"], "INFO");
+        let lock = named(&events, "vault.lock");
+        assert_eq!(lock.len(), 1, "solo cuando había un almacén abierto");
+        assert_eq!(lock[0]["mode"], "source");
+        assert_eq!(lock[0]["level"], "DEBUG");
+        // El reloj retrocede: se detecta dentro de una acción y es un aviso.
+        unlock(&mut c, DesktopMode::Viewer, &d);
+        c.last_activity = SystemTime::now() + Duration::from_secs(3600);
+        let (view, events) = capture(|| c.dispatch(Action::Status {}, &d));
+        assert!(view.locked && view.error.is_none());
+        let auto = named(&events, "session.auto_lock");
+        assert_eq!(auto.len(), 1);
+        assert_eq!(auto[0]["reason"], "clock");
+        assert_eq!(auto[0]["level"], "WARN");
+        assert_eq!(auto[0]["operation"], "status");
+        assert_eq!(named(&events, "vault.lock")[0]["mode"], "viewer");
+        // Bloqueo pedido por el usuario: transición sin bloqueo automático.
+        unlock(&mut c, DesktopMode::Viewer, &d);
+        let (_, events) = capture(|| c.dispatch(Action::Lock {}, &d));
+        assert_eq!(named(&events, "vault.lock").len(), 1);
+        assert!(named(&events, "session.auto_lock").is_empty());
+        let (_, events) = capture(|| c.dispatch(Action::Lock {}, &d));
+        assert!(named(&events, "vault.lock").is_empty());
+    }
+
+    #[test]
+    fn diag_consent_decision_receipt_mismatch_and_ticket_rejection() {
+        let _serial = crate::vault::TEST_LOCK.lock().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let d = dialogs();
+        let mut c = Controller::new(temp.path().join("vaults"));
+        let (id, request) = exchange_until_request(&mut c, &d, temp.path());
+
+        // Cotejo del recibo: la discrepancia es un aviso con su código.
+        let (view, events) = capture(|| c.dispatch(Action::Compare { id: "otro".into() }, &d));
+        assert_eq!(
+            view.error.as_deref(),
+            Some("Los identificadores no coinciden. Confírmalo con la fuente")
+        );
+        let compared = named(&events, "receipt.compared");
+        assert_eq!(compared.len(), 1);
+        assert_eq!(compared[0]["result"], "mismatch");
+        assert_eq!(compared[0]["level"], "WARN");
+        assert_eq!(
+            named(&events, "operation.completed")[0]["error_code"],
+            "PROTO_COMPARE_MISMATCH"
+        );
+        let (view, events) = capture(|| c.dispatch(Action::Compare { id: id.clone() }, &d));
+        assert!(view.error.is_none());
+        let compared = named(&events, "receipt.compared");
+        assert_eq!(compared[0]["result"], "matched");
+        assert_eq!(compared[0]["level"], "INFO");
+
+        // Vistas de consentimiento: ausente, distinta y caducada.
+        unlock(&mut c, DesktopMode::Source, &d);
+        let rejected = |c: &mut Controller, preview_id: String, reason: &str| {
+            let (view, events) = capture(|| {
+                c.dispatch(
+                    Action::Decide {
+                        preview_id,
+                        approve: true,
+                        confirm_all: false,
+                    },
+                    &d,
+                )
+            });
+            assert_eq!(view.error.as_deref(), Some("Vuelve a revisar la selección"));
+            let events_rejected = named(&events, "consent.ticket_rejected");
+            assert_eq!(events_rejected.len(), 1);
+            assert_eq!(events_rejected[0]["reason"], reason);
+            assert_eq!(events_rejected[0]["level"], "WARN");
+            assert_eq!(
+                named(&events, "operation.completed")[0]["error_code"],
+                "UI_TICKET"
+            );
+            assert!(named(&events, "consent.decided").is_empty());
+        };
+        rejected(&mut c, "sin-vista".into(), "missing");
+        d.open.borrow_mut().push_back(request.clone());
+        let (view, events) = capture(|| c.dispatch(Action::ChooseExchange {}, &d));
+        let issued = named(&events, "consent.ticket_issued");
+        assert_eq!(issued.len(), 1);
+        assert_eq!(issued[0]["purpose"], "grant");
+        assert_eq!(issued[0]["level"], "DEBUG");
+        let _ = preview_id(view);
+        rejected(&mut c, "otra-vista".into(), "mismatch");
+        d.open.borrow_mut().push_back(request.clone());
+        let ticket = preview_id(run(&mut c, Action::ChooseExchange {}, &d));
+        c.ticket.as_mut().unwrap().created = SystemTime::now() - Duration::from_secs(121);
+        rejected(&mut c, ticket, "expired");
+
+        // Un tipo de archivo que no corresponde al modo es un aviso.
+        d.open
+            .borrow_mut()
+            .push_back(temp.path().join("initial.slines"));
+        let (view, events) = capture(|| c.dispatch(Action::ChooseExchange {}, &d));
+        assert_eq!(
+            view.error.as_deref(),
+            Some("En este modo solo se abren peticiones")
+        );
+        let kind = named(&events, "exchange.kind_rejected");
+        assert_eq!(kind.len(), 1);
+        assert_eq!(kind[0]["level"], "WARN");
+        assert_eq!(kind[0]["kind"], "initial");
+        assert_eq!(kind[0]["mode"], "source");
+        assert!(named(&events, "exchange.opened").is_empty());
+        assert_eq!(
+            named(&events, "operation.completed")[0]["error_code"],
+            "UI_EXCHANGE_KIND"
+        );
+
+        // Decisión de consentimiento: denegar y después aprobar.
+        for approve in [false, true] {
+            d.open.borrow_mut().push_back(request.clone());
+            let ticket = preview_id(run(&mut c, Action::ChooseExchange {}, &d));
+            if approve {
+                d.save
+                    .borrow_mut()
+                    .push_back(temp.path().join("grant.slines"));
+            }
+            let (view, events) = capture(|| {
+                c.dispatch(
+                    Action::Decide {
+                        preview_id: ticket,
+                        approve,
+                        confirm_all: false,
+                    },
+                    &d,
+                )
+            });
+            assert!(view.error.is_none(), "{}", view.error.unwrap_or_default());
+            let decided = named(&events, "consent.decided");
+            assert_eq!(decided.len(), 1);
+            assert_eq!(decided[0]["approve"], approve);
+            assert_eq!(decided[0]["level"], "INFO");
+            assert_eq!(decided[0]["operation"], "decide");
+            let export = named(&events, "delivery.export_result");
+            assert_eq!(export.len(), 1);
+            assert_eq!(
+                export[0]["result"],
+                if approve { "written" } else { "denied" }
+            );
+            assert_eq!(level(&events, "delivery.export_result"), ["INFO"]);
         }
     }
 }
