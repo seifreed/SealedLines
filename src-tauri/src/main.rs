@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod camera;
 mod lifecycle;
-use sealedlines_protocol::desktop::{Action, Controller, Dialogs, View};
+use sealedlines_protocol::desktop::{Action, Controller, Dialogs, Screen, View};
 use std::{
     path::PathBuf,
     sync::{
@@ -85,9 +86,13 @@ struct Shared {
     monitor_ready: AtomicBool,
     /// El envenenamiento del controlador ya consta en el registro.
     poison_logged: AtomicBool,
+    /// El núcleo tiene abierto el lector de códigos: única situación en la
+    /// que la vista web puede recibir la cámara.
+    reader_open: AtomicBool,
 }
 impl Shared {
     fn enforce_lock(&self) -> RevokeLock {
+        self.reader_open.store(false, Ordering::SeqCst);
         self.revoked.store(true, Ordering::SeqCst);
         lock_on_revoke(&self.controller, Controller::lock)
     }
@@ -197,10 +202,16 @@ async fn dispatch(
                 shared: shared.clone(),
             },
         );
-        if shared.revoked.swap(false, Ordering::SeqCst) {
+        let view = if shared.revoked.swap(false, Ordering::SeqCst) {
             controller.lock();
-            return Ok(controller.view());
-        }
+            controller.view()
+        } else {
+            view
+        };
+        // La cámara sigue a la pantalla que decide el núcleo, no a la interfaz.
+        shared
+            .reader_open
+            .store(reader_open(&view), Ordering::SeqCst);
         Ok(view)
     })
     .await
@@ -211,6 +222,11 @@ async fn dispatch(
         );
         "No se pudo completar la operación".to_owned()
     })?
+}
+
+/// El lector de códigos está en pantalla y el almacén sigue abierto.
+fn reader_open(view: &View) -> bool {
+    !view.locked && matches!(view.screen, Screen::Scan { .. })
 }
 
 /// Solo la ventana principal puede hablar con el núcleo.
@@ -295,6 +311,13 @@ fn main() -> ExitCode {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![dispatch, report_ui_error])
+        .on_permission_request(|webview, kind| {
+            let open = webview.label() == "main"
+                && webview
+                    .try_state::<Arc<Shared>>()
+                    .is_some_and(|shared| shared.reader_open.load(Ordering::SeqCst));
+            camera::decide(kind, open)
+        })
         .setup(|app| {
             let root = app.path().app_local_data_dir()?;
             let shared = Arc::new(Shared {
@@ -302,8 +325,13 @@ fn main() -> ExitCode {
                 revoked: AtomicBool::new(false),
                 monitor_ready: AtomicBool::new(false),
                 poison_logged: AtomicBool::new(false),
+                reader_open: AtomicBool::new(false),
             });
             app.manage(shared.clone());
+            #[cfg(target_os = "linux")]
+            if let Some(window) = app.get_webview_window("main") {
+                camera::enable(&window);
+            }
             lifecycle::start(app, shared.clone());
             let handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -572,6 +600,7 @@ mod tests {
             revoked: AtomicBool::new(false),
             monitor_ready: AtomicBool::new(true),
             poison_logged: AtomicBool::new(false),
+            reader_open: AtomicBool::new(false),
         });
         let poisoner = shared.clone();
         let _ = std::thread::spawn(move || {
@@ -586,6 +615,48 @@ mod tests {
     }
 
     #[test]
+    fn la_camara_sigue_al_lector_del_nucleo_y_se_retira_al_revocar() {
+        struct NoDialogs;
+        impl Dialogs for NoDialogs {
+            fn open(&self, _: bool) -> Option<PathBuf> {
+                None
+            }
+            fn save(&self, _: &str) -> Option<PathBuf> {
+                None
+            }
+        }
+        let root = std::env::temp_dir().join(format!(
+            "sealedlines-prueba-{}",
+            sealedlines_diagnostics::new_correlation_id()
+        ));
+        let shared = Shared {
+            controller: Mutex::new(Controller::new(root.clone())),
+            revoked: AtomicBool::new(false),
+            monitor_ready: AtomicBool::new(true),
+            poison_logged: AtomicBool::new(false),
+            reader_open: AtomicBool::new(false),
+        };
+        let mut controller = shared.controller.lock().unwrap();
+        // Bloqueado, el lector no se abre y la cámara no se concede.
+        let view = controller.dispatch(Action::ScanStart {}, &NoDialogs);
+        assert!(view.error.is_some());
+        assert!(!reader_open(&view));
+        // Pantallas que no son el lector: sin cámara.
+        assert!(!reader_open(
+            &controller.dispatch(Action::Home {}, &NoDialogs)
+        ));
+        assert!(!reader_open(
+            &controller.dispatch(Action::Demo {}, &NoDialogs)
+        ));
+        drop(controller);
+        // La revocación retira el permiso aunque quedara concedido.
+        shared.reader_open.store(true, Ordering::SeqCst);
+        shared.enforce_lock();
+        assert!(!shared.reader_open.load(Ordering::SeqCst));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn el_controlador_envenenado_se_anota_una_sola_vez() {
         let shared = Shared {
             controller: Mutex::new(Controller::new(std::env::temp_dir().join(format!(
@@ -595,6 +666,7 @@ mod tests {
             revoked: AtomicBool::new(false),
             monitor_ready: AtomicBool::new(true),
             poison_logged: AtomicBool::new(false),
+            reader_open: AtomicBool::new(false),
         };
         // El sondeo de la interfaz repite la llamada cada segundo.
         let ((), events) = capture(|| {

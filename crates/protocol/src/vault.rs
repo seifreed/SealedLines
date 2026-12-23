@@ -2074,7 +2074,7 @@ mod tests {
     #[test]
     fn log_stored_request_failing_its_checks_is_one_error() {
         let _serial = TEST_LOCK.lock().unwrap();
-        use crate::app::{AppError, ExportResult, make_request, retry_export};
+        use crate::app::{AppError, ExportResult, Output, make_request, retry_export};
         let temp = private_temp();
         let mut vault = Vault::create(
             &temp.path().join("viewer.db"),
@@ -2088,7 +2088,7 @@ mod tests {
         vault.save_viewer(&case).unwrap();
         let first = temp.path().join("request.slines");
         let ExportResult::Written { operation_id, .. } =
-            make_request(&mut vault, &id, 1, Some(&first)).unwrap()
+            make_request(&mut vault, &id, 1, Some(Output::File(&first))).unwrap()
         else {
             panic!("La petición debe quedar escrita");
         };
@@ -2108,8 +2108,9 @@ mod tests {
                 .execute("UPDATE outbox SET bytes=?1", [bytes])
                 .unwrap();
             let copy = temp.path().join("copy.slines");
-            let (result, events) =
-                capture_all(|| retry_export(&mut vault, &id, &operation_id, Some(&copy)));
+            let (result, events) = capture_all(|| {
+                retry_export(&mut vault, &id, &operation_id, Some(Output::File(&copy)))
+            });
             assert_eq!(result, Err(AppError::Protocol(error)), "{step}");
             assert!(!copy.exists());
             let high = loud(&events);
@@ -2161,7 +2162,7 @@ mod tests {
     fn log_export_unmarked_and_tampered_outbox() {
         let _serial = TEST_LOCK.lock().unwrap();
         use crate::FrozenLine;
-        use crate::app::{ExportResult, commit_initial, retry_export};
+        use crate::app::{ExportResult, Output, commit_initial, retry_export};
         let temp = private_temp();
         let mut vault = Vault::create(
             &temp.path().join("source.db"),
@@ -2188,8 +2189,16 @@ mod tests {
         // El archivo se escribe pero la anotación falla: queda pendiente.
         vault.connection.execute_batch("CREATE TRIGGER synthetic_mark_failure BEFORE UPDATE ON outbox BEGIN SELECT RAISE(FAIL,'synthetic'); END;").unwrap();
         let first = temp.path().join("initial.slines");
-        let (result, events) =
-            capture(|| commit_initial(&mut vault, draft, preview, Some(&first), false).unwrap());
+        let (result, events) = capture(|| {
+            commit_initial(
+                &mut vault,
+                draft,
+                preview,
+                Some(Output::File(&first)),
+                false,
+            )
+            .unwrap()
+        });
         let ExportResult::Pending { receipt_id: id, .. } = result else {
             panic!("La salida debe quedar pendiente");
         };
@@ -2217,7 +2226,8 @@ mod tests {
             .execute("UPDATE outbox SET bytes=x'7b7d'", [])
             .unwrap();
         let copy = temp.path().join("copy.slines");
-        let (result, events) = capture(|| retry_export(&mut vault, &id, "initial", Some(&copy)));
+        let (result, events) =
+            capture(|| retry_export(&mut vault, &id, "initial", Some(Output::File(&copy))));
         assert_eq!(
             result,
             Err(crate::app::AppError::Protocol(crate::Error::Profile))

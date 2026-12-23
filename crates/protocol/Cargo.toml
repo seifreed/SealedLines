@@ -22,6 +22,8 @@ rusqlite.workspace = true
 zeroize.workspace = true
 tempfile.workspace = true
 tracing.workspace = true
+qrcode.workspace = true
+rqrr.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true

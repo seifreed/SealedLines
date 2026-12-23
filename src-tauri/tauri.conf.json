@@ -35,7 +35,8 @@
     "longDescription": "Comparte solo los mensajes que autorices y conserva el resto en privado. La firma local no acredita autenticidad de WhatsApp.",
     "macOS": {
       "minimumSystemVersion": "15.0",
-      "signingIdentity": "-"
+      "signingIdentity": "-",
+      "entitlements": "Entitlements.plist"
     },
     "windows": {
       "nsis": {

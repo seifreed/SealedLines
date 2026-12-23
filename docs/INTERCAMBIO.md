@@ -4,11 +4,11 @@
 
 ## 1. Tres archivos, dos niveles de firma
 
-| Archivo lógico | Quién lo crea | Qué contiene | Quién lo admite |
-|---|---|---|---|
-| `initial` | Fuente | Clave pública, recibo y posiciones elegidas dentro de la entrega firmada | Visor. Permite abrir un caso nuevo. |
-| `request` | Visor | Referencia al recibo, identificador de solicitud y una posición | Fuente. Es una petición sin autenticar. |
-| `grant` | Fuente | Entrega firmada con la posición solicitada y el mismo recibo | Visor con petición correspondiente guardada. |
+| Archivo lógico | Quién lo crea | Qué contiene                                                             | Quién lo admite                              |
+| -------------- | ------------- | ------------------------------------------------------------------------ | -------------------------------------------- |
+| `initial`      | Fuente        | Clave pública, recibo y posiciones elegidas dentro de la entrega firmada | Visor. Permite abrir un caso nuevo.          |
+| `request`      | Visor         | Referencia al recibo, identificador de solicitud y una posición          | Fuente. Es una petición sin autenticar.      |
+| `grant`        | Fuente        | Entrega firmada con la posición solicitada y el mismo recibo             | Visor con petición correspondiente guardada. |
 
 Se usa un único sufijo `.slines`. La interfaz propone `entrega.slines`, `solicitud.slines` o `ampliacion.slines` sin nombres ni referencias al origen. La extensión y el nombre del archivo no deciden la validez.
 
@@ -16,19 +16,19 @@ El **recibo** es el JWT compacto firmado por la fuente que fija todas las posici
 
 ## 2. Parámetros obligatorios
 
-| Parámetro | Regla v1 |
-|---|---|
-| Codificación | JSON UTF-8 estricto sin BOM. Claves únicas en cada nivel, también dentro de cabeceras, contenidos firmados y revelaciones. Sin valores extra al final. Tipos exactos y nombres sensibles a mayúsculas. |
-| Sobre | `v` entero 1. Rechazar tipos desconocidos, campos no declarados, claves repetidas, fracciones, exponentes en enteros y profundidad superior a 12 niveles por documento JSON. Ver `schemas/envelope.schema.json`. |
-| Tamaño | Máximo de 12 MiB para una entrega, 4 KiB para una solicitud, 8 MiB para la presentación compacta, 256 KiB para el JWT del recibo, 1 KiB por cabecera decodificada y 32 KiB por revelación codificada. Medir bytes, no caracteres. Aplicar primero el máximo global. |
-| Claves | Un par ES256 nuevo de curva P-256 generado mediante biblioteca y aleatoriedad del sistema para cada expediente y etiqueta de destino. El mismo par firma el recibo y sus entregas con tipos protegidos distintos. La parte privada solo vive en el almacén cifrado de la fuente y memoria de uso. |
-| JWK pública | Únicamente `kty=EC`, `crv=P-256`, `x` e `y`. Coordenadas de 32 octetos cada una en base64url sin relleno. Validar la clave con la biblioteca JOSE. |
-| Cabecera JWS | Exactamente `alg=ES256` y `typ` protegido. Para el recibo, `sealedlines+sd-jwt`. Para la entrega, `sealedlines-delivery+jwt`. Ninguna resolución de claves por red ni selección del algoritmo a partir del contenido recibido. |
-| Serialización | JWS compacto de tres partes según RFC 7515. Base64url canónico sin relleno en todos los campos correspondientes. Usar la representación JWS nativa de ES256. Los bytes firmados se conservan literalmente. |
-| IDs | `requestId` en UUIDv4 minúsculo. `iss` es un identificador local aleatorio de expediente con forma `urn:uuid:<UUIDv4>`. Cada expediente lo vincula a su clave al guardar el primer recibo. No denota a una persona ni se resuelve en Internet. |
-| Referencia | `receiptId = BASE64URL(SHA-256(ASCII(JWS compacto del recibo)))`, sin relleno. Tiene 43 caracteres. Comparar entero. La huella sirve para localizar y cotejar, nunca sustituye la verificación de firma. |
-| Tiempo | Se omiten fechas y marcas de tiempo. No se usa un JWT de acceso, credencial de identidad ni servicio de autenticación. No hay caducidad remota. Instanciar un verificador aislado para estos dos tipos con política explícita sin exigir `exp`. |
-| Campos ocultos | Algoritmo SD-JWT `sha-256`. Una sal aleatoria independiente por posición, elegida por la biblioteca, de 16 a 64 octetos en base64url sin relleno. Nunca derivarla del texto. No producir ni admitir señuelos, recursión extra o revelaciones por palabras. |
+| Parámetro      | Regla v1                                                                                                                                                                                                                                                                                          |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Codificación   | JSON UTF-8 estricto sin BOM. Claves únicas en cada nivel, también dentro de cabeceras, contenidos firmados y revelaciones. Sin valores extra al final. Tipos exactos y nombres sensibles a mayúsculas.                                                                                            |
+| Sobre          | `v` entero 1. Rechazar tipos desconocidos, campos no declarados, claves repetidas, fracciones, exponentes en enteros y profundidad superior a 12 niveles por documento JSON. Ver `schemas/envelope.schema.json`.                                                                                  |
+| Tamaño         | Máximo de 12 MiB para una entrega, 4 KiB para una solicitud, 8 MiB para la presentación compacta, 256 KiB para el JWT del recibo, 1 KiB por cabecera decodificada y 32 KiB por revelación codificada. Medir bytes, no caracteres. Aplicar primero el máximo global.                               |
+| Claves         | Un par ES256 nuevo de curva P-256 generado mediante biblioteca y aleatoriedad del sistema para cada expediente y etiqueta de destino. El mismo par firma el recibo y sus entregas con tipos protegidos distintos. La parte privada solo vive en el almacén cifrado de la fuente y memoria de uso. |
+| JWK pública    | Únicamente `kty=EC`, `crv=P-256`, `x` e `y`. Coordenadas de 32 octetos cada una en base64url sin relleno. Validar la clave con la biblioteca JOSE.                                                                                                                                                |
+| Cabecera JWS   | Exactamente `alg=ES256` y `typ` protegido. Para el recibo, `sealedlines+sd-jwt`. Para la entrega, `sealedlines-delivery+jwt`. Ninguna resolución de claves por red ni selección del algoritmo a partir del contenido recibido.                                                                    |
+| Serialización  | JWS compacto de tres partes según RFC 7515. Base64url canónico sin relleno en todos los campos correspondientes. Usar la representación JWS nativa de ES256. Los bytes firmados se conservan literalmente.                                                                                        |
+| IDs            | `requestId` en UUIDv4 minúsculo. `iss` es un identificador local aleatorio de expediente con forma `urn:uuid:<UUIDv4>`. Cada expediente lo vincula a su clave al guardar el primer recibo. No denota a una persona ni se resuelve en Internet.                                                    |
+| Referencia     | `receiptId = BASE64URL(SHA-256(ASCII(JWS compacto del recibo)))`, sin relleno. Tiene 43 caracteres. Comparar entero. La huella sirve para localizar y cotejar, nunca sustituye la verificación de firma.                                                                                          |
+| Tiempo         | Se omiten fechas y marcas de tiempo. No se usa un JWT de acceso, credencial de identidad ni servicio de autenticación. No hay caducidad remota. Instanciar un verificador aislado para estos dos tipos con política explícita sin exigir `exp`.                                                   |
+| Campos ocultos | Algoritmo SD-JWT `sha-256`. Una sal aleatoria independiente por posición, elegida por la biblioteca, de 16 a 64 octetos en base64url sin relleno. Nunca derivarla del texto. No producir ni admitir señuelos, recursión extra o revelaciones por palabras.                                        |
 
 Los esquemas JSON Schema 2020-12 cubren la forma. Aplicar además límites por bytes, tipos de números en la representación de entrada, orden, longitudes exactas, igualdad entre secciones, vínculo con el estado local y verificación mediante bibliotecas. Los ejemplos de esta guía que contienen nombres simbólicos no son archivos válidos. Los archivos de `examples/interop/` sí contienen firmas reales sobre datos ficticios.
 
@@ -44,9 +44,11 @@ Ejemplo lógico de una casilla antes de emitir, del marco que la selecciona y de
 
 ```json
 {
-  "entrada": {"m002":{"m002":{"alias":"A","text":"Voy a denunciar el vertido."}}},
-  "marco": {"m002":{"_sd":["m002"]}},
-  "salida_publica": {"m002":{"_sd":["RESUMEN_DE_LA_REVELACION"]}}
+  "entrada": {
+    "m002": { "m002": { "alias": "A", "text": "Voy a denunciar el vertido." } }
+  },
+  "marco": { "m002": { "_sd": ["m002"] } },
+  "salida_publica": { "m002": { "_sd": ["RESUMEN_DE_LA_REVELACION"] } }
 }
 ```
 
@@ -113,15 +115,15 @@ El recibo v1 declara el número exacto de mensajes del tramo y numera las posici
 
 ### Qué cambia
 
-| Elemento | Regla v2 |
-|---|---|
-| Versión | `v` entero 2 en el sobre, en la entrega firmada y en el recibo. Las tres coinciden; cualquier mezcla se rechaza. Esquemas `envelope-v2`, `delivery-v2` y `receipt-v2`. Cabecera JWS y revelación usan los contratos v1. |
-| Tamaño del recibo | `n` es un cubo: 16, 32, 64, 128 o 256, el menor que contiene el tramo real. El recibo tiene exactamente las propiedades `m001` … `mNNN` de ese cubo. `n` ya no es el número de mensajes. |
-| Relleno | Cada posición sin mensaje contiene un único resumen señuelo de SD-JWT (RFC 9901 §4.2.5) generado por la biblioteca. Tiene la forma de una posición real no revelada, `{"_sd":["…"]}`, y no existe revelación que lo abra. Los señuelos solo se admiten así: uno por posición de relleno. Las posiciones con mensaje siguen las reglas v1. |
-| Colocación | Los mensajes ocupan posiciones contiguas `d+1 … d+t`. El desplazamiento `d` se elige al azar, uniforme entre 0 y `n − t`, con el generador del sistema. No hay relleno entre mensajes. |
-| Posiciones | `slots`, `slot` y el nombre interior de cada revelación usan posiciones del recibo, no índices del tramo. La contigüidad entre posiciones conserva el significado de «anterior». |
-| Petición | No tiene versión 2. Es el mismo documento `request` con `v` = 1 y `slot` entre 1 y `n`. |
-| Lo demás | Claves, cabeceras, tipos JWS, `receiptId`, `requestId`, límites, orden de las revelaciones y secuencia del verificador, sin cambios. |
+| Elemento          | Regla v2                                                                                                                                                                                                                                                                                                                                  |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Versión           | `v` entero 2 en el sobre, en la entrega firmada y en el recibo. Las tres coinciden; cualquier mezcla se rechaza. Esquemas `envelope-v2`, `delivery-v2` y `receipt-v2`. Cabecera JWS y revelación usan los contratos v1.                                                                                                                   |
+| Tamaño del recibo | `n` es un cubo: 16, 32, 64, 128 o 256, el menor que contiene el tramo real. El recibo tiene exactamente las propiedades `m001` … `mNNN` de ese cubo. `n` ya no es el número de mensajes.                                                                                                                                                  |
+| Relleno           | Cada posición sin mensaje contiene un único resumen señuelo de SD-JWT (RFC 9901 §4.2.5) generado por la biblioteca. Tiene la forma de una posición real no revelada, `{"_sd":["…"]}`, y no existe revelación que lo abra. Los señuelos solo se admiten así: uno por posición de relleno. Las posiciones con mensaje siguen las reglas v1. |
+| Colocación        | Los mensajes ocupan posiciones contiguas `d+1 … d+t`. El desplazamiento `d` se elige al azar, uniforme entre 0 y `n − t`, con el generador del sistema. No hay relleno entre mensajes.                                                                                                                                                    |
+| Posiciones        | `slots`, `slot` y el nombre interior de cada revelación usan posiciones del recibo, no índices del tramo. La contigüidad entre posiciones conserva el significado de «anterior».                                                                                                                                                          |
+| Petición          | No tiene versión 2. Es el mismo documento `request` con `v` = 1 y `slot` entre 1 y `n`.                                                                                                                                                                                                                                                   |
+| Lo demás          | Claves, cabeceras, tipos JWS, `receiptId`, `requestId`, límites, orden de las revelaciones y secuencia del verificador, sin cambios.                                                                                                                                                                                                      |
 
 Ejemplo lógico de un tramo de tres mensajes en un cubo de 16 con desplazamiento 2. Solo se entrega la posición 5.
 
@@ -131,12 +133,12 @@ Ejemplo lógico de un tramo de tres mensajes en un cubo de 16 con desplazamiento
   "iss": "urn:uuid:…",
   "n": 16,
   "_sd_alg": "sha-256",
-  "m001": {"_sd": ["SEÑUELO"]},
-  "m002": {"_sd": ["SEÑUELO"]},
-  "m003": {"_sd": ["RESUMEN_DE_UN_MENSAJE_NO_ENTREGADO"]},
-  "m004": {"_sd": ["RESUMEN_DE_UN_MENSAJE_NO_ENTREGADO"]},
-  "m005": {"_sd": ["RESUMEN_DE_LA_REVELACION_ENTREGADA"]},
-  "m006": {"_sd": ["SEÑUELO"]},
+  "m001": { "_sd": ["SEÑUELO"] },
+  "m002": { "_sd": ["SEÑUELO"] },
+  "m003": { "_sd": ["RESUMEN_DE_UN_MENSAJE_NO_ENTREGADO"] },
+  "m004": { "_sd": ["RESUMEN_DE_UN_MENSAJE_NO_ENTREGADO"] },
+  "m005": { "_sd": ["RESUMEN_DE_LA_REVELACION_ENTREGADA"] },
+  "m006": { "_sd": ["SEÑUELO"] },
   "…": "hasta m016"
 }
 ```
@@ -171,3 +173,37 @@ Con el tiempo, una fuente que concede todo lo que existe deja como únicas posic
 - Un expediente es de una sola versión: la ampliación debe llevar literalmente el recibo conservado, así que una ampliación v1 nunca entra en un expediente v2 ni al revés.
 - La emisión por defecto sigue siendo v1. La v2 se emite desde el núcleo con `SourceCase::new_v2`; la interfaz de escritorio todavía no la ofrece al preparar una entrega, aunque su visor y sus almacenes sí la leen.
 - `examples/interop-v2/` contiene una entrega inicial, una petición, su ampliación y una petición sobre relleno, con firmas reales sobre datos ficticios y claves efímeras. Son contratos de lectura de la v2.
+
+## 8. Intercambio sin archivos mediante códigos
+
+Cualquiera de los tres archivos lógicos puede pasar de una pantalla a la cámara de otro equipo como una secuencia de códigos QR. Es **otro medio de transporte para los mismos bytes**: no añade tipos de archivo, firmas ni estados, y no sustituye al intercambio por archivo. La decisión y sus alternativas están en [0013](decisions/0013-intercambio-por-codigos.md).
+
+### Formato de trama v1
+
+El emisor trocea los bytes exactos del archivo `.slines` en trozos de 192 bytes (el último puede ser más corto) y antepone a cada uno una cabecera binaria de 43 bytes. Cada trama viaja en un código QR en modo byte, versión 11 y corrección de errores M (61 módulos por lado).
+
+| Desplazamiento | Bytes | Campo                | Regla                                         |
+| -------------: | ----: | -------------------- | --------------------------------------------- |
+|              0 |     2 | Marca                | ASCII `SL`.                                   |
+|              2 |     1 | Versión de trama     | `1`. Otro valor se rechaza con `QR_VERSION`.  |
+|              3 |     2 | Total de tramas      | Entero sin signo, orden de red. De 1 a 256.   |
+|              5 |     2 | Índice               | Desde 0, menor que el total.                  |
+|              7 |     4 | Longitud del archivo | Bytes del conjunto. De 1 a 49 152 (48 KiB).   |
+|             11 |    32 | Huella               | SHA-256 del archivo completo.                 |
+|             43 | 1–192 | Trozo                | Bytes del archivo a partir de `índice × 192`. |
+
+Reglas del lector, todas en el núcleo Rust:
+
+1. El total debe ser exactamente `⌈longitud / 192⌉`, y cada trozo debe medir 192 bytes salvo el último, que mide el resto. Solo hay una forma válida de trocear un archivo. Una trama que no cumpla la forma se rechaza con `QR_FRAME` y no altera lo ya leído.
+2. La terna total, longitud y huella identifica el envío. Una trama válida con otra terna se rechaza con `QR_FOREIGN` sin perder el progreso: no se mezclan dos envíos.
+3. Las tramas pueden llegar repetidas, desordenadas o con huecos. El emisor las muestra en bucle y el lector conserva la primera copia de cada índice hasta tenerlas todas.
+4. Con todas las tramas, el lector concatena los trozos y exige la longitud anunciada y la huella SHA-256. Si no coinciden, descarta todo con `QR_DIGEST` y la lectura empieza de nuevo. La huella detecta errores de transporte; **no autentica nada**.
+5. Los bytes recompuestos entran por la misma función que un archivo elegido en el diálogo y siguen íntegra la secuencia del apartado 5: mismo resumen previo sin texto ni alias, misma confirmación y misma transacción. Un envío completo con contenido alterado se rechaza allí.
+
+Límites: 256 tramas y 48 KiB por envío. Una salida mayor se rechaza con `QR_TOO_LARGE` **antes** de reservarla y debe guardarse como archivo. Las imágenes de cámara que recibe el núcleo son de luminancia, un byte por píxel, con un máximo de un millón de píxeles; otra forma se rechaza con `QR_IMAGE`. Las imágenes no se guardan ni se registran.
+
+### Lo que viaja y lo que no
+
+Por códigos viaja exactamente lo que viajaría en el archivo, más la cabecera de transporte (tamaño, número de tramas y huella del propio archivo). No viajan la emisión completa, sales, revelaciones de posiciones privadas, claves privadas, etiquetas locales ni rutas. Quien vea o grabe la pantalla durante el envío obtiene una copia equivalente al archivo; quien vea solo algunos códigos obtiene fragmentos de ese mismo archivo. La pantalla es un canal como cualquier otro: la fuente debe comprobar quién la tiene delante.
+
+Una salida mostrada como códigos queda reservada en el almacén igual que una escrita en disco y cuenta en el acumulado. No se marca como escrita, porque no existe archivo, y puede repetirse por códigos o por archivo con los mismos bytes, sin volver a firmar. Mostrar los códigos no confirma que alguien los haya leído.

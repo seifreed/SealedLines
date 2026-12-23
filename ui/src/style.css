@@ -418,6 +418,25 @@ dialog::backdrop {
     padding: 0.75rem 0;
   }
 }
+.code {
+  display: block;
+  width: min(100%, 70vh, 34rem);
+  height: auto;
+  aspect-ratio: 1;
+  margin: 1rem auto;
+  background: #ffffff;
+}
+.camera {
+  display: block;
+  width: min(100%, 34rem);
+  margin: 1rem auto;
+  background: #000000;
+}
+progress {
+  display: block;
+  width: min(100%, 34rem);
+  margin: 0.5rem auto;
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     scroll-behavior: auto !important;
