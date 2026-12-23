@@ -3138,9 +3138,12 @@ dependencies = [
  "futures-util",
  "rfd",
  "rightkit-power",
+ "sealedlines-diagnostics",
  "sealedlines-protocol",
+ "serde",
  "tauri",
  "tauri-build",
+ "tracing",
  "zbus",
 ]
 
