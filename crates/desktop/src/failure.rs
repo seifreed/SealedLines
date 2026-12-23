@@ -109,6 +109,10 @@ impl From<AppError> for Failure {
             // Código y texto que este rechazo ha tenido siempre, de cuando
             // la regla vivía en el almacén.
             AppError::Unconfirmed(Confirmation::DeleteCase) => VaultError::Write.into(),
+            AppError::LabelTaken => fail(
+                UI_INPUT,
+                "Ya hay un expediente con esa etiqueta. Usa otra para este destinatario",
+            ),
             AppError::ModeRequired => no_mode(),
             AppError::Directory => fail(UI_DIRECTORY, "No se puede preparar el directorio privado"),
         }

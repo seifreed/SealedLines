@@ -119,6 +119,9 @@ pub enum AppError {
     ExchangeKind(Mode),
     /// Falta una confirmación expresa de la persona.
     Unconfirmed(Confirmation),
+    /// Ya hay un expediente para un destinatario con esa etiqueta: cada
+    /// uno lleva la suya.
+    LabelTaken,
     /// La acción necesita un modo elegido.
     ModeRequired,
     /// La carpeta privada de los almacenes no se pudo preparar.

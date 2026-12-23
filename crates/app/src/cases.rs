@@ -1,5 +1,6 @@
 //! Expedientes del almacén abierto: listarlos por páginas, abrir uno y
 //! borrarlo.
+pub use super::ports::CaseEntry;
 use super::{
     LOG_TARGET,
     error::{AppError, Confirmation, VaultError},
@@ -24,16 +25,6 @@ pub(crate) fn require(store: &dyn CaseStore, mode: Mode) -> Result<(), AppError>
     Err(error.into())
 }
 
-/// Un expediente en la lista.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CaseEntry {
-    /// Identificador de su recibo.
-    pub id: String,
-    /// Etiqueta del destinatario. Solo la fuente la tiene: el lector no
-    /// conoce ningún nombre.
-    pub label: Option<String>,
-}
-
 /// Una página de la lista de expedientes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CasePage {
@@ -43,20 +34,13 @@ pub struct CasePage {
     pub has_next: bool,
 }
 
-/// Página `page` de la lista de expedientes del almacén.
+/// Página `page` de la lista de expedientes del almacén. Listar no abre
+/// ningún expediente: el almacén entrega el recibo y la etiqueta de cada uno.
 pub fn list_page(store: &dyn CaseStore, page: usize) -> Result<CasePage, AppError> {
-    let ids = store.list_cases(page)?;
+    let entries = store.list_cases(page)?;
     // Hay otra página si la siguiente consulta, la misma que la servirá,
     // devuelve algo.
-    let has_next = !ids.is_empty() && !store.list_cases(page.saturating_add(1))?.is_empty();
-    let mut entries = Vec::with_capacity(ids.len());
-    for id in ids {
-        let label = match store.mode() {
-            Mode::Source => Some(store.load_source(&id)?.recipient_label().to_owned()),
-            Mode::Viewer => None,
-        };
-        entries.push(CaseEntry { id, label });
-    }
+    let has_next = !entries.is_empty() && !store.list_cases(page.saturating_add(1))?.is_empty();
     Ok(CasePage { entries, has_next })
 }
 

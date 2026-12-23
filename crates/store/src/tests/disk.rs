@@ -7,7 +7,7 @@ use crate::{
     vault::{Mode, Vault},
 };
 use sealedlines_app::phrase::Phrase;
-use sealedlines_app::ports::Cases as _;
+use sealedlines_app::ports::CaseStore as _;
 use sealedlines_app::{AppError, ExportResult, Output, VaultError};
 use sealedlines_protocol::{
     Decision, Error, ImportResult, SourceCase,
@@ -123,7 +123,7 @@ fn initial_is_committed_once(vaults: &mut TwoVaults) -> String {
             Some(Output::File(&forbidden)),
             false
         ),
-        Err(AppError::Vault(VaultError::Write))
+        Err(AppError::LabelTaken)
     );
     assert!(!forbidden.exists());
     assert_eq!(vaults.source.list_cases(0).unwrap().len(), 1);
@@ -561,7 +561,7 @@ const LEAK_FILE: &str = "ARCHIVO_CENTINELA";
 const LEAK_TEXT: &str = "TEXTO_CENTINELA_PRIVADO";
 const LEAK_LABEL: &str = "ETIQUETA_CENTINELA";
 /// Eventos por los que la prueba de fugas debe pasar: éxitos, avisos y errores.
-const LEAK_EVENTS: [&str; 31] = [
+const LEAK_EVENTS: [&str; 32] = [
     "vault.create",
     "vault.open",
     "vault.close",
@@ -593,6 +593,7 @@ const LEAK_EVENTS: [&str; 31] = [
     "delivery.accept_initial",
     "delivery.accept_grant",
     "delivery.rejected",
+    "issuance.label_taken",
 ];
 
 /// Una frase que cumple la política, como las que entrega el caso de uso.
@@ -688,7 +689,9 @@ impl LeakBench {
             panic!("Petición escrita");
         };
         let (grant_id, grant_path, grant) = self.granted(origin, viewer, &id, &request_path);
-        assert_eq!(origin.list_cases(0).unwrap(), std::slice::from_ref(&id));
+        let listed = origin.list_cases(0).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].id, id);
         assert_eq!(origin.operations(&id).unwrap().len(), 2);
         LeakExchange {
             id,
@@ -782,6 +785,12 @@ impl LeakBench {
             )
             .is_err()
         );
+        // El almacén tampoco admite la etiqueta repetida si alguien se salta
+        // el caso de uso: su restricción falla la escritura.
+        let mut unchecked = self.draft();
+        let preview = unchecked.preview_initial_now(&[3]).unwrap();
+        unchecked.decide_now(preview, APPROVE).unwrap();
+        assert!(origin.save_source(&unchecked, None).is_err());
         assert!(accept_grant(viewer, id, delivery).is_err());
         assert!(accept_grant(viewer, "RECIBO_CENTINELA", grant).is_err());
         assert!(accept_initial(origin, delivery).is_err());

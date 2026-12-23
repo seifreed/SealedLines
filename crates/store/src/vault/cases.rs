@@ -1,10 +1,13 @@
 //! Casos guardados: escritura con control de revisión, carga, listado y borrado.
 use super::{
     Failure, LOG_TARGET, Mode, Vault, VaultError,
-    outbox::{reserve_output, reserved},
+    outbox::{announce_reservation, reserve_output},
 };
 use rusqlite::{OptionalExtension, Transaction};
-use sealedlines_app::{Reservation, ports::Cases};
+use sealedlines_app::{
+    OperationId, Reservation, ReservedOutput,
+    ports::{CaseEntry, CaseStore},
+};
 use sealedlines_protocol::{SourceCase, ViewerCase};
 use zeroize::Zeroizing;
 
@@ -13,9 +16,13 @@ const CASES_PER_PAGE: usize = 100;
 
 const READ_CASE: &str = "SELECT revision,state FROM cases WHERE receipt_id=?1";
 const WRITE_CASE: &str = "INSERT INTO cases VALUES (?1,?2,?3,?4) ON CONFLICT(receipt_id) DO UPDATE SET label=excluded.label,revision=excluded.revision,state=excluded.state";
-const LIST_CASES: &str = "SELECT receipt_id FROM cases ORDER BY receipt_id LIMIT ?1 OFFSET ?2";
+const LIST_CASES: &str =
+    "SELECT receipt_id,label FROM cases ORDER BY receipt_id LIMIT ?1 OFFSET ?2";
+const CONTAINS_CASE: &str = "SELECT EXISTS(SELECT 1 FROM cases WHERE receipt_id=?1)";
+const LABEL_IN_USE: &str = "SELECT EXISTS(SELECT 1 FROM cases WHERE label=?1)";
 
 /// Solo se admite repetir la misma escritura o avanzar una revisión.
+/// `revision` es la del expediente tal como la guarda SQLite.
 fn refuse_stale_write(
     tx: &Transaction<'_>,
     id: &str,
@@ -25,7 +32,13 @@ fn refuse_stale_write(
     let old: Option<(i64, Vec<u8>)> = tx
         .query_row(READ_CASE, [id], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()
-        .map_err(|e| Failure::write("read_case", &e).reported())?;
+        .map_err(|e| {
+            Failure::Write {
+                step: "read_case",
+                cause: &e,
+            }
+            .reported()
+        })?;
     let Some((old_revision, old_state)) = old else {
         return Ok(());
     };
@@ -71,21 +84,43 @@ impl Vault {
             revision,
             state,
         } = *row;
-        let case_revision = revision;
-        let revision =
-            i64::try_from(revision).map_err(|_| Failure::encode("revision", None).reported())?;
-        let tx = self
-            .connection
-            .transaction()
-            .map_err(|e| Failure::write("begin", &e).reported())?;
-        refuse_stale_write(&tx, id, revision, state)?;
-        tx.execute(WRITE_CASE, rusqlite::params![id, label, revision, state])
-            .map_err(|e| Failure::write("write_case", &e).reported())?;
+        // SQLite guarda enteros con signo: la revisión se convierte una vez.
+        let stored_revision = i64::try_from(revision).map_err(|_| {
+            Failure::Encode {
+                step: "revision",
+                cause: None,
+            }
+            .reported()
+        })?;
+        let tx = self.connection.transaction().map_err(|e| {
+            Failure::Write {
+                step: "begin",
+                cause: &e,
+            }
+            .reported()
+        })?;
+        refuse_stale_write(&tx, id, stored_revision, state)?;
+        tx.execute(
+            WRITE_CASE,
+            rusqlite::params![id, label, stored_revision, state],
+        )
+        .map_err(|e| {
+            Failure::Write {
+                step: "write_case",
+                cause: &e,
+            }
+            .reported()
+        })?;
         if let Some(reservation) = reservation {
             reserve_output(&tx, id, revision, &reservation)?;
         }
-        tx.commit()
-            .map_err(|e| Failure::write("commit", &e).reported())?;
+        tx.commit().map_err(|e| {
+            Failure::Write {
+                step: "commit",
+                cause: &e,
+            }
+            .reported()
+        })?;
         tracing::debug!(
             target: LOG_TARGET,
             event_name = "vault.save",
@@ -94,9 +129,16 @@ impl Vault {
             "Caso guardado"
         );
         if let Some(reservation) = reservation {
-            reserved(reservation.kind, case_revision, reservation.bytes.len());
+            announce_reservation(reservation.kind, revision, reservation.bytes.len());
         }
         Ok(())
+    }
+
+    /// Consulta de existencia con un único parámetro de texto.
+    fn exists(&self, query: &str, step: &'static str, value: &str) -> Result<bool, VaultError> {
+        self.connection
+            .query_row(query, [value], |r| r.get(0))
+            .map_err(|e| Failure::Read { step, cause: &e }.reported())
     }
 
     /// Revisión y estado guardados de un caso.
@@ -107,7 +149,8 @@ impl Vault {
             .map_err(|e| self.load_failed(&e))?;
         let bytes = Zeroizing::new(bytes);
         Ok((
-            u64::try_from(revision).map_err(|_| Failure::integrity("revision").reported())?,
+            u64::try_from(revision)
+                .map_err(|_| Failure::Integrity { step: "revision" }.reported())?,
             bytes,
         ))
     }
@@ -115,7 +158,11 @@ impl Vault {
     /// Deja constancia de por qué no se pudo leer un caso.
     fn load_failed(&self, error: &rusqlite::Error) -> VaultError {
         if !matches!(error, rusqlite::Error::QueryReturnedNoRows) {
-            return Failure::read("case", error).reported();
+            return Failure::Read {
+                step: "case",
+                cause: error,
+            }
+            .reported();
         }
         tracing::warn!(
             target: LOG_TARGET,
@@ -135,10 +182,10 @@ impl Vault {
         bytes: usize,
     ) -> Result<(), VaultError> {
         if restored.0 != expected.0 {
-            return Err(Failure::integrity("id").reported());
+            return Err(Failure::Integrity { step: "id" }.reported());
         }
         if restored.1 != expected.1 {
-            return Err(Failure::integrity("revision").reported());
+            return Err(Failure::Integrity { step: "revision" }.reported());
         }
         tracing::debug!(
             target: LOG_TARGET,
@@ -152,7 +199,7 @@ impl Vault {
     }
 }
 
-impl Cases for Vault {
+impl CaseStore for Vault {
     fn mode(&self) -> Mode {
         self.mode
     }
@@ -163,9 +210,13 @@ impl Cases for Vault {
         reservation: Option<Reservation<'_>>,
     ) -> Result<(), VaultError> {
         self.require(Mode::Source)?;
-        let state = case
-            .snapshot()
-            .map_err(|e| Failure::encode("snapshot", Some(e)).reported())?;
+        let state = case.snapshot().map_err(|e| {
+            Failure::Encode {
+                step: "snapshot",
+                cause: Some(e),
+            }
+            .reported()
+        })?;
         let row = CaseRow {
             id: case.receipt_id(),
             label: Some(case.recipient_label()),
@@ -181,9 +232,13 @@ impl Cases for Vault {
         reservation: Option<Reservation<'_>>,
     ) -> Result<(), VaultError> {
         self.require(Mode::Viewer)?;
-        let state = case
-            .snapshot()
-            .map_err(|e| Failure::encode("snapshot", Some(e)).reported())?;
+        let state = case.snapshot().map_err(|e| {
+            Failure::Encode {
+                step: "snapshot",
+                cause: Some(e),
+            }
+            .reported()
+        })?;
         let row = CaseRow {
             id: case.receipt_id(),
             label: None,
@@ -196,7 +251,8 @@ impl Cases for Vault {
     fn load_source(&self, id: &str) -> Result<SourceCase, VaultError> {
         self.require(Mode::Source)?;
         let (revision, bytes) = self.load(id)?;
-        let case = SourceCase::restore(&bytes).map_err(|e| Failure::restore(e).reported())?;
+        let case =
+            SourceCase::restore(&bytes).map_err(|e| Failure::Restore { cause: e }.reported())?;
         self.confirm_loaded(
             (id, revision),
             (case.receipt_id(), case.revision()),
@@ -208,7 +264,8 @@ impl Cases for Vault {
     fn load_viewer(&self, id: &str) -> Result<ViewerCase, VaultError> {
         self.require(Mode::Viewer)?;
         let (revision, bytes) = self.load(id)?;
-        let case = ViewerCase::restore(&bytes).map_err(|e| Failure::restore(e).reported())?;
+        let case =
+            ViewerCase::restore(&bytes).map_err(|e| Failure::Restore { cause: e }.reported())?;
         self.confirm_loaded(
             (id, revision),
             (case.receipt_id(), case.revision()),
@@ -217,21 +274,41 @@ impl Cases for Vault {
         Ok(case)
     }
 
-    fn list_cases(&self, page: usize) -> Result<Vec<String>, VaultError> {
+    fn list_cases(&self, page: usize) -> Result<Vec<CaseEntry>, VaultError> {
         let limit = i64::try_from(CASES_PER_PAGE).map_err(|_| VaultError::Open)?;
         let offset = page
             .checked_mul(CASES_PER_PAGE)
             .and_then(|n| i64::try_from(n).ok())
             .ok_or(VaultError::Open)?;
-        let mut statement = self
-            .connection
-            .prepare(LIST_CASES)
-            .map_err(|e| Failure::read("list_cases", &e).reported())?;
-        let cases: Vec<String> = statement
-            .query_map([limit, offset], |r| r.get(0))
-            .map_err(|e| Failure::read("list_cases", &e).reported())?
+        let mut statement = self.connection.prepare(LIST_CASES).map_err(|e| {
+            Failure::Read {
+                step: "list_cases",
+                cause: &e,
+            }
+            .reported()
+        })?;
+        let cases: Vec<CaseEntry> = statement
+            .query_map([limit, offset], |r| {
+                Ok(CaseEntry {
+                    id: r.get(0)?,
+                    label: r.get(1)?,
+                })
+            })
+            .map_err(|e| {
+                Failure::Read {
+                    step: "list_cases",
+                    cause: &e,
+                }
+                .reported()
+            })?
             .collect::<Result<_, _>>()
-            .map_err(|e| Failure::read("list_cases", &e).reported())?;
+            .map_err(|e| {
+                Failure::Read {
+                    step: "list_cases",
+                    cause: &e,
+                }
+                .reported()
+            })?;
         tracing::trace!(
             target: LOG_TARGET,
             event_name = "case.list",
@@ -243,20 +320,24 @@ impl Cases for Vault {
     }
 
     fn contains_case(&self, id: &str) -> Result<bool, VaultError> {
-        self.connection
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM cases WHERE receipt_id=?1)",
-                [id],
-                |r| r.get(0),
-            )
-            .map_err(|e| Failure::read("contains_case", &e).reported())
+        self.exists(CONTAINS_CASE, "contains_case", id)
+    }
+
+    fn label_in_use(&self, label: &str) -> Result<bool, VaultError> {
+        self.exists(LABEL_IN_USE, "label_in_use", label)
     }
 
     fn delete_case(&mut self, id: &str) -> Result<(), VaultError> {
         let rows = self
             .connection
             .execute("DELETE FROM cases WHERE receipt_id=?1", [id])
-            .map_err(|e| Failure::write("delete_case", &e).reported())?;
+            .map_err(|e| {
+                Failure::Write {
+                    step: "delete_case",
+                    cause: &e,
+                }
+                .reported()
+            })?;
         if rows == 0 {
             // Nada que borrar: no se anuncia un borrado que no ha ocurrido.
             tracing::warn!(
@@ -276,5 +357,17 @@ impl Cases for Vault {
             );
         }
         Ok(())
+    }
+
+    fn reserved(&self, id: &str, operation_id: &OperationId) -> Result<Vec<u8>, VaultError> {
+        self.read_output(id, operation_id)
+    }
+
+    fn mark_written(&mut self, id: &str, operation_id: &OperationId) -> Result<(), VaultError> {
+        self.mark_output_written(id, operation_id)
+    }
+
+    fn outputs(&self, id: &str) -> Result<Vec<ReservedOutput>, VaultError> {
+        self.list_outputs(id)
     }
 }

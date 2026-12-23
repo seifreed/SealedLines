@@ -3,10 +3,7 @@
 use crate::{DiskFiles, test_support::exchange, vault::Vault};
 use sealedlines_app::{
     AppError, ExportResult, OperationId, Output, Reservation, VaultError, cases, grant, import,
-    initial,
-    ports::{Cases as _, Outbox as _},
-    request, retry,
-    test_support::internals,
+    initial, ports::CaseStore as _, request, retry, test_support::internals,
 };
 use sealedlines_protocol::{
     Decision, ImportResult, Operation, SourceCase, SourcePreview, ViewerCase,

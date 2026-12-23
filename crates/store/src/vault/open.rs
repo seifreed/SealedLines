@@ -3,11 +3,11 @@ use super::{
     Failure, LOG_TARGET, Mode, Vault, VaultError,
     error::{io_code, sql_code},
     lock_file,
-    schema::SCHEMA_VERSION,
+    schema::Schema,
 };
+use crate::clock::Stopwatch;
 use rusqlite::{Connection, OpenFlags};
 use sealedlines_app::phrase::Phrase;
-use sealedlines_protocol::metrics::Stopwatch;
 use std::{
     fs::{File, OpenOptions},
     path::Path,
@@ -52,19 +52,36 @@ pub(crate) fn phrase_opens(path: &Path, phrase: &str) -> bool {
 }
 
 fn private_parent(path: &Path) -> Result<(), VaultError> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| Failure::parent("no_parent", None).reported())?;
-    let metadata = std::fs::metadata(parent)
-        .map_err(|e| Failure::parent("metadata", Some(e.kind())).reported())?;
+    let parent = path.parent().ok_or_else(|| {
+        Failure::Parent {
+            reason: "no_parent",
+            kind: None,
+        }
+        .reported()
+    })?;
+    let metadata = std::fs::metadata(parent).map_err(|e| {
+        Failure::Parent {
+            reason: "metadata",
+            kind: Some(e.kind()),
+        }
+        .reported()
+    })?;
     if !metadata.is_dir() {
-        return Err(Failure::parent("not_directory", None).reported());
+        return Err(Failure::Parent {
+            reason: "not_directory",
+            kind: None,
+        }
+        .reported());
     }
     #[cfg(windows)]
     crate::privacy::restrict(parent).map_err(|_| VaultError::Open)?;
     #[cfg(unix)]
     if !crate::privacy::is_private(&metadata) {
-        return Err(Failure::parent("permissions", None).reported());
+        return Err(Failure::Parent {
+            reason: "permissions",
+            kind: None,
+        }
+        .reported());
     }
     Ok(())
 }
@@ -120,7 +137,12 @@ fn create_store_file(path: &Path, mode: Mode) -> Result<Unfinished<'_>, VaultErr
         } else {
             VaultError::Open
         };
-        Failure::create(mode, result, Some(kind)).reported()
+        Failure::Create {
+            mode,
+            error: result,
+            kind: Some(kind),
+        }
+        .reported()
     })?;
     drop(file);
     let unfinished = Unfinished::new(path);
@@ -132,19 +154,43 @@ fn create_store_file(path: &Path, mode: Mode) -> Result<Unfinished<'_>, VaultErr
 /// Exige un archivo regular, no vacío y privado antes de entregarlo al motor.
 fn check_store_file(path: &Path, mode: Mode) -> Result<(), VaultError> {
     let metadata = std::fs::symlink_metadata(path).map_err(|error| {
-        Failure::open(mode, "metadata", VaultError::Open, Some(io_code(&error))).reported()
+        Failure::Open {
+            mode,
+            reason: "metadata",
+            error: VaultError::Open,
+            evidence: Some(io_code(&error)),
+        }
+        .reported()
     })?;
     if !metadata.file_type().is_file() {
-        return Err(Failure::open(mode, "not_regular", VaultError::Open, None).reported());
+        return Err(Failure::Open {
+            mode,
+            reason: "not_regular",
+            error: VaultError::Open,
+            evidence: None,
+        }
+        .reported());
     }
     if metadata.len() == 0 {
-        return Err(Failure::open(mode, "empty", VaultError::Open, None).reported());
+        return Err(Failure::Open {
+            mode,
+            reason: "empty",
+            error: VaultError::Open,
+            evidence: None,
+        }
+        .reported());
     }
     #[cfg(windows)]
     crate::privacy::restrict(path).map_err(|_| VaultError::Open)?;
     #[cfg(unix)]
     if !crate::privacy::is_private(&metadata) {
-        return Err(Failure::open(mode, "permissions", VaultError::Open, None).reported());
+        return Err(Failure::Open {
+            mode,
+            reason: "permissions",
+            error: VaultError::Open,
+            evidence: None,
+        }
+        .reported());
     }
     Ok(())
 }
@@ -171,15 +217,62 @@ fn open_engine(path: &Path) -> Result<Connection, VaultError> {
 /// SQLCipher no informa de ninguna versión de cifrado.
 fn require_cipher(connection: &Connection, phrase: &str) -> Result<(), VaultError> {
     if !apply_key(connection, phrase) {
-        return Err(Failure::engine("key", None).reported());
+        return Err(Failure::Engine {
+            step: "key",
+            cause: None,
+        }
+        .reported());
     }
     let cipher_version: String = connection
         .pragma_query_value(None, "cipher_version", |r| r.get(0))
-        .map_err(|e| Failure::engine("cipher_version", Some(&e)).reported())?;
+        .map_err(|e| {
+            Failure::Engine {
+                step: "cipher_version",
+                cause: Some(&e),
+            }
+            .reported()
+        })?;
     if cipher_version.is_empty() {
-        return Err(Failure::engine("cipher_version", None).reported());
+        return Err(Failure::Engine {
+            step: "cipher_version",
+            cause: None,
+        }
+        .reported());
     }
     Ok(())
+}
+
+/// Lo que SQLCipher responde a la primera lectura cifrada cuando la clave no
+/// descifra el archivo.
+const WRONG_KEY_EVIDENCE: &str = "NotADatabase";
+
+/// La misma constancia y el mismo error que una frase que no abre el almacén,
+/// para quien debe presentar así otro fallo.
+pub(crate) fn refuse_as_wrong_phrase(mode: Mode) -> VaultError {
+    Failure::Key {
+        mode,
+        evidence: WRONG_KEY_EVIDENCE,
+    }
+    .reported()
+}
+
+/// Constancia de un almacén abierto: su modo, el esquema con el que estaba
+/// guardado y lo que tardó en abrirse.
+fn announce_open(mode: Mode, stored: Schema, start: Stopwatch) {
+    tracing::info!(
+        target: LOG_TARGET,
+        event_name = "vault.open",
+        mode = mode.name(),
+        version = stored.number(),
+        duration_ms = start.elapsed_ms(),
+        "Almacén abierto"
+    );
+}
+
+/// La misma constancia que deja abrir un almacén que ya tiene el esquema
+/// vigente, para quien entrega uno recién creado como un desbloqueo.
+pub(crate) fn announce_current(mode: Mode, start: Stopwatch) {
+    announce_open(mode, Schema::CURRENT, start);
 }
 
 impl Vault {
@@ -187,22 +280,22 @@ impl Vault {
     /// frase, y lo entrega abierto. Si falla después de crear el archivo, lo
     /// retira: o queda un almacén completo o no queda nada.
     pub(crate) fn create(path: &Path, mode: Mode, phrase: Phrase) -> Result<Self, VaultError> {
-        let start = sealedlines_protocol::metrics::start();
+        let start = Stopwatch::start();
         private_parent(path)?;
         // Se declara antes que el almacén: si algo falla, primero se cierra
         // la conexión y después se retira el archivo.
         let unfinished = create_store_file(path, mode)?;
         let file = lock_file(path)?;
         let mut vault = Self::connect(path, mode, phrase.as_str(), file)?;
-        vault.initialize()?;
-        vault.migrate()?;
+        let created = vault.initialize()?;
+        vault.migrate(created)?;
         unfinished.finish();
         vault.open = true;
         tracing::info!(
             target: LOG_TARGET,
             event_name = "vault.create",
             mode = mode.name(),
-            schema_to = SCHEMA_VERSION,
+            schema_to = Schema::CURRENT.number(),
             duration_ms = start.elapsed_ms(),
             "Almacén creado"
         );
@@ -211,33 +304,17 @@ impl Vault {
 
     /// Abre con su frase un almacén existente del modo dado.
     pub(crate) fn unlock(path: &Path, mode: Mode, phrase: Phrase) -> Result<Self, VaultError> {
-        let start = sealedlines_protocol::metrics::start();
+        let start = Stopwatch::start();
         private_parent(path)?;
         check_store_file(path, mode)?;
         let file = lock_file(path)?;
         let mut vault = Self::connect(path, mode, phrase.as_str(), file)?;
-        let version = vault.supported_version()?;
+        let stored = vault.stored_schema()?;
         vault.check_identity()?;
-        vault.migrate()?;
+        vault.migrate(stored)?;
         vault.open = true;
-        vault.announce_open(version, start);
+        announce_open(mode, stored, start);
         Ok(vault)
-    }
-
-    fn announce_open(&self, version: u32, start: Stopwatch) {
-        tracing::info!(
-            target: LOG_TARGET,
-            event_name = "vault.open",
-            mode = self.mode.name(),
-            version,
-            duration_ms = start.elapsed_ms(),
-            "Almacén abierto"
-        );
-    }
-
-    /// Constancia de apertura de un almacén con el esquema vigente.
-    pub(crate) fn announce_current(&self, start: Stopwatch) {
-        self.announce_open(SCHEMA_VERSION, start);
     }
 
     fn connect(path: &Path, mode: Mode, phrase: &str, file: File) -> Result<Self, VaultError> {
@@ -245,11 +322,20 @@ impl Vault {
         require_cipher(&connection, phrase)?;
         // Primera lectura cifrada: falla igual con una frase incorrecta que con un
         // archivo dañado o ajeno; SQLCipher no permite distinguirlos.
-        first_encrypted_read(&connection)
-            .map_err(|e| Failure::key(mode, sql_code(&e).as_str()).reported())?;
-        connection
-            .execute_batch(SESSION_PRAGMAS)
-            .map_err(|e| Failure::engine("pragmas", Some(&e)).reported())?;
+        first_encrypted_read(&connection).map_err(|e| {
+            Failure::Key {
+                mode,
+                evidence: sql_code(&e).as_str(),
+            }
+            .reported()
+        })?;
+        connection.execute_batch(SESSION_PRAGMAS).map_err(|e| {
+            Failure::Engine {
+                step: "pragmas",
+                cause: Some(&e),
+            }
+            .reported()
+        })?;
         Ok(Self {
             connection,
             _lock: file,

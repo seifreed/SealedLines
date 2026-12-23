@@ -63,6 +63,6 @@ fn delivery_initial_reopened_after_comparing_keeps_the_comparison() {
     let (again, _) = open_and_accept(&mut store, &bytes);
     assert_eq!(again.result, ImportResult::AlreadyApplied);
     assert_eq!(crate::cases::check_exchange(&store, &id), Ok(()));
-    let reopened = crate::ports::Cases::load_viewer(&store, &id).unwrap();
+    let reopened = crate::ports::CaseStore::load_viewer(&store, &id).unwrap();
     assert_eq!(reopened.comparison(), Comparison::Matched);
 }

@@ -1,8 +1,10 @@
 //! Errores del almacén y constancia de sus fallos.
 //!
-//! `VaultError`, definido con los puertos, es lo que recibe quien llama. `Failure` describe lo ocurrido:
-//! de él se obtiene el error tipado (`error`) y, por separado, la constancia en
-//! el registro de diagnóstico (`record`). `reported` hace ambas cosas, una vez.
+//! `VaultError`, definido con los puertos, es lo que recibe quien llama.
+//! `Failure` describe lo ocurrido: cada variante se construye donde ocurre,
+//! con sus campos a la vista, y de ella se obtiene el error tipado (`error`)
+//! y, por separado, la constancia en el registro de diagnóstico (`record`).
+//! `reported` hace ambas cosas, una vez.
 use super::{LOG_TARGET, Mode, VaultError};
 use std::io::ErrorKind;
 
@@ -78,55 +80,7 @@ pub(crate) enum Failure<'a> {
     },
 }
 
-impl<'a> Failure<'a> {
-    pub(super) fn write(step: &'static str, cause: &'a rusqlite::Error) -> Self {
-        Self::Write { step, cause }
-    }
-    pub(super) fn read(step: &'static str, cause: &'a rusqlite::Error) -> Self {
-        Self::Read { step, cause }
-    }
-    pub(super) fn encode(step: &'static str, cause: Option<sealedlines_protocol::Error>) -> Self {
-        Self::Encode { step, cause }
-    }
-    pub(super) fn integrity(step: &'static str) -> Self {
-        Self::Integrity { step }
-    }
-    pub(super) fn restore(cause: sealedlines_protocol::Error) -> Self {
-        Self::Restore { cause }
-    }
-    pub(super) fn create(mode: Mode, error: VaultError, kind: Option<ErrorKind>) -> Self {
-        Self::Create { mode, error, kind }
-    }
-    pub(super) fn open(
-        mode: Mode,
-        reason: &'static str,
-        error: VaultError,
-        evidence: Option<String>,
-    ) -> Self {
-        Self::Open {
-            mode,
-            reason,
-            error,
-            evidence,
-        }
-    }
-    pub(crate) fn key(mode: Mode, evidence: &'a str) -> Self {
-        Self::Key { mode, evidence }
-    }
-    pub(super) fn engine(step: &'static str, cause: Option<&'a rusqlite::Error>) -> Self {
-        Self::Engine { step, cause }
-    }
-    pub(super) fn lock(reason: &'static str, error: VaultError, evidence: Option<String>) -> Self {
-        Self::Lock {
-            reason,
-            error,
-            evidence,
-        }
-    }
-    pub(super) fn parent(reason: &'static str, kind: Option<ErrorKind>) -> Self {
-        Self::Parent { reason, kind }
-    }
-
+impl Failure<'_> {
     /// Error tipado que corresponde al fallo. No deja constancia de nada.
     pub(crate) fn error(&self) -> VaultError {
         match self {

@@ -1,10 +1,16 @@
 //! Sesión: abrir o crear el almacén de un modo, frase de coacción y borrado
-//! de pánico. Aquí están las reglas; la puerta solo ejecuta.
+//! de pánico. Aquí están las reglas: qué frase se acepta, cuándo una frase
+//! destruye en lugar de abrir, qué se destruye, en qué orden y qué constancia
+//! queda. La puerta ([`StoreGate`]) solo ofrece las operaciones sueltas.
+//!
+//! Nada de lo que toca a la frase de coacción deja constancia en el
+//! diagnóstico: ni configurarla, ni retirarla, ni usarla. Solo el borrado de
+//! pánico voluntario se anuncia.
 use super::{
     LOG_TARGET,
     error::{AppError, Confirmation, DuressError, VaultError},
     phrase::Phrase,
-    ports::{Mode, OpenStore, StoreGate},
+    ports::{GuardUnsaved, Mode, OpenStore, StoreGate},
 };
 use zeroize::Zeroizing;
 
@@ -33,7 +39,7 @@ pub fn open_or_create(
     );
     if exists {
         let phrase = Phrase::new(phrase).map_err(|error| open_refused(mode, error))?;
-        return Ok(gate.unlock(mode, phrase)?);
+        return Ok(unlock(gate, mode, phrase)?);
     }
     let confirmation = confirmation.ok_or(AppError::Unconfirmed(Confirmation::NewPhrase))?;
     let repeated = phrase.as_str() == confirmation.as_str();
@@ -41,7 +47,68 @@ pub fn open_or_create(
     if !repeated {
         return Err(create_refused(mode, VaultError::Phrase).into());
     }
-    Ok(gate.create(mode, phrase)?)
+    Ok(create(gate, mode, phrase)?)
+}
+
+/// Crea el almacén del modo. Empieza sin frase de coacción: no hereda la de
+/// un almacén anterior del mismo modo.
+fn create(gate: &dyn StoreGate, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
+    let store = gate.create(mode, phrase)?;
+    // Si no se puede escribir, el almacén funciona igual y el registro de
+    // guarda se repone en el siguiente desbloqueo.
+    let _: Result<(), GuardUnsaved> = gate.set_guard(mode, None);
+    Ok(store)
+}
+
+/// Abre el almacén del modo, que ya existe. Si la frase es la de coacción,
+/// en lugar de abrirlo lo destruye y entrega uno vacío, sin que nada lo
+/// distinga de un desbloqueo corriente.
+pub fn unlock(gate: &dyn StoreGate, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
+    // La comprobación se hace siempre y cuesta siempre lo mismo: el tiempo
+    // no dice si hay una frase de coacción configurada.
+    if gate.guard_matches(mode, &phrase) {
+        return coerced(gate, mode, phrase);
+    }
+    let store = gate.unlock(mode, phrase)?;
+    gate.refresh_guard(mode);
+    Ok(store)
+}
+
+/// Desbloqueo bajo coacción: destruye los almacenes de los dos modos, el
+/// elegido primero, y entrega uno nuevo y vacío de ese modo cifrado con la
+/// frase de coacción, que pasa a ser su frase corriente y ya no destruye
+/// nada. Todo consta como un desbloqueo corriente; si no puede terminar,
+/// como una frase que no abre.
+fn coerced(gate: &dyn StoreGate, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
+    gate.as_plain_unlock(
+        mode,
+        Box::new(move || {
+            let others = Mode::ALL.into_iter().filter(|other| *other != mode);
+            destroy_all(gate, [mode].into_iter().chain(others))?;
+            let store = gate.create(mode, phrase)?;
+            gate.set_guard(mode, None)
+                .map_err(|GuardUnsaved| VaultError::Open)?;
+            Ok(store)
+        }),
+    )
+}
+
+/// Destruye los almacenes de `modes`, en ese orden. Sigue con los demás si
+/// uno falla y devuelve el fallo más grave: que pueda quedar material que
+/// aún se abre pesa más que unos restos ya sobrescritos.
+fn destroy_all(
+    gate: &dyn StoreGate,
+    modes: impl IntoIterator<Item = Mode>,
+) -> Result<(), VaultError> {
+    let mut outcome = Ok(());
+    for mode in modes {
+        match gate.destroy(mode) {
+            Ok(()) => {}
+            Err(VaultError::WipeResidue) if outcome.is_err() => {}
+            Err(error) => outcome = Err(error),
+        }
+    }
+    outcome
 }
 
 /// Constancia, sin la frase, de que no se abre un almacén porque la frase
@@ -72,8 +139,8 @@ fn create_refused(mode: Mode, error: VaultError) -> VaultError {
 }
 
 /// Guarda la frase de coacción del modo. Debe cumplir la política, coincidir
-/// con su confirmación y ser distinta de la frase real, que se exige para
-/// comprobarlo: nunca se conserva tras abrir.
+/// con su confirmación y ser distinta de la frase real, que se exige y se
+/// prueba contra el almacén: nunca se conserva tras abrir.
 pub fn configure_duress(
     gate: &dyn StoreGate,
     mode: Mode,
@@ -90,12 +157,17 @@ pub fn configure_duress(
         return Err(DuressError::Same);
     }
     let current = Phrase::new(current).map_err(|_| DuressError::Current)?;
-    gate.set_duress(mode, &current, &phrase)
+    if !gate.opens(mode, &current) {
+        return Err(DuressError::Current);
+    }
+    gate.set_guard(mode, Some(&phrase))
+        .map_err(|GuardUnsaved| DuressError::Write)
 }
 
 /// Retira la frase de coacción del modo.
 pub fn clear_duress(gate: &dyn StoreGate, mode: Mode) -> Result<(), DuressError> {
-    gate.clear_duress(mode)
+    gate.set_guard(mode, None)
+        .map_err(|GuardUnsaved| DuressError::Write)
 }
 
 /// Alcance del borrado de pánico.
@@ -141,7 +213,7 @@ impl Wipe {
     }
     /// Destruye los almacenes y, si eran todos, retira su carpeta.
     pub fn run(self, gate: &dyn StoreGate) -> Result<(), AppError> {
-        gate.destroy(&self.targets)?;
+        destroy_all(gate, self.targets)?;
         if self.scope == WipeScope::All {
             gate.forget_directory();
         }

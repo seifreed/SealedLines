@@ -34,7 +34,8 @@ pub fn preview_initial(
 }
 
 /// Emite la entrega inicial revisada: la compromete en el almacén y después
-/// la saca por el medio elegido. Sin medio, la persona canceló.
+/// la saca por el medio elegido. Sin medio, la persona canceló. La etiqueta
+/// del destinatario no puede ser la de otro expediente del almacén.
 /// `confirm_all` dice si confirmó que todo el tramo quedará visible.
 pub fn commit_initial(
     ports: &mut Exchange<'_>,
@@ -47,8 +48,24 @@ pub fn commit_initial(
     let Some(output) = output else {
         return Ok(ExportResult::Cancelled);
     };
+    require_free_label(&*ports.store, source.recipient_label())?;
     let issued = source.approve(preview, confirm_all, ports.clock.now())?;
     commit(ports, &source, &issued, output)
+}
+
+/// Cada destinatario lleva una etiqueta distinta en el almacén de la fuente:
+/// es lo que la persona ve para distinguir sus expedientes. Se comprueba
+/// antes de firmar nada.
+fn require_free_label(store: &dyn CaseStore, label: &str) -> Result<(), AppError> {
+    if !store.label_in_use(label)? {
+        return Ok(());
+    }
+    tracing::warn!(
+        target: LOG_TARGET,
+        event_name = "issuance.label_taken",
+        "Ya hay un expediente con esa etiqueta; no se ha emitido nada"
+    );
+    Err(AppError::LabelTaken)
 }
 
 /// Incorpora una entrega inicial al almacén del lector: abre el expediente

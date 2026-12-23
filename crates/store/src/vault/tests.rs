@@ -3,7 +3,7 @@ use crate::test_support::TEST_LOCK;
 use crate::tests::compose::ByStoredText as _;
 use crate::tests::compose::save_raw_output;
 use sealedlines_app::phrase::Phrase;
-use sealedlines_app::ports::Cases as _;
+use sealedlines_app::ports::CaseStore as _;
 use sealedlines_app::{AppError, Confirmation};
 use sealedlines_protocol::{Comparison, Decision, transcript::Confirmations};
 use sealedlines_protocol::{SourceCase, ViewerCase, test_support::SystemTimed as _};
@@ -328,7 +328,7 @@ fn v21_migration_keeps_cases_rolls_back_on_failure_and_rejects_invalid_state() {
         .connection
         .execute_batch("DROP TABLE outbox; PRAGMA user_version=2;")
         .unwrap();
-    vault.migrate().unwrap();
+    vault.migrate(vault.stored_schema().unwrap()).unwrap();
     assert_eq!(stored_comparison(&vault, id), Comparison::Pending);
     vault
         .connection
@@ -339,7 +339,10 @@ fn v21_migration_keeps_cases_rolls_back_on_failure_and_rejects_invalid_state() {
         .connection
         .execute_batch("PRAGMA user_version=1;")
         .unwrap();
-    assert!(matches!(vault.migrate(), Err(VaultError::Write)));
+    assert!(matches!(
+        vault.migrate(vault.stored_schema().unwrap()),
+        Err(VaultError::Write)
+    ));
     assert_eq!(user_version(&vault), 1);
     vault
         .connection
@@ -510,7 +513,7 @@ fn continue_case_after_restart(directory: &Path) {
         Vault::unlock(&directory.join("source.db"), Mode::Source, phrase()).unwrap();
     let mut viewer_vault =
         Vault::unlock(&directory.join("viewer.db"), Mode::Viewer, phrase()).unwrap();
-    let id = viewer_vault.list_cases(0).unwrap().remove(0);
+    let id = viewer_vault.list_cases(0).unwrap().remove(0).id;
     let mut source = source_vault.load_source(&id).unwrap();
     let mut viewer = viewer_vault.load_viewer(&id).unwrap();
     let request = viewer.make_request(2).unwrap();
@@ -871,7 +874,7 @@ fn log_migration_reports_schema_versions() {
     assert_eq!(named(&events, "vault.open")[0]["version"], 2);
 
     // Ya al día: no hay nada que anunciar.
-    let (result, events) = capture(|| vault.migrate());
+    let (result, events) = capture(|| vault.migrate(vault.stored_schema().unwrap()));
     assert_eq!(result, Ok(()));
     assert!(events.is_empty());
 
@@ -880,7 +883,7 @@ fn log_migration_reports_schema_versions() {
         .connection
         .execute_batch("PRAGMA user_version=1;")
         .unwrap();
-    let (result, events) = capture(|| vault.migrate());
+    let (result, events) = capture(|| vault.migrate(vault.stored_schema().unwrap()));
     assert_eq!(result, Err(VaultError::Write));
     assert_clean(&events);
     assert_eq!(events.len(), 1);
@@ -966,7 +969,13 @@ fn assert_disk_full_logged(vault: &Vault) {
         .connection
         .execute("INSERT INTO probe VALUES(zeroblob(4194304))", [])
         .unwrap_err();
-    let (result, events) = capture(|| Failure::write("commit", &full).reported());
+    let (result, events) = capture(|| {
+        Failure::Write {
+            step: "commit",
+            cause: &full,
+        }
+        .reported()
+    });
     assert_eq!(result, VaultError::Write);
     assert_clean(&events);
     assert_eq!(events[0]["level"], "ERROR");

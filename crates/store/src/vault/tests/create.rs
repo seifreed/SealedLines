@@ -1,11 +1,12 @@
-//! Crear un almacén es todo o nada, y el bloqueo de sesión distingue otra
-//! sesión de un fallo del sistema.
-use super::{phrase, private_temp};
+//! Crear un almacén es todo o nada, el bloqueo de sesión distingue otra
+//! sesión de un fallo del sistema y la lista no abre expedientes.
+use super::{APPROVE, phrase, private_temp, synthetic_source, synthetic_viewer};
 use crate::{
     test_support::TEST_LOCK,
     vault::{Mode, Vault, VaultError, lockfile::lock_refused},
 };
-use sealedlines_app::ports::Cases as _;
+use sealedlines_app::ports::{CaseEntry, CaseStore as _};
+use sealedlines_protocol::test_support::SystemTimed as _;
 use std::{fs::TryLockError, io::ErrorKind};
 
 /// Una carpeta donde debe ir el archivo de bloqueo hace fallar la creación
@@ -65,4 +66,44 @@ fn lock_io_failure_is_not_reported_as_another_session() {
         let failed = lock_refused(&TryLockError::Error(kind.into()));
         assert_eq!(failed.error(), VaultError::Open, "{kind:?}");
     }
+}
+
+/// La lista sale de las columnas del almacén: no restaura ni verifica ningún
+/// expediente para enseñar su etiqueta.
+#[test]
+fn list_gives_labels_without_restoring_the_cases() {
+    let _serial = TEST_LOCK.lock();
+    let temp = private_temp();
+    let mut vault = Vault::create(&temp.path().join("source.db"), Mode::Source, phrase()).unwrap();
+    let mut case = synthetic_source();
+    case.decide_now(case.preview_initial_now(&[2]).unwrap(), APPROVE)
+        .unwrap();
+    vault.save_source(&case, None).unwrap();
+    let listed = [CaseEntry {
+        id: case.receipt_id().to_owned(),
+        label: Some(case.recipient_label().to_owned()),
+    }];
+    assert_eq!(vault.list_cases(0).unwrap(), listed);
+    assert!(vault.label_in_use(case.recipient_label()).unwrap());
+    assert!(!vault.label_in_use("Otro destino ficticio").unwrap());
+    // Con el estado guardado ilegible el expediente no se abre, pero la
+    // lista no lo ha necesitado.
+    vault
+        .connection
+        .execute("UPDATE cases SET state=x'00'", [])
+        .unwrap();
+    assert!(vault.load_source(case.receipt_id()).is_err());
+    assert_eq!(vault.list_cases(0).unwrap(), listed);
+
+    // El lector no conoce ningún nombre: sus expedientes no llevan etiqueta.
+    let mut viewer = Vault::create(&temp.path().join("viewer.db"), Mode::Viewer, phrase()).unwrap();
+    let received = synthetic_viewer();
+    viewer.save_viewer(&received, None).unwrap();
+    assert_eq!(
+        viewer.list_cases(0).unwrap(),
+        [CaseEntry {
+            id: received.receipt_id().to_owned(),
+            label: None,
+        }]
+    );
 }
