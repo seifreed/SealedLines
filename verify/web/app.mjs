@@ -167,6 +167,16 @@ function acceptDrops(zone, choose) {
  */
 
 /**
+ * Escribe un texto solo si cambia: repintar no hace que un lector de pantalla repita lo que ya
+ * anunció una región viva, como el nombre del archivo elegido.
+ * @param {Element} element
+ * @param {string} text
+ */
+function setText(element, text) {
+  if (element.textContent !== text) element.textContent = text;
+}
+
+/**
  * Textos fijos de la página, su título y el idioma que declara.
  * @param {Language} language
  * @param {Texts} texts
@@ -176,7 +186,7 @@ function paintTexts(language, texts) {
   document.title = texts.title;
   for (const element of document.querySelectorAll("[data-text]")) {
     const text = Reflect.get(texts, element.getAttribute("data-text") ?? "");
-    if (typeof text === "string") element.textContent = text;
+    if (typeof text === "string") setText(element, text);
   }
 }
 
@@ -193,10 +203,11 @@ function paint(page, make, { language, files, session, ready }) {
   const [initial] = files;
   paintTexts(language, texts);
   page.language.value = language;
-  page.chosen.textContent = initial
-    ? fill(texts.chosen, { name: safeText(initial.name) })
-    : "";
-  page.check.textContent = checking ? texts.checking : texts.check;
+  setText(
+    page.chosen,
+    initial ? fill(texts.chosen, { name: safeText(initial.name) }) : "",
+  );
+  setText(page.check, checking ? texts.checking : texts.check);
   page.check.disabled = !ready || !initial || checking;
   const view = ready
     ? outcomeView(make, texts, outcome)
