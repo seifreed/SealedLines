@@ -895,7 +895,9 @@ impl Controller {
                             fail("UI_CONFIRMATION", "Repite la frase para crear el almacén")
                         })?,
                     )?;
-                    duress::ensure_guard(&path);
+                    // Si falla, el almacén funciona igual y el registro se
+                    // repone en el siguiente desbloqueo.
+                    let _ = duress::clear(&path);
                     vault
                 });
                 self.message = "Almacén abierto. La frase no tiene recuperación remota".into();

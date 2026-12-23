@@ -132,7 +132,8 @@ pub(crate) fn configure(
     write_guard(store, phrase).map_err(|()| DuressError::Write)
 }
 
-/// Quita la frase de coacción: el registro vuelve a cifrarse con una clave que nadie conoce.
+/// Quita la frase de coacción: el registro vuelve a cifrarse con una clave que
+/// nadie conoce. Un almacén recién creado empieza así, sin heredar nada.
 pub(crate) fn clear(store: &Path) -> Result<(), DuressError> {
     write_guard(store, &random_key()).map_err(|()| DuressError::Write)
 }
@@ -629,7 +630,7 @@ mod tests {
 
     #[test]
     fn wipe_events_carry_step_and_kind_and_duress_paths_are_silent() {
-        use sealedlines_diagnostics::testing::{capture, named};
+        use sealedlines_diagnostics::testing::capture;
         let _serial = TEST_LOCK.lock().unwrap();
         let temp = private_temp();
         let (store, _) = populated(temp.path());
@@ -659,7 +660,7 @@ mod tests {
             let (result, events) = capture(|| destroy_store(&store));
             chmod(0o700);
             assert_eq!(result, Err(VaultError::WipeResidue));
-            let failed = named(&events, "vault.wipe_failed");
+            let failed = sealedlines_diagnostics::testing::named(&events, "vault.wipe_failed");
             assert_eq!(failed.len(), 3);
             for event in failed {
                 assert_eq!(event["level"], "WARN");
