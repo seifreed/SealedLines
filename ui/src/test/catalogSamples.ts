@@ -28,7 +28,7 @@ export const SAMPLES: Readonly<Record<string, readonly Args[]>> = {
   "pager.page": [[7]],
   "lines.position": [[7]],
   "lines.alias": [["K"]],
-  "exposure.percent": [["66,7"]],
+  "exposure.percent": [["67"]],
   "unlock.advice": [[15, 512]],
   "demo.file": [[3]],
   "codes.eyebrow": [["‹clase›"]],

@@ -73,7 +73,8 @@ export const exposure: Messages["exposure"] = {
   shared: "Messages shared or reserved",
   private: "Private messages",
   kept: "Messages kept private",
-  percent: (value) => `${value}%`,
+  // El núcleo escribe el decimal con coma; en inglés va con punto.
+  percent: (value) => `${value.replace(",", ".")}%`,
   dates: "Header dates shared",
   names: "Original header names shared",
   note: "This is a count of messages, not a measure of anonymity. It includes what was authorised before and this proposal; it does not confirm receipt. Names, dates and other details written inside a message body are kept.",

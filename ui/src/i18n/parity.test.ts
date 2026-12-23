@@ -96,3 +96,8 @@ it("paridad: las listas de coincidencias son una parte pequeña de cada catálog
   for (const locale of translated)
     expect(SAME_AS_SPANISH[locale].length).toBeLessThan(reference.size / 4);
 });
+
+it("el porcentaje lleva el signo decimal del idioma", () => {
+  expect(CATALOGS.es.exposure.percent("66,67")).toBe("66,67 %");
+  expect(CATALOGS.en.exposure.percent("66,67")).toBe("66.67%");
+});
