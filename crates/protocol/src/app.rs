@@ -644,7 +644,7 @@ mod tests {
             &mut source_vault,
             draft,
             preview,
-            Some(&initial_path),
+            Some(Output::File(&initial_path)),
             false,
         )
         .unwrap();
@@ -656,7 +656,7 @@ mod tests {
         let filler_path = directory.path().join("filler.slines");
         for (position, path) in [(first + 1, &request_path), (filler, &filler_path)] {
             assert!(matches!(
-                make_request(&mut viewer_vault, &id, position, Some(path)).unwrap(),
+                make_request(&mut viewer_vault, &id, position, Some(Output::File(path))).unwrap(),
                 ExportResult::Written { .. }
             ));
         }
@@ -683,7 +683,7 @@ mod tests {
                 &id,
                 preview,
                 true,
-                Some(&grant_path),
+                Some(Output::File(&grant_path)),
                 false
             )
             .unwrap(),
