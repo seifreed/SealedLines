@@ -1,6 +1,6 @@
 # 0019 · La proyección decide
 
-2026-12-23. La interfaz deja de repetir reglas del núcleo: cada una llega resuelta en la proyección. Cambia el contrato IPC de forma aditiva.
+2026-12-23. La interfaz deja de repetir reglas del núcleo: cada una llega resuelta en la proyección. Cambia el contrato IPC de forma aditiva. La [decisión 0021](0021-hechos-del-nucleo-y-un-solo-despacho.md) la amplía a las cifras y los hechos que la interfaz aún afirmaba.
 
 ## Motivo
 
