@@ -7,7 +7,7 @@ Ejecuta los comandos desde la raíz de un clon del repositorio. Usa únicamente 
 - Rust **1.100.1**, fijado en `rust-toolchain.toml`, con rustfmt y Clippy.
 - Node **26.15.1**, fijado en `.node-version`, y npm **11.21.3**.
 - macOS: Xcode y sus herramientas de línea de comandos, compilador C, make y Perl.
-- Windows: Visual Studio con herramientas C++ y SDK de Windows, Perl y los [requisitos oficiales de Tauri](https://v2.tauri.app/start/prerequisites/).
+- Windows: Visual Studio con herramientas C++ y SDK de Windows, Strawberry Perl (el perl de Git no basta para OpenSSL; indícalo con `OPENSSL_SRC_PERL` si no es el primero del PATH) y los [requisitos oficiales de Tauri](https://v2.tauri.app/start/prerequisites/).
 - Ubuntu: `build-essential perl pkg-config libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev patchelf libdbus-1-dev libwayland-dev`.
 
 Las dependencias se descargan durante desarrollo. `npm ci` no ejecuta scripts de terceros. Los dos archivos de bloqueo están versionados. El motor SQLCipher se compila desde fuentes con OpenSSL integrado; no se sustituye por SQLite sin cifrado.
