@@ -1,5 +1,7 @@
 use super::*;
-use crate::test_support::TEST_LOCK;
+use crate::{SourceCase, ViewerCase, test_support::TEST_LOCK};
+use std::path::Path;
+use zeroize::Zeroizing;
 fn private_temp() -> tempfile::TempDir {
     let directory = tempfile::tempdir().unwrap();
     #[cfg(unix)]
@@ -915,7 +917,7 @@ fn log_stale_write_outbox_conflict_sql_failures_and_integrity() {
         .connection
         .execute("INSERT INTO probe VALUES(zeroblob(4194304))", [])
         .unwrap_err();
-    let (result, events) = capture(|| write_failed("commit", &full));
+    let (result, events) = capture(|| Failure::write("commit", &full).reported());
     assert_eq!(result, VaultError::Write);
     assert_clean(&events);
     assert_eq!(events[0]["level"], "ERROR");
