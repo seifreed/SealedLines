@@ -66,7 +66,7 @@ impl SourceCase {
             return Err(selection_rejected("already_issued", Error::AlreadyExposed));
         }
         self.preview(slots, None, now)
-            .map_err(|InvalidSelection| selection_rejected("slots", Error::Profile))
+            .map_err(|InvalidSelection| selection_rejected("slots", Error::Draft))
     }
     /// Vista previa de la ampliación que pide `bytes`; caduca a partir de `now`.
     pub fn preview_request(&self, bytes: &[u8], now: Instant) -> Result<SourcePreview, Error> {

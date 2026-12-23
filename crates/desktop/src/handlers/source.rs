@@ -30,7 +30,7 @@ impl Controller {
         let (source, preview) =
             app::initial::preview_initial(&*self.adapters.clock, draft, label, slots).map_err(
                 |error| match error {
-                    Error::Profile => fail(
+                    Error::Draft => fail(
                         UI_INPUT,
                         "Revisa la etiqueta del destinatario y elige al menos un mensaje",
                     ),

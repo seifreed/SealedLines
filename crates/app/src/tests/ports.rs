@@ -190,7 +190,7 @@ fn initial_choice_outside_the_draft_is_rejected() {
     for _ in 0..8 {
         for chosen in [&[0][..], &[4], &[16], &[3, 4], &[u16::MAX], &[]] {
             let refused = preview_initial(&bench.clock, draft(), "Destino".into(), chosen);
-            assert!(matches!(refused, Err(Error::Profile)), "{chosen:?}");
+            assert!(matches!(refused, Err(Error::Draft)), "{chosen:?}");
         }
     }
 }

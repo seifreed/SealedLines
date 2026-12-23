@@ -345,7 +345,7 @@ fn v2_roundtrip_pads_the_receipt_and_keeps_requests_and_consent() {
 fn v2_initial_reveals_one_position(source: &mut SourceCase, first: u16, filler: u16) -> Vec<u8> {
     assert!(matches!(
         source.preview_initial_now(&[filler]),
-        Err(Error::Profile)
+        Err(Error::Draft)
     ));
     let preview = source.preview_initial_now(&[first + 2]).unwrap();
     assert_eq!(preview.output().len(), 16);
@@ -724,10 +724,10 @@ fn log_issuance_consent_and_request_rejections() {
         found[0].clone()
     };
     let event = one("issuance.rejected");
-    assert_eq!(event["error_code"], "PROTO_PROFILE");
+    assert_eq!(event["error_code"], "PROTO_DRAFT");
     assert_eq!(event["reason"], "line_count");
     let event = one("selection.rejected");
-    assert_eq!(event["error_code"], "PROTO_PROFILE");
+    assert_eq!(event["error_code"], "PROTO_DRAFT");
     assert_eq!(event["reason"], "slots");
     let event = one("consent.required");
     assert_eq!(event["error_code"], "PROTO_CONSENT_REQUIRED");
@@ -925,4 +925,50 @@ fn projection_request_checks_are_the_decision_in_every_state() {
     viewer.compare_receipt(&id).unwrap();
     assert!(viewer.can_exchange());
     assert_eq!(checks_agree_with_actions(&viewer), [1, 1, 1]);
+}
+
+/// La comprobación propia de una emisión recién firmada solo puede fallar por
+/// un defecto del programa: nunca se presenta como un rechazo de lo escrito.
+#[test]
+fn issuance_self_check_failure_is_an_internal_defect() {
+    for cause in [Error::Profile, Error::Signature, Error::Format] {
+        let (error, events) = capture(|| super::issue::self_check_failed("compare", cause));
+        assert_eq!(error, Error::Internal);
+        let failed = named(&events, "issuance.self_check_failed");
+        assert_eq!(failed.len(), 1);
+        assert_eq!(failed[0]["level"], "ERROR");
+        assert_eq!(failed[0]["error_code"], "PROTO_INTERNAL");
+        assert_eq!(failed[0]["error_type"], cause.code());
+        assert_eq!(failed[0]["step"], "compare");
+    }
+}
+
+/// Un tramo, un rótulo o una selección que no sirven para emitir tienen su
+/// propio rechazo, distinto del de un documento que incumple el perfil.
+#[test]
+fn issuance_unusable_draft_has_its_own_rejection() {
+    let line = |text: &str| FrozenLine {
+        alias: "A".into(),
+        text: text.into(),
+    };
+    let label = || String::from("Destino de prueba");
+    let refused = |lines: Vec<FrozenLine>, label: String| SourceCase::new_v2(lines, label).err();
+    assert_eq!(refused(Vec::new(), label()), Some(Error::Draft));
+    assert_eq!(
+        refused(vec![line("Hola")], String::new()),
+        Some(Error::Draft)
+    );
+    assert_eq!(
+        refused(vec![line("Hola")], "x".repeat(65)),
+        Some(Error::Draft)
+    );
+    assert_eq!(refused(vec![line("  ")], label()), Some(Error::Draft));
+    let source = source(3);
+    for slots in [&[][..], &[0], &[4], &[2, 1], &[1, 1]] {
+        assert_eq!(
+            source.preview_initial_now(slots).err(),
+            Some(Error::Draft),
+            "{slots:?}"
+        );
+    }
 }

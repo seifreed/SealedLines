@@ -215,16 +215,16 @@ fn sign_receipt(
     .map_err(|_| issuance_failed("sd_jwt_issue"))
 }
 
-/// Datos de entrada que no pueden emitirse.
+/// Lo que la persona preparó no puede emitirse.
 fn issuance_rejected(reason: &'static str) -> Error {
     tracing::warn!(
         target: LOG_TARGET,
         event_name = "issuance.rejected",
-        error_code = Error::Profile.code(),
+        error_code = Error::Draft.code(),
         reason,
         "Tramo no apto para emitir"
     );
-    Error::Profile
+    Error::Draft
 }
 
 /// La emisión no pudo generarse: fallo propio, no del usuario.
@@ -239,14 +239,17 @@ fn issuance_failed(step: &'static str) -> Error {
     Error::Internal
 }
 
-/// La emisión recién firmada no supera la verificación propia: es un defecto.
-fn self_check_failed(step: &'static str, error: Error) -> Error {
+/// La emisión recién firmada no supera la verificación propia: es un defecto
+/// del programa, sea cual sea la comprobación que falló. Esa causa consta en
+/// el registro y quien llama recibe siempre el fallo interno.
+pub(super) fn self_check_failed(step: &'static str, cause: Error) -> Error {
     tracing::error!(
         target: LOG_TARGET,
         event_name = "issuance.self_check_failed",
-        error_code = error.code(),
+        error_code = Error::Internal.code(),
+        error_type = cause.code(),
         step,
         "La emisión recién firmada no supera la comprobación propia"
     );
-    error
+    Error::Internal
 }
