@@ -1,5 +1,5 @@
 //! Consentimiento: vista previa de lo que verá el destinatario y decisión.
-use super::{SourceCase, TARGET, system_now};
+use super::{LOG_TARGET, SourceCase, system_now};
 use crate::{Document, Error, VisibleLine, line::Operation, read_document};
 use serde_json::Value;
 use std::{
@@ -154,7 +154,7 @@ impl SourceCase {
     ) -> Result<Option<Vec<u8>>, Error> {
         if let Some(reason) = self.stale_reason(&preview, now) {
             tracing::warn!(
-                target: TARGET,
+                target: LOG_TARGET,
                 event_name = "consent.stale_preview",
                 error_code = Error::StalePreview.code(),
                 reason,
@@ -168,7 +168,7 @@ impl SourceCase {
         }
         if preview.all_visible && !confirm_all {
             tracing::warn!(
-                target: TARGET,
+                target: LOG_TARGET,
                 event_name = "consent.required",
                 error_code = Error::ConsentRequired.code(),
                 "Falta confirmar que todo el tramo quedará visible; no se firma nada"
@@ -219,7 +219,7 @@ impl SourceCase {
 
 fn selection_rejected(reason: &'static str, error: Error) -> Error {
     tracing::warn!(
-        target: TARGET,
+        target: LOG_TARGET,
         event_name = "selection.rejected",
         error_code = error.code(),
         reason,
@@ -230,7 +230,7 @@ fn selection_rejected(reason: &'static str, error: Error) -> Error {
 
 fn request_rejected(reason: &'static str, error: Error) -> Error {
     tracing::warn!(
-        target: TARGET,
+        target: LOG_TARGET,
         event_name = "request.rejected",
         error_code = error.code(),
         reason,

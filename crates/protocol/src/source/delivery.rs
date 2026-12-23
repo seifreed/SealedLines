@@ -1,5 +1,5 @@
 //! Entregas: presentación de las posiciones elegidas, firma y comprobación.
-use super::{DELIVERY_TYPE, SourceCase, TARGET, claim_name, system_now};
+use super::{DELIVERY_TYPE, LOG_TARGET, SourceCase, claim_name, system_now};
 use crate::{
     Document, Error, ViewerCase, line::Operation, metrics::elapsed_ms, read_document,
     verify_initial,
@@ -94,7 +94,7 @@ impl SourceCase {
         self.build_delivery(slots, request_id, Purpose::Export)
             .map_err(|Failure { error, step }| {
                 tracing::error!(
-                    target: TARGET,
+                    target: LOG_TARGET,
                     event_name = "delivery.self_check_failed",
                     error_code = error.code(),
                     step = step.name(),
@@ -140,7 +140,7 @@ impl SourceCase {
         }
         // `positions` es el número de posiciones reveladas, nunca cuáles.
         tracing::debug!(
-            target: TARGET,
+            target: LOG_TARGET,
             event_name = "delivery.signed",
             kind = kind.as_str(),
             purpose = purpose.as_str(),

@@ -1,6 +1,6 @@
 //! Emisión: valida el tramo, genera la clave y firma el recibo.
 use super::{
-    FORMAT_V1, FORMAT_V2, RECEIPT_TYPE, Signer, SourceCase, TARGET, claim_name, label_is_valid,
+    FORMAT_V1, FORMAT_V2, LOG_TARGET, RECEIPT_TYPE, Signer, SourceCase, claim_name, label_is_valid,
     line_at, public_jwk, system_now,
 };
 use crate::{
@@ -71,7 +71,7 @@ impl SourceCase {
             .self_check(&result.real_positions())
             .map_err(|failure| self_check_failed(failure.step.name(), failure.error))?;
         tracing::info!(
-            target: TARGET,
+            target: LOG_TARGET,
             event_name = "issuance.created",
             entries = result.lines.len(),
             duration_ms = elapsed_ms(started),
@@ -180,7 +180,7 @@ fn sign_receipt(
 /// Datos de entrada que no pueden emitirse.
 fn issuance_rejected(reason: &'static str) -> Error {
     tracing::warn!(
-        target: TARGET,
+        target: LOG_TARGET,
         event_name = "issuance.rejected",
         error_code = Error::Profile.code(),
         reason,
@@ -192,7 +192,7 @@ fn issuance_rejected(reason: &'static str) -> Error {
 /// La emisión no pudo generarse: fallo propio, no del usuario.
 fn issuance_failed(step: &'static str) -> Error {
     tracing::error!(
-        target: TARGET,
+        target: LOG_TARGET,
         event_name = "issuance.failed",
         error_code = Error::Profile.code(),
         step,
@@ -204,7 +204,7 @@ fn issuance_failed(step: &'static str) -> Error {
 /// La emisión recién firmada no supera la verificación propia: es un defecto.
 fn self_check_failed(step: &'static str, error: Error) -> Error {
     tracing::error!(
-        target: TARGET,
+        target: LOG_TARGET,
         event_name = "issuance.self_check_failed",
         error_code = error.code(),
         step,

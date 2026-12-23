@@ -21,7 +21,7 @@ use std::{
 
 /// Componente de todos los eventos del emisor, sea cual sea el archivo que
 /// los emite: el registro lo deriva del último tramo de este nombre.
-const TARGET: &str = module_path!();
+const LOG_TARGET: &str = module_path!();
 /// Tipo JOSE del recibo.
 const RECEIPT_TYPE: &str = "sealedlines+sd-jwt";
 /// Tipo JOSE de una entrega.

@@ -1,6 +1,6 @@
 //! Instantánea del expediente: lo que guarda el almacén cifrado y la
 //! verificación completa con la que se recupera.
-use super::{Signer, SourceCase, TARGET, claim_name, label_is_valid, public_jwk, system_now};
+use super::{LOG_TARGET, Signer, SourceCase, claim_name, label_is_valid, public_jwk, system_now};
 use crate::{
     Document, Error, FrozenLine, line::Operation, metrics::elapsed_ms, read_compact, read_document,
     verify_initial,
@@ -64,7 +64,7 @@ impl SourceCase {
             .map_err(|_| Error::Format)?;
         // Contiene la clave privada: solo se registra el tamaño.
         tracing::trace!(
-            target: TARGET,
+            target: LOG_TARGET,
             event_name = "case.snapshot",
             bytes = bytes.len(),
             "Instantánea del expediente preparada"
@@ -113,7 +113,7 @@ impl SourceCase {
             .self_check(&positions)
             .map_err(|failure| restore_failed(failure.step.restore_name(), failure.error))?;
         tracing::debug!(
-            target: TARGET,
+            target: LOG_TARGET,
             event_name = "case.restored",
             revision = result.revision,
             entries = result.lines.len(),
@@ -323,7 +323,7 @@ fn check_history(history: &BTreeMap<String, u16>, receipt: &Receipt) -> Result<(
 /// El estado guardado no supera de nuevo la verificación: señal de integridad.
 fn restore_failed(step: &'static str, error: Error) -> Error {
     tracing::error!(
-        target: TARGET,
+        target: LOG_TARGET,
         event_name = "case.restore_failed",
         error_code = error.code(),
         step,
