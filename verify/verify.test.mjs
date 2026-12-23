@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   readFile,
+  readdir,
   mkdtemp,
   writeFile,
   rm,
@@ -605,11 +606,14 @@ test("CLI: sin schemas/ o sin dependencias informa con código, sin traza ni rut
   const dir = await mkdtemp(join(tmpdir(), "sealedlines-verify-test-"));
   try {
     // Copia temporal del verificador sin `schemas/` al lado; el repositorio no se toca.
+    const productionModules = (
+      await readdir(new URL(".", import.meta.url))
+    ).filter((name) => name.endsWith(".mjs") && !name.endsWith(".test.mjs"));
     const copy = join(dir, "sin-esquemas", "verify"),
       bare = join(dir, "sin-dependencias", "verify");
     for (const target of [copy, bare]) {
       await mkdir(target, { recursive: true });
-      for (const name of ["cli.mjs", "verify.mjs"])
+      for (const name of productionModules)
         await copyFile(
           new URL(`./${name}`, import.meta.url),
           join(target, name),

@@ -1,0 +1,167 @@
+import { createHash } from "node:crypto";
+import { SdJwtInstance } from "@sd-jwt/core";
+import { document } from "./document.mjs";
+import { decodeBase64Url } from "./encoding.mjs";
+import { VerifyError, check, regroup } from "./errors.mjs";
+import { verifyJws } from "./jws.mjs";
+import {
+  MAX_DISCLOSURE_BASE64URL,
+  MAX_SALT_BASE64URL,
+  MAX_SALT_BYTES,
+  MAX_TEXT_BYTES,
+  MIN_SALT_BYTES,
+} from "./limits.mjs";
+
+/**
+ * @import { JwsProfile } from "./jws.mjs"
+ * @import { Line, Message } from "./types.mjs"
+ */
+
+const SD_HASH_ALGORITHM = "sha-256";
+const VISIBLE_CHARACTER = /[^\p{White_Space}]/u;
+const FORBIDDEN_CHARACTER = /[\r\0]/;
+
+/**
+ * Una revelación descodificada: sal, nombre de posición y mensaje.
+ * @param {string} encoded
+ * @returns {[salt: string, name: string, message: Message]}
+ */
+function readDisclosure(encoded) {
+  try {
+    return document(
+      "disclosure",
+      decodeBase64Url(encoded, MAX_DISCLOSURE_BASE64URL, "E_DISCLOSURE"),
+    );
+  } catch (error) {
+    throw regroup("E_DISCLOSURE", error);
+  }
+}
+
+/**
+ * Lee las revelaciones de la presentación: sal canónica de tamaño admitido, texto visible sin
+ * caracteres prohibidos y una sola revelación por posición.
+ * @param {string[]} encodedDisclosures
+ * @returns {Map<string, Message>} Mensaje revelado por nombre de posición.
+ */
+export function readDisclosures(encodedDisclosures) {
+  /** @type {Map<string, Message>} */
+  const disclosed = new Map();
+  for (const encoded of encodedDisclosures) {
+    const [salt, name, message] = readDisclosure(encoded);
+    const saltBytes = decodeBase64Url(salt, MAX_SALT_BASE64URL, "E_DISCLOSURE");
+    check(
+      saltBytes.length >= MIN_SALT_BYTES && saltBytes.length <= MAX_SALT_BYTES,
+      "E_DISCLOSURE",
+    );
+    check(
+      Buffer.byteLength(message.text) <= MAX_TEXT_BYTES &&
+        VISIBLE_CHARACTER.test(message.text) &&
+        !FORBIDDEN_CHARACTER.test(message.text) &&
+        !disclosed.has(name),
+      "E_DISCLOSURE",
+    );
+    disclosed.set(name, message);
+  }
+  return disclosed;
+}
+
+/**
+ * Verificador SD-JWT de la biblioteca, limitado a SHA-256 y a la firma del recibo.
+ * @param {JwsProfile} receiptProfile
+ * @returns {SdJwtInstance<Record<string, unknown>>}
+ */
+const sdJwtVerifier = (receiptProfile) =>
+  new SdJwtInstance({
+    hashAlg: SD_HASH_ALGORITHM,
+    hasher: async (data, algorithm) => {
+      check(algorithm === SD_HASH_ALGORITHM, "E_SD_JWT");
+      const input = typeof data === "string" ? data : new Uint8Array(data);
+      return new Uint8Array(createHash("sha256").update(input).digest());
+    },
+    verifier: async (data, signature) => {
+      try {
+        await verifyJws(`${data}.${signature}`, receiptProfile);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  });
+
+/**
+ * Hace que la biblioteca verifique la presentación y reconstruya el recibo con lo revelado.
+ * @param {string} presentation
+ * @param {JwsProfile} receiptProfile
+ * @returns {Promise<Record<string, unknown>>} Declaraciones del recibo ya resueltas.
+ */
+export async function resolvePresentation(presentation, receiptProfile) {
+  try {
+    const { payload } =
+      await sdJwtVerifier(receiptProfile).verify(presentation);
+    return payload;
+  } catch (error) {
+    throw new VerifyError("E_SD_JWT", { cause: error });
+  }
+}
+
+/**
+ * Línea de una posición revelada: lo que reconstruye la biblioteca es exactamente la revelación leída.
+ * @param {Record<string, any>} resolved Declaración de la posición ya resuelta.
+ * @param {string} name
+ * @param {Message} message Revelación leída para esa posición.
+ * @param {number} position
+ * @returns {Line}
+ */
+function revealedLine(resolved, name, message, position) {
+  check(
+    Object.keys(resolved).length === 1 && Object.hasOwn(resolved, name),
+    "E_DISCLOSURE",
+  );
+  const { alias, text } = resolved[name];
+  check(
+    alias === message.alias &&
+      text === message.text &&
+      Object.keys(resolved[name]).length === 2,
+    "E_DISCLOSURE",
+  );
+  return { kind: "revealed", position, alias, text };
+}
+
+/**
+ * Una línea por posición del recibo: revelada con su mensaje, o privada y sin contenido.
+ * @param {string[]} names Nombres de posición, en orden.
+ * @param {Record<string, unknown>} payload Recibo resuelto por la biblioteca.
+ * @param {Map<string, Message>} disclosed Revelaciones leídas, por nombre de posición.
+ * @returns {Line[]}
+ */
+export function linesOf(names, payload, disclosed) {
+  return names.map((name, i) => {
+    const resolved = payload[name];
+    check(
+      resolved && typeof resolved === "object" && !Array.isArray(resolved),
+      "E_SD_JWT",
+    );
+    const message = disclosed.get(name);
+    if (!message) {
+      check(Object.keys(resolved).length === 0, "E_DISCLOSURE");
+      return { kind: "private", position: i + 1 };
+    }
+    return revealedLine(resolved, name, message, i + 1);
+  });
+}
+
+/**
+ * Lo revelado coincide, posición por posición, con lo que declara la entrega.
+ * @param {Line[]} lines
+ * @param {Map<string, Message>} disclosed
+ * @param {number[]} slots Posiciones que declara la entrega.
+ */
+export function checkRevealedSlots(lines, disclosed, slots) {
+  const revealed = lines
+    .filter((line) => line.kind === "revealed")
+    .map((line) => line.position);
+  check(
+    disclosed.size === slots.length && revealed.join(",") === slots.join(","),
+    "E_POSITION",
+  );
+}
