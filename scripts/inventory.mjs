@@ -480,6 +480,12 @@ for (const [wrapper, pattern, natives] of [
 depend(native.get("SQLCipher"), native.get("SQLite"));
 depend(native.get("SQLCipher"), native.get("OpenSSL"));
 const project = provenance(root.authors, repository);
+// Contacto del proyecto: el correo que declara el autor en Cargo.toml.
+const contact = /<([^>]+@[^>]+)>/.exec(root.authors[0] ?? "")?.[1];
+if (contact) {
+  project.authors[0].email = contact;
+  project.supplier.contact = [{ name: project.supplier.name, email: contact }];
+}
 const ICON = `${APP}#src-tauri/icons/source.svg`;
 depend(APP, ICON);
 depend(ICON);

@@ -4,7 +4,7 @@ SealedLines es una herramienta de privacidad: un fallo puede exponer conversacio
 
 ## Cómo informar
 
-Usa el formulario privado de GitHub: [Informar de una vulnerabilidad](https://github.com/seifreed/SealedLines/security/advisories/new). Si el formulario no estuviera disponible, abre una incidencia que solo pida un canal privado, sin detalles técnicos. No publiques el fallo ni adjuntes conversaciones, almacenes o claves reales; describe el problema con material ficticio.
+Usa el formulario privado de GitHub: [Informar de una vulnerabilidad](https://github.com/seifreed/SealedLines/security/advisories/new). Si el formulario no estuviera disponible, escribe a <mriverolopez@gmail.com>. No publiques el fallo ni adjuntes conversaciones, almacenes o claves reales; describe el problema con material ficticio.
 
 Incluye, si puedes, la versión o el commit, el sistema operativo, los pasos para reproducirlo y el efecto que observas.
 

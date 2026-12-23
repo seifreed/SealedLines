@@ -74,7 +74,7 @@ La reconstrucción fija HEAD al empezar y comprueba la revisión inicial/final d
 
 `npm run sbom` lo valida y puntúa con [sbom-tools](https://github.com/sbom-tool/sbom-tools) 0.5.0 (`cargo install sbom-tools --version 0.5.0 --locked`): exige los elementos mínimos NTIA, ningún incumplimiento y 90 puntos o más (nota A) en el perfil estándar. La integración continua lo aplica al inventario de cada destino.
 
-En macOS ARM64 el inventario obtiene 94,9/100 (A). El 100 no es alcanzable con datos reales: la herramienta puntúa las licencias sobre un máximo de 90, pide un CPE por componente, que la mayoría de crates y paquetes npm no tienen, y reserva puntos para un correo de contacto y una firma del documento que este proyecto no publica.
+En macOS ARM64 el inventario obtiene 95,5/100 (A). El 100 no es alcanzable con datos reales: la herramienta puntúa las licencias sobre un máximo de 90, pide un CPE por componente, que la mayoría de crates y paquetes npm no tienen, y reserva puntos para una firma del documento que este proyecto no publica.
 
 ## Releases
 
