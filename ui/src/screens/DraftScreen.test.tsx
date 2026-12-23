@@ -1,0 +1,95 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { App } from "../App";
+import {
+  expectAccessible,
+  hidden,
+  openView,
+  requested,
+  revealed,
+  show,
+  core as state,
+} from "../test/harness";
+
+it("F03: ninguna posición está marcada y no se exporta sin selección", async () => {
+  state.view = openView(
+    { type: "draft", lines: [revealed(1, "A", "Mensaje sintético")] },
+    "source",
+  );
+  render(<App />);
+  const check = await screen.findByRole("checkbox");
+  expect((check as HTMLInputElement).checked).toBe(false);
+  const preview = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Ver como destinatario",
+  });
+  expect(preview.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Etiqueta privada del destinatario"), {
+    target: { value: "Redacción A" },
+  });
+  check.focus();
+  await userEvent.setup().keyboard(" ");
+  expect(preview.disabled).toBe(false);
+  fireEvent.click(preview);
+  await waitFor(() =>
+    expect(state.actions).toContainEqual({
+      type: "preview_initial",
+      label: "Redacción A",
+      slots: [1],
+    }),
+  );
+});
+
+it("F03: las posiciones elegidas viajan ordenadas, se pueden desmarcar y el borrador es accesible", async () => {
+  const { user } = show(
+    openView(
+      {
+        type: "draft",
+        lines: [
+          revealed(1, "A", "Primero ficticio"),
+          revealed(2, "B", "Segundo ficticio"),
+          revealed(3, "A", "Tercero ficticio"),
+        ],
+      },
+      "source",
+    ),
+  );
+  await screen.findByText("Vas a compartir 0 de 3 mensajes.");
+  await expectAccessible();
+  await user.click(screen.getByLabelText("Compartir mensaje 03"));
+  await user.click(screen.getByLabelText("Compartir mensaje 01"));
+  await user.click(screen.getByLabelText("Compartir mensaje 02"));
+  await user.click(screen.getByLabelText("Compartir mensaje 02"));
+  screen.getByText("Vas a compartir 2 de 3 mensajes.");
+  // Una etiqueta en blanco no basta.
+  const preview = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Ver como destinatario",
+  });
+  await user.type(
+    screen.getByLabelText("Etiqueta privada del destinatario"),
+    "   ",
+  );
+  expect(preview.disabled).toBe(true);
+  await user.type(
+    screen.getByLabelText("Etiqueta privada del destinatario"),
+    "Redacción B",
+  );
+  await user.click(preview);
+  await user.click(screen.getByRole("button", { name: "Descartar borrador" }));
+  await waitFor(() =>
+    expect(requested()).toEqual([
+      { type: "preview_initial", label: "   Redacción B", slots: [1, 3] },
+      { type: "discard" },
+    ]),
+  );
+});
+
+it("F03: la etiqueta admite como mucho 64 caracteres", async () => {
+  show(openView({ type: "draft", lines: [hidden(1)] }, "source"));
+  expect(
+    (
+      await screen.findByLabelText<HTMLInputElement>(
+        "Etiqueta privada del destinatario",
+      )
+    ).maxLength,
+  ).toBe(64);
+});

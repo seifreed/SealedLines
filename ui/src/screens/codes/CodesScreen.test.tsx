@@ -1,0 +1,166 @@
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import axe from "axe-core";
+import { App } from "../../App";
+import type { CodeFrame } from "../../ipc/types";
+import { modulePath } from "../../lib/qr";
+import { openView as open, sent, core as state } from "../../test/harness";
+import { CodesScreen, FRAME_MS } from "./CodesScreen";
+
+/** Matriz sintética: los bits indicados, por filas, empaquetados en base64. */
+function frame(size: number, dark: number[]): CodeFrame {
+  const packed = new Uint8Array(Math.ceil((size * size) / 8));
+  for (const i of dark)
+    packed[i >> 3] = (packed[i >> 3] ?? 0) | (0x80 >> (i & 7));
+  return { size, modules: btoa(String.fromCharCode(...packed)) };
+}
+const first = frame(3, [0, 1, 4, 8]);
+const frames = [first, frame(3, [2]), frame(3, [3, 4, 5])];
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it("QR: el trazado dibuja solo los módulos oscuros, con margen claro", () => {
+  // Fila 0: dos módulos seguidos; fila 1: el central; fila 2: el último.
+  expect(modulePath(3, first.modules)).toBe(
+    "M4 4h2v1h-2zM5 5h1v1h-1zM6 6h1v1h-1z",
+  );
+  expect(modulePath(3, frame(3, []).modules)).toBe("");
+});
+
+it("QR: los códigos avanzan en bucle y se pueden pasar a mano", () => {
+  vi.useFakeTimers();
+  const done = vi.fn();
+  render(
+    <CodesScreen
+      screen={{ type: "codes", kind: "initial", bytes: 420, frames }}
+      send={done}
+    />,
+  );
+  expect(screen.getByRole("img", { name: "Código 1 de 3" })).toBeTruthy();
+  act(() => void vi.advanceTimersByTime(FRAME_MS));
+  expect(screen.getByRole("img", { name: "Código 2 de 3" })).toBeTruthy();
+  act(() => void vi.advanceTimersByTime(2 * FRAME_MS));
+  expect(screen.getByRole("img", { name: "Código 1 de 3" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Código siguiente" })).toBeNull();
+  // Avance manual: la animación se detiene y el teclado decide.
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Avance manual, sin animación" }),
+  );
+  act(() => void vi.advanceTimersByTime(5 * FRAME_MS));
+  expect(screen.getByRole("img", { name: "Código 1 de 3" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Código anterior" }));
+  expect(screen.getByRole("img", { name: "Código 3 de 3" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Código siguiente" }));
+  expect(screen.getByRole("img", { name: "Código 1 de 3" })).toBeTruthy();
+  expect(screen.getByText("Primera entrega", { exact: false })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Retirar los códigos" }));
+  expect(done).toHaveBeenCalledOnce();
+});
+
+it("QR: con movimiento reducido no hay animación y se avanza a mano", () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(prefers-reduced-motion: reduce)",
+  }));
+  render(
+    <CodesScreen
+      screen={{ type: "codes", kind: "grant", bytes: 420, frames }}
+      send={vi.fn()}
+    />,
+  );
+  act(() => void vi.advanceTimersByTime(10 * FRAME_MS));
+  expect(screen.getByRole("img", { name: "Código 1 de 3" })).toBeTruthy();
+  expect(
+    screen.getByRole<HTMLInputElement>("checkbox", {
+      name: "Avance manual, sin animación",
+    }).checked,
+  ).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Código siguiente" }));
+  expect(screen.getByRole("img", { name: "Código 2 de 3" })).toBeTruthy();
+});
+
+it("QR: un único código no ofrece animación ni avance", () => {
+  render(
+    <CodesScreen
+      screen={{
+        type: "codes",
+        kind: "request",
+        bytes: 164,
+        frames: frames.slice(0, 1),
+      }}
+      send={vi.fn()}
+    />,
+  );
+  expect(screen.getByRole("img", { name: "Código 1 de 1" })).toBeTruthy();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.getByText("Petición", { exact: false })).toBeTruthy();
+});
+
+it("QR: sin tramas la pantalla no falla y se puede retirar", () => {
+  const done = vi.fn();
+  render(
+    <CodesScreen
+      screen={{ type: "codes", kind: "initial", bytes: 0, frames: [] }}
+      send={done}
+    />,
+  );
+  expect(screen.queryByRole("img")).toBeNull();
+  expect(screen.getByRole("alert").textContent).toBe(
+    "No hay códigos que mostrar.",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Retirar los códigos" }));
+  expect(done).toHaveBeenCalledOnce();
+});
+
+it("QR: la pantalla de códigos sale del núcleo y es accesible", async () => {
+  state.view = open(
+    { type: "codes", kind: "initial", bytes: 420, frames },
+    "source",
+  );
+  const { container } = render(<App />);
+  await screen.findByRole("img", { name: /^Código \d de 3$/ });
+  const result = await axe.run(container, {
+    rules: { "color-contrast": { enabled: false } },
+  });
+  expect(result.violations).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: "Retirar los códigos" }));
+  await waitFor(() => expect(sent("codes_done")).toHaveLength(1));
+  // Al cubrir la vista, los códigos dejan de mostrarse.
+  act(() => state.listeners.get("privacy-cover")?.());
+  expect(screen.queryByRole("img")).toBeNull();
+});
+
+it("QR: el texto dice cuántos códigos son y cuánto contienen, con el plural que toca", () => {
+  const { rerender } = render(
+    <CodesScreen
+      screen={{ type: "codes", kind: "grant", bytes: 420, frames }}
+      send={vi.fn()}
+    />,
+  );
+  screen.getByText("Intercambio sin archivos · Ampliación");
+  screen.getByText(
+    "En el otro equipo, elige «Leer con la cámara» y apunta a esta pantalla. Son 3 códigos que se repiten en bucle hasta que el otro equipo los tenga todos. Contienen los mismos 420 bytes que el archivo de intercambio.",
+  );
+  rerender(
+    <CodesScreen
+      screen={{
+        type: "codes",
+        kind: "grant",
+        bytes: 164,
+        frames: frames.slice(0, 1),
+      }}
+      send={vi.fn()}
+    />,
+  );
+  screen.getByText(
+    "En el otro equipo, elige «Leer con la cámara» y apunta a esta pantalla. Es un único código. Contienen los mismos 164 bytes que el archivo de intercambio.",
+  );
+});

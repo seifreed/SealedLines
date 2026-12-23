@@ -1,0 +1,137 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import {
+  caseOf,
+  expectAccessible,
+  openView as open,
+  requested,
+  revealed,
+  show,
+  core as state,
+} from "../../test/harness";
+
+const sourceCase = caseOf({
+  label: "Redacción A",
+  lines: [
+    revealed(1, "A", "Privado ficticio"),
+    revealed(2, "B", "Autorizado ficticio"),
+  ],
+  authorized: [2],
+  comparison: null,
+  operations: [
+    ["initial", true],
+    ["op-7", false],
+  ],
+});
+
+function clipboard(writeText: (text: string) => Promise<void>) {
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText },
+  });
+}
+afterEach(() => {
+  Reflect.deleteProperty(navigator, "clipboard");
+});
+
+it("fuente: ve el tramo completo, lo ya autorizado como lo verá quien recibe y no coteja nada", async () => {
+  const { user } = show(open({ type: "case", case: sourceCase }, "source"));
+  await screen.findByRole("heading", { name: "Redacción A" });
+  await expectAccessible();
+  screen.getByText("Solo tú · expediente de fuente");
+  screen.getByRole("heading", { name: "Solo tú: tramo completo" });
+  expect(
+    screen.queryByRole("region", { name: "Estado del cotejo" }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Pedir este mensaje" }),
+  ).toBeNull();
+  screen.getByText(
+    "1 de 2 posiciones. La escritura local no confirma recepción.",
+  );
+  const authorized = screen.getByRole("list", { name: "Acumulado autorizado" });
+  expect(within(authorized).getByText("Mensaje privado")).toBeTruthy();
+  expect(within(authorized).queryByText("Privado ficticio")).toBeNull();
+  expect(within(authorized).getByText("Autorizado ficticio")).toBeTruthy();
+  const full = screen.getByRole("list", { name: "Mensajes" });
+  expect(within(full).getByText("Solo tú")).toBeTruthy();
+  expect(within(full).getByText("Ya autorizado")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Abrir petición" }));
+  await user.click(screen.getByRole("button", { name: "Leer con la cámara" }));
+  await user.click(
+    screen.getByRole("button", { name: "Compartir con otra persona" }),
+  );
+  await waitFor(() =>
+    expect(requested()).toEqual([
+      { type: "choose_exchange" },
+      { type: "scan_start" },
+      { type: "share_again" },
+    ]),
+  );
+});
+
+it("salidas: cada una dice si se escribió y se puede repetir; sin salidas se indica", async () => {
+  const { user } = show(open({ type: "case", case: sourceCase }, "source"));
+  await screen.findByText("Entrega inicial · Escrita localmente");
+  screen.getByText("Operación op-7 · Pendiente de reintento");
+  const retry = screen.getAllByRole("button", {
+    name: "Revisar y repetir exportación",
+  });
+  await user.click(retry[1] ?? document.body);
+  await waitFor(() =>
+    expect(requested()).toEqual([{ type: "retry", operation: "op-7" }]),
+  );
+  state.view = open(
+    {
+      type: "case",
+      case: caseOf({
+        operations: [
+          ["initial", false],
+          ["op-8", true],
+        ],
+      }),
+    },
+    "source",
+  );
+  await screen.findByText("Entrega inicial · Pendiente de reintento");
+  screen.getByText("Operación op-8 · Escrita localmente");
+  state.view = open({ type: "case", case: caseOf() });
+  await screen.findByText("No hay archivos propios que recuperar.");
+  screen.getByRole("heading", { name: "Entrega conservada" });
+});
+
+it("eliminar el expediente exige confirmación y avisa de lo que no se puede retirar", async () => {
+  const { user } = show(open({ type: "case", case: sourceCase }, "source"));
+  await user.click(
+    await screen.findByRole("button", { name: "Eliminar expediente local" }),
+  );
+  const dialog = screen.getByRole("dialog", {
+    name: "Eliminar expediente local",
+  });
+  expect(dialog.textContent).toContain(
+    "No se pueden retirar copias ya compartidas. Si eliminas el expediente de fuente, no podrás ampliarlo.",
+  );
+  expect(requested()).toEqual([]);
+  await user.click(within(dialog).getByRole("button", { name: "Confirmar" }));
+  await waitFor(() =>
+    expect(requested()).toEqual([{ type: "delete", confirmed: true }]),
+  );
+});
+
+it("el identificador completo se copia; si el sistema lo impide, se explica cómo hacerlo a mano", async () => {
+  const { user } = show(open({ type: "case", case: sourceCase }, "source"));
+  await user.click(await screen.findByText("Qué se ha comprobado"));
+  expect(
+    screen.getByLabelText<HTMLTextAreaElement>("Identificador completo").value,
+  ).toBe("RECIBO_FICTICIO");
+  const copied = vi.fn(() => Promise.resolve());
+  clipboard(copied);
+  const copy = screen.getByRole("button", { name: "Copiar identificador" });
+  await user.click(copy);
+  expect(copied).toHaveBeenCalledExactlyOnceWith("RECIBO_FICTICIO");
+  expect(screen.queryByRole("alert")).toBeNull();
+  clipboard(() => Promise.reject(new Error("Fallo ficticio")));
+  await user.click(copy);
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Selecciona el identificador y cópialo con el teclado.",
+  );
+});

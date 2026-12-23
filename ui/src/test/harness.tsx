@@ -1,8 +1,22 @@
 // Núcleo simulado para las pruebas de la interfaz. Sustituye la API de Tauri:
 // ninguna prueba habla con un núcleo real ni usa datos que no sean sintéticos.
-import { beforeEach, vi } from "vitest";
+import { act, render } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
+import { beforeEach, expect, vi } from "vitest";
+import { App } from "../App";
+import type { CoreEvent } from "../ipc/events";
 import { resetReports } from "../ipc/report";
-import type { Action, Screen, View } from "../ipc/types";
+import type {
+  Action,
+  CaseView,
+  Line,
+  Preview,
+  ReviewRow,
+  Screen,
+  ScreenOf,
+  View,
+} from "../ipc/types";
 
 /** Proyección sintética: pantalla inicial bloqueada salvo lo que se indique. */
 export function viewOf(overrides: Partial<View> = {}): View {
@@ -76,3 +90,121 @@ beforeEach(() => {
   core.listeners.clear();
   core.zoom.mockReset().mockResolvedValue(undefined);
 });
+
+/** Hueco sintético en la posición indicada. */
+export const hidden = (position: number): Line => ({
+  kind: "private",
+  position,
+});
+/** Mensaje visible sintético. */
+export const revealed = (
+  position: number,
+  alias: string,
+  text: string,
+): Line => ({
+  kind: "revealed",
+  position,
+  alias,
+  text,
+});
+
+/** Expediente sintético con un hueco y sin peticiones ni salidas. */
+export function caseOf(overrides: Partial<CaseView> = {}): CaseView {
+  return {
+    receipt_id: "RECIBO_FICTICIO",
+    label: null,
+    lines: [hidden(1)],
+    authorized: [],
+    comparison: "pendiente",
+    requests: [],
+    operations: [],
+    new_positions: [],
+    ...overrides,
+  };
+}
+
+/** Revisión sintética de una salida inicial, sin cuerpos. */
+export function previewOf(overrides: Partial<Preview> = {}): Preview {
+  return {
+    exposure: null,
+    id: "ticket",
+    purpose: "initial",
+    receipt_id: "RECIBO_FICTICIO",
+    label: "Destino ficticio",
+    lines: [],
+    cumulative: [],
+    positions: [2],
+    all_visible: false,
+    previously_denied: false,
+    ...overrides,
+  };
+}
+
+/** Registro sintético de un archivo importado. */
+export function rowOf(overrides: Partial<ReviewRow> = {}): ReviewRow {
+  return {
+    record: 1,
+    first_line: 1,
+    last_line: 1,
+    header: "3/4/26, 9:15 - ",
+    label: "Iris",
+    text: "Texto ficticio",
+    barrier: false,
+    warnings: [],
+    truncated: false,
+    ...overrides,
+  };
+}
+
+/** Pantalla de importación sintética con un registro. */
+export function importOf(
+  overrides: Partial<ScreenOf<"import">> = {},
+): ScreenOf<"import"> {
+  return {
+    type: "import",
+    page: 0,
+    total: 1,
+    profile: "android",
+    date_order: "day_month",
+    date_by_person: false,
+    date_question: null,
+    rows: [rowOf()],
+    ...overrides,
+  };
+}
+
+/** Acciones aceptadas de un tipo, en orden. */
+export const sent = (type: Action["type"]): Action[] =>
+  core.actions.filter((action) => action.type === type);
+/** Acciones que ha pedido la persona: sin el sondeo ni la señal de actividad. */
+export const requested = (): Action[] =>
+  core.actions.filter(
+    (action) => action.type !== "status" && action.type !== "interact",
+  );
+
+/** Pinta la aplicación sobre la proyección indicada, con un teclado ficticio. */
+export function show(view: View) {
+  core.view = view;
+  return { user: userEvent.setup(), ...render(<App />) };
+}
+
+/** El núcleo emite un aviso por su cuenta. */
+export function emit(name: CoreEvent): void {
+  act(() => core.listeners.get(name)?.());
+}
+
+/**
+ * Comprobación automática de accesibilidad. jsdom no calcula colores: el
+ * contraste se comprueba aparte, con `npm run accessibility`. `known` nombra
+ * las reglas con un incumplimiento ya registrado y pendiente de corregir.
+ */
+export async function expectAccessible(
+  node: Element = document.body,
+  known: readonly string[] = [],
+): Promise<void> {
+  const off = ["color-contrast", ...known];
+  const result = await axe.run(node, {
+    rules: Object.fromEntries(off.map((rule) => [rule, { enabled: false }])),
+  });
+  expect(result.violations.map((violation) => violation.id)).toEqual([]);
+}

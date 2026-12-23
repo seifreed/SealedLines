@@ -1,12 +1,10 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { App } from "./App";
-import type { View } from "./ipc/types";
-import { core as state, viewOf } from "./test/harness";
+import { App } from "../App";
+import type { View } from "../ipc/types";
+import { requested as sent, core as state, viewOf } from "../test/harness";
 
-const sent = () =>
-  state.actions.filter((a) => a.type !== "status" && a.type !== "interact");
 function show(view: Partial<View>) {
   state.view = viewOf(view);
   render(<App />);
