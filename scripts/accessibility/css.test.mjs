@@ -3,14 +3,16 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { present } from "./testing.mjs";
+import { present } from "../testing.mjs";
 import {
+  bearsColor,
   color,
-  contrasts,
-  luminance,
+  paints,
   parseRules,
+  parseSheet,
   readStylesheet,
-} from "./accessibility.mjs";
+  rulesFor,
+} from "./css.mjs";
 
 const rules = parseRules(`
   :root { --ink: #123; --paper: white; --accent: var(--ink); --loop: var(--loop);
@@ -74,6 +76,83 @@ test("las importaciones relativas se leen en el orden de la cascada", async () =
   }
 });
 
+test("las reglas de una condición se leen aparte y solo valen en su tema", () => {
+  const sheet = parseSheet(`
+    @charset "utf-8";
+    :root { --bg: #fff; --fg: #111; }
+    @media  (prefers-color-scheme:   dark) {
+      :root { --bg: #000; --fg: #eee; }
+      .extra, p { color: #abc; }
+    }
+    p { color: var(--fg); background: var(--bg); }
+    @media (max-width: 40rem) { p { margin: 0; } }
+  `);
+  const dark = "@media (prefers-color-scheme: dark)";
+  assert.deepEqual(
+    [...sheet.conditional.keys()],
+    [dark, "@media (max-width: 40rem)"],
+  );
+  const light = rulesFor(sheet);
+  assert.equal(color(light, "p", "color"), "#111111");
+  assert.equal(color(light, "p", "background"), "#ffffff");
+  assert.equal(light.has(".extra"), false);
+  // En el tema oscuro ganan las reglas de la condición, que van después en la cascada.
+  const themed = rulesFor(sheet, [dark]);
+  assert.equal(color(themed, "p", "color"), "#aabbcc");
+  assert.equal(color(themed, "p", "background"), "#000000");
+  assert.throws(
+    () => rulesFor(sheet, ["@media print"]),
+    /La hoja no tiene la condición @media print/,
+  );
+  assert.equal(bearsColor(present(sheet.conditional.get(dark))), true);
+  assert.equal(
+    bearsColor(present(sheet.conditional.get("@media (max-width: 40rem)"))),
+    false,
+  );
+});
+
+test("una hoja que no se entiende se rechaza en lugar de medirse a medias", () => {
+  assert.throws(() => parseSheet("a { color: #000;"), /Llave sin cerrar/);
+  assert.throws(() => parseSheet("a { b { color: #000; } }"), /Regla anidada/);
+  assert.throws(
+    () =>
+      parseSheet("@media print { @media (min-width: 1px) { a { top: 0 } } }"),
+    /Condición anidada/,
+  );
+  assert.throws(() => parseSheet("a { top: 0 } resto"), /Texto suelto/);
+});
+
+test("gana la última declaración de una propiedad, con cualquiera de sus nombres", () => {
+  const cascade = parseRules(`
+    a { color: #000; background-color: #fff; }
+    a { color: #333; background: #eee; }
+  `);
+  assert.equal(color(cascade, "a", "color"), "#333333");
+  assert.equal(color(cascade, "a", "background"), "#eeeeee");
+});
+
+test("heredar o no pintar no cuenta como color propio", () => {
+  const sheet = parseRules(`
+    a { color: inherit; background: none; }
+    b { color: currentColor; background: transparent; }
+    i { color: #000; }
+    u { background-color: #fff; }
+  `);
+  assert.deepEqual(
+    ["a", "b", "i", "u", "ausente"].map((selector) => [
+      paints(sheet, selector, "color"),
+      paints(sheet, selector, "background"),
+    ]),
+    [
+      [false, false],
+      [false, false],
+      [true, false],
+      [false, true],
+      [false, false],
+    ],
+  );
+});
+
 test("los colores literales se normalizan a seis dígitos", () => {
   assert.equal(color(rules, "button", "color"), "#FFFFFF");
   assert.equal(color(rules, "button", "background"), "#1b4d3e");
@@ -86,18 +165,15 @@ test("var(--x) se resuelve con las variables de :root, también encadenadas", ()
   assert.equal(color(rules, ".alias", "color"), "#112233");
 });
 
-test("una variable resuelta da el mismo contraste que su color literal", () => {
-  const literal = parseRules(":root { color: #123; background: white; }");
-  /** @type {import("./accessibility.mjs").Pair[]} */
-  const pair = [[":root", ":root"]];
-  assert.deepEqual(contrasts(rules, pair), contrasts(literal, pair));
-});
-
 test("se rechazan reglas, colores y variables que no se pueden resolver", () => {
   assert.throws(() => color(rules, ".nada", "color"), /Falta la regla \.nada/);
   assert.throws(
     () => color(rules, ".named", "color"),
     /Revisa el color \.named color/,
+  );
+  assert.throws(
+    () => color(rules, ".alias", "background"),
+    /Revisa el color \.alias background/,
   );
   assert.throws(
     () => color(rules, ".lost", "color"),
@@ -107,18 +183,4 @@ test("se rechazan reglas, colores y variables que no se pueden resolver", () => 
     () => color(rules, ".loop", "color"),
     /Variable circular --loop/,
   );
-});
-
-test("la luminancia y el umbral AA siguen la fórmula WCAG", () => {
-  assert.equal(luminance("#000000"), 0);
-  assert.equal(luminance("#ffffff"), 1);
-  const page = parseRules("p { color: #777; background: #fff; }");
-  assert.throws(
-    () => contrasts(page, [["p", "p"]]),
-    /p sobre p: contraste 4\.48/,
-  );
-  const dark = parseRules("p { color: #767676; background: #fff; }");
-  assert.deepEqual(contrasts(dark, [["p", "p"]]), [
-    { foreground: "p", background: "p", ratio: 4.54 },
-  ]);
 });
