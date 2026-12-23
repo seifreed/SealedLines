@@ -94,7 +94,7 @@ fn listing(root: &std::path::Path) -> Vec<(String, u64)> {
 
 /// Referencia: instalación nueva creada con la frase y un desbloqueo corriente. Devuelve la vista de la creación, la del desbloqueo y sus eventos.
 fn fresh_install_unlock(d: &Dialog, fresh_root: PathBuf) -> (View, View, Vec<Value>) {
-    let mut fresh = controller(fresh_root);
+    let mut fresh = disk_controller(fresh_root);
     let created = enter(&mut fresh, DesktopMode::Source, DURESS, true, d);
     assert!(created.error.is_none());
     run(&mut fresh, Action::Lock {}, d);
@@ -180,7 +180,7 @@ fn duress_unlock_matches_a_normal_unlock_in_view_log_and_disk() {
     let (created, normal, normal_events) = fresh_install_unlock(&d, fresh_root.clone());
 
     let root = temp.path().join("coaccionada");
-    let mut c = controller(root.clone());
+    let mut c = disk_controller(root.clone());
     let (coerced, coerced_events) = coerced_unlock(&mut c, &d);
 
     // Misma pantalla que un desbloqueo corriente y que una creación reciente.
@@ -218,12 +218,12 @@ fn real_and_wrong_phrases_behave_as_before_with_a_duress_phrase_set() {
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let root = temp.path().join("vaults");
-    let mut c = controller(root.clone());
+    let mut c = disk_controller(root.clone());
     coercible(&mut c, &d);
 
     // Referencia de una frase incorrecta sin frase de coacción configurada.
     let plain_root = temp.path().join("simple");
-    let mut plain = controller(plain_root);
+    let mut plain = disk_controller(plain_root);
     assert!(
         enter(&mut plain, DesktopMode::Source, REAL, true, &d)
             .error
@@ -275,10 +275,10 @@ fn duress_that_cannot_finish_looks_like_a_wrong_phrase() {
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let root = temp.path().join("vaults");
-    let mut c = controller(root.clone());
+    let mut c = disk_controller(root.clone());
     coercible(&mut c, &d);
     let plain_root = temp.path().join("simple");
-    let mut plain = controller(plain_root);
+    let mut plain = disk_controller(plain_root);
     assert!(
         enter(&mut plain, DesktopMode::Source, REAL, true, &d)
             .error
@@ -333,7 +333,7 @@ fn duress_settings_leave_no_log_and_need_an_open_vault() {
     let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = disk_controller(temp.path().join("vaults"));
     let set = |current: &str, phrase: &str, confirmation: &str| Action::SetDuress {
         current: current.into(),
         phrase: phrase.into(),
@@ -484,7 +484,7 @@ fn panic_wipe_from_open_vault_and_lock_screen_leaves_a_fresh_install() {
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let root = temp.path().join("vaults");
-    let mut c = controller(root.clone());
+    let mut c = disk_controller(root.clone());
     let fresh = serde_json::to_value(c.view()).unwrap();
 
     // Sin modo elegido no hay «almacén actual».
@@ -519,7 +519,7 @@ fn panic_wipe_that_cannot_finish_says_so_and_can_be_repeated() {
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let root = temp.path().join("vaults");
-    let mut c = controller(root.clone());
+    let mut c = disk_controller(root.clone());
     coercible(&mut c, &d);
     // Otra sesión mantiene abierto el lector.
     let other = other_session(&root, sealedlines_app::Mode::Viewer);

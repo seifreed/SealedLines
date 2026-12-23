@@ -152,7 +152,7 @@ fn projection_case_permissions_are_the_decision() {
     let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = disk_controller(temp.path().join("vaults"));
     let (id, request) = exchange_until_request(&mut c, &d, temp.path());
     let case = reopened(&mut c, &id, &d);
     let private = case.lines.len() - 1;
@@ -249,7 +249,7 @@ fn projection_has_next_is_what_the_next_page_returns() {
     let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = disk_controller(temp.path().join("vaults"));
     unlock(&mut c, DesktopMode::Source, &d);
     assert_eq!(listed(&mut c, 0, &d), (0, false));
     // Una página llena justa no tiene otra detrás; con uno más, sí.
@@ -299,7 +299,7 @@ fn projection_limits_are_the_ones_the_core_enforces() {
     let d = dialogs();
     let mode = DesktopMode::Source;
     let create = |root: &str, phrase: String| {
-        let mut c = controller(temp.path().join(root));
+        let mut c = disk_controller(temp.path().join(root));
         let limits = run(&mut c, Action::SelectMode { mode }, &d).limits;
         let confirmation = Some(phrase.clone());
         let view = c.dispatch(
@@ -378,10 +378,9 @@ fn projection_help_follows_the_import_read_failures() {
             ("IMP_JSON", import(ImportReason::Json)),
         ]
     );
-    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = controller();
     unlock(&mut c, DesktopMode::Source, &d);
     let unreadable = temp.path().join("roto.txt");
     std::fs::write(&unreadable, b"\xff\xfe").unwrap();
@@ -397,10 +396,8 @@ fn projection_help_follows_the_import_read_failures() {
 
 #[test]
 fn projection_import_rows_cite_lines_and_flag_invisible_text() {
-    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
-    let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = controller();
     unlock(&mut c, DesktopMode::Source, &d);
     let rows_of = |c: &mut Controller, import: ImportSession| {
         c.drafting.import = Some(import);
@@ -430,8 +427,7 @@ fn projection_import_rows_cite_lines_and_flag_invisible_text() {
 #[test]
 fn projection_demo_marks_what_the_example_delivered_and_asked() {
     let d = dialogs();
-    let temp = tempfile::tempdir().unwrap();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = controller();
     let marks = |view: View| {
         let Screen::Demo {
             stage,

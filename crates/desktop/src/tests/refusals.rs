@@ -140,7 +140,7 @@ fn diag_cancelled_dialogs_previews_and_duplicates_stay_truthful() {
     let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = disk_controller(temp.path().join("vaults"));
     let (id, request) = exchange_until_request(&mut c, &d, temp.path());
     viewer_cancelled_request_creates_nothing(&mut c, &d);
     let grant = source_cancels_then_approves(&mut c, &d, request, temp.path());
@@ -166,10 +166,9 @@ fn tamper_signature(file: &std::path::Path) -> Vec<u8> {
 
 #[test]
 fn diag_rejected_exchange_is_not_reported_as_opened() {
-    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = controller();
     exchange_until_request(&mut c, &d, temp.path());
     // Una entrega con la firma alterada supera el tipo, no la verificación.
     let tampered = temp.path().join("tampered.slines");
@@ -192,7 +191,7 @@ fn diag_stored_outbox_failing_its_checks_is_one_error() {
     let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = disk_controller(temp.path().join("vaults"));
     let (id, _) = exchange_until_request(&mut c, &d, temp.path());
     unlock(&mut c, DesktopMode::Source, &d);
     let case = case_of(run(&mut c, Action::OpenCase { id }, &d));
@@ -289,7 +288,7 @@ fn tickets_are_rejected_with_reason(c: &mut Controller, d: &Dialog, request: &st
     assert_ticket_rejected(c, d, "otra-vista".into(), "mismatch");
     d.open.borrow_mut().push_back(request.to_owned());
     let ticket = preview_id(run(c, Action::ChooseExchange {}, d));
-    c.focus.ticket.as_mut().unwrap().created = wall_now() - Duration::from_secs(121);
+    elapse(Duration::from_secs(121));
     assert_ticket_rejected(c, d, ticket, "expired");
 }
 /// Un tipo de archivo que no corresponde al modo es un aviso.
@@ -353,10 +352,9 @@ fn decisions_are_logged_once(
 
 #[test]
 fn diag_consent_decision_receipt_mismatch_and_ticket_rejection() {
-    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = controller();
     let (id, request) = exchange_until_request(&mut c, &d, temp.path());
 
     compare_reports_mismatch_and_match(&mut c, &d, &id);

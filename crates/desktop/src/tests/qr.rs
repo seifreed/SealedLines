@@ -240,7 +240,7 @@ fn qr_full_exchange_by_codes_uses_the_same_checks_and_writes_no_file() {
     let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = disk_controller(temp.path().join("vaults"));
 
     let (initial, id, stored) = source_shows_initial_as_codes(&mut c, &d);
     retry_shows_the_same_codes(&mut c, &d, &initial);
@@ -283,10 +283,8 @@ fn reader_survives_malformed_images(c: &mut Controller, d: &Dialog) {
 
 #[test]
 fn qr_reader_closes_on_lock_cancel_and_any_other_action() {
-    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
-    let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = controller();
     // Bloqueado no hay lector.
     assert!(c.dispatch(Action::ScanStart {}, &d).error.is_some());
     assert!(c.scan.is_none());
@@ -327,9 +325,9 @@ fn qr_reader_closes_on_lock_cancel_and_any_other_action() {
     // Las imágenes de la cámara no aplazan el bloqueo por inactividad.
     unlock(&mut c, DesktopMode::Viewer, &d);
     run(&mut c, Action::ScanStart {}, &d);
-    c.session.last_activity = wall_now() - Duration::from_secs(299);
+    elapse(Duration::from_secs(299));
     run(&mut c, blank_frame(), &d);
-    c.session.last_activity = wall_now() - Duration::from_secs(301);
+    elapse(Duration::from_secs(2));
     assert!(c.dispatch(blank_frame(), &d).locked);
     assert!(c.scan.is_none());
     reader_survives_malformed_images(&mut c, &d);
@@ -340,7 +338,7 @@ fn qr_output_too_large_for_codes_is_refused_before_reserving() {
     let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = controller(temp.path().join("vaults"));
+    let mut c = disk_controller(temp.path().join("vaults"));
     unlock(&mut c, DesktopMode::Source, &d);
     c.drafting.draft = Some(
         (0..8)

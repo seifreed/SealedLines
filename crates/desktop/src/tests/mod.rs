@@ -1,7 +1,9 @@
 use super::view::private_lines;
 use super::*;
-use sealedlines_app::ports::Clock as _;
-use sealedlines_app::{OperationId, Reservation};
+use sealedlines_app::{
+    OperationId, Reservation,
+    test_support::{FakeClock, MemoryGate},
+};
 use sealedlines_diagnostics::testing::{capture, capture_lines, named};
 use sealedlines_diagnostics::{Config, Format};
 use sealedlines_protocol::{
@@ -10,7 +12,7 @@ use sealedlines_protocol::{
     test_support::{Document, SystemTimed as _, read_document},
     transcript::{ImportError, ImportSession},
 };
-use sealedlines_store::{DiskFiles, SystemClock, VaultGate};
+use sealedlines_store::{DiskFiles, VaultGate};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::{cell::RefCell, collections::VecDeque};
@@ -42,17 +44,36 @@ impl Dialogs for Dialog {
 /// Frase de los almacenes que abre `unlock`.
 const PHRASE: &str = "frase sintética de pruebas desktop";
 
-/// Controlador sobre los adaptadores reales: SQLCipher, disco y reloj.
-fn controller(root: PathBuf) -> Controller {
+thread_local! {
+    /// Reloj de la prueba en curso: cada prueba corre en su hilo y lo mueve
+    /// con [`elapse`] en lugar de tocar el estado del controlador.
+    static CLOCK: FakeClock = FakeClock::new();
+}
+/// Copia del reloj de la prueba; todas comparten la hora.
+fn clock() -> FakeClock {
+    CLOCK.with(Clone::clone)
+}
+/// Pasa el tiempo para el controlador de esta prueba.
+fn elapse(time: Duration) {
+    clock().advance(time);
+}
+/// Controlador sobre almacenes en memoria: lo que no necesita SQLCipher. Los
+/// archivos que la persona elige siguen en el directorio temporal.
+fn controller() -> Controller {
+    Controller::new(Adapters {
+        gate: Box::new(MemoryGate::default()),
+        files: Box::new(DiskFiles),
+        clock: Box::new(clock()),
+    })
+}
+/// Controlador de las pruebas de integración: SQLCipher y disco reales bajo
+/// `root`. El reloj sigue siendo el de la prueba.
+fn disk_controller(root: PathBuf) -> Controller {
     Controller::new(Adapters {
         gate: Box::new(VaultGate::new(root)),
         files: Box::new(DiskFiles),
-        clock: Box::new(SystemClock),
+        clock: Box::new(clock()),
     })
-}
-/// Hora de pared del reloj real, como la lee el controlador.
-fn wall_now() -> Duration {
-    SystemClock.wall()
 }
 fn dialogs() -> Dialog {
     Dialog {
@@ -60,24 +81,72 @@ fn dialogs() -> Dialog {
         save: RefCell::new(VecDeque::new()),
     }
 }
-fn run(c: &mut Controller, a: Action, d: &Dialog) -> View {
-    let v = c.dispatch(a, d);
-    assert!(v.error.is_none(), "{}", v.error.as_deref().unwrap_or(""));
-    v
+/// Accesorio común de una prueba: un controlador, sus diálogos y un
+/// directorio temporal para los archivos que la persona elige o guarda.
+struct Desk {
+    controller: Controller,
+    dialogs: Dialog,
+    temp: tempfile::TempDir,
+    /// Turno de las pruebas que abren almacenes en disco.
+    _serial: Option<std::sync::MutexGuard<'static, ()>>,
 }
-fn unlock(c: &mut Controller, mode: DesktopMode, d: &Dialog) {
-    run(c, Action::SelectMode { mode }, d);
+impl Desk {
+    /// Sobre almacenes en memoria.
+    fn memory() -> Self {
+        Self {
+            controller: controller(),
+            dialogs: dialogs(),
+            temp: tempfile::tempdir().unwrap(),
+            _serial: None,
+        }
+    }
+    /// Prueba de integración: SQLCipher y disco reales.
+    fn disk() -> Self {
+        let serial = sealedlines_store::test_support::TEST_LOCK.lock();
+        let temp = tempfile::tempdir().unwrap();
+        Self {
+            controller: disk_controller(temp.path().join("vaults")),
+            dialogs: dialogs(),
+            temp,
+            _serial: Some(serial),
+        }
+    }
+    /// En memoria, con el almacén de `mode` ya abierto.
+    fn unlocked(mode: DesktopMode) -> Self {
+        let mut desk = Self::memory();
+        unlock(&mut desk.controller, mode, &desk.dialogs);
+        desk
+    }
+    /// El controlador, los diálogos y el directorio de los archivos.
+    fn parts(&mut self) -> (&mut Controller, &Dialog, &std::path::Path) {
+        (&mut self.controller, &self.dialogs, self.temp.path())
+    }
+}
+/// Ejecuta una acción que debe aceptarse y devuelve su proyección.
+fn run(controller: &mut Controller, action: Action, dialogs: &Dialog) -> View {
+    let view = controller.dispatch(action, dialogs);
+    assert!(
+        view.error.is_none(),
+        "{}",
+        view.error.as_deref().unwrap_or("")
+    );
+    view
+}
+/// Elige el modo y abre su almacén, creándolo si hace falta.
+fn unlock(controller: &mut Controller, mode: DesktopMode, dialogs: &Dialog) {
+    run(controller, Action::SelectMode { mode }, dialogs);
     run(
-        c,
+        controller,
         Action::Unlock {
-            phrase: "frase sintética de pruebas desktop".into(),
-            confirmation: Some("frase sintética de pruebas desktop".into()),
+            phrase: PHRASE.into(),
+            confirmation: Some(PHRASE.into()),
         },
-        d,
+        dialogs,
     );
 }
-fn preview_id(v: View) -> String {
-    let Screen::Preview { preview } = v.screen else {
+/// Identificador de la vista de consentimiento que hay en pantalla.
+fn preview_id(view: View) -> String {
+    let Screen::Preview { preview } = view.screen else {
         panic!("Vista de consentimiento")
     };
     preview.id
