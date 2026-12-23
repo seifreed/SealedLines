@@ -4,6 +4,7 @@ import {
   mkdir,
   writeFile,
   copyFile,
+  cp,
   readFile,
   rm,
 } from "node:fs/promises";
@@ -20,6 +21,7 @@ const run = (args, env = {}) =>
 try {
   await mkdir(join(root, "scripts"));
   await copyFile("scripts/rebuild.mjs", join(root, "scripts/rebuild.mjs"));
+  await cp("scripts/lib", join(root, "scripts/lib"), { recursive: true });
   await writeFile(join(root, ".gitignore"), "artifacts/\n");
   await writeFile(
     join(root, "scripts/package.mjs"),
