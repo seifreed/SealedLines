@@ -1,12 +1,12 @@
 // Expediente y revisión previa a una salida, en aranés.
 import { listFor } from "../list";
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("oc-aranes");
 const list = listFor("oc-aranes");
 
-export const caseFile: Messages["caseFile"] = {
+export const caseFile: Catalog["caseFile"] = {
   eyebrow: {
     source: "Sonque tu · expedient de hònt",
     viewer: "Lectura ligada ath recebut",
@@ -108,7 +108,7 @@ export const caseFile: Messages["caseFile"] = {
     "Non se pòden cap retirar es còpies ja compartides. S'elimines er expedient de hònt, non lo poiràs cap ampliar.",
 };
 
-export const preview: Messages["preview"] = {
+export const preview: Catalog["preview"] = {
   eyebrow: {
     delivery: "Resumit verificat · sense contengut enquia sauvar",
     outgoing: "Revision abans de compartir",

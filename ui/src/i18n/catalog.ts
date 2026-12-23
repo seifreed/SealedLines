@@ -7,7 +7,7 @@ import { es } from "./es";
 import { eu } from "./eu";
 import { gl } from "./gl";
 import type { Locale } from "./locales";
-import type { Messages } from "./messages";
+import type { Catalog, Messages } from "./messages";
 import { ocAranes } from "./oc-aranes";
 
 export {
@@ -18,10 +18,10 @@ export {
   toLocale,
   type Locale,
 } from "./locales";
-export type { Messages } from "./messages";
+export type { Catalog, Messages } from "./messages";
 
 /** Catálogo de cada idioma de la interfaz. */
-export const CATALOGS: Record<Locale, Messages> = {
+export const CATALOGS: Record<Locale, Catalog> = {
   es,
   en,
   ca,
@@ -31,9 +31,13 @@ export const CATALOGS: Record<Locale, Messages> = {
   "oc-aranes": ocAranes,
 };
 
-/** Textos del idioma pedido. */
+/**
+ * Textos del idioma pedido, con los huecos de cada uno en su tipo. Los huecos
+ * son los de `es`: que cada idioma tenga los mismos lo exige la prueba de
+ * paridad, y por eso aquí se pueden afirmar.
+ */
 export function messagesFor(locale: Locale): Messages {
-  return CATALOGS[locale];
+  return CATALOGS[locale] as Messages;
 }
 
 /** Rutas de todas las entradas de un catálogo, con su clase de valor. */

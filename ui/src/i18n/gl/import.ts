@@ -1,12 +1,12 @@
 // Importación en gallego: ayuda de lectura, revisión, tramo y borrador.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 import { numbersFor } from "../number";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("gl");
 const numbers = numbersFor("gl", " ");
 
-export const importHelp: Messages["importHelp"] = {
+export const importHelp: Catalog["importHelp"] = {
   title: "Non puidemos ler este ficheiro",
   reasons: {
     input: () =>
@@ -46,7 +46,7 @@ export const importHelp: Messages["importHelp"] = {
 const fileSpan = ([first, last]: readonly [number, number]) =>
   first === last ? `liña ${first}` : `liñas ${first}–${last}`;
 
-export const review: Messages["review"] = {
+export const review: Catalog["review"] = {
   eyebrow: "Só ti · revisión do ficheiro en memoria",
   title: "Revisa antes de fixar o tramo",
   sources: {
@@ -88,7 +88,7 @@ export const review: Messages["review"] = {
   cancel: "Cancelar a importación",
 };
 
-export const range: Messages["range"] = {
+export const range: Catalog["range"] = {
   title: "Confirma a interpretación",
   note: "Os nomes, teléfonos ou outros datos escritos dentro das mensaxes seguirán visibles se as compartes. Se a separación entre autor e corpo é incorrecta, cancela ou elixe outro tramo.",
   checks: {
@@ -101,7 +101,7 @@ export const range: Messages["range"] = {
   accept: "Aceptar a interpretación e descartar o ficheiro",
 };
 
-export const draft: Messages["draft"] = {
+export const draft: Catalog["draft"] = {
   eyebrow: "Só ti · borrador sen gardar",
   title: "Elixe o que vas compartir",
   label: "Etiqueta privada do destinatario",

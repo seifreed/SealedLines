@@ -1,10 +1,10 @@
 // Intercambio sin archivos en inglés: códigos en pantalla y lectura con cámara.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("en");
 
-export const codes: Messages["codes"] = {
+export const codes: Catalog["codes"] = {
   empty: "There are no codes to show.",
   kinds: {
     initial: "First delivery",
@@ -30,7 +30,7 @@ export const codes: Messages["codes"] = {
   done: "Withdraw the codes",
 };
 
-export const scan: Messages["scan"] = {
+export const scan: Catalog["scan"] = {
   eyebrow: "Exchange without files",
   title: "Read with the camera",
   failures: {

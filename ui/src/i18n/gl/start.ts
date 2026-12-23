@@ -1,12 +1,12 @@
 // Pantallas de entrada en gallego: inicio, almacén, expedientes y ejemplo.
 import { listFor } from "../list";
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("gl");
 const list = listFor("gl");
 
-export const home: Messages["home"] = {
+export const home: Catalog["home"] = {
   eyebrow: "Privacidade, posición a posición",
   title: "Dá o contexto.{break}Conserva a túa intimidade.",
   intro:
@@ -23,7 +23,7 @@ export const home: Messages["home"] = {
   promise: "Sen contas, sincronización nin envío automático.",
 };
 
-export const unlock: Messages["unlock"] = {
+export const unlock: Catalog["unlock"] = {
   eyebrow: "Almacén independente deste modo",
   title: {
     existing: "Desbloquear o almacén",
@@ -36,7 +36,7 @@ export const unlock: Messages["unlock"] = {
   submit: { existing: "Desbloquear", fresh: "Crear o almacén" },
 };
 
-export const cases: Messages["cases"] = {
+export const cases: Catalog["cases"] = {
   title: "Os teus expedientes",
   import: "Importar unha conversa",
   open: {
@@ -50,7 +50,7 @@ export const cases: Messages["cases"] = {
   next: "Páxina seguinte",
 };
 
-export const demo: Messages["demo"] = {
+export const demo: Catalog["demo"] = {
   eyebrow: "Exemplo ficticio · só en memoria",
   title: {
     decision: "A fonte decide sobre o contexto",

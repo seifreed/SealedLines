@@ -1,12 +1,12 @@
 // Expediente y revisión previa a una salida, en gallego.
 import { listFor } from "../list";
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("gl");
 const list = listFor("gl");
 
-export const caseFile: Messages["caseFile"] = {
+export const caseFile: Catalog["caseFile"] = {
   eyebrow: {
     source: "Só ti · expediente de fonte",
     viewer: "Lectura vinculada ao recibo",
@@ -107,7 +107,7 @@ export const caseFile: Messages["caseFile"] = {
     "Non se poden retirar copias xa compartidas. Se eliminas o expediente de fonte, non o poderás ampliar.",
 };
 
-export const preview: Messages["preview"] = {
+export const preview: Catalog["preview"] = {
   eyebrow: {
     delivery: "Resumo verificado · sen contido ata gardar",
     outgoing: "Revisión antes de compartir",

@@ -1,8 +1,8 @@
 // Textos del núcleo en catalán. Cada clave traduce la entrada de `es/core.ts`
 // que el núcleo envía en castellano; los huecos `{nombre}` se conservan.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 
-const notices: Messages["core"]["notices"] = {
+const notices: Catalog["core"]["notices"] = {
   locked: "Magatzem bloquejat. Els esborranys s'han descartat",
   vaultOpen: "Magatzem obert. La frase no té recuperació remota",
   caseRemoved:
@@ -40,7 +40,7 @@ const notices: Messages["core"]["notices"] = {
     "Decisió local de la font: no s'ha creat cap resposta. El missatge {position} continua privat",
 };
 
-const failures: Messages["core"]["failures"] = {
+const failures: Catalog["core"]["failures"] = {
   noMode: "Tria un mode",
   otherMode: "Aquesta operació pertany a l'altre mode",
   unlockFirst: "Desbloqueja el magatzem",
@@ -134,7 +134,7 @@ const failures: Messages["core"]["failures"] = {
   bridgeMonitor: "No està disponible el control de bloqueig del sistema",
 };
 
-const warnings: Messages["core"]["warnings"] = {
+const warnings: Catalog["core"]["warnings"] = {
   continuation: "Missatge amb continuacions: revisa'n els límits",
   ambiguousDate: "Data ambigua: l'ordre de dia i mes l'has indicat tu",
   clockBackwards: "L'hora retrocedeix: es conserva l'ordre del TXT",
@@ -145,8 +145,8 @@ const warnings: Messages["core"]["warnings"] = {
   forwarded: "Missatge reenviat: l'àlies és de qui el va reenviar",
 };
 
-const labels: Messages["core"]["labels"] = {
+const labels: Catalog["core"]["labels"] = {
   receipt: "Rebut {short}…",
 };
 
-export const core: Messages["core"] = { notices, failures, warnings, labels };
+export const core: Catalog["core"] = { notices, failures, warnings, labels };

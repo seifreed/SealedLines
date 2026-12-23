@@ -1,12 +1,12 @@
 // Pantallas de entrada en euskera: inicio, almacén, expedientes y ejemplo.
 import { listFor } from "../list";
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("eu");
 const list = listFor("eu");
 
-export const home: Messages["home"] = {
+export const home: Catalog["home"] = {
   eyebrow: "Pribatutasuna, posizioz posizio",
   title: "Eman testuingurua.{break}Gorde zure intimitatea.",
   intro:
@@ -23,7 +23,7 @@ export const home: Messages["home"] = {
   promise: "Konturik, sinkronizaziorik eta bidalketa automatikorik gabe.",
 };
 
-export const unlock: Messages["unlock"] = {
+export const unlock: Catalog["unlock"] = {
   eyebrow: "Modu honen biltegi independentea",
   title: { existing: "Biltegia desblokeatu", fresh: "Biltegi zifratua sortu" },
   advice: (minChars, maxBytes) =>
@@ -33,7 +33,7 @@ export const unlock: Messages["unlock"] = {
   submit: { existing: "Desblokeatu", fresh: "Biltegia sortu" },
 };
 
-export const cases: Messages["cases"] = {
+export const cases: Catalog["cases"] = {
   title: "Zure espedienteak",
   import: "Elkarrizketa inportatu",
   open: {
@@ -47,7 +47,7 @@ export const cases: Messages["cases"] = {
   next: "Hurrengo orrialdea",
 };
 
-export const demo: Messages["demo"] = {
+export const demo: Catalog["demo"] = {
   eyebrow: "Fikziozko adibidea · memorian soilik",
   title: {
     decision: "Iturriak erabakitzen du testuinguruari buruz",

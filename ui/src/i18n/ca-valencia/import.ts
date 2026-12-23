@@ -1,12 +1,12 @@
 // Importación en valenciano: ayuda de lectura, revisión, tramo y borrador.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 import { numbersFor } from "../number";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("ca-valencia");
 const numbers = numbersFor("ca-valencia", ".");
 
-export const importHelp: Messages["importHelp"] = {
+export const importHelp: Catalog["importHelp"] = {
   title: "No hem pogut llegir este fitxer",
   reasons: {
     input: () =>
@@ -46,7 +46,7 @@ export const importHelp: Messages["importHelp"] = {
 const fileSpan = ([first, last]: readonly [number, number]) =>
   first === last ? `línia ${first}` : `línies ${first}–${last}`;
 
-export const review: Messages["review"] = {
+export const review: Catalog["review"] = {
   eyebrow: "Només tu · revisió del fitxer en memòria",
   title: "Revisa abans de fixar el tram",
   sources: {
@@ -90,7 +90,7 @@ export const review: Messages["review"] = {
   cancel: "Cancel·la la importació",
 };
 
-export const range: Messages["range"] = {
+export const range: Catalog["range"] = {
   title: "Confirma la interpretació",
   note: "Els noms, els telèfons o altres dades escrites dins dels missatges continuaran visibles si els compartixes. Si la separació entre autor i cos és incorrecta, cancel·la o tria un altre tram.",
   checks: {
@@ -103,7 +103,7 @@ export const range: Messages["range"] = {
   accept: "Accepta la interpretació i descarta el fitxer",
 };
 
-export const draft: Messages["draft"] = {
+export const draft: Catalog["draft"] = {
   eyebrow: "Només tu · esborrany sense guardar",
   title: "Tria el que compartiràs",
   label: "Etiqueta privada del destinatari",

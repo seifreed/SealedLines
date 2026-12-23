@@ -1,12 +1,12 @@
 // Expediente y revisión previa a una salida, en inglés.
 import { listFor } from "../list";
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("en");
 const list = listFor("en");
 
-export const caseFile: Messages["caseFile"] = {
+export const caseFile: Catalog["caseFile"] = {
   eyebrow: {
     source: "Only you · source case file",
     viewer: "Reading tied to the receipt",
@@ -107,7 +107,7 @@ export const caseFile: Messages["caseFile"] = {
     "Copies already shared cannot be withdrawn. If you delete the source case file, you will not be able to extend it.",
 };
 
-export const preview: Messages["preview"] = {
+export const preview: Catalog["preview"] = {
   eyebrow: {
     delivery: "Verified summary · no content until you save",
     outgoing: "Review before sharing",

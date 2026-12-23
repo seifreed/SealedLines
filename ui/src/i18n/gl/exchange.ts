@@ -1,10 +1,10 @@
 // Intercambio sin archivos en gallego: códigos en pantalla y lectura con cámara.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("gl");
 
-export const codes: Messages["codes"] = {
+export const codes: Catalog["codes"] = {
   empty: "Non hai códigos que amosar.",
   kinds: {
     initial: "Primeira entrega",
@@ -30,7 +30,7 @@ export const codes: Messages["codes"] = {
   done: "Retirar os códigos",
 };
 
-export const scan: Messages["scan"] = {
+export const scan: Catalog["scan"] = {
   eyebrow: "Intercambio sen ficheiros",
   title: "Ler coa cámara",
   failures: {

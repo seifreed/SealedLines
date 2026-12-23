@@ -1,8 +1,8 @@
 // Textos del núcleo en euskera. Cada clave traduce la entrada de `es/core.ts`
 // que el núcleo envía en castellano; los huecos `{nombre}` se conservan.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 
-const notices: Messages["core"]["notices"] = {
+const notices: Catalog["core"]["notices"] = {
   locked: "Biltegia blokeatuta. Zirriborroak baztertu egin dira",
   vaultOpen: "Biltegia irekita. Pasaesaldiak ez du urruneko berreskuratzerik",
   caseRemoved:
@@ -41,7 +41,7 @@ const notices: Messages["core"]["notices"] = {
     "Iturriaren erabaki lokala: ez da erantzunik sortu. {position} mezuak pribatu jarraitzen du",
 };
 
-const failures: Messages["core"]["failures"] = {
+const failures: Catalog["core"]["failures"] = {
   noMode: "Aukeratu modu bat",
   otherMode: "Eragiketa hau beste moduari dagokio",
   unlockFirst: "Desblokeatu biltegia",
@@ -136,7 +136,7 @@ const failures: Messages["core"]["failures"] = {
   bridgeMonitor: "Sistemaren blokeoaren kontrola ez dago erabilgarri",
 };
 
-const warnings: Messages["core"]["warnings"] = {
+const warnings: Catalog["core"]["warnings"] = {
   continuation: "Jarraipenak dituen mezua: berrikusi haren mugak",
   ambiguousDate:
     "Data anbiguoa: egunaren eta hilabetearen ordena zuk adierazi duzu",
@@ -149,8 +149,8 @@ const warnings: Messages["core"]["warnings"] = {
   forwarded: "Birbidalitako mezua: ezizena birbidali zuenarena da",
 };
 
-const labels: Messages["core"]["labels"] = {
+const labels: Catalog["core"]["labels"] = {
   receipt: "Hartu-agiria: {short}…",
 };
 
-export const core: Messages["core"] = { notices, failures, warnings, labels };
+export const core: Catalog["core"] = { notices, failures, warnings, labels };

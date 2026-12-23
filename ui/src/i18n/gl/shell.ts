@@ -1,7 +1,7 @@
 // Carcasa en gallego: cabecera, pie, cubierta, avisos y piezas compartidas.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 
-export const app: Messages["app"] = {
+export const app: Catalog["app"] = {
   brand: "Sealed<accent>Lines</accent>",
   homeLabel: "SealedLines · ir ao inicio",
   taglines: {
@@ -19,7 +19,7 @@ export const app: Messages["app"] = {
   language: "Lingua",
 };
 
-export const footer: Messages["footer"] = {
+export const footer: Catalog["footer"] = {
   summary: "Alcance e privacidade",
   scope:
     "SealedLines comproba a coherencia cun tramo asinado localmente. Non é un certificado de autenticidade de WhatsApp nin unha proba de veracidade ou de validez xudicial. A primeira clave débese cotexar por outra canle de confianza. Os ocos revelan posicións e o tamaño do tramo; os corpos poden identificar persoas.",
@@ -28,35 +28,35 @@ export const footer: Messages["footer"] = {
   status: "SealedLines · Sen conexión en execución",
 };
 
-export const covered: Messages["covered"] = {
+export const covered: Catalog["covered"] = {
   title: "Vista cuberta",
   body: "Volve a esta xanela para continuar. O almacén bloquéase por inactividade e por eventos do sistema.",
   uncover: "Volver a esta vista",
 };
 
-export const crash: Messages["crash"] = {
+export const crash: Catalog["crash"] = {
   body: "A pantalla deixou de funcionar. Os teus datos seguen protexidos no almacén. Recarga para continuar.",
   reload: "Recargar",
 };
 
-export const errors: Messages["errors"] = {
+export const errors: Catalog["errors"] = {
   rejected: "Non se puido completar a operación. Volve abrir o almacén.",
   locked: "Almacén bloqueado. Volve elixir o modo.",
   zoom: "Non se puido cambiar o tamaño. Téntao de novo.",
   copy: "Selecciona o identificador e cópiao co teclado.",
 };
 
-export const confirm: Messages["confirm"] = {
+export const confirm: Catalog["confirm"] = {
   back: "Volver",
   codes: "Amosar como códigos",
   accept: "Confirmar",
 };
 
-export const pager: Messages["pager"] = {
+export const pager: Catalog["pager"] = {
   page: (number) => `Páxina ${number}`,
 };
 
-export const lines: Messages["lines"] = {
+export const lines: Catalog["lines"] = {
   label: "Mensaxes",
   position: (position) => `Posición ${position}`,
   private: "Mensaxe privada",
@@ -66,7 +66,7 @@ export const lines: Messages["lines"] = {
   sourceOnly: "Só ti",
 };
 
-export const exposure: Messages["exposure"] = {
+export const exposure: Catalog["exposure"] = {
   label: "Informe de exposición",
   title: "Información que quedará compartida",
   total: "Mensaxes do tramo",

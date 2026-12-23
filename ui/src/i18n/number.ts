@@ -1,11 +1,27 @@
+import type { Locale } from "./locales";
+
 /** Bytes de un megabyte, tal como los cuenta el núcleo en sus límites. */
 const BYTES_PER_MEGABYTE = 1024 * 1024;
+/** Centésimas de una unidad. */
+const HUNDREDTHS = 100;
+
+/** Separador de millares de cada idioma: el que piden sus normas de estilo. */
+const GROUPS: Record<Locale, string> = {
+  es: " ",
+  en: ",",
+  ca: ".",
+  "ca-valencia": ".",
+  eu: ".",
+  gl: " ",
+  "oc-aranes": " ",
+};
 
 /**
  * Cifras de un idioma para los textos: enteros con los millares separados por
- * `group` y tamaños en megabytes, con un decimal como mucho.
+ * `group`, tamaños en megabytes con un decimal como mucho y centésimas con
+ * el signo decimal del idioma.
  */
-export function numbersFor(locale: string, group: string) {
+export function numbersFor(locale: Locale, group = GROUPS[locale]) {
   // Sin datos del idioma (el aranés), `Intl` usaría los del sistema: rigen los
   // del castellano, que comparte la coma decimal.
   const data =
@@ -18,7 +34,14 @@ export function numbersFor(locale: string, group: string) {
     maximumFractionDigits: 1,
     useGrouping: false,
   });
+  const cents = new Intl.NumberFormat(data, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+    useGrouping: false,
+  });
   return {
+    /** «66,67»: un valor dado en centésimas. */
+    hundredths: (value: number): string => cents.format(value / HUNDREDTHS),
     /** «50 000»: el separador de millares es el que pide el catálogo. */
     integer: (value: number): string =>
       integers

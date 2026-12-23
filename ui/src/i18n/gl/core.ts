@@ -1,8 +1,8 @@
 // Textos del núcleo en gallego. Cada clave traduce la entrada de `es/core.ts`
 // que el núcleo envía en castellano; los huecos `{nombre}` se conservan.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 
-const notices: Messages["core"]["notices"] = {
+const notices: Catalog["core"]["notices"] = {
   locked: "Almacén bloqueado. Descartáronse os borradores",
   vaultOpen: "Almacén aberto. A frase non ten recuperación remota",
   caseRemoved:
@@ -40,7 +40,7 @@ const notices: Messages["core"]["notices"] = {
     "Decisión local da fonte: non se creou ningunha resposta. A mensaxe {position} segue privada",
 };
 
-const failures: Messages["core"]["failures"] = {
+const failures: Catalog["core"]["failures"] = {
   noMode: "Elixe un modo",
   otherMode: "Esta operación pertence ao outro modo",
   unlockFirst: "Desbloquea o almacén",
@@ -133,7 +133,7 @@ const failures: Messages["core"]["failures"] = {
   bridgeMonitor: "Non está dispoñible o control de bloqueo do sistema",
 };
 
-const warnings: Messages["core"]["warnings"] = {
+const warnings: Catalog["core"]["warnings"] = {
   continuation: "Mensaxe con continuacións: revisa os seus límites",
   ambiguousDate: "Data ambigua: a orde de día e mes indicáchela ti",
   clockBackwards: "A hora retrocede: consérvase a orde do TXT",
@@ -144,8 +144,8 @@ const warnings: Messages["core"]["warnings"] = {
   forwarded: "Mensaxe reenviada: o alias é de quen a reenviou",
 };
 
-const labels: Messages["core"]["labels"] = {
+const labels: Catalog["core"]["labels"] = {
   receipt: "Recibo {short}…",
 };
 
-export const core: Messages["core"] = { notices, failures, warnings, labels };
+export const core: Catalog["core"] = { notices, failures, warnings, labels };

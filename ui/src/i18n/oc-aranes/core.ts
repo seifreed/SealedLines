@@ -1,8 +1,8 @@
 // Textos del núcleo en aranés. Cada clave traduce la entrada de `es/core.ts`
 // que el núcleo envía en castellano; los huecos `{nombre}` se conservan.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 
-const notices: Messages["core"]["notices"] = {
+const notices: Catalog["core"]["notices"] = {
   locked: "Magasèm blocat. Es esbòssi que s'an descartat",
   vaultOpen:
     "Magasèm dubèrt. Era frasa d'accès non a cap de recuperacion remòta",
@@ -42,7 +42,7 @@ const notices: Messages["core"]["notices"] = {
     "Decision locau dera hònt: non s'a creat cap de responsa. Eth messatge {position} que seguís privat",
 };
 
-const failures: Messages["core"]["failures"] = {
+const failures: Catalog["core"]["failures"] = {
   noMode: "Tria un mòde",
   otherMode: "Aguesta operacion que perten ar aute mòde",
   unlockFirst: "Desblòca eth magasèm",
@@ -138,7 +138,7 @@ const failures: Messages["core"]["failures"] = {
     "Non ei cap disponible eth contraròtle de blocatge deth sistèma",
 };
 
-const warnings: Messages["core"]["warnings"] = {
+const warnings: Catalog["core"]["warnings"] = {
   continuation: "Messatge damb continuacions: revisa es sòns limits",
   ambiguousDate: "Data ambigua: er orde de dia e mes que l'as indicat tu",
   clockBackwards: "Era ora que recule: que se sauve er orde deth TXT",
@@ -151,8 +151,8 @@ const warnings: Messages["core"]["warnings"] = {
   forwarded: "Messatge reenviat: er alias qu'ei de qui lo reenvièc",
 };
 
-const labels: Messages["core"]["labels"] = {
+const labels: Catalog["core"]["labels"] = {
   receipt: "Recebut {short}…",
 };
 
-export const core: Messages["core"] = { notices, failures, warnings, labels };
+export const core: Catalog["core"] = { notices, failures, warnings, labels };

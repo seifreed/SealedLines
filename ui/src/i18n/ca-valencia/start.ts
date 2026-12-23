@@ -1,12 +1,12 @@
 // Pantallas de entrada en valenciano: inicio, almacén, expedientes y ejemplo.
 import { listFor } from "../list";
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("ca-valencia");
 const list = listFor("ca-valencia");
 
-export const home: Messages["home"] = {
+export const home: Catalog["home"] = {
   eyebrow: "Privadesa, posició a posició",
   title: "Dona el context.{break}Conserva la teua intimitat.",
   intro:
@@ -23,7 +23,7 @@ export const home: Messages["home"] = {
   promise: "Sense comptes, sincronització ni enviament automàtic.",
 };
 
-export const unlock: Messages["unlock"] = {
+export const unlock: Catalog["unlock"] = {
   eyebrow: "Magatzem independent d'este mode",
   title: {
     existing: "Desbloqueja el magatzem",
@@ -36,7 +36,7 @@ export const unlock: Messages["unlock"] = {
   submit: { existing: "Desbloqueja", fresh: "Crea el magatzem" },
 };
 
-export const cases: Messages["cases"] = {
+export const cases: Catalog["cases"] = {
   title: "Els teus expedients",
   import: "Importa una conversa",
   open: {
@@ -50,7 +50,7 @@ export const cases: Messages["cases"] = {
   next: "Pàgina següent",
 };
 
-export const demo: Messages["demo"] = {
+export const demo: Catalog["demo"] = {
   eyebrow: "Exemple fictici · només en memòria",
   title: {
     decision: "La font decidix sobre el context",

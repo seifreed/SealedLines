@@ -1,5 +1,5 @@
 // Catálogo de textos en inglés. Tiene exactamente las claves de `es`.
-import type { Messages } from "./messages";
+import type { Catalog } from "./messages";
 import { caseFile, preview } from "./en/case";
 import { core } from "./en/core";
 import { codes, scan } from "./en/exchange";
@@ -18,7 +18,7 @@ import {
 } from "./en/shell";
 import { cases, demo, home, unlock } from "./en/start";
 
-export const en: Messages = {
+export const en: Catalog = {
   app,
   footer,
   covered,

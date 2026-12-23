@@ -1,10 +1,10 @@
 // Intercambio sin archivos en catalán: códigos en pantalla y lectura con cámara.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("ca");
 
-export const codes: Messages["codes"] = {
+export const codes: Catalog["codes"] = {
   empty: "No hi ha codis per mostrar.",
   kinds: {
     initial: "Primer lliurament",
@@ -30,7 +30,7 @@ export const codes: Messages["codes"] = {
   done: "Retira els codis",
 };
 
-export const scan: Messages["scan"] = {
+export const scan: Catalog["scan"] = {
   eyebrow: "Intercanvi sense fitxers",
   title: "Llegeix amb la càmera",
   failures: {

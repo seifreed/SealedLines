@@ -1,7 +1,7 @@
 // Carcasa en inglés: cabecera, pie, cubierta, avisos y piezas compartidas.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 
-export const app: Messages["app"] = {
+export const app: Catalog["app"] = {
   brand: "Sealed<accent>Lines</accent>",
   homeLabel: "SealedLines · go to start",
   taglines: {
@@ -19,7 +19,7 @@ export const app: Messages["app"] = {
   language: "Language",
 };
 
-export const footer: Messages["footer"] = {
+export const footer: Catalog["footer"] = {
   summary: "Scope and privacy",
   scope:
     "SealedLines checks consistency with a range that was signed locally. It is not a WhatsApp certificate of authenticity, nor proof of truthfulness or of validity in court. The first key must be compared over another trusted channel. Gaps reveal positions and the size of the range; message bodies can identify people.",
@@ -28,35 +28,35 @@ export const footer: Messages["footer"] = {
   status: "SealedLines · No connection while running",
 };
 
-export const covered: Messages["covered"] = {
+export const covered: Catalog["covered"] = {
   title: "View covered",
   body: "Come back to this window to continue. The vault locks after inactivity and on system events.",
   uncover: "Return to this view",
 };
 
-export const crash: Messages["crash"] = {
+export const crash: Catalog["crash"] = {
   body: "The screen has stopped working. Your data is still protected in the vault. Reload to continue.",
   reload: "Reload",
 };
 
-export const errors: Messages["errors"] = {
+export const errors: Catalog["errors"] = {
   rejected: "The operation could not be completed. Open the vault again.",
   locked: "Vault locked. Choose the mode again.",
   zoom: "The size could not be changed. Try again.",
   copy: "Select the identifier and copy it with the keyboard.",
 };
 
-export const confirm: Messages["confirm"] = {
+export const confirm: Catalog["confirm"] = {
   back: "Back",
   codes: "Show as codes",
   accept: "Confirm",
 };
 
-export const pager: Messages["pager"] = {
+export const pager: Catalog["pager"] = {
   page: (number) => `Page ${number}`,
 };
 
-export const lines: Messages["lines"] = {
+export const lines: Catalog["lines"] = {
   label: "Messages",
   position: (position) => `Position ${position}`,
   private: "Private message",
@@ -66,7 +66,7 @@ export const lines: Messages["lines"] = {
   sourceOnly: "Only you",
 };
 
-export const exposure: Messages["exposure"] = {
+export const exposure: Catalog["exposure"] = {
   label: "Exposure report",
   title: "Information that will be shared",
   total: "Messages in the range",

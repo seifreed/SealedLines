@@ -1,8 +1,8 @@
 // Textos del núcleo en inglés. Cada clave traduce la entrada de `es/core.ts`
 // que el núcleo envía en castellano; los huecos `{nombre}` se conservan.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 
-const notices: Messages["core"]["notices"] = {
+const notices: Catalog["core"]["notices"] = {
   locked: "Vault locked. Drafts have been discarded",
   vaultOpen: "Vault open. The passphrase has no remote recovery",
   caseRemoved:
@@ -41,7 +41,7 @@ const notices: Messages["core"]["notices"] = {
     "Local decision by the source: no reply has been created. Message {position} is still private",
 };
 
-const failures: Messages["core"]["failures"] = {
+const failures: Catalog["core"]["failures"] = {
   noMode: "Choose a mode",
   otherMode: "This operation belongs to the other mode",
   unlockFirst: "Unlock the vault",
@@ -131,7 +131,7 @@ const failures: Messages["core"]["failures"] = {
   bridgeMonitor: "System lock monitoring is not available",
 };
 
-const warnings: Messages["core"]["warnings"] = {
+const warnings: Catalog["core"]["warnings"] = {
   continuation: "Message with continuation lines: check its boundaries",
   ambiguousDate: "Ambiguous date: you set the order of day and month",
   clockBackwards: "The time goes backwards: the order of the TXT is kept",
@@ -142,8 +142,8 @@ const warnings: Messages["core"]["warnings"] = {
   forwarded: "Forwarded message: the alias is that of whoever forwarded it",
 };
 
-const labels: Messages["core"]["labels"] = {
+const labels: Catalog["core"]["labels"] = {
   receipt: "Receipt {short}…",
 };
 
-export const core: Messages["core"] = { notices, failures, warnings, labels };
+export const core: Catalog["core"] = { notices, failures, warnings, labels };

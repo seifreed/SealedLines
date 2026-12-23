@@ -1,12 +1,12 @@
 // Importación en euskera: ayuda de lectura, revisión, tramo y borrador.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 import { numbersFor } from "../number";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("eu");
 const numbers = numbersFor("eu", ".");
 
-export const importHelp: Messages["importHelp"] = {
+export const importHelp: Catalog["importHelp"] = {
   title: "Ezin izan dugu fitxategi hau irakurri",
   reasons: {
     input: () =>
@@ -46,7 +46,7 @@ export const importHelp: Messages["importHelp"] = {
 const fileSpan = ([first, last]: readonly [number, number]) =>
   first === last ? `${first}. lerroa` : `${first}–${last} lerroak`;
 
-export const review: Messages["review"] = {
+export const review: Catalog["review"] = {
   eyebrow: "Zuk bakarrik · memoriako fitxategiaren berrikuspena",
   title: "Berrikusi tartea finkatu aurretik",
   sources: {
@@ -90,7 +90,7 @@ export const review: Messages["review"] = {
   cancel: "Inportazioa bertan behera utzi",
 };
 
-export const range: Messages["range"] = {
+export const range: Catalog["range"] = {
   title: "Berretsi interpretazioa",
   note: "Mezuen barruan idatzitako izenek, telefonoek edo bestelako datuek ikusgai jarraituko dute partekatzen badituzu. Egilearen eta gorputzaren arteko bereizketa okerra bada, utzi bertan behera edo aukeratu beste tarte bat.",
   checks: {
@@ -103,7 +103,7 @@ export const range: Messages["range"] = {
   accept: "Interpretazioa onartu eta fitxategia baztertu",
 };
 
-export const draft: Messages["draft"] = {
+export const draft: Catalog["draft"] = {
   eyebrow: "Zuk bakarrik · gorde gabeko zirriborroa",
   title: "Aukeratu zer partekatuko duzun",
   label: "Hartzailearen etiketa pribatua",

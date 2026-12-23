@@ -1,12 +1,12 @@
 // Importación en inglés: ayuda de lectura, revisión, tramo y borrador.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 import { numbersFor } from "../number";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("en");
 const numbers = numbersFor("en", ",");
 
-export const importHelp: Messages["importHelp"] = {
+export const importHelp: Catalog["importHelp"] = {
   title: "We could not read this file",
   reasons: {
     input: () =>
@@ -46,7 +46,7 @@ export const importHelp: Messages["importHelp"] = {
 const fileSpan = ([first, last]: readonly [number, number]) =>
   first === last ? `line ${first}` : `lines ${first}–${last}`;
 
-export const review: Messages["review"] = {
+export const review: Catalog["review"] = {
   eyebrow: "Only you · reviewing the file in memory",
   title: "Review before fixing the range",
   sources: {
@@ -88,7 +88,7 @@ export const review: Messages["review"] = {
   cancel: "Cancel import",
 };
 
-export const range: Messages["range"] = {
+export const range: Catalog["range"] = {
   title: "Confirm the interpretation",
   note: "Names, phone numbers or other details written inside the messages will remain visible if you share them. If the split between author and body is wrong, cancel or choose another range.",
   checks: {
@@ -102,7 +102,7 @@ export const range: Messages["range"] = {
   accept: "Accept interpretation and discard the file",
 };
 
-export const draft: Messages["draft"] = {
+export const draft: Catalog["draft"] = {
   eyebrow: "Only you · unsaved draft",
   title: "Choose what you are going to share",
   label: "Private label for the recipient",

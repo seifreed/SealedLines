@@ -1,12 +1,12 @@
 // Expediente y revisión previa a una salida, en catalán.
 import { listFor } from "../list";
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("ca");
 const list = listFor("ca");
 
-export const caseFile: Messages["caseFile"] = {
+export const caseFile: Catalog["caseFile"] = {
   eyebrow: {
     source: "Només tu · expedient de font",
     viewer: "Lectura vinculada al rebut",
@@ -108,7 +108,7 @@ export const caseFile: Messages["caseFile"] = {
     "No es poden retirar les còpies ja compartides. Si elimines l'expedient de font, no el podràs ampliar.",
 };
 
-export const preview: Messages["preview"] = {
+export const preview: Catalog["preview"] = {
   eyebrow: {
     delivery: "Resum verificat · sense contingut fins que es desi",
     outgoing: "Revisió abans de compartir",

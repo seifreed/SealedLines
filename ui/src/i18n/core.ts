@@ -3,7 +3,7 @@
 // la interfaz no decide nada con ellos. Uno que no se reconozca se enseña como
 // llega. Motivo: docs/decisions/0024-interfaz-en-siete-idiomas.md.
 import { es } from "./es";
-import type { Messages } from "./messages";
+import type { Catalog as Messages } from "./messages";
 
 /** Grupos de textos del núcleo en el catálogo. */
 export type CoreGroup = keyof Messages["core"];

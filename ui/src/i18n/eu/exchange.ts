@@ -1,10 +1,10 @@
 // Intercambio sin archivos en euskera: códigos en pantalla y lectura con cámara.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("eu");
 
-export const codes: Messages["codes"] = {
+export const codes: Catalog["codes"] = {
   empty: "Ez dago erakusteko koderik.",
   kinds: {
     initial: "Lehen entrega",
@@ -30,7 +30,7 @@ export const codes: Messages["codes"] = {
   done: "Kodeak kendu",
 };
 
-export const scan: Messages["scan"] = {
+export const scan: Catalog["scan"] = {
   eyebrow: "Fitxategirik gabeko trukea",
   title: "Kamerarekin irakurri",
   failures: {

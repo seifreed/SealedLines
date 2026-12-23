@@ -1,5 +1,5 @@
 // Catálogo de textos en gallego. Tiene exactamente las claves de `es`.
-import type { Messages } from "./messages";
+import type { Catalog } from "./messages";
 import { caseFile, preview } from "./gl/case";
 import { core } from "./gl/core";
 import { codes, scan } from "./gl/exchange";
@@ -18,7 +18,7 @@ import {
 } from "./gl/shell";
 import { cases, demo, home, unlock } from "./gl/start";
 
-export const gl: Messages = {
+export const gl: Catalog = {
   app,
   footer,
   covered,

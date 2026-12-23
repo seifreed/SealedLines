@@ -1,12 +1,12 @@
 // Importación en aranés: ayuda de lectura, revisión, tramo y borrador.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 import { numbersFor } from "../number";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("oc-aranes");
 const numbers = numbersFor("oc-aranes", " ");
 
-export const importHelp: Messages["importHelp"] = {
+export const importHelp: Catalog["importHelp"] = {
   title: "Non auem pogut liéger aguest fichèr",
   reasons: {
     input: () =>
@@ -46,7 +46,7 @@ export const importHelp: Messages["importHelp"] = {
 const fileSpan = ([first, last]: readonly [number, number]) =>
   first === last ? `linha ${first}` : `linhes ${first}–${last}`;
 
-export const review: Messages["review"] = {
+export const review: Catalog["review"] = {
   eyebrow: "Sonque tu · revision deth fichèr en memòria",
   title: "Revisa abans de fixar eth tram",
   sources: {
@@ -90,7 +90,7 @@ export const review: Messages["review"] = {
   cancel: "Anullar era importacion",
 };
 
-export const range: Messages["range"] = {
+export const range: Catalog["range"] = {
   title: "Confirma era interpretacion",
   note: "Es nòms, telefons o d'autes donades escrites laguens des messatges que seguiràn visibles se les compartisses. S'era separacion entre autor e còs ei incorrècta, anulla o tria un aute tram.",
   checks: {
@@ -104,7 +104,7 @@ export const range: Messages["range"] = {
   accept: "Acceptar era interpretacion e descartar eth fichèr",
 };
 
-export const draft: Messages["draft"] = {
+export const draft: Catalog["draft"] = {
   eyebrow: "Sonque tu · esbòs sense sauvar",
   title: "Tria çò que vas a compartir",
   label: "Etiqueta privada deth destinatari",

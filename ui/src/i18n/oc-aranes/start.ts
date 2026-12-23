@@ -1,12 +1,12 @@
 // Pantallas de entrada en aranés: inicio, almacén, expedientes y ejemplo.
 import { listFor } from "../list";
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("oc-aranes");
 const list = listFor("oc-aranes");
 
-export const home: Messages["home"] = {
+export const home: Catalog["home"] = {
   eyebrow: "Privacitat, posicion a posicion",
   title: "Balha eth contèxte.{break}Sauva era tua intimitat.",
   intro:
@@ -23,7 +23,7 @@ export const home: Messages["home"] = {
   promise: "Sense compdes, sincronizacion ne enviament automatic.",
 };
 
-export const unlock: Messages["unlock"] = {
+export const unlock: Catalog["unlock"] = {
   eyebrow: "Magasèm independent d'aguest mòde",
   title: {
     existing: "Desblocar eth magasèm",
@@ -36,7 +36,7 @@ export const unlock: Messages["unlock"] = {
   submit: { existing: "Desblocar", fresh: "Crear eth magasèm" },
 };
 
-export const cases: Messages["cases"] = {
+export const cases: Catalog["cases"] = {
   title: "Es tòns expedients",
   import: "Importar ua convèrsa",
   open: {
@@ -50,7 +50,7 @@ export const cases: Messages["cases"] = {
   next: "Pagina següenta",
 };
 
-export const demo: Messages["demo"] = {
+export const demo: Catalog["demo"] = {
   eyebrow: "Exemple fictiu · sonque en memòria",
   title: {
     decision: "Era hònt que decidís sus eth contèxte",

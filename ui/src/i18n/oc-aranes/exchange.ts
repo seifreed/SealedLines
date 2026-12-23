@@ -1,10 +1,10 @@
 // Intercambio sin archivos en aranés: códigos en pantalla y lectura con cámara.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("oc-aranes");
 
-export const codes: Messages["codes"] = {
+export const codes: Catalog["codes"] = {
   empty: "Non i a cap de còdi entà mostrar.",
   kinds: {
     initial: "Prumèr liurament",
@@ -30,7 +30,7 @@ export const codes: Messages["codes"] = {
   done: "Retirar es còdis",
 };
 
-export const scan: Messages["scan"] = {
+export const scan: Catalog["scan"] = {
   eyebrow: "Escambi sense fichèrs",
   title: "Liéger damb era camèra",
   failures: {

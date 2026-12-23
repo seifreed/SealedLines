@@ -1,7 +1,7 @@
 // Carcasa en valenciano: cabecera, pie, cubierta, avisos y piezas compartidas.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 
-export const app: Messages["app"] = {
+export const app: Catalog["app"] = {
   brand: "Sealed<accent>Lines</accent>",
   homeLabel: "SealedLines · ves a l'inici",
   taglines: {
@@ -19,7 +19,7 @@ export const app: Messages["app"] = {
   language: "Llengua",
 };
 
-export const footer: Messages["footer"] = {
+export const footer: Catalog["footer"] = {
   summary: "Abast i privadesa",
   scope:
     "SealedLines comprova la coherència amb un tram signat localment. No és un certificat d'autenticitat de WhatsApp ni una prova de veracitat o de validesa judicial. La primera clau s'ha d'acarar per un altre canal de confiança. Els buits revelen posicions i la grandària del tram; els cossos poden identificar persones.",
@@ -28,35 +28,35 @@ export const footer: Messages["footer"] = {
   status: "SealedLines · Sense connexió en execució",
 };
 
-export const covered: Messages["covered"] = {
+export const covered: Catalog["covered"] = {
   title: "Vista coberta",
   body: "Torna a esta finestra per a continuar. El magatzem es bloqueja per inactivitat i per esdeveniments del sistema.",
   uncover: "Torna a esta vista",
 };
 
-export const crash: Messages["crash"] = {
+export const crash: Catalog["crash"] = {
   body: "La pantalla ha deixat de funcionar. Les teues dades continuen protegides al magatzem. Torna a carregar per a continuar.",
   reload: "Torna a carregar",
 };
 
-export const errors: Messages["errors"] = {
+export const errors: Catalog["errors"] = {
   rejected: "No s'ha pogut completar l'operació. Torna a obrir el magatzem.",
   locked: "Magatzem bloquejat. Torna a triar el mode.",
   zoom: "No s'ha pogut canviar la grandària. Torna-ho a provar.",
   copy: "Selecciona l'identificador i copia'l amb el teclat.",
 };
 
-export const confirm: Messages["confirm"] = {
+export const confirm: Catalog["confirm"] = {
   back: "Torna",
   codes: "Mostra com a codis",
   accept: "Confirma",
 };
 
-export const pager: Messages["pager"] = {
+export const pager: Catalog["pager"] = {
   page: (number) => `Pàgina ${number}`,
 };
 
-export const lines: Messages["lines"] = {
+export const lines: Catalog["lines"] = {
   label: "Missatges",
   position: (position) => `Posició ${position}`,
   private: "Missatge privat",
@@ -66,7 +66,7 @@ export const lines: Messages["lines"] = {
   sourceOnly: "Només tu",
 };
 
-export const exposure: Messages["exposure"] = {
+export const exposure: Catalog["exposure"] = {
   label: "Informe d'exposició",
   title: "Informació que quedarà compartida",
   total: "Missatges del tram",

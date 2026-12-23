@@ -1,7 +1,7 @@
 // Diálogos de protección en valenciano: borrado de pánico y frase de coacción.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 
-export const panic: Messages["panic"] = {
+export const panic: Catalog["panic"] = {
   title: "Esborrament de pànic",
   scope:
     "Estàs a punt de destruir els magatzems xifrats d'este dispositiu: expedients, claus de signatura, peticions i eixides pendents. No cal la frase.",
@@ -18,7 +18,7 @@ export const panic: Messages["panic"] = {
   all: "Esborra els dos magatzems",
 };
 
-export const duress: Messages["duress"] = {
+export const duress: Catalog["duress"] = {
   title: "Frase de coacció",
   purpose:
     "És una segona frase per a quan algú t'obligue a obrir l'aplicació. Si l'escrius en desbloquejar este mode en lloc de la teua, es destruïxen els magatzems dels dos modes i se n'obri un de buit, com en una instal·lació nova.",

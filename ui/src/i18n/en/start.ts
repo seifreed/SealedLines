@@ -1,12 +1,12 @@
 // Pantallas de entrada en inglés: inicio, almacén, expedientes y ejemplo.
 import { listFor } from "../list";
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("en");
 const list = listFor("en");
 
-export const home: Messages["home"] = {
+export const home: Catalog["home"] = {
   eyebrow: "Privacy, position by position",
   title: "Give the context.{break}Keep your privacy.",
   intro:
@@ -23,7 +23,7 @@ export const home: Messages["home"] = {
   promise: "No accounts, no syncing, no automatic sending.",
 };
 
-export const unlock: Messages["unlock"] = {
+export const unlock: Catalog["unlock"] = {
   eyebrow: "A separate vault for this mode",
   title: { existing: "Unlock vault", fresh: "Create encrypted vault" },
   advice: (minChars, maxBytes) =>
@@ -33,7 +33,7 @@ export const unlock: Messages["unlock"] = {
   submit: { existing: "Unlock", fresh: "Create vault" },
 };
 
-export const cases: Messages["cases"] = {
+export const cases: Catalog["cases"] = {
   title: "Your case files",
   import: "Import conversation",
   open: {
@@ -47,7 +47,7 @@ export const cases: Messages["cases"] = {
   next: "Next page",
 };
 
-export const demo: Messages["demo"] = {
+export const demo: Catalog["demo"] = {
   eyebrow: "Fictional example · in memory only",
   title: {
     decision: "The source decides about the context",

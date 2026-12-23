@@ -8,6 +8,7 @@ import {
 } from "react";
 import { messagesFor } from "./catalog";
 import { coreTextFor, type CoreText } from "./core";
+import { formatFor, type Format } from "./format";
 import { DEFAULT_LOCALE, type Locale } from "./locales";
 import type { Messages } from "./messages";
 
@@ -15,12 +16,19 @@ interface I18n {
   locale: Locale;
   messages: Messages;
   core: CoreText;
+  format: Format;
   setLocale: (locale: Locale) => void;
 }
 
 function i18nOf(locale: Locale, setLocale: I18n["setLocale"]): I18n {
   const messages = messagesFor(locale);
-  return { locale, messages, core: coreTextFor(messages), setLocale };
+  return {
+    locale,
+    messages,
+    core: coreTextFor(messages),
+    format: formatFor(locale),
+    setLocale,
+  };
 }
 
 const I18nContext = createContext<I18n>(
@@ -61,4 +69,9 @@ export function useLocale(): Pick<I18n, "locale" | "setLocale"> {
 /** Traductor de los textos que escribe el núcleo al idioma activo. */
 export function useCoreText(): CoreText {
   return useContext(I18nContext).core;
+}
+
+/** Composición de textos en el idioma activo: huecos, plurales, listas y cifras. */
+export function useFormat(): Format {
+  return useContext(I18nContext).format;
 }

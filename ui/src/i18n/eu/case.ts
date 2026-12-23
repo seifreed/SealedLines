@@ -1,12 +1,12 @@
 // Expediente y revisión previa a una salida, en euskera.
 import { listFor } from "../list";
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("eu");
 const list = listFor("eu");
 
-export const caseFile: Messages["caseFile"] = {
+export const caseFile: Catalog["caseFile"] = {
   eyebrow: {
     source: "Zuk bakarrik · iturriaren espedientea",
     viewer: "Hartu-agiriari lotutako irakurketa",
@@ -107,7 +107,7 @@ export const caseFile: Messages["caseFile"] = {
     "Ezin dira kendu dagoeneko partekatutako kopiak. Iturriaren espedientea ezabatzen baduzu, ezingo duzu zabaldu.",
 };
 
-export const preview: Messages["preview"] = {
+export const preview: Catalog["preview"] = {
   eyebrow: {
     delivery: "Egiaztatutako laburpena · edukirik ez gorde arte",
     outgoing: "Partekatu aurreko berrikuspena",
