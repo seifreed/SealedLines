@@ -5,9 +5,26 @@ import { homedir } from "node:os";
 import { join, relative } from "node:path";
 
 const root = process.cwd();
+// Motivo de un proceso que no terminó bien: código de arranque, señal o estado de salida.
+const outcome = (result) =>
+  result.error?.code ??
+  (result.signal ? `señal ${result.signal}` : `estado ${result.status}`);
+// Primera línea útil de stderr sin rutas: los informes y registros no llevan rutas personales.
+const excerpt = (text) =>
+  (text ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .find(Boolean)
+    ?.replace(/(?:[A-Za-z]:)?[\\/][^\s'"]*/g, "<ruta>")
+    .slice(0, 200) ?? "";
 const capture = (name, args) => {
   const result = spawnSync(name, args, { encoding: "utf8" });
-  if (result.status !== 0) throw new Error(`Falló ${name}`);
+  if (result.status !== 0) {
+    const detail = excerpt(result.stderr);
+    throw new Error(
+      `Falló ${name} ${args[0] ?? ""} (${outcome(result)})${detail ? `: ${detail}` : ""}`,
+    );
+  }
   return result.stdout.trim();
 };
 const revision =
@@ -47,7 +64,10 @@ const built = spawnSync(
   [cli, "build", ...args, "--", "--locked"],
   { env, stdio: "inherit" },
 );
-if (built.status !== 0) process.exit(built.status ?? 1);
+if (built.status !== 0) {
+  console.error(`La compilación de Tauri no se completó (${outcome(built)}).`);
+  process.exit(built.status ?? 1);
+}
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 async function manifest(path, prefix = path) {
   const files = [];

@@ -41,6 +41,8 @@ fs.mkdirSync('target/release', {recursive:true});
 fs.mkdirSync('ui/dist', {recursive:true});
 fs.writeFileSync('target/release/' + (process.platform === 'win32' ? 'sealedlines.exe' : 'sealedlines'), 'EJECUTABLE FICTICIO');
 fs.writeFileSync('ui/dist/index.html', 'INTERFAZ FICTICIA');
+if (process.env.SEALEDLINES_TEST_MUTATE === 'exit') { console.error('FALLO FICTICIO'); process.exit(3); }
+if (process.env.SEALEDLINES_TEST_MUTATE === 'signal') process.kill(process.pid, 'SIGKILL');
 if (process.env.SEALEDLINES_TEST_MUTATE === 'yes') {
   const result = require('node:child_process').spawnSync('git', ['commit', '--quiet', '--allow-empty', '-m', 'Cambio durante compilación']);
   if (result.status !== 0) process.exit(1);
@@ -77,8 +79,37 @@ if (process.env.SEALEDLINES_TEST_MUTATE === 'yes') {
     0,
   );
   assert.equal((await report()).dirty, true);
+  // Los fallos conservan su causa: estado de salida, señal y orden auxiliar que no arranca bien.
+  const exited = run(process.execPath, ["scripts/package.mjs", "--no-bundle"], {
+    SEALEDLINES_TEST_MUTATE: "exit",
+  });
+  assert.equal(exited.status, 3);
+  assert.match(
+    exited.stderr,
+    /La compilación de Tauri no se completó \(estado 3\)\./,
+  );
+  if (process.platform !== "win32") {
+    const killed = run(
+      process.execPath,
+      ["scripts/package.mjs", "--no-bundle"],
+      { SEALEDLINES_TEST_MUTATE: "signal" },
+    );
+    assert.equal(killed.status, 1);
+    assert.match(
+      killed.stderr,
+      /La compilación de Tauri no se completó \(señal SIGKILL\)\./,
+    );
+  }
+  const noRepository = run(
+    process.execPath,
+    ["scripts/package.mjs", "--no-bundle"],
+    { GIT_DIR: join(directory, "no-es-repositorio") },
+  );
+  assert.notEqual(noRepository.status, 0);
+  assert.match(noRepository.stderr, /Falló git rev-parse \(estado 128\)/);
+  assert.ok(!noRepository.stderr.includes("no-es-repositorio"));
   console.log(
-    "Procedencia local: snapshot limpio, cambio durante compilación y árbol con cambios comprobados.",
+    "Procedencia local: snapshot limpio, cambio durante compilación, árbol con cambios y causas de fallo comprobados.",
   );
 } finally {
   await rm(directory, { recursive: true });

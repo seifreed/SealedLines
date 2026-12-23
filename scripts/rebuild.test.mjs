@@ -60,6 +60,39 @@ try {
     assert.equal(report.revision, revision);
     assert.equal(report.valid, mode === "good");
     assert.equal(report.attempts.length, 2);
+    // Cada intento fallido conserva el paso y el motivo, sin rutas del temporal ni del ensayo.
+    const [first, second] = report.attempts;
+    const expected = {
+      good: [{}, {}],
+      different: [{}, {}],
+      revision: [
+        { evidence: "revision distinta de la prevista" },
+        { evidence: "revision distinta de la prevista" },
+      ],
+      failed: [{}, { step: "package", reason: "estado 1" }],
+      absent: [{}, { evidence: "artifacts/build.json: ENOENT" }],
+    }[mode];
+    for (const [attempt, want] of [
+      [first, expected[0]],
+      [second, expected[1]],
+    ]) {
+      assert.equal(attempt.step, want.step);
+      assert.equal(attempt.reason, want.reason);
+      assert.equal(attempt.evidence, want.evidence);
+    }
+    if (mode === "failed")
+      assert.match(
+        p.stderr,
+        /Reconstrucción B: falló el paso «package» \(estado 1\)\./,
+      );
+    if (mode === "absent")
+      assert.match(
+        p.stderr,
+        /Reconstrucción B: evidencia no válida \(artifacts\/build\.json: ENOENT\)\./,
+      );
+    const recorded = JSON.stringify(report.attempts);
+    assert.ok(!recorded.includes(root));
+    assert.ok(!recorded.includes("sealedlines-rebuild-"));
     const a = JSON.parse(
       await readFile(join(root, "artifacts/rebuild-A.json"), "utf8"),
     );

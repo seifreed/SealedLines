@@ -15,9 +15,22 @@ import { importJWK, compactVerify, CompactSign } from "jose";
 import { SdJwtInstance } from "@sd-jwt/core";
 
 const directory = await mkdtemp(join(tmpdir(), "sealedlines-interop-"));
+// La salida de cargo se captura para no ensuciar un ensayo correcto; si falla, se muestra entera
+// junto al motivo, que de otro modo se perdería tras la aserción.
+function cargo(args, options, expectation) {
+  const result = spawnSync("cargo", args, { encoding: "utf8", ...options });
+  if (result.status !== 0) {
+    process.stderr.write(result.stdout ?? "");
+    process.stderr.write(result.stderr ?? "");
+    const reason =
+      result.error?.code ??
+      (result.signal ? `señal ${result.signal}` : `estado ${result.status}`);
+    console.error(`Falló cargo ${args[0]} (${reason}).`);
+  }
+  assert.equal(result.status, 0, expectation);
+}
 try {
-  const generated = spawnSync(
-    "cargo",
+  cargo(
     [
       "run",
       "--locked",
@@ -29,11 +42,7 @@ try {
       "--",
       directory,
     ],
-    { encoding: "utf8" },
-  );
-  assert.equal(
-    generated.status,
-    0,
+    {},
     "El generador Rust debe completar el ensayo",
   );
   const read = async (name) =>
@@ -160,8 +169,7 @@ try {
       delivery: await makeDelivery("grant", 2),
     }),
   );
-  const checked = spawnSync(
-    "cargo",
+  cargo(
     [
       "test",
       "--locked",
@@ -171,14 +179,7 @@ try {
       "--",
       "--ignored",
     ],
-    {
-      encoding: "utf8",
-      env: { ...process.env, SEALEDLINES_INTEROP_DIR: directory },
-    },
-  );
-  assert.equal(
-    checked.status,
-    0,
+    { env: { ...process.env, SEALEDLINES_INTEROP_DIR: directory } },
     "Rust debe aceptar la emisión nueva de la segunda implementación",
   );
   console.log(

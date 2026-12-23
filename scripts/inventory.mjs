@@ -71,8 +71,12 @@ async function supplemental(ref, component) {
 async function notices(directory, component, native = false) {
   const found = [];
   async function scan(path, depth) {
+    // Solo se tolera la carpeta ausente; cualquier otro fallo de lectura debe verse.
     for (const entry of await readdir(path, { withFileTypes: true }).catch(
-      () => [],
+      (error) => {
+        if (error.code === "ENOENT") return [];
+        throw error;
+      },
     )) {
       const file = join(path, entry.name);
       if (
