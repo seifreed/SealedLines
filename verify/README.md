@@ -57,12 +57,35 @@ La línea nunca incluye contenido de los archivos, argumentos, rutas ni mensajes
 
 Como módulo, `verifyChain` rechaza con `VerifyError`, cuyas propiedades `code` y `file` llevan esos mismos valores; `E_USAGE` indica que se aportó solo uno de los dos archivos del par petición/ampliación (en la línea de órdenes, los errores de uso salen con 2). El error original de una biblioteca queda en `cause` y no debe mostrarse: puede contener valores de los archivos.
 
+## Estructura
+
+Cada módulo tiene un solo propósito; `verify.mjs` es la única entrada como biblioteca y `cli.mjs` la de la línea de órdenes.
+
+| Módulo | Contenido |
+| --- | --- |
+| `verify.mjs` | API pública (`verifyChain`, `document`, `VerifyError`, `CODES`, `MAX_FILE`) y orquestación de la cadena inicial/petición/ampliación. |
+| `delivery.mjs` | Comprobación de una entrega: orden de firma exterior, recibo, perfil, revelaciones y posiciones. |
+| `jws.mjs` | Verificación de una JWS compacta con `jose` y lectura de su contenido. |
+| `receipt.mjs` | Perfil del recibo: partes de la presentación, nombres de posición, resúmenes y posiciones declaradas. |
+| `disclosures.mjs` | Revelaciones, verificación SD-JWT con `@sd-jwt/core` y líneas resultantes. |
+| `document.mjs` | Lectura estricta de JSON y validación contra el contrato de su versión. |
+| `schemas.mjs` | Carga perezosa de los contratos de `schemas/`. |
+| `encoding.mjs` | Base64url canónico y resumen SHA-256. |
+| `limits.mjs` | Única fuente de límites y tamaños. |
+| `errors.mjs` | Códigos, `VerifyError` y atribución de un fallo a su archivo. |
+| `types.mjs` | Tipos de datos en JSDoc; no contiene código. |
+| `input.mjs` | Lectura acotada de los archivos de la línea de órdenes. |
+| `cli.mjs` | Opciones, informe y línea de error. |
+
 ## Comprobar la herramienta
 
 ```sh
 npm --prefix verify test
+npm --prefix verify run typecheck
 npm --prefix verify audit
 npm --prefix verify outdated
 ```
+
+`typecheck` comprueba los tipos JSDoc de los módulos con `checkJs` y `strict` (`verify/tsconfig.json`). Usa el TypeScript del entorno completo, así que necesita `npm ci` en la raíz; el verificador no lo instala ni lo necesita para ejecutarse.
 
 Diecinueve pruebas cubren los cinco contratos originales, los ejemplos y emisiones nuevas del formato 2 (cubo completo, señuelos de la biblioteca, tamaño de archivo independiente del tamaño real, mezcla de versiones), casos nuevos con claves efímeras, firmas interior/exterior, perfil con firmas nuevas válidas, discrepancias de contexto, JSON estricto, el código y el archivo de cada clase de fallo y la salida del CLI: mensajes exactos de stderr, errores de uso, escapado para terminal y ausencia de esquemas o dependencias. El intercambio de desarrollo también comprueba emisiones Rust nuevas con este módulo. La ejecución sin red se ha contrastado en contenedor Linux ARM64; no es una auditoría externa ni una prueba nativa de Windows.
