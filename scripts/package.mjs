@@ -5,6 +5,16 @@ import { sha256 } from "./lib/hash.mjs";
 import { capture, outcome, run } from "./lib/process.mjs";
 import { byLocale, relativePosix, walkFiles } from "./lib/walk.mjs";
 
+/**
+ * Lo que se sabe de la compilación antes de redactar su informe.
+ * @typedef {object} BuildRun
+ * @property {string} revision Revisión al empezar.
+ * @property {string} statusBefore Estado del árbol al empezar.
+ * @property {NodeJS.ProcessEnv} env Entorno con el que se compiló.
+ * @property {string[]} args Argumentos pasados a Tauri.
+ */
+
+/** @type {Record<string, string>} */
 const DEFAULT_BUNDLE = { darwin: "app", win32: "nsis", linux: "deb" };
 
 const currentRevision = () =>
@@ -13,9 +23,15 @@ const sourceStatus = () =>
   process.env.SEALEDLINES_SOURCE_DIRTY === undefined
     ? capture("git", ["status", "--porcelain"])
     : process.env.SEALEDLINES_SOURCE_DIRTY;
+/** @param {string} status */
 const isDirty = (status) => status !== "" && status !== "false";
 
 // Entorno de una compilación repetible: revisión y fecha fijadas, sin rutas personales.
+/**
+ * @param {string} root
+ * @param {string} revision
+ * @returns {NodeJS.ProcessEnv}
+ */
 function buildEnvironment(root, revision) {
   const cargoHome = process.env.CARGO_HOME ?? join(homedir(), ".cargo");
   return {
@@ -37,9 +53,11 @@ function buildEnvironment(root, revision) {
   };
 }
 
+/** @param {string[]} argv */
 const bundleArguments = (argv) =>
   argv.length ? argv : ["--bundles", DEFAULT_BUNDLE[process.platform]];
 
+/** @param {string} directory */
 async function manifest(directory) {
   const files = [];
   for await (const file of walkFiles(directory, { compare: byLocale }))
@@ -50,15 +68,24 @@ async function manifest(directory) {
   return files;
 }
 
+/**
+ * @param {string} target
+ * @param {string[]} args
+ */
 async function bundleManifest(target, args) {
   try {
     return await manifest(join(target, "release/bundle"));
   } catch (error) {
-    if (args.includes("--no-bundle") && error.code === "ENOENT") return [];
+    const { code } = /** @type {NodeJS.ErrnoException} */ (error);
+    if (args.includes("--no-bundle") && code === "ENOENT") return [];
     throw error;
   }
 }
 
+/**
+ * @param {string} target
+ * @param {string[]} args
+ */
 function verifySignature(target, args) {
   if (process.platform !== "darwin" || args.includes("--no-bundle")) return;
   const app = join(target, "release/bundle/macos/SealedLines.app");
@@ -75,6 +102,10 @@ const npmVersion = () =>
     : // En Windows npm es un .cmd y Node solo lo ejecuta a través del intérprete.
       capture("npm", ["--version"], { shell: process.platform === "win32" });
 
+/**
+ * @param {BuildRun} build
+ * @param {string} target
+ */
 async function buildReport(build, target) {
   const executable = join(
     target,

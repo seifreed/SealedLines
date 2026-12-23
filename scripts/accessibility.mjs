@@ -42,6 +42,10 @@ export function parseRules(css) {
   return rules;
 }
 
+/**
+ * @param {string} body
+ * @param {string} property
+ */
 const declared = (body, property) =>
   body.match(
     new RegExp(
@@ -50,6 +54,7 @@ const declared = (body, property) =>
     ),
   )?.[1];
 
+/** @param {string} literal */
 function normalize(literal) {
   if (literal === "white") return "#ffffff";
   if (literal.length === 4)
@@ -58,6 +63,12 @@ function normalize(literal) {
 }
 
 // Sigue una cadena de `var(--x)` por las variables de `:root` hasta un color literal.
+/**
+ * @param {Map<string, string>} rules
+ * @param {string} value
+ * @param {string[]} [seen]
+ * @returns {string}
+ */
 function resolve(rules, value, seen = []) {
   const name = /^var\(\s*(--[\w-]+)\s*\)$/i.exec(value)?.[1];
   if (!name) return value;
@@ -89,9 +100,9 @@ export function color(rules, selector, property) {
  * @returns {number} Valor entre 0 (negro) y 1 (blanco).
  */
 export function luminance(hex) {
-  const channels = hex
-    .slice(1)
-    .match(/../g)
+  const parts = hex.slice(1).match(/../g);
+  assert.ok(parts, "Color sin canales");
+  const channels = parts
     .map((part) => parseInt(part, 16) / 255)
     .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
   return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
