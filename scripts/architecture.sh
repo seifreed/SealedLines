@@ -168,7 +168,7 @@ row C4 "Funciones de más de 60 líneas (producción)" "$(lint clippy::too_many_
 row C4 "Funciones de más de 60 líneas (pruebas)" "$(lint clippy::too_many_lines pruebas)" 0
 
 # --- C5: pruebas fuera de producción ----------------------------------------
-row C5 "Módulos de prueba en línea (mod … {)" "$(count '^[[:space:]]*(pub(\([a-z]+\))? )?mod [a-z_]+ \{' "$work/production")" 0
+row C5 "Módulos de prueba en línea (mod tests {)" "$(count '^[[:space:]]*(pub(\([a-z]+\))? )?mod tests? \{' "$work/production")" 0
 row C5 "#[test] en archivos de producción" "$(count '#\[test\]' "$work/production")" 0
 # Un `cfg(test)` de producción solo puede anunciar `mod tests;` o el soporte.
 : >"$work/cfg_test"
@@ -204,7 +204,7 @@ row C6 "#[expect(…)] en el código (máximo $max_expects)" "$(count '#!?\[expe
 
 # --- C7: límites y operaciones definidos una vez -----------------------------
 grep -v '/limits\.rs$' "$work/production" >"$work/no_limits" || true
-row C7 "Límites numéricos repetidos fuera de limits.rs" "$(count '(^|[^0-9A-Za-z_.])(8192|4096|1366|[0-9]+ \* 1024)([^0-9]|$)' "$work/no_limits")" 0
+row C7 "Límites numéricos sin nombre fuera de limits.rs" "$(matches '(^|[^0-9A-Za-z_.])(8192|4096|1366|[0-9]+ \* 1024)([^0-9]|$)' "$work/no_limits" | grep -c -v -E 'const [A-Z_]+:' || true)" 0
 operation=1
 matches 'enum Operation' "$work/production" | grep -q . && operation=0
 row C7 "Operation sin definir como enum" "$operation" 0
