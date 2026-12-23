@@ -1,4 +1,5 @@
 import { readFile, stat } from "node:fs/promises";
+import { parseJson, requireRecord } from "../lib/json.mjs";
 import { collectNotices, collectSupplemental } from "./notices.mjs";
 import { spdx, sri } from "./parse.mjs";
 import { provenance, web } from "./provenance.mjs";
@@ -20,8 +21,15 @@ const NOTICE_PROVIDERS = [
   ["@rolldown/binding-", "rolldown"],
 ];
 
-/** @param {string} path */
-const readJson = async (path) => JSON.parse(await readFile(path, "utf8"));
+/**
+ * `package.json` de un paquete instalado. La ruta es relativa al repositorio.
+ * @param {string} path Carpeta del paquete.
+ * @returns {Promise<NpmManifest & { version?: unknown }>}
+ */
+async function readManifest(path) {
+  const file = `${path}/package.json`;
+  return requireRecord(parseJson(await readFile(file, "utf8"), file), file);
+}
 
 /**
  * Resuelve un nombre como lo hace Node, subiendo por los `node_modules` anidados.
@@ -137,7 +145,7 @@ async function countNotices(notices, installed) {
   const provider = noticeProvider(name);
   if (count || !provider) return count;
   const parent = `node_modules/${provider}`;
-  if ((await readJson(`${parent}/package.json`)).version !== entry.version)
+  if ((await readManifest(parent)).version !== entry.version)
     throw new Error(`Versión de avisos distinta: ${name}`);
   return collectNotices(
     notices,
@@ -168,7 +176,7 @@ export async function collectNpm({ lock, node, notices }) {
     if (!(await isInstalled(path, entry))) continue;
     const name = entry.name ?? path.split("node_modules/").pop() ?? path;
     const ref = `pkg:npm/${name.replace("@", "%40")}@${entry.version}`;
-    const manifest = await readJson(`${path}/package.json`);
+    const manifest = await readManifest(path);
     refs.set(path, ref);
     components.push(npmComponent({ name, ref, entry, manifest }));
     // Lo que se ejecuta con Node durante la compilación depende de ese entorno;
