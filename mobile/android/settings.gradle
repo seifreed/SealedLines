@@ -1,0 +1,18 @@
+// SealedLines Verify para Android. Solo complementos y repositorios oficiales;
+// la aplicación no tiene dependencias de terceros en tiempo de ejecución.
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = 'sealedlines-verify'
+include ':app'

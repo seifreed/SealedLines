@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SealedLines Verify</string>
+
+    <string name="home_title">Comprobar una entrega</string>
+    <string name="home_intro">Abre el archivo .slines que te han enviado o lee los códigos de la otra pantalla. La comprobación se hace en este teléfono: no se guarda nada y la aplicación no tiene acceso a la red.</string>
+    <string name="open_file">Abrir un archivo</string>
+    <string name="scan_codes">Leer códigos con la cámara</string>
+    <string name="disclaimer_title">Qué demuestra y qué no</string>
+    <string name="disclaimer">SealedLines comprueba que las posiciones visibles pertenecen a un tramo firmado localmente por quien lo emitió. No es un certificado de autenticidad de WhatsApp ni una prueba de autoría, fechas reales, veracidad o validez judicial. La referencia del recibo debe cotejarse con la fuente por otro canal de confianza.</string>
+    <string name="scope">Esta aplicación solo comprueba entregas iniciales. Para pedir contexto, incorporar ampliaciones o preparar entregas usa SealedLines de escritorio.</string>
+
+    <string name="scan_title">Leer con la cámara</string>
+    <string name="scan_hint">Apunta a los códigos de la otra pantalla y mantén el teléfono quieto. Las imágenes se analizan aquí y no se guardan.</string>
+    <string name="scan_waiting">Buscando códigos…</string>
+    <string name="scan_progress">Tramas recibidas: %1$d de %2$d</string>
+    <string name="scan_cancel">Cancelar la lectura</string>
+    <string name="camera_preview">Imagen de la cámara</string>
+    <string name="camera_denied">No hay permiso para usar la cámara. Puedes concederlo en los ajustes del sistema o abrir un archivo.</string>
+    <string name="camera_unavailable">No se pudo usar la cámara. Abre un archivo en su lugar.</string>
+
+    <string name="working">Comprobando…</string>
+    <string name="file_unreadable">No se pudo abrir ese archivo.</string>
+
+    <string name="verified_title">Entrega comprobada</string>
+    <string name="verified_body">Las dos firmas son válidas y las posiciones visibles pertenecen a este recibo.</string>
+    <string name="rejected_title">Entrega no válida</string>
+    <string name="unsupported_title">No es una entrega inicial</string>
+    <string name="error_code">Código: %1$s</string>
+    <string name="reference_title">Referencia del recibo</string>
+    <string name="reference_help">Pide a la fuente que te dicte su referencia por otro canal (en persona o por teléfono) y cotéjala aquí. Si no coincide, no te fíes de esta entrega.</string>
+    <string name="reference_label">Referencia que te ha dado la fuente</string>
+    <string name="compare">Cotejar</string>
+    <string name="compare_matched">Coincide con la referencia de este recibo.</string>
+    <string name="compare_unavailable">No hay ningún recibo comprobado.</string>
+    <string name="lines_title">Posiciones del recibo</string>
+    <plurals name="lines_summary_revealed">
+        <item quantity="one">%1$d mensaje a la vista</item>
+        <item quantity="other">%1$d mensajes a la vista</item>
+    </plurals>
+    <plurals name="lines_summary_private">
+        <item quantity="one">%1$d posición privada</item>
+        <item quantity="other">%1$d posiciones privadas</item>
+    </plurals>
+    <string name="lines_summary">%1$s y %2$s.</string>
+    <string name="line_revealed">Posición %1$d · %2$s</string>
+    <string name="line_private">Posición %1$d · Mensaje privado</string>
+    <string name="again">Comprobar otra entrega</string>
+</resources>
