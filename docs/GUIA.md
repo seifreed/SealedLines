@@ -113,6 +113,18 @@ Ten en cuenta:
 
 El cifrado protege el almacén cerrado. No garantiza borrado físico, ausencia de capturas, limpieza de todas las copias de memoria del sistema ni revocación de archivos compartidos. Una copia antigua del almacén puede omitir autorizaciones posteriores que la aplicación no puede conocer.
 
+## Idioma de la interfaz
+
+La aplicación está en castellano, inglés, catalán, valenciano, euskera, gallego y aranés. Al abrirla usa el primer idioma de las preferencias de tu sistema que tenga; si no tiene ninguno, el castellano.
+
+Para cambiarlo, usa la lista **Idioma** de la cabecera, a la izquierda de «Ampliar al 200 %». Cada idioma aparece con su propio nombre (Castellano, English, Català, Valencià, Euskara, Galego, Aranés), así que puedes encontrarlo aunque la pantalla esté en una lengua que no lees. Con el teclado: llega a la lista con Tab y elige con las flechas. El cambio es inmediato, no cierra el almacén y no borra lo que estés escribiendo.
+
+La elección no se guarda: dura hasta que cierres la aplicación. La próxima vez empezará otra vez en el idioma de tu sistema. La aplicación no usa almacenamiento web y no escribe preferencias fuera del almacén cifrado.
+
+**Las traducciones no las ha revisado ningún hablante nativo.** Se han escrito con cuidado y con un glosario por idioma, pero puede haber errores, sobre todo en euskera y aranés. El valenciano usa las formas de la Acadèmia Valenciana de la Llengua y el aranés la norma del Conselh Generau d'Aran. Si ves una frase incorrecta o poco natural, se agradece la corrección: abre una incidencia en el repositorio indicando el idioma, el texto que aparece y el que propones. En caso de duda sobre el sentido de una advertencia, vale el texto en castellano.
+
+Siguen en castellano el diálogo del sistema para elegir archivos (el nombre del filtro), el registro de diagnóstico y esta guía.
+
 ## Accesibilidad y ejemplo
 
 Hay foco visible, controles etiquetados y mensajes de estado. Los estados privados, autorizados y nuevos se expresan con texto. Usa Tab y Mayús+Tab para navegar, espacio para casillas y Escape para cancelar confirmaciones. Los botones de la cabecera controlan el zoom nativo. La disposición pasa a una columna en ventanas pequeñas y respeta reducción de movimiento. La auditoría automática no sustituye las pruebas con lectores de pantalla y participantes.

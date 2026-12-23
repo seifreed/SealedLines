@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { I18nProvider } from "./i18n/I18nProvider";
+import { detectLocale } from "./i18n/locales";
 import { installGlobalReporting, reportUiError } from "./ipc/report";
 import "./styles/index.css";
 installGlobalReporting();
@@ -15,7 +16,7 @@ createRoot(root, {
   },
   onRecoverableError: () => undefined,
 }).render(
-  <I18nProvider>
+  <I18nProvider locale={detectLocale(navigator.languages)}>
     <ErrorBoundary onError={() => reportUiError("render")}>
       <App />
     </ErrorBoundary>

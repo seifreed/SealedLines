@@ -6,11 +6,15 @@ const BYTES_PER_MEGABYTE = 1024 * 1024;
  * `group` y tamaños en megabytes, con un decimal como mucho.
  */
 export function numbersFor(locale: string, group: string) {
-  const integers = new Intl.NumberFormat(locale, {
+  // Sin datos del idioma (el aranés), `Intl` usaría los del sistema: rigen los
+  // del castellano, que comparte la coma decimal.
+  const data =
+    Intl.NumberFormat.supportedLocalesOf(locale).length > 0 ? locale : "es";
+  const integers = new Intl.NumberFormat(data, {
     maximumFractionDigits: 0,
     useGrouping: "always",
   });
-  const decimals = new Intl.NumberFormat(locale, {
+  const decimals = new Intl.NumberFormat(data, {
     maximumFractionDigits: 1,
     useGrouping: false,
   });

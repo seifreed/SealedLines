@@ -1,8 +1,9 @@
 import { useMessages } from "../i18n/I18nProvider";
 import { Rich } from "../i18n/Rich";
 import type { Mode } from "../ipc/types";
+import { LanguageSelect } from "./LanguageSelect";
 
-/** Cabecera fija: identidad, modo, tamaño del texto, bloqueo y pánico. */
+/** Cabecera fija: identidad, modo, idioma, tamaño del texto, bloqueo y pánico. */
 export function AppHeader({
   mode,
   locked,
@@ -34,6 +35,7 @@ export function AppHeader({
       </button>
       <span>{mode ? t.taglines[mode] : t.motto}</span>
       <div className="header-actions">
+        <LanguageSelect />
         <button onClick={onZoom}>
           {largeText ? t.zoomOut(zoomPercent) : t.zoomIn(zoomPercent)}
         </button>

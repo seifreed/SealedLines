@@ -5,9 +5,12 @@
 // fuentes, sin depender de ellas.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { LOCALES } from "../i18n/locales";
 
 const root = join(import.meta.dirname, "..");
-/** Fuentes de la interfaz: sin pruebas, sin su soporte y sin el catálogo. */
+/** Catálogo de un idioma: `i18n/es.ts`, `i18n/gl/case.ts`… */
+const CATALOG = new RegExp(`^i18n/(${LOCALES.join("|")})[./]`);
+/** Fuentes de la interfaz: sin pruebas, sin su soporte y sin los catálogos. */
 const sources = readdirSync(root, { recursive: true, encoding: "utf8" })
   .map((name) => name.replaceAll("\\", "/"))
   .filter(
@@ -15,7 +18,7 @@ const sources = readdirSync(root, { recursive: true, encoding: "utf8" })
       /\.tsx?$/.test(name) &&
       !/\.test\.tsx?$/.test(name) &&
       !name.startsWith("test/") &&
-      !name.startsWith("i18n/es"),
+      !CATALOG.test(name),
   );
 
 /** Formas que tenían las reglas retiradas, y dónde se admite cada una. */
@@ -70,19 +73,21 @@ const FORBIDDEN: [string, RegExp, string[]][] = [
   ],
 ];
 
-/** Textos del catálogo, sin comentarios. */
-const catalog = readdirSync(join(root, "i18n/es"), { encoding: "utf8" })
-  .filter((name) => name.endsWith(".ts"))
-  .map((name): [string, string] => [
-    name,
-    readFileSync(join(root, "i18n/es", name), "utf8").replace(
-      /\/\*[\s\S]*?\*\/|\/\/.*$/gm,
-      "",
-    ),
-  ]);
+/** Textos de los siete catálogos, sin comentarios. */
+const catalog = LOCALES.flatMap((locale) =>
+  readdirSync(join(root, "i18n", locale), { encoding: "utf8" })
+    .filter((name) => name.endsWith(".ts"))
+    .map((name): [string, string] => [
+      `${locale}/${name}`,
+      readFileSync(join(root, "i18n", locale, name), "utf8").replace(
+        /\/\*[\s\S]*?\*\/|\/\/.*$/gm,
+        "",
+      ),
+    ]),
+);
 
 it("la proyección decide: el catálogo no escribe ninguna cifra, las interpola", () => {
-  expect(catalog.length).toBeGreaterThan(4);
+  expect(catalog.length).toBeGreaterThan(4 * LOCALES.length);
   const figure = /\d{2,}/;
   expect(catalog.filter(([, text]) => figure.test(text))).toEqual([]);
   // La comprobación reconoce lo que busca.

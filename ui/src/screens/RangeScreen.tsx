@@ -1,6 +1,6 @@
 import { Lines } from "../components/Lines";
 import { ScreenTitle } from "../components/ScreenTitle";
-import { useMessages } from "../i18n/I18nProvider";
+import { useCoreText, useMessages } from "../i18n/I18nProvider";
 import type { ScreenOf } from "../ipc/types";
 import type { Send } from "../state/useController";
 import type { Form, RangeChecks } from "../state/useForms";
@@ -23,6 +23,7 @@ export function RangeScreen({
   send: Send;
 }) {
   const t = useMessages().range;
+  const core = useCoreText();
   const { checks } = form.value;
   const toggle = (name: keyof RangeChecks, checked: boolean) =>
     form.set((old) => ({ checks: { ...old.checks, [name]: checked } }));
@@ -32,7 +33,7 @@ export function RangeScreen({
       <Lines lines={screen.lines} />
       {screen.warnings.map((warning) => (
         <p className="warning" key={warning}>
-          {warning}
+          {core(warning)}
         </p>
       ))}
       <p>{t.note}</p>

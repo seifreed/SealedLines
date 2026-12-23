@@ -10,8 +10,11 @@ import {
   revealed,
   show,
 } from "../test/harness";
+import { CATALOGS, LOCALES, type Locale } from "./catalog";
 import { es } from "./es";
 import { listFor } from "./list";
+import { numbersFor } from "./number";
+import { hasIntlData, pluralFor } from "./plural";
 
 it("plurales: un solo mensaje, registro o posición se dice en singular", () => {
   expect(es.draft.count(1, 1)).toBe("Vas a compartir 1 de 1 mensaje.");
@@ -97,3 +100,105 @@ it("estados: el catálogo nombra cada estado que da el núcleo", async () => {
   expect(cancelled?.querySelectorAll("button")).toHaveLength(1);
   expect(cancelled?.textContent).toContain("Reactivar petición");
 });
+
+const FORMS = { one: "uno", other: "varios" };
+const COUNTS = [0, 1, 2, 3, 11, 21, 100];
+const LISTS = [
+  [],
+  ["02"],
+  ["02", "03"],
+  ["02", "03", "04"],
+  ["1", "2", "3", "4"],
+];
+
+it("plurales: `Intl` no trae datos del aranés en este motor y sí de los otros seis", () => {
+  const without = LOCALES.filter(
+    (locale) => !hasIntlData(Intl.PluralRules, locale),
+  );
+  expect(without).toEqual(["oc-aranes"]);
+  expect(hasIntlData(Intl.ListFormat, "oc-aranes")).toBe(false);
+  // Sin la reserva, `Intl` enumeraría en el idioma del sistema sin avisar.
+  expect(new Intl.ListFormat("oc-aranes").resolvedOptions().locale).not.toMatch(
+    /^oc/,
+  );
+});
+
+it.each(LOCALES.filter((locale) => locale !== "oc-aranes"))(
+  "plurales: la reserva de «%s» da lo mismo que `Intl`",
+  (locale) => {
+    const native = pluralFor(locale, true);
+    const fallback = pluralFor(locale, false);
+    for (const count of COUNTS)
+      expect(fallback(count, FORMS)).toBe(native(count, FORMS));
+    const nativeList = listFor(locale, true);
+    const fallbackList = listFor(locale, false);
+    for (const items of LISTS)
+      expect(fallbackList(items)).toBe(nativeList(items));
+  },
+);
+
+it("plurales: el aranés usa su reserva: singular solo para el uno y enumeración con «e»", () => {
+  const plural = pluralFor("oc-aranes");
+  expect(COUNTS.map((count) => plural(count, FORMS))).toEqual([
+    "varios",
+    "uno",
+    "varios",
+    "varios",
+    "varios",
+    "varios",
+    "varios",
+  ]);
+  expect(plural(1, { other: "siempre" })).toBe("siempre");
+  const list = listFor("oc-aranes");
+  expect(LISTS.map(list)).toEqual([
+    "",
+    "02",
+    "02 e 03",
+    "02, 03 e 04",
+    "1, 2, 3 e 4",
+  ]);
+  const { positions } = CATALOGS["oc-aranes"].preview;
+  expect(positions(["02", "03", "04"])).toBe("02, 03 e 04");
+  // Tampoco las cifras toman el formato del sistema: millares y coma decimal.
+  const numbers = numbersFor("oc-aranes", " ");
+  expect(numbers.integer(50_000)).toBe("50 000");
+  expect(numbers.megabytes(1_572_864)).toBe("1,5");
+});
+
+/** Conjunción con la que cada idioma cierra una enumeración. */
+const CONJUNCTION: Record<Locale, string> = {
+  es: "02, 03 y 04",
+  en: "02, 03, and 04",
+  ca: "02, 03 i 04",
+  "ca-valencia": "02, 03 i 04",
+  eu: "02, 03 eta 04",
+  gl: "02, 03 e 04",
+  "oc-aranes": "02, 03 e 04",
+};
+
+it.each(LOCALES)(
+  "plurales: «%s» enumera y concuerda con su propia gramática",
+  (locale) => {
+    const t = CATALOGS[locale];
+    expect(t.preview.positions(["02", "03", "04"])).toBe(CONJUNCTION[locale]);
+    // Singular y plural son frases distintas, y cada una enseña su cantidad.
+    for (const phrase of [
+      (count: number) => t.draft.count(1, count),
+      (count: number) => t.caseFile.authorized.count(1, count),
+      (count: number) => t.review.summary(count, "Telegram Desktop"),
+      (count: number) => t.codes.instructions(count, 913),
+    ]) {
+      const one = phrase(1).replaceAll("1", "#");
+      const many = phrase(5).replaceAll("5", "#");
+      expect(one).not.toBe(many);
+      expect(phrase(2).replaceAll("2", "#")).toBe(many);
+      expect(phrase(0).replaceAll("0", "#")).toBe(many);
+    }
+    expect(t.preview.summary.plain("02", 1)).not.toBe(
+      t.preview.summary.plain("02", 2),
+    );
+    expect(t.preview.summary.labelled(1)).not.toBe(
+      t.preview.summary.labelled(2),
+    );
+  },
+);

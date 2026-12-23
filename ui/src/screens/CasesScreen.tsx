@@ -1,6 +1,6 @@
 import { ScreenTitle } from "../components/ScreenTitle";
 import { Pager } from "../components/Pager";
-import { useMessages } from "../i18n/I18nProvider";
+import { useCoreText, useMessages } from "../i18n/I18nProvider";
 import type { Mode, ScreenOf } from "../ipc/types";
 import type { Send } from "../state/useController";
 
@@ -17,6 +17,7 @@ export function CasesScreen({
   onDuress: () => void;
 }) {
   const t = useMessages().cases;
+  const core = useCoreText();
   const source = mode === "source";
   return (
     <>
@@ -45,7 +46,7 @@ export function CasesScreen({
           {screen.cases.map((c) => (
             <li key={c.id}>
               <button onClick={() => send({ type: "open_case", id: c.id })}>
-                <strong>{c.label}</strong>
+                <strong>{core(c.label, "labels")}</strong>
                 <small>{c.id}</small>
               </button>
             </li>

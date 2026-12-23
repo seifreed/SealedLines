@@ -70,6 +70,23 @@ form {
 .check input {
   margin-top: 0.25rem;
 }
+select {
+  font: inherit;
+  border: 1px solid var(--color-button-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-button-text);
+  padding: var(--control-padding) var(--space-sm);
+  min-height: var(--target-min-size);
+  max-width: 100%;
+}
+/* Selector de idioma de la cabecera: etiqueta y lista en una línea. */
+.language {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: 0;
+}
 progress {
   display: block;
   width: min(100%, 34rem);
