@@ -1,0 +1,170 @@
+# Verificación manual de uso real
+
+Lista de comprobación para una persona delante de un equipo con Windows, GNU/Linux o macOS. Cubre lo que la integración continua no puede ver: la CI compila, prueba y empaqueta, pero no abre la ventana, no usa una cámara y no instala el paquete en un escritorio.
+
+**Este documento no contiene resultados.** Ejecuciones registradas hasta hoy: ninguna. Cada ejecución se añade al final copiando la hoja de registro. Una casilla solo se marca si se ha visto en pantalla en esa ejecución; lo que no se pudo probar se anota como «no probado», con el motivo.
+
+Usa solo material ficticio: la conversación de `examples/whatsapp/android.txt` (tres mensajes y un aviso del sistema) y frases inventadas para la prueba. Para el intercambio hacen falta dos equipos, o dos cuentas de usuario; para el intercambio por códigos, dos equipos y una cámara.
+
+## Hoja de registro
+
+Una por equipo y ejecución.
+
+```text
+Fecha:
+Quién lo ejecuta (iniciales o alias):
+Sistema, versión y arquitectura (p. ej. Windows 11 24H2 x64):
+Equipo (marca y modelo) y cámara (integrada o externa, modelo):
+Entorno de escritorio y servidor gráfico (solo Linux; p. ej. GNOME 48, Wayland):
+Versión de SealedLines:
+Origen del paquete (release y nombre del archivo, o compilado desde el código):
+SHA-256 del paquete y si coincide con SHA256SUMS (sí/no/no aplica):
+Equipo recién instalado o cuenta nueva, sin almacenes anteriores (sí/no):
+Conexión de red durante la prueba (desconectada/conectada):
+```
+
+En cada casilla: `[x]` visto, `[ ]` no probado, `[!]` falla. En «Resultado» va lo observado cuando difiere de lo esperado, y el motivo de lo no probado.
+
+## 1. Instalación
+
+Común:
+
+- [ ] La huella SHA-256 del paquete descargado coincide con la de `SHA256SUMS`. Resultado:
+- [ ] El paquete se instala sin privilegios o herramientas distintos de los que pide el propio instalador. Resultado:
+- [ ] La instalación termina **sin conexión de red** (cable y wifi desconectados). Resultado:
+- [ ] La aplicación aparece en el menú o lanzador del sistema con su nombre e icono. Resultado:
+
+Windows (instalador NSIS):
+
+- [ ] Aviso de SmartScreen anotado tal cual aparece (el instalador no lleva firma de distribución). Resultado:
+- [ ] WebView2 se instala desde el propio instalador, sin descarga. Resultado:
+- [ ] La desinstalación desde «Aplicaciones instaladas» funciona. Anotar si quedan los almacenes en la carpeta de datos. Resultado:
+
+GNU/Linux (paquete deb):
+
+- [ ] `sudo apt install ./SealedLines_*.deb` resuelve las dependencias, incluidos `xdg-desktop-portal` y `xdg-desktop-portal-gtk`. Resultado:
+- [ ] `apt remove` desinstala. Anotar si quedan los almacenes en la carpeta de datos. Resultado:
+
+macOS (DMG):
+
+- [ ] Aviso de Gatekeeper anotado tal cual aparece (la aplicación no está notarizada) y pasos exactos que hicieron falta para abrirla. Resultado:
+- [ ] `codesign --verify --deep --strict` sobre la aplicación instalada no informa de errores. Resultado:
+
+## 2. Primer arranque
+
+- [ ] La ventana se abre y muestra la pantalla inicial en castellano, con las opciones de preparar una entrega, comprobar una entrega y probar con una conversación ficticia. Resultado:
+- [ ] **Probar con una conversación ficticia** se recorre entero: pedir el 02, denegar, pedir otra vez, autorizar, comprobar una copia modificada, intentar continuar con otro recibo, ver qué conoce el destinatario y salir. Resultado:
+- [ ] Con la red desconectada todo lo anterior funciona igual. Resultado:
+- [ ] Con la red conectada y un monitor de conexiones del sistema abierto, la aplicación no abre ninguna conexión durante el recorrido. Herramienta usada y resultado:
+- [ ] «Ampliar al 200 %» y «Volver al 100 %» cambian el tamaño y la ventana sigue siendo utilizable. Resultado:
+- [ ] El recorrido del ejemplo se completa solo con teclado (Tab, Mayús+Tab, espacio, Intro, Escape) y el foco se ve siempre. Resultado:
+- [ ] Con el lector de pantalla del sistema (Narrador, Orca o VoiceOver) se anuncian los botones y los estados «Mensaje privado», autorizado y nuevo. Lector usado y resultado:
+
+## 3. Crear el almacén e importar
+
+- [ ] **Preparar una entrega** pide crear el almacén; una frase de menos de 15 caracteres se rechaza con una explicación. Resultado:
+- [ ] El almacén se crea con una frase válida repetida. Resultado:
+- [ ] **Importar conversación** abre el selector de archivos nativo del sistema. Resultado:
+- [ ] `examples/whatsapp/android.txt` se importa: tres mensajes y el aviso del sistema como barrera. Resultado:
+- [ ] Un archivo que no es una exportación (por ejemplo `examples/whatsapp/no-reconocido.txt`) se rechaza con una explicación, sin guardar nada. Resultado:
+- [ ] `examples/whatsapp/fecha-ambigua.txt` hace que la aplicación pregunte por el orden de día y mes en lugar de adivinarlo. Resultado:
+- [ ] El archivo original no ha cambiado (misma huella SHA-256 antes y después). Resultado:
+
+Linux, además:
+
+- [ ] El selector de archivos aparece a través del portal en el escritorio usado. Resultado:
+- [ ] En una sesión sin systemd-logind, la aplicación no permite desbloquear y lo explica. Resultado o «no probado»:
+
+## 4. Emitir una entrega
+
+- [ ] Al elegir el tramo de tres mensajes, ninguna posición viene marcada para compartir. Resultado:
+- [ ] Con solo el 03 marcado, **Ver como destinatario** muestra el 03 y dos huecos «Mensaje privado». Resultado:
+- [ ] El informe de exposición indica cuántos mensajes quedan privados. Resultado:
+- [ ] La vista previa caduca a los dos minutos y obliga a revisarla de nuevo. Resultado:
+- [ ] El diálogo nativo de guardar escribe `entrega.slines` en la carpeta elegida. Resultado:
+- [ ] Guardar sobre un archivo que ya existe no lo sustituye. Resultado:
+- [ ] `node verify/cli.mjs entrega.slines` (SealedLines Verify, en cualquier equipo) acepta el archivo y enumera una posición revelada y el resto privadas. Resultado:
+- [ ] Formato emitido según Verify (`"format": 1` o `2`) y, si es 2, número de posiciones del recibo. Resultado:
+
+## 5. Intercambio por archivo
+
+Con un segundo equipo, o una segunda cuenta, en **Comprobar una entrega**. Anotar el sistema del segundo equipo: cada pareja emisor → receptor cuenta por separado.
+
+- [ ] El visor crea su propio almacén y abre `entrega.slines`; antes de guardarla muestra solo un resumen sin cuerpos. Resultado:
+- [ ] Tras confirmar, muestra el 03 y los huecos, con el cotejo «pendiente». Resultado:
+- [ ] Pegar el identificador completo leído en el equipo de la fuente y pulsar **Cotejar** lo marca como coincidente. Resultado:
+- [ ] Un identificador con un carácter cambiado se marca como discrepancia y bloquea peticiones y ampliaciones. Resultado:
+- [ ] **Pedir el anterior** sobre el 03 guarda `solicitud.slines`. Resultado:
+- [ ] La fuente abre la petición y ve el 02 como nuevo, el 03 como ya autorizado y el 01 como privado. Resultado:
+- [ ] **Denegar sin respuesta** no genera ningún archivo. Resultado:
+- [ ] Autorizar solo el 02 guarda `ampliacion.slines`. Resultado:
+- [ ] El visor incorpora la ampliación: resalta el 02, conserva el 03 y el 01 sigue privado. El identificador del recibo no ha cambiado. Resultado:
+- [ ] Abrir otra vez la misma ampliación responde «Ya se había comprobado» y no cambia nada. Resultado:
+- [ ] Una copia de `entrega.slines` con un carácter cambiado en un editor de texto se rechaza y la lectura anterior se conserva. Resultado:
+- [ ] Cerrar y volver a abrir la aplicación en ambos equipos conserva expedientes, petición y lectura. Resultado:
+
+Pareja probada (sistema de la fuente → sistema del visor):
+
+## 6. Intercambio por códigos con cámara real
+
+Dos equipos físicos, uno frente al otro. Anotar distancia aproximada, brillo de pantalla e iluminación de la sala.
+
+- [ ] **Mostrar como códigos** en la revisión previa muestra los códigos en bucle. Número de códigos de la entrega de prueba:
+- [ ] **Leer con la cámara** en el otro equipo: el sistema pide permiso de cámara la primera vez. Texto del aviso:
+- [ ] El contador «Tramas recibidas: n de m» avanza hasta completarse. Tiempo hasta completar:
+- [ ] Aparece el mismo resumen que al abrir el archivo y nada se guarda hasta confirmar. Resultado:
+- [ ] La petición (un solo código) y la ampliación también pasan por cámara, en sentido contrario. Resultado:
+- [ ] **Avance manual, sin animación** permite pasar los códigos uno a uno y la lectura se completa. Resultado:
+- [ ] Un código QR cualquiera que no es de SealedLines se ignora con un aviso y la lectura continúa. Resultado:
+- [ ] Al cancelar, cambiar de pantalla, bloquear o quitar el foco a la ventana, el indicador de cámara del equipo se apaga. Resultado:
+- [ ] Con el permiso de cámara denegado en el sistema, la aplicación lo explica y ofrece abrir un archivo. Resultado:
+- [ ] En el emisor, la salida queda en **Salidas de este dispositivo** como «Pendiente de reintento» y se puede guardar como archivo. Resultado:
+- [ ] Al quitar el foco a la ventana del emisor, los códigos dejan de mostrarse. Resultado:
+
+Linux, además:
+
+- [ ] La cámara funciona con los componentes multimedia instalados (anotar si se usa PipeWire o GStreamer y los paquetes que hubo que añadir). Resultado:
+
+Pareja probada (sistema que muestra → sistema que lee):
+
+## 7. Bloqueo
+
+- [ ] **Bloquear** cierra el almacén y pide la frase para volver. Resultado:
+- [ ] Una frase incorrecta no abre y no altera el almacén. Resultado:
+- [ ] Tras cinco minutos sin tocar la aplicación, se bloquea sola. Resultado:
+- [ ] Al bloquear la sesión del sistema y volver, la aplicación está bloqueada. Resultado:
+- [ ] Al suspender el equipo (cerrar la tapa) y reanudar, la aplicación está bloqueada. Resultado:
+- [ ] Al quitar el foco a la ventana, el contenido de los mensajes deja de verse. Resultado:
+
+## 8. Borrado de pánico y frase de coacción
+
+Hacer esta sección al final: destruye los almacenes de la prueba.
+
+Frase de coacción:
+
+- [ ] En **Tus expedientes**, **Frase de coacción** pide la frase actual, la nueva y su repetición; se rechaza una igual a la real o de menos de 15 caracteres. Resultado:
+- [ ] Guardada la frase, bloquear y desbloquear con la frase **real** abre el almacén con sus expedientes. Resultado:
+- [ ] Bloquear y escribir la frase de **coacción**: se abre un almacén vacío, con la misma pantalla que una instalación nueva y sin ningún aviso. Resultado:
+- [ ] Después, la frase real ya no abre nada y el otro modo aparece como nunca creado. Resultado:
+- [ ] La aplicación no muestra en ningún sitio si hay una frase de coacción guardada. Resultado:
+
+Borrado de pánico (crear antes un almacén nuevo con un expediente):
+
+- [ ] El botón **Borrado de pánico** está en la pantalla inicial, en la de desbloqueo y con el almacén abierto. Resultado:
+- [ ] Sin marcar **Entiendo que se borrará para siempre** no se puede borrar; **Volver sin borrar** y Escape cancelan. Resultado:
+- [ ] **Borrar solo** este modo deja intacto el almacén del otro modo. Resultado:
+- [ ] **Borrar los dos almacenes** vuelve a la pantalla inicial sin ningún mensaje. Resultado:
+- [ ] En la carpeta de datos de la aplicación no quedan los archivos del almacén. Ruta inspeccionada y contenido:
+- [ ] Los archivos `.slines` exportados y el `.txt` original siguen en su sitio (el borrado no los toca). Resultado:
+- [ ] Con el almacén abierto en una segunda ventana o sesión, el borrado avisa de que no pudo completarse en lugar de fingir que terminó. Resultado o «no probado»:
+
+## 9. Cierre
+
+- [ ] Se han eliminado los almacenes de prueba, los archivos `.slines` generados y la copia del chat ficticio. Resultado:
+- [ ] Incidencias no cubiertas por las casillas (cuelgues, textos cortados, ventanas en blanco, mensajes en otro idioma):
+
+## Ejecuciones registradas
+
+Ninguna.
+
+<!-- Añadir aquí, por cada ejecución, la hoja de registro completa y las secciones 1 a 9 con sus casillas y resultados. No resumir. -->
