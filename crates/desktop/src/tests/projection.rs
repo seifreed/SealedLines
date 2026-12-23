@@ -318,22 +318,21 @@ fn projection_limits_are_the_ones_the_core_enforces() {
         alias: "A".into(),
         text: "Texto ficticio".into(),
     }]);
-    let mut preview = |label: String| {
-        let slots = vec![1];
+    let mut preview = |label: String, slots: Vec<u16>| {
         c.dispatch(Action::PreviewInitial { label, slots }, &d)
-            .error
+            .error_code
     };
-    assert!(preview("ñ".repeat(limits.label_max_chars)).is_none());
-    assert!(preview("ñ".repeat(limits.label_max_chars + 1)).is_some());
-    // Un borrador sin rótulo o sin posiciones lo rechaza el núcleo.
-    assert!(preview("   ".into()).is_some());
-    let label = "Destino ficticio".to_owned();
-    let slots = Vec::new();
-    assert!(
-        c.dispatch(Action::PreviewInitial { label, slots }, &d)
-            .error
-            .is_some()
-    );
+    assert_eq!(preview("ñ".repeat(limits.label_max_chars), vec![1]), None);
+    // La interfaz no valida el borrador: sin rótulo, con uno demasiado largo
+    // o sin posiciones lo rechaza el núcleo, con un mensaje que lo explica.
+    for (label, slots) in [
+        ("ñ".repeat(limits.label_max_chars + 1), vec![1]),
+        ("   ".into(), vec![1]),
+        (String::new(), vec![1]),
+        ("Destino ficticio".into(), vec![]),
+    ] {
+        assert_eq!(preview(label, slots), Some("UI_INPUT"));
+    }
 }
 
 #[test]

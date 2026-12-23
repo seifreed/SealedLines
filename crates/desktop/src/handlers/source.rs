@@ -4,12 +4,13 @@ use super::super::{
     LOG_TARGET,
     action::DesktopMode,
     controller::{Controller, Dialogs},
-    failure::{Failure, UI_STATE, UI_TICKET, fail},
+    failure::{Failure, UI_INPUT, UI_STATE, UI_TICKET, fail},
     session::Pending,
     view::{PreviewView, Purpose, Screen, private_lines},
 };
 use super::output;
 use sealedlines_app::{self as app, ExportResult, import::Incoming};
+use sealedlines_protocol::Error;
 
 impl Controller {
     pub(crate) fn preview_initial(&mut self, label: String, slots: &[u16]) -> Result<(), Failure> {
@@ -21,8 +22,18 @@ impl Controller {
             .as_ref()
             .ok_or_else(|| fail(UI_STATE, "Prepara un tramo"))?
             .clone();
+        // El borrador llega tal cual lo dejó la persona, sin que la interfaz
+        // lo valide: si el dominio lo rechaza, aquí se dice qué revisar.
         let (source, preview) =
-            app::initial::preview_initial(&*self.adapters.clock, draft, label, slots)?;
+            app::initial::preview_initial(&*self.adapters.clock, draft, label, slots).map_err(
+                |error| match error {
+                    Error::Profile => fail(
+                        UI_INPUT,
+                        "Revisa la etiqueta del destinatario y elige al menos un mensaje",
+                    ),
+                    other => other.into(),
+                },
+            )?;
         let view = PreviewView::of_source(&source, &preview, Purpose::Initial);
         self.show_ticket(
             Pending::Initial {
