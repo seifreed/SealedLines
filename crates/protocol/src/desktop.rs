@@ -450,8 +450,8 @@ struct Ticket {
 /// está abierta; no guarda imágenes.
 struct Scan {
     assembler: Assembler,
-    /// Último rechazo anotado: el mismo motivo no se repite en cada imagen.
-    rejected: Option<CodeError>,
+    /// Motivos de rechazo ya anotados: ninguno se repite en cada imagen.
+    rejected: Vec<CodeError>,
 }
 struct Demo {
     files: Vec<String>,
@@ -961,9 +961,9 @@ impl Controller {
         }
         if let Some(error) = rejected {
             if let Some(scan) = self.scan.as_mut()
-                && scan.rejected != Some(error)
+                && !scan.rejected.contains(&error)
             {
-                scan.rejected = Some(error);
+                scan.rejected.push(error);
                 tracing::warn!(
                     event_name = "codes.frame_rejected",
                     error_code = error.code(),
@@ -1300,7 +1300,7 @@ impl Controller {
                 self.ticket = None;
                 self.scan = Some(Scan {
                     assembler: Assembler::new(),
-                    rejected: None,
+                    rejected: Vec::new(),
                 });
                 tracing::info!(
                     event_name = "codes.scan_started",
@@ -3284,6 +3284,16 @@ mod tests {
         assert_eq!(poll(&mut c), "", "bloqueado");
         unlock(&mut c, DesktopMode::Source, &d);
         assert_eq!(poll(&mut c), "", "desbloqueado");
+        // Las imágenes de la cámara llegan varias veces por segundo: tampoco
+        // dejan líneas, ni siquiera cuando no contienen un código.
+        c.dispatch(Action::ScanStart {}, &d);
+        let ((), lines) = capture_lines(&config, || {
+            for _ in 0..50 {
+                assert!(c.dispatch(blank_frame(), &d).error.is_none());
+            }
+        });
+        assert_eq!(lines, "", "lector");
+        c.dispatch(Action::ScanCancel {}, &d);
         // A nivel TRACE el sondeo sí deja su operación, para depurar.
         let (_, events) = capture(|| c.dispatch(Action::Status {}, &d));
         let done = named(&events, "operation.completed");

@@ -49,6 +49,8 @@ Estos nombres son el contrato propuesto de comandos Tauri. Transportar identific
 | `make_request`, `cancel_request`, `reactivate_request` | caso, posición o ID pendiente | Guarda y exporta la solicitud, cancela localmente o reactiva el mismo ID con confirmación. |
 | `preview_request` | ID de petición en revisión | Vista de la fuente con el mensaje solicitado y proyección actual y acumulada, sin generar archivo. |
 | `decide_request` | ID de vista, decisión y confirmaciones | Denegar localmente o autorizar, guardar y exportar exclusivamente la posición revisada. |
+| `show_codes`, `codes_done` | ID de vista y confirmaciones, o caso e ID de operación | Alternativa a elegir destino en `commit_initial`, `decide_request`, `make_request` y `retry_export`: reserva la misma salida sin escribir archivo y entrega a la interfaz un código por trama. Solo viajan los bytes del archivo de intercambio. |
+| `scan_start`, `scan_frame`, `scan_cancel` | Ninguna, o una imagen de luminancia reducida | Abre el lector, incorpora las tramas que contenga cada imagen y, con el envío completo, continúa exactamente como `choose_exchange`. El lector se cierra al completar, cancelar, bloquear o cambiar de pantalla. Las imágenes no se guardan. |
 | `retry_export` | caso e ID de operación | Mostrar exactamente qué se reexportará y escribir los mismos bytes tras confirmación. No volver a emitir ni firmar. |
 | `discard_draft`, `delete_case` | ID y confirmación si se elimina estado persistente | Descartar datos transitorios o borrar el caso y dependencias locales con aviso de consecuencias. |
 
@@ -101,7 +103,7 @@ Las escrituras relacionadas comparten transacción. Asegurar la coherencia de cl
 
 ## 6. Aislamiento y datos mínimos
 
-- Compilar todos los recursos en la aplicación. Política de contenido restrictiva compatible con el IPC local de Tauri, recursos propios y sin orígenes externos. Sin analítica, comprobador de actualizaciones, ejecución de comandos, navegación remota ni servidor local en producción. Limitar capacidades a la ventana y comandos requeridos.
+- Compilar todos los recursos en la aplicación. Política de contenido restrictiva compatible con el IPC local de Tauri, recursos propios y sin orígenes externos. Sin analítica, comprobador de actualizaciones, ejecución de comandos, navegación remota ni servidor local en producción. Limitar capacidades a la ventana y comandos requeridos. La vista web solo recibe la cámara mientras el núcleo tiene abierto el lector de códigos; cualquier otro permiso web (micrófono, captura de pantalla, ubicación, notificaciones) se deniega.
 - Mostrar texto mediante nodos literales, contenedores con aislamiento bidireccional y saltos preservados. Desactivar correctores remotos y servicios de previsualización. El chat no se interpreta como Markdown, HTML, comandos o enlaces activos.
 - Sin localStorage, IndexedDB, caché de conversación, historial web de casos ni logs de contenido. Los informes de diagnóstico solo contienen códigos, versión y familia del sistema, con exportación voluntaria. No enviar identificadores, huellas de caso, nombres, rutas, conversaciones, frases, sales ni claves.
 - Interfaz de ejemplo totalmente separada de datos reales. Ningún servidor de desarrollo se distribuye. Revisar los permisos efectivos del binario y probar en perfiles limpios. Distinguir actividad de la aplicación de servicios propios del sistema operativo.

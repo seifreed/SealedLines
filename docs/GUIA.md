@@ -31,6 +31,23 @@ En el modo fuente, abre la petición. La aplicación busca su recibo y muestra l
 
 El visor no conoce automáticamente una negativa. No existen estados remotos de entrega, lectura o rechazo. Para recuperar una entrega perdida se reexporta la operación original; no se amplía de nuevo una posición ya autorizada.
 
+## Intercambio sin archivos: códigos y cámara
+
+Si los dos equipos están en la misma sala, puedes pasar la entrega, la petición o la ampliación de una pantalla a la cámara del otro equipo, sin memoria USB ni red. Es opcional: el intercambio por archivo sigue disponible en todos los pasos.
+
+**Para enviar.** En la revisión previa a compartir, pulsa **Mostrar como códigos** en lugar de «Confirmar y elegir dónde guardar». Al pedir un mensaje, el botón **Mostrar como códigos** está en la confirmación. Se aplican las mismas revisiones y confirmaciones que con el archivo. La pantalla muestra uno o varios códigos que se repiten en bucle; déjalos visibles hasta que el otro equipo termine y pulsa **Retirar los códigos**. Si prefieres pasarlos uno a uno, marca **Avance manual, sin animación** y usa **Código anterior** y **Código siguiente**; con la reducción de movimiento activada en el sistema, el avance manual viene marcado.
+
+**Para recibir.** Pulsa **Leer con la cámara** en la lista de expedientes o dentro del expediente. El sistema puede pedirte permiso para usar la cámara la primera vez. Apunta a la pantalla del otro equipo: verás «Tramas recibidas: 3 de 8» hasta completar la lectura. Después aparece el mismo resumen que al abrir un archivo, y nada se guarda hasta que lo confirmes. **Cancelar la lectura** cierra la cámara.
+
+Qué conviene saber:
+
+- La cámara solo se enciende mientras está abierta la pantalla «Leer con la cámara». Se cierra al terminar, al cancelar, al cambiar de pantalla, al bloquear y cuando la ventana pierde el foco. Las imágenes se analizan en este dispositivo y no se guardan.
+- Quien vea o grabe la pantalla con los códigos obtiene lo mismo que con el archivo: lo que has autorizado y nada más. Comprueba quién tiene delante la pantalla.
+- Mostrar los códigos no confirma que se hayan leído. La salida queda en **Salidas de este dispositivo** como «Pendiente de reintento» porque no se ha escrito ningún archivo; desde ahí puedes volver a mostrarla o guardarla.
+- Caben salidas de hasta 48 KiB (256 códigos). Si una entrega es mayor, la aplicación lo indica antes de comprometer nada y hay que guardarla como archivo.
+- Si no hay cámara, está ocupada o se deniega el permiso, la aplicación lo explica y ofrece abrir un archivo. En macOS el permiso se cambia en Ajustes del Sistema → Privacidad y seguridad → Cámara. En Linux la captura depende de los componentes multimedia de WebKitGTK instalados en el sistema.
+- Si un código no es de SealedLines o pertenece a otro envío, se ignora con un aviso y la lectura continúa. Para empezar otro envío, cancela y vuelve a abrir el lector.
+
 ## Recuperación, bloqueo y eliminación
 
 - **Salidas de este dispositivo** permite revisar y repetir los mismos bytes autorizados. Si la escritura fue incierta, se considera exposición potencial. Se vuelve a elegir destino; no se guardan rutas ni se sustituyen archivos existentes.

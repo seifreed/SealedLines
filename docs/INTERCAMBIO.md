@@ -106,3 +106,37 @@ Si una candidata no admite el perfil, probar otra implementación mantenida de R
 - [RFC 9901, formato y validación de SD-JWT](https://www.rfc-editor.org/rfc/rfc9901.html), especialmente §§4, 7, 9.10, 9.11 y 10.
 - [RFC 7515, JSON Web Signature](https://www.rfc-editor.org/rfc/rfc7515.html), [RFC 7517, JSON Web Key](https://www.rfc-editor.org/rfc/rfc7517.html) y [RFC 7518, algoritmos JOSE](https://www.rfc-editor.org/rfc/rfc7518.html).
 - [RFC 8725, buenas prácticas para JWT](https://www.rfc-editor.org/rfc/rfc8725.html) y [RFC 9864, identificadores de algoritmo](https://www.rfc-editor.org/rfc/rfc9864.html).
+
+## 7. Intercambio sin archivos mediante códigos
+
+Cualquiera de los tres archivos lógicos puede pasar de una pantalla a la cámara de otro equipo como una secuencia de códigos QR. Es **otro medio de transporte para los mismos bytes**: no añade tipos de archivo, firmas ni estados, y no sustituye al intercambio por archivo. La decisión y sus alternativas están en [0013](decisions/0013-intercambio-por-codigos.md).
+
+### Formato de trama v1
+
+El emisor trocea los bytes exactos del archivo `.slines` en trozos de 192 bytes (el último puede ser más corto) y antepone a cada uno una cabecera binaria de 43 bytes. Cada trama viaja en un código QR en modo byte, versión 11 y corrección de errores M (61 módulos por lado).
+
+| Desplazamiento | Bytes | Campo | Regla |
+|---:|---:|---|---|
+| 0 | 2 | Marca | ASCII `SL`. |
+| 2 | 1 | Versión de trama | `1`. Otro valor se rechaza con `QR_VERSION`. |
+| 3 | 2 | Total de tramas | Entero sin signo, orden de red. De 1 a 256. |
+| 5 | 2 | Índice | Desde 0, menor que el total. |
+| 7 | 4 | Longitud del archivo | Bytes del conjunto. De 1 a 49 152 (48 KiB). |
+| 11 | 32 | Huella | SHA-256 del archivo completo. |
+| 43 | 1–192 | Trozo | Bytes del archivo a partir de `índice × 192`. |
+
+Reglas del lector, todas en el núcleo Rust:
+
+1. El total debe ser exactamente `⌈longitud / 192⌉`, y cada trozo debe medir 192 bytes salvo el último, que mide el resto. Solo hay una forma válida de trocear un archivo. Una trama que no cumpla la forma se rechaza con `QR_FRAME` y no altera lo ya leído.
+2. La terna total, longitud y huella identifica el envío. Una trama válida con otra terna se rechaza con `QR_FOREIGN` sin perder el progreso: no se mezclan dos envíos.
+3. Las tramas pueden llegar repetidas, desordenadas o con huecos. El emisor las muestra en bucle y el lector conserva la primera copia de cada índice hasta tenerlas todas.
+4. Con todas las tramas, el lector concatena los trozos y exige la longitud anunciada y la huella SHA-256. Si no coinciden, descarta todo con `QR_DIGEST` y la lectura empieza de nuevo. La huella detecta errores de transporte; **no autentica nada**.
+5. Los bytes recompuestos entran por la misma función que un archivo elegido en el diálogo y siguen íntegra la secuencia del apartado 5: mismo resumen previo sin texto ni alias, misma confirmación y misma transacción. Un envío completo con contenido alterado se rechaza allí.
+
+Límites: 256 tramas y 48 KiB por envío. Una salida mayor se rechaza con `QR_TOO_LARGE` **antes** de reservarla y debe guardarse como archivo. Las imágenes de cámara que recibe el núcleo son de luminancia, un byte por píxel, con un máximo de un millón de píxeles; otra forma se rechaza con `QR_IMAGE`. Las imágenes no se guardan ni se registran.
+
+### Lo que viaja y lo que no
+
+Por códigos viaja exactamente lo que viajaría en el archivo, más la cabecera de transporte (tamaño, número de tramas y huella del propio archivo). No viajan la emisión completa, sales, revelaciones de posiciones privadas, claves privadas, etiquetas locales ni rutas. Quien vea o grabe la pantalla durante el envío obtiene una copia equivalente al archivo; quien vea solo algunos códigos obtiene fragmentos de ese mismo archivo. La pantalla es un canal como cualquier otro: la fuente debe comprobar quién la tiene delante.
+
+Una salida mostrada como códigos queda reservada en el almacén igual que una escrita en disco y cuenta en el acumulado. No se marca como escrita, porque no existe archivo, y puede repetirse por códigos o por archivo con los mismos bytes, sin volver a firmar. Mostrar los códigos no confirma que alguien los haya leído.

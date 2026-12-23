@@ -42,7 +42,8 @@
 | **Recibo conservado**          | Una ampliación válida mantiene literalmente el recibo inicial; nunca se emite uno nuevo                               |
 | **Verificación de firmas**     | El visor comprueba la firma exterior y la interior con bibliotecas JOSE y SD-JWT                                      |
 | **Almacenes cifrados**         | Fuente y visor guardan su estado en almacenes SQLCipher independientes                                                |
-| **Sin red en ejecución**       | Sin cuentas, telemetría ni sincronización; el intercambio es manual mediante archivos                                 |
+| **Sin red en ejecución**       | Sin cuentas, telemetría ni sincronización; el intercambio es manual, por archivos o por códigos en pantalla           |
+| **Intercambio sin archivos**   | Entrega, petición y ampliación pasan como códigos QR de una pantalla a la cámara de otro equipo, con la misma verificación |
 | **Diagnóstico sin exposición** | Registro local estructurado que nunca contiene mensajes, rutas ni identificadores; sin archivo salvo petición expresa |
 | **Verificador independiente**  | SealedLines Verify comprueba los archivos con Node, sin Tauri ni Rust                                                 |
 | **Compilación reproducible**   | Dos clones limpios por destino producen el mismo ejecutable y los mismos recursos web                                 |
