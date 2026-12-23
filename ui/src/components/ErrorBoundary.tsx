@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from "react";
-import { reportUiError } from "./report";
+import { reportUiError } from "../ipc/report";
 
 /**
  * Última barrera de la interfaz. Muestra un aviso fijo: el error no se guarda,
@@ -9,14 +9,14 @@ export class ErrorBoundary extends Component<
   { children: ReactNode },
   { failed: boolean }
 > {
-  state = { failed: false };
+  override state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
   }
-  componentDidCatch() {
+  override componentDidCatch() {
     reportUiError("render");
   }
-  render() {
+  override render() {
     if (!this.state.failed) return this.props.children;
     return (
       <main>

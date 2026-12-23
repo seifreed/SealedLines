@@ -1,26 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { ErrorBoundary } from "./ErrorBoundary";
-import { installGlobalReporting, reportUiError, resetReports } from "./report";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { installGlobalReporting, reportUiError } from "./ipc/report";
+import { core as state } from "./test/harness";
 
 const SENTINEL = "Centinela 9137: texto de una conversación";
-const state = vi.hoisted(() => ({
-  calls: [] as [string, unknown][],
-  fail: null as "reject" | "throw" | null,
-}));
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn((command: string, args: unknown) => {
-    state.calls.push([command, args]);
-    if (state.fail === "throw") throw new Error("Fallo ficticio");
-    return state.fail === "reject"
-      ? Promise.reject(new Error("Fallo ficticio"))
-      : Promise.resolve(undefined);
-  }),
-}));
-beforeEach(() => {
-  resetReports();
-  state.calls = [];
-  state.fail = null;
-});
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();

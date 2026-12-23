@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Action, CodeFrame } from "./types";
+import type { Action, CodeFrame, ExchangeKind } from "./ipc/types";
+import { QUIET, lumaBase64, modulePath } from "./lib/qr";
 
 /** Tiempo que cada código permanece en pantalla durante el ciclo. */
 export const FRAME_MS = 300;
@@ -7,37 +8,53 @@ export const FRAME_MS = 300;
 const CAPTURE_MS = 120;
 /** Lado mayor de la imagen reducida que recibe el núcleo. */
 const CAPTURE_SIDE = 800;
-/** Margen claro alrededor del código, en módulos. */
-const QUIET = 4;
 
-const KINDS: Record<string, string> = {
+const KINDS: Record<ExchangeKind, string> = {
   initial: "Primera entrega",
   request: "Petición",
   grant: "Ampliación",
 };
 
-/** Trazado SVG de los módulos oscuros: un rectángulo por tramo horizontal. */
-export function modulePath(size: number, modules: string): string {
-  const packed = atob(modules);
-  const dark = (i: number) =>
-    (packed.charCodeAt(i >> 3) & (0x80 >> (i & 7))) !== 0;
-  let path = "";
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) {
-      if (!dark(y * size + x)) continue;
-      let end = x;
-      while (end + 1 < size && dark(y * size + end + 1)) end++;
-      const width = end - x + 1;
-      path += `M${x + QUIET} ${y + QUIET}h${width}v1h-${width}z`;
-      x = end;
-    }
-  return path;
-}
-
 function reducedMotion(): boolean {
   return (
     typeof window.matchMedia === "function" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+function CodeImage({ frame, label }: { frame: CodeFrame; label: string }) {
+  const path = useMemo(
+    () => modulePath(frame.size, frame.modules),
+    [frame.size, frame.modules],
+  );
+  const side = frame.size + 2 * QUIET;
+  return (
+    <svg
+      className="code"
+      role="img"
+      aria-label={label}
+      viewBox={`0 0 ${side} ${side}`}
+      shapeRendering="crispEdges"
+    >
+      <rect width={side} height={side} fill="#ffffff" />
+      <path d={path} fill="#000000" />
+    </svg>
+  );
+}
+
+/** El núcleo no ha enviado ninguna trama: solo queda retirar la pantalla. */
+function NoCodes({ onDone }: { onDone: () => void }) {
+  return (
+    <section className="narrow">
+      <p role="alert" className="error">
+        No hay códigos que mostrar.
+      </p>
+      <div className="actions">
+        <button className="primary" onClick={onDone}>
+          Retirar los códigos
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -47,31 +64,26 @@ export function CodesScreen({
   frames,
   onDone,
 }: {
-  kind: string;
+  kind: ExchangeKind;
   bytes: number;
   frames: CodeFrame[];
   onDone: () => void;
 }) {
-  const [step, setStep] = useState(0),
-    [manual, setManual] = useState(reducedMotion);
-  const total = frames.length,
-    index = step % total,
-    frame = frames[index];
+  const [step, setStep] = useState(0);
+  const [manual, setManual] = useState(reducedMotion);
+  const total = frames.length;
+  // Sin tramas no hay nada que dibujar: la posición se queda en la primera.
+  const index = total > 0 ? step % total : 0;
+  const frame = frames[index];
   useEffect(() => {
     if (manual || total < 2) return;
     const timer = setInterval(() => setStep((n) => (n + 1) % total), FRAME_MS);
     return () => clearInterval(timer);
   }, [manual, total]);
-  const path = useMemo(
-    () => modulePath(frame.size, frame.modules),
-    [frame.size, frame.modules],
-  );
-  const side = frame.size + 2 * QUIET;
+  if (!frame) return <NoCodes onDone={onDone} />;
   return (
     <section className="narrow">
-      <p className="eyebrow">
-        Intercambio sin archivos · {KINDS[kind] ?? kind}
-      </p>
+      <p className="eyebrow">Intercambio sin archivos · {KINDS[kind]}</p>
       <h1>Muestra estos códigos a la otra cámara</h1>
       <p>
         En el otro equipo, elige «Leer con la cámara» y apunta a esta pantalla.
@@ -80,16 +92,7 @@ export function CodesScreen({
           : " Es un único código."}{" "}
         Contienen los mismos {bytes} bytes que el archivo de intercambio.
       </p>
-      <svg
-        className="code"
-        role="img"
-        aria-label={`Código ${index + 1} de ${total}`}
-        viewBox={`0 0 ${side} ${side}`}
-        shapeRendering="crispEdges"
-      >
-        <rect width={side} height={side} fill="#ffffff" />
-        <path d={path} fill="#000000" />
-      </svg>
+      <CodeImage frame={frame} label={`Código ${index + 1} de ${total}`} />
       <p aria-live={manual ? "polite" : "off"}>
         Código {index + 1} de {total}
       </p>
@@ -129,19 +132,6 @@ export function CodesScreen({
   );
 }
 
-/** Luminancia reducida de una imagen RGBA, un byte por píxel, en base64. */
-export function lumaBase64(rgba: Uint8ClampedArray): string {
-  let binary = "";
-  for (let start = 0; start < rgba.length; start += 4 * 8192) {
-    const end = Math.min(rgba.length, start + 4 * 8192);
-    const chunk = new Array<number>((end - start) / 4);
-    for (let i = start, j = 0; i < end; i += 4, j++)
-      chunk[j] = (rgba[i] * 77 + rgba[i + 1] * 150 + rgba[i + 2] * 29) >> 8;
-    binary += String.fromCharCode(...chunk);
-  }
-  return btoa(binary);
-}
-
 function cameraFailure(error: unknown): string {
   // Solo el nombre del fallo: su texto no se muestra ni se registra.
   const name =
@@ -169,12 +159,12 @@ export function ScanScreen({
   act: (action: Action, background?: boolean) => Promise<boolean>;
 }) {
   const video = useRef<HTMLVideoElement>(null);
-  const [failure, setFailure] = useState<string | null>(null),
-    [ready, setReady] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    let closed = false,
-      stream: MediaStream | null = null,
-      timer: ReturnType<typeof setTimeout> | undefined;
+    let closed = false;
+    let stream: MediaStream | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const canvas = document.createElement("canvas");
     const release = () => {
       closed = true;
@@ -188,8 +178,8 @@ export function ScanScreen({
     const capture = async () => {
       const source = video.current;
       if (closed || !source) return;
-      const width = source.videoWidth,
-        height = source.videoHeight;
+      const width = source.videoWidth;
+      const height = source.videoHeight;
       if (source.readyState >= 2 && width > 0 && height > 0) {
         const scale = Math.min(1, CAPTURE_SIDE / Math.max(width, height));
         canvas.width = Math.max(1, Math.round(width * scale));

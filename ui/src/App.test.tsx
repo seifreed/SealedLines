@@ -7,50 +7,12 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { App, Lines, ExposureReport } from "./App";
-import { resetReports } from "./report";
-import type { Action, View } from "./types";
-const state = vi.hoisted(() => ({
-  view: null as View | null,
-  actions: [] as Action[],
-  calls: [] as [string, unknown][],
-  rejection: undefined as unknown,
-  listeners: new Map<string, () => void>(),
-  zoom: vi.fn<(scale: number) => Promise<void>>(),
-}));
-vi.mock("@tauri-apps/api/webview", () => ({
-  getCurrentWebview: () => ({ setZoom: state.zoom }),
-}));
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(async (command: string, args: { action: Action }) => {
-    state.calls.push([command, args]);
-    if (command !== "dispatch") return undefined;
-    if (state.rejection !== undefined) throw state.rejection;
-    state.actions.push(args.action);
-    return state.view;
-  }),
-}));
-vi.mock("@tauri-apps/api/event", () => ({
-  listen: vi.fn(async (name: string, callback: () => void) => {
-    state.listeners.set(name, callback);
-    return () => state.listeners.delete(name);
-  }),
-}));
-beforeEach(() => {
-  resetReports();
-  state.actions = [];
-  state.calls = [];
-  state.rejection = undefined;
-  state.zoom.mockReset().mockResolvedValue(undefined);
-  state.listeners.clear();
-  state.view = {
-    mode: null,
-    locked: true,
-    screen: { type: "home" },
-    message: "",
-    error: null,
-  };
-});
+import { App } from "./App";
+import { ExposureReport } from "./components/ExposureReport";
+import { Lines } from "./components/Lines";
+import type { Comparison } from "./ipc/types";
+import { core as state } from "./test/harness";
+
 it("V24: el tamaño cambia con la API nativa y un fallo conserva la acción", async () => {
   render(<App />);
   const user = userEvent.setup();
@@ -85,8 +47,8 @@ it("V23 V24: un hueco solo contiene posición y estado privado", () => {
     />,
   );
   const rows = screen.getAllByRole("listitem");
-  expect(rows[0].textContent).toBe("01Mensaje privado");
-  expect(rows[0].querySelector("[title],input,textarea")).toBeNull();
+  expect(rows[0]?.textContent).toBe("01Mensaje privado");
+  expect(rows[0]?.querySelector("[title],input,textarea")).toBeNull();
   expect(screen.queryByRole("link")).toBeNull();
   expect(
     screen.getByText("<b>Texto literal</b> https://invalid.test"),
@@ -126,6 +88,7 @@ it("F03: ninguna posición está marcada y no se exporta sin selección", async 
     },
     message: "",
     error: null,
+    error_code: null,
   };
   render(<App />);
   const check = await screen.findByRole("checkbox");
@@ -170,6 +133,7 @@ it("V17: compartir todo requiere confirmación adicional", async () => {
     },
     message: "",
     error: null,
+    error_code: null,
   };
   render(<App />);
   const button = await screen.findByRole("button", {
@@ -212,6 +176,7 @@ it("V22: cubrir y bloquear retiran el contenido del DOM", async () => {
     },
     message: "",
     error: null,
+    error_code: null,
   };
   render(<App />);
   await screen.findByText("MARCADOR_SOLO_VISIBLE");
@@ -241,6 +206,7 @@ it("F05: una previsualización de entrega no muestra cuerpos ni alias", async ()
     },
     message: "",
     error: null,
+    error_code: null,
   };
   render(<App />);
   await screen.findByRole("button", { name: "Guardar y mostrar mensajes" });
@@ -313,6 +279,7 @@ it("F01: el orden de día y mes se pregunta y no se revisa hasta elegir", async 
     },
     message: "",
     error: null,
+    error_code: null,
   };
   const { container } = render(<App />);
   const user = userEvent.setup();
@@ -361,6 +328,7 @@ it("F01: un chat de Telegram se identifica por su nombre y sin líneas", async (
     },
     message: "",
     error: null,
+    error_code: null,
   };
   render(<App />);
   await screen.findByText(/origen: Telegram Desktop/);
@@ -403,6 +371,7 @@ it("F09: el consentimiento ficticio conserva 03 y marca solo 02 como nuevo", asy
     },
     message: "",
     error: null,
+    error_code: null,
   };
   render(<App />);
   await screen.findByText("Ya compartido");
@@ -411,7 +380,7 @@ it("F09: el consentimiento ficticio conserva 03 y marca solo 02 como nuevo", asy
   expect(screen.getByText("Mensaje privado")).toBeTruthy();
 });
 
-it.each([
+it.each<[Comparison, string]>([
   [
     "pendiente",
     "El mensaje coincide con el recibo. Falta cotejar el identificador con la fuente.",
@@ -429,6 +398,7 @@ it.each([
       locked: false,
       message: "",
       error: null,
+      error_code: null,
       screen: {
         type: "case",
         case: {
@@ -512,6 +482,7 @@ it("la demo envía las pruebas al motor y conserva la lectura válida tras un re
     locked: true,
     message: "",
     error: null,
+    error_code: null,
     screen: {
       type: "demo",
       stage: 2,
@@ -572,6 +543,7 @@ it.each([false, true])(
       locked: true,
       message: "",
       error: null,
+      error_code: null,
       screen: {
         type: "demo",
         stage: 1,

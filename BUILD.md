@@ -68,6 +68,10 @@ La reconstrucción fija HEAD al empezar y comprueba la revisión inicial/final d
 
 `npm --prefix verify ci --ignore-scripts` prepara solo SealedLines Verify. Usa el Node fijado; no requiere Rust ni Tauri. La [guía del verificador](verify/README.md) describe sus comandos, límites y salida. Las pruebas funcionales incluyen ocho pruebas Node del módulo, además de las de UI y Rust; dependencies.sh audita ambos lockfiles npm.
 
+## Análisis estático
+
+`npm --prefix lint ci` prepara ESLint en su propia carpeta, con TypeScript 6 solo para el analizador; `npm run lint` lo ejecuta sobre `ui/src`, `vite.config.ts`, `verify/`, `scripts/` y `lint/`. El motivo de la carpeta separada y las versiones retenidas están en la [decisión 0016](docs/decisions/0016-lint-y-tipos-estrictos.md). `functional.sh` incluye el análisis y `dependencies.sh` audita también ese lockfile.
+
 ## Inventario y su puntuación
 
 `npm run inventory` genera `artifacts/SBOM.cdx.json` (CycloneDX 1.6) a partir de `cargo metadata`, `Cargo.lock` y `package-lock.json`. Cada componente lleva identificador, licencia SPDX, proveedor declarado por el propio paquete, huella publicada por su registro y sus dependencias. Se incluyen el Rust y el Node usados, con la huella de su ejecutable. Los componentes propios y los que no se distribuyen como paquete llevan una huella del árbol de fuentes, descrita en la propiedad `sealedlines:hash-scope`. El documento se declara incompleto: no enumera las bibliotecas del sistema ni la vista web de la plataforma.

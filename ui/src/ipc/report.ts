@@ -21,7 +21,7 @@ export function reportUiError(kind: UiErrorKind): void {
     sent.set(kind, recent);
     if (recent.length >= LIMIT) return;
     recent.push(now);
-    void invoke("report_ui_error", { kind }).catch(() => {});
+    void invoke("report_ui_error", { kind }).catch(() => undefined);
   } catch {
     // Avisar de un fallo no puede provocar otro.
   }

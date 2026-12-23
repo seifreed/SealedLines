@@ -7,47 +7,21 @@ import {
 } from "@testing-library/react";
 import axe from "axe-core";
 import { App } from "./App";
-import { CodesScreen, FRAME_MS, lumaBase64, modulePath } from "./Codes";
-import { resetReports } from "./report";
-import type { Action, CodeFrame, Preview, View } from "./types";
-
-const state = vi.hoisted(() => ({
-  view: null as View | null,
-  actions: [] as Action[],
-  listeners: new Map<string, () => void>(),
-}));
-vi.mock("@tauri-apps/api/webview", () => ({
-  getCurrentWebview: () => ({ setZoom: async () => undefined }),
-}));
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(async (command: string, args: { action: Action }) => {
-    if (command !== "dispatch") return undefined;
-    state.actions.push(args.action);
-    return state.view;
-  }),
-}));
-vi.mock("@tauri-apps/api/event", () => ({
-  listen: vi.fn(async (name: string, callback: () => void) => {
-    state.listeners.set(name, callback);
-    return () => state.listeners.delete(name);
-  }),
-}));
+import { CodesScreen, FRAME_MS } from "./Codes";
+import type { Action, CodeFrame, Preview, View } from "./ipc/types";
+import { lumaBase64, modulePath } from "./lib/qr";
+import { openView as open, core as state } from "./test/harness";
 
 /** Matriz sintética: los bits indicados, por filas, empaquetados en base64. */
 function frame(size: number, dark: number[]): CodeFrame {
   const packed = new Uint8Array(Math.ceil((size * size) / 8));
-  for (const i of dark) packed[i >> 3] |= 0x80 >> (i & 7);
+  for (const i of dark)
+    packed[i >> 3] = (packed[i >> 3] ?? 0) | (0x80 >> (i & 7));
   return { size, modules: btoa(String.fromCharCode(...packed)) };
 }
-const frames = [frame(3, [0, 1, 4, 8]), frame(3, [2]), frame(3, [3, 4, 5])];
-const open = (screenView: View["screen"], mode: View["mode"] = "viewer") => ({
-  mode,
-  locked: false,
-  screen: screenView,
-  message: "",
-  error: null,
-});
-const preview = (purpose: string): Preview => ({
+const first = frame(3, [0, 1, 4, 8]);
+const frames = [first, frame(3, [2]), frame(3, [3, 4, 5])];
+const preview = (purpose: Preview["purpose"]): Preview => ({
   exposure: null,
   id: "ticket",
   purpose,
@@ -74,9 +48,6 @@ function fakeCamera() {
 }
 const originalMatchMedia = window.matchMedia;
 beforeEach(() => {
-  resetReports();
-  state.actions = [];
-  state.listeners.clear();
   state.view = open({ type: "home" }, null);
   vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
   Object.defineProperty(HTMLMediaElement.prototype, "srcObject", {
@@ -121,7 +92,7 @@ afterEach(() => {
 
 it("QR: el trazado dibuja solo los módulos oscuros, con margen claro", () => {
   // Fila 0: dos módulos seguidos; fila 1: el central; fila 2: el último.
-  expect(modulePath(3, frames[0].modules)).toBe(
+  expect(modulePath(3, first.modules)).toBe(
     "M4 4h2v1h-2zM5 5h1v1h-1zM6 6h1v1h-1z",
   );
   expect(modulePath(3, frame(3, []).modules)).toBe("");
@@ -197,6 +168,17 @@ it("QR: un único código no ofrece animación ni avance", () => {
   expect(screen.getByRole("img", { name: "Código 1 de 1" })).toBeTruthy();
   expect(screen.queryByRole("checkbox")).toBeNull();
   expect(screen.getByText("Petición", { exact: false })).toBeTruthy();
+});
+
+it("QR: sin tramas la pantalla no falla y se puede retirar", () => {
+  const done = vi.fn();
+  render(<CodesScreen kind="initial" bytes={0} frames={[]} onDone={done} />);
+  expect(screen.queryByRole("img")).toBeNull();
+  expect(screen.getByRole("alert").textContent).toBe(
+    "No hay códigos que mostrar.",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Retirar los códigos" }));
+  expect(done).toHaveBeenCalledOnce();
 });
 
 it("QR: la pantalla de códigos sale del núcleo y es accesible", async () => {

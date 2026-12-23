@@ -1,273 +1,46 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { useCallback, useEffect, useState } from "react";
 import { CodesScreen, ScanScreen } from "./Codes";
+import { AppFooter } from "./components/AppFooter";
+import { AppHeader } from "./components/AppHeader";
+import { ConfirmDialog } from "./components/ConfirmDialog";
+import { CoveredView } from "./components/CoveredView";
+import { ExposureReport } from "./components/ExposureReport";
+import { Lines } from "./components/Lines";
+import { Pager } from "./components/Pager";
+import { pos, revealInvisible } from "./lib/format";
 import { DuressDialog, PanicDialog } from "./Protection";
-import { reportUiError } from "./report";
+import { useConfirm } from "./state/useConfirm";
+import { useController } from "./state/useController";
+import { usePrivacy } from "./state/usePrivacy";
+import { useZoom } from "./state/useZoom";
 import { ImportHelp, SOURCES, hasImportHelp } from "./ImportHelp";
-import type { Action, CaseView, Exposure, Line, Preview, View } from "./types";
+import type { Action, CaseView, Preview } from "./ipc/types";
 
-const empty: View = {
-  mode: null,
-  locked: true,
-  screen: { type: "home" },
-  message: "",
-  error: null,
-};
-const pos = (n: number) => String(n).padStart(2, "0");
-export function Lines({
-  lines,
-  label = "Mensajes",
-  newPositions = [],
-  authorizedPositions = [],
-  source = false,
-}: {
-  lines: Line[];
-  label?: string;
-  newPositions?: number[];
-  authorizedPositions?: number[];
-  source?: boolean;
-}) {
-  return (
-    <ol className="messages" aria-label={label}>
-      {lines.map((line) => (
-        <li key={line.position} className={line.kind}>
-          <span className="position" aria-label={`Posición ${line.position}`}>
-            {pos(line.position)}
-          </span>
-          {line.kind === "private" ? (
-            <p>Mensaje privado</p>
-          ) : (
-            <div>
-              <span className="alias">Alias {line.alias}</span>
-              {newPositions.includes(line.position) ? (
-                <strong>Nuevo</strong>
-              ) : source ? (
-                <small>
-                  {authorizedPositions.includes(line.position)
-                    ? "Ya autorizado"
-                    : "Solo tú"}
-                </small>
-              ) : null}
-              <p className="body" dir="auto">
-                {line.text}
-              </p>
-            </div>
-          )}
-        </li>
-      ))}
-    </ol>
-  );
-}
-function Confirm({
-  title,
-  children,
-  onConfirm,
-  onCodes,
-  onCancel,
-}: {
-  title: string;
-  children: React.ReactNode;
-  onConfirm: () => void;
-  onCodes?: () => void;
-  onCancel: () => void;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const opener = document.activeElement;
-    ref.current?.showModal();
-    return () => {
-      ref.current?.close();
-      if (opener instanceof HTMLElement) opener.focus();
-    };
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      aria-labelledby="confirm-title"
-      onCancel={(e) => {
-        e.preventDefault();
-        onCancel();
-      }}
-    >
-      <h2 id="confirm-title">{title}</h2>
-      {children}
-      <div className="actions">
-        <button onClick={onCancel}>Volver</button>
-        {onCodes && <button onClick={onCodes}>Mostrar como códigos</button>}
-        <button className="primary" onClick={onConfirm}>
-          Confirmar
-        </button>
-      </div>
-    </dialog>
-  );
-}
-export function ExposureReport({ report }: { report: Exposure }) {
-  return (
-    <section aria-label="Informe de exposición">
-      <h3>Información que quedará compartida</h3>
-      <table>
-        <tbody>
-          <tr>
-            <th scope="row">Mensajes del tramo</th>
-            <td>{report.total}</td>
-          </tr>
-          <tr>
-            <th scope="row">Mensajes compartidos o reservados</th>
-            <td>{report.shared}</td>
-          </tr>
-          <tr>
-            <th scope="row">Mensajes privados</th>
-            <td>{report.private}</td>
-          </tr>
-          <tr>
-            <th scope="row">Mensajes conservados en privado</th>
-            <td>{report.private_percent} %</td>
-          </tr>
-          <tr>
-            <th scope="row">Fechas de cabecera compartidas</th>
-            <td>0</td>
-          </tr>
-          <tr>
-            <th scope="row">Nombres originales de cabecera compartidos</th>
-            <td>0</td>
-          </tr>
-        </tbody>
-      </table>
-      <p>
-        Es un recuento de mensajes, no una medida de anonimato. Incluye lo
-        autorizado antes y esta propuesta; no confirma recepción. Los nombres,
-        fechas y otros datos escritos dentro del cuerpo se mantienen.
-      </p>
-    </section>
-  );
-}
 export function App() {
-  const [view, setView] = useState<View>(empty),
-    [busy, setBusy] = useState(false),
-    [covered, setCovered] = useState(false);
-  const [largeText, setLargeText] = useState(false);
-  async function zoomText() {
-    try {
-      await getCurrentWebview().setZoom(largeText ? 1 : 2);
-      setLargeText(!largeText);
-    } catch {
-      reportUiError("ipc_rejected");
-      setView((v) => ({
-        ...v,
-        error: "No se pudo cambiar el tamaño. Vuelve a intentarlo.",
-      }));
-    }
-  }
-  const [phrase, setPhrase] = useState(""),
-    [confirmation, setConfirmation] = useState(""),
-    [label, setLabel] = useState(""),
-    [slots, setSlots] = useState<number[]>([]);
-  const [start, setStart] = useState(1),
-    [end, setEnd] = useState(1),
-    [query, setQuery] = useState(""),
-    [comparison, setComparison] = useState("");
-  const [checks, setChecks] = useState([false, false, false]),
-    [all, setAll] = useState(false),
-    [confirm, setConfirm] = useState<{
-      title: string;
-      body: string;
-      action: Action;
-      codes?: Action;
-    } | null>(null);
+  const controller = useController();
+  const { view, busy, act, send, showError, showLocked } = controller;
+  const zoom = useZoom(showError);
+  const { pending: confirm, ask, cancel: cancelConfirm } = useConfirm();
   const [panel, setPanel] = useState<"panic" | "duress" | null>(null);
-  const sequence = useRef(0),
-    working = useRef(false),
-    lastInteraction = useRef(0);
-  const act = useCallback(async (action: Action, background = false) => {
-    if (working.current && background) return false;
-    working.current = true;
-    const id = ++sequence.current;
-    if (!background) setBusy(true);
-    try {
-      const next = await invoke<View>("dispatch", { action });
-      if (id === sequence.current) setView(next);
-      return id === sequence.current;
-    } catch (error) {
-      if (id === sequence.current) {
-        reportUiError("ipc_rejected");
-        setView((v) => ({
-          ...v,
-          error:
-            typeof error === "string"
-              ? error
-              : "No se pudo completar la operación. Vuelve a abrir el almacén.",
-        }));
-      }
-      return false;
-    } finally {
-      working.current = false;
-      if (!background) setBusy(false);
-    }
-  }, []);
-  useEffect(() => {
-    void act({ type: "status" }, true);
-    const timer = setInterval(() => void act({ type: "status" }, true), 1000);
-    const onLock = () => {
-      sequence.current++;
-      setView({
-        ...empty,
-        message: "Almacén bloqueado. Vuelve a elegir el modo.",
-      });
-      setConfirm(null);
-      setPanel(null);
-    };
-    const subscribe = (name: string, handler: () => void) => {
-      const subscription = listen(name, handler);
-      subscription.catch(() => reportUiError("ipc_rejected"));
-      return subscription;
-    };
-    const release = (subscription: Promise<() => void>) =>
-      void subscription.then(
-        (stop) => stop(),
-        () => {},
-      );
-    const unlisten = subscribe("privacy-lock", onLock);
-    const blur = () => {
-      setCovered(true);
-      setConfirm(null);
-      setPanel(null);
-    };
-    const focus = () => {
-      void act({ type: "status" }).then((ok) => {
-        if (ok) setCovered(false);
-      });
-    };
-    const coverListener = subscribe("privacy-cover", () => setCovered(true));
-    const focusListener = subscribe("privacy-focus", focus);
-    const interact = (e: Event) => {
-      if (
-        e.isTrusted &&
-        document.hasFocus() &&
-        Date.now() - lastInteraction.current > 15000
-      ) {
-        lastInteraction.current = Date.now();
-        void invoke("dispatch", { action: { type: "interact" } }).catch(() =>
-          reportUiError("ipc_rejected"),
-        );
-      }
-    };
-    window.addEventListener("blur", blur);
-    window.addEventListener("focus", focus);
-    window.addEventListener("pointerdown", interact);
-    window.addEventListener("keydown", interact);
-    return () => {
-      clearInterval(timer);
-      release(unlisten);
-      release(coverListener);
-      release(focusListener);
-      window.removeEventListener("blur", blur);
-      window.removeEventListener("focus", focus);
-      window.removeEventListener("pointerdown", interact);
-      window.removeEventListener("keydown", interact);
-    };
-  }, [act]);
+  const closeDialogs = useCallback(() => {
+    cancelConfirm();
+    setPanel(null);
+  }, [cancelConfirm]);
+  const { covered, uncover } = usePrivacy({
+    act,
+    onLock: showLocked,
+    onHide: closeDialogs,
+  });
+  const [phrase, setPhrase] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [label, setLabel] = useState("");
+  const [slots, setSlots] = useState<number[]>([]);
+  const [start, setStart] = useState(1);
+  const [end, setEnd] = useState(1);
+  const [query, setQuery] = useState("");
+  const [comparison, setComparison] = useState("");
+  const [checks, setChecks] = useState([false, false, false]);
+  const [all, setAll] = useState(false);
   const screen = view.screen;
   // Al cambiar de pantalla se descarta la selección durante el propio render:
   // en un efecto, el reinicio podía llegar después de una pulsación ya hecha.
@@ -277,8 +50,7 @@ export function App() {
     setSlots([]);
     setChecks([false, false, false]);
     setAll(false);
-    setConfirm(null);
-    setPanel(null);
+    closeDialogs();
   }
   useEffect(() => {
     if (screen.type !== "import") setQuery("");
@@ -292,16 +64,18 @@ export function App() {
       setQuery("");
     }
   }, [view.locked, view.mode]);
-  const send = (action: Action) => void act(action);
-  const ask = (title: string, body: string, action: Action, codes?: Action) =>
-    setConfirm({ title, body, action, codes });
+  const codes = confirm?.codes;
+  const confirmWith = (action: Action) => {
+    cancelConfirm();
+    send(action);
+  };
   const askRequest = (title: string, body: string, position: number) =>
-    ask(
+    ask({
       title,
-      `${body} «Confirmar» guarda un archivo; también puedes mostrarla como códigos a la cámara de la fuente.`,
-      { type: "request", position },
-      { type: "request", position, codes: true },
-    );
+      body: `${body} «Confirmar» guarda un archivo; también puedes mostrarla como códigos a la cámara de la fuente.`,
+      action: { type: "request", position },
+      codes: { type: "request", position, codes: true },
+    });
   function caseScreen(c: CaseView) {
     const source = view.mode === "source";
     return (
@@ -347,13 +121,13 @@ export function App() {
           </p>
           <button
             onClick={() =>
-              void navigator.clipboard.writeText(c.receipt_id).catch(() =>
-                setView((v) => ({
-                  ...v,
-                  error:
+              void navigator.clipboard
+                .writeText(c.receipt_id)
+                .catch(() =>
+                  showError(
                     "Selecciona el identificador y cópialo con el teclado.",
-                })),
-              )
+                  ),
+                )
             }
           >
             Copiar identificador
@@ -506,11 +280,11 @@ export function App() {
                 {state === "pendiente" && (
                   <button
                     onClick={() =>
-                      ask(
-                        "Cancelar petición",
-                        "Una respuesta no se incorporará hasta reactivar esta misma petición.",
-                        { type: "cancel_request", position },
-                      )
+                      ask({
+                        title: "Cancelar petición",
+                        body: "Una respuesta no se incorporará hasta reactivar esta misma petición.",
+                        action: { type: "cancel_request", position },
+                      })
                     }
                   >
                     Cancelar petición
@@ -519,11 +293,11 @@ export function App() {
                 {state === "cancelada" && (
                   <button
                     onClick={() =>
-                      ask(
-                        "Reactivar petición",
-                        "Se conserva el identificador original. Podrás volver a importar su respuesta.",
-                        { type: "reactivate_request", position },
-                      )
+                      ask({
+                        title: "Reactivar petición",
+                        body: "Se conserva el identificador original. Podrás volver a importar su respuesta.",
+                        action: { type: "reactivate_request", position },
+                      })
                     }
                   >
                     Reactivar petición
@@ -556,11 +330,11 @@ export function App() {
         <button
           className="danger"
           onClick={() =>
-            ask(
-              "Eliminar expediente local",
-              "No se pueden retirar copias ya compartidas. Si eliminas el expediente de fuente, no podrás ampliarlo.",
-              { type: "delete", confirmed: true },
-            )
+            ask({
+              title: "Eliminar expediente local",
+              body: "No se pueden retirar copias ya compartidas. Si eliminas el expediente de fuente, no podrás ampliarlo.",
+              action: { type: "delete", confirmed: true },
+            })
           }
         >
           Eliminar expediente local
@@ -713,60 +487,25 @@ export function App() {
   }
   return (
     <>
-      <header>
-        <button
-          className="brand"
-          onClick={() => send({ type: "home" })}
-          aria-label="SealedLines · ir al inicio"
-        >
-          Sealed<span>Lines</span>
-        </button>
-        <span>
-          {view.mode === "source"
-            ? "Preparar una entrega"
-            : view.mode === "viewer"
-              ? "Comprobar una entrega"
-              : "Comparte un mensaje. Conserva el resto en privado."}
-        </span>
-        <div className="header-actions">
-          <button onClick={() => void zoomText()}>
-            {largeText ? "Volver al 100 %" : "Ampliar al 200 %"}
-          </button>
-          <span>{view.locked ? "Bloqueado" : "Almacén abierto"}</span>
-          {!view.locked && (
-            <button onClick={() => send({ type: "lock" })}>Bloquear</button>
-          )}
-          <button onClick={() => send({ type: "home" })}>Salir del modo</button>
-          <button className="danger" onClick={() => setPanel("panic")}>
-            Borrado de pánico
-          </button>
-        </div>
-      </header>
+      <AppHeader
+        mode={view.mode}
+        locked={view.locked}
+        largeText={zoom.largeText}
+        onZoom={zoom.toggle}
+        onHome={() => send({ type: "home" })}
+        onLock={() => send({ type: "lock" })}
+        onPanic={() => setPanel("panic")}
+      />
       {covered ? (
-        <main>
-          <h1>Vista cubierta</h1>
-          <p>
-            Vuelve a esta ventana para continuar. El almacén se bloquea por
-            inactividad y por eventos del sistema.
-          </p>
-          <button
-            onClick={() =>
-              void act({ type: "status" }).then((ok) => {
-                if (ok) setCovered(false);
-              })
-            }
-          >
-            Volver a esta vista
-          </button>
-        </main>
+        <CoveredView onUncover={uncover} />
       ) : (
         <main aria-busy={busy}>
           <div role="status" aria-live="polite" className="notice">
             {view.message}
           </div>
-          {view.error && (
+          {controller.error && (
             <p role="alert" className="error">
-              {view.error}
+              {controller.error}
             </p>
           )}
           {view.error_code && hasImportHelp(view.error_code) && (
@@ -915,25 +654,14 @@ export function App() {
                     ))}
                   </ul>
                 )}
-                <div className="actions">
-                  <button
-                    disabled={screen.page === 0}
-                    onClick={() =>
-                      send({ type: "list", page: screen.page - 1 })
-                    }
-                  >
-                    Página anterior
-                  </button>
-                  <span>Página {screen.page + 1}</span>
-                  <button
-                    disabled={screen.cases.length < 100}
-                    onClick={() =>
-                      send({ type: "list", page: screen.page + 1 })
-                    }
-                  >
-                    Página siguiente
-                  </button>
-                </div>
+                <Pager
+                  page={screen.page}
+                  count={screen.cases.length}
+                  previous="Página anterior"
+                  next="Página siguiente"
+                  showNumber
+                  onPage={(page) => send({ type: "list", page })}
+                />
               </>
             )}
             {screen.type === "import" && (
@@ -943,9 +671,8 @@ export function App() {
                 </p>
                 <h1>Revisa antes de fijar el tramo</h1>
                 <p>
-                  {screen.total} registros · origen:{" "}
-                  {SOURCES[screen.profile] ?? screen.profile}. Los eventos y
-                  adjuntos son barreras. No se pueden saltar.
+                  {screen.total} registros · origen: {SOURCES[screen.profile]}.
+                  Los eventos y adjuntos son barreras. No se pueden saltar.
                 </p>
                 {screen.date_question && (
                   <section
@@ -1040,13 +767,7 @@ export function App() {
                           <summary>
                             Ver caracteres invisibles como códigos
                           </summary>
-                          <p className="body">
-                            {r.text.replace(
-                              /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,
-                              (c) =>
-                                `[U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}]`,
-                            )}
-                          </p>
+                          <p className="body">{revealInvisible(r.text)}</p>
                         </details>
                       )}
                       {r.warnings.map((w) => (
@@ -1066,32 +787,13 @@ export function App() {
                     </li>
                   ))}
                 </ol>
-                <div className="actions">
-                  <button
-                    disabled={screen.page === 0}
-                    onClick={() =>
-                      send({
-                        type: "review_page",
-                        page: screen.page - 1,
-                        query,
-                      })
-                    }
-                  >
-                    Anterior
-                  </button>
-                  <button
-                    disabled={screen.rows.length < 100}
-                    onClick={() =>
-                      send({
-                        type: "review_page",
-                        page: screen.page + 1,
-                        query,
-                      })
-                    }
-                  >
-                    Siguiente
-                  </button>
-                </div>
+                <Pager
+                  page={screen.page}
+                  count={screen.rows.length}
+                  previous="Anterior"
+                  next="Siguiente"
+                  onPage={(page) => send({ type: "review_page", page, query })}
+                />
                 <form
                   className="range-form"
                   onSubmit={(e) => {
@@ -1175,9 +877,9 @@ export function App() {
                     onClick={() =>
                       send({
                         type: "accept_range",
-                        boundaries: checks[0],
-                        participants: checks[1],
-                        warnings: checks[2],
+                        boundaries: checks[0] ?? false,
+                        participants: checks[1] ?? false,
+                        warnings: checks[2] ?? false,
                       })
                     }
                   >
@@ -1385,46 +1087,16 @@ export function App() {
           </fieldset>
         </main>
       )}
-      <footer>
-        <details>
-          <summary>Alcance y privacidad</summary>
-          <p>
-            SealedLines comprueba coherencia con un tramo firmado localmente. No
-            es un certificado de autenticidad de WhatsApp ni una prueba de
-            veracidad o validez judicial. La primera clave debe cotejarse por
-            otro canal de confianza. Los huecos revelan posiciones y tamaño del
-            tramo; los cuerpos pueden identificar a personas.
-          </p>
-          <p>
-            El cifrado protege el almacén cerrado. No evita capturas, copias de
-            memoria, reenvíos ni copias de seguridad del sistema. Una entrega
-            previa no puede revocarse. Los archivos se intercambian manualmente
-            por un canal elegido por las personas, o como códigos de una
-            pantalla a la cámara de otro equipo, sin red.
-          </p>
-        </details>
-        <span>SealedLines · Sin conexión en ejecución</span>
-      </footer>
+      <AppFooter />
       {confirm && !covered && (
-        <Confirm
+        <ConfirmDialog
           title={confirm.title}
-          onCancel={() => setConfirm(null)}
-          onConfirm={() => {
-            const action = confirm.action;
-            setConfirm(null);
-            send(action);
-          }}
-          onCodes={
-            confirm.codes &&
-            (() => {
-              const action = confirm.codes!;
-              setConfirm(null);
-              send(action);
-            })
-          }
+          onCancel={cancelConfirm}
+          onConfirm={() => confirmWith(confirm.action)}
+          onCodes={codes && (() => confirmWith(codes))}
         >
           <p>{confirm.body}</p>
-        </Confirm>
+        </ConfirmDialog>
       )}
       {panel === "panic" && !covered && (
         <PanicDialog

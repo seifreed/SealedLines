@@ -1,4 +1,20 @@
+// Proyecciones y acciones de la frontera con el núcleo. Cada conjunto cerrado
+// repite los valores que emite `crates/protocol/src/desktop.rs`.
 export type Mode = "source" | "viewer";
+/** Cotejo del identificador del recibo en el modo de comprobación. */
+export type Comparison = "pendiente" | "cotejado" | "discrepancia";
+/** Estado local de una petición de contexto. */
+export type RequestState = "satisfecha" | "pendiente" | "cancelada";
+/** Para qué se revisa una salida antes de confirmarla. */
+export type PreviewPurpose = "initial" | "grant" | "delivery" | "retry";
+/** Documento de intercambio que se muestra como códigos. */
+export type ExchangeKind = "initial" | "request" | "grant";
+/** Fuente detectada por el importador. */
+export type ImportProfile = "android" | "ios" | "telegram";
+/** Orden de los campos de fecha en las cabeceras del archivo. */
+export type DateOrder = "day_month" | "month_day" | "year_first";
+/** Paso del ejemplo ficticio: petición, decisión de la fuente y comprobación. */
+export type DemoStage = 0 | 1 | 2;
 export type Line =
   | { kind: "private"; position: number }
   | { kind: "revealed"; position: number; alias: string; text: string };
@@ -7,8 +23,8 @@ export interface CaseView {
   label: string | null;
   lines: Line[];
   authorized: number[];
-  comparison: string | null;
-  requests: [number, string][];
+  comparison: Comparison | null;
+  requests: [number, RequestState][];
   operations: [string, boolean][];
   new_positions: number[];
 }
@@ -21,7 +37,7 @@ export interface Exposure {
 export interface Preview {
   exposure: Exposure | null;
   id: string;
-  purpose: string;
+  purpose: PreviewPurpose;
   receipt_id: string;
   label: string | null;
   lines: Line[];
@@ -43,8 +59,8 @@ export type Screen =
       type: "import";
       page: number;
       total: number;
-      profile: string;
-      date_order: string | null;
+      profile: ImportProfile;
+      date_order: DateOrder | null;
       date_by_person: boolean;
       date_question: [number, number] | null;
       rows: {
@@ -63,11 +79,11 @@ export type Screen =
   | { type: "draft"; lines: Line[] }
   | { type: "case"; case: CaseView }
   | { type: "preview"; preview: Preview }
-  | { type: "codes"; kind: string; bytes: number; frames: CodeFrame[] }
+  | { type: "codes"; kind: ExchangeKind; bytes: number; frames: CodeFrame[] }
   | { type: "scan"; received: number; total: number }
   | {
       type: "demo";
-      stage: number;
+      stage: DemoStage;
       lines: Line[];
       receipt_id: string;
       files: string[] | null;
@@ -79,7 +95,8 @@ export interface View {
   screen: Screen;
   message: string;
   error: string | null;
-  error_code?: string | null;
+  /** Código estable del fallo; el núcleo lo envía siempre, nulo si no hay. */
+  error_code: string | null;
 }
 export type Action =
   | {
