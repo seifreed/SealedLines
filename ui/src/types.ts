@@ -39,6 +39,9 @@ export type Screen =
       page: number;
       total: number;
       profile: string;
+      date_order: string | null;
+      date_by_person: boolean;
+      date_question: [number, number] | null;
       rows: {
         record: number;
         first_line: number;
@@ -69,6 +72,7 @@ export interface View {
   screen: Screen;
   message: string;
   error: string | null;
+  error_code?: string | null;
 }
 export type Action =
   | {
@@ -90,6 +94,7 @@ export type Action =
   | { type: "open_case" | "compare"; id: string }
   | { type: "review_page"; page: number; query: string }
   | { type: "mark_barrier"; record: number }
+  | { type: "set_date_order"; day_first: boolean }
   | { type: "prepare_range"; start: number; end: number }
   | {
       type: "accept_range";

@@ -276,6 +276,27 @@ small {
   border-left: 4px solid #9a362d;
   padding: 1rem;
 }
+.import-help,
+.date-order {
+  background: #fff;
+  border: 1px solid #728782;
+  border-radius: 8px;
+  padding: 1rem 1.2rem;
+  margin: 1rem 0;
+}
+.import-help h2,
+.date-order h2 {
+  font-size: 1.15rem;
+  margin: 0 0 0.5rem;
+}
+.import-help h3 {
+  font-size: 1rem;
+  margin: 1rem 0 0.3rem;
+}
+.date-order button[aria-pressed="true"] {
+  border-width: 2px;
+  font-weight: 600;
+}
 .notice {
   font-size: 0.9rem;
   color: #345d4c;
