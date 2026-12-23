@@ -15,7 +15,7 @@ use std::{
     fs::OpenOptions,
     io::Write,
     path::{Path, PathBuf},
-    time::{Instant, SystemTime},
+    time::SystemTime,
 };
 use zeroize::Zeroizing;
 
@@ -352,7 +352,7 @@ pub(crate) fn unlock(
 }
 
 fn coerced(root: &Path, mode: Mode, phrase: Zeroizing<String>) -> Result<Vault, VaultError> {
-    let start = Instant::now();
+    let start = crate::metrics::start();
     let store = root.join(store_name(mode));
     let created = silent(|| {
         let mut outcome = Ok(());

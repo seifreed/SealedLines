@@ -1,9 +1,6 @@
 //! Entregas: presentación de las posiciones elegidas, firma y comprobación.
-use super::{DELIVERY_TYPE, LOG_TARGET, SourceCase, claim_name, system_now};
-use crate::{
-    Document, Error, ViewerCase, line::Operation, metrics::elapsed_ms, read_document,
-    verify_initial,
-};
+use super::{DELIVERY_TYPE, LOG_TARGET, SourceCase, claim_name};
+use crate::{Document, Error, ViewerCase, line::Operation, read_document, verify_initial};
 use affinidi_sd_jwt::{JwtSigner, Sha256Hasher, holder};
 use serde_json::{Value, json};
 
@@ -122,7 +119,7 @@ impl SourceCase {
         request_id: Option<&str>,
         purpose: Purpose,
     ) -> Result<Vec<u8>, Failure> {
-        let started = system_now();
+        let started = crate::metrics::start();
         let presentation = self.present(slots)?;
         let kind = if request_id.is_some() {
             Operation::Grant
@@ -146,7 +143,7 @@ impl SourceCase {
             purpose = purpose.as_str(),
             positions = slots.len(),
             bytes = bytes.len(),
-            duration_ms = elapsed_ms(started),
+            duration_ms = started.elapsed_ms(),
             "Entrega firmada y comprobada"
         );
         Ok(bytes)

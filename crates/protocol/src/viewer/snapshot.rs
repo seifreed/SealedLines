@@ -4,9 +4,8 @@ use super::{
     Comparison, ImportResult, LOG_TARGET, ViewerCase, request::ContextRequest,
     stored::stored_scope, verify_initial,
 };
-use crate::{Document, Error, metrics::elapsed_ms, read_document};
+use crate::{Document, Error, read_document};
 use serde::{Deserialize, Serialize};
-use std::time::Instant;
 use zeroize::Zeroizing;
 
 /// Códigos de [`Comparison`] en la instantánea.
@@ -57,7 +56,7 @@ impl ViewerCase {
     }
 
     pub(crate) fn restore(bytes: &[u8]) -> Result<Self, Error> {
-        let started = Instant::now();
+        let started = crate::metrics::start();
         // Estado propio: un fallo es de integridad (`case.restore_failed`), no
         // un rechazo de un archivo ajeno.
         let _stored = stored_scope();
@@ -82,7 +81,7 @@ impl ViewerCase {
             pending = case.pending.len(),
             count = snapshot.deliveries.len(),
             bytes = bytes.len(),
-            duration_ms = elapsed_ms(started),
+            duration_ms = started.elapsed_ms(),
             "Expediente de lectura restaurado y comprobado de nuevo"
         );
         Ok(case)

@@ -1,9 +1,8 @@
 //! Instantánea del expediente: lo que guarda el almacén cifrado y la
 //! verificación completa con la que se recupera.
-use super::{LOG_TARGET, Signer, SourceCase, claim_name, label_is_valid, public_jwk, system_now};
+use super::{LOG_TARGET, Signer, SourceCase, claim_name, label_is_valid, public_jwk};
 use crate::{
-    Document, Error, FrozenLine, line::Operation, metrics::elapsed_ms, read_compact, read_document,
-    verify_initial,
+    Document, Error, FrozenLine, line::Operation, read_compact, read_document, verify_initial,
 };
 use affinidi_sd_jwt::{SdHasher, SdJwt, Sha256Hasher};
 use jsonwebtoken::EncodingKey;
@@ -74,7 +73,7 @@ impl SourceCase {
     /// Recupera un expediente guardado repitiendo toda la verificación: nada
     /// de la instantánea se da por bueno.
     pub(crate) fn restore(bytes: &[u8]) -> Result<Self, Error> {
-        let started = system_now();
+        let started = crate::metrics::start();
         let snapshot = read_snapshot(bytes)?;
         let key = restore_key(&snapshot.private_der)?;
         let receipt = read_receipt(&snapshot.full)?;
@@ -120,7 +119,7 @@ impl SourceCase {
             positions = result.exposed.len(),
             count = result.grants.len(),
             bytes = bytes.len(),
-            duration_ms = elapsed_ms(started),
+            duration_ms = started.elapsed_ms(),
             "Expediente de emisión restaurado y comprobado de nuevo"
         );
         Ok(result)

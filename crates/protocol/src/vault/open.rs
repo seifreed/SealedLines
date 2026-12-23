@@ -5,12 +5,11 @@ use super::{
     lock_file,
     schema::SCHEMA_VERSION,
 };
-use crate::metrics::elapsed_ms;
+use crate::metrics::Stopwatch;
 use rusqlite::{Connection, OpenFlags};
 use std::{
     fs::{File, OpenOptions},
     path::Path,
-    time::Instant,
 };
 use zeroize::Zeroizing;
 
@@ -161,7 +160,7 @@ impl Vault {
         phrase: Zeroizing<String>,
         confirmation: Zeroizing<String>,
     ) -> Result<Self, VaultError> {
-        let start = Instant::now();
+        let start = crate::metrics::start();
         validate_phrase(&phrase).map_err(|error| Failure::create(mode, error, None).reported())?;
         if phrase.as_str() != confirmation.as_str() {
             return Err(Failure::create(mode, VaultError::Phrase, None).reported());
@@ -178,14 +177,14 @@ impl Vault {
             event_name = "vault.create",
             mode = mode.name(),
             schema_to = SCHEMA_VERSION,
-            duration_ms = elapsed_ms(start),
+            duration_ms = start.elapsed_ms(),
             "Almacén creado"
         );
         Ok(vault)
     }
 
     pub fn unlock(path: &Path, mode: Mode, phrase: Zeroizing<String>) -> Result<Self, VaultError> {
-        let start = Instant::now();
+        let start = crate::metrics::start();
         validate_phrase(&phrase)
             .map_err(|error| Failure::open(mode, "phrase", error, None).reported())?;
         private_parent(path)?;
@@ -200,19 +199,19 @@ impl Vault {
         Ok(vault)
     }
 
-    fn announce_open(&self, version: u32, start: Instant) {
+    fn announce_open(&self, version: u32, start: Stopwatch) {
         tracing::info!(
             target: LOG_TARGET,
             event_name = "vault.open",
             mode = self.mode.name(),
             version,
-            duration_ms = elapsed_ms(start),
+            duration_ms = start.elapsed_ms(),
             "Almacén abierto"
         );
     }
 
     /// Constancia de apertura de un almacén con el esquema vigente.
-    pub(crate) fn announce_current(&self, start: Instant) {
+    pub(crate) fn announce_current(&self, start: Stopwatch) {
         self.announce_open(SCHEMA_VERSION, start);
     }
 

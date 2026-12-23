@@ -1,9 +1,9 @@
 //! Contratos JSON Schema integrados y elección del que corresponde a cada
 //! documento según su versión.
 use super::Document;
-use crate::{Error, metrics::elapsed_ms};
+use crate::Error;
 use serde_json::Value;
-use std::{sync::LazyLock, time::Instant};
+use std::sync::LazyLock;
 
 /// Los cinco contratos v1 y los tres que cambian en la versión 2.
 #[derive(Clone, Copy)]
@@ -31,7 +31,7 @@ const ALL: [Schema; 8] = [
 ];
 
 static VALIDATORS: LazyLock<[jsonschema::Validator; 8]> = LazyLock::new(|| {
-    let started = Instant::now();
+    let started = crate::metrics::start();
     let validators = ALL.map(|schema| {
         let schema: Value =
             serde_json::from_str(schema.source()).expect("Esquema integrado válido");
@@ -41,7 +41,7 @@ static VALIDATORS: LazyLock<[jsonschema::Validator; 8]> = LazyLock::new(|| {
     tracing::debug!(
         event_name = "schema.initialized",
         count = validators.len(),
-        duration_ms = elapsed_ms(started),
+        duration_ms = started.elapsed_ms(),
         "Esquemas integrados compilados"
     );
     validators

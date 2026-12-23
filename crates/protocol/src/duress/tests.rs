@@ -1,5 +1,6 @@
 use super::*;
 use crate::{FrozenLine, SourceCase, test_support::TEST_LOCK};
+use std::time::Instant;
 
 const REAL: &str = "frase real sintética de las pruebas";
 const DURESS: &str = "frase de coacción sintética de pruebas";

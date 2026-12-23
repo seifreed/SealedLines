@@ -1,8 +1,6 @@
 //! Esquema del almacén: creación, identidad y migraciones.
 use super::{Failure, LOG_TARGET, Mode, Vault, VaultError, error::sql_code};
-use crate::metrics::elapsed_ms;
 use rusqlite::Transaction;
-use std::time::Instant;
 
 /// Versión del esquema que deja `migrate`.
 pub(super) const SCHEMA_VERSION: u32 = 3;
@@ -107,7 +105,7 @@ impl Vault {
     }
 
     pub(super) fn migrate(&mut self) -> Result<(), VaultError> {
-        let start = Instant::now();
+        let start = crate::metrics::start();
         let version: u32 = self
             .connection
             .pragma_query_value(None, "user_version", |r| r.get(0))
@@ -136,7 +134,7 @@ impl Vault {
             event_name = "vault.migrate",
             schema_from = version,
             schema_to = SCHEMA_VERSION,
-            duration_ms = elapsed_ms(start),
+            duration_ms = start.elapsed_ms(),
             "Esquema del almacén actualizado"
         );
         Ok(())

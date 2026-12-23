@@ -7,13 +7,13 @@ use super::{
     DeliveryKind, FIRST_FORMAT_VERSION, LOG_TARGET, PADDED_FORMAT_VERSION, RevealedLine,
     VerifiedDelivery, stored::rechecking_stored_state,
 };
-use crate::{Document, Error, metrics::elapsed_ms, read_compact, read_document};
+use crate::{Document, Error, read_compact, read_document};
 use affinidi_sd_jwt::{
     JwtVerifier, SdHasher, SdJwt, SdJwtError, Sha256Hasher, VerificationOptions, verifier,
 };
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, errors::ErrorKind};
 use serde_json::Value;
-use std::{collections::BTreeMap, time::Instant};
+use std::collections::BTreeMap;
 
 pub fn verify_initial(bytes: &[u8]) -> Result<VerifiedDelivery, Error> {
     let envelope = read_document(Document::Envelope, bytes).map_err(|e| rejected("envelope", e))?;
@@ -29,7 +29,7 @@ pub fn verify_initial(bytes: &[u8]) -> Result<VerifiedDelivery, Error> {
 }
 
 pub(crate) fn verify(envelope: &Value, key: &Value) -> Result<VerifiedDelivery, Error> {
-    let started = Instant::now();
+    let started = crate::metrics::start();
     let outer = verify_outer_delivery(envelope, key)?;
     let receipt = verify_receipt(&outer.payload, outer.verifier.for_receipt())?;
     let count = receipt_count(&receipt.payload)?;
@@ -65,7 +65,7 @@ pub(crate) fn verify(envelope: &Value, key: &Value) -> Result<VerifiedDelivery, 
         entries = verified.n,
         positions = verified.lines.len(),
         bytes = verified.outer.len(),
-        duration_ms = elapsed_ms(started),
+        duration_ms = started.elapsed_ms(),
         "Firmas y selección comprobadas"
     );
     Ok(verified)

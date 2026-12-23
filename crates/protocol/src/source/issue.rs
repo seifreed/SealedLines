@@ -1,12 +1,11 @@
 //! Emisión: valida el tramo, genera la clave y firma el recibo.
 use super::{
     FORMAT_V1, FORMAT_V2, LOG_TARGET, RECEIPT_TYPE, Signer, SourceCase, claim_name, label_is_valid,
-    line_at, public_jwk, system_now,
+    line_at, public_jwk,
 };
 use crate::{
     Error, FrozenLine,
     limits::{BUCKETS, LINE_LIMIT, TEXT_LIMIT},
-    metrics::elapsed_ms,
 };
 use affinidi_sd_jwt::{SdHasher, SdJwt, Sha256Hasher, issuer};
 use jsonwebtoken::EncodingKey;
@@ -44,7 +43,7 @@ impl SourceCase {
         fixed_offset: Option<u16>,
     ) -> Result<Self, Error> {
         check_input(&lines, &label)?;
-        let started = system_now();
+        let started = crate::metrics::start();
         let (signer, key) = generate_key()?;
         let Placement { total, offset } = place(lines.len(), version, fixed_offset)?;
         let full = sign_receipt(&lines, version, total, offset, &signer)?;
@@ -74,7 +73,7 @@ impl SourceCase {
             target: LOG_TARGET,
             event_name = "issuance.created",
             entries = result.lines.len(),
-            duration_ms = elapsed_ms(started),
+            duration_ms = started.elapsed_ms(),
             "Emisión firmada y comprobada"
         );
         Ok(result)
