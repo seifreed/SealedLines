@@ -10,6 +10,7 @@ node --test verify/verify.test.mjs
 npm run accessibility
 node scripts/package.test.mjs
 node scripts/rebuild.test.mjs
+node --test lint/outdated.test.mjs
 node --test scripts/lib.test.mjs scripts/accessibility.test.mjs scripts/interop.test.mjs scripts/inventory.test.mjs scripts/inventory-components.test.mjs
 npm run inventory
 cargo fmt --all -- --check
