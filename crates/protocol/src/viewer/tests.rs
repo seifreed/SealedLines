@@ -1,4 +1,5 @@
 use super::*;
+use crate::read_compact;
 const INITIAL: &[u8] = include_bytes!("../../../../examples/interop/01-inicial.slines");
 const GRANT: &[u8] = include_bytes!("../../../../examples/interop/03-ampliacion.slines");
 const OTHER: &[u8] = include_bytes!("../../../../examples/interop/05-otro-recibo.slines");
@@ -125,13 +126,11 @@ const REQUEST_V2: &[u8] =
     include_bytes!("../../../../examples/interop-v2/02-pedir-contexto.slines");
 const GRANT_V2: &[u8] = include_bytes!("../../../../examples/interop-v2/03-ampliacion.slines");
 const FILLER_V2: &[u8] = include_bytes!("../../../../examples/interop-v2/04-pedir-relleno.slines");
+fn position(value: &Value) -> u16 {
+    u16::try_from(value.as_u64().unwrap()).unwrap()
+}
 fn positions(value: &Value) -> Vec<u16> {
-    value
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|p| p.as_u64().unwrap() as u16)
-        .collect()
+    value.as_array().unwrap().iter().map(position).collect()
 }
 fn revealed(case: &ViewerCase) -> Vec<u16> {
     case.visible_lines()
@@ -163,7 +162,7 @@ fn v2_fixed_vectors_two_deliveries_padding_and_no_mixing() {
     // Sin petición pendiente la ampliación no entra; con ella, una sola vez.
     assert_eq!(case.incorporate(GRANT_V2), Err(Error::RequestMismatch));
     let request = read_document(Document::Envelope, REQUEST_V2).unwrap();
-    let slot = request["slot"].as_u64().unwrap() as u16;
+    let slot = position(&request["slot"]);
     case.pending
         .insert(request["requestId"].as_str().unwrap().into(), slot);
     assert_eq!(case.incorporate(GRANT_V2), Ok(ImportResult::Applied));
@@ -178,11 +177,14 @@ fn v2_fixed_vectors_two_deliveries_padding_and_no_mixing() {
     );
     // Una posición de relleno se puede pedir como cualquier hueco.
     let filler = read_document(Document::Envelope, FILLER_V2).unwrap();
-    let filler = filler["slot"].as_u64().unwrap() as u16;
+    let filler = position(&filler["slot"]);
     assert_eq!(u64::from(filler), expected["fillerRequested"]);
     assert!(case.make_request(filler).is_ok());
-    // Los expedientes v1 y v2 no se mezclan en ningún sentido: una
-    // ampliación ajena no supera la firma y otra inicial es otro recibo.
+    assert_formats_do_not_mix(&mut case);
+}
+/// Los expedientes v1 y v2 no se mezclan en ningún sentido: una ampliación
+/// ajena no supera la firma y otra inicial es otro recibo.
+fn assert_formats_do_not_mix(case: &mut ViewerCase) {
     let before = case.visible_lines();
     assert_eq!(case.incorporate(GRANT), Err(Error::Signature));
     assert_eq!(case.incorporate(INITIAL), Err(Error::ReceiptConflict));
@@ -212,7 +214,7 @@ fn interop_v2_cross_platform() {
     assert_eq!(before.len(), 1);
     let request = read_document(Document::Envelope, &request).unwrap();
     assert_eq!(request["receiptId"], case.receipt_id);
-    let slot = request["slot"].as_u64().unwrap() as u16;
+    let slot = position(&request["slot"]);
     assert_eq!(slot + 1, before[0]);
     case.pending
         .insert(request["requestId"].as_str().unwrap().into(), slot);
@@ -297,6 +299,15 @@ fn log_verification_failure_names_the_failed_check() {
 #[test]
 fn log_incorporate_applied_already_applied_and_conflicts() {
     let mut case = case();
+    assert_rejections_are_logged_once(&mut case);
+    let request = read_document(Document::Envelope, REQUEST).unwrap();
+    case.pending
+        .insert(request["requestId"].as_str().unwrap().into(), 2);
+    assert_incorporation_is_logged(&mut case);
+    case.compare_receipt("otra referencia").unwrap_err();
+    assert_blocked_case_logs_the_reason(&request);
+}
+fn assert_rejections_are_logged_once(case: &mut ViewerCase) {
     let (result, events) = capture(|| case.incorporate(GRANT));
     assert_eq!(result, Err(Error::RequestMismatch));
     let event = named(&events, "delivery.rejected")[0];
@@ -321,10 +332,8 @@ fn log_incorporate_applied_already_applied_and_conflicts() {
         named(&events, "delivery.rejected").is_empty(),
         "un rechazo se registra una sola vez"
     );
-
-    let request = read_document(Document::Envelope, REQUEST).unwrap();
-    case.pending
-        .insert(request["requestId"].as_str().unwrap().into(), 2);
+}
+fn assert_incorporation_is_logged(case: &mut ViewerCase) {
     let (result, events) = capture(|| case.incorporate(GRANT));
     assert_eq!(result, Ok(ImportResult::Applied));
     let found = named(&events, "delivery.incorporated");
@@ -340,9 +349,9 @@ fn log_incorporate_applied_already_applied_and_conflicts() {
     assert_eq!(found.len(), 1);
     assert_eq!(found[0]["level"], "DEBUG");
     assert_eq!(found[0]["result"], "already_applied");
-
-    case.compare_receipt("otra referencia").unwrap_err();
-    let mut blocked = self::case();
+}
+fn assert_blocked_case_logs_the_reason(request: &Value) {
+    let mut blocked = case();
     blocked.compare_receipt("otra referencia").unwrap_err();
     blocked
         .pending
@@ -366,7 +375,17 @@ fn log_request_reuse_and_restore() {
     assert_eq!(named(&events, "request.prepared")[0]["result"], "reused");
 
     let stored = case.snapshot().unwrap();
-    let (restored, events) = capture(|| ViewerCase::restore(&stored));
+    assert_restore_is_logged_once(&stored);
+    for (bytes, step, code) in damaged_snapshots(&stored) {
+        assert_restore_fails_with_one_integrity_event(&bytes, step, code);
+    }
+    // Fuera de la restauración los rechazos vuelven a ser avisos.
+    let bytes = tampered();
+    let (_, events) = capture(|| verify_initial(&bytes).map(|_| ()));
+    assert_eq!(named(&events, "signature.rejected")[0]["level"], "WARN");
+}
+fn assert_restore_is_logged_once(stored: &[u8]) {
+    let (restored, events) = capture(|| ViewerCase::restore(stored));
     assert!(restored.is_ok());
     let event = named(&events, "case.restored")[0];
     assert_eq!(event["level"], "DEBUG");
@@ -379,14 +398,16 @@ fn log_request_reuse_and_restore() {
             .iter()
             .all(|e| e["level"] != "WARN" && e["level"] != "ERROR")
     );
-
-    let snapshot: Value = serde_json::from_slice(&stored).unwrap();
+}
+/// Instantáneas dañadas de una en una, con el paso y el código que deben salir.
+fn damaged_snapshots(stored: &[u8]) -> Vec<(Vec<u8>, &'static str, &'static str)> {
+    let snapshot: Value = serde_json::from_slice(stored).unwrap();
     let change = |edit: &dyn Fn(&mut Value)| {
         let mut snapshot = snapshot.clone();
         edit(&mut snapshot);
         serde_json::to_vec(&snapshot).unwrap()
     };
-    for (bytes, step, code) in [
+    vec![
         (b"[]".to_vec(), "snapshot_json", "PROTO_FORMAT"),
         (
             change(&|s| s["initial"] = String::from_utf8(tampered()).unwrap().into()),
@@ -410,35 +431,32 @@ fn log_request_reuse_and_restore() {
             "comparison",
             "PROTO_PROFILE",
         ),
-    ] {
-        let (result, events) = capture(|| ViewerCase::restore(&bytes).map(|_| ()));
-        let failed = named(&events, "case.restore_failed");
-        assert_eq!(failed.len(), 1, "{step}");
-        assert_eq!(failed[0]["level"], "ERROR");
-        assert_eq!(failed[0]["step"], step);
-        assert_eq!(failed[0]["error_code"], code);
-        assert_eq!(result.unwrap_err().code(), code);
-        // El estado propio dañado no parece un archivo ajeno rechazado: un
-        // único evento de integridad y ningún aviso de seguridad.
-        let high: Vec<_> = events
-            .iter()
-            .filter(|e| e["level"] == "WARN" || e["level"] == "ERROR")
-            .collect();
-        assert_eq!(high.len(), 1, "{step}: {high:?}");
-        if matches!(step, "initial_verify" | "delivery") {
-            let inner = if step == "delivery" {
-                named(&events, "delivery.rejected")
-            } else {
-                named(&events, "signature.rejected")
-            };
-            assert_eq!(inner.len(), 1, "{step}");
-            assert_eq!(inner[0]["level"], "DEBUG");
-        }
+    ]
+}
+fn assert_restore_fails_with_one_integrity_event(bytes: &[u8], step: &str, code: &str) {
+    let (result, events) = capture(|| ViewerCase::restore(bytes).map(|_| ()));
+    let failed = named(&events, "case.restore_failed");
+    assert_eq!(failed.len(), 1, "{step}");
+    assert_eq!(failed[0]["level"], "ERROR");
+    assert_eq!(failed[0]["step"], step);
+    assert_eq!(failed[0]["error_code"], code);
+    assert_eq!(result.unwrap_err().code(), code);
+    // El estado propio dañado no parece un archivo ajeno rechazado: un
+    // único evento de integridad y ningún aviso de seguridad.
+    let high: Vec<_> = events
+        .iter()
+        .filter(|e| e["level"] == "WARN" || e["level"] == "ERROR")
+        .collect();
+    assert_eq!(high.len(), 1, "{step}: {high:?}");
+    if matches!(step, "initial_verify" | "delivery") {
+        let inner = if step == "delivery" {
+            named(&events, "delivery.rejected")
+        } else {
+            named(&events, "signature.rejected")
+        };
+        assert_eq!(inner.len(), 1, "{step}");
+        assert_eq!(inner[0]["level"], "DEBUG");
     }
-    // Fuera de la restauración los rechazos vuelven a ser avisos.
-    let bytes = tampered();
-    let (_, events) = capture(|| verify_initial(&bytes).map(|_| ()));
-    assert_eq!(named(&events, "signature.rejected")[0]["level"], "WARN");
 }
 #[test]
 fn log_preview_never_claims_an_incorporation() {
