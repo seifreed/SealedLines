@@ -14,35 +14,12 @@ import tseslint from "typescript-eslint";
 // `pathname` da «/D:/…» en Windows; fileURLToPath devuelve la ruta nativa.
 const root = fileURLToPath(new URL("..", import.meta.url));
 const UI = ["ui/src/**/*.{ts,tsx}", "vite.config.ts"];
-const LEGACY = ["ui/src/*.{ts,tsx}"];
 const TESTS = ["ui/src/**/*.test.{ts,tsx}", "ui/src/test/**"];
 const SCRIPTS = ["verify/**/*.mjs", "scripts/**/*.mjs", "lint/**/*.{js,mjs}"];
 const SCRIPT_TESTS = [
   "verify/**/*.test.mjs",
   "verify/test/**",
   "scripts/**/*.test.mjs",
-];
-
-/**
- * Reglas objetivo que las pantallas aún sin partir no cumplen. Avisan en lugar
- * de fallar hasta que el paquete que las corrige las retire de esta lista.
- * No se desactivan ni se silencian en el código.
- */
-const PENDING = [
-  "@typescript-eslint/no-empty-function",
-  "@typescript-eslint/no-misused-spread",
-  "@typescript-eslint/no-non-null-assertion",
-  "@typescript-eslint/no-this-alias",
-  "@typescript-eslint/no-unnecessary-condition",
-  "@typescript-eslint/no-unnecessary-type-assertion",
-  "@typescript-eslint/prefer-optional-chain",
-  "@typescript-eslint/require-await",
-  "@typescript-eslint/unbound-method",
-  "complexity",
-  "max-lines",
-  "max-lines-per-function",
-  "no-nested-ternary",
-  "react-hooks/set-state-in-effect",
 ];
 
 const limits = {
@@ -140,12 +117,6 @@ export default tseslint.config(
         { allowThrowingUnknown: true },
       ],
     },
-  },
-  {
-    // Solo los archivos que quedan en la raíz de `ui/src`: las capas nuevas
-    // (`ipc/`, `state/`, `components/`, `lib/`, `test/`) ya cumplen todo.
-    files: LEGACY,
-    rules: Object.fromEntries(PENDING.map((name) => [name, "warn"])),
   },
   {
     // Ningún texto visible se escribe en una pantalla o en un componente:
