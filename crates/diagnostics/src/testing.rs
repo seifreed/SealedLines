@@ -10,6 +10,11 @@ use crate::{Config, DiagnosticsLayer, Format, Sink};
 
 /// Ejecuta `run` con un registro propio del hilo y devuelve las líneas crudas.
 pub fn capture_lines<T>(config: &Config, run: impl FnOnce() -> T) -> (T, String) {
+    // Con un único registro vivo, `tracing` decide si un punto de emisión
+    // interesa según el hilo que lo estrena, y otra prueba sin captura podía
+    // dejarlo desactivado. Un segundo registro permanente evita ese atajo.
+    static ANCHOR: std::sync::OnceLock<tracing::Dispatch> = std::sync::OnceLock::new();
+    ANCHOR.get_or_init(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()));
     let buffer = Arc::new(Mutex::new(Vec::new()));
     let target = buffer.clone();
     let sink = Sink::new(config.format, move |line| {

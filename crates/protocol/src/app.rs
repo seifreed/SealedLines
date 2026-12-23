@@ -224,17 +224,18 @@ pub fn accept_initial(vault: &mut Vault, bytes: &[u8]) -> Result<String, AppErro
     let id = verified.receipt_id().to_owned();
     let (case, result) = if vault.contains_case(&id)? {
         let mut case = vault.load_viewer(&id)?;
-        let result = case.incorporate(bytes)?;
+        let result = case.incorporate_unsaved(bytes)?;
         (case, result)
     } else {
         (ViewerCase::open(verified)?, ImportResult::Applied)
     };
     vault.save_viewer(&case)?;
-    tracing::info!(
+    // El controlador anuncia la entrega aceptada; aquí solo queda el detalle.
+    tracing::debug!(
         event_name = "delivery.accept_initial",
         result = import_token(result),
         bytes = bytes.len(),
-        "Entrega inicial incorporada"
+        "Entrega inicial incorporada y guardada"
     );
     Ok(id)
 }
@@ -250,13 +251,13 @@ pub fn accept_grant(vault: &mut Vault, id: &str, bytes: &[u8]) -> Result<ImportR
         return Err(Error::Format.into());
     }
     let mut case = vault.load_viewer(id)?;
-    let result = case.incorporate(bytes)?;
+    let result = case.incorporate_unsaved(bytes)?;
     vault.save_viewer(&case)?;
-    tracing::info!(
+    tracing::debug!(
         event_name = "delivery.accept_grant",
         result = import_token(result),
         bytes = bytes.len(),
-        "Ampliación incorporada"
+        "Ampliación incorporada y guardada"
     );
     Ok(result)
 }
@@ -276,6 +277,18 @@ pub fn make_request(
     let result = publish(vault, id, &operation, path)?;
     Ok(resolved!("request.make", result))
 }
+/// Una salida reservada por este mismo almacén no supera sus comprobaciones:
+/// fallo de integridad de datos propios, anotado una sola vez con el paso.
+pub(crate) fn outbox_mismatch(mode: Mode, step: &'static str, error: Error) -> Error {
+    tracing::error!(
+        event_name = "delivery.retry_mismatch",
+        mode = mode.name(),
+        step,
+        error_code = error.code(),
+        "La salida reservada no supera la comprobación con el estado del caso"
+    );
+    error
+}
 pub fn retry_export(
     vault: &mut Vault,
     id: &str,
@@ -287,25 +300,17 @@ pub fn retry_export(
     };
     let bytes = vault.outbox(id, operation)?;
     // La salida reservada debe ser exactamente la que el caso volvería a emitir.
-    let mismatch = |error: Error| {
-        tracing::error!(
-            event_name = "delivery.retry_mismatch",
-            mode = if vault.mode() == Mode::Viewer {
-                "viewer"
-            } else {
-                "source"
-            },
-            error_code = error.code(),
-            "La salida reservada no coincide con el estado del caso"
-        );
-        error
-    };
+    let mode = vault.mode();
+    let mismatch = |step: &'static str, error: Error| outbox_mismatch(mode, step, error);
     if vault.mode() == Mode::Viewer {
         let case = vault.load_viewer(id)?;
-        let request = read_document(Document::Envelope, &bytes)?;
-        let position = request["slot"].as_u64().ok_or(Error::Format)? as u16;
+        let request =
+            read_document(Document::Envelope, &bytes).map_err(|e| mismatch("document", e))?;
+        let position = request["slot"]
+            .as_u64()
+            .ok_or_else(|| mismatch("slot", Error::Format))? as u16;
         if case.request_bytes(position)? != bytes {
-            return Err(mismatch(Error::RequestMismatch).into());
+            return Err(mismatch("state", Error::RequestMismatch).into());
         }
     } else {
         let case = vault.load_source(id)?;
@@ -315,7 +320,7 @@ pub fn retry_export(
             Some(operation)
         };
         if case.retry_export(request)? != bytes {
-            return Err(mismatch(Error::Profile).into());
+            return Err(mismatch("state", Error::Profile).into());
         }
     }
     let result = publish(vault, id, operation, path)?;

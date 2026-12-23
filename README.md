@@ -164,7 +164,7 @@ Utiliza material ficticio mientras se cierran las verificaciones pendientes.
 | Ubuntu 24.04 x64 | Receta preparada                                               | Compilar, instalar y ejecutar ambos modos                   |
 | Windows 11 x64   | Instalador NSIS sin conexión y receta preparados               | Compilar, instalar y ejecutar ambos modos                   |
 
-En macOS pasan 91 pruebas Rust (núcleo, diagnóstico y adaptador), 23 de interfaz y 14 de Verify; el resto de destinos se comprueba en la integración continua. Hay interoperabilidad Rust ↔ TypeScript y cuatro parejas de núcleo y archivos comprobadas entre macOS y Linux. Las cinco parejas con Windows y la validación con personas siguen pendientes. La igualdad comprobada de ejecutable y recursos web no implica igualdad de instaladores.
+En macOS pasan 105 pruebas Rust (núcleo, diagnóstico y adaptador), 23 de interfaz y 14 de Verify; el resto de destinos se comprueba en la integración continua. Hay interoperabilidad Rust ↔ TypeScript y cuatro parejas de núcleo y archivos comprobadas entre macOS y Linux. Las cinco parejas con Windows y la validación con personas siguen pendientes. La igualdad comprobada de ejecutable y recursos web no implica igualdad de instaladores.
 
 ---
 

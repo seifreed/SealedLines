@@ -43,7 +43,7 @@ SEALEDLINES_LOG_DIR="$HOME/sealedlines-registro" SEALEDLINES_LOG_LEVEL=debug ./S
 ## Destinos, rotación y retención
 
 - **stderr**: siempre activo. En Windows la aplicación instalada no tiene consola, así que allí solo resulta útil el archivo.
-- **Archivo**: solo si se define `SEALEDLINES_LOG_DIR`. Un archivo por día (`sealedlines.AAAA-MM-DD.jsonl`), un objeto JSON por línea. Se conservan los `SEALEDLINES_LOG_FILES` más recientes y se borran los anteriores. El directorio se crea con permisos solo para el propietario (`0700` en macOS y Linux).
+- **Archivo**: solo si se define `SEALEDLINES_LOG_DIR`. Un archivo por día (`sealedlines.AAAA-MM-DD.jsonl`), un objeto JSON por línea. Se conservan los `SEALEDLINES_LOG_FILES` más recientes y se borran los anteriores. Si la aplicación crea el directorio, lo hace con permisos solo para el propietario (`0700` en macOS y Linux); a uno que ya existía no le cambia los permisos.
 - **Si el archivo no puede abrirse**, la aplicación arranca igual, sigue con stderr y anota `log.file_unavailable`.
 - No se usa el registro del sistema operativo (journald, registro unificado de macOS, Visor de eventos): quedaría fuera del control de la persona y con otra retención.
 
@@ -106,15 +106,16 @@ Los eventos del adaptador (arranque, sesión, ventana) no pertenecen a ninguna a
 La protección no depende de que quien programa se acuerde. La capa aplica tres reglas a **todo** evento:
 
 1. **Lista cerrada de campos.** Un campo que no esté en `SAFE_FIELDS` sale como `[redacted]`. Añadir un campo a esa lista es una decisión de privacidad que se revisa.
-2. **Los textos solo pasan si son identificadores.** Un valor de texto debe tener como máximo 64 caracteres de `A-Z a-z 0-9 _ . : -`; cualquier otro (una ruta, una frase, el texto de un error de una biblioteca) sale como `[redacted]`. Números y booleanos pasan.
+2. **Los textos solo pasan si son identificadores.** Un valor de texto debe tener como máximo 40 caracteres de `A-Z a-z 0-9 _ . : -`; cualquier otro (una ruta, una frase, el texto de un error de una biblioteca) sale como `[redacted]`. También se redacta lo que tenga forma de UUID o de 32 dígitos hexadecimales, salvo en `correlation_id`. Números y booleanos pasan.
 3. **Una línea es una línea.** El mensaje se recorta a 200 caracteres y se sustituyen los caracteres de control, de reordenación bidireccional y los separadores de línea Unicode. No se puede inyectar una línea falsa ni una secuencia de terminal.
+4. **Solo eventos propios.** Se descartan los eventos de bibliotecas de terceros que también usan `tracing` (por ejemplo, la de D-Bus en Linux): sus mensajes pueden llevar rutas o identificadores de usuario y no siguen estas reglas.
 
 Además, por convención comprobada con pruebas:
 
 - **Errores**: se registra un código estable propio (`VAULT_OPEN`, `PROTO_SIGNATURE`, `IMP_HEADER`, `APP_INPUT`, `UI_TICKET`…), el tipo de error de E/S (`PermissionDenied`, `AlreadyExists`) o el código de SQLite (`DiskFull`, `NotADatabase`). Nunca el texto de un error de `rusqlite`, `serde_json`, `jsonwebtoken` o del sistema: puede citar rutas o contenido.
 - **Identificadores**: no se registra el identificador del recibo, de la petición, del expediente ni del tique de consentimiento, ni siquiera truncados.
 - **Posiciones**: se registran cantidades, no qué posiciones.
-- **Fallos no controlados**: `process.panic` anota el archivo y la línea del código, no el mensaje del fallo.
+- **Fallos no controlados**: `process.panic` anota el archivo y la línea del código, no el mensaje del fallo. En compilaciones de desarrollo se conserva además el aviso habitual de Rust por stderr, que sí incluye ese mensaje.
 - **Interfaz**: `report_ui_error` solo admite uno de cuatro valores (`render`, `unhandled_error`, `unhandled_rejection`, `ipc_rejected`). La ventana, que es donde están los mensajes, no puede escribir texto libre en el registro.
 - Ningún tipo con secretos implementa `Debug`, y no se usa `#[tracing::instrument]`, que registraría los argumentos.
 
@@ -123,8 +124,8 @@ Las pruebas `log_never_leaks_paths_phrases_text_labels_or_identifiers`, `log_ful
 ## Rendimiento y resiliencia
 
 - **Sin bloqueo**: el archivo se escribe desde un hilo aparte con un búfer de 4096 líneas. Si se llena, las líneas se descartan en vez de detener la aplicación.
-- **Límite de ráfaga**: cada punto de emisión admite 20 eventos por segundo. El exceso se descarta y, al reanudarse, se anota `log.suppressed` con la cantidad.
-- **Fallo del destino**: un error de escritura se cuenta y se ignora; nunca interrumpe una operación. `sealedlines_diagnostics::health()` expone los contadores de escrituras fallidas y eventos descartados.
+- **Límite de ráfaga**: cada punto de emisión admite 20 eventos por segundo, sea cual sea su nivel. El exceso se descarta y se anota `log.suppressed` con la cantidad en el segundo siguiente, desde cualquier evento, o al cerrar el registro.
+- **Fallo del destino**: nunca interrumpe una operación. `sealedlines_diagnostics::health()` expone tres contadores: escrituras que stderr rechazó, eventos descartados por ráfaga y líneas que el archivo no llegó a recibir por tener el búfer lleno. Un error de disco posterior a la apertura del archivo no se detecta: la biblioteca de escritura no lo comunica.
 - **Cierre**: al salir se vacía el búfer pendiente.
 - **Coste medido** (`cargo run --release -p sealedlines-diagnostics --example measure`, Apple M5 Max): un evento descartado por nivel no tiene coste apreciable; un evento escrito en JSON cuesta unos 0,7 µs; una operación completa con su cierre, unos 1,7 µs. No corresponde al equipo mínimo de referencia.
 - No hay muestreo ni tamaño máximo por archivo: el volumen queda acotado por el límite de ráfaga, la rotación diaria y la retención.
@@ -148,12 +149,18 @@ No se implementan y no hacen falta: es una aplicación de escritorio de un solo 
 | Archivos                    | `file.read`, `file.read_rejected`, `file.overwrite_refused`, `document.read`, `document.rejected`, `schema.initialized`                                                                                                                                                                                                                                                                                                                                                            |
 | Importación                 | `import.started`, `import.parsed`, `import.rejected`, `import.review_page`, `import.range_reviewed`, `import.range_rejected`, `import.barrier_marked`, `import.barrier_rejected`, `import.accepted`, `import.accept_rejected`, `import.range_accepted`                                                                                                                                                                                                                             |
 | Emisión y firma             | `issuance.created`, `issuance.rejected`, `issuance.failed`, `issuance.self_check_failed`, `selection.rejected`, `delivery.signed`, `delivery.self_check_failed`                                                                                                                                                                                                                                                                                                                    |
-| Entregas                    | `exchange.opened`, `exchange.kind_rejected`, `exchange.dialog_cancelled`, `delivery.written`, `delivery.pending`, `delivery.export_result`, `delivery.initial`, `delivery.decision`, `delivery.retry`, `delivery.retry_mismatch`, `delivery.accept_initial`, `delivery.accept_grant`, `delivery.accepted`, `delivery.incorporated`, `delivery.rejected`                                                                                                                            |
+| Entregas                    | `exchange.opened`, `exchange.kind_rejected`, `exchange.dialog_cancelled`, `delivery.written`, `delivery.pending`, `delivery.export_result`, `delivery.initial`, `delivery.decision`, `delivery.retry`, `delivery.retry_mismatch`, `delivery.accept_initial`, `delivery.accept_grant`, `delivery.accepted`, `delivery.previewed`, `delivery.incorporated`, `delivery.rejected`                                                                                                      |
 | Verificación                | `signature.verified`, `signature.rejected`, `receipt.compared`                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Consentimiento y peticiones | `consent.ticket_issued`, `consent.ticket_rejected`, `consent.decided`, `consent.stale_preview`, `consent.required`, `request.created`, `request.make`, `request.prepared`, `request.cancelled`, `request.reactivated`, `request.rejected`                                                                                                                                                                                                                                          |
 | Ejemplo ficticio            | `demo.started`, `demo.step`, `demo.check`, `demo.recipient`, `demo.verifier_accepted_tampered`                                                                                                                                                                                                                                                                                                                                                                                     |
 
 Eventos de seguridad a vigilar: `signature.rejected`, `receipt.compared` con `result=mismatch`, `consent.ticket_rejected`, `ipc.unauthorized_window`, `vault.key_rejected`, `vault.integrity_failure` y `session.revoke_after_poison`.
+
+Tres precisiones para leer el registro sin equivocarse:
+
+- **Ejemplo ficticio.** La demostración usa el verificador real con una entrega manipulada a propósito, así que produce `signature.rejected` y `delivery.rejected`. Se distinguen porque `operation` vale `demo` o empieza por `demo_`.
+- **Datos guardados.** Cuando lo que falla es un expediente o una salida ya guardados, el registro deja un único `ERROR` (`case.restore_failed`, `vault.integrity_failure` o `delivery.retry_mismatch`) y las comprobaciones internas bajan a `DEBUG`. Un `signature.rejected` en `WARN` se refiere siempre a un archivo recibido.
+- **Solo hechos consumados.** `delivery.accepted`, `consent.decided` y `request.created` se emiten cuando la acción se completó. Previsualizar una entrega deja `delivery.previewed` en `DEBUG`, y cancelar el diálogo de guardado deja solo `delivery.export_result` con `result=cancelled`.
 
 ## Cómo diagnosticar
 

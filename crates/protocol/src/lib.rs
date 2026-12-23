@@ -180,11 +180,14 @@ pub fn read_document(document: Document, bytes: &[u8]) -> Result<Value, Error> {
         }
         Err(rejection) => {
             if !rejection.logged {
+                // Una revelación es un solo mensaje (sal, alias y texto): su
+                // tamaño no sale, igual que no deja evento cuando es válida.
+                let size = (!matches!(document, Document::Disclosure)).then_some(bytes.len());
                 tracing::debug!(
                     event_name = "document.rejected",
                     error_code = rejection.error.code(),
                     kind = document.token(),
-                    bytes = bytes.len(),
+                    bytes = size,
                     limit = rejection.limit,
                     reason = rejection.reason,
                     "Documento rechazado por su estructura"
@@ -428,7 +431,11 @@ mod tests {
             assert_eq!(event["level"], "DEBUG");
             assert_eq!(event["error_code"], code);
             assert_eq!(event["kind"], kind);
-            assert_eq!(event["bytes"], bytes.len());
+            if kind == "disclosure" {
+                assert!(event.get("bytes").is_none(), "{event}");
+            } else {
+                assert_eq!(event["bytes"], bytes.len());
+            }
             assert_eq!(
                 event.get("limit").and_then(Value::as_u64),
                 limit.map(|l| l as u64)
@@ -437,6 +444,41 @@ mod tests {
             let line = event.to_string();
             assert!(!line.contains("CENTINELA") && !line.contains("[redacted]"));
         }
+    }
+    #[test]
+    fn log_rejected_disclosure_never_reports_its_size() {
+        // Una revelación con el texto vacío y otra que supera su límite.
+        let salt = BASE64_URL_SAFE_NO_PAD.encode([7; 16]);
+        let empty = format!(r#"["{salt}","m001",{{"alias":"A","text":" "}}]"#);
+        let long = format!(
+            r#"["{salt}","m001",{{"alias":"A","text":"{}"}}]"#,
+            "é".repeat(5000)
+        );
+        let huge = vec![b' '; 32 * 1024 + 1];
+        for (bytes, code) in [
+            (empty.as_bytes(), "PROTO_PROFILE"),
+            (long.as_bytes(), "PROTO_LIMIT"),
+            (huge.as_slice(), "PROTO_LIMIT"),
+            (b"[".as_slice(), "PROTO_FORMAT"),
+        ] {
+            let (result, events) =
+                capture(|| read_document(Document::Disclosure, bytes).map(|_| ()));
+            assert_eq!(result.unwrap_err().code(), code);
+            let rejected = named(&events, "document.rejected");
+            assert_eq!(rejected.len(), 1, "{code}");
+            assert_eq!(rejected[0]["kind"], "disclosure");
+            assert_eq!(rejected[0]["error_code"], code);
+            assert!(rejected[0].get("bytes").is_none(), "{}", rejected[0]);
+            // Los tamaños cortos coincidirían por azar con la fecha del evento.
+            let size = bytes.len().to_string();
+            assert!(
+                size.len() < 4 || !rejected[0].to_string().contains(&size),
+                "el tamaño del mensaje no puede salir"
+            );
+        }
+        // Los demás documentos conservan su tamaño.
+        let (_, events) = capture(|| read_document(Document::Envelope, b"{}").map(|_| ()));
+        assert_eq!(named(&events, "document.rejected")[0]["bytes"], 2);
     }
     #[test]
     fn log_nested_rejection_is_reported_by_the_innermost_document() {

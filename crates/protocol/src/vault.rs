@@ -10,7 +10,24 @@ use zeroize::Zeroizing;
 
 // Los procesos del harness no deben heredar fugazmente bloqueos de otras pruebas.
 #[cfg(test)]
-pub(crate) static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(crate) static TEST_LOCK: TestLock = TestLock(std::sync::Mutex::new(()));
+
+/// Serializa las pruebas que abren almacenes. Al primer uso deja además un
+/// registro `tracing` vacío y permanente: tracing-core, mientras solo ha visto
+/// un registro vivo, fija el interés de un punto de emisión nuevo con el
+/// registro del hilo que lo estrena, y si ese hilo no captura el punto queda
+/// desactivado para la prueba que sí captura en otro hilo (se perdía
+/// `issuance.created` a nivel INFO). Con dos registros vivos ese atajo no se usa.
+#[cfg(test)]
+pub(crate) struct TestLock(std::sync::Mutex<()>);
+#[cfg(test)]
+impl TestLock {
+    pub(crate) fn lock(&self) -> std::sync::LockResult<std::sync::MutexGuard<'_, ()>> {
+        static ANCHOR: std::sync::OnceLock<tracing::Dispatch> = std::sync::OnceLock::new();
+        ANCHOR.get_or_init(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()));
+        self.0.lock()
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -18,7 +35,7 @@ pub enum Mode {
     Viewer,
 }
 impl Mode {
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Source => "source",
             Self::Viewer => "viewer",
@@ -132,12 +149,24 @@ fn encode_failed(step: &'static str, cause: Option<crate::Error>) -> VaultError 
 }
 
 /// El estado guardado no corresponde a lo que el almacén dice contener.
-fn integrity_failure(step: &'static str, cause: Option<crate::Error>) -> VaultError {
+fn integrity_failure(step: &'static str) -> VaultError {
     tracing::error!(
         event_name = "vault.integrity_failure",
         step,
-        error_code = cause.map(crate::Error::code),
         "El estado guardado del caso no supera la comprobación de integridad"
+    );
+    VaultError::Open
+}
+
+/// El estado guardado no se pudo restaurar. Quien restaura ya dejó el error con
+/// el paso exacto (`case.restore_failed`); aquí solo consta que el almacén lo
+/// vio, para no contar dos errores por un mismo fallo.
+fn restore_rejected(cause: crate::Error) -> VaultError {
+    tracing::debug!(
+        event_name = "vault.integrity_failure",
+        step = "restore",
+        error_code = cause.code(),
+        "El estado guardado del caso no se pudo restaurar"
     );
     VaultError::Open
 }
@@ -626,7 +655,7 @@ impl Vault {
             })?;
         let bytes = Zeroizing::new(bytes);
         Ok((
-            u64::try_from(revision).map_err(|_| integrity_failure("revision", None))?,
+            u64::try_from(revision).map_err(|_| integrity_failure("revision"))?,
             bytes,
         ))
     }
@@ -642,13 +671,17 @@ impl Vault {
     pub fn load_source(&self, id: &str) -> Result<SourceCase, VaultError> {
         self.require(Mode::Source)?;
         let (revision, bytes) = self.load(id)?;
-        let case =
-            SourceCase::restore(&bytes).map_err(|e| integrity_failure("restore", Some(e)))?;
+        let case = {
+            // El caso de origen reutiliza la verificación de entregas: aquí
+            // comprueba estado propio, no un archivo ajeno.
+            let _stored = crate::viewer::stored_scope();
+            SourceCase::restore(&bytes).map_err(restore_rejected)?
+        };
         if case.receipt_id() != id {
-            return Err(integrity_failure("id", None));
+            return Err(integrity_failure("id"));
         }
         if case.revision() != revision {
-            return Err(integrity_failure("revision", None));
+            return Err(integrity_failure("revision"));
         }
         self.loaded(revision, bytes.len());
         Ok(case)
@@ -656,13 +689,12 @@ impl Vault {
     pub fn load_viewer(&self, id: &str) -> Result<ViewerCase, VaultError> {
         self.require(Mode::Viewer)?;
         let (revision, bytes) = self.load(id)?;
-        let case =
-            ViewerCase::restore(&bytes).map_err(|e| integrity_failure("restore", Some(e)))?;
+        let case = ViewerCase::restore(&bytes).map_err(restore_rejected)?;
         if case.receipt_id() != id {
-            return Err(integrity_failure("id", None));
+            return Err(integrity_failure("id"));
         }
         if case.revision() != revision {
-            return Err(integrity_failure("revision", None));
+            return Err(integrity_failure("revision"));
         }
         self.loaded(revision, bytes.len());
         Ok(case)
@@ -731,13 +763,23 @@ impl Vault {
             .connection
             .execute("DELETE FROM cases WHERE receipt_id=?1", [id])
             .map_err(|e| write_failed("delete_case", &e))?;
-        tracing::info!(
-            event_name = "case.delete",
-            mode = self.mode.name(),
-            confirmed,
-            rows,
-            "Caso borrado del almacén"
-        );
+        if rows == 0 {
+            // Nada que borrar: no se anuncia un borrado que no ha ocurrido.
+            tracing::warn!(
+                event_name = "case.not_found",
+                mode = self.mode.name(),
+                step = "delete",
+                "El caso que se pidió borrar no está en el almacén"
+            );
+        } else {
+            tracing::info!(
+                event_name = "case.delete",
+                mode = self.mode.name(),
+                confirmed,
+                rows,
+                "Caso borrado del almacén"
+            );
+        }
         Ok(())
     }
     fn connect(path: &Path, mode: Mode, phrase: &str, file: File) -> Result<Self, VaultError> {
@@ -799,6 +841,11 @@ impl Vault {
     }
     pub fn mode(&self) -> Mode {
         self.mode
+    }
+    /// Solo para pruebas de otros módulos que dañan el estado guardado.
+    #[cfg(test)]
+    pub(crate) fn test_connection(&self) -> &Connection {
+        &self.connection
     }
     pub fn cipher_version(&self) -> &str {
         &self.cipher_version
@@ -1607,11 +1654,14 @@ mod tests {
         assert_eq!(mismatch[0]["level"], "WARN");
         assert_eq!(mismatch[0]["mode"], "source");
         assert_eq!(named(&events, "case.delete_refused")[0]["confirmed"], false);
-        assert_eq!(named(&events, "case.not_found")[0]["level"], "WARN");
-        let deleted = named(&events, "case.delete");
-        assert_eq!(deleted[0]["level"], "INFO");
-        assert_eq!(deleted[0]["confirmed"], true);
-        assert_eq!(deleted[0]["rows"], 0);
+        // Cargar y borrar un caso ausente: dos avisos y ningún borrado anunciado.
+        let absent = named(&events, "case.not_found");
+        assert_eq!(absent.len(), 2);
+        assert_eq!(absent[0]["level"], "WARN");
+        assert_eq!(absent[1]["level"], "WARN");
+        assert_eq!(absent[1]["step"], "delete");
+        assert!(named(&events, "case.delete").is_empty());
+        assert_eq!(at_level(&events, "INFO"), 0);
         let listed = named(&events, "case.list");
         assert_eq!(listed[0]["level"], "TRACE");
         assert_eq!(listed[0]["count"], 0);
@@ -1823,12 +1873,240 @@ mod tests {
         assert_clean(&events);
         assert_eq!(events.len(), 1);
         let integrity = named(&events, "vault.integrity_failure");
-        assert_eq!(integrity[0]["level"], "ERROR");
+        assert_eq!(integrity[0]["level"], "DEBUG");
         assert_eq!(integrity[0]["step"], "restore");
         assert_eq!(integrity[0]["error_code"], "PROTO_FORMAT");
         for event in &events {
             assert!(!event.to_string().contains(id));
         }
+    }
+
+    /// Solo avisos y errores, de cualquier componente.
+    fn loud(events: &[Value]) -> Vec<&Value> {
+        events
+            .iter()
+            .filter(|e| e["level"] == "WARN" || e["level"] == "ERROR")
+            .collect()
+    }
+
+    #[test]
+    fn log_corrupted_stored_case_is_one_error_and_no_security_warning() {
+        let _serial = TEST_LOCK.lock().unwrap();
+        use crate::FrozenLine;
+        let temp = private_temp();
+        // Lector: estado ilegible y entrega guardada con la firma alterada.
+        let mut vault = Vault::create(
+            &temp.path().join("viewer.db"),
+            Mode::Viewer,
+            phrase(),
+            phrase(),
+        )
+        .unwrap();
+        let case = synthetic_viewer();
+        let id = case.receipt_id().to_owned();
+        vault.save_viewer(&case).unwrap();
+        let stored: Vec<u8> = vault
+            .connection
+            .query_row("SELECT state FROM cases", [], |r| r.get(0))
+            .unwrap();
+        let mut snapshot: Value = serde_json::from_slice(&stored).unwrap();
+        let mut envelope: Value =
+            serde_json::from_str(snapshot["initial"].as_str().unwrap()).unwrap();
+        let delivery = envelope["delivery"].as_str().unwrap().to_owned();
+        let cut = delivery.len() - 12;
+        let flipped = if delivery.as_bytes()[cut] == b'A' {
+            "B"
+        } else {
+            "A"
+        };
+        envelope["delivery"] =
+            format!("{}{flipped}{}", &delivery[..cut], &delivery[cut + 1..]).into();
+        snapshot["initial"] = serde_json::to_string(&envelope).unwrap().into();
+        for (state, step, code) in [
+            (vec![0], "snapshot_json", "PROTO_FORMAT"),
+            (
+                serde_json::to_vec(&snapshot).unwrap(),
+                "initial_verify",
+                "PROTO_SIGNATURE",
+            ),
+        ] {
+            vault
+                .connection
+                .execute("UPDATE cases SET state=?1", [state])
+                .unwrap();
+            let (result, events) = capture_all(|| vault.load_viewer(&id).map(|_| ()));
+            assert_eq!(result, Err(VaultError::Open), "{step}");
+            let high = loud(&events);
+            assert_eq!(high.len(), 1, "{step}: {high:?}");
+            assert_eq!(high[0]["level"], "ERROR");
+            assert_eq!(high[0]["event_name"], "case.restore_failed");
+            assert_eq!(high[0]["step"], step);
+            assert_eq!(high[0]["error_code"], code);
+            let seen = named(&events, "vault.integrity_failure");
+            assert_eq!(seen.len(), 1);
+            assert_eq!(seen[0]["level"], "DEBUG");
+            assert_eq!(seen[0]["error_code"], code);
+            for rejected in named(&events, "signature.rejected") {
+                assert_eq!(rejected["level"], "DEBUG");
+            }
+            assert!(named(&events, "case.load").is_empty());
+        }
+        vault.lock();
+
+        // Fuente: la entrega inicial guardada deja de verificar.
+        let mut vault = Vault::create(
+            &temp.path().join("source.db"),
+            Mode::Source,
+            phrase(),
+            phrase(),
+        )
+        .unwrap();
+        let mut source = SourceCase::new(
+            vec![FrozenLine {
+                alias: "A".into(),
+                text: "Uno ficticio".into(),
+            }],
+            "Prueba".into(),
+        )
+        .unwrap();
+        source
+            .decide(source.preview_initial(&[1]).unwrap(), true, true)
+            .unwrap()
+            .unwrap();
+        let id = source.receipt_id().to_owned();
+        vault.save_source(&source).unwrap();
+        let stored: Vec<u8> = vault
+            .connection
+            .query_row("SELECT state FROM cases", [], |r| r.get(0))
+            .unwrap();
+        let mut snapshot: Value = serde_json::from_slice(&stored).unwrap();
+        let initial = snapshot["initial"].as_str().unwrap().to_owned();
+        let mut envelope: Value = serde_json::from_str(&initial).unwrap();
+        let delivery = envelope["delivery"].as_str().unwrap().to_owned();
+        let cut = delivery.len() - 12;
+        let flipped = if delivery.as_bytes()[cut] == b'A' {
+            "B"
+        } else {
+            "A"
+        };
+        envelope["delivery"] =
+            format!("{}{flipped}{}", &delivery[..cut], &delivery[cut + 1..]).into();
+        snapshot["initial"] = serde_json::to_string(&envelope).unwrap().into();
+        vault
+            .connection
+            .execute(
+                "UPDATE cases SET state=?1",
+                [serde_json::to_vec(&snapshot).unwrap()],
+            )
+            .unwrap();
+        let (result, events) = capture_all(|| vault.load_source(&id).map(|_| ()));
+        assert_eq!(result, Err(VaultError::Open));
+        let high = loud(&events);
+        assert_eq!(high.len(), 1, "{high:?}");
+        assert_eq!(high[0]["level"], "ERROR");
+        assert_eq!(high[0]["event_name"], "case.restore_failed");
+        assert_eq!(high[0]["component"], "source");
+        let rejected = named(&events, "signature.rejected");
+        assert!(!rejected.is_empty());
+        assert!(rejected.iter().all(|e| e["level"] == "DEBUG"));
+        // El almacén sigue siendo quien detecta lo que solo él puede ver.
+        vault
+            .connection
+            .execute("UPDATE cases SET state=?1, revision=revision+5", [stored])
+            .unwrap();
+        let (result, events) = capture_all(|| vault.load_source(&id).map(|_| ()));
+        assert_eq!(result, Err(VaultError::Open));
+        let high = loud(&events);
+        assert_eq!(high.len(), 1, "{high:?}");
+        assert_eq!(high[0]["level"], "ERROR");
+        assert_eq!(high[0]["event_name"], "vault.integrity_failure");
+        assert_eq!(high[0]["step"], "revision");
+    }
+
+    #[test]
+    fn log_stored_request_failing_its_checks_is_one_error() {
+        let _serial = TEST_LOCK.lock().unwrap();
+        use crate::app::{AppError, ExportResult, make_request, retry_export};
+        let temp = private_temp();
+        let mut vault = Vault::create(
+            &temp.path().join("viewer.db"),
+            Mode::Viewer,
+            phrase(),
+            phrase(),
+        )
+        .unwrap();
+        let case = synthetic_viewer();
+        let id = case.receipt_id().to_owned();
+        vault.save_viewer(&case).unwrap();
+        let first = temp.path().join("request.slines");
+        let ExportResult::Written { operation_id, .. } =
+            make_request(&mut vault, &id, 1, Some(&first)).unwrap()
+        else {
+            panic!("La petición debe quedar escrita");
+        };
+        let snapshot: Value = serde_json::from_slice(&case.snapshot().unwrap()).unwrap();
+        let initial = snapshot["initial"].as_str().unwrap().as_bytes().to_vec();
+        // Una petición válida para la misma posición, pero no la reservada.
+        let mut other: Value = serde_json::from_slice(&std::fs::read(&first).unwrap()).unwrap();
+        other["requestId"] = uuid::Uuid::new_v4().to_string().into();
+        let other = serde_json::to_vec(&other).unwrap();
+        for (bytes, step, error) in [
+            (b"{}".to_vec(), "document", crate::Error::Format),
+            (initial, "slot", crate::Error::Format),
+            (other, "state", crate::Error::RequestMismatch),
+        ] {
+            vault
+                .connection
+                .execute("UPDATE outbox SET bytes=?1", [bytes])
+                .unwrap();
+            let copy = temp.path().join("copy.slines");
+            let (result, events) =
+                capture_all(|| retry_export(&mut vault, &id, &operation_id, Some(&copy)));
+            assert_eq!(result, Err(AppError::Protocol(error)), "{step}");
+            assert!(!copy.exists());
+            let high = loud(&events);
+            assert_eq!(high.len(), 1, "{step}: {high:?}");
+            assert_eq!(high[0]["level"], "ERROR");
+            assert_eq!(high[0]["event_name"], "delivery.retry_mismatch");
+            assert_eq!(high[0]["mode"], "viewer");
+            assert_eq!(high[0]["step"], step);
+            assert_eq!(high[0]["error_code"], error.code());
+            for event in &events {
+                assert!(!event.to_string().contains(&id));
+                assert!(!event.to_string().contains("[redacted]"), "{event}");
+            }
+        }
+    }
+
+    #[test]
+    fn log_delete_announces_only_a_real_deletion() {
+        let _serial = TEST_LOCK.lock().unwrap();
+        let temp = private_temp();
+        let mut vault = Vault::create(
+            &temp.path().join("viewer.db"),
+            Mode::Viewer,
+            phrase(),
+            phrase(),
+        )
+        .unwrap();
+        let case = synthetic_viewer();
+        let id = case.receipt_id().to_owned();
+        vault.save_viewer(&case).unwrap();
+        let ((), events) = capture(|| vault.delete_case(&id, true).unwrap());
+        assert_clean(&events);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["event_name"], "case.delete");
+        assert_eq!(events[0]["level"], "INFO");
+        assert_eq!(events[0]["rows"], 1);
+        assert_eq!(events[0]["confirmed"], true);
+        // Repetirlo no borra nada y no lo anuncia.
+        let ((), events) = capture(|| vault.delete_case(&id, true).unwrap());
+        assert_clean(&events);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["event_name"], "case.not_found");
+        assert_eq!(events[0]["level"], "WARN");
+        assert_eq!(events[0]["step"], "delete");
+        assert!(!events[0].to_string().contains(&id));
     }
 
     #[test]
@@ -1902,6 +2180,7 @@ mod tests {
         assert_eq!(mismatch.len(), 1);
         assert_eq!(mismatch[0]["level"], "ERROR");
         assert_eq!(mismatch[0]["mode"], "source");
+        assert_eq!(mismatch[0]["step"], "state");
         assert_eq!(mismatch[0]["error_code"], "PROTO_PROFILE");
         assert_eq!(at_level(&events, "ERROR"), 1);
         assert!(named(&events, "delivery.retry").is_empty());

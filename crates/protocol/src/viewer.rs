@@ -6,10 +6,34 @@ use jsonwebtoken::{Algorithm, DecodingKey, Validation, errors::ErrorKind};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
+    cell::Cell,
     collections::{BTreeMap, HashMap},
     time::Instant,
 };
 use zeroize::Zeroizing;
+
+thread_local! {
+    /// Este hilo está comprobando de nuevo datos que el propio almacén guardó.
+    static STORED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Mientras vive, los rechazos de verificación de este hilo bajan a DEBUG: lo
+/// que se comprueba es estado propio y quien lo abrió deja el único evento de
+/// integridad. Solo cambia el nivel del registro, nunca el resultado. Va por
+/// hilo y no por parámetro porque la verificación se comparte con el caso de
+/// origen y con la biblioteca de SD-JWT sin cambiar sus firmas.
+pub(crate) struct StoredScope(bool);
+pub(crate) fn stored_scope() -> StoredScope {
+    StoredScope(STORED.replace(true))
+}
+impl Drop for StoredScope {
+    fn drop(&mut self) {
+        STORED.set(self.0);
+    }
+}
+fn stored() -> bool {
+    STORED.get()
+}
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -132,6 +156,9 @@ impl ViewerCase {
     }
     pub(crate) fn restore(bytes: &[u8]) -> Result<Self, Error> {
         let started = Instant::now();
+        // Estado propio: un fallo es de integridad (`case.restore_failed`), no
+        // un rechazo de un archivo ajeno.
+        let _stored = stored_scope();
         let snapshot: Snapshot = serde_json::from_slice(bytes)
             .map_err(|_| restore_failed("snapshot_json", Error::Format))?;
         let initial = verify_initial(snapshot.initial.as_bytes())
@@ -347,6 +374,38 @@ impl ViewerCase {
         }
         Ok(result)
     }
+    /// Mismas comprobaciones y mismo cambio de estado que [`Self::incorporate`],
+    /// para un candidato que solo sirve de vista previa y se descarta: nada se
+    /// ha guardado, así que no se anuncia una incorporación.
+    pub(crate) fn preview_delivery(&mut self, bytes: &[u8]) -> Result<ImportResult, Error> {
+        let result = self.apply(bytes)?;
+        tracing::debug!(
+            event_name = "delivery.previewed",
+            result = match result {
+                ImportResult::Applied => "applied",
+                ImportResult::AlreadyApplied => "already_applied",
+            },
+            bytes = bytes.len(),
+            "Entrega comprobada para la vista previa; nada guardado"
+        );
+        Ok(result)
+    }
+    /// Como [`Self::incorporate`], para la aplicación: el expediente aún no
+    /// está guardado y la transición la anuncia quien lo guarda.
+    pub(crate) fn incorporate_unsaved(&mut self, bytes: &[u8]) -> Result<ImportResult, Error> {
+        let result = self.apply(bytes)?;
+        tracing::debug!(
+            event_name = "delivery.incorporated",
+            result = match result {
+                ImportResult::Applied => "applied",
+                ImportResult::AlreadyApplied => "already_applied",
+            },
+            bytes = bytes.len(),
+            revision = self.revision,
+            "Entrega incorporada en memoria; pendiente de guardar"
+        );
+        Ok(result)
+    }
     /// Incorpora sin anunciar el resultado: la restauración repite este paso por
     /// cada entrega guardada. Los rechazos sí se registran aquí, una sola vez; los
     /// de firma ya quedan registrados en la verificación.
@@ -403,23 +462,41 @@ impl ViewerCase {
 /// Deja constancia de qué comprobación de una entrega externa falló y devuelve
 /// el mismo error. Solo nombres fijos: ni identificadores ni contenido.
 fn rejected(step: &'static str, error: Error) -> Error {
-    tracing::warn!(
-        event_name = "signature.rejected",
-        error_code = error.code(),
-        step,
-        "Entrega rechazada en la verificación"
-    );
+    if stored() {
+        tracing::debug!(
+            event_name = "signature.rejected",
+            error_code = error.code(),
+            step,
+            "Estado guardado rechazado en la verificación"
+        );
+    } else {
+        tracing::warn!(
+            event_name = "signature.rejected",
+            error_code = error.code(),
+            step,
+            "Entrega rechazada en la verificación"
+        );
+    }
     error
 }
 
 /// Entrega válida que este expediente no puede aceptar.
 fn delivery_rejected(reason: &'static str, error: Error) -> Error {
-    tracing::warn!(
-        event_name = "delivery.rejected",
-        error_code = error.code(),
-        reason,
-        "Entrega no incorporada al expediente"
-    );
+    if stored() {
+        tracing::debug!(
+            event_name = "delivery.rejected",
+            error_code = error.code(),
+            reason,
+            "Entrega guardada no incorporada al restaurar"
+        );
+    } else {
+        tracing::warn!(
+            event_name = "delivery.rejected",
+            error_code = error.code(),
+            reason,
+            "Entrega no incorporada al expediente"
+        );
+    }
     error
 }
 
@@ -473,14 +550,25 @@ impl JoseVerifier {
                 ErrorKind::InvalidEcdsaKey | ErrorKind::InvalidKeyFormat => "invalid_key",
                 _ => "other",
             };
-            tracing::warn!(
-                event_name = "signature.rejected",
-                error_code = Error::Signature.code(),
-                step = self.step(),
-                reason = "signature",
-                error_type,
-                "Entrega rechazada en la verificación"
-            );
+            if stored() {
+                tracing::debug!(
+                    event_name = "signature.rejected",
+                    error_code = Error::Signature.code(),
+                    step = self.step(),
+                    reason = "signature",
+                    error_type,
+                    "Estado guardado rechazado en la verificación"
+                );
+            } else {
+                tracing::warn!(
+                    event_name = "signature.rejected",
+                    error_code = Error::Signature.code(),
+                    step = self.step(),
+                    reason = "signature",
+                    error_type,
+                    "Entrega rechazada en la verificación"
+                );
+            }
             Error::Signature
         })?;
         Ok(payload)
@@ -493,13 +581,23 @@ impl JoseVerifier {
         }
     }
     fn rejected(&self, reason: &'static str, error: Error) -> Error {
-        tracing::warn!(
-            event_name = "signature.rejected",
-            error_code = error.code(),
-            step = self.step(),
-            reason,
-            "Entrega rechazada en la verificación"
-        );
+        if stored() {
+            tracing::debug!(
+                event_name = "signature.rejected",
+                error_code = error.code(),
+                step = self.step(),
+                reason,
+                "Estado guardado rechazado en la verificación"
+            );
+        } else {
+            tracing::warn!(
+                event_name = "signature.rejected",
+                error_code = error.code(),
+                step = self.step(),
+                reason,
+                "Entrega rechazada en la verificación"
+            );
+        }
         error
     }
 }
@@ -956,6 +1054,72 @@ mod tests {
             assert_eq!(failed[0]["step"], step);
             assert_eq!(failed[0]["error_code"], code);
             assert_eq!(result.unwrap_err().code(), code);
+            // El estado propio dañado no parece un archivo ajeno rechazado: un
+            // único evento de integridad y ningún aviso de seguridad.
+            let high: Vec<_> = events
+                .iter()
+                .filter(|e| e["level"] == "WARN" || e["level"] == "ERROR")
+                .collect();
+            assert_eq!(high.len(), 1, "{step}: {high:?}");
+            if matches!(step, "initial_verify" | "delivery") {
+                let inner = if step == "delivery" {
+                    named(&events, "delivery.rejected")
+                } else {
+                    named(&events, "signature.rejected")
+                };
+                assert_eq!(inner.len(), 1, "{step}");
+                assert_eq!(inner[0]["level"], "DEBUG");
+            }
         }
+        // Fuera de la restauración los rechazos vuelven a ser avisos.
+        let bytes = tampered();
+        let (_, events) = capture(|| verify_initial(&bytes).map(|_| ()));
+        assert_eq!(named(&events, "signature.rejected")[0]["level"], "WARN");
+    }
+    #[test]
+    fn log_preview_never_claims_an_incorporation() {
+        let request = read_document(Document::Envelope, REQUEST).unwrap();
+        let mut stored = case();
+        stored
+            .pending
+            .insert(request["requestId"].as_str().unwrap().into(), 2);
+        // La vista previa hace lo mismo que la incorporación sobre su copia.
+        let mut candidate = stored.clone();
+        let mut reference = stored.clone();
+        let (result, events) = capture(|| candidate.preview_delivery(GRANT));
+        assert_eq!(result, Ok(ImportResult::Applied));
+        assert_eq!(reference.incorporate(GRANT), Ok(ImportResult::Applied));
+        assert_eq!(
+            *candidate.snapshot().unwrap(),
+            *reference.snapshot().unwrap()
+        );
+        assert!(candidate.visible_lines() == reference.visible_lines());
+        assert!(named(&events, "delivery.incorporated").is_empty());
+        let previewed = named(&events, "delivery.previewed");
+        assert_eq!(previewed.len(), 1);
+        assert_eq!(previewed[0]["level"], "DEBUG");
+        assert_eq!(previewed[0]["result"], "applied");
+        assert_eq!(previewed[0]["bytes"], GRANT.len());
+        assert!(
+            events
+                .iter()
+                .all(|e| !matches!(e["level"].as_str(), Some("INFO" | "WARN" | "ERROR")))
+        );
+        // Un rechazo en la vista previa sigue siendo el mismo aviso.
+        let mut blocked = case();
+        let (result, events) = capture(|| blocked.preview_delivery(GRANT));
+        assert_eq!(result, Err(Error::RequestMismatch));
+        assert_eq!(named(&events, "delivery.rejected")[0]["level"], "WARN");
+        assert!(named(&events, "delivery.previewed").is_empty());
+
+        // La aplicación incorpora sin anunciarlo: lo anuncia quien guarda.
+        let (result, events) = capture(|| stored.incorporate_unsaved(GRANT));
+        assert_eq!(result, Ok(ImportResult::Applied));
+        let found = named(&events, "delivery.incorporated");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0]["level"], "DEBUG");
+        assert_eq!(found[0]["result"], "applied");
+        assert_eq!(found[0]["revision"], 1);
+        assert_eq!(*stored.snapshot().unwrap(), *reference.snapshot().unwrap());
     }
 }

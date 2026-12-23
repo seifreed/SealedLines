@@ -83,6 +83,8 @@ struct Shared {
     controller: Mutex<Controller>,
     revoked: AtomicBool,
     monitor_ready: AtomicBool,
+    /// El envenenamiento del controlador ya consta en el registro.
+    poison_logged: AtomicBool,
 }
 impl Shared {
     fn enforce_lock(&self) -> RevokeLock {
@@ -95,6 +97,39 @@ impl Shared {
         notify(app, "privacy-lock");
     }
 }
+/// El candado envenenado no se recupera y la interfaz sondea cada segundo: el
+/// error se anota una vez por proceso, aunque cada llamada siga rechazándose.
+fn log_controller_poisoned(logged: &AtomicBool) {
+    if !logged.swap(true, Ordering::SeqCst) {
+        tracing::error!(
+            event_name = "ipc.controller_poisoned",
+            "Controlador inutilizable tras un fallo anterior"
+        );
+    }
+}
+
+/// Causa del fallo de arranque como palabra fija. Nunca el texto del error:
+/// varias variantes llevan rutas del equipo o mensajes de terceros.
+fn start_error_token(error: &tauri::Error) -> &'static str {
+    use tauri::Error;
+    match error {
+        Error::Setup(_) => "setup",
+        Error::Runtime(_) => "runtime",
+        Error::WindowLabelAlreadyExists(_) | Error::WindowNotFound | Error::InvalidWindowHandle => {
+            "window"
+        }
+        Error::WebviewLabelAlreadyExists(_)
+        | Error::WebviewNotFound
+        | Error::InvalidWebviewUrl(_) => "webview",
+        Error::Io(_) | Error::CurrentDir(_) => "io",
+        Error::AssetNotFound(_) => "asset",
+        Error::PluginInitialization(..) => "plugin",
+        Error::Json(_) => "json",
+        Error::UnknownPath | Error::NoParent | Error::NonUtf8Path(_) => "path",
+        _ => "other",
+    }
+}
+
 struct NativeDialogs {
     shared: Arc<Shared>,
 }
@@ -139,10 +174,7 @@ async fn dispatch(
     let shared = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mut controller = shared.controller.lock().map_err(|_| {
-            tracing::error!(
-                event_name = "ipc.controller_poisoned",
-                "Controlador inutilizable tras un fallo anterior"
-            );
+            log_controller_poisoned(&shared.poison_logged);
             "Reinicia la aplicación"
         })?;
         if shared.revoked.swap(false, Ordering::SeqCst) {
@@ -265,6 +297,7 @@ fn main() -> ExitCode {
                 controller: Mutex::new(Controller::new(root)),
                 revoked: AtomicBool::new(false),
                 monitor_ready: AtomicBool::new(false),
+                poison_logged: AtomicBool::new(false),
             });
             app.manage(shared.clone());
             lifecycle::start(app, shared.clone());
@@ -360,10 +393,11 @@ fn main() -> ExitCode {
         .build(tauri::generate_context!());
     let app = match built {
         Ok(app) => app,
-        Err(_) => {
+        Err(error) => {
             // Sin el texto del error: puede contener rutas del equipo.
             tracing::error!(
                 event_name = "app.start_failed",
+                error_type = start_error_token(&error),
                 "No se pudo iniciar SealedLines"
             );
             drop(guard);
@@ -533,6 +567,7 @@ mod tests {
             )))),
             revoked: AtomicBool::new(false),
             monitor_ready: AtomicBool::new(true),
+            poison_logged: AtomicBool::new(false),
         });
         let poisoner = shared.clone();
         let _ = std::thread::spawn(move || {
@@ -544,6 +579,74 @@ mod tests {
         assert!(shared.revoked.load(Ordering::SeqCst));
         let mut controller = shared.controller.lock().unwrap_or_else(|e| e.into_inner());
         assert!(controller.view().locked);
+    }
+
+    #[test]
+    fn el_controlador_envenenado_se_anota_una_sola_vez() {
+        let shared = Shared {
+            controller: Mutex::new(Controller::new(std::env::temp_dir().join(format!(
+                "sealedlines-prueba-{}",
+                sealedlines_diagnostics::new_correlation_id()
+            )))),
+            revoked: AtomicBool::new(false),
+            monitor_ready: AtomicBool::new(true),
+            poison_logged: AtomicBool::new(false),
+        };
+        // El sondeo de la interfaz repite la llamada cada segundo.
+        let ((), events) = capture(|| {
+            for _ in 0..120 {
+                log_controller_poisoned(&shared.poison_logged);
+            }
+        });
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["event_name"], "ipc.controller_poisoned");
+        assert_eq!(events[0]["level"], "ERROR");
+        // Otro proceso (otro estado compartido) vuelve a anotarlo.
+        let ((), events) = capture(|| log_controller_poisoned(&AtomicBool::new(false)));
+        assert_eq!(named(&events, "ipc.controller_poisoned").len(), 1);
+    }
+
+    #[test]
+    fn el_fallo_de_arranque_solo_deja_una_palabra_fija() {
+        let private = "/Users/CENTINELA/secreto";
+        let cases = [
+            (
+                tauri::Error::Io(std::io::Error::other(private.to_owned())),
+                "io",
+            ),
+            (
+                tauri::Error::CurrentDir(std::io::Error::other(private.to_owned())),
+                "io",
+            ),
+            (tauri::Error::AssetNotFound(private.into()), "asset"),
+            (
+                tauri::Error::WindowLabelAlreadyExists(private.into()),
+                "window",
+            ),
+            (
+                tauri::Error::WebviewLabelAlreadyExists(private.into()),
+                "webview",
+            ),
+            (
+                tauri::Error::PluginInitialization(private.into(), private.into()),
+                "plugin",
+            ),
+            (tauri::Error::NonUtf8Path(private.into()), "path"),
+            (tauri::Error::FailedToReceiveMessage, "other"),
+        ];
+        for (error, token) in cases {
+            assert_eq!(start_error_token(&error), token);
+            let ((), events) = capture(|| {
+                tracing::error!(
+                    event_name = "app.start_failed",
+                    error_type = start_error_token(&error),
+                    "No se pudo iniciar SealedLines"
+                );
+            });
+            assert_eq!(events[0]["error_type"], token);
+            let text = serde_json_text(&events);
+            assert!(!text.contains("CENTINELA") && !text.contains("[redacted]"));
+        }
     }
 
     #[test]
