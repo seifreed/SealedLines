@@ -57,6 +57,9 @@ pub enum Action {
     MarkBarrier {
         record: usize,
     },
+    SetDateOrder {
+        day_first: bool,
+    },
     PrepareRange {
         start: usize,
         end: usize,
@@ -129,6 +132,7 @@ impl Action {
             Self::Import {} => "import",
             Self::ReviewPage { .. } => "review_page",
             Self::MarkBarrier { .. } => "mark_barrier",
+            Self::SetDateOrder { .. } => "set_date_order",
             Self::PrepareRange { .. } => "prepare_range",
             Self::AcceptRange { .. } => "accept_range",
             Self::PreviewInitial { .. } => "preview_initial",
@@ -338,7 +342,13 @@ pub enum Screen {
     Import {
         page: usize,
         total: usize,
-        profile: String,
+        /// Fuente detectada: `android`, `ios` o `telegram`.
+        profile: &'static str,
+        /// Orden de fecha en uso: `day_month`, `month_day` o `year_first`.
+        date_order: Option<&'static str>,
+        date_by_person: bool,
+        /// Dos primeros campos de una fecha del archivo si hay que preguntar.
+        date_question: Option<(u16, u16)>,
         rows: Vec<ReviewRow>,
     },
     Range {
@@ -369,6 +379,8 @@ pub struct View {
     pub screen: Screen,
     pub message: String,
     pub error: Option<String>,
+    /// Código estable del fallo, para que la interfaz elija la ayuda.
+    pub error_code: Option<&'static str>,
 }
 enum Pending {
     Initial {
@@ -437,13 +449,18 @@ impl Controller {
         self.check_time();
         self.projection(None)
     }
-    fn projection(&self, error: Option<String>) -> View {
+    fn projection(&self, failure: Option<Failure>) -> View {
+        let (error, error_code) = match failure {
+            Some(failure) => (Some(failure.message), Some(failure.code)),
+            None => (None, None),
+        };
         View {
             mode: self.mode,
             locked: self.vault.is_none(),
             screen: self.screen.clone(),
             message: self.message.clone(),
             error,
+            error_code,
         }
     }
     pub fn lock(&mut self) {
@@ -561,7 +578,7 @@ impl Controller {
             Err(failure) => {
                 span.record("outcome", "error");
                 span.record("error_code", failure.code);
-                self.projection(Some(failure.message))
+                self.projection(Some(failure))
             }
         }
     }
@@ -706,7 +723,7 @@ impl Controller {
         let import = self
             .import
             .as_ref()
-            .ok_or_else(|| fail("UI_STATE", "Importa un TXT"))?;
+            .ok_or_else(|| fail("UI_STATE", "Importa una conversación"))?;
         let skip = page
             .checked_mul(100)
             .ok_or_else(|| fail("UI_INPUT", "Página fuera de límites"))?;
@@ -746,7 +763,10 @@ impl Controller {
         self.screen = Screen::Import {
             page,
             total: import.records().len(),
-            profile: format!("{:?}", import.profile()),
+            profile: import.profile().token(),
+            date_order: import.date_order().map(|order| order.token()),
+            date_by_person: import.date_order_by_person(),
+            date_question: import.date_question(),
             rows,
         };
         Ok(())
@@ -875,7 +895,7 @@ impl Controller {
                     } else {
                         "cancelled"
                     },
-                    "Importación de un TXT iniciada"
+                    "Importación de una conversación iniciada"
                 );
                 self.vault()?;
                 if let Some(path) = path {
@@ -892,8 +912,18 @@ impl Controller {
                 self.role(DesktopMode::Source)?;
                 self.import
                     .as_mut()
-                    .ok_or_else(|| fail("UI_STATE", "Importa un TXT"))?
+                    .ok_or_else(|| fail("UI_STATE", "Importa una conversación"))?
                     .mark_barrier(record)?;
+                self.range = None;
+                self.ticket = None;
+                self.review_page(0, "")?;
+            }
+            Action::SetDateOrder { day_first } => {
+                self.role(DesktopMode::Source)?;
+                self.import
+                    .as_mut()
+                    .ok_or_else(|| fail("UI_STATE", "Importa una conversación"))?
+                    .set_date_order(day_first)?;
                 self.range = None;
                 self.ticket = None;
                 self.review_page(0, "")?;
@@ -906,7 +936,7 @@ impl Controller {
                 let review = self
                     .import
                     .as_mut()
-                    .ok_or_else(|| fail("UI_STATE", "Importa un TXT"))?
+                    .ok_or_else(|| fail("UI_STATE", "Importa una conversación"))?
                     .review_range(start, end)?;
                 self.screen = Screen::Range {
                     lines: private_lines(review.rows()),
@@ -933,7 +963,7 @@ impl Controller {
                 let import = self
                     .import
                     .take()
-                    .ok_or_else(|| fail("UI_STATE", "Importa un TXT"))?;
+                    .ok_or_else(|| fail("UI_STATE", "Importa una conversación"))?;
                 let rows = import.accept(review, boundaries, participants, warnings)?;
                 tracing::info!(
                     event_name = "import.range_accepted",
@@ -1575,11 +1605,13 @@ impl Controller {
 fn warning(w: &Warning) -> String {
     match w {
         Warning::Continuation => "Mensaje con continuaciones: revisa sus límites",
-        Warning::AmbiguousDate => "Fecha ambigua: se interpreta día/mes",
+        Warning::AmbiguousDate => "Fecha ambigua: el orden de día y mes lo has indicado tú",
         Warning::ClockBackwards => "La hora retrocede: se conserva el orden del TXT",
         Warning::MultipleDelimiters => "Varios delimitadores: confirma dónde comienza el cuerpo",
         Warning::Invisible => "Hay caracteres invisibles o bidireccionales",
         Warning::SimilarLabels => "Hay etiquetas parecidas: no se fusionan participantes",
+        Warning::Edited => "Mensaje editado: se conserva el texto exportado, con su marca",
+        Warning::Forwarded => "Mensaje reenviado: el alias es de quien lo reenvió",
     }
     .into()
 }
@@ -1661,6 +1693,119 @@ mod tests {
         assert!(c.draft.is_none());
         assert!(c.vault.is_none());
         assert!(serde_json::from_str::<Action>(r#"{"type":"import","path":"forbidden"}"#).is_err());
+    }
+    #[test]
+    fn imp_desktop_date_question_error_codes_and_detected_source() {
+        let _serial = crate::vault::TEST_LOCK.lock().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let d = dialogs();
+        let mut c = Controller::new(temp.path().join("vaults"));
+        unlock(&mut c, DesktopMode::Source, &d);
+        let file = |name: &str, bytes: &[u8]| {
+            let path = temp.path().join(name);
+            std::fs::write(&path, bytes).unwrap();
+            path
+        };
+        // Archivo sin prueba del orden de fecha: se pregunta antes de revisar.
+        d.open.borrow_mut().push_back(file(
+            "ambigua.txt",
+            include_bytes!("../../../examples/whatsapp/fecha-ambigua.txt"),
+        ));
+        let v = run(&mut c, Action::Import {}, &d);
+        assert!(matches!(
+            v.screen,
+            Screen::Import {
+                profile: "android",
+                date_order: None,
+                date_by_person: false,
+                date_question: Some((3, 4)),
+                ..
+            }
+        ));
+        assert_eq!(v.error_code, None);
+        let v = c.dispatch(Action::PrepareRange { start: 2, end: 4 }, &d);
+        assert_eq!(v.error_code, Some("IMP_DATE_ORDER"));
+        assert_eq!(v.error.as_deref(), Some(ImportError::DateOrder.message()));
+        assert!(matches!(v.screen, Screen::Import { .. }));
+        let v = run(&mut c, Action::SetDateOrder { day_first: false }, &d);
+        assert!(matches!(
+            v.screen,
+            Screen::Import {
+                date_order: Some("month_day"),
+                date_by_person: true,
+                date_question: Some((3, 4)),
+                ..
+            }
+        ));
+        let v = run(&mut c, Action::PrepareRange { start: 2, end: 4 }, &d);
+        let Screen::Range { warnings, .. } = v.screen else {
+            panic!("Revisión del tramo")
+        };
+        assert!(warnings.iter().any(|w| w.starts_with("Fecha ambigua")));
+        // Archivo no reconocido: código estable, frase clara y nada guardado.
+        for (name, bytes, code) in [
+            (
+                "compra.txt",
+                include_bytes!("../../../examples/whatsapp/no-reconocido.txt").as_slice(),
+                "IMP_HEADER",
+            ),
+            ("roto.txt", b"\xff\xfe".as_slice(), "IMP_ENCODING"),
+            ("chat.zip", b"PK".as_slice(), "IMP_INPUT"),
+            (
+                "cuenta.json",
+                include_bytes!("../../../examples/telegram/cuenta-completa.json").as_slice(),
+                "IMP_JSON",
+            ),
+        ] {
+            d.open.borrow_mut().push_back(file(name, bytes));
+            let v = c.dispatch(Action::Import {}, &d);
+            assert_eq!(v.error_code, Some(code), "{name}");
+            let message = v.error.unwrap();
+            assert!(
+                !message.contains("IMP_") && !message.contains(name),
+                "{name}"
+            );
+        }
+        assert!(c.vault.as_ref().unwrap().list_cases(0).unwrap().is_empty());
+        // Telegram se detecta por el archivo elegido, sin preguntar la fuente.
+        d.open.borrow_mut().push_back(file(
+            "result.JSON",
+            include_bytes!("../../../examples/telegram/result.json"),
+        ));
+        let v = run(&mut c, Action::Import {}, &d);
+        let Screen::Import {
+            profile,
+            date_order,
+            date_question,
+            total,
+            rows,
+            ..
+        } = v.screen
+        else {
+            panic!("Revisión de la importación")
+        };
+        assert_eq!(
+            (profile, date_order, date_question, total),
+            ("telegram", Some("year_first"), None, 9)
+        );
+        assert!(rows[0].barrier && rows[4].barrier && !rows[1].barrier);
+        assert!(
+            rows[5]
+                .warnings
+                .iter()
+                .any(|w| w.starts_with("Mensaje editado"))
+        );
+        assert!(
+            rows[6]
+                .warnings
+                .iter()
+                .any(|w| w.starts_with("Mensaje reenviado"))
+        );
+        let v = run(&mut c, Action::PrepareRange { start: 2, end: 4 }, &d);
+        let Screen::Range { lines, .. } = v.screen else {
+            panic!("Revisión del tramo")
+        };
+        assert_eq!(lines.len(), 3);
     }
     #[test]
     fn v02_v05_v15_desktop_controller_full_flow_and_minimal_projections() {
@@ -1903,7 +2048,7 @@ mod tests {
     use tracing::level_filters::LevelFilter;
 
     /// Etiqueta serde y JSON mínimo de cada variante.
-    const ACTIONS: [(&str, &str); 30] = [
+    const ACTIONS: [(&str, &str); 31] = [
         ("status", r#"{"type":"status"}"#),
         ("interact", r#"{"type":"interact"}"#),
         ("home", r#"{"type":"home"}"#),
@@ -1921,6 +2066,10 @@ mod tests {
             r#"{"type":"review_page","page":0,"query":""}"#,
         ),
         ("mark_barrier", r#"{"type":"mark_barrier","record":1}"#),
+        (
+            "set_date_order",
+            r#"{"type":"set_date_order","day_first":true}"#,
+        ),
         (
             "prepare_range",
             r#"{"type":"prepare_range","start":1,"end":2}"#,
@@ -1983,25 +2132,26 @@ mod tests {
             Action::Import {} => 8,
             Action::ReviewPage { .. } => 9,
             Action::MarkBarrier { .. } => 10,
-            Action::PrepareRange { .. } => 11,
-            Action::AcceptRange { .. } => 12,
-            Action::PreviewInitial { .. } => 13,
-            Action::Commit { .. } => 14,
-            Action::ChooseExchange {} => 15,
-            Action::AcceptDelivery { .. } => 16,
-            Action::Decide { .. } => 17,
-            Action::Request { .. } => 18,
-            Action::Compare { .. } => 19,
-            Action::CancelRequest { .. } => 20,
-            Action::ReactivateRequest { .. } => 21,
-            Action::Retry { .. } => 22,
-            Action::Delete { .. } => 23,
-            Action::ShareAgain {} => 24,
-            Action::Discard {} => 25,
-            Action::Demo {} => 26,
-            Action::DemoStep { .. } => 27,
-            Action::DemoCheck { .. } => 28,
-            Action::DemoRecipient {} => 29,
+            Action::SetDateOrder { .. } => 11,
+            Action::PrepareRange { .. } => 12,
+            Action::AcceptRange { .. } => 13,
+            Action::PreviewInitial { .. } => 14,
+            Action::Commit { .. } => 15,
+            Action::ChooseExchange {} => 16,
+            Action::AcceptDelivery { .. } => 17,
+            Action::Decide { .. } => 18,
+            Action::Request { .. } => 19,
+            Action::Compare { .. } => 20,
+            Action::CancelRequest { .. } => 21,
+            Action::ReactivateRequest { .. } => 22,
+            Action::Retry { .. } => 23,
+            Action::Delete { .. } => 24,
+            Action::ShareAgain {} => 25,
+            Action::Discard {} => 26,
+            Action::Demo {} => 27,
+            Action::DemoStep { .. } => 28,
+            Action::DemoCheck { .. } => 29,
+            Action::DemoRecipient {} => 30,
         }
     }
     #[test]
@@ -2210,6 +2360,13 @@ mod tests {
             },
             &d,
         );
+        // El archivo ya demuestra el orden de fecha: no se puede imponer otro.
+        assert_eq!(
+            r.act(&mut c, Action::SetDateOrder { day_first: false }, &d)
+                .error
+                .as_deref(),
+            Some(ImportError::DateOrder.message())
+        );
         r.ok(&mut c, Action::PrepareRange { start: 2, end: 4 }, &d);
         r.ok(
             &mut c,
@@ -2224,7 +2381,7 @@ mod tests {
             r.act(&mut c, Action::MarkBarrier { record: 1 }, &d)
                 .error
                 .as_deref(),
-            Some("Importa un TXT")
+            Some("Importa una conversación")
         );
         let ticket = preview_id(r.ok(
             &mut c,
@@ -2567,7 +2724,7 @@ mod tests {
                 query: String::new(),
             },
             "UI_STATE",
-            "Importa un TXT",
+            "Importa una conversación",
         );
         // Un TXT ilegible conserva el código tipado de la capa de importación.
         let broken = temp.path().join("roto.txt");

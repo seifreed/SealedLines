@@ -1,0 +1,346 @@
+{
+  "android-es-12h.txt": {
+    "profile": "android",
+    "date_order": "day_month",
+    "records": 4,
+    "barriers": [
+      1
+    ],
+    "range": [
+      2,
+      4
+    ],
+    "rows": [
+      {
+        "alias": "A",
+        "text": "La cita es el martes."
+      },
+      {
+        "alias": "A",
+        "text": "Voy a denunciar el vertido."
+      },
+      {
+        "alias": "B",
+        "text": "Si haces eso, no vuelvas mañana."
+      }
+    ]
+  },
+  "android-en-us.txt": {
+    "profile": "android",
+    "date_order": "month_day",
+    "records": 4,
+    "barriers": [
+      1
+    ],
+    "range": [
+      2,
+      4
+    ],
+    "rows": [
+      {
+        "alias": "A",
+        "text": "La cita es el martes."
+      },
+      {
+        "alias": "A",
+        "text": "Voy a denunciar el vertido."
+      },
+      {
+        "alias": "B",
+        "text": "Si haces eso, no vuelvas mañana."
+      }
+    ]
+  },
+  "android-de.txt": {
+    "profile": "android",
+    "date_order": "day_month",
+    "records": 4,
+    "barriers": [
+      1
+    ],
+    "range": [
+      2,
+      4
+    ],
+    "rows": [
+      {
+        "alias": "A",
+        "text": "La cita es el martes."
+      },
+      {
+        "alias": "A",
+        "text": "Voy a denunciar el vertido."
+      },
+      {
+        "alias": "B",
+        "text": "Si haces eso, no vuelvas mañana."
+      }
+    ]
+  },
+  "android-pt-br.txt": {
+    "profile": "android",
+    "date_order": "day_month",
+    "records": 4,
+    "barriers": [
+      1
+    ],
+    "range": [
+      2,
+      4
+    ],
+    "rows": [
+      {
+        "alias": "A",
+        "text": "La cita es el martes."
+      },
+      {
+        "alias": "A",
+        "text": "Voy a denunciar el vertido."
+      },
+      {
+        "alias": "B",
+        "text": "Si haces eso, no vuelvas mañana."
+      }
+    ]
+  },
+  "android-guiones.txt": {
+    "profile": "android",
+    "date_order": "day_month",
+    "records": 4,
+    "barriers": [
+      1
+    ],
+    "range": [
+      2,
+      4
+    ],
+    "rows": [
+      {
+        "alias": "A",
+        "text": "La cita es el martes."
+      },
+      {
+        "alias": "A",
+        "text": "Voy a denunciar el vertido."
+      },
+      {
+        "alias": "B",
+        "text": "Si haces eso, no vuelvas mañana."
+      }
+    ]
+  },
+  "ios-en-us.txt": {
+    "profile": "ios",
+    "date_order": "month_day",
+    "records": 4,
+    "barriers": [
+      1
+    ],
+    "range": [
+      2,
+      4
+    ],
+    "rows": [
+      {
+        "alias": "A",
+        "text": "La cita es el martes."
+      },
+      {
+        "alias": "A",
+        "text": "Voy a denunciar el vertido."
+      },
+      {
+        "alias": "B",
+        "text": "Si haces eso, no vuelvas mañana."
+      }
+    ]
+  },
+  "ios-ca.txt": {
+    "profile": "ios",
+    "date_order": "day_month",
+    "records": 4,
+    "barriers": [
+      1
+    ],
+    "range": [
+      2,
+      4
+    ],
+    "rows": [
+      {
+        "alias": "A",
+        "text": "La cita es el martes."
+      },
+      {
+        "alias": "A",
+        "text": "Voy a denunciar el vertido."
+      },
+      {
+        "alias": "B",
+        "text": "Si haces eso, no vuelvas mañana."
+      }
+    ]
+  },
+  "ios-de.txt": {
+    "profile": "ios",
+    "date_order": "day_month",
+    "records": 4,
+    "barriers": [
+      1
+    ],
+    "range": [
+      2,
+      4
+    ],
+    "rows": [
+      {
+        "alias": "A",
+        "text": "La cita es el martes."
+      },
+      {
+        "alias": "A",
+        "text": "Voy a denunciar el vertido."
+      },
+      {
+        "alias": "B",
+        "text": "Si haces eso, no vuelvas mañana."
+      }
+    ]
+  },
+  "ios-iso.txt": {
+    "profile": "ios",
+    "date_order": "year_first",
+    "records": 4,
+    "barriers": [
+      1
+    ],
+    "range": [
+      2,
+      4
+    ],
+    "rows": [
+      {
+        "alias": "A",
+        "text": "La cita es el martes."
+      },
+      {
+        "alias": "A",
+        "text": "Voy a denunciar el vertido."
+      },
+      {
+        "alias": "B",
+        "text": "Si haces eso, no vuelvas mañana."
+      }
+    ]
+  },
+  "fecha-ambigua.txt": {
+    "profile": "android",
+    "date_order": null,
+    "records": 4,
+    "barriers": [
+      1
+    ],
+    "range": [
+      2,
+      4
+    ],
+    "rows": [
+      {
+        "alias": "A",
+        "text": "La cita es el martes."
+      },
+      {
+        "alias": "A",
+        "text": "Voy a denunciar el vertido."
+      },
+      {
+        "alias": "B",
+        "text": "Si haces eso, no vuelvas mañana."
+      }
+    ],
+    "day_first": false,
+    "date_question": [
+      3,
+      4
+    ]
+  },
+  "android-es-marcas.txt": {
+    "profile": "android",
+    "date_order": "day_month",
+    "records": 10,
+    "barriers": [
+      1,
+      3,
+      4,
+      5,
+      6,
+      9,
+      10
+    ],
+    "edited": [
+      7
+    ],
+    "range": [
+      7,
+      8
+    ],
+    "rows": [
+      {
+        "alias": "A",
+        "text": "Voy a denunciar el vertido. <Se editó este mensaje.>"
+      },
+      {
+        "alias": "B",
+        "text": "Si haces eso, no vuelvas mañana."
+      }
+    ]
+  },
+  "ios-es-marcas.txt": {
+    "profile": "ios",
+    "date_order": "day_month",
+    "records": 9,
+    "barriers": [
+      1,
+      3,
+      4,
+      5,
+      6,
+      9
+    ],
+    "edited": [
+      7
+    ],
+    "range": [
+      7,
+      8
+    ],
+    "rows": [
+      {
+        "alias": "A",
+        "text": "Voy a denunciar el vertido. ‎<Se editó este mensaje.>"
+      },
+      {
+        "alias": "B",
+        "text": "Si haces eso, no vuelvas mañana."
+      }
+    ]
+  },
+  "fecha-contradictoria.txt": {
+    "error": "IMP_HEADER"
+  },
+  "no-reconocido.txt": {
+    "error": "IMP_HEADER"
+  },
+  "hora-12h-invalida.txt": {
+    "error": "IMP_HEADER"
+  },
+  "periodo-del-dia.txt": {
+    "error": "IMP_HEADER"
+  },
+  "separadores-mezclados.txt": {
+    "error": "IMP_HEADER"
+  },
+  "reloj-mezclado.txt": {
+    "error": "IMP_HEADER"
+  }
+}

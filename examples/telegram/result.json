@@ -1,0 +1,176 @@
+{
+ "name": "Álex",
+ "type": "personal_chat",
+ "id": 700000001,
+ "messages": [
+  {
+   "id": 1,
+   "type": "service",
+   "date": "2026-12-21T09:14:00",
+   "date_unixtime": "1797844440",
+   "actor": "Iris",
+   "actor_id": "user700000002",
+   "action": "phone_call",
+   "duration_seconds": 12,
+   "discard_reason": "hangup",
+   "text": "",
+   "text_entities": []
+  },
+  {
+   "id": 2,
+   "type": "message",
+   "date": "2026-12-21T09:15:00",
+   "date_unixtime": "1797844500",
+   "from": "Iris",
+   "from_id": "user700000002",
+   "text": "La cita es el martes.",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "La cita es el martes."
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "type": "message",
+   "date": "2026-12-21T09:16:02",
+   "date_unixtime": "1797844562",
+   "from": "Iris",
+   "from_id": "user700000002",
+   "text": "Voy a denunciar el vertido.",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "Voy a denunciar el vertido."
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "type": "message",
+   "date": "2026-12-21T09:16:02",
+   "date_unixtime": "1797844562",
+   "from": "Álex",
+   "from_id": "user700000001",
+   "text": "Si haces eso, no vuelvas mañana.",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "Si haces eso, no vuelvas mañana."
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "type": "message",
+   "date": "2026-12-21T09:17:10",
+   "date_unixtime": "1797844630",
+   "from": "Iris",
+   "from_id": "user700000002",
+   "photo": "(File not included. Change data exporting settings to download.)",
+   "width": 1280,
+   "height": 720,
+   "text": "Foto ficticia del cartel.",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "Foto ficticia del cartel."
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "type": "message",
+   "date": "2026-12-21T09:18:00",
+   "date_unixtime": "1797844680",
+   "from": "Álex",
+   "from_id": "user700000001",
+   "edited": "2026-12-21T09:19:30",
+   "edited_unixtime": "1797844770",
+   "text": [
+    "Mira ",
+    {
+     "type": "link",
+     "text": "https://invalid.test/aviso"
+    },
+    " y dime ",
+    {
+     "type": "bold",
+     "text": "hoy"
+    },
+    ".\nSegunda línea."
+   ],
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "Mira "
+    },
+    {
+     "type": "link",
+     "text": "https://invalid.test/aviso"
+    },
+    {
+     "type": "plain",
+     "text": " y dime "
+    },
+    {
+     "type": "bold",
+     "text": "hoy"
+    },
+    {
+     "type": "plain",
+     "text": ".\nSegunda línea."
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "type": "message",
+   "date": "2026-12-21T09:20:00",
+   "date_unixtime": "1797844800",
+   "from": "Iris",
+   "from_id": "user700000002",
+   "forwarded_from": "Canal ficticio",
+   "reply_to_message_id": 6,
+   "text": "Texto reenviado de ejemplo.",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "Texto reenviado de ejemplo."
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "type": "message",
+   "date": "2026-12-21T09:21:00",
+   "date_unixtime": "1797844860",
+   "from": "Álex",
+   "from_id": "user700000001",
+   "file": "(File not included. Change data exporting settings to download.)",
+   "thumbnail": "(File not included. Change data exporting settings to download.)",
+   "media_type": "sticker",
+   "sticker_emoji": "🙂",
+   "width": 512,
+   "height": 512,
+   "text": "",
+   "text_entities": []
+  },
+  {
+   "id": 9,
+   "type": "message",
+   "date": "2026-12-21T09:22:00",
+   "date_unixtime": "1797844920",
+   "from": null,
+   "from_id": "user700000003",
+   "text": "Mensaje de una cuenta eliminada.",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "Mensaje de una cuenta eliminada."
+    }
+   ]
+  }
+ ]
+}

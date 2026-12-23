@@ -73,25 +73,30 @@ pub enum ExportResult {
 pub fn read_exchange(path: &Path) -> Result<Vec<u8>, AppError> {
     read_bounded(path, crate::DELIVERY_LIMIT)
 }
+/// Lee una conversación exportada. La extensión decide la fuente: `.txt`
+/// para WhatsApp y `.json` para un chat de Telegram Desktop.
 pub fn read_transcript(path: &Path) -> Result<ImportSession, AppError> {
-    if !path
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("txt"))
-    {
+    let extension = path.extension().and_then(|e| e.to_str());
+    let telegram = extension.is_some_and(|e| e.eq_ignore_ascii_case("json"));
+    if !telegram && !extension.is_some_and(|e| e.eq_ignore_ascii_case("txt")) {
         tracing::warn!(
             event_name = "file.read_rejected",
             reason = "extension",
-            error_code = AppError::Input.code(),
+            error_code = ImportError::Input.code(),
             "Archivo de conversación rechazado por su extensión"
         );
-        return Err(AppError::Input);
+        return Err(ImportError::Input.into());
     }
     let bytes = read_bounded(path, INPUT_LIMIT).map_err(|error| match error {
         AppError::Protocol(Error::Limit) => AppError::Import(ImportError::Size),
+        AppError::Input => AppError::Import(ImportError::Input),
         other => other,
     })?;
-    Ok(ImportSession::parse(&bytes)?)
+    Ok(if telegram {
+        ImportSession::parse_telegram(&bytes)?
+    } else {
+        ImportSession::parse(&bytes)?
+    })
 }
 /// Rechazo de lectura: solo el motivo, el tipo de error de E/S y el límite.
 fn read_rejected(
@@ -608,7 +613,30 @@ mod tests {
         );
         let zip = directory.path().join("conversation.zip");
         std::fs::write(&zip, original).unwrap();
-        assert!(matches!(read_transcript(&zip), Err(AppError::Input)));
+        assert!(matches!(
+            read_transcript(&zip),
+            Err(AppError::Import(ImportError::Input))
+        ));
+        // La extensión decide la fuente: `.json` es un chat de Telegram.
+        let json = directory.path().join("RESULT.Json");
+        std::fs::write(
+            &json,
+            include_bytes!("../../../examples/telegram/result.json"),
+        )
+        .unwrap();
+        assert_eq!(
+            read_transcript(&json).unwrap().profile(),
+            crate::transcript::Profile::Telegram
+        );
+        std::fs::write(&json, original).unwrap();
+        assert!(matches!(
+            read_transcript(&json),
+            Err(AppError::Import(ImportError::Json))
+        ));
+        assert!(matches!(
+            read_transcript(&directory.path().join("ausente.txt")),
+            Err(AppError::Import(ImportError::Input))
+        ));
         #[cfg(unix)]
         {
             let link = directory.path().join("link.TXT");

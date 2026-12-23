@@ -1,0 +1,15 @@
+{
+  "result.json": {
+    "profile": "telegram",
+    "records": 9,
+    "barriers": [1, 5, 8, 9],
+    "range": [2, 4],
+    "rows": [
+      { "alias": "A", "text": "La cita es el martes." },
+      { "alias": "A", "text": "Voy a denunciar el vertido." },
+      { "alias": "B", "text": "Si haces eso, no vuelvas mañana." }
+    ]
+  },
+  "cuenta-completa.json": { "error": "IMP_JSON" },
+  "no-es-chat.json": { "error": "IMP_JSON" }
+}
