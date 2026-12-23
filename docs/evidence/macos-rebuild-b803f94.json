@@ -1,0 +1,62 @@
+{
+  "platform": "darwin-arm64",
+  "revision": "b803f94108db4ae4b9877384e3d48c1da2c7e50c",
+  "executableEqual": true,
+  "webEqual": true,
+  "builds": [
+    {
+      "revision": "b803f94108db4ae4b9877384e3d48c1da2c7e50c",
+      "dirty": false,
+      "platform": "darwin-arm64",
+      "sourceDateEpoch": "1797891836",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: aarch64-apple-darwin\nrelease: 1.100.1\nLLVM version: 23.1.5",
+      "node": "v26.15.1",
+      "npm": "11.21.3",
+      "executable": {
+        "sha256": "f3ae60fffc0fa95edcee176df146a5375f556b11c762c048cd3a59faf773c5f9"
+      },
+      "web": [
+        {
+          "path": "assets/index-Cih5tuT9.js",
+          "sha256": "946cca5407f585495693cbe0c6838da8d68dc45f98a7900ef5cb8dd8daada6d3"
+        },
+        {
+          "path": "assets/index-DWRIG7XF.css",
+          "sha256": "d9fe9d160495926bdd70755f4ea7a01e04345e1f57c23a83942f444b284b62a1"
+        },
+        {
+          "path": "index.html",
+          "sha256": "e6aec8dbb491ec811b18f9c36302378f1d150576cf703c944042e954cd1c80ba"
+        }
+      ],
+      "bundles": []
+    },
+    {
+      "revision": "b803f94108db4ae4b9877384e3d48c1da2c7e50c",
+      "dirty": false,
+      "platform": "darwin-arm64",
+      "sourceDateEpoch": "1797891836",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: aarch64-apple-darwin\nrelease: 1.100.1\nLLVM version: 23.1.5",
+      "node": "v26.15.1",
+      "npm": "11.21.3",
+      "executable": {
+        "sha256": "f3ae60fffc0fa95edcee176df146a5375f556b11c762c048cd3a59faf773c5f9"
+      },
+      "web": [
+        {
+          "path": "assets/index-Cih5tuT9.js",
+          "sha256": "946cca5407f585495693cbe0c6838da8d68dc45f98a7900ef5cb8dd8daada6d3"
+        },
+        {
+          "path": "assets/index-DWRIG7XF.css",
+          "sha256": "d9fe9d160495926bdd70755f4ea7a01e04345e1f57c23a83942f444b284b62a1"
+        },
+        {
+          "path": "index.html",
+          "sha256": "e6aec8dbb491ec811b18f9c36302378f1d150576cf703c944042e954cd1c80ba"
+        }
+      ],
+      "bundles": []
+    }
+  ]
+}

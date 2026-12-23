@@ -1,0 +1,16 @@
+{
+  "receiptId": "456Dnf6bUWrnYAxSMNzXhS75-YneQ-iTTXvSJP_k1bQ",
+  "otherReceiptId": "eQsGave_jq3dHWmTmV9APEwjlByY0resHxryt0dhxW4",
+  "firstVisible": [
+    3
+  ],
+  "afterGrantVisible": [
+    2,
+    3
+  ],
+  "neverDisclosed": [
+    1
+  ],
+  "declineProducesFile": false,
+  "privateKeyIncluded": false
+}

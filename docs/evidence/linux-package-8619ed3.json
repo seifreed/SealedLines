@@ -1,0 +1,94 @@
+{
+  "revision": "8619ed3d3e41a85018864f4c09bcf75593860e78",
+  "revisionAtEnd": "8619ed3d3e41a85018864f4c09bcf75593860e78",
+  "sourceChangedDuringBuild": false,
+  "dirty": false,
+  "platform": "linux-arm64",
+  "sourceDateEpoch": "1797893864",
+  "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: aarch64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5",
+  "node": "v26.15.1",
+  "npm": "11.21.3",
+  "executable": {
+    "sha256": "9ba29b701266327a43e469550fbab6aa81cda63344bbba5bd3a1d1b1f0feea63"
+  },
+  "web": [
+    {
+      "path": "assets/index-CPB1HK2e.css",
+      "sha256": "80d6a6db6bb7524910b65e23a21c96d8b531a8252f1d29aedc1ff609b25da414"
+    },
+    {
+      "path": "assets/index-R8feIU1I.js",
+      "sha256": "d33ec209deedefd6f7715e7b325c3a1d6d765c567df5d9d934c3707277ca42af"
+    },
+    {
+      "path": "index.html",
+      "sha256": "e780edec13076a438cfeb69afe5551f6a8620320c4751e3ea2239cab40c712ca"
+    }
+  ],
+  "bundles": [
+    {
+      "path": "deb/SealedLines_0.1.0_arm64/control/control",
+      "sha256": "fdf1070f7f239c9da632b3e38476a1571baf3e591d5426c411b4c8e806805c04"
+    },
+    {
+      "path": "deb/SealedLines_0.1.0_arm64/control/md5sums",
+      "sha256": "b86a3b2a0dfe03b519fd44c72adc4ff206c80dd5ff36b4c4a70a1471b319ca84"
+    },
+    {
+      "path": "deb/SealedLines_0.1.0_arm64/control.tar.gz",
+      "sha256": "be142fa2552435ebf5dbd9cd42c91ac8c399712e8b546c016442a5c47604b973"
+    },
+    {
+      "path": "deb/SealedLines_0.1.0_arm64/data/usr/bin/sealedlines",
+      "sha256": "916f97f0079e8e5d3eec3de55c56107c4a97da64607dff5962b8ed3e30140f1f"
+    },
+    {
+      "path": "deb/SealedLines_0.1.0_arm64/data/usr/lib/SealedLines/gstreamer-1.0/libgsttauriasset.so",
+      "sha256": "7b80b57e5bcb8b806fd620ca879d52ccdd9a4d65a196918ad9b0ea8feffb8e5a"
+    },
+    {
+      "path": "deb/SealedLines_0.1.0_arm64/data/usr/lib/SealedLines/LICENSE",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "path": "deb/SealedLines_0.1.0_arm64/data/usr/lib/SealedLines/NOTICE",
+      "sha256": "9f3af8b37248ea29cb85b3e79eba4078ab31896cd278181188f34c2e53dcb4dc"
+    },
+    {
+      "path": "deb/SealedLines_0.1.0_arm64/data/usr/lib/SealedLines/SBOM.cdx.json",
+      "sha256": "cff57a171cf7b55b9d1c8d378540dae9b63cdee9fd99f0f0d0da12f1b3f1d0ed"
+    },
+    {
+      "path": "deb/SealedLines_0.1.0_arm64/data/usr/lib/SealedLines/THIRD_PARTY_LICENSES.txt",
+      "sha256": "75478e6785f6c3827f6f8cdca9fb7e782852b80ca4400ae0e375de9afd3f0f45"
+    },
+    {
+      "path": "deb/SealedLines_0.1.0_arm64/data/usr/share/applications/SealedLines.desktop",
+      "sha256": "9016a8209d49402f91e4ce47828a3ddb2c679e7477e6f3fed80e9b15977444a3"
+    },
+    {
+      "path": "deb/SealedLines_0.1.0_arm64/data/usr/share/icons/hicolor/128x128/apps/sealedlines.png",
+      "sha256": "fb6e88c5b03942e00bdfc6877acc881a59a3b1a7ec4927c9f0c23b8bd65f7c88"
+    },
+    {
+      "path": "deb/SealedLines_0.1.0_arm64/data/usr/share/icons/hicolor/256x256@2/apps/sealedlines.png",
+      "sha256": "78d13f490d7bf342f18fd2b3cf2103450c22de5e2c9cfa8c8bf171d5e85e72fe"
+    },
+    {
+      "path": "deb/SealedLines_0.1.0_arm64/data/usr/share/icons/hicolor/32x32/apps/sealedlines.png",
+      "sha256": "ad434481bd0bdd8d614a555be67e680f260bdaf881ee8e1f3e7dccf165e3950a"
+    },
+    {
+      "path": "deb/SealedLines_0.1.0_arm64/data.tar.gz",
+      "sha256": "6e7700f7c5381d0a4816893eadcd835a963a0cc60cd53afd20c7e96501670294"
+    },
+    {
+      "path": "deb/SealedLines_0.1.0_arm64/debian-binary",
+      "sha256": "d526eb4e878a23ef26ae190031b4efd2d58ed66789ac049ea3dbaf74c9df7402"
+    },
+    {
+      "path": "deb/SealedLines_0.1.0_arm64.deb",
+      "sha256": "869dcd2ff80bfc1c0a66e141444062f8cd0c6ee7ba96b81f00a603fa2f835cc8"
+    }
+  ]
+}

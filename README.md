@@ -1,0 +1,226 @@
+<p align="center">
+  <img src="src-tauri/icons/source.svg" width="120" alt="Logo de SealedLines">
+</p>
+
+<h1 align="center">SealedLines</h1>
+
+<p align="center">
+  <strong>Comparte un mensaje. Conserva el resto en privado.</strong>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-green?style=flat-square" alt="Licencia: MIT"></a>
+  <img src="https://img.shields.io/badge/rust-1.100.1-orange?style=flat-square&logo=rust&logoColor=white" alt="Rust 1.100.1">
+  <img src="https://img.shields.io/badge/tauri-2-blue?style=flat-square&logo=tauri&logoColor=white" alt="Tauri 2">
+  <img src="https://img.shields.io/badge/node-26.15.1-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node 26.15.1">
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/plataformas-macOS%20%7C%20Windows%20%7C%20GNU%2FLinux-lightgrey?style=flat-square" alt="Plataformas: macOS, Windows y GNU/Linux">
+  <img src="https://img.shields.io/badge/red-sin%20conexi%C3%B3n-blue?style=flat-square" alt="Funciona sin conexión">
+  <a href="docs/GUIA.md"><img src="https://img.shields.io/badge/docs-gu%C3%ADa%20de%20usuario-blue?style=flat-square&logo=readthedocs&logoColor=white" alt="Guía de usuario"></a>
+</p>
+
+---
+
+## Descripción
+
+**SealedLines** es una aplicación de escritorio para enseñar solo las líneas necesarias de una conversación y mantener el resto en privado. Una fuente quiere mostrar una amenaza a una periodista sin revelar su conversación. La periodista necesita contexto: ¿a qué se refiere «eso»? SealedLines permite pedir el mensaje anterior y compartirlo únicamente si la fuente lo autoriza, conservando el recibo de la primera entrega.
+
+| Posición | Primera entrega                      | Tras autorizar contexto              |
+| -------- | ------------------------------------ | ------------------------------------ |
+| 01       | Mensaje privado                      | Mensaje privado                      |
+| 02       | Mensaje privado                      | A · Voy a denunciar el vertido.      |
+| 03       | B · Si haces eso, no vuelvas mañana. | B · Si haces eso, no vuelvas mañana. |
+
+### Características principales
+
+| Característica                | Descripción                                                                             |
+| ----------------------------- | --------------------------------------------------------------------------------------- |
+| **Divulgación selectiva**     | La fuente elige qué posiciones de un tramo de hasta 256 entradas puede leer el receptor |
+| **Consentimiento por pasos**  | Cada ampliación se revisa antes de autorizarla: lo nuevo, lo ya compartido y lo privado |
+| **Recibo conservado**         | Una ampliación válida mantiene literalmente el recibo inicial; nunca se emite uno nuevo |
+| **Verificación de firmas**    | El visor comprueba la firma exterior y la interior con bibliotecas JOSE y SD-JWT        |
+| **Almacenes cifrados**        | Fuente y visor guardan su estado en almacenes SQLCipher independientes                  |
+| **Sin red en ejecución**      | Sin cuentas, telemetría ni sincronización; el intercambio es manual mediante archivos   |
+| **Verificador independiente** | SealedLines Verify comprueba los archivos con Node, sin Tauri ni Rust                   |
+| **Compilación reproducible**  | Dos clones limpios por destino producen el mismo ejecutable y los mismos recursos web   |
+
+### Componentes
+
+```text
+Aplicación    Tauri 2 + React, interfaz y guía en castellano
+Núcleo        Rust: permisos, consentimiento, persistencia y verificación
+Formatos      Perfil SealedLines v1 sobre JOSE y SD-JWT, contratos JSON Schema
+Almacén       SQLCipher, un almacén por modo (fuente y visor)
+Verificador   SealedLines Verify, CLI de Node sin dependencia del núcleo
+Entrada       TXT exportado de la conversación, dos perfiles probados
+```
+
+El núcleo Rust tiene la última palabra en permisos, selección, firma y verificación; React solo presenta proyecciones tipadas.
+
+---
+
+## Instalación
+
+Versión de evaluación 0.1.0. Todavía no hay descargas públicas ni instaladores firmados para distribución, así que la aplicación se compila desde el código.
+
+### Desde el código
+
+Necesitas Rust 1.100.1, Node 26.15.1, npm 11.21.3 y los [requisitos nativos de Tauri](https://v2.tauri.app/start/prerequisites/).
+
+```sh
+git clone https://github.com/seifreed/SealedLines.git
+cd SealedLines
+npm ci
+npm run tauri -- dev
+```
+
+### Generar un paquete
+
+```sh
+npm run package -- --bundles app   # macOS
+npm run package -- --bundles nsis  # Windows
+npm run package -- --bundles deb   # GNU/Linux
+```
+
+Los paquetes se generan en `target/release/bundle/`. Las dependencias se descargan durante el desarrollo, no durante el uso de la aplicación instalada. Consulta la [compilación por destino](BUILD.md).
+
+---
+
+## Inicio rápido
+
+En la aplicación, pulsa **Probar con una conversación ficticia**. Puedes:
+
+1. Pedir la posición 02, y denegarla o autorizarla.
+2. Comprobar una copia modificada después de la firma.
+3. Intentar continuar con otro recibo.
+4. Examinar exactamente los archivos que conoce el destinatario.
+
+El ejemplo utiliza el verificador real, solo en memoria; al salir se descarta su estado.
+
+[Guion de 90 segundos](docs/DEMO.md) · [Guía de usuario](docs/GUIA.md)
+
+---
+
+## Uso
+
+### Cómo funciona
+
+1. La fuente importa un TXT, revisa su interpretación y elige un tramo continuo de hasta 256 entradas. Ninguna posición viene marcada para compartir.
+2. Revisa lo que podrá leer el destinatario y el acumulado autorizado. El informe de exposición cuenta mensajes privados; su porcentaje **no mide anonimato**. Los nombres y fechas de cabecera no viajan, pero los datos escritos en los cuerpos se mantienen.
+3. Guarda una entrega y la traslada por un canal privado. Quien tenga ese archivo podrá leerlo y reenviarlo.
+4. El visor verifica ambas firmas y guarda el recibo. El estado del cotejo externo permanece visible. La periodista puede pedir una posición oculta; la fuente revisa lo nuevo, lo ya autorizado y lo que seguirá privado.
+5. Una ampliación válida conserva literalmente el recibo inicial. Una discrepancia no sustituye la lectura válida. Denegar solo guarda la decisión en el dispositivo de la fuente y no genera una respuesta remota.
+
+### Verificador independiente
+
+[SealedLines Verify](verify/README.md) comprueba una entrega sin instalar Tauri ni compilar Rust. Funciona sin red después de preparar sus dependencias.
+
+```sh
+# Preparar el verificador
+npm --prefix verify ci --ignore-scripts
+
+# Comprobar una entrega inicial
+node verify/cli.mjs examples/interop/01-inicial.slines
+
+# Comprobar una entrega con su petición y su ampliación
+node verify/cli.mjs examples/interop/01-inicial.slines \
+  examples/interop/02-pedir-contexto.slines \
+  examples/interop/03-ampliacion.slines --show-text
+```
+
+| Opción                       | Descripción                                                   |
+| ---------------------------- | ------------------------------------------------------------- |
+| _(sin opciones)_             | Muestra referencia, estado y posiciones, sin cuerpos ni alias |
+| `--show-text`                | Muestra también los cuerpos y alias divulgados, como JSON     |
+| `--receipt-id IDENTIFICADOR` | Coteja una referencia recibida por otro canal                 |
+
+Audita el conjunto de archivos indicado; no administra el estado persistente del visor.
+
+---
+
+## Qué protege y qué queda fuera
+
+- La comprobación vincula texto, alias y posición al tramo firmado. **No acredita autenticidad de WhatsApp, autoría, fechas reales, chat completo, veracidad ni valor judicial.** El TXT puede haberse editado antes de la primera firma.
+- La primera clave viene de quien envía. Cotejar el identificador íntegro por otro canal compara referencias; no identifica por sí mismo a una persona. Una discrepancia pausa nuevas peticiones y ampliaciones.
+- Los huecos revelan posiciones y tamaño del tramo. Los cuerpos y su combinación pueden identificar a personas. Una entrega previa no puede revocarse.
+- El cifrado protege el almacén cerrado. No impide capturas, reenvíos, copias de seguridad ni un sistema operativo comprometido.
+- Los dos perfiles TXT se prueban con muestras sintéticas. No se anuncia compatibilidad universal ni verificación mediante teléfonos reales todavía.
+
+[Modelo de amenazas y aceptación](docs/VALIDACION.md) · [Formato v1](docs/INTERCAMBIO.md)
+
+---
+
+## Estado por plataforma
+
+Utiliza material ficticio mientras se cierran las verificaciones pendientes.
+
+| Plataforma       | Evidencia disponible                                           | Pendiente                                                   |
+| ---------------- | -------------------------------------------------------------- | ----------------------------------------------------------- |
+| macOS ARM64      | App y DMG compilados; recorrido nativo con archivos y reinicio | Otro equipo, macOS 15, firma de distribución y notarización |
+| Linux ARM64      | Núcleo y paquete deb en Ubuntu 26.04; lecturas sin red         | Instalación de escritorio, portales y sesión reales         |
+| Ubuntu 24.04 x64 | Receta preparada                                               | Compilar, instalar y ejecutar ambos modos                   |
+| Windows 11 x64   | Instalador NSIS sin conexión y receta preparados               | Compilar, instalar y ejecutar ambos modos                   |
+
+La candidata registra 41 pruebas Rust, 16 de interfaz y ocho de Verify correctas en macOS; Linux registra 40 Rust, 16 de interfaz y ocho de Verify. Hay interoperabilidad Rust ↔ TypeScript y cuatro parejas de núcleo y archivos comprobadas entre macOS y Linux. Las cinco parejas con Windows y la validación con personas siguen pendientes. La igualdad comprobada de ejecutable y recursos web no implica igualdad de instaladores.
+
+---
+
+## Documentación
+
+- Guía de usuario: [docs/GUIA.md](docs/GUIA.md)
+- Demostración con datos ficticios: [docs/DEMO.md](docs/DEMO.md)
+- Formato de intercambio v1: [docs/INTERCAMBIO.md](docs/INTERCAMBIO.md)
+- Modelo de amenazas y validación: [docs/VALIDACION.md](docs/VALIDACION.md)
+- Importación de conversaciones: [docs/IMPORTADOR.md](docs/IMPORTADOR.md)
+- Arquitectura y almacenamiento: [docs/ESCRITORIO.md](docs/ESCRITORIO.md)
+- Resultados y límites: [docs/RESULTADOS.md](docs/RESULTADOS.md)
+- Reconstrucciones y huellas: [REPRODUCIBILITY.md](REPRODUCIBILITY.md)
+- Registro de decisiones: [docs/decisions/](docs/decisions/)
+
+---
+
+## Requisitos
+
+- Rust 1.100.1, fijado en [rust-toolchain.toml](rust-toolchain.toml)
+- Node 26.15.1 y npm 11.21.3
+- [Requisitos nativos de Tauri 2](https://v2.tauri.app/start/prerequisites/) para tu sistema
+- Consulta [Cargo.toml](Cargo.toml) y [package.json](package.json) para la lista completa de dependencias
+
+---
+
+## Contribuir
+
+Las contribuciones son bienvenidas. Antes de enviar un cambio, ejecuta el control completo:
+
+```sh
+sh scripts/check.sh
+```
+
+Incluye formato, tipos, pruebas, Clippy, compilación con dependencias bloqueadas, intercambio, contraste, `cargo audit`, `cargo machete` y auditorías npm.
+
+1. Haz un fork del repositorio
+2. Crea una rama (`git checkout -b feature/tu-cambio`)
+3. Confirma los cambios (`git commit -m "Describe tu cambio"`)
+4. Súbela (`git push origin feature/tu-cambio`)
+5. Abre una pull request
+
+Usa únicamente material sintético en pruebas, documentación y capturas. Las diferencias nativas de SQLCipher y OpenSSL y la revisión de redistribución siguen abiertas en la [decisión 0005](docs/decisions/0005-motor-sqlcipher.md).
+
+---
+
+## Licencia
+
+Este proyecto se distribuye bajo la licencia MIT; consulta [LICENSE](LICENSE). Los avisos de las bibliotecas de terceros están en [NOTICE](NOTICE) y [docs/third-party/](docs/third-party/).
+
+**Autor**
+
+- Marc Rivero
+- Repositorio: [github.com/seifreed/SealedLines](https://github.com/seifreed/SealedLines)
+
+---
+
+<p align="center">
+  <sub>Hecho para compartir pruebas sin exponer la conversación entera</sub>
+</p>

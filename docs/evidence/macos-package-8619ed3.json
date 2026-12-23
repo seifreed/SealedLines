@@ -1,0 +1,82 @@
+{
+  "revision": "8619ed3d3e41a85018864f4c09bcf75593860e78",
+  "revisionAtEnd": "8619ed3d3e41a85018864f4c09bcf75593860e78",
+  "sourceChangedDuringBuild": false,
+  "dirty": false,
+  "platform": "darwin-arm64",
+  "sourceDateEpoch": "1797893864",
+  "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: aarch64-apple-darwin\nrelease: 1.100.1\nLLVM version: 23.1.5",
+  "node": "v26.15.1",
+  "npm": "11.21.3",
+  "executable": {
+    "sha256": "3c113fcc74bf71da163bf76b5f8de698d1b9bdad5f84a833d769af48449d7e5c"
+  },
+  "web": [
+    {
+      "path": "assets/index-CPB1HK2e.css",
+      "sha256": "80d6a6db6bb7524910b65e23a21c96d8b531a8252f1d29aedc1ff609b25da414"
+    },
+    {
+      "path": "assets/index-R8feIU1I.js",
+      "sha256": "d33ec209deedefd6f7715e7b325c3a1d6d765c567df5d9d934c3707277ca42af"
+    },
+    {
+      "path": "index.html",
+      "sha256": "e780edec13076a438cfeb69afe5551f6a8620320c4751e3ea2239cab40c712ca"
+    }
+  ],
+  "bundles": [
+    {
+      "path": "dmg/bundle_dmg.sh",
+      "sha256": "dce473d510339f1a3f8009d84191ad2bf716d8cdbe12eb6e1f821771cf8f960f"
+    },
+    {
+      "path": "dmg/icon.icns",
+      "sha256": "f68cfca3d6dcdd396ccefc228e6e20c1eba0aaffcb6c091a218f39a7b48c7483"
+    },
+    {
+      "path": "dmg/SealedLines_0.1.0_aarch64.dmg",
+      "sha256": "a209bbd323c42107c5c888cb9007767d7a064da4a0abb5ee5ef7b85815e59b60"
+    },
+    {
+      "path": "macos/SealedLines.app/Contents/_CodeSignature/CodeResources",
+      "sha256": "74ce5fe28f59c72071b14663aa2dde763e14d482d8ff36b54ee4ba9a17da1a51"
+    },
+    {
+      "path": "macos/SealedLines.app/Contents/Info.plist",
+      "sha256": "dd5eb02b68ad27b273588e7b80a83f721105b574b338c22fb4688e9ae1914ddb"
+    },
+    {
+      "path": "macos/SealedLines.app/Contents/MacOS/sealedlines",
+      "sha256": "bb4d9c8eccfc178444d38c667cf2d9a6960da7c696d84baa19b62be51c67f07f"
+    },
+    {
+      "path": "macos/SealedLines.app/Contents/Resources/icon.icns",
+      "sha256": "f68cfca3d6dcdd396ccefc228e6e20c1eba0aaffcb6c091a218f39a7b48c7483"
+    },
+    {
+      "path": "macos/SealedLines.app/Contents/Resources/LICENSE",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "path": "macos/SealedLines.app/Contents/Resources/NOTICE",
+      "sha256": "9f3af8b37248ea29cb85b3e79eba4078ab31896cd278181188f34c2e53dcb4dc"
+    },
+    {
+      "path": "macos/SealedLines.app/Contents/Resources/SBOM.cdx.json",
+      "sha256": "59166c358afcdcb2f6ddbe51e2152d10dbfa762ef00217bc856066d18c6a427e"
+    },
+    {
+      "path": "macos/SealedLines.app/Contents/Resources/THIRD_PARTY_LICENSES.txt",
+      "sha256": "5a20078adfcd78200c9f46b7db9be7057d14345ebc635162168b9d072ad8eb77"
+    },
+    {
+      "path": "share/create-dmg/support/eula-resources-template.xml",
+      "sha256": "7d61d948ba7f118306d61107fead78f04e3338585e2ec729abb65d5d2e21012d"
+    },
+    {
+      "path": "share/create-dmg/support/template.applescript",
+      "sha256": "13727c7930c50be639a1eb191e893f1ebc72c270268d4611391b41410a3e862a"
+    }
+  ]
+}

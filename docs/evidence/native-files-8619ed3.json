@@ -1,0 +1,21 @@
+{
+  "sourceRevision": "8619ed3d3e41a85018864f4c09bcf75593860e78",
+  "scope": "Archivos sint\u00e9ticos producidos por el ensayo nativo con nombre, identificador y directorio aislados",
+  "files": [
+    {
+      "file": "grant-02.slines",
+      "bytes": 1238,
+      "sha256": "730ce66bd6637bb6016c88b47e87a46d18b1ee154b25905aa97c617651f32f42"
+    },
+    {
+      "file": "initial-03.slines",
+      "bytes": 1318,
+      "sha256": "e143e30dcfe58b905081c8b8f7211f8be2230545426deb51d253408101668020"
+    },
+    {
+      "file": "request-02.slines",
+      "bytes": 142,
+      "sha256": "e6540449a819c34a401c68ff5e3045e389e7f4ad6d77cd6a52a633d52586d92e"
+    }
+  ]
+}

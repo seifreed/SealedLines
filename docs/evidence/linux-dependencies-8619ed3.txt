@@ -1,0 +1,1 @@
+xdg-desktop-portal, xdg-desktop-portal-gtk, libwebkit2gtk-4.1-0, libgtk-3-0

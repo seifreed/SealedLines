@@ -1,0 +1,68 @@
+{
+  "android.txt": {
+    "range": [
+      2,
+      4
+    ],
+    "rows": [
+      {
+        "alias": "A",
+        "text": "La cita es el martes."
+      },
+      {
+        "alias": "A",
+        "text": "Voy a denunciar el vertido."
+      },
+      {
+        "alias": "B",
+        "text": "Si haces eso, no vuelvas mañana."
+      }
+    ]
+  },
+  "ios.txt": {
+    "range": [
+      2,
+      4
+    ],
+    "rows": [
+      {
+        "alias": "A",
+        "text": "La cita es el martes."
+      },
+      {
+        "alias": "A",
+        "text": "Voy a denunciar el vertido."
+      },
+      {
+        "alias": "B",
+        "text": "Si haces eso, no vuelvas mañana."
+      }
+    ]
+  },
+  "barrera.txt": {
+    "range": [
+      1,
+      3
+    ],
+    "error": "IMP_BARRIER"
+  },
+  "multilinea.txt": {
+    "range": [
+      1,
+      2
+    ],
+    "rows": [
+      {
+        "alias": "A",
+        "text": "Parte: uno\n\n  fin "
+      },
+      {
+        "alias": "B",
+        "text": "Sí."
+      }
+    ]
+  },
+  "mezcla.txt": {
+    "error": "IMP_HEADER"
+  }
+}

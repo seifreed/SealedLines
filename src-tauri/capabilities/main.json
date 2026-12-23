@@ -1,0 +1,11 @@
+{
+  "identifier": "main",
+  "description": "Solo controlador local y eventos de privacidad para la ventana principal",
+  "windows": ["main"],
+  "permissions": [
+    "allow-dispatch",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:webview:allow-set-webview-zoom"
+  ]
+}

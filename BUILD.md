@@ -1,0 +1,80 @@
+# Compilar y comprobar
+
+Ejecuta los comandos desde la raíz de un clon del repositorio. Usa únicamente conversaciones ficticias durante esta evaluación. La aplicación instalada no requiere Rust, Node ni acceso a Internet.
+
+## Entorno
+
+- Rust **1.100.1**, fijado en `rust-toolchain.toml`, con rustfmt y Clippy.
+- Node **26.15.1**, fijado en `.node-version`, y npm **11.21.3**.
+- macOS: Xcode y sus herramientas de línea de comandos, compilador C, make y Perl.
+- Windows: Visual Studio con herramientas C++ y SDK de Windows, Perl y los [requisitos oficiales de Tauri](https://v2.tauri.app/start/prerequisites/).
+- Ubuntu: `build-essential perl pkg-config libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev patchelf libdbus-1-dev libwayland-dev`.
+
+Las dependencias se descargan durante desarrollo. `npm ci` no ejecuta scripts de terceros. Los dos archivos de bloqueo están versionados. El motor SQLCipher se compila desde fuentes con OpenSSL integrado; no se sustituye por SQLite sin cifrado.
+
+```sh
+npm install --global npm@11.21.3
+npm ci
+cargo install cargo-audit --version 0.23.0
+cargo install cargo-machete --version 0.10.1
+sh scripts/check.sh
+```
+
+Las herramientas de auditoría se instalan con su resolución compatible actual para evitar los paquetes retirados presentes en sus bloqueos de publicación. Las compilaciones y pruebas del **producto** siempre usan `--locked`. Consulta el soporte con `eol-cli products release rust latest --json` y `eol-cli products release nodejs latest --json`; las versiones de EOL no sustituyen las pruebas de compatibilidad.
+
+## Escritorio
+
+```sh
+npm run tauri -- dev            # desarrollo local
+npm run package                # app en macOS, NSIS en Windows, deb en Linux
+npm run package -- --no-bundle  # ejecutable previo al empaquetado
+```
+
+La receta usa la CLI local, resolución Cargo bloqueada, zona UTC, fecha del commit y remapeo de rutas Rust. Antes de compilar genera la interfaz y el inventario del destino. El ejecutable queda en `target/release/sealedlines` (`sealedlines.exe` en Windows); los paquetes en `target/release/bundle/`. `artifacts/build.json` registra revisión, cambios locales, herramientas y huellas SHA-256 del ejecutable, recursos web y paquetes. Es evidencia local sin firma de procedencia. La receta comprueba el estado antes y después; si cambia la revisión o el estado del árbol durante el proceso, registra el cambio y termina con error.
+
+En macOS la receta sella la app con la identidad ad hoc `-` y verifica el sello completo con codesign; no requiere certificados de distribución y no equivale a Developer ID o notarización. El paquete incluye licencia del proyecto, NOTICE, inventario CycloneDX y textos de terceros. `artifacts/license-review.json` enumera textos o declaraciones que requieren revisión. El icono SVG y sus conversiones son originales bajo MIT; la aplicación usa tipografías del sistema, sin archivos de fuentes incorporados. Los avisos complementarios conservan URL inmutable y huella en `docs/third-party/sources.json`. Su integridad se comprueba al generar el inventario; no se descargan al abrir la aplicación. La presencia de avisos no constituye una revisión jurídica de redistribución, especialmente los componentes derivados de SDK y MPL.
+
+Windows está configurado con el instalador **offline** de WebView2, según la [receta de Tauri](https://v2.tauri.app/distribute/windows-installer/). La descarga corresponde a la construcción, no al flujo de uso. Su versión, licencia y huella deberán incorporarse a la evidencia cuando exista una compilación Windows ejecutada. Linux requiere WebKitGTK, un bus de sesión D-Bus, xdg-desktop-portal con proveedor FileChooser y una sesión de systemd-logind para desbloquear almacenes. El deb declara xdg-desktop-portal y el proveedor GTK, además de las dependencias automáticas de Tauri.
+
+## Reconstrucción e intercambio
+
+```sh
+npm run rebuild
+npm run interop
+cargo run --release --locked -p sealedlines-protocol --example measure
+```
+
+`rebuild` clona dos veces el commit local en directorios temporales independientes, instala dependencias y compila sin compartir `node_modules` ni salidas Cargo. Conserva el informe comparativo en `artifacts/rebuild.json`; falla si difieren ejecutable o recursos web. No compara instaladores ni firmas de distribución. Ejecutarlo después del commit: los cambios sin confirmar no entran en los clones.
+
+`interop` genera expedientes nuevos con claves efímeras y verifica en ambos sentidos con Rust y Identity Common TS. No exporta claves privadas. `npm run accessibility` verifica 19 pares de texto de la paleta CSS contra 4,5:1 y produce un informe local. No sustituye el ensayo con lector de pantalla y zoom nativo. `measure` mide diez muestras en memoria; no acredita el rendimiento de una ventana ni de otro equipo.
+
+Con Docker disponible, `sh scripts/linux-container.sh` ejecuta compilación, Clippy, pruebas, intercambio y empaquetado Debian en Ubuntu 26.04 de la arquitectura del host. Solo monta código de este repositorio y evidencia sintética; usa volúmenes propios de caché. Los resultados quedan en `artifacts/linux/`. Un contenedor no acredita instalación en un escritorio limpio, bloqueo de sesión ni suspensión.
+
+## Estado de distribución
+
+Consulta [REPRODUCIBILITY.md](REPRODUCIBILITY.md). Los paquetes solo se publican mediante una etiqueta de release; macOS se sella con firma ad hoc local, sin certificados de distribución y no se envía la candidatura automáticamente. No desactives controles del sistema operativo para probarlos. La matriz de GitHub (`.github/workflows/check.yml`) cubre seis destinos: `ubuntu-latest` (x64), `ubuntu-24.04-arm`, `windows-latest` (x64), `windows-11-arm`, `macos-latest` (ARM64) y `macos-26-intel` (x64). GitHub no ofrece etiqueta `-latest` para Linux ARM64, Windows ARM64 ni macOS Intel, por lo que esos tres usan etiqueta con versión. Cada push a `main` y cada pull request ejecuta el control completo y prepara paquetes; la ejecución manual (`workflow_dispatch`) añade dos reconstrucciones por destino y conserva informes, inventario y avisos durante siete días. `actionlint .github/workflows/*.yml` comprueba las recetas. El contenedor local Ubuntu 26.04 ARM64 aporta cobertura adicional, sin sustituir el destino mínimo x64 de CI.
+
+## Ensayo de selectores con datos ficticios
+
+`cargo run --locked -p sealedlines-protocol --example native_seed -- RUTA_ABSOLUTA/artifacts/org.sealedlines.synthetic-ensayo` crea y reabre dos almacenes vacíos. Rechaza directorios cuyo último componente no empiece por `org.sealedlines.synthetic-` y no sustituye bases existentes. La frase pública está en ese ejemplo de desarrollo; nunca se usa en los almacenes ordinarios de la aplicación.
+
+Compila un sabor de ensayo mediante un JSON adicional de Tauri, con un identificador nuevo `org.sealedlines.synthetic-*`, nombre de producto `SealedLines Sintético` y `app.appDirectoriesOverride` igual a aquella ruta absoluta. Usa `CARGO_TARGET_DIR` propio dentro de `artifacts/` y `npm run tauri -- build --bundles app --config RUTA_ABSOLUTA/config-ensayo.json -- --locked`. Así el ensayo no abre directorios de la instalación ordinaria. En macOS comprueba también el sello de la app de ensayo con codesign. La lógica, capacidades y núcleo son los mismos; la evidencia debe identificar que cambian nombre, identificador y directorio.
+
+Puedes ejecutar por separado `sh scripts/functional.sh` (función, formato y recetas) y `sh scripts/dependencies.sh` (audit, machete y actualizaciones). `sh scripts/check.sh` conserva ambas etapas. Un fallo de consulta de dependencias no se describe como fallo de una prueba funcional.
+
+La reconstrucción fija HEAD al empezar y comprueba la revisión inicial/final de cada informe. Sobrescribe `CARGO_TARGET_DIR` con un target absoluto distinto por clon y descarta metadatos de archivos de fuentes heredados. Conserva `artifacts/rebuild-A.json`, `rebuild-B.json` y el resumen incluso si falla la compilación, falta un informe o difieren los resultados. El resumen solo es válido si ambos procesos e informes son correctos. Los temporales de ejecuciones fallidas se conservan para inspección local.
+
+## Verificador independiente
+
+`npm --prefix verify ci --ignore-scripts` prepara solo SealedLines Verify. Usa el Node fijado; no requiere Rust ni Tauri. La [guía del verificador](verify/README.md) describe sus comandos, límites y salida. Las pruebas funcionales incluyen ocho pruebas Node del módulo, además de las de UI y Rust; dependencies.sh audita ambos lockfiles npm.
+
+## Releases
+
+Las releases se publican al subir una etiqueta `vX.Y.Z` que coincida con la versión de `package.json` (`.github/workflows/release.yml`):
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+El flujo compila los seis destinos, adjunta `.deb`, instalador NSIS y `.dmg` de cada arquitectura junto a `SHA256SUMS`, y crea la release en GitHub. Si la etiqueta no coincide con la versión, falla sin publicar. Los instaladores no llevan firma de distribución ni notarización.

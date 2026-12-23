@@ -1,0 +1,100 @@
+{
+  "scope": "Contraste de pares explícitos de la paleta CSS; no sustituye renderizado, lector de pantalla ni zoom nativo.",
+  "results": [
+    {
+      "foreground": ":root",
+      "background": ":root",
+      "ratio": 12.92
+    },
+    {
+      "foreground": "button",
+      "background": "button",
+      "ratio": 12.24
+    },
+    {
+      "foreground": "button",
+      "background": "button:hover",
+      "ratio": 10.28
+    },
+    {
+      "foreground": ".primary",
+      "background": ".primary",
+      "ratio": 8.29
+    },
+    {
+      "foreground": ".primary",
+      "background": ".primary:hover",
+      "ratio": 11.74
+    },
+    {
+      "foreground": ".danger",
+      "background": "button",
+      "ratio": 7.9
+    },
+    {
+      "foreground": "input",
+      "background": "input",
+      "ratio": 14.63
+    },
+    {
+      "foreground": ".warning",
+      "background": ".warning",
+      "ratio": 9.16
+    },
+    {
+      "foreground": ".error",
+      "background": ".error",
+      "ratio": 7.05
+    },
+    {
+      "foreground": ".messages .private",
+      "background": ".messages .private",
+      "ratio": 5.46
+    },
+    {
+      "foreground": "small",
+      "background": ":root",
+      "ratio": 5.9
+    },
+    {
+      "foreground": "small",
+      "background": ".preview-panel",
+      "ratio": 5.72
+    },
+    {
+      "foreground": ".alias",
+      "background": ".messages li",
+      "ratio": 6.49
+    },
+    {
+      "foreground": ".position",
+      "background": ".messages li",
+      "ratio": 6.49
+    },
+    {
+      "foreground": ".eyebrow",
+      "background": ":root",
+      "ratio": 6.01
+    },
+    {
+      "foreground": ".notice",
+      "background": ":root",
+      "ratio": 6.72
+    },
+    {
+      "foreground": ".muted",
+      "background": ":root",
+      "ratio": 5.34
+    },
+    {
+      "foreground": "a",
+      "background": ":root",
+      "ratio": 7.47
+    },
+    {
+      "foreground": "dialog",
+      "background": "dialog",
+      "ratio": 14.09
+    }
+  ]
+}

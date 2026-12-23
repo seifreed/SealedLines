@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sealedlines:schema:header:1",
+  "title": "SealedLines v1 / header",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "alg": {
+      "const": "ES256"
+    },
+    "typ": {
+      "enum": [
+        "sealedlines+sd-jwt",
+        "sealedlines-delivery+jwt"
+      ]
+    }
+  },
+  "required": [
+    "alg",
+    "typ"
+  ]
+}

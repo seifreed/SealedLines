@@ -1,0 +1,7 @@
+SealedLines
+Licencia del proyecto: MIT.
+
+Esta aplicación incorpora bibliotecas de terceros. Los avisos y textos de
+licencia del destino se incluyen en THIRD_PARTY_LICENSES.txt junto con el
+inventario CycloneDX. La presencia de una dependencia de desarrollo en ese
+inventario no significa que se redistribuya como parte del ejecutable.

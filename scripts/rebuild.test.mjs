@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import {
+  mkdtemp,
+  mkdir,
+  writeFile,
+  copyFile,
+  readFile,
+  rm,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+const root = await mkdtemp(join(tmpdir(), "sealedlines-rebuild-test-"));
+const run = (args, env = {}) =>
+  spawnSync(args[0], args.slice(1), {
+    cwd: root,
+    env: { ...process.env, ...env },
+    encoding: "utf8",
+  });
+try {
+  await mkdir(join(root, "scripts"));
+  await copyFile("scripts/rebuild.mjs", join(root, "scripts/rebuild.mjs"));
+  await writeFile(join(root, ".gitignore"), "artifacts/\n");
+  await writeFile(
+    join(root, "scripts/package.mjs"),
+    `
+ import {mkdir,writeFile} from 'node:fs/promises';
+ import {spawnSync} from 'node:child_process';
+ import {basename,dirname} from 'node:path';
+ const rev=spawnSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).stdout.trim();
+ const b=basename(process.cwd()) === 'B', mode=process.env.SL_REBUILD_TEST;
+ if(b && mode==='absent') process.exit(0);
+ await mkdir('artifacts',{recursive:true});
+ await writeFile('artifacts/build.json',JSON.stringify({revision:mode==='revision'?'0'.repeat(40):rev,revisionAtEnd:rev,dirty:false,sourceChangedDuringBuild:false,platform:process.platform+'-'+process.arch,executable:{sha256:(b && mode==='different'?'b':'a').repeat(64)},web:[{path:'index.html',sha256:'c'.repeat(64)}],testTarget:process.env.CARGO_TARGET_DIR,testInheritedRevision:process.env.SEALEDLINES_REVISION??null}));
+ if(b && mode==='failed') process.exit(1);
+ `,
+  );
+  // El sustituto evita compilar y comprueba solo aislamiento, revisión y evidencia de la receta.
+  await writeFile(join(root, "npm-fixture.mjs"), "process.exit(0);\n");
+  for (const args of [
+    ["init", "--quiet"],
+    ["config", "user.name", "Ensayo sintético"],
+    ["config", "user.email", "ensayo@example.invalid"],
+    ["add", "."],
+    ["commit", "--quiet", "-m", "Receta sintética"],
+  ])
+    assert.equal(run(["git", ...args]).status, 0);
+  const revision = run(["git", "rev-parse", "HEAD"]).stdout.trim();
+  for (const mode of ["good", "different", "revision", "failed", "absent"]) {
+    const p = run([process.execPath, "scripts/rebuild.mjs"], {
+      npm_execpath: join(root, "npm-fixture.mjs"),
+      CARGO_TARGET_DIR: join(root, "target-heredado"),
+      SEALEDLINES_REVISION: "revisión heredada incorrecta",
+      SL_REBUILD_TEST: mode,
+    });
+    assert.equal(p.status, mode === "good" ? 0 : 1, p.stderr);
+    const report = JSON.parse(
+      await readFile(join(root, "artifacts/rebuild.json"), "utf8"),
+    );
+    assert.equal(report.revision, revision);
+    assert.equal(report.valid, mode === "good");
+    assert.equal(report.attempts.length, 2);
+    const a = JSON.parse(
+      await readFile(join(root, "artifacts/rebuild-A.json"), "utf8"),
+    );
+    assert.equal(a.testInheritedRevision, null);
+    assert.equal(a.testTarget.endsWith(join("A", "target")), true);
+    if (mode !== "absent") {
+      const b = JSON.parse(
+        await readFile(join(root, "artifacts/rebuild-B.json"), "utf8"),
+      );
+      assert.notEqual(a.testTarget, b.testTarget);
+      assert.equal(b.testTarget.endsWith(join("B", "target")), true);
+    }
+    if (mode === "absent")
+      await assert.rejects(readFile(join(root, "artifacts/rebuild-B.json")));
+    // La receta conserva el temporal fallido; el ensayo elimina únicamente su propio workspace.
+    const match = p.stderr.match(/se conserva (.+)/);
+    if (match) await rm(match[1].trim(), { recursive: true });
+  }
+  console.log(
+    "Reconstrucción: aislamiento, revisión prevista, comparación fallida, proceso fallido e informe ausente comprobados.",
+  );
+} finally {
+  await rm(root, { recursive: true });
+}

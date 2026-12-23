@@ -1,0 +1,95 @@
+name: Verificaciones nativas
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest # x64
+            bundle: deb
+          - os: ubuntu-24.04-arm # ARM64: no existe etiqueta -latest
+            bundle: deb
+          - os: windows-latest # x64
+            bundle: nsis
+          - os: windows-11-arm # ARM64: no existe etiqueta -latest
+            bundle: nsis
+          - os: macos-latest # ARM64
+            bundle: app
+          - os: macos-26-intel # x64: no existe etiqueta -latest
+            bundle: app
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 120 || 60 }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev librsvg2-dev patchelf libdbus-1-dev libwayland-dev
+      - run: npm install --global npm@11.21.3
+      - run: npm ci
+      - run: rustup toolchain install
+      - run: cargo install cargo-audit --version 0.23.0 && cargo install cargo-machete --version 0.10.1
+      - run: sh scripts/check.sh
+      - name: Dos reconstrucciones de la revisión candidata
+        if: github.event_name == 'workflow_dispatch'
+        run: npm run rebuild
+      - run: npm run package -- --bundles ${{ matrix.bundle }}
+      - name: Informes locales de construcción y reconstrucción
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence-${{ matrix.os }}
+          path: |
+            artifacts/build.json
+            artifacts/rebuild.json
+            artifacts/SBOM.cdx.json
+            artifacts/license-review.json
+            artifacts/THIRD_PARTY_LICENSES.txt
+            artifacts/accessibility.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Vectores públicos sintéticos de este emisor
+        run: mkdir -p artifacts/interop && cargo run --locked -p sealedlines-protocol --example interop_generate -- artifacts/interop
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: interop-${{ matrix.os }}
+          path: artifacts/interop/*.slines
+          retention-days: 7
+  cross-platform:
+    needs: native
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-latest, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: interop-*
+          path: artifacts/emitters
+      - run: cargo test --locked -p sealedlines-protocol interop_cross_platform -- --ignored --nocapture
+        env:
+          SEALEDLINES_INTEROP_DIR: ${{ github.workspace }}/artifacts/emitters

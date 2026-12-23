@@ -1,0 +1,79 @@
+{
+  "platform": "darwin-arm64",
+  "revision": "51beb269919578778c79985e48f94c2dca4ce3c3",
+  "executableEqual": true,
+  "webEqual": true,
+  "valid": true,
+  "attempts": [
+    {
+      "name": "A",
+      "status": "completed",
+      "valid": true
+    },
+    {
+      "name": "B",
+      "status": "completed",
+      "valid": true
+    }
+  ],
+  "builds": [
+    {
+      "revision": "51beb269919578778c79985e48f94c2dca4ce3c3",
+      "revisionAtEnd": "51beb269919578778c79985e48f94c2dca4ce3c3",
+      "sourceChangedDuringBuild": false,
+      "dirty": false,
+      "platform": "darwin-arm64",
+      "sourceDateEpoch": "1797922774",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: aarch64-apple-darwin\nrelease: 1.100.1\nLLVM version: 23.1.5",
+      "node": "v26.15.1",
+      "npm": "11.21.3",
+      "executable": {
+        "sha256": "0021e690b4e9394ddaa90c5e499bb1231df355e5ef9b36b730cf9055d41f1f80"
+      },
+      "web": [
+        {
+          "path": "assets/index-CPB1HK2e.css",
+          "sha256": "80d6a6db6bb7524910b65e23a21c96d8b531a8252f1d29aedc1ff609b25da414"
+        },
+        {
+          "path": "assets/index-dnbfvcnN.js",
+          "sha256": "a9210d8a4bf070012a419eb1a50b9e894170e69f2f2e139daca141b88cb311e9"
+        },
+        {
+          "path": "index.html",
+          "sha256": "12ab45df54e81dbc5d3ff78e6af5211dc6481909e6b3f9d6a194a4e2daf0173c"
+        }
+      ],
+      "bundles": []
+    },
+    {
+      "revision": "51beb269919578778c79985e48f94c2dca4ce3c3",
+      "revisionAtEnd": "51beb269919578778c79985e48f94c2dca4ce3c3",
+      "sourceChangedDuringBuild": false,
+      "dirty": false,
+      "platform": "darwin-arm64",
+      "sourceDateEpoch": "1797922774",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: aarch64-apple-darwin\nrelease: 1.100.1\nLLVM version: 23.1.5",
+      "node": "v26.15.1",
+      "npm": "11.21.3",
+      "executable": {
+        "sha256": "0021e690b4e9394ddaa90c5e499bb1231df355e5ef9b36b730cf9055d41f1f80"
+      },
+      "web": [
+        {
+          "path": "assets/index-CPB1HK2e.css",
+          "sha256": "80d6a6db6bb7524910b65e23a21c96d8b531a8252f1d29aedc1ff609b25da414"
+        },
+        {
+          "path": "assets/index-dnbfvcnN.js",
+          "sha256": "a9210d8a4bf070012a419eb1a50b9e894170e69f2f2e139daca141b88cb311e9"
+        },
+        {
+          "path": "index.html",
+          "sha256": "12ab45df54e81dbc5d3ff78e6af5211dc6481909e6b3f9d6a194a4e2daf0173c"
+        }
+      ],
+      "bundles": []
+    }
+  ]
+}

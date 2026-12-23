@@ -1,0 +1,112 @@
+# Arquitectura, almacenamiento y estados
+
+## 1. Límite entre interfaz y motor
+
+El MVP utilizará Rust estable, Tauri 2, React, TypeScript estricto, Vite y npm. Una aplicación instalable ofrece dos modos. Elegir modo abre un almacén independiente. Cambiar de modo bloquea el anterior. El visor comprueba entregas sin acceso al almacén de la fuente ni a sus cuentas. Crea su propio almacén para conservar referencias, solicitudes y respuestas.
+
+| Área propuesta | Responsabilidad | Limitación |
+|---|---|---|
+| `crates/domain` | Tipos, invariantes, posiciones, políticas de selección y transiciones | Sin red, archivos, claves privadas ni Tauri. |
+| `crates/import` | Análisis determinista y revisión del TXT | Recibe bytes y devuelve una sesión temporal. Sin escritura. |
+| `crates/protocol` | Tipos v1, adaptadores JOSE y SD-JWT, validación y proyección verificada | Nunca interpreta rutas ni establece conexiones. |
+| `crates/store` | SQLCipher, migración, bloqueo, operaciones atómicas y recuperación | Único acceso persistente a estado privado. |
+| `crates/app` | Casos de uso, autorización, límites por rol, revisión y exportación | El motor decide qué puede salir. La interfaz nunca entrega los datos a firmar. |
+| `src-tauri` | Adaptación de comandos, diálogos nativos, ciclo de vida y archivos | Sin permisos generales de lectura, escritura, shell, servidor HTTP ni apertura de URL para la vista. |
+| `ui/src` | Flujos guiados, accesibilidad, previsualizaciones y estados | Recibe proyecciones tipadas. Sin lógica de firma ni persistencia web. |
+| `schemas`, `examples`, `tests` | Contratos públicos, ejemplos de compatibilidad y aceptación | Solo datos sintéticos. |
+| `docs`, `planning` | Decisiones, guías, estado y aceptación | No guardar trazas de datos privados. |
+
+Mantener un workspace Cargo en la raíz y un único `package-lock.json`. Se pueden empezar los módulos de Rust en una sola biblioteca si mantiene las fronteras descritas y pruebas independientes. Usar código compartido para las validaciones del visor y la autocomprobación de la fuente. Las pruebas negativas se ejecutan sin ventanas ni servidores.
+
+## 2. Tipos y sesiones
+
+- `Position` es un entero de 1 a 256. `SlotName` se deriva mecánicamente de él. Ningún código de UI calcula la posición a partir del número de mensajes visibles.
+- `FrozenLine` contiene posición, alias y texto literal. `VisibleLine` es una unión con dos variantes. La privada lleva únicamente posición y estado. La revelada lleva posición, alias, texto y estado. El objeto privado jamás tiene un campo de texto vacío que se pueda rellenar por accidente.
+- `ImportSession` es una instantánea en memoria con ID aleatorio opaco. `Preview` contiene un ID de un solo uso, rol, revisión y decisión exacta. La versión interna se incrementa tras cada cambio. Cambiar rango, selección, revisión, modo o expediente invalida el ID. Tiempo de validez máximo de dos minutos con vista renovable sin confirmar. Si vence mientras se elige ruta, volver a revisar. Una petición en revisión no implica autorización.
+- `VerifiedDelivery` solo se construye al superar el verificador. Los datos sin verificar viven en tipos separados. Una importación inválida no puede llegar a la función que pinta mensajes.
+- `PublicEnvelope` es un tipo de salida construido por lista positiva. Nunca serializar directamente `SourceCase`, la fila del almacén, la instantánea del importador o la emisión SD-JWT completa. Prohibir volcado de depuración de tipos privados y secretos.
+- Mantener la etiqueta local del destinatario en el expediente de fuente. Admitir 1 a 64 caracteres visibles. Debe ser única entre expedientes activos del mismo almacén o aclararse con un sufijo local. Un expediente representa una sola relación de divulgación. La vista acumulada conoce **ese recibo**, no todos los envíos hechos por otros medios o en otros expedientes.
+
+## 3. Contratos de la interfaz de escritorio
+
+Estos nombres son el contrato propuesto de comandos Tauri. Transportar identificadores opacos. El rol está ligado al almacén abierto y la ventana. Un ID recibido no concede derechos por sí solo. Definir los resultados como tipos explícitos y errores estables, no como cadenas de excepción.
+
+| Comando | Entrada lógica | Salida o efecto |
+|---|---|---|
+| `vault_status` | modo | Existe o requiere creación. Ningún título previo al desbloqueo. |
+| `vault_create`, `vault_unlock` | modo y frase local | Sesión del modo. Entrada de frase efímera, sin historial. La creación exige confirmación. |
+| `vault_lock` | Ninguna | Cierra almacenamiento, invalida sesiones, descarta borradores y borra la vista. |
+| `list_cases`, `open_case` | página o ID local | Resumen por rol o proyección de trabajo. Máximo de 100 elementos por página. |
+| `choose_transcript` | Ninguna | Selector nativo de solo lectura y resumen de sesión temporal. |
+| `review_page`, `mark_barrier` | sesión, página o registro | Vista de análisis local y advertencias, o nueva revisión. |
+| `prepare_range` | sesión, registro inicial y final inclusivos | Vista de triples, numeración local, alias y alertas. |
+| `accept_range` | sesión, revisión y confirmaciones | Borrador temporal revisado. Descartar TXT y mapeo nominal. |
+| `preview_initial` | borrador o tramo fijado, etiqueta local y posiciones | Vista de destinatario, contadores y confirmación de alcance. Ningún efecto persistente. |
+| `commit_initial` | ID de vista y confirmaciones | Selecciona salida, crea el caso y la entrega. Devuelve ID del caso y estado de exportación. |
+| `choose_exchange` | Ninguna | Selector nativo. En el visor, una entrega válida produce solo un resumen de tipo, referencia y posiciones, sin texto ni alias. Una solicitud válida abre su revisión. Una ampliación válida requiere caso y petición. |
+| `accept_delivery` | ID de vista verificada y revisión | Guarda o amplía la referencia en el visor. Revalidar estado y bytes en la misma operación. |
+| `compare_receipt` | caso e identificador completo recibido por otro canal | Coincidencia o discrepancia. No consultar red ni portapapeles de fondo. |
+| `make_request`, `cancel_request`, `reactivate_request` | caso, posición o ID pendiente | Guarda y exporta la solicitud, cancela localmente o reactiva el mismo ID con confirmación. |
+| `preview_request` | ID de petición en revisión | Vista de la fuente con el mensaje solicitado y proyección actual y acumulada, sin generar archivo. |
+| `decide_request` | ID de vista, decisión y confirmaciones | Denegar localmente o autorizar, guardar y exportar exclusivamente la posición revisada. |
+| `retry_export` | caso e ID de operación | Mostrar exactamente qué se reexportará y escribir los mismos bytes tras confirmación. No volver a emitir ni firmar. |
+| `discard_draft`, `delete_case` | ID y confirmación si se elimina estado persistente | Descartar datos transitorios o borrar el caso y dependencias locales con aviso de consecuencias. |
+
+Los contratos de rol se ensayan desde el motor. El visor solo gestiona solicitudes propias, cotejos y entregas recibidas. Para iniciar un expediente independiente con el mismo tramo ya guardado, la fuente usa «Compartir con otra persona» desde el expediente original. El motor recupera los triples y crea otro recibo con claves y sales nuevas, sin copiar el historial de autorizaciones. La fuente solo importa conversaciones y solicitudes y exporta entregas. Ambos pueden consultar, bloquear, repetir una salida propia y borrar casos. El selector lo abre Rust. No aceptar rutas arbitrarias del proceso web. La vista de preparación de la fuente requiere acceso momentáneo al contenido que revisa, pero nunca al conjunto de sales, clave privada, serialización completa firmada o al motor SQL.
+
+## 4. Almacén cifrado
+
+Usar SQLCipher Community a través de un adaptador Rust, con `rusqlite` y la característica `bundled-sqlcipher-vendored-openssl` como primera candidata. Evaluar coste de compilación y dependencias en los tres sistemas antes de fijarla. La configuración de SQLite sin cifrado no es una opción de recuperación. Mantener el formato de base de datos versionado con migraciones transaccionales.
+
+1. Un archivo por modo en el directorio de datos privado del usuario, permisos restringidos al usuario actual mediante mecanismos del sistema. Los nombres de estos archivos no incluyen casos, autores ni destinatarios. Instancia única de escritura por almacén.
+2. En la creación pedir una frase larga y única dos veces, mínimo de producto 15 caracteres y máximo 512 bytes UTF-8. Admitir espacios, Unicode y pegado. No recortar ni transformar. Explicar que no hay recuperación remota. Al entrar en el modo desbloquear mediante la API de clave de la biblioteca antes de cualquier acceso a datos. No construir una sentencia que contenga la frase. Evitar mantener la frase después de abrir.
+3. Verificar motor SQLCipher cargado, versión, lectura de esquema y marcador propio de almacén. Fallar cerrado ante motor ausente. Con frase incorrecta o lectura fallida, no truncar ni crear una base vacía. Probar reapertura tras reinicio y que SQLite ordinario no pueda leer las tablas de prueba.
+4. Usar parámetros criptográficos compatibles con los valores seguros del motor seleccionado, sin reducir el coste para las pruebas de producción. Activar claves foráneas y temporales de SQLite en memoria. Documentar y probar configuración del diario transaccional, archivos auxiliares, copias, bloqueos y migraciones. No se exportan bases de datos mediante la interfaz de compartir.
+5. Bloquear al cabo de cinco minutos sin interacción directa, al cambiar de modo, en suspensión, cuando el sistema notifique bloqueo y al salir. En la reanudación, comprobar tiempo transcurrido antes de volver a pintar. Una tarea en segundo plano no reinicia el contador. Cubrir la vista al perder el foco y no perder datos ya confirmados. Cerrar conexiones y soltar secretos en memoria con herramientas de borrado seguro cuando la plataforma lo permita. Sin promesa de borrado físico.
+6. Si una persona olvida la frase, solo podrá crear otro almacén en una ubicación nueva o seguir un flujo explícito de eliminación local. No sobrescribir el anterior. Una fuente que pierda el expediente pierde la posibilidad de ampliar ese recibo. Quien conserva el archivo inicial puede volver a comprobarlo, pero no recupera automáticamente las solicitudes pendientes ni el cotejo local.
+
+### Modelo lógico mínimo
+
+| Tabla | Campos y restricciones principales |
+|---|---|
+| `meta` | Versión de esquema, modo y marcador. Ningún secreto de desbloqueo. |
+| `cases` | ID local, rol, etiqueta local, revisión, `receipt_id` único, JWT de recibo literal, JWK pública, `iss`, `n`, estado de cotejo. |
+| `source_material` | Una fila por expediente de fuente con clave de firma privada y SD-JWT completo con sus revelaciones. Solo en origen. Los triples cifrados se pueden derivar del conjunto completo. |
+| `requests` | Clave compuesta caso e ID de solicitud, posición, dirección, bytes originales y estado. Índice único por caso y posición para solicitudes del visor. |
+| `deliveries` | ID local, caso, dirección, tipo, referencia opcional a petición, JWS exterior y bytes del sobre. Una primera entrega por caso. Una respuesta por petición. |
+| `positions` | Clave caso y posición. Estado de exposición de la fuente o visibilidad del visor, ligado a la operación. El visor solo puede guardar texto y alias de posiciones comprobadas. |
+| `outbox` | ID de operación, referencia a petición o entrega ya guardada y estado de escritura. Sin rutas de destino. Reintento desde los bytes conservados. |
+
+Las escrituras relacionadas comparten transacción. Asegurar la coherencia de claves foráneas y el borrado en cascada. Verificar al abrir un caso que la referencia, las posiciones y las entregas guardadas son compatibles. Si no lo son, detener los cambios y ofrecer volver a la lista sin reemplazar datos. Devolver una versión anterior de la base mediante una copia del sistema puede ocultar exportaciones posteriores. La herramienta no puede conocerlas.
+
+## 5. Estados, concurrencia y fallos de disco
+
+| Objeto | Entrada | Transición permitida |
+|---|---|---|
+| Borrador | TXT válido | En revisión → confirmado en memoria → fijado al comprometer la primera entrega. Cancelar o bloquear descarta lo que sigue en memoria. |
+| Referencia de visor | Inicial válida | Sin cotejar → cotejada o discrepante. Discrepante solo sale por coincidencia íntegra posterior o eliminación local. |
+| Solicitud de visor | Posición privada | Pendiente → satisfecha o cancelada. Mientras está pendiente se puede volver a exportar el mismo archivo. Cancelar suspende reintentos y respuestas. Reactivar conserva ID y bytes, y vuelve al estado pendiente. |
+| Solicitud de fuente | Recibo conocido y posición no reservada | En revisión → denegada o autorizada. Un ID resuelto no vuelve a pedir una decisión. Mismo ID con otro contenido se rechaza. |
+| Salida | Confirmación y destino elegidos | Preparada → escrita o pendiente de reintento. Escrita no implica leída. Un reintento nunca amplía el conjunto. |
+| Posición de fuente | Privada | Reservada para exportar → exportada. Ambas se incluyen en el acumulado. |
+| Posición de visor | Privada | Visible tras verificar y guardar. Una entrada incorrecta deja intacto el estado anterior. |
+
+**Orden obligatorio de una exportación.**
+
+1. Validar permiso, identificador de vista, revisión, selección y confirmación. Pedir destino mediante diálogo nativo y permitir cancelar antes de comenzar. Bloquear la sobrescritura del TXT, de un almacén y de cualquier archivo existente. Usar creación exclusiva, archivos regulares y una ubicación elegida localmente.
+2. Dentro de una sección serializada, volver a comprobar la revisión. Construir los bytes y verificarlos. En una transacción registrar la decisión, reservar las posiciones y guardar la salida exacta recuperable. Si falla, no se escribe un archivo externo.
+3. Escribir mediante una operación de publicación atómica en el mismo directorio, con archivo temporal de acceso restringido, sincronización y destino sin sustitución. Si no se puede hacer de forma segura, informar del fallo. Limpiar los temporales propios cuando sea posible. Los temporales de intercambio contienen solo material ya autorizado y son legibles, como el archivo elegido.
+4. Registrar el éxito. Si hay fallo o caída antes de marcarlo, conservar la exposición potencial, mostrar «No sabemos si el archivo llegó a guardarse» y permitir reexportar los mismos bytes. Un cierre inesperado puede dejar fragmentos en el directorio elegido. No prometer borrado de copias ajenas.
+5. Una segunda acción sobre la misma revisión vuelve al estado vigente. Nunca se crean dos expedientes o firmas al hacer doble clic. Al bloquear, descartar decisiones no comprometidas, finalizar o interrumpir de manera recuperable las ya registradas y cancelar cualquier salida iniciada desde una vista caducada.
+
+## 6. Aislamiento y datos mínimos
+
+- Compilar todos los recursos en la aplicación. Política de contenido restrictiva compatible con el IPC local de Tauri, recursos propios y sin orígenes externos. Sin analítica, comprobador de actualizaciones, ejecución de comandos, navegación remota ni servidor local en producción. Limitar capacidades a la ventana y comandos requeridos.
+- Mostrar texto mediante nodos literales, contenedores con aislamiento bidireccional y saltos preservados. Desactivar correctores remotos y servicios de previsualización. El chat no se interpreta como Markdown, HTML, comandos o enlaces activos.
+- Sin localStorage, IndexedDB, caché de conversación, historial web de casos ni logs de contenido. Los informes de diagnóstico solo contienen códigos, versión y familia del sistema, con exportación voluntaria. No enviar identificadores, huellas de caso, nombres, rutas, conversaciones, frases, sales ni claves.
+- Interfaz de ejemplo totalmente separada de datos reales. Ningún servidor de desarrollo se distribuye. Revisar los permisos efectivos del binario y probar en perfiles limpios. Distinguir actividad de la aplicación de servicios propios del sistema operativo.
+
+### Fuentes técnicas
+
+- [Capacidades de Tauri 2](https://v2.tauri.app/security/capabilities/) y [política de contenido](https://v2.tauri.app/security/csp/).
+- [API de SQLCipher](https://www.zetetic.net/sqlcipher/sqlcipher-api/) y [características de compilación de rusqlite](https://github.com/rusqlite/rusqlite).

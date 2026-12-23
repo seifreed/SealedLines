@@ -1,0 +1,66 @@
+{
+  "platform": "linux-arm64",
+  "revision": "8619ed3d3e41a85018864f4c09bcf75593860e78",
+  "executableEqual": true,
+  "webEqual": true,
+  "builds": [
+    {
+      "revision": "8619ed3d3e41a85018864f4c09bcf75593860e78",
+      "revisionAtEnd": "8619ed3d3e41a85018864f4c09bcf75593860e78",
+      "sourceChangedDuringBuild": false,
+      "dirty": false,
+      "platform": "linux-arm64",
+      "sourceDateEpoch": "1797893864",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: aarch64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5",
+      "node": "v26.15.1",
+      "npm": "11.21.3",
+      "executable": {
+        "sha256": "9ba29b701266327a43e469550fbab6aa81cda63344bbba5bd3a1d1b1f0feea63"
+      },
+      "web": [
+        {
+          "path": "assets/index-CPB1HK2e.css",
+          "sha256": "80d6a6db6bb7524910b65e23a21c96d8b531a8252f1d29aedc1ff609b25da414"
+        },
+        {
+          "path": "assets/index-R8feIU1I.js",
+          "sha256": "d33ec209deedefd6f7715e7b325c3a1d6d765c567df5d9d934c3707277ca42af"
+        },
+        {
+          "path": "index.html",
+          "sha256": "e780edec13076a438cfeb69afe5551f6a8620320c4751e3ea2239cab40c712ca"
+        }
+      ],
+      "bundles": []
+    },
+    {
+      "revision": "8619ed3d3e41a85018864f4c09bcf75593860e78",
+      "revisionAtEnd": "8619ed3d3e41a85018864f4c09bcf75593860e78",
+      "sourceChangedDuringBuild": false,
+      "dirty": false,
+      "platform": "linux-arm64",
+      "sourceDateEpoch": "1797893864",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: aarch64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5",
+      "node": "v26.15.1",
+      "npm": "11.21.3",
+      "executable": {
+        "sha256": "9ba29b701266327a43e469550fbab6aa81cda63344bbba5bd3a1d1b1f0feea63"
+      },
+      "web": [
+        {
+          "path": "assets/index-CPB1HK2e.css",
+          "sha256": "80d6a6db6bb7524910b65e23a21c96d8b531a8252f1d29aedc1ff609b25da414"
+        },
+        {
+          "path": "assets/index-R8feIU1I.js",
+          "sha256": "d33ec209deedefd6f7715e7b325c3a1d6d765c567df5d9d934c3707277ca42af"
+        },
+        {
+          "path": "index.html",
+          "sha256": "e780edec13076a438cfeb69afe5551f6a8620320c4751e3ea2239cab40c712ca"
+        }
+      ],
+      "bundles": []
+    }
+  ]
+}

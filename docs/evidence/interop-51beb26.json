@@ -1,0 +1,96 @@
+{
+  "sourceCodeRevision": "51beb269919578778c79985e48f94c2dca4ce3c3",
+  "scope": "Rust y archivos; no equivale a nueve instalaciones GUI",
+  "emitters": {
+    "macos-arm64": [
+      {
+        "file": "grant.slines",
+        "bytes": 1238,
+        "sha256": "c139b8a2996abb4cc7be98c84ee11e01e19c9da5a459fd7da33e5e063bb095f8"
+      },
+      {
+        "file": "initial.slines",
+        "bytes": 1306,
+        "sha256": "2a88374cd4f98129cfa3821fa0327e09ab87f5467a40a66ae6d0bd8e14a865f0"
+      },
+      {
+        "file": "request.slines",
+        "bytes": 142,
+        "sha256": "c1a9887f55662b0b9af8f9a9ab9370e33e04685ef53ed5d3603a08180d483564"
+      }
+    ],
+    "linux-arm64": [
+      {
+        "file": "grant.slines",
+        "bytes": 1238,
+        "sha256": "6a52747a8a3bd58cf3a2040d03a0eaf02fb5f8aca5a4ec2decd826a7e0a7a5a9"
+      },
+      {
+        "file": "initial.slines",
+        "bytes": 1306,
+        "sha256": "5d4c0ab1aad8e3b2390c82aac894c7b5174614c01dfc7dea9afb830181af52de"
+      },
+      {
+        "file": "request.slines",
+        "bytes": 142,
+        "sha256": "5b569adf27294283378bac108597ae4414a46c7ad50a55577bdfa7168701c2a7"
+      }
+    ]
+  },
+  "pairs": [
+    {
+      "emitter": "macos-arm64",
+      "reader": "macos-arm64",
+      "status": "passed",
+      "readerNetworkDisabled": false
+    },
+    {
+      "emitter": "macos-arm64",
+      "reader": "linux-arm64",
+      "status": "passed",
+      "readerNetworkDisabled": true
+    },
+    {
+      "emitter": "macos-arm64",
+      "reader": "windows-x64",
+      "status": "pending",
+      "readerNetworkDisabled": null
+    },
+    {
+      "emitter": "linux-arm64",
+      "reader": "macos-arm64",
+      "status": "passed",
+      "readerNetworkDisabled": false
+    },
+    {
+      "emitter": "linux-arm64",
+      "reader": "linux-arm64",
+      "status": "passed",
+      "readerNetworkDisabled": true
+    },
+    {
+      "emitter": "linux-arm64",
+      "reader": "windows-x64",
+      "status": "pending",
+      "readerNetworkDisabled": null
+    },
+    {
+      "emitter": "windows-x64",
+      "reader": "macos-arm64",
+      "status": "pending",
+      "readerNetworkDisabled": null
+    },
+    {
+      "emitter": "windows-x64",
+      "reader": "linux-arm64",
+      "status": "pending",
+      "readerNetworkDisabled": null
+    },
+    {
+      "emitter": "windows-x64",
+      "reader": "windows-x64",
+      "status": "pending",
+      "readerNetworkDisabled": null
+    }
+  ]
+}
