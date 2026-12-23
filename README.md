@@ -47,7 +47,7 @@
 | **Intercambio sin archivos**   | Entrega, petición y ampliación pasan como códigos QR de una pantalla a la cámara de otro equipo, con la misma verificación |
 | **Diagnóstico sin exposición** | Registro local estructurado que nunca contiene mensajes, rutas ni identificadores; sin archivo salvo petición expresa      |
 | **Verificador independiente**  | SealedLines Verify comprueba los archivos con Node, sin Tauri ni Rust                                                      |
-| **Compilación reproducible**   | Dos clones limpios por destino producen el mismo ejecutable y los mismos recursos web                                      |
+| **Compilación reproducible**   | Dos clones limpios se compilan y se comparan sus huellas; estado en [REPRODUCIBILITY.md](REPRODUCIBILITY.md)               |
 
 ### Componentes
 
@@ -160,14 +160,14 @@ Audita el conjunto de archivos indicado; no administra el estado persistente del
 
 Utiliza material ficticio mientras se cierran las verificaciones pendientes.
 
-| Plataforma       | Evidencia disponible                                           | Pendiente                                                   |
-| ---------------- | -------------------------------------------------------------- | ----------------------------------------------------------- |
-| macOS ARM64      | App y DMG compilados; recorrido nativo con archivos y reinicio | Otro equipo, macOS 15, firma de distribución y notarización |
-| Linux ARM64      | Núcleo y paquete deb en Ubuntu 26.04; lecturas sin red         | Instalación de escritorio, portales y sesión reales         |
-| Ubuntu 24.04 x64 | Receta preparada                                               | Compilar, instalar y ejecutar ambos modos                   |
-| Windows 11 x64   | Instalador NSIS sin conexión y receta preparados               | Compilar, instalar y ejecutar ambos modos                   |
+| Plataforma            | Evidencia disponible                                                                                                | Pendiente                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| macOS ARM64           | Control completo en local y en la integración continua; paquete `app`                                               | Repetir el recorrido manual con el código actual, cámara real, firma de distribución y notarización |
+| macOS Intel           | Control completo y paquete `app` en la integración continua                                                         | Abrir y usar la aplicación                                                                          |
+| GNU/Linux x64 y ARM64 | Control completo y paquete `deb` en la integración continua (Ubuntu)                                                | Instalación en un escritorio, portales, sesión y cámara reales                                      |
+| Windows x64 y ARM64   | Control completo e instalador NSIS en una ejecución de la integración continua; en las posteriores falla un control | Corregir ese control; instalar y ejecutar ambos modos                                               |
 
-En macOS pasan 114 pruebas Rust (núcleo, diagnóstico y adaptador), 23 de interfaz y 19 de Verify; el resto de destinos se comprueba en la integración continua. Hay interoperabilidad Rust ↔ TypeScript y cuatro parejas de núcleo y archivos comprobadas entre macOS y Linux. Las cinco parejas con Windows y la validación con personas siguen pendientes. La igualdad comprobada de ejecutable y recursos web no implica igualdad de instaladores.
+La integración continua compila, prueba y empaqueta, pero no abre la ventana. El recuento de pruebas, las ejecuciones concretas y lo que sigue pendiente (release con huellas, ensayo cruzado entre sistemas, prueba con personas, exportaciones de teléfonos reales) están en [docs/RESULTADOS.md](docs/RESULTADOS.md). La lista para comprobarlo a mano está en [docs/VERIFICACION-MANUAL.md](docs/VERIFICACION-MANUAL.md).
 
 ---
 
@@ -181,6 +181,9 @@ En macOS pasan 114 pruebas Rust (núcleo, diagnóstico y adaptador), 23 de inter
 - Importación de conversaciones: [docs/IMPORTADOR.md](docs/IMPORTADOR.md)
 - Arquitectura y almacenamiento: [docs/ESCRITORIO.md](docs/ESCRITORIO.md)
 - Resultados y límites: [docs/RESULTADOS.md](docs/RESULTADOS.md)
+- Encaje en #cryptograFREE, categorías y evidencia por criterio: [docs/CANDIDATURA.md](docs/CANDIDATURA.md)
+- Verificación manual por sistema: [docs/VERIFICACION-MANUAL.md](docs/VERIFICACION-MANUAL.md)
+- Prueba con personas no técnicas: [docs/PRUEBA-USUARIOS.md](docs/PRUEBA-USUARIOS.md)
 - Registro y diagnóstico: [docs/OBSERVABILIDAD.md](docs/OBSERVABILIDAD.md)
 - Reconstrucciones y huellas: [REPRODUCIBILITY.md](REPRODUCIBILITY.md)
 - Política de seguridad: [SECURITY.md](SECURITY.md)
