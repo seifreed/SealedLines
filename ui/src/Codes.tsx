@@ -41,6 +41,42 @@ function reducedMotion(): boolean {
   );
 }
 
+function CodeImage({ frame, label }: { frame: CodeFrame; label: string }) {
+  const path = useMemo(
+    () => modulePath(frame.size, frame.modules),
+    [frame.size, frame.modules],
+  );
+  const side = frame.size + 2 * QUIET;
+  return (
+    <svg
+      className="code"
+      role="img"
+      aria-label={label}
+      viewBox={`0 0 ${side} ${side}`}
+      shapeRendering="crispEdges"
+    >
+      <rect width={side} height={side} fill="#ffffff" />
+      <path d={path} fill="#000000" />
+    </svg>
+  );
+}
+
+/** El núcleo no ha enviado ninguna trama: solo queda retirar la pantalla. */
+function NoCodes({ onDone }: { onDone: () => void }) {
+  return (
+    <section className="narrow">
+      <p role="alert" className="error">
+        No hay códigos que mostrar.
+      </p>
+      <div className="actions">
+        <button className="primary" onClick={onDone}>
+          Retirar los códigos
+        </button>
+      </div>
+    </section>
+  );
+}
+
 export function CodesScreen({
   kind,
   bytes,
@@ -54,19 +90,16 @@ export function CodesScreen({
 }) {
   const [step, setStep] = useState(0),
     [manual, setManual] = useState(reducedMotion);
-  const total = frames.length,
-    index = step % total,
-    frame = frames[index];
+  const total = frames.length;
+  // Sin tramas no hay nada que dibujar: la posición se queda en la primera.
+  const index = total > 0 ? step % total : 0;
+  const frame = frames[index];
   useEffect(() => {
     if (manual || total < 2) return;
     const timer = setInterval(() => setStep((n) => (n + 1) % total), FRAME_MS);
     return () => clearInterval(timer);
   }, [manual, total]);
-  const path = useMemo(
-    () => modulePath(frame.size, frame.modules),
-    [frame.size, frame.modules],
-  );
-  const side = frame.size + 2 * QUIET;
+  if (!frame) return <NoCodes onDone={onDone} />;
   return (
     <section className="narrow">
       <p className="eyebrow">
@@ -80,16 +113,7 @@ export function CodesScreen({
           : " Es un único código."}{" "}
         Contienen los mismos {bytes} bytes que el archivo de intercambio.
       </p>
-      <svg
-        className="code"
-        role="img"
-        aria-label={`Código ${index + 1} de ${total}`}
-        viewBox={`0 0 ${side} ${side}`}
-        shapeRendering="crispEdges"
-      >
-        <rect width={side} height={side} fill="#ffffff" />
-        <path d={path} fill="#000000" />
-      </svg>
+      <CodeImage frame={frame} label={`Código ${index + 1} de ${total}`} />
       <p aria-live={manual ? "polite" : "off"}>
         Código {index + 1} de {total}
       </p>
@@ -136,7 +160,11 @@ export function lumaBase64(rgba: Uint8ClampedArray): string {
     const end = Math.min(rgba.length, start + 4 * 8192);
     const chunk = new Array<number>((end - start) / 4);
     for (let i = start, j = 0; i < end; i += 4, j++)
-      chunk[j] = (rgba[i] * 77 + rgba[i + 1] * 150 + rgba[i + 2] * 29) >> 8;
+      chunk[j] =
+        ((rgba[i] ?? 0) * 77 +
+          (rgba[i + 1] ?? 0) * 150 +
+          (rgba[i + 2] ?? 0) * 29) >>
+        8;
     binary += String.fromCharCode(...chunk);
   }
   return btoa(binary);
