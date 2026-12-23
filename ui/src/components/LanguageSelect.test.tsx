@@ -8,6 +8,7 @@ import { I18nProvider } from "../i18n/I18nProvider";
 import { detectLocale, toLocale } from "../i18n/locales";
 import {
   core,
+  emit,
   expectAccessible,
   importOf,
   openView,
@@ -16,8 +17,8 @@ import {
   rowOf,
   settled,
   viewOf,
+  type View,
 } from "../test/harness";
-import type { View } from "../ipc/types";
 
 /** Pinta la aplicación con su proveedor de idioma, como hace el arranque. */
 async function showIn(locale: Locale | undefined, view?: View) {
@@ -82,6 +83,27 @@ it("idioma: se cambia en caliente con el teclado, sin perder la pantalla ni habl
   expect(requested()).toEqual([]);
 });
 
+it("idioma: cambiarlo no relanza el sondeo ni vuelve a suscribir los avisos del núcleo", async () => {
+  const user = await showIn("es");
+  const subscribed = [...core.subscriptions];
+  expect([...subscribed].sort()).toEqual([
+    "+privacy-cover",
+    "+privacy-focus",
+    "+privacy-lock",
+    "+vault-status",
+  ]);
+  const listeners = new Map(core.listeners);
+  const calls = core.calls.length;
+  for (const name of ["English", "Català", "Euskara", "Castellano"])
+    await user.selectOptions(selector(), name);
+  await settled();
+  // Ni una baja ni un alta: no hay ventana en la que un aviso se pierda.
+  expect(core.subscriptions).toEqual(subscribed);
+  expect(new Map(core.listeners)).toEqual(listeners);
+  // Ni una llamada al núcleo, tampoco de sondeo.
+  expect(core.calls.length).toBe(calls);
+});
+
 it.each(LOCALES)(
   "idioma: la pantalla inicial en «%s» es accesible y anota su idioma",
   async (locale) => {
@@ -96,45 +118,88 @@ it.each(LOCALES)(
   },
 );
 
-it("idioma: los avisos y fallos que redacta el núcleo se leen en el idioma elegido", async () => {
+it("idioma: lo que dice el núcleo, ya en pantalla, cambia con el idioma y conserva sus datos", async () => {
   const user = await showIn(
     "es",
     viewOf({
-      message: "Almacén abierto. La frase no tiene recuperación remota",
-      error: "El mensaje 07 coincide con el recibo inicial",
+      notice: { key: "grant_verified", args: { position: 7 } },
+      error: { key: "import_count", args: { max_records: 50_000 } },
     }),
   );
-  screen.getByText("Almacén abierto. La frase no tiene recuperación remota");
+  screen.getByText("El mensaje 07 coincide con el recibo inicial");
+  screen.getByText("El archivo tiene más de 50 000 registros");
   await user.selectOptions(selector(), "English");
   expect(screen.getByRole("status").textContent).toBe(
-    "Vault open. The passphrase has no remote recovery",
-  );
-  expect(screen.getByRole("alert").textContent).toBe(
     "Message 07 matches the initial receipt",
   );
-  // Un texto que el catálogo no conoce se enseña como llega, sin perderse.
-  await project(viewOf({ message: "Aviso ficticio sin entrada" }));
-  expect(screen.getByRole("status").textContent).toBe(
-    "Aviso ficticio sin entrada",
+  expect(screen.getByRole("alert").textContent).toBe(
+    "The file has more than 50,000 records",
+  );
+  await user.selectOptions(selector(), "Euskara");
+  expect(screen.getByRole("alert").textContent).toBe(
+    CATALOGS.eu.core.refusals.import_count.replace("{max_records}", "50.000"),
   );
 });
 
-it("idioma: las advertencias del importador y el nombre de un recibo sin etiqueta se traducen; los datos de la persona, no", async () => {
-  const warning = "Hay caracteres invisibles o bidireccionales";
+it("idioma: un aviso propio nacido en un idioma se lee en el que se elija después", async () => {
+  const user = await showIn(
+    "en",
+    openView({ type: "cases", page: 0, cases: [], has_next: false }),
+  );
+  core.zoom.mockRejectedValueOnce(new Error("Fallo ficticio"));
+  await user.click(screen.getByRole("button", { name: "Zoom to 200%" }));
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    CATALOGS.en.errors.zoom,
+  );
+  await user.selectOptions(selector(), "Català");
+  expect(screen.getByRole("alert").textContent).toBe(CATALOGS.ca.errors.zoom);
+  // El aviso de bloqueo de la interfaz, igual: nace en catalán, se lee en gallego.
+  emit("privacy-lock");
+  expect(screen.getByRole("status").textContent).toBe(
+    CATALOGS.ca.errors.locked,
+  );
+  await user.selectOptions(selector(), "Galego");
+  expect(screen.getByRole("status").textContent).toBe(
+    CATALOGS.gl.errors.locked,
+  );
+});
+
+it("idioma: el rechazo del adaptador se lee en el idioma activo; uno irreconocible, con el texto propio", async () => {
+  const user = await showIn(
+    "en",
+    openView({ type: "cases", page: 0, cases: [], has_next: false }),
+  );
+  core.rejection = { key: "monitor_unavailable" };
+  await user.click(screen.getByRole("button", { name: "Lock" }));
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    CATALOGS.en.core.rejections.monitor_unavailable,
+  );
+  await user.selectOptions(selector(), "Castellano");
+  expect(screen.getByRole("alert").textContent).toBe(
+    "No está disponible el control de bloqueo del sistema",
+  );
+  core.rejection = "Texto que el adaptador ya no envía";
+  await user.click(screen.getByRole("button", { name: "Bloquear" }));
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    CATALOGS.es.errors.rejected,
+  );
+});
+
+it("idioma: las advertencias del importador se traducen; lo que escribió la persona, nunca", async () => {
   await showIn(
     "en",
     openView(
       importOf({
-        rows: [rowOf({ warnings: [warning], text: "Elige un modo" })],
+        rows: [rowOf({ warnings: ["invisible"], text: "Elige un modo" })],
       }),
       "source",
     ),
   );
   screen.getByText(CATALOGS.en.core.warnings.invisible);
-  // El cuerpo de un mensaje nunca se traduce, aunque coincida con un texto del núcleo.
+  // El cuerpo de un mensaje nunca se traduce, aunque coincida con un texto del catálogo.
   screen.getByText("Elige un modo");
   await project(
-    openView({ type: "range", lines: [], warnings: [warning] }, "source"),
+    openView({ type: "range", lines: [], warnings: ["invisible"] }, "source"),
   );
   screen.getByText(CATALOGS.en.core.warnings.invisible);
   await project(
@@ -142,13 +207,17 @@ it("idioma: las advertencias del importador y el nombre de un recibo sin etiquet
       type: "cases",
       page: 0,
       cases: [
-        { id: "a", label: "Recibo abc123…" },
-        { id: "b", label: "Elige un modo" },
+        { id: "abc123def456", label: null, short_id: "abc123" },
+        { id: "b", label: "Recibo de marzo…", short_id: "b" },
+        { id: "c", label: "Elige un modo", short_id: "c" },
       ],
       has_next: false,
     }),
   );
+  // Sin etiqueta, el nombre lo compone la interfaz en su idioma.
   screen.getByText("Receipt abc123…");
+  // Una etiqueta de la persona se enseña tal cual, se parezca a lo que se parezca.
+  screen.getByText("Recibo de marzo…");
   screen.getByText("Elige un modo");
 });
 

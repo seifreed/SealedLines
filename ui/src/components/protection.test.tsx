@@ -1,10 +1,10 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import type { View } from "../ipc/types";
 import {
   expectAccessible,
   requested as sent,
   show,
   viewOf,
+  type View,
 } from "../test/harness";
 
 /** Pinta la aplicación sobre una proyección sintética y da su teclado. */

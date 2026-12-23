@@ -1,4 +1,4 @@
-import { useMessages } from "../../i18n/I18nProvider";
+import { useFormat, useMessages } from "../../i18n/I18nProvider";
 import type { CaseView, PreviousOption } from "../../ipc/types";
 import { pos } from "../../lib/format";
 import type { Confirmation } from "../../state/useConfirm";
@@ -14,16 +14,17 @@ function PreviousRequest({
   ask: Ask;
 }) {
   const t = useMessages().caseFile.previous;
+  const format = useFormat();
   const { position, status, request } = option;
   return (
     <div>
-      <span>{t.context(pos(position))}</span>
+      <span>{format.text(t.context, { position: pos(position) })}</span>
       <button
         disabled={request === null}
         onClick={() =>
           request !== null &&
           ask({
-            title: t.title(pos(position)),
+            title: format.text(t.title, { position: pos(position) }),
             body: t.body,
             action: { type: "request", position: request },
             codes: { type: "request", position: request, codes: true },
@@ -46,17 +47,18 @@ export function RequestOptions({
   ask: Ask;
 }) {
   const t = useMessages().caseFile.request;
+  const format = useFormat();
   const hidden = caseView.lines.filter((line) => line.kind === "private");
   return (
     <div className="requests">
       {hidden.map(({ position }) => (
         <div key={position}>
-          <span>{t.message(pos(position))}</span>
+          <span>{format.text(t.message, { position: pos(position) })}</span>
           <button
             disabled={!caseView.requestable.includes(position)}
             onClick={() =>
               ask({
-                title: t.title(pos(position)),
+                title: format.text(t.title, { position: pos(position) }),
                 body: t.body,
                 action: { type: "request", position },
                 codes: { type: "request", position, codes: true },
@@ -83,6 +85,7 @@ export function RequestList({
   ask: Ask;
 }) {
   const t = useMessages().caseFile.requests;
+  const format = useFormat();
   const { requests, cancellable, reactivable } = caseView;
   if (requests.length === 0) return null;
   /** Lo que el núcleo admite hacer con la petición de una posición. */
@@ -111,7 +114,12 @@ export function RequestList({
       <h2 className="title-sub">{t.title}</h2>
       {requests.map(([position, state]) => (
         <div className="operation" key={position}>
-          <span>{t.row(pos(position), t.states[state])}</span>
+          <span>
+            {format.text(t.row, {
+              position: pos(position),
+              state: t.states[state],
+            })}
+          </span>
           {changes(position).map((change) => (
             <button key={change.action.type} onClick={() => ask(change)}>
               {change.title}

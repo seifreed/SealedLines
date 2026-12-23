@@ -1,152 +1,162 @@
-// Textos del núcleo en gallego. Cada clave traduce la entrada de `es/core.ts`
-// que el núcleo envía en castellano; los huecos `{nombre}` se conservan.
-import type { Messages } from "../messages";
+// Textos de lo que dice el núcleo, en gallego. Cada entrada es la de la clave
+// que el núcleo envía; los huecos `{nombre}` son los datos de esa clave.
+import type { Catalog } from "../messages";
 
-const notices: Messages["core"]["notices"] = {
+const notices: Catalog["core"]["notices"] = {
   locked: "Almacén bloqueado. Descartáronse os borradores",
-  vaultOpen: "Almacén aberto. A frase non ten recuperación remota",
-  caseRemoved:
+  vault_open: "Almacén aberto. A frase non ten recuperación remota",
+  case_removed:
     "Expediente eliminado só deste almacén. As copias compartidas permanecen fóra do teu control",
-  exportCancelled: "Cancelado. Non se creou ningún ficheiro",
-  requestDenied:
+  export_cancelled: "Cancelado. Non se creou ningún ficheiro",
+  request_denied:
     "Petición denegada só neste dispositivo. Non se creou ningunha resposta",
-  fileWritten:
+  file_written:
     "Ficheiro creado. Envíao por unha canle privada. Isto non confirma a súa recepción",
-  filePending:
+  file_pending:
     "O ficheiro podería terse gardado. Podes repetir a exportación desde as saídas",
-  deliveryVerified:
+  delivery_verified:
     "A sinatura coincide coa clave incluída. Aínda non cotexaches o recibo coa fonte",
-  grantVerified: "A mensaxe {position} coincide co recibo inicial",
-  alreadyVerified: "Xa se comprobara. Non se modificou o expediente",
-  codesShown:
+  grant_verified: "A mensaxe {position} coincide co recibo inicial",
+  already_verified: "Xa se comprobara. Non se modificou o expediente",
+  codes_shown:
     "Amosa estes códigos á cámara do outro equipo. Non se escribiu ningún ficheiro e isto non confirma a súa recepción",
-  codesWithdrawn:
+  codes_withdrawn:
     "Códigos retirados. A saída segue dispoñible neste expediente; amosala non confirma a súa recepción",
-  scanStarted:
+  scan_started:
     "Apunta a cámara aos códigos do outro equipo. As imaxes non se gardan",
-  scanCancelled: "Lectura cancelada. Pechouse a cámara",
-  scanDone: "Códigos lidos. Pechouse a cámara",
-  duressSaved:
+  scan_cancelled: "Lectura cancelada. Pechouse a cámara",
+  scan_done: "Códigos lidos. Pechouse a cámara",
+  duress_saved:
     "Frase de coacción gardada. Se alguén te obriga a abrir este modo, escríbea en lugar da túa",
-  duressCleared: "Este modo xa non ten frase de coacción",
-  demoStarted: "Conversa ficticia en memoria. Non se garda nin se exporta",
-  demoOtherReceipt:
+  duress_cleared: "Este modo xa non ten frase de coacción",
+  demo_started: "Conversa ficticia en memoria. Non se garda nin se exporta",
+  demo_other_receipt:
     "O verificador rexeitou o outro recibo. Consérvase a última lectura válida e a súa referencia",
-  demoTampered:
+  demo_tampered:
     "O verificador rexeitou a copia modificada. Consérvase a última lectura válida. Os cambios anteriores á primeira sinatura quedan fóra desta comprobación",
-  demoGranted:
+  demo_granted:
     "A ampliación conserva o mesmo recibo inicial. Só se engade a {position}",
-  demoDenied:
+  demo_denied:
     "Decisión local da fonte: non se creou ningunha resposta. A mensaxe {position} segue privada",
 };
 
-const failures: Messages["core"]["failures"] = {
-  noMode: "Elixe un modo",
-  otherMode: "Esta operación pertence ao outro modo",
-  unlockFirst: "Desbloquea o almacén",
-  lockFirst: "Bloquea o almacén antes de abrir outro",
-  noImport: "Importa unha conversa",
-  noDemo: "Abre o exemplo ficticio",
-  noCase: "Abre un expediente",
-  noRange: "Prepara un tramo",
-  noCodes: "Non hai códigos na pantalla",
-  reviewRange: "Revisa o tramo",
-  reviewSelection: "Volve revisar a selección",
-  reviewDraft:
+const refusals: Catalog["core"]["refusals"] = {
+  no_mode: "Elixe un modo",
+  other_mode: "Esta operación pertence ao outro modo",
+  unlock_first: "Desbloquea o almacén",
+  lock_first: "Bloquea o almacén antes de abrir outro",
+  no_import: "Importa unha conversa",
+  no_demo: "Abre o exemplo ficticio",
+  no_case: "Abre un expediente",
+  no_range: "Prepara un tramo",
+  no_codes: "Non hai códigos na pantalla",
+  review_range: "Revisa o tramo",
+  review_selection: "Volve revisar a selección",
+  review_draft:
     "Revisa a etiqueta do destinatario e elixe polo menos unha mensaxe",
-  labelTaken:
+  label_taken:
     "Xa hai un expediente con esa etiqueta. Usa outra para este destinatario",
-  reviewRequest: "Revisa a petición",
-  reviewDelivery: "Revisa a entrega",
-  wrongPreview: "A vista non corresponde a esta decisión",
-  reopenScanner: "Abre de novo o lector de códigos",
-  pageOutOfRange: "Páxina fóra dos límites",
-  unreadableFile: "Ficheiro incompatible ou ilexible",
-  onlyRequests: "Neste modo só se abren peticións",
-  onlyDeliveries: "Neste modo só se abren entregas ou ampliacións",
-  repeatPhrase: "Repite a frase para crear o almacén",
-  confirmWipe: "Confirma o borrado para continuar",
+  review_request: "Revisa a petición",
+  review_delivery: "Revisa a entrega",
+  wrong_preview: "A vista non corresponde a esta decisión",
+  reopen_scanner: "Abre de novo o lector de códigos",
+  page_out_of_range: "Páxina fóra dos límites",
+  unreadable_file: "Ficheiro incompatible ou ilexible",
+  only_requests: "Neste modo só se abren peticións",
+  only_deliveries: "Neste modo só se abren entregas ou ampliacións",
+  repeat_phrase: "Repite a frase para crear o almacén",
+  confirm_wipe: "Confirma o borrado para continuar",
   directory: "Non se pode preparar o directorio privado",
-  phrasePolicy:
-    "Revisa a frase e a súa confirmación ({min} caracteres a {max} bytes)",
-  demoNoRequest: "Falta a petición",
-  demoNoDelivery: "Falta a entrega",
-  demoPrepare: "O exemplo non se puido preparar",
-  demoNotGranted: "Autoriza primeiro o contexto ficticio",
-  demoVerifier: "O ensaio non conservou a lectura válida",
+  phrase_policy:
+    "Revisa a frase e a súa confirmación ({min_chars} caracteres a {max_bytes} bytes)",
+  demo_no_request: "Falta a petición",
+  demo_no_delivery: "Falta a entrega",
+  demo_prepare: "O exemplo non se puido preparar",
+  demo_not_granted: "Autoriza primeiro o contexto ficticio",
+  demo_verifier: "O ensaio non conservou a lectura válida",
   format: "Non se pode ler esta entrega",
   version: "Formato doutra versión",
   limit: "O ficheiro supera o límite admitido",
   profile: "Non se puido comprobar o perfil",
   internal: "Non se puido xerar a entrega. Non se creou nada",
   signature: "Non se puido comprobar a entrega",
-  unknownReceipt: "Falta a entrega inicial deste caso",
-  receiptConflict: "A referencia difire da que conservas",
-  compareMismatch: "Os identificadores non coinciden. Confírmao coa fonte",
-  requestMismatch:
+  unknown_receipt: "Falta a entrega inicial deste caso",
+  receipt_conflict: "A referencia difire da que conservas",
+  compare_mismatch: "Os identificadores non coinciden. Confírmao coa fonte",
+  request_mismatch:
     "Non hai ningunha petición pendente que corresponda a esta mensaxe",
-  alreadyExposed: "Esa posición xa está autorizada neste expediente",
-  consentRequired: "Confirma que todo o tramo quedará visible",
+  already_exposed: "Esa posición xa está autorizada neste expediente",
+  consent_required: "Confirma que todo o tramo quedará visible",
   filler: "Esa posición é de recheo: non hai ningunha mensaxe que compartir",
-  importInput: "Non se puido abrir ese ficheiro. Elixe un ficheiro de conversa",
-  importSize:
-    "O ficheiro supera o tamaño máximo de {size} MiB. Non se leu ningunha parte",
-  importEncoding: "O ficheiro non é texto UTF-8 lexible",
-  importHeader: "O ficheiro non ten o formato dunha conversa exportada",
-  importCount: "O ficheiro ten máis de {count} rexistros",
-  importRange:
-    "Elixe un tramo continuo de {min} a {max} mensaxes dentro do ficheiro",
-  importBarrier:
+  import_input:
+    "Non se puido abrir ese ficheiro. Elixe un ficheiro de conversa",
+  import_size:
+    "O ficheiro supera o tamaño máximo de {max_mebibytes} MiB. Non se leu ningunha parte",
+  import_encoding: "O ficheiro non é texto UTF-8 lexible",
+  import_header: "O ficheiro non ten o formato dunha conversa exportada",
+  import_count: "O ficheiro ten máis de {max_records} rexistros",
+  import_range:
+    "Elixe un tramo continuo de 1 a {max_messages} mensaxes dentro do ficheiro",
+  import_barrier:
     "O tramo cruza un evento, un anexo ou unha mensaxe non apta. Elixe outros extremos",
-  importParticipants:
-    "O tramo ten máis de {count} participantes. Elixe un menor",
-  importReview: "A revisión cambiou. Volve revisar o tramo",
-  importDateOrder:
+  import_participants:
+    "O tramo ten máis de {max_participants} participantes. Elixe un menor",
+  import_review: "A revisión cambiou. Volve revisar o tramo",
+  import_date_order:
     "Indica antes se as datas do ficheiro comezan polo día ou polo mes",
-  importJson: "O ficheiro non é a exportación dun chat de Telegram",
-  codesEmpty: "Non hai nada que amosar como códigos",
-  codesTooLarge:
+  import_json: "O ficheiro non é a exportación dun chat de Telegram",
+  codes_empty: "Non hai nada que amosar como códigos",
+  codes_too_large:
     "Esta saída é demasiado grande para amosala como códigos. Gárdaa como ficheiro",
-  codesFrame: "Ese código non pertence a un intercambio de SealedLines",
-  codesVersion:
+  codes_frame: "Ese código non pertence a un intercambio de SealedLines",
+  codes_version:
     "Os códigos usan un formato doutra versión. Usa o intercambio por ficheiro",
-  codesForeign:
+  codes_foreign:
     "Ese código pertence a outro envío. Cancela a lectura e volve comezar",
-  codesDigest:
+  codes_digest:
     "Os códigos lidos non forman un envío íntegro. A lectura comeza de novo",
-  codesImage: "Non se puido ler a imaxe da cámara",
-  vaultExists: "O almacén xa existe. Non se substituíu",
-  vaultUnopenable: "Non se pode abrir o almacén",
-  vaultEngine: "O cifrado local non está dispoñible",
-  vaultMode: "O almacén pertence a outro modo",
-  vaultBusy: "O almacén está aberto noutra sesión",
-  vaultWrite: "Non se puido gardar a operación",
-  vaultWipe:
+  codes_image: "Non se puido ler a imaxe da cámara",
+  vault_exists: "O almacén xa existe. Non se substituíu",
+  vault_unopenable: "Non se pode abrir o almacén",
+  vault_engine: "O cifrado local non está dispoñible",
+  vault_mode: "O almacén pertence a outro modo",
+  vault_busy: "O almacén está aberto noutra sesión",
+  vault_write: "Non se puido gardar a operación",
+  vault_wipe:
     "Non se puido completar o borrado. O almacén pode seguir neste equipo. Téntao de novo",
-  vaultWipeResidue:
+  vault_wipe_residue:
     "O almacén xa non se pode abrir, pero quedan ficheiros sen eliminar no cartafol de datos. Téntao de novo ou elimínaos á man",
-  duressCurrent: "A frase actual do almacén non é correcta",
-  duressSame: "A frase de coacción debe ser distinta da frase do almacén",
-  duressWrite: "Non se puido gardar o cambio. Non se modificou nada",
-  bridgeWindow: "Xanela non autorizada",
-  bridgeTask: "Non se puido completar a operación",
-  bridgeRestart: "Reinicia a aplicación",
-  bridgeMonitor: "Non está dispoñible o control de bloqueo do sistema",
+  duress_current: "A frase actual do almacén non é correcta",
+  duress_same: "A frase de coacción debe ser distinta da frase do almacén",
+  duress_write: "Non se puido gardar o cambio. Non se modificou nada",
 };
 
-const warnings: Messages["core"]["warnings"] = {
+const rejections: Catalog["core"]["rejections"] = {
+  unauthorized_window: "Xanela non autorizada",
+  task_failed: "Non se puido completar a operación",
+  controller_poisoned: "Reinicia a aplicación",
+  monitor_unavailable: "Non está dispoñible o control de bloqueo do sistema",
+};
+
+const warnings: Catalog["core"]["warnings"] = {
   continuation: "Mensaxe con continuacións: revisa os seus límites",
-  ambiguousDate: "Data ambigua: a orde de día e mes indicáchela ti",
-  clockBackwards: "A hora retrocede: consérvase a orde do TXT",
+  ambiguous_date: "Data ambigua: a orde de día e mes indicáchela ti",
+  clock_backwards: "A hora retrocede: consérvase a orde do TXT",
   delimiters: "Varios delimitadores: confirma onde comeza o corpo",
   invisible: "Hai caracteres invisibles ou bidireccionais",
-  similarLabels: "Hai etiquetas parecidas: non se fusionan participantes",
+  similar_labels: "Hai etiquetas parecidas: non se fusionan participantes",
   edited: "Mensaxe editada: consérvase o texto exportado, coa súa marca",
   forwarded: "Mensaxe reenviada: o alias é de quen a reenviou",
 };
 
-const labels: Messages["core"]["labels"] = {
-  receipt: "Recibo {short}…",
+const labels: Catalog["core"]["labels"] = {
+  receipt: "Recibo {short_id}…",
 };
 
-export const core: Messages["core"] = { notices, failures, warnings, labels };
+export const core: Catalog["core"] = {
+  notices,
+  refusals,
+  rejections,
+  warnings,
+  labels,
+};

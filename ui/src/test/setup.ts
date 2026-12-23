@@ -30,3 +30,8 @@ HTMLDialogElement.prototype.showModal = function () {
 HTMLDialogElement.prototype.close = function () {
   this.removeAttribute("open");
 };
+// jsdom tampoco implementa el lienzo y lo dice en la salida cada vez que se
+// le pide un contexto (lo hacen el lector de códigos y la comprobación de
+// accesibilidad). Aquí no hay contexto, como en un motor sin aceleración: las
+// pruebas del lector ponen el suyo.
+HTMLCanvasElement.prototype.getContext = () => null;

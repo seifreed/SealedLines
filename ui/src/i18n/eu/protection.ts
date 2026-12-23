@@ -1,7 +1,7 @@
 // Diálogos de protección en euskera: borrado de pánico y frase de coacción.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 
-export const panic: Messages["panic"] = {
+export const panic: Catalog["panic"] = {
   title: "Izu-ezabaketa",
   scope:
     "Gailu honetako biltegi zifratuak suntsitzera zoaz: espedienteak, sinadura-gakoak, eskaerak eta zain dauden irteerak. Ez da pasaesaldirik behar.",
@@ -18,7 +18,7 @@ export const panic: Messages["panic"] = {
   all: "Bi biltegiak ezabatu",
 };
 
-export const duress: Messages["duress"] = {
+export const duress: Catalog["duress"] = {
   title: "Hertsapen-esaldia",
   purpose:
     "Bigarren esaldi bat da, norbaitek aplikazioa irekitzera behartzen zaituenerako. Modu hau desblokeatzean zurearen ordez idazten baduzu, bi moduetako biltegiak suntsitzen dira eta huts bat irekitzen da, instalazio berri batean bezala.",

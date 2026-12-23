@@ -1,5 +1,5 @@
 // Catálogo de textos en aranés. Tiene exactamente las claves de `es`.
-import type { Messages } from "./messages";
+import type { Catalog } from "./messages";
 import { caseFile, preview } from "./oc-aranes/case";
 import { core } from "./oc-aranes/core";
 import { codes, scan } from "./oc-aranes/exchange";
@@ -18,7 +18,7 @@ import {
 } from "./oc-aranes/shell";
 import { cases, demo, home, unlock } from "./oc-aranes/start";
 
-export const ocAranes: Messages = {
+export const ocAranes: Catalog = {
   app,
   footer,
   covered,

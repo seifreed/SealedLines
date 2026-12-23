@@ -1,6 +1,6 @@
 import { ScreenTitle } from "../../components/ScreenTitle";
 import { Pager } from "../../components/Pager";
-import { useMessages } from "../../i18n/I18nProvider";
+import { useFormat, useMessages } from "../../i18n/I18nProvider";
 import type { ScreenOf } from "../../ipc/types";
 import type { Send } from "../../state/useController";
 import type { Form } from "../../state/useForms";
@@ -19,13 +19,18 @@ export function ImportScreen({
   send: Send;
 }) {
   const t = useMessages().review;
+  const format = useFormat();
   const { query } = form.value;
   const order = screen.date_order;
   return (
     <>
       <p className="eyebrow">{t.eyebrow}</p>
       <ScreenTitle>{t.title}</ScreenTitle>
-      <p>{t.summary(screen.total, t.sources[screen.profile])}</p>
+      <p>
+        {format.plural(t.summary, screen.total, {
+          source: t.sources[screen.profile],
+        })}
+      </p>
       {screen.date_question && (
         <DateOrderQuestion
           question={screen.date_question}

@@ -1,4 +1,4 @@
-import { useMessages } from "../i18n/I18nProvider";
+import { useFormat, useMessages } from "../i18n/I18nProvider";
 import { Rich } from "../i18n/Rich";
 import type { Mode } from "../ipc/types";
 import { LanguageSelect } from "./LanguageSelect";
@@ -25,6 +25,7 @@ export function AppHeader({
   onPanic: () => void;
 }) {
   const t = useMessages().app;
+  const format = useFormat();
   return (
     <header>
       <button className="brand" onClick={onHome} aria-label={t.homeLabel}>
@@ -37,7 +38,9 @@ export function AppHeader({
       <div className="header-actions">
         <LanguageSelect />
         <button onClick={onZoom}>
-          {largeText ? t.zoomOut(zoomPercent) : t.zoomIn(zoomPercent)}
+          {format.text(largeText ? t.zoomOut : t.zoomIn, {
+            percent: zoomPercent,
+          })}
         </button>
         <span>{locked ? t.locked : t.unlocked}</span>
         {!locked && <button onClick={onLock}>{t.lock}</button>}

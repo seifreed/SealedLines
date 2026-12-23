@@ -19,10 +19,20 @@ export const SAME_AS_SPANISH: Record<
 > = {
   // «Alias» es la misma palabra.
   en: [...PROPER_NAMES, "lines.alias"],
-  // El porcentaje se escribe igual y «Anterior» es la misma palabra.
-  ca: [...PROPER_NAMES, "exposure.percent", "review.previous"],
+  // El porcentaje se escribe igual, y «Anterior» y «Barrera» son las mismas palabras.
+  ca: [
+    ...PROPER_NAMES,
+    "exposure.percent",
+    "review.previous",
+    "review.barrier",
+  ],
   // Como en catalán.
-  "ca-valencia": [...PROPER_NAMES, "exposure.percent", "review.previous"],
+  "ca-valencia": [
+    ...PROPER_NAMES,
+    "exposure.percent",
+    "review.previous",
+    "review.barrier",
+  ],
   // Solo los nombres propios.
   eu: [...PROPER_NAMES],
   // Gallego y castellano comparten muchas palabras: cada entrada es gallego normativo que se escribe igual.
@@ -68,8 +78,8 @@ export const SAME_AS_SPANISH: Record<
     "scan.progress",
     "scan.progressLabel",
     "scan.back",
-    "core.failures.noCase",
-    "core.failures.noRange",
+    "core.refusals.no_case",
+    "core.refusals.no_range",
     "core.labels.receipt",
   ],
   // Palabras comunes al aranés y al castellano.

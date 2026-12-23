@@ -47,12 +47,7 @@ export function App() {
         <CoveredView onUncover={uncover} />
       ) : (
         <main ref={main} aria-busy={busy}>
-          <Notices
-            message={controller.message}
-            error={controller.error}
-            help={view.help}
-            limits={view.limits}
-          />
+          <Notices view={view} notes={controller.notes} />
           <fieldset className="workspace" disabled={busy}>
             <CurrentScreen {...{ controller, dialogs, forms }} />
           </fieldset>

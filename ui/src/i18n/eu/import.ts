@@ -1,26 +1,19 @@
 // Importación en euskera: ayuda de lectura, revisión, tramo y borrador.
-import type { Messages } from "../messages";
-import { numbersFor } from "../number";
-import { pluralFor } from "../plural";
+import type { Catalog } from "../messages";
 
-const plural = pluralFor("eu");
-const numbers = numbersFor("eu", ".");
-
-export const importHelp: Messages["importHelp"] = {
+export const importHelp: Catalog["importHelp"] = {
   title: "Ezin izan dugu fitxategi hau irakurri",
   reasons: {
-    input: () =>
+    input:
       "Fitxategi hori ezin da elkarrizketa gisa ireki. Baliteke karpeta bat, fitxategi konprimatu bat edo beste mota bateko fitxategi bat izatea.",
-    encoding: () =>
+    encoding:
       "Fitxategiak ez du irakur dezakegun testurik. Baliteke esportatu ondoren beste programa batekin ireki eta gorde izana.",
-    header: () =>
+    header:
       "Ez dugu fitxategi hau WhatsAppetik esportatutako elkarrizketa gisa ezagutzen. Haren lerroak ez dira data, ordu eta izenarekin hasten, esportazio batean bezala.",
-    json: () =>
-      "Ez dugu fitxategi hau Telegrametik esportatutako txat gisa ezagutzen. Txat bakar baten result.json fitxategia izan behar du, ez kontu osoarena.",
-    size: ({ maxBytes }) =>
-      `Fitxategiak ${numbers.megabytes(maxBytes)} MB baino gehiago ditu. Ez dugu zati bat bakarrik irakurri: ez da ezer irakurri.`,
-    count: ({ maxRecords }) =>
-      `Elkarrizketak ${numbers.integer(maxRecords)} mezu baino gehiago ditu. Ez dugu zati bat bakarrik irakurri: ez da ezer irakurri.`,
+    json: "Ez dugu fitxategi hau Telegrametik esportatutako txat gisa ezagutzen. Txat bakar baten result.json fitxategia izan behar du, ez kontu osoarena.",
+    size: "Fitxategiak {megabytes} MB baino gehiago ditu. Ez dugu zati bat bakarrik irakurri: ez da ezer irakurri.",
+    count:
+      "Elkarrizketak {records} mezu baino gehiago ditu. Ez dugu zati bat bakarrik irakurri: ez da ezer irakurri.",
   },
   expectedTitle: "Zer fitxategi espero genuen",
   expected:
@@ -42,11 +35,7 @@ export const importHelp: Messages["importHelp"] = {
     "<strong>Ez da ezer gorde.</strong> Zure fitxategiak zegoen lekuan jarraitzen du, aldaketarik gabe, eta aplikazioak ez du kopiarik gordetzen.",
 };
 
-/** Líneas del archivo que ocupa un registro: una sola o un intervalo. */
-const fileSpan = ([first, last]: readonly [number, number]) =>
-  first === last ? `${first}. lerroa` : `${first}–${last} lerroak`;
-
-export const review: Messages["review"] = {
+export const review: Catalog["review"] = {
   eyebrow: "Zuk bakarrik · memoriako fitxategiaren berrikuspena",
   title: "Berrikusi tartea finkatu aurretik",
   sources: {
@@ -54,16 +43,15 @@ export const review: Messages["review"] = {
     ios: "WhatsApp (iPhoneko formatua)",
     telegram: "Telegram Desktop",
   },
-  summary: (total, source) =>
-    `${plural(total, {
-      one: `Erregistro ${total}`,
-      other: `${total} erregistro`,
-    })} · jatorria: ${source}. Gertaerak eta eranskinak hesiak dira. Ezin dira saltatu.`,
+  summary: {
+    one: "Erregistro {count} · jatorria: {source}. Gertaerak eta eranskinak hesiak dira. Ezin dira saltatu.",
+    other:
+      "{count} erregistro · jatorria: {source}. Gertaerak eta eranskinak hesiak dira. Ezin dira saltatu.",
+  },
   dateQuestion: {
     title: "Nola daude idatzita fitxategi honetako datak?",
-    body: (first, second) =>
-      `Fitxategian «${first}/${second}» data ageri da, eta bertan ezerk ez du adierazten zein zenbaki den eguna. Ez dugu asmatzen: aukeratu zuk.`,
-    option: (day, month) => `${month}. hilabeteko ${day}. eguna`,
+    body: "Fitxategian «{first}/{second}» data ageri da, eta bertan ezerk ez du adierazten zein zenbaki den eguna. Ez dugu asmatzen: aukeratu zuk.",
+    option: "{month}. hilabeteko {day}. eguna",
     pending: "Aukeratu arte ezin da tarterik berrikusi.",
   },
   dateOrder: {
@@ -75,12 +63,18 @@ export const review: Messages["review"] = {
   },
   search: "Bilatu fitxategi honetan",
   searchSubmit: "Bilatu",
-  record: (record, fileLines, barrier) =>
-    `${record}. erregistroa${fileLines ? ` · ${fileSpan(fileLines)}` : ""}${barrier ? " · Hesia" : ""}`,
+  /** Título de un registro: sin líneas que citar, con una o con un intervalo. */
+  record: {
+    plain: "{record}. erregistroa",
+    line: "{record}. erregistroa · {first}. lerroa",
+    lines: "{record}. erregistroa · {first}–{last} lerroak",
+  },
+  /** Título de un registro que es una barrera. */
+  barrier: "{title} · Hesia",
   truncated:
     "Ikuspegia luzeragatik mugatuta. Erregistro hau hesi bat da; fitxategia ez da moztu.",
   invisible: "Ikusi karaktere ikusezinak kode gisa",
-  invisibleCode: (code) => `[${code}]`,
+  invisibleCode: "[{code}]",
   markBarrier: "Markatu gertaera edo eranskin gisa",
   previous: "Aurrekoa",
   next: "Hurrengoa",
@@ -90,7 +84,7 @@ export const review: Messages["review"] = {
   cancel: "Inportazioa bertan behera utzi",
 };
 
-export const range: Messages["range"] = {
+export const range: Catalog["range"] = {
   title: "Berretsi interpretazioa",
   note: "Mezuen barruan idatzitako izenek, telefonoek edo bestelako datuek ikusgai jarraituko dute partekatzen badituzu. Egilearen eta gorputzaren arteko bereizketa okerra bada, utzi bertan behera edo aukeratu beste tarte bat.",
   checks: {
@@ -103,19 +97,18 @@ export const range: Messages["range"] = {
   accept: "Interpretazioa onartu eta fitxategia baztertu",
 };
 
-export const draft: Messages["draft"] = {
+export const draft: Catalog["draft"] = {
   eyebrow: "Zuk bakarrik · gorde gabeko zirriborroa",
   title: "Aukeratu zer partekatuko duzun",
   label: "Hartzailearen etiketa pribatua",
   placeholder: "Adibidez, A erredakzioa",
   labelNote:
     "Erabili etiketa labur bat, benetako izenik gabe. Ez da inoiz fitxategian bidaiatzen.",
-  share: (position) => `${position}. mezua partekatu`,
-  count: (chosen, total) =>
-    `Partekatzeko aukeratuak: ${chosen}. Guztira: ${plural(total, {
-      one: `mezu ${total}`,
-      other: `${total} mezu`,
-    })}.`,
+  share: "{position}. mezua partekatu",
+  count: {
+    one: "Partekatzeko aukeratuak: {chosen}. Guztira: mezu {count}.",
+    other: "Partekatzeko aukeratuak: {chosen}. Guztira: {count} mezu.",
+  },
   discard: "Zirriborroa baztertu",
   preview: "Hartzaile gisa ikusi",
 };

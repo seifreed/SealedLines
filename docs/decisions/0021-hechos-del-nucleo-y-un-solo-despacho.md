@@ -39,7 +39,7 @@ En el núcleo, el despacho de acciones asignaba cada acción a una familia y la 
 
 3. **`dates_shared` y `names_shared` son un hecho del formato, dicho donde es verdad.** Un mensaje fijado (`FrozenLine`) solo tiene alias y texto: al aceptar un tramo se pierden la cabecera y el nombre. Las dos constantes están junto a ese tipo y una prueba decodifica una entrega real, capa a capa, y comprueba que no lleva ni la fecha ni el nombre de la conversación de origen. Si un formato futuro conservara algo de la cabecera, cambiaría la constante y con ella el informe.
 
-4. **`min` y `max` salen de `bounds`; `min={start}` desaparece.** Que el último registro no puede ser anterior al primero lo decide el núcleo al revisar el tramo, y lo dice con su mensaje. El formulario guarda nulo hasta que la persona escribe, y mientras tanto enseña `bounds.first`.
+4. *(La [decisión 0026](0026-mensajes-por-clave.md) ajusta `bounds`: son el primer y el último registro que pueden entrar en un tramo, o nulo.)* **`min` y `max` salen de `bounds`; `min={start}` desaparece.** Que el último registro no puede ser anterior al primero lo decide el núcleo al revisar el tramo, y lo dice con su mensaje. El formulario guarda nulo hasta que la persona escribe, y mientras tanto enseña `bounds.first`.
 
 5. **El ejemplo se guía por `phase`.** `stage` sigue en el contrato; la interfaz ya no lo lee. Los dos mensajes del controlador que nombraban «02» lo toman del guion.
 

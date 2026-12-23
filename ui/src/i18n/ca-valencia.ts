@@ -1,5 +1,5 @@
 // Catálogo de textos en valenciano. Tiene exactamente las claves de `es`.
-import type { Messages } from "./messages";
+import type { Catalog } from "./messages";
 import { caseFile, preview } from "./ca-valencia/case";
 import { core } from "./ca-valencia/core";
 import { codes, scan } from "./ca-valencia/exchange";
@@ -18,7 +18,7 @@ import {
 } from "./ca-valencia/shell";
 import { cases, demo, home, unlock } from "./ca-valencia/start";
 
-export const caValencia: Messages = {
+export const caValencia: Catalog = {
   app,
   footer,
   covered,

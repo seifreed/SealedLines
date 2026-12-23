@@ -5,7 +5,8 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sha256 } from "./lib/hash.mjs";
 import { bundleScript } from "./verify-html/bundle.mjs";
-import { assemblePage } from "./verify-html/page.mjs";
+import { assemblePage, noscriptNotes } from "./verify-html/page.mjs";
+import { LANGUAGES, TEXTS } from "../verify/web/texts.mjs";
 
 const WEB = new URL("../verify/web/", import.meta.url);
 export const DEFAULT_OUTPUT = fileURLToPath(
@@ -22,7 +23,10 @@ export async function buildPage() {
     readFile(new URL("style.css", WEB), "utf8"),
     bundleScript(),
   ]);
-  return assemblePage(template, css, code);
+  const noscript = noscriptNotes(
+    LANGUAGES.map((language) => [language, TEXTS[language].noscript]),
+  );
+  return assemblePage(template, { css, code, noscript });
 }
 
 /** @param {string[]} args */

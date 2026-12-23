@@ -1,27 +1,21 @@
 // Intercambio sin archivos en euskera: códigos en pantalla y lectura con cámara.
-import type { Messages } from "../messages";
-import { pluralFor } from "../plural";
+import type { Catalog } from "../messages";
 
-const plural = pluralFor("eu");
-
-export const codes: Messages["codes"] = {
+export const codes: Catalog["codes"] = {
   empty: "Ez dago erakusteko koderik.",
   kinds: {
     initial: "Lehen entrega",
     request: "Eskaera",
     grant: "Zabalkuntza",
   },
-  eyebrow: (kind) => `Fitxategirik gabeko trukea · ${kind}`,
+  eyebrow: "Fitxategirik gabeko trukea · {kind}",
   title: "Erakutsi kode hauek beste kamerari",
-  instructions: (total, bytes) =>
-    `Beste gailuan, aukeratu «Kamerarekin irakurri» eta zuzendu pantaila honetara. ${plural(
-      total,
-      {
-        one: "Kode bakarra da.",
-        other: `${total} kode dira, eta begiztan errepikatzen dira beste gailuak guztiak izan arte.`,
-      },
-    )} Truke-fitxategiaren ${bytes} byte berberak dituzte.`,
-  position: (current, total) => `${current}. kodea (guztira ${total})`,
+  instructions: {
+    one: "Beste gailuan, aukeratu «Kamerarekin irakurri» eta zuzendu pantaila honetara. Kode bakarra da. Truke-fitxategiaren {bytes} byte berberak dituzte.",
+    other:
+      "Beste gailuan, aukeratu «Kamerarekin irakurri» eta zuzendu pantaila honetara. {count} kode dira, eta begiztan errepikatzen dira beste gailuak guztiak izan arte. Truke-fitxategiaren {bytes} byte berberak dituzte.",
+  },
+  position: "{current}. kodea (guztira {total})",
   manual: "Eskuzko aurrerapena, animaziorik gabe",
   previous: "Aurreko kodea",
   next: "Hurrengo kodea",
@@ -30,7 +24,7 @@ export const codes: Messages["codes"] = {
   done: "Kodeak kendu",
 };
 
-export const scan: Messages["scan"] = {
+export const scan: Catalog["scan"] = {
   eyebrow: "Fitxategirik gabeko trukea",
   title: "Kamerarekin irakurri",
   failures: {
@@ -47,7 +41,7 @@ export const scan: Messages["scan"] = {
   camera: "Kameraren ikuspegia",
   opening: "Kamera irekitzen…",
   searching: "Lehen kodearen bila…",
-  progress: (received, total) => `Jasotako tramak: ${received} / ${total}`,
+  progress: "Jasotako tramak: {received} / {total}",
   progressLabel: "Jasotako tramak",
   cancel: "Irakurketa bertan behera utzi",
   back: "Itzuli",

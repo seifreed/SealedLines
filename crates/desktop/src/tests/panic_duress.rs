@@ -133,7 +133,7 @@ fn coerced_unlock(desk: &mut Desk) -> (View, Vec<Value>) {
 fn only_the_duress_phrase_opens_afterwards(desk: &mut Desk) {
     desk.run(Action::Lock {});
     let view = enter(desk, DesktopMode::Source, REAL, false);
-    assert_eq!(view.error.as_deref(), Some("No se puede abrir el almacén"));
+    assert_eq!(view.error, Some(Refusal::VaultUnopenable));
     let view = enter(desk, DesktopMode::Source, DURESS, false);
     assert!(view.error.is_none());
     let view = desk.run(Action::SelectMode(SelectMode {
@@ -212,7 +212,7 @@ fn real_and_wrong_phrases_behave_as_before_with_a_duress_phrase_set() {
     let (expected, expected_events) = wrong(&mut plain);
     let before = listing(&root);
     let (view, events) = wrong(&mut desk);
-    assert_eq!(view.error.as_deref(), Some("No se puede abrir el almacén"));
+    assert_eq!(view.error, Some(Refusal::VaultUnopenable));
     assert_eq!(view.error, expected.error);
     assert!(view.locked);
     assert_eq!(stable(&events), stable(&expected_events));
@@ -276,7 +276,7 @@ fn duress_settings_leave_no_log_and_need_an_open_vault() {
         mode: DesktopMode::Source,
     }));
     let (view, events) = capture(|| desk.attempt(set(REAL, DURESS, DURESS)));
-    assert_eq!(view.error.as_deref(), Some("Desbloquea el almacén"));
+    assert_eq!(view.error, Some(Refusal::UnlockFirst));
     assert!(desk.attempt(Action::ClearDuress {}).error.is_some());
     // Solo la denegación genérica por bloqueo, sin nombre de operación.
     assert_eq!(events.len(), 1);
@@ -300,15 +300,15 @@ fn duress_settings_leave_no_log_and_need_an_open_vault() {
         ]
     });
     assert!(events.is_empty(), "{events:?}");
-    let errors: Vec<Option<&str>> = views.iter().map(|view| view.error.as_deref()).collect();
+    let errors: Vec<Option<Refusal>> = views.iter().map(|view| view.error).collect();
     assert_eq!(
         errors,
         [
             None,
-            Some("La frase actual del almacén no es correcta"),
-            Some("La frase de coacción debe ser distinta de la frase del almacén"),
-            Some("Revisa la frase y su confirmación (15 caracteres a 512 bytes)"),
-            Some("Revisa la frase y su confirmación (15 caracteres a 512 bytes)"),
+            Some(Refusal::DuressCurrent),
+            Some(Refusal::DuressSame),
+            Some(Refusal::PHRASE_POLICY),
+            Some(Refusal::PHRASE_POLICY),
             None,
             None,
         ]
@@ -337,10 +337,7 @@ fn unconfirmed_wipe_changes_nothing(
             confirmed: false,
         }))
     });
-    assert_eq!(
-        view.error.as_deref(),
-        Some("Confirma el borrado para continuar")
-    );
+    assert_eq!(view.error, Some(Refusal::ConfirmWipe));
     assert!(!view.locked);
     assert_eq!(listing(root), before);
     assert_eq!(level(&events, "vault.wipe_refused"), ["WARN"]);
@@ -397,7 +394,7 @@ fn panic_wipe_from_open_vault_and_lock_screen_leaves_a_fresh_install() {
 
     // Sin modo elegido no hay «almacén actual».
     let (view, events) = capture(|| desk.attempt(wipe(WipeScope::Current)));
-    assert_eq!(view.error.as_deref(), Some("Elige un modo"));
+    assert_eq!(view.error, Some(Refusal::NoMode));
     assert_eq!(
         named(&events, "operation.completed")[0]["error_code"],
         "UI_MODE"
@@ -430,10 +427,7 @@ fn panic_wipe_that_cannot_finish_says_so_and_can_be_repeated() {
         confirmed: true,
     });
     let (view, events) = capture(|| desk.attempt(wipe));
-    assert_eq!(
-        view.error.as_deref(),
-        Some("El almacén está abierto en otra sesión")
-    );
+    assert_eq!(view.error, Some(Refusal::VaultBusy));
     assert!(matches!(view.screen, Screen::Home {}));
     assert!(named(&events, "vault.wiped").is_empty());
     assert_eq!(

@@ -1,4 +1,4 @@
-import { useMessages } from "../i18n/I18nProvider";
+import { useFormat, useMessages } from "../i18n/I18nProvider";
 import type { Line } from "../ipc/types";
 import { pos } from "../lib/format";
 
@@ -28,9 +28,12 @@ function Mark({ position, marks }: { position: number; marks: Marks }) {
 
 function RevealedLine({ line, marks }: { line: Revealed; marks: Marks }) {
   const t = useMessages().lines;
+  const format = useFormat();
   return (
     <div>
-      <span className="alias">{t.alias(line.alias)}</span>
+      <span className="alias">
+        {format.text(t.alias, { alias: line.alias })}
+      </span>
       <Mark position={line.position} marks={marks} />
       <p className="body" dir="auto">
         {line.text}
@@ -48,12 +51,16 @@ export function Lines({
   source = false,
 }: { lines: readonly Line[]; label?: string } & Partial<Marks>) {
   const t = useMessages().lines;
+  const format = useFormat();
   const marks = { newPositions, authorizedPositions, source };
   return (
     <ol className="messages" aria-label={label ?? t.label}>
       {lines.map((line) => (
         <li key={line.position} className={line.kind}>
-          <span className="position" aria-label={t.position(line.position)}>
+          <span
+            className="position"
+            aria-label={format.text(t.position, { position: line.position })}
+          >
             {pos(line.position)}
           </span>
           {line.kind === "private" ? (

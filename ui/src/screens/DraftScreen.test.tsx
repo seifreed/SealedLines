@@ -26,12 +26,12 @@ it("F03: ninguna posición está marcada y no se exporta sin selección", async 
   // se pinta y la pantalla sigue siendo el borrador.
   state.view = {
     ...draft,
-    error: "Rechazo ficticio",
+    error: { key: "review_draft" },
     error_code: "UI_INPUT",
   };
   fireEvent.click(preview);
   expect((await screen.findByRole("alert")).textContent).toBe(
-    "Rechazo ficticio",
+    "Revisa la etiqueta del destinatario y elige al menos un mensaje",
   );
   expect(sent("preview_initial")).toEqual([
     { type: "preview_initial", label: "", slots: [] },

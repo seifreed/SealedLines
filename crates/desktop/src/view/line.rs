@@ -2,9 +2,8 @@
 use sealedlines_protocol::{FrozenLine, ViewerCase, VisibleLine};
 use serde::Serialize;
 
-/// Centésimas de punto porcentual en una unidad, y centésimas en un punto.
+/// Centésimas de punto porcentual en una unidad.
 const HUNDREDTHS_PER_UNIT: usize = 10_000;
-const HUNDREDTHS_PER_POINT: usize = 100;
 
 /// Una posición del recibo tal como la pinta la interfaz.
 #[derive(Clone, Serialize)]
@@ -77,8 +76,9 @@ pub struct Exposure {
     pub shared: usize,
     /// Posiciones privadas.
     pub private: usize,
-    /// Porcentaje privado, ya formateado.
-    pub private_percent: String,
+    /// Parte privada del tramo, en centésimas de punto porcentual: 6667 es
+    /// el 66,67 %. La interfaz la escribe con el signo decimal de su idioma.
+    pub private_hundredths: usize,
     /// Fechas de cabecera del archivo original que quedan compartidas.
     pub dates_shared: usize,
     /// Nombres de cabecera del archivo original que quedan compartidos.
@@ -102,11 +102,7 @@ impl Exposure {
             // Lo que cada posición a la vista conserva de su cabecera.
             dates_shared: shared * FrozenLine::HEADER_DATES,
             names_shared: shared * FrozenLine::HEADER_NAMES,
-            private_percent: format!(
-                "{},{:02}",
-                hundredths / HUNDREDTHS_PER_POINT,
-                hundredths % HUNDREDTHS_PER_POINT
-            ),
+            private_hundredths: hundredths,
         }
     }
 }

@@ -9,7 +9,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { formatJson } from "./lib/json.mjs";
+import { formatJson, parseJson, requireRecord } from "./lib/json.mjs";
 import { platformTag } from "./lib/platform.mjs";
 import { outcome, run } from "./lib/process.mjs";
 
@@ -151,17 +151,12 @@ function build(job, name) {
  * @returns {Promise<BuildReport>}
  */
 async function readReport(path) {
-  try {
-    return JSON.parse(
-      await readFile(join(path, "artifacts/build.json"), "utf8"),
-    );
-  } catch (error) {
-    const cause =
-      error instanceof SyntaxError
-        ? "JSON no válido"
-        : (/** @type {NodeJS.ErrnoException} */ (error).code ?? "ilegible");
-    throw new Error(`artifacts/build.json: ${cause}`);
-  }
+  const name = "artifacts/build.json";
+  const text = await readFile(join(path, name), "utf8").catch((error) => {
+    const { code } = /** @type {NodeJS.ErrnoException} */ (error);
+    throw new Error(`${name}: ${code ?? "ilegible"}`);
+  });
+  return requireRecord(parseJson(text, name), name);
 }
 
 // El mensaje nombra el campo que no cuadra, sin volcar valores del informe.

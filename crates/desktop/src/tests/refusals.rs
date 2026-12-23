@@ -223,7 +223,7 @@ fn assert_ticket_rejected(desk: &mut Desk, preview_id: String, reason: &str) {
             codes: false,
         }))
     });
-    assert_eq!(view.error.as_deref(), Some("Vuelve a revisar la selección"));
+    assert_eq!(view.error, Some(Refusal::ReviewSelection));
     let events_rejected = named(&events, "consent.ticket_rejected");
     assert_eq!(events_rejected.len(), 1);
     assert_eq!(events_rejected[0]["reason"], reason);
@@ -237,10 +237,7 @@ fn assert_ticket_rejected(desk: &mut Desk, preview_id: String, reason: &str) {
 /// Cotejo del recibo: la discrepancia es un aviso con su código.
 fn compare_reports_mismatch_and_match(desk: &mut Desk, id: &str) {
     let (view, events) = capture(|| desk.attempt(Action::Compare(Compare { id: "otro".into() })));
-    assert_eq!(
-        view.error.as_deref(),
-        Some("Los identificadores no coinciden. Confírmalo con la fuente")
-    );
+    assert_eq!(view.error, Some(Refusal::CompareMismatch));
     let compared = named(&events, "receipt.compared");
     assert_eq!(compared.len(), 1);
     assert_eq!(compared[0]["result"], "mismatch");
@@ -276,10 +273,7 @@ fn tickets_are_rejected_with_reason(desk: &mut Desk, request: &std::path::Path) 
 fn wrong_exchange_kind_is_a_warning(desk: &mut Desk) {
     desk.offer(desk.file("initial.slines"));
     let (view, events) = capture(|| desk.attempt(Action::ChooseExchange {}));
-    assert_eq!(
-        view.error.as_deref(),
-        Some("En este modo solo se abren peticiones")
-    );
+    assert_eq!(view.error, Some(Refusal::OnlyRequests));
     let kind = named(&events, "exchange.kind_rejected");
     assert_eq!(kind.len(), 1);
     assert_eq!(kind[0]["level"], "WARN");
@@ -307,7 +301,7 @@ fn decisions_are_logged_once(desk: &mut Desk, request: &std::path::Path) {
                 codes: false,
             }))
         });
-        assert!(view.error.is_none(), "{}", view.error.unwrap_or_default());
+        assert_eq!(view.error, None);
         let decided = named(&events, "consent.decided");
         assert_eq!(decided.len(), 1);
         assert_eq!(decided[0]["approve"], approve);

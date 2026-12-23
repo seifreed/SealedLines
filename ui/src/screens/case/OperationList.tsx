@@ -1,16 +1,23 @@
-import type { Messages } from "../../i18n/catalog";
-import { useMessages } from "../../i18n/I18nProvider";
+import { useFormat, useMessages } from "../../i18n/I18nProvider";
 import type { CaseView, OperationKind } from "../../ipc/types";
 import type { Send } from "../../state/useController";
 
-function describe(
-  t: Messages["caseFile"]["operations"],
-  operation: string,
-  kind: OperationKind | undefined,
-  written: boolean,
-): string {
+/** Nombre de una salida: qué es y si consta como escrita. */
+function OperationName({
+  operation,
+  kind,
+  written,
+}: {
+  operation: string;
+  kind: OperationKind | undefined;
+  written: boolean;
+}) {
+  const t = useMessages().caseFile.operations;
+  const format = useFormat();
   const outcome = written ? "written" : "pending";
-  return kind === "initial" ? t.initial[outcome] : t.other[outcome](operation);
+  return kind === "initial"
+    ? t.initial[outcome]
+    : format.text(t.other[outcome], { operation });
 }
 
 /** Archivos que este dispositivo ha escrito o tiene pendientes de repetir. */
@@ -31,7 +38,13 @@ export function OperationList({
       {operations.length === 0 && <p>{t.empty}</p>}
       {operations.map(([operation, written]) => (
         <div className="operation" key={operation}>
-          <span>{describe(t, operation, kinds[operation], written)}</span>
+          <span>
+            <OperationName
+              operation={operation}
+              kind={kinds[operation]}
+              written={written}
+            />
+          </span>
           <button onClick={() => send({ type: "retry", operation })}>
             {t.retry}
           </button>

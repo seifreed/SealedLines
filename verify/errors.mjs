@@ -1,5 +1,7 @@
 // Códigos estables de diagnóstico. Cada comprobación recibe el suyo en el punto de llamada;
 // ninguno se deriva de los datos leídos. La tabla comentada está en verify/README.md.
+import { MAX_FILE } from "./limits.mjs";
+
 export const CODES = Object.freeze(
   /** @type {const} */ ([
     "E_USAGE",
@@ -32,8 +34,10 @@ export const CODES = Object.freeze(
  */
 /**
  * Posición del archivo responsable en la llamada: 1 inicial, 2 petición, 3 ampliación.
- * @typedef {1 | 2 | 3} FileIndex
+ * @typedef {(typeof FILE_INDEXES)[number]} FileIndex
  */
+/** Los tres archivos de una cadena, en orden. */
+export const FILE_INDEXES = /** @type {const} */ ([1, 2, 3]);
 
 const MESSAGE = "Formato o contexto no válido";
 
@@ -65,6 +69,15 @@ export class VerifyError extends Error {
  */
 export function check(condition, code) {
   if (!condition) throw new VerifyError(code);
+}
+
+/**
+ * Un archivo de intercambio no supera el tamaño máximo. Lo comprueban igual quien lee de disco
+ * y quien recibe el archivo del navegador, antes de cargar su contenido.
+ * @param {number} size Tamaño en bytes.
+ */
+export function checkFileSize(size) {
+  check(size <= MAX_FILE, "E_SIZE");
 }
 
 /**
@@ -127,3 +140,14 @@ export async function inFileAsync(file, action) {
     throw tag(file, error);
   }
 }
+
+/**
+ * Código y archivo que se comunican por un fallo. Solo un `VerifyError` con código conocido se
+ * muestra tal cual; cualquier otra cosa es un fallo interno sin archivo.
+ * @param {unknown} error
+ * @returns {{ code: ErrorCode, file: FileIndex | null }}
+ */
+export const diagnosis = (error) =>
+  error instanceof VerifyError && CODES.includes(error.code)
+    ? { code: error.code, file: error.file }
+    : { code: "E_INTERNAL", file: null };

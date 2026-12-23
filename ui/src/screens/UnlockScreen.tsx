@@ -1,5 +1,5 @@
 import { ScreenTitle } from "../components/ScreenTitle";
-import { useMessages } from "../i18n/I18nProvider";
+import { useFormat, useMessages } from "../i18n/I18nProvider";
 import type { Limits, ScreenOf } from "../ipc/types";
 import type { Send } from "../state/useController";
 import type { Form } from "../state/useForms";
@@ -17,13 +17,19 @@ export function UnlockScreen({
   send: Send;
 }) {
   const t = useMessages().unlock;
+  const format = useFormat();
   const { phrase, confirmation } = form.value;
   const kind = screen.exists ? "existing" : "fresh";
   return (
     <section className="narrow">
       <p className="eyebrow">{t.eyebrow}</p>
       <ScreenTitle>{t.title[kind]}</ScreenTitle>
-      <p>{t.advice(limits.phrase_min_chars, limits.phrase_max_bytes)}</p>
+      <p>
+        {format.text(t.advice, {
+          minChars: limits.phrase_min_chars,
+          maxBytes: limits.phrase_max_bytes,
+        })}
+      </p>
       <form
         onSubmit={(e) => {
           e.preventDefault();

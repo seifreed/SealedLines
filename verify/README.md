@@ -24,7 +24,7 @@ Salida 0: comprobación completada; 1: datos inválidos, lectura fallida o conte
 
 ## Sin instalar nada: `sealedlines-verify.html`
 
-Para quien recibe un recibo y no tiene Node, el mismo verificador se empaqueta en una sola página: `sealedlines-verify.html`. Se abre con doble clic en un navegador de escritorio o de móvil, se elige o arrastra el archivo y muestra válido o no válido, los mensajes revelados, los huecos y los avisos de alcance. Acepta también el par petición/ampliación y una referencia para cotejar, como `--receipt-id`.
+Para quien recibe un recibo y no tiene Node, el mismo verificador se empaqueta en una sola página: `sealedlines-verify.html`. Se abre con doble clic en un navegador de escritorio o de móvil, se elige o arrastra el archivo y muestra válido o no válido, los mensajes revelados, los huecos y los avisos de alcance. Acepta también el par petición/ampliación y una referencia para cotejar, como `--receipt-id`. Está en los siete idiomas de la aplicación.
 
 ```sh
 npm ci                        # en la raíz: la construcción usa Vite y Ajv del entorno completo
@@ -32,13 +32,16 @@ npm run build:verify-html     # escribe target/verify-html/sealedlines-verify.ht
 npm run test:verify-html
 ```
 
-- **Mismo código.** La página importa `verify.mjs`. El núcleo solo usa `Uint8Array`, WebCrypto y las mismas bibliotecas (`jose`, `@sd-jwt/core`, `jsonc-parser`); lo único que cambia es el adaptador de contratos: en Node `schemas.mjs` compila `schemas/` con Ajv al arrancar, y en la página `web/schemas.mjs` usa los validadores que Ajv genera al construir a partir de esos mismos archivos, porque la política de contenido prohíbe compilar código en el navegador. Los límites son los de `limits.mjs`.
+- **Mismo código.** La página y la línea de órdenes usan el mismo núcleo, `createVerifier` de `chain.mjs`, que no importa nada de Node ni toca el DOM: solo `Uint8Array`, WebCrypto y las mismas bibliotecas (`jose`, `@sd-jwt/core`, `jsonc-parser`). Los contratos se le inyectan: en Node, `schemas.mjs` compila `schemas/` con Ajv al arrancar; la página le pasa los validadores que Ajv genera al construirla a partir de esos mismos archivos, porque la política de contenido prohíbe compilar código en el navegador. No se sustituye ningún módulo al empaquetar. Los límites son los de `limits.mjs` y el diagnóstico de un fallo (código y archivo) es una sola función, `diagnosis` de `errors.mjs`.
+- **Un veredicto solo vale para lo que se comprobó.** Elegir o soltar otro archivo, cambiar la petición, la ampliación o la referencia, o pulsar «Empezar de nuevo», borra el resultado y descarta la comprobación que estuviera en curso: su veredicto ya no se pinta (`web/session.mjs`). Mientras comprueba, el botón no admite otra comprobación de la misma entrada.
 - **Sin red.** Estilo y guion van en línea. La política de contenido (`default-src 'none'`, `connect-src 'none'`, y un único guion y un único estilo admitidos por su resumen SHA-256) impide cargar o enviar nada. No usa `fetch`, `XMLHttpRequest`, `WebSocket`, almacenamiento web ni `eval`. Las únicas direcciones que quedan en el archivo son cuatro constantes de `zod` (dependencia de la biblioteca SD-JWT) que nada solicita; la prueba fija esa lista.
 - **Solo texto.** El contenido de un archivo se pinta con `textContent`, nunca como HTML, y los caracteres de control y bidireccionales se muestran como `\uXXXX`, igual que en la línea de órdenes (`display.mjs`). Alias y texto no se pintan hasta pedirlo.
 - **Reproducible.** Con las mismas fuentes y el mismo `package-lock.json` salen los mismos bytes; la prueba construye dos veces y compara. La release publica el archivo y su huella en `SHA256SUMS`.
-- **Traducible.** Todos los textos están en `web/texts.mjs`, un objeto por idioma; la página usa el del atributo `lang`.
+- **Siete idiomas.** Castellano, inglés, catalán, valenciano, euskera, gallego y aranés, los de la aplicación y con su terminología (`ui/src/i18n/`). Hay un catálogo por idioma en `web/texts/` con las mismas claves. La página se abre en el primero que prefiera el navegador (`navigator.languages`; castellano si no hay ninguno), lo declara en `<html lang>` y se cambia con el selector de la cabecera, que también traduce el veredicto que haya en pantalla. No guarda la elección: no usa almacenamiento. El aviso para quien no tiene JavaScript va en los siete. Las traducciones no las ha revisado un hablante nativo; euskera y aranés son las que más lo necesitan.
 
-Siete pruebas (`web/test/html.test.mjs`) abren la página construida en jsdom, con el WebCrypto de Node, y exigen para los ejemplos de `examples/interop/` e `interop-v2/`, y para dieciocho variantes manipuladas o mal combinadas, el mismo resultado que `cli.mjs`: formato, referencia, cotejo y líneas, o el mismo código y archivo. jsdom no aplica la política de contenido: eso se ha comprobado a mano en Chrome sin interfaz (verificación completa desde `file://`) y, en Firefox, solo que la página arranca. No se ha probado en Safari, en Windows o Linux, ni en un móvil real. La lectura de códigos QR con la cámara queda fuera: `BarcodeDetector` entrega el contenido como texto y las tramas son binarias ([decisión 0022](../docs/decisions/0022-verificador-en-una-pagina.md)).
+Las pruebas de la página (`web/test/html.test.mjs` y los temas que importa: `state.mjs`, `language.mjs`) abren la página construida en jsdom, con el WebCrypto de Node. Exigen, para los ejemplos de `examples/interop/` e `interop-v2/` y para variantes manipuladas o mal combinadas, el mismo resultado que `cli.mjs`: formato, referencia, cotejo y líneas, o el mismo código y archivo. Comprueban también que un cambio de entrada borra el veredicto, que una comprobación descartada no llega a pintarse, la paridad de claves y marcadores entre idiomas y el idioma inicial.
+
+jsdom no aplica la política de contenido. Eso se ha comprobado el 2026-12-23 en macOS con la página construida abierta desde `file://`, sin interfaz y dirigida por el protocolo de depuración, en Chrome 159 y Firefox 162: la política bloquea un guion inyectado y una conexión, una entrega v2 real de `examples/interop-v2/` da «Válido», la cadena v2 completa con referencia coincide, una ampliación que no responde a la petición se rechaza con `E_REQUEST_MISMATCH` en el archivo 3, elegir otro archivo borra el veredicto, «Empezar de nuevo» durante una comprobación no deja llegar el suyo y el selector cambia de idioma. No se ha probado en Safari, en Windows o Linux, en un móvil real ni con un lector de pantalla. La lectura de códigos QR con la cámara queda fuera: `BarcodeDetector` entrega el contenido como texto y las tramas son binarias ([decisión 0022](../docs/decisions/0022-verificador-en-una-pagina.md)).
 
 ## Códigos de error
 
@@ -73,40 +76,43 @@ La línea nunca incluye contenido de los archivos, argumentos, rutas ni mensajes
 | `E_DEPENDENCIES` | Faltan las dependencias: ejecuta `npm --prefix verify ci --ignore-scripts`. |
 | `E_INTERNAL` | Fallo inesperado del verificador o de una biblioteca; no es un resultado de verificación. |
 
-Como módulo, `verifyChain` rechaza con `VerifyError`, cuyas propiedades `code` y `file` llevan esos mismos valores; `E_USAGE` indica que se aportó solo uno de los dos archivos del par petición/ampliación (en la línea de órdenes, los errores de uso salen con 2). El error original de una biblioteca queda en `cause` y no debe mostrarse: puede contener valores de los archivos.
+Como módulo, `verifyChain` (de `verify.mjs` en Node, o de `createVerifier(validadores)` en cualquier entorno) rechaza con `VerifyError`, cuyas propiedades `code` y `file` llevan esos mismos valores; `E_USAGE` indica que se aportó solo uno de los dos archivos del par petición/ampliación (en la línea de órdenes, los errores de uso salen con 2). El error original de una biblioteca queda en `cause` y no debe mostrarse: puede contener valores de los archivos.
 
 ## Estructura
 
-Cada módulo tiene un solo propósito; `verify.mjs` es la única entrada como biblioteca y `cli.mjs` la de la línea de órdenes. Solo `schemas.mjs`, `input.mjs` y `cli.mjs` usan módulos de Node; el resto es portable.
+Cada módulo tiene un solo propósito. El núcleo no depende del entorno: ningún módulo suyo importa `node:*` ni usa globales de Node o del DOM, y una prueba (`test/boundary.mjs`) lo exige. Los adaptadores de Node son cuatro: `verify.mjs` (entrada como biblioteca), `cli.mjs` (línea de órdenes), `input.mjs` (archivos) y `schemas.mjs` (contratos). El adaptador de navegador es `web/`.
 
 | Módulo | Contenido |
 | --- | --- |
-| `verify.mjs` | API pública (`verifyChain`, `document`, `VerifyError`, `CODES`, `MAX_FILE`) y orquestación de la cadena inicial/petición/ampliación. |
+| `chain.mjs` | Núcleo: `createVerifier(validadores)` devuelve `verifyChain` y `readDocument`; orquesta la cadena inicial/petición/ampliación. |
+| `contracts.mjs` | Nombres de los contratos y forma de un validador: lo que el núcleo espera que le inyecten. |
 | `delivery.mjs` | Comprobación de una entrega: orden de firma exterior, recibo, perfil, revelaciones y posiciones. |
 | `jws.mjs` | Verificación de una JWS compacta con `jose` y lectura de su contenido. |
 | `receipt.mjs` | Perfil del recibo: partes de la presentación, nombres de posición, resúmenes y posiciones declaradas. |
 | `disclosures.mjs` | Revelaciones, verificación SD-JWT con `@sd-jwt/core` y líneas resultantes. |
-| `document.mjs` | Lectura estricta de JSON y validación contra el contrato de su versión. |
-| `schemas.mjs` | Carga perezosa de los contratos de `schemas/`. |
+| `document.mjs` | Lectura estricta de JSON y validación contra el contrato de su versión (`readDocument`). |
 | `encoding.mjs` | Base64url canónico, UTF-8 y resumen SHA-256 con WebCrypto. |
 | `display.mjs` | Escapado de los caracteres que alterarían lo que se lee. |
 | `guards.mjs` | Guarda de tipo de un objeto JSON aún sin validar. |
 | `limits.mjs` | Única fuente de límites y tamaños. |
-| `errors.mjs` | Códigos, `VerifyError` y atribución de un fallo a su archivo. |
+| `errors.mjs` | Códigos, `VerifyError`, atribución de un fallo a su archivo y `diagnosis`, lo que se comunica de un fallo. |
 | `types.mjs` | Tipos de datos en JSDoc, derivados de los contratos de `schemas/`; no contiene código. |
-| `input.mjs` | Lectura acotada de los archivos de la línea de órdenes. |
-| `cli.mjs` | Opciones, informe y línea de error. |
-| `web/` | Página para navegador: `app.mjs` (entrada), `view.mjs` y `dom.mjs` (vistas), `texts.mjs` (textos), `schemas.mjs` (adaptador de contratos), `page.html` y `style.css`. |
+| `verify.mjs` | Node: API pública (`verifyChain`, `readDocument`, `VerifyError`, `CODES`, `MAX_FILE`) con los contratos de `schemas/`. |
+| `schemas.mjs` | Node: carga perezosa y compilación de los contratos de `schemas/`. |
+| `input.mjs` | Node: lectura acotada de los archivos de la línea de órdenes. |
+| `cli.mjs` | Node: opciones, informe y línea de error. |
+| `web/` | Navegador: `app.mjs` (entrada y pintado), `session.mjs` (estado: qué comprobación está vigente), `view.mjs` y `dom.mjs` (vistas), `texts.mjs` y `texts/` (idiomas), `page.html` y `style.css`. |
 
 ## Comprobar la herramienta
 
 ```sh
-npm --prefix verify test
+npm --prefix verify test          # todo: núcleo, línea de órdenes y página
+npm --prefix verify run test:core # solo núcleo y línea de órdenes
 npm --prefix verify run typecheck
 npm --prefix verify audit
 npm --prefix verify outdated
 ```
 
-`typecheck` comprueba los tipos JSDoc de los módulos con `checkJs` y `strict` (`verify/tsconfig.json`) y, con las bibliotecas del DOM, los de la página (`verify/web/tsconfig.json`). Usa el TypeScript del entorno completo, así que necesita `npm ci` en la raíz; el verificador no lo instala ni lo necesita para ejecutarse.
+`typecheck` comprueba los tipos JSDoc de los módulos con `checkJs` y `strict` (`verify/tsconfig.json`) y, con las bibliotecas del DOM, los de la página (`verify/web/tsconfig.json`). Usa el TypeScript del entorno completo, así que necesita `npm ci` en la raíz; el verificador no lo instala ni lo necesita para ejecutarse. Lo mismo vale para `test`, porque las pruebas de la página la construyen con Vite y la abren en jsdom; con solo `npm --prefix verify ci`, usa `test:core`. El informe de `node --test` dice cuántas pruebas se han ejecutado: esta guía no repite la cifra.
 
-Diecinueve pruebas cubren los cinco contratos originales, los ejemplos y emisiones nuevas del formato 2 (cubo completo, señuelos de la biblioteca, tamaño de archivo independiente del tamaño real, mezcla de versiones), casos nuevos con claves efímeras, firmas interior/exterior, perfil con firmas nuevas válidas, discrepancias de contexto, JSON estricto, el código y el archivo de cada clase de fallo y la salida del CLI: mensajes exactos de stderr, errores de uso, escapado para terminal y ausencia de esquemas o dependencias. El intercambio de desarrollo también comprueba emisiones Rust nuevas con este módulo. La ejecución sin red se ha contrastado en contenedor Linux ARM64; no es una auditoría externa ni una prueba nativa de Windows.
+Las pruebas del núcleo y de la línea de órdenes (`verify.test.mjs`, con un tema por archivo en `test/`) cubren la frontera del núcleo y la inyección de contratos, los cinco contratos originales, los ejemplos y emisiones nuevas del formato 2 (cubo completo, señuelos de la biblioteca, tamaño de archivo independiente del tamaño real, mezcla de versiones), casos nuevos con claves efímeras, firmas interior/exterior, perfil con firmas nuevas válidas, discrepancias de contexto, JSON estricto, el código y el archivo de cada clase de fallo y la salida del CLI: mensajes exactos de stderr, errores de uso, escapado para terminal y ausencia de esquemas o dependencias. El intercambio de desarrollo también comprueba emisiones Rust nuevas con este módulo. La ejecución sin red se ha contrastado en contenedor Linux ARM64; no es una auditoría externa ni una prueba nativa de Windows.

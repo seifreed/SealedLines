@@ -10,48 +10,69 @@ import {
   revealed,
   show,
 } from "../test/harness";
-import { CATALOGS, LOCALES, type Locale } from "./catalog";
+import { LOCALES, messagesFor, type Locale } from "./catalog";
 import { es } from "./es";
+import { fill, formatFor } from "./format";
 import { listFor } from "./list";
-import { numbersFor } from "./number";
 import { hasIntlData, pluralFor } from "./plural";
 
+const t = messagesFor("es");
+const format = formatFor("es");
+
 it("plurales: un solo mensaje, registro o posición se dice en singular", () => {
-  expect(es.draft.count(1, 1)).toBe("Vas a compartir 1 de 1 mensaje.");
-  expect(es.draft.count(1, 3)).toBe("Vas a compartir 1 de 3 mensajes.");
-  expect(es.draft.count(0, 0)).toBe("Vas a compartir 0 de 0 mensajes.");
-  expect(es.caseFile.authorized.count(1, 1)).toBe(
+  const draft = (chosen: number, total: number) =>
+    format.plural(t.draft.count, total, { chosen });
+  expect(draft(1, 1)).toBe("Vas a compartir 1 de 1 mensaje.");
+  expect(draft(1, 3)).toBe("Vas a compartir 1 de 3 mensajes.");
+  expect(draft(0, 0)).toBe("Vas a compartir 0 de 0 mensajes.");
+  const authorized = (total: number) =>
+    format.plural(t.caseFile.authorized.count, total, { authorized: 1 });
+  expect(authorized(1)).toBe(
     "1 de 1 posición. La escritura local no confirma recepción.",
   );
-  expect(es.caseFile.authorized.count(1, 2)).toBe(
+  expect(authorized(2)).toBe(
     "1 de 2 posiciones. La escritura local no confirma recepción.",
   );
-  expect(es.review.summary(1, "Telegram Desktop")).toMatch(/^1 registro · /);
-  expect(es.review.summary(250, "Telegram Desktop")).toMatch(
-    /^250 registros · /,
-  );
-  expect(es.review.record(4, [7, 7], false)).toBe("Registro 4 · línea 7");
-  expect(es.review.record(4, [7, 9], true)).toBe(
-    "Registro 4 · líneas 7–9 · Barrera",
-  );
-  expect(es.review.record(4, null, false)).toBe("Registro 4");
+  const summary = (total: number) =>
+    format.plural(t.review.summary, total, { source: "Telegram Desktop" });
+  expect(summary(1)).toMatch(/^1 registro · /);
+  expect(summary(250)).toMatch(/^250 registros · /);
 });
 
 it("plurales: las posiciones se enumeran como pide el idioma y el artículo concuerda", () => {
-  const { positions, title, summary } = es.preview;
-  expect(positions(["02"])).toBe("02");
-  expect(positions(["02", "03"])).toBe("02 y 03");
-  expect(positions(["02", "03", "04"])).toBe("02, 03 y 04");
-  expect(title.grant(positions(["02"]), 1)).toBe("Compartir solo el 02");
-  expect(title.grant(positions(["02", "03"]), 2)).toBe(
+  const { title, summary } = t.preview;
+  expect(format.list(["02"])).toBe("02");
+  expect(format.list(["02", "03"])).toBe("02 y 03");
+  expect(format.list(["02", "03", "04"])).toBe("02, 03 y 04");
+  expect(format.plural(title.grant, 1, { positions: "02" })).toBe(
+    "Compartir solo el 02",
+  );
+  expect(format.plural(title.grant, 2, { positions: "02 y 03" })).toBe(
     "Compartir solo los 02 y 03",
   );
-  expect(summary.plain("02", 1)).toBe("Posición: 02.");
-  expect(summary.plain("02 y 03", 2)).toBe("Posiciones: 02 y 03.");
-  expect(summary.labelled(1)).toContain("Posición: {positions}.");
-  expect(summary.labelled(2)).toContain("Posiciones: {positions}.");
+  expect(format.plural(summary.plain, 1, { positions: "02" })).toBe(
+    "Posición: 02.",
+  );
+  expect(format.plural(summary.plain, 2, { positions: "02 y 03" })).toBe(
+    "Posiciones: 02 y 03.",
+  );
+  // Sin rellenar, para quien pone nodos en los huecos.
+  expect(format.form(summary.labelled, 1)).toContain("Posición: {positions}.");
+  expect(format.form(summary.labelled, 2)).toContain(
+    "Posiciones: {positions}.",
+  );
   // Otro idioma enumera a su manera con la misma función.
-  expect(listFor("en")(["02", "03", "04"])).toBe("02, 03, and 04");
+  expect(formatFor("en").list(["02", "03", "04"])).toBe("02, 03, and 04");
+});
+
+it("composición: un hueco sin dato se deja como está y el dato se escribe tal cual", () => {
+  expect(fill("{a} y {b}", { a: 7 })).toBe("7 y {b}");
+  expect(fill("sin huecos", {})).toBe("sin huecos");
+  expect(format.integer(50_000)).toBe("50 000");
+  expect(formatFor("en").integer(50_000)).toBe("50,000");
+  expect(formatFor("ca").integer(50_000)).toBe("50.000");
+  expect(format.megabytes(10_485_760)).toBe("10");
+  expect(format.hundredths(5)).toBe("0,05");
 });
 
 it("plurales: la revisión de una ampliación de varias posiciones concuerda en pantalla", async () => {
@@ -157,12 +178,11 @@ it("plurales: el aranés usa su reserva: singular solo para el uno y enumeració
     "02, 03 e 04",
     "1, 2, 3 e 4",
   ]);
-  const { positions } = CATALOGS["oc-aranes"].preview;
-  expect(positions(["02", "03", "04"])).toBe("02, 03 e 04");
+  const aranes = formatFor("oc-aranes");
+  expect(aranes.list(["02", "03", "04"])).toBe("02, 03 e 04");
   // Tampoco las cifras toman el formato del sistema: millares y coma decimal.
-  const numbers = numbersFor("oc-aranes", " ");
-  expect(numbers.integer(50_000)).toBe("50 000");
-  expect(numbers.megabytes(1_572_864)).toBe("1,5");
+  expect(aranes.integer(50_000)).toBe("50 000");
+  expect(aranes.megabytes(1_572_864)).toBe("1,5");
 });
 
 /** Conjunción con la que cada idioma cierra una enumeración. */
@@ -179,14 +199,18 @@ const CONJUNCTION: Record<Locale, string> = {
 it.each(LOCALES)(
   "plurales: «%s» enumera y concuerda con su propia gramática",
   (locale) => {
-    const t = CATALOGS[locale];
-    expect(t.preview.positions(["02", "03", "04"])).toBe(CONJUNCTION[locale]);
+    const t = messagesFor(locale);
+    const format = formatFor(locale);
+    expect(format.list(["02", "03", "04"])).toBe(CONJUNCTION[locale]);
     // Singular y plural son frases distintas, y cada una enseña su cantidad.
     for (const phrase of [
-      (count: number) => t.draft.count(1, count),
-      (count: number) => t.caseFile.authorized.count(1, count),
-      (count: number) => t.review.summary(count, "Telegram Desktop"),
-      (count: number) => t.codes.instructions(count, 913),
+      (count: number) => format.plural(t.draft.count, count, { chosen: 1 }),
+      (count: number) =>
+        format.plural(t.caseFile.authorized.count, count, { authorized: 1 }),
+      (count: number) =>
+        format.plural(t.review.summary, count, { source: "Telegram Desktop" }),
+      (count: number) =>
+        format.plural(t.codes.instructions, count, { bytes: 913 }),
     ]) {
       const one = phrase(1).replaceAll("1", "#");
       const many = phrase(5).replaceAll("5", "#");
@@ -194,11 +218,12 @@ it.each(LOCALES)(
       expect(phrase(2).replaceAll("2", "#")).toBe(many);
       expect(phrase(0).replaceAll("0", "#")).toBe(many);
     }
-    expect(t.preview.summary.plain("02", 1)).not.toBe(
-      t.preview.summary.plain("02", 2),
+    const { summary } = t.preview;
+    expect(format.plural(summary.plain, 1, { positions: "02" })).not.toBe(
+      format.plural(summary.plain, 2, { positions: "02" }),
     );
-    expect(t.preview.summary.labelled(1)).not.toBe(
-      t.preview.summary.labelled(2),
+    expect(format.form(summary.labelled, 1)).not.toBe(
+      format.form(summary.labelled, 2),
     );
   },
 );

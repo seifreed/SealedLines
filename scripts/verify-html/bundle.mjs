@@ -4,14 +4,12 @@ import { fileURLToPath } from "node:url";
 import Ajv from "ajv/dist/2020.js";
 import standaloneCode from "ajv/dist/standalone/index.js";
 import { build } from "vite";
-import { SCHEMAS } from "../../verify/schemas.mjs";
+import { SCHEMAS } from "../../verify/contracts.mjs";
 
 /** @import { Plugin } from "vite" */
 
 const ROOT = new URL("../../", import.meta.url);
 const ENTRY = fileURLToPath(new URL("verify/web/app.mjs", ROOT));
-const NODE_SCHEMAS = fileURLToPath(new URL("verify/schemas.mjs", ROOT));
-const WEB_SCHEMAS = fileURLToPath(new URL("verify/web/schemas.mjs", ROOT));
 /** Módulo generado con los validadores ya compilados: el navegador no compila esquemas. */
 const VALIDATORS = "sealedlines:validators";
 const RESOLVED_VALIDATORS = "\0sealedlines:validators";
@@ -47,20 +45,20 @@ export async function validatorsModule() {
 }
 
 /**
- * Sustituye el adaptador de Node de los contratos por el de navegador y sirve los validadores.
+ * Sirve el módulo generado de validadores, que la página importa por su nombre. No sustituye
+ * ningún módulo: el núcleo recibe los contratos de quien lo usa.
  * @param {string} validators Código del módulo de validadores.
  * @returns {Plugin}
  */
-const browserAdapters = (validators) => ({
-  name: "sealedlines-browser-adapters",
+const generatedValidators = (validators) => ({
+  name: "sealedlines-generated-validators",
   enforce: "pre",
-  async resolveId(source, importer) {
+  resolveId(source, importer) {
     if (source === VALIDATORS) return RESOLVED_VALIDATORS;
     // Lo que importa el módulo generado se busca desde el verificador.
     if (importer === RESOLVED_VALIDATORS)
-      return this.resolve(source, WEB_SCHEMAS, { skipSelf: true });
-    const resolved = await this.resolve(source, importer, { skipSelf: true });
-    return resolved?.id === NODE_SCHEMAS ? WEB_SCHEMAS : resolved;
+      return this.resolve(source, ENTRY, { skipSelf: true });
+    return null;
   },
   load(id) {
     return id === RESOLVED_VALIDATORS ? validators : null;
@@ -76,7 +74,7 @@ export async function bundleScript() {
     configFile: false,
     root: fileURLToPath(ROOT),
     logLevel: "silent",
-    plugins: [browserAdapters(await validatorsModule())],
+    plugins: [generatedValidators(await validatorsModule())],
     build: {
       write: false,
       target: "es2023",

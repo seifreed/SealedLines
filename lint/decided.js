@@ -1,6 +1,18 @@
-// La proyección decide: las formas con las que la interfaz repetía una regla,
-// una cifra o un hecho del núcleo, para que no vuelvan. Las aplica
-// `eslint.config.js`. Motivo: docs/decisions/0019 y 0021.
+// La proyección decide: formas con las que la interfaz repetía una regla, una
+// cifra o un hecho del núcleo. Las aplica `eslint.config.js`.
+//
+// Estas reglas miran la sintaxis: avisan de un descuido, no demuestran nada, y
+// quien quiera esquivarlas puede. La garantía está en los tipos, y lo que un
+// tipo puede impedir ya no tiene regla aquí:
+//   - los textos del núcleo no existen: llegan claves (`ipc/text.ts`), así que
+//     no hay frase que buscar con `includes` ni que comparar;
+//   - `error_code` y `stage` son `Unread` en `ipc/types.ts`: leerlos no compila;
+//   - el catálogo no compila si le falta o le sobra una clave del núcleo, ni si
+//     tiene lógica (`Catalog` solo admite textos y formas plurales).
+// Lo que queda no se puede expresar con un tipo sin dejar de pintar: un
+// estado hay que poder nombrarlo para darle su texto, y un atributo HTML o
+// una comparación de longitudes son código válido. Motivo: decisiones 0019,
+// 0021 y 0026 de docs/decisions/.
 
 /** Atributos cuyo valor lee una persona o un lector de pantalla. */
 export const TEXT_PROPS =
@@ -8,13 +20,21 @@ export const TEXT_PROPS =
 /** Una cadena escrita en el código, con comillas o como plantilla. */
 const STRING = ":matches(Literal[raw=/^[\"']/], TemplateLiteral)";
 
+/** Archivos que escriben lo que dice el núcleo o reconocen sus rechazos. */
+export const KEY_READERS = [
+  "ui/src/screens/coreText.ts",
+  "ui/src/ipc/dispatch.ts",
+];
 /**
- * La proyección decide (docs/decisions/0019-la-proyeccion-decide.md): la
- * interfaz no repite reglas del núcleo. Estas formas son las que tenían las
- * once reglas retiradas de `ui/src/lib/rules.ts`, más las de la decisión 0021:
- * rangos de caracteres invisibles, líneas fabricadas, límites en HTML y el
- * número de la etapa del ejemplo.
+ * La clave de un aviso o de un motivo sirve para elegir su texto, y eso se
+ * hace en un solo sitio. Decidir qué se enseña o qué se puede hacer por la
+ * clave sería volver a conocer los códigos del núcleo con otro nombre.
  */
+export const MESSAGE_KEY = {
+  selector: "MemberExpression[property.name='key']",
+  message:
+    "La clave de un mensaje del núcleo solo elige su texto, en screens/coreText.ts: para decidir, usa el campo de la proyección.",
+};
 export const CORE_STATE = {
   // Los estados del núcleo solo se nombran como tipo en `ipc/types.ts`.
   selector:
@@ -24,22 +44,7 @@ export const CORE_STATE = {
 };
 export const DECIDED = [
   CORE_STATE,
-  {
-    selector: `CallExpression[callee.property.name=/^(includes|startsWith|endsWith|indexOf|search|match)$/] > ${STRING}.arguments`,
-    message:
-      "No se decide por el texto de un mensaje del núcleo: usa el campo de la proyección.",
-  },
-  {
-    selector:
-      ":not(TSLiteralType) > Literal[value=/^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$/]",
-    message:
-      "La interfaz no conoce los códigos de fallo del núcleo: la ayuda llega en `help`.",
-  },
-  {
-    selector: "MemberExpression[property.name='error_code']",
-    message:
-      "El código del fallo es para el diagnóstico: la interfaz usa `error` y `help`.",
-  },
+  MESSAGE_KEY,
   {
     selector:
       "JSXAttribute[name.name=/^(minLength|maxLength|min|max|step)$/] > Literal, JSXAttribute[name.name=/^(minLength|maxLength|min|max|step)$/] > JSXExpressionContainer > Literal",
@@ -66,11 +71,6 @@ export const DECIDED = [
     message:
       "La interfaz no fabrica líneas: lo que ve cada quien lo proyecta el núcleo.",
   },
-  {
-    selector: "MemberExpression[property.name='stage']",
-    message:
-      "El número de la etapa es del núcleo: la interfaz se guía por `phase`.",
-  },
 ];
 /**
  * Una cifra con dos o más dígitos escrita en un texto: los límites y las
@@ -85,14 +85,10 @@ export const CATALOG_FIGURE = [
 ];
 /**
  * Una constante numérica de módulo en una pantalla o en un componente puede
- * ser un hecho del núcleo afirmado por la interfaz. Las de estos archivos son
- * de la propia interfaz: ritmos de captura y de animación.
+ * ser un hecho del núcleo afirmado por la interfaz. Las cifras que sí son de
+ * la interfaz (ritmos de captura y de animación) están juntas y explicadas
+ * en `ui/src/lib/figures.ts`: ninguna pantalla queda exenta.
  */
-export const OWN_FIGURES = [
-  "ui/src/screens/scan/ScanScreen.tsx",
-  "ui/src/screens/scan/luma.ts",
-  "ui/src/screens/codes/CodesScreen.tsx",
-];
 export const FIXED_FIGURE = {
   selector:
     "Program > :matches(VariableDeclaration, ExportNamedDeclaration > VariableDeclaration) > VariableDeclarator > Literal.init[raw=/^[0-9]/]",

@@ -4,20 +4,22 @@ plugins {
 
 // Bibliotecas nativas que deja `scripts/android.sh` al compilar el núcleo Rust.
 def rustLibraries = rootProject.file('../../target/android/jniLibs')
+// Versiones fijadas en `gradle.properties`, su única fuente.
+def pinned = { String key -> providers.gradleProperty("sealedlines.${key}").get() }
 
 android {
     namespace = 'org.sealedlines.verify'
     compileSdk {
-        version = release(37) {
-            minorApiLevel = 2
+        version = release(pinned('compileSdk') as int) {
+            minorApiLevel = pinned('compileSdkMinor') as int
         }
     }
-    ndkVersion = '30.0.16248370'
+    ndkVersion = pinned('ndk')
 
     defaultConfig {
         applicationId = 'org.sealedlines.verify'
-        minSdk = 29
-        targetSdk = 37
+        minSdk = pinned('minSdk') as int
+        targetSdk = pinned('targetSdk') as int
         versionCode = 1
         versionName = '0.1.0'
     }
@@ -27,8 +29,8 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.toVersion(pinned('java'))
+        targetCompatibility = JavaVersion.toVersion(pinned('java'))
     }
     buildTypes {
         // Sin variante firmada de distribución: no se presupone ningún

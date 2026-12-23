@@ -1,41 +1,57 @@
 // Paridad de los siete catálogos con el de referencia: mismas entradas, ningún
 // texto vacío, ninguno copiado del castellano sin motivo y los mismos huecos.
-import { SAMPLES, dataOf } from "../test/catalogSamples";
 import { SAME_AS_SPANISH } from "../test/sameAsSpanish";
-import { CATALOGS, LOCALES, entryPaths, type Locale } from "./catalog";
+import {
+  CATALOGS,
+  LOCALES,
+  entryPaths,
+  isPlural,
+  messagesFor,
+  type Locale,
+} from "./catalog";
 import { es } from "./es";
+import { formatFor } from "./format";
+import type { PluralForms } from "./plural";
 
-type Leaf = string | ((...args: never[]) => string);
+/** Una entrada: un texto o las formas plurales de uno. */
+type Leaf = string | PluralForms;
 
-/** Entradas de un catálogo por su ruta, sin la clase de valor. */
+/** Entradas de un catálogo por su ruta. */
 function leaves(node: unknown, prefix = ""): [string, Leaf][] {
-  if (typeof node === "string" || typeof node === "function")
-    return [[prefix, node as Leaf]];
-  return Object.entries(node as object).flatMap(([key, value]) =>
+  if (typeof node === "string") return [[prefix, node]];
+  if (typeof node !== "object" || node === null) throw new Error(prefix);
+  if (isPlural(node)) return [[prefix, node]];
+  return Object.entries(node).flatMap(([key, value]) =>
     leaves(value, prefix ? `${prefix}.${key}` : key),
   );
 }
 
-/** Huecos `{nombre}` y marcas `<nombre>` de un texto, ordenados. */
-const tokens = (text: string) =>
-  [...text.matchAll(/\{\w+\}|<\/?\w+>/g)].map(([token]) => token).sort();
+/** Textos de una entrada: el suyo, o el de cada forma plural. */
+const textsOf = (leaf: Leaf): string[] =>
+  typeof leaf === "string" ? [leaf] : Object.values(leaf);
 
-/** Textos que da una entrada: el suyo, o el de cada llamada de muestra. */
-function renderings(path: string, leaf: Leaf): string[] {
-  if (typeof leaf === "string") return [leaf];
-  const call = leaf as (...args: readonly unknown[]) => string;
-  return (SAMPLES[path] ?? []).map((args) => call(...args));
+const TOKEN = /\{\w+\}|<\/?\w+>/g;
+
+/**
+ * Huecos `{nombre}` y marcas `<nombre>` de una entrada, ordenados. De un
+ * texto, todos; de unas formas plurales, los que usa alguna: una forma puede
+ * no nombrar la cantidad («Es un único código»).
+ */
+function tokens(leaf: Leaf): string[] {
+  const found = textsOf(leaf).flatMap((text) =>
+    [...text.matchAll(TOKEN)].map(([token]) => token),
+  );
+  return (typeof leaf === "string" ? found : [...new Set(found)]).sort();
 }
 
 const reference = new Map(leaves(es));
 const translated = LOCALES.filter((locale) => locale !== "es");
 
-it("paridad: los siete idiomas tienen catálogo y cada función, llamadas de muestra", () => {
+it("paridad: los siete idiomas tienen catálogo y ninguno lleva lógica", () => {
   expect(Object.keys(CATALOGS)).toEqual([...LOCALES]);
-  const functions = [...reference]
-    .filter(([, leaf]) => typeof leaf === "function")
-    .map(([path]) => path);
-  expect(Object.keys(SAMPLES).sort()).toEqual(functions.sort());
+  // Solo datos: `leaves` no admite más que textos y formas plurales.
+  for (const locale of LOCALES)
+    expect(leaves(CATALOGS[locale]).length).toBe(reference.size);
 });
 
 it.each(LOCALES)(
@@ -47,27 +63,32 @@ it.each(LOCALES)(
 
 it.each(LOCALES)("paridad: «%s» no tiene ningún texto vacío", (locale) => {
   for (const [path, leaf] of leaves(CATALOGS[locale]))
-    for (const text of renderings(path, leaf))
-      expect(text.trim(), path).not.toBe("");
+    for (const text of textsOf(leaf)) expect(text.trim(), path).not.toBe("");
 });
 
 it.each(LOCALES)(
-  "paridad: «%s» conserva los huecos, las marcas y los datos de cada entrada",
+  "paridad: «%s» conserva los huecos y las marcas de cada entrada",
   (locale) => {
+    // Con los mismos huecos, cada dato que enseña el castellano llega también
+    // al otro idioma: los rellena la misma llamada.
     for (const [path, leaf] of leaves(CATALOGS[locale])) {
       const original = reference.get(path);
       if (original === undefined) throw new Error(path);
-      const expected = renderings(path, original);
-      renderings(path, leaf).forEach((text, index) => {
-        const source = expected[index] ?? "";
-        expect(tokens(text), path).toEqual(tokens(source));
-        // Un dato que el castellano enseña, el otro idioma también.
-        for (const datum of dataOf(SAMPLES[path]?.[index] ?? []))
-          if (source.includes(datum)) expect(text, path).toContain(datum);
-      });
+      expect(tokens(leaf), path).toEqual(tokens(original));
     }
   },
 );
+
+it("paridad: una forma plural con un hueco que `es` no tiene se detecta", () => {
+  expect(tokens({ one: "{a}", other: "{a} {count}" })).toEqual([
+    "{a}",
+    "{count}",
+  ]);
+  expect(tokens({ other: "{a} {b}" })).not.toEqual(
+    tokens({ one: "{a}", other: "{a}" }),
+  );
+  expect(() => leaves({ entry: () => "texto" })).toThrow("entry");
+});
 
 /** Rutas cuyo texto es idéntico al castellano en todas sus muestras. */
 function sameAsSpanish(locale: Locale): string[] {
@@ -76,8 +97,7 @@ function sameAsSpanish(locale: Locale): string[] {
       const original = reference.get(path);
       return (
         original !== undefined &&
-        renderings(path, leaf).join("\n") ===
-          renderings(path, original).join("\n")
+        textsOf(leaf).join("\n") === textsOf(original).join("\n")
       );
     })
     .map(([path]) => path)
@@ -98,6 +118,13 @@ it("paridad: las listas de coincidencias son una parte pequeña de cada catálog
 });
 
 it("el porcentaje lleva el signo decimal del idioma", () => {
-  expect(CATALOGS.es.exposure.percent("66,67")).toBe("66,67 %");
-  expect(CATALOGS.en.exposure.percent("66,67")).toBe("66.67%");
+  const percent = (locale: Locale) => {
+    const format = formatFor(locale);
+    return format.text(messagesFor(locale).exposure.percent, {
+      value: format.hundredths(6667),
+    });
+  };
+  expect(percent("es")).toBe("66,67 %");
+  expect(percent("en")).toBe("66.67%");
+  expect(percent("oc-aranes")).toBe("66,67 %");
 });

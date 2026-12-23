@@ -9,8 +9,8 @@ export const app = {
     viewer: "Comprobar una entrega",
   },
   motto: "Comparte un mensaje. Conserva el resto en privado.",
-  zoomIn: (percent: number) => `Ampliar al ${percent} %`,
-  zoomOut: (percent: number) => `Volver al ${percent} %`,
+  zoomIn: "Ampliar al {percent} %",
+  zoomOut: "Volver al {percent} %",
   locked: "Bloqueado",
   unlocked: "Almacén abierto",
   lock: "Bloquear",
@@ -54,14 +54,14 @@ export const confirm = {
 } as const;
 
 export const pager = {
-  page: (number: number) => `Página ${number}`,
+  page: "Página {number}",
 } as const;
 
 export const lines = {
   label: "Mensajes",
-  position: (position: number) => `Posición ${position}`,
+  position: "Posición {position}",
   private: "Mensaje privado",
-  alias: (alias: string) => `Alias ${alias}`,
+  alias: "Alias {alias}",
   added: "Nuevo",
   authorized: "Ya autorizado",
   sourceOnly: "Solo tú",
@@ -74,7 +74,7 @@ export const exposure = {
   shared: "Mensajes compartidos o reservados",
   private: "Mensajes privados",
   kept: "Mensajes conservados en privado",
-  percent: (value: string) => `${value} %`,
+  percent: "{value} %",
   dates: "Fechas de cabecera compartidas",
   names: "Nombres originales de cabecera compartidos",
   note: "Es un recuento de mensajes, no una medida de anonimato. Incluye lo autorizado antes y esta propuesta; no confirma recepción. Los nombres, fechas y otros datos escritos dentro del cuerpo se mantienen.",

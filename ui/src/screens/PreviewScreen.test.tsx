@@ -133,7 +133,7 @@ it("una ampliación avisa de que no prueba identidad y se puede autorizar o dene
             total: 3,
             shared: 2,
             private: 1,
-            private_percent: "33,33",
+            private_hundredths: 3333,
           }),
         }),
       },

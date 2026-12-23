@@ -17,10 +17,27 @@ import type {
   Line,
   Preview,
   ReviewRow,
-  Screen,
-  ScreenOf,
-  View,
+  ScreenOf as ReadScreenOf,
+  View as ReadView,
+  Wire,
+  WireScreen,
+  WireView,
 } from "../ipc/types";
+
+/**
+ * Las pruebas hacen de núcleo: escriben la proyección como viaja, con los
+ * campos que la interfaz no lee (`error_code`, `stage`) a la vista.
+ */
+export type View = WireView;
+export type Screen = WireScreen;
+export type ScreenOf<T extends Screen["type"]> = ReadScreenOf<T, Wire>;
+
+/**
+ * La misma proyección tal como la tiene la interfaz al recibirla: los datos
+ * no cambian, solo el tipo de lo que no lee. Es lo que hace `dispatch` al
+ * dar tipo a la respuesta del núcleo; por eso aquí hace falta afirmarlo.
+ */
+export const received = (view: View): ReadView => view as unknown as ReadView;
 
 /** Proyección sintética: pantalla inicial bloqueada salvo lo que se indique. */
 export function viewOf(overrides: Partial<View> = {}): View {
@@ -28,7 +45,7 @@ export function viewOf(overrides: Partial<View> = {}): View {
     mode: null,
     locked: true,
     screen: { type: "home" },
-    message: "",
+    notice: null,
     error: null,
     error_code: null,
     help: null,
@@ -65,6 +82,8 @@ export const core = {
   fail: null as "reject" | "throw" | null,
   /** Avisos del núcleo a los que la interfaz se ha suscrito. */
   listeners: new Map<string, () => void>(),
+  /** Cada alta y cada baja de un aviso, en orden: `+nombre` y `-nombre`. */
+  subscriptions: [] as string[],
   zoom: vi.fn<(scale: number) => Promise<void>>(),
 };
 
@@ -95,8 +114,10 @@ vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn((name: string, callback: () => void) => {
     if (core.fail) return Promise.reject(new Error("Fallo ficticio"));
     core.listeners.set(name, callback);
+    core.subscriptions.push(`+${name}`);
     // Cada baja retira solo su propia suscripción, como hace Tauri.
     return Promise.resolve(() => {
+      core.subscriptions.push(`-${name}`);
       if (core.listeners.get(name) === callback) core.listeners.delete(name);
     });
   }),
@@ -111,6 +132,7 @@ beforeEach(() => {
   core.latency = null;
   core.fail = null;
   core.listeners.clear();
+  core.subscriptions = [];
   core.zoom.mockReset().mockResolvedValue(undefined);
 });
 
@@ -175,7 +197,7 @@ export function previewOf(overrides: Partial<Preview> = {}): Preview {
 
 /** Informe de exposición sintético: nada de la cabecera queda compartido. */
 export function exposureOf(
-  counts: Pick<Exposure, "total" | "shared" | "private" | "private_percent">,
+  counts: Pick<Exposure, "total" | "shared" | "private" | "private_hundredths">,
 ): Exposure {
   return { ...counts, dates_shared: 0, names_shared: 0 };
 }
@@ -197,7 +219,7 @@ export function demoOf(
       total: 3,
       shared: 2,
       private: 1,
-      private_percent: "33,33",
+      private_hundredths: 3333,
     }),
     // Lo que el núcleo señala en cada paso del ejemplo.
     authorized: phase === "requested" ? [3] : [],

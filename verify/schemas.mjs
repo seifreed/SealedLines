@@ -1,26 +1,10 @@
+// Adaptador de Node de los contratos: lee `schemas/` y los compila con Ajv al primer uso.
 import { readFileSync } from "node:fs";
 import Ajv from "ajv/dist/2020.js";
+import { SCHEMAS } from "./contracts.mjs";
 import { VerifyError } from "./errors.mjs";
 
-/** @import { ValidateFunction } from "ajv/dist/2020.js" */
-
-// Los cinco contratos v1 y los tres que cambian en la versión 2. Cabecera y revelación son comunes.
-export const SCHEMAS = /** @type {const} */ ([
-  "envelope",
-  "header",
-  "delivery",
-  "receipt",
-  "disclosure",
-  "envelope-v2",
-  "delivery-v2",
-  "receipt-v2",
-]);
-
-/**
- * Nombre de un contrato de `schemas/`.
- * @typedef {(typeof SCHEMAS)[number]} SchemaName
- */
-/** @typedef {Record<SchemaName, ValidateFunction>} Validators */
+/** @import { SchemaName, Validate, Validators } from "./contracts.mjs" */
 
 /** @type {Validators | null} */
 let validators = null;
@@ -46,7 +30,7 @@ export function loadValidators() {
   if (validators) return validators;
   try {
     const ajv = new Ajv({ strict: true });
-    const loaded = /** @type {Validators} */ ({});
+    const loaded = /** @type {Record<SchemaName, Validate>} */ ({});
     for (const name of SCHEMAS) loaded[name] = ajv.compile(readSchema(name));
     return (validators = loaded);
   } catch (error) {

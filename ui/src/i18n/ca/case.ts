@@ -1,12 +1,7 @@
 // Expediente y revisión previa a una salida, en catalán.
-import { listFor } from "../list";
-import type { Messages } from "../messages";
-import { pluralFor } from "../plural";
+import type { Catalog } from "../messages";
 
-const plural = pluralFor("ca");
-const list = listFor("ca");
-
-export const caseFile: Messages["caseFile"] = {
+export const caseFile: Catalog["caseFile"] = {
   eyebrow: {
     source: "Només tu · expedient de font",
     viewer: "Lectura vinculada al rebut",
@@ -50,26 +45,26 @@ export const caseFile: Messages["caseFile"] = {
     viewer: "Posicions del tram",
   },
   request: {
-    message: (position) => `Missatge ${position}`,
+    message: "Missatge {position}",
     ask: "Demana aquest missatge",
-    title: (position) => `Demana el missatge ${position}`,
+    title: "Demana el missatge {position}",
     body: "Es crearà una petició sense text, àlies ni dades de contacte. Fes-la arribar pel teu compte a la font. «Confirma» desa un fitxer; també la pots mostrar com a codis a la càmera de la font.",
   },
   previous: {
-    context: (position) => `Context de ${position}`,
+    context: "Context de {position}",
     ask: "Demana l'anterior",
-    title: (position) => `Demana l'anterior a ${position}`,
+    title: "Demana l'anterior a {position}",
     body: "Es demanarà únicament la posició contigua anterior. «Confirma» desa un fitxer; també la pots mostrar com a codis a la càmera de la font.",
     start: "És l'inici del tram.",
     visible: "L'anterior ja és visible.",
   },
   authorized: {
     title: "Ja autoritzat o reservat per exportar",
-    count: (authorized, total) =>
-      `${authorized} de ${plural(total, {
-        one: `${total} posició`,
-        other: `${total} posicions`,
-      })}. L'escriptura local no confirma la recepció.`,
+    count: {
+      one: "{authorized} de {count} posició. L'escriptura local no confirma la recepció.",
+      other:
+        "{authorized} de {count} posicions. L'escriptura local no confirma la recepció.",
+    },
     label: "Acumulat autoritzat",
     shareAgain: "Comparteix amb una altra persona",
     shareAgainNote:
@@ -82,7 +77,7 @@ export const caseFile: Messages["caseFile"] = {
       pendiente: "pendent",
       cancelada: "cancel·lada",
     },
-    row: (position, state) => `Missatge ${position} · ${state}`,
+    row: "Missatge {position} · {state}",
     cancel: "Cancel·la la petició",
     cancelBody:
       "Una resposta no s'incorporarà fins que es reactivi aquesta mateixa petició.",
@@ -98,8 +93,8 @@ export const caseFile: Messages["caseFile"] = {
       pending: "Lliurament inicial · Pendent de reintent",
     },
     other: {
-      written: (operation) => `Operació ${operation} · Escrita localment`,
-      pending: (operation) => `Operació ${operation} · Pendent de reintent`,
+      written: "Operació {operation} · Escrita localment",
+      pending: "Operació {operation} · Pendent de reintent",
     },
     retry: "Revisa i repeteix l'exportació",
   },
@@ -108,26 +103,26 @@ export const caseFile: Messages["caseFile"] = {
     "No es poden retirar les còpies ja compartides. Si elimines l'expedient de font, no el podràs ampliar.",
 };
 
-export const preview: Messages["preview"] = {
+export const preview: Catalog["preview"] = {
   eyebrow: {
     delivery: "Resum verificat · sense contingut fins que es desi",
     outgoing: "Revisió abans de compartir",
   },
-  positions: (positions) => list(positions),
   title: {
-    grant: (positions, count) =>
-      `Comparteix només ${plural(count, { one: "el", other: "els" })} ${positions}`,
+    grant: {
+      one: "Comparteix només el {positions}",
+      other: "Comparteix només els {positions}",
+    },
     delivery: "Conserva aquest lliurament",
     outgoing: "El que podrà llegir",
   },
   summary: {
-    labelled: (count) =>
-      `Destinatari previst segons la teva etiqueta: {label}. ${plural(count, {
-        one: "Posició",
-        other: "Posicions",
-      })}: {positions}.`,
-    plain: (positions, count) =>
-      `${plural(count, { one: "Posició", other: "Posicions" })}: ${positions}.`,
+    labelled: {
+      one: "Destinatari previst segons la teva etiqueta: {label}. Posició: {positions}.",
+      other:
+        "Destinatari previst segons la teva etiqueta: {label}. Posicions: {positions}.",
+    },
+    plain: { one: "Posició: {positions}.", other: "Posicions: {positions}." },
   },
   unproven:
     "Aquesta petició no prova la identitat. Comprova qui te l'ha enviada.",

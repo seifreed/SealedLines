@@ -1,7 +1,7 @@
 // Diálogos de protección en inglés: borrado de pánico y frase de coacción.
-import type { Messages } from "../messages";
+import type { Catalog } from "../messages";
 
-export const panic: Messages["panic"] = {
+export const panic: Catalog["panic"] = {
   title: "Panic wipe",
   scope:
     "You are about to destroy the encrypted vaults on this device: case files, signing keys, requests and pending outputs. The passphrase is not needed.",
@@ -18,7 +18,7 @@ export const panic: Messages["panic"] = {
   all: "Erase both vaults",
 };
 
-export const duress: Messages["duress"] = {
+export const duress: Catalog["duress"] = {
   title: "Duress phrase",
   purpose:
     "This is a second phrase for when someone forces you to open the application. If you type it instead of your own when unlocking this mode, the vaults of both modes are destroyed and an empty one opens, as on a fresh install.",

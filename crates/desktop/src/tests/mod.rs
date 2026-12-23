@@ -10,7 +10,7 @@ use sealedlines_diagnostics::testing::{capture, capture_lines, named};
 use sealedlines_diagnostics::{Config, Format};
 use sealedlines_protocol::{
     Decision, FrozenLine, Operation, SourceCase,
-    codes::{self, CodeError, Matrix},
+    codes::{self, Matrix},
     test_support::{Document, FormatVersion as _, SystemTimed as _, issue_v1, read_document},
     transcript::ImportError,
 };
@@ -31,6 +31,7 @@ mod actions;
 mod diagnostics;
 mod flows;
 mod format;
+mod messages;
 mod panic_duress;
 mod ports;
 mod projection;
@@ -188,11 +189,7 @@ impl Desk {
     /// Ejecuta una acción que debe aceptarse y devuelve su proyección.
     fn run(&mut self, action: Action) -> View {
         let view = self.attempt(action);
-        assert!(
-            view.error.is_none(),
-            "{}",
-            view.error.as_deref().unwrap_or("")
-        );
+        assert_eq!(view.error, None);
         view
     }
     /// Elige el modo y abre su almacén, creándolo si hace falta.
@@ -462,11 +459,7 @@ impl Recorder {
     }
     fn ok(&mut self, desk: &mut Desk, action: Action) -> View {
         let view = self.act(desk, action);
-        assert!(
-            view.error.is_none(),
-            "{}",
-            view.error.as_deref().unwrap_or("")
-        );
+        assert_eq!(view.error, None);
         view
     }
     fn collect_ids(&mut self, view: &View) {

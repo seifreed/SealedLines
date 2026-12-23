@@ -3,7 +3,6 @@
 //! la proyección y ejecuta después la acción real.
 use super::*;
 use crate::failure::Failure;
-use sealedlines_protocol::transcript::Warning;
 
 /// Aprobar confirmando que todo el tramo quedará visible.
 const APPROVE_ALL: Decision = Decision::Approve { confirm_all: true };
@@ -425,7 +424,7 @@ fn projection_import_rows_cite_lines_and_flag_invisible_text() {
         assert_eq!(row.lines, Some((row.first_line, row.last_line)));
         assert_eq!(
             row.invisible,
-            row.warnings.contains(&view::warning(&Warning::Invisible))
+            row.warnings.contains(&ImportWarning::Invisible)
         );
     }
     let telegram = include_bytes!("../../../../examples/telegram/result.json");
@@ -569,7 +568,9 @@ fn projection_range_bounds_are_the_ones_the_review_accepts() {
     let Screen::Import { bounds, total, .. } = desk.import(".txt", &transcript(7)).screen else {
         panic!("Revisión de la importación")
     };
-    let RangeBounds { first, last } = bounds;
+    let Some(RangeBounds { first, last }) = bounds else {
+        panic!("Extremos del tramo")
+    };
     assert_eq!((first, last, total), (1, 7, 7));
     let mut prepare = |start, end| {
         desk.attempt(Action::PrepareRange(PrepareRange { start, end }))
@@ -666,7 +667,7 @@ fn projection_exposure_header_fields_are_what_a_delivery_carries() {
 fn projection_demo_script_names_the_positions_the_example_uses() {
     let mut desk = Desk::memory();
     let walk = |view: View| {
-        let message = view.message.clone();
+        let notice = view.notice;
         let Screen::Demo {
             stage,
             phase,
@@ -681,7 +682,7 @@ fn projection_demo_script_names_the_positions_the_example_uses() {
         };
         // El informe cuenta los tres mensajes del tramo, nunca el relleno.
         assert_eq!(exposure.total, 3);
-        (stage, phase, script, lines, proposed, message)
+        (stage, phase, script, lines, proposed, notice)
     };
     // Al empezar solo está a la vista la posición entregada.
     // El lector tiene delante las dieciséis posiciones del recibo v2: el
@@ -704,9 +705,14 @@ fn projection_demo_script_names_the_positions_the_example_uses() {
         (script.clone(), &[script.requested][..])
     );
     // Concedida, lo que sigue privado es lo que el guion dice que no se entrega.
-    let (stage, phase, _, lines, _, message) = walk(step(&mut desk, true));
+    let (stage, phase, _, lines, _, notice) = walk(step(&mut desk, true));
     assert_eq!((stage, phase), (2, DemoPhase::Granted));
     assert_eq!(lines.len(), 16);
     assert_eq!(revealed(&lines), [script.requested, script.delivered]);
-    assert!(message.ends_with(&format!("Solo se añade {:02}", script.requested)));
+    assert_eq!(
+        notice,
+        Some(Notice::DemoGranted {
+            position: script.requested
+        })
+    );
 }

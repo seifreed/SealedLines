@@ -1,26 +1,19 @@
 // Importación en gallego: ayuda de lectura, revisión, tramo y borrador.
-import type { Messages } from "../messages";
-import { numbersFor } from "../number";
-import { pluralFor } from "../plural";
+import type { Catalog } from "../messages";
 
-const plural = pluralFor("gl");
-const numbers = numbersFor("gl", " ");
-
-export const importHelp: Messages["importHelp"] = {
+export const importHelp: Catalog["importHelp"] = {
   title: "Non puidemos ler este ficheiro",
   reasons: {
-    input: () =>
+    input:
       "Ese ficheiro non se pode abrir como conversa. Pode que sexa un cartafol, un ficheiro comprimido ou un tipo de ficheiro distinto.",
-    encoding: () =>
+    encoding:
       "O ficheiro non contén texto que poidamos ler. Pode que se abrise e se gardase con outro programa despois de exportalo.",
-    header: () =>
+    header:
       "Non recoñecemos este ficheiro como unha conversa exportada de WhatsApp. As súas liñas non comezan coa data, a hora e o nome como nunha exportación.",
-    json: () =>
-      "Non recoñecemos este ficheiro como un chat exportado de Telegram. Ten que ser o ficheiro result.json dun só chat, non de toda a conta.",
-    size: ({ maxBytes }) =>
-      `O ficheiro ocupa máis de ${numbers.megabytes(maxBytes)} MB. Non lemos só unha parte: non se leu nada.`,
-    count: ({ maxRecords }) =>
-      `A conversa ten máis de ${numbers.integer(maxRecords)} mensaxes. Non lemos só unha parte: non se leu nada.`,
+    json: "Non recoñecemos este ficheiro como un chat exportado de Telegram. Ten que ser o ficheiro result.json dun só chat, non de toda a conta.",
+    size: "O ficheiro ocupa máis de {megabytes} MB. Non lemos só unha parte: non se leu nada.",
+    count:
+      "A conversa ten máis de {records} mensaxes. Non lemos só unha parte: non se leu nada.",
   },
   expectedTitle: "Que ficheiro agardabamos",
   expected:
@@ -42,11 +35,7 @@ export const importHelp: Messages["importHelp"] = {
     "<strong>Non se gardou nada.</strong> O teu ficheiro segue onde estaba, sen cambios, e a aplicación non conserva ningunha copia.",
 };
 
-/** Líneas del archivo que ocupa un registro: una sola o un intervalo. */
-const fileSpan = ([first, last]: readonly [number, number]) =>
-  first === last ? `liña ${first}` : `liñas ${first}–${last}`;
-
-export const review: Messages["review"] = {
+export const review: Catalog["review"] = {
   eyebrow: "Só ti · revisión do ficheiro en memoria",
   title: "Revisa antes de fixar o tramo",
   sources: {
@@ -54,16 +43,15 @@ export const review: Messages["review"] = {
     ios: "WhatsApp (formato de iPhone)",
     telegram: "Telegram Desktop",
   },
-  summary: (total, source) =>
-    `${plural(total, {
-      one: `${total} rexistro`,
-      other: `${total} rexistros`,
-    })} · orixe: ${source}. Os eventos e os anexos son barreiras. Non se poden saltar.`,
+  summary: {
+    one: "{count} rexistro · orixe: {source}. Os eventos e os anexos son barreiras. Non se poden saltar.",
+    other:
+      "{count} rexistros · orixe: {source}. Os eventos e os anexos son barreiras. Non se poden saltar.",
+  },
   dateQuestion: {
     title: "Como están escritas as datas deste ficheiro?",
-    body: (first, second) =>
-      `No ficheiro aparece a data «${first}/${second}» e nada nel permite saber que número é o día. Non o adiviñamos: elíxeo ti.`,
-    option: (day, month) => `Día ${day} do mes ${month}`,
+    body: "No ficheiro aparece a data «{first}/{second}» e nada nel permite saber que número é o día. Non o adiviñamos: elíxeo ti.",
+    option: "Día {day} do mes {month}",
     pending: "Ata que elixas non se pode revisar ningún tramo.",
   },
   dateOrder: {
@@ -73,12 +61,18 @@ export const review: Messages["review"] = {
   },
   search: "Buscar neste ficheiro",
   searchSubmit: "Buscar",
-  record: (record, fileLines, barrier) =>
-    `Rexistro ${record}${fileLines ? ` · ${fileSpan(fileLines)}` : ""}${barrier ? " · Barreira" : ""}`,
+  /** Título de un registro: sin líneas que citar, con una o con un intervalo. */
+  record: {
+    plain: "Rexistro {record}",
+    line: "Rexistro {record} · liña {first}",
+    lines: "Rexistro {record} · liñas {first}–{last}",
+  },
+  /** Título de un registro que es una barrera. */
+  barrier: "{title} · Barreira",
   truncated:
     "Vista limitada pola lonxitude. Este rexistro é unha barreira; non se recortou o ficheiro.",
   invisible: "Ver os caracteres invisibles como códigos",
-  invisibleCode: (code) => `[${code}]`,
+  invisibleCode: "[{code}]",
   markBarrier: "Marcar como evento ou anexo",
   previous: "Anterior",
   next: "Seguinte",
@@ -88,7 +82,7 @@ export const review: Messages["review"] = {
   cancel: "Cancelar a importación",
 };
 
-export const range: Messages["range"] = {
+export const range: Catalog["range"] = {
   title: "Confirma a interpretación",
   note: "Os nomes, teléfonos ou outros datos escritos dentro das mensaxes seguirán visibles se as compartes. Se a separación entre autor e corpo é incorrecta, cancela ou elixe outro tramo.",
   checks: {
@@ -101,19 +95,18 @@ export const range: Messages["range"] = {
   accept: "Aceptar a interpretación e descartar o ficheiro",
 };
 
-export const draft: Messages["draft"] = {
+export const draft: Catalog["draft"] = {
   eyebrow: "Só ti · borrador sen gardar",
   title: "Elixe o que vas compartir",
   label: "Etiqueta privada do destinatario",
   placeholder: "Por exemplo, Redacción A",
   labelNote:
     "Usa unha etiqueta breve sen nomes reais. Nunca viaxa no ficheiro.",
-  share: (position) => `Compartir a mensaxe ${position}`,
-  count: (chosen, total) =>
-    `Vas compartir ${chosen} de ${plural(total, {
-      one: `${total} mensaxe`,
-      other: `${total} mensaxes`,
-    })}.`,
+  share: "Compartir a mensaxe {position}",
+  count: {
+    one: "Vas compartir {chosen} de {count} mensaxe.",
+    other: "Vas compartir {chosen} de {count} mensaxes.",
+  },
   discard: "Descartar o borrador",
   preview: "Ver como destinatario",
 };

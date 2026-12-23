@@ -1,12 +1,7 @@
 // Pantallas de entrada en euskera: inicio, almacén, expedientes y ejemplo.
-import { listFor } from "../list";
-import type { Messages } from "../messages";
-import { pluralFor } from "../plural";
+import type { Catalog } from "../messages";
 
-const plural = pluralFor("eu");
-const list = listFor("eu");
-
-export const home: Messages["home"] = {
+export const home: Catalog["home"] = {
   eyebrow: "Pribatutasuna, posizioz posizio",
   title: "Eman testuingurua.{break}Gorde zure intimitatea.",
   intro:
@@ -23,17 +18,17 @@ export const home: Messages["home"] = {
   promise: "Konturik, sinkronizaziorik eta bidalketa automatikorik gabe.",
 };
 
-export const unlock: Messages["unlock"] = {
+export const unlock: Catalog["unlock"] = {
   eyebrow: "Modu honen biltegi independentea",
   title: { existing: "Biltegia desblokeatu", fresh: "Biltegi zifratua sortu" },
-  advice: (minChars, maxBytes) =>
-    `Erabili pasaesaldi luze eta bakar bat: gutxienez ${minChars} karaktere eta gehienez ${maxBytes} byte. Ez dago urruneko berreskuratzerik. Bidalitako kopiak jasotzen dituenak irakur ditzake.`,
+  advice:
+    "Erabili pasaesaldi luze eta bakar bat: gutxienez {minChars} karaktere eta gehienez {maxBytes} byte. Ez dago urruneko berreskuratzerik. Bidalitako kopiak jasotzen dituenak irakur ditzake.",
   phrase: "Biltegiaren pasaesaldia",
   confirmation: "Errepikatu pasaesaldia",
   submit: { existing: "Desblokeatu", fresh: "Biltegia sortu" },
 };
 
-export const cases: Messages["cases"] = {
+export const cases: Catalog["cases"] = {
   title: "Zure espedienteak",
   import: "Elkarrizketa inportatu",
   open: {
@@ -47,19 +42,25 @@ export const cases: Messages["cases"] = {
   next: "Hurrengo orrialdea",
 };
 
-export const demo: Messages["demo"] = {
+export const demo: Catalog["demo"] = {
   eyebrow: "Fikziozko adibidea · memorian soilik",
   title: {
     decision: "Iturriak erabakitzen du testuinguruari buruz",
     reading: "Egiaztatu eta eskatu testuingurua",
   },
   stages: {
-    delivered: ({ delivered }) =>
-      `${delivered} baino ez da partekatu. Zeri egiten dio erreferentzia «horrek»?`,
-    requested: ({ delivered, requested, withheld }) =>
-      `${delivered} lehendik baimenduta dago. ${requested} soilik gehitzea proposatzen da; ${plural(withheld.length, { one: `${list(withheld)} posizioak pribatu jarraitzen du`, other: `${list(withheld)} posizioek pribatu jarraitzen dute` })}.`,
-    granted: ({ requested, withheld }) =>
-      `${requested} mezua bat dator hasierako hartu-agiriarekin. ${plural(withheld.length, { one: `${list(withheld)} posizioak pribatu jarraitzen du`, other: `${list(withheld)} posizioek pribatu jarraitzen dute` })}.`,
+    delivered:
+      "{delivered} baino ez da partekatu. Zeri egiten dio erreferentzia «horrek»?",
+    requested: {
+      one: "{delivered} lehendik baimenduta dago. {requested} soilik gehitzea proposatzen da; {withheld} posizioak pribatu jarraitzen du.",
+      other:
+        "{delivered} lehendik baimenduta dago. {requested} soilik gehitzea proposatzen da; {withheld} posizioek pribatu jarraitzen dute.",
+    },
+    granted: {
+      one: "{requested} mezua bat dator hasierako hartu-agiriarekin. {withheld} posizioak pribatu jarraitzen du.",
+      other:
+        "{requested} mezua bat dator hasierako hartu-agiriarekin. {withheld} posizioek pribatu jarraitzen dute.",
+    },
   },
   reading: "Adibidearen irakurketa",
   receipt: "Hartu-agiriaren identifikatzailea: {id}",
@@ -67,10 +68,10 @@ export const demo: Messages["demo"] = {
   filesLabel: "Hartzaileak ezagutzen dituen fitxategiak",
   filesNote:
     "Hauek dira hartzaileak ezagutzen dituen adibideko fitxategi osoak, bere eskaera lokala barne. Hutsuneak hartu-agiriaren posizioak dira eta betegarria dute: ez dute agerian uzten tarteak zenbat mezu dituen, ezta non hasten den ere. Ez dute goiburuko izenik, ezta datarik ere. Ageriko gorputzek pertsonak identifika ditzakete.",
-  file: (number) => `${number}. fikziozko fitxategia`,
-  request: (position) => `Aurrekoa eskatu: ${position}`,
+  file: "{number}. fikziozko fitxategia",
+  request: "Aurrekoa eskatu: {position}",
   deny: "Ukatu erantzunik gabe",
-  approve: (position) => `${position} soilik partekatu`,
+  approve: "{position} soilik partekatu",
   tampered: "Aldatutako kopia bat egiaztatu",
   otherReceipt: "Beste hartu-agiri batekin jarraitzen saiatu",
   backToReading: "Itzuli baliozko irakurketara",

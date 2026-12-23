@@ -3,7 +3,7 @@ use super::super::{
     action::{DesktopMode, WipeScope, payload::SetDuress},
     controller::Controller,
     failure::{Failure, no_mode},
-    view::Screen,
+    view::{Notice, Screen},
 };
 use sealedlines_app::session::{self, Wipe};
 
@@ -15,7 +15,7 @@ impl Controller {
         self.lock();
         self.session.mode = None;
         self.display.screen = Screen::Home {};
-        self.display.message.clear();
+        self.display.notice = None;
         wipe.run(&*self.adapters.gate)?;
         Ok(())
     }
@@ -29,14 +29,14 @@ impl Controller {
             duress.phrase,
             &duress.confirmation,
         )?;
-        self.display.message = "Frase de coacción guardada. Si alguien te obliga a abrir este modo, escríbela en lugar de la tuya".into();
+        self.display.notice = Some(Notice::DuressSaved);
         Ok(())
     }
     pub(super) fn clear_duress(&mut self) -> Result<(), Failure> {
         self.vault()?;
         let mode = self.session.mode.ok_or_else(no_mode)?.core();
         session::clear_duress(&*self.adapters.gate, mode)?;
-        self.display.message = "Este modo ya no tiene frase de coacción".into();
+        self.display.notice = Some(Notice::DuressCleared);
         Ok(())
     }
 }

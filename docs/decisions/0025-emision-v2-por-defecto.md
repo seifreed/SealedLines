@@ -24,6 +24,8 @@ La v2 es la función del proyecto que más reduce lo que aprende quien recibe: o
    | `preview.cumulative` y su `exposure` | Solo los mensajes del tramo: el informe de exposición cuenta mensajes, nunca relleno | `SourceCase::span_with` |
    | Reintento y paso de consentimiento del ejemplo | Los mensajes del tramo con lo ya entregado a la vista | `SourceCase::span_with` |
 
+   La [decisión 0026](0026-mensajes-por-clave.md) cambia la fila de `preview.cumulative`: lleva todas las posiciones del recibo, las mismas que `preview.lines`; `exposure` sigue saliendo de `span_with`.
+
    La presentación ya no numera nada de un expediente: `view/line.rs` solo numera un borrador, que todavía no tiene recibo.
 
 5. **El borrador se elige por número de orden y el caso de uso lo traduce.** `preview_initial` sigue recibiendo en `slots` los números que la persona marcó en su borrador (1 a `t`). El caso de uso emite el recibo y los convierte con `SourceCase::position_of`. Un número que no es de ningún mensaje se rechaza como antes (`PROTO_PROFILE`, que el controlador muestra como «Revisa la etiqueta del destinatario y elige al menos un mensaje»): nunca selecciona relleno. El contrato IPC no cambia de forma.

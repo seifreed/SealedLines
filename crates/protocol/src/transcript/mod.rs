@@ -9,7 +9,7 @@ mod whatsapp;
 
 use crate::entropy;
 
-pub use crate::limits::{INPUT_LIMIT, RECORD_LIMIT};
+pub use crate::limits::{INPUT_LIMIT, LINE_LIMIT, PARTICIPANT_LIMIT, RECORD_LIMIT};
 pub use error::ImportError;
 use error::Rejection;
 pub use range::{Confirmations, RangeReview};
