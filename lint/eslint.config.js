@@ -11,12 +11,13 @@ import tseslint from "typescript-eslint";
 
 const root = new URL("..", import.meta.url).pathname;
 const UI = ["ui/src/**/*.{ts,tsx}", "vite.config.ts"];
+const LEGACY = ["ui/src/*.{ts,tsx}"];
 const TESTS = ["ui/src/**/*.test.{ts,tsx}", "ui/src/test/**"];
 const SCRIPTS = ["verify/**/*.mjs", "scripts/**/*.mjs", "lint/**/*.{js,mjs}"];
 
 /**
- * Reglas objetivo que el código aún no cumple. Avisan en lugar de fallar hasta
- * que el paquete de refactorización que las corrige las retire de esta lista.
+ * Reglas objetivo que las pantallas aún sin partir no cumplen. Avisan en lugar
+ * de fallar hasta que el paquete que las corrige las retire de esta lista.
  * No se desactivan ni se silencian en el código.
  */
 const PENDING = [
@@ -26,7 +27,6 @@ const PENDING = [
   "@typescript-eslint/no-this-alias",
   "@typescript-eslint/no-unnecessary-condition",
   "@typescript-eslint/no-unnecessary-type-assertion",
-  "@typescript-eslint/only-throw-error",
   "@typescript-eslint/prefer-optional-chain",
   "@typescript-eslint/require-await",
   "@typescript-eslint/unbound-method",
@@ -34,7 +34,6 @@ const PENDING = [
   "max-lines",
   "max-lines-per-function",
   "no-nested-ternary",
-  "one-var",
   "react-hooks/set-state-in-effect",
 ];
 
@@ -133,10 +132,17 @@ export default tseslint.config(
         { max: 400, skipBlankLines: true, skipComments: true },
       ],
       "max-lines-per-function": "off",
+      // El núcleo rechaza con un texto, no con un `Error`: se simula tal cual.
+      "@typescript-eslint/prefer-promise-reject-errors": [
+        "error",
+        { allowThrowingUnknown: true },
+      ],
     },
   },
   {
-    files: UI,
+    // Solo los archivos que quedan en la raíz de `ui/src`: las capas nuevas
+    // (`ipc/`, `state/`, `components/`, `lib/`, `test/`) ya cumplen todo.
+    files: LEGACY,
     rules: Object.fromEntries(PENDING.map((name) => [name, "warn"])),
   },
   {
