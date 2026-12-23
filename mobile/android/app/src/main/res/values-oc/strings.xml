@@ -14,6 +14,10 @@
     <string name="working">Se compròve…</string>
     <string name="file_unreadable">Non s\'a pogut daurir aguest fichèr.</string>
 
+    <!-- Selector de idioma -->
+    <string name="language_label">Idiòma</string>
+    <string name="language_system">Eth deth sistèma</string>
+
     <!-- Lectura con la cámara -->
     <string name="scan_title">Liéger damb era camèra</string>
     <string name="scan_hint">Apunta entàs còdis dera auta pantalha e mantie eth telefon quiet. Es imatges que s\'analisen aciu e non se sauven cap.</string>

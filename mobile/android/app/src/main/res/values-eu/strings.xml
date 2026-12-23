@@ -14,6 +14,10 @@
     <string name="working">Egiaztatzen…</string>
     <string name="file_unreadable">Ezin izan da fitxategi hori ireki.</string>
 
+    <!-- Selector de idioma -->
+    <string name="language_label">Hizkuntza</string>
+    <string name="language_system">Sistemarena</string>
+
     <!-- Lectura con la cámara -->
     <string name="scan_title">Kamerarekin irakurri</string>
     <string name="scan_hint">Zuzendu beste pantailako kodeetara eta eutsi telefonoari geldirik. Irudiak hemen aztertzen dira eta ez dira gordetzen.</string>

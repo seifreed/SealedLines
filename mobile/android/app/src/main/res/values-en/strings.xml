@@ -14,6 +14,10 @@
     <string name="working">Checking…</string>
     <string name="file_unreadable">That file could not be opened.</string>
 
+    <!-- Selector de idioma -->
+    <string name="language_label">Language</string>
+    <string name="language_system">System language</string>
+
     <!-- Lectura con la cámara -->
     <string name="scan_title">Read with the camera</string>
     <string name="scan_hint">Point at the codes on the other screen and hold the phone still. Images are analysed here and are not stored.</string>

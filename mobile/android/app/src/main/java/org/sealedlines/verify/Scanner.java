@@ -108,7 +108,8 @@ final class Scanner implements SurfaceHolder.Callback {
         container.addView(preview, new FrameLayout.LayoutParams(width, height, Gravity.CENTER));
     }
 
-    private static String pickCamera(CameraManager manager) throws CameraAccessException {
+    /** La cámara trasera o, si no hay, la primera. `null` si no hay ninguna. */
+    static String pickCamera(CameraManager manager) throws CameraAccessException {
         String fallback = null;
         for (String id : manager.getCameraIdList()) {
             Integer facing =
@@ -124,7 +125,7 @@ final class Scanner implements SurfaceHolder.Callback {
     }
 
     /** El mayor tamaño que el núcleo admite: más detalle para los códigos. */
-    private static Size pickSize(CameraManager manager, String id) throws CameraAccessException {
+    static Size pickSize(CameraManager manager, String id) throws CameraAccessException {
         StreamConfigurationMap map =
                 manager.getCameraCharacteristics(id)
                         .get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);

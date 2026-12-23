@@ -51,6 +51,7 @@ public final class MainActivity extends Activity implements Presenter.View {
         findViewById(R.id.compare).setOnClickListener(view -> compare());
         this.<TextView>findViewById(R.id.reference_input)
                 .setOnEditorActionListener((view, action, event) -> onEditorAction(view, action));
+        new LanguageMenu(this).attach();
         presenter.attach(this);
         if (savedInstanceState == null) {
             openFromIntent(getIntent());

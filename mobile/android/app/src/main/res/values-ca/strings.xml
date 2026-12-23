@@ -14,6 +14,10 @@
     <string name="working">S\'està comprovant…</string>
     <string name="file_unreadable">No s\'ha pogut obrir aquest fitxer.</string>
 
+    <!-- Selector de idioma -->
+    <string name="language_label">Llengua</string>
+    <string name="language_system">La del sistema</string>
+
     <!-- Lectura con la cámara -->
     <string name="scan_title">Llegeix amb la càmera</string>
     <string name="scan_hint">Apunta als codis de l\'altra pantalla i mantén el telèfon quiet. Les imatges s\'analitzen aquí i no es desen.</string>

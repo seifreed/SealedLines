@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Valenciano (ca-ES-valencia). Las claves `reject_` y `notice_` traducen los códigos que
+<!-- Valenciano (ca-ES-valencia). La carpeta lleva la escritura (Latn) y no la región: es la única forma que conserva la variante al compilar y que no desplaza al catalán de «ca-ES». Las claves `reject_` y `notice_` traducen los códigos que
      envía el núcleo Rust, con el mismo texto que la aplicación de escritorio. -->
 <resources>
 
@@ -13,6 +13,10 @@
     <string name="scope">Esta aplicació només comprova lliuraments inicials. Per a demanar context, incorporar ampliacions o preparar lliuraments, utilitza SealedLines d\'escriptori.</string>
     <string name="working">S\'està comprovant…</string>
     <string name="file_unreadable">No s\'ha pogut obrir eixe fitxer.</string>
+
+    <!-- Selector de idioma -->
+    <string name="language_label">Llengua</string>
+    <string name="language_system">La del sistema</string>
 
     <!-- Lectura con la cámara -->
     <string name="scan_title">Llig amb la càmera</string>

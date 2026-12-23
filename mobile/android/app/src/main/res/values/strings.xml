@@ -15,6 +15,18 @@
     <string name="working">Comprobando…</string>
     <string name="file_unreadable">No se pudo abrir ese archivo.</string>
 
+    <!-- Selector de idioma -->
+    <string name="language_label">Idioma</string>
+    <string name="language_system">El del sistema</string>
+    <!-- Cada idioma se nombra en ese mismo idioma: así se reconoce sin entender el activo. -->
+    <string name="language_es" translatable="false">Castellano</string>
+    <string name="language_en" translatable="false">English</string>
+    <string name="language_ca" translatable="false">Català</string>
+    <string name="language_valencia" translatable="false">Valencià</string>
+    <string name="language_eu" translatable="false">Euskara</string>
+    <string name="language_gl" translatable="false">Galego</string>
+    <string name="language_aranes" translatable="false">Aranés</string>
+
     <!-- Lectura con la cámara -->
     <string name="scan_title">Leer con la cámara</string>
     <string name="scan_hint">Apunta a los códigos de la otra pantalla y mantén el teléfono quieto. Las imágenes se analizan aquí y no se guardan.</string>

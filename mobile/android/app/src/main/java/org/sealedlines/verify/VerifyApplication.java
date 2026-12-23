@@ -17,13 +17,6 @@ import java.util.concurrent.Executors;
  * la abrió ya no exista.
  */
 public final class VerifyApplication extends Application {
-    /**
-     * Idiomas de la aplicación, los mismos que en el escritorio: castellano,
-     * inglés, catalán, valenciano, euskera, gallego y aranés. Cada uno tiene
-     * su carpeta `res/values-…`; el aranés se ofrece a cualquier occitano.
-     */
-    static final String LANGUAGES = "es,en,ca,ca-ES-valencia,eu,gl,oc";
-
     private Handler core;
     private Executor io;
 
@@ -38,14 +31,14 @@ public final class VerifyApplication extends Application {
     }
 
     /**
-     * Desde Android 14 los idiomas se pueden elegir en los ajustes de la
-     * aplicación aunque el sistema esté en otro; antes se sigue al sistema.
+     * Desde Android 14 los ajustes de la aplicación ofrecen estos idiomas
+     * aunque el sistema esté en otro. Además está el selector del inicio.
      */
     private void offerLanguages() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             getSystemService(LocaleManager.class)
                     .setOverrideLocaleConfig(
-                            new LocaleConfig(LocaleList.forLanguageTags(LANGUAGES)));
+                            new LocaleConfig(LocaleList.forLanguageTags(Languages.offered())));
         }
     }
 
