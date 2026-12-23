@@ -6,13 +6,13 @@
 use super::{
     error::{DuressError, VaultError},
     operation::{OperationId, Reservation, ReservedOutput},
+    phrase::Phrase,
 };
 use sealedlines_protocol::{SourceCase, ViewerCase};
 use std::{
     path::Path,
     time::{Duration, Instant},
 };
-use zeroize::Zeroizing;
 
 /// Lado de la conversación al que pertenece un almacén.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,24 +95,15 @@ pub trait StoreGate {
     fn exists(&self, mode: Mode) -> bool;
     /// Deja lista la carpeta privada donde viven los almacenes.
     fn prepare(&self) -> Result<(), DirectoryUnavailable>;
-    /// Crea el almacén del modo, sin frase de coacción.
-    fn create(
-        &self,
-        mode: Mode,
-        phrase: Zeroizing<String>,
-        confirmation: Zeroizing<String>,
-    ) -> Result<OpenStore, VaultError>;
+    /// Crea el almacén del modo, sin frase de coacción. Quien llama ya ha
+    /// comprobado que la persona repitió la frase.
+    fn create(&self, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError>;
     /// Abre el almacén del modo. Con la frase de coacción destruye los
     /// almacenes y entrega uno vacío, sin que se distinga de una apertura.
-    fn unlock(&self, mode: Mode, phrase: Zeroizing<String>) -> Result<OpenStore, VaultError>;
+    fn unlock(&self, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError>;
     /// Guarda `phrase` como frase de coacción del modo si `current` abre su
-    /// almacén. Quien llama ya ha validado las dos frases.
-    fn set_duress(
-        &self,
-        mode: Mode,
-        current: &Zeroizing<String>,
-        phrase: &Zeroizing<String>,
-    ) -> Result<(), DuressError>;
+    /// almacén. Quien llama ya ha comprobado que son distintas.
+    fn set_duress(&self, mode: Mode, current: &Phrase, phrase: &Phrase) -> Result<(), DuressError>;
     /// Retira la frase de coacción del modo.
     fn clear_duress(&self, mode: Mode) -> Result<(), DuressError>;
     /// Borrado de pánico: destruye los almacenes de `modes`. Sigue con los

@@ -1,22 +1,26 @@
 import { useMessages } from "../../i18n/I18nProvider";
+import type { RangeBounds } from "../../ipc/types";
 import type { Send } from "../../state/useController";
 import type { Form } from "../../state/useForms";
 
 /** Primer y último registro del tramo continuo que se quiere revisar. */
 export function RangeForm({
-  total,
+  bounds,
   enabled,
   form,
   send,
 }: {
-  total: number;
+  /** Registros entre los que el núcleo admite un tramo. */
+  bounds: RangeBounds;
   /** Sin orden de fecha decidido no se puede revisar ningún tramo. */
   enabled: boolean;
   form: Form<"import">;
   send: Send;
 }) {
   const t = useMessages().review;
-  const { start, end } = form.value;
+  // Hasta que la persona escribe, el tramo empieza donde dice el núcleo.
+  const start = form.value.start ?? bounds.first;
+  const end = form.value.end ?? bounds.first;
   return (
     <form
       className="range-form"
@@ -29,8 +33,8 @@ export function RangeForm({
         {t.first}
         <input
           type="number"
-          min="1"
-          max={total}
+          min={bounds.first}
+          max={bounds.last}
           value={start}
           onChange={(e) => form.set({ start: Number(e.target.value) })}
         />
@@ -39,8 +43,8 @@ export function RangeForm({
         {t.last}
         <input
           type="number"
-          min={start}
-          max={total}
+          min={bounds.first}
+          max={bounds.last}
           value={end}
           onChange={(e) => form.set({ end: Number(e.target.value) })}
         />

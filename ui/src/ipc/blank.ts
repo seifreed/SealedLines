@@ -14,5 +14,12 @@ export const BLANK_VIEW: View = {
   error: null,
   error_code: null,
   help: null,
-  limits: { phrase_min_chars: 0, phrase_max_bytes: 0, label_max_chars: 0 },
+  limits: {
+    phrase_min_chars: 0,
+    phrase_max_bytes: 0,
+    label_max_chars: 0,
+    import_max_bytes: 0,
+    import_max_records: 0,
+    scan_max_pixels: 0,
+  },
 };

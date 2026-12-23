@@ -6,13 +6,12 @@ use super::{
     schema::SCHEMA_VERSION,
 };
 use rusqlite::{Connection, OpenFlags};
-use sealedlines_app::phrase::validate_phrase;
+use sealedlines_app::phrase::Phrase;
 use sealedlines_protocol::metrics::Stopwatch;
 use std::{
     fs::{File, OpenOptions},
     path::Path,
 };
-use zeroize::Zeroizing;
 
 /// Lectura que solo prospera si la clave descifra el archivo.
 const FIRST_ENCRYPTED_READ: &str = "SELECT count(*) FROM sqlite_master";
@@ -146,22 +145,13 @@ fn require_cipher(connection: &Connection, phrase: &str) -> Result<(), VaultErro
 
 impl Vault {
     /// Crea un almacén nuevo en `path`, que no debe existir, cifrado con la
-    /// frase confirmada, y lo entrega abierto.
-    pub(crate) fn create(
-        path: &Path,
-        mode: Mode,
-        phrase: Zeroizing<String>,
-        confirmation: Zeroizing<String>,
-    ) -> Result<Self, VaultError> {
+    /// frase, y lo entrega abierto.
+    pub(crate) fn create(path: &Path, mode: Mode, phrase: Phrase) -> Result<Self, VaultError> {
         let start = sealedlines_protocol::metrics::start();
-        validate_phrase(&phrase).map_err(|error| Failure::create(mode, error, None).reported())?;
-        if phrase.as_str() != confirmation.as_str() {
-            return Err(Failure::create(mode, VaultError::Phrase, None).reported());
-        }
         private_parent(path)?;
         create_store_file(path, mode)?;
         let file = lock_file(path)?;
-        let mut vault = Self::connect(path, mode, &phrase, file)?;
+        let mut vault = Self::connect(path, mode, phrase.as_str(), file)?;
         vault.initialize()?;
         vault.migrate()?;
         vault.open = true;
@@ -177,18 +167,12 @@ impl Vault {
     }
 
     /// Abre con su frase un almacén existente del modo dado.
-    pub(crate) fn unlock(
-        path: &Path,
-        mode: Mode,
-        phrase: Zeroizing<String>,
-    ) -> Result<Self, VaultError> {
+    pub(crate) fn unlock(path: &Path, mode: Mode, phrase: Phrase) -> Result<Self, VaultError> {
         let start = sealedlines_protocol::metrics::start();
-        validate_phrase(&phrase)
-            .map_err(|error| Failure::open(mode, "phrase", error, None).reported())?;
         private_parent(path)?;
         check_store_file(path, mode)?;
         let file = lock_file(path)?;
-        let mut vault = Self::connect(path, mode, &phrase, file)?;
+        let mut vault = Self::connect(path, mode, phrase.as_str(), file)?;
         let version = vault.supported_version()?;
         vault.check_identity()?;
         vault.migrate()?;

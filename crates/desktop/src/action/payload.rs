@@ -1,0 +1,316 @@
+//! Carga de cada acción que lleva datos: un tipo por acción, con el mismo
+//! nombre que su variante de [`Action`](super::Action). El JSON de la carga
+//! son sus campos, sin envoltura; ninguna admite campos desconocidos. Donde
+//! la interfaz envía un booleano, la carga lo traduce aquí al tipo que
+//! entiende el caso de uso.
+use super::{DesktopMode, Medium, WipeScope};
+use sealedlines_app::{OperationId, demo::Forgery};
+use sealedlines_protocol::{
+    Decision,
+    transcript::{Confirmations, DateOrder},
+};
+use serde::Deserialize;
+use zeroize::Zeroizing;
+
+/// Decisión de la fuente tal como la envía la interfaz.
+fn decision(approve: bool, confirm_all: bool) -> Decision {
+    if approve {
+        Decision::Approve { confirm_all }
+    } else {
+        Decision::Deny
+    }
+}
+
+/// Elegir el modo de trabajo.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SelectMode {
+    /// Modo elegido.
+    pub mode: DesktopMode,
+}
+
+/// Abrir el almacén del modo elegido o, si no existe, crearlo.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Unlock {
+    /// Frase del almacén.
+    pub phrase: Zeroizing<String>,
+    /// La frase repetida; solo hace falta para crear.
+    pub confirmation: Option<Zeroizing<String>>,
+}
+
+/// Enseñar una página de la lista de expedientes.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct List {
+    /// Página, desde 0.
+    pub page: usize,
+}
+
+/// Abrir un expediente de la lista.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OpenCase {
+    /// Identificador de su recibo.
+    pub id: String,
+}
+
+/// Enseñar una página de la conversación importada.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReviewPage {
+    /// Página, desde 0.
+    pub page: usize,
+    /// Texto buscado; vacío para verlo todo.
+    pub query: String,
+}
+
+/// Marcar un registro como barrera que ningún tramo cruza.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MarkBarrier {
+    /// Número del registro, desde 1.
+    pub record: usize,
+}
+
+/// Indicar el orden de las fechas cuando el archivo no lo demuestra.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetDateOrder {
+    /// El día va antes que el mes.
+    pub day_first: bool,
+}
+impl SetDateOrder {
+    /// El orden indicado.
+    pub(crate) fn order(&self) -> DateOrder {
+        if self.day_first {
+            DateOrder::DayMonth
+        } else {
+            DateOrder::MonthDay
+        }
+    }
+}
+
+/// Preparar la revisión de un tramo.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PrepareRange {
+    /// Primer registro del tramo, desde 1.
+    pub start: usize,
+    /// Último registro del tramo.
+    pub end: usize,
+}
+
+/// Aceptar el tramo revisado como borrador.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AcceptRange {
+    /// Confirma los extremos.
+    pub boundaries: bool,
+    /// Confirma los participantes.
+    pub participants: bool,
+    /// Confirma haber leído los avisos.
+    pub warnings: bool,
+}
+impl AcceptRange {
+    /// Las tres confirmaciones, como las exige el dominio.
+    pub(crate) fn confirmations(&self) -> Confirmations {
+        Confirmations {
+            boundaries: self.boundaries,
+            participants: self.participants,
+            warnings: self.warnings,
+        }
+    }
+}
+
+/// Ver lo que recibiría el destinatario de una entrega inicial.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PreviewInitial {
+    /// Etiqueta local del destinatario.
+    pub label: String,
+    /// Posiciones que se entregarían.
+    pub slots: Vec<u16>,
+}
+
+/// Emitir la entrega inicial revisada o repetir una salida reservada.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Commit {
+    /// Vista de consentimiento que se revisó.
+    pub preview_id: String,
+    /// Confirma que todo el tramo quedará visible.
+    pub confirm_all: bool,
+    /// Mostrar la salida como códigos en lugar de guardar un archivo.
+    #[serde(default)]
+    pub codes: bool,
+}
+impl Commit {
+    /// Medio elegido para la salida.
+    pub(crate) fn medium(&self) -> Medium {
+        Medium::of(self.codes)
+    }
+}
+
+/// Una imagen de la cámara para el lector de códigos.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScanFrame {
+    /// Ancho, en píxeles.
+    pub width: usize,
+    /// Alto, en píxeles.
+    pub height: usize,
+    /// Luminancia por filas, un byte por píxel, en base64.
+    pub luma: String,
+}
+
+/// Incorporar la entrega revisada.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AcceptDelivery {
+    /// Vista de consentimiento que se revisó.
+    pub preview_id: String,
+}
+
+/// Decidir sobre una petición revisada.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Decide {
+    /// Vista de consentimiento que se revisó.
+    pub preview_id: String,
+    /// Conceder (`true`) o denegar.
+    pub approve: bool,
+    /// Confirma que todo el tramo quedará visible.
+    pub confirm_all: bool,
+    /// Mostrar la ampliación como códigos en lugar de guardar un archivo.
+    #[serde(default)]
+    pub codes: bool,
+}
+impl Decide {
+    /// La decisión de la fuente.
+    pub(crate) fn decision(&self) -> Decision {
+        decision(self.approve, self.confirm_all)
+    }
+    /// Medio elegido para la ampliación.
+    pub(crate) fn medium(&self) -> Medium {
+        Medium::of(self.codes)
+    }
+}
+
+/// Pedir una posición privada del expediente abierto.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Request {
+    /// Posición pedida.
+    pub position: u16,
+    /// Mostrar la petición como códigos en lugar de guardar un archivo.
+    #[serde(default)]
+    pub codes: bool,
+}
+impl Request {
+    /// Medio elegido para la petición.
+    pub(crate) fn medium(&self) -> Medium {
+        Medium::of(self.codes)
+    }
+}
+
+/// Cotejar el recibo con el identificador que dicta la fuente.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Compare {
+    /// Identificador dictado.
+    pub id: String,
+}
+
+/// Cancelar la petición pendiente de una posición.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CancelRequest {
+    /// Posición de la petición.
+    pub position: u16,
+}
+
+/// Reactivar la petición cancelada de una posición.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReactivateRequest {
+    /// Posición de la petición.
+    pub position: u16,
+}
+
+/// Volver a enseñar una salida reservada para exportarla otra vez.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Retry {
+    /// Nombre de la salida, tal como lo lista el expediente.
+    pub operation: String,
+}
+impl Retry {
+    /// La salida nombrada.
+    pub(crate) fn operation_id(self) -> OperationId {
+        OperationId::from_stored(self.operation)
+    }
+}
+
+/// Borrar el expediente abierto, solo de este almacén.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Delete {
+    /// Confirmación expresa del borrado.
+    pub confirmed: bool,
+}
+
+/// Avanzar un paso del ejemplo.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DemoStep {
+    /// La fuente ficticia concede (`true`) o deniega.
+    pub approve: bool,
+}
+impl DemoStep {
+    /// La decisión de la fuente ficticia: el ejemplo nunca deja todo el
+    /// tramo a la vista.
+    pub(crate) fn decision(&self) -> Decision {
+        decision(self.approve, false)
+    }
+}
+
+/// Presentar al lector ficticio una copia que debe rechazar.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DemoCheck {
+    /// Otro recibo (`true`) o la última entrega alterada.
+    pub different_receipt: bool,
+}
+impl DemoCheck {
+    /// La copia que se presenta.
+    pub(crate) fn forgery(&self) -> Forgery {
+        if self.different_receipt {
+            Forgery::OtherReceipt
+        } else {
+            Forgery::Tampered
+        }
+    }
+}
+
+/// Borrado de pánico.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Panic {
+    /// Qué almacenes se destruyen.
+    pub scope: WipeScope,
+    /// Confirmación expresa del borrado.
+    pub confirmed: bool,
+}
+
+/// Guardar la frase de coacción del modo abierto.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetDuress {
+    /// Frase real del almacén.
+    pub current: Zeroizing<String>,
+    /// Frase de coacción.
+    pub phrase: Zeroizing<String>,
+    /// La frase de coacción repetida.
+    pub confirmation: Zeroizing<String>,
+}

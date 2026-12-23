@@ -37,6 +37,7 @@ export function App() {
         mode={view.mode}
         locked={view.locked}
         largeText={zoom.largeText}
+        zoomPercent={zoom.nextPercent}
         onZoom={zoom.toggle}
         onHome={() => send({ type: "home" })}
         onLock={() => send({ type: "lock" })}
@@ -50,6 +51,7 @@ export function App() {
             message={controller.message}
             error={controller.error}
             help={view.help}
+            limits={view.limits}
           />
           <fieldset className="workspace" disabled={busy}>
             <CurrentScreen {...{ controller, dialogs, forms }} />

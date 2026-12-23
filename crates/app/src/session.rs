@@ -2,8 +2,8 @@
 //! de pánico. Aquí están las reglas; la puerta solo ejecuta.
 use super::{
     LOG_TARGET,
-    error::{AppError, Confirmation, DuressError},
-    phrase::validate_phrase,
+    error::{AppError, Confirmation, DuressError, VaultError},
+    phrase::Phrase,
     ports::{Mode, OpenStore, StoreGate},
 };
 use zeroize::Zeroizing;
@@ -13,8 +13,9 @@ pub fn store_exists(gate: &dyn StoreGate, mode: Mode) -> bool {
     gate.exists(mode)
 }
 
-/// Abre el almacén del modo si existe y, si no, lo crea. Crear exige la
-/// frase repetida; abrir no la usa.
+/// Abre el almacén del modo si existe y, si no, lo crea. La frase debe
+/// cumplir la política en los dos casos; crear exige además la frase
+/// repetida, que abrir no usa.
 pub fn open_or_create(
     gate: &dyn StoreGate,
     mode: Mode,
@@ -31,10 +32,43 @@ pub fn open_or_create(
         "Apertura del almacén solicitada"
     );
     if exists {
+        let phrase = Phrase::new(phrase).map_err(|error| open_refused(mode, error))?;
         return Ok(gate.unlock(mode, phrase)?);
     }
     let confirmation = confirmation.ok_or(AppError::Unconfirmed(Confirmation::NewPhrase))?;
-    Ok(gate.create(mode, phrase, confirmation)?)
+    let repeated = phrase.as_str() == confirmation.as_str();
+    let phrase = Phrase::new(phrase).map_err(|error| create_refused(mode, error))?;
+    if !repeated {
+        return Err(create_refused(mode, VaultError::Phrase).into());
+    }
+    Ok(gate.create(mode, phrase)?)
+}
+
+/// Constancia, sin la frase, de que no se abre un almacén porque la frase
+/// no cumple la política. Devuelve el mismo error.
+fn open_refused(mode: Mode, error: VaultError) -> VaultError {
+    tracing::warn!(
+        target: LOG_TARGET,
+        event_name = "vault.open_rejected",
+        mode = mode.name(),
+        reason = "phrase",
+        error_code = error.code(),
+        "No se ha abierto el almacén"
+    );
+    error
+}
+
+/// Constancia, sin la frase, de que no se crea un almacén porque la frase
+/// no cumple la política o no coincide con su repetición.
+fn create_refused(mode: Mode, error: VaultError) -> VaultError {
+    tracing::warn!(
+        target: LOG_TARGET,
+        event_name = "vault.create_rejected",
+        mode = mode.name(),
+        error_code = error.code(),
+        "No se ha creado el almacén"
+    );
+    error
 }
 
 /// Guarda la frase de coacción del modo. Debe cumplir la política, coincidir
@@ -43,20 +77,20 @@ pub fn open_or_create(
 pub fn configure_duress(
     gate: &dyn StoreGate,
     mode: Mode,
-    current: &Zeroizing<String>,
-    phrase: &Zeroizing<String>,
+    current: Zeroizing<String>,
+    phrase: Zeroizing<String>,
     confirmation: &Zeroizing<String>,
 ) -> Result<(), DuressError> {
-    if validate_phrase(phrase).is_err() || phrase.as_str() != confirmation.as_str() {
+    let repeated = phrase.as_str() == confirmation.as_str();
+    let phrase = Phrase::new(phrase).map_err(|_| DuressError::Phrase)?;
+    if !repeated {
         return Err(DuressError::Phrase);
     }
     if phrase.as_str() == current.as_str() {
         return Err(DuressError::Same);
     }
-    if validate_phrase(current).is_err() {
-        return Err(DuressError::Current);
-    }
-    gate.set_duress(mode, current, phrase)
+    let current = Phrase::new(current).map_err(|_| DuressError::Current)?;
+    gate.set_duress(mode, &current, &phrase)
 }
 
 /// Retira la frase de coacción del modo.

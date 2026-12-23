@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { expectAccessible } from "../test/harness";
+import { expectAccessible, exposureOf } from "../test/harness";
 import { AppFooter } from "./AppFooter";
 import { AppHeader } from "./AppHeader";
 import { CoveredView } from "./CoveredView";
@@ -122,7 +122,12 @@ it("V23 V24: un hueco solo contiene posición y estado privado", () => {
 it("informe de exposición: porcentaje de huecos y aviso de cuerpos", () => {
   render(
     <ExposureReport
-      report={{ total: 256, shared: 3, private: 253, private_percent: "98,83" }}
+      report={exposureOf({
+        total: 256,
+        shared: 3,
+        private: 253,
+        private_percent: "98,83",
+      })}
     />,
   );
   expect(screen.getByText("98,83 %")).toBeTruthy();
@@ -130,19 +135,19 @@ it("informe de exposición: porcentaje de huecos y aviso de cuerpos", () => {
   expect(screen.getByText(/no una medida de anonimato/)).toBeTruthy();
 });
 
-it("informe de exposición: nunca se comparten fechas ni nombres de cabecera", () => {
-  render(
-    <ExposureReport
-      report={{ total: 9, shared: 4, private: 5, private_percent: "55,56" }}
-    />,
+it("informe de exposición: las fechas y los nombres de cabecera compartidos son los que cuenta el núcleo", () => {
+  const counts = { total: 9, shared: 4, private: 5, private_percent: "55,56" };
+  const shown = (name: string) =>
+    screen.getByRole("rowheader", { name }).nextElementSibling?.textContent;
+  const { rerender } = render(<ExposureReport report={exposureOf(counts)} />);
+  expect(shown("Fechas de cabecera compartidas")).toBe("0");
+  expect(shown("Nombres originales de cabecera compartidos")).toBe("0");
+  // La interfaz no afirma el cero: pinta lo que reciba.
+  rerender(
+    <ExposureReport report={{ ...counts, dates_shared: 2, names_shared: 3 }} />,
   );
-  for (const name of [
-    "Fechas de cabecera compartidas",
-    "Nombres originales de cabecera compartidos",
-  ])
-    expect(
-      screen.getByRole("rowheader", { name }).nextElementSibling?.textContent,
-    ).toBe("0");
+  expect(shown("Fechas de cabecera compartidas")).toBe("2");
+  expect(shown("Nombres originales de cabecera compartidos")).toBe("3");
 });
 
 it("tramo: cada posición dice su número, su alias y si es nueva, autorizada o solo de la fuente", () => {
@@ -178,6 +183,7 @@ it("carcasa: la cubierta, el pie y la cabecera son accesibles", async () => {
         mode={null}
         locked
         largeText={false}
+        zoomPercent={200}
         onZoom={vi.fn()}
         onHome={vi.fn()}
         onLock={vi.fn()}

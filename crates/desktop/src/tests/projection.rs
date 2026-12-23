@@ -8,12 +8,12 @@ use sealedlines_protocol::transcript::Warning;
 /// Aprobar confirmando que todo el tramo quedará visible.
 const APPROVE_ALL: Decision = Decision::Approve { confirm_all: true };
 /// Ejecuta la acción y dice si el núcleo la aceptó.
-fn accepted(c: &mut Controller, action: Action, d: &Dialog) -> bool {
-    c.dispatch(action, d).error.is_none()
+fn accepted(desk: &mut Desk, action: Action) -> bool {
+    desk.attempt(action).error.is_none()
 }
 /// Vuelve a abrir el expediente: la proyección del estado guardado.
-fn reopened(c: &mut Controller, id: &str, d: &Dialog) -> CaseView {
-    case_of(run(c, Action::OpenCase { id: id.into() }, d))
+fn reopened(desk: &mut Desk, id: &str) -> CaseView {
+    case_of(desk.run(Action::OpenCase(OpenCase { id: id.into() })))
 }
 /// Posiciones del recibo y sus dos vecinas de fuera del tramo.
 fn every_position(case: &CaseView) -> std::ops::RangeInclusive<u16> {
@@ -23,35 +23,38 @@ fn every_position(case: &CaseView) -> std::ops::RangeInclusive<u16> {
 /// Recorre todas las posiciones y comprueba que pedir, cancelar y reactivar
 /// se aceptan justo donde la proyección lo anuncia. Devuelve cuántas
 /// acciones de cada clase se aceptaron.
-fn permissions_are_the_decision(c: &mut Controller, id: &str, d: &Dialog) -> [usize; 3] {
+fn permissions_are_the_decision(desk: &mut Desk, id: &str) -> [usize; 3] {
     let mut count = [0; 3];
-    let positions = every_position(&reopened(c, id, d));
+    let positions = every_position(&reopened(desk, id));
     for position in positions.clone() {
-        let case = reopened(c, id, d);
+        let case = reopened(desk, id);
         let allowed = case.requestable.contains(&position);
         let codes = true;
         assert_eq!(
-            accepted(c, Action::Request { position, codes }, d),
+            accepted(desk, Action::Request(Request { position, codes })),
             allowed,
             "pedir {position}"
         );
         count[0] += usize::from(allowed);
     }
     for position in positions.clone() {
-        let case = reopened(c, id, d);
+        let case = reopened(desk, id);
         let allowed = case.cancellable.contains(&position);
         assert_eq!(
-            accepted(c, Action::CancelRequest { position }, d),
+            accepted(desk, Action::CancelRequest(CancelRequest { position })),
             allowed,
             "cancelar {position}"
         );
         count[1] += usize::from(allowed);
     }
     for position in positions {
-        let case = reopened(c, id, d);
+        let case = reopened(desk, id);
         let allowed = case.reactivable.contains(&position);
         assert_eq!(
-            accepted(c, Action::ReactivateRequest { position }, d),
+            accepted(
+                desk,
+                Action::ReactivateRequest(ReactivateRequest { position })
+            ),
             allowed,
             "reactivar {position}"
         );
@@ -62,12 +65,12 @@ fn permissions_are_the_decision(c: &mut Controller, id: &str, d: &Dialog) -> [us
 
 /// «Pedir el anterior»: el estado describe la posición anterior y `request`
 /// solo está cuando el núcleo aceptaría la petición.
-fn previous_is_the_decision(c: &mut Controller, id: &str, d: &Dialog) {
-    let case = reopened(c, id, d);
+fn previous_is_the_decision(desk: &mut Desk, id: &str) {
+    let case = reopened(desk, id);
     let revealed = |position: u16| {
-        case.lines
-            .iter()
-            .any(|line| matches!(line, Line::Revealed { position: p, .. } if *p == position))
+        case.lines.iter().any(
+            |line| matches!(line, Line::Revealed { position: shown, .. } if *shown == position),
+        )
     };
     assert_eq!(
         case.previous.len(),
@@ -87,50 +90,77 @@ fn previous_is_the_decision(c: &mut Controller, id: &str, d: &Dialog) {
         };
         assert_eq!(option.status, expected, "anterior de {}", option.position);
         assert!(option.request.is_none_or(|position| position == target));
-        let action = Action::Request {
+        let action = Action::Request(Request {
             position: target,
             codes: true,
-        };
+        });
         assert_eq!(
-            accepted(c, action, d),
+            accepted(desk, action),
             option.request.is_some(),
             "anterior de {}",
             option.position
         );
-        reopened(c, id, d);
+        reopened(desk, id);
     }
 }
 
 /// Abrir un intercambio y leer códigos se aceptan solo si `can_exchange`.
-fn exchange_is_the_decision(c: &mut Controller, id: &str, d: &Dialog) -> bool {
-    let allowed = reopened(c, id, d).can_exchange;
+fn exchange_is_the_decision(desk: &mut Desk, id: &str) -> bool {
+    let allowed = reopened(desk, id).can_exchange;
     // Sin archivo elegido: lo que se comprueba es si llega a abrir el diálogo.
-    assert_eq!(accepted(c, Action::ChooseExchange {}, d), allowed);
-    reopened(c, id, d);
-    assert_eq!(accepted(c, Action::ScanStart {}, d), allowed);
-    reopened(c, id, d);
+    assert_eq!(accepted(desk, Action::ChooseExchange {}), allowed);
+    reopened(desk, id);
+    assert_eq!(accepted(desk, Action::ScanStart {}), allowed);
+    reopened(desk, id);
     allowed
 }
 
-/// La fuente concede la petición y el lector incorpora la ampliación.
-fn grant_and_accept(c: &mut Controller, d: &Dialog, request: PathBuf, temp: &std::path::Path) {
-    unlock(c, DesktopMode::Source, d);
-    d.open.borrow_mut().push_back(request);
-    let ticket = preview_id(run(c, Action::ChooseExchange {}, d));
-    let grant = temp.join("grant.slines");
-    d.save.borrow_mut().push_back(grant.clone());
-    let source = case_of(run(
-        c,
-        Action::Decide {
+/// Las salidas del lector son peticiones; mostrarlas dice lo mismo.
+fn outputs_are_requests(desk: &mut Desk, case: CaseView) {
+    assert_eq!(case.operation_kinds.len(), 1);
+    for (operation, _) in case.operations {
+        assert_eq!(case.operation_kinds[&operation], OperationKind::Request);
+        let ticket = preview_id(desk.run(Action::Retry(Retry { operation })));
+        let shown = desk.run(Action::Commit(Commit {
             preview_id: ticket,
-            approve: true,
             confirm_all: false,
-            codes: false,
-        },
-        d,
-    ));
-    // En la fuente, la entrega inicial lleva su nombre y lo demás amplía.
+            codes: true,
+        }));
+        frames_of(shown, OperationKind::Request);
+    }
+}
+
+#[test]
+fn projection_of_a_pending_request_is_the_decision() {
+    let (mut desk, requested) = Desk::with_request();
+    let id = requested.receipt_id;
+    desk.unlock(DesktopMode::Viewer);
+    let case = reopened(&mut desk, &id);
+    let private = case.lines.len() - 1;
+    assert_eq!(case.requests, [(2, RequestState::Pending)]);
+    assert_eq!(case.requestable.len(), private);
+    assert_eq!(
+        (&case.cancellable[..], &case.reactivable[..]),
+        (&[2][..], &[][..])
+    );
+    outputs_are_requests(&mut desk, case);
+    assert!(exchange_is_the_decision(&mut desk, &id));
+    previous_is_the_decision(&mut desk, &id);
+    // Se piden todas las privadas, se cancelan todas y se reactivan todas.
+    assert_eq!(
+        permissions_are_the_decision(&mut desk, &id),
+        [private, private, private]
+    );
+}
+
+#[test]
+fn projection_of_the_source_names_each_output_and_offers_no_requests() {
+    let (mut desk, granted) = Desk::with_grant();
+    desk.unlock(DesktopMode::Source);
+    let source = reopened(&mut desk, &granted.receipt_id);
     assert!(source.can_exchange && source.requestable.is_empty() && source.previous.is_empty());
+    // La entrega inicial lleva su nombre y lo demás amplía.
+    assert_eq!(source.operations.len(), 2);
     assert_eq!(source.operation_kinds.len(), source.operations.len());
     for (operation, _) in &source.operations {
         let expected = if operation == "initial" {
@@ -140,78 +170,50 @@ fn grant_and_accept(c: &mut Controller, d: &Dialog, request: PathBuf, temp: &std
         };
         assert_eq!(source.operation_kinds[operation], expected);
     }
-    assert!(exchange_is_the_decision(c, &source.receipt_id, d));
-    unlock(c, DesktopMode::Viewer, d);
-    d.open.borrow_mut().push_back(grant);
-    let ticket = preview_id(run(c, Action::ChooseExchange {}, d));
-    run(c, Action::AcceptDelivery { preview_id: ticket }, d);
+    assert!(exchange_is_the_decision(&mut desk, &source.receipt_id));
 }
 
 #[test]
-fn projection_case_permissions_are_the_decision() {
-    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
-    let temp = tempfile::tempdir().unwrap();
-    let d = dialogs();
-    let mut c = disk_controller(temp.path().join("vaults"));
-    let (id, request) = exchange_until_request(&mut c, &d, temp.path());
-    let case = reopened(&mut c, &id, &d);
-    let private = case.lines.len() - 1;
-    assert_eq!(case.requests, [(2, RequestState::Pending)]);
-    assert_eq!(case.requestable.len(), private);
-    assert_eq!(
-        (&case.cancellable[..], &case.reactivable[..]),
-        (&[2][..], &[][..])
-    );
-    // Las salidas del lector son peticiones; mostrarlas dice lo mismo.
-    assert_eq!(case.operation_kinds.len(), 1);
-    for (operation, _) in case.operations {
-        assert_eq!(case.operation_kinds[&operation], OperationKind::Request);
-        let ticket = preview_id(run(&mut c, Action::Retry { operation }, &d));
-        let shown = run(
-            &mut c,
-            Action::Commit {
-                preview_id: ticket,
-                confirm_all: false,
-                codes: true,
-            },
-            &d,
-        );
-        frames_of(shown, OperationKind::Request);
-    }
-    assert!(exchange_is_the_decision(&mut c, &id, &d));
-    previous_is_the_decision(&mut c, &id, &d);
-    // Se piden todas las privadas, se cancelan todas y se reactivan todas.
-    assert_eq!(
-        permissions_are_the_decision(&mut c, &id, &d),
-        [private, private, private]
-    );
-    grant_and_accept(&mut c, &d, request, temp.path());
-    let case = reopened(&mut c, &id, &d);
+fn projection_of_satisfied_and_cancelled_requests_is_the_decision() {
+    let (mut desk, accepted) = Desk::with_accepted_grant();
+    let id = accepted.receipt_id;
+    desk.unlock(DesktopMode::Viewer);
+    let case = reopened(&mut desk, &id);
+    let private = case.lines.len() - 2;
     assert!(case.requests.contains(&(2, RequestState::Satisfied)));
     assert!(!case.cancellable.contains(&2) && !case.reactivable.contains(&2));
-    previous_is_the_decision(&mut c, &id, &d);
-    run(&mut c, Action::CancelRequest { position: 1 }, &d);
+    previous_is_the_decision(&mut desk, &id);
+    // El 02 ya está a la vista: la anterior privada es el 01. Se pide y se cancela.
+    assert_eq!(reopened(&mut desk, &id).requests.len(), 2);
+    desk.run(Action::CancelRequest(CancelRequest { position: 1 }));
     // Una cancelada no se pide; una satisfecha ni se cancela ni se reactiva.
     assert_eq!(
-        permissions_are_the_decision(&mut c, &id, &d),
-        [private - 2, private - 2, private - 1]
+        permissions_are_the_decision(&mut desk, &id),
+        [private - 1, private - 1, private]
     );
-    // Con discrepancia en el cotejo solo queda cancelar.
-    let view = c.dispatch(Action::Compare { id: "otro".into() }, &d);
+}
+
+#[test]
+fn projection_with_a_mismatched_receipt_only_offers_to_cancel() {
+    let (mut desk, requested) = Desk::with_request();
+    let id = requested.receipt_id;
+    desk.unlock(DesktopMode::Viewer);
+    let private = reopened(&mut desk, &id).lines.len() - 1;
+    let view = desk.attempt(Action::Compare(Compare { id: "otro".into() }));
     assert_eq!(view.error_code, Some("PROTO_COMPARE_MISMATCH"));
     let case = case_of(view);
     assert_eq!(case.comparison, Some(Comparison::Mismatch));
     assert!(!case.can_exchange && case.requestable.is_empty() && case.reactivable.is_empty());
     assert!(case.previous.iter().all(|option| option.request.is_none()));
-    assert!(!exchange_is_the_decision(&mut c, &id, &d));
-    previous_is_the_decision(&mut c, &id, &d);
-    assert_eq!(
-        permissions_are_the_decision(&mut c, &id, &d),
-        [0, private - 1, 0]
-    );
-    let case = case_of(run(&mut c, Action::Compare { id: id.clone() }, &d));
+    assert!(!exchange_is_the_decision(&mut desk, &id));
+    previous_is_the_decision(&mut desk, &id);
+    // Solo queda cancelar la petición pendiente.
+    assert_eq!(permissions_are_the_decision(&mut desk, &id), [0, 1, 0]);
+    // Con el recibo cotejado vuelve todo lo demás.
+    let case = case_of(desk.run(Action::Compare(Compare { id: id.clone() })));
     assert_eq!(case.comparison, Some(Comparison::Matched));
-    assert!(exchange_is_the_decision(&mut c, &id, &d));
+    assert!(exchange_is_the_decision(&mut desk, &id));
+    assert_eq!(reopened(&mut desk, &id).requestable.len(), private - 1);
 }
 
 /// Conversación sintética de `count` mensajes en el formato de Android.
@@ -226,18 +228,18 @@ fn transcript(count: usize) -> Vec<u8> {
         .collect::<String>()
         .into_bytes()
 }
-fn review(c: &mut Controller, page: usize, d: &Dialog) -> (usize, bool) {
+fn review(desk: &mut Desk, page: usize) -> (usize, bool) {
     let query = String::new();
-    let view = run(c, Action::ReviewPage { page, query }, d);
+    let view = desk.run(Action::ReviewPage(ReviewPage { page, query }));
     let Screen::Import { rows, has_next, .. } = view.screen else {
         panic!("Revisión de la importación")
     };
     (rows.len(), has_next)
 }
-fn listed(c: &mut Controller, page: usize, d: &Dialog) -> (usize, bool) {
+fn listed(desk: &mut Desk, page: usize) -> (usize, bool) {
     let Screen::Cases {
         cases, has_next, ..
-    } = run(c, Action::List { page }, d).screen
+    } = desk.run(Action::List(List { page })).screen
     else {
         panic!("Lista de expedientes")
     };
@@ -245,23 +247,26 @@ fn listed(c: &mut Controller, page: usize, d: &Dialog) -> (usize, bool) {
 }
 
 #[test]
-fn projection_has_next_is_what_the_next_page_returns() {
-    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
-    let temp = tempfile::tempdir().unwrap();
-    let d = dialogs();
-    let mut c = disk_controller(temp.path().join("vaults"));
-    unlock(&mut c, DesktopMode::Source, &d);
-    assert_eq!(listed(&mut c, 0, &d), (0, false));
+fn projection_import_has_next_is_what_the_next_page_returns() {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
     // Una página llena justa no tiene otra detrás; con uno más, sí.
     for (total, pages) in [
         (100, [(100, false), (0, false)]),
         (101, [(100, true), (1, false)]),
     ] {
-        import_file(&mut c, &d, ".txt", &transcript(total));
+        desk.import(".txt", &transcript(total));
         for (page, expected) in pages.into_iter().enumerate() {
-            assert_eq!(review(&mut c, page, &d), expected, "{total} registros");
+            assert_eq!(review(&mut desk, page), expected, "{total} registros");
         }
     }
+}
+
+/// Sobre SQLCipher real: la página la corta el almacén.
+#[test]
+fn projection_cases_has_next_is_what_the_store_returns_for_the_next_page() {
+    let mut desk = Desk::disk();
+    desk.unlock(DesktopMode::Source);
+    assert_eq!(listed(&mut desk, 0), (0, false));
     let lines = vec![FrozenLine {
         alias: "A".into(),
         text: "Texto ficticio".into(),
@@ -270,7 +275,7 @@ fn projection_has_next_is_what_the_next_page_returns() {
         (100, [(100, false), (0, false)]),
         (101, [(100, true), (1, false)]),
     ] {
-        let vault = probe::store(&mut c);
+        let vault = probe::store(&mut desk.controller);
         let already = vault.list_cases(0).unwrap().len();
         // Cada destinatario lleva su rótulo: el almacén no admite repetidos.
         for number in already..stored {
@@ -287,43 +292,49 @@ fn projection_has_next_is_what_the_next_page_returns() {
             vault.save_source(&case, Some(reservation)).unwrap();
         }
         for (page, expected) in pages.into_iter().enumerate() {
-            assert_eq!(listed(&mut c, page, &d), expected, "{stored} expedientes");
+            assert_eq!(listed(&mut desk, page), expected, "{stored} expedientes");
         }
     }
 }
 
-#[test]
-fn projection_limits_are_the_ones_the_core_enforces() {
-    let _serial = sealedlines_store::test_support::TEST_LOCK.lock();
-    let temp = tempfile::tempdir().unwrap();
-    let d = dialogs();
+/// Intenta crear el almacén de la fuente con esa frase. Devuelve los límites
+/// que enseñaba la pantalla y el código del rechazo, si lo hubo.
+fn create_with(phrase: String) -> (Limits, Option<&'static str>) {
+    let mut desk = Desk::memory();
     let mode = DesktopMode::Source;
-    let create = |root: &str, phrase: String| {
-        let mut c = disk_controller(temp.path().join(root));
-        let limits = run(&mut c, Action::SelectMode { mode }, &d).limits;
-        let confirmation = Some(phrase.clone());
-        let view = c.dispatch(
-            Action::Unlock {
-                phrase,
-                confirmation,
-            },
-            &d,
-        );
-        (c, limits, view.error_code)
-    };
+    let shown = desk.run(Action::SelectMode(SelectMode { mode })).limits;
+    let view = desk.attempt(Action::Unlock(Unlock {
+        phrase: phrase.clone().into(),
+        confirmation: Some(phrase.into()),
+    }));
+    (shown, view.error_code)
+}
+
+#[test]
+fn projection_phrase_limits_are_the_ones_the_core_enforces() {
     let limits = Limits::CORE;
-    let (_, shown, code) = create("corta", "ñ".repeat(limits.phrase_min_chars - 1));
-    assert_eq!((shown, code), (limits, Some("VAULT_PHRASE")));
-    let (_, _, code) = create("larga", "f".repeat(limits.phrase_max_bytes + 1));
-    assert_eq!(code, Some("VAULT_PHRASE"));
-    let (_, _, code) = create("maxima", "f".repeat(limits.phrase_max_bytes));
-    assert_eq!(code, None);
+    let refused = (limits, Some("VAULT_PHRASE"));
+    let accepted = (limits, None);
     // El mínimo cuenta caracteres, no bytes.
-    let (mut c, _, code) = create("minima", "ñ".repeat(limits.phrase_min_chars));
-    assert_eq!(code, None);
-    draft_of(&mut c, &d, &["Texto ficticio"]);
+    assert_eq!(
+        create_with("ñ".repeat(limits.phrase_min_chars - 1)),
+        refused
+    );
+    assert_eq!(create_with("ñ".repeat(limits.phrase_min_chars)), accepted);
+    assert_eq!(create_with("f".repeat(limits.phrase_max_bytes)), accepted);
+    assert_eq!(
+        create_with("f".repeat(limits.phrase_max_bytes + 1)),
+        refused
+    );
+}
+
+#[test]
+fn projection_label_limit_is_the_one_the_core_enforces() {
+    let limits = Limits::CORE;
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    desk.draft_of(&["Texto ficticio"]);
     let mut preview = |label: String, slots: Vec<u16>| {
-        c.dispatch(Action::PreviewInitial { label, slots }, &d)
+        desk.attempt(Action::PreviewInitial(PreviewInitial { label, slots }))
             .error_code
     };
     assert_eq!(preview("ñ".repeat(limits.label_max_chars), vec![1]), None);
@@ -375,38 +386,37 @@ fn projection_help_follows_the_import_read_failures() {
             ("IMP_JSON", import(ImportReason::Json)),
         ]
     );
-    let temp = tempfile::tempdir().unwrap();
-    let d = dialogs();
-    let mut c = controller();
-    unlock(&mut c, DesktopMode::Source, &d);
-    let unreadable = temp.path().join("roto.txt");
+    let mut desk = Desk::memory();
+    desk.unlock(DesktopMode::Source);
+    let unreadable = desk.file("roto.txt");
     std::fs::write(&unreadable, b"\xff\xfe").unwrap();
-    d.open.borrow_mut().push_back(unreadable);
-    let view = c.dispatch(Action::Import {}, &d);
+    desk.offer(unreadable);
+    let view = desk.attempt(Action::Import {});
     assert_eq!(view.help, Some(import(ImportReason::Encoding)));
     // La ayuda acompaña al fallo, no se queda en la pantalla.
-    assert_eq!(run(&mut c, Action::Status {}, &d).help, None);
-    import_file(&mut c, &d, ".txt", &transcript(3));
-    let view = c.dispatch(Action::PrepareRange { start: 3, end: 9 }, &d);
+    assert_eq!(desk.run(Action::Status {}).help, None);
+    desk.import(".txt", &transcript(3));
+    let view = desk.attempt(Action::PrepareRange(PrepareRange { start: 3, end: 9 }));
     assert_eq!((view.error_code, view.help), (Some("IMP_RANGE"), None));
 }
 
 #[test]
 fn projection_import_rows_cite_lines_and_flag_invisible_text() {
-    let d = dialogs();
-    let mut c = controller();
-    unlock(&mut c, DesktopMode::Source, &d);
-    let rows_of = |c: &mut Controller, suffix: &str, bytes: &[u8]| {
-        import_file(c, &d, suffix, bytes);
+    let mut desk = Desk::memory();
+    desk.unlock(DesktopMode::Source);
+    let rows_of = |desk: &mut Desk, suffix: &str, bytes: &[u8]| {
+        desk.import(suffix, bytes);
         let query = String::new();
-        let Screen::Import { rows, .. } = run(c, Action::ReviewPage { page: 0, query }, &d).screen
+        let Screen::Import { rows, .. } = desk
+            .run(Action::ReviewPage(ReviewPage { page: 0, query }))
+            .screen
         else {
             panic!("Revisión de la importación")
         };
         rows
     };
     let text = "21/12/26, 9:15 - Iris: Texto ficticio\n21/12/26, 9:16 - Iris: Con\u{200b}marca\n";
-    let rows = rows_of(&mut c, ".txt", text.as_bytes());
+    let rows = rows_of(&mut desk, ".txt", text.as_bytes());
     let flagged: Vec<_> = rows.iter().map(|row| row.invisible).collect();
     assert_eq!(flagged, [false, true]);
     for row in &rows {
@@ -417,14 +427,13 @@ fn projection_import_rows_cite_lines_and_flag_invisible_text() {
         );
     }
     let telegram = include_bytes!("../../../../examples/telegram/result.json");
-    let rows = rows_of(&mut c, ".json", telegram);
+    let rows = rows_of(&mut desk, ".json", telegram);
     assert!(!rows.is_empty() && rows.iter().all(|row| row.lines.is_none()));
 }
 
 #[test]
 fn projection_demo_marks_what_the_example_delivered_and_asked() {
-    let d = dialogs();
-    let mut c = controller();
+    let mut desk = Desk::memory();
     let marks = |view: View| {
         let Screen::Demo {
             stage,
@@ -437,19 +446,263 @@ fn projection_demo_marks_what_the_example_delivered_and_asked() {
             panic!("Ejemplo ficticio")
         };
         let shown = |position: &u16| {
-            lines
-                .iter()
-                .any(|line| matches!(line, Line::Revealed { position: p, .. } if p == position))
+            lines.iter().any(
+                |line| matches!(line, Line::Revealed { position: shown, .. } if shown == position),
+            )
         };
         // Lo señalado como ya entregado está siempre a la vista.
         assert!(authorized.iter().all(shown));
         (stage, authorized, proposed)
     };
-    let step = |c: &mut Controller, approve| marks(run(c, Action::DemoStep { approve }, &d));
-    assert_eq!(marks(run(&mut c, Action::Demo {}, &d)), (0, vec![], vec![]));
-    assert_eq!(step(&mut c, true), (1, vec![3], vec![2]));
+    let step = |desk: &mut Desk, approve| marks(desk.run(Action::DemoStep(DemoStep { approve })));
+    assert_eq!(marks(desk.run(Action::Demo {})), (0, vec![], vec![]));
+    assert_eq!(step(&mut desk, true), (1, vec![3], vec![2]));
     // Denegada: se vuelve al principio sin nada señalado.
-    assert_eq!(step(&mut c, false), (0, vec![], vec![]));
-    assert_eq!(step(&mut c, true), (1, vec![3], vec![2]));
-    assert_eq!(step(&mut c, true), (2, vec![], vec![2]));
+    assert_eq!(step(&mut desk, false), (0, vec![], vec![]));
+    assert_eq!(step(&mut desk, true), (1, vec![3], vec![2]));
+    assert_eq!(step(&mut desk, true), (2, vec![], vec![2]));
+}
+
+/// Importa una conversación y devuelve el código del rechazo y su motivo.
+fn import_refusal(desk: &mut Desk, bytes: &[u8]) -> (Option<&'static str>, Option<Help>) {
+    desk.offer(desk.write("limite.txt", bytes));
+    let view = desk.attempt(Action::Import {});
+    (view.error_code, view.help)
+}
+
+#[test]
+fn projection_import_limits_are_the_ones_the_importer_enforces() {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    let limits = desk.run(Action::Status {}).limits;
+    let refused = |reason| Some(Help::Import { reason });
+    // Un registro por línea: el último admitido y uno más.
+    let records = transcript(limits.import_max_records);
+    assert_eq!(import_refusal(&mut desk, &records), (None, None));
+    let one_more = transcript(limits.import_max_records + 1);
+    assert_eq!(
+        import_refusal(&mut desk, &one_more),
+        (Some("IMP_COUNT"), refused(ImportReason::Count))
+    );
+    // Un solo mensaje que llena el archivo justo hasta el límite y un byte más.
+    let header = "21/12/26, 9:15 - Iris: ";
+    let filled = |size: usize| format!("{header}{}\n", "a".repeat(size - header.len() - 1));
+    let largest = filled(limits.import_max_bytes);
+    assert_eq!(largest.len(), limits.import_max_bytes);
+    assert_eq!(import_refusal(&mut desk, largest.as_bytes()), (None, None));
+    let too_large = filled(limits.import_max_bytes + 1);
+    assert_eq!(
+        import_refusal(&mut desk, too_large.as_bytes()),
+        (Some("IMP_SIZE"), refused(ImportReason::Size))
+    );
+}
+
+#[test]
+fn projection_scan_limit_is_the_one_the_reader_enforces() {
+    use base64::{Engine, prelude::BASE64_STANDARD};
+    let mut desk = Desk::unlocked(DesktopMode::Viewer);
+    let limit = desk.run(Action::ScanStart {}).limits.scan_max_pixels;
+    let side = limit.isqrt();
+    assert_eq!(side * side, limit);
+    let mut image = |width: usize, height: usize| {
+        let luma = BASE64_STANDARD.encode(vec![200u8; width * height]);
+        desk.attempt(Action::ScanFrame(ScanFrame {
+            width,
+            height,
+            luma,
+        }))
+        .error_code
+    };
+    // Una imagen sin códigos del tamaño máximo se lee; con una fila más, no.
+    assert_eq!(image(side, side), None);
+    assert_eq!(image(side, side + 1), Some("QR_IMAGE"));
+}
+
+#[test]
+fn projection_marked_text_is_the_row_text_with_its_invisible_characters_named() {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    let chat = "21/12/26, 9:15 - Iris: Texto ficticio\n\
+                21/12/26, 9:16 - Iris: Con\u{200b}marca y\u{202e}otra\u{feff}\n";
+    let Screen::Import { rows, .. } = desk.import(".txt", chat.as_bytes()).screen else {
+        panic!("Revisión de la importación")
+    };
+    let [plain, flagged] = &rows[..] else {
+        panic!("Dos registros")
+    };
+    assert_eq!((plain.invisible, &plain.marked), (false, &None));
+    let segments = flagged.marked.clone().unwrap();
+    assert!(flagged.invisible);
+    let text = |text: &str| Segment::Text(text.into());
+    let code = |code: &str| Segment::Code(code.into());
+    assert_eq!(
+        segments,
+        [
+            text("Con"),
+            code("U+200B"),
+            text("marca y"),
+            code("U+202E"),
+            text("otra"),
+            code("U+FEFF")
+        ]
+    );
+    // Lo señalado es el mismo texto que se enseña: nada más y nada menos.
+    let visible: String = segments
+        .iter()
+        .filter_map(|segment| match segment {
+            Segment::Text(text) => Some(text.as_str()),
+            Segment::Code(_) => None,
+        })
+        .collect();
+    assert_eq!(visible, "Conmarca yotra");
+    assert_eq!(flagged.text, "Con\u{200b}marca y\u{202e}otra\u{feff}");
+}
+
+#[test]
+fn projection_range_bounds_are_the_ones_the_review_accepts() {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    let Screen::Import { bounds, total, .. } = desk.import(".txt", &transcript(7)).screen else {
+        panic!("Revisión de la importación")
+    };
+    let RangeBounds { first, last } = bounds;
+    assert_eq!((first, last, total), (1, 7, 7));
+    let mut prepare = |start, end| {
+        desk.attempt(Action::PrepareRange(PrepareRange { start, end }))
+            .error_code
+    };
+    assert_eq!(prepare(first, first), None);
+    assert_eq!(prepare(last, last), None);
+    assert_eq!(prepare(first, last), None);
+    assert_eq!(prepare(first - 1, first), Some("IMP_RANGE"));
+    assert_eq!(prepare(last, last + 1), Some("IMP_RANGE"));
+}
+
+#[test]
+fn projection_recipient_lines_are_what_the_viewer_ends_up_reading() {
+    let (mut desk, accepted) = Desk::with_accepted_grant();
+    let source = desk.open(DesktopMode::Source, &accepted);
+    // La fuente lo ve todo; lo que dice que ve quien recibe tiene un hueco
+    // por cada posición sin autorizar.
+    assert!(
+        source
+            .lines
+            .iter()
+            .all(|line| matches!(line, Line::Revealed { .. }))
+    );
+    let shown: Vec<u16> = source
+        .recipient
+        .iter()
+        .filter_map(|line| match line {
+            Line::Revealed { position, .. } => Some(*position),
+            Line::Private { .. } => None,
+        })
+        .collect();
+    assert_eq!(shown, source.authorized);
+    assert_eq!(source.recipient.len(), source.lines.len());
+    // Es, línea a línea, lo que el lector tiene tras verificar las entregas.
+    let viewer = desk.open(DesktopMode::Viewer, &accepted);
+    let json = |lines: &[Line]| serde_json::to_string(lines).unwrap();
+    assert_eq!(json(&source.recipient), json(&viewer.lines));
+    assert!(viewer.recipient.is_empty());
+}
+
+/// Texto de un archivo de intercambio con todo lo que lleva codificado en
+/// base64url ya decodificado, capa a capa.
+fn unwrapped(document: &str) -> String {
+    use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
+    let mut layers = vec![document.to_owned()];
+    for _ in 0..3 {
+        let last = layers.last().cloned().unwrap_or_default();
+        let decoded: String = last
+            .split(|character: char| {
+                !(character.is_ascii_alphanumeric() || "-_".contains(character))
+            })
+            .filter_map(|token| BASE64_URL_SAFE_NO_PAD.decode(token).ok())
+            .filter_map(|bytes| String::from_utf8(bytes).ok())
+            .collect::<Vec<_>>()
+            .join("\n");
+        layers.push(decoded);
+    }
+    layers.join("\n")
+}
+
+#[test]
+fn projection_exposure_header_fields_are_what_a_delivery_carries() {
+    let (mut desk, granted) = Desk::with_grant();
+    // Lo que la conversación original tenía en sus cabeceras.
+    let chat = include_str!("../../../../examples/whatsapp/android.txt");
+    let (date, name) = ("21/12/26", "Iris");
+    assert!(chat.contains(date) && chat.contains(name));
+    // Ni la entrega inicial ni la ampliación lo llevan, se mire en la capa
+    // que se mire; sí llevan el texto que la fuente decidió compartir.
+    for file in ["initial.slines", "grant.slines"] {
+        let delivered = unwrapped(&std::fs::read_to_string(desk.file(file)).unwrap());
+        assert!(
+            !delivered.contains(date) && !delivered.contains(name),
+            "{file}"
+        );
+    }
+    let delivered = unwrapped(&std::fs::read_to_string(&granted.file).unwrap());
+    assert!(delivered.contains("Voy a denunciar"));
+    // Y eso mismo dice el informe de exposición de la fuente al compartir más.
+    desk.open(DesktopMode::Source, &granted);
+    desk.run(Action::ShareAgain {});
+    let Screen::Preview { preview } = desk
+        .run(Action::PreviewInitial(PreviewInitial {
+            label: "Otro destino ficticio".into(),
+            slots: vec![2, 3],
+        }))
+        .screen
+    else {
+        panic!("Vista de consentimiento")
+    };
+    let exposure = preview.exposure.unwrap();
+    assert_eq!((exposure.total, exposure.shared), (3, 2));
+    assert_eq!((exposure.dates_shared, exposure.names_shared), (0, 0));
+}
+
+#[test]
+fn projection_demo_script_names_the_positions_the_example_uses() {
+    let mut desk = Desk::memory();
+    let walk = |view: View| {
+        let message = view.message.clone();
+        let Screen::Demo {
+            stage,
+            phase,
+            script,
+            lines,
+            proposed,
+            ..
+        } = view.screen
+        else {
+            panic!("Ejemplo ficticio")
+        };
+        let hidden: Vec<u16> = lines
+            .iter()
+            .filter_map(|line| match line {
+                Line::Private { position } => Some(*position),
+                Line::Revealed { .. } => None,
+            })
+            .collect();
+        (stage, phase, script, hidden, proposed, message)
+    };
+    // Al empezar solo está a la vista la posición entregada.
+    let (stage, phase, script, hidden, proposed, _) = walk(desk.run(Action::Demo {}));
+    assert_eq!((stage, phase), (0, DemoPhase::Delivered));
+    let mut expected = vec![script.requested];
+    expected.extend(&script.withheld);
+    expected.sort_unstable();
+    assert_eq!(hidden, expected);
+    assert!(proposed.is_empty());
+    // El lector pide justo la posición del guion.
+    let step = |desk: &mut Desk, approve| desk.run(Action::DemoStep(DemoStep { approve }));
+    let (stage, phase, asked, _, proposed, _) = walk(step(&mut desk, true));
+    assert_eq!((stage, phase), (1, DemoPhase::Requested));
+    assert_eq!(
+        (asked, &proposed[..]),
+        (script.clone(), &[script.requested][..])
+    );
+    // Concedida, lo que sigue privado es lo que el guion dice que no se entrega.
+    let (stage, phase, _, hidden, _, message) = walk(step(&mut desk, true));
+    assert_eq!((stage, phase), (2, DemoPhase::Granted));
+    assert_eq!(hidden, script.withheld);
+    assert!(message.ends_with(&format!("Solo se añade {:02}", script.requested)));
 }

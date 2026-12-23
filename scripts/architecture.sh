@@ -546,10 +546,21 @@ row C9 "unreachable_pub" "$(($(lint unreachable_pub produccion) + $(lint unreach
 # --- C10: comportamiento intacto ---------------------------------------------
 # Las pruebas se ejecutan: una prueba que falla o que deja de existir cuenta.
 # `ARCHITECTURE_TEST_LOG` permite reutilizar la salida de un `cargo test
-# --workspace --locked` recién hecho por quien llama.
+# --workspace --locked` recién hecho por quien llama. Esa salida se juzga
+# igual que una ejecución propia: si no existe, si cargo la cerró con un
+# error o si no llegó a ejecutar las pruebas de cada crate, la ejecución
+# cuenta como fallida.
 tests_exit=0
-if [ -n "${ARCHITECTURE_TEST_LOG:-}" ] && [ -f "$ARCHITECTURE_TEST_LOG" ]; then
-  cp "$ARCHITECTURE_TEST_LOG" "$work/tests.log"
+if [ -n "${ARCHITECTURE_TEST_LOG:-}" ]; then
+  if [ -f "$ARCHITECTURE_TEST_LOG" ]; then
+    cp "$ARCHITECTURE_TEST_LOG" "$work/tests.log"
+  else
+    : >"$work/tests.log"
+  fi
+  grep -q -E '^error(\[E[0-9]+\])?:' "$work/tests.log" && tests_exit=1
+  ran=$(grep -c -E '^[[:space:]]*Running (unittests|tests/)' "$work/tests.log" || true)
+  finished=$(grep -c -E '^test result: ' "$work/tests.log" || true)
+  { [ "$ran" -gt 0 ] && [ "$finished" -ge "$ran" ]; } || tests_exit=1
 else
   cargo test --workspace --locked >"$work/tests.log" 2>&1 || tests_exit=1
 fi
@@ -582,7 +593,7 @@ node - crates/desktop/src/action.rs crates/desktop/src/view/mod.rs "$golden" >"$
 const { readFileSync } = require("node:fs");
 const [action, view, golden] = process.argv.slice(2).map((file) => readFileSync(file, "utf8"));
 // Nombre de cada acción: las ramas de `Action::name`.
-const names = [...action.matchAll(/Self::[A-Za-z]+ (?:\{ \.\. \}|\{\}) => "([a-z_]+)"/g)].map((m) => m[1]);
+const names = [...action.matchAll(/Self::[A-Za-z]+(?:\(_\)| \{\}) => "([a-z_]+)"/g)].map((m) => m[1]);
 if (names.length === 0) console.log("Action::name no tiene ramas legibles");
 for (const name of names) {
   if (!golden.includes(`"type":"${name}"`)) console.log(`acción sin caso en la dorada: ${name}`);

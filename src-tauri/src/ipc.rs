@@ -1,6 +1,8 @@
 //! Frontera con la vista web: los dos comandos que admite el núcleo, quién
 //! puede llamarlos y cómo se revoca la sesión mientras hay una llamada en curso.
-use sealedlines_desktop::{Action, Adapters, Controller, Dialogs, FileKind, Screen, View};
+use sealedlines_desktop::{
+    Action, Adapters, Controller, Dialogs, FileKind, Screen, UiErrorKind, UiEvent, View,
+};
 use sealedlines_store::{DiskFiles, SystemClock, VaultGate};
 use std::{
     path::PathBuf,
@@ -44,14 +46,6 @@ impl serde::Serialize for Rejection {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(self.message())
     }
-}
-
-/// Avisos que el adaptador envía a la interfaz. Nunca llevan datos.
-pub(crate) mod ui_event {
-    pub(crate) const PRIVACY_LOCK: &str = "privacy-lock";
-    pub(crate) const PRIVACY_COVER: &str = "privacy-cover";
-    pub(crate) const PRIVACY_FOCUS: &str = "privacy-focus";
-    pub(crate) const VAULT_STATUS: &str = "vault-status";
 }
 
 /// Motivos por los que se revoca la sesión. Son identificadores fijos: lo único
@@ -183,7 +177,7 @@ impl Shared {
     pub(crate) fn revoke(&self, app: &tauri::AppHandle, reason: &'static str) {
         let outcome = self.enforce_lock();
         log_revoke(reason, outcome);
-        notify(app, ui_event::PRIVACY_LOCK);
+        notify(app, UiEvent::PrivacyLock.name());
     }
 }
 
@@ -261,7 +255,7 @@ fn run_action(shared: &Arc<Shared>, action: Action) -> Result<View, Rejection> {
     if shared.revoked.swap(false, Ordering::SeqCst) {
         controller.lock();
     }
-    if matches!(action, Action::Unlock { .. }) && !shared.monitor_ready.load(Ordering::SeqCst) {
+    if matches!(action, Action::Unlock(_)) && !shared.monitor_ready.load(Ordering::SeqCst) {
         tracing::warn!(target: LOG_TARGET, event_name = "session.monitor_unavailable",
             "Apertura rechazada: no hay vigilancia de bloqueo del sistema"
         );
@@ -301,18 +295,6 @@ fn authorized(label: &str, command: &'static str) -> bool {
         );
     }
     allowed
-}
-
-/// Clases de fallo que la interfaz puede notificar. La lista es cerrada y sin
-/// campos: la vista web maneja cuerpos de mensajes y no debe poder escribir
-/// texto libre en el registro.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum UiErrorKind {
-    Render,
-    UnhandledError,
-    UnhandledRejection,
-    IpcRejected,
 }
 
 fn log_ui_error(kind: UiErrorKind) {

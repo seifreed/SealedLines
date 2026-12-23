@@ -31,6 +31,18 @@ impl Stage {
     }
 }
 
+/// Guion del ejemplo: qué posición entrega la fuente al principio, cuál pide
+/// después el lector y cuáles no se entregan nunca.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Script {
+    /// Posición de la entrega inicial.
+    pub delivered: u16,
+    /// Posición que el lector pide.
+    pub requested: u16,
+    /// Posiciones que siguen privadas cuando el ejemplo termina.
+    pub withheld: Vec<u16>,
+}
+
 /// Fallo del ejemplo ficticio.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DemoError {
@@ -167,6 +179,19 @@ impl Demo {
             Vec::new()
         } else {
             vec![REQUESTED_POSITION]
+        }
+    }
+    /// El guion que sigue el ejemplo, con las mismas posiciones que entrega
+    /// y pide al avanzar.
+    pub fn script(&self) -> Script {
+        let scripted = [DELIVERED_POSITION, REQUESTED_POSITION];
+        let positions = (1..).take(self.source.private_lines().len());
+        Script {
+            delivered: DELIVERED_POSITION,
+            requested: REQUESTED_POSITION,
+            withheld: positions
+                .filter(|position| !scripted.contains(position))
+                .collect(),
         }
     }
     /// Expediente del lector ficticio.

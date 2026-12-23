@@ -30,7 +30,7 @@ La medida certificaba la forma. Una medida que se puede cumplir sin cumplir el c
 
 7. **Los códigos de la presentación viven en la presentación.** `AppError` ya no tiene código ni texto para sus reglas propias (`Unconfirmed`, `ExchangeKind`, `ModeRequired`, `Directory`, `Input`): los pone `desktop/src/failure.rs`.
 
-8. **Despacho en dos pasos, sin variantes muertas.** `Action` es un contrato plano que la dorada fija también en Rust. `Action::family` asigna cada acción a una familia en un `match` sin comodín: una acción nueva no compila sin familia. Cada familia tiene su tipo (`SessionAction`, `CaseAction`, `ImportAction`, `ExchangeAction`, `CodesAction`, `DemoAction`) y su manejador es exhaustivo. La conversión de `Action` al tipo de su familia tiene un comodín que no puede alcanzarse si las dos listas coinciden; lo comprueba `every_action_reaches_its_family` sobre las 38 acciones.
+8. **Despacho en dos pasos, sin variantes muertas.** (Sustituido por el punto 9 de la [decisión 0021](0021-hechos-del-nucleo-y-un-solo-despacho.md): un único `match`.) `Action` es un contrato plano que la dorada fija también en Rust. `Action::family` asigna cada acción a una familia en un `match` sin comodín: una acción nueva no compila sin familia. Cada familia tiene su tipo (`SessionAction`, `CaseAction`, `ImportAction`, `ExchangeAction`, `CodesAction`, `DemoAction`) y su manejador es exhaustivo. La conversión de `Action` al tipo de su familia tiene un comodín que no puede alcanzarse si las dos listas coinciden; lo comprueba `every_action_reaches_its_family` sobre las 38 acciones.
 
 9. **La confirmación del tramo la comprueba solo el dominio.** `ImportSession::accept` recibe `Confirmations` y no consume la sesión: un rechazo deja la conversación y la revisión en memoria.
 
@@ -73,6 +73,8 @@ Las medidas nuevas encontraron defectos que la auditoría no había listado: err
 - **Borrado sin confirmar**: mismo código y texto que antes (`VAULT_WRITE`), que ahora pone la presentación.
 
 ## Sin resolver
+
+Los dos puntos siguientes se describen como quedaron entonces. El segundo y la validación de la frase en el almacén los resuelve la [decisión 0021](0021-hechos-del-nucleo-y-un-solo-despacho.md).
 
 - La aplicación nunca emite el formato v2. `SourceCase::new_v2` y lo que lo acompaña quedan tras `testing`, para los ejemplos de interoperabilidad y las pruebas.
 - Veinte de las cuarenta y seis pruebas del controlador siguen sobre SQLCipher real: coacción y pánico, el recorrido completo que vigila el registro, la paginación y los límites del almacén, y las que comprueban que nada se escribe en disco.

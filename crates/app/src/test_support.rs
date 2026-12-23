@@ -5,6 +5,7 @@
 //! provocar, como un fallo entre escribir un archivo y anotarlo.
 use super::{
     DuressError, Mode, OperationId, Reservation, ReservedOutput, VaultError,
+    phrase::Phrase,
     ports::{
         Cases, Clock, DirectoryUnavailable, ExchangeFiles, OpenStore, Outbox, ReadFailure,
         ReadStep, StoreGate, WriteFailure, WriteStep,
@@ -17,7 +18,6 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
-use zeroize::Zeroizing;
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -265,7 +265,7 @@ impl Clock for FakeClock {
 
 /// Un almacén creado: su frase y su contenido.
 struct Created {
-    phrase: Zeroizing<String>,
+    phrase: Phrase,
     store: MemoryStore,
 }
 
@@ -290,15 +290,7 @@ impl StoreGate for MemoryGate {
     fn prepare(&self) -> Result<(), DirectoryUnavailable> {
         Ok(())
     }
-    fn create(
-        &self,
-        mode: Mode,
-        phrase: Zeroizing<String>,
-        confirmation: Zeroizing<String>,
-    ) -> Result<OpenStore, VaultError> {
-        if phrase.as_str() != confirmation.as_str() {
-            return Err(VaultError::Phrase);
-        }
+    fn create(&self, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
         if self.exists(mode) {
             return Err(VaultError::Exists);
         }
@@ -312,7 +304,7 @@ impl StoreGate for MemoryGate {
         ));
         Ok(Box::new(store))
     }
-    fn unlock(&self, mode: Mode, phrase: Zeroizing<String>) -> Result<OpenStore, VaultError> {
+    fn unlock(&self, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
         locked(&self.stores)
             .iter()
             .find(|(owner, created)| *owner == mode && created.phrase.as_str() == phrase.as_str())
@@ -322,8 +314,8 @@ impl StoreGate for MemoryGate {
     fn set_duress(
         &self,
         _mode: Mode,
-        _current: &Zeroizing<String>,
-        _phrase: &Zeroizing<String>,
+        _current: &Phrase,
+        _phrase: &Phrase,
     ) -> Result<(), DuressError> {
         Err(DuressError::Write)
     }

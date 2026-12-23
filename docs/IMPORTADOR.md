@@ -133,7 +133,7 @@ Cuando el archivo no se puede leer (`IMP_INPUT`, `IMP_SIZE`, `IMP_ENCODING`, `IM
 | `IMP_RANGE` | Intervalo vacío, discontinuo, fuera de límites o de más de 256 entradas. Corregir la selección. |
 | `IMP_BARRIER` | Evento, contenido no textual, vacío o demasiado largo. Mostrar el motivo y proponer otros extremos. |
 | `IMP_PARTICIPANTS` | Más de 26 etiquetas en el intervalo. Elegir un tramo menor. |
-| `IMP_REVIEW` | Revisión pendiente o desactualizada. Volver a la previsualización. |
+| `IMP_REVIEW` | Revisión pendiente o desactualizada, o tramo aceptado sin alguna de las tres confirmaciones (límites, participantes, advertencias). Volver a la previsualización y confirmarlas; la conversación y la revisión siguen en memoria. |
 | `IMP_DATE_ORDER` | El archivo no demuestra el orden de día y mes y la persona aún no lo ha indicado, o se intenta cambiar un orden que el archivo sí demuestra. |
 | `IMP_JSON` | El JSON no es válido, supera la profundidad admitida, no es un chat de Telegram o es la exportación de una cuenta completa. |
 

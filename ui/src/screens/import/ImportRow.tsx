@@ -1,6 +1,5 @@
 import { useMessages } from "../../i18n/I18nProvider";
 import type { ReviewRow } from "../../ipc/types";
-import { revealInvisible } from "../../lib/format";
 import type { Send } from "../../state/useController";
 
 /** Un registro del archivo: su texto, sus avisos y cómo marcarlo como barrera. */
@@ -16,10 +15,18 @@ export function ImportRow({ row, send }: { row: ReviewRow; send: Send }) {
         {row.text}
       </p>
       {row.truncated && <p className="warning">{t.truncated}</p>}
-      {row.invisible && (
+      {row.marked && (
         <details>
           <summary>{t.invisible}</summary>
-          <p className="body">{revealInvisible(row.text)}</p>
+          <p className="body">
+            {row.marked
+              .map((segment) =>
+                "code" in segment
+                  ? t.invisibleCode(segment.code)
+                  : segment.text,
+              )
+              .join("")}
+          </p>
         </details>
       )}
       {row.warnings.map((warning) => (
