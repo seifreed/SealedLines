@@ -66,7 +66,7 @@ export const demo: Messages["demo"] = {
   recipient: "Ikusi zehazki zer informazio ezagutzen duen hartzaileak",
   filesLabel: "Hartzaileak ezagutzen dituen fitxategiak",
   filesNote:
-    "Hauek dira hartzaileak ezagutzen dituen adibideko fitxategi osoak, bere eskaera lokala barne. Hutsuneek tartearen tamaina eta posizioak agerian uzten dituzte. Ez dute goiburuko izenik, ezta datarik ere. Ageriko gorputzek pertsonak identifika ditzakete.",
+    "Hauek dira hartzaileak ezagutzen dituen adibideko fitxategi osoak, bere eskaera lokala barne. Hutsuneak hartu-agiriaren posizioak dira eta betegarria dute: ez dute agerian uzten tarteak zenbat mezu dituen, ezta non hasten den ere. Ez dute goiburuko izenik, ezta datarik ere. Ageriko gorputzek pertsonak identifika ditzakete.",
   file: (number) => `${number}. fikziozko fitxategia`,
   request: (position) => `Aurrekoa eskatu: ${position}`,
   deny: "Ukatu erantzunik gabe",

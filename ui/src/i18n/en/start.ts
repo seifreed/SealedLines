@@ -66,7 +66,7 @@ export const demo: Messages["demo"] = {
   recipient: "See exactly what information the recipient knows",
   filesLabel: "Files known to the recipient",
   filesNote:
-    "These are the complete example files known to the recipient, including their local request. Gaps reveal the size and the positions of the range. They include neither names nor header dates. Visible message bodies can identify people.",
+    "These are the complete example files known to the recipient, including their local request. Gaps are receipt positions and include padding: they reveal neither how many messages the range has nor where it starts. They include neither names nor header dates. Visible message bodies can identify people.",
   file: (number) => `Fictional file ${number}`,
   request: (position) => `Ask for the previous one: ${position}`,
   deny: "Deny without replying",

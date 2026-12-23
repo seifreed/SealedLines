@@ -69,7 +69,7 @@ export const demo: Messages["demo"] = {
   recipient: "Veir exactaments quina informacion coneish eth destinatari",
   filesLabel: "Fichèrs coneishuts peth destinatari",
   filesNote:
-    "Aguesti que son es fichèrs complets der exemple que coneish eth destinatari, damb era sua peticion locau. Es uets que revèlen era mida e es posicions deth tram. Non includissen cap nòms ne dates de capçalèra. Es còssi visibles que pòden identificar persones.",
+    "Aguesti que son es fichèrs complets der exemple que coneish eth destinatari, damb era sua peticion locau. Es uets que son posicions deth recebut e qu'includissen farciment: non revèlen guaires messatges a eth tram ne a on comence. Non includissen cap nòms ne dates de capçalèra. Es còssi visibles que pòden identificar persones.",
   file: (number) => `Fichèr fictiu ${number}`,
   request: (position) => `Demanar er anterior: ${position}`,
   deny: "Denegar sense responsa",

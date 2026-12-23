@@ -69,7 +69,7 @@ export const demo: Messages["demo"] = {
   recipient: "Mira exactament quina informació coneix el destinatari",
   filesLabel: "Fitxers coneguts pel destinatari",
   filesNote:
-    "Estos són els fitxers complets de l'exemple que coneix el destinatari, inclosa la seua petició local. Els buits revelen la grandària i les posicions del tram. No inclouen noms ni dates de capçalera. Els cossos visibles poden identificar persones.",
+    "Estos són els fitxers complets de l'exemple que coneix el destinatari, inclosa la seua petició local. Els buits són posicions del rebut i inclouen farciment: no revelen quants missatges té el tram ni on comença. No inclouen noms ni dates de capçalera. Els cossos visibles poden identificar persones.",
   file: (number) => `Fitxer fictici ${number}`,
   request: (position) => `Demana l'anterior: ${position}`,
   deny: "Denega sense resposta",

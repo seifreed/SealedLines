@@ -69,7 +69,7 @@ export const demo: Messages["demo"] = {
   recipient: "Ver exactamente que información coñece o destinatario",
   filesLabel: "Ficheiros coñecidos polo destinatario",
   filesNote:
-    "Estes son os ficheiros completos do exemplo que coñece o destinatario, incluída a súa petición local. Os ocos revelan o tamaño e as posicións do tramo. Non inclúen nomes nin datas de cabeceira. Os corpos visibles poden identificar persoas.",
+    "Estes son os ficheiros completos do exemplo que coñece o destinatario, incluída a súa petición local. Os ocos son posicións do recibo e inclúen recheo: non revelan cantas mensaxes ten o tramo nin onde comeza. Non inclúen nomes nin datas de cabeceira. Os corpos visibles poden identificar persoas.",
   file: (number) => `Ficheiro ficticio ${number}`,
   request: (position) => `Pedir a anterior: ${position}`,
   deny: "Denegar sen resposta",
