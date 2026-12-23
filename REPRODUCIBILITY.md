@@ -1,68 +1,83 @@
 # Reconstrucciones y procedencia
 
-## Revisión candidata de código · 51beb26
+Revisado el 23 de diciembre de 2026. Este documento dice qué se puede afirmar hoy sobre la correspondencia entre el código y los binarios, con qué comando se comprueba y qué falta. No cita revisiones por su huella: las huellas de un ejecutable cambian con cada commit, porque la receta fija la fecha de compilación a la del commit. Lo que se cita son comandos y ejecuciones.
 
-2026-12-22. Revisión exacta: `51beb269919578778c79985e48f94c2dca4ce3c3`. Los cambios posteriores de documentación y pruebas no se atribuyen a estos binarios. La receta reforzada produjo dos clones por destino con targets separados, revisión inicial/final idéntica y árbol limpio. Los dos informes marcan `valid: true`. Mismo host/SDK por destino, sin comparación de instaladores ni máquinas físicas distintas.
+## Estado
 
-| Artefacto | SHA-256 A = B |
-|---|---|
-| Ejecutable macOS antes de empaquetar | `0021e690b4e9394ddaa90c5e499bb1231df355e5ef9b36b730cf9055d41f1f80` |
-| Ejecutable Linux antes de empaquetar | `b7b762333a8a1b5f5eb8d83327780f84817871ed00b4ca9204ebb2d6ecaf7d61` |
+| Afirmación                                                                                                    | Estado                                                                                                |
+| ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Dos clones limpios de la misma revisión producen el mismo ejecutable y los mismos recursos web en macOS ARM64 | Observado el 23 de diciembre de 2026, con una salvedad: la receta no da el informe por válido (abajo) |
+| Lo mismo en Linux                                                                                             | **Pendiente** con el código actual. Observado en Linux ARM64 con una revisión anterior (histórico)    |
+| Lo mismo en Windows                                                                                           | **Pendiente**: nunca ejecutado                                                                        |
+| Dos instaladores (`dmg`, `deb`, NSIS) idénticos byte a byte                                                   | **No se afirma.** Nunca se ha comparado; la firma y el empaquetador pueden introducir diferencias     |
+| Un ejecutable compilado en una máquina coincide con el de otra máquina distinta                               | **Pendiente**: las comparaciones se han hecho siempre en el mismo equipo y con el mismo SDK           |
+| Existe una descarga pública con huellas que comprobar                                                         | **Pendiente**: no hay ninguna release; el flujo de publicación no se ha ejecutado nunca               |
+| Procedencia autenticada (firma de distribución, notarización, atestación)                                     | **No disponible**                                                                                     |
 
-Ambos coinciden también con el ejecutable previo al empaquetado registrado en su paquete local. Los recursos web coinciden en los cuatro clones y en ambos paquetes. Informes de reconstrucción [macOS](docs/evidence/macos-rebuild-51beb26.json) y [Linux](docs/evidence/linux-rebuild-51beb26.json), e informes de paquete [macOS](docs/evidence/macos-package-51beb26.json) y [Linux](docs/evidence/linux-package-51beb26.json).
+## Cómo comprobarlo
 
-| Paquete local | SHA-256 de una construcción |
-|---|---|
-| `SealedLines_0.1.0_aarch64.dmg` | `d1bc0401fb23f38d7eab87fba02c0cc1a34f7694620b82d8549038c33f55ea0d` |
-| `SealedLines_0.1.0_arm64.deb` | `12c7ea7738c178344530eb82fb164718c64435080fd94da230f52d205bcddc24` |
+Requisitos y entorno en [BUILD.md](BUILD.md). Desde un clon del repositorio, con los cambios confirmados:
 
-Se comprobaron los cuatro avisos/recursos legales y las cuatro dependencias declaradas del deb. Inventarios actuales: 438 componentes macOS y 476 Linux, sin textos/declaraciones faltantes detectados; eso no sustituye revisión de redistribución. La app macOS supera el sello ad hoc completo, sin Developer ID/notarización. No hay publicación ni procedencia autenticada.
+```sh
+npm ci
+npm run rebuild
+```
 
-La [matriz actual](docs/evidence/interop-51beb26.json) conserva las huellas de emisiones nuevas y cuatro parejas Rust/archivos correctas, con lecturas Linux sin red. Windows y las cinco parejas que lo requieren siguen pendientes. El nuevo recorrido GUI/capturas no pudo verificarse por fallo de la herramienta de interfaz.
+`rebuild` clona dos veces la revisión actual en directorios temporales independientes, instala las dependencias en cada uno, compila sin compartir `node_modules` ni salidas de Cargo y compara las huellas SHA-256 del ejecutable previo al empaquetado y de cada recurso web. Solo comparte la caché de descargas de Cargo. Escribe `artifacts/rebuild-A.json`, `artifacts/rebuild-B.json` y el resumen `artifacts/rebuild.json`, con los campos `executableEqual`, `webEqual` y `valid`.
 
-## Registro histórico · 8619ed3
+Qué hace repetible la compilación: resolución de dependencias bloqueada (`Cargo.lock`, `package-lock.json`, `--locked`), toolchain fijado (`rust-toolchain.toml`, `.node-version`), zona horaria UTC, fecha tomada del commit (`SOURCE_DATE_EPOCH`) y remapeo de rutas de Rust para que el directorio de trabajo no entre en el binario.
 
-Fecha del registro: 2026-12-22. Revisión ejecutada: `8619ed3d3e41a85018864f4c09bcf75593860e78`. Las huellas corresponden a artefactos locales de evaluación, sin publicación. La receta está en [BUILD.md](BUILD.md); la evaluación funcional, en [docs/RESULTADOS.md](docs/RESULTADOS.md).
+`npm run package` genera el paquete del sistema y `artifacts/build.json`, con la revisión, las herramientas y las huellas del ejecutable, los recursos web y los paquetes. Es un informe local sin firma: sirve para comparar, no acredita procedencia.
 
-| Destino | Ejecutable A/B | Recursos web A/B | Paquete local | Estado |
-|---|---|---|---|---|
-| macOS ARM64 | Coincide | Coincide | App y DMG, sello ad hoc verificado | Ejecutable y web reproducidos |
-| Linux ARM64, Ubuntu 26.04 en contenedor | Coincide | Coincide | Deb, dependencias y avisos inspeccionados | Ejecutable y web reproducidos |
-| Windows x64 | Sin ejecución nativa | Sin ejecución nativa | NSIS configurado | Bloqueado externamente |
+## Ejecución del 23 de diciembre de 2026
 
-Cada ejecución de `npm run package` produce `artifacts/build.json`. Cada `npm run rebuild` registra dos construcciones en `artifacts/rebuild.json`: clones limpios del mismo commit, `node_modules` y salidas Cargo independientes, mismo host/SDK por destino; solo se comparte la caché de descargas Cargo. Los cuatro informes de construcción indican revisión estable y árbol limpio. No se compararon máquinas físicas diferentes ni dos instaladores.
+`npm run rebuild` en macOS 27.3 ARM64 (Apple M5 Max), Rust 1.100.1 con LLVM 23.1.5, npm 11.21.3 y Node 26.15.0 (el fijado es 26.15.1; la diferencia es del equipo de la prueba), sobre la rama principal más cambios solo de documentación.
 
-## Huellas contrastadas
+- `executableEqual: true`. Los dos clones produjeron un ejecutable con la misma huella SHA-256.
+- `webEqual: true`. Los tres recursos web (HTML, CSS y JavaScript) coinciden.
+- `valid: false`, y el comando terminó con código 1. Los dos informes individuales marcan `dirty: true` («árbol con cambios»).
 
-Node 26.15.1, npm 11.21.3, Rust 1.100.1/LLVM 23.1.5. En cada fila el SHA-256 de A coincide con B:
+El motivo del `valid: false` no es una diferencia entre las construcciones. La receta exige que `git status` no liste nada antes ni después de compilar, y en un clon del repositorio público las carpetas que genera la propia compilación (`node_modules/`, `ui/dist/`, `target/`, `artifacts/` y `src-tauri/gen/`) aparecen como archivos sin seguimiento, porque el repositorio no incluye un `.gitignore`. Por la misma razón, en los dos clones el paso `npm run package` terminó con código 1 y el aviso «Cambió el código o la revisión durante la compilación», después de haber compilado y escrito su `build.json` con `dirty: true`: el estado de `git status` cambia al aparecer esas carpetas.
 
-| Artefacto | SHA-256 A = B |
-|---|---|
-| Ejecutable macOS anterior a empaquetado | `3c113fcc74bf71da163bf76b5f8de698d1b9bdad5f84a833d769af48449d7e5c` |
-| Ejecutable Linux anterior a empaquetado | `9ba29b701266327a43e469550fbab6aa81cda63344bbba5bd3a1d1b1f0feea63` |
-| JavaScript, ambos destinos | `d33ec209deedefd6f7715e7b325c3a1d6d765c567df5d9d934c3707277ca42af` |
-| CSS, ambos destinos | `80d6a6db6bb7524910b65e23a21c96d8b531a8252f1d29aedc1ff609b25da414` |
-| HTML, ambos destinos | `e780edec13076a438cfeb69afe5551f6a8620320c4751e3ea2239cab40c712ca` |
+Consecuencia: hoy ni `npm run rebuild` ni `npm run package` terminan sin error sobre un clon recién hecho del repositorio público, aunque compilan y los binarios coinciden. Está **pendiente** de corregir, sea publicando las reglas de exclusión, sea haciendo que la comprobación distinga las salidas de la compilación de los cambios en el código. Hasta entonces, la afirmación comprobable es la igualdad de huellas de los dos informes individuales, no el veredicto de la receta.
 
-Informes completos: [macOS](docs/evidence/macos-rebuild-8619ed3.json) y [Linux](docs/evidence/linux-rebuild-8619ed3.json). La evidencia anterior de b803f94 se conserva como registro histórico; no se usa para acreditar el código posterior.
+No se publican aquí las huellas de esa ejecución: corresponden a una revisión concreta y dejan de valer con el siguiente commit. Quien repita el comando obtiene las suyas en `artifacts/`.
 
-## Paquetes de evaluación
+## Integración continua
 
-Una construcción de paquete por destino, de la misma revisión. No se afirma reproducibilidad de instaladores:
+- En cada subida, [check.yml](.github/workflows/check.yml) compila y empaqueta en los seis ejecutores (Ubuntu, Windows y macOS, x64 y ARM64) y conserva siete días `build.json`, el inventario CycloneDX y el informe de licencias de cada uno. No conserva los instaladores. Estado de esas ejecuciones: [docs/RESULTADOS.md](docs/RESULTADOS.md#integración-continua).
+- El paso «Dos reconstrucciones de la revisión candidata» (`npm run rebuild`) solo se ejecuta al lanzar el flujo a mano (`workflow_dispatch`). **No se ha lanzado nunca**, así que no hay reconstrucciones en Linux x64, Windows ni macOS Intel. Con el problema descrito arriba, hoy fallaría.
+- [release.yml](.github/workflows/release.yml) publica los instaladores de los seis destinos con `SHA256SUMS` al subir una etiqueta `vX.Y.Z`. **No se ha ejecutado nunca.** Ejecuta `npm run package` sobre un clon recién preparado, el mismo caso que falló en la ejecución de arriba, así que es previsible que falle hasta que se corrija. Es una deducción a partir de la receta, no un resultado.
 
-| Paquete | SHA-256 |
-|---|---|
-| `SealedLines_0.1.0_aarch64.dmg` | `a209bbd323c42107c5c888cb9007767d7a064da4a0abb5ee5ef7b85815e59b60` |
-| `SealedLines_0.1.0_arm64.deb` | `869dcd2ff80bfc1c0a66e141444062f8cd0c6ee7ba96b81f00a603fa2f835cc8` |
+## Cómo se comprobará una descarga
 
-Informes de [paquete macOS](docs/evidence/macos-package-8619ed3.json) y [paquete Linux](docs/evidence/linux-package-8619ed3.json), con huellas de sus recursos y avisos. El binario previo a empaquetado coincide con el de las reconstrucciones; los binarios dentro del paquete pueden cambiar por firma, strip o ajustes del empaquetador. El [campo Depends real del deb](docs/evidence/linux-dependencies-8619ed3.txt) conserva GTK/WebKit y añade los dos portales del selector.
+Cuando exista una release:
 
-## Entornos y límites
+```sh
+sha256sum --check SHA256SUMS            # GNU/Linux
+shasum -a 256 --check SHA256SUMS        # macOS
+```
 
-El equipo macOS disponible ejecuta macOS 27.3 (26C62), Xcode 27.3 (27C47), SDK 27.3 y clang de Homebrew 23.1.7 sobre Apple M5 Max. No acredita macOS 15 ni otro modelo. El contenedor Linux no acredita Ubuntu 24.04 x64 ni una sesión de escritorio real. CI configura macOS 26, Windows 2025 y Ubuntu 24.04; la ejecución remota permanece bloqueada por la facturación de GitHub. La ejecución manual del workflow añade dos reconstrucciones por destino y conserva sus informes, sin publicar paquetes.
+En Windows, `Get-FileHash NOMBRE_DEL_INSTALADOR -Algorithm SHA256` y comparar con la línea correspondiente de `SHA256SUMS`.
 
-Un informe JSON y una lista de huellas no son una constancia autenticada de procedencia. No existe una descarga pública que verificar. Antes de publicar, la persona responsable debe revisar inventario/licencias, fijar un commit o etiqueta revisados, cerrar la matriz nativa, registrar hashes de los paquetes y disponer de una vía autenticada para comprobar procedencia. La firma ad hoc local macOS sella recursos, pero no es Developer ID ni notarización. Firma de distribución y notarización quedan fuera de esta ejecución.
+Eso comprueba que el archivo descargado es el que publicó el flujo. No comprueba que corresponda al código: para eso hay que compilar la etiqueta con [BUILD.md](BUILD.md) y comparar el ejecutable previo al empaquetado, que es lo que la receta hace reproducible. Los instaladores no llevan firma de distribución ni notarización, y `SHA256SUMS` se publica sin firmar junto a ellos.
 
-## Refuerzo de la receta posterior a esos informes
+## Límites
 
-La receta fija explícitamente el commit previsto en ambos clones, exige revisión final idéntica y árbol limpio, y asigna un target absoluto propio aunque haya CARGO_TARGET_DIR heredado. Conserva informes individuales y resumen ante diferencias, fallos de proceso e informes ausentes. Cinco escenarios automatizados con compilador ficticio comprueban estas propiedades; no se confunden con reconstrucciones de producto. Las huellas de arriba siguen correspondiendo a 8619ed3.
+- La igualdad se ha comprobado entre dos clones en el mismo equipo, con el mismo sistema y el mismo SDK. No hay comparación entre máquinas, versiones de sistema ni versiones de Xcode o del SDK de Windows.
+- El ejecutable dentro del paquete puede diferir del ejecutable previo al empaquetado por el sellado, el `strip` o los ajustes del empaquetador.
+- En macOS la receta sella la aplicación con una identidad ad hoc y lo verifica con `codesign`. No es Developer ID ni notarización.
+- El inventario de componentes se declara incompleto: no enumera las bibliotecas del sistema ni la vista web de la plataforma. No sustituye una revisión de redistribución.
+- Un informe JSON y una lista de huellas no son una constancia autenticada de procedencia.
+
+## Registro histórico
+
+Los días 21 y 22 de diciembre de 2026 se ejecutó la receta sobre revisiones anteriores a la publicación del repositorio. Esas revisiones no forman parte del historial público y no se pueden obtener clonándolo, de modo que estos resultados **no se pueden repetir** ni se atribuyen al código actual. Los informes se conservan en [docs/evidence/](docs/evidence/) con el nombre de la revisión.
+
+| Destino                                 | Qué se observó entonces                                                                                          | Informes                                                                                                                                                                                                                                     |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS ARM64                             | Dos clones con ejecutable y recursos web iguales, informe válido; aplicación y `dmg` con sello ad hoc verificado | [reconstrucción](docs/evidence/macos-rebuild-51beb26.json), [paquete](docs/evidence/macos-package-51beb26.json); anteriores: [8619ed3](docs/evidence/macos-rebuild-8619ed3.json), [b803f94](docs/evidence/macos-rebuild-b803f94.json)        |
+| Linux ARM64, Ubuntu 26.04 en contenedor | Dos clones con ejecutable y recursos web iguales, informe válido; `deb` con sus dependencias declaradas          | [reconstrucción](docs/evidence/linux-rebuild-51beb26.json), [paquete](docs/evidence/linux-package-51beb26.json), [dependencias](docs/evidence/linux-dependencies-51beb26.txt); anterior: [8619ed3](docs/evidence/linux-rebuild-8619ed3.json) |
+| Windows                                 | Nada                                                                                                             | —                                                                                                                                                                                                                                            |
+
+Entonces la receta sí daba informes válidos porque el árbol de trabajo tenía reglas de exclusión que hoy no están en el repositorio.
