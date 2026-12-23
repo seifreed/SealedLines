@@ -1,12 +1,12 @@
 //! Lo que queda a la vista de quien recibe y lo que viaja.
 use super::*;
 
+/// La fuente lo ve todo; lo que dice que ve quien recibe tiene un hueco por
+/// cada posición sin autorizar y otro por cada posición de relleno.
 #[test]
-fn projection_recipient_lines_are_what_the_viewer_ends_up_reading() {
+fn projection_source_lines_are_whole_and_recipient_lines_have_the_holes() {
     let (mut desk, accepted) = Desk::with_accepted_grant();
     let source = desk.open(DesktopMode::Source, &accepted);
-    // La fuente lo ve todo; lo que dice que ve quien recibe tiene un hueco
-    // por cada posición sin autorizar y otro por cada posición de relleno.
     assert!(
         source
             .lines
@@ -19,7 +19,13 @@ fn projection_recipient_lines_are_what_the_viewer_ends_up_reading() {
         [accepted.first, accepted.requested, accepted.delivered]
     );
     assert_eq!(source.recipient.len(), 16);
-    // Es, línea a línea, lo que el lector tiene tras verificar las entregas.
+}
+
+/// Es, línea a línea, lo que el lector tiene tras verificar las entregas.
+#[test]
+fn projection_recipient_lines_are_what_the_viewer_ends_up_reading() {
+    let (mut desk, accepted) = Desk::with_accepted_grant();
+    let source = desk.open(DesktopMode::Source, &accepted);
     let viewer = desk.open(DesktopMode::Viewer, &accepted);
     let json = |lines: &[Line]| serde_json::to_string(lines).unwrap();
     assert_eq!(json(&source.recipient), json(&viewer.lines));
@@ -46,15 +52,14 @@ fn unwrapped(document: &str) -> String {
     layers.join("\n")
 }
 
+/// Ni la entrega inicial ni la ampliación llevan lo que la conversación
+/// original tenía en sus cabeceras, se mire en la capa que se mire.
 #[test]
 fn projection_deliveries_carry_nothing_from_the_original_headers() {
-    let (mut desk, granted) = Desk::with_grant();
-    // Lo que la conversación original tenía en sus cabeceras.
+    let (desk, _) = Desk::with_grant();
     let chat = include_str!("../../../../../examples/whatsapp/android.txt");
     let (date, name) = ("21/12/26", "Iris");
     assert!(chat.contains(date) && chat.contains(name));
-    // Ni la entrega inicial ni la ampliación lo llevan, se mire en la capa
-    // que se mire; sí llevan el texto que la fuente decidió compartir.
     for file in ["initial.slines", "grant.slines"] {
         let delivered = unwrapped(&std::fs::read_to_string(desk.file(file)).unwrap());
         assert!(
@@ -62,10 +67,21 @@ fn projection_deliveries_carry_nothing_from_the_original_headers() {
             "{file}"
         );
     }
+}
+
+/// Sí llevan el texto que la fuente decidió compartir.
+#[test]
+fn projection_deliveries_carry_the_text_the_source_shared() {
+    let (_desk, granted) = Desk::with_grant();
     let delivered = unwrapped(&std::fs::read_to_string(&granted.file).unwrap());
     assert!(delivered.contains("Voy a denunciar"));
-    // Por eso el informe de exposición de la fuente solo cuenta mensajes: de
-    // la cabecera no hay nada que contar, y la interfaz lo dice en su texto.
+}
+
+/// El informe de exposición de la fuente solo cuenta mensajes: de la
+/// cabecera no hay nada que contar, y la interfaz lo dice en su texto.
+#[test]
+fn projection_exposure_of_the_source_counts_only_messages() {
+    let (mut desk, granted) = Desk::with_grant();
     desk.open(DesktopMode::Source, &granted);
     desk.run(Action::ShareAgain {});
     let Screen::Preview { preview } = desk

@@ -121,37 +121,75 @@ fn outputs_are_requests(desk: &mut Desk, case: CaseView) {
     }
 }
 
-#[test]
-fn projection_of_a_pending_request_is_the_decision() {
+/// Lector con una petición pendiente y su expediente abierto. Devuelve el
+/// recibo, la posición pedida y el expediente.
+fn pending() -> (Desk, String, u16, CaseView) {
     let (mut desk, requested) = Desk::with_request();
     let id = requested.receipt_id;
     desk.unlock(DesktopMode::Viewer);
     let case = reopened(&mut desk, &id);
+    (desk, id, requested.requested, case)
+}
+
+#[test]
+fn projection_of_a_pending_request_offers_to_cancel_it() {
+    let (_desk, _, asked, case) = pending();
     let private = case.lines.len() - 1;
-    let asked = requested.requested;
     assert_eq!(case.requests, [(asked, RequestState::Pending)]);
     assert_eq!(case.requestable.len(), private);
     assert_eq!(
         (&case.cancellable[..], &case.reactivable[..]),
         (&[asked][..], &[][..])
     );
+}
+
+#[test]
+fn projection_of_the_viewer_outputs_names_them_requests() {
+    let (mut desk, _, _, case) = pending();
     outputs_are_requests(&mut desk, case);
+}
+
+#[test]
+fn projection_with_a_pending_request_allows_exchanges() {
+    let (mut desk, id, _, _) = pending();
     assert!(exchange_is_the_decision(&mut desk, &id));
+}
+
+#[test]
+fn projection_of_the_previous_message_is_the_decision_with_a_pending_request() {
+    let (mut desk, id, _, _) = pending();
     previous_is_the_decision(&mut desk, &id);
-    // Se piden todas las privadas, se cancelan todas y se reactivan todas.
+}
+
+/// Se piden todas las privadas, se cancelan todas y se reactivan todas.
+#[test]
+fn projection_of_a_pending_request_is_the_decision() {
+    let (mut desk, id, _, case) = pending();
+    let private = case.lines.len() - 1;
     assert_eq!(
         permissions_are_the_decision(&mut desk, &id),
         [private, private, private]
     );
 }
 
-#[test]
-fn projection_of_the_source_names_each_output_and_offers_no_requests() {
+/// Fuente con la ampliación concedida y su expediente abierto.
+fn source_after_granting() -> (Desk, CaseView) {
     let (mut desk, granted) = Desk::with_grant();
     desk.unlock(DesktopMode::Source);
     let source = reopened(&mut desk, &granted.receipt_id);
+    (desk, source)
+}
+
+#[test]
+fn projection_of_the_source_offers_no_requests() {
+    let (_desk, source) = source_after_granting();
     assert!(source.can_exchange && source.requestable.is_empty() && source.previous.is_empty());
-    // La entrega inicial lleva su nombre y lo demás amplía.
+}
+
+/// La entrega inicial lleva su nombre y lo demás amplía.
+#[test]
+fn projection_of_the_source_names_each_output() {
+    let (_desk, source) = source_after_granting();
     assert_eq!(source.operations.len(), 2);
     assert_eq!(source.operation_kinds.len(), source.operations.len());
     for (operation, _) in &source.operations {
@@ -162,47 +200,105 @@ fn projection_of_the_source_names_each_output_and_offers_no_requests() {
         };
         assert_eq!(source.operation_kinds[operation], expected);
     }
-    assert!(exchange_is_the_decision(&mut desk, &source.receipt_id));
 }
 
 #[test]
-fn projection_of_satisfied_and_cancelled_requests_is_the_decision() {
+fn projection_of_the_source_allows_exchanges() {
+    let (mut desk, source) = source_after_granting();
+    assert!(exchange_is_the_decision(&mut desk, &source.receipt_id));
+}
+
+/// Lector con la petición ya satisfecha y su expediente abierto. Devuelve el
+/// recibo, la posición pedida, la primera del tramo y el expediente.
+fn satisfied() -> (Desk, String, u16, u16, CaseView) {
     let (mut desk, accepted) = Desk::with_accepted_grant();
     let id = accepted.receipt_id;
     desk.unlock(DesktopMode::Viewer);
     let case = reopened(&mut desk, &id);
-    let private = case.lines.len() - 2;
-    let (asked, first) = (accepted.requested, accepted.first);
+    (desk, id, accepted.requested, accepted.first, case)
+}
+
+/// Una satisfecha ni se cancela ni se reactiva.
+#[test]
+fn projection_of_a_satisfied_request_offers_neither_to_cancel_nor_to_reactivate() {
+    let (_desk, _, asked, _, case) = satisfied();
     assert!(case.requests.contains(&(asked, RequestState::Satisfied)));
     assert!(!case.cancellable.contains(&asked) && !case.reactivable.contains(&asked));
+}
+
+/// El 02 ya está a la vista: la anterior privada es el 01, y se pide.
+#[test]
+fn projection_of_the_previous_message_is_the_decision_with_a_satisfied_request() {
+    let (mut desk, id, _, _, _) = satisfied();
     previous_is_the_decision(&mut desk, &id);
-    // El 02 ya está a la vista: la anterior privada es el 01. Se pide y se cancela.
     assert_eq!(reopened(&mut desk, &id).requests.len(), 2);
+}
+
+/// Una cancelada no se pide; una satisfecha ni se cancela ni se reactiva.
+#[test]
+fn projection_of_satisfied_and_cancelled_requests_is_the_decision() {
+    let (mut desk, id, _, first, case) = satisfied();
+    let private = case.lines.len() - 2;
+    previous_is_the_decision(&mut desk, &id);
     desk.run(Action::CancelRequest(CancelRequest { position: first }));
-    // Una cancelada no se pide; una satisfecha ni se cancela ni se reactiva.
     assert_eq!(
         permissions_are_the_decision(&mut desk, &id),
         [private - 1, private - 1, private]
     );
 }
 
-#[test]
-fn projection_with_a_mismatched_receipt_only_offers_to_cancel() {
+/// Lector con una petición pendiente que coteja un recibo que no es el suyo.
+/// Devuelve el recibo, las posiciones privadas que tenía y la vista del cotejo.
+fn mismatched() -> (Desk, String, usize, View) {
     let (mut desk, requested) = Desk::with_request();
     let id = requested.receipt_id;
     desk.unlock(DesktopMode::Viewer);
     let private = reopened(&mut desk, &id).lines.len() - 1;
     let view = desk.attempt(Action::Compare(Compare { id: "otro".into() }));
+    (desk, id, private, view)
+}
+
+#[test]
+fn projection_with_a_mismatched_receipt_reports_the_mismatch() {
+    let (_desk, _, _, view) = mismatched();
     assert_eq!(view.error_code, Some("PROTO_COMPARE_MISMATCH"));
     let case = case_of(view);
     assert_eq!(case.comparison, Some(Comparison::Mismatch));
+}
+
+#[test]
+fn projection_with_a_mismatched_receipt_offers_no_request_and_no_exchange() {
+    let (_desk, _, _, view) = mismatched();
+    let case = case_of(view);
     assert!(!case.can_exchange && case.requestable.is_empty() && case.reactivable.is_empty());
     assert!(case.previous.iter().all(|option| option.request.is_none()));
+}
+
+#[test]
+fn projection_with_a_mismatched_receipt_refuses_exchanges() {
+    let (mut desk, id, _, _) = mismatched();
     assert!(!exchange_is_the_decision(&mut desk, &id));
+}
+
+#[test]
+fn projection_of_the_previous_message_is_the_decision_with_a_mismatched_receipt() {
+    let (mut desk, id, _, _) = mismatched();
     previous_is_the_decision(&mut desk, &id);
-    // Solo queda cancelar la petición pendiente.
+}
+
+/// Solo queda cancelar la petición pendiente.
+#[test]
+fn projection_with_a_mismatched_receipt_only_offers_to_cancel() {
+    let (mut desk, id, _, _) = mismatched();
     assert_eq!(permissions_are_the_decision(&mut desk, &id), [0, 1, 0]);
-    // Con el recibo cotejado vuelve todo lo demás.
+}
+
+/// Con el recibo cotejado vuelve todo lo demás.
+#[test]
+fn projection_with_the_receipt_matched_again_offers_everything_back() {
+    let (mut desk, id, private, _) = mismatched();
+    // La petición pendiente se cancela mientras el recibo no coincide.
+    assert_eq!(permissions_are_the_decision(&mut desk, &id), [0, 1, 0]);
     let case = case_of(desk.run(Action::Compare(Compare { id: id.clone() })));
     assert_eq!(case.comparison, Some(Comparison::Matched));
     assert!(exchange_is_the_decision(&mut desk, &id));
