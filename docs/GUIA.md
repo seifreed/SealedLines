@@ -37,7 +37,36 @@ El visor no conoce automáticamente una negativa. No existen estados remotos de 
 - **Bloquear**, **Salir del modo**, el cambio de modo, cinco minutos sin interacción o las notificaciones nativas de sesión/energía cierran el almacén y descartan borradores y vistas pendientes. Al perder foco se retira el contenido de la vista. Al volver se consulta el estado de Rust antes de descubrirla.
 - En Linux hace falta systemd-logind y acceso a sus notificaciones locales por D-Bus. Si no está disponible el monitor de sesión, no se permite desbloquear. No se sustituye el cifrado ni el control de bloqueo por una opción insegura.
 - **Eliminar expediente local** requiere confirmación. No elimina las copias de otras personas. Eliminar el expediente de fuente impide ampliarlo; el visor que conserva su copia puede seguir comprobándola.
-- Si olvidas la frase, no se sobrescribe el almacén ni hay recuperación remota. Conserva el archivo anterior y sigue un procedimiento explícito de eliminación local o utiliza otra ubicación de datos del sistema.
+- Si olvidas la frase, no se sobrescribe el almacén ni hay recuperación remota. Puedes eliminarlo con el **Borrado de pánico**, que no pide la frase, y crear otro.
+
+## Borrado de pánico y frase de coacción
+
+Son dos salidas para cuando el cifrado ya no basta: van a quitarte el equipo o alguien te obliga a abrir la aplicación. Las dos destruyen los almacenes y **no se pueden deshacer**. Motivos y límites completos: [decisión 0014](decisions/0014-borrado-de-panico-y-coaccion.md).
+
+**Borrado de pánico.** El botón está siempre en la cabecera: en la pantalla inicial, en la de desbloqueo y con el almacén abierto. No pide la frase.
+
+1. Pulsa **Borrado de pánico**. Lee el aviso y marca **Entiendo que se borrará para siempre**.
+2. Elige **Borrar solo** el modo en el que estás o **Borrar los dos almacenes**. **Volver sin borrar** o Escape cancelan.
+3. Si el borrado termina, la aplicación vuelve a la pantalla inicial **sin ningún mensaje**, igual que recién instalada. Ese silencio es intencionado.
+4. Si algo falla, aparece un aviso que distingue dos casos: el almacén ya no se puede abrir pero quedan archivos sin eliminar, o el borrado no se completó y el almacén puede seguir ahí. En ambos puedes repetirlo.
+
+Se pierden los expedientes, las claves de firma, las peticiones y las salidas pendientes. Ya no podrás ampliar las entregas que hiciste. No se borran los archivos que exportaste, el TXT original ni las copias que tienen otras personas.
+
+**Frase de coacción.** Es una segunda frase, opcional, que eliges tú. Si alguien te obliga a abrir un modo y escribes esa frase en lugar de la tuya, se destruyen los almacenes de los dos modos y se abre uno vacío, con la misma pantalla que una instalación nueva. No aparece ningún aviso.
+
+1. Con el almacén abierto, en **Tus expedientes**, pulsa **Frase de coacción**.
+2. Escribe tu frase actual de ese almacén, la frase de coacción y repítela. Debe ser distinta de la tuya, tener al menos 15 caracteres y no parecerse a ella.
+3. Pulsa **Guardar frase de coacción**. Guardar otra sustituye la anterior. **Quitar la frase de coacción** la elimina.
+4. Repítelo en el otro modo si lo usas: la frase solo actúa en el modo donde la guardaste. Puede ser la misma en los dos.
+
+Ten en cuenta:
+
+- Si la escribes por error, lo pierdes todo sin aviso ni marcha atrás.
+- La aplicación no dice si hay una guardada, para que tampoco lo sepa quien mire tu pantalla o tu disco. Si dudas, vuelve a guardarla.
+- Después de usarla, esa frase pasa a ser la frase corriente del almacén vacío. Tu frase real ya no abre nada.
+- No sirve frente a quien ya copió tu almacén, conoce tu frase real o vigila el equipo. Quien examine el disco verá un almacén creado en ese mismo momento.
+
+**Qué no prometen.** Es un borrado razonable, no forense. En discos SSD y en sistemas como APFS, sobrescribir un archivo no garantiza que desaparezcan los datos anteriores del disco. Las copias de seguridad, las instantáneas del sistema (Time Machine, Historial de archivos) y las carpetas sincronizadas conservan versiones antiguas: revísalas por separado. Si activaste el registro en archivo, su carpeta tampoco se toca.
 
 El cifrado protege el almacén cerrado. No garantiza borrado físico, ausencia de capturas, limpieza de todas las copias de memoria del sistema ni revocación de archivos compartidos. Una copia antigua del almacén puede omitir autorizaciones posteriores que la aplicación no puede conocer.
 

@@ -15,6 +15,9 @@
 | El dispositivo queda sin supervisión | Bloqueo, limpieza de vistas y almacén cifrado. | El sistema puede conservar copias de memoria, historial de archivos, capturas o copias de seguridad. |
 | Una fuente desea dejar de compartir | Denegar sin exportar, cancelar y eliminar estado local con aviso. | La información recibida por terceros sigue fuera de su control. |
 | Un tercero accede a una copia enviada | Avisar sobre la legibilidad y recomendar un canal privado elegido por las partes. | La firma no cifra el archivo. Ni los alias ni el modo sin conexión ocultan por sí solos a la fuente. |
+| Van a retener el equipo o a registrar a la persona | Borrado de pánico sin frase y con confirmación: cierra, sobrescribe y elimina el almacén elegido o los dos, y vuelve a la pantalla inicial sin mensaje. Un fallo parcial se dice y puede repetirse. | No es borrado forense: SSD, APFS, instantáneas y copias de seguridad pueden conservar datos. No alcanza a archivos exportados ni a copias ajenas. |
+| Obligan a la persona a abrir la aplicación | Frase de coacción opcional por modo: destruye los dos almacenes y abre uno vacío, con la misma pantalla y el mismo registro que un desbloqueo corriente. El registro de guarda existe siempre y tiene tamaño fijo. | No protege frente a quien ya copió el almacén, conoce la frase real o vigila el equipo. Las fechas de los archivos muestran un almacén recién creado. El tiempo no es constante (unos 30 ms más en la medición). |
+| Alguien con acceso a la sesión quiere destruir los datos | El borrado exige confirmación en el núcleo y solo afecta a la carpeta de datos de la aplicación. | Quien usa la sesión del sistema ya podía eliminar los archivos; es un riesgo de disponibilidad. |
 | La fuente vuelve a una copia anterior del almacén | Explicar que el historial local puede ser incompleto y verificar la coherencia de los registros disponibles. | No hay un registro central con el que detectar todas las restauraciones. |
 
 ### Inventario de datos
@@ -29,6 +32,7 @@
 | Etiqueta privada de destino | Fuente | Sí | No | No |
 | Referencia pública, posición e ID de petición | Al gestionar peticiones | Si se importa | Si se genera | Petición y datos correspondientes en la ampliación |
 | Frase del almacén | Solo al crear o desbloquear | No como dato recuperable | No como dato recuperable | No |
+| Frase de coacción | Solo al guardarla o al desbloquear | Junto al almacén, en un registro de guarda cifrado con ella; no recuperable | Igual, en su propio registro | No |
 
 Un nombre, fecha o dirección escritos dentro del cuerpo se consideran texto literal. La tabla distingue el contenido del mensaje de su cabecera. La vista del destinatario debe enseñar antes de la exportación lo que va a quedar visible.
 
@@ -47,6 +51,7 @@ Un nombre, fecha o dirección escritos dentro del cuerpo se consideran texto lit
 | `ALREADY_EXPOSED` | «Esa posición ya está autorizada en este expediente». Ofrecer revisar y reenviar la salida original que corresponda. |
 | `STALE_PREVIEW` / `LOCKED` | Volver a revisar o desbloquear. Nunca continuar una autorización caducada. |
 | `VAULT_OPEN` / `VAULT_ENGINE` | «No se puede abrir el almacén» o «El cifrado local no está disponible». No crear otra base automáticamente. |
+| `VAULT_WIPE` / `VAULT_WIPE_RESIDUE` | «No se pudo completar el borrado. El almacén puede seguir en este equipo» o «El almacén ya no se puede abrir, pero quedan archivos sin eliminar». Nunca mostrar la pantalla inicial vacía como si hubiera terminado. Permitir repetirlo. |
 | `WRITE_PENDING` | «El archivo podría haberse guardado. Puedes repetir la exportación». Recuperar los mismos bytes. |
 | `CANCELLED` | Cancelación normal antes del compromiso. Volver sin archivo nuevo. |
 
@@ -86,6 +91,8 @@ Cada ID debe asociarse a una prueba automatizada o a una ficha manual con versi�
 | V26 | Borrar el caso de la fuente y reabrir el visor | En origen desaparece del listado y no se puede ampliar. La copia recibida continúa verificándose. |
 | V27 | Intentar operaciones de otro modo en la prueba del servicio de aplicación | Se deniegan en Rust, independientemente de lo que muestre la UI. |
 | V28 | Crear una conversación de prueba con el perfil admitido de cada sistema móvil | Contrastar manualmente la interpretación con la conversación ficticia. Publicar las versiones y límites efectivamente comprobados. |
+| V29 | Borrado de pánico desde la pantalla de bloqueo y con el almacén abierto, por modo y total; repetirlo con archivos que no se pueden eliminar o con el almacén abierto en otra sesión | Sin confirmación no se borra nada. Tras borrar no queda ningún archivo del almacén ni abre la frase antigua, y la vista es la inicial. Un fallo se comunica, no deja nada a medias sin avisar y el borrado puede repetirse. |
+| V30 | Guardar una frase de coacción, abrir con la frase real, con una incorrecta y con la de coacción, comparando vista, registro y carpeta con una instalación nueva | La frase real y la incorrecta se comportan como antes. La de coacción destruye ambos almacenes y abre uno vacío; vista, eventos y archivos coinciden con los de un desbloqueo corriente. Guardarla o quitarla no deja ningún evento. |
 
 Añadir las 18 pruebas IMP del adaptador, las nueve parejas de plataformas, dos reconstrucciones por plataforma y el ensayo de usabilidad. La identificación por categorías permite repetir un subconjunto durante desarrollo. La entrega final requiere evidencia de todos los bloques aplicables.
 

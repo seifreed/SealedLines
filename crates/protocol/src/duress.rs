@@ -404,6 +404,8 @@ mod tests {
         let (store, _) = populated(temp.path());
         let guard = guard_path(&store);
         let unset = std::fs::read(&guard).unwrap();
+        // Dos páginas de SQLCipher: cabecera con el esquema y la tabla.
+        assert_eq!(unset.len(), 8192);
         assert!(!unset.starts_with(b"SQLite format 3"));
         assert!(!vault::phrase_opens(&guard, DURESS));
         assert!(!vault::phrase_opens(&guard, REAL));
