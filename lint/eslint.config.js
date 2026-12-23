@@ -14,6 +14,11 @@ const UI = ["ui/src/**/*.{ts,tsx}", "vite.config.ts"];
 const LEGACY = ["ui/src/*.{ts,tsx}"];
 const TESTS = ["ui/src/**/*.test.{ts,tsx}", "ui/src/test/**"];
 const SCRIPTS = ["verify/**/*.mjs", "scripts/**/*.mjs", "lint/**/*.{js,mjs}"];
+const SCRIPT_TESTS = [
+  "verify/**/*.test.mjs",
+  "verify/test/**",
+  "scripts/**/*.test.mjs",
+];
 
 /**
  * Reglas objetivo que las pantallas aún sin partir no cumplen. Avisan en lugar
@@ -52,21 +57,6 @@ const limits = {
   "no-nested-ternary": "error",
   "one-var": ["error", "never"],
 };
-
-const warn = (entry) =>
-  Array.isArray(entry) ? ["warn", ...entry.slice(1)] : "warn";
-const isOff = (entry) => {
-  const level = Array.isArray(entry) ? entry[0] : entry;
-  return level === "off" || level === 0;
-};
-/** Las mismas reglas, como aviso: para carpetas que otros están ordenando. */
-const asWarnings = (rules) =>
-  Object.fromEntries(
-    Object.entries(rules).map(([name, entry]) => [
-      name,
-      isOff(entry) ? entry : warn(entry),
-    ]),
-  );
 
 export default tseslint.config(
   {
@@ -152,6 +142,22 @@ export default tseslint.config(
   {
     files: SCRIPTS,
     languageOptions: { globals: globals.node },
-    rules: asWarnings({ ...js.configs.recommended.rules, ...limits }),
+    rules: {
+      ...js.configs.recommended.rules,
+      ...limits,
+      "max-lines-per-function": [
+        "error",
+        { max: 60, skipBlankLines: true, skipComments: true },
+      ],
+    },
+  },
+  {
+    files: SCRIPT_TESTS,
+    rules: {
+      "max-lines": [
+        "error",
+        { max: 400, skipBlankLines: true, skipComments: true },
+      ],
+    },
   },
 );
