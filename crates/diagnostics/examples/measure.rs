@@ -1,0 +1,69 @@
+//! Coste del registro: evento descartado por nivel, evento escrito y operación completa.
+//! `cargo run --release -p sealedlines-diagnostics --example measure`
+
+use std::time::Instant;
+
+use sealedlines_diagnostics::{Config, DiagnosticsLayer, Format, Sink};
+use tracing::level_filters::LevelFilter;
+use tracing_subscriber::layer::SubscriberExt;
+
+const EVENTS: u32 = 200_000;
+
+fn run(level: LevelFilter, body: impl Fn()) -> f64 {
+    let config = Config {
+        level,
+        format: Format::Json,
+        burst: u32::MAX,
+        ..Config::default()
+    };
+    let sink = Sink::new(Format::Json, |line| {
+        std::hint::black_box(line);
+        Ok(())
+    });
+    let subscriber = tracing_subscriber::registry()
+        .with(level)
+        .with(DiagnosticsLayer::new(vec![sink], &config));
+    tracing::subscriber::with_default(subscriber, || {
+        let start = Instant::now();
+        for _ in 0..EVENTS {
+            body();
+        }
+        start.elapsed().as_nanos() as f64 / f64::from(EVENTS)
+    })
+}
+
+fn main() {
+    let event = || {
+        tracing::debug!(
+            event_name = "vault.save",
+            revision = 7_u64,
+            bytes = 2048_u64,
+            "Guardado"
+        )
+    };
+    let operation = || {
+        let span = tracing::info_span!(
+            "operation",
+            operation = "commit",
+            correlation_id = "0123456789abcdef0123456789abcdef"
+        );
+        let _entered = span.enter();
+        tracing::info!(
+            event_name = "delivery.written",
+            bytes = 2048_u64,
+            "Entrega escrita"
+        );
+    };
+    println!(
+        "evento_descartado_por_nivel: {:.0} ns",
+        run(LevelFilter::INFO, event)
+    );
+    println!(
+        "evento_escrito_json: {:.0} ns",
+        run(LevelFilter::TRACE, event)
+    );
+    println!(
+        "operacion_con_evento_y_cierre: {:.0} ns",
+        run(LevelFilter::TRACE, operation)
+    );
+}
