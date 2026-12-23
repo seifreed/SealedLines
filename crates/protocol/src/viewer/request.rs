@@ -13,38 +13,94 @@ pub(super) struct ContextRequest {
     pub(super) active: bool,
 }
 
+/// Estado de una petición de contexto, tal como lo ve quien la hizo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RequestState {
+    /// La posición pedida ya está a la vista.
+    Satisfied,
+    /// Activa: una ampliación puede satisfacerla.
+    Pending,
+    /// Cancelada por la persona: una ampliación ya no la satisface.
+    Cancelled,
+}
+
 impl ViewerCase {
-    /// Posición y estado visible de cada petición hecha con este expediente.
-    pub fn request_states(&self) -> Vec<(u16, String)> {
+    /// Sin discrepancia en el cotejo, el expediente admite peticiones y
+    /// ampliaciones. Es la misma comprobación que hace cada operación.
+    pub fn can_exchange(&self) -> bool {
+        self.comparison != Comparison::Mismatch
+    }
+    fn exchange_open(&self) -> Result<(), Error> {
+        if self.can_exchange() {
+            Ok(())
+        } else {
+            Err(Error::CompareMismatch)
+        }
+    }
+    fn state_of(&self, position: u16, request: &ContextRequest) -> RequestState {
+        if self.lines.contains_key(&position) {
+            RequestState::Satisfied
+        } else if request.active {
+            RequestState::Pending
+        } else {
+            RequestState::Cancelled
+        }
+    }
+    /// Posición y estado de cada petición hecha con este expediente.
+    pub fn request_states(&self) -> Vec<(u16, RequestState)> {
         self.requests
             .iter()
-            .map(|(position, request)| {
-                let state = if self.lines.contains_key(position) {
-                    "satisfecha"
-                } else if request.active {
-                    "pendiente"
-                } else {
-                    "cancelada"
-                };
-                (*position, state.into())
-            })
+            .map(|(position, request)| (*position, self.state_of(*position, request)))
             .collect()
     }
-
-    /// Prepara la petición de una posición privada y la deja activa; repetirla
-    /// devuelve la misma petición.
-    pub fn make_request(&mut self, position: u16) -> Result<Vec<u8>, Error> {
-        if self.comparison == Comparison::Mismatch {
-            return Err(Error::CompareMismatch);
-        }
+    /// La posición existe en el recibo y sigue privada: `Profile` si queda
+    /// fuera del tramo y `AlreadyExposed` si ya está a la vista.
+    pub fn check_position(&self, position: u16) -> Result<(), Error> {
         if position == 0 || position > self.n {
             return Err(Error::Profile);
         }
         if self.lines.contains_key(&position) {
             return Err(Error::AlreadyExposed);
         }
+        Ok(())
+    }
+    /// Lo que [`Self::make_request`] comprueba antes de crear o repetir una
+    /// petición, sin cambiar nada.
+    pub fn check_request(&self, position: u16) -> Result<(), Error> {
+        self.exchange_open()?;
+        self.check_position(position)?;
+        match self.requests.get(&position) {
+            Some(request) if !request.active => Err(Error::RequestMismatch),
+            _ => Ok(()),
+        }
+    }
+    /// Lo que [`Self::cancel_request`] comprueba: solo se cancela una
+    /// petición pendiente.
+    pub fn check_cancel(&self, position: u16) -> Result<(), Error> {
+        match self.requests.get(&position) {
+            Some(request) if self.state_of(position, request) == RequestState::Pending => Ok(()),
+            _ => Err(Error::RequestMismatch),
+        }
+    }
+    /// Lo que [`Self::reactivate_request`] comprueba: solo se reactiva una
+    /// petición cancelada, y no mientras el cotejo discrepe.
+    pub fn check_reactivate(&self, position: u16) -> Result<(), Error> {
+        self.exchange_open()?;
+        if self.lines.contains_key(&position) {
+            return Err(Error::AlreadyExposed);
+        }
+        match self.requests.get(&position) {
+            Some(request) if !request.active => Ok(()),
+            _ => Err(Error::RequestMismatch),
+        }
+    }
+
+    /// Prepara la petición de una posición privada y la deja activa; repetirla
+    /// devuelve la misma petición.
+    pub fn make_request(&mut self, position: u16) -> Result<Vec<u8>, Error> {
+        self.check_request(position)?;
         if let Some(request) = self.requests.get(&position) {
-            return reuse_request(request);
+            return Ok(reuse_request(request));
         }
         let id = uuid::Uuid::new_v4().to_string();
         let envelope = serde_json::to_vec(&serde_json::json!({
@@ -79,9 +135,7 @@ impl ViewerCase {
     /// Bytes de la petición activa de una posición, para volver a exportarla
     /// tal cual.
     pub fn request_bytes(&self, position: u16) -> Result<&[u8], Error> {
-        if self.comparison == Comparison::Mismatch {
-            return Err(Error::CompareMismatch);
-        }
+        self.exchange_open()?;
         if self.lines.contains_key(&position) {
             return Err(Error::AlreadyExposed);
         }
@@ -94,6 +148,7 @@ impl ViewerCase {
 
     /// Cancela la petición de una posición: una ampliación ya no la satisface.
     pub fn cancel_request(&mut self, position: u16) -> Result<(), Error> {
+        self.check_cancel(position)?;
         let request = self
             .requests
             .get_mut(&position)
@@ -106,12 +161,7 @@ impl ViewerCase {
 
     /// Vuelve a dejar activa una petición cancelada.
     pub fn reactivate_request(&mut self, position: u16) -> Result<(), Error> {
-        if self.comparison == Comparison::Mismatch {
-            return Err(Error::CompareMismatch);
-        }
-        if self.lines.contains_key(&position) {
-            return Err(Error::AlreadyExposed);
-        }
+        self.check_reactivate(position)?;
         let request = self
             .requests
             .get_mut(&position)
@@ -123,12 +173,9 @@ impl ViewerCase {
     }
 }
 
-/// Una posición ya pedida devuelve la misma petición; si se canceló, no se
-/// emite otra en su lugar.
-fn reuse_request(request: &ContextRequest) -> Result<Vec<u8>, Error> {
-    if !request.active {
-        return Err(Error::RequestMismatch);
-    }
+/// Una posición ya pedida devuelve la misma petición. Que no esté cancelada
+/// lo ha comprobado antes [`ViewerCase::check_request`].
+fn reuse_request(request: &ContextRequest) -> Vec<u8> {
     tracing::debug!(
         target: LOG_TARGET,
         event_name = "request.prepared",
@@ -136,5 +183,5 @@ fn reuse_request(request: &ContextRequest) -> Result<Vec<u8>, Error> {
         bytes = request.envelope.len(),
         "Petición de contexto ya existente reutilizada"
     );
-    Ok(request.envelope.clone())
+    request.envelope.clone()
 }

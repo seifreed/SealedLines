@@ -78,8 +78,12 @@ impl Controller {
         self.focus.current = None;
         let mode = self.session.mode;
         let vault = self.vault()?;
+        let ids = vault.list_cases(page)?;
+        // Hay otra página si la siguiente consulta, la misma que la servirá,
+        // devuelve algo.
+        let has_next = !ids.is_empty() && !vault.list_cases(page.saturating_add(1))?.is_empty();
         let mut cases = Vec::new();
-        for id in vault.list_cases(page)? {
+        for id in ids {
             let label = if mode == Some(DesktopMode::Source) {
                 vault.load_source(&id)?.recipient_label().to_owned()
             } else {
@@ -87,7 +91,11 @@ impl Controller {
             };
             cases.push(CaseSummary { id, label });
         }
-        self.display.screen = Screen::Cases { page, cases };
+        self.display.screen = Screen::Cases {
+            page,
+            cases,
+            has_next,
+        };
         Ok(())
     }
     pub(crate) fn open_case(&mut self, id: String) -> Result<(), Failure> {

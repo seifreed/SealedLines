@@ -50,7 +50,7 @@ fn ambiguous_date_is_asked_before_review(c: &mut Controller, d: &Dialog, temp: &
     assert!(matches!(
         v.screen,
         Screen::Import {
-            profile: "android",
+            profile: Profile::Android,
             date_order: None,
             date_by_person: false,
             date_question: Some((3, 4)),
@@ -66,7 +66,7 @@ fn ambiguous_date_is_asked_before_review(c: &mut Controller, d: &Dialog, temp: &
     assert!(matches!(
         v.screen,
         Screen::Import {
-            date_order: Some("month_day"),
+            date_order: Some(DateOrder::MonthDay),
             date_by_person: true,
             date_question: Some((3, 4)),
             ..
@@ -134,7 +134,7 @@ fn telegram_is_detected_from_the_file(c: &mut Controller, d: &Dialog, temp: &std
     };
     assert_eq!(
         (profile, date_order, date_question, total),
-        ("telegram", Some("year_first"), None, 9)
+        (Profile::Telegram, Some(DateOrder::YearFirst), None, 9)
     );
     assert!(rows[0].barrier && rows[4].barrier && !rows[1].barrier);
     assert!(

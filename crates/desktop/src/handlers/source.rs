@@ -6,11 +6,10 @@ use super::super::{
     controller::{Controller, Dialogs},
     failure::{Failure, UI_STATE, UI_TICKET, fail},
     session::Pending,
-    view::{PreviewView, Screen, private_lines},
+    view::{PreviewView, Purpose, Screen, private_lines},
 };
 use super::output;
 use sealedlines_app::{self as app, ExportResult, import::Incoming};
-use sealedlines_protocol::Operation;
 
 impl Controller {
     pub(crate) fn preview_initial(&mut self, label: String, slots: &[u16]) -> Result<(), Failure> {
@@ -24,7 +23,7 @@ impl Controller {
             .clone();
         let (source, preview) =
             app::initial::preview_initial(&*self.adapters.clock, draft, label, slots)?;
-        let view = PreviewView::of_source(&source, &preview, Operation::Initial);
+        let view = PreviewView::of_source(&source, &preview, Purpose::Initial);
         self.show_ticket(
             Pending::Initial {
                 source: Box::new(source),
@@ -121,7 +120,7 @@ impl Controller {
         self.role(DesktopMode::Source)?;
         let ports = self.exchange()?;
         let opened = app::grant::preview_request(&*ports.store, ports.clock, incoming)?;
-        let view = PreviewView::of_source(&opened.source, &opened.preview, Operation::Grant);
+        let view = PreviewView::of_source(&opened.source, &opened.preview, Purpose::Grant);
         self.focus.current = Some(opened.receipt_id.clone());
         self.show_ticket(
             Pending::Grant {

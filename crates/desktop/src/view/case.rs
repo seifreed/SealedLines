@@ -1,0 +1,214 @@
+//! Proyección de un expediente abierto. Todo lo que la interfaz puede
+//! ofrecer llega decidido: cada permiso se calcula con la misma comprobación
+//! que ejecuta la acción correspondiente.
+use super::line::{Line, private_lines, visible_lines};
+use sealedlines_app::{Mode, retry::operation_kind};
+use sealedlines_protocol::{
+    Comparison as CoreComparison, Error, Operation, RequestState as CoreRequestState, SourceCase,
+    ViewerCase, VisibleLine,
+};
+use serde::Serialize;
+use std::collections::BTreeMap;
+
+/// Cotejo del identificador del recibo que hace el lector.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum Comparison {
+    #[serde(rename = "pendiente")]
+    Pending,
+    #[serde(rename = "cotejado")]
+    Matched,
+    #[serde(rename = "discrepancia")]
+    Mismatch,
+}
+impl From<CoreComparison> for Comparison {
+    fn from(comparison: CoreComparison) -> Self {
+        match comparison {
+            CoreComparison::Pending => Self::Pending,
+            CoreComparison::Matched => Self::Matched,
+            CoreComparison::Mismatch => Self::Mismatch,
+        }
+    }
+}
+
+/// Estado de una petición de contexto hecha con el expediente.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum RequestState {
+    #[serde(rename = "satisfecha")]
+    Satisfied,
+    #[serde(rename = "pendiente")]
+    Pending,
+    #[serde(rename = "cancelada")]
+    Cancelled,
+}
+impl From<CoreRequestState> for RequestState {
+    fn from(state: CoreRequestState) -> Self {
+        match state {
+            CoreRequestState::Satisfied => Self::Satisfied,
+            CoreRequestState::Pending => Self::Pending,
+            CoreRequestState::Cancelled => Self::Cancelled,
+        }
+    }
+}
+
+/// Qué es una salida reservada o un documento de intercambio.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OperationKind {
+    Initial,
+    Request,
+    Grant,
+}
+impl From<Operation> for OperationKind {
+    fn from(operation: Operation) -> Self {
+        match operation {
+            Operation::Initial => Self::Initial,
+            Operation::Request => Self::Request,
+            Operation::Grant => Self::Grant,
+        }
+    }
+}
+
+/// Por qué se puede, o no, pedir la posición anterior a una visible.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PreviousStatus {
+    /// Existe en el tramo y sigue privada.
+    Eligible,
+    /// La línea visible es la primera del tramo: no hay anterior.
+    Start,
+    /// La anterior ya está a la vista.
+    Visible,
+}
+
+/// «Pedir el anterior» de una línea visible del lector.
+#[derive(Clone, Serialize)]
+pub struct PreviousOption {
+    /// Posición de la línea visible.
+    pub position: u16,
+    pub status: PreviousStatus,
+    /// Posición que se pediría, solo si el núcleo aceptaría ahora la petición.
+    pub request: Option<u16>,
+}
+impl PreviousOption {
+    fn of(viewer: &ViewerCase, position: u16) -> Self {
+        let target = position.saturating_sub(1);
+        let status = match viewer.check_position(target) {
+            Ok(()) => PreviousStatus::Eligible,
+            Err(Error::AlreadyExposed) => PreviousStatus::Visible,
+            Err(_) => PreviousStatus::Start,
+        };
+        Self {
+            position,
+            status,
+            request: viewer.check_request(target).is_ok().then_some(target),
+        }
+    }
+}
+
+/// Un expediente abierto, de la fuente o del lector.
+#[derive(Clone, Serialize)]
+pub struct CaseView {
+    pub receipt_id: String,
+    pub label: Option<String>,
+    pub lines: Vec<Line>,
+    pub authorized: Vec<u16>,
+    pub comparison: Option<Comparison>,
+    pub requests: Vec<(u16, RequestState)>,
+    pub operations: Vec<(String, bool)>,
+    pub new_positions: Vec<u16>,
+    /// El expediente admite abrir un intercambio, leer códigos y pedir más
+    /// contexto: `false` mientras el cotejo del lector discrepe.
+    pub can_exchange: bool,
+    /// Posiciones cuya petición el núcleo aceptaría ahora.
+    pub requestable: Vec<u16>,
+    /// «Pedir el anterior» de cada línea visible del lector, en orden.
+    pub previous: Vec<PreviousOption>,
+    /// Posiciones de `requests` cuya petición se puede cancelar ahora.
+    pub cancellable: Vec<u16>,
+    /// Posiciones de `requests` cuya petición se puede reactivar ahora.
+    pub reactivable: Vec<u16>,
+    /// Qué es cada salida de `operations`, por su nombre.
+    pub operation_kinds: BTreeMap<String, OperationKind>,
+}
+
+/// Clase de cada salida reservada en un almacén del modo dado.
+fn kinds(mode: Mode, operations: &[(String, bool)]) -> BTreeMap<String, OperationKind> {
+    operations
+        .iter()
+        .map(|(operation, _)| (operation.clone(), operation_kind(mode, operation).into()))
+        .collect()
+}
+
+impl CaseView {
+    /// Expediente de la fuente: todo el tramo y lo ya autorizado.
+    pub(crate) fn of_source(
+        id: String,
+        source: &SourceCase,
+        operations: Vec<(String, bool)>,
+    ) -> Self {
+        Self {
+            receipt_id: id,
+            label: Some(source.recipient_label().into()),
+            new_positions: Vec::new(),
+            lines: private_lines(source.private_lines()),
+            authorized: source.authorized(),
+            comparison: None,
+            requests: Vec::new(),
+            can_exchange: true,
+            requestable: Vec::new(),
+            previous: Vec::new(),
+            cancellable: Vec::new(),
+            reactivable: Vec::new(),
+            operation_kinds: kinds(Mode::Source, &operations),
+            operations,
+        }
+    }
+    /// Expediente del lector: lo recibido, el cotejo y sus peticiones.
+    pub(crate) fn of_viewer(
+        id: String,
+        viewer: &ViewerCase,
+        operations: Vec<(String, bool)>,
+    ) -> Self {
+        let states = viewer.request_states();
+        let asked = || states.iter().map(|(position, _)| *position);
+        let positions = viewer.visible_lines();
+        Self {
+            receipt_id: id,
+            label: None,
+            new_positions: Vec::new(),
+            lines: visible_lines(viewer),
+            authorized: Vec::new(),
+            comparison: Some(viewer.comparison().into()),
+            can_exchange: viewer.can_exchange(),
+            requestable: positions
+                .iter()
+                .filter_map(|line| match line {
+                    VisibleLine::Private { position } => Some(*position),
+                    VisibleLine::Revealed { .. } => None,
+                })
+                .filter(|position| viewer.check_request(*position).is_ok())
+                .collect(),
+            previous: positions
+                .iter()
+                .filter_map(|line| match line {
+                    VisibleLine::Revealed { position, .. } => {
+                        Some(PreviousOption::of(viewer, *position))
+                    }
+                    VisibleLine::Private { .. } => None,
+                })
+                .collect(),
+            cancellable: asked()
+                .filter(|position| viewer.check_cancel(*position).is_ok())
+                .collect(),
+            reactivable: asked()
+                .filter(|position| viewer.check_reactivate(*position).is_ok())
+                .collect(),
+            requests: states
+                .iter()
+                .map(|(position, state)| (*position, (*state).into()))
+                .collect(),
+            operation_kinds: kinds(Mode::Viewer, &operations),
+            operations,
+        }
+    }
+}

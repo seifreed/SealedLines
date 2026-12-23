@@ -2,8 +2,9 @@
 //! el que recibe (`View`). Cualquier cambio de etiqueta, campo, valor por
 //! omisión u orden rompe esta prueba antes de llegar a la interfaz.
 use sealedlines_desktop::{
-    Action, CaseSummary, CaseView, DesktopMode, Exposure, Line, PreviewView, ReviewRow, Screen,
-    View, WipeScope,
+    Action, CaseSummary, CaseView, Comparison, DateOrder, DesktopMode, Exposure, Help,
+    ImportReason, Limits, Line, OperationKind, PreviewView, PreviousOption, PreviousStatus,
+    Profile, Purpose, RequestState, ReviewRow, Screen, View, WipeScope,
 };
 use sealedlines_protocol::codes::Matrix;
 
@@ -249,6 +250,8 @@ fn view(screen: Screen) -> View {
         message: "mensaje".into(),
         error: None,
         error_code: None,
+        help: None,
+        limits: Limits::CORE,
     }
 }
 
@@ -282,14 +285,21 @@ fn exposure() -> Exposure {
 
 const EXPOSURE: &str = r#"{"total":2,"shared":1,"private":1,"private_percent":"50,00"}"#;
 
+/// Envoltura de cada proyección. Campos añadidos por la decisión 0019:
+/// - `help`: ayuda que acompaña al fallo, o nulo. La decide el núcleo.
+/// - `limits`: límites que un formulario enseña o aplica, con los valores de
+///   las constantes del núcleo (frase de 15 caracteres a 512 bytes, rótulo de
+///   64 caracteres).
 fn framed(screen: &str) -> String {
     format!(
-        r#"{{"mode":"source","locked":false,"screen":{screen},"message":"mensaje","error":null,"error_code":null}}"#
+        r#"{{"mode":"source","locked":false,"screen":{screen},"message":"mensaje","error":null,"error_code":null,"help":null,"limits":{{"phrase_min_chars":15,"phrase_max_bytes":512,"label_max_chars":64}}}}"#
     )
 }
 
 #[test]
 fn ipc_golden_view_envelope() {
+    // Un fallo de lectura del importador lleva la ayuda de exportación con
+    // su motivo; el código sigue saliendo para el diagnóstico.
     let locked = View {
         mode: None,
         locked: true,
@@ -297,10 +307,14 @@ fn ipc_golden_view_envelope() {
         message: String::new(),
         error: Some("fallo".into()),
         error_code: Some("CODIGO"),
+        help: Some(Help::Import {
+            reason: ImportReason::Header,
+        }),
+        limits: Limits::CORE,
     };
     assert_eq!(
         json(&locked),
-        r#"{"mode":null,"locked":true,"screen":{"type":"home"},"message":"","error":"fallo","error_code":"CODIGO"}"#
+        r#"{"mode":null,"locked":true,"screen":{"type":"home"},"message":"","error":"fallo","error_code":"CODIGO","help":{"topic":"import","reason":"header"},"limits":{"phrase_min_chars":15,"phrase_max_bytes":512,"label_max_chars":64}}"#
     );
     let viewer = View {
         mode: Some(DesktopMode::Viewer),
@@ -308,22 +322,26 @@ fn ipc_golden_view_envelope() {
     };
     assert_eq!(
         json(&viewer),
-        r#"{"mode":"viewer","locked":false,"screen":{"type":"unlock","exists":true},"message":"mensaje","error":null,"error_code":null}"#
+        r#"{"mode":"viewer","locked":false,"screen":{"type":"unlock","exists":true},"message":"mensaje","error":null,"error_code":null,"help":null,"limits":{"phrase_min_chars":15,"phrase_max_bytes":512,"label_max_chars":64}}"#
     );
 }
 
 #[test]
 fn ipc_golden_simple_screens() {
+    // `has_next`: hay otra página de expedientes detrás de esta.
     let cases = Screen::Cases {
         page: 1,
         cases: vec![CaseSummary {
             id: "id".into(),
             label: "rótulo".into(),
         }],
+        has_next: true,
     };
     assert_eq!(
         json(&view(cases)),
-        framed(r#"{"type":"cases","page":1,"cases":[{"id":"id","label":"rótulo"}]}"#)
+        framed(
+            r#"{"type":"cases","page":1,"cases":[{"id":"id","label":"rótulo"}],"has_next":true}"#
+        )
     );
     let range = Screen::Range {
         lines: lines(),
@@ -340,7 +358,7 @@ fn ipc_golden_simple_screens() {
         framed(&format!(r#"{{"type":"draft","lines":{LINES}}}"#))
     );
     let codes = Screen::Codes {
-        kind: "initial".into(),
+        kind: OperationKind::Initial,
         bytes: 10,
         frames: vec![Matrix {
             size: 2,
@@ -363,13 +381,18 @@ fn ipc_golden_simple_screens() {
     );
 }
 
+/// Campos añadidos por la decisión 0019 a la revisión de una importación:
+/// - `rows[].lines`: primera y última línea del archivo, o nulo si la fuente
+///   no tiene líneas que citar (Telegram).
+/// - `rows[].invisible`: el texto lleva caracteres invisibles.
+/// - `has_next`: hay otra página de registros detrás de esta.
 #[test]
 fn ipc_golden_import_screen() {
     let import = Screen::Import {
         page: 0,
         total: 1,
-        profile: "android",
-        date_order: Some("day_month"),
+        profile: Profile::Android,
+        date_order: Some(DateOrder::DayMonth),
         date_by_person: false,
         date_question: Some((3, 4)),
         rows: vec![ReviewRow {
@@ -382,7 +405,10 @@ fn ipc_golden_import_screen() {
             barrier: true,
             warnings: vec!["aviso".into()],
             truncated: false,
+            lines: Some((1, 2)),
+            invisible: true,
         }],
+        has_next: true,
     };
     assert_eq!(
         json(&view(import)),
@@ -390,27 +416,57 @@ fn ipc_golden_import_screen() {
             r#"{"type":"import","page":0,"total":1,"profile":"android","date_order":"day_month","#,
             r#""date_by_person":false,"date_question":[3,4],"rows":[{"record":1,"first_line":1,"#,
             r#""last_line":2,"header":"cabecera","label":"A","text":"texto","barrier":true,"#,
-            r#""warnings":["aviso"],"truncated":false}]}"#
-        ))
-    );
-    let empty = Screen::Import {
-        page: 0,
-        total: 0,
-        profile: "telegram",
-        date_order: None,
-        date_by_person: true,
-        date_question: None,
-        rows: Vec::new(),
-    };
-    assert_eq!(
-        json(&view(empty)),
-        framed(concat!(
-            r#"{"type":"import","page":0,"total":0,"profile":"telegram","date_order":null,"#,
-            r#""date_by_person":true,"date_question":null,"rows":[]}"#
+            r#""warnings":["aviso"],"truncated":false,"lines":[1,2],"invisible":true}],"#,
+            r#""has_next":true}"#
         ))
     );
 }
 
+/// Un chat de Telegram no cita líneas de archivo: `rows[].lines` es nulo.
+#[test]
+fn ipc_golden_import_screen_without_file_lines() {
+    let telegram = Screen::Import {
+        page: 0,
+        total: 1,
+        profile: Profile::Telegram,
+        date_order: None,
+        date_by_person: true,
+        date_question: None,
+        rows: vec![ReviewRow {
+            record: 1,
+            first_line: 1,
+            last_line: 1,
+            header: String::new(),
+            label: None,
+            text: "texto".into(),
+            barrier: false,
+            warnings: Vec::new(),
+            truncated: true,
+            lines: None,
+            invisible: false,
+        }],
+        has_next: false,
+    };
+    assert_eq!(
+        json(&view(telegram)),
+        framed(concat!(
+            r#"{"type":"import","page":0,"total":1,"profile":"telegram","date_order":null,"#,
+            r#""date_by_person":true,"date_question":null,"rows":[{"record":1,"first_line":1,"#,
+            r#""last_line":1,"header":"","label":null,"text":"texto","barrier":false,"#,
+            r#""warnings":[],"truncated":true,"lines":null,"invisible":false}],"#,
+            r#""has_next":false}"#
+        ))
+    );
+}
+
+/// Campos añadidos por la decisión 0019 a un expediente:
+/// - `can_exchange`: admite abrir un intercambio, leer códigos y pedir.
+/// - `requestable`: posiciones cuya petición el núcleo aceptaría ahora.
+/// - `previous`: «pedir el anterior» de cada línea visible: su estado y la
+///   posición que se pediría, o nulo si el núcleo no aceptaría la petición.
+/// - `cancellable` y `reactivable`: posiciones de `requests` cuya petición se
+///   puede cancelar o reactivar ahora.
+/// - `operation_kinds`: qué es cada salida de `operations`, por su nombre.
 fn assert_case_screen_is_golden() {
     let case = Screen::Case {
         case: CaseView {
@@ -418,10 +474,20 @@ fn assert_case_screen_is_golden() {
             label: None,
             lines: lines(),
             authorized: vec![2],
-            comparison: Some("abcd".into()),
-            requests: vec![(3, "pendiente".into())],
+            comparison: Some(Comparison::Pending),
+            requests: vec![(3, RequestState::Pending)],
             operations: vec![("op".into(), true)],
             new_positions: vec![2],
+            can_exchange: true,
+            requestable: vec![1],
+            previous: vec![PreviousOption {
+                position: 2,
+                status: PreviousStatus::Eligible,
+                request: Some(1),
+            }],
+            cancellable: vec![3],
+            reactivable: vec![4],
+            operation_kinds: [("op".into(), OperationKind::Grant)].into(),
         },
     };
     assert_eq!(
@@ -429,8 +495,10 @@ fn assert_case_screen_is_golden() {
         framed(&format!(
             concat!(
                 r#"{{"type":"case","case":{{"receipt_id":"recibo","label":null,"lines":{},"#,
-                r#""authorized":[2],"comparison":"abcd","requests":[[3,"pendiente"]],"#,
-                r#""operations":[["op",true]],"new_positions":[2]}}}}"#
+                r#""authorized":[2],"comparison":"pendiente","requests":[[3,"pendiente"]],"#,
+                r#""operations":[["op",true]],"new_positions":[2],"can_exchange":true,"#,
+                r#""requestable":[1],"previous":[{{"position":2,"status":"eligible","request":1}}],"#,
+                r#""cancellable":[3],"reactivable":[4],"operation_kinds":{{"op":"grant"}}}}}}"#
             ),
             LINES
         ))
@@ -442,7 +510,7 @@ fn assert_preview_screen_is_golden() {
         preview: PreviewView {
             exposure: Some(exposure()),
             id: "vista".into(),
-            purpose: "initial".into(),
+            purpose: Purpose::Initial,
             receipt_id: "recibo".into(),
             label: Some("rótulo".into()),
             lines: lines(),
@@ -465,6 +533,9 @@ fn assert_preview_screen_is_golden() {
     );
 }
 
+/// Campos añadidos por la decisión 0019 al ejemplo ficticio: `authorized`,
+/// las posiciones ya entregadas que la fuente ve al decidir, y `proposed`, la
+/// posición pedida desde que se pide.
 fn assert_demo_screen_is_golden() {
     let demo = Screen::Demo {
         stage: 2,
@@ -472,13 +543,15 @@ fn assert_demo_screen_is_golden() {
         receipt_id: "recibo".into(),
         files: Some(vec!["a.slines".into()]),
         exposure: exposure(),
+        authorized: vec![3],
+        proposed: vec![2],
     };
     assert_eq!(
         json(&view(demo)),
         framed(&format!(
             concat!(
                 r#"{{"type":"demo","stage":2,"lines":{},"receipt_id":"recibo","#,
-                r#""files":["a.slines"],"exposure":{}}}"#
+                r#""files":["a.slines"],"exposure":{},"authorized":[3],"proposed":[2]}}"#
             ),
             LINES, EXPOSURE
         ))
@@ -490,4 +563,83 @@ fn ipc_golden_case_preview_and_demo_screens() {
     assert_case_screen_is_golden();
     assert_preview_screen_is_golden();
     assert_demo_screen_is_golden();
+}
+
+fn token<T: serde::Serialize>(value: T) -> String {
+    serde_json::to_string(&value).unwrap_or_default()
+}
+
+/// Cada conjunto cerrado de una proyección, con todos sus valores: la
+/// interfaz los declara como uniones literales con estas mismas grafías.
+#[test]
+fn ipc_golden_closed_sets() {
+    assert_eq!(
+        token([
+            Comparison::Pending,
+            Comparison::Matched,
+            Comparison::Mismatch
+        ]),
+        r#"["pendiente","cotejado","discrepancia"]"#
+    );
+    assert_eq!(
+        token([
+            RequestState::Satisfied,
+            RequestState::Pending,
+            RequestState::Cancelled
+        ]),
+        r#"["satisfecha","pendiente","cancelada"]"#
+    );
+    assert_eq!(
+        token([
+            Purpose::Initial,
+            Purpose::Grant,
+            Purpose::Delivery,
+            Purpose::Retry
+        ]),
+        r#"["initial","grant","delivery","retry"]"#
+    );
+    assert_eq!(
+        token([
+            OperationKind::Initial,
+            OperationKind::Request,
+            OperationKind::Grant
+        ]),
+        r#"["initial","request","grant"]"#
+    );
+    assert_eq!(
+        token([
+            PreviousStatus::Eligible,
+            PreviousStatus::Start,
+            PreviousStatus::Visible
+        ]),
+        r#"["eligible","start","visible"]"#
+    );
+}
+
+/// Los conjuntos cerrados de la importación y de la ayuda de un fallo.
+#[test]
+fn ipc_golden_closed_sets_of_import_and_help() {
+    assert_eq!(
+        token([Profile::Android, Profile::Ios, Profile::Telegram]),
+        r#"["android","ios","telegram"]"#
+    );
+    assert_eq!(
+        token([
+            DateOrder::DayMonth,
+            DateOrder::MonthDay,
+            DateOrder::YearFirst
+        ]),
+        r#"["day_month","month_day","year_first"]"#
+    );
+    assert_eq!(
+        token([
+            ImportReason::Input,
+            ImportReason::Encoding,
+            ImportReason::Header,
+            ImportReason::Json,
+            ImportReason::Size,
+            ImportReason::Count
+        ]),
+        r#"["input","encoding","header","json","size","count"]"#
+    );
 }

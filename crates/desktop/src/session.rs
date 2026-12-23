@@ -5,13 +5,13 @@ use super::{
     action::{DesktopMode, mode_token},
     controller::Controller,
     failure::{Failure, UI_LOCKED, UI_MODE, UI_STATE, UI_TICKET, fail},
-    view::{PreviewView, Screen},
+    view::{PreviewView, Purpose, Screen},
 };
 use sealedlines_app::{
     import::IncomingDelivery,
     ports::{CaseStore, Exchange, OpenStore},
 };
-use sealedlines_protocol::{Operation, SourceCase, SourcePreview};
+use sealedlines_protocol::{SourceCase, SourcePreview};
 use std::time::Duration;
 
 /// Sin actividad de la persona durante este tiempo, el almacén se bloquea.
@@ -55,12 +55,12 @@ pub(super) enum Pending {
     },
 }
 impl Pending {
-    fn purpose(&self) -> &'static str {
+    fn purpose(&self) -> Purpose {
         match self {
-            Self::Initial { .. } => Operation::Initial.as_str(),
-            Self::Grant { .. } => Operation::Grant.as_str(),
-            Self::Delivery(_) => "delivery",
-            Self::Retry { .. } => "retry",
+            Self::Initial { .. } => Purpose::Initial,
+            Self::Grant { .. } => Purpose::Grant,
+            Self::Delivery(_) => Purpose::Delivery,
+            Self::Retry { .. } => Purpose::Retry,
         }
     }
 }
@@ -193,7 +193,7 @@ impl Controller {
         tracing::debug!(
             target: LOG_TARGET,
             event_name = "consent.ticket_issued",
-            purpose = pending.purpose(),
+            purpose = pending.purpose().token(),
             "Vista de consentimiento emitida"
         );
         let id = uuid::Uuid::new_v4().to_string();

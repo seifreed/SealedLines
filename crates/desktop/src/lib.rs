@@ -9,7 +9,11 @@ mod view;
 
 pub use action::{Action, DesktopMode, WipeScope};
 pub use controller::{Adapters, Controller, Dialogs};
-pub use view::{CaseSummary, CaseView, Exposure, Line, PreviewView, ReviewRow, Screen, View};
+pub use view::{
+    CaseSummary, CaseView, Comparison, DateOrder, Exposure, Help, ImportReason, Limits, Line,
+    OperationKind, PreviewView, PreviousOption, PreviousStatus, Profile, Purpose, RequestState,
+    ReviewRow, Screen, View,
+};
 
 /// Destino de todos los eventos del controlador: el diagnóstico deriva de él
 /// el campo `component`, que no depende del archivo que emite.

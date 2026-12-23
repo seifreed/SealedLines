@@ -6,6 +6,7 @@ mod verify;
 
 use crate::{Document, Error, Operation, VisibleLine, read_document};
 use request::ContextRequest;
+pub use request::RequestState;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 
@@ -288,7 +289,7 @@ impl ViewerCase {
         origin: Origin,
     ) -> Result<(), Error> {
         let delivery_rejected = |reason, error| delivery_rejected(origin, reason, error);
-        if self.comparison == Comparison::Mismatch {
+        if !self.can_exchange() {
             return Err(delivery_rejected("blocked", Error::CompareMismatch));
         }
         let request_id = grant

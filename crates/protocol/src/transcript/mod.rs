@@ -89,6 +89,14 @@ impl Profile {
             Self::Telegram => "telegram",
         }
     }
+    /// Si los registros citan líneas del archivo: un TXT las tiene; el JSON
+    /// de Telegram numera mensajes, no líneas.
+    pub fn cites_lines(self) -> bool {
+        match self {
+            Self::Android | Self::Ios => true,
+            Self::Telegram => false,
+        }
+    }
 }
 /// Orden de los campos de fecha en las cabeceras de un TXT.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -41,7 +41,7 @@ fn source_shows_initial_as_codes(c: &mut Controller, d: &Dialog) -> (Vec<Matrix>
     });
     let json = serde_json::to_string(&view).unwrap();
     assert!(!json.contains("Si haces") && !json.contains("La cita"));
-    let initial = frames_of(view, "initial");
+    let initial = frames_of(view, OperationKind::Initial);
     assert!(initial.len() > 1);
     assert_eq!(
         named(&events, "delivery.export_result")[0]["result"],
@@ -53,7 +53,10 @@ fn source_shows_initial_as_codes(c: &mut Controller, d: &Dialog) -> (Vec<Matrix>
     assert_eq!(shown[0]["count"], initial.len());
     assert!(named(&events, "delivery.written").is_empty());
     // El sondeo conserva los códigos en pantalla.
-    assert_eq!(frames_of(run(c, Action::Status {}, d), "initial"), initial);
+    assert_eq!(
+        frames_of(run(c, Action::Status {}, d), OperationKind::Initial),
+        initial
+    );
     let case = case_of(run(c, Action::CodesDone {}, d));
     let id = case.receipt_id.clone();
     // La salida queda guardada y sin marcar como escrita.
@@ -86,7 +89,7 @@ fn retry_shows_the_same_codes(c: &mut Controller, d: &Dialog, initial: &[Matrix]
         },
         d,
     );
-    assert_eq!(frames_of(again, "initial"), initial);
+    assert_eq!(frames_of(again, OperationKind::Initial), initial);
 }
 /// La cámara del lector lee la entrega, llega al mismo resumen sin contenido y pide el 02 como un único código.
 fn viewer_reads_initial_and_requests(
@@ -108,7 +111,7 @@ fn viewer_reads_initial_and_requests(
     let Screen::Preview { preview } = &view.screen else {
         panic!("Resumen verificado")
     };
-    assert_eq!(preview.purpose, "delivery");
+    assert_eq!(preview.purpose, Purpose::Delivery);
     assert_eq!(preview.positions, [3]);
     let ticket = preview_id(view);
     let view = run(c, Action::AcceptDelivery { preview_id: ticket }, d);
@@ -125,7 +128,7 @@ fn viewer_reads_initial_and_requests(
             },
             d,
         ),
-        "request",
+        OperationKind::Request,
     );
     assert_eq!(request.len(), 1);
     request
@@ -142,7 +145,7 @@ fn source_reads_request_and_grants(
     let Screen::Preview { preview } = &view.screen else {
         panic!("Revisión de la petición")
     };
-    assert_eq!(preview.purpose, "grant");
+    assert_eq!(preview.purpose, Purpose::Grant);
     assert_eq!(preview.positions, [2]);
     let grant = frames_of(
         run(
@@ -155,7 +158,7 @@ fn source_reads_request_and_grants(
             },
             d,
         ),
-        "grant",
+        OperationKind::Grant,
     );
     let grant_bytes = {
         let vault = c.session.vault.as_mut().unwrap();
