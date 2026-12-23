@@ -45,13 +45,13 @@ it("i18n: la comparación detecta una clave que falta, una que sobra y un texto 
   const wrongKind = { ...es, pager: { page: "Página" } };
   const shorter = {
     ...es,
-    range: { ...es.range, checks: es.range.checks.slice(1) },
+    range: { ...es.range, checks: { boundaries: es.range.checks.boundaries } },
   };
   for (const catalog of [missing, extra, wrongKind, shorter])
     expect(entryPaths(catalog).sort()).not.toEqual(reference);
   expect(reference).toContain("app.motto:string");
   expect(reference).toContain("pager.page:function");
-  expect(reference).toContain("range.checks.2:string");
+  expect(reference).toContain("range.checks.warnings:string");
 });
 
 it("i18n: un idioma previsto y aún sin traducir recurre al de referencia", () => {

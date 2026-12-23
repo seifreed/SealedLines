@@ -48,7 +48,7 @@ it("una respuesta anterior a un bloqueo del núcleo se descarta", async () => {
   });
   expect(applied).toBe(false);
   expect(result.current.view.locked).toBe(true);
-  expect(result.current.view.message).toBe(
+  expect(result.current.message).toBe(
     "Almacén bloqueado. Vuelve a elegir el modo.",
   );
 });

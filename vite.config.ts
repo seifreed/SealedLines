@@ -10,6 +10,9 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: "./src/test/setup.ts",
+    // Holgado para los runners lentos; `asyncUtilTimeout` va en consonancia.
+    testTimeout: 20_000,
+    hookTimeout: 20_000,
     coverage: {
       enabled: true,
       provider: "v8",

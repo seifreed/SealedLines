@@ -1,5 +1,7 @@
 // Núcleo simulado para las pruebas de la interfaz. Sustituye la API de Tauri:
 // ninguna prueba habla con un núcleo real ni usa datos que no sean sintéticos.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
@@ -81,6 +83,7 @@ vi.mock("@tauri-apps/api/webview", () => ({
 }));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn((name: string, callback: () => void) => {
+    if (core.fail) return Promise.reject(new Error("Fallo ficticio"));
     core.listeners.set(name, callback);
     return Promise.resolve(() => core.listeners.delete(name));
   }),
@@ -200,10 +203,30 @@ export const requested = (): Action[] =>
     (action) => action.type !== "status" && action.type !== "interact",
   );
 
-/** Pinta la aplicación sobre la proyección indicada, con un teclado ficticio. */
-export function show(view: View) {
-  core.view = view;
-  return { user: userEvent.setup(), ...render(<App />) };
+/** Vueltas de la cola de microtareas que agotan un intercambio simulado. */
+const TURNS = 20;
+
+/**
+ * Espera a que la interfaz haya pintado lo que el núcleo simulado ya ha
+ * respondido. No depende del reloj ni de la velocidad de la máquina: el núcleo
+ * simulado responde con promesas ya resueltas, así que basta con vaciar la
+ * cola de microtareas dentro de `act`.
+ */
+export async function settled(): Promise<void> {
+  await act(async () => {
+    for (let turn = 0; turn < TURNS; turn++) await Promise.resolve();
+  });
+}
+
+/**
+ * Pinta la aplicación sobre la proyección indicada, o sobre la vigente, con un
+ * teclado ficticio. Resuelve cuando la pantalla de esa proyección está pintada.
+ */
+export async function show(view?: View) {
+  if (view) core.view = view;
+  const rendered = render(<App />);
+  await settled();
+  return { user: userEvent.setup(), ...rendered };
 }
 
 /** El núcleo emite un aviso por su cuenta. */
@@ -212,15 +235,46 @@ export function emit(name: CoreEvent): void {
 }
 
 /**
- * Comprobación automática de accesibilidad. jsdom no calcula colores: el
- * contraste se comprueba aparte, con `npm run accessibility`. No admite
- * excepciones: un incumplimiento se corrige en el componente.
+ * El núcleo pasa a otra proyección por su cuenta y avisa a la interfaz, como
+ * hace el adaptador con `vault-status`. Resuelve cuando está pintada, sin
+ * esperar al sondeo periódico.
  */
-export async function expectAccessible(
-  node: Element = document.body,
-): Promise<void> {
-  const result = await axe.run(node, {
+export async function project(view: View): Promise<void> {
+  core.view = view;
+  emit("vault-status");
+  await settled();
+}
+
+/** El documento real de la aplicación: de él salen el idioma y el título. */
+const page = new DOMParser().parseFromString(
+  readFileSync(join(import.meta.dirname, "../../index.html"), "utf8"),
+  "text/html",
+);
+
+/**
+ * Comprobación automática de accesibilidad del documento completo, con el
+ * idioma y el título de `ui/index.html`: así corren también las reglas de
+ * página (idioma, título, orden de los títulos, puntos de referencia) y se
+ * exige un único `h1` y un único `main`. jsdom no calcula
+ * colores: el contraste se comprueba aparte, con `npm run accessibility`. No
+ * admite excepciones: un incumplimiento se corrige en el componente.
+ */
+export async function expectAccessible(): Promise<void> {
+  document.documentElement.lang = page.documentElement.lang;
+  document.title = page.title;
+  const result = await axe.run(document, {
     rules: { "color-contrast": { enabled: false } },
   });
   expect(result.violations.map((violation) => violation.id)).toEqual([]);
+  expect(result.passes.map((rule) => rule.id)).toEqual(
+    expect.arrayContaining([
+      "html-has-lang",
+      "document-title",
+      "heading-order",
+      "region",
+    ]),
+  );
+  // axe deja sin decidir en jsdom sus dos reglas de «uno por página».
+  expect(document.querySelectorAll("h1")).toHaveLength(1);
+  expect(document.querySelectorAll("main")).toHaveLength(1);
 }

@@ -1,5 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { App } from "../App";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import {
   expectAccessible,
   hidden,
@@ -17,19 +16,20 @@ const preview = (purpose: Preview["purpose"]): Preview =>
   previewOf({ purpose });
 
 it("V17: compartir todo requiere confirmación adicional", async () => {
-  state.view = open(
-    {
-      type: "preview",
-      preview: previewOf({
-        receipt_id: "public",
-        label: "Destino",
-        positions: [1],
-        all_visible: true,
-      }),
-    },
-    "source",
+  await show(
+    open(
+      {
+        type: "preview",
+        preview: previewOf({
+          receipt_id: "public",
+          label: "Destino",
+          positions: [1],
+          all_visible: true,
+        }),
+      },
+      "source",
+    ),
   );
-  render(<App />);
   const button = await screen.findByRole("button", {
     name: "Confirmar y elegir dónde guardar",
   });
@@ -46,23 +46,25 @@ it("V17: compartir todo requiere confirmación adicional", async () => {
 });
 
 it("F05: una previsualización de entrega no muestra cuerpos ni alias", async () => {
-  state.view = open({
-    type: "preview",
-    preview: previewOf({
-      purpose: "delivery",
-      receipt_id: "public",
-      label: null,
-      positions: [3],
+  await show(
+    open({
+      type: "preview",
+      preview: previewOf({
+        purpose: "delivery",
+        receipt_id: "public",
+        label: null,
+        positions: [3],
+      }),
     }),
-  });
-  render(<App />);
+  );
   await screen.findByRole("button", { name: "Guardar y mostrar mensajes" });
   expect(screen.queryByLabelText("Mensajes")).toBeNull();
 });
 
 it("QR: la revisión ofrece mostrar la salida como códigos", async () => {
-  state.view = open({ type: "preview", preview: preview("initial") }, "source");
-  const { unmount } = render(<App />);
+  const { unmount } = await show(
+    open({ type: "preview", preview: preview("initial") }, "source"),
+  );
   fireEvent.click(
     await screen.findByRole("button", { name: "Mostrar como códigos" }),
   );
@@ -72,8 +74,7 @@ it("QR: la revisión ofrece mostrar la salida como códigos", async () => {
     ]),
   );
   unmount();
-  state.view = open({ type: "preview", preview: preview("grant") }, "source");
-  render(<App />);
+  await show(open({ type: "preview", preview: preview("grant") }, "source"));
   fireEvent.click(
     await screen.findByRole("button", { name: "Mostrar como códigos" }),
   );
@@ -91,21 +92,23 @@ it("QR: la revisión ofrece mostrar la salida como códigos", async () => {
 });
 
 it("QR: una entrega recibida no ofrece códigos y todo el tramo exige confirmación", async () => {
-  state.view = open({ type: "preview", preview: preview("delivery") });
-  const { unmount } = render(<App />);
+  const { unmount } = await show(
+    open({ type: "preview", preview: preview("delivery") }),
+  );
   await screen.findByRole("button", { name: "Guardar y mostrar mensajes" });
   expect(
     screen.queryByRole("button", { name: "Mostrar como códigos" }),
   ).toBeNull();
   unmount();
-  state.view = open(
-    {
-      type: "preview",
-      preview: { ...preview("initial"), all_visible: true },
-    },
-    "source",
+  await show(
+    open(
+      {
+        type: "preview",
+        preview: { ...preview("initial"), all_visible: true },
+      },
+      "source",
+    ),
   );
-  render(<App />);
   const codes = await screen.findByRole<HTMLButtonElement>("button", {
     name: "Mostrar como códigos",
   });
@@ -116,7 +119,7 @@ it("QR: una entrega recibida no ofrece códigos y todo el tramo exige confirmaci
 
 it("una ampliación avisa de que no prueba identidad y se puede autorizar o denegar", async () => {
   const lines = [hidden(1), revealed(2, "A", "Contexto ficticio")];
-  const { user } = show(
+  const { user } = await show(
     open(
       {
         type: "preview",
@@ -140,7 +143,7 @@ it("una ampliación avisa de que no prueba identidad y se puede autorizar o dene
   await expectAccessible();
   const summary = screen.getByText("Destino ficticio").closest("p");
   expect(summary?.textContent).toBe(
-    "Destinatario previsto según tu etiqueta: Destino ficticio. Posiciones: 02.",
+    "Destinatario previsto según tu etiqueta: Destino ficticio. Posición: 02.",
   );
   screen.getByText(
     "Esta petición no prueba identidad. Comprueba quién te la ha enviado.",
@@ -180,7 +183,7 @@ it("una ampliación avisa de que no prueba identidad y se puede autorizar o dene
 });
 
 it("una entrega recibida se guarda sin etiqueta ni aviso de reenvío", async () => {
-  const { user } = show(
+  const { user } = await show(
     open({
       type: "preview",
       preview: previewOf({ purpose: "delivery", label: null }),
@@ -189,7 +192,7 @@ it("una entrega recibida se guarda sin etiqueta ni aviso de reenvío", async () 
   await screen.findByRole("heading", { name: "Conservar esta entrega" });
   await expectAccessible();
   screen.getByText("Resumen verificado · sin contenido hasta guardar");
-  screen.getByText("Posiciones: 02.");
+  screen.getByText("Posición: 02.");
   expect(screen.queryByText(/Quien tenga el archivo/)).toBeNull();
   await user.click(
     screen.getByRole("button", { name: "Guardar y mostrar mensajes" }),

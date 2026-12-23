@@ -7,7 +7,7 @@ const cases = Array.from({ length: 100 }, (_, index) => ({
 }));
 
 it("expedientes: la fuente importa, abre peticiones y pagina; cada expediente se abre por su identificador", async () => {
-  const { user } = show(
+  const { user } = await show(
     openView({ type: "cases", page: 1, cases, has_next: true }, "source"),
   );
   await screen.findByRole("heading", { name: "Tus expedientes" });
@@ -35,7 +35,7 @@ it("expedientes: la fuente importa, abre peticiones y pagina; cada expediente se
 });
 
 it("expedientes: quien comprueba no importa y una lista vacía lo dice", async () => {
-  show(openView({ type: "cases", page: 0, cases: [], has_next: false }));
+  await show(openView({ type: "cases", page: 0, cases: [], has_next: false }));
   await screen.findByText("No hay expedientes en esta página.");
   await expectAccessible();
   expect(
@@ -49,7 +49,7 @@ it("expedientes: quien comprueba no importa y una lista vacía lo dice", async (
 });
 
 it("expedientes: la lista con expedientes es accesible", async () => {
-  show(
+  await show(
     openView({
       type: "cases",
       page: 0,
@@ -62,7 +62,7 @@ it("expedientes: la lista con expedientes es accesible", async () => {
 });
 
 it("expedientes: una página llena sin otra detrás no ofrece avanzar; lo dice el núcleo", async () => {
-  show(openView({ type: "cases", page: 0, cases, has_next: false }));
+  await show(openView({ type: "cases", page: 0, cases, has_next: false }));
   await screen.findByText("expediente-99");
   expect(
     screen.getByRole<HTMLButtonElement>("button", { name: "Página siguiente" })

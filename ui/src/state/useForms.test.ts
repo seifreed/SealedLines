@@ -12,7 +12,9 @@ import {
 const filled: Forms = {
   unlock: { phrase: "frase sintética", confirmation: "frase sintética" },
   import: { query: "búsqueda ficticia", start: 4, end: 9 },
-  range: { checks: [true, true, false] },
+  range: {
+    checks: { boundaries: true, participants: true, warnings: false },
+  },
   draft: { label: "Redacción A", slots: [1, 3] },
   case: { comparison: "identificador ficticio" },
   preview: { all: true },
@@ -22,7 +24,9 @@ it("formularios: otra pantalla descarta selecciones y confirmaciones, no lo escr
   expect(afterScreenChange(filled, "cases")).toEqual({
     ...filled,
     import: { query: "", start: 4, end: 9 },
-    range: { checks: [false, false, false] },
+    range: {
+      checks: { boundaries: false, participants: false, warnings: false },
+    },
     draft: { label: "Redacción A", slots: [] },
     preview: { all: false },
   });

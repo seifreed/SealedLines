@@ -1,6 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { App } from "../../App";
 import type { Comparison } from "../../ipc/types";
 import {
   caseOf,
@@ -27,15 +26,16 @@ it.each<[Comparison, string]>([
 ])(
   "el cotejo %s permanece visible sin desplegar detalles",
   async (comparison, text) => {
-    state.view = open({
-      type: "case",
-      case: caseOf({
-        receipt_id: "referencia sintética",
-        comparison,
-        can_exchange: comparison !== "discrepancia",
+    await show(
+      open({
+        type: "case",
+        case: caseOf({
+          receipt_id: "referencia sintética",
+          comparison,
+          can_exchange: comparison !== "discrepancia",
+        }),
       }),
-    });
-    render(<App />);
+    );
     const result = await screen.findByText(text);
     expect(result.closest("details")).toBeNull();
     expect(
@@ -72,13 +72,14 @@ it.each<[Comparison, string]>([
 );
 
 it("QR: la petición puede mostrarse como códigos desde su confirmación", async () => {
-  state.view = open({
-    type: "case",
-    case: caseOf({
-      lines: [hidden(1), revealed(2, "A", "Texto ficticio")],
+  await show(
+    open({
+      type: "case",
+      case: caseOf({
+        lines: [hidden(1), revealed(2, "A", "Texto ficticio")],
+      }),
     }),
-  });
-  render(<App />);
+  );
   fireEvent.click(
     await screen.findByRole("button", { name: "Pedir este mensaje" }),
   );
@@ -99,7 +100,7 @@ it("QR: la petición puede mostrarse como códigos desde su confirmación", asyn
 });
 
 it("lectura: solo se pide el anterior si existe y sigue privado; el identificador escrito se borra al cotejar", async () => {
-  const { user } = show(
+  const { user } = await show(
     open({
       type: "case",
       case: caseOf({
@@ -161,7 +162,7 @@ it("lectura: solo se pide el anterior si existe y sigue privado; el identificado
 });
 
 it("una discrepancia pausa peticiones, ampliaciones y lecturas, y se anuncia como alerta", async () => {
-  show(
+  await show(
     open({
       type: "case",
       case: caseOf({
@@ -187,7 +188,7 @@ it("una discrepancia pausa peticiones, ampliaciones y lecturas, y se anuncia com
 });
 
 it("peticiones locales: se cancelan y se reactivan con confirmación; una satisfecha no ofrece nada", async () => {
-  const { user } = show(
+  const { user } = await show(
     open({
       type: "case",
       case: caseOf({
@@ -232,7 +233,7 @@ it("peticiones locales: se cancelan y se reactivan con confirmación; una satisf
 });
 
 it("los permisos llegan decididos: sin ellos no se ofrece pedir, cancelar ni reactivar", async () => {
-  show(
+  await show(
     open({
       type: "case",
       case: caseOf({

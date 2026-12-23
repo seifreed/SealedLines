@@ -1,6 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { App } from "./App";
 import {
   caseOf,
   emit,
@@ -9,6 +8,7 @@ import {
   revealed,
   show,
   core as state,
+  project,
 } from "./test/harness";
 
 const draft = openView(
@@ -17,7 +17,7 @@ const draft = openView(
 );
 
 it("V24: el tamaño cambia con la API nativa y un fallo conserva la acción", async () => {
-  render(<App />);
+  await show();
   const user = userEvent.setup();
   await user.click(
     await screen.findByRole("button", { name: "Ampliar al 200 %" }),
@@ -37,14 +37,15 @@ it("V24: el tamaño cambia con la API nativa y un fallo conserva la acción", as
 });
 
 it("V22: cubrir y bloquear retiran el contenido del DOM", async () => {
-  state.view = openView({
-    type: "case",
-    case: caseOf({
-      receipt_id: "id",
-      lines: [revealed(3, "B", "MARCADOR_SOLO_VISIBLE")],
+  await show(
+    openView({
+      type: "case",
+      case: caseOf({
+        receipt_id: "id",
+        lines: [revealed(3, "B", "MARCADOR_SOLO_VISIBLE")],
+      }),
     }),
-  });
-  render(<App />);
+  );
   await screen.findByText("MARCADOR_SOLO_VISIBLE");
   emit("privacy-cover");
   expect(screen.queryByText("MARCADOR_SOLO_VISIBLE")).toBeNull();
@@ -53,7 +54,7 @@ it("V22: cubrir y bloquear retiran el contenido del DOM", async () => {
 });
 
 it("V22: la vista cubierta es accesible y solo se descubre cuando el núcleo responde", async () => {
-  show(draft);
+  await show(draft);
   await screen.findByRole("checkbox");
   emit("privacy-cover");
   await screen.findByRole("heading", { name: "Vista cubierta" });
@@ -75,7 +76,7 @@ it("V22: la vista cubierta es accesible y solo se descubre cuando el núcleo res
 });
 
 it("V22: la cubierta conserva lo marcado; cambiar de pantalla lo descarta y bloquear borra lo escrito", async () => {
-  show(draft);
+  await show(draft);
   const label = "Etiqueta privada del destinatario";
   fireEvent.click(await screen.findByRole("checkbox"));
   fireEvent.change(screen.getByLabelText(label), {
@@ -92,12 +93,11 @@ it("V22: la cubierta conserva lo marcado; cambiar de pantalla lo descarta y bloq
     "Redacción A",
   );
   // Otra pantalla descarta la selección, pero no la etiqueta ya escrita.
-  state.view = openView(
-    { type: "cases", page: 0, cases: [], has_next: false },
-    "source",
+  await project(
+    openView({ type: "cases", page: 0, cases: [], has_next: false }, "source"),
   );
   await screen.findByRole("heading", { name: "Tus expedientes" });
-  state.view = draft;
+  await project(draft);
   expect((await screen.findByRole<HTMLInputElement>("checkbox")).checked).toBe(
     false,
   );
@@ -114,14 +114,14 @@ it("V22: la cubierta conserva lo marcado; cambiar de pantalla lo descarta y bloq
 });
 
 it("los diálogos no sobreviven a un cambio de pantalla ni a la pérdida de foco", async () => {
-  const { user } = show(
+  const { user } = await show(
     openView({ type: "cases", page: 0, cases: [], has_next: false }),
   );
   await user.click(
     await screen.findByRole("button", { name: "Borrado de pánico" }),
   );
   screen.getByRole("dialog", { name: "Borrado de pánico" });
-  state.view = openView({ type: "case", case: caseOf() });
+  await project(openView({ type: "case", case: caseOf() }));
   await screen.findByRole("button", { name: "Pedir este mensaje" });
   expect(screen.queryByRole("dialog")).toBeNull();
   await user.click(screen.getByRole("button", { name: "Pedir este mensaje" }));
@@ -134,7 +134,7 @@ it("los diálogos no sobreviven a un cambio de pantalla ni a la pérdida de foco
 });
 
 it("la cabecera bloquea y sale del modo a través del núcleo", async () => {
-  const { user } = show(
+  const { user } = await show(
     openView({ type: "cases", page: 0, cases: [], has_next: false }),
   );
   await user.click(await screen.findByRole("button", { name: "Bloquear" }));
@@ -156,7 +156,7 @@ it("la cabecera bloquea y sale del modo a través del núcleo", async () => {
 it("un rechazo del núcleo se notifica solo con su tipo", async () => {
   const sentinel = "Centinela 7421: texto de una conversación";
   state.rejection = new Error(sentinel);
-  render(<App />);
+  await show();
   await screen.findByText(
     "No se pudo completar la operación. Vuelve a abrir el almacén.",
   );
@@ -167,7 +167,7 @@ it("un rechazo del núcleo se notifica solo con su tipo", async () => {
 });
 
 it("una operación correcta no notifica nada", async () => {
-  render(<App />);
+  await show();
   await screen.findByText("Da el contexto.", { exact: false });
   expect(state.calls.length).toBeGreaterThan(0);
   expect(state.calls.every(([command]) => command === "dispatch")).toBe(true);
