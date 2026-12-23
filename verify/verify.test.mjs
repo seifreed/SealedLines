@@ -4,4 +4,5 @@ import "./test/failures.mjs";
 import "./test/cli.mjs";
 import "./test/format2.mjs";
 import "./test/boundary.mjs";
+import "./test/dependencies.mjs";
 import "./test/files.mjs";
