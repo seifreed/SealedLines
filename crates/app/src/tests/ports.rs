@@ -156,3 +156,41 @@ fn port_preview_expires_with_the_clock_and_nothing_is_signed_or_saved() {
     .unwrap();
     assert!(matches!(result, ExportResult::Written { .. }));
 }
+
+/// Decisión 0025: el caso de uso emite todo expediente nuevo en v2 y traduce
+/// el número de cada mensaje del borrador a su posición en el recibo.
+#[test]
+fn initial_new_cases_are_padded_and_the_choice_is_translated_to_receipt_positions() {
+    let bench = Bench::new();
+    let (source, preview) = bench.reviewed();
+    assert_eq!(source.format_version(), 2);
+    assert_eq!(source.receipt_positions(), 16);
+    // Se eligió el tercer mensaje: su posición es la tercera del tramo, esté
+    // donde esté el tramo dentro del recibo.
+    let third = source.first_position() + 2;
+    assert_eq!(preview.cumulative(), [third]);
+    assert_eq!(source.position_of(3), third);
+    assert_eq!(preview.output().len(), 16);
+}
+
+/// Un número que no es de ningún mensaje del borrador se rechaza: nunca
+/// selecciona una posición de relleno.
+#[test]
+fn initial_choice_outside_the_draft_is_rejected() {
+    let bench = Bench::new();
+    let draft = || {
+        (1..=3)
+            .map(|n| FrozenLine {
+                alias: "A".into(),
+                text: format!("Mensaje ficticio {n}"),
+            })
+            .collect::<Vec<_>>()
+    };
+    // Se repite porque el desplazamiento del tramo es aleatorio.
+    for _ in 0..8 {
+        for chosen in [&[0][..], &[4], &[16], &[3, 4], &[u16::MAX], &[]] {
+            let refused = preview_initial(&bench.clock, draft(), "Destino".into(), chosen);
+            assert!(matches!(refused, Err(Error::Profile)), "{chosen:?}");
+        }
+    }
+}

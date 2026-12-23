@@ -1,7 +1,7 @@
 //! Proyección de un expediente abierto. Todo lo que la interfaz puede
 //! ofrecer llega decidido: cada permiso se calcula con la misma comprobación
 //! que ejecuta la acción correspondiente.
-use super::line::{Line, private_lines, reveal, visible_lines};
+use super::line::{Line, shown_lines, visible_lines};
 use sealedlines_app::{Mode, ReservedOutput};
 use sealedlines_protocol::{
     Comparison as CoreComparison, Error, Operation, RequestState as CoreRequestState, SourceCase,
@@ -147,8 +147,9 @@ pub struct CaseView {
     pub reactivable: Vec<u16>,
     /// Qué es cada salida de `operations`, por su nombre.
     pub operation_kinds: BTreeMap<String, OperationKind>,
-    /// El tramo tal como lo tiene a la vista quien recibe: lo no autorizado
-    /// queda como hueco. Solo en la fuente; vacío en el lector.
+    /// El recibo tal como lo tiene a la vista quien recibe: lo no autorizado
+    /// queda como hueco, y en la v2 también el relleno. Solo en la fuente;
+    /// vacío en el lector.
     pub recipient: Vec<Line>,
 }
 
@@ -174,16 +175,13 @@ fn pairs(outputs: &[ReservedOutput]) -> Vec<(String, bool)> {
 impl CaseView {
     /// Expediente de la fuente: todo el tramo y lo ya autorizado.
     pub(crate) fn of_source(id: String, source: &SourceCase, outputs: &[ReservedOutput]) -> Self {
-        let authorized = source.authorized();
         Self {
-            recipient: reveal(source.private_lines(), |position| {
-                authorized.contains(&position)
-            }),
+            recipient: shown_lines(source.recipient_lines()),
             receipt_id: id,
             label: Some(source.recipient_label().into()),
             new_positions: Vec::new(),
-            lines: private_lines(source.private_lines()),
-            authorized,
+            lines: shown_lines(source.own_lines()),
+            authorized: source.authorized(),
             comparison: None,
             requests: Vec::new(),
             can_exchange: true,

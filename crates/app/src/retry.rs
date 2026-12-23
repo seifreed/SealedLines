@@ -8,7 +8,7 @@ use super::{
     ports::{CaseStore, Exchange, Mode},
 };
 use sealedlines_protocol::{
-    Envelope, Error, FrozenLine, Operation,
+    Envelope, Error, Operation, VisibleLine,
     codes::{self, Matrix},
 };
 
@@ -21,8 +21,8 @@ pub enum RetryPreview {
     },
     /// Entrega de la fuente.
     Delivery {
-        /// Tramo completo del expediente.
-        lines: Vec<FrozenLine>,
+        /// Tramo del expediente con solo esas posiciones a la vista.
+        lines: Vec<VisibleLine>,
         /// Posiciones que la entrega revela.
         positions: Vec<u16>,
     },
@@ -120,9 +120,10 @@ pub fn preview_retry(
     let verified = source
         .verify_reserved(&envelope)
         .map_err(|e| outbox_mismatch(mode, "verify", e))?;
+    let positions = verified.positions();
     Ok(RetryPreview::Delivery {
-        lines: source.private_lines().to_vec(),
-        positions: verified.positions(),
+        lines: source.span_with(&positions),
+        positions,
     })
 }
 

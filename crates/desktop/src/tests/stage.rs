@@ -19,7 +19,9 @@ use std::path::{Path, PathBuf};
 
 /// Conversación sintética de la que sale el tramo: registros 2 a 4.
 const TRANSCRIPT: &[u8] = include_bytes!("../../../../examples/whatsapp/android.txt");
-/// Posición que la fuente entrega de inicio y posición que el lector pide.
+/// Mensaje del tramo que la fuente entrega de inicio y mensaje que el lector
+/// pide, por su número de orden. Sus posiciones en el recibo, que es v2 y
+/// empieza en un punto aleatorio, van en [`Staged`].
 const DELIVERED: u16 = 3;
 const REQUESTED: u16 = 2;
 
@@ -29,6 +31,22 @@ pub(super) struct Staged {
     pub(super) receipt_id: String,
     /// Archivo de la última salida: entrega inicial, petición o ampliación.
     pub(super) file: PathBuf,
+    /// Posición del recibo del primer mensaje del tramo, que nunca se entrega.
+    pub(super) first: u16,
+    /// Posición del recibo que el lector pide.
+    pub(super) requested: u16,
+    /// Posición del recibo de la entrega inicial.
+    pub(super) delivered: u16,
+}
+impl Staged {
+    /// La misma etapa con otro archivo como última salida.
+    fn then(&self, file: PathBuf) -> Self {
+        Self {
+            receipt_id: self.receipt_id.clone(),
+            file,
+            ..*self
+        }
+    }
 }
 
 /// Los dos almacenes en memoria, abiertos por la preparación.
@@ -80,6 +98,8 @@ impl Stores {
         let (source, preview) =
             initial::preview_initial(&clock, draft, "Redacción ficticia".into(), &[DELIVERED])
                 .unwrap();
+        let [first, requested, delivered] =
+            [1, REQUESTED, DELIVERED].map(|ordinal| source.position_of(ordinal));
         let file = desk.file("initial.slines");
         let result = initial::commit_initial(
             &mut ports(&mut self.source, &clock),
@@ -92,22 +112,26 @@ impl Stores {
         Staged {
             receipt_id: written(result, &file),
             file,
+            first,
+            requested,
+            delivered,
         }
     }
     /// El lector incorpora la entrega inicial y pide el 02.
     fn request(&mut self, desk: &Desk, issued: &Staged) -> Staged {
         let delivery = std::fs::read(&issued.file).unwrap();
         let receipt_id = accept_initial(&mut *self.viewer, &delivery).unwrap();
+        assert_eq!(receipt_id, issued.receipt_id);
         let file = desk.file("request.slines");
         let result = request::make_request(
             &mut ports(&mut self.viewer, &clock()),
             &receipt_id,
-            REQUESTED,
+            issued.requested,
             Some(Output::File(&file)),
         )
         .unwrap();
         written(result, &file);
-        Staged { receipt_id, file }
+        issued.then(file)
     }
     /// La fuente concede la petición.
     fn grant(&mut self, desk: &Desk, requested: &Staged) -> Staged {
@@ -123,10 +147,8 @@ impl Stores {
             Some(Output::File(&file)),
         )
         .unwrap();
-        Staged {
-            receipt_id: written(result, &file),
-            file,
-        }
+        assert_eq!(written(result, &file), requested.receipt_id);
+        requested.then(file)
     }
 }
 

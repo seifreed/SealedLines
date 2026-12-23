@@ -13,15 +13,25 @@ use sealedlines_protocol::{
 };
 
 /// Firma el recibo de un borrador y prepara la vista de lo que verá el
-/// destinatario si se entregan `slots`. Nada se guarda todavía.
+/// destinatario si se entregan los mensajes `chosen`, numerados como en el
+/// borrador (desde 1). Nada se guarda todavía.
+///
+/// Todo expediente nuevo se emite en el formato v2 (decisión 0025): el
+/// recibo se rellena hasta un tamaño fijo y el tramo empieza en una posición
+/// aleatoria, así que el número de cada mensaje en el borrador se traduce
+/// aquí a su posición en el recibo recién firmado.
 pub fn preview_initial(
     clock: &dyn Clock,
     draft: Vec<FrozenLine>,
     label: String,
-    slots: &[u16],
+    chosen: &[u16],
 ) -> Result<(SourceCase, SourcePreview), Error> {
-    let source = SourceCase::new(draft, label)?;
-    let preview = source.preview_initial(slots, clock.now())?;
+    let source = SourceCase::new_v2(draft, label)?;
+    let slots: Vec<u16> = chosen
+        .iter()
+        .map(|ordinal| source.position_of(*ordinal))
+        .collect();
+    let preview = source.preview_initial(&slots, clock.now())?;
     Ok((source, preview))
 }
 

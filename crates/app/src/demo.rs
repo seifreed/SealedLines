@@ -3,12 +3,14 @@
 //! No usa almacén ni archivos.
 use super::ports::Clock;
 use sealedlines_protocol::{
-    Decision, Error, FrozenLine, SourceCase, ViewerCase, altered_copy, verify_initial,
+    Decision, Error, FrozenLine, SourceCase, ViewerCase, VisibleLine, altered_copy, verify_initial,
 };
 
-/// Mensaje que se entrega al principio y mensaje que el lector pide después.
-const DELIVERED_POSITION: u16 = 3;
-const REQUESTED_POSITION: u16 = 2;
+/// Mensaje del tramo que se entrega al principio y mensaje que el lector pide
+/// después, por su número de orden. Su posición en el recibo la decide la
+/// emisión: [`Demo::script`].
+const DELIVERED_MESSAGE: u16 = 3;
+const REQUESTED_MESSAGE: u16 = 2;
 
 /// Etapa del ejemplo. Su número es el que recibe la interfaz.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,10 +91,8 @@ impl Forgery {
 pub enum Step {
     /// El lector pidió el mensaje privado.
     Asked {
-        /// Tramo completo de la fuente.
-        lines: Vec<FrozenLine>,
-        /// Posiciones que quedarían a la vista si lo concede.
-        visible: Vec<u16>,
+        /// Tramo de la fuente con lo que quedaría a la vista si lo concede.
+        lines: Vec<VisibleLine>,
     },
     /// La fuente concedió la petición.
     Granted,
@@ -133,7 +133,8 @@ fn conversation() -> Vec<FrozenLine> {
 
 /// Emite la entrega inicial de un mensaje del tramo para un destinatario.
 fn deliver(source: &mut SourceCase, clock: &dyn Clock) -> Result<Vec<u8>, DemoError> {
-    let preview = source.preview_initial(&[DELIVERED_POSITION], clock.now())?;
+    let delivered = source.position_of(DELIVERED_MESSAGE);
+    let preview = source.preview_initial(&[delivered], clock.now())?;
     let decision = Decision::Approve { confirm_all: false };
     let issued = source
         .decide(preview, decision, clock.now())?
@@ -149,7 +150,7 @@ fn text(bytes: &[u8]) -> Result<String, DemoError> {
 impl Demo {
     /// Emite la conversación ficticia y entrega un mensaje al lector ficticio.
     pub fn start(clock: &dyn Clock) -> Result<Self, DemoError> {
-        let mut source = SourceCase::new(conversation(), "Ejemplo ficticio".into())?;
+        let mut source = SourceCase::new_v2(conversation(), "Ejemplo ficticio".into())?;
         let initial = deliver(&mut source, clock)?;
         let viewer = ViewerCase::open(verify_initial(&initial)?)?;
         Ok(Self {
@@ -178,21 +179,29 @@ impl Demo {
         if self.stage == Stage::Delivered {
             Vec::new()
         } else {
-            vec![REQUESTED_POSITION]
+            vec![self.source.position_of(REQUESTED_MESSAGE)]
         }
     }
     /// El guion que sigue el ejemplo, con las mismas posiciones que entrega
     /// y pide al avanzar.
     pub fn script(&self) -> Script {
-        let scripted = [DELIVERED_POSITION, REQUESTED_POSITION];
-        let positions = (1..).take(self.source.private_lines().len());
+        let delivered = self.source.position_of(DELIVERED_MESSAGE);
+        let requested = self.source.position_of(REQUESTED_MESSAGE);
+        let span = (1..).take(self.source.private_lines().len());
         Script {
-            delivered: DELIVERED_POSITION,
-            requested: REQUESTED_POSITION,
-            withheld: positions
-                .filter(|position| !scripted.contains(position))
+            delivered,
+            requested,
+            withheld: span
+                .map(|ordinal| self.source.position_of(ordinal))
+                .filter(|position| ![delivered, requested].contains(position))
                 .collect(),
         }
+    }
+    /// El tramo de la fuente ficticia con lo ya entregado a la vista. De él
+    /// sale el recuento de exposición, que cuenta mensajes: el lector ve
+    /// además el relleno del recibo, que no es ningún mensaje.
+    pub fn delivered_span(&self) -> Vec<VisibleLine> {
+        self.source.span_with(&self.source.authorized())
     }
     /// Expediente del lector ficticio.
     pub fn viewer(&self) -> &ViewerCase {
@@ -223,13 +232,13 @@ impl Demo {
     }
     /// El lector pide el mensaje privado y la fuente ve lo que quedaría a la vista.
     fn ask(&mut self, clock: &dyn Clock) -> Result<Step, DemoError> {
-        let request = self.viewer.make_request(REQUESTED_POSITION)?;
+        let requested = self.source.position_of(REQUESTED_MESSAGE);
+        let request = self.viewer.make_request(requested)?;
         let preview = self.source.preview_request(&request, clock.now())?;
         self.request = Some(request);
         self.stage = Stage::Requested;
         Ok(Step::Asked {
-            lines: self.source.private_lines().to_vec(),
-            visible: preview.cumulative().to_vec(),
+            lines: self.source.span_with(preview.cumulative()),
         })
     }
     /// La fuente decide sobre la petición pendiente.
@@ -266,7 +275,7 @@ impl Demo {
     }
     /// Entrega inicial del mismo tramo para otro destinatario: otro recibo.
     fn other_receipt(&self, clock: &dyn Clock) -> Result<Vec<u8>, DemoError> {
-        let mut other = SourceCase::new(
+        let mut other = SourceCase::new_v2(
             self.source.private_lines().to_vec(),
             "Otro destinatario ficticio".into(),
         )?;

@@ -88,6 +88,52 @@ impl SourceCase {
     pub fn receipt_positions(&self) -> u16 {
         self.total
     }
+    /// Posición del recibo que ocupa el mensaje número `ordinal` del tramo,
+    /// contando desde 1. En la v1 es el propio número; en la v2 depende del
+    /// desplazamiento. Un número que no es de ningún mensaje da una posición
+    /// que la selección rechaza.
+    pub fn position_of(&self, ordinal: u16) -> u16 {
+        self.offset.saturating_add(ordinal)
+    }
+    /// El tramo tal como lo tiene su dueño: todos los mensajes, cada uno con
+    /// la posición del recibo que ocupa. Nunca sale del equipo de la fuente.
+    pub fn own_lines(&self) -> Vec<VisibleLine> {
+        self.span_showing(|_| true)
+    }
+    /// El tramo con solo `shown` a la vista: los demás mensajes quedan como
+    /// hueco. No incluye el relleno, que no es ningún mensaje.
+    pub fn span_with(&self, shown: &[u16]) -> Vec<VisibleLine> {
+        self.span_showing(|position| shown.contains(&position))
+    }
+    /// El recibo tal como lo tiene quien lo recibió: todas sus posiciones,
+    /// también el relleno de la v2, con lo autorizado a la vista.
+    pub fn recipient_lines(&self) -> Vec<VisibleLine> {
+        self.receipt_showing(|position| self.exposed.contains(&position))
+    }
+    /// Los mensajes del tramo, a la vista o como hueco según `shown`.
+    fn span_showing(&self, shown: impl Fn(u16) -> bool) -> Vec<VisibleLine> {
+        self.real_positions()
+            .into_iter()
+            .map(|position| self.seen(position, &shown))
+            .collect()
+    }
+    /// Todas las posiciones del recibo, a la vista o como hueco según `shown`.
+    fn receipt_showing(&self, shown: impl Fn(u16) -> bool) -> Vec<VisibleLine> {
+        (1..=self.total)
+            .map(|position| self.seen(position, &shown))
+            .collect()
+    }
+    /// Una posición del recibo: su mensaje si existe y `shown` lo enseña.
+    fn seen(&self, position: u16, shown: &impl Fn(u16) -> bool) -> VisibleLine {
+        match self.line(position) {
+            Some(line) if shown(position) => VisibleLine::Revealed {
+                position,
+                alias: line.alias.clone(),
+                text: line.text.clone(),
+            },
+            _ => VisibleLine::Private { position },
+        }
+    }
     /// Identificador del recibo de este expediente.
     pub fn receipt_id(&self) -> &str {
         &self.receipt_id

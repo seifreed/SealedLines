@@ -5,7 +5,7 @@ use super::super::{
     controller::{Controller, Drafting},
     failure::{Failure, UI_STATE, fail, no_mode},
     session::Pending,
-    view::{CaseSummary, CaseView, PreviewView, Screen, private_lines, reveal},
+    view::{CaseSummary, CaseView, PreviewView, Screen, private_lines, shown_lines},
 };
 use sealedlines_app::{
     self as app, OperationId,
@@ -134,10 +134,7 @@ impl Controller {
         let (positions, lines) = match app::retry::preview_retry(self.vault()?, &id, &operation_id)?
         {
             RetryPreview::Request { position } => (vec![position], Vec::new()),
-            RetryPreview::Delivery { lines, positions } => {
-                let lines = reveal(&lines, |position| positions.contains(&position));
-                (positions, lines)
-            }
+            RetryPreview::Delivery { lines, positions } => (positions, shown_lines(lines)),
         };
         self.show_ticket(
             Pending::Retry {

@@ -1,6 +1,6 @@
 # Intercambio de archivos y verificación
 
-**Perfil SealedLines v1.** Los formatos de aplicación definidos aquí utilizan los mecanismos publicados en los RFC citados al final. No se asigna a ninguno de esos estándares el significado de una identidad real o de una prueba de origen. Las secciones 1 a 6 describen la versión 1, que no cambia. La [sección 7](#7-versión-2-menos-metadatos-en-los-huecos) define la versión 2, que solo modifica el recibo para revelar menos sobre lo no entregado.
+**Perfil SealedLines v1.** Los formatos de aplicación definidos aquí utilizan los mecanismos publicados en los RFC citados al final. No se asigna a ninguno de esos estándares el significado de una identidad real o de una prueba de origen. Las secciones 1 a 6 describen la versión 1, que no cambia. La [sección 7](#7-versión-2-menos-metadatos-en-los-huecos) define la versión 2, que solo modifica el recibo para revelar menos sobre lo no entregado. La aplicación de escritorio emite la versión 2 en todo expediente nuevo y sigue leyendo y ampliando los de la versión 1.
 
 ## 1. Tres archivos, dos niveles de firma
 
@@ -171,7 +171,9 @@ Con el tiempo, una fuente que concede todo lo que existe deja como únicas posic
 - Un lector que solo conoce la v1 rechaza un archivo v2 con `PROTO_VERSION` («Formato de otra versión») antes de validar ningún otro campo, sin cambiar su estado. SealedLines Verify anterior lo rechaza con `E_SCHEMA`. Ambos comportamientos se han ejecutado con el código previo a esta versión sobre `examples/interop-v2/`.
 - Este lector admite `v` = 1 para los tres tipos de sobre y `v` = 2 para `initial` y `grant`. Cualquier otra versión, o un `request` con `v` = 2, es `PROTO_VERSION`.
 - Un expediente es de una sola versión: la ampliación debe llevar literalmente el recibo conservado, así que una ampliación v1 nunca entra en un expediente v2 ni al revés.
-- La emisión por defecto sigue siendo v1. La v2 se emite desde el núcleo con `SourceCase::new_v2`; la interfaz de escritorio todavía no la ofrece al preparar una entrega, aunque su visor y sus almacenes sí la leen.
+- La emisión por defecto es v2 ([decisión 0025](decisions/0025-emision-v2-por-defecto.md)): todo expediente que crea la aplicación de escritorio, también con «Compartir con otra persona», se emite con `SourceCase::new_v2`. No hay opción para elegir versión. Un expediente v1 ya existente conserva su versión: se abre, se reexporta y se amplía en v1, y no se migra.
+- La fuente ve sus mensajes con la posición del recibo, la misma que ve y pide el lector. En el borrador, antes de emitir, los elige por su número de orden y el núcleo lo traduce a la posición.
+- Tamaño medido de una entrega v2 con un mensaje breve: 2,7 KiB y 15 códigos con el cubo de 16; 4,5 KiB y 24 códigos con el de 32; 29 KiB y 155 códigos con el de 256, que es también lo que mide el tramo máximo en la v1. Los límites de archivo (12 MiB) y de intercambio por códigos (48 KiB, 256 códigos) no cambian.
 - `examples/interop-v2/` contiene una entrega inicial, una petición, su ampliación y una petición sobre relleno, con firmas reales sobre datos ficticios y claves efímeras. Son contratos de lectura de la v2.
 
 ## 8. Intercambio sin archivos mediante códigos

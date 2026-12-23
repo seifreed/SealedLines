@@ -1,5 +1,6 @@
 use super::*;
 use sealedlines_store::test_support::raw_connection;
+use stage::Staged;
 
 /// Avisos y errores propios de la acción, sin el cierre de la operación.
 fn high(events: &[Value]) -> Vec<&Value> {
@@ -18,10 +19,10 @@ fn info_names(events: &[Value]) -> Vec<&str> {
 }
 
 /// Lector: guardar la petición se cancela. No se ha creado nada.
-fn viewer_cancelled_request_creates_nothing(desk: &mut Desk) {
+fn viewer_cancelled_request_creates_nothing(desk: &mut Desk, position: u16) {
     let (view, events) = capture(|| {
         desk.attempt(Action::Request(Request {
-            position: 1,
+            position,
             codes: false,
         }))
     });
@@ -71,7 +72,8 @@ fn source_cancels_then_approves(desk: &mut Desk, request: PathBuf) -> PathBuf {
     grant
 }
 /// Lector: abrir la ampliación y descartar la vista previa no incorpora nada.
-fn viewer_discards_grant_preview(desk: &mut Desk, id: &str, grant: &std::path::Path) {
+fn viewer_discards_grant_preview(desk: &mut Desk, granted: &Staged) {
+    let (id, grant) = (granted.receipt_id.as_str(), granted.file.as_path());
     desk.unlock(DesktopMode::Viewer);
     desk.run(Action::OpenCase(OpenCase { id: id.to_owned() }));
     desk.offer(grant.to_owned());
@@ -91,10 +93,10 @@ fn viewer_discards_grant_preview(desk: &mut Desk, id: &str, grant: &std::path::P
     assert!(named(&events, "delivery.incorporated").is_empty());
     assert!(info_names(&events).is_empty());
     let stored = probe::store(&mut desk.controller).load_viewer(id).unwrap();
-    assert!(matches!(
-        stored.visible_lines()[1],
-        sealedlines_protocol::VisibleLine::Private { position: 2 }
-    ));
+    let asked = sealedlines_protocol::VisibleLine::Private {
+        position: granted.requested,
+    };
+    assert!(stored.visible_lines().contains(&asked));
 }
 /// Aceptarla de verdad deja un único INFO de entrega aceptada, y el borrado un único INFO del almacén.
 fn viewer_accepts_grant_and_deletes(desk: &mut Desk, grant: PathBuf) {
@@ -124,7 +126,7 @@ fn viewer_accepts_grant_and_deletes(desk: &mut Desk, grant: PathBuf) {
 fn diag_cancelled_request_dialog_creates_nothing() {
     let (mut desk, requested) = Desk::with_request();
     desk.open(DesktopMode::Viewer, &requested);
-    viewer_cancelled_request_creates_nothing(&mut desk);
+    viewer_cancelled_request_creates_nothing(&mut desk, requested.first);
 }
 #[test]
 fn diag_cancelled_grant_dialog_is_not_a_decision() {
@@ -135,7 +137,7 @@ fn diag_cancelled_grant_dialog_is_not_a_decision() {
 #[test]
 fn diag_discarded_grant_preview_incorporates_nothing() {
     let (mut desk, granted) = Desk::with_grant();
-    viewer_discards_grant_preview(&mut desk, &granted.receipt_id, &granted.file);
+    viewer_discards_grant_preview(&mut desk, &granted);
 }
 /// Sobre SQLCipher real: el INFO del borrado lo emite el almacén.
 #[test]

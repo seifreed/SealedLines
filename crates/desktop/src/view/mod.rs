@@ -21,7 +21,7 @@ pub use case::{CaseView, Comparison, OperationKind, PreviousOption, PreviousStat
 pub(crate) use import::warning;
 pub use import::{DateOrder, Profile, RangeBounds, ReviewRow, Segment};
 pub use line::{Exposure, Line};
-pub(crate) use line::{private_lines, reveal, visible_lines};
+pub(crate) use line::{private_lines, shown_lines, visible_lines};
 pub use preview::{PreviewView, Purpose};
 
 /// Un expediente en la lista del almacén.

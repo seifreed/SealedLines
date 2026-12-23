@@ -139,23 +139,23 @@ fn viewer_accepts_requests_and_compares(
     unlock_with(recorder, desk, DesktopMode::Viewer);
     desk.offer(initial);
     let ticket = preview_id(recorder.ok(desk, Action::ChooseExchange {}));
-    recorder.ok(
+    let position = previous_of(&recorder.ok(
         desk,
         Action::AcceptDelivery(AcceptDelivery { preview_id: ticket }),
-    );
+    ));
     let request = desk.file("request.slines");
     desk.save_to(request.clone());
     recorder.ok(
         desk,
         Action::Request(Request {
-            position: 2,
+            position,
             codes: false,
         }),
     );
-    recorder.ok(desk, Action::CancelRequest(CancelRequest { position: 2 }));
+    recorder.ok(desk, Action::CancelRequest(CancelRequest { position }));
     recorder.ok(
         desk,
-        Action::ReactivateRequest(ReactivateRequest { position: 2 }),
+        Action::ReactivateRequest(ReactivateRequest { position }),
     );
     assert!(
         recorder
