@@ -12,7 +12,7 @@
     "test": "vitest run",
     "tauri": "tauri",
     "check": "npm run format && npm run build && npm test && npm run interop && npm audit && npm outdated",
-    "format": "prettier --check ui/src vite.config.ts tsconfig.json package.json src-tauri/tauri.conf.json src-tauri/capabilities scripts/*.mjs verify/*.mjs verify/package.json",
+    "format": "prettier --check ui/src vite.config.ts tsconfig.json package.json src-tauri/tauri.conf.json src-tauri/capabilities \"scripts/**/*.mjs\" verify/*.mjs verify/package.json",
     "interop": "node scripts/interop.mjs",
     "inventory": "node scripts/inventory.mjs",
     "package": "node scripts/package.mjs",
