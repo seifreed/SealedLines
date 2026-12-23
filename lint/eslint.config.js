@@ -3,13 +3,16 @@
 // El analizador vive en `lint/` con su propio TypeScript 6: `typescript-eslint`
 // todavía no admite el compilador de TypeScript 7 que usa el proyecto. El
 // motivo y las pruebas están en docs/decisions/0016-lint-y-tipos-estrictos.md.
+import { fileURLToPath } from "node:url";
+
 import js from "@eslint/js";
 import jsxA11y from "eslint-plugin-jsx-a11y";
 import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
-const root = new URL("..", import.meta.url).pathname;
+// `pathname` da «/D:/…» en Windows; fileURLToPath devuelve la ruta nativa.
+const root = fileURLToPath(new URL("..", import.meta.url));
 const UI = ["ui/src/**/*.{ts,tsx}", "vite.config.ts"];
 const LEGACY = ["ui/src/*.{ts,tsx}"];
 const TESTS = ["ui/src/**/*.test.{ts,tsx}", "ui/src/test/**"];
