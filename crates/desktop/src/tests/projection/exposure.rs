@@ -80,3 +80,33 @@ fn projection_deliveries_carry_nothing_from_the_original_headers() {
     let exposure = preview.exposure.unwrap();
     assert_eq!((exposure.total, exposure.shared), (3, 2));
 }
+
+#[test]
+fn exposure_counts_cumulative_positions_without_anonymity_score() {
+    for (total, shared, expected) in [
+        (256, 3, 9883),
+        (3, 1, 6667),
+        (1, 1, 0),
+        (1, 0, 10_000),
+        (0, 0, 0),
+    ] {
+        let lines: Vec<Line> = (1..=total)
+            .map(|position| {
+                if position <= shared {
+                    Line::Revealed {
+                        position,
+                        alias: "A".into(),
+                        text: "Ficticio".into(),
+                    }
+                } else {
+                    Line::Private { position }
+                }
+            })
+            .collect();
+        let report = Exposure::from_lines(&lines);
+        assert_eq!(report.total, usize::from(total));
+        assert_eq!(report.shared, usize::from(shared));
+        assert_eq!(report.private, usize::from(total - shared));
+        assert_eq!(report.private_hundredths, expected);
+    }
+}
