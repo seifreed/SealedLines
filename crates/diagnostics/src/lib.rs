@@ -77,6 +77,7 @@ fn file_sink(directory: &Path, max_files: usize) -> io::Result<(Sink, WorkerGuar
         ));
     }
     // Un directorio que ya existía es de la persona: no se le cambian los permisos.
+    #[cfg(unix)]
     let created = !directory.is_dir();
     std::fs::create_dir_all(directory)?;
     #[cfg(unix)]
