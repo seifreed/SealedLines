@@ -4,8 +4,7 @@ mod range;
 mod telegram;
 mod whatsapp;
 
-use crate::{limits::TEXT_LIMIT, metrics::elapsed_ms};
-use std::time::Instant;
+use crate::limits::TEXT_LIMIT;
 
 pub use crate::limits::INPUT_LIMIT;
 pub use range::RangeReview;
@@ -244,7 +243,7 @@ impl ImportSession {
         bytes: &[u8],
         read: impl FnOnce(&[u8]) -> Result<Self, Rejection>,
     ) -> Result<Self, ImportError> {
-        let started = Instant::now();
+        let started = crate::metrics::start();
         // Solo recuentos: ni índices, ni cabeceras, ni etiquetas, ni texto.
         match read(bytes) {
             Ok(session) => {
@@ -259,7 +258,7 @@ impl ImportSession {
                         .map(|r| r.warnings.len())
                         .sum::<usize>(),
                     pending = session.order.is_none(),
-                    duration_ms = elapsed_ms(started),
+                    duration_ms = started.elapsed_ms(),
                     "Exportación leída"
                 );
                 Ok(session)
@@ -271,7 +270,7 @@ impl ImportSession {
                     error_code = error.code(),
                     reason = rejection.reason(),
                     bytes = bytes.len(),
-                    duration_ms = elapsed_ms(started),
+                    duration_ms = started.elapsed_ms(),
                     "Exportación rechazada"
                 );
                 Err(error)

@@ -1,14 +1,15 @@
 //! Sobre: lo que viaja en un archivo `.slines` o en una serie de códigos.
 use super::{Rejection, compact::read_compact, decode_exact, nested, over};
 use crate::{
-    Error,
+    Error, Operation,
     limits::{COORDINATE_BYTES, DIGEST_BYTES, REQUEST_LIMIT},
 };
 use serde_json::Value;
 
 /// Una petición tiene un límite propio, menor que el del sobre.
 pub(super) fn check_request_size(value: &Value, size: usize) -> Result<(), Rejection> {
-    if value.get("kind").and_then(Value::as_str) == Some("request") && size > REQUEST_LIMIT {
+    let kind = value.get("kind").and_then(Value::as_str);
+    if kind.and_then(Operation::parse) == Some(Operation::Request) && size > REQUEST_LIMIT {
         return Err(over(REQUEST_LIMIT));
     }
     Ok(())

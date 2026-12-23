@@ -1,10 +1,7 @@
 //! Salidas reservadas: lo que se va a escribir fuera consta antes en el almacén.
 use super::{Failure, LOG_TARGET, Mode, Vault, VaultError};
-use crate::{SourceCase, ViewerCase};
+use crate::{Operation, SourceCase, ViewerCase};
 use rusqlite::{OptionalExtension, Transaction};
-
-/// Operación de la entrega inicial, que no responde a ninguna petición.
-const INITIAL_OPERATION: &str = "initial";
 
 const READ_OUTPUT: &str = "SELECT bytes FROM outbox WHERE receipt_id=?1 AND operation_id=?2";
 
@@ -40,11 +37,11 @@ pub(super) fn reserve_output(
     Ok(())
 }
 
-fn reserved(kind: &'static str, revision: u64, bytes: usize) {
+fn reserved(kind: Operation, revision: u64, bytes: usize) {
     tracing::debug!(
         target: LOG_TARGET,
         event_name = "outbox.reserve",
-        kind,
+        kind = kind.as_str(),
         revision,
         bytes,
         "Salida reservada antes de escribir el archivo"
@@ -64,7 +61,9 @@ impl Vault {
         let bytes = case
             .retry_export(request)
             .map_err(|e| Failure::encode("export", Some(e)).reported())?;
-        let operation = request.unwrap_or(INITIAL_OPERATION);
+        // La entrega inicial no responde a ninguna petición: su operación
+        // lleva el nombre de la propia entrega.
+        let operation = request.unwrap_or(Operation::Initial.as_str());
         self.save(
             case.receipt_id(),
             Some(case.recipient_label()),
@@ -73,9 +72,9 @@ impl Vault {
             Some((operation, &bytes)),
         )?;
         let kind = if request.is_some() {
-            "grant"
+            Operation::Grant
         } else {
-            INITIAL_OPERATION
+            Operation::Initial
         };
         reserved(kind, case.revision(), bytes.len());
         Ok(operation.into())
@@ -105,7 +104,7 @@ impl Vault {
             &state,
             Some((operation, bytes)),
         )?;
-        reserved("request", case.revision(), bytes.len());
+        reserved(Operation::Request, case.revision(), bytes.len());
         Ok(operation.into())
     }
 

@@ -5,10 +5,10 @@ fn v22_v27_role_mode_and_inactivity_clear_private_views() {
     let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = Controller::new(temp.path().join("vaults"));
+    let mut c = controller(temp.path().join("vaults"));
     unlock(&mut c, DesktopMode::Viewer, &d);
     assert!(c.dispatch(Action::Import {}, &d).error.is_some());
-    c.session.last_activity = SystemTime::now() - Duration::from_secs(301);
+    c.session.last_activity = wall_now() - Duration::from_secs(301);
     assert!(c.view().locked);
     unlock(&mut c, DesktopMode::Source, &d);
     c.drafting.draft = Some(vec![FrozenLine {
@@ -160,7 +160,7 @@ fn imp_desktop_date_question_error_codes_and_detected_source() {
     let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = Controller::new(temp.path().join("vaults"));
+    let mut c = controller(temp.path().join("vaults"));
     unlock(&mut c, DesktopMode::Source, &d);
     ambiguous_date_is_asked_before_review(&mut c, &d, temp.path());
     unrecognised_files_have_stable_codes(&mut c, &d, temp.path());
@@ -305,7 +305,7 @@ fn v02_v05_v15_desktop_controller_full_flow_and_minimal_projections() {
     let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = Controller::new(temp.path().join("vaults"));
+    let mut c = controller(temp.path().join("vaults"));
     let (id, initial) = source_issues_initial(&mut c, &d, temp.path());
     let request = viewer_accepts_and_requests(&mut c, &d, temp.path(), initial);
     let grant = source_grants(&mut c, &d, temp.path(), request);
@@ -317,7 +317,7 @@ fn v18_preview_expiry_and_demo_use_real_verifier_without_persistence() {
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
     let root = temp.path().join("vaults");
-    let mut c = Controller::new(root.clone());
+    let mut c = controller(root.clone());
     let view = run(&mut c, Action::Demo {}, &d);
     assert!(!root.exists());
     assert!(!serde_json::to_string(&view).unwrap().contains("La cita"));
@@ -351,7 +351,7 @@ fn v18_preview_expiry_and_demo_use_real_verifier_without_persistence() {
         },
         &d,
     ));
-    c.focus.ticket.as_mut().unwrap().created = SystemTime::now() - Duration::from_secs(121);
+    c.focus.ticket.as_mut().unwrap().created = wall_now() - Duration::from_secs(121);
     assert!(
         c.dispatch(
             Action::Commit {
@@ -379,13 +379,13 @@ fn demo_denial_discrepancies_recipient_and_restart_are_ephemeral() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("sin-almacen");
     let d = dialogs();
-    let mut c = Controller::new(root.clone());
+    let mut c = controller(root.clone());
     run(&mut c, Action::Demo {}, &d);
-    let id = c.demo.as_ref().unwrap().viewer.receipt_id().to_owned();
+    let id = c.demo.as_ref().unwrap().viewer().receipt_id().to_owned();
     run(&mut c, Action::DemoStep { approve: true }, &d);
     let denied = run(&mut c, Action::DemoStep { approve: false }, &d);
     assert!(denied.message.contains("no se ha creado ninguna respuesta"));
-    assert_eq!(c.demo.as_ref().unwrap().files.len(), 1);
+    assert_eq!(c.demo.as_ref().unwrap().files().len(), 1);
     assert!(
         !serde_json::to_string(&denied)
             .unwrap()
@@ -393,14 +393,14 @@ fn demo_denial_discrepancies_recipient_and_restart_are_ephemeral() {
     );
     run(&mut c, Action::DemoStep { approve: true }, &d);
     run(&mut c, Action::DemoStep { approve: true }, &d);
-    let before = c.demo.as_ref().unwrap().viewer.snapshot().unwrap();
+    let before = c.demo.as_ref().unwrap().viewer().snapshot().unwrap();
     for different_receipt in [false, true] {
         let v = run(&mut c, Action::DemoCheck { different_receipt }, &d);
         assert!(v.message.contains("verificador rechazó"));
-        assert_eq!(id, c.demo.as_ref().unwrap().viewer.receipt_id());
+        assert_eq!(id, c.demo.as_ref().unwrap().viewer().receipt_id());
         assert_eq!(
             *before,
-            *c.demo.as_ref().unwrap().viewer.snapshot().unwrap()
+            *c.demo.as_ref().unwrap().viewer().snapshot().unwrap()
         );
         let json = serde_json::to_string(&v).unwrap();
         assert!(json.contains("Voy a denunciar") && json.contains("Si haces eso"));
@@ -418,10 +418,10 @@ fn demo_denial_discrepancies_recipient_and_restart_are_ephemeral() {
         read_document(Document::Envelope, file.as_bytes()).unwrap();
     }
     run(&mut c, Action::Demo {}, &d);
-    assert_ne!(id, c.demo.as_ref().unwrap().viewer.receipt_id());
+    assert_ne!(id, c.demo.as_ref().unwrap().viewer().receipt_id());
     run(&mut c, Action::Home {}, &d);
     assert!(c.demo.is_none() && !root.exists());
-    assert!(Controller::new(root.clone()).demo.is_none());
+    assert!(controller(root.clone()).demo.is_none());
     assert!(!root.exists());
 }
 #[test]

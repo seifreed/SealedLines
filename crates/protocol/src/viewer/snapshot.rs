@@ -1,12 +1,11 @@
 //! Instantánea del expediente de lectura para el almacén cifrado, y su
 //! restauración: nada de lo guardado se da por bueno sin comprobarlo de nuevo.
 use super::{
-    Comparison, ImportResult, LOG_TARGET, ViewerCase, request::ContextRequest,
-    stored::stored_scope, verify_initial,
+    Comparison, ImportResult, LOG_TARGET, Origin, ViewerCase, request::ContextRequest,
+    verify_initial_from,
 };
-use crate::{Document, Error, metrics::elapsed_ms, read_document};
+use crate::{Document, Error, Operation, error::StoredCase, read_document};
 use serde::{Deserialize, Serialize};
-use std::time::Instant;
 use zeroize::Zeroizing;
 
 /// Códigos de [`Comparison`] en la instantánea.
@@ -57,13 +56,12 @@ impl ViewerCase {
     }
 
     pub(crate) fn restore(bytes: &[u8]) -> Result<Self, Error> {
-        let started = Instant::now();
-        // Estado propio: un fallo es de integridad (`case.restore_failed`), no
-        // un rechazo de un archivo ajeno.
-        let _stored = stored_scope();
+        let started = crate::metrics::start();
+        // Estado propio (`Origin::Stored`): un fallo es de integridad
+        // (`case.restore_failed`), no un rechazo de un archivo ajeno.
         let snapshot: Snapshot = serde_json::from_slice(bytes)
             .map_err(|_| restore_failed("snapshot_json", Error::Format))?;
-        let initial = verify_initial(snapshot.initial.as_bytes())
+        let initial = verify_initial_from(snapshot.initial.as_bytes(), Origin::Stored)
             .map_err(|e| restore_failed("initial_verify", e))?;
         let mut case = Self::open(initial).map_err(|e| restore_failed("initial_open", e))?;
         for (position, envelope, active) in snapshot.requests {
@@ -82,7 +80,7 @@ impl ViewerCase {
             pending = case.pending.len(),
             count = snapshot.deliveries.len(),
             bytes = bytes.len(),
-            duration_ms = elapsed_ms(started),
+            duration_ms = started.elapsed_ms(),
             "Expediente de lectura restaurado y comprobado de nuevo"
         );
         Ok(case)
@@ -98,7 +96,7 @@ impl ViewerCase {
     ) -> Result<(), Error> {
         let request = read_document(Document::Envelope, envelope.as_bytes())
             .map_err(|e| restore_failed("request_document", e))?;
-        if request["kind"] != "request"
+        if request["kind"] != Operation::Request.as_str()
             || request["receiptId"] != self.receipt_id
             || request["slot"].as_u64() != Some(u64::from(position))
             || position == 0
@@ -131,7 +129,7 @@ impl ViewerCase {
     fn reapply_deliveries(&mut self, deliveries: &[String]) -> Result<(), Error> {
         for delivery in deliveries {
             let result = self
-                .apply(delivery.as_bytes())
+                .apply(delivery.as_bytes(), Origin::Stored)
                 .map_err(|e| restore_failed("delivery", e))?;
             if result != ImportResult::Applied {
                 return Err(restore_failed("delivery_duplicate", Error::Profile));
@@ -172,15 +170,7 @@ fn restored_comparison(code: u8) -> Result<Comparison, Error> {
     }
 }
 
-/// El estado guardado no supera de nuevo la verificación: señal de integridad.
-/// El caso de origen tiene una función gemela con su propio texto.
+/// El expediente de lectura guardado no supera de nuevo la verificación.
 fn restore_failed(step: &'static str, error: Error) -> Error {
-    tracing::error!(
-        target: LOG_TARGET,
-        event_name = "case.restore_failed",
-        error_code = error.code(),
-        step,
-        "El expediente de lectura guardado no supera la comprobación"
-    );
-    error
+    StoredCase::Reading.restore_failed(step, error)
 }

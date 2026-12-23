@@ -193,7 +193,8 @@ fn v2_receipt_profile_and_version_boundaries() {
             "iss":"urn:uuid:00000000-0000-4000-8000-000000000000"});
         for slot in 1..=slots {
             let mut bytes = [7; 32];
-            bytes[0] = slot as u8;
+            // Byte bajo de la posición: basta para que los resúmenes difieran.
+            bytes[0] = slot.to_le_bytes()[0];
             value[format!("m{slot:03}")] =
                 serde_json::json!({"_sd":[BASE64_URL_SAFE_NO_PAD.encode(bytes)]});
         }

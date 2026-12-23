@@ -1,61 +1,10 @@
 //! Errores del almacén y constancia de sus fallos.
 //!
-//! `VaultError` es lo que recibe quien llama. `Failure` describe lo ocurrido:
+//! `VaultError`, definido con los puertos, es lo que recibe quien llama. `Failure` describe lo ocurrido:
 //! de él se obtiene el error tipado (`error`) y, por separado, la constancia en
 //! el registro de diagnóstico (`record`). `reported` hace ambas cosas, una vez.
-use super::{LOG_TARGET, Mode};
+use super::{LOG_TARGET, Mode, VaultError};
 use std::io::ErrorKind;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum VaultError {
-    Phrase,
-    Exists,
-    Open,
-    Engine,
-    Mode,
-    Locked,
-    Write,
-    /// El borrado no se completó y puede quedar material que aún se abre.
-    Wipe,
-    /// El contenido quedó destruido, pero no se pudieron eliminar todos los archivos.
-    WipeResidue,
-}
-impl VaultError {
-    /// Código estable para diagnóstico; no contiene datos del usuario.
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::Phrase => "VAULT_PHRASE",
-            Self::Exists => "VAULT_EXISTS",
-            Self::Open => "VAULT_OPEN",
-            Self::Engine => "VAULT_ENGINE",
-            Self::Mode => "VAULT_MODE",
-            Self::Locked => "VAULT_LOCKED",
-            Self::Write => "VAULT_WRITE",
-            Self::Wipe => "VAULT_WIPE",
-            Self::WipeResidue => "VAULT_WIPE_RESIDUE",
-        }
-    }
-}
-impl std::fmt::Display for VaultError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Phrase => "Revisa la frase y su confirmación (15 caracteres a 512 bytes)",
-            Self::Exists => "El almacén ya existe. No se ha sustituido",
-            Self::Open => "No se puede abrir el almacén",
-            Self::Engine => "El cifrado local no está disponible",
-            Self::Mode => "El almacén pertenece a otro modo",
-            Self::Locked => "El almacén está abierto en otra sesión",
-            Self::Write => "No se pudo guardar la operación",
-            Self::Wipe => {
-                "No se pudo completar el borrado. El almacén puede seguir en este equipo. Vuelve a intentarlo"
-            }
-            Self::WipeResidue => {
-                "El almacén ya no se puede abrir, pero quedan archivos sin eliminar en la carpeta de datos. Vuelve a intentarlo o elimínalos a mano"
-            }
-        })
-    }
-}
-impl std::error::Error for VaultError {}
 
 /// Única evidencia admitida de un fallo de SQLite: su código de resultado.
 /// El texto del error puede citar rutas o valores y nunca se registra.

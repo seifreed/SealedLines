@@ -4,16 +4,15 @@ use super::super::{
     LOG_TARGET,
     action::DesktopMode,
     controller::{Controller, Dialogs},
-    failure::{Failure, UI_EXCHANGE_KIND, UI_STATE, UI_TICKET, bad_reference, fail},
+    failure::{Failure, UI_STATE, UI_TICKET, fail},
     session::Pending,
     view::{PreviewView, Screen, private_lines},
 };
-use super::{KIND_REQUEST, output};
+use super::output;
 use crate::{
-    SourceCase,
-    app::{self, ExportResult},
+    Operation,
+    app::{self, ExportResult, import::Incoming},
 };
-use serde_json::Value;
 
 impl Controller {
     pub(in crate::desktop) fn preview_initial(
@@ -23,16 +22,15 @@ impl Controller {
     ) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
         self.focus.ticket = None;
-        let source = SourceCase::new(
-            self.drafting
-                .draft
-                .as_ref()
-                .ok_or_else(|| fail(UI_STATE, "Prepara un tramo"))?
-                .clone(),
-            label,
-        )?;
-        let preview = source.preview_initial(slots)?;
-        let view = PreviewView::of_source(&source, &preview, "initial");
+        let draft = self
+            .drafting
+            .draft
+            .as_ref()
+            .ok_or_else(|| fail(UI_STATE, "Prepara un tramo"))?
+            .clone();
+        let (source, preview) =
+            app::initial::preview_initial(&*self.adapters.clock, draft, label, slots)?;
+        let view = PreviewView::of_source(&source, &preview, Operation::Initial);
         self.show_ticket(
             Pending::Initial {
                 source: Box::new(source),
@@ -61,10 +59,16 @@ impl Controller {
         let result = match pending {
             Pending::Initial { source, preview } => {
                 self.role(DesktopMode::Source)?;
-                app::commit_initial(self.vault()?, *source, preview, output, confirm_all)?
+                app::initial::commit_initial(
+                    &mut self.exchange()?,
+                    *source,
+                    preview,
+                    output,
+                    confirm_all,
+                )?
             }
             Pending::Retry { id, operation } => {
-                app::retry_export(self.vault()?, &id, &operation, output)?
+                app::retry::retry_export(&mut self.exchange()?, &id, &operation, output)?
             }
             _ => return Err(fail(UI_TICKET, "La vista no corresponde a esta decisión")),
         };
@@ -88,8 +92,8 @@ impl Controller {
         let Pending::Grant { id, preview } = self.ticket(preview_id)? else {
             return Err(fail(UI_TICKET, "Revisa la petición"));
         };
-        let result = app::decide_request(
-            self.vault()?,
+        let result = app::grant::decide_request(
+            &mut self.exchange()?,
             &id,
             preview,
             approve,
@@ -119,28 +123,19 @@ impl Controller {
         Ok(())
     }
     /// Archivo de intercambio abierto en modo fuente: solo vale una petición.
-    pub(super) fn open_request(
-        &mut self,
-        envelope: &Value,
-        kind: &str,
-        bytes: &[u8],
-    ) -> Result<(), Failure> {
+    pub(super) fn open_request(&mut self, incoming: &Incoming) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
-        if kind != KIND_REQUEST {
-            return Err(fail(
-                UI_EXCHANGE_KIND,
-                "En este modo solo se abren peticiones",
-            ));
-        }
-        let id = envelope["receiptId"]
-            .as_str()
-            .ok_or_else(bad_reference)?
-            .to_owned();
-        let source = self.vault()?.load_source(&id)?;
-        let preview = source.preview_request(bytes)?;
-        let view = PreviewView::of_source(&source, &preview, "grant");
-        self.focus.current = Some(id.clone());
-        self.show_ticket(Pending::Grant { id, preview }, view);
+        let ports = self.exchange()?;
+        let opened = app::grant::preview_request(&*ports.store, ports.clock, incoming)?;
+        let view = PreviewView::of_source(&opened.source, &opened.preview, Operation::Grant);
+        self.focus.current = Some(opened.receipt_id.clone());
+        self.show_ticket(
+            Pending::Grant {
+                id: opened.receipt_id,
+                preview: opened.preview,
+            },
+            view,
+        );
         Ok(())
     }
 }

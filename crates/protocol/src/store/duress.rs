@@ -9,17 +9,16 @@
 //! Nada de este módulo deja constancia en el registro de diagnóstico salvo el
 //! borrado de pánico voluntario: el uso o la configuración de la frase de
 //! coacción no deben poder distinguirse de un desbloqueo corriente.
-use crate::vault::{self, Mode, Vault, VaultError};
+use super::vault::{self, Mode, Vault, VaultError};
+use crate::app::DuressError;
 use rusqlite::{Connection, OpenFlags};
 use std::{
     fs::OpenOptions,
     io::Write,
     path::{Path, PathBuf},
-    time::{Instant, SystemTime},
+    time::SystemTime,
 };
 use zeroize::Zeroizing;
-
-pub(crate) const MODES: [Mode; 2] = [Mode::Source, Mode::Viewer];
 
 pub(crate) fn store_name(mode: Mode) -> &'static str {
     match mode {
@@ -126,24 +125,6 @@ pub(crate) fn ensure_guard(store: &Path) {
     }
     if let Ok(file) = OpenOptions::new().write(true).open(&name) {
         let _ = file.set_modified(SystemTime::now());
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum DuressError {
-    Current,
-    Phrase,
-    Same,
-    Write,
-}
-impl std::fmt::Display for DuressError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Current => "La frase actual del almacén no es correcta",
-            Self::Phrase => "Revisa la frase y su confirmación (15 caracteres a 512 bytes)",
-            Self::Same => "La frase de coacción debe ser distinta de la frase del almacén",
-            Self::Write => "No se pudo guardar el cambio. No se ha modificado nada",
-        })
     }
 }
 
@@ -352,12 +333,12 @@ pub(crate) fn unlock(
 }
 
 fn coerced(root: &Path, mode: Mode, phrase: Zeroizing<String>) -> Result<Vault, VaultError> {
-    let start = Instant::now();
+    let start = crate::metrics::start();
     let store = root.join(store_name(mode));
     let created = silent(|| {
         let mut outcome = Ok(());
         // El almacén del modo actual primero; se intentan los dos aunque uno falle.
-        for target in [mode].into_iter().chain(MODES) {
+        for target in [mode].into_iter().chain(Mode::ALL) {
             if let Err(error) = destroy_store(&root.join(store_name(target))) {
                 outcome = Err(error);
             }

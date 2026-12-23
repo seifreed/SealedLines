@@ -1,6 +1,6 @@
 //! Almacenes vacíos para ensayo nativo aislado; nunca usa el identificador de producción.
-use sealedlines_protocol::vault::{Mode, Vault};
-use std::path::PathBuf;
+use sealedlines_protocol::store::vault::{Mode, Vault};
+use std::{io::Write, path::PathBuf};
 use zeroize::Zeroizing;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -33,8 +33,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         assert_eq!(vault.mode(), mode);
         vault.lock();
     }
-    println!(
+    writeln!(
+        std::io::stdout(),
         "Dos almacenes ficticios vacíos comprobados. No contienen casos ni claves de emisión."
-    );
+    )?;
     Ok(())
 }

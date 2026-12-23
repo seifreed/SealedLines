@@ -25,6 +25,15 @@ pub(crate) const TEXT_LIMIT: usize = 8192;
 /// Mensajes de un tramo o de un recibo.
 pub(crate) const LINE_LIMIT: usize = 256;
 
+/// Versiones de formato del recibo. En la primera hay una posición por
+/// mensaje; en la segunda el número de posiciones es un cubo fijo de
+/// [`BUCKETS`] y una posición privada puede ser relleno.
+pub(crate) const FIRST_FORMAT_VERSION: u8 = 1;
+pub(crate) const PADDED_FORMAT_VERSION: u8 = 2;
+
+/// Versión del sobre de una petición: no depende de la del recibo.
+pub(crate) const REQUEST_FORMAT_VERSION: u8 = 1;
+
 /// Resumen SHA-256: identificador de recibo y resumen de cada revelación.
 pub(crate) const DIGEST_BYTES: usize = 32;
 /// Coordenada de una clave pública P-256.

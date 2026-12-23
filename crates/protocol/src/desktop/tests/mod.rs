@@ -2,20 +2,22 @@ use super::view::private_lines;
 use super::*;
 use crate::{
     Document, FrozenLine, SourceCase,
+    app::ports::Clock as _,
     codes::{self, CodeError, Matrix},
     read_document,
+    store::{
+        DiskFiles, SystemClock, VaultGate,
+        vault::{Mode, Vault},
+    },
+    test_support::SystemTimed as _,
     transcript::{ImportError, ImportSession},
-    vault::{Mode, Vault},
 };
 use sealedlines_diagnostics::testing::{capture, capture_lines, named};
 use sealedlines_diagnostics::{Config, Format};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::{cell::RefCell, collections::VecDeque};
-use std::{
-    path::PathBuf,
-    time::{Duration, SystemTime},
-};
+use std::{path::PathBuf, time::Duration};
 use tracing::level_filters::LevelFilter;
 use zeroize::Zeroizing;
 
@@ -23,6 +25,7 @@ mod actions;
 mod diagnostics;
 mod flows;
 mod panic_duress;
+mod ports;
 mod qr;
 mod refusals;
 
@@ -37,6 +40,21 @@ impl Dialogs for Dialog {
     fn save(&self, _: &str) -> Option<PathBuf> {
         self.save.borrow_mut().pop_front()
     }
+}
+/// Frase de los almacenes que abre `unlock`.
+const PHRASE: &str = "frase sintética de pruebas desktop";
+
+/// Controlador sobre los adaptadores reales: SQLCipher, disco y reloj.
+fn controller(root: PathBuf) -> Controller {
+    Controller::new(Adapters {
+        gate: Box::new(VaultGate::new(root)),
+        files: Box::new(DiskFiles),
+        clock: Box::new(SystemClock),
+    })
+}
+/// Hora de pared del reloj real, como la lee el controlador.
+fn wall_now() -> Duration {
+    SystemClock.wall()
 }
 fn dialogs() -> Dialog {
     Dialog {

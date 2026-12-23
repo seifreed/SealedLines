@@ -3,6 +3,113 @@ use crate::REQUEST_LIMIT;
 use sealedlines_diagnostics::testing::{capture, named};
 const INITIAL: &[u8] = include_bytes!("../../../../examples/interop/01-inicial.slines");
 
+/// Cabecera un byte por encima de su límite.
+const OVERSIZED_HEADER: [u8; 1025] = [b'a'; 1025];
+
+/// Documento que debe rechazarse y lo que el registro dice de ello.
+struct Rejected<'a> {
+    document: Document,
+    bytes: &'a [u8],
+    code: &'static str,
+    kind: &'static str,
+    limit: Option<usize>,
+    reason: Option<&'static str>,
+}
+/// Rechazos por tamaño o por versión: sin motivo de formato.
+fn limit_and_version_rejections(long: &str) -> [Rejected<'_>; 3] {
+    [
+        Rejected {
+            document: Document::Header,
+            bytes: &OVERSIZED_HEADER,
+            code: "PROTO_LIMIT",
+            kind: "header",
+            limit: Some(1024),
+            reason: None,
+        },
+        Rejected {
+            document: Document::Envelope,
+            bytes: long.as_bytes(),
+            code: "PROTO_LIMIT",
+            kind: "envelope",
+            limit: Some(REQUEST_LIMIT),
+            reason: None,
+        },
+        Rejected {
+            document: Document::Envelope,
+            bytes: br#"{"v":2,"kind":"CENTINELA"}"#,
+            code: "PROTO_VERSION",
+            kind: "envelope",
+            limit: None,
+            reason: None,
+        },
+    ]
+}
+/// Rechazos de formato, cada uno con su motivo.
+fn format_rejections(deep: &str) -> [Rejected<'_>; 4] {
+    [
+        Rejected {
+            document: Document::Envelope,
+            bytes: br#"{"v":1,"kind":"CENTINELA"}"#,
+            code: "PROTO_FORMAT",
+            kind: "envelope",
+            limit: None,
+            reason: Some("schema"),
+        },
+        Rejected {
+            document: Document::Receipt,
+            bytes: br#"{"CENTINELA":1,"CENTINELA":2}"#,
+            code: "PROTO_FORMAT",
+            kind: "receipt",
+            limit: None,
+            reason: Some("duplicate_key"),
+        },
+        Rejected {
+            document: Document::Disclosure,
+            bytes: deep.as_bytes(),
+            code: "PROTO_FORMAT",
+            kind: "disclosure",
+            limit: None,
+            reason: Some("depth"),
+        },
+        Rejected {
+            document: Document::Delivery,
+            bytes: br#"["CENTINELA""#,
+            code: "PROTO_FORMAT",
+            kind: "delivery",
+            limit: None,
+            reason: Some("syntax"),
+        },
+    ]
+}
+fn assert_rejected_once(rejected: &Rejected<'_>) {
+    let Rejected {
+        document,
+        bytes,
+        code,
+        kind,
+        limit,
+        reason,
+    } = *rejected;
+    let (result, events) = capture(|| read_document(document, bytes).map(|_| ()));
+    assert_eq!(result.unwrap_err().code(), code);
+    assert_eq!(events.len(), 1, "{kind} {code}");
+    let event = named(&events, "document.rejected")[0];
+    assert_eq!(event["level"], "DEBUG");
+    assert_eq!(event["error_code"], code);
+    assert_eq!(event["kind"], kind);
+    if kind == "disclosure" {
+        assert!(event.get("bytes").is_none(), "{event}");
+    } else {
+        assert_eq!(event["bytes"], bytes.len());
+    }
+    assert_eq!(
+        event.get("limit").and_then(Value::as_u64),
+        limit.map(|l| l as u64)
+    );
+    assert_eq!(event.get("reason").and_then(Value::as_str), reason);
+    let line = event.to_string();
+    assert!(!line.contains("CENTINELA") && !line.contains("[redacted]"));
+}
 #[test]
 fn log_document_rejection_once_with_kind_and_cause() {
     let long = format!(
@@ -10,83 +117,11 @@ fn log_document_rejection_once_with_kind_and_cause() {
         "CENTINELA".repeat(600)
     );
     let deep = format!("{}0{}", "[".repeat(13), "]".repeat(13));
-    for (document, bytes, code, kind, limit, reason) in [
-        (
-            Document::Header,
-            [b'a'; 1025].as_slice(),
-            "PROTO_LIMIT",
-            "header",
-            Some(1024),
-            None,
-        ),
-        (
-            Document::Envelope,
-            long.as_bytes(),
-            "PROTO_LIMIT",
-            "envelope",
-            Some(REQUEST_LIMIT),
-            None,
-        ),
-        (
-            Document::Envelope,
-            br#"{"v":2,"kind":"CENTINELA"}"#,
-            "PROTO_VERSION",
-            "envelope",
-            None,
-            None,
-        ),
-        (
-            Document::Envelope,
-            br#"{"v":1,"kind":"CENTINELA"}"#,
-            "PROTO_FORMAT",
-            "envelope",
-            None,
-            Some("schema"),
-        ),
-        (
-            Document::Receipt,
-            br#"{"CENTINELA":1,"CENTINELA":2}"#,
-            "PROTO_FORMAT",
-            "receipt",
-            None,
-            Some("duplicate_key"),
-        ),
-        (
-            Document::Disclosure,
-            deep.as_bytes(),
-            "PROTO_FORMAT",
-            "disclosure",
-            None,
-            Some("depth"),
-        ),
-        (
-            Document::Delivery,
-            br#"["CENTINELA""#,
-            "PROTO_FORMAT",
-            "delivery",
-            None,
-            Some("syntax"),
-        ),
-    ] {
-        let (result, events) = capture(|| read_document(document, bytes).map(|_| ()));
-        assert_eq!(result.unwrap_err().code(), code);
-        assert_eq!(events.len(), 1, "{kind} {code}");
-        let event = named(&events, "document.rejected")[0];
-        assert_eq!(event["level"], "DEBUG");
-        assert_eq!(event["error_code"], code);
-        assert_eq!(event["kind"], kind);
-        if kind == "disclosure" {
-            assert!(event.get("bytes").is_none(), "{event}");
-        } else {
-            assert_eq!(event["bytes"], bytes.len());
-        }
-        assert_eq!(
-            event.get("limit").and_then(Value::as_u64),
-            limit.map(|l| l as u64)
-        );
-        assert_eq!(event.get("reason").and_then(Value::as_str), reason);
-        let line = event.to_string();
-        assert!(!line.contains("CENTINELA") && !line.contains("[redacted]"));
+    for rejected in &limit_and_version_rejections(&long) {
+        assert_rejected_once(rejected);
+    }
+    for rejected in &format_rejections(&deep) {
+        assert_rejected_once(rejected);
     }
 }
 #[test]

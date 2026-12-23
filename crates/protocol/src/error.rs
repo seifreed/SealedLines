@@ -59,3 +59,37 @@ impl fmt::Display for Error {
     }
 }
 impl std::error::Error for Error {}
+
+/// Expediente guardado que se restaura repitiendo toda su verificación.
+#[derive(Clone, Copy)]
+pub(crate) enum StoredCase {
+    /// El de la fuente, con su clave privada.
+    Emission,
+    /// El del lector.
+    Reading,
+}
+
+impl StoredCase {
+    /// El estado guardado no supera de nuevo la verificación: señal de
+    /// integridad, anotada una sola vez con el paso y con el componente del
+    /// expediente que la detecta. Devuelve el mismo error.
+    pub(crate) fn restore_failed(self, step: &'static str, error: Error) -> Error {
+        match self {
+            Self::Emission => tracing::error!(
+                target: crate::source::LOG_TARGET,
+                event_name = "case.restore_failed",
+                error_code = error.code(),
+                step,
+                "El expediente de emisión guardado no supera la comprobación"
+            ),
+            Self::Reading => tracing::error!(
+                target: crate::viewer::LOG_TARGET,
+                event_name = "case.restore_failed",
+                error_code = error.code(),
+                step,
+                "El expediente de lectura guardado no supera la comprobación"
+            ),
+        }
+        error
+    }
+}

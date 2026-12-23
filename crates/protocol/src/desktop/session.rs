@@ -4,49 +4,36 @@ use super::{
     LOG_TARGET,
     action::{DesktopMode, mode_token},
     controller::Controller,
-    failure::{Failure, UI_LOCKED, UI_MODE, UI_STATE, UI_TICKET, fail, no_mode},
+    failure::{Failure, UI_LOCKED, UI_MODE, UI_STATE, UI_TICKET, fail},
     view::{PreviewView, Screen},
 };
-use crate::{SourceCase, SourcePreview, duress, vault::Vault};
-use std::{
-    path::PathBuf,
-    time::{Duration, SystemTime},
+use crate::{
+    Operation, SourceCase, SourcePreview,
+    app::{
+        import::IncomingDelivery,
+        ports::{CaseStore, Exchange, OpenStore},
+    },
 };
+use std::time::Duration;
 
 /// Sin actividad de la persona durante este tiempo, el almacén se bloquea.
 const IDLE_LIMIT: Duration = Duration::from_secs(300);
 /// Una vista de consentimiento deja de valer pasado este tiempo.
 const TICKET_LIFETIME: Duration = Duration::from_secs(120);
 
-/// Única lectura del reloj del controlador.
-fn now() -> SystemTime {
-    SystemTime::now()
-}
-
 pub(super) struct Session {
-    pub(super) root: PathBuf,
     pub(super) mode: Option<DesktopMode>,
-    pub(super) vault: Option<Vault>,
-    pub(super) last_activity: SystemTime,
+    pub(super) vault: Option<OpenStore>,
+    /// Hora de pared de la última acción de la persona.
+    pub(super) last_activity: Duration,
 }
 impl Session {
-    pub(super) fn new(root: PathBuf) -> Self {
+    pub(super) fn new(now: Duration) -> Self {
         Self {
-            root,
             mode: None,
             vault: None,
-            last_activity: now(),
+            last_activity: now,
         }
-    }
-    /// Ruta del almacén del modo elegido.
-    pub(super) fn path(&self) -> Result<PathBuf, Failure> {
-        Ok(self
-            .root
-            .join(duress::store_name(self.mode.ok_or_else(no_mode)?.core())))
-    }
-    /// Anota que la persona acaba de hacer algo.
-    pub(super) fn touch(&mut self) {
-        self.last_activity = now();
     }
     pub(super) fn mode_token(&self) -> &'static str {
         mode_token(self.mode)
@@ -63,11 +50,7 @@ pub(super) enum Pending {
         id: String,
         preview: SourcePreview,
     },
-    Delivery {
-        id: String,
-        bytes: Vec<u8>,
-        initial: bool,
-    },
+    Delivery(IncomingDelivery),
     Retry {
         id: String,
         operation: String,
@@ -76,23 +59,24 @@ pub(super) enum Pending {
 impl Pending {
     fn purpose(&self) -> &'static str {
         match self {
-            Self::Initial { .. } => "initial",
-            Self::Grant { .. } => "grant",
-            Self::Delivery { .. } => "delivery",
+            Self::Initial { .. } => Operation::Initial.as_str(),
+            Self::Grant { .. } => Operation::Grant.as_str(),
+            Self::Delivery(_) => "delivery",
             Self::Retry { .. } => "retry",
         }
     }
 }
 pub(super) struct Ticket {
     id: String,
-    pub(super) created: SystemTime,
+    /// Hora de pared en que se enseñó la vista.
+    pub(super) created: Duration,
     pending: Pending,
 }
 impl Ticket {
-    fn expired(&self) -> bool {
-        now()
-            .duration_since(self.created)
-            .map_or(true, |age| age >= TICKET_LIFETIME)
+    /// Caducado, o emitido después de `now`: el reloj retrocedió.
+    fn expired(&self, now: Duration) -> bool {
+        now.checked_sub(self.created)
+            .is_none_or(|age| age >= TICKET_LIFETIME)
     }
 }
 /// Expediente abierto y vista de consentimiento en curso.
@@ -102,21 +86,30 @@ pub(super) struct Focus {
     pub(super) ticket: Option<Ticket>,
 }
 
+fn locked() -> Failure {
+    fail(UI_LOCKED, "Desbloquea el almacén")
+}
+
 impl Controller {
+    /// Anota que la persona acaba de hacer algo.
+    pub(super) fn touch(&mut self) {
+        self.session.last_activity = self.adapters.clock.wall();
+    }
     pub(super) fn check_time(&mut self) {
         if self.session.vault.is_none() {
             return;
         }
-        match now().duration_since(self.session.last_activity) {
-            Ok(idle) if idle < IDLE_LIMIT => return,
-            Ok(_) => tracing::info!(
+        let now = self.adapters.clock.wall();
+        match now.checked_sub(self.session.last_activity) {
+            Some(idle) if idle < IDLE_LIMIT => return,
+            Some(_) => tracing::info!(
                 target: LOG_TARGET,
                 event_name = "session.auto_lock",
                 reason = "idle",
                 "Bloqueo automático por inactividad"
             ),
             // El reloj del sistema retrocedió: no se puede medir la inactividad.
-            Err(_) => tracing::warn!(
+            None => tracing::warn!(
                 target: LOG_TARGET,
                 event_name = "session.auto_lock",
                 reason = "clock",
@@ -125,8 +118,8 @@ impl Controller {
         }
         self.lock();
     }
-    /// El almacén abierto, tras comprobar la inactividad.
-    pub(super) fn vault(&mut self) -> Result<&mut Vault, Failure> {
+    /// Comprueba la inactividad y exige el almacén abierto.
+    fn require_open(&mut self) -> Result<(), Failure> {
         self.check_time();
         if self.session.vault.is_none() {
             tracing::debug!(
@@ -135,15 +128,33 @@ impl Controller {
                 reason = "locked",
                 "Acción denegada: el almacén está bloqueado"
             );
+            return Err(locked());
         }
-        self.session
-            .vault
-            .as_mut()
-            .ok_or_else(|| fail(UI_LOCKED, "Desbloquea el almacén"))
+        Ok(())
+    }
+    /// El almacén abierto, tras comprobar la inactividad.
+    pub(super) fn vault(&mut self) -> Result<&mut dyn CaseStore, Failure> {
+        self.require_open()?;
+        match self.session.vault.as_deref_mut() {
+            Some(store) => Ok(store),
+            None => Err(locked()),
+        }
+    }
+    /// Puertos de un caso de uso de intercambio, con el almacén abierto.
+    pub(super) fn exchange(&mut self) -> Result<Exchange<'_>, Failure> {
+        self.require_open()?;
+        match self.session.vault.as_deref_mut() {
+            Some(store) => Ok(Exchange {
+                store,
+                files: &*self.adapters.files,
+                clock: &*self.adapters.clock,
+            }),
+            None => Err(locked()),
+        }
     }
     /// Exige el almacén abierto y que la acción sea del modo en uso.
     pub(super) fn role(&mut self, mode: DesktopMode) -> Result<(), Failure> {
-        self.vault()?;
+        self.require_open()?;
         if self.session.mode != Some(mode) {
             tracing::debug!(
                 target: LOG_TARGET,
@@ -164,10 +175,11 @@ impl Controller {
     }
     /// Canjea el tique: vale una vez, para la vista que se revisó y a tiempo.
     pub(super) fn ticket(&mut self, id: &str) -> Result<Pending, Failure> {
+        let now = self.adapters.clock.wall();
         let reason = match self.focus.ticket.take() {
             None => "missing",
             Some(ticket) if ticket.id != id => "mismatch",
-            Some(ticket) if ticket.expired() => "expired",
+            Some(ticket) if ticket.expired(now) => "expired",
             Some(ticket) => return Ok(ticket.pending),
         };
         tracing::warn!(
@@ -190,7 +202,7 @@ impl Controller {
         view.id = id.clone();
         self.focus.ticket = Some(Ticket {
             id,
-            created: now(),
+            created: self.adapters.clock.wall(),
             pending,
         });
         self.display.screen = Screen::Preview { preview: view };

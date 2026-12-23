@@ -4,14 +4,12 @@ use super::super::{
     LOG_TARGET,
     action::Action,
     controller::Controller,
-    failure::{Failure, UI_STATE, bad_format, fail},
+    failure::{Failure, UI_STATE, fail},
     view::Screen,
 };
-use super::known_kind;
 use crate::{
-    Document,
+    app,
     codes::{self, Assembler, CodeError, Progress},
-    read_document,
 };
 
 /// Lectura con cámara en curso. Solo existe mientras la pantalla del lector
@@ -49,16 +47,14 @@ impl Controller {
     }
     /// Muestra como códigos los bytes exactos de una salida ya reservada.
     pub(super) fn show_codes(&mut self, id: String, operation: &str) -> Result<(), Failure> {
-        let bytes = self.vault()?.outbox(&id, operation)?;
-        let frames = codes::matrices(&bytes)?;
-        let kind = known_kind(read_document(Document::Envelope, &bytes)?["kind"].as_str())
-            .ok_or_else(bad_format)?;
+        let reserved = app::retry::reserved_codes(self.vault()?, &id, operation)?;
+        let kind = reserved.kind.as_str();
         tracing::info!(
             target: LOG_TARGET,
             event_name = "codes.shown",
             kind,
-            count = frames.len(),
-            bytes = bytes.len(),
+            count = reserved.frames.len(),
+            bytes = reserved.size,
             "Salida mostrada como códigos; no se ha escrito un archivo"
         );
         self.focus.current = Some(id);
@@ -66,8 +62,8 @@ impl Controller {
         self.display.message = "Muestra estos códigos a la cámara del otro equipo. No se ha escrito ningún archivo y esto no confirma su recepción".into();
         self.display.screen = Screen::Codes {
             kind: kind.into(),
-            bytes: bytes.len(),
-            frames,
+            bytes: reserved.size,
+            frames: reserved.frames,
         };
         Ok(())
     }

@@ -1,8 +1,8 @@
 //! Entregas: presentación de las posiciones elegidas, firma y comprobación.
-use super::{DELIVERY_TYPE, LOG_TARGET, SourceCase, claim_name, system_now};
+use super::{DELIVERY_TYPE, LOG_TARGET, SourceCase, claim_name};
 use crate::{
-    Document, Error, ViewerCase, line::Operation, metrics::elapsed_ms, read_document,
-    verify_initial,
+    Document, Error, Operation, ViewerCase, read_document,
+    viewer::{Origin, verify, verify_initial_from},
 };
 use affinidi_sd_jwt::{JwtSigner, Sha256Hasher, holder};
 use serde_json::{Value, json};
@@ -91,7 +91,7 @@ impl SourceCase {
         slots: &[u16],
         request_id: Option<&str>,
     ) -> Result<Vec<u8>, Error> {
-        self.build_delivery(slots, request_id, Purpose::Export)
+        self.build_delivery(slots, request_id, Purpose::Export, Origin::External)
             .map_err(|Failure { error, step }| {
                 tracing::error!(
                     target: LOG_TARGET,
@@ -105,9 +105,10 @@ impl SourceCase {
     }
     /// Firma la emisión completa y la lee como un destinatario: debe coincidir
     /// con el tramo. No publica ni autoriza ninguna posición.
-    pub(super) fn self_check(&self, positions: &[u16]) -> Result<(), Failure> {
-        let bytes = self.build_delivery(positions, None, Purpose::SelfCheck)?;
-        let verified = verify_initial(&bytes).map_err(failed(Step::Reverify))?;
+    /// `origin` dice si lo que se comprueba se acaba de emitir o se guardó.
+    pub(super) fn self_check(&self, positions: &[u16], origin: Origin) -> Result<(), Failure> {
+        let bytes = self.build_delivery(positions, None, Purpose::SelfCheck, origin)?;
+        let verified = verify_initial_from(&bytes, origin).map_err(failed(Step::Reverify))?;
         let viewer = ViewerCase::open(verified).map_err(failed(Step::Open))?;
         if self.matches_viewer(&viewer) {
             Ok(())
@@ -121,8 +122,9 @@ impl SourceCase {
         slots: &[u16],
         request_id: Option<&str>,
         purpose: Purpose,
+        origin: Origin,
     ) -> Result<Vec<u8>, Failure> {
-        let started = system_now();
+        let started = crate::metrics::start();
         let presentation = self.present(slots)?;
         let kind = if request_id.is_some() {
             Operation::Grant
@@ -134,7 +136,7 @@ impl SourceCase {
             .map_err(|_| Error::Format)
             .map_err(failed(Step::Encode))?;
         read_document(Document::Envelope, &bytes).map_err(failed(Step::Envelope))?;
-        let verified = crate::viewer::verify(&envelope, &self.key).map_err(failed(Step::Verify))?;
+        let verified = verify(&envelope, &self.key, origin).map_err(failed(Step::Verify))?;
         if verified.positions() != slots || verified.receipt_id() != self.receipt_id {
             return Err(failed(Step::Selection)(Error::Profile));
         }
@@ -146,7 +148,7 @@ impl SourceCase {
             purpose = purpose.as_str(),
             positions = slots.len(),
             bytes = bytes.len(),
-            duration_ms = elapsed_ms(started),
+            duration_ms = started.elapsed_ms(),
             "Entrega firmada y comprobada"
         );
         Ok(bytes)

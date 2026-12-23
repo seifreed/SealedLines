@@ -4,104 +4,45 @@ use super::super::{
     LOG_TARGET,
     action::DesktopMode,
     controller::{Controller, Dialogs},
-    failure::{
-        Failure, UI_EXCHANGE_KIND, UI_TICKET, bad_delivery, bad_positions, bad_reference, fail,
-    },
+    failure::{Failure, UI_TICKET, fail},
     session::Pending,
     view::{Line, PreviewView, Screen},
 };
-use super::{KIND_GRANT, KIND_INITIAL, output};
+use super::output;
 use crate::{
-    Document, ImportResult,
-    app::{self, ExportResult},
-    read_compact, read_document, verify_initial,
+    Error, ImportResult, Operation,
+    app::{self, ExportResult, import::Incoming},
 };
-use serde_json::Value;
-
-/// Contenido firmado de la entrega que viaja dentro de un sobre.
-pub(super) fn delivery_payload(envelope: &Value) -> Result<Value, Failure> {
-    let (_, payload) = read_compact(envelope["delivery"].as_str().ok_or_else(bad_delivery)?)?;
-    Ok(read_document(Document::Delivery, &payload)?)
-}
-/// Posiciones que una ampliación añade. El esquema ya las acotó; lo que no
-/// quepa queda como 0, que no es una posición.
-fn granted_positions(payload: &Value) -> Result<Vec<u16>, Failure> {
-    Ok(payload["slots"]
-        .as_array()
-        .ok_or_else(bad_positions)?
-        .iter()
-        .map(|slot| {
-            slot.as_u64()
-                .and_then(|slot| u16::try_from(slot).ok())
-                .unwrap_or(0)
-        })
-        .collect())
-}
 
 impl Controller {
     /// Archivo de intercambio abierto en modo lector: entrega o ampliación.
-    pub(super) fn open_delivery(
-        &mut self,
-        envelope: &Value,
-        kind: &str,
-        bytes: Vec<u8>,
-    ) -> Result<(), Failure> {
+    pub(super) fn open_delivery(&mut self, incoming: Incoming) -> Result<(), Failure> {
         self.role(DesktopMode::Viewer)?;
-        let (id, positions, initial) = if kind == KIND_INITIAL {
-            let verified = verify_initial(&bytes)?;
-            (verified.receipt_id().to_owned(), verified.positions(), true)
-        } else if kind == KIND_GRANT {
-            let (id, positions) = self.check_grant(envelope, &bytes)?;
-            (id, positions, false)
-        } else {
-            return Err(fail(
-                UI_EXCHANGE_KIND,
-                "En este modo solo se abren entregas o ampliaciones",
-            ));
-        };
-        let view = PreviewView::of_delivery(id.clone(), positions);
-        self.show_ticket(Pending::Delivery { id, bytes, initial }, view);
+        let delivery = app::import::open_delivery(self.vault()?, incoming)?;
+        let view =
+            PreviewView::of_delivery(delivery.receipt_id.clone(), delivery.positions.clone());
+        self.show_ticket(Pending::Delivery(delivery), view);
         Ok(())
-    }
-    /// Comprueba una ampliación contra el expediente sin incorporarla.
-    fn check_grant(
-        &mut self,
-        envelope: &Value,
-        bytes: &[u8],
-    ) -> Result<(String, Vec<u16>), Failure> {
-        let payload = delivery_payload(envelope)?;
-        let id = payload["receiptId"]
-            .as_str()
-            .ok_or_else(bad_reference)?
-            .to_owned();
-        let mut candidate = self.vault()?.load_viewer(&id)?;
-        // Candidato desechable: mismas comprobaciones, sin
-        // anunciar una incorporación que no se guarda.
-        candidate.preview_delivery(bytes)?;
-        let positions = granted_positions(&payload)?;
-        Ok((id, positions))
     }
     pub(in crate::desktop) fn accept_delivery(&mut self, preview_id: &str) -> Result<(), Failure> {
         self.role(DesktopMode::Viewer)?;
-        let Pending::Delivery { id, bytes, initial } = self.ticket(preview_id)? else {
+        let Pending::Delivery(delivery) = self.ticket(preview_id)? else {
             return Err(fail(UI_TICKET, "Revisa la entrega"));
         };
-        let mut added = Vec::new();
-        let mut applied = true;
-        if initial {
-            app::accept_initial(self.vault()?, &bytes)?;
-            self.display.message = "La firma coincide con la clave incluida. Todavía no has cotejado el recibo con la fuente".into();
-        } else if app::accept_grant(self.vault()?, &id, &bytes)? == ImportResult::Applied {
-            let envelope = read_document(Document::Envelope, &bytes)?;
-            added = granted_positions(&delivery_payload(&envelope)?)?;
-            self.display.message =
-                format!("El mensaje {:02} coincide con el recibo inicial", added[0]);
+        let accepted = app::import::accept_delivery(self.vault()?, &delivery)?;
+        let initial = delivery.initial;
+        let applied = accepted.result == ImportResult::Applied;
+        self.display.message = if initial {
+            "La firma coincide con la clave incluida. Todavía no has cotejado el recibo con la fuente".into()
+        } else if applied {
+            format!(
+                "El mensaje {:02} coincide con el recibo inicial",
+                accepted.added.first().copied().unwrap_or_default()
+            )
         } else {
-            applied = false;
-            self.display.message =
-                "Ya se había comprobado. No se ha modificado el expediente".into();
-        }
-        self.open_case(id)?;
+            "Ya se había comprobado. No se ha modificado el expediente".into()
+        };
+        self.open_case(delivery.receipt_id)?;
         if let Screen::Case { case } = &mut self.display.screen {
             // En la entrega inicial todo lo visible es nuevo.
             let count = if initial {
@@ -110,12 +51,17 @@ impl Controller {
                     .filter(|l| matches!(l, Line::Revealed { .. }))
                     .count()
             } else {
-                added.len()
+                accepted.added.len()
+            };
+            let kind = if initial {
+                Operation::Initial
+            } else {
+                Operation::Grant
             };
             tracing::info!(
                 target: LOG_TARGET,
                 event_name = "delivery.accepted",
-                kind = if initial { "initial" } else { "grant" },
+                kind = kind.as_str(),
                 result = if applied {
                     "applied"
                 } else {
@@ -124,7 +70,7 @@ impl Controller {
                 count,
                 "Entrega incorporada al expediente"
             );
-            case.new_positions = added;
+            case.new_positions = accepted.added;
         }
         Ok(())
     }
@@ -142,7 +88,8 @@ impl Controller {
             dialogs.save("solicitud.slines")
         };
         self.vault()?;
-        let result = app::make_request(self.vault()?, &id, position, output(codes, &path))?;
+        let result =
+            app::request::make_request(&mut self.exchange()?, &id, position, output(codes, &path))?;
         // Guardado cancelado: no se ha creado ninguna petición.
         if result != ExportResult::Cancelled {
             tracing::info!(
@@ -156,32 +103,30 @@ impl Controller {
     pub(in crate::desktop) fn compare(&mut self, id: &str) -> Result<(), Failure> {
         self.role(DesktopMode::Viewer)?;
         let case_id = self.id()?;
-        let mut case = self.vault()?.load_viewer(&case_id)?;
-        let result = case.compare_receipt(id);
-        self.vault()?.save_viewer(&case)?;
+        let matched = app::request::compare_receipt(self.vault()?, &case_id, id)?;
         self.open_case(case_id)?;
-        match result {
-            Ok(()) => tracing::info!(
+        if matched {
+            tracing::info!(
                 target: LOG_TARGET,
                 event_name = "receipt.compared",
                 result = "matched",
                 "El recibo coincide con el de la fuente"
-            ),
-            Err(_) => tracing::warn!(
+            );
+            Ok(())
+        } else {
+            tracing::warn!(
                 target: LOG_TARGET,
                 event_name = "receipt.compared",
                 result = "mismatch",
                 "El recibo no coincide con el de la fuente"
-            ),
+            );
+            Err(Error::CompareMismatch.into())
         }
-        Ok(result?)
     }
     pub(in crate::desktop) fn cancel_request(&mut self, position: u16) -> Result<(), Failure> {
         self.role(DesktopMode::Viewer)?;
         let id = self.id()?;
-        let mut case = self.vault()?.load_viewer(&id)?;
-        case.cancel_request(position)?;
-        self.vault()?.save_viewer(&case)?;
+        app::request::cancel_request(self.vault()?, &id, position)?;
         tracing::info!(
             target: LOG_TARGET,
             event_name = "request.cancelled",
@@ -192,9 +137,7 @@ impl Controller {
     pub(in crate::desktop) fn reactivate_request(&mut self, position: u16) -> Result<(), Failure> {
         self.role(DesktopMode::Viewer)?;
         let id = self.id()?;
-        let mut case = self.vault()?.load_viewer(&id)?;
-        case.reactivate_request(position)?;
-        self.vault()?.save_viewer(&case)?;
+        app::request::reactivate_request(self.vault()?, &id, position)?;
         tracing::info!(
             target: LOG_TARGET,
             event_name = "request.reactivated",

@@ -126,7 +126,7 @@ fn revocar_no_espera_a_una_operacion_en_curso() {
 #[test]
 fn revocar_cierra_un_controlador_real_envenenado() {
     let shared = Arc::new(Shared {
-        controller: Mutex::new(Controller::new(std::env::temp_dir().join(format!(
+        controller: Mutex::new(controller(std::env::temp_dir().join(format!(
             "sealedlines-prueba-{}",
             sealedlines_diagnostics::new_correlation_id()
         )))),
@@ -163,7 +163,7 @@ fn la_camara_sigue_al_lector_del_nucleo_y_se_retira_al_revocar() {
         sealedlines_diagnostics::new_correlation_id()
     ));
     let shared = Shared {
-        controller: Mutex::new(Controller::new(root.clone())),
+        controller: Mutex::new(controller(root.clone())),
         revoked: AtomicBool::new(false),
         monitor_ready: AtomicBool::new(true),
         poison_logged: AtomicBool::new(false),
@@ -192,7 +192,7 @@ fn la_camara_sigue_al_lector_del_nucleo_y_se_retira_al_revocar() {
 #[test]
 fn el_controlador_envenenado_se_anota_una_sola_vez() {
     let shared = Shared {
-        controller: Mutex::new(Controller::new(std::env::temp_dir().join(format!(
+        controller: Mutex::new(controller(std::env::temp_dir().join(format!(
             "sealedlines-prueba-{}",
             sealedlines_diagnostics::new_correlation_id()
         )))),

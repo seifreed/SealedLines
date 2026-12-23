@@ -7,7 +7,7 @@ mod session;
 mod view;
 
 pub use action::{Action, DesktopMode, WipeScope};
-pub use controller::{Controller, Dialogs};
+pub use controller::{Adapters, Controller, Dialogs};
 pub use view::{CaseSummary, CaseView, Exposure, Line, PreviewView, ReviewRow, Screen, View};
 
 /// Destino de todos los eventos del controlador: el diagnóstico deriva de él

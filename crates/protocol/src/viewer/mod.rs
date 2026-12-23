@@ -2,27 +2,31 @@
 //! ampliaciones que ha pedido e incorporado.
 mod request;
 mod snapshot;
-mod stored;
 mod verify;
 
-use crate::{Document, Error, VisibleLine, read_document};
+use crate::{Document, Error, Operation, VisibleLine, read_document};
 use request::ContextRequest;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
-use stored::rechecking_stored_state;
 
-pub(crate) use stored::stored_scope;
-pub(crate) use verify::verify;
 pub use verify::verify_initial;
+pub(crate) use verify::{verify, verify_initial_from};
 
 /// Destino de registro de todo el visor: el componente del diagnóstico es el
 /// módulo, no el archivo que emite el evento.
-const LOG_TARGET: &str = module_path!();
+pub(crate) const LOG_TARGET: &str = module_path!();
 
-/// Versiones de formato del recibo. En la segunda el número de posiciones es
-/// un cubo fijo y una posición privada puede ser relleno.
-const FIRST_FORMAT_VERSION: u8 = 1;
-const PADDED_FORMAT_VERSION: u8 = 2;
+/// De dónde viene lo que se comprueba. Solo decide el nivel del registro,
+/// nunca el resultado: un archivo ajeno rechazado es un aviso; estado propio
+/// que no supera de nuevo la comprobación baja a DEBUG, porque quien lo
+/// restaura deja el único evento de integridad.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Origin {
+    /// Archivo o códigos que llegan de fuera.
+    External,
+    /// Datos que este mismo equipo guardó.
+    Stored,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Comparison {
@@ -54,17 +58,18 @@ enum DeliveryKind {
 impl DeliveryKind {
     /// Valor de `kind` en el sobre y en la entrega firmada.
     fn from_name(name: &str) -> Option<Self> {
-        match name {
-            "initial" => Some(Self::Initial),
-            "grant" => Some(Self::Grant),
-            _ => None,
+        match Operation::parse(name)? {
+            Operation::Initial => Some(Self::Initial),
+            Operation::Grant => Some(Self::Grant),
+            Operation::Request => None,
         }
     }
     fn name(self) -> &'static str {
         match self {
-            Self::Initial => "initial",
-            Self::Grant => "grant",
+            Self::Initial => Operation::Initial,
+            Self::Grant => Operation::Grant,
         }
+        .as_str()
     }
 }
 
@@ -182,7 +187,7 @@ impl ViewerCase {
             .collect()
     }
     pub fn incorporate(&mut self, bytes: &[u8]) -> Result<ImportResult, Error> {
-        let result = self.apply(bytes)?;
+        let result = self.apply(bytes, Origin::External)?;
         match result {
             ImportResult::Applied => tracing::info!(
                 event_name = "delivery.incorporated",
@@ -204,7 +209,7 @@ impl ViewerCase {
     /// para un candidato que solo sirve de vista previa y se descarta: nada se
     /// ha guardado, así que no se anuncia una incorporación.
     pub(crate) fn preview_delivery(&mut self, bytes: &[u8]) -> Result<ImportResult, Error> {
-        let result = self.apply(bytes)?;
+        let result = self.apply(bytes, Origin::External)?;
         tracing::debug!(
             event_name = "delivery.previewed",
             result = result.name(),
@@ -216,7 +221,7 @@ impl ViewerCase {
     /// Como [`Self::incorporate`], para la aplicación: el expediente aún no
     /// está guardado y la transición la anuncia quien lo guarda.
     pub(crate) fn incorporate_unsaved(&mut self, bytes: &[u8]) -> Result<ImportResult, Error> {
-        let result = self.apply(bytes)?;
+        let result = self.apply(bytes, Origin::External)?;
         tracing::debug!(
             event_name = "delivery.incorporated",
             result = result.name(),
@@ -229,7 +234,8 @@ impl ViewerCase {
     /// Incorpora sin anunciar el resultado: la restauración repite este paso por
     /// cada entrega guardada. Los rechazos sí se registran aquí, una sola vez; los
     /// de firma ya quedan registrados en la verificación.
-    fn apply(&mut self, bytes: &[u8]) -> Result<ImportResult, Error> {
+    fn apply(&mut self, bytes: &[u8], origin: Origin) -> Result<ImportResult, Error> {
+        let delivery_rejected = |reason, error| delivery_rejected(origin, reason, error);
         let envelope = read_document(Document::Envelope, bytes)
             .map_err(|e| delivery_rejected("envelope", e))?;
         let kind = envelope["kind"]
@@ -237,8 +243,8 @@ impl ViewerCase {
             .and_then(DeliveryKind::from_name)
             .ok_or_else(|| delivery_rejected("kind", Error::Format))?;
         let verified = match kind {
-            DeliveryKind::Initial => verify_initial(bytes)?,
-            DeliveryKind::Grant => verify(&envelope, &self.key)?,
+            DeliveryKind::Initial => verify_initial_from(bytes, origin)?,
+            DeliveryKind::Grant => verify(&envelope, &self.key, origin)?,
         };
         if verified.receipt_id != self.receipt_id || verified.receipt != self.receipt {
             return Err(delivery_rejected("receipt", Error::ReceiptConflict));
@@ -252,12 +258,18 @@ impl ViewerCase {
         if verified.key != self.key {
             return Err(delivery_rejected("key", Error::ReceiptConflict));
         }
-        self.extend_with(verified, bytes)?;
+        self.extend_with(verified, bytes, origin)?;
         Ok(ImportResult::Applied)
     }
     /// Añade las líneas de una ampliación ya verificada de este recibo, si
     /// responde a una petición activa de este expediente.
-    fn extend_with(&mut self, grant: VerifiedDelivery, envelope: &[u8]) -> Result<(), Error> {
+    fn extend_with(
+        &mut self,
+        grant: VerifiedDelivery,
+        envelope: &[u8],
+        origin: Origin,
+    ) -> Result<(), Error> {
+        let delivery_rejected = |reason, error| delivery_rejected(origin, reason, error);
         if self.comparison == Comparison::Mismatch {
             return Err(delivery_rejected("blocked", Error::CompareMismatch));
         }
@@ -284,8 +296,8 @@ impl ViewerCase {
 }
 
 /// Entrega válida que este expediente no puede aceptar.
-fn delivery_rejected(reason: &'static str, error: Error) -> Error {
-    if rechecking_stored_state() {
+fn delivery_rejected(origin: Origin, reason: &'static str, error: Error) -> Error {
+    if origin == Origin::Stored {
         tracing::debug!(
             event_name = "delivery.rejected",
             error_code = error.code(),

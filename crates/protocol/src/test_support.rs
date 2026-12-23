@@ -1,6 +1,7 @@
 //! Soporte compartido por las pruebas del crate. No se compila en producción.
-use crate::codes::Matrix;
+use crate::{Error, SourceCase, SourcePreview, codes::Matrix};
 use base64::{Engine, prelude::BASE64_STANDARD};
+use std::time::Instant;
 
 // Los procesos del harness no deben heredar fugazmente bloqueos de otras pruebas.
 pub(crate) static TEST_LOCK: TestLock = TestLock(std::sync::Mutex::new(()));
@@ -43,4 +44,33 @@ pub(crate) fn render(matrix: &Matrix, scale: usize, margin: usize) -> (usize, us
         }
     }
     (side, side, luma)
+}
+
+/// Las pruebas del dominio leen la hora del sistema; en producción la hora
+/// llega por parámetro desde el puerto de reloj.
+pub(crate) trait SystemTimed {
+    fn preview_initial(&self, slots: &[u16]) -> Result<SourcePreview, Error>;
+    fn preview_request(&self, bytes: &[u8]) -> Result<SourcePreview, Error>;
+    fn decide(
+        &mut self,
+        preview: SourcePreview,
+        approve: bool,
+        confirm_all: bool,
+    ) -> Result<Option<Vec<u8>>, Error>;
+}
+impl SystemTimed for SourceCase {
+    fn preview_initial(&self, slots: &[u16]) -> Result<SourcePreview, Error> {
+        self.preview_initial_at(slots, Instant::now())
+    }
+    fn preview_request(&self, bytes: &[u8]) -> Result<SourcePreview, Error> {
+        self.preview_request_at(bytes, Instant::now())
+    }
+    fn decide(
+        &mut self,
+        preview: SourcePreview,
+        approve: bool,
+        confirm_all: bool,
+    ) -> Result<Option<Vec<u8>>, Error> {
+        self.decide_at(preview, approve, confirm_all, Instant::now())
+    }
 }

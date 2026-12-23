@@ -17,12 +17,12 @@ pub(crate) fn lock_file(path: &Path) -> Result<File, VaultError> {
     let mut options = OpenOptions::new();
     options.read(true).write(true).create(true).truncate(false);
     #[cfg(unix)]
-    crate::privacy::owner_only(&mut options);
+    crate::store::privacy::owner_only(&mut options);
     let file = options
         .open(&path)
         .map_err(|e| Failure::lock("open", VaultError::Open, Some(io_code(&e))).reported())?;
     #[cfg(windows)]
-    crate::privacy::restrict(&path).map_err(|_| VaultError::Open)?;
+    crate::store::privacy::restrict(&path).map_err(|_| VaultError::Open)?;
     file.try_lock().map_err(|e| lock_refused(&e).reported())?;
     // No borrar el archivo de bloqueo: otra sesión podría conservar su inode abierto.
     Ok(file)

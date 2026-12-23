@@ -380,7 +380,7 @@ fn diag_full_flow_one_operation_per_action_and_no_private_data() {
     let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = Controller::new(temp.path().join(ROOT));
+    let mut c = controller(temp.path().join(ROOT));
     let mut r = Recorder::default();
     let chat = temp.path().join(CHAT);
     std::fs::write(
@@ -552,7 +552,7 @@ fn diag_failures_record_error_code_and_keep_user_text() {
     let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = Controller::new(temp.path().join("vaults"));
+    let mut c = controller(temp.path().join("vaults"));
     locked_and_unlock_failures(&mut c, &d);
     wrong_mode_and_missing_state(&mut c, &d);
     source_confirmation_and_import_failures(&mut c, &d, temp.path());
@@ -563,7 +563,7 @@ fn diag_polling_is_silent_at_info_level() {
     let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = Controller::new(temp.path().join("vaults"));
+    let mut c = controller(temp.path().join("vaults"));
     let config = Config {
         level: LevelFilter::INFO,
         format: Format::Json,
@@ -617,10 +617,10 @@ fn diag_auto_lock_and_redundant_lock_events() {
     let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = Controller::new(temp.path().join("vaults"));
+    let mut c = controller(temp.path().join("vaults"));
     // Inactividad detectada por el hilo de vigilancia (`view`).
     unlock(&mut c, DesktopMode::Source, &d);
-    c.session.last_activity = SystemTime::now() - Duration::from_secs(301);
+    c.session.last_activity = wall_now() - Duration::from_secs(301);
     let (view, events) = capture(|| {
         let view = c.view();
         c.view();
@@ -638,7 +638,7 @@ fn diag_auto_lock_and_redundant_lock_events() {
     assert_eq!(lock[0]["level"], "DEBUG");
     // El reloj retrocede: se detecta dentro de una acción y es un aviso.
     unlock(&mut c, DesktopMode::Viewer, &d);
-    c.session.last_activity = SystemTime::now() + Duration::from_secs(3600);
+    c.session.last_activity = wall_now() + Duration::from_secs(3600);
     let (view, events) = capture(|| c.dispatch(Action::Status {}, &d));
     assert!(view.locked && view.error.is_none());
     let auto = named(&events, "session.auto_lock");

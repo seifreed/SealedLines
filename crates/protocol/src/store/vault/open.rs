@@ -5,12 +5,11 @@ use super::{
     lock_file,
     schema::SCHEMA_VERSION,
 };
-use crate::metrics::elapsed_ms;
+use crate::metrics::Stopwatch;
 use rusqlite::{Connection, OpenFlags};
 use std::{
     fs::{File, OpenOptions},
     path::Path,
-    time::Instant,
 };
 use zeroize::Zeroizing;
 
@@ -73,9 +72,9 @@ fn private_parent(path: &Path) -> Result<(), VaultError> {
         return Err(Failure::parent("not_directory", None).reported());
     }
     #[cfg(windows)]
-    crate::privacy::restrict(parent).map_err(|_| VaultError::Open)?;
+    crate::store::privacy::restrict(parent).map_err(|_| VaultError::Open)?;
     #[cfg(unix)]
-    if !crate::privacy::is_private(&metadata) {
+    if !crate::store::privacy::is_private(&metadata) {
         return Err(Failure::parent("permissions", None).reported());
     }
     Ok(())
@@ -86,7 +85,7 @@ fn create_store_file(path: &Path, mode: Mode) -> Result<(), VaultError> {
     let mut options = OpenOptions::new();
     options.read(true).write(true).create_new(true);
     #[cfg(unix)]
-    crate::privacy::owner_only(&mut options);
+    crate::store::privacy::owner_only(&mut options);
     let file = options.open(path).map_err(|error| {
         let kind = error.kind();
         let result = if kind == std::io::ErrorKind::AlreadyExists {
@@ -98,7 +97,7 @@ fn create_store_file(path: &Path, mode: Mode) -> Result<(), VaultError> {
     })?;
     drop(file);
     #[cfg(windows)]
-    crate::privacy::restrict(path).map_err(|_| VaultError::Open)?;
+    crate::store::privacy::restrict(path).map_err(|_| VaultError::Open)?;
     Ok(())
 }
 
@@ -114,9 +113,9 @@ fn check_store_file(path: &Path, mode: Mode) -> Result<(), VaultError> {
         return Err(Failure::open(mode, "empty", VaultError::Open, None).reported());
     }
     #[cfg(windows)]
-    crate::privacy::restrict(path).map_err(|_| VaultError::Open)?;
+    crate::store::privacy::restrict(path).map_err(|_| VaultError::Open)?;
     #[cfg(unix)]
-    if !crate::privacy::is_private(&metadata) {
+    if !crate::store::privacy::is_private(&metadata) {
         return Err(Failure::open(mode, "permissions", VaultError::Open, None).reported());
     }
     Ok(())
@@ -161,7 +160,7 @@ impl Vault {
         phrase: Zeroizing<String>,
         confirmation: Zeroizing<String>,
     ) -> Result<Self, VaultError> {
-        let start = Instant::now();
+        let start = crate::metrics::start();
         validate_phrase(&phrase).map_err(|error| Failure::create(mode, error, None).reported())?;
         if phrase.as_str() != confirmation.as_str() {
             return Err(Failure::create(mode, VaultError::Phrase, None).reported());
@@ -178,14 +177,14 @@ impl Vault {
             event_name = "vault.create",
             mode = mode.name(),
             schema_to = SCHEMA_VERSION,
-            duration_ms = elapsed_ms(start),
+            duration_ms = start.elapsed_ms(),
             "Almacén creado"
         );
         Ok(vault)
     }
 
     pub fn unlock(path: &Path, mode: Mode, phrase: Zeroizing<String>) -> Result<Self, VaultError> {
-        let start = Instant::now();
+        let start = crate::metrics::start();
         validate_phrase(&phrase)
             .map_err(|error| Failure::open(mode, "phrase", error, None).reported())?;
         private_parent(path)?;
@@ -200,19 +199,19 @@ impl Vault {
         Ok(vault)
     }
 
-    fn announce_open(&self, version: u32, start: Instant) {
+    fn announce_open(&self, version: u32, start: Stopwatch) {
         tracing::info!(
             target: LOG_TARGET,
             event_name = "vault.open",
             mode = self.mode.name(),
             version,
-            duration_ms = elapsed_ms(start),
+            duration_ms = start.elapsed_ms(),
             "Almacén abierto"
         );
     }
 
     /// Constancia de apertura de un almacén con el esquema vigente.
-    pub(crate) fn announce_current(&self, start: Instant) {
+    pub(crate) fn announce_current(&self, start: Stopwatch) {
         self.announce_open(SCHEMA_VERSION, start);
     }
 

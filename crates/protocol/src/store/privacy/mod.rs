@@ -53,8 +53,3 @@ pub(crate) fn private_directory(path: &Path) -> Result<(), PrivacyError> {
     restrict(path)?;
     Ok(())
 }
-
-/// Firma que usa el controlador mientras no adopte `private_directory`.
-pub(crate) fn directory(path: &Path) -> Result<(), ()> {
-    private_directory(path).map_err(drop)
-}

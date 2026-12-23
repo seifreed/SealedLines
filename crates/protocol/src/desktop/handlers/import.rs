@@ -38,7 +38,7 @@ impl Controller {
         );
         self.vault()?;
         if let Some(path) = path {
-            let import = app::read_transcript(&path)?;
+            let import = app::import::read_transcript(&*self.adapters.files, &path)?;
             self.drafting.import = Some(import);
             self.drafting.range = None;
             self.drafting.draft = None;
