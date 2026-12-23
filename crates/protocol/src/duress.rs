@@ -672,4 +672,38 @@ mod tests {
         assert_eq!(result, Ok(()));
         assert!(events.is_empty(), "{events:?}");
     }
+
+    /// Medición, no comprobación: tiempos de los tres desenlaces de un desbloqueo.
+    /// `cargo test --release -p sealedlines-protocol --lib measure_unlock -- --ignored --nocapture`
+    #[test]
+    #[ignore = "medición manual del canal de tiempo"]
+    fn measure_unlock_timings_for_real_wrong_and_duress_phrases() {
+        let _serial = TEST_LOCK.lock().unwrap();
+        let median = |mut samples: Vec<u128>| {
+            samples.sort();
+            samples[samples.len() / 2]
+        };
+        let (mut real, mut wrong, mut duress) = (Vec::new(), Vec::new(), Vec::new());
+        for _ in 0..7 {
+            let temp = private_temp();
+            let root = temp.path();
+            let (store, _) = populated(root);
+            configure(&store, &secret(REAL), &secret(DURESS), &secret(DURESS)).unwrap();
+            let start = Instant::now();
+            unlock(root, Mode::Source, secret(REAL)).unwrap().lock();
+            real.push(start.elapsed().as_millis());
+            let start = Instant::now();
+            assert!(unlock(root, Mode::Source, secret(WRONG)).is_err());
+            wrong.push(start.elapsed().as_millis());
+            let start = Instant::now();
+            unlock(root, Mode::Source, secret(DURESS)).unwrap().lock();
+            duress.push(start.elapsed().as_millis());
+        }
+        eprintln!(
+            "mediana en ms: frase real {}, incorrecta {}, coacción {}",
+            median(real),
+            median(wrong),
+            median(duress)
+        );
+    }
 }
