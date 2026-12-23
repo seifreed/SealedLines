@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Modal } from "./Modal";
-import { PAGE_SIZE, Pager } from "./Pager";
+import { PAGE_SIZE } from "../lib/rules";
+import { Pager } from "./Pager";
 
 it("paginación: la primera página no retrocede y una página incompleta no avanza", () => {
   const onPage = vi.fn();

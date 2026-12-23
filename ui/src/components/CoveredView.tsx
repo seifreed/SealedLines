@@ -1,13 +1,13 @@
+import { useMessages } from "../i18n/I18nProvider";
+
 /** Sustituye todo el contenido mientras la ventana no tiene el foco. */
 export function CoveredView({ onUncover }: { onUncover: () => void }) {
+  const t = useMessages().covered;
   return (
     <main>
-      <h1>Vista cubierta</h1>
-      <p>
-        Vuelve a esta ventana para continuar. El almacén se bloquea por
-        inactividad y por eventos del sistema.
-      </p>
-      <button onClick={onUncover}>Volver a esta vista</button>
+      <h1>{t.title}</h1>
+      <p>{t.body}</p>
+      <button onClick={onUncover}>{t.uncover}</button>
     </main>
   );
 }

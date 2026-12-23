@@ -1,5 +1,21 @@
 import { Component, type ReactNode } from "react";
+import { useMessages } from "../i18n/I18nProvider";
 import { reportUiError } from "../ipc/report";
+
+/** Aviso fijo: no depende del error, que puede contener texto privado. */
+function CrashNotice() {
+  const t = useMessages().crash;
+  return (
+    <main>
+      <p role="alert" className="error">
+        {t.body}
+      </p>
+      <button className="primary" onClick={() => window.location.reload()}>
+        {t.reload}
+      </button>
+    </main>
+  );
+}
 
 /**
  * Última barrera de la interfaz. Muestra un aviso fijo: el error no se guarda,
@@ -17,17 +33,6 @@ export class ErrorBoundary extends Component<
     reportUiError("render");
   }
   override render() {
-    if (!this.state.failed) return this.props.children;
-    return (
-      <main>
-        <p role="alert" className="error">
-          La pantalla ha dejado de funcionar. Tus datos siguen protegidos en el
-          almacén. Recarga para continuar.
-        </p>
-        <button className="primary" onClick={() => window.location.reload()}>
-          Recargar
-        </button>
-      </main>
-    );
+    return this.state.failed ? <CrashNotice /> : this.props.children;
   }
 }

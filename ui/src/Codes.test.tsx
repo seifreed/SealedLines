@@ -7,9 +7,10 @@ import {
 } from "@testing-library/react";
 import axe from "axe-core";
 import { App } from "./App";
-import { CodesScreen, FRAME_MS } from "./Codes";
+import { CodesScreen, FRAME_MS } from "./screens/codes/CodesScreen";
 import type { Action, CodeFrame, Preview, View } from "./ipc/types";
-import { lumaBase64, modulePath } from "./lib/qr";
+import { modulePath } from "./lib/qr";
+import { lumaBase64 } from "./screens/scan/luma";
 import { openView as open, core as state } from "./test/harness";
 
 /** Matriz sintética: los bits indicados, por filas, empaquetados en base64. */
@@ -114,7 +115,10 @@ it("QR: los códigos avanzan en bucle y se pueden pasar a mano", async () => {
   vi.useFakeTimers();
   const done = vi.fn();
   render(
-    <CodesScreen kind="initial" bytes={420} frames={frames} onDone={done} />,
+    <CodesScreen
+      screen={{ type: "codes", kind: "initial", bytes: 420, frames }}
+      send={done}
+    />,
   );
   expect(screen.getByRole("img", { name: "Código 1 de 3" })).toBeTruthy();
   act(() => void vi.advanceTimersByTime(FRAME_MS));
@@ -143,7 +147,10 @@ it("QR: con movimiento reducido no hay animación y se avanza a mano", () => {
     matches: query === "(prefers-reduced-motion: reduce)",
   })) as typeof window.matchMedia;
   render(
-    <CodesScreen kind="grant" bytes={420} frames={frames} onDone={() => {}} />,
+    <CodesScreen
+      screen={{ type: "codes", kind: "grant", bytes: 420, frames }}
+      send={vi.fn()}
+    />,
   );
   act(() => void vi.advanceTimersByTime(10 * FRAME_MS));
   expect(screen.getByRole("img", { name: "Código 1 de 3" })).toBeTruthy();
@@ -159,10 +166,13 @@ it("QR: con movimiento reducido no hay animación y se avanza a mano", () => {
 it("QR: un único código no ofrece animación ni avance", () => {
   render(
     <CodesScreen
-      kind="request"
-      bytes={164}
-      frames={frames.slice(0, 1)}
-      onDone={() => {}}
+      screen={{
+        type: "codes",
+        kind: "request",
+        bytes: 164,
+        frames: frames.slice(0, 1),
+      }}
+      send={vi.fn()}
     />,
   );
   expect(screen.getByRole("img", { name: "Código 1 de 1" })).toBeTruthy();
@@ -172,7 +182,12 @@ it("QR: un único código no ofrece animación ni avance", () => {
 
 it("QR: sin tramas la pantalla no falla y se puede retirar", () => {
   const done = vi.fn();
-  render(<CodesScreen kind="initial" bytes={0} frames={[]} onDone={done} />);
+  render(
+    <CodesScreen
+      screen={{ type: "codes", kind: "initial", bytes: 0, frames: [] }}
+      send={done}
+    />,
+  );
   expect(screen.queryByRole("img")).toBeNull();
   expect(screen.getByRole("alert").textContent).toBe(
     "No hay códigos que mostrar.",

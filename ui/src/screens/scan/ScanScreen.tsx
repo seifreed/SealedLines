@@ -1,0 +1,108 @@
+import { useEffect, type RefObject } from "react";
+import type { Messages } from "../../i18n/catalog";
+import { useMessages } from "../../i18n/I18nProvider";
+import type { Mode, ScreenOf } from "../../ipc/types";
+import type { Act } from "../../state/useController";
+import { captureLuma, clearCanvas } from "./luma";
+import { useCamera } from "./useCamera";
+
+/** Pausa entre dos imágenes enviadas al núcleo. */
+const CAPTURE_MS = 120;
+
+/** Envía al núcleo, una tras otra y en segundo plano, las imágenes del vídeo. */
+function useFrames(
+  video: RefObject<HTMLVideoElement | null>,
+  ready: boolean,
+  act: Act,
+) {
+  useEffect(() => {
+    if (!ready) return;
+    let closed = false;
+    // Se consulta tras cada espera: la pantalla puede haberse cerrado entretanto.
+    const isClosed = () => closed;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const canvas = document.createElement("canvas");
+    const capture = async () => {
+      const source = video.current;
+      if (isClosed() || !source) return;
+      const frame = captureLuma(source, canvas);
+      if (frame) await act({ type: "scan_frame", ...frame }, true);
+      if (!isClosed()) timer = setTimeout(() => void capture(), CAPTURE_MS);
+    };
+    void capture();
+    return () => {
+      closed = true;
+      clearTimeout(timer);
+      clearCanvas(canvas);
+    };
+  }, [video, ready, act]);
+}
+
+function progressText(
+  t: Messages["scan"],
+  ready: boolean,
+  screen: ScreenOf<"scan">,
+): string {
+  if (!ready) return t.opening;
+  return screen.total === 0
+    ? t.searching
+    : t.progress(screen.received, screen.total);
+}
+
+/** Lee con la cámara los códigos que muestra el otro equipo. */
+export function ScanScreen({
+  screen,
+  mode,
+  act,
+}: {
+  screen: ScreenOf<"scan">;
+  mode: Mode | null;
+  act: Act;
+}) {
+  const t = useMessages().scan;
+  const { video, failure, ready } = useCamera();
+  useFrames(video, ready, act);
+  return (
+    <section className="narrow">
+      <p className="eyebrow">{t.eyebrow}</p>
+      <h1>{t.title}</h1>
+      {failure ? (
+        <p role="alert" className="error">
+          {t.failures[failure]}
+        </p>
+      ) : (
+        <>
+          <p>{t.instructions}</p>
+          <video
+            ref={video}
+            className="camera"
+            muted
+            playsInline
+            aria-label={t.camera}
+          />
+          <p>{progressText(t, ready, screen)}</p>
+          {screen.total > 0 && (
+            <progress
+              aria-label={t.progressLabel}
+              max={screen.total}
+              value={screen.received}
+            />
+          )}
+        </>
+      )}
+      <div className="actions">
+        <button onClick={() => void act({ type: "scan_cancel" })}>
+          {failure ? t.back : t.cancel}
+        </button>
+        {failure && (
+          <button
+            className="primary"
+            onClick={() => void act({ type: "choose_exchange" })}
+          >
+            {mode === "source" ? t.file.source : t.file.viewer}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
