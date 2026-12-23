@@ -1,10 +1,4 @@
 use crate::{Shared, reason};
-#[cfg(all(test, target_os = "macos"))]
-#[test]
-fn native_power_monitor_starts() {
-    let power = rightkit_power::Power::spawn(|| {});
-    assert!(power.is_reading());
-}
 use std::sync::{Arc, atomic::Ordering};
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 use tauri::Manager;
@@ -113,3 +107,6 @@ async fn watch_linux(app: &tauri::AppHandle, shared: &Arc<Shared>) -> Result<(),
         }
     }
 }
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests;

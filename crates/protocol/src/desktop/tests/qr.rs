@@ -1,0 +1,341 @@
+use super::*;
+
+#[test]
+fn qr_full_exchange_by_codes_uses_the_same_checks_and_writes_no_file() {
+    let _serial = crate::test_support::TEST_LOCK.lock();
+    let temp = tempfile::tempdir().unwrap();
+    let d = dialogs();
+    let mut c = Controller::new(temp.path().join("vaults"));
+
+    // Fuente: primera entrega mostrada como códigos, sin diálogo ni archivo.
+    unlock(&mut c, DesktopMode::Source, &d);
+    c.import = Some(
+        ImportSession::parse(include_bytes!(
+            "../../../../../examples/whatsapp/android.txt"
+        ))
+        .unwrap(),
+    );
+    run(&mut c, Action::PrepareRange { start: 2, end: 4 }, &d);
+    run(
+        &mut c,
+        Action::AcceptRange {
+            boundaries: true,
+            participants: true,
+            warnings: true,
+        },
+        &d,
+    );
+    let ticket = preview_id(run(
+        &mut c,
+        Action::PreviewInitial {
+            label: "Redacción ficticia".into(),
+            slots: vec![3],
+        },
+        &d,
+    ));
+    let (view, events) = capture(|| {
+        run(
+            &mut c,
+            Action::Commit {
+                preview_id: ticket,
+                confirm_all: false,
+                codes: true,
+            },
+            &d,
+        )
+    });
+    let json = serde_json::to_string(&view).unwrap();
+    assert!(!json.contains("Si haces") && !json.contains("La cita"));
+    let initial = frames_of(view, "initial");
+    assert!(initial.len() > 1);
+    assert_eq!(
+        named(&events, "delivery.export_result")[0]["result"],
+        "reserved"
+    );
+    let shown = named(&events, "codes.shown");
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0]["kind"], "initial");
+    assert_eq!(shown[0]["count"], initial.len());
+    assert!(named(&events, "delivery.written").is_empty());
+    // El sondeo conserva los códigos en pantalla.
+    assert_eq!(
+        frames_of(run(&mut c, Action::Status {}, &d), "initial"),
+        initial
+    );
+    let case = case_of(run(&mut c, Action::CodesDone {}, &d));
+    let id = case.receipt_id.clone();
+    // La salida queda guardada y sin marcar como escrita.
+    assert_eq!(case.operations, [("initial".to_owned(), false)]);
+    let stored = c.vault.as_mut().unwrap().outbox(&id, "initial").unwrap();
+    assert_eq!(initial, codes::matrices(&stored).unwrap());
+
+    // Repetir la misma salida por códigos no vuelve a firmar: mismos códigos.
+    let ticket = preview_id(run(
+        &mut c,
+        Action::Retry {
+            operation: "initial".into(),
+        },
+        &d,
+    ));
+    let again = run(
+        &mut c,
+        Action::Commit {
+            preview_id: ticket,
+            confirm_all: false,
+            codes: true,
+        },
+        &d,
+    );
+    assert_eq!(frames_of(again, "initial"), initial);
+
+    // Lector: la cámara lee la entrega y llega al mismo resumen sin contenido.
+    unlock(&mut c, DesktopMode::Viewer, &d);
+    let (view, events) = capture(|| scan_all(&mut c, &d, &initial));
+    assert!(c.scan.is_none());
+    let json = serde_json::to_string(&view).unwrap();
+    assert!(!json.contains("Si haces"));
+    assert_eq!(named(&events, "codes.scan_started").len(), 1);
+    let received = named(&events, "codes.received");
+    assert_eq!(received.len(), 1);
+    assert_eq!(received[0]["bytes"], stored.len());
+    assert_eq!(named(&events, "exchange.opened")[0]["kind"], "initial");
+    let Screen::Preview { preview } = &view.screen else {
+        panic!("Resumen verificado")
+    };
+    assert_eq!(preview.purpose, "delivery");
+    assert_eq!(preview.positions, [3]);
+    let ticket = preview_id(view);
+    let view = run(&mut c, Action::AcceptDelivery { preview_id: ticket }, &d);
+    let json = serde_json::to_string(&view).unwrap();
+    assert!(json.contains("Si haces") && !json.contains("La cita"));
+
+    // Petición del 02 como un único código.
+    let request = frames_of(
+        run(
+            &mut c,
+            Action::Request {
+                position: 2,
+                codes: true,
+            },
+            &d,
+        ),
+        "request",
+    );
+    assert_eq!(request.len(), 1);
+
+    // Fuente: lee la petición, la revisa y responde con códigos.
+    unlock(&mut c, DesktopMode::Source, &d);
+    let view = scan_all(&mut c, &d, &request);
+    let Screen::Preview { preview } = &view.screen else {
+        panic!("Revisión de la petición")
+    };
+    assert_eq!(preview.purpose, "grant");
+    assert_eq!(preview.positions, [2]);
+    let grant = frames_of(
+        run(
+            &mut c,
+            Action::Decide {
+                preview_id: preview_id(view),
+                approve: true,
+                confirm_all: false,
+                codes: true,
+            },
+            &d,
+        ),
+        "grant",
+    );
+    let grant_bytes = {
+        let vault = c.vault.as_mut().unwrap();
+        let operation = vault
+            .operations(&id)
+            .unwrap()
+            .into_iter()
+            .map(|(operation, _)| operation)
+            .find(|operation| operation != "initial")
+            .unwrap();
+        vault.outbox(&id, &operation).unwrap()
+    };
+
+    // Lector: una copia alterada llega completa por la cámara y se rechaza
+    // en la verificación de siempre, sin tocar el expediente.
+    unlock(&mut c, DesktopMode::Viewer, &d);
+    run(&mut c, Action::OpenCase { id: id.clone() }, &d);
+    let mut tampered = grant_bytes.clone();
+    let middle = tampered.len() / 2;
+    tampered[middle] = if tampered[middle] == b'A' { b'B' } else { b'A' };
+    let forged = codes::matrices(&tampered).unwrap();
+    run(&mut c, Action::ScanStart {}, &d);
+    let mut rejected = None;
+    for matrix in &forged {
+        rejected = Some(c.dispatch(frame_action(matrix), &d));
+    }
+    let rejected = rejected.unwrap();
+    assert!(rejected.error.is_some());
+    assert!(c.scan.is_none());
+    let json = serde_json::to_string(&rejected).unwrap();
+    assert!(matches!(rejected.screen, Screen::Case { .. }));
+    assert!(!json.contains("Voy a denunciar"));
+
+    // Lectura real con ruido: imagen sin códigos, un código ajeno, tramas
+    // de otro envío y repeticiones. El progreso se conserva.
+    run(&mut c, Action::ScanStart {}, &d);
+    run(&mut c, blank_frame(), &d);
+    run(&mut c, frame_action(&grant[0]), &d);
+    let ((foreign, repeated), events) = capture(|| {
+        (
+            c.dispatch(frame_action(&initial[0]), &d),
+            c.dispatch(frame_action(&initial[1]), &d),
+        )
+    });
+    assert_eq!(
+        foreign.error.as_deref(),
+        Some(CodeError::Foreign.to_string().as_str())
+    );
+    assert!(repeated.error.is_some());
+    // El mismo motivo se anota una sola vez.
+    let warned = named(&events, "codes.frame_rejected");
+    assert_eq!(warned.len(), 1);
+    assert_eq!(warned[0]["error_code"], "QR_FOREIGN");
+    assert!(matches!(foreign.screen, Screen::Scan { received: 1, total } if total == grant.len()));
+    run(&mut c, frame_action(&grant[0]), &d);
+    let mut view = None;
+    for matrix in &grant[1..] {
+        view = Some(run(&mut c, frame_action(matrix), &d));
+    }
+    let view = run(
+        &mut c,
+        Action::AcceptDelivery {
+            preview_id: preview_id(view.unwrap()),
+        },
+        &d,
+    );
+    let json = serde_json::to_string(&view).unwrap();
+    assert!(json.contains("Voy a denunciar") && !json.contains("La cita"));
+
+    // Ningún diálogo se ha usado y no existe ningún archivo de intercambio.
+    assert_eq!(slines_in(temp.path()), 0);
+    assert!(d.save.borrow().is_empty() && d.open.borrow().is_empty());
+}
+
+#[test]
+fn qr_reader_closes_on_lock_cancel_and_any_other_action() {
+    let _serial = crate::test_support::TEST_LOCK.lock();
+    let temp = tempfile::tempdir().unwrap();
+    let d = dialogs();
+    let mut c = Controller::new(temp.path().join("vaults"));
+    // Bloqueado no hay lector.
+    assert!(c.dispatch(Action::ScanStart {}, &d).error.is_some());
+    assert!(c.scan.is_none());
+    unlock(&mut c, DesktopMode::Viewer, &d);
+    let view = run(&mut c, Action::ScanStart {}, &d);
+    assert!(matches!(
+        view.screen,
+        Screen::Scan {
+            received: 0,
+            total: 0
+        }
+    ));
+    // Cancelar vuelve a la lista y suelta el lector.
+    let view = run(&mut c, Action::ScanCancel {}, &d);
+    assert!(matches!(view.screen, Screen::Cases { .. }));
+    assert!(c.scan.is_none());
+    // Una imagen tardía no reabre nada ni cambia de pantalla.
+    let late = c.dispatch(blank_frame(), &d);
+    assert!(late.error.is_some());
+    assert!(matches!(late.screen, Screen::Cases { .. }));
+    // Otra acción cierra el lector.
+    run(&mut c, Action::ScanStart {}, &d);
+    run(&mut c, Action::List { page: 0 }, &d);
+    assert!(c.scan.is_none());
+    // También cuando la acción no cambia de pantalla por sí misma: un
+    // diálogo de archivo cancelado no deja el lector a medias.
+    run(&mut c, Action::ScanStart {}, &d);
+    let view = run(&mut c, Action::ChooseExchange {}, &d);
+    assert!(matches!(view.screen, Screen::Cases { .. }));
+    assert!(c.scan.is_none());
+    // Bloquear lo cierra y las imágenes dejan de admitirse.
+    run(&mut c, Action::ScanStart {}, &d);
+    run(&mut c, Action::Lock {}, &d);
+    assert!(c.scan.is_none());
+    let locked = c.dispatch(blank_frame(), &d);
+    assert_eq!(locked.error.as_deref(), Some("Desbloquea el almacén"));
+    assert!(matches!(locked.screen, Screen::Unlock { .. }));
+    // Las imágenes de la cámara no aplazan el bloqueo por inactividad.
+    unlock(&mut c, DesktopMode::Viewer, &d);
+    run(&mut c, Action::ScanStart {}, &d);
+    c.last_activity = SystemTime::now() - Duration::from_secs(299);
+    run(&mut c, blank_frame(), &d);
+    c.last_activity = SystemTime::now() - Duration::from_secs(301);
+    assert!(c.dispatch(blank_frame(), &d).locked);
+    assert!(c.scan.is_none());
+    // Imágenes con forma inválida: código estable y lector intacto.
+    unlock(&mut c, DesktopMode::Viewer, &d);
+    run(&mut c, Action::ScanStart {}, &d);
+    for (width, height, luma) in [
+        (64, 64, "no es base64".to_owned()),
+        (64, 65, "AAAA".to_owned()),
+        (0, 0, String::new()),
+        (64, 64, "A".repeat(2_000_000)),
+    ] {
+        let view = c.dispatch(
+            Action::ScanFrame {
+                width,
+                height,
+                luma,
+            },
+            &d,
+        );
+        assert_eq!(
+            view.error.as_deref(),
+            Some(CodeError::Image.to_string().as_str())
+        );
+        assert!(matches!(view.screen, Screen::Scan { .. }));
+    }
+    assert!(c.scan.is_some());
+}
+
+#[test]
+fn qr_output_too_large_for_codes_is_refused_before_reserving() {
+    let _serial = crate::test_support::TEST_LOCK.lock();
+    let temp = tempfile::tempdir().unwrap();
+    let d = dialogs();
+    let mut c = Controller::new(temp.path().join("vaults"));
+    unlock(&mut c, DesktopMode::Source, &d);
+    c.draft = Some(
+        (0..8)
+            .map(|n| FrozenLine {
+                alias: "A".into(),
+                text: format!("Texto ficticio {n} ").repeat(400),
+            })
+            .collect(),
+    );
+    let ticket = preview_id(run(
+        &mut c,
+        Action::PreviewInitial {
+            label: "Ejemplo".into(),
+            slots: (1..=8).collect(),
+        },
+        &d,
+    ));
+    let (view, events) = capture(|| {
+        c.dispatch(
+            Action::Commit {
+                preview_id: ticket,
+                confirm_all: true,
+                codes: true,
+            },
+            &d,
+        )
+    });
+    assert_eq!(
+        view.error.as_deref(),
+        Some(CodeError::TooLarge.to_string().as_str())
+    );
+    let refused = named(&events, "codes.rejected");
+    assert_eq!(refused.len(), 1);
+    assert_eq!(refused[0]["error_code"], "QR_TOO_LARGE");
+    assert_eq!(refused[0]["limit"], codes::MAX_TRANSFER);
+    // Nada se ha reservado ni guardado: sigue sin expedientes.
+    assert!(c.vault.as_ref().unwrap().list_cases(0).unwrap().is_empty());
+    assert!(named(&events, "outbox.reserve").is_empty());
+}
