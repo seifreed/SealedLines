@@ -16,8 +16,12 @@ import { byLocale, relativePosix, walkFiles } from "./lib/walk.mjs";
  * @property {string[]} args Argumentos pasados a Tauri.
  */
 
-/** @type {Record<string, string>} */
-const DEFAULT_BUNDLE = { darwin: "app", win32: "nsis", linux: "deb" };
+/** Paquete habitual de cada plataforma de Node en la que se distribuye la aplicación. */
+const DEFAULT_BUNDLE = new Map([
+  ["darwin", "app"],
+  ["win32", "nsis"],
+  ["linux", "deb"],
+]);
 
 const currentRevision = () =>
   process.env.SEALEDLINES_REVISION ?? capture("git", ["rev-parse", "HEAD"]);
@@ -64,7 +68,7 @@ function buildEnvironment(root, revision) {
  */
 export function bundleArguments(argv, platform = process.platform) {
   if (argv.length) return argv;
-  const bundle = DEFAULT_BUNDLE[platform];
+  const bundle = DEFAULT_BUNDLE.get(platform);
   if (bundle === undefined)
     throw new Error(
       `No hay paquete habitual para la plataforma ${platform}: indícalo con --bundles o usa --no-bundle.`,
