@@ -1,5 +1,5 @@
-/** Filas por página que devuelve el núcleo: una página llena puede tener otra. */
-export const PAGE_SIZE = 100;
+import { useMessages } from "../i18n/I18nProvider";
+import { hasNextPage } from "../lib/rules";
 
 /** Paginación de una lista del núcleo. `page` empieza en cero. */
 export function Pager({
@@ -18,13 +18,14 @@ export function Pager({
   showNumber?: boolean;
   onPage: (page: number) => void;
 }) {
+  const t = useMessages().pager;
   return (
     <div className="actions">
       <button disabled={page === 0} onClick={() => onPage(page - 1)}>
         {previous}
       </button>
-      {showNumber && <span>Página {page + 1}</span>}
-      <button disabled={count < PAGE_SIZE} onClick={() => onPage(page + 1)}>
+      {showNumber && <span>{t.page(page + 1)}</span>}
+      <button disabled={!hasNextPage(count)} onClick={() => onPage(page + 1)}>
         {next}
       </button>
     </div>

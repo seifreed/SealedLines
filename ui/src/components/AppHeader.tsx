@@ -1,9 +1,6 @@
+import { useMessages } from "../i18n/I18nProvider";
+import { Rich } from "../i18n/Rich";
 import type { Mode } from "../ipc/types";
-
-const TAGLINES: Record<Mode, string> = {
-  source: "Preparar una entrega",
-  viewer: "Comprobar una entrega",
-};
 
 /** Cabecera fija: identidad, modo, tamaño del texto, bloqueo y pánico. */
 export function AppHeader({
@@ -23,29 +20,23 @@ export function AppHeader({
   onLock: () => void;
   onPanic: () => void;
 }) {
+  const t = useMessages().app;
   return (
     <header>
-      <button
-        className="brand"
-        onClick={onHome}
-        aria-label="SealedLines · ir al inicio"
-      >
-        Sealed<span>Lines</span>
+      <button className="brand" onClick={onHome} aria-label={t.homeLabel}>
+        <Rich
+          text={t.brand}
+          slots={{ accent: (text) => <span>{text}</span> }}
+        />
       </button>
-      <span>
-        {mode
-          ? TAGLINES[mode]
-          : "Comparte un mensaje. Conserva el resto en privado."}
-      </span>
+      <span>{mode ? t.taglines[mode] : t.motto}</span>
       <div className="header-actions">
-        <button onClick={onZoom}>
-          {largeText ? "Volver al 100 %" : "Ampliar al 200 %"}
-        </button>
-        <span>{locked ? "Bloqueado" : "Almacén abierto"}</span>
-        {!locked && <button onClick={onLock}>Bloquear</button>}
-        <button onClick={onHome}>Salir del modo</button>
+        <button onClick={onZoom}>{largeText ? t.zoomOut : t.zoomIn}</button>
+        <span>{locked ? t.locked : t.unlocked}</span>
+        {!locked && <button onClick={onLock}>{t.lock}</button>}
+        <button onClick={onHome}>{t.leaveMode}</button>
         <button className="danger" onClick={onPanic}>
-          Borrado de pánico
+          {t.panic}
         </button>
       </div>
     </header>

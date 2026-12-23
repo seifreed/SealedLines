@@ -1,46 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { ErrorBoundary } from "./components/ErrorBoundary";
-import { installGlobalReporting, reportUiError } from "./ipc/report";
-import { core as state } from "./test/harness";
+import { fireEvent } from "@testing-library/react";
+import { core as state } from "../test/harness";
+import { installGlobalReporting, reportUiError } from "./report";
 
 const SENTINEL = "Centinela 9137: texto de una conversación";
 afterEach(() => {
   vi.useRealTimers();
-  vi.restoreAllMocks();
 });
 
-function Broken(): never {
-  throw new Error(SENTINEL);
-}
-
-it("la barrera muestra un aviso fijo y notifica solo el tipo", () => {
-  // React escribe el error capturado en la consola de pruebas; la aplicación
-  // lo desactiva al crear la raíz.
-  vi.spyOn(console, "error").mockImplementation(() => {});
-  render(
-    <ErrorBoundary>
-      <Broken />
-    </ErrorBoundary>,
-  );
-  expect(screen.getByRole("alert").textContent).toContain(
-    "La pantalla ha dejado de funcionar.",
-  );
-  expect(screen.getByRole("button", { name: "Recargar" })).toBeTruthy();
-  expect(state.calls).toEqual([["report_ui_error", { kind: "render" }]]);
-  expect(document.body.textContent).not.toContain("Centinela");
-  expect(document.body.innerHTML).not.toContain("Centinela");
-  expect(JSON.stringify(state.calls)).not.toContain("Centinela");
-});
-it("la barrera no altera una interfaz que funciona", () => {
-  render(
-    <ErrorBoundary>
-      <p>Contenido</p>
-    </ErrorBoundary>,
-  );
-  expect(screen.getByText("Contenido")).toBeTruthy();
-  expect(screen.queryByRole("alert")).toBeNull();
-  expect(state.calls).toEqual([]);
-});
 it("el límite admite tres avisos por tipo y minuto", () => {
   vi.useFakeTimers();
   for (let i = 0; i < 10; i++) reportUiError("ipc_rejected");
@@ -61,14 +27,19 @@ it("el límite admite tres avisos por tipo y minuto", () => {
     ),
   ).toBe(true);
 });
+
 it("notificar nunca lanza ni deja rechazos sin atender", async () => {
   const unhandled = vi.fn();
   process.on("unhandledRejection", unhandled);
   try {
     state.fail = "reject";
-    expect(() => reportUiError("unhandled_error")).not.toThrow();
+    expect(() => {
+      reportUiError("unhandled_error");
+    }).not.toThrow();
     state.fail = "throw";
-    expect(() => reportUiError("unhandled_rejection")).not.toThrow();
+    expect(() => {
+      reportUiError("unhandled_rejection");
+    }).not.toThrow();
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(unhandled).not.toHaveBeenCalled();
     // El aviso fallido no genera otro aviso.
@@ -80,6 +51,7 @@ it("notificar nunca lanza ni deja rechazos sin atender", async () => {
     process.off("unhandledRejection", unhandled);
   }
 });
+
 it("los fallos globales se notifican sin su contenido", () => {
   const target = document.createElement("div");
   installGlobalReporting(target as unknown as Window);

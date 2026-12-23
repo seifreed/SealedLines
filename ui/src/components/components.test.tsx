@@ -1,7 +1,14 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { expectAccessible } from "../test/harness";
+import { AppFooter } from "./AppFooter";
+import { AppHeader } from "./AppHeader";
+import { CoveredView } from "./CoveredView";
+import { ExposureReport } from "./ExposureReport";
+import { Lines } from "./Lines";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Modal } from "./Modal";
-import { PAGE_SIZE, Pager } from "./Pager";
+import { PAGE_SIZE } from "../lib/rules";
+import { Pager } from "./Pager";
 
 it("paginación: la primera página no retrocede y una página incompleta no avanza", () => {
   const onPage = vi.fn();
@@ -87,4 +94,109 @@ it("confirmación: solo ofrece códigos cuando hay esa variante", () => {
   fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
   expect(onCodes).toHaveBeenCalledOnce();
   expect(onConfirm).toHaveBeenCalledOnce();
+});
+
+it("V23 V24: un hueco solo contiene posición y estado privado", () => {
+  render(
+    <Lines
+      lines={[
+        { kind: "private", position: 1 },
+        {
+          kind: "revealed",
+          position: 3,
+          alias: "B",
+          text: "<b>Texto literal</b> https://invalid.test",
+        },
+      ]}
+    />,
+  );
+  const rows = screen.getAllByRole("listitem");
+  expect(rows[0]?.textContent).toBe("01Mensaje privado");
+  expect(rows[0]?.querySelector("[title],input,textarea")).toBeNull();
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(
+    screen.getByText("<b>Texto literal</b> https://invalid.test"),
+  ).toBeTruthy();
+  expect(document.querySelector("b")).toBeNull();
+});
+
+it("informe de exposición: porcentaje de huecos y aviso de cuerpos", () => {
+  render(
+    <ExposureReport
+      report={{ total: 256, shared: 3, private: 253, private_percent: "98,83" }}
+    />,
+  );
+  expect(screen.getByText("98,83 %")).toBeTruthy();
+  expect(screen.getByText("253")).toBeTruthy();
+  expect(screen.getByText(/no una medida de anonimato/)).toBeTruthy();
+});
+
+it("informe de exposición: nunca se comparten fechas ni nombres de cabecera", () => {
+  render(
+    <ExposureReport
+      report={{ total: 9, shared: 4, private: 5, private_percent: "55,56" }}
+    />,
+  );
+  for (const name of [
+    "Fechas de cabecera compartidas",
+    "Nombres originales de cabecera compartidos",
+  ])
+    expect(
+      screen.getByRole("rowheader", { name }).nextElementSibling?.textContent,
+    ).toBe("0");
+});
+
+it("tramo: cada posición dice su número, su alias y si es nueva, autorizada o solo de la fuente", () => {
+  render(
+    <Lines
+      label="Tramo ficticio"
+      source
+      newPositions={[2]}
+      authorizedPositions={[3]}
+      lines={[
+        { kind: "revealed", position: 1, alias: "A", text: "Uno ficticio" },
+        { kind: "revealed", position: 2, alias: "B", text: "Dos ficticio" },
+        { kind: "revealed", position: 3, alias: "A", text: "Tres ficticio" },
+      ]}
+    />,
+  );
+  const rows = within(
+    screen.getByRole("list", { name: "Tramo ficticio" }),
+  ).getAllByRole("listitem");
+  expect(rows.map((row) => row.textContent)).toEqual([
+    "01Alias ASolo túUno ficticio",
+    "02Alias BNuevoDos ficticio",
+    "03Alias AYa autorizadoTres ficticio",
+  ]);
+  expect(screen.getByLabelText("Posición 2").textContent).toBe("02");
+});
+
+it("carcasa: la cubierta, el pie y la cabecera son accesibles", async () => {
+  const onUncover = vi.fn();
+  render(
+    <>
+      <AppHeader
+        mode={null}
+        locked
+        largeText={false}
+        onZoom={vi.fn()}
+        onHome={vi.fn()}
+        onLock={vi.fn()}
+        onPanic={vi.fn()}
+      />
+      <CoveredView onUncover={onUncover} />
+      <AppFooter />
+    </>,
+  );
+  await expectAccessible();
+  screen.getByText("Comparte un mensaje. Conserva el resto en privado.");
+  screen.getByText("Bloqueado");
+  expect(screen.queryByRole("button", { name: "Bloquear" })).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "SealedLines · ir al inicio" })
+      .innerHTML,
+  ).toBe("Sealed<span>Lines</span>");
+  screen.getByText("SealedLines · Sin conexión en ejecución");
+  fireEvent.click(screen.getByRole("button", { name: "Volver a esta vista" }));
+  expect(onUncover).toHaveBeenCalledOnce();
 });

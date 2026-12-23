@@ -1,43 +1,34 @@
+import { useMessages } from "../i18n/I18nProvider";
 import type { Exposure } from "../ipc/types";
+
+/** Ningún formato comparte fechas ni nombres originales de cabecera. */
+const HEADER_FIELDS_SHARED = 0;
 
 /** Recuento de lo que queda compartido tras una salida. No mide anonimato. */
 export function ExposureReport({ report }: { report: Exposure }) {
+  const t = useMessages().exposure;
+  const rows: [string, string | number][] = [
+    [t.total, report.total],
+    [t.shared, report.shared],
+    [t.private, report.private],
+    [t.kept, t.percent(report.private_percent)],
+    [t.dates, HEADER_FIELDS_SHARED],
+    [t.names, HEADER_FIELDS_SHARED],
+  ];
   return (
-    <section aria-label="Informe de exposición">
-      <h3>Información que quedará compartida</h3>
+    <section aria-label={t.label}>
+      <h3>{t.title}</h3>
       <table>
         <tbody>
-          <tr>
-            <th scope="row">Mensajes del tramo</th>
-            <td>{report.total}</td>
-          </tr>
-          <tr>
-            <th scope="row">Mensajes compartidos o reservados</th>
-            <td>{report.shared}</td>
-          </tr>
-          <tr>
-            <th scope="row">Mensajes privados</th>
-            <td>{report.private}</td>
-          </tr>
-          <tr>
-            <th scope="row">Mensajes conservados en privado</th>
-            <td>{report.private_percent} %</td>
-          </tr>
-          <tr>
-            <th scope="row">Fechas de cabecera compartidas</th>
-            <td>0</td>
-          </tr>
-          <tr>
-            <th scope="row">Nombres originales de cabecera compartidos</th>
-            <td>0</td>
-          </tr>
+          {rows.map(([name, value]) => (
+            <tr key={name}>
+              <th scope="row">{name}</th>
+              <td>{value}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
-      <p>
-        Es un recuento de mensajes, no una medida de anonimato. Incluye lo
-        autorizado antes y esta propuesta; no confirma recepción. Los nombres,
-        fechas y otros datos escritos dentro del cuerpo se mantienen.
-      </p>
+      <p>{t.note}</p>
     </section>
   );
 }

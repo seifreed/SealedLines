@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { I18nProvider } from "./i18n/I18nProvider";
 import { installGlobalReporting, reportUiError } from "./ipc/report";
 import "./styles/index.css";
 installGlobalReporting();
@@ -14,7 +15,9 @@ createRoot(root, {
   },
   onRecoverableError: () => undefined,
 }).render(
-  <ErrorBoundary>
-    <App />
-  </ErrorBoundary>,
+  <I18nProvider>
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
+  </I18nProvider>,
 );

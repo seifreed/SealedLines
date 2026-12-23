@@ -2,9 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { dispatch } from "../ipc/dispatch";
 import { reportUiError } from "../ipc/report";
 import type { Action, View } from "../ipc/types";
+import { useMessages } from "../i18n/I18nProvider";
 
 /** Envía una acción al núcleo; resuelve a `true` si su respuesta se aplicó. */
 export type Act = (action: Action, background?: boolean) => Promise<boolean>;
+
+/** Envía una acción sin esperar su resultado. */
+export type Send = (action: Action) => void;
 
 export interface Controller {
   /** Última proyección aceptada del núcleo. Nunca se modifica aquí. */
@@ -15,7 +19,7 @@ export interface Controller {
   error: string | null;
   act: Act;
   /** Como `act`, para manejadores que no esperan el resultado. */
-  send: (action: Action) => void;
+  send: Send;
   /** Muestra un fallo propio de la interfaz hasta la siguiente respuesta. */
   showError: (message: string) => void;
   /** El núcleo ha bloqueado por su cuenta: descarta lo que hubiera en curso. */
@@ -24,9 +28,6 @@ export interface Controller {
 
 /** Intervalo del sondeo de estado, en milisegundos. */
 const POLL_MS = 1000;
-const REJECTED =
-  "No se pudo completar la operación. Vuelve a abrir el almacén.";
-const LOCKED = "Almacén bloqueado. Vuelve a elegir el modo.";
 
 const EMPTY: View = {
   mode: null,
@@ -48,27 +49,31 @@ export function useController(): Controller {
   const [localError, setLocalError] = useState<string | null>(null);
   const sequence = useRef(0);
   const working = useRef(false);
+  const { rejected, locked } = useMessages().errors;
 
   /** Un intercambio con el núcleo; solo se aplica la respuesta más reciente. */
-  const exchange = useCallback(async (action: Action) => {
-    working.current = true;
-    const id = ++sequence.current;
-    try {
-      const next = await dispatch(action);
-      if (id !== sequence.current) return false;
-      setView(next);
-      setLocalError(null);
-      return true;
-    } catch (error) {
-      if (id === sequence.current) {
-        reportUiError("ipc_rejected");
-        setLocalError(typeof error === "string" ? error : REJECTED);
+  const exchange = useCallback(
+    async (action: Action) => {
+      working.current = true;
+      const id = ++sequence.current;
+      try {
+        const next = await dispatch(action);
+        if (id !== sequence.current) return false;
+        setView(next);
+        setLocalError(null);
+        return true;
+      } catch (error) {
+        if (id === sequence.current) {
+          reportUiError("ipc_rejected");
+          setLocalError(typeof error === "string" ? error : rejected);
+        }
+        return false;
+      } finally {
+        working.current = false;
       }
-      return false;
-    } finally {
-      working.current = false;
-    }
-  }, []);
+    },
+    [rejected],
+  );
 
   /** En segundo plano: se omite si ya hay un intercambio en curso. */
   const attempt = useCallback(
@@ -94,9 +99,9 @@ export function useController(): Controller {
 
   const showLocked = useCallback(() => {
     sequence.current++;
-    setView({ ...EMPTY, message: LOCKED });
+    setView({ ...EMPTY, message: locked });
     setLocalError(null);
-  }, []);
+  }, [locked]);
 
   useEffect(() => {
     const poll = () => void attempt({ type: "status" });

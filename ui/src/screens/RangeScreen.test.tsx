@@ -1,0 +1,82 @@
+import { screen, waitFor } from "@testing-library/react";
+import {
+  expectAccessible,
+  hidden,
+  openView,
+  requested,
+  revealed,
+  show,
+  core as state,
+} from "../test/harness";
+
+const range = openView(
+  {
+    type: "range",
+    lines: [revealed(1, "A", "Texto ficticio"), hidden(2)],
+    warnings: ["Aviso ficticio del tramo"],
+  },
+  "source",
+);
+
+it("F02: la interpretación solo se acepta con las tres comprobaciones marcadas", async () => {
+  const { user } = show(range);
+  const accept = await screen.findByRole<HTMLButtonElement>("button", {
+    name: "Aceptar interpretación y descartar el archivo",
+  });
+  await expectAccessible();
+  screen.getByText("Aviso ficticio del tramo");
+  screen.getByText("Texto ficticio");
+  const checks = screen.getAllByRole<HTMLInputElement>("checkbox");
+  expect(checks.map((check) => check.checked)).toEqual([false, false, false]);
+  for (const check of checks) {
+    expect(accept.disabled).toBe(true);
+    await user.click(check);
+  }
+  expect(accept.disabled).toBe(false);
+  // Desmarcar una vuelve a impedirlo.
+  await user.click(
+    screen.getByLabelText(
+      "He comprobado participantes y alias. No hay etiquetas indistinguibles.",
+    ),
+  );
+  expect(accept.disabled).toBe(true);
+  await user.click(
+    screen.getByLabelText(
+      "He comprobado participantes y alias. No hay etiquetas indistinguibles.",
+    ),
+  );
+  await user.click(accept);
+  await waitFor(() =>
+    expect(requested()).toEqual([
+      {
+        type: "accept_range",
+        boundaries: true,
+        participants: true,
+        warnings: true,
+      },
+    ]),
+  );
+});
+
+it("F02: cambiar de tramo vuelve a la revisión sin búsqueda y descarta lo marcado", async () => {
+  const { user } = show(range);
+  await user.click(
+    await screen.findByLabelText(
+      "He comprobado dónde comienza y termina cada mensaje.",
+    ),
+  );
+  await user.click(screen.getByRole("button", { name: "Cambiar tramo" }));
+  await waitFor(() =>
+    expect(requested()).toEqual([{ type: "review_page", page: 0, query: "" }]),
+  );
+  state.view = openView({ type: "cases", page: 0, cases: [] }, "source");
+  await screen.findByRole("heading", { name: "Tus expedientes" });
+  state.view = range;
+  expect(
+    (
+      await screen.findByLabelText<HTMLInputElement>(
+        "He comprobado dónde comienza y termina cada mensaje.",
+      )
+    ).checked,
+  ).toBe(false);
+});

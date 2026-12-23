@@ -51,6 +51,19 @@ export interface CodeFrame {
   size: number;
   modules: string;
 }
+/** Un registro del archivo importado, tal como se revisa antes de fijar el tramo. */
+export interface ReviewRow {
+  record: number;
+  first_line: number;
+  last_line: number;
+  header: string;
+  label: string | null;
+  text: string;
+  barrier: boolean;
+  warnings: string[];
+  truncated: boolean;
+}
+
 export type Screen =
   | { type: "home" }
   | { type: "unlock"; exists: boolean }
@@ -63,17 +76,7 @@ export type Screen =
       date_order: DateOrder | null;
       date_by_person: boolean;
       date_question: [number, number] | null;
-      rows: {
-        record: number;
-        first_line: number;
-        last_line: number;
-        header: string;
-        label: string | null;
-        text: string;
-        barrier: boolean;
-        warnings: string[];
-        truncated: boolean;
-      }[];
+      rows: ReviewRow[];
     }
   | { type: "range"; lines: Line[]; warnings: string[] }
   | { type: "draft"; lines: Line[] }
@@ -89,6 +92,9 @@ export type Screen =
       files: string[] | null;
       exposure: Exposure;
     };
+/** La variante de `Screen` con ese `type`: la proyección de una pantalla. */
+export type ScreenOf<T extends Screen["type"]> = Extract<Screen, { type: T }>;
+
 export interface View {
   mode: Mode | null;
   locked: boolean;
