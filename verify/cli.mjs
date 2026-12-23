@@ -123,6 +123,10 @@ async function main() {
             ),
             alcance:
               "Coherencia con el tramo firmado. No acredita autoría, identidad humana, origen ni chat completo. El par petición/respuesta se audita sin importarlo como estado local del visor.",
+            ...(result.format === 2 && {
+              relleno:
+                "Formato 2: el número de posiciones es un cubo fijo y una posición privada puede ser relleno sin mensaje. No indica cuántos mensajes tiene el tramo.",
+            }),
           },
           null,
           2,
