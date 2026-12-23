@@ -1,237 +1,258 @@
 use super::*;
 
-#[test]
-fn diag_full_flow_one_operation_per_action_and_no_private_data() {
-    const PHRASE: &str = "FRASE_CENTINELA_secreta_0001";
-    const LABEL: &str = "ETIQUETA_CENTINELA_destinatario";
-    const QUERY: &str = "CONSULTA_CENTINELA";
-    const ROOT: &str = "RAIZ_CENTINELA_almacenes";
-    const CHAT: &str = "CHAT_CENTINELA.txt";
-    const OTHER_RECEIPT: &str = "RECIBO_CENTINELA_ajeno";
-    let _serial = crate::test_support::TEST_LOCK.lock();
-    let temp = tempfile::tempdir().unwrap();
-    let d = dialogs();
-    let mut c = Controller::new(temp.path().join(ROOT));
-    let mut r = Recorder::default();
-    let chat = temp.path().join(CHAT);
-    std::fs::write(
-        &chat,
-        "21/12/26, 9:14 - Aviso del sistema\n\
-         21/12/26, 9:15 - ALIAS_CENTINELA_UNO: TEXTO_CENTINELA_PRIMERO del martes.\n\
-         21/12/26, 9:16 - ALIAS_CENTINELA_UNO: TEXTO_CENTINELA_SEGUNDO del vertido.\n\
-         21/12/26, 9:16 - ALIAS_CENTINELA_DOS: TEXTO_CENTINELA_TERCERO de mañana.\n",
-    )
-    .unwrap();
-    let unlock_with = |r: &mut Recorder, c: &mut Controller, mode| {
-        r.ok(c, Action::SelectMode { mode }, &d);
-        r.ok(
-            c,
-            Action::Unlock {
-                phrase: PHRASE.into(),
-                confirmation: Some(PHRASE.into()),
-            },
-            &d,
-        );
-    };
+// Centinelas del flujo completo: nada de esto puede salir en el diagnóstico.
+const PHRASE: &str = "FRASE_CENTINELA_secreta_0001";
+const LABEL: &str = "ETIQUETA_CENTINELA_destinatario";
+const QUERY: &str = "CONSULTA_CENTINELA";
+const ROOT: &str = "RAIZ_CENTINELA_almacenes";
+const CHAT: &str = "CHAT_CENTINELA.txt";
+const OTHER_RECEIPT: &str = "RECIBO_CENTINELA_ajeno";
 
-    // Sondeo y fallos con el almacén bloqueado.
-    r.ok(&mut c, Action::Status {}, &d);
+fn unlock_with(r: &mut Recorder, c: &mut Controller, d: &Dialog, mode: DesktopMode) {
+    r.ok(c, Action::SelectMode { mode }, d);
+    r.ok(
+        c,
+        Action::Unlock {
+            phrase: PHRASE.into(),
+            confirmation: Some(PHRASE.into()),
+        },
+        d,
+    );
+}
+/// Sondeo y fallos con el almacén bloqueado.
+fn locked_polling_and_refusal(r: &mut Recorder, c: &mut Controller, d: &Dialog) {
+    r.ok(c, Action::Status {}, d);
     assert_eq!(
-        r.act(&mut c, Action::Interact {}, &d).error.as_deref(),
+        r.act(c, Action::Interact {}, d).error.as_deref(),
         Some("Desbloquea el almacén")
     );
-
-    // Fuente: importación, revisión, entrega inicial y reintento.
-    unlock_with(&mut r, &mut c, DesktopMode::Source);
-    r.ok(&mut c, Action::Interact {}, &d);
-    r.ok(&mut c, Action::List { page: 0 }, &d);
-    r.ok(&mut c, Action::Import {}, &d); // diálogo cancelado
+}
+/// Fuente: importación y revisión hasta congelar el tramo.
+fn source_imports_and_reviews(r: &mut Recorder, c: &mut Controller, d: &Dialog, chat: PathBuf) {
+    unlock_with(r, c, d, DesktopMode::Source);
+    r.ok(c, Action::Interact {}, d);
+    r.ok(c, Action::List { page: 0 }, d);
+    r.ok(c, Action::Import {}, d); // diálogo cancelado
     d.open.borrow_mut().push_back(chat);
-    let v = r.ok(&mut c, Action::Import {}, &d);
+    let v = r.ok(c, Action::Import {}, d);
     assert!(
         serde_json::to_string(&v)
             .unwrap()
             .contains("TEXTO_CENTINELA_PRIMERO")
     );
     r.ok(
-        &mut c,
+        c,
         Action::ReviewPage {
             page: 0,
             query: QUERY.into(),
         },
-        &d,
+        d,
     );
     // El archivo ya demuestra el orden de fecha: no se puede imponer otro.
     assert_eq!(
-        r.act(&mut c, Action::SetDateOrder { day_first: false }, &d)
+        r.act(c, Action::SetDateOrder { day_first: false }, d)
             .error
             .as_deref(),
         Some(ImportError::DateOrder.message())
     );
-    r.ok(&mut c, Action::PrepareRange { start: 2, end: 4 }, &d);
+    r.ok(c, Action::PrepareRange { start: 2, end: 4 }, d);
     r.ok(
-        &mut c,
+        c,
         Action::AcceptRange {
             boundaries: true,
             participants: true,
             warnings: true,
         },
-        &d,
+        d,
     );
     assert_eq!(
-        r.act(&mut c, Action::MarkBarrier { record: 1 }, &d)
+        r.act(c, Action::MarkBarrier { record: 1 }, d)
             .error
             .as_deref(),
         Some("Importa una conversación")
     );
+}
+/// Fuente: entrega inicial, tique gastado, reintento cancelado y descarte. Devuelve el recibo y el archivo.
+fn source_issues_and_retries(
+    r: &mut Recorder,
+    c: &mut Controller,
+    d: &Dialog,
+    temp: &std::path::Path,
+) -> (String, PathBuf) {
     let ticket = preview_id(r.ok(
-        &mut c,
+        c,
         Action::PreviewInitial {
             label: LABEL.into(),
             slots: vec![3],
         },
-        &d,
+        d,
     ));
-    let initial = temp.path().join("initial.slines");
+    let initial = temp.join("initial.slines");
     d.save.borrow_mut().push_back(initial.clone());
     let case = case_of(r.ok(
-        &mut c,
+        c,
         Action::Commit {
             preview_id: ticket.clone(),
             confirm_all: false,
             codes: false,
         },
-        &d,
+        d,
     ));
     let id = case.receipt_id.clone();
     assert!(
         r.act(
-            &mut c,
+            c,
             Action::Commit {
                 preview_id: ticket,
                 confirm_all: false,
                 codes: false
             },
-            &d
+            d
         )
         .error
         .is_some()
     );
     let ticket = preview_id(r.ok(
-        &mut c,
+        c,
         Action::Retry {
             operation: case.operations[0].0.clone(),
         },
-        &d,
+        d,
     ));
     r.ok(
-        &mut c,
+        c,
         Action::Commit {
             preview_id: ticket,
             confirm_all: false,
             codes: false,
         },
-        &d,
+        d,
     ); // exportación cancelada
-    r.ok(&mut c, Action::OpenCase { id: id.clone() }, &d);
-    r.ok(&mut c, Action::ShareAgain {}, &d);
-    r.ok(&mut c, Action::Discard {}, &d);
-
-    // Lector: entrega inicial, petición y cotejo.
-    unlock_with(&mut r, &mut c, DesktopMode::Viewer);
+    r.ok(c, Action::OpenCase { id: id.clone() }, d);
+    r.ok(c, Action::ShareAgain {}, d);
+    r.ok(c, Action::Discard {}, d);
+    (id, initial)
+}
+/// Lector: entrega inicial, petición y cotejo. Devuelve el archivo de la petición.
+fn viewer_accepts_requests_and_compares(
+    r: &mut Recorder,
+    c: &mut Controller,
+    d: &Dialog,
+    temp: &std::path::Path,
+    initial: PathBuf,
+    id: &str,
+) -> PathBuf {
+    unlock_with(r, c, d, DesktopMode::Viewer);
     d.open.borrow_mut().push_back(initial);
-    let ticket = preview_id(r.ok(&mut c, Action::ChooseExchange {}, &d));
-    r.ok(&mut c, Action::AcceptDelivery { preview_id: ticket }, &d);
-    let request = temp.path().join("request.slines");
+    let ticket = preview_id(r.ok(c, Action::ChooseExchange {}, d));
+    r.ok(c, Action::AcceptDelivery { preview_id: ticket }, d);
+    let request = temp.join("request.slines");
     d.save.borrow_mut().push_back(request.clone());
     r.ok(
-        &mut c,
+        c,
         Action::Request {
             position: 2,
             codes: false,
         },
-        &d,
+        d,
     );
-    r.ok(&mut c, Action::CancelRequest { position: 2 }, &d);
-    r.ok(&mut c, Action::ReactivateRequest { position: 2 }, &d);
+    r.ok(c, Action::CancelRequest { position: 2 }, d);
+    r.ok(c, Action::ReactivateRequest { position: 2 }, d);
     assert!(
         r.act(
-            &mut c,
+            c,
             Action::Compare {
                 id: OTHER_RECEIPT.into()
             },
-            &d
+            d
         )
         .error
         .is_some()
     );
-    r.ok(&mut c, Action::Compare { id: id.clone() }, &d);
-
-    // Fuente: decisión sobre la petición.
-    unlock_with(&mut r, &mut c, DesktopMode::Source);
+    r.ok(c, Action::Compare { id: id.to_owned() }, d);
+    request
+}
+/// Fuente: decisión sobre la petición. Devuelve el archivo de la ampliación.
+fn source_decides(
+    r: &mut Recorder,
+    c: &mut Controller,
+    d: &Dialog,
+    temp: &std::path::Path,
+    request: PathBuf,
+) -> PathBuf {
+    unlock_with(r, c, d, DesktopMode::Source);
     d.open.borrow_mut().push_back(request);
-    let ticket = preview_id(r.ok(&mut c, Action::ChooseExchange {}, &d));
-    let grant = temp.path().join("grant.slines");
+    let ticket = preview_id(r.ok(c, Action::ChooseExchange {}, d));
+    let grant = temp.join("grant.slines");
     d.save.borrow_mut().push_back(grant.clone());
     r.ok(
-        &mut c,
+        c,
         Action::Decide {
             preview_id: ticket,
             approve: true,
             confirm_all: false,
             codes: false,
         },
-        &d,
+        d,
     );
-
-    // Lector: ampliación, borrado y bloqueo.
-    unlock_with(&mut r, &mut c, DesktopMode::Viewer);
-    r.ok(&mut c, Action::OpenCase { id: id.clone() }, &d);
+    grant
+}
+/// Lector: ampliación, lector de códigos, borrado y bloqueo.
+fn viewer_incorporates_scans_deletes_and_locks(
+    r: &mut Recorder,
+    c: &mut Controller,
+    d: &Dialog,
+    id: &str,
+    grant: PathBuf,
+) {
+    unlock_with(r, c, d, DesktopMode::Viewer);
+    r.ok(c, Action::OpenCase { id: id.to_owned() }, d);
     d.open.borrow_mut().push_back(grant);
-    let ticket = preview_id(r.ok(&mut c, Action::ChooseExchange {}, &d));
-    let v = r.ok(&mut c, Action::AcceptDelivery { preview_id: ticket }, &d);
+    let ticket = preview_id(r.ok(c, Action::ChooseExchange {}, d));
+    let v = r.ok(c, Action::AcceptDelivery { preview_id: ticket }, d);
     assert!(
         serde_json::to_string(&v)
             .unwrap()
             .contains("TEXTO_CENTINELA_SEGUNDO")
     );
     // Lector de códigos: se abre, recibe una imagen sin códigos y se cierra.
-    r.ok(&mut c, Action::ScanStart {}, &d);
-    r.ok(&mut c, blank_frame(), &d);
-    r.ok(&mut c, Action::ScanCancel {}, &d);
+    r.ok(c, Action::ScanStart {}, d);
+    r.ok(c, blank_frame(), d);
+    r.ok(c, Action::ScanCancel {}, d);
     assert_eq!(
-        r.act(&mut c, Action::CodesDone {}, &d).error.as_deref(),
+        r.act(c, Action::CodesDone {}, d).error.as_deref(),
         Some("No hay códigos en pantalla")
     );
-    r.ok(&mut c, Action::Delete { confirmed: true }, &d);
-    r.ok(&mut c, Action::Lock {}, &d);
-
-    // Ejemplo ficticio.
-    r.ok(&mut c, Action::Demo {}, &d);
-    r.ok(&mut c, Action::DemoStep { approve: true }, &d);
-    r.ok(&mut c, Action::DemoStep { approve: true }, &d);
+    r.ok(c, Action::Delete { confirmed: true }, d);
+    r.ok(c, Action::Lock {}, d);
+}
+/// Ejemplo ficticio y borrado de pánico de todo lo anterior.
+fn demo_and_panic(r: &mut Recorder, c: &mut Controller, d: &Dialog) {
+    r.ok(c, Action::Demo {}, d);
+    r.ok(c, Action::DemoStep { approve: true }, d);
+    r.ok(c, Action::DemoStep { approve: true }, d);
     r.ok(
-        &mut c,
+        c,
         Action::DemoCheck {
             different_receipt: false,
         },
-        &d,
+        d,
     );
-    r.ok(&mut c, Action::DemoRecipient {}, &d);
-    r.ok(&mut c, Action::Home {}, &d);
+    r.ok(c, Action::DemoRecipient {}, d);
+    r.ok(c, Action::Home {}, d);
 
     // Borrado de pánico de todo lo anterior.
     r.ok(
-        &mut c,
+        c,
         Action::Panic {
             scope: WipeScope::All,
             confirmed: true,
         },
-        &d,
+        d,
     );
-
-    // (a) Todas las acciones han pasado por el contrato de operación, salvo
-    // las dos de la frase de coacción, que no dejan constancia a propósito.
+}
+/// (a) Todas las acciones han pasado por el contrato de operación, salvo las dos de la frase de coacción, que no dejan constancia a propósito.
+fn assert_every_action_was_an_operation(r: &Recorder) {
     let expected: BTreeSet<String> = ACTIONS
         .iter()
         .map(|(tag, json)| (serde_json::from_str::<Action>(json).unwrap(), *tag))
@@ -240,8 +261,9 @@ fn diag_full_flow_one_operation_per_action_and_no_private_data() {
         .collect();
     assert_eq!(expected.len(), ACTIONS.len() - 2);
     assert_eq!(r.operations, expected);
-
-    // Transiciones del controlador presentes en el flujo.
+}
+/// Transiciones del controlador presentes en el flujo.
+fn assert_controller_transitions(r: &Recorder) {
     for name in [
         "session.select_mode",
         "session.guard_denied",
@@ -296,10 +318,11 @@ fn diag_full_flow_one_operation_per_action_and_no_private_data() {
     assert_eq!(results("delivery.accepted", "count"), ["1", "1"]);
     assert_eq!(results("case.deleted", "confirmed"), ["true"]);
     assert!(named(&r.events, "demo.verifier_accepted_tampered").is_empty());
-
-    // (f) Nada privado en ningún evento, propio o de las capas inferiores.
+}
+/// (f) Nada privado en ningún evento, propio o de las capas inferiores.
+fn assert_nothing_private(r: &mut Recorder, temp: &std::path::Path) {
     let all: String = r.events.iter().map(|e| format!("{e}\n")).collect();
-    let root = temp.path().to_string_lossy().into_owned();
+    let root = temp.to_string_lossy().into_owned();
     let mut forbidden: Vec<String> = [
         PHRASE,
         LABEL,
@@ -325,8 +348,7 @@ fn diag_full_flow_one_operation_per_action_and_no_private_data() {
     .to_vec();
     forbidden.push(root.clone());
     forbidden.extend(
-        temp.path()
-            .components()
+        temp.components()
             .filter_map(|part| part.as_os_str().to_str())
             .filter(|part| part.len() >= 6)
             .map(String::from),
@@ -354,26 +376,59 @@ fn diag_full_flow_one_operation_per_action_and_no_private_data() {
 }
 
 #[test]
-fn diag_failures_record_error_code_and_keep_user_text() {
+fn diag_full_flow_one_operation_per_action_and_no_private_data() {
     let _serial = crate::test_support::TEST_LOCK.lock();
     let temp = tempfile::tempdir().unwrap();
     let d = dialogs();
-    let mut c = Controller::new(temp.path().join("vaults"));
-    let check = |c: &mut Controller, action: Action, code: &str, text: &str| {
-        let name = action.name();
-        let (view, events) = capture(|| c.dispatch(action, &d));
-        assert_eq!(view.error.as_deref(), Some(text), "{name}");
-        let done = named(&events, "operation.completed");
-        assert_eq!(done.len(), 1, "{name}");
-        assert_eq!(done[0]["operation"], name);
-        assert_eq!(done[0]["outcome"], "error", "{name}");
-        assert_eq!(done[0]["error_code"], code, "{name}");
-        assert_eq!(done[0]["level"], "WARN", "{name}");
-        assert!(!serde_json::to_string(&events).unwrap().contains(text));
-        events
-    };
-    let events = check(
-        &mut c,
+    let mut c = Controller::new(temp.path().join(ROOT));
+    let mut r = Recorder::default();
+    let chat = temp.path().join(CHAT);
+    std::fs::write(
+        &chat,
+        "21/12/26, 9:14 - Aviso del sistema\n\
+         21/12/26, 9:15 - ALIAS_CENTINELA_UNO: TEXTO_CENTINELA_PRIMERO del martes.\n\
+         21/12/26, 9:16 - ALIAS_CENTINELA_UNO: TEXTO_CENTINELA_SEGUNDO del vertido.\n\
+         21/12/26, 9:16 - ALIAS_CENTINELA_DOS: TEXTO_CENTINELA_TERCERO de mañana.\n",
+    )
+    .unwrap();
+    locked_polling_and_refusal(&mut r, &mut c, &d);
+    source_imports_and_reviews(&mut r, &mut c, &d, chat);
+    let (id, initial) = source_issues_and_retries(&mut r, &mut c, &d, temp.path());
+    let request =
+        viewer_accepts_requests_and_compares(&mut r, &mut c, &d, temp.path(), initial, &id);
+    let grant = source_decides(&mut r, &mut c, &d, temp.path(), request);
+    viewer_incorporates_scans_deletes_and_locks(&mut r, &mut c, &d, &id, grant);
+    demo_and_panic(&mut r, &mut c, &d);
+    assert_every_action_was_an_operation(&r);
+    assert_controller_transitions(&r);
+    assert_nothing_private(&mut r, temp.path());
+}
+
+/// La acción falla con ese código y ese texto, que no sale en el registro. Devuelve los eventos.
+fn assert_failure(
+    c: &mut Controller,
+    d: &Dialog,
+    action: Action,
+    code: &str,
+    text: &str,
+) -> Vec<Value> {
+    let name = action.name();
+    let (view, events) = capture(|| c.dispatch(action, d));
+    assert_eq!(view.error.as_deref(), Some(text), "{name}");
+    let done = named(&events, "operation.completed");
+    assert_eq!(done.len(), 1, "{name}");
+    assert_eq!(done[0]["operation"], name);
+    assert_eq!(done[0]["outcome"], "error", "{name}");
+    assert_eq!(done[0]["error_code"], code, "{name}");
+    assert_eq!(done[0]["level"], "WARN", "{name}");
+    assert!(!serde_json::to_string(&events).unwrap().contains(text));
+    events
+}
+/// Almacén bloqueado, sin modo y frases que no sirven para crear.
+fn locked_and_unlock_failures(c: &mut Controller, d: &Dialog) {
+    let events = assert_failure(
+        c,
+        d,
         Action::List { page: 0 },
         "UI_LOCKED",
         "Desbloquea el almacén",
@@ -382,8 +437,9 @@ fn diag_failures_record_error_code_and_keep_user_text() {
     assert_eq!(denied.len(), 1);
     assert_eq!(denied[0]["reason"], "locked");
     assert_eq!(denied[0]["level"], "DEBUG");
-    check(
-        &mut c,
+    assert_failure(
+        c,
+        d,
         Action::Unlock {
             phrase: "frase sintética de pruebas desktop".into(),
             confirmation: None,
@@ -392,14 +448,15 @@ fn diag_failures_record_error_code_and_keep_user_text() {
         "Elige un modo",
     );
     run(
-        &mut c,
+        c,
         Action::SelectMode {
             mode: DesktopMode::Viewer,
         },
-        &d,
+        d,
     );
-    check(
-        &mut c,
+    assert_failure(
+        c,
+        d,
         Action::Unlock {
             phrase: "frase sintética de pruebas desktop".into(),
             confirmation: None,
@@ -407,8 +464,9 @@ fn diag_failures_record_error_code_and_keep_user_text() {
         "UI_CONFIRMATION",
         "Repite la frase para crear el almacén",
     );
-    check(
-        &mut c,
+    assert_failure(
+        c,
+        d,
         Action::Unlock {
             phrase: "corta".into(),
             confirmation: Some("corta".into()),
@@ -416,9 +474,13 @@ fn diag_failures_record_error_code_and_keep_user_text() {
         "VAULT_PHRASE",
         "Revisa la frase y su confirmación (15 caracteres a 512 bytes)",
     );
-    unlock(&mut c, DesktopMode::Viewer, &d);
-    let events = check(
-        &mut c,
+}
+/// Acción del otro modo y acciones sin expediente o sin ejemplo abierto.
+fn wrong_mode_and_missing_state(c: &mut Controller, d: &Dialog) {
+    unlock(c, DesktopMode::Viewer, d);
+    let events = assert_failure(
+        c,
+        d,
         Action::Import {},
         "UI_MODE",
         "Esta operación pertenece al otro modo",
@@ -427,27 +489,34 @@ fn diag_failures_record_error_code_and_keep_user_text() {
         named(&events, "session.guard_denied")[0]["reason"],
         "wrong_mode"
     );
-    check(
-        &mut c,
+    assert_failure(
+        c,
+        d,
         Action::Compare { id: "x".into() },
         "UI_STATE",
         "Abre un expediente",
     );
-    check(
-        &mut c,
+    assert_failure(
+        c,
+        d,
         Action::Delete { confirmed: true },
         "UI_STATE",
         "Abre un expediente",
     );
-    check(
-        &mut c,
+    assert_failure(
+        c,
+        d,
         Action::DemoStep { approve: true },
         "UI_STATE",
         "Abre el ejemplo ficticio",
     );
-    unlock(&mut c, DesktopMode::Source, &d);
-    check(
-        &mut c,
+}
+/// Confirmaciones incompletas, revisión sin importar y un TXT ilegible, que conserva el código tipado de la capa de importación.
+fn source_confirmation_and_import_failures(c: &mut Controller, d: &Dialog, temp: &std::path::Path) {
+    unlock(c, DesktopMode::Source, d);
+    assert_failure(
+        c,
+        d,
         Action::AcceptRange {
             boundaries: true,
             participants: false,
@@ -456,8 +525,9 @@ fn diag_failures_record_error_code_and_keep_user_text() {
         "UI_CONFIRMATION",
         "Confirma los límites, participantes y advertencias",
     );
-    check(
-        &mut c,
+    assert_failure(
+        c,
+        d,
         Action::ReviewPage {
             page: usize::MAX,
             query: String::new(),
@@ -466,16 +536,26 @@ fn diag_failures_record_error_code_and_keep_user_text() {
         "Importa una conversación",
     );
     // Un TXT ilegible conserva el código tipado de la capa de importación.
-    let broken = temp.path().join("roto.txt");
+    let broken = temp.join("roto.txt");
     std::fs::write(&broken, [0xff, 0xfe, 0x00]).unwrap();
     d.open.borrow_mut().push_back(broken);
-    let (view, events) = capture(|| c.dispatch(Action::Import {}, &d));
+    let (view, events) = capture(|| c.dispatch(Action::Import {}, d));
     let code = named(&events, "operation.completed")[0]["error_code"]
         .as_str()
         .unwrap()
         .to_owned();
     assert!(code.starts_with("IMP_") || code == "APP_INPUT", "{code}");
     assert!(view.error.is_some());
+}
+#[test]
+fn diag_failures_record_error_code_and_keep_user_text() {
+    let _serial = crate::test_support::TEST_LOCK.lock();
+    let temp = tempfile::tempdir().unwrap();
+    let d = dialogs();
+    let mut c = Controller::new(temp.path().join("vaults"));
+    locked_and_unlock_failures(&mut c, &d);
+    wrong_mode_and_missing_state(&mut c, &d);
+    source_confirmation_and_import_failures(&mut c, &d, temp.path());
 }
 
 #[test]
