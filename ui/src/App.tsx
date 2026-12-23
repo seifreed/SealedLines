@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { DuressDialog, PanicDialog } from "./Protection";
 import { reportUiError } from "./report";
 import type { Action, CaseView, Exposure, Line, Preview, View } from "./types";
 
@@ -169,6 +170,7 @@ export function App() {
       body: string;
       action: Action;
     } | null>(null);
+  const [panel, setPanel] = useState<"panic" | "duress" | null>(null);
   const sequence = useRef(0),
     working = useRef(false),
     lastInteraction = useRef(0);
@@ -208,6 +210,7 @@ export function App() {
         message: "Almacén bloqueado. Vuelve a elegir el modo.",
       });
       setConfirm(null);
+      setPanel(null);
     };
     const subscribe = (name: string, handler: () => void) => {
       const subscription = listen(name, handler);
@@ -223,6 +226,7 @@ export function App() {
     const blur = () => {
       setCovered(true);
       setConfirm(null);
+      setPanel(null);
     };
     const focus = () => {
       void act({ type: "status" }).then((ok) => {
@@ -268,6 +272,7 @@ export function App() {
     setChecks([false, false, false]);
     setAll(false);
     setConfirm(null);
+    setPanel(null);
   }
   useEffect(() => {
     if (screen.type !== "import") setQuery("");
@@ -686,6 +691,9 @@ export function App() {
             <button onClick={() => send({ type: "lock" })}>Bloquear</button>
           )}
           <button onClick={() => send({ type: "home" })}>Salir del modo</button>
+          <button className="danger" onClick={() => setPanel("panic")}>
+            Borrado de pánico
+          </button>
         </div>
       </header>
       {covered ? (
@@ -833,6 +841,9 @@ export function App() {
                       {view.mode === "source"
                         ? "Abrir petición"
                         : "Abrir entrega o ampliación"}
+                    </button>
+                    <button onClick={() => setPanel("duress")}>
+                      Frase de coacción
                     </button>
                   </div>
                 </div>
@@ -1277,6 +1288,25 @@ export function App() {
         >
           <p>{confirm.body}</p>
         </Confirm>
+      )}
+      {panel === "panic" && !covered && (
+        <PanicDialog
+          mode={view.mode}
+          onCancel={() => setPanel(null)}
+          onAction={(action) => {
+            setPanel(null);
+            send(action);
+          }}
+        />
+      )}
+      {panel === "duress" && !covered && !view.locked && (
+        <DuressDialog
+          onCancel={() => setPanel(null)}
+          onAction={(action) => {
+            setPanel(null);
+            send(action);
+          }}
+        />
       )}
     </>
   );
