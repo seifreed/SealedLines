@@ -1,7 +1,8 @@
 //! Controlador local sin ventana. React solo recibe proyecciones por lista positiva.
 use crate::{
     Comparison, Document, FrozenLine, SourceCase, SourcePreview, ViewerCase, VisibleLine,
-    app::{self, AppError, ExportResult},
+    app::{self, AppError, ExportResult, Output},
+    codes::{self, Assembler, CodeError, Matrix, Progress},
     read_compact, read_document,
     transcript::{ImportError, ImportSession, RangeReview, Warning},
     vault::{Mode, Vault, VaultError},
@@ -73,8 +74,20 @@ pub enum Action {
     Commit {
         preview_id: String,
         confirm_all: bool,
+        /// Mostrar la salida como códigos en lugar de guardar un archivo.
+        #[serde(default)]
+        codes: bool,
     },
     ChooseExchange {},
+    CodesDone {},
+    ScanStart {},
+    ScanFrame {
+        width: usize,
+        height: usize,
+        /// Luminancia por filas, un byte por píxel, en base64.
+        luma: String,
+    },
+    ScanCancel {},
     AcceptDelivery {
         preview_id: String,
     },
@@ -82,9 +95,13 @@ pub enum Action {
         preview_id: String,
         approve: bool,
         confirm_all: bool,
+        #[serde(default)]
+        codes: bool,
     },
     Request {
         position: u16,
+        #[serde(default)]
+        codes: bool,
     },
     Compare {
         id: String,
@@ -134,6 +151,10 @@ impl Action {
             Self::PreviewInitial { .. } => "preview_initial",
             Self::Commit { .. } => "commit",
             Self::ChooseExchange {} => "choose_exchange",
+            Self::CodesDone {} => "codes_done",
+            Self::ScanStart {} => "scan_start",
+            Self::ScanFrame { .. } => "scan_frame",
+            Self::ScanCancel {} => "scan_cancel",
             Self::AcceptDelivery { .. } => "accept_delivery",
             Self::Decide { .. } => "decide",
             Self::Request { .. } => "request",
@@ -150,10 +171,13 @@ impl Action {
             Self::DemoRecipient {} => "demo_recipient",
         }
     }
-    /// Sondeo periódico o señal de actividad: no describe una decisión del
-    /// usuario y llega hasta una vez por segundo.
+    /// Sondeo periódico, señal de actividad o imagen de la cámara: no describe
+    /// una decisión del usuario y llega varias veces por segundo.
     fn is_polling(&self) -> bool {
-        matches!(self, Self::Status {} | Self::Interact {})
+        matches!(
+            self,
+            Self::Status {} | Self::Interact {} | Self::ScanFrame { .. }
+        )
     }
 }
 /// Fallo de una acción: `message` es el texto que ve el usuario y `code` el
@@ -186,6 +210,14 @@ impl From<ImportError> for Failure {
         }
     }
 }
+impl From<CodeError> for Failure {
+    fn from(error: CodeError) -> Self {
+        Self {
+            message: error.to_string(),
+            code: error.code(),
+        }
+    }
+}
 impl From<AppError> for Failure {
     fn from(error: AppError) -> Self {
         Self {
@@ -207,6 +239,15 @@ fn demo_internal(error: impl std::fmt::Display) -> Failure {
     Failure {
         message: error.to_string(),
         code: "DEMO_INTERNAL",
+    }
+}
+/// Medio de una salida: códigos en pantalla o la ruta elegida en el diálogo.
+/// Sin códigos y sin ruta, la persona canceló.
+fn output(codes: bool, path: &Option<PathBuf>) -> Option<Output<'_>> {
+    if codes {
+        Some(Output::Codes)
+    } else {
+        path.as_deref().map(Output::File)
     }
 }
 fn mode_token(mode: Option<DesktopMode>) -> &'static str {
@@ -354,6 +395,17 @@ pub enum Screen {
     Preview {
         preview: PreviewView,
     },
+    /// Una salida ya reservada, como códigos para la cámara del otro equipo.
+    Codes {
+        kind: String,
+        bytes: usize,
+        frames: Vec<Matrix>,
+    },
+    /// Lector con cámara abierto: tramas distintas leídas y total anunciado.
+    Scan {
+        received: usize,
+        total: usize,
+    },
     Demo {
         stage: u8,
         lines: Vec<Line>,
@@ -394,6 +446,13 @@ struct Ticket {
     created: SystemTime,
     pending: Pending,
 }
+/// Lectura con cámara en curso. Solo existe mientras la pantalla del lector
+/// está abierta; no guarda imágenes.
+struct Scan {
+    assembler: Assembler,
+    /// Último rechazo anotado: el mismo motivo no se repite en cada imagen.
+    rejected: Option<CodeError>,
+}
 struct Demo {
     files: Vec<String>,
     source: SourceCase,
@@ -412,6 +471,7 @@ pub struct Controller {
     ticket: Option<Ticket>,
     current: Option<String>,
     demo: Option<Demo>,
+    scan: Option<Scan>,
     screen: Screen,
     message: String,
     last_activity: SystemTime,
@@ -428,6 +488,7 @@ impl Controller {
             ticket: None,
             current: None,
             demo: None,
+            scan: None,
             screen: Screen::Home {},
             message: String::new(),
             last_activity: SystemTime::now(),
@@ -464,6 +525,7 @@ impl Controller {
         self.ticket = None;
         self.current = None;
         self.demo = None;
+        self.scan = None;
         self.screen = if self.mode.is_some() {
             Screen::Unlock {
                 exists: self.path().is_ok_and(|p| p.exists()),
@@ -553,7 +615,9 @@ impl Controller {
         };
         let _operation = span.enter();
         self.check_time();
-        if !matches!(action, Action::Status {}) {
+        // Ni el sondeo ni las imágenes de la cámara cuentan como actividad de
+        // la persona: no aplazan el bloqueo por inactividad.
+        if !matches!(action, Action::Status {} | Action::ScanFrame { .. }) {
             self.last_activity = SystemTime::now();
         }
         match self.handle(action, dialogs) {
@@ -774,6 +838,11 @@ impl Controller {
                 result = "pending",
                 "Exportación sin confirmar; puede repetirse desde las salidas"
             ),
+            ExportResult::Reserved { .. } => tracing::info!(
+                event_name = "delivery.export_result",
+                result = "reserved",
+                "Salida reservada sin archivo para mostrarla como códigos"
+            ),
         }
         match result {
             ExportResult::Cancelled => {
@@ -798,10 +867,218 @@ impl Controller {
                 self.draft = None;
                 self.open_case(receipt_id)?;
             }
+            ExportResult::Reserved {
+                receipt_id,
+                operation_id,
+            } => {
+                self.draft = None;
+                // Si algo impide dibujarla, la salida sigue en el expediente.
+                self.open_case(receipt_id.clone())?;
+                self.show_codes(receipt_id, &operation_id)?;
+            }
         }
         Ok(())
     }
+    /// Muestra como códigos los bytes exactos de una salida ya reservada.
+    fn show_codes(&mut self, id: String, operation: &str) -> Result<(), Failure> {
+        let bytes = self.vault()?.outbox(&id, operation)?;
+        let frames = codes::matrices(&bytes)?;
+        let kind = match read_document(Document::Envelope, &bytes)?["kind"].as_str() {
+            Some("request") => "request",
+            Some("initial") => "initial",
+            Some("grant") => "grant",
+            _ => return Err(fail("UI_DOCUMENT", "Formato incompatible")),
+        };
+        tracing::info!(
+            event_name = "codes.shown",
+            kind,
+            count = frames.len(),
+            bytes = bytes.len(),
+            "Salida mostrada como códigos; no se ha escrito un archivo"
+        );
+        self.current = Some(id);
+        self.ticket = None;
+        self.message = "Muestra estos códigos a la cámara del otro equipo. No se ha escrito ningún archivo y esto no confirma su recepción".into();
+        self.screen = Screen::Codes {
+            kind: kind.into(),
+            bytes: bytes.len(),
+            frames,
+        };
+        Ok(())
+    }
+    /// Cierra el lector y vuelve al expediente abierto o a la lista.
+    fn leave_scan(&mut self) -> Result<(), Failure> {
+        self.scan = None;
+        match self.current.clone() {
+            Some(id) => self.open_case(id),
+            None => self.list(0),
+        }
+    }
+    /// Una imagen de la cámara: busca códigos, incorpora las tramas y, con el
+    /// envío completo, lo abre igual que un archivo elegido en el diálogo.
+    fn scan_frame(&mut self, width: usize, height: usize, luma: &str) -> Result<(), Failure> {
+        use base64::{Engine, prelude::BASE64_STANDARD};
+        self.vault()?;
+        if self.scan.is_none() {
+            if matches!(self.screen, Screen::Scan { .. }) {
+                self.leave_scan()?;
+            }
+            return Err(fail("UI_STATE", "Abre de nuevo el lector de códigos"));
+        }
+        if luma.len() > codes::MAX_PIXELS.div_ceil(3) * 4 {
+            return Err(CodeError::Image.into());
+        }
+        let luma = BASE64_STANDARD.decode(luma).map_err(|_| CodeError::Image)?;
+        let mut rejected = None;
+        for content in codes::read_image(width, height, &luma)? {
+            let Some(scan) = self.scan.as_mut() else {
+                break;
+            };
+            match scan.assembler.push(&content) {
+                Ok(Progress::Partial { received, total }) => {
+                    self.screen = Screen::Scan { received, total };
+                }
+                Ok(Progress::Complete(bytes)) => {
+                    tracing::info!(
+                        event_name = "codes.received",
+                        bytes = bytes.len(),
+                        "Envío por códigos completo; pasa a la comprobación habitual"
+                    );
+                    self.message = "Códigos leídos. La cámara se ha cerrado".into();
+                    self.leave_scan()?;
+                    return self.open_exchange(bytes);
+                }
+                Err(error) => {
+                    if error == CodeError::Digest {
+                        self.screen = Screen::Scan {
+                            received: 0,
+                            total: 0,
+                        };
+                    }
+                    rejected = Some(error);
+                }
+            }
+        }
+        if let Some(error) = rejected {
+            if let Some(scan) = self.scan.as_mut()
+                && scan.rejected != Some(error)
+            {
+                scan.rejected = Some(error);
+                tracing::warn!(
+                    event_name = "codes.frame_rejected",
+                    error_code = error.code(),
+                    "Código leído y rechazado; la lectura continúa"
+                );
+            }
+            return Err(error.into());
+        }
+        Ok(())
+    }
+    /// Bytes de un archivo de intercambio, vengan del diálogo o de la cámara:
+    /// las mismas comprobaciones y la misma vista de decisión.
+    fn open_exchange(&mut self, bytes: Vec<u8>) -> Result<(), Failure> {
+        let envelope = read_document(Document::Envelope, &bytes)?;
+        let kind = envelope["kind"]
+            .as_str()
+            .ok_or_else(|| fail("UI_DOCUMENT", "Formato incompatible"))?;
+        // El tipo viene del archivo: solo se registra como palabra fija.
+        let kind_token = match kind {
+            "request" => "request",
+            "initial" => "initial",
+            "grant" => "grant",
+            _ => "other",
+        };
+        let source = self.mode == Some(DesktopMode::Source);
+        let size = bytes.len();
+        if source != (kind_token == "request") || kind_token == "other" {
+            tracing::warn!(
+                event_name = "exchange.kind_rejected",
+                mode = mode_token(self.mode),
+                kind = kind_token,
+                bytes = bytes.len(),
+                "El tipo de archivo no corresponde a este modo"
+            );
+        }
+        if self.mode == Some(DesktopMode::Source) {
+            self.role(DesktopMode::Source)?;
+            if kind != "request" {
+                return Err(fail(
+                    "UI_EXCHANGE_KIND",
+                    "En este modo solo se abren peticiones",
+                ));
+            }
+            let id = envelope["receiptId"]
+                .as_str()
+                .ok_or_else(|| fail("UI_DOCUMENT", "Referencia inválida"))?
+                .to_owned();
+            let source = self.vault()?.load_source(&id)?;
+            let preview = source.preview_request(&bytes)?;
+            let view = Self::source_preview(&source, &preview, "grant");
+            self.current = Some(id.clone());
+            self.show_ticket(Pending::Grant { id, preview }, view);
+        } else {
+            self.role(DesktopMode::Viewer)?;
+            let (id, positions, initial) = if kind == "initial" {
+                let verified = verify_initial(&bytes)?;
+                (verified.receipt_id().to_owned(), verified.positions(), true)
+            } else if kind == "grant" {
+                let (_, payload) = read_compact(
+                    envelope["delivery"]
+                        .as_str()
+                        .ok_or_else(|| fail("UI_DOCUMENT", "Entrega inválida"))?,
+                )?;
+                let payload = read_document(Document::Delivery, &payload)?;
+                let id = payload["receiptId"]
+                    .as_str()
+                    .ok_or_else(|| fail("UI_DOCUMENT", "Referencia inválida"))?
+                    .to_owned();
+                let mut candidate = self.vault()?.load_viewer(&id)?;
+                // Candidato desechable: mismas comprobaciones, sin
+                // anunciar una incorporación que no se guarda.
+                candidate.preview_delivery(&bytes)?;
+                let positions = payload["slots"]
+                    .as_array()
+                    .ok_or_else(|| fail("UI_DOCUMENT", "Posiciones inválidas"))?
+                    .iter()
+                    .map(|n| n.as_u64().unwrap_or(0) as u16)
+                    .collect();
+                (id, positions, false)
+            } else {
+                return Err(fail(
+                    "UI_EXCHANGE_KIND",
+                    "En este modo solo se abren entregas o ampliaciones",
+                ));
+            };
+            let view = PreviewView {
+                exposure: None,
+                id: String::new(),
+                purpose: "delivery".into(),
+                receipt_id: id.clone(),
+                label: None,
+                lines: Vec::new(),
+                cumulative: Vec::new(),
+                positions,
+                all_visible: false,
+                previously_denied: false,
+            };
+            self.show_ticket(Pending::Delivery { id, bytes, initial }, view);
+        }
+        // Solo tras superar el modo y las comprobaciones: el archivo
+        // queda a la espera de la decisión, sin aceptar todavía.
+        tracing::info!(
+            event_name = "exchange.opened",
+            mode = mode_token(self.mode),
+            kind = kind_token,
+            bytes = size,
+            "Archivo de intercambio comprobado; pendiente de decisión"
+        );
+        Ok(())
+    }
     fn handle(&mut self, action: Action, dialogs: &dyn Dialogs) -> Result<(), Failure> {
+        // Cualquier otra acción cierra el lector: no sobrevive a un cambio de pantalla.
+        if !action.is_polling() && !matches!(action, Action::ScanCancel {}) {
+            self.scan = None;
+        }
         match action {
             Action::Status {} => {}
             Action::Interact {} => {
@@ -968,24 +1245,24 @@ impl Controller {
             Action::Commit {
                 preview_id,
                 confirm_all,
+                codes,
             } => {
                 self.vault()?;
-                let path = dialogs.save("entrega.slines");
+                let path = if codes {
+                    None
+                } else {
+                    dialogs.save("entrega.slines")
+                };
                 self.vault()?;
+                let output = output(codes, &path);
                 let pending = self.ticket(&preview_id)?;
                 let result = match pending {
                     Pending::Initial { source, preview } => {
                         self.role(DesktopMode::Source)?;
-                        app::commit_initial(
-                            self.vault()?,
-                            *source,
-                            preview,
-                            path.as_deref(),
-                            confirm_all,
-                        )?
+                        app::commit_initial(self.vault()?, *source, preview, output, confirm_all)?
                     }
                     Pending::Retry { id, operation } => {
-                        app::retry_export(self.vault()?, &id, &operation, path.as_deref())?
+                        app::retry_export(self.vault()?, &id, &operation, output)?
                     }
                     _ => return Err(fail("UI_TICKET", "La vista no corresponde a esta decisión")),
                 };
@@ -1004,102 +1281,52 @@ impl Controller {
                 }
                 if let Some(path) = path {
                     let bytes = app::read_exchange(&path)?;
-                    let envelope = read_document(Document::Envelope, &bytes)?;
-                    let kind = envelope["kind"]
-                        .as_str()
-                        .ok_or_else(|| fail("UI_DOCUMENT", "Formato incompatible"))?;
-                    // El tipo viene del archivo: solo se registra como palabra fija.
-                    let kind_token = match kind {
-                        "request" => "request",
-                        "initial" => "initial",
-                        "grant" => "grant",
-                        _ => "other",
-                    };
-                    let source = self.mode == Some(DesktopMode::Source);
-                    let size = bytes.len();
-                    if source != (kind_token == "request") || kind_token == "other" {
-                        tracing::warn!(
-                            event_name = "exchange.kind_rejected",
-                            mode = mode_token(self.mode),
-                            kind = kind_token,
-                            bytes = bytes.len(),
-                            "El tipo de archivo no corresponde a este modo"
-                        );
-                    }
-                    if self.mode == Some(DesktopMode::Source) {
-                        self.role(DesktopMode::Source)?;
-                        if kind != "request" {
-                            return Err(fail(
-                                "UI_EXCHANGE_KIND",
-                                "En este modo solo se abren peticiones",
-                            ));
-                        }
-                        let id = envelope["receiptId"]
-                            .as_str()
-                            .ok_or_else(|| fail("UI_DOCUMENT", "Referencia inválida"))?
-                            .to_owned();
-                        let source = self.vault()?.load_source(&id)?;
-                        let preview = source.preview_request(&bytes)?;
-                        let view = Self::source_preview(&source, &preview, "grant");
-                        self.current = Some(id.clone());
-                        self.show_ticket(Pending::Grant { id, preview }, view);
-                    } else {
-                        self.role(DesktopMode::Viewer)?;
-                        let (id, positions, initial) = if kind == "initial" {
-                            let verified = verify_initial(&bytes)?;
-                            (verified.receipt_id().to_owned(), verified.positions(), true)
-                        } else if kind == "grant" {
-                            let (_, payload) = read_compact(
-                                envelope["delivery"]
-                                    .as_str()
-                                    .ok_or_else(|| fail("UI_DOCUMENT", "Entrega inválida"))?,
-                            )?;
-                            let payload = read_document(Document::Delivery, &payload)?;
-                            let id = payload["receiptId"]
-                                .as_str()
-                                .ok_or_else(|| fail("UI_DOCUMENT", "Referencia inválida"))?
-                                .to_owned();
-                            let mut candidate = self.vault()?.load_viewer(&id)?;
-                            // Candidato desechable: mismas comprobaciones, sin
-                            // anunciar una incorporación que no se guarda.
-                            candidate.preview_delivery(&bytes)?;
-                            let positions = payload["slots"]
-                                .as_array()
-                                .ok_or_else(|| fail("UI_DOCUMENT", "Posiciones inválidas"))?
-                                .iter()
-                                .map(|n| n.as_u64().unwrap_or(0) as u16)
-                                .collect();
-                            (id, positions, false)
-                        } else {
-                            return Err(fail(
-                                "UI_EXCHANGE_KIND",
-                                "En este modo solo se abren entregas o ampliaciones",
-                            ));
-                        };
-                        let view = PreviewView {
-                            exposure: None,
-                            id: String::new(),
-                            purpose: "delivery".into(),
-                            receipt_id: id.clone(),
-                            label: None,
-                            lines: Vec::new(),
-                            cumulative: Vec::new(),
-                            positions,
-                            all_visible: false,
-                            previously_denied: false,
-                        };
-                        self.show_ticket(Pending::Delivery { id, bytes, initial }, view);
-                    }
-                    // Solo tras superar el modo y las comprobaciones: el archivo
-                    // queda a la espera de la decisión, sin aceptar todavía.
+                    self.open_exchange(bytes)?;
+                }
+            }
+            Action::CodesDone {} => {
+                self.vault()?;
+                if !matches!(self.screen, Screen::Codes { .. }) {
+                    return Err(fail("UI_STATE", "No hay códigos en pantalla"));
+                }
+                self.message = "Códigos retirados. La salida sigue disponible en este expediente; mostrarla no confirma su recepción".into();
+                self.open_case(self.id()?)?;
+            }
+            Action::ScanStart {} => {
+                self.vault()?;
+                self.ticket = None;
+                self.scan = Some(Scan {
+                    assembler: Assembler::new(),
+                    rejected: None,
+                });
+                tracing::info!(
+                    event_name = "codes.scan_started",
+                    mode = mode_token(self.mode),
+                    "Lector de códigos abierto"
+                );
+                self.message =
+                    "Apunta la cámara a los códigos del otro equipo. Las imágenes no se guardan"
+                        .into();
+                self.screen = Screen::Scan {
+                    received: 0,
+                    total: 0,
+                };
+            }
+            Action::ScanFrame {
+                width,
+                height,
+                luma,
+            } => self.scan_frame(width, height, &luma)?,
+            Action::ScanCancel {} => {
+                self.vault()?;
+                if self.scan.is_some() {
                     tracing::info!(
-                        event_name = "exchange.opened",
-                        mode = mode_token(self.mode),
-                        kind = kind_token,
-                        bytes = size,
-                        "Archivo de intercambio comprobado; pendiente de decisión"
+                        event_name = "codes.scan_cancelled",
+                        "Lector de códigos cerrado sin completar un envío"
                     );
                 }
+                self.message = "Lectura cancelada. La cámara se ha cerrado".into();
+                self.leave_scan()?;
             }
             Action::AcceptDelivery { preview_id } => {
                 self.role(DesktopMode::Viewer)?;
@@ -1164,9 +1391,10 @@ impl Controller {
                 preview_id,
                 approve,
                 confirm_all,
+                codes,
             } => {
                 self.role(DesktopMode::Source)?;
-                let path = if approve {
+                let path = if approve && !codes {
                     dialogs.save("ampliacion.slines")
                 } else {
                     None
@@ -1180,7 +1408,7 @@ impl Controller {
                     &id,
                     preview,
                     approve,
-                    path.as_deref(),
+                    output(codes, &path),
                     confirm_all,
                 )?;
                 // Guardado cancelado: no hay decisión que anotar.
@@ -1193,12 +1421,16 @@ impl Controller {
                 }
                 self.finish_export(result)?;
             }
-            Action::Request { position } => {
+            Action::Request { position, codes } => {
                 self.role(DesktopMode::Viewer)?;
                 let id = self.id()?;
-                let path = dialogs.save("solicitud.slines");
+                let path = if codes {
+                    None
+                } else {
+                    dialogs.save("solicitud.slines")
+                };
                 self.vault()?;
-                let result = app::make_request(self.vault()?, &id, position, path.as_deref())?;
+                let result = app::make_request(self.vault()?, &id, position, output(codes, &path))?;
                 // Guardado cancelado: no se ha creado ninguna petición.
                 if result != ExportResult::Cancelled {
                     tracing::info!(
@@ -1697,6 +1929,7 @@ mod tests {
             Action::Commit {
                 preview_id: ticket.clone(),
                 confirm_all: false,
+                codes: false,
             },
             &d,
         );
@@ -1708,7 +1941,8 @@ mod tests {
             c.dispatch(
                 Action::Commit {
                     preview_id: ticket,
-                    confirm_all: false
+                    confirm_all: false,
+                    codes: false
                 },
                 &d
             )
@@ -1729,7 +1963,14 @@ mod tests {
         assert!(!json.contains("Iris"));
         let request = temp.path().join("request.slines");
         d.save.borrow_mut().push_back(request.clone());
-        run(&mut c, Action::Request { position: 2 }, &d);
+        run(
+            &mut c,
+            Action::Request {
+                position: 2,
+                codes: false,
+            },
+            &d,
+        );
         run(&mut c, Action::CancelRequest { position: 2 }, &d);
         run(&mut c, Action::ReactivateRequest { position: 2 }, &d);
         unlock(&mut c, DesktopMode::Source, &d);
@@ -1743,6 +1984,7 @@ mod tests {
                 preview_id: ticket,
                 approve: true,
                 confirm_all: false,
+                codes: false,
             },
             &d,
         );
@@ -1806,7 +2048,8 @@ mod tests {
             c.dispatch(
                 Action::Commit {
                     preview_id: id,
-                    confirm_all: true
+                    confirm_all: true,
+                    codes: false
                 },
                 &d
             )
@@ -1903,7 +2146,7 @@ mod tests {
     use tracing::level_filters::LevelFilter;
 
     /// Etiqueta serde y JSON mínimo de cada variante.
-    const ACTIONS: [(&str, &str); 30] = [
+    const ACTIONS: [(&str, &str); 34] = [
         ("status", r#"{"type":"status"}"#),
         ("interact", r#"{"type":"interact"}"#),
         ("home", r#"{"type":"home"}"#),
@@ -1938,6 +2181,13 @@ mod tests {
             r#"{"type":"commit","preview_id":"x","confirm_all":false}"#,
         ),
         ("choose_exchange", r#"{"type":"choose_exchange"}"#),
+        ("codes_done", r#"{"type":"codes_done"}"#),
+        ("scan_start", r#"{"type":"scan_start"}"#),
+        (
+            "scan_frame",
+            r#"{"type":"scan_frame","width":64,"height":64,"luma":""}"#,
+        ),
+        ("scan_cancel", r#"{"type":"scan_cancel"}"#),
         (
             "accept_delivery",
             r#"{"type":"accept_delivery","preview_id":"x"}"#,
@@ -1988,20 +2238,24 @@ mod tests {
             Action::PreviewInitial { .. } => 13,
             Action::Commit { .. } => 14,
             Action::ChooseExchange {} => 15,
-            Action::AcceptDelivery { .. } => 16,
-            Action::Decide { .. } => 17,
-            Action::Request { .. } => 18,
-            Action::Compare { .. } => 19,
-            Action::CancelRequest { .. } => 20,
-            Action::ReactivateRequest { .. } => 21,
-            Action::Retry { .. } => 22,
-            Action::Delete { .. } => 23,
-            Action::ShareAgain {} => 24,
-            Action::Discard {} => 25,
-            Action::Demo {} => 26,
-            Action::DemoStep { .. } => 27,
-            Action::DemoCheck { .. } => 28,
-            Action::DemoRecipient {} => 29,
+            Action::CodesDone {} => 16,
+            Action::ScanStart {} => 17,
+            Action::ScanFrame { .. } => 18,
+            Action::ScanCancel {} => 19,
+            Action::AcceptDelivery { .. } => 20,
+            Action::Decide { .. } => 21,
+            Action::Request { .. } => 22,
+            Action::Compare { .. } => 23,
+            Action::CancelRequest { .. } => 24,
+            Action::ReactivateRequest { .. } => 25,
+            Action::Retry { .. } => 26,
+            Action::Delete { .. } => 27,
+            Action::ShareAgain {} => 28,
+            Action::Discard {} => 29,
+            Action::Demo {} => 30,
+            Action::DemoStep { .. } => 31,
+            Action::DemoCheck { .. } => 32,
+            Action::DemoRecipient {} => 33,
         }
     }
     #[test]
@@ -2135,6 +2389,7 @@ mod tests {
             Action::Commit {
                 preview_id: ticket,
                 confirm_all: false,
+                codes: false,
             },
             d,
         ))
@@ -2145,8 +2400,395 @@ mod tests {
         run(c, Action::AcceptDelivery { preview_id: ticket }, d);
         let request = temp.join("request.slines");
         d.save.borrow_mut().push_back(request.clone());
-        run(c, Action::Request { position: 2 }, d);
+        run(
+            c,
+            Action::Request {
+                position: 2,
+                codes: false,
+            },
+            d,
+        );
         (id, request)
+    }
+
+    /// Imagen de cámara sintética con el código de una trama.
+    fn frame_action(matrix: &Matrix) -> Action {
+        use base64::{Engine, prelude::BASE64_STANDARD};
+        let (width, height, luma) = codes::render(matrix, 4, 24);
+        Action::ScanFrame {
+            width,
+            height,
+            luma: BASE64_STANDARD.encode(luma),
+        }
+    }
+    fn blank_frame() -> Action {
+        use base64::{Engine, prelude::BASE64_STANDARD};
+        Action::ScanFrame {
+            width: 64,
+            height: 64,
+            luma: BASE64_STANDARD.encode([200u8; 64 * 64]),
+        }
+    }
+    fn frames_of(view: View, expected: &str) -> Vec<Matrix> {
+        let Screen::Codes { kind, frames, .. } = view.screen else {
+            panic!("Pantalla de códigos")
+        };
+        assert_eq!(kind, expected);
+        frames
+    }
+    /// Enseña todas las tramas al lector, de la última a la primera.
+    fn scan_all(c: &mut Controller, d: &Dialog, frames: &[Matrix]) -> View {
+        run(c, Action::ScanStart {}, d);
+        let mut last = None;
+        for (seen, matrix) in frames.iter().rev().enumerate() {
+            let view = run(c, frame_action(matrix), d);
+            if seen + 1 < frames.len() {
+                assert!(matches!(view.screen, Screen::Scan { received, total }
+                        if received == seen + 1 && total == frames.len()));
+            }
+            last = Some(view);
+        }
+        last.unwrap()
+    }
+    fn slines_in(directory: &std::path::Path) -> usize {
+        std::fs::read_dir(directory)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|e| e.path().extension().is_some_and(|e| e == "slines"))
+            .count()
+    }
+
+    #[test]
+    fn qr_full_exchange_by_codes_uses_the_same_checks_and_writes_no_file() {
+        let _serial = crate::vault::TEST_LOCK.lock().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let d = dialogs();
+        let mut c = Controller::new(temp.path().join("vaults"));
+
+        // Fuente: primera entrega mostrada como códigos, sin diálogo ni archivo.
+        unlock(&mut c, DesktopMode::Source, &d);
+        c.import = Some(
+            ImportSession::parse(include_bytes!("../../../examples/whatsapp/android.txt")).unwrap(),
+        );
+        run(&mut c, Action::PrepareRange { start: 2, end: 4 }, &d);
+        run(
+            &mut c,
+            Action::AcceptRange {
+                boundaries: true,
+                participants: true,
+                warnings: true,
+            },
+            &d,
+        );
+        let ticket = preview_id(run(
+            &mut c,
+            Action::PreviewInitial {
+                label: "Redacción ficticia".into(),
+                slots: vec![3],
+            },
+            &d,
+        ));
+        let (view, events) = capture(|| {
+            run(
+                &mut c,
+                Action::Commit {
+                    preview_id: ticket,
+                    confirm_all: false,
+                    codes: true,
+                },
+                &d,
+            )
+        });
+        let json = serde_json::to_string(&view).unwrap();
+        assert!(!json.contains("Si haces") && !json.contains("La cita"));
+        let initial = frames_of(view, "initial");
+        assert!(initial.len() > 1);
+        assert_eq!(
+            named(&events, "delivery.export_result")[0]["result"],
+            "reserved"
+        );
+        let shown = named(&events, "codes.shown");
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0]["kind"], "initial");
+        assert_eq!(shown[0]["count"], initial.len());
+        assert!(named(&events, "delivery.written").is_empty());
+        // El sondeo conserva los códigos en pantalla.
+        assert_eq!(
+            frames_of(run(&mut c, Action::Status {}, &d), "initial"),
+            initial
+        );
+        let case = case_of(run(&mut c, Action::CodesDone {}, &d));
+        let id = case.receipt_id.clone();
+        // La salida queda guardada y sin marcar como escrita.
+        assert_eq!(case.operations, [("initial".to_owned(), false)]);
+        let stored = c.vault.as_mut().unwrap().outbox(&id, "initial").unwrap();
+        assert_eq!(initial, codes::matrices(&stored).unwrap());
+
+        // Repetir la misma salida por códigos no vuelve a firmar: mismos códigos.
+        let ticket = preview_id(run(
+            &mut c,
+            Action::Retry {
+                operation: "initial".into(),
+            },
+            &d,
+        ));
+        let again = run(
+            &mut c,
+            Action::Commit {
+                preview_id: ticket,
+                confirm_all: false,
+                codes: true,
+            },
+            &d,
+        );
+        assert_eq!(frames_of(again, "initial"), initial);
+
+        // Lector: la cámara lee la entrega y llega al mismo resumen sin contenido.
+        unlock(&mut c, DesktopMode::Viewer, &d);
+        let (view, events) = capture(|| scan_all(&mut c, &d, &initial));
+        assert!(c.scan.is_none());
+        let json = serde_json::to_string(&view).unwrap();
+        assert!(!json.contains("Si haces"));
+        assert_eq!(named(&events, "codes.scan_started").len(), 1);
+        let received = named(&events, "codes.received");
+        assert_eq!(received.len(), 1);
+        assert_eq!(received[0]["bytes"], stored.len());
+        assert_eq!(named(&events, "exchange.opened")[0]["kind"], "initial");
+        let Screen::Preview { preview } = &view.screen else {
+            panic!("Resumen verificado")
+        };
+        assert_eq!(preview.purpose, "delivery");
+        assert_eq!(preview.positions, [3]);
+        let ticket = preview_id(view);
+        let view = run(&mut c, Action::AcceptDelivery { preview_id: ticket }, &d);
+        let json = serde_json::to_string(&view).unwrap();
+        assert!(json.contains("Si haces") && !json.contains("La cita"));
+
+        // Petición del 02 como un único código.
+        let request = frames_of(
+            run(
+                &mut c,
+                Action::Request {
+                    position: 2,
+                    codes: true,
+                },
+                &d,
+            ),
+            "request",
+        );
+        assert_eq!(request.len(), 1);
+
+        // Fuente: lee la petición, la revisa y responde con códigos.
+        unlock(&mut c, DesktopMode::Source, &d);
+        let view = scan_all(&mut c, &d, &request);
+        let Screen::Preview { preview } = &view.screen else {
+            panic!("Revisión de la petición")
+        };
+        assert_eq!(preview.purpose, "grant");
+        assert_eq!(preview.positions, [2]);
+        let grant = frames_of(
+            run(
+                &mut c,
+                Action::Decide {
+                    preview_id: preview_id(view),
+                    approve: true,
+                    confirm_all: false,
+                    codes: true,
+                },
+                &d,
+            ),
+            "grant",
+        );
+        let grant_bytes = {
+            let vault = c.vault.as_mut().unwrap();
+            let operation = vault
+                .operations(&id)
+                .unwrap()
+                .into_iter()
+                .map(|(operation, _)| operation)
+                .find(|operation| operation != "initial")
+                .unwrap();
+            vault.outbox(&id, &operation).unwrap()
+        };
+
+        // Lector: una copia alterada llega completa por la cámara y se rechaza
+        // en la verificación de siempre, sin tocar el expediente.
+        unlock(&mut c, DesktopMode::Viewer, &d);
+        run(&mut c, Action::OpenCase { id: id.clone() }, &d);
+        let mut tampered = grant_bytes.clone();
+        let middle = tampered.len() / 2;
+        tampered[middle] = if tampered[middle] == b'A' { b'B' } else { b'A' };
+        let forged = codes::matrices(&tampered).unwrap();
+        run(&mut c, Action::ScanStart {}, &d);
+        let mut rejected = None;
+        for matrix in &forged {
+            rejected = Some(c.dispatch(frame_action(matrix), &d));
+        }
+        let rejected = rejected.unwrap();
+        assert!(rejected.error.is_some());
+        assert!(c.scan.is_none());
+        let json = serde_json::to_string(&rejected).unwrap();
+        assert!(matches!(rejected.screen, Screen::Case { .. }));
+        assert!(!json.contains("Voy a denunciar"));
+
+        // Lectura real con ruido: imagen sin códigos, un código ajeno, tramas
+        // de otro envío y repeticiones. El progreso se conserva.
+        run(&mut c, Action::ScanStart {}, &d);
+        run(&mut c, blank_frame(), &d);
+        run(&mut c, frame_action(&grant[0]), &d);
+        let ((foreign, repeated), events) = capture(|| {
+            (
+                c.dispatch(frame_action(&initial[0]), &d),
+                c.dispatch(frame_action(&initial[1]), &d),
+            )
+        });
+        assert_eq!(
+            foreign.error.as_deref(),
+            Some(CodeError::Foreign.to_string().as_str())
+        );
+        assert!(repeated.error.is_some());
+        // El mismo motivo se anota una sola vez.
+        let warned = named(&events, "codes.frame_rejected");
+        assert_eq!(warned.len(), 1);
+        assert_eq!(warned[0]["error_code"], "QR_FOREIGN");
+        assert!(
+            matches!(foreign.screen, Screen::Scan { received: 1, total } if total == grant.len())
+        );
+        run(&mut c, frame_action(&grant[0]), &d);
+        let mut view = None;
+        for matrix in &grant[1..] {
+            view = Some(run(&mut c, frame_action(matrix), &d));
+        }
+        let view = run(
+            &mut c,
+            Action::AcceptDelivery {
+                preview_id: preview_id(view.unwrap()),
+            },
+            &d,
+        );
+        let json = serde_json::to_string(&view).unwrap();
+        assert!(json.contains("Voy a denunciar") && !json.contains("La cita"));
+
+        // Ningún diálogo se ha usado y no existe ningún archivo de intercambio.
+        assert_eq!(slines_in(temp.path()), 0);
+        assert!(d.save.borrow().is_empty() && d.open.borrow().is_empty());
+    }
+
+    #[test]
+    fn qr_reader_closes_on_lock_cancel_and_any_other_action() {
+        let _serial = crate::vault::TEST_LOCK.lock().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let d = dialogs();
+        let mut c = Controller::new(temp.path().join("vaults"));
+        // Bloqueado no hay lector.
+        assert!(c.dispatch(Action::ScanStart {}, &d).error.is_some());
+        assert!(c.scan.is_none());
+        unlock(&mut c, DesktopMode::Viewer, &d);
+        let view = run(&mut c, Action::ScanStart {}, &d);
+        assert!(matches!(
+            view.screen,
+            Screen::Scan {
+                received: 0,
+                total: 0
+            }
+        ));
+        // Cancelar vuelve a la lista y suelta el lector.
+        let view = run(&mut c, Action::ScanCancel {}, &d);
+        assert!(matches!(view.screen, Screen::Cases { .. }));
+        assert!(c.scan.is_none());
+        // Una imagen tardía no reabre nada ni cambia de pantalla.
+        let late = c.dispatch(blank_frame(), &d);
+        assert!(late.error.is_some());
+        assert!(matches!(late.screen, Screen::Cases { .. }));
+        // Otra acción cierra el lector.
+        run(&mut c, Action::ScanStart {}, &d);
+        run(&mut c, Action::List { page: 0 }, &d);
+        assert!(c.scan.is_none());
+        // Bloquear lo cierra y las imágenes dejan de admitirse.
+        run(&mut c, Action::ScanStart {}, &d);
+        run(&mut c, Action::Lock {}, &d);
+        assert!(c.scan.is_none());
+        let locked = c.dispatch(blank_frame(), &d);
+        assert_eq!(locked.error.as_deref(), Some("Desbloquea el almacén"));
+        assert!(matches!(locked.screen, Screen::Unlock { .. }));
+        // Las imágenes de la cámara no aplazan el bloqueo por inactividad.
+        unlock(&mut c, DesktopMode::Viewer, &d);
+        run(&mut c, Action::ScanStart {}, &d);
+        c.last_activity = SystemTime::now() - Duration::from_secs(299);
+        run(&mut c, blank_frame(), &d);
+        c.last_activity = SystemTime::now() - Duration::from_secs(301);
+        assert!(c.dispatch(blank_frame(), &d).locked);
+        assert!(c.scan.is_none());
+        // Imágenes con forma inválida: código estable y lector intacto.
+        unlock(&mut c, DesktopMode::Viewer, &d);
+        run(&mut c, Action::ScanStart {}, &d);
+        for (width, height, luma) in [
+            (64, 64, "no es base64".to_owned()),
+            (64, 65, "AAAA".to_owned()),
+            (0, 0, String::new()),
+            (64, 64, "A".repeat(2_000_000)),
+        ] {
+            let view = c.dispatch(
+                Action::ScanFrame {
+                    width,
+                    height,
+                    luma,
+                },
+                &d,
+            );
+            assert_eq!(
+                view.error.as_deref(),
+                Some(CodeError::Image.to_string().as_str())
+            );
+            assert!(matches!(view.screen, Screen::Scan { .. }));
+        }
+        assert!(c.scan.is_some());
+    }
+
+    #[test]
+    fn qr_output_too_large_for_codes_is_refused_before_reserving() {
+        let _serial = crate::vault::TEST_LOCK.lock().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let d = dialogs();
+        let mut c = Controller::new(temp.path().join("vaults"));
+        unlock(&mut c, DesktopMode::Source, &d);
+        c.draft = Some(
+            (0..8)
+                .map(|n| FrozenLine {
+                    alias: "A".into(),
+                    text: format!("Texto ficticio {n} ").repeat(400),
+                })
+                .collect(),
+        );
+        let ticket = preview_id(run(
+            &mut c,
+            Action::PreviewInitial {
+                label: "Ejemplo".into(),
+                slots: (1..=8).collect(),
+            },
+            &d,
+        ));
+        let (view, events) = capture(|| {
+            c.dispatch(
+                Action::Commit {
+                    preview_id: ticket,
+                    confirm_all: true,
+                    codes: true,
+                },
+                &d,
+            )
+        });
+        assert_eq!(
+            view.error.as_deref(),
+            Some(CodeError::TooLarge.to_string().as_str())
+        );
+        let refused = named(&events, "codes.rejected");
+        assert_eq!(refused.len(), 1);
+        assert_eq!(refused[0]["error_code"], "QR_TOO_LARGE");
+        assert_eq!(refused[0]["limit"], codes::MAX_TRANSFER);
+        // Nada se ha reservado ni guardado: sigue sin expedientes.
+        assert!(c.vault.as_ref().unwrap().list_cases(0).unwrap().is_empty());
+        assert!(named(&events, "outbox.reserve").is_empty());
     }
 
     #[test]
@@ -2241,6 +2883,7 @@ mod tests {
             Action::Commit {
                 preview_id: ticket.clone(),
                 confirm_all: false,
+                codes: false,
             },
             &d,
         ));
@@ -2250,7 +2893,8 @@ mod tests {
                 &mut c,
                 Action::Commit {
                     preview_id: ticket,
-                    confirm_all: false
+                    confirm_all: false,
+                    codes: false
                 },
                 &d
             )
@@ -2269,6 +2913,7 @@ mod tests {
             Action::Commit {
                 preview_id: ticket,
                 confirm_all: false,
+                codes: false,
             },
             &d,
         ); // exportación cancelada
@@ -2283,7 +2928,14 @@ mod tests {
         r.ok(&mut c, Action::AcceptDelivery { preview_id: ticket }, &d);
         let request = temp.path().join("request.slines");
         d.save.borrow_mut().push_back(request.clone());
-        r.ok(&mut c, Action::Request { position: 2 }, &d);
+        r.ok(
+            &mut c,
+            Action::Request {
+                position: 2,
+                codes: false,
+            },
+            &d,
+        );
         r.ok(&mut c, Action::CancelRequest { position: 2 }, &d);
         r.ok(&mut c, Action::ReactivateRequest { position: 2 }, &d);
         assert!(
@@ -2311,6 +2963,7 @@ mod tests {
                 preview_id: ticket,
                 approve: true,
                 confirm_all: false,
+                codes: false,
             },
             &d,
         );
@@ -2325,6 +2978,14 @@ mod tests {
             serde_json::to_string(&v)
                 .unwrap()
                 .contains("TEXTO_CENTINELA_SEGUNDO")
+        );
+        // Lector de códigos: se abre, recibe una imagen sin códigos y se cierra.
+        r.ok(&mut c, Action::ScanStart {}, &d);
+        r.ok(&mut c, blank_frame(), &d);
+        r.ok(&mut c, Action::ScanCancel {}, &d);
+        assert_eq!(
+            r.act(&mut c, Action::CodesDone {}, &d).error.as_deref(),
+            Some("No hay códigos en pantalla")
         );
         r.ok(&mut c, Action::Delete { confirmed: true }, &d);
         r.ok(&mut c, Action::Lock {}, &d);
@@ -2367,6 +3028,8 @@ mod tests {
             "request.reactivated",
             "receipt.compared",
             "case.deleted",
+            "codes.scan_started",
+            "codes.scan_cancelled",
             "demo.started",
             "demo.step",
             "demo.check",
@@ -2695,7 +3358,15 @@ mod tests {
         let (id, request) = exchange_until_request(&mut c, &d, temp.path());
 
         // Lector: guardar la petición se cancela. No se ha creado nada.
-        let (view, events) = capture(|| c.dispatch(Action::Request { position: 1 }, &d));
+        let (view, events) = capture(|| {
+            c.dispatch(
+                Action::Request {
+                    position: 1,
+                    codes: false,
+                },
+                &d,
+            )
+        });
         assert!(view.error.is_none());
         assert!(named(&events, "request.created").is_empty());
         assert_eq!(info_names(&events), ["delivery.export_result"]);
@@ -2714,6 +3385,7 @@ mod tests {
                     preview_id: ticket,
                     approve: true,
                     confirm_all: false,
+                    codes: false,
                 },
                 &d,
             )
@@ -2736,6 +3408,7 @@ mod tests {
                     preview_id: ticket,
                     approve: true,
                     confirm_all: false,
+                    codes: false,
                 },
                 &d,
             )
@@ -2908,6 +3581,7 @@ mod tests {
                         preview_id,
                         approve: true,
                         confirm_all: false,
+                        codes: false,
                     },
                     &d,
                 )
@@ -2972,6 +3646,7 @@ mod tests {
                         preview_id: ticket,
                         approve,
                         confirm_all: false,
+                        codes: false,
                     },
                     &d,
                 )

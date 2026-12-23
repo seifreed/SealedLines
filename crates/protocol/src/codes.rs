@@ -286,6 +286,27 @@ pub fn read_image(width: usize, height: usize, luma: &[u8]) -> Result<Vec<Vec<u8
 }
 
 #[cfg(test)]
+/// Dibuja la matriz como la vería una cámara: fondo claro, margen y escala.
+pub(crate) fn render(matrix: &Matrix, scale: usize, margin: usize) -> (usize, usize, Vec<u8>) {
+    let packed = BASE64_STANDARD.decode(&matrix.modules).unwrap();
+    let side = matrix.size * scale + 2 * margin;
+    let mut luma = vec![235u8; side * side];
+    for y in 0..matrix.size {
+        for x in 0..matrix.size {
+            let i = y * matrix.size + x;
+            if packed[i / 8] & (0x80 >> (i % 8)) != 0 {
+                for dy in 0..scale {
+                    for dx in 0..scale {
+                        luma[(margin + y * scale + dy) * side + margin + x * scale + dx] = 20;
+                    }
+                }
+            }
+        }
+    }
+    (side, side, luma)
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -304,26 +325,6 @@ mod tests {
         }
         done
     }
-    /// Dibuja la matriz como la vería una cámara: fondo claro, margen y escala.
-    fn render(matrix: &Matrix, scale: usize, margin: usize) -> (usize, usize, Vec<u8>) {
-        let packed = BASE64_STANDARD.decode(&matrix.modules).unwrap();
-        let side = matrix.size * scale + 2 * margin;
-        let mut luma = vec![235u8; side * side];
-        for y in 0..matrix.size {
-            for x in 0..matrix.size {
-                let i = y * matrix.size + x;
-                if packed[i / 8] & (0x80 >> (i % 8)) != 0 {
-                    for dy in 0..scale {
-                        for dx in 0..scale {
-                            luma[(margin + y * scale + dy) * side + margin + x * scale + dx] = 20;
-                        }
-                    }
-                }
-            }
-        }
-        (side, side, luma)
-    }
-
     #[test]
     fn qr01_round_trip_keeps_exact_bytes_at_every_boundary() {
         for length in [

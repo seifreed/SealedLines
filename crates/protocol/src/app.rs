@@ -1,7 +1,8 @@
 //! Servicio local: comprometer antes de escribir, recuperar sin volver a firmar.
 use crate::{
-    Document, Error, ImportResult, SourceCase, SourcePreview, ViewerCase, read_compact,
-    read_document,
+    Document, Error, ImportResult, SourceCase, SourcePreview, ViewerCase,
+    codes::{self, CodeError},
+    read_compact, read_document,
     transcript::{INPUT_LIMIT, ImportError, ImportSession},
     vault::{Mode, Vault, VaultError},
     verify_initial,
@@ -16,6 +17,7 @@ pub enum AppError {
     Protocol(Error),
     Vault(VaultError),
     Import(ImportError),
+    Codes(CodeError),
     Input,
 }
 impl From<Error> for AppError {
@@ -33,6 +35,11 @@ impl From<ImportError> for AppError {
         Self::Import(e)
     }
 }
+impl From<CodeError> for AppError {
+    fn from(e: CodeError) -> Self {
+        Self::Codes(e)
+    }
+}
 impl AppError {
     /// Código estable para diagnóstico; no contiene datos del usuario.
     pub fn code(&self) -> &'static str {
@@ -40,6 +47,7 @@ impl AppError {
             Self::Protocol(e) => e.code(),
             Self::Vault(e) => e.code(),
             Self::Import(e) => e.code(),
+            Self::Codes(e) => e.code(),
             Self::Input => "APP_INPUT",
         }
     }
@@ -50,6 +58,7 @@ impl std::fmt::Display for AppError {
             Self::Protocol(e) => e.fmt(f),
             Self::Vault(e) => e.fmt(f),
             Self::Import(e) => e.fmt(f),
+            Self::Codes(e) => e.fmt(f),
             Self::Input => f.write_str("Archivo incompatible o ilegible"),
         }
     }
@@ -68,6 +77,20 @@ pub enum ExportResult {
         receipt_id: String,
         operation_id: String,
     },
+    /// Salida comprometida y guardada para mostrarla como códigos, sin archivo.
+    Reserved {
+        receipt_id: String,
+        operation_id: String,
+    },
+}
+
+/// Medio elegido por la persona para una salida ya revisada.
+#[derive(Clone, Copy)]
+pub enum Output<'a> {
+    /// Archivo de intercambio en la ruta elegida en el diálogo nativo.
+    File(&'a Path),
+    /// Códigos en pantalla: se reserva la salida y no se escribe ningún archivo.
+    Codes,
 }
 
 pub fn read_exchange(path: &Path) -> Result<Vec<u8>, AppError> {
@@ -151,6 +174,7 @@ fn export_token(result: &ExportResult) -> &'static str {
         ExportResult::Denied => "denied",
         ExportResult::Written { .. } => "written",
         ExportResult::Pending { .. } => "pending",
+        ExportResult::Reserved { .. } => "reserved",
     }
 }
 fn import_token(result: ImportResult) -> &'static str {
@@ -177,18 +201,19 @@ pub fn commit_initial(
     vault: &mut Vault,
     mut source: SourceCase,
     preview: SourcePreview,
-    path: Option<&Path>,
+    output: Option<Output<'_>>,
     confirm_all: bool,
 ) -> Result<ExportResult, AppError> {
     vault.require(Mode::Source)?;
-    let Some(path) = path else {
+    let Some(output) = output else {
         return Ok(resolved!("delivery.initial", ExportResult::Cancelled));
     };
-    source
+    let bytes = source
         .decide(preview, true, confirm_all)?
         .ok_or(Error::Profile)?;
+    fits(output, bytes.len())?;
     let operation = vault.reserve_source(&source, None)?;
-    let result = publish(vault, source.receipt_id(), &operation, path)?;
+    let result = publish(vault, source.receipt_id(), &operation, output)?;
     Ok(resolved!("delivery.initial", result))
 }
 pub fn decide_request(
@@ -196,11 +221,11 @@ pub fn decide_request(
     id: &str,
     preview: SourcePreview,
     approve: bool,
-    path: Option<&Path>,
+    output: Option<Output<'_>>,
     confirm_all: bool,
 ) -> Result<ExportResult, AppError> {
     vault.require(Mode::Source)?;
-    if approve && path.is_none() {
+    if approve && output.is_none() {
         return Ok(resolved!("delivery.decision", ExportResult::Cancelled));
     }
     let mut source = vault.load_source(id)?;
@@ -209,12 +234,14 @@ pub fn decide_request(
         vault.save_source(&source)?;
         return Ok(resolved!("delivery.decision", ExportResult::Denied));
     };
+    let output = output.ok_or(AppError::Input)?;
+    fits(output, bytes.len())?;
     let envelope = read_document(Document::Envelope, &bytes)?;
     let (_, payload) = read_compact(envelope["delivery"].as_str().ok_or(Error::Format)?)?;
     let payload = read_document(Document::Delivery, &payload)?;
     let request = payload["requestId"].as_str().ok_or(Error::Format)?;
     let operation = vault.reserve_source(&source, Some(request))?;
-    let result = publish(vault, id, &operation, path.ok_or(AppError::Input)?)?;
+    let result = publish(vault, id, &operation, output)?;
     Ok(resolved!("delivery.decision", result))
 }
 pub fn accept_initial(vault: &mut Vault, bytes: &[u8]) -> Result<String, AppError> {
@@ -264,16 +291,17 @@ pub fn make_request(
     vault: &mut Vault,
     id: &str,
     position: u16,
-    path: Option<&Path>,
+    output: Option<Output<'_>>,
 ) -> Result<ExportResult, AppError> {
     vault.require(Mode::Viewer)?;
-    let Some(path) = path else {
+    let Some(output) = output else {
         return Ok(resolved!("request.make", ExportResult::Cancelled));
     };
     let mut case = vault.load_viewer(id)?;
     case.make_request(position)?;
+    fits(output, case.request_bytes(position)?.len())?;
     let operation = vault.reserve_request(&case, position)?;
-    let result = publish(vault, id, &operation, path)?;
+    let result = publish(vault, id, &operation, output)?;
     Ok(resolved!("request.make", result))
 }
 /// Una salida reservada por este mismo almacén no supera sus comprobaciones:
@@ -292,12 +320,13 @@ pub fn retry_export(
     vault: &mut Vault,
     id: &str,
     operation: &str,
-    path: Option<&Path>,
+    output: Option<Output<'_>>,
 ) -> Result<ExportResult, AppError> {
-    let Some(path) = path else {
+    let Some(output) = output else {
         return Ok(resolved!("delivery.retry", ExportResult::Cancelled));
     };
     let bytes = vault.outbox(id, operation)?;
+    fits(output, bytes.len())?;
     // La salida reservada debe ser exactamente la que el caso volvería a emitir.
     let mode = vault.mode();
     let mismatch = |step: &'static str, error: Error| outbox_mismatch(mode, step, error);
@@ -322,16 +351,40 @@ pub fn retry_export(
             return Err(mismatch("state", Error::Profile).into());
         }
     }
-    let result = publish(vault, id, operation, path)?;
+    let result = publish(vault, id, operation, output)?;
     Ok(resolved!("delivery.retry", result))
+}
+/// Antes de comprometer nada: una salida que no cabe en códigos no se reserva.
+fn fits(output: Output<'_>, length: usize) -> Result<(), AppError> {
+    if matches!(output, Output::Codes)
+        && let Err(error) = codes::check_size(length)
+    {
+        tracing::warn!(
+            event_name = "codes.rejected",
+            reason = "size",
+            bytes = length,
+            limit = codes::MAX_TRANSFER,
+            error_code = error.code(),
+            "La salida no cabe en un envío por códigos; no se ha reservado"
+        );
+        return Err(error.into());
+    }
+    Ok(())
 }
 fn publish(
     vault: &mut Vault,
     id: &str,
     operation: &str,
-    path: &Path,
+    output: Output<'_>,
 ) -> Result<ExportResult, AppError> {
     let bytes = vault.outbox(id, operation)?;
+    let Output::File(path) = output else {
+        // Nada se escribe: la salida queda guardada y sin marcar como escrita.
+        return Ok(ExportResult::Reserved {
+            receipt_id: id.into(),
+            operation_id: operation.into(),
+        });
+    };
     let pending = || ExportResult::Pending {
         receipt_id: id.into(),
         operation_id: operation.into(),
@@ -466,7 +519,7 @@ mod tests {
             &mut source_vault,
             draft,
             preview,
-            Some(&initial_path),
+            Some(Output::File(&initial_path)),
             false,
         )
         .unwrap();
@@ -481,7 +534,7 @@ mod tests {
                 &mut source_vault,
                 duplicate,
                 preview,
-                Some(&forbidden),
+                Some(Output::File(&forbidden)),
                 false
             ),
             Err(AppError::Vault(VaultError::Write))
@@ -490,14 +543,20 @@ mod tests {
         assert_eq!(source_vault.list_cases(0).unwrap().len(), 1);
         let original = std::fs::read(&initial_path).unwrap();
         assert!(matches!(
-            retry_export(&mut source_vault, &id, "initial", Some(&initial_path)).unwrap(),
+            retry_export(
+                &mut source_vault,
+                &id,
+                "initial",
+                Some(Output::File(&initial_path))
+            )
+            .unwrap(),
             ExportResult::Pending { .. }
         ));
         assert_eq!(std::fs::read(&initial_path).unwrap(), original);
         accept_initial(&mut viewer_vault, &read_exchange(&initial_path).unwrap()).unwrap();
         let request_path = directory.path().join("request.slines");
         assert!(matches!(
-            make_request(&mut viewer_vault, &id, 2, Some(&request_path)).unwrap(),
+            make_request(&mut viewer_vault, &id, 2, Some(Output::File(&request_path))).unwrap(),
             ExportResult::Written { .. }
         ));
         source_vault.lock();
@@ -508,14 +567,27 @@ mod tests {
         let case = source_vault.load_source(&id).unwrap();
         let preview = case.preview_request(&request).unwrap();
         let absent = directory.path().join("absent").join("grant.slines");
-        let result =
-            decide_request(&mut source_vault, &id, preview, true, Some(&absent), false).unwrap();
+        let result = decide_request(
+            &mut source_vault,
+            &id,
+            preview,
+            true,
+            Some(Output::File(&absent)),
+            false,
+        )
+        .unwrap();
         let ExportResult::Pending { operation_id, .. } = result else {
             panic!("Salida recuperable");
         };
         let grant_path = directory.path().join("grant.slines");
         assert!(matches!(
-            retry_export(&mut source_vault, &id, &operation_id, Some(&grant_path)).unwrap(),
+            retry_export(
+                &mut source_vault,
+                &id,
+                &operation_id,
+                Some(Output::File(&grant_path))
+            )
+            .unwrap(),
             ExportResult::Written { .. }
         ));
         let grant = read_exchange(&grant_path).unwrap();
@@ -532,7 +604,13 @@ mod tests {
             crate::VisibleLine::Private { position: 1 }
         ));
         let second_path = directory.path().join("grant-copy.slines");
-        retry_export(&mut source_vault, &id, &operation_id, Some(&second_path)).unwrap();
+        retry_export(
+            &mut source_vault,
+            &id,
+            &operation_id,
+            Some(Output::File(&second_path)),
+        )
+        .unwrap();
         assert_eq!(read_exchange(&second_path).unwrap(), grant);
     }
     #[test]
@@ -556,10 +634,17 @@ mod tests {
         let draft = source();
         let preview = draft.preview_initial(&[3]).unwrap();
         let initial = directory.path().join("initial.slines");
-        commit_initial(&mut origin, draft, preview, Some(&initial), false).unwrap();
+        commit_initial(
+            &mut origin,
+            draft,
+            preview,
+            Some(Output::File(&initial)),
+            false,
+        )
+        .unwrap();
         let id = accept_initial(&mut viewer, &read_exchange(&initial).unwrap()).unwrap();
         let request_path = directory.path().join("request.slines");
-        let result = make_request(&mut viewer, &id, 1, Some(&request_path)).unwrap();
+        let result = make_request(&mut viewer, &id, 1, Some(Output::File(&request_path))).unwrap();
         let ExportResult::Written { operation_id, .. } = result else {
             panic!("Petición escrita");
         };
@@ -576,7 +661,7 @@ mod tests {
         case.cancel_request(1).unwrap();
         viewer.save_viewer(&case).unwrap();
         let copy = directory.path().join("copy.slines");
-        assert!(retry_export(&mut viewer, &id, &operation_id, Some(&copy)).is_err());
+        assert!(retry_export(&mut viewer, &id, &operation_id, Some(Output::File(&copy))).is_err());
         assert!(!copy.exists());
         assert_eq!(
             std::fs::read_dir(directory.path())
@@ -669,8 +754,9 @@ mod tests {
         let draft = source();
         let preview = draft.preview_initial(&[3]).unwrap();
         let path = directory.path().join("initial.slines");
-        let (result, events) =
-            capture(|| commit_initial(&mut vault, draft, preview, Some(&path), false).unwrap());
+        let (result, events) = capture(|| {
+            commit_initial(&mut vault, draft, preview, Some(Output::File(&path)), false).unwrap()
+        });
         let ExportResult::Written { receipt_id: id, .. } = result else {
             panic!("Se debe crear la entrega");
         };
@@ -694,8 +780,9 @@ mod tests {
         assert_eq!(resolved[0]["result"], "written");
 
         // El destino existe: no se sustituye y la salida queda pendiente.
-        let (result, events) =
-            capture(|| retry_export(&mut vault, &id, "initial", Some(&path)).unwrap());
+        let (result, events) = capture(|| {
+            retry_export(&mut vault, &id, "initial", Some(Output::File(&path))).unwrap()
+        });
         assert!(matches!(result, ExportResult::Pending { .. }));
         assert_clean(&events);
         let refused = named(&events, "file.overwrite_refused");
@@ -709,8 +796,9 @@ mod tests {
 
         // La carpeta de destino no existe: pendiente, con el paso y el tipo de error.
         let absent = directory.path().join("absent").join("initial.slines");
-        let (result, events) =
-            capture(|| retry_export(&mut vault, &id, "initial", Some(&absent)).unwrap());
+        let (result, events) = capture(|| {
+            retry_export(&mut vault, &id, "initial", Some(Output::File(&absent))).unwrap()
+        });
         assert!(matches!(result, ExportResult::Pending { .. }));
         assert_clean(&events);
         let pending = named(&events, "delivery.pending");
@@ -723,7 +811,7 @@ mod tests {
 
         // Operación inexistente: un aviso del almacén y ningún resultado.
         let (result, events) =
-            capture(|| retry_export(&mut vault, &id, "desconocida", Some(&absent)));
+            capture(|| retry_export(&mut vault, &id, "desconocida", Some(Output::File(&absent))));
         assert_eq!(result, Err(AppError::Vault(VaultError::Open)));
         assert_clean(&events);
         assert_eq!(events.len(), 1);
@@ -813,9 +901,14 @@ mod tests {
             let case = draft();
             let preview = case.preview_initial(&[3]).unwrap();
             let initial = file("initial.slines");
-            let ExportResult::Written { receipt_id: id, .. } =
-                commit_initial(&mut origin, case, preview, Some(&initial), false).unwrap()
-            else {
+            let ExportResult::Written { receipt_id: id, .. } = commit_initial(
+                &mut origin,
+                case,
+                preview,
+                Some(Output::File(&initial)),
+                false,
+            )
+            .unwrap() else {
                 panic!("Se debe crear la entrega");
             };
             let delivery = read_exchange(&initial).unwrap();
@@ -825,7 +918,7 @@ mod tests {
             let ExportResult::Written {
                 operation_id: request_id,
                 ..
-            } = make_request(&mut viewer, &id, 2, Some(&request_path)).unwrap()
+            } = make_request(&mut viewer, &id, 2, Some(Output::File(&request_path))).unwrap()
             else {
                 panic!("Petición escrita");
             };
@@ -843,7 +936,7 @@ mod tests {
                 &id,
                 preview,
                 true,
-                Some(&file("absent").join("grant.slines")),
+                Some(Output::File(&file("absent").join("grant.slines"))),
                 false,
             )
             .unwrap()
@@ -852,7 +945,7 @@ mod tests {
             };
             let grant_path = file("grant.slines");
             assert!(matches!(
-                retry_export(&mut origin, &id, &grant_id, Some(&grant_path)).unwrap(),
+                retry_export(&mut origin, &id, &grant_id, Some(Output::File(&grant_path))).unwrap(),
                 ExportResult::Written { .. }
             ));
             let grant = read_exchange(&grant_path).unwrap();
@@ -869,11 +962,17 @@ mod tests {
 
             // Caminos de fallo.
             assert!(matches!(
-                retry_export(&mut origin, &id, &grant_id, Some(&grant_path)).unwrap(),
+                retry_export(&mut origin, &id, &grant_id, Some(Output::File(&grant_path))).unwrap(),
                 ExportResult::Pending { .. }
             ));
             assert!(
-                retry_export(&mut origin, &id, "OPERACION_CENTINELA", Some(&grant_path)).is_err()
+                retry_export(
+                    &mut origin,
+                    &id,
+                    "OPERACION_CENTINELA",
+                    Some(Output::File(&grant_path))
+                )
+                .is_err()
             );
             assert!(retry_export(&mut origin, &id, &grant_id, None).is_ok());
             let duplicate = draft();
@@ -883,7 +982,7 @@ mod tests {
                     &mut origin,
                     duplicate,
                     preview,
-                    Some(&file("duplicate.slines")),
+                    Some(Output::File(&file("duplicate.slines"))),
                     false
                 )
                 .is_err()
@@ -891,7 +990,7 @@ mod tests {
             assert!(accept_grant(&mut viewer, &id, &delivery).is_err());
             assert!(accept_grant(&mut viewer, "RECIBO_CENTINELA", &grant).is_err());
             assert!(accept_initial(&mut origin, &delivery).is_err());
-            assert!(make_request(&mut origin, &id, 1, Some(&request_path)).is_err());
+            assert!(make_request(&mut origin, &id, 1, Some(Output::File(&request_path))).is_err());
             assert!(origin.load_source("RECIBO_CENTINELA").is_err());
             let mut stale = viewer.load_viewer(&id).unwrap();
             let mut current = viewer.load_viewer(&id).unwrap();
