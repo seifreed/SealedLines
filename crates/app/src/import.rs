@@ -3,10 +3,11 @@
 use super::{
     LOG_TARGET,
     error::{AppError, INPUT_CODE},
-    grant::{accept_grant, check_grant},
+    grant::{RequestPreview, accept_grant, check_grant, preview_request},
     initial::accept_initial,
-    ports::{CaseStore, ExchangeFiles, Mode, ReadStep},
+    ports::{CaseStore, Clock, ExchangeFiles, Mode, ReadStep},
 };
+pub use sealedlines_protocol::DeliveryKind;
 use sealedlines_protocol::{
     DELIVERY_LIMIT, Envelope, Error, ImportResult, Operation,
     transcript::{INPUT_LIMIT, ImportError, ImportSession},
@@ -28,14 +29,6 @@ impl Incoming {
     pub fn size(&self) -> usize {
         self.bytes.len()
     }
-    /// El sobre es de un tipo que el modo dado abre: la fuente, peticiones;
-    /// el lector, entregas y ampliaciones.
-    pub fn belongs_to(&self, mode: Mode) -> bool {
-        match mode {
-            Mode::Source => self.kind() == Operation::Request,
-            Mode::Viewer => self.kind() != Operation::Request,
-        }
-    }
     /// El sobre ya leído.
     pub(super) fn envelope(&self) -> &Envelope {
         &self.envelope
@@ -56,24 +49,6 @@ pub struct IncomingDelivery {
     pub kind: DeliveryKind,
     /// Bytes exactos del sobre.
     pub bytes: Vec<u8>,
-}
-
-/// Clase de entrega que abre el lector.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DeliveryKind {
-    /// Abre un expediente nuevo.
-    Initial,
-    /// Amplía uno guardado.
-    Grant,
-}
-impl DeliveryKind {
-    /// Operación del protocolo a la que corresponde.
-    pub fn operation(self) -> Operation {
-        match self {
-            Self::Initial => Operation::Initial,
-            Self::Grant => Operation::Grant,
-        }
-    }
 }
 
 /// Entrega aceptada e incorporada al almacén del lector.
@@ -154,23 +129,57 @@ pub fn classify(bytes: Vec<u8>) -> Result<Incoming, AppError> {
     Ok(Incoming { envelope, bytes })
 }
 
-/// Archivo de intercambio abierto en modo lector: una entrega inicial o una
-/// ampliación de un expediente guardado. Lo comprueba sin incorporarlo.
-pub fn open_delivery(
+/// Archivo de intercambio abierto y comprobado, a la espera de la decisión.
+pub enum OpenedExchange {
+    /// La fuente abrió una petición de uno de sus expedientes.
+    Request(Box<RequestPreview>),
+    /// El lector abrió una entrega inicial o una ampliación.
+    Delivery(IncomingDelivery),
+}
+
+/// Abre un archivo de intercambio con el almacén abierto. Es la única regla
+/// de qué abre cada modo: la fuente, peticiones; el lector, entregas y
+/// ampliaciones. Lo comprueba sin incorporar ni decidir nada.
+pub fn open_exchange(
+    store: &dyn CaseStore,
+    clock: &dyn Clock,
+    incoming: Incoming,
+) -> Result<OpenedExchange, AppError> {
+    match (store.mode(), DeliveryKind::of(incoming.kind())) {
+        (Mode::Source, None) => {
+            let request = preview_request(store, clock, &incoming)?;
+            Ok(OpenedExchange::Request(Box::new(request)))
+        }
+        (Mode::Viewer, Some(kind)) => {
+            open_delivery(store, incoming, kind).map(OpenedExchange::Delivery)
+        }
+        (mode, _) => {
+            tracing::warn!(
+                target: LOG_TARGET,
+                event_name = "exchange.kind_rejected",
+                mode = mode.name(),
+                kind = incoming.kind().as_str(),
+                bytes = incoming.size(),
+                "El tipo de archivo no corresponde a este modo"
+            );
+            Err(AppError::ExchangeKind(mode))
+        }
+    }
+}
+
+/// Entrega inicial o ampliación de un expediente guardado: la comprueba sin
+/// incorporarla.
+fn open_delivery(
     store: &dyn CaseStore,
     incoming: Incoming,
+    kind: DeliveryKind,
 ) -> Result<IncomingDelivery, AppError> {
-    let (receipt_id, positions, kind) = match incoming.kind() {
-        Operation::Initial => {
+    let (receipt_id, positions) = match kind {
+        DeliveryKind::Initial => {
             let verified = verify_initial(&incoming.bytes)?;
-            let id = verified.receipt_id().to_owned();
-            (id, verified.positions(), DeliveryKind::Initial)
+            (verified.receipt_id().to_owned(), verified.positions())
         }
-        Operation::Grant => {
-            let (id, positions) = check_grant(store, &incoming.envelope, &incoming.bytes)?;
-            (id, positions, DeliveryKind::Grant)
-        }
-        Operation::Request => return Err(AppError::ExchangeKind(Mode::Viewer)),
+        DeliveryKind::Grant => check_grant(store, &incoming.envelope, &incoming.bytes)?,
     };
     Ok(IncomingDelivery {
         receipt_id,

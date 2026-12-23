@@ -7,24 +7,21 @@ use super::super::{
     controller::{Controller, Dialogs},
     failure::{Failure, UI_TICKET, fail},
     session::Pending,
-    view::{Line, Notice, PreviewView, Refusal, Screen},
+    view::{Notice, PreviewView, Refusal, Screen},
 };
 use super::output;
 use sealedlines_app::{
     self as app, ExportResult,
-    import::{DeliveryKind, Incoming},
+    import::{DeliveryKind, IncomingDelivery},
 };
-use sealedlines_protocol::{Comparison, Error, ImportResult};
+use sealedlines_protocol::{Comparison, Error};
 
 impl Controller {
-    /// Archivo de intercambio abierto en modo lector: entrega o ampliación.
-    pub(super) fn open_delivery(&mut self, incoming: Incoming) -> Result<(), Failure> {
-        self.role(DesktopMode::Viewer)?;
-        let delivery = app::import::open_delivery(self.vault()?, incoming)?;
+    /// Entrega o ampliación abierta por el lector: enseña qué añadiría.
+    pub(super) fn review_delivery(&mut self, delivery: IncomingDelivery) {
         let view =
             PreviewView::of_delivery(delivery.receipt_id.clone(), delivery.positions.clone());
         self.show_ticket(Pending::Delivery(delivery), view);
-        Ok(())
     }
     pub(super) fn accept_delivery(&mut self, preview_id: &str) -> Result<(), Failure> {
         self.role(DesktopMode::Viewer)?;
@@ -32,34 +29,25 @@ impl Controller {
             return Err(fail(UI_TICKET, Refusal::ReviewDelivery));
         };
         let accepted = app::import::accept_delivery(self.vault()?, &delivery)?;
-        let initial = delivery.kind == DeliveryKind::Initial;
-        let applied = accepted.result == ImportResult::Applied;
-        self.display.notice = Some(match accepted.added.first() {
-            _ if initial => Notice::DeliveryVerified,
-            Some(position) if applied => Notice::GrantVerified {
+        // Lo que se dice sale de lo que de verdad cambió: una entrega ya
+        // incorporada, inicial o ampliación, no añade nada.
+        self.display.notice = Some(match (delivery.kind, accepted.added.first()) {
+            (_, None) => Notice::AlreadyVerified,
+            (DeliveryKind::Initial, Some(_)) => Notice::DeliveryVerified,
+            (DeliveryKind::Grant, Some(position)) => Notice::GrantVerified {
                 position: *position,
             },
-            _ => Notice::AlreadyVerified,
         });
+        tracing::info!(
+            target: LOG_TARGET,
+            event_name = "delivery.accepted",
+            kind = delivery.kind.operation().as_str(),
+            result = accepted.result.token(),
+            count = accepted.added.len(),
+            "Entrega incorporada al expediente"
+        );
         self.open_case(delivery.receipt_id)?;
         if let Screen::Case { case } = &mut self.display.screen {
-            // En la entrega inicial todo lo visible es nuevo.
-            let count = if initial {
-                case.lines
-                    .iter()
-                    .filter(|l| matches!(l, Line::Revealed { .. }))
-                    .count()
-            } else {
-                accepted.added.len()
-            };
-            tracing::info!(
-                target: LOG_TARGET,
-                event_name = "delivery.accepted",
-                kind = delivery.kind.operation().as_str(),
-                result = accepted.result.token(),
-                count,
-                "Entrega incorporada al expediente"
-            );
             case.new_positions = accepted.added;
         }
         Ok(())

@@ -22,16 +22,14 @@ pub struct RequestPreview {
     pub preview: SourcePreview,
 }
 
-/// Archivo de intercambio abierto en modo fuente: solo vale una petición de
-/// un expediente guardado. Prepara la vista de lo que quedaría a la vista.
-pub fn preview_request(
+/// Petición de un expediente guardado de la fuente: prepara la vista de lo
+/// que quedaría a la vista. Que el archivo es una petición y el almacén el de
+/// la fuente lo ha decidido [`crate::import::open_exchange`].
+pub(crate) fn preview_request(
     store: &dyn CaseStore,
     clock: &dyn Clock,
     incoming: &Incoming,
 ) -> Result<RequestPreview, AppError> {
-    if incoming.kind() != Operation::Request {
-        return Err(AppError::ExchangeKind(Mode::Source));
-    }
     let receipt_id = incoming.envelope().declared()?.receipt_id;
     let source = store.load_source(&receipt_id)?;
     let preview = source.preview_request(incoming.bytes(), clock.now())?;

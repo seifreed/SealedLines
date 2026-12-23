@@ -26,5 +26,6 @@ pub use limits::{DELIVERY_LIMIT, LABEL_LIMIT, PREVIEW_LIFETIME, TEXT_LIMIT};
 pub use line::{FrozenLine, Operation, VisibleLine};
 pub use source::{Decision, Issued, SourceCase, SourcePreview};
 pub use viewer::{
-    Comparison, ImportResult, RequestState, VerifiedDelivery, ViewerCase, verify_initial,
+    Comparison, DeliveryKind, ImportResult, Permissions, Previous, PreviousStatus, RequestState,
+    VerifiedDelivery, ViewerCase, verify_initial,
 };

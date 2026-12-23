@@ -137,7 +137,12 @@ impl Stores {
     fn grant(&mut self, desk: &Desk, requested: &Staged) -> Staged {
         let clock = clock();
         let incoming = import::classify(std::fs::read(&requested.file).unwrap()).unwrap();
-        let opened = grant::preview_request(&*self.source, &clock, &incoming).unwrap();
+        let Ok(import::OpenedExchange::Request(opened)) =
+            import::open_exchange(&*self.source, &clock, incoming)
+        else {
+            panic!("La fuente debe abrir la petición")
+        };
+        let opened = *opened;
         let file = desk.file("grant.slines");
         let result = grant::decide_request(
             &mut ports(&mut self.source, &clock),

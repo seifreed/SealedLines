@@ -1,6 +1,7 @@
 //! Expediente de lectura: lo que el receptor ha verificado de un recibo y las
 //! ampliaciones que ha pedido e incorporado.
 mod origin;
+mod permissions;
 /// Datos que solo miran las pruebas, con la característica `testing`.
 #[cfg(feature = "testing")]
 mod probe;
@@ -11,6 +12,7 @@ mod verify;
 use crate::{Envelope, Error, Operation, VisibleLine};
 pub(crate) use origin::Origin;
 use origin::{Evidence, Rejected};
+pub use permissions::{Permissions, Previous, PreviousStatus};
 use request::ContextRequest;
 pub use request::RequestState;
 use serde_json::Value;
@@ -52,8 +54,8 @@ impl ImportResult {
 }
 
 /// Clase de entrega: la inicial abre el expediente, una ampliación lo extiende.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum DeliveryKind {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeliveryKind {
     /// Primera entrega de un recibo.
     Initial,
     /// Ampliación concedida a una petición.
@@ -61,20 +63,19 @@ enum DeliveryKind {
 }
 impl DeliveryKind {
     /// Clase de entrega de una operación; una petición no es una entrega.
-    fn of(operation: Operation) -> Option<Self> {
+    pub fn of(operation: Operation) -> Option<Self> {
         match operation {
             Operation::Initial => Some(Self::Initial),
             Operation::Grant => Some(Self::Grant),
             Operation::Request => None,
         }
     }
-    /// Palabra fija para el registro: la de su operación.
-    fn name(self) -> &'static str {
+    /// Operación del protocolo a la que corresponde.
+    pub fn operation(self) -> Operation {
         match self {
             Self::Initial => Operation::Initial,
             Self::Grant => Operation::Grant,
         }
-        .as_str()
     }
 }
 

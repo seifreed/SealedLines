@@ -973,3 +973,75 @@ fn issuance_unusable_draft_has_its_own_rejection() {
         );
     }
 }
+
+/// Lector con un recibo de cuatro posiciones y las de `revealed` a la vista.
+fn viewer_with(revealed: &[u16]) -> ViewerCase {
+    let mut source = source(4);
+    let preview = source.preview_initial_now(revealed).unwrap();
+    let initial = source.decide_now(preview, APPROVE).unwrap().unwrap();
+    ViewerCase::open(verify_initial(&initial).unwrap()).unwrap()
+}
+
+/// La primera línea del recibo no tiene anterior; las demás la tienen, y se
+/// puede pedir mientras siga privada.
+#[test]
+fn permissions_previous_is_the_position_just_before_in_the_receipt() {
+    use crate::{Previous, PreviousStatus};
+    let permissions = viewer_with(&[1, 3]).permissions();
+    assert_eq!(permissions.requestable, [2, 4]);
+    assert_eq!(
+        permissions.previous,
+        [
+            Previous {
+                position: 1,
+                status: PreviousStatus::Start,
+                request: None,
+            },
+            Previous {
+                position: 3,
+                status: PreviousStatus::Eligible,
+                request: Some(2),
+            },
+        ]
+    );
+    // Con la anterior ya a la vista no hay nada que pedir.
+    let previous = viewer_with(&[2, 3]).permissions().previous;
+    assert_eq!(previous[1].status, PreviousStatus::Visible);
+    assert_eq!(previous[1].request, None);
+}
+
+/// Con el cotejo en discrepancia la anterior sigue existiendo, pero nada se
+/// puede pedir: lo dice la misma comprobación que usa la petición.
+#[test]
+fn permissions_follow_the_checks_of_each_action() {
+    use crate::PreviousStatus;
+    let mut viewer = viewer_with(&[3]);
+    viewer.make_request(2).unwrap();
+    viewer.make_request(1).unwrap();
+    viewer.cancel_request(1).unwrap();
+    let permissions = viewer.permissions();
+    assert_eq!(permissions.requestable, [2, 4]);
+    assert_eq!(permissions.cancellable, [2]);
+    assert_eq!(permissions.reactivable, [1]);
+    for position in 0..=5 {
+        let listed = |positions: &[u16]| positions.contains(&position);
+        assert_eq!(
+            listed(&permissions.requestable),
+            viewer.check_request(position).is_ok() && position != 3
+        );
+        assert_eq!(
+            listed(&permissions.cancellable),
+            viewer.check_cancel(position).is_ok()
+        );
+        assert_eq!(
+            listed(&permissions.reactivable),
+            viewer.check_reactivate(position).is_ok()
+        );
+    }
+    viewer.compare_receipt("otra referencia").unwrap_err();
+    let blocked = viewer.permissions();
+    assert!(blocked.requestable.is_empty() && blocked.reactivable.is_empty());
+    assert_eq!(blocked.cancellable, [2]);
+    assert_eq!(blocked.previous[0].status, PreviousStatus::Eligible);
+    assert_eq!(blocked.previous[0].request, None);
+}

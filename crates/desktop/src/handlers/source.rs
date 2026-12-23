@@ -12,7 +12,7 @@ use super::super::{
     view::{PreviewView, Purpose, Refusal},
 };
 use super::output;
-use sealedlines_app::{self as app, ExportResult, import::Incoming};
+use sealedlines_app::{self as app, ExportResult, grant::RequestPreview};
 use sealedlines_protocol::{Decision, Error};
 
 impl Controller {
@@ -104,11 +104,8 @@ impl Controller {
         }
         self.finish_export(result)
     }
-    /// Archivo de intercambio abierto en modo fuente: solo vale una petición.
-    pub(super) fn open_request(&mut self, incoming: &Incoming) -> Result<(), Failure> {
-        self.role(DesktopMode::Source)?;
-        let ports = self.exchange()?;
-        let opened = app::grant::preview_request(&*ports.store, ports.clock, incoming)?;
+    /// Petición abierta por la fuente: enseña lo que quedaría a la vista.
+    pub(super) fn review_request(&mut self, opened: RequestPreview) {
         let view = PreviewView::of_source(&opened.source, &opened.preview, Purpose::Grant);
         self.focus.current = Some(opened.receipt_id.clone());
         self.show_ticket(
@@ -118,6 +115,5 @@ impl Controller {
             },
             view,
         );
-        Ok(())
     }
 }

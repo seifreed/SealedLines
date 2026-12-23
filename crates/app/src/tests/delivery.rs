@@ -1,10 +1,14 @@
 //! Entregas que abre el lector: el resultado de aceptarlas dice si cambiaron
 //! el expediente, también cuando la entrega es la inicial.
 use crate::{
-    Mode,
-    import::{Accepted, DeliveryKind, accept_delivery, classify, open_delivery},
+    AppError, Mode,
+    import::{
+        Accepted, DeliveryKind, IncomingDelivery, OpenedExchange, accept_delivery, classify,
+        open_exchange,
+    },
+    ports::CaseStore,
     request::compare_receipt,
-    test_support::MemoryStore,
+    test_support::{FakeClock, MemoryStore},
 };
 use sealedlines_protocol::{
     Comparison, Decision, FrozenLine, ImportResult, SourceCase, test_support::SystemTimed as _,
@@ -26,9 +30,21 @@ fn initial_delivery() -> Vec<u8> {
     source.decide_now(preview, approve).unwrap().unwrap()
 }
 
+/// El archivo, abierto con el almacén dado.
+fn opened(store: &dyn CaseStore, bytes: &[u8]) -> Result<OpenedExchange, AppError> {
+    open_exchange(store, &FakeClock::new(), classify(bytes.to_vec()).unwrap())
+}
+/// La entrega que el lector tiene delante tras abrir el archivo.
+fn open_delivery(store: &dyn CaseStore, bytes: &[u8]) -> IncomingDelivery {
+    match opened(store, bytes) {
+        Ok(OpenedExchange::Delivery(delivery)) => delivery,
+        Ok(OpenedExchange::Request(_)) => panic!("El lector no abre peticiones"),
+        Err(error) => panic!("La entrega debe abrirse: {error:?}"),
+    }
+}
 /// El lector abre el archivo, revisa la entrega y la acepta.
 fn open_and_accept(store: &mut MemoryStore, bytes: &[u8]) -> (Accepted, Vec<u16>) {
-    let delivery = open_delivery(store, classify(bytes.to_vec()).unwrap()).unwrap();
+    let delivery = open_delivery(store, bytes);
     assert_eq!(delivery.kind, DeliveryKind::Initial);
     let accepted = accept_delivery(store, &delivery).unwrap();
     (accepted, delivery.positions)
@@ -53,9 +69,7 @@ fn delivery_initial_reopened_after_comparing_keeps_the_comparison() {
     let bytes = initial_delivery();
     let mut store = MemoryStore::new(Mode::Viewer);
     let (_, _) = open_and_accept(&mut store, &bytes);
-    let id = open_delivery(&store, classify(bytes.clone()).unwrap())
-        .unwrap()
-        .receipt_id;
+    let id = open_delivery(&store, &bytes).receipt_id;
     assert_eq!(
         compare_receipt(&mut store, &id, &id).unwrap(),
         Comparison::Matched
@@ -65,4 +79,35 @@ fn delivery_initial_reopened_after_comparing_keeps_the_comparison() {
     assert_eq!(crate::cases::check_exchange(&store, &id), Ok(()));
     let reopened = crate::ports::CaseStore::load_viewer(&store, &id).unwrap();
     assert_eq!(reopened.comparison(), Comparison::Matched);
+}
+
+/// Qué abre cada modo es una sola regla: la fuente, peticiones; el lector,
+/// entregas y ampliaciones. Lo demás se rechaza sin tocar el almacén.
+#[test]
+fn exchange_each_mode_opens_only_its_kind_of_file() {
+    let initial = initial_delivery();
+    let mut viewer = MemoryStore::new(Mode::Viewer);
+    let (_, revealed) = open_and_accept(&mut viewer, &initial);
+    let id = open_delivery(&viewer, &initial).receipt_id;
+    let mut case = viewer.load_viewer(&id).unwrap();
+    let hidden = (1..=16)
+        .find(|position| !revealed.contains(position))
+        .unwrap();
+    let request = case.make_request(hidden).unwrap();
+
+    let source = MemoryStore::new(Mode::Source);
+    assert_eq!(
+        opened(&source, &initial).err(),
+        Some(AppError::ExchangeKind(Mode::Source))
+    );
+    assert_eq!(
+        opened(&viewer, &request).err(),
+        Some(AppError::ExchangeKind(Mode::Viewer))
+    );
+    // Una petición en la fuente pasa la regla: lo que falla después es que
+    // este almacén no tiene ese expediente.
+    assert_eq!(
+        opened(&source, &request).err(),
+        Some(AppError::Vault(crate::VaultError::Open))
+    );
 }

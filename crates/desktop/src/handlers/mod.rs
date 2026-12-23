@@ -16,7 +16,7 @@ use super::{
     failure::Failure,
     view::Notice,
 };
-use sealedlines_app::{self as app, ExportResult, Output};
+use sealedlines_app::{self as app, ExportResult, Output, import::OpenedExchange};
 use std::path::PathBuf;
 
 /// Medio de una salida: códigos en pantalla o la ruta elegida en el diálogo.
@@ -175,28 +175,15 @@ impl Controller {
         Ok(())
     }
     /// Bytes de un archivo de intercambio, vengan del diálogo o de la cámara:
-    /// las mismas comprobaciones y la misma vista de decisión.
+    /// las mismas comprobaciones y la misma vista de decisión. Qué abre cada
+    /// modo lo decide el caso de uso.
     pub(super) fn open_exchange(&mut self, bytes: Vec<u8>) -> Result<(), Failure> {
         let incoming = app::import::classify(bytes)?;
-        let kind = incoming.kind().as_str();
-        // Quien llega aquí tiene el almacén abierto y, por tanto, un modo.
-        let mode = self.session.mode.unwrap_or(DesktopMode::Viewer);
-        let source = mode == DesktopMode::Source;
-        let size = incoming.size();
-        if !incoming.belongs_to(mode.core()) {
-            tracing::warn!(
-                target: LOG_TARGET,
-                event_name = "exchange.kind_rejected",
-                mode = self.session.mode_token(),
-                kind,
-                bytes = size,
-                "El tipo de archivo no corresponde a este modo"
-            );
-        }
-        if source {
-            self.open_request(&incoming)?;
-        } else {
-            self.open_delivery(incoming)?;
+        let (kind, size) = (incoming.kind().as_str(), incoming.size());
+        let ports = self.exchange()?;
+        match app::import::open_exchange(&*ports.store, ports.clock, incoming)? {
+            OpenedExchange::Request(request) => self.review_request(*request),
+            OpenedExchange::Delivery(delivery) => self.review_delivery(delivery),
         }
         // Solo tras superar el modo y las comprobaciones: el archivo
         // queda a la espera de la decisión, sin aceptar todavía.

@@ -73,7 +73,7 @@ pub(crate) fn verify(
     tracing::debug!(
         target: LOG_TARGET,
         event_name = "signature.verified",
-        kind = verified.kind.name(),
+        kind = verified.kind.operation().as_str(),
         entries = verified.total,
         positions = verified.lines.len(),
         bytes = verified.outer.len(),
