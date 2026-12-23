@@ -7,7 +7,7 @@ import {
   randomBytes,
   randomUUID,
 } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -184,6 +184,166 @@ try {
   );
   console.log(
     "Interoperabilidad de ida y vuelta Rust ↔ Identity Common TS: firmas, recibo estable y selección exacta comprobados.",
+  );
+
+  // ---- Formato 2: recibo rellenado hasta un cubo con resúmenes señuelo ----
+  const rustV2 = join(directory, "v2");
+  await mkdir(rustV2);
+  cargo(
+    [
+      "run",
+      "--locked",
+      "--quiet",
+      "-p",
+      "sealedlines-protocol",
+      "--example",
+      "interop_generate_v2",
+      "--",
+      rustV2,
+    ],
+    {},
+    "El generador Rust v2 debe completar el ensayo",
+  );
+  const bytesOf = (name) => readFile(join(rustV2, name));
+  const expected = JSON.parse(await bytesOf("esperado.json"));
+  const initialV2 = await bytesOf("01-inicial.slines");
+  const checked = await verifyChain(
+    initialV2,
+    await bytesOf("02-pedir-contexto.slines"),
+    await bytesOf("03-ampliacion.slines"),
+  );
+  const visible = (lines) =>
+    lines.filter((l) => l.kind === "revealed").map((l) => l.position);
+  assert.equal(checked.format, 2);
+  assert.equal(checked.receipt_id, expected.receiptId);
+  assert.equal(checked.lines.length, expected.positions);
+  assert.deepEqual(visible(checked.lines), expected.afterGrantVisible);
+  assert.deepEqual(
+    visible((await verifyChain(initialV2)).lines),
+    expected.firstVisible,
+  );
+  assert.ok(!JSON.stringify(checked).includes("PRIVADO_INTEROP_01"));
+  // La biblioteca TS, sin el verificador propio: dieciséis posiciones, una revelada, y ni el
+  // mensaje real retenido ni el relleno se distinguen (ambos quedan como objeto vacío).
+  const envelopeV2 = JSON.parse(initialV2.toString("utf8"));
+  const keyV2 = await importJWK(envelopeV2.key, "ES256");
+  const signedV2 = JSON.parse(
+    Buffer.from(
+      (
+        await compactVerify(envelopeV2.delivery, keyV2, {
+          algorithms: ["ES256"],
+        })
+      ).payload,
+    ).toString("utf8"),
+  );
+  assert.equal(signedV2.v, 2);
+  const readerV2 = new SdJwtInstance({
+    hasher: async (data, algorithm) =>
+      new Uint8Array(
+        createHash(algorithm.replace("-", "")).update(data).digest(),
+      ),
+    hashAlg: "sha-256",
+    verifier: async (data, signature) => {
+      try {
+        await compactVerify(`${data}.${signature}`, keyV2, {
+          algorithms: ["ES256"],
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  });
+  const resolved = (await readerV2.verify(signedV2.presentation)).payload;
+  assert.equal(resolved.v, 2);
+  assert.equal(resolved.n, 16);
+  const slotName = (slot) => `m${String(slot).padStart(3, "0")}`;
+  for (let slot = 1; slot <= 16; slot++)
+    assert.equal(
+      Object.keys(resolved[slotName(slot)]).length,
+      slot === expected.firstVisible[0] ? 1 : 0,
+    );
+  // Emisión v2 de Node con los señuelos de su biblioteca (`_sd_decoy`): tramo de tres mensajes
+  // en las posiciones 9 a 11 de un cubo de 16.
+  const claimsV2 = { v: 2, iss: `urn:uuid:${randomUUID()}`, n: 16 };
+  const frameV2 = {};
+  for (let slot = 1; slot <= 16; slot++) {
+    const name = slotName(slot);
+    if (slot >= 9 && slot <= 11) {
+      claimsV2[name] = {
+        [name]: { alias: "A", text: `Mensaje ficticio v2 de Node ${slot}` },
+      };
+      frameV2[name] = { _sd: [name] };
+    } else {
+      claimsV2[name] = {};
+      frameV2[name] = { _sd_decoy: 1 };
+    }
+  }
+  const fullV2 = await issuer.issue(claimsV2, frameV2, {
+    header: { typ: "sealedlines+sd-jwt" },
+  });
+  const receiptIdV2 = createHash("sha256")
+    .update(fullV2.split("~")[0], "ascii")
+    .digest("base64url");
+  const requestIdV2 = randomUUID();
+  const makeDeliveryV2 = async (kind, slot) => {
+    const name = slotName(slot);
+    const payload = {
+      v: 2,
+      kind,
+      receiptId: receiptIdV2,
+      slots: [slot],
+      presentation: await issuer.present(fullV2, { [name]: { [name]: true } }),
+    };
+    if (kind === "grant") payload.requestId = requestIdV2;
+    return new CompactSign(Buffer.from(JSON.stringify(payload)))
+      .setProtectedHeader({ alg: "ES256", typ: "sealedlines-delivery+jwt" })
+      .sign(privateKey);
+  };
+  const nodeV2 = join(directory, "v2-node");
+  await mkdir(nodeV2);
+  await writeFile(
+    join(nodeV2, "initial.slines"),
+    JSON.stringify({
+      v: 2,
+      kind: "initial",
+      key: { kty, crv, x, y },
+      delivery: await makeDeliveryV2("initial", 11),
+    }),
+  );
+  await writeFile(
+    join(nodeV2, "request.slines"),
+    JSON.stringify({
+      v: 1,
+      kind: "request",
+      receiptId: receiptIdV2,
+      requestId: requestIdV2,
+      slot: 10,
+    }),
+  );
+  await writeFile(
+    join(nodeV2, "grant.slines"),
+    JSON.stringify({
+      v: 2,
+      kind: "grant",
+      delivery: await makeDeliveryV2("grant", 10),
+    }),
+  );
+  cargo(
+    [
+      "test",
+      "--locked",
+      "-p",
+      "sealedlines-protocol",
+      "interop_v2_cross_platform",
+      "--",
+      "--ignored",
+    ],
+    { env: { ...process.env, SEALEDLINES_INTEROP_DIR: nodeV2 } },
+    "Rust debe aceptar la emisión v2 de la segunda implementación",
+  );
+  console.log(
+    "Interoperabilidad v2 de ida y vuelta Rust ↔ Identity Common TS: cubo de 16, señuelos de ambas bibliotecas y posiciones del recibo comprobados.",
   );
 } finally {
   await rm(directory, { recursive: true, force: true });
