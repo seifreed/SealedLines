@@ -47,16 +47,33 @@ fn commit(desk: &mut Desk, preview_id: String) -> View {
 }
 
 #[test]
-fn port_ticket_expires_with_the_clock_and_nothing_is_saved() {
-    let (mut desk, gate) = drafted();
+fn port_ticket_expires_with_the_clock() {
+    let (mut desk, _) = drafted();
     let id = review(&mut desk);
     elapse(Duration::from_secs(120));
     let view = commit(&mut desk, id);
     assert_eq!(view.error_code, Some("UI_TICKET"));
     assert!(!view.locked);
+}
+
+#[test]
+fn port_expired_ticket_saves_nothing() {
+    let (mut desk, gate) = drafted();
+    let id = review(&mut desk);
+    elapse(Duration::from_secs(120));
+    commit(&mut desk, id);
     let store = gate.store(StoreMode::Source).unwrap();
     assert!(store.list_cases(0).unwrap().is_empty());
-    // Revisada de nuevo y decidida a tiempo, la entrega se reserva.
+}
+
+/// Revisada de nuevo y decidida a tiempo, la entrega se reserva.
+#[test]
+fn port_ticket_decided_in_time_reserves_the_delivery() {
+    let (mut desk, gate) = drafted();
+    let id = review(&mut desk);
+    elapse(Duration::from_secs(120));
+    commit(&mut desk, id);
+    let store = gate.store(StoreMode::Source).unwrap();
     let id = review(&mut desk);
     elapse(Duration::from_secs(119));
     let view = commit(&mut desk, id);
@@ -66,16 +83,29 @@ fn port_ticket_expires_with_the_clock_and_nothing_is_saved() {
 }
 
 #[test]
-fn port_idle_session_locks_and_keeps_the_store() {
-    let (mut desk, gate) = drafted();
+fn port_session_stays_open_just_before_the_idle_limit() {
+    let (mut desk, _) = drafted();
     elapse(Duration::from_secs(299));
     assert!(!desk.controller.view().locked);
-    // El sondeo no cuenta como actividad: un segundo más y se bloquea.
+}
+
+/// El sondeo no cuenta como actividad: al cumplirse el plazo se bloquea.
+#[test]
+fn port_idle_session_locks_and_drops_the_draft() {
+    let (mut desk, _) = drafted();
+    elapse(Duration::from_secs(299));
     elapse(Duration::from_secs(1));
     let view = desk.attempt(Action::Status {});
     assert!(view.locked);
     assert!(!probe::has_draft(&desk.controller));
     assert!(matches!(view.screen, Screen::Unlock { exists: true }));
+}
+
+#[test]
+fn port_idle_lock_keeps_the_store() {
+    let (mut desk, gate) = drafted();
+    elapse(Duration::from_secs(300));
+    desk.attempt(Action::Status {});
     assert!(gate.exists(StoreMode::Source));
 }
 
