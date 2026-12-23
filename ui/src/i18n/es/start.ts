@@ -1,4 +1,19 @@
 // Textos de las pantallas de entrada: inicio, almacén, expedientes y ejemplo.
+import { listFor } from "../list";
+import { pluralFor } from "../plural";
+
+const plural = pluralFor("es");
+const list = listFor("es");
+
+/** Posiciones del guion del ejemplo, ya con sus dos cifras. */
+interface DemoPositions {
+  /** La que se entregó al principio. */
+  delivered: string;
+  /** La que el lector pide. */
+  requested: string;
+  /** Las que siguen privadas al terminar. */
+  withheld: readonly string[];
+}
 
 export const home = {
   eyebrow: "Privacidad, posición a posición",
@@ -47,13 +62,26 @@ export const demo = {
     decision: "La fuente decide sobre el contexto",
     reading: "Comprueba y pide contexto",
   },
-  /** Qué ha pasado en cada etapa del ejemplo. */
+  /** Qué ha pasado en cada etapa del ejemplo, con las posiciones de su guion. */
   stages: {
-    delivered: "Solo se ha compartido 03. ¿A qué se refiere «eso»?",
-    requested:
-      "El 03 ya está autorizado. Se propone añadir solo el 02; el 01 permanece privado.",
-    granted:
-      "El mensaje 02 coincide con el recibo inicial. La posición 01 sigue privada.",
+    delivered: ({ delivered }: DemoPositions) =>
+      `Solo se ha compartido ${delivered}. ¿A qué se refiere «eso»?`,
+    requested: ({ delivered, requested, withheld }: DemoPositions) =>
+      `El ${delivered} ya está autorizado. Se propone añadir solo el ${requested}; ${plural(
+        withheld.length,
+        {
+          one: `el ${list(withheld)} permanece privado`,
+          other: `${list(withheld)} permanecen privados`,
+        },
+      )}.`,
+    granted: ({ requested, withheld }: DemoPositions) =>
+      `El mensaje ${requested} coincide con el recibo inicial. ${plural(
+        withheld.length,
+        {
+          one: `La posición ${list(withheld)} sigue privada`,
+          other: `Las posiciones ${list(withheld)} siguen privadas`,
+        },
+      )}.`,
   },
   reading: "Lectura del ejemplo",
   receipt: "Identificador del recibo: {id}",
@@ -62,9 +90,9 @@ export const demo = {
   filesNote:
     "Estos son los archivos completos del ejemplo que conoce el destinatario, incluida su petición local. Los huecos revelan el tamaño y las posiciones del tramo. No incluyen nombres ni fechas de cabecera. Los cuerpos visibles pueden identificar a personas.",
   file: (number: number) => `Archivo ficticio ${number}`,
-  request: "Pedir el anterior: 02",
+  request: (position: string) => `Pedir el anterior: ${position}`,
   deny: "Denegar sin respuesta",
-  approve: "Compartir solo el 02",
+  approve: (position: string) => `Compartir solo el ${position}`,
   tampered: "Comprobar una copia modificada",
   otherReceipt: "Intentar continuar con otro recibo",
   backToReading: "Volver a la lectura válida",

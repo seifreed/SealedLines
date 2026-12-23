@@ -1,22 +1,35 @@
 // Textos de la importación: ayuda de lectura, revisión, tramo y borrador.
+import { numbersFor } from "../number";
 import { pluralFor } from "../plural";
 
 const plural = pluralFor("es");
+// Los millares se separan con un espacio, no con un punto.
+const numbers = numbersFor("es", " ");
+
+/** Límites del importador que citan los textos, tal como los envía el núcleo. */
+interface ImportLimits {
+  /** Tamaño máximo del archivo, en bytes. */
+  maxBytes: number;
+  /** Número máximo de registros. */
+  maxRecords: number;
+}
 
 export const importHelp = {
   title: "No hemos podido leer este archivo",
   /** Qué ha pasado, dicho sin jerga, para cada motivo que da el núcleo. */
   reasons: {
-    input:
+    input: () =>
       "Ese archivo no se puede abrir como conversación. Puede que sea una carpeta, un archivo comprimido o un tipo de archivo distinto.",
-    encoding:
+    encoding: () =>
       "El archivo no contiene texto que podamos leer. Puede que se haya abierto y guardado con otro programa después de exportarlo.",
-    header:
+    header: () =>
       "No reconocemos este archivo como una conversación exportada de WhatsApp. Sus líneas no empiezan con la fecha, la hora y el nombre como en una exportación.",
-    json: "No reconocemos este archivo como un chat exportado de Telegram. Tiene que ser el archivo result.json de un solo chat, no de toda la cuenta.",
-    size: "El archivo ocupa más de 10 MB. No hemos leído solo una parte: no se ha leído nada.",
-    count:
-      "La conversación tiene más de 50 000 mensajes. No hemos leído solo una parte: no se ha leído nada.",
+    json: () =>
+      "No reconocemos este archivo como un chat exportado de Telegram. Tiene que ser el archivo result.json de un solo chat, no de toda la cuenta.",
+    size: ({ maxBytes }: ImportLimits) =>
+      `El archivo ocupa más de ${numbers.megabytes(maxBytes)} MB. No hemos leído solo una parte: no se ha leído nada.`,
+    count: ({ maxRecords }: ImportLimits) =>
+      `La conversación tiene más de ${numbers.integer(maxRecords)} mensajes. No hemos leído solo una parte: no se ha leído nada.`,
   },
   expectedTitle: "Qué archivo esperábamos",
   expected:
@@ -81,6 +94,8 @@ export const review = {
   truncated:
     "Vista limitada por longitud. Este registro es una barrera; no se ha recortado el archivo.",
   invisible: "Ver caracteres invisibles como códigos",
+  /** Cómo se escribe, dentro del texto, el código de un carácter invisible. */
+  invisibleCode: (code: string) => `[${code}]`,
   markBarrier: "Marcar como evento o adjunto",
   previous: "Anterior",
   next: "Siguiente",

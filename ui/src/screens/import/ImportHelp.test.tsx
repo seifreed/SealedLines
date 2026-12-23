@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { es } from "../../i18n/es";
 import type { ImportReason } from "../../ipc/types";
-import { expectAccessible, openView, show } from "../../test/harness";
+import { expectAccessible, openView, show, viewOf } from "../../test/harness";
 import { ImportHelp } from "./ImportHelp";
 
 const cases = openView(
@@ -55,10 +55,39 @@ const REASONS = [
 it.each(REASONS)(
   "F01: el motivo %s tiene su propia explicación, sin mostrar el código",
   (reason) => {
-    const { container } = render(<ImportHelp reason={reason} />);
-    expect(screen.getByText(es.importHelp.reasons[reason])).toBeTruthy();
+    const { limits } = viewOf();
+    const { container } = render(
+      <ImportHelp reason={reason} limits={limits} />,
+    );
+    const explanation = es.importHelp.reasons[reason]({
+      maxBytes: limits.import_max_bytes,
+      maxRecords: limits.import_max_records,
+    });
+    expect(screen.getByText(explanation)).toBeTruthy();
     expect(container.textContent).not.toContain("IMP_");
     expect(screen.getByText("No se ha guardado nada.").tagName).toBe("STRONG");
     expect(container.querySelectorAll("ol > li")).toHaveLength(7);
   },
 );
+
+it("F01: los límites que cita la ayuda son los que envía el núcleo", () => {
+  const limits = viewOf().limits;
+  const { rerender } = render(<ImportHelp reason="size" limits={limits} />);
+  screen.getByText(
+    "El archivo ocupa más de 10 MB. No hemos leído solo una parte: no se ha leído nada.",
+  );
+  rerender(<ImportHelp reason="count" limits={limits} />);
+  screen.getByText(
+    "La conversación tiene más de 50 000 mensajes. No hemos leído solo una parte: no se ha leído nada.",
+  );
+  // Con otros límites, otros textos: ninguna cifra está escrita en el catálogo.
+  const other = {
+    ...limits,
+    import_max_bytes: 2.5 * 1024 * 1024,
+    import_max_records: 1_234_567,
+  };
+  rerender(<ImportHelp reason="size" limits={other} />);
+  screen.getByText(/ocupa más de 2,5 MB/);
+  rerender(<ImportHelp reason="count" limits={other} />);
+  screen.getByText(/más de 1 234 567 mensajes/);
+});

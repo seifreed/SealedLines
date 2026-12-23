@@ -4,13 +4,19 @@ import { reportUiError } from "../ipc/report";
 import { setZoom } from "../ipc/webview";
 import type { ShowError } from "./useController";
 
-/** Ampliación del texto al 200 %. Si falla, el tamaño anterior se conserva. */
+/** Escalas de la vista: la habitual y la ampliada. */
+const ZOOM = { normal: 1, large: 2 } as const;
+/** Una escala de la vista, como porcentaje. */
+const PERCENT = 100;
+
+/** Ampliación del texto. Si falla, el tamaño anterior se conserva. */
 export function useZoom(showError: ShowError) {
   const [largeText, setLargeText] = useState(false);
   const failed = useMessages().errors.zoom;
+  const next = largeText ? ZOOM.normal : ZOOM.large;
   async function toggle() {
     try {
-      await setZoom(largeText ? 1 : 2);
+      await setZoom(next);
       setLargeText(!largeText);
       showError(null);
     } catch {
@@ -18,5 +24,10 @@ export function useZoom(showError: ShowError) {
       showError(failed);
     }
   }
-  return { largeText, toggle: () => void toggle() };
+  return {
+    largeText,
+    /** Tamaño al que pasaría el texto, en porcentaje. */
+    nextPercent: next * PERCENT,
+    toggle: () => void toggle(),
+  };
 }

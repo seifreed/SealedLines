@@ -8,7 +8,8 @@ import type { Action, Screen, View } from "../ipc/types";
  */
 export interface Forms {
   unlock: { phrase: string; confirmation: string };
-  import: { query: string; start: number; end: number };
+  /** `start` y `end` son nulos hasta que la persona escribe el tramo. */
+  import: { query: string; start: number | null; end: number | null };
   range: { checks: RangeChecks };
   draft: { label: string; slots: readonly number[] };
   case: { comparison: string };
@@ -30,7 +31,7 @@ export interface Form<K extends FormName> {
 
 export const EMPTY_FORMS: Forms = {
   unlock: { phrase: "", confirmation: "" },
-  import: { query: "", start: 1, end: 1 },
+  import: { query: "", start: null, end: null },
   range: {
     checks: { boundaries: false, participants: false, warnings: false },
   },

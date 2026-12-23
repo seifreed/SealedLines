@@ -4,24 +4,9 @@ import { Lines } from "../components/Lines";
 import { ScreenTitle } from "../components/ScreenTitle";
 import { useMessages } from "../i18n/I18nProvider";
 import { Rich } from "../i18n/Rich";
-import type { DemoStage, ScreenOf } from "../ipc/types";
+import type { ScreenOf } from "../ipc/types";
+import { pos } from "../lib/format";
 import type { Send } from "../state/useController";
-
-/** Etapas del ejemplo, con el nombre que les da el núcleo y su número. */
-const STAGE = {
-  /** Entrega inicial hecha: el lector puede pedir contexto. */
-  delivered: 0,
-  /** Petición hecha: la fuente ficticia decide si amplía. */
-  requested: 1,
-  /** Ampliación incorporada: el lector comprueba. */
-  granted: 2,
-} as const satisfies Record<string, DemoStage>;
-type StageName = keyof typeof STAGE;
-const STAGE_NAMES: Record<DemoStage, StageName> = {
-  [STAGE.delivered]: "delivered",
-  [STAGE.requested]: "requested",
-  [STAGE.granted]: "granted",
-};
 
 function DemoFiles({ files }: { files: readonly string[] }) {
   const t = useMessages().demo;
@@ -39,34 +24,36 @@ function DemoFiles({ files }: { files: readonly string[] }) {
 }
 
 function DemoActions({
-  stage,
+  screen,
   send,
   reading,
 }: {
-  stage: DemoStage;
+  screen: ScreenOf<"demo">;
   send: Send;
   reading: RefObject<HTMLElement | null>;
 }) {
   const t = useMessages().demo;
+  const { phase } = screen;
+  const asked = pos(screen.script.requested);
   const step = (approve: boolean) => send({ type: "demo_step", approve });
   const check = (different_receipt: boolean) =>
     send({ type: "demo_check", different_receipt });
   return (
     <div className="actions">
-      {stage === STAGE.delivered && (
+      {phase === "delivered" && (
         <button className="primary" onClick={() => step(true)}>
-          {t.request}
+          {t.request(asked)}
         </button>
       )}
-      {stage === STAGE.requested && (
+      {phase === "requested" && (
         <>
           <button onClick={() => step(false)}>{t.deny}</button>
           <button className="primary" onClick={() => step(true)}>
-            {t.approve}
+            {t.approve(asked)}
           </button>
         </>
       )}
-      {stage === STAGE.granted && (
+      {phase === "granted" && (
         <>
           <button onClick={() => check(false)}>{t.tampered}</button>
           <button onClick={() => check(true)}>{t.otherReceipt}</button>
@@ -91,12 +78,19 @@ export function DemoScreen({
 }) {
   const t = useMessages().demo;
   const reading = useRef<HTMLElement>(null);
-  const deciding = screen.stage === STAGE.requested;
+  const deciding = screen.phase === "requested";
+  const { delivered, requested, withheld } = screen.script;
   return (
     <section className="narrow">
       <p className="eyebrow">{t.eyebrow}</p>
       <ScreenTitle>{deciding ? t.title.decision : t.title.reading}</ScreenTitle>
-      <p>{t.stages[STAGE_NAMES[screen.stage]]}</p>
+      <p>
+        {t.stages[screen.phase]({
+          delivered: pos(delivered),
+          requested: pos(requested),
+          withheld: withheld.map(pos),
+        })}
+      </p>
       <section
         id="demo-reading"
         ref={reading}
@@ -125,7 +119,7 @@ export function DemoScreen({
           {screen.files && <DemoFiles files={screen.files} />}
         </>
       )}
-      <DemoActions stage={screen.stage} send={send} reading={reading} />
+      <DemoActions screen={screen} send={send} reading={reading} />
     </section>
   );
 }

@@ -1,6 +1,6 @@
 // Lienzo intermedio de la lectura: reduce la imagen de la cámara a luminancia.
 
-/** Lado mayor de la imagen reducida que recibe el núcleo. */
+/** Lado mayor de la imagen reducida que la interfaz prefiere enviar. */
 const CAPTURE_SIDE = 800;
 /** Píxeles que se convierten de una vez, para no desbordar la pila. */
 const CHUNK = 8192;
@@ -33,17 +33,21 @@ export function lumaBase64(rgba: Uint8ClampedArray): string {
 
 /**
  * Dibuja la imagen actual del vídeo en el lienzo, reducida, y la devuelve como
- * luminancia. Nulo si el vídeo aún no tiene imagen o no hay contexto de dibujo.
+ * luminancia. Nunca supera `maxPixels`, el tamaño que el núcleo admite. Nulo
+ * si el vídeo aún no tiene imagen o no hay contexto de dibujo.
  */
 export function captureLuma(
   source: HTMLVideoElement,
   canvas: HTMLCanvasElement,
+  maxPixels: number,
 ): LumaFrame | null {
   const width = source.videoWidth;
   const height = source.videoHeight;
   if (source.readyState < HAVE_CURRENT_DATA || width <= 0 || height <= 0)
     return null;
-  const scale = Math.min(1, CAPTURE_SIDE / Math.max(width, height));
+  // Con los dos lados por debajo de la raíz del máximo, la imagen cabe.
+  const side = Math.min(CAPTURE_SIDE, Math.floor(Math.sqrt(maxPixels)));
+  const scale = Math.min(1, side / Math.max(width, height));
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));
   const context = canvas.getContext("2d", { willReadFrequently: true });

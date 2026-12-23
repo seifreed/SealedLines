@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import {
   caseOf,
   expectAccessible,
+  hidden,
   openView as open,
   requested,
   revealed,
@@ -16,6 +17,8 @@ const sourceCase = caseOf({
     revealed(2, "B", "Autorizado ficticio"),
   ],
   authorized: [2],
+  // Lo que ve quien recibe lo calcula el núcleo: la interfaz solo lo pinta.
+  recipient: [hidden(1), revealed(2, "B", "Autorizado ficticio")],
   comparison: null,
   operations: [
     ["initial", true],
@@ -147,4 +150,21 @@ it("el identificador completo se copia; si el sistema lo impide, se explica cóm
   expect((await screen.findByRole("alert")).textContent).toBe(
     "Selecciona el identificador y cópialo con el teclado.",
   );
+});
+
+it("fuente: lo que ve quien recibe es lo que proyecta el núcleo, no una cuenta de la interfaz", async () => {
+  // Autorizado el 02, pero el núcleo dice que quien recibe aún no ve nada.
+  await show(
+    open(
+      {
+        type: "case",
+        case: { ...sourceCase, recipient: [hidden(1), hidden(2)] },
+      },
+      "source",
+    ),
+  );
+  const shown = await screen.findByRole("list", {
+    name: "Acumulado autorizado",
+  });
+  expect(shown.textContent).toBe("01Mensaje privado02Mensaje privado");
 });

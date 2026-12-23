@@ -183,6 +183,7 @@ it("carcasa: la cubierta, el pie y la cabecera son accesibles", async () => {
         mode={null}
         locked
         largeText={false}
+        zoomPercent={200}
         onZoom={vi.fn()}
         onHome={vi.fn()}
         onLock={vi.fn()}

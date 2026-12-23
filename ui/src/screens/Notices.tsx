@@ -9,10 +9,12 @@ export function Notices({
   message,
   error,
   help,
+  limits,
 }: {
   message: string;
   error: string | null;
   help: View["help"];
+  limits: View["limits"];
 }) {
   return (
     <>
@@ -24,7 +26,7 @@ export function Notices({
           {error}
         </p>
       )}
-      {help && <ImportHelp reason={help.reason} />}
+      {help && <ImportHelp reason={help.reason} limits={limits} />}
     </>
   );
 }

@@ -117,6 +117,11 @@ it("F01: cada registro muestra sus avisos, sus barreras y los caracteres invisib
             last_line: 2,
             lines: [1, 2],
             invisible: true,
+            marked: [
+              { text: "Texto" },
+              { code: "U+200B" },
+              { text: "ficticio" },
+            ],
             label: null,
             text: "Texto\u200bficticio",
             warnings: ["Contiene caracteres invisibles", "Aviso ficticio"],
@@ -174,12 +179,14 @@ it("F01: la búsqueda acompaña a la paginación, el tramo se envía tal cual y 
   const end = screen.getByLabelText<HTMLInputElement>(
     "Último registro (incluido)",
   );
-  expect([start.max, end.max]).toEqual(["250", "250"]);
+  // Los extremos admitidos son los que envía el núcleo, en los dos campos.
+  expect([start.min, start.max]).toEqual(["1", "250"]);
+  expect([end.min, end.max]).toEqual(["1", "250"]);
+  expect([start.value, end.value]).toEqual(["1", "1"]);
   await user.clear(start);
   await user.type(start, "12");
   await user.clear(end);
   await user.type(end, "20");
-  expect(end.min).toBe("12");
   await user.click(
     screen.getByRole("button", { name: "Revisar tramo continuo" }),
   );
@@ -210,4 +217,47 @@ it("F01: la búsqueda acompaña a la paginación, el tramo se envía tal cual y 
     screen.getByRole<HTMLButtonElement>("button", { name: "Siguiente" })
       .disabled,
   ).toBe(true);
+});
+
+it("F01: el tramo empieza y se acota donde dice el núcleo, no donde suponga la interfaz", async () => {
+  const { user } = await show(
+    openView(importOf({ total: 40, bounds: { first: 3, last: 17 } }), "source"),
+  );
+  const start =
+    await screen.findByLabelText<HTMLInputElement>("Primer registro");
+  const end = screen.getByLabelText<HTMLInputElement>(
+    "Último registro (incluido)",
+  );
+  expect([start.min, start.max, start.value]).toEqual(["3", "17", "3"]);
+  expect([end.min, end.max, end.value]).toEqual(["3", "17", "3"]);
+  // Sin tocar nada, se pide el tramo que propone el núcleo.
+  await user.click(
+    screen.getByRole("button", { name: "Revisar tramo continuo" }),
+  );
+  expect(requested()).toEqual([{ type: "prepare_range", start: 3, end: 3 }]);
+});
+
+it("F01: los caracteres invisibles se pintan como los señala el núcleo, sin buscarlos en el texto", async () => {
+  await show(
+    openView(
+      importOf({
+        rows: [
+          rowOf({
+            record: 1,
+            // El texto lleva uno; el núcleo señala otro distinto: manda el núcleo.
+            text: "Uno\u200bdos",
+            invisible: true,
+            marked: [{ text: "Uno" }, { code: "U+2063" }, { text: "dos" }],
+          }),
+          // Con el carácter en el texto pero sin señalar, no se ofrece nada.
+          rowOf({ record: 2, text: "Tres\u200bcuatro" }),
+        ],
+      }),
+      "source",
+    ),
+  );
+  await screen.findByText("Uno[U+2063]dos");
+  expect(
+    screen.getAllByText("Ver caracteres invisibles como códigos"),
+  ).toHaveLength(1);
 });

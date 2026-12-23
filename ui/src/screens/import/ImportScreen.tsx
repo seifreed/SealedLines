@@ -64,7 +64,7 @@ export function ImportScreen({
         onPage={(page) => send({ type: "review_page", page, query })}
       />
       <RangeForm
-        total={screen.total}
+        bounds={screen.bounds}
         enabled={order !== null}
         form={form}
         send={send}
