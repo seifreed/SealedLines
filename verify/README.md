@@ -71,9 +71,10 @@ Cada módulo tiene un solo propósito; `verify.mjs` es la única entrada como bi
 | `document.mjs` | Lectura estricta de JSON y validación contra el contrato de su versión. |
 | `schemas.mjs` | Carga perezosa de los contratos de `schemas/`. |
 | `encoding.mjs` | Base64url canónico y resumen SHA-256. |
+| `guards.mjs` | Guarda de tipo de un objeto JSON aún sin validar. |
 | `limits.mjs` | Única fuente de límites y tamaños. |
 | `errors.mjs` | Códigos, `VerifyError` y atribución de un fallo a su archivo. |
-| `types.mjs` | Tipos de datos en JSDoc; no contiene código. |
+| `types.mjs` | Tipos de datos en JSDoc, derivados de los contratos de `schemas/`; no contiene código. |
 | `input.mjs` | Lectura acotada de los archivos de la línea de órdenes. |
 | `cli.mjs` | Opciones, informe y línea de error. |
 

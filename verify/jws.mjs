@@ -13,7 +13,7 @@ import {
 /**
  * @import { importJWK } from "jose"
  * @import { ErrorCode } from "./errors.mjs"
- * @import { FormatVersion } from "./types.mjs"
+ * @import { Documents, FormatVersion, ProtectedHeader } from "./types.mjs"
  */
 
 /**
@@ -22,11 +22,17 @@ import {
  */
 
 /**
+ * Clase de contenido que viaja firmado en una JWS.
+ * @typedef {"delivery" | "receipt"} SignedKind
+ */
+
+/**
  * Lo que se exige a una JWS compacta.
+ * @template {SignedKind} [K=SignedKind]
  * @typedef {object} JwsProfile
  * @property {VerificationKey} key Clave que debe verificar la firma.
  * @property {string} typ Tipo que debe declarar la cabecera protegida.
- * @property {"delivery" | "receipt"} kind Contrato del contenido firmado.
+ * @property {K} kind Contrato del contenido firmado.
  * @property {ErrorCode} signatureCode Código de la JWS malformada, el tipo inesperado y la firma inválida.
  * @property {FormatVersion} version Versión del sobre, que elige el contrato del contenido.
  */
@@ -39,7 +45,7 @@ export const RECEIPT_TYP = "sealedlines+sd-jwt";
  * Cabecera protegida: cualquier fallo al leerla es un fallo de la firma.
  * @param {string} encoded
  * @param {ErrorCode} signatureCode
- * @returns {{ alg: string, typ: string }}
+ * @returns {ProtectedHeader}
  */
 function protectedHeader(encoded, signatureCode) {
   try {
@@ -73,16 +79,23 @@ async function checkSignature(compact, payload, { key, signatureCode }) {
  * Verifica una JWS compacta y devuelve su contenido. `signatureCode` cubre la JWS malformada,
  * el tipo inesperado y la firma inválida; el contenido firmado que no cumple su esquema se
  * comunica como `E_PROFILE`.
+ * @template {SignedKind} K
  * @param {unknown} compact
- * @param {JwsProfile} profile
- * @returns {Promise<any>} Contenido que cumple el contrato de `profile.kind`.
+ * @param {JwsProfile<K>} profile
+ * @returns {Promise<Documents[K]>} Contenido que cumple el contrato de `profile.kind`.
  */
 export async function verifyJws(compact, profile) {
   const { typ, kind, signatureCode, version } = profile;
   check(typeof compact === "string", signatureCode);
-  const parts = compact.split(".");
-  check(parts.length === 3, signatureCode);
-  const [encodedHeader, encodedPayload, encodedSignature] = parts;
+  const [encodedHeader, encodedPayload, encodedSignature, ...rest] =
+    compact.split(".");
+  check(
+    encodedHeader !== undefined &&
+      encodedPayload !== undefined &&
+      encodedSignature !== undefined &&
+      rest.length === 0,
+    signatureCode,
+  );
   check(
     protectedHeader(encodedHeader, signatureCode).typ === typ,
     signatureCode,
@@ -109,8 +122,10 @@ export async function verifyJws(compact, profile) {
  * @returns {unknown}
  */
 export function declaredVersion(compact) {
+  const encodedPayload = compact.split(".")[1];
+  if (encodedPayload === undefined) return undefined;
   try {
-    const payload = Buffer.from(compact.split(".")[1], "base64url");
+    const payload = Buffer.from(encodedPayload, "base64url");
     return JSON.parse(payload.toString("utf8"))?.v;
   } catch {
     return undefined;

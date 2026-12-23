@@ -59,15 +59,27 @@
  */
 
 /**
+ * Cabecera protegida de una JWS: algoritmo y tipo del contenido firmado.
+ * @typedef {object} ProtectedHeader
+ * @property {"ES256"} alg
+ * @property {"sealedlines+sd-jwt" | "sealedlines-delivery+jwt"} typ
+ */
+
+/**
+ * Nombre de la declaración de una posición del recibo: `m001` … `m256`.
+ * @typedef {`m${string}`} PositionName
+ */
+
+/**
  * Posición del recibo: el resumen de su única revelación posible.
  * @typedef {object} ReceiptSlot
- * @property {string[]} _sd
+ * @property {[digest: string]} _sd
  */
 
 /**
  * Contenido firmado del recibo (firma interior). Además de los campos fijos lleva una
  * declaración `m001` … por posición.
- * @typedef {{ v: FormatVersion, iss: string, n: number, _sd_alg: "sha-256" } & Record<string, unknown>} Receipt
+ * @typedef {{ v: FormatVersion, iss: string, n: number, _sd_alg: "sha-256" } & { [name: PositionName]: ReceiptSlot }} Receipt
  */
 
 /**
@@ -75,6 +87,21 @@
  * @typedef {object} Message
  * @property {string} alias
  * @property {string} text
+ */
+
+/**
+ * Revelación descodificada: sal, nombre de la posición y mensaje.
+ * @typedef {[salt: string, name: PositionName, message: Message]} Disclosure
+ */
+
+/**
+ * Tipo del valor que cumple el contrato de cada clase de documento.
+ * @typedef {object} Documents
+ * @property {Envelope} envelope
+ * @property {ProtectedHeader} header
+ * @property {Delivery} delivery
+ * @property {Receipt} receipt
+ * @property {Disclosure} disclosure
  */
 
 /**

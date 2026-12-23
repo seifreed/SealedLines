@@ -3,6 +3,7 @@ import { SdJwtInstance } from "@sd-jwt/core";
 import { document } from "./document.mjs";
 import { decodeBase64Url } from "./encoding.mjs";
 import { VerifyError, check, regroup } from "./errors.mjs";
+import { isRecord } from "./guards.mjs";
 import { verifyJws } from "./jws.mjs";
 import {
   MAX_DISCLOSURE_BASE64URL,
@@ -14,7 +15,7 @@ import {
 
 /**
  * @import { JwsProfile } from "./jws.mjs"
- * @import { Line, Message } from "./types.mjs"
+ * @import { Disclosure, Line, Message } from "./types.mjs"
  */
 
 const SD_HASH_ALGORITHM = "sha-256";
@@ -24,7 +25,7 @@ const FORBIDDEN_CHARACTER = /[\r\0]/;
 /**
  * Una revelación descodificada: sal, nombre de posición y mensaje.
  * @param {string} encoded
- * @returns {[salt: string, name: string, message: Message]}
+ * @returns {Disclosure}
  */
 function readDisclosure(encoded) {
   try {
@@ -67,7 +68,7 @@ export function readDisclosures(encodedDisclosures) {
 
 /**
  * Verificador SD-JWT de la biblioteca, limitado a SHA-256 y a la firma del recibo.
- * @param {JwsProfile} receiptProfile
+ * @param {JwsProfile<"receipt">} receiptProfile
  * @returns {SdJwtInstance<Record<string, unknown>>}
  */
 const sdJwtVerifier = (receiptProfile) =>
@@ -91,7 +92,7 @@ const sdJwtVerifier = (receiptProfile) =>
 /**
  * Hace que la biblioteca verifique la presentación y reconstruya el recibo con lo revelado.
  * @param {string} presentation
- * @param {JwsProfile} receiptProfile
+ * @param {JwsProfile<"receipt">} receiptProfile
  * @returns {Promise<Record<string, unknown>>} Declaraciones del recibo ya resueltas.
  */
 export async function resolvePresentation(presentation, receiptProfile) {
@@ -106,7 +107,7 @@ export async function resolvePresentation(presentation, receiptProfile) {
 
 /**
  * Línea de una posición revelada: lo que reconstruye la biblioteca es exactamente la revelación leída.
- * @param {Record<string, any>} resolved Declaración de la posición ya resuelta.
+ * @param {Record<string, unknown>} resolved Declaración de la posición ya resuelta.
  * @param {string} name
  * @param {Message} message Revelación leída para esa posición.
  * @param {number} position
@@ -117,14 +118,20 @@ function revealedLine(resolved, name, message, position) {
     Object.keys(resolved).length === 1 && Object.hasOwn(resolved, name),
     "E_DISCLOSURE",
   );
-  const { alias, text } = resolved[name];
+  const rebuilt = resolved[name];
   check(
-    alias === message.alias &&
-      text === message.text &&
-      Object.keys(resolved[name]).length === 2,
+    isRecord(rebuilt) &&
+      rebuilt.alias === message.alias &&
+      rebuilt.text === message.text &&
+      Object.keys(rebuilt).length === 2,
     "E_DISCLOSURE",
   );
-  return { kind: "revealed", position, alias, text };
+  return {
+    kind: "revealed",
+    position,
+    alias: message.alias,
+    text: message.text,
+  };
 }
 
 /**
@@ -137,10 +144,7 @@ function revealedLine(resolved, name, message, position) {
 export function linesOf(names, payload, disclosed) {
   return names.map((name, i) => {
     const resolved = payload[name];
-    check(
-      resolved && typeof resolved === "object" && !Array.isArray(resolved),
-      "E_SD_JWT",
-    );
+    check(isRecord(resolved), "E_SD_JWT");
     const message = disclosed.get(name);
     if (!message) {
       check(Object.keys(resolved).length === 0, "E_DISCLOSURE");

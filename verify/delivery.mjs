@@ -22,7 +22,7 @@ import {
 
 /**
  * @import { JwsProfile, VerificationKey } from "./jws.mjs"
- * @import { Delivery, DeliveryEnvelope, Envelope, FormatVersion, Receipt, VerifiedDelivery } from "./types.mjs"
+ * @import { Delivery, DeliveryEnvelope, Envelope, FormatVersion, VerifiedDelivery } from "./types.mjs"
  */
 
 /**
@@ -62,7 +62,7 @@ async function verifyOuterSignature(envelope, key) {
  * Lo que se exige a la firma interior, la del recibo.
  * @param {VerificationKey} key
  * @param {FormatVersion} version
- * @returns {JwsProfile}
+ * @returns {JwsProfile<"receipt">}
  */
 const receiptProfile = (key, version) => ({
   key,
@@ -84,7 +84,6 @@ export async function verifyDelivery(envelope, key) {
   const outer = await verifyOuterSignature(envelope, key);
   const { receipt, disclosures } = splitPresentation(outer.presentation);
   const profile = receiptProfile(key, version);
-  /** @type {Receipt} */
   const claims = await verifyJws(receipt, profile);
   const receiptId = sha256Base64Url(Buffer.from(receipt, "ascii"));
   check(receiptId === outer.receiptId, "E_RECEIPT_ID");
