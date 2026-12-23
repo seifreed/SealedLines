@@ -1,0 +1,159 @@
+//! Emisor: firma el recibo de un tramo y entrega solo lo que su dueño autoriza.
+mod consent;
+mod delivery;
+mod issue;
+mod snapshot;
+#[cfg(test)]
+mod tests;
+
+pub use consent::SourcePreview;
+
+use crate::{FrozenLine, ViewerCase, VisibleLine, limits::LABEL_LIMIT};
+use affinidi_sd_jwt::{JwtSigner, SdJwt, SdJwtError};
+use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
+use jsonwebtoken::{Algorithm, EncodingKey, Header};
+use p256::{SecretKey, elliptic_curve::sec1::ToSec1Point};
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::Instant,
+};
+
+/// Componente de todos los eventos del emisor, sea cual sea el archivo que
+/// los emite: el registro lo deriva del último tramo de este nombre.
+const TARGET: &str = module_path!();
+/// Tipo JOSE del recibo.
+const RECEIPT_TYPE: &str = "sealedlines+sd-jwt";
+/// Tipo JOSE de una entrega.
+const DELIVERY_TYPE: &str = "sealedlines-delivery+jwt";
+/// Versiones de formato del recibo.
+const FORMAT_V1: u8 = 1;
+const FORMAT_V2: u8 = 2;
+
+struct Signer {
+    key: EncodingKey,
+}
+impl JwtSigner for Signer {
+    fn algorithm(&self) -> &str {
+        "ES256"
+    }
+    fn sign_jwt(&self, header: &Value, payload: &Value) -> Result<String, SdJwtError> {
+        let mut h = Header::new(Algorithm::ES256);
+        h.typ = header["typ"].as_str().map(str::to_owned);
+        jsonwebtoken::encode(&h, payload, &self.key)
+            .map_err(|_| SdJwtError::Verification("No se pudo firmar la entrega".into()))
+    }
+}
+
+/// Expediente de emisión: el tramo, su recibo firmado y lo ya autorizado.
+/// Contiene la clave privada; solo sale de la memoria cifrado por el almacén.
+pub struct SourceCase {
+    label: String,
+    lines: Vec<FrozenLine>,
+    signer: Signer,
+    key: Value,
+    full: SdJwt,
+    receipt_id: String,
+    exposed: BTreeSet<u16>,
+    denied: BTreeSet<u16>,
+    request_history: BTreeMap<String, u16>,
+    initial: Option<Vec<u8>>,
+    grants: BTreeMap<String, Vec<u8>>,
+    revision: u64,
+    /// Versión de formato del recibo: 1 o 2.
+    version: u8,
+    /// Posiciones de relleno que preceden al tramo real. Siempre 0 en la v1.
+    offset: u16,
+    /// Posiciones del recibo. En la v1 coincide con el número de mensajes.
+    total: u16,
+}
+
+impl SourceCase {
+    pub(crate) fn private_lines(&self) -> &[FrozenLine] {
+        &self.lines
+    }
+    /// Versión de formato del recibo de este expediente.
+    pub fn format_version(&self) -> u8 {
+        self.version
+    }
+    /// Posición del recibo que ocupa el primer mensaje del tramo. En la v1 es 1.
+    pub fn first_position(&self) -> u16 {
+        self.offset + 1
+    }
+    /// Número de posiciones del recibo, incluido el relleno de la v2.
+    pub fn receipt_positions(&self) -> u16 {
+        self.total
+    }
+    pub fn receipt_id(&self) -> &str {
+        &self.receipt_id
+    }
+    pub fn recipient_label(&self) -> &str {
+        &self.label
+    }
+    pub(crate) fn authorized(&self) -> Vec<u16> {
+        self.exposed.iter().copied().collect()
+    }
+    pub(crate) fn revision(&self) -> u64 {
+        self.revision
+    }
+    /// Posiciones del recibo que ocupan los mensajes reales, en orden.
+    fn real_positions(&self) -> Vec<u16> {
+        (self.offset + 1..=self.total)
+            .take(self.lines.len())
+            .collect()
+    }
+    /// Mensaje de una posición del recibo; `None` si es relleno o no existe.
+    fn line(&self, position: u16) -> Option<&FrozenLine> {
+        line_at(&self.lines, self.offset, position)
+    }
+    /// La emisión completa, vista por un visor, coincide con el tramo y deja
+    /// privadas todas las posiciones de relleno.
+    fn matches_viewer(&self, viewer: &ViewerCase) -> bool {
+        let visible = viewer.visible_lines();
+        visible.len() == usize::from(self.total)
+            && visible.iter().all(|line| match line {
+                VisibleLine::Revealed {
+                    position,
+                    alias,
+                    text,
+                } => self
+                    .line(*position)
+                    .is_some_and(|l| l.alias == *alias && l.text == *text),
+                VisibleLine::Private { position } => self.line(*position).is_none(),
+            })
+    }
+}
+
+/// Mensaje que ocupa `position` en un recibo cuyo tramo empieza tras `offset`
+/// posiciones de relleno.
+fn line_at(lines: &[FrozenLine], offset: u16, position: u16) -> Option<&FrozenLine> {
+    position
+        .checked_sub(offset + 1)
+        .and_then(|index| lines.get(usize::from(index)))
+}
+
+/// Nombre de la declaración del recibo que guarda una posición.
+fn claim_name(position: u16) -> String {
+    format!("m{position:03}")
+}
+
+/// El rótulo del destinatario es visible, breve y sin caracteres de control.
+fn label_is_valid(label: &str) -> bool {
+    !label.trim().is_empty()
+        && label.chars().count() <= LABEL_LIMIT
+        && !label.chars().any(char::is_control)
+}
+
+/// Clave pública en formato JWK; `None` si el punto no tiene coordenadas.
+fn public_jwk(secret: &SecretKey) -> Option<Value> {
+    let public = secret.public_key().to_sec1_point(false);
+    let x = BASE64_URL_SAFE_NO_PAD.encode(public.x()?);
+    let y = BASE64_URL_SAFE_NO_PAD.encode(public.y()?);
+    Some(json!({"kty":"EC","crv":"P-256","x":x,"y":y}))
+}
+
+/// Única lectura del reloj del emisor: mide duraciones para el diagnóstico y
+/// da la hora a los envoltorios sin `now`.
+fn system_now() -> Instant {
+    Instant::now()
+}

@@ -27,6 +27,7 @@ tempfile.workspace = true
 tracing.workspace = true
 qrcode.workspace = true
 rqrr.workspace = true
+rand = "=0.10.5"
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
