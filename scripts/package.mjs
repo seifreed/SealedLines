@@ -2,6 +2,8 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { sha256 } from "./lib/hash.mjs";
+import { formatJson } from "./lib/json.mjs";
+import { platformTag } from "./lib/platform.mjs";
 import { capture, outcome, run } from "./lib/process.mjs";
 import { byLocale, relativePosix, walkFiles } from "./lib/walk.mjs";
 
@@ -14,8 +16,12 @@ import { byLocale, relativePosix, walkFiles } from "./lib/walk.mjs";
  * @property {string[]} args Argumentos pasados a Tauri.
  */
 
-/** @type {Record<string, string>} */
-const DEFAULT_BUNDLE = { darwin: "app", win32: "nsis", linux: "deb" };
+/** Paquete habitual de cada plataforma de Node en la que se distribuye la aplicación. */
+const DEFAULT_BUNDLE = new Map([
+  ["darwin", "app"],
+  ["win32", "nsis"],
+  ["linux", "deb"],
+]);
 
 const currentRevision = () =>
   process.env.SEALEDLINES_REVISION ?? capture("git", ["rev-parse", "HEAD"]);
@@ -53,9 +59,22 @@ function buildEnvironment(root, revision) {
   };
 }
 
-/** @param {string[]} argv */
-const bundleArguments = (argv) =>
-  argv.length ? argv : ["--bundles", DEFAULT_BUNDLE[process.platform]];
+/**
+ * Argumentos para Tauri: los recibidos o, sin ninguno, el paquete habitual de la plataforma.
+ * @param {string[]} argv Argumentos de la línea de órdenes.
+ * @param {string} [platform] Plataforma de Node; por omisión, la actual.
+ * @returns {string[]} Argumentos de `tauri build`.
+ * @throws {Error} Sin argumentos en una plataforma que no tiene paquete habitual.
+ */
+export function bundleArguments(argv, platform = process.platform) {
+  if (argv.length) return argv;
+  const bundle = DEFAULT_BUNDLE.get(platform);
+  if (bundle === undefined)
+    throw new Error(
+      `No hay paquete habitual para la plataforma ${platform}: indícalo con --bundles o usa --no-bundle.`,
+    );
+  return ["--bundles", bundle];
+}
 
 /** @param {string} directory */
 async function manifest(directory) {
@@ -124,7 +143,7 @@ async function buildReport(build, target) {
       isDirty(build.statusBefore) ||
       isDirty(statusAfter) ||
       sourceChangedDuringBuild,
-    platform: `${process.platform}-${process.arch}`,
+    platform: platformTag(),
     sourceDateEpoch: build.env.SOURCE_DATE_EPOCH,
     rust: capture("rustc", ["-vV"]),
     node: process.version,
@@ -168,10 +187,7 @@ export async function main() {
     target,
   );
   await mkdir("artifacts", { recursive: true });
-  await writeFile(
-    "artifacts/build.json",
-    JSON.stringify(report, null, 2) + "\n",
-  );
+  await writeFile("artifacts/build.json", formatJson(report));
   console.log(
     `Compilación ${report.platform}: evidencia local en artifacts/build.json (sin firma de procedencia).`,
   );

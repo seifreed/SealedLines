@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { importJWK } from "jose";
 import { verifyChain } from "../verify/verify.mjs";
+import { at } from "./testing.mjs";
 import {
   DELIVERY_TYPE,
   RECEIPT_TYPE,
@@ -17,13 +18,20 @@ import {
   writeEnvelopes,
 } from "./interop/factories.mjs";
 
+/** @import { Line } from "../verify/types.mjs" */
+
 // Emite con claves efímeras, escribe los tres sobres en un temporal y los devuelve leídos.
+/**
+ * @param {Parameters<typeof issueReceipt>[1]} shape
+ * @param {{ initialSlot: number, grantSlot: number }} slots
+ */
 async function emit(shape, slots) {
   const directory = await mkdtemp(join(tmpdir(), "sealedlines-interop-test-"));
   try {
     const signer = createSigner();
     const emission = await issueReceipt(signer, shape);
     await writeEnvelopes(directory, signer, { ...emission, ...slots });
+    /** @param {string} name */
     const read = (name) => readFile(join(directory, `${name}.slines`));
     return {
       emission,
@@ -35,6 +43,7 @@ async function emit(shape, slots) {
     await rm(directory, { recursive: true });
   }
 }
+/** @param {Line[]} lines */
 const visible = (lines) =>
   lines.filter((line) => line.kind === "revealed").map((line) => line.position);
 
@@ -61,7 +70,7 @@ test("una emisión v1 de Node supera al verificador independiente", async () => 
   assert.deepEqual(visible(first.lines), [3]);
   const chain = await verifyChain(initial, request, grant);
   assert.deepEqual(visible(chain.lines), [2, 3]);
-  assert.equal(chain.lines[1].text, "Ficticio 2");
+  assert.equal(at(chain.lines, 1, "text"), "Ficticio 2");
   assert.deepEqual(JSON.parse(request.toString("utf8")), {
     v: 1,
     kind: "request",
@@ -107,7 +116,7 @@ test("la entrega va firmada y el lector exige el tipo de recibo indicado", async
   assert.equal(granted.payload.requestId, emission.requestId);
   for (const reader of [createReader(key), createReader(key, RECEIPT_TYPE)]) {
     const resolved = (await reader.verify(payload.presentation)).payload;
-    assert.equal(resolved.m001.m001.text, "Ficticio 1");
+    assert.equal(at(resolved, "m001", "m001", "text"), "Ficticio 1");
     assert.deepEqual(resolved.m002, {});
   }
   await assert.rejects(

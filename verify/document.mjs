@@ -1,5 +1,6 @@
 import { parseTree } from "jsonc-parser";
 import { VerifyError, check } from "./errors.mjs";
+import { isRecord } from "./guards.mjs";
 import {
   MAX_FILE,
   MAX_JSON_DEPTH,
@@ -10,13 +11,13 @@ import { loadValidators } from "./schemas.mjs";
 
 /**
  * @import { Node } from "jsonc-parser"
- * @import { SchemaName } from "./schemas.mjs"
- * @import { FormatVersion } from "./types.mjs"
+ * @import { SchemaName, Validators } from "./schemas.mjs"
+ * @import { Documents, FormatVersion } from "./types.mjs"
  */
 
 /**
  * Clase de documento, que elige su contrato.
- * @typedef {"envelope" | "header" | "delivery" | "receipt" | "disclosure"} DocumentName
+ * @typedef {keyof Documents} DocumentName
  */
 
 const UNSIGNED_INTEGER = /^(0|[1-9][0-9]*)$/;
@@ -45,6 +46,7 @@ function checkObject(node, text, depth) {
   const names = new Set();
   for (const property of node.children ?? []) {
     const [key, value] = property.children ?? [];
+    check(key && value, "E_JSON");
     check(key.value.isWellFormed() && !names.has(key.value), "E_JSON");
     names.add(key.value);
     checkNode(value, text, depth + 1);
@@ -90,7 +92,7 @@ function checkNode(node, text, depth) {
  * JSON estricto: sin comentarios, comas finales, claves repetidas, números no enteros,
  * Unicode mal formado ni anidamiento excesivo.
  * @param {string} text
- * @returns {any} Valor analizado, aún sin validar contra un contrato.
+ * @returns {unknown} Valor analizado, aún sin validar contra un contrato.
  */
 function parseStrictJson(text) {
   /** @type {import("jsonc-parser").ParseError[]} */
@@ -113,16 +115,30 @@ function parseStrictJson(text) {
  * Contrato que corresponde a un documento. El sobre declara su propia versión; a la entrega y
  * al recibo se la fija el sobre que los transporta. Cabecera y revelación son comunes.
  * @param {DocumentName} name
- * @param {any} value
+ * @param {unknown} value
  * @param {FormatVersion} version
  * @returns {SchemaName}
  */
 function schemaFor(name, value, version) {
-  if (name === "envelope") return value?.v === 2 ? "envelope-v2" : "envelope";
+  if (name === "envelope")
+    return isRecord(value) && value.v === 2 ? "envelope-v2" : "envelope";
   if (version === 2 && (name === "delivery" || name === "receipt"))
     return `${name}-v2`;
   return name;
 }
+
+/**
+ * Valida un valor contra el contrato de su clase de documento. Es lo único que da tipo a un
+ * valor leído: a partir de aquí el código confía en la forma que el contrato garantiza.
+ * @template {DocumentName} N
+ * @param {Validators} validators
+ * @param {N} name
+ * @param {unknown} value
+ * @param {FormatVersion} version
+ * @returns {value is Documents[N]}
+ */
+const fulfils = (validators, name, value, version) =>
+  validators[schemaFor(name, value, version)](value);
 
 /**
  * Lee un documento: tamaño, codificación, JSON estricto y contrato, en ese orden.
@@ -130,19 +146,21 @@ function schemaFor(name, value, version) {
  * `version` elige el contrato del contenido firmado (entrega y recibo) y la fija el sobre que lo
  * transporta. El sobre declara la suya: con `v` = 2 se valida contra el contrato v2, que solo
  * admite `initial` y `grant`; la petición no tiene versión 2.
- * @param {DocumentName} name
+ * @template {DocumentName} N
+ * @param {N} name
  * @param {Uint8Array} bytes
  * @param {number} [limit] Tamaño máximo en bytes.
  * @param {FormatVersion} [version] Versión del sobre que transporta el documento.
- * @returns {any} Valor que cumple el contrato de `name`.
+ * @returns {Documents[N]} Valor que cumple el contrato de `name`.
  * @throws {VerifyError} `E_SIZE`, `E_ENCODING`, `E_JSON`, `E_SCHEMA` o `E_SCHEMAS_UNAVAILABLE`.
  */
 export function document(name, bytes, limit = MAX_FILE, version = 1) {
   const validators = loadValidators();
   check(bytes.length > 0 && bytes.length <= limit, "E_SIZE");
   const value = parseStrictJson(decodeUtf8(bytes));
-  check(validators[schemaFor(name, value, version)](value), "E_SCHEMA");
-  if (name === "envelope" && value.kind === "request")
-    check(bytes.length <= MAX_REQUEST_BYTES, "E_SIZE");
+  const isRequest =
+    name === "envelope" && isRecord(value) && value.kind === "request";
+  check(fulfils(validators, name, value, version), "E_SCHEMA");
+  if (isRequest) check(bytes.length <= MAX_REQUEST_BYTES, "E_SIZE");
   return value;
 }

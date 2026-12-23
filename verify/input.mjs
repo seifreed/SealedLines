@@ -4,15 +4,12 @@ import { constants } from "node:fs";
 import { VerifyError } from "./errors.mjs";
 import { MAX_FILE } from "./limits.mjs";
 
-/**
- * @import { FileHandle } from "node:fs/promises"
- * @import { FileIndex } from "./errors.mjs"
- */
+/** @import { FileHandle } from "node:fs/promises" */
 
 /** Fallo al leer uno de los archivos de la línea de órdenes; el error original queda en `cause`. */
 export class InputError extends Error {
   /**
-   * @param {FileIndex} file Posición del archivo en la línea de órdenes.
+   * @param {number} file Posición del archivo en la línea de órdenes, desde 1.
    * @param {unknown} cause
    */
   constructor(file, cause) {
@@ -93,7 +90,7 @@ export async function inputs(paths) {
     try {
       bytes.push(await input(path));
     } catch (error) {
-      throw new InputError(/** @type {FileIndex} */ (i + 1), error);
+      throw new InputError(i + 1, error);
     }
   }
   return bytes;

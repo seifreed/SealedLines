@@ -74,14 +74,15 @@ export const parseCrateChecksums = (lock) =>
  * @returns {{ alg: string, content: string }[]} Huellas CycloneDX en hexadecimal.
  */
 export const sri = (integrity) =>
-  (integrity ?? "")
-    .split(" ")
-    .map((entry) => /^(sha(?:1|256|384|512))-(.+)$/.exec(entry))
-    .filter((match) => match !== null)
-    .map(([, algorithm, value]) => ({
+  (integrity ?? "").split(" ").flatMap((entry) => {
+    const [, algorithm, value] =
+      /^(sha(?:1|256|384|512))-(.+)$/.exec(entry) ?? [];
+    if (!algorithm || !value) return [];
+    return {
       alg: `SHA-${algorithm.slice(3)}`,
       content: Buffer.from(value, "base64").toString("hex"),
-    }));
+    };
+  });
 
 /**
  * Expresiones antiguas de Cargo («MIT/Apache-2.0») en sintaxis SPDX.

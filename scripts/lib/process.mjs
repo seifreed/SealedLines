@@ -6,12 +6,29 @@ import { spawnSync } from "node:child_process";
  */
 
 /**
+ * Lo que `outcome` lee del resultado de `spawnSync`.
+ * @typedef {object} Ended
+ * @property {number | null} status Estado de salida, si el proceso terminó por sí mismo.
+ * @property {string | null} [signal] Señal que lo detuvo.
+ * @property {object} [error] Error de arranque, con su `code` si el sistema lo dio.
+ */
+
+/**
+ * @param {object | undefined} error
+ * @returns {string | undefined} Código del sistema (`ENOENT`…), si el error lo lleva.
+ */
+const systemCode = (error) =>
+  error && "code" in error && typeof error.code === "string"
+    ? error.code
+    : undefined;
+
+/**
  * Motivo de un proceso que no terminó bien: código de arranque, señal o estado de salida.
- * @param {import("node:child_process").SpawnSyncReturns<string>} result Resultado de `spawnSync`.
+ * @param {Ended} result Resultado de `spawnSync`.
  * @returns {string} Motivo legible, sin rutas.
  */
 export const outcome = (result) =>
-  /** @type {NodeJS.ErrnoException | undefined} */ (result.error)?.code ??
+  systemCode(result.error) ??
   (result.signal ? `señal ${result.signal}` : `estado ${result.status}`);
 
 /**

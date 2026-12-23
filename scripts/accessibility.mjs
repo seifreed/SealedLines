@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { formatJson } from "./lib/json.mjs";
+
+/**
+ * Par de selectores que la interfaz muestra juntos.
+ * @typedef {[foreground: string, background: string]} Pair
+ */
 
 const LITERAL = "#[0-9a-f]{3}(?:[0-9a-f]{3})?|white";
 const REFERENCE = "var\\(\\s*--[\\w-]+\\s*\\)";
@@ -9,6 +15,7 @@ const STYLESHEET = "ui/src/styles/index.css";
 const IMPORT = /@import\s+"(\.[^"]+)"\s*;/g;
 const COMMENT = /\/\*[\s\S]*?\*\//g;
 // Pares «texto, fondo» que la interfaz muestra juntos.
+/** @type {Pair[]} */
 const PAIRS = [
   [":root", ":root"],
   ["button", "button"],
@@ -44,10 +51,12 @@ export async function readStylesheet(path, seen = []) {
   const parts = [];
   let end = 0;
   for (const match of css.matchAll(IMPORT)) {
-    const imported = join(dirname(path), match[1]);
+    const [statement, target] = match;
+    assert.ok(target, `Importación sin ruta en ${path}`);
+    const imported = join(dirname(path), target);
     parts.push(css.slice(end, match.index));
     parts.push(await readStylesheet(imported, [...seen, path]));
-    end = match.index + match[0].length;
+    end = match.index + statement.length;
   }
   return parts.join("") + css.slice(end);
 }
@@ -60,7 +69,9 @@ export async function readStylesheet(path, seen = []) {
 export function parseRules(source) {
   const rules = new Map();
   const css = source.replace(COMMENT, "");
-  for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g))
+  for (const [, selectors = "", body = ""] of css.matchAll(
+    /([^{}]+)\{([^{}]*)\}/g,
+  ))
     for (const selector of selectors.split(",")) {
       const name = selector.trim();
       rules.set(name, (rules.get(name) ?? "") + body);
@@ -128,16 +139,20 @@ export function color(rules, selector, property) {
 export function luminance(hex) {
   const parts = hex.slice(1).match(/../g);
   assert.ok(parts, "Color sin canales");
-  const channels = parts
+  const [red, green, blue] = parts
     .map((part) => parseInt(part, 16) / 255)
     .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-  return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+  assert.ok(
+    red !== undefined && green !== undefined && blue !== undefined,
+    "Color sin sus tres canales",
+  );
+  return red * 0.2126 + green * 0.7152 + blue * 0.0722;
 }
 
 /**
  * Razón de contraste WCAG de cada par «texto, fondo»; falla si alguna no llega a 4,5:1.
  * @param {Map<string, string>} rules Reglas de {@link parseRules}.
- * @param {string[][]} [pairs] Pares de selectores `[texto, fondo]`.
+ * @param {Pair[]} [pairs] Pares de selectores `[texto, fondo]`.
  * @returns {{ foreground: string, background: string, ratio: number }[]} Razón de cada par.
  */
 export function contrasts(rules, pairs = PAIRS) {
@@ -165,15 +180,11 @@ export async function main() {
   await mkdir("artifacts", { recursive: true });
   await writeFile(
     "artifacts/accessibility.json",
-    JSON.stringify(
-      {
-        scope:
-          "Contraste de pares explícitos de la paleta CSS; no sustituye renderizado, lector de pantalla ni zoom nativo.",
-        results,
-      },
-      null,
-      2,
-    ) + "\n",
+    formatJson({
+      scope:
+        "Contraste de pares explícitos de la paleta CSS; no sustituye renderizado, lector de pantalla ni zoom nativo.",
+      results,
+    }),
   );
   console.log(
     `Contraste de texto AA: ${results.length} pares CSS con razón ≥ 4,5:1.`,

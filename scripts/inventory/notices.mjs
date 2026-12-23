@@ -88,6 +88,10 @@ export async function collectNotices(
   return found;
 }
 
+// Un aviso sin componentes no llega a registrarse; si lo hiciera, se ordena el primero.
+/** @param {string[]} components */
+const firstOf = (components) => components[0] ?? "";
+
 /**
  * Texto de `THIRD_PARTY_LICENSES.txt`: cada aviso distinto con los componentes que lo traen.
  * @param {NoticeTexts} texts Textos por huella.
@@ -99,7 +103,7 @@ export function renderThirdParty(texts) {
       text: v.text,
       components: [...new Set(v.components)].sort(),
     }))
-    .sort((a, b) => a.components[0].localeCompare(b.components[0]));
+    .sort((a, b) => firstOf(a.components).localeCompare(firstOf(b.components)));
   return (
     HEADER +
     sections

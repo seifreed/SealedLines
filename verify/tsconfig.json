@@ -12,9 +12,11 @@
     "noUnusedParameters": true,
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["*.mjs"],
-  "exclude": ["*.test.mjs"]
+  "include": ["*.mjs", "test/*.mjs"]
 }

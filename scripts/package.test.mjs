@@ -11,11 +11,30 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { bundleArguments } from "./package.mjs";
+
+// Sin argumentos se pide el paquete habitual de la plataforma; una plataforma sin él se
+// rechaza con su nombre en lugar de pasar «undefined» a Tauri.
+assert.deepEqual(bundleArguments([], "darwin"), ["--bundles", "app"]);
+assert.deepEqual(bundleArguments([], "win32"), ["--bundles", "nsis"]);
+assert.deepEqual(bundleArguments([], "linux"), ["--bundles", "deb"]);
+assert.deepEqual(bundleArguments(["--no-bundle"], "freebsd"), ["--no-bundle"]);
+assert.throws(() => bundleArguments([], "freebsd"), {
+  message:
+    "No hay paquete habitual para la plataforma freebsd: indícalo con --bundles o usa --no-bundle.",
+});
+// Un nombre heredado de Object.prototype tampoco es una plataforma.
+assert.throws(() => bundleArguments([], "constructor"), /constructor/);
 
 const directory = await mkdtemp(join(tmpdir(), "sealedlines-package-test-"));
 const env = { ...process.env };
 delete env.SEALEDLINES_REVISION;
 delete env.SEALEDLINES_SOURCE_DIRTY;
+/**
+ * @param {string} name
+ * @param {string[]} args
+ * @param {NodeJS.ProcessEnv} [extra]
+ */
 function run(name, args, extra = {}) {
   return spawnSync(name, args, {
     cwd: directory,

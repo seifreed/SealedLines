@@ -5,15 +5,19 @@ import { join, relative } from "node:path";
  * Orden por unidades de código del nombre, independiente de la configuración regional.
  * @param {{ name: string }} a Primera entrada.
  * @param {{ name: string }} b Segunda entrada.
- * @returns {number} Negativo si `a` va antes.
+ * @returns {number} Negativo si `a` va antes, positivo si va después y 0 si los nombres son
+ *   iguales, como exige `Array.prototype.sort` a un comparador coherente.
  */
-export const byCodeUnit = (a, b) => (a.name < b.name ? -1 : 1);
+export function byCodeUnit(a, b) {
+  if (a.name === b.name) return 0;
+  return a.name < b.name ? -1 : 1;
+}
 
 /**
  * Orden alfabético del nombre según la configuración regional.
  * @param {{ name: string }} a Primera entrada.
  * @param {{ name: string }} b Segunda entrada.
- * @returns {number} Negativo si `a` va antes.
+ * @returns {number} Negativo si `a` va antes, positivo si va después y 0 si son equivalentes.
  */
 export const byLocale = (a, b) => a.name.localeCompare(b.name);
 

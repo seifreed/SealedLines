@@ -11,9 +11,37 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+
+/**
+ * Lo que debe quedar anotado de un intento fallido.
+ * @typedef {{ step?: string, reason?: string, evidence?: string }} Failure
+ */
+
+const MODES = /** @type {const} */ ([
+  "good",
+  "different",
+  "revision",
+  "failed",
+  "absent",
+]);
+/** @type {Record<(typeof MODES)[number], [a: Failure, b: Failure]>} */
+const EXPECTED = {
+  good: [{}, {}],
+  different: [{}, {}],
+  revision: [
+    { evidence: "revision distinta de la prevista" },
+    { evidence: "revision distinta de la prevista" },
+  ],
+  failed: [{}, { step: "package", reason: "estado 1" }],
+  absent: [{}, { evidence: "artifacts/build.json: ENOENT" }],
+};
 const root = await mkdtemp(join(tmpdir(), "sealedlines-rebuild-test-"));
-const run = (args, env = {}) =>
-  spawnSync(args[0], args.slice(1), {
+/**
+ * @param {[command: string, ...args: string[]]} command
+ * @param {NodeJS.ProcessEnv} [env]
+ */
+const run = ([command, ...args], env = {}) =>
+  spawnSync(command, args, {
     cwd: root,
     env: { ...process.env, ...env },
     encoding: "utf8",
@@ -48,7 +76,7 @@ try {
   ])
     assert.equal(run(["git", ...args]).status, 0);
   const revision = run(["git", "rev-parse", "HEAD"]).stdout.trim();
-  for (const mode of ["good", "different", "revision", "failed", "absent"]) {
+  for (const mode of MODES) {
     const p = run([process.execPath, "scripts/rebuild.mjs"], {
       npm_execpath: join(root, "npm-fixture.mjs"),
       CARGO_TARGET_DIR: join(root, "target-heredado"),
@@ -64,16 +92,7 @@ try {
     assert.equal(report.attempts.length, 2);
     // Cada intento fallido conserva el paso y el motivo, sin rutas del temporal ni del ensayo.
     const [first, second] = report.attempts;
-    const expected = {
-      good: [{}, {}],
-      different: [{}, {}],
-      revision: [
-        { evidence: "revision distinta de la prevista" },
-        { evidence: "revision distinta de la prevista" },
-      ],
-      failed: [{}, { step: "package", reason: "estado 1" }],
-      absent: [{}, { evidence: "artifacts/build.json: ENOENT" }],
-    }[mode];
+    const expected = EXPECTED[mode];
     for (const [attempt, want] of [
       [first, expected[0]],
       [second, expected[1]],
@@ -110,8 +129,8 @@ try {
     if (mode === "absent")
       await assert.rejects(readFile(join(root, "artifacts/rebuild-B.json")));
     // La receta conserva el temporal fallido; el ensayo elimina únicamente su propio workspace.
-    const match = p.stderr.match(/se conserva (.+)/);
-    if (match) await rm(match[1].trim(), { recursive: true });
+    const kept = p.stderr.match(/se conserva (.+)/)?.[1];
+    if (kept) await rm(kept.trim(), { recursive: true });
   }
   console.log(
     "Reconstrucción: aislamiento, revisión prevista, comparación fallida, proceso fallido e informe ausente comprobados.",

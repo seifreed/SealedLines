@@ -55,14 +55,17 @@ function fail(code, file = null) {
 function parse(args) {
   /** @type {Options} */
   const options = { show: false, expected: null, help: false, files: [] };
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--show-text") options.show = true;
-    else if (args[i] === "--help") options.help = true;
-    else if (args[i] === "--receipt-id") {
-      if (options.expected !== null || !args[i + 1]) return null;
-      options.expected = args[++i];
-    } else if (args[i].startsWith(OPTION_PREFIX)) return null;
-    else options.files.push(args[i]);
+  const pending = args.values();
+  for (const arg of pending) {
+    if (arg === "--show-text") options.show = true;
+    else if (arg === "--help") options.help = true;
+    else if (arg === "--receipt-id") {
+      // El valor es el argumento siguiente, que así deja de leerse como opción o archivo.
+      const value = pending.next().value;
+      if (options.expected !== null || !value) return null;
+      options.expected = value;
+    } else if (arg.startsWith(OPTION_PREFIX)) return null;
+    else options.files.push(arg);
   }
   const counted = options.help || FILE_COUNTS.includes(options.files.length);
   return counted ? options : null;
@@ -132,8 +135,9 @@ async function loadVerifier() {
     return await import("./verify.mjs");
   } catch (error) {
     const missing =
-      /** @type {NodeJS.ErrnoException | null} */ (error)?.code ===
-      "ERR_MODULE_NOT_FOUND";
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "ERR_MODULE_NOT_FOUND";
     fail(missing ? "E_DEPENDENCIES" : "E_INTERNAL");
     return null;
   }
@@ -148,6 +152,7 @@ async function run(options) {
   if (!verifier) return;
   try {
     const [initial, request = null, grant = null] = await inputs(options.files);
+    if (!initial) throw new VerifyError("E_USAGE");
     const result = await verifier.verifyChain(
       initial,
       request,

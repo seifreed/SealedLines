@@ -9,6 +9,8 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { formatJson } from "./lib/json.mjs";
+import { platformTag } from "./lib/platform.mjs";
 import { outcome, run } from "./lib/process.mjs";
 
 /**
@@ -72,11 +74,13 @@ const SHA256 = /^[a-f0-9]{64}$/;
  * @param {string[]} prefixes
  * @returns {(text: unknown) => string}
  */
-const cleaner = (prefixes) => (text) =>
-  prefixes
+const cleaner = (prefixes) => (text) => {
+  // `split` siempre devuelve al menos un elemento: la primera línea existe aunque esté vacía.
+  const [firstLine = ""] = prefixes
     .reduce((value, prefix) => value.replaceAll(prefix, "…"), String(text))
-    .split("\n")[0]
-    .slice(0, 200);
+    .split("\n");
+  return firstLine.slice(0, 200);
+};
 
 /** @param {string} path */
 function cloneEnvironment(path) {
@@ -212,10 +216,7 @@ async function collectEvidence(job, name) {
   let report;
   try {
     const loaded = await readReport(join(job.workspace, name));
-    await writeFile(
-      `artifacts/rebuild-${name}.json`,
-      JSON.stringify(loaded, null, 2) + "\n",
-    );
+    await writeFile(`artifacts/rebuild-${name}.json`, formatJson(loaded));
     report = loaded;
     checkReport(report, job);
     return { report, valid: true };
@@ -244,7 +245,8 @@ async function attemptBuild(job, name) {
  */
 function compare(result) {
   const [first, second] = result.builds;
-  const complete = result.builds.length === 2;
+  const complete =
+    result.builds.length === 2 && first !== undefined && second !== undefined;
   const executableEqual =
     complete && first.executable?.sha256 === second.executable?.sha256;
   const webEqual =
@@ -258,7 +260,7 @@ function compare(result) {
 
 /** @param {Result} result */
 const save = (result) =>
-  writeFile("artifacts/rebuild.json", JSON.stringify(result, null, 2) + "\n");
+  writeFile("artifacts/rebuild.json", formatJson(result));
 
 /** @returns {Promise<Job>} */
 async function prepare() {
@@ -280,7 +282,7 @@ async function prepare() {
     root,
     workspace,
     revision: head.stdout.trim(),
-    platform: `${process.platform}-${process.arch}`,
+    platform: platformTag(),
     npm: process.env.npm_execpath,
     clean: cleaner(prefixes),
   };

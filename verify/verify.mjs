@@ -101,7 +101,6 @@ function checkAnswersRequest(outer, request) {
  * @returns {Promise<Line[]>} Líneas de la entrega inicial con lo que revela la ampliación.
  */
 async function verifyExtension(first, key, requestBytes, grantBytes) {
-  /** @type {Envelope} */
   const envelope = inFile(2, () => document("envelope", requestBytes));
   const grant = inFile(3, () => readDeliveryEnvelope(grantBytes));
   const request = inFile(2, () => asRequest(envelope));
@@ -111,9 +110,10 @@ async function verifyExtension(first, key, requestBytes, grantBytes) {
   inFile(2, () =>
     check(first.lines[request.slot - 1]?.kind === "private", "E_POSITION"),
   );
-  return first.lines.map((line, i) =>
-    second.lines[i].kind === "revealed" ? second.lines[i] : line,
-  );
+  return first.lines.map((line, i) => {
+    const extended = second.lines[i];
+    return extended?.kind === "revealed" ? extended : line;
+  });
 }
 
 /**

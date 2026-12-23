@@ -7,7 +7,7 @@ import { need } from "./graph.mjs";
 /**
  * Datos de la compilación que hacen falta para situar las fuentes nativas.
  * @typedef {object} NativeContext
- * @property {CargoPackage[]} packages Paquetes de Cargo.
+ * @property {Pick<CargoPackage, "id" | "name" | "version">[]} packages Paquetes de Cargo.
  * @property {Map<string, Phase>} phases Fase de cada paquete incluido.
  * @property {Map<string, string>} refs Referencia de cada paquete de Cargo.
  * @property {Map<string, string | undefined>} checksums Huellas de `Cargo.lock`.
@@ -28,8 +28,14 @@ import { need } from "./graph.mjs";
  * @typedef {{ ref: string, name: string, version: string, license: string, supplier: string, url: string }} Native
  */
 
+/**
+ * Biblioteca nativa tal como se declara: nombre, licencia SPDX, proveedor y página.
+ * @typedef {[name: string, license: string, supplier: string, url: string]} NativeEntry
+ */
+
 // Fuentes nativas que viajan dentro de un crate envoltorio: patrón que extrae sus versiones
 // de la versión del envoltorio y, en ese orden, nombre, licencia SPDX, proveedor y página.
+/** @type {{ wrapper: string, pattern: RegExp, natives: NativeEntry[] }[]} */
 const NATIVE_SOURCES = [
   {
     wrapper: "sqlcipher-src",
@@ -127,6 +133,8 @@ export function nativeComponents(context) {
     for (const [index, native] of source.natives.entries()) {
       const [name, license, supplier, url] = native;
       const version = wrapper.versions[index + 1];
+      if (version === undefined)
+        throw new Error(`Revisa la versión de ${name} en ${wrapper.name}`);
       const ref = `pkg:generic/${name.toLowerCase()}@${version}`;
       refs.set(name, ref);
       edges.push([wrapper.ref, ref], [ref]);

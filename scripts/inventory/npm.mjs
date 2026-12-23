@@ -14,6 +14,7 @@ import { provenance, web } from "./provenance.mjs";
 
 // Binarios por plataforma que no traen licencia propia: valen los avisos del paquete que
 // los distribuye, siempre que sea de la misma versión.
+/** @type {[prefix: string, provider: string][]} */
 const NOTICE_PROVIDERS = [
   ["@tauri-apps/cli-", "@tauri-apps/cli"],
   ["@rolldown/binding-", "rolldown"],
@@ -24,7 +25,8 @@ const readJson = async (path) => JSON.parse(await readFile(path, "utf8"));
 
 /**
  * Resuelve un nombre como lo hace Node, subiendo por los `node_modules` anidados.
- * @param {Record<string, NpmEntry>} packages Sección `packages` de `package-lock.json`.
+ * @param {Record<string, unknown>} packages Sección `packages` de `package-lock.json`; solo
+ *   se miran sus rutas.
  * @param {string} from Ruta del paquete que importa; vacía para la raíz.
  * @param {string} name Nombre de la dependencia.
  * @returns {string | null} Ruta del paquete resuelto, si está en el bloqueo.
