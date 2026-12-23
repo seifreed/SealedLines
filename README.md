@@ -145,11 +145,12 @@ Audita el conjunto de archivos indicado; no administra el estado persistente del
 
 - La comprobación vincula texto, alias y posición al tramo firmado. **No acredita autenticidad de WhatsApp, autoría, fechas reales, chat completo, veracidad ni valor judicial.** El TXT puede haberse editado antes de la primera firma.
 - La primera clave viene de quien envía. Cotejar el identificador íntegro por otro canal compara referencias; no identifica por sí mismo a una persona. Una discrepancia pausa nuevas peticiones y ampliaciones.
-- Los huecos revelan posiciones y tamaño del tramo. Los cuerpos y su combinación pueden identificar a personas. Una entrega previa no puede revocarse.
+- En el formato v1, el que emite hoy la aplicación, los huecos revelan sus posiciones y el número exacto de mensajes del tramo. El formato v2, disponible en el núcleo y legible por el visor y por Verify, rellena el recibo hasta un tamaño fijo (16, 32, 64, 128 o 256 posiciones) y coloca el tramo en un punto aleatorio: oculta cuántos mensajes hay y cuántos quedan antes y después de lo revelado. Sigue revelando el cubo de tamaño, las distancias entre mensajes revelados y la longitud de cada texto entregado.
+- Los cuerpos y su combinación pueden identificar a personas. Una entrega previa no puede revocarse.
 - El cifrado protege el almacén cerrado. No impide capturas, reenvíos, copias de seguridad ni un sistema operativo comprometido.
 - Los dos perfiles TXT se prueban con muestras sintéticas. No se anuncia compatibilidad universal ni verificación mediante teléfonos reales todavía.
 
-[Modelo de amenazas y aceptación](docs/VALIDACION.md) · [Formato v1](docs/INTERCAMBIO.md)
+[Modelo de amenazas y aceptación](docs/VALIDACION.md) · [Formatos v1 y v2](docs/INTERCAMBIO.md)
 
 ---
 
@@ -172,7 +173,7 @@ En macOS pasan 105 pruebas Rust (núcleo, diagnóstico y adaptador), 23 de inter
 
 - Guía de usuario: [docs/GUIA.md](docs/GUIA.md)
 - Demostración con datos ficticios: [docs/DEMO.md](docs/DEMO.md)
-- Formato de intercambio v1: [docs/INTERCAMBIO.md](docs/INTERCAMBIO.md)
+- Formato de intercambio v1 y v2: [docs/INTERCAMBIO.md](docs/INTERCAMBIO.md)
 - Modelo de amenazas y validación: [docs/VALIDACION.md](docs/VALIDACION.md)
 - Importación de conversaciones: [docs/IMPORTADOR.md](docs/IMPORTADOR.md)
 - Arquitectura y almacenamiento: [docs/ESCRITORIO.md](docs/ESCRITORIO.md)
