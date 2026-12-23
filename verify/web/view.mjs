@@ -1,9 +1,11 @@
-// Vistas del resultado: veredicto, datos del recibo, mensajes, huecos y avisos.
+// Vistas del resultado: veredicto, datos del recibo, mensajes, huecos y avisos. Son funciones de
+// lo que reciben: no guardan estado ni lo leen del DOM.
+import { isVerdict } from "../errors.mjs";
 import { safeText } from "./dom.mjs";
 import { fill } from "./texts.mjs";
 
 /**
- * @import { ErrorCode } from "../errors.mjs"
+ * @import { ErrorCode, FileIndex } from "../errors.mjs"
  * @import { ChainResult, Line, RevealedLine } from "../types.mjs"
  * @import { Make } from "./dom.mjs"
  * @import { Texts } from "./texts.mjs"
@@ -14,8 +16,13 @@ import { fill } from "./texts.mjs";
  * @typedef {{ kind: "gap", from: number, to: number }} Gap
  */
 
-/** Fallos que no dicen nada del recibo: la comprobación no llegó a hacerse. */
-const NOT_A_VERDICT = ["E_READ", "E_USAGE", "E_INTERNAL", "E_DEPENDENCIES"];
+/**
+ * Si alias y texto de los mensajes revelados están a la vista, y cómo se pide cambiarlo. El
+ * estado es de la sesión: la vista lo pinta y avisa de la pulsación.
+ * @typedef {object} TextDisplay
+ * @property {boolean} shown
+ * @property {() => void} toggle
+ */
 
 /**
  * Une las posiciones privadas consecutivas en tramos: un recibo puede tener 256 posiciones.
@@ -114,40 +121,38 @@ function entry(make, texts, group, show) {
 }
 
 /**
- * Mensajes y huecos, con el botón que muestra u oculta alias y texto.
+ * Mensajes y huecos, con el botón que pide mostrar u ocultar alias y texto.
  * @param {Make} make
  * @param {Texts} texts
  * @param {Line[]} lines
+ * @param {TextDisplay} text
  */
-function messages(make, texts, lines) {
-  const groups = grouped(lines);
+function messages(make, texts, lines, text) {
   const revealed = lines.filter((line) => line.kind === "revealed").length;
   const hidden = lines.length - revealed;
   const summary = [
     counted(revealed, texts.revealedOne, texts.revealedMany),
     counted(hidden, texts.privateOne, texts.privateMany),
   ].join(" ");
-  const list = make("ol", "lines");
-  const toggle = make("button", "secondary", texts.showText);
+  const toggle = make(
+    "button",
+    "secondary",
+    text.shown ? texts.hideText : texts.showText,
+  );
   toggle.type = "button";
   toggle.hidden = revealed === 0;
-  /** @param {boolean} show */
-  const paint = (show) => {
-    toggle.textContent = show ? texts.hideText : texts.showText;
-    toggle.setAttribute("aria-expanded", String(show));
-    list.replaceChildren(
-      ...groups.map((group) => entry(make, texts, group, show)),
-    );
-  };
-  toggle.addEventListener("click", () =>
-    paint(toggle.getAttribute("aria-expanded") !== "true"),
-  );
-  paint(false);
+  toggle.setAttribute("aria-expanded", String(text.shown));
+  toggle.addEventListener("click", text.toggle);
   return make("section", "", "", [
     make("h3", "", texts.linesTitle),
     make("p", "", summary),
     toggle,
-    list,
+    make(
+      "ol",
+      "lines",
+      "",
+      grouped(lines).map((group) => entry(make, texts, group, text.shown)),
+    ),
   ]);
 }
 
@@ -172,12 +177,13 @@ function notices(make, texts, result) {
  * @param {Make} make
  * @param {Texts} texts
  * @param {ChainResult} result
+ * @param {TextDisplay} text
  * @returns {HTMLElement[]}
  */
-export const resultView = (make, texts, result) => [
+export const resultView = (make, texts, result, text) => [
   verdict(make, "valid", texts.validTitle, texts.validText),
   notices(make, texts, result),
-  messages(make, texts, result.lines),
+  messages(make, texts, result.lines, text),
   details(make, texts, result),
 ];
 
@@ -186,16 +192,17 @@ export const resultView = (make, texts, result) => [
  * @param {Make} make
  * @param {Texts} texts
  * @param {ErrorCode} code
- * @param {number | null} file
+ * @param {FileIndex | null} file
  * @returns {HTMLElement[]}
  */
 export function failureView(make, texts, code, file) {
-  const failed = NOT_A_VERDICT.includes(code);
+  // «No válido» solo si el fallo dice algo del recibo; si no, la comprobación no se hizo.
+  const rejected = isVerdict(code);
   const box = verdict(
     make,
     "invalid",
-    failed ? texts.failedTitle : texts.invalidTitle,
-    failed ? texts.failedText : texts.invalidText,
+    rejected ? texts.invalidTitle : texts.failedTitle,
+    rejected ? texts.invalidText : texts.failedText,
   );
   box.setAttribute("role", "alert");
   box.dataset.code = code;

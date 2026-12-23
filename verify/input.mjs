@@ -1,26 +1,38 @@
-// Adaptador de Node: lectura acotada de los archivos de la línea de órdenes. No depende de
+// Adaptador de Node: lectura acotada de un archivo de la línea de órdenes. No depende de
 // bibliotecas externas, para poder informar de que faltan.
-import { open } from "node:fs/promises";
+import { lstat, open } from "node:fs/promises";
 import { constants } from "node:fs";
-import { FILE_INDEXES, VerifyError, checkFileSize } from "./errors.mjs";
+import { VerifyError, wrap } from "./errors.mjs";
+import { checkFileSize } from "./files.mjs";
 import { MAX_FILE } from "./limits.mjs";
 
 /** @import { FileHandle } from "node:fs/promises" */
 
 /**
- * Abre solo para leer, sin seguir enlaces simbólicos ni bloquearse en un dispositivo.
+ * Solo lectura. Donde el sistema lo ofrece, además, la apertura no sigue un enlace simbólico ni
+ * se bloquea en un dispositivo; Windows no tiene esos indicadores y aquí valen 0.
+ */
+const READ_FLAGS =
+  constants.O_RDONLY |
+  (constants.O_NOFOLLOW ?? 0) |
+  (constants.O_NONBLOCK ?? 0);
+
+/**
+ * Abre un archivo regular para leerlo. Un enlace simbólico, un directorio o un dispositivo se
+ * rechazan en todas las plataformas: `lstat` describe la ruta sin seguirla, y no se abre nada que
+ * no sea un archivo regular. Donde existe `O_NOFOLLOW`, el sistema impide además que la ruta se
+ * cambie por un enlace entre la consulta y la apertura; en Windows esa ventana queda abierta.
  * @param {string} path
  * @returns {Promise<FileHandle>}
+ * @throws {VerifyError} `E_READ`.
  */
-async function openForReading(path) {
-  const flags =
-    constants.O_RDONLY |
-    (constants.O_NOFOLLOW ?? 0) |
-    (constants.O_NONBLOCK ?? 0);
+async function openRegular(path) {
   try {
-    return await open(path, flags);
+    if (!(await lstat(path)).isFile()) throw new VerifyError("E_READ");
+    return await open(path, READ_FLAGS);
   } catch (error) {
-    throw new VerifyError("E_READ", { cause: error });
+    // El mensaje del sistema lleva la ruta: queda solo en la causa.
+    throw wrap("E_READ", error);
   }
 }
 
@@ -55,35 +67,13 @@ async function readBounded(file) {
  * @returns {Promise<Buffer>}
  * @throws {VerifyError} `E_READ` o `E_SIZE`.
  */
-async function input(path) {
-  const file = await openForReading(path);
+export async function readInput(path) {
+  const file = await openRegular(path);
   try {
     return await readBounded(file);
   } catch (error) {
-    if (error instanceof VerifyError) throw error;
-    throw new VerifyError("E_READ", { cause: error });
+    throw wrap("E_READ", error);
   } finally {
     await file.close();
   }
-}
-
-/**
- * Lee los archivos en orden; un rechazo queda atribuido a la posición de su archivo.
- * @param {string[]} paths Inicial y, si procede, petición y ampliación.
- * @returns {Promise<Buffer[]>}
- * @throws {VerifyError} `E_READ` o `E_SIZE`, con `file`.
- */
-export async function inputs(paths) {
-  const bytes = [];
-  for (const [i, path] of paths.entries()) {
-    try {
-      bytes.push(await input(path));
-    } catch (error) {
-      const file = FILE_INDEXES[i];
-      if (error instanceof VerifyError && file !== undefined)
-        error.file ??= file;
-      throw error;
-    }
-  }
-  return bytes;
 }

@@ -12,11 +12,16 @@ import {
   press,
   quiet,
   settled,
+  showMessages,
+  textToggle,
   typeReference,
   verdict,
 } from "./page.mjs";
 
-/** @import { Verdict } from "../session.mjs" */
+/**
+ * @import { Verdict } from "../session.mjs"
+ * @import { ChainResult } from "../../types.mjs"
+ */
 
 /**
  * Abre la página, ejecuta el caso y la cierra.
@@ -79,6 +84,97 @@ test("sesión: el veredicto de una entrada anterior se descarta", () => {
   assert.equal(newer(rejected), true);
   assert.equal(older(rejected), false);
   assert.deepEqual(session.outcome(), rejected);
+});
+
+test("sesión: ver los mensajes se pide para cada resultado válido", () => {
+  /** @type {ChainResult} */
+  const result = {
+    format: 1,
+    receipt_id: "referencia",
+    comparison: "pendiente",
+    lines: [{ kind: "revealed", position: 1, alias: "A", text: "Hola" }],
+  };
+  /** @type {Verdict} */
+  const valid = { kind: "valid", result };
+  const session = createSession();
+  // Sin un resultado válido no hay nada que mostrar.
+  session.toggleText();
+  assert.equal(session.textShown(), false);
+  const rejecting = session.begin();
+  session.toggleText();
+  assert.equal(session.textShown(), false);
+  rejecting({ kind: "rejected", code: "E_JSON", file: 1 });
+  session.toggleText();
+  assert.equal(session.textShown(), false);
+
+  session.begin()(valid);
+  assert.equal(session.textShown(), false);
+  session.toggleText();
+  assert.equal(session.textShown(), true);
+  session.toggleText();
+  assert.equal(session.textShown(), false);
+
+  // Otra comprobación, su veredicto o un cambio de entrada los vuelven a ocultar.
+  session.toggleText();
+  const again = session.begin();
+  assert.equal(session.textShown(), false);
+  again(valid);
+  session.toggleText();
+  session.begin()(valid);
+  assert.equal(session.textShown(), false);
+  session.toggleText();
+  session.invalidate();
+  assert.equal(session.textShown(), false);
+});
+
+test("página: mostrar y ocultar los mensajes repinta desde el estado y conserva el foco", async () => {
+  const initial = await example("interop/01-inicial");
+  await onPage(async (window) => {
+    const { document } = window;
+    await check(window, [initial]);
+    assert.equal(document.querySelector("#result .message"), null);
+    assert.equal(textToggle(window).getAttribute("aria-expanded"), "false");
+
+    showMessages(window);
+    assert.equal(
+      document.querySelector("#result .message")?.textContent,
+      "Si haces eso, no vuelvas mañana.",
+    );
+    assert.equal(textToggle(window).getAttribute("aria-expanded"), "true");
+    assert.equal(
+      textToggle(window).textContent,
+      "Ocultar los mensajes revelados",
+    );
+    assert.equal(document.activeElement, textToggle(window));
+
+    showMessages(window);
+    assert.equal(document.querySelector("#result .message"), null);
+    assert.equal(document.activeElement, textToggle(window));
+
+    // Un veredicto nuevo, aunque sea de la misma entrada, empieza con el texto oculto.
+    showMessages(window);
+    press(window, "check");
+    assert.equal(verdict(window), null);
+    await settled(window);
+    assert.equal(document.querySelector("#result .message"), null);
+    assert.equal(textToggle(window).getAttribute("aria-expanded"), "false");
+  });
+});
+
+test("página: «Empezar de nuevo» vacía la referencia escrita y el campo la refleja", async () => {
+  const initial = await example("interop/01-inicial");
+  await onPage(async (window) => {
+    const expected = one(window.document, "#expected", window.HTMLInputElement);
+    typeReference(window, "REFERENCIA_AJENA");
+    assert.equal((await check(window, [initial])).code, "E_RECEIPT_MISMATCH");
+    assert.equal(expected.value, "REFERENCIA_AJENA");
+    press(window, "reset");
+    assert.equal(expected.value, "");
+    // La referencia borrada no se coteja: la misma entrada, sin ella, es válida.
+    const again = await check(window, [initial]);
+    assert.equal(again.verdict, "valid");
+    assert.equal(again.comparison, "pendiente");
+  });
 });
 
 test("página: cualquier cambio de entrada borra el veredicto anterior", async () => {

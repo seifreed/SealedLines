@@ -11,7 +11,7 @@ import {
   preferredLanguage,
 } from "../texts.mjs";
 import { NOT_A_RECEIPT, example, html } from "./built.mjs";
-import { check, one, openPage, showMessages } from "./page.mjs";
+import { check, one, openPage, showMessages, textToggle } from "./page.mjs";
 
 /** @import { Language } from "../texts.mjs" */
 
@@ -141,9 +141,14 @@ test("página: cambiar de idioma traduce también el veredicto, sin volver a com
         texts.validTitle + texts.validText,
       );
       assert.equal(document.querySelector("#check")?.textContent, texts.check);
-      // Al repintar, alias y texto vuelven a estar ocultos hasta pedirlos.
-      assert.equal(result.querySelector(".message"), null);
-      assert.ok(result.textContent.includes(texts.showText));
+      // Los mensajes que se pidió ver siguen a la vista: el idioma no es parte de la entrada.
+      assert.equal(
+        result.querySelector(".message")?.textContent,
+        "Si haces eso, no vuelvas mañana.",
+        language,
+      );
+      assert.equal(textToggle(window).textContent, texts.hideText);
+      assert.equal(textToggle(window).getAttribute("aria-expanded"), "true");
     }
     select(window, "en");
     await check(window, [NOT_A_RECEIPT]);
