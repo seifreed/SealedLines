@@ -1,4 +1,7 @@
 #!/bin/sh
+# Etapa funcional de `scripts/check.sh`: formato, análisis, tipos, pruebas,
+# recetas, contratos congelados y medida de arquitectura. Se ejecuta desde la
+# raíz del repositorio; cada paso que falla detiene la etapa.
 set -eu
 npm run format
 npm run lint
@@ -6,14 +9,12 @@ npm run build
 npm test
 npm --prefix verify run typecheck
 npm run typecheck:scripts
-node --test verify/verify.test.mjs
 npm run build:verify-html
+npm --prefix verify test
 npm run test:verify-html
 npm run accessibility
-node scripts/package.test.mjs
-node scripts/rebuild.test.mjs
-node --test lint/outdated.test.mjs
-node --test scripts/lib.test.mjs scripts/accessibility.test.mjs scripts/interop.test.mjs scripts/inventory.test.mjs scripts/inventory-components.test.mjs
+npm run test:scripts
+npm run contracts
 npm run inventory
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
