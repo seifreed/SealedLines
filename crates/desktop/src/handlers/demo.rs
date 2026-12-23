@@ -4,17 +4,18 @@ use super::super::{
     LOG_TARGET,
     controller::Controller,
     failure::{Failure, no_demo},
-    view::{Exposure, Line, Screen, reveal, visible_lines},
+    view::{Exposure, Line, Screen, shown_lines, visible_lines},
 };
 use sealedlines_app::demo::{Demo, DemoError, Forgery, Step};
 use sealedlines_protocol::Decision;
 
 /// Pantalla del ejemplo con las líneas dadas y lo que el propio ejemplo
-/// señala en ellas.
-fn screen(demo: &Demo, lines: Vec<Line>) -> Screen {
+/// señala en ellas. `span` es el tramo de la fuente con lo que queda, o
+/// quedaría, a la vista: el recuento de exposición cuenta sus mensajes.
+fn screen(demo: &Demo, lines: Vec<Line>, span: &[Line]) -> Screen {
     Screen::Demo {
         receipt_id: demo.viewer().receipt_id().into(),
-        exposure: Exposure::from_lines(&lines),
+        exposure: Exposure::from_lines(span),
         files: None,
         stage: demo.stage().number(),
         phase: demo.stage().into(),
@@ -26,7 +27,8 @@ fn screen(demo: &Demo, lines: Vec<Line>) -> Screen {
 }
 /// Pantalla del ejemplo con lo que el lector ficticio tiene a la vista.
 fn viewer_screen(demo: &Demo) -> Screen {
-    screen(demo, visible_lines(demo.viewer()))
+    let span = shown_lines(demo.delivered_span());
+    screen(demo, visible_lines(demo.viewer()), &span)
 }
 
 impl Controller {
@@ -91,9 +93,9 @@ impl Controller {
     pub(super) fn demo_step(&mut self, decision: Decision) -> Result<(), Failure> {
         let demo = self.demo.as_mut().ok_or_else(no_demo)?;
         match demo.step(&*self.adapters.clock, decision)? {
-            Step::Asked { lines, visible } => {
-                let lines = reveal(&lines, |position| visible.contains(&position));
-                self.display.screen = screen(demo, lines);
+            Step::Asked { lines } => {
+                let lines = shown_lines(lines);
+                self.display.screen = screen(demo, lines.clone(), &lines);
             }
             Step::Granted => {
                 self.display.message = format!(

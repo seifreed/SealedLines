@@ -16,10 +16,8 @@ pub(crate) fn signing_key() -> Option<SecretKey> {
     SecretKey::try_generate().ok()
 }
 
-/// Desplazamiento del tramo en un recibo v2, que la aplicación aún no emite.
-/// Entero uniforme en `0..=max`, sin sesgo, del generador criptográfico de
-/// `rand` sembrado por el sistema.
-#[cfg(feature = "testing")]
+/// Desplazamiento del tramo en un recibo v2. Entero uniforme en `0..=max`,
+/// sin sesgo, del generador criptográfico de `rand` sembrado por el sistema.
 pub(crate) fn uniform(max: u16) -> u16 {
     use rand::RngExt;
     rand::rng().random_range(0..=max)

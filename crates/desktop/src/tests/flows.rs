@@ -204,14 +204,15 @@ fn viewer_accepts_and_requests(desk: &mut Desk, initial: PathBuf) -> PathBuf {
     assert!(json.contains("Si haces"));
     assert!(!json.contains("La cita"));
     assert!(!json.contains("Iris"));
+    let position = previous_of(&view);
     let request = desk.file("request.slines");
     desk.save_to(request.clone());
     desk.run(Action::Request(Request {
-        position: 2,
+        position,
         codes: false,
     }));
-    desk.run(Action::CancelRequest(CancelRequest { position: 2 }));
-    desk.run(Action::ReactivateRequest(ReactivateRequest { position: 2 }));
+    desk.run(Action::CancelRequest(CancelRequest { position }));
+    desk.run(Action::ReactivateRequest(ReactivateRequest { position }));
     request
 }
 /// La fuente aprueba la petición. Devuelve el archivo de la ampliación.
@@ -292,14 +293,20 @@ fn v18_demo_uses_the_real_verifier_and_creates_no_store() {
     assert!(!root.exists());
     assert!(!serde_json::to_string(&view).unwrap().contains("La cita"));
     let preview = desk.run(Action::DemoStep(DemoStep { approve: true }));
-    let Screen::Demo { lines, .. } = preview.screen else {
+    let Screen::Demo { lines, script, .. } = preview.screen else {
         panic!("Falta consentimiento ficticio")
     };
-    assert!(matches!(lines[0], Line::Private { position: 1 }));
-    assert!(matches!(lines[1], Line::Revealed { position: 2, .. }));
+    // La fuente ve su tramo, sin relleno: tres mensajes contiguos del recibo.
+    assert_eq!(lines.len(), 3);
+    assert!(matches!(lines[0], Line::Private { position } if script.withheld == [position]));
+    assert!(matches!(lines[1], Line::Revealed { position, .. } if position == script.requested));
     assert!(
-        matches!(lines[2], Line::Revealed { position: 3, .. }),
-        "El 03 ya está autorizado y debe permanecer en el acumulado"
+        matches!(lines[2], Line::Revealed { position, .. } if position == script.delivered),
+        "El mensaje entregado ya está autorizado y debe permanecer en el acumulado"
+    );
+    assert_eq!(
+        [script.requested, script.delivered],
+        [script.withheld[0] + 1, script.withheld[0] + 2]
     );
     let view = desk.run(Action::DemoStep(DemoStep { approve: true }));
     assert!(

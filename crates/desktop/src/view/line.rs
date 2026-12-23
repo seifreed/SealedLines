@@ -41,36 +41,31 @@ impl From<VisibleLine> for Line {
         }
     }
 }
-/// Posición visible de una línea: su número de orden, empezando en 1. Un
+/// Número de orden de una línea de un borrador, empezando en 1. Un
 /// tramo nunca supera `LINE_LIMIT`, así que siempre cabe.
 fn position(index: usize) -> u16 {
     u16::try_from(index + 1).unwrap_or(u16::MAX)
 }
-/// Las líneas de la fuente tal como las vería quien solo conoce `shown`.
-pub(crate) fn reveal(rows: &[FrozenLine], shown: impl Fn(u16) -> bool) -> Vec<Line> {
+/// Un tramo aún sin recibo, a la vista de su dueño: cada mensaje con su
+/// número de orden. Las posiciones del recibo no existen hasta que se emite.
+pub(crate) fn private_lines(rows: &[FrozenLine]) -> Vec<Line> {
     rows.iter()
         .enumerate()
-        .map(|(index, row)| {
-            let position = position(index);
-            if shown(position) {
-                Line::Revealed {
-                    position,
-                    alias: row.alias.clone(),
-                    text: row.text.clone(),
-                }
-            } else {
-                Line::Private { position }
-            }
+        .map(|(index, row)| Line::Revealed {
+            position: position(index),
+            alias: row.alias.clone(),
+            text: row.text.clone(),
         })
         .collect()
 }
-/// Todas las líneas, a la vista de su dueño.
-pub(crate) fn private_lines(rows: &[FrozenLine]) -> Vec<Line> {
-    reveal(rows, |_| true)
+/// Líneas que el dominio ya entrega con su posición del recibo y con lo que
+/// se enseña decidido.
+pub(crate) fn shown_lines(lines: Vec<VisibleLine>) -> Vec<Line> {
+    lines.into_iter().map(Line::from).collect()
 }
 /// Lo que el lector tiene a la vista de su expediente.
 pub(crate) fn visible_lines(viewer: &ViewerCase) -> Vec<Line> {
-    viewer.visible_lines().into_iter().map(Line::from).collect()
+    shown_lines(viewer.visible_lines())
 }
 
 /// Cuánto del tramo quedaría compartido y cuánto privado.

@@ -73,7 +73,7 @@ fn viewer_reads_initial_and_requests(
     desk: &mut Desk,
     initial: &[Matrix],
     stored: &[u8],
-) -> Vec<Matrix> {
+) -> (Vec<Matrix>, u16) {
     desk.unlock(DesktopMode::Viewer);
     let (view, events) = capture(|| scan_all(desk, initial));
     assert!(!probe::is_scanning(&desk.controller));
@@ -88,29 +88,37 @@ fn viewer_reads_initial_and_requests(
         panic!("Resumen verificado")
     };
     assert_eq!(preview.purpose, Purpose::Delivery);
-    assert_eq!(preview.positions, [3]);
+    let delivered = preview.positions.clone();
+    assert_eq!(delivered.len(), 1);
     let ticket = preview_id(view);
     let view = desk.run(Action::AcceptDelivery(AcceptDelivery {
         preview_id: ticket,
     }));
     let json = serde_json::to_string(&view).unwrap();
     assert!(json.contains("Si haces") && !json.contains("La cita"));
+    // El recibo es v2: un cubo de dieciséis posiciones con una a la vista.
+    let position = previous_of(&view);
+    let case = case_of(view);
+    assert_eq!(case.lines.len(), 16);
+    assert_eq!(revealed(&case.lines), delivered);
+    assert_eq!(position + 1, delivered[0]);
 
-    // Petición del 02 como un único código.
+    // Petición del mensaje anterior como un único código.
     let request = frames_of(
         desk.run(Action::Request(Request {
-            position: 2,
+            position,
             codes: true,
         })),
         OperationKind::Request,
     );
     assert_eq!(request.len(), 1);
-    request
+    (request, position)
 }
 /// La fuente lee la petición, la revisa y responde con códigos. Devuelve los códigos y los bytes de la ampliación.
 fn source_reads_request_and_grants(
     desk: &mut Desk,
     request: &[Matrix],
+    requested: u16,
     id: &str,
 ) -> (Vec<Matrix>, Vec<u8>) {
     desk.unlock(DesktopMode::Source);
@@ -119,7 +127,7 @@ fn source_reads_request_and_grants(
         panic!("Revisión de la petición")
     };
     assert_eq!(preview.purpose, Purpose::Grant);
-    assert_eq!(preview.positions, [2]);
+    assert_eq!(preview.positions, [requested]);
     let grant = frames_of(
         desk.run(Action::Decide(Decide {
             preview_id: preview_id(view),
@@ -201,8 +209,9 @@ fn qr_full_exchange_by_codes_uses_the_same_checks_and_writes_no_file() {
 
     let (initial, id, stored) = source_shows_initial_as_codes(&mut desk);
     retry_shows_the_same_codes(&mut desk, &initial);
-    let request = viewer_reads_initial_and_requests(&mut desk, &initial, &stored);
-    let (grant, grant_bytes) = source_reads_request_and_grants(&mut desk, &request, &id);
+    let (request, requested) = viewer_reads_initial_and_requests(&mut desk, &initial, &stored);
+    let (grant, grant_bytes) =
+        source_reads_request_and_grants(&mut desk, &request, requested, &id);
     viewer_rejects_tampered_grant(&mut desk, &grant_bytes, &id);
     viewer_reads_grant_through_noise(&mut desk, &grant, &initial);
 

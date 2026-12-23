@@ -1,6 +1,6 @@
 //! Vista de consentimiento: lo que se revisa antes de aprobar una salida o
 //! aceptar una entrada.
-use super::line::{Exposure, Line, reveal};
+use super::line::{Exposure, Line, shown_lines};
 use sealedlines_protocol::{Operation, SourceCase, SourcePreview, VisibleLine};
 use serde::Serialize;
 
@@ -60,9 +60,7 @@ impl PreviewView {
         preview: &SourcePreview,
         purpose: Purpose,
     ) -> Self {
-        let cumulative = reveal(source.private_lines(), |position| {
-            preview.cumulative().contains(&position)
-        });
+        let cumulative = shown_lines(source.span_with(preview.cumulative()));
         Self {
             exposure: Some(Exposure::from_lines(&cumulative)),
             id: String::new(),

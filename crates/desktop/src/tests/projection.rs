@@ -137,11 +137,12 @@ fn projection_of_a_pending_request_is_the_decision() {
     desk.unlock(DesktopMode::Viewer);
     let case = reopened(&mut desk, &id);
     let private = case.lines.len() - 1;
-    assert_eq!(case.requests, [(2, RequestState::Pending)]);
+    let asked = requested.requested;
+    assert_eq!(case.requests, [(asked, RequestState::Pending)]);
     assert_eq!(case.requestable.len(), private);
     assert_eq!(
         (&case.cancellable[..], &case.reactivable[..]),
-        (&[2][..], &[][..])
+        (&[asked][..], &[][..])
     );
     outputs_are_requests(&mut desk, case);
     assert!(exchange_is_the_decision(&mut desk, &id));
@@ -180,12 +181,13 @@ fn projection_of_satisfied_and_cancelled_requests_is_the_decision() {
     desk.unlock(DesktopMode::Viewer);
     let case = reopened(&mut desk, &id);
     let private = case.lines.len() - 2;
-    assert!(case.requests.contains(&(2, RequestState::Satisfied)));
-    assert!(!case.cancellable.contains(&2) && !case.reactivable.contains(&2));
+    let (asked, first) = (accepted.requested, accepted.first);
+    assert!(case.requests.contains(&(asked, RequestState::Satisfied)));
+    assert!(!case.cancellable.contains(&asked) && !case.reactivable.contains(&asked));
     previous_is_the_decision(&mut desk, &id);
     // El 02 ya está a la vista: la anterior privada es el 01. Se pide y se cancela.
     assert_eq!(reopened(&mut desk, &id).requests.len(), 2);
-    desk.run(Action::CancelRequest(CancelRequest { position: 1 }));
+    desk.run(Action::CancelRequest(CancelRequest { position: first }));
     // Una cancelada no se pide; una satisfecha ni se cancela ni se reactiva.
     assert_eq!(
         permissions_are_the_decision(&mut desk, &id),
@@ -455,12 +457,17 @@ fn projection_demo_marks_what_the_example_delivered_and_asked() {
         (stage, authorized, proposed)
     };
     let step = |desk: &mut Desk, approve| marks(desk.run(Action::DemoStep(DemoStep { approve })));
-    assert_eq!(marks(desk.run(Action::Demo {})), (0, vec![], vec![]));
-    assert_eq!(step(&mut desk, true), (1, vec![3], vec![2]));
+    let started = desk.run(Action::Demo {});
+    let Screen::Demo { script, .. } = &started.screen else {
+        panic!("Ejemplo ficticio")
+    };
+    let (delivered, requested) = (script.delivered, script.requested);
+    assert_eq!(marks(started), (0, vec![], vec![]));
+    assert_eq!(step(&mut desk, true), (1, vec![delivered], vec![requested]));
     // Denegada: se vuelve al principio sin nada señalado.
     assert_eq!(step(&mut desk, false), (0, vec![], vec![]));
-    assert_eq!(step(&mut desk, true), (1, vec![3], vec![2]));
-    assert_eq!(step(&mut desk, true), (2, vec![], vec![2]));
+    assert_eq!(step(&mut desk, true), (1, vec![delivered], vec![requested]));
+    assert_eq!(step(&mut desk, true), (2, vec![], vec![requested]));
 }
 
 /// Importa una conversación y devuelve el código del rechazo y su motivo.
@@ -580,23 +587,19 @@ fn projection_recipient_lines_are_what_the_viewer_ends_up_reading() {
     let (mut desk, accepted) = Desk::with_accepted_grant();
     let source = desk.open(DesktopMode::Source, &accepted);
     // La fuente lo ve todo; lo que dice que ve quien recibe tiene un hueco
-    // por cada posición sin autorizar.
+    // por cada posición sin autorizar y otro por cada posición de relleno.
     assert!(
         source
             .lines
             .iter()
             .all(|line| matches!(line, Line::Revealed { .. }))
     );
-    let shown: Vec<u16> = source
-        .recipient
-        .iter()
-        .filter_map(|line| match line {
-            Line::Revealed { position, .. } => Some(*position),
-            Line::Private { .. } => None,
-        })
-        .collect();
-    assert_eq!(shown, source.authorized);
-    assert_eq!(source.recipient.len(), source.lines.len());
+    assert_eq!(revealed(&source.recipient), source.authorized);
+    assert_eq!(
+        revealed(&source.lines),
+        [accepted.first, accepted.requested, accepted.delivered]
+    );
+    assert_eq!(source.recipient.len(), 16);
     // Es, línea a línea, lo que el lector tiene tras verificar las entregas.
     let viewer = desk.open(DesktopMode::Viewer, &accepted);
     let json = |lines: &[Line]| serde_json::to_string(lines).unwrap();
@@ -670,27 +673,27 @@ fn projection_demo_script_names_the_positions_the_example_uses() {
             script,
             lines,
             proposed,
+            exposure,
             ..
         } = view.screen
         else {
             panic!("Ejemplo ficticio")
         };
-        let hidden: Vec<u16> = lines
-            .iter()
-            .filter_map(|line| match line {
-                Line::Private { position } => Some(*position),
-                Line::Revealed { .. } => None,
-            })
-            .collect();
-        (stage, phase, script, hidden, proposed, message)
+        // El informe cuenta los tres mensajes del tramo, nunca el relleno.
+        assert_eq!(exposure.total, 3);
+        (stage, phase, script, lines, proposed, message)
     };
     // Al empezar solo está a la vista la posición entregada.
-    let (stage, phase, script, hidden, proposed, _) = walk(desk.run(Action::Demo {}));
+    // El lector tiene delante las dieciséis posiciones del recibo v2: el
+    // resto del tramo y el relleno son huecos iguales.
+    let (stage, phase, script, lines, proposed, _) = walk(desk.run(Action::Demo {}));
     assert_eq!((stage, phase), (0, DemoPhase::Delivered));
-    let mut expected = vec![script.requested];
-    expected.extend(&script.withheld);
-    expected.sort_unstable();
-    assert_eq!(hidden, expected);
+    assert_eq!(lines.len(), 16);
+    assert_eq!(revealed(&lines), [script.delivered]);
+    assert_eq!(
+        (script.withheld.clone(), script.requested),
+        (vec![script.delivered - 2], script.delivered - 1)
+    );
     assert!(proposed.is_empty());
     // El lector pide justo la posición del guion.
     let step = |desk: &mut Desk, approve| desk.run(Action::DemoStep(DemoStep { approve }));
@@ -701,8 +704,9 @@ fn projection_demo_script_names_the_positions_the_example_uses() {
         (script.clone(), &[script.requested][..])
     );
     // Concedida, lo que sigue privado es lo que el guion dice que no se entrega.
-    let (stage, phase, _, hidden, _, message) = walk(step(&mut desk, true));
+    let (stage, phase, _, lines, _, message) = walk(step(&mut desk, true));
     assert_eq!((stage, phase), (2, DemoPhase::Granted));
-    assert_eq!(hidden, script.withheld);
+    assert_eq!(lines.len(), 16);
+    assert_eq!(revealed(&lines), [script.requested, script.delivered]);
     assert!(message.ends_with(&format!("Solo se añade {:02}", script.requested)));
 }

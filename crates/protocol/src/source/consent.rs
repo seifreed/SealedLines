@@ -128,16 +128,7 @@ impl SourceCase {
         }
         let cumulative: BTreeSet<_> = self.exposed.iter().chain(slots).copied().collect();
         // Lo que verá el destinatario: todas las posiciones del recibo.
-        let output = (1..=self.total)
-            .map(|position| match self.line(position) {
-                Some(line) if slots.contains(&position) => VisibleLine::Revealed {
-                    position,
-                    alias: line.alias.clone(),
-                    text: line.text.clone(),
-                },
-                _ => VisibleLine::Private { position },
-            })
-            .collect();
+        let output = self.receipt_showing(|position| slots.contains(&position));
         Ok(SourcePreview {
             receipt_id: self.receipt_id.clone(),
             revision: self.revision,

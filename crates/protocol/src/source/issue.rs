@@ -3,7 +3,7 @@ use super::{LOG_TARGET, Signer, SourceCase, label_is_valid, line_at, public_jwk}
 use crate::{
     Error, FrozenLine, entropy,
     format::{self, RECEIPT_TYPE},
-    limits::{FIRST_FORMAT_VERSION, LINE_LIMIT, TEXT_LIMIT},
+    limits::{BUCKETS, FIRST_FORMAT_VERSION, LINE_LIMIT, PADDED_FORMAT_VERSION, TEXT_LIMIT},
     viewer::Origin,
 };
 use affinidi_sd_jwt::{SdHasher, SdJwt, Sha256Hasher, issuer};
@@ -19,9 +19,7 @@ pub(super) enum Layout {
     Compact,
     /// Versión 2: el tramo se coloca dentro del menor cubo que lo contiene,
     /// tras `offset` posiciones de relleno. El desplazamiento llega decidido:
-    /// el azar no entra en el reparto, que es determinista. La aplicación
-    /// aún no emite este formato.
-    #[cfg(feature = "testing")]
+    /// el azar no entra en el reparto, que es determinista.
     Padded {
         /// Posiciones de relleno que preceden al tramo.
         offset: u16,
@@ -32,8 +30,7 @@ impl Layout {
     fn version(self) -> u8 {
         match self {
             Self::Compact => FIRST_FORMAT_VERSION,
-            #[cfg(feature = "testing")]
-            Self::Padded { .. } => crate::limits::PADDED_FORMAT_VERSION,
+            Self::Padded { .. } => PADDED_FORMAT_VERSION,
         }
     }
 }
@@ -47,17 +44,19 @@ struct Placement {
 }
 
 impl SourceCase {
-    /// Emite un recibo v1: una posición por mensaje, numeradas desde 1.
+    /// Emite un recibo v1: una posición por mensaje, numeradas desde 1. La
+    /// aplicación ya no crea expedientes así (decisión 0025); los que existen
+    /// se restauran con [`Self::restore`] y conservan su versión. Queda para
+    /// los ejemplos congelados de la v1, la medida y las pruebas.
     pub fn new(lines: Vec<FrozenLine>, label: String) -> Result<Self, Error> {
         Self::issue(lines, label, Layout::Compact)
     }
     /// Emite un recibo v2: el tramo se rellena con resúmenes señuelo hasta el
     /// menor cubo admitido (16, 32, 64, 128 o 256 posiciones) y se coloca en un
     /// desplazamiento aleatorio, de modo que el recibo no revela su tamaño ni dónde empieza.
-    /// Las posiciones de la selección y de las peticiones son las del recibo:
-    /// consulta [`Self::first_position`]. La aplicación todavía no emite este
-    /// formato: solo lo usan los ejemplos de interoperabilidad y las pruebas.
-    #[cfg(feature = "testing")]
+    /// Es el formato de todo expediente nuevo (decisión 0025). Las posiciones
+    /// de la selección y de las peticiones son las del recibo:
+    /// [`Self::position_of`] da la de cada mensaje del tramo.
     pub fn new_v2(lines: Vec<FrozenLine>, label: String) -> Result<Self, Error> {
         let offset = padded_slack(lines.len()).map_or(0, entropy::uniform);
         Self::issue(lines, label, Layout::Padded { offset })
@@ -154,7 +153,6 @@ fn place(lines: usize, layout: Layout) -> Result<Placement, Error> {
             total: count,
             offset: 0,
         }),
-        #[cfg(feature = "testing")]
         Layout::Padded { offset } => {
             let total = padded_total(count).ok_or_else(|| issuance_failed("bucket"))?;
             if offset > total - count {
@@ -166,15 +164,11 @@ fn place(lines: usize, layout: Layout) -> Result<Placement, Error> {
 }
 
 /// Menor cubo de la v2 que contiene `count` mensajes.
-#[cfg(feature = "testing")]
 fn padded_total(count: u16) -> Option<u16> {
-    crate::limits::BUCKETS
-        .into_iter()
-        .find(|bucket| *bucket >= count)
+    BUCKETS.into_iter().find(|bucket| *bucket >= count)
 }
 
 /// Mayor desplazamiento que admite un tramo de `lines` mensajes en la v2.
-#[cfg(feature = "testing")]
 fn padded_slack(lines: usize) -> Option<u16> {
     let count = u16::try_from(lines).ok()?;
     Some(padded_total(count)? - count)
