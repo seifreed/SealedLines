@@ -1,5 +1,5 @@
 //! Almacenes vacíos para ensayo nativo aislado; nunca usa el identificador de producción.
-use sealedlines_protocol::vault::{Mode, Vault};
+use sealedlines_protocol::store::vault::{Mode, Vault};
 use std::path::PathBuf;
 use zeroize::Zeroizing;
 

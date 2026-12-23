@@ -7,8 +7,8 @@ use super::super::{
     view::Screen,
 };
 use crate::{
-    duress,
-    vault::{Mode, VaultError},
+    store::duress,
+    store::vault::{Mode, VaultError},
 };
 use std::path::Path;
 use zeroize::Zeroizing;

@@ -1,8 +1,8 @@
 //! Fallos de una acción: el texto que ve la persona y el código estable que
 //! sale en el diagnóstico.
 use crate::{
-    app::AppError, codes::CodeError, duress::DuressError, transcript::ImportError,
-    vault::VaultError,
+    app::AppError, codes::CodeError, store::duress::DuressError, store::vault::VaultError,
+    transcript::ImportError,
 };
 
 /// La acción no corresponde a lo que hay en pantalla o en memoria.

@@ -641,7 +641,7 @@ fn log_never_leaks_paths_phrases_text_labels_or_identifiers() {
         std::fs::write(file("conversation.txt"), format!("{TEXT} sin formato")).unwrap();
         let _ = read_transcript(&file("conversation.txt"));
         assert!(read_bounded(&file("conversation.txt"), 3).is_err());
-        assert!(crate::privacy::directory(&file("conversation.txt").join("sub")).is_err());
+        assert!(crate::store::privacy::directory(&file("conversation.txt").join("sub")).is_err());
         assert!(origin.delete_case(&id, false).is_err());
         assert!(Vault::unlock(&source_path, Mode::Source, secret(PHRASE)).is_err());
         origin.delete_case(&id, true).unwrap();

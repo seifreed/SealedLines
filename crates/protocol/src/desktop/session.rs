@@ -7,7 +7,7 @@ use super::{
     failure::{Failure, UI_LOCKED, UI_MODE, UI_STATE, UI_TICKET, fail, no_mode},
     view::{PreviewView, Screen},
 };
-use crate::{SourceCase, SourcePreview, duress, vault::Vault};
+use crate::{SourceCase, SourcePreview, store::duress, store::vault::Vault};
 use std::{
     path::PathBuf,
     time::{Duration, SystemTime},

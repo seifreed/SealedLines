@@ -21,7 +21,7 @@ use crate::{
     Document,
     app::{self, ExportResult, Output},
     read_document,
-    vault::Mode,
+    store::vault::Mode,
 };
 use serde_json::Value;
 use std::path::PathBuf;

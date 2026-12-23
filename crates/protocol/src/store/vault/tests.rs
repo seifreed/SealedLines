@@ -351,7 +351,7 @@ fn spawn_cut_child(directory: &Path, phase: &str) -> std::process::Child {
     std::process::Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
-            "vault::tests::v19_v21_process_cut_encrypted_journal_and_full_database",
+            "store::vault::tests::v19_v21_process_cut_encrypted_journal_and_full_database",
             "--nocapture",
         ])
         .env("SEALEDLINES_CRASH_TEST", directory)
@@ -494,7 +494,7 @@ fn continue_case_after_restart(directory: &Path) {
 }
 fn imported_rows() -> Vec<crate::FrozenLine> {
     let session = crate::transcript::ImportSession::parse(include_bytes!(
-        "../../../../examples/whatsapp/android.txt"
+        "../../../../../examples/whatsapp/android.txt"
     ))
     .unwrap();
     let mut session = session;
@@ -505,7 +505,7 @@ fn rerun_restart_test_in_new_process(directory: &Path) -> std::process::Output {
     std::process::Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
-            "vault::tests::v05_process_restart",
+            "store::vault::tests::v05_process_restart",
             "--nocapture",
         ])
         .env("SEALEDLINES_TEST_RESTART_DIR", directory)

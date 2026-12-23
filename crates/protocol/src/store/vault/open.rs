@@ -72,9 +72,9 @@ fn private_parent(path: &Path) -> Result<(), VaultError> {
         return Err(Failure::parent("not_directory", None).reported());
     }
     #[cfg(windows)]
-    crate::privacy::restrict(parent).map_err(|_| VaultError::Open)?;
+    crate::store::privacy::restrict(parent).map_err(|_| VaultError::Open)?;
     #[cfg(unix)]
-    if !crate::privacy::is_private(&metadata) {
+    if !crate::store::privacy::is_private(&metadata) {
         return Err(Failure::parent("permissions", None).reported());
     }
     Ok(())
@@ -85,7 +85,7 @@ fn create_store_file(path: &Path, mode: Mode) -> Result<(), VaultError> {
     let mut options = OpenOptions::new();
     options.read(true).write(true).create_new(true);
     #[cfg(unix)]
-    crate::privacy::owner_only(&mut options);
+    crate::store::privacy::owner_only(&mut options);
     let file = options.open(path).map_err(|error| {
         let kind = error.kind();
         let result = if kind == std::io::ErrorKind::AlreadyExists {
@@ -97,7 +97,7 @@ fn create_store_file(path: &Path, mode: Mode) -> Result<(), VaultError> {
     })?;
     drop(file);
     #[cfg(windows)]
-    crate::privacy::restrict(path).map_err(|_| VaultError::Open)?;
+    crate::store::privacy::restrict(path).map_err(|_| VaultError::Open)?;
     Ok(())
 }
 
@@ -113,9 +113,9 @@ fn check_store_file(path: &Path, mode: Mode) -> Result<(), VaultError> {
         return Err(Failure::open(mode, "empty", VaultError::Open, None).reported());
     }
     #[cfg(windows)]
-    crate::privacy::restrict(path).map_err(|_| VaultError::Open)?;
+    crate::store::privacy::restrict(path).map_err(|_| VaultError::Open)?;
     #[cfg(unix)]
-    if !crate::privacy::is_private(&metadata) {
+    if !crate::store::privacy::is_private(&metadata) {
         return Err(Failure::open(mode, "permissions", VaultError::Open, None).reported());
     }
     Ok(())

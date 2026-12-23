@@ -3,17 +3,15 @@ pub mod app;
 pub mod codes;
 pub mod desktop;
 mod document;
-mod duress;
 mod error;
 mod limits;
 mod line;
 mod metrics;
-mod privacy;
 mod source;
+pub mod store;
 #[cfg(test)]
 mod test_support;
 pub mod transcript;
-pub mod vault;
 mod viewer;
 pub use document::{Document, read_compact, read_document};
 pub use error::Error;

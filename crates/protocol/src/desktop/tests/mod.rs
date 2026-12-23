@@ -4,8 +4,8 @@ use crate::{
     Document, FrozenLine, SourceCase,
     codes::{self, CodeError, Matrix},
     read_document,
+    store::vault::{Mode, Vault},
     transcript::{ImportError, ImportSession},
-    vault::{Mode, Vault},
 };
 use sealedlines_diagnostics::testing::{capture, capture_lines, named};
 use sealedlines_diagnostics::{Config, Format};

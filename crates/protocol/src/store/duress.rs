@@ -9,7 +9,7 @@
 //! Nada de este módulo deja constancia en el registro de diagnóstico salvo el
 //! borrado de pánico voluntario: el uso o la configuración de la frase de
 //! coacción no deben poder distinguirse de un desbloqueo corriente.
-use crate::vault::{self, Mode, Vault, VaultError};
+use crate::store::vault::{self, Mode, Vault, VaultError};
 use rusqlite::{Connection, OpenFlags};
 use std::{
     fs::OpenOptions,

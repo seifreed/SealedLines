@@ -3,8 +3,8 @@ use crate::{
     Document, Error, ImportResult, Operation, SourceCase, SourcePreview, ViewerCase,
     codes::{self, CodeError},
     read_compact, read_document,
+    store::vault::{Mode, Vault, VaultError},
     transcript::{INPUT_LIMIT, ImportError, ImportSession},
-    vault::{Mode, Vault, VaultError},
     verify_initial,
 };
 use std::{

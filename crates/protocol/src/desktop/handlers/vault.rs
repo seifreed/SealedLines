@@ -7,8 +7,8 @@ use super::super::{
     view::{CaseSummary, CaseView, Screen},
 };
 use crate::{
-    duress,
-    vault::{Mode, Vault},
+    store::duress,
+    store::vault::{Mode, Vault},
 };
 use std::path::Path;
 use zeroize::Zeroizing;
@@ -55,7 +55,7 @@ impl Controller {
         if self.session.vault.is_some() {
             return Err(fail(UI_STATE, "Bloquea el almacén antes de abrir otro"));
         }
-        crate::privacy::directory(&self.session.root)
+        crate::store::privacy::directory(&self.session.root)
             .map_err(|_| fail(UI_DIRECTORY, "No se puede preparar el directorio privado"))?;
         let path = self.session.path()?;
         let mode = self.session.mode.ok_or_else(no_mode)?.core();
