@@ -192,7 +192,9 @@ export function testMeasures(run, tree, modules) {
   return { measures, passed };
 }
 
-const GOLDEN = "crates/desktop/tests/ipc_golden.rs";
+// La dorada del contrato IPC: las acciones en un archivo y las pantallas en otro.
+const GOLDEN_ACTIONS = "crates/desktop/tests/ipc_golden.rs";
+const GOLDEN_VIEWS = "crates/desktop/tests/ipc_golden_views.rs";
 const ACTION = "crates/desktop/src/action.rs";
 const VIEW = "crates/desktop/src/view/mod.rs";
 
@@ -203,8 +205,17 @@ const VIEW = "crates/desktop/src/view/mod.rs";
  */
 export function goldenMeasure(tree) {
   const name = "Acciones o pantallas que la dorada no cubre";
-  const golden = tree.get(GOLDEN);
-  if (golden === undefined) return measure("C10", name, [`falta ${GOLDEN}`]);
+  const missing = [GOLDEN_ACTIONS, GOLDEN_VIEWS].filter(
+    (file) => tree.get(file) === undefined,
+  );
+  if (missing.length > 0)
+    return measure(
+      "C10",
+      name,
+      missing.map((file) => `falta ${file}`),
+    );
+  const goldenActions = textOf(tree, GOLDEN_ACTIONS);
+  const goldenViews = textOf(tree, GOLDEN_VIEWS);
   // Nombre de cada acción: las ramas de `Action::name`.
   const actions = [
     ...textOf(tree, ACTION).matchAll(
@@ -226,16 +237,19 @@ export function goldenMeasure(tree) {
         (letter, at) => (at ? "_" : "") + letter.toLowerCase(),
       ),
     );
-  /** @param {string} tag */
-  const covered = (tag) => golden.includes(`"type":"${tag}"`);
+  /**
+   * @param {string} golden
+   * @param {string} tag
+   */
+  const covered = (golden, tag) => golden.includes(`"type":"${tag}"`);
   return measure("C10", name, [
     ...(actions.length === 0 ? ["Action::name no tiene ramas legibles"] : []),
     ...(screens.length === 0 ? ["Screen no tiene variantes legibles"] : []),
     ...actions
-      .filter((a) => !covered(a))
+      .filter((a) => !covered(goldenActions, a))
       .map((a) => `acción sin caso en la dorada: ${a}`),
     ...screens
-      .filter((s) => !covered(s))
+      .filter((s) => !covered(goldenViews, s))
       .map((s) => `pantalla sin caso en la dorada: ${s}`),
   ]);
 }

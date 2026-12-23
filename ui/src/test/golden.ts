@@ -8,8 +8,14 @@ const read = (name: string) =>
     join(import.meta.dirname, "../../../crates/desktop/tests", name),
     "utf8",
   );
-/** Acciones y proyecciones. */
-export const golden = read("ipc_golden.rs");
+/** Acciones, proyecciones y conjuntos cerrados. */
+export const golden = [
+  "ipc_golden.rs",
+  "ipc_golden_views.rs",
+  "ipc_golden_sets.rs",
+]
+  .map(read)
+  .join("\n");
 /** Lo que el núcleo dice a la persona: avisos, motivos, advertencias y rechazos. */
 export const goldenText = read("ipc_golden_text.rs");
 /** Todas las cadenas literales `r#"…"#` de las pruebas doradas. */

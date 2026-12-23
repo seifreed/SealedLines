@@ -14,6 +14,6 @@ test("el árbol de ejemplo cumple todas las medidas y las agrupa por criterio", 
   assert.deepEqual([...new Set(criteria)], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   assert.deepEqual(notes, [
     "Archivos de producción medidos: 18",
-    "Pruebas Rust en verde: 9",
+    "Pruebas Rust en verde: 11",
   ]);
 });

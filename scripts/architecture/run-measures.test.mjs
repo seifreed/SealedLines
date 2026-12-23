@@ -265,7 +265,7 @@ test("C10: una prueba que deja de ejecutarse no pasa inadvertida", () => {
   );
   assert.deepEqual(
     onlyFailure(
-      tested(without("ipc_golden")),
+      tested(without("ipc_golden-")),
       "Pruebas de integración que no se ejecutan",
     ),
     ["crates/desktop/tests/ipc_golden.rs"],
@@ -314,6 +314,7 @@ test("C10: el registro de Windows (barras invertidas y .exe) se lee igual", () =
       [true, "src/lib.rs", "sealedlines_protocol"],
       [true, "src/lib.rs", "sealedlines_store"],
       [false, "tests/ipc_golden.rs", "ipc_golden"],
+      [false, "tests/ipc_golden_views.rs", "ipc_golden_views"],
     ],
   );
   // El ejecutable de un binario lleva guiones; el de las pruebas de documentación no cuenta.
@@ -324,5 +325,5 @@ test("C10: el registro de Windows (barras invertidas y .exe) se lee igual", () =
     ).join("\n"),
   );
   assert.deepEqual(main.targets[0]?.binary, "sealed_lines");
-  assert.equal(readTestLog(TEST_LOG).passed, 9);
+  assert.equal(readTestLog(TEST_LOG).passed, 11);
 });
