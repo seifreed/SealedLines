@@ -34,7 +34,8 @@ fn stored_case() -> SourceCase {
 fn coercible(c: &mut Controller, d: &Dialog) {
     assert!(enter(c, DesktopMode::Viewer, REAL, true, d).error.is_none());
     assert!(enter(c, DesktopMode::Source, REAL, true, d).error.is_none());
-    c.vault
+    c.session
+        .vault
         .as_mut()
         .unwrap()
         .save_source(&stored_case())
@@ -395,7 +396,7 @@ fn panic_wipe_from_open_vault_and_lock_screen_leaves_a_fresh_install() {
             .error
             .is_none()
     );
-    c.draft = Some(vec![FrozenLine {
+    c.drafting.draft = Some(vec![FrozenLine {
         alias: "A".into(),
         text: "BORRADOR_PRIVADO".into(),
     }]);
@@ -425,7 +426,7 @@ fn panic_wipe_from_open_vault_and_lock_screen_leaves_a_fresh_install() {
     let (view, events) = capture(|| c.dispatch(wipe(WipeScope::Current), &d));
     assert!(view.error.is_none());
     assert_eq!(serde_json::to_value(&view).unwrap(), fresh);
-    assert!(c.vault.is_none() && c.draft.is_none() && c.mode.is_none());
+    assert!(c.session.vault.is_none() && c.drafting.draft.is_none() && c.session.mode.is_none());
     let names: Vec<String> = listing(&root).into_iter().map(|(name, _)| name).collect();
     assert_eq!(names, ["viewer.db", "viewer.db.guard", "viewer.db.lock"]);
     assert_eq!(level(&events, "vault.wiped"), ["INFO"]);

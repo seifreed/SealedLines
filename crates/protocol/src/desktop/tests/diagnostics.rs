@@ -498,7 +498,7 @@ fn diag_polling_is_silent_at_info_level() {
                 c.dispatch(Action::Interact {}, &d);
             }
             // El adaptador bloquea de forma redundante desde varios hilos.
-            if c.vault.is_none() {
+            if c.session.vault.is_none() {
                 c.lock();
                 c.lock();
             }
@@ -540,7 +540,7 @@ fn diag_auto_lock_and_redundant_lock_events() {
     let mut c = Controller::new(temp.path().join("vaults"));
     // Inactividad detectada por el hilo de vigilancia (`view`).
     unlock(&mut c, DesktopMode::Source, &d);
-    c.last_activity = SystemTime::now() - Duration::from_secs(301);
+    c.session.last_activity = SystemTime::now() - Duration::from_secs(301);
     let (view, events) = capture(|| {
         let view = c.view();
         c.view();
@@ -558,7 +558,7 @@ fn diag_auto_lock_and_redundant_lock_events() {
     assert_eq!(lock[0]["level"], "DEBUG");
     // El reloj retrocede: se detecta dentro de una acción y es un aviso.
     unlock(&mut c, DesktopMode::Viewer, &d);
-    c.last_activity = SystemTime::now() + Duration::from_secs(3600);
+    c.session.last_activity = SystemTime::now() + Duration::from_secs(3600);
     let (view, events) = capture(|| c.dispatch(Action::Status {}, &d));
     assert!(view.locked && view.error.is_none());
     let auto = named(&events, "session.auto_lock");

@@ -8,15 +8,15 @@ fn v22_v27_role_mode_and_inactivity_clear_private_views() {
     let mut c = Controller::new(temp.path().join("vaults"));
     unlock(&mut c, DesktopMode::Viewer, &d);
     assert!(c.dispatch(Action::Import {}, &d).error.is_some());
-    c.last_activity = SystemTime::now() - Duration::from_secs(301);
+    c.session.last_activity = SystemTime::now() - Duration::from_secs(301);
     assert!(c.view().locked);
     unlock(&mut c, DesktopMode::Source, &d);
-    c.draft = Some(vec![FrozenLine {
+    c.drafting.draft = Some(vec![FrozenLine {
         alias: "A".into(),
         text: "PRIVATE_SENTINEL".into(),
     }]);
-    c.screen = Screen::Draft {
-        lines: private_lines(c.draft.as_ref().unwrap()),
+    c.display.screen = Screen::Draft {
+        lines: private_lines(c.drafting.draft.as_ref().unwrap()),
     };
     run(
         &mut c,
@@ -30,8 +30,8 @@ fn v22_v27_role_mode_and_inactivity_clear_private_views() {
             .unwrap()
             .contains("PRIVATE_SENTINEL")
     );
-    assert!(c.draft.is_none());
-    assert!(c.vault.is_none());
+    assert!(c.drafting.draft.is_none());
+    assert!(c.session.vault.is_none());
     assert!(serde_json::from_str::<Action>(r#"{"type":"import","path":"forbidden"}"#).is_err());
 }
 #[test]
@@ -106,7 +106,15 @@ fn imp_desktop_date_question_error_codes_and_detected_source() {
             "{name}"
         );
     }
-    assert!(c.vault.as_ref().unwrap().list_cases(0).unwrap().is_empty());
+    assert!(
+        c.session
+            .vault
+            .as_ref()
+            .unwrap()
+            .list_cases(0)
+            .unwrap()
+            .is_empty()
+    );
     // Telegram se detecta por el archivo elegido, sin preguntar la fuente.
     d.open.borrow_mut().push_back(file(
         "result.JSON",
@@ -154,7 +162,7 @@ fn v02_v05_v15_desktop_controller_full_flow_and_minimal_projections() {
     let d = dialogs();
     let mut c = Controller::new(temp.path().join("vaults"));
     unlock(&mut c, DesktopMode::Source, &d);
-    c.import = Some(
+    c.drafting.import = Some(
         ImportSession::parse(include_bytes!(
             "../../../../../examples/whatsapp/android.txt"
         ))
@@ -287,7 +295,7 @@ fn v18_preview_expiry_and_demo_use_real_verifier_without_persistence() {
     );
     assert!(!root.exists());
     unlock(&mut c, DesktopMode::Source, &d);
-    c.draft = Some(vec![FrozenLine {
+    c.drafting.draft = Some(vec![FrozenLine {
         alias: "A".into(),
         text: "Ficticio".into(),
     }]);
@@ -299,7 +307,7 @@ fn v18_preview_expiry_and_demo_use_real_verifier_without_persistence() {
         },
         &d,
     ));
-    c.ticket.as_mut().unwrap().created = SystemTime::now() - Duration::from_secs(121);
+    c.focus.ticket.as_mut().unwrap().created = SystemTime::now() - Duration::from_secs(121);
     assert!(
         c.dispatch(
             Action::Commit {
@@ -312,7 +320,15 @@ fn v18_preview_expiry_and_demo_use_real_verifier_without_persistence() {
         .error
         .is_some()
     );
-    assert!(c.vault.as_ref().unwrap().list_cases(0).unwrap().is_empty());
+    assert!(
+        c.session
+            .vault
+            .as_ref()
+            .unwrap()
+            .list_cases(0)
+            .unwrap()
+            .is_empty()
+    );
 }
 #[test]
 fn demo_denial_discrepancies_recipient_and_restart_are_ephemeral() {

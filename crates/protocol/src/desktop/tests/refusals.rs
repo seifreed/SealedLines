@@ -102,7 +102,7 @@ fn diag_cancelled_dialogs_previews_and_duplicates_stay_truthful() {
     let (_, events) = capture(|| c.dispatch(Action::Discard {}, &d));
     assert!(named(&events, "delivery.incorporated").is_empty());
     assert!(info_names(&events).is_empty());
-    let stored = c.vault.as_ref().unwrap().load_viewer(&id).unwrap();
+    let stored = c.session.vault.as_ref().unwrap().load_viewer(&id).unwrap();
     assert!(matches!(
         stored.visible_lines()[1],
         crate::VisibleLine::Private { position: 2 }
@@ -179,7 +179,8 @@ fn diag_stored_outbox_failing_its_checks_is_one_error() {
         (b"{}".to_vec(), "document", "PROTO_FORMAT"),
         (tampered, "verify", "PROTO_SIGNATURE"),
     ] {
-        c.vault
+        c.session
+            .vault
             .as_ref()
             .unwrap()
             .test_connection()
@@ -273,7 +274,7 @@ fn diag_consent_decision_receipt_mismatch_and_ticket_rejection() {
     rejected(&mut c, "otra-vista".into(), "mismatch");
     d.open.borrow_mut().push_back(request.clone());
     let ticket = preview_id(run(&mut c, Action::ChooseExchange {}, &d));
-    c.ticket.as_mut().unwrap().created = SystemTime::now() - Duration::from_secs(121);
+    c.focus.ticket.as_mut().unwrap().created = SystemTime::now() - Duration::from_secs(121);
     rejected(&mut c, ticket, "expired");
 
     // Un tipo de archivo que no corresponde al modo es un aviso.

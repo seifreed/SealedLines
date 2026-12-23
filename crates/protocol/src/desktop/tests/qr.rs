@@ -9,7 +9,7 @@ fn qr_full_exchange_by_codes_uses_the_same_checks_and_writes_no_file() {
 
     // Fuente: primera entrega mostrada como códigos, sin diálogo ni archivo.
     unlock(&mut c, DesktopMode::Source, &d);
-    c.import = Some(
+    c.drafting.import = Some(
         ImportSession::parse(include_bytes!(
             "../../../../../examples/whatsapp/android.txt"
         ))
@@ -66,7 +66,13 @@ fn qr_full_exchange_by_codes_uses_the_same_checks_and_writes_no_file() {
     let id = case.receipt_id.clone();
     // La salida queda guardada y sin marcar como escrita.
     assert_eq!(case.operations, [("initial".to_owned(), false)]);
-    let stored = c.vault.as_mut().unwrap().outbox(&id, "initial").unwrap();
+    let stored = c
+        .session
+        .vault
+        .as_mut()
+        .unwrap()
+        .outbox(&id, "initial")
+        .unwrap();
     assert_eq!(initial, codes::matrices(&stored).unwrap());
 
     // Repetir la misma salida por códigos no vuelve a firmar: mismos códigos.
@@ -145,7 +151,7 @@ fn qr_full_exchange_by_codes_uses_the_same_checks_and_writes_no_file() {
         "grant",
     );
     let grant_bytes = {
-        let vault = c.vault.as_mut().unwrap();
+        let vault = c.session.vault.as_mut().unwrap();
         let operation = vault
             .operations(&id)
             .unwrap()
@@ -263,9 +269,9 @@ fn qr_reader_closes_on_lock_cancel_and_any_other_action() {
     // Las imágenes de la cámara no aplazan el bloqueo por inactividad.
     unlock(&mut c, DesktopMode::Viewer, &d);
     run(&mut c, Action::ScanStart {}, &d);
-    c.last_activity = SystemTime::now() - Duration::from_secs(299);
+    c.session.last_activity = SystemTime::now() - Duration::from_secs(299);
     run(&mut c, blank_frame(), &d);
-    c.last_activity = SystemTime::now() - Duration::from_secs(301);
+    c.session.last_activity = SystemTime::now() - Duration::from_secs(301);
     assert!(c.dispatch(blank_frame(), &d).locked);
     assert!(c.scan.is_none());
     // Imágenes con forma inválida: código estable y lector intacto.
@@ -301,7 +307,7 @@ fn qr_output_too_large_for_codes_is_refused_before_reserving() {
     let d = dialogs();
     let mut c = Controller::new(temp.path().join("vaults"));
     unlock(&mut c, DesktopMode::Source, &d);
-    c.draft = Some(
+    c.drafting.draft = Some(
         (0..8)
             .map(|n| FrozenLine {
                 alias: "A".into(),
@@ -336,6 +342,14 @@ fn qr_output_too_large_for_codes_is_refused_before_reserving() {
     assert_eq!(refused[0]["error_code"], "QR_TOO_LARGE");
     assert_eq!(refused[0]["limit"], codes::MAX_TRANSFER);
     // Nada se ha reservado ni guardado: sigue sin expedientes.
-    assert!(c.vault.as_ref().unwrap().list_cases(0).unwrap().is_empty());
+    assert!(
+        c.session
+            .vault
+            .as_ref()
+            .unwrap()
+            .list_cases(0)
+            .unwrap()
+            .is_empty()
+    );
     assert!(named(&events, "outbox.reserve").is_empty());
 }
