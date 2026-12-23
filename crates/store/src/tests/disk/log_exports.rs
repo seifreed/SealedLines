@@ -1,8 +1,30 @@
-//! Registro de exportaciones y lecturas rechazadas.
+//! Registro de las exportaciones: canceladas, escritas, rechazadas y pendientes.
 use super::*;
 
+/// Carpeta privada con el almacén de la fuente recién creado.
+fn source_vault() -> (tempfile::TempDir, Vault) {
+    let directory = directory();
+    let vault = Vault::create(&directory.path().join("source.db"), Mode::Source, phrase()).unwrap();
+    (directory, vault)
+}
+
+/// Emite la entrega inicial en `path`, fuera de toda captura. Devuelve el recibo.
+fn delivered(vault: &mut Vault, path: &Path) -> String {
+    let draft = source();
+    let preview = draft.preview_initial_now(&[3]).unwrap();
+    let result = commit_initial(vault, draft, preview, Some(Output::File(path)), false).unwrap();
+    let ExportResult::Written { receipt_id: id, .. } = result else {
+        panic!("Se debe crear la entrega");
+    };
+    id
+}
+
 /// Emisión cancelada: no ha ocurrido nada y nada se registra.
-fn assert_cancelled_commit_logged(vault: &mut Vault) {
+#[test]
+fn log_cancelled_initial_is_silent() {
+    let _serial = crate::test_support::TEST_LOCK.lock();
+    let (_directory, mut vault) = source_vault();
+    let vault = &mut vault;
     let draft = source();
     let preview = draft.preview_initial_now(&[3]).unwrap();
     let (result, events) = capture(|| commit_initial(vault, draft, preview, None, false).unwrap());
@@ -12,12 +34,18 @@ fn assert_cancelled_commit_logged(vault: &mut Vault) {
 
 /// Emisión escrita: la reserva y un único evento de la aplicación, con el
 /// tamaño del archivo.
-fn assert_written_commit_logged(vault: &mut Vault, path: &Path) -> String {
+#[test]
+fn log_written_initial_is_the_reserve_and_one_app_event_with_the_file_size() {
+    let _serial = crate::test_support::TEST_LOCK.lock();
+    let (directory, mut vault) = source_vault();
+    let vault = &mut vault;
+    let path = directory.path().join("initial.slines");
+    let path = path.as_path();
     let draft = source();
     let preview = draft.preview_initial_now(&[3]).unwrap();
     let (result, events) =
         capture(|| commit_initial(vault, draft, preview, Some(Output::File(path)), false).unwrap());
-    let ExportResult::Written { receipt_id: id, .. } = result else {
+    let ExportResult::Written { .. } = result else {
         panic!("Se debe crear la entrega");
     };
     assert_clean(&events);
@@ -36,11 +64,18 @@ fn assert_written_commit_logged(vault: &mut Vault, path: &Path) -> String {
     assert_eq!(written[0]["bytes"], size);
     let from_app: Vec<_> = events.iter().filter(|e| e["component"] == "app").collect();
     assert_eq!(from_app.len(), 1, "{from_app:?}");
-    id
 }
 
 /// El destino existe: no se sustituye y la salida queda pendiente.
-fn assert_overwrite_refusal_logged(vault: &mut Vault, id: &str, path: &Path) {
+#[test]
+fn log_retry_onto_an_existing_file_is_one_overwrite_refusal_warning() {
+    let _serial = crate::test_support::TEST_LOCK.lock();
+    let (directory, mut vault) = source_vault();
+    let vault = &mut vault;
+    let path = directory.path().join("initial.slines");
+    let path = path.as_path();
+    let id = delivered(vault, path);
+    let id = id.as_str();
     let (result, events) =
         capture(|| retry_export(vault, id, "initial", Some(Output::File(path))).unwrap());
     assert!(matches!(result, ExportResult::Pending { .. }));
@@ -55,7 +90,15 @@ fn assert_overwrite_refusal_logged(vault: &mut Vault, id: &str, path: &Path) {
 }
 
 /// La carpeta de destino no existe: pendiente, con el paso y el tipo de error.
-fn assert_missing_folder_logged(vault: &mut Vault, id: &str, absent: &Path) {
+#[test]
+fn log_retry_into_a_missing_folder_is_one_pending_warning_with_step_and_kind() {
+    let _serial = crate::test_support::TEST_LOCK.lock();
+    let (directory, mut vault) = source_vault();
+    let vault = &mut vault;
+    let id = delivered(vault, &directory.path().join("initial.slines"));
+    let id = id.as_str();
+    let absent = directory.path().join("absent").join("initial.slines");
+    let absent = absent.as_path();
     let (result, events) =
         capture(|| retry_export(vault, id, "initial", Some(Output::File(absent))).unwrap());
     assert!(matches!(result, ExportResult::Pending { .. }));
@@ -69,7 +112,15 @@ fn assert_missing_folder_logged(vault: &mut Vault, id: &str, absent: &Path) {
 }
 
 /// Operación inexistente: un aviso del almacén y ningún resultado.
-fn assert_unknown_operation_logged(vault: &mut Vault, id: &str, absent: &Path) {
+#[test]
+fn log_retry_of_an_unknown_operation_is_one_outbox_warning_without_the_receipt() {
+    let _serial = crate::test_support::TEST_LOCK.lock();
+    let (directory, mut vault) = source_vault();
+    let vault = &mut vault;
+    let id = delivered(vault, &directory.path().join("initial.slines"));
+    let id = id.as_str();
+    let absent = directory.path().join("absent").join("initial.slines");
+    let absent = absent.as_path();
     let (result, events) =
         capture(|| retry_export(vault, id, "desconocida", Some(Output::File(absent))));
     assert_eq!(result, Err(AppError::Vault(VaultError::Open)));
@@ -80,61 +131,4 @@ fn assert_unknown_operation_logged(vault: &mut Vault, id: &str, absent: &Path) {
     for event in &events {
         assert!(!event.to_string().contains(id));
     }
-}
-
-#[test]
-fn log_export_results_overwrite_refused_and_pending_carry_step_and_kind() {
-    let _serial = crate::test_support::TEST_LOCK.lock();
-    let directory = directory();
-    let mut vault =
-        Vault::create(&directory.path().join("source.db"), Mode::Source, phrase()).unwrap();
-    assert_cancelled_commit_logged(&mut vault);
-    let path = directory.path().join("initial.slines");
-    let id = assert_written_commit_logged(&mut vault, &path);
-    assert_overwrite_refusal_logged(&mut vault, &id, &path);
-    let absent = directory.path().join("absent").join("initial.slines");
-    assert_missing_folder_logged(&mut vault, &id, &absent);
-    assert_unknown_operation_logged(&mut vault, &id, &absent);
-}
-
-#[test]
-fn log_read_rejections_carry_reason_kind_and_limit() {
-    let _serial = crate::test_support::TEST_LOCK.lock();
-    let directory = directory();
-    let path = directory.path().join("conversation.TXT");
-    std::fs::write(
-        &path,
-        include_bytes!("../../../../../examples/whatsapp/ios.txt"),
-    )
-    .unwrap();
-    let ((), events) = capture(|| {
-        read_transcript(&path).unwrap();
-    });
-    let read: Vec<_> = named(&events, "file.read");
-    assert_eq!(read.len(), 1);
-    assert_eq!(read[0]["level"], "DEBUG");
-    assert_eq!(read[0]["bytes"], std::fs::metadata(&path).unwrap().len());
-
-    let ((), events) = capture(|| {
-        assert!(read_exchange(directory.path()).is_err());
-        assert!(read_bounded(&path, 3).is_err());
-        assert!(read_exchange(&directory.path().join("ausente.slines")).is_err());
-        assert!(read_transcript(&directory.path().join("conversation.zip")).is_err());
-    });
-    assert_clean(&events);
-    let rejected = named(&events, "file.read_rejected");
-    assert_eq!(rejected.len(), 4);
-    assert_eq!(events.len(), 4);
-    assert!(rejected.iter().all(|e| e["level"] == "WARN"));
-    // Windows no deja abrir un directorio: el rechazo llega un paso antes.
-    let directory_reason = if cfg!(windows) { "open" } else { "not_regular" };
-    assert_eq!(rejected[0]["reason"], directory_reason);
-    assert_eq!(rejected[0]["limit"], sealedlines_protocol::DELIVERY_LIMIT);
-    assert_eq!(rejected[0]["error_code"], "APP_INPUT");
-    assert_eq!(rejected[1]["reason"], "limit");
-    assert_eq!(rejected[1]["limit"], 3);
-    assert_eq!(rejected[1]["error_code"], "PROTO_LIMIT");
-    assert_eq!(rejected[2]["reason"], "open");
-    assert_eq!(rejected[2]["error_type"], "NotFound");
-    assert_eq!(rejected[3]["reason"], "extension");
 }
