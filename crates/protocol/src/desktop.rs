@@ -2,6 +2,7 @@
 use crate::{
     Comparison, Document, FrozenLine, SourceCase, SourcePreview, ViewerCase, VisibleLine,
     app::{self, AppError, ExportResult},
+    duress::{self, DuressError},
     read_compact, read_document,
     transcript::{ImportError, ImportSession, RangeReview, Warning},
     vault::{Mode, Vault, VaultError},
@@ -27,6 +28,14 @@ impl DesktopMode {
             Self::Viewer => Mode::Viewer,
         }
     }
+}
+
+/// Alcance del borrado de pánico: el almacén del modo elegido o los dos.
+#[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum WipeScope {
+    Current,
+    All,
 }
 
 #[derive(Deserialize)]
@@ -111,6 +120,16 @@ pub enum Action {
         different_receipt: bool,
     },
     DemoRecipient {},
+    Panic {
+        scope: WipeScope,
+        confirmed: bool,
+    },
+    SetDuress {
+        current: String,
+        phrase: String,
+        confirmation: String,
+    },
+    ClearDuress {},
 }
 impl Action {
     /// Nombre estable de la acción: el mismo que su etiqueta serde. Es lo único
@@ -148,7 +167,15 @@ impl Action {
             Self::DemoStep { .. } => "demo_step",
             Self::DemoCheck { .. } => "demo_check",
             Self::DemoRecipient {} => "demo_recipient",
+            Self::Panic { .. } => "panic",
+            Self::SetDuress { .. } => "set_duress",
+            Self::ClearDuress {} => "clear_duress",
         }
+    }
+    /// Acciones que no dejan ninguna constancia, ni siquiera su nombre: un
+    /// registro que dijera que se configuró una frase de coacción la delataría.
+    fn is_unlogged(&self) -> bool {
+        matches!(self, Self::SetDuress { .. } | Self::ClearDuress {})
     }
     /// Sondeo periódico o señal de actividad: no describe una decisión del
     /// usuario y llega hasta una vez por segundo.
@@ -183,6 +210,14 @@ impl From<ImportError> for Failure {
         Self {
             message: error.to_string(),
             code: error.code(),
+        }
+    }
+}
+impl From<DuressError> for Failure {
+    fn from(error: DuressError) -> Self {
+        Self {
+            message: error.to_string(),
+            code: "UI_INPUT",
         }
     }
 }
@@ -494,12 +529,11 @@ impl Controller {
         self.lock();
     }
     fn path(&self) -> Result<PathBuf, Failure> {
-        Ok(self.root.join(
-            match self.mode.ok_or_else(|| fail("UI_MODE", "Elige un modo"))? {
-                DesktopMode::Source => "source.db",
-                DesktopMode::Viewer => "viewer.db",
-            },
-        ))
+        Ok(self.root.join(duress::store_name(
+            self.mode
+                .ok_or_else(|| fail("UI_MODE", "Elige un modo"))?
+                .core(),
+        )))
     }
     fn vault(&mut self) -> Result<&mut Vault, Failure> {
         self.check_time();
@@ -534,7 +568,9 @@ impl Controller {
     pub fn dispatch(&mut self, action: Action, dialogs: &dyn Dialogs) -> View {
         // Una operación por acción, con un identificador aleatorio propio. El
         // sondeo va a nivel TRACE para no escribir una línea por segundo.
-        let span = if action.is_polling() {
+        let span = if action.is_unlogged() {
+            tracing::Span::none()
+        } else if action.is_polling() {
             tracing::trace_span!(
                 "operation",
                 operation = action.name(),
@@ -849,16 +885,18 @@ impl Controller {
                     "Apertura del almacén solicitada"
                 );
                 self.vault = Some(if path.exists() {
-                    Vault::unlock(&path, mode, phrase)?
+                    duress::unlock(&self.root, mode, phrase)?
                 } else {
-                    Vault::create(
+                    let vault = Vault::create(
                         &path,
                         mode,
                         phrase,
                         confirmation.ok_or_else(|| {
                             fail("UI_CONFIRMATION", "Repite la frase para crear el almacén")
                         })?,
-                    )?
+                    )?;
+                    duress::ensure_guard(&path);
+                    vault
                 });
                 self.message = "Almacén abierto. La frase no tiene recuperación remota".into();
                 self.list(0)?;
@@ -1339,6 +1377,64 @@ impl Controller {
                 self.screen = Screen::Draft {
                     lines: private_lines(&rows),
                 };
+            }
+            Action::Panic { scope, confirmed } => {
+                if !confirmed {
+                    tracing::warn!(
+                        event_name = "vault.wipe_refused",
+                        confirmed,
+                        "Borrado de pánico sin confirmación: no se ha borrado nada"
+                    );
+                    return Err(fail(
+                        "UI_CONFIRMATION",
+                        "Confirma el borrado para continuar",
+                    ));
+                }
+                let targets = match scope {
+                    WipeScope::All => duress::MODES.to_vec(),
+                    WipeScope::Current => vec![
+                        self.mode
+                            .ok_or_else(|| fail("UI_MODE", "Elige un modo"))?
+                            .core(),
+                    ],
+                };
+                // Primero se cierra el almacén y se vacía la memoria; después, el disco.
+                self.lock();
+                self.mode = None;
+                self.screen = Screen::Home {};
+                self.message.clear();
+                let mut outcome = Ok(());
+                for target in targets {
+                    match duress::destroy_store(&self.root.join(duress::store_name(target))) {
+                        Ok(()) => {}
+                        // El fallo más grave decide el aviso.
+                        Err(VaultError::WipeResidue) if outcome.is_err() => {}
+                        Err(error) => outcome = Err(error),
+                    }
+                }
+                outcome?;
+                if scope == WipeScope::All {
+                    // Solo desaparece si queda vacía; lo ajeno no se toca.
+                    let _ = std::fs::remove_dir(&self.root);
+                }
+                tracing::info!(event_name = "vault.wiped", "Borrado de pánico completado");
+            }
+            Action::SetDuress {
+                current,
+                phrase,
+                confirmation,
+            } => {
+                let current = Zeroizing::new(current);
+                let phrase = Zeroizing::new(phrase);
+                let confirmation = Zeroizing::new(confirmation);
+                self.vault()?;
+                duress::configure(&self.path()?, &current, &phrase, &confirmation)?;
+                self.message = "Frase de coacción guardada. Si alguien te obliga a abrir este modo, escríbela en lugar de la tuya".into();
+            }
+            Action::ClearDuress {} => {
+                self.vault()?;
+                duress::clear(&self.path()?)?;
+                self.message = "Este modo ya no tiene frase de coacción".into();
             }
             Action::Discard {} => {
                 self.import = None;
@@ -1903,7 +1999,7 @@ mod tests {
     use tracing::level_filters::LevelFilter;
 
     /// Etiqueta serde y JSON mínimo de cada variante.
-    const ACTIONS: [(&str, &str); 30] = [
+    const ACTIONS: [(&str, &str); 33] = [
         ("status", r#"{"type":"status"}"#),
         ("interact", r#"{"type":"interact"}"#),
         ("home", r#"{"type":"home"}"#),
@@ -1967,6 +2063,15 @@ mod tests {
             r#"{"type":"demo_check","different_receipt":false}"#,
         ),
         ("demo_recipient", r#"{"type":"demo_recipient"}"#),
+        (
+            "panic",
+            r#"{"type":"panic","scope":"all","confirmed":true}"#,
+        ),
+        (
+            "set_duress",
+            r#"{"type":"set_duress","current":"x","phrase":"y","confirmation":"y"}"#,
+        ),
+        ("clear_duress", r#"{"type":"clear_duress"}"#),
     ];
     /// Posición de la variante en `ACTIONS`. Al añadir una acción, este `match`
     /// deja de compilar hasta que se incorpora a la lista y a la prueba.
@@ -2002,6 +2107,9 @@ mod tests {
             Action::DemoStep { .. } => 27,
             Action::DemoCheck { .. } => 28,
             Action::DemoRecipient {} => 29,
+            Action::Panic { .. } => 30,
+            Action::SetDuress { .. } => 31,
+            Action::ClearDuress {} => 32,
         }
     }
     #[test]
@@ -2343,8 +2451,25 @@ mod tests {
         r.ok(&mut c, Action::DemoRecipient {}, &d);
         r.ok(&mut c, Action::Home {}, &d);
 
-        // (a) Todas las acciones han pasado por el contrato de operación.
-        let expected: BTreeSet<String> = ACTIONS.iter().map(|(tag, _)| (*tag).to_owned()).collect();
+        // Borrado de pánico de todo lo anterior.
+        r.ok(
+            &mut c,
+            Action::Panic {
+                scope: WipeScope::All,
+                confirmed: true,
+            },
+            &d,
+        );
+
+        // (a) Todas las acciones han pasado por el contrato de operación, salvo
+        // las dos de la frase de coacción, que no dejan constancia a propósito.
+        let expected: BTreeSet<String> = ACTIONS
+            .iter()
+            .map(|(tag, json)| (serde_json::from_str::<Action>(json).unwrap(), *tag))
+            .filter(|(action, _)| !action.is_unlogged())
+            .map(|(_, tag)| tag.to_owned())
+            .collect();
+        assert_eq!(expected.len(), ACTIONS.len() - 2);
         assert_eq!(r.operations, expected);
 
         // Transiciones del controlador presentes en el flujo.
@@ -2990,5 +3115,522 @@ mod tests {
             );
             assert_eq!(level(&events, "delivery.export_result"), ["INFO"]);
         }
+    }
+
+    // --- Borrado de pánico y frase de coacción ---
+
+    const REAL: &str = "frase real sintética del escritorio";
+    const DURESS: &str = "frase de coacción sintética escritorio";
+
+    fn enter(
+        c: &mut Controller,
+        mode: DesktopMode,
+        phrase: &str,
+        create: bool,
+        d: &Dialog,
+    ) -> View {
+        run(c, Action::SelectMode { mode }, d);
+        c.dispatch(
+            Action::Unlock {
+                phrase: phrase.into(),
+                confirmation: create.then(|| phrase.into()),
+            },
+            d,
+        )
+    }
+    fn stored_case() -> SourceCase {
+        let mut case = SourceCase::new(
+            (1..=3)
+                .map(|n| FrozenLine {
+                    alias: "A".into(),
+                    text: format!("MARCADOR_PRIVADO_COACCION {n}"),
+                })
+                .collect(),
+            "Destino ficticio".into(),
+        )
+        .unwrap();
+        case.decide(case.preview_initial(&[3]).unwrap(), true, false)
+            .unwrap();
+        case
+    }
+    /// Fuente con un expediente y frase de coacción, lector creado, todo bloqueado.
+    fn coercible(c: &mut Controller, d: &Dialog) {
+        assert!(enter(c, DesktopMode::Viewer, REAL, true, d).error.is_none());
+        assert!(enter(c, DesktopMode::Source, REAL, true, d).error.is_none());
+        c.vault
+            .as_mut()
+            .unwrap()
+            .save_source(&stored_case())
+            .unwrap();
+        run(
+            c,
+            Action::SetDuress {
+                current: REAL.into(),
+                phrase: DURESS.into(),
+                confirmation: DURESS.into(),
+            },
+            d,
+        );
+        run(c, Action::Lock {}, d);
+    }
+    /// Evento sin lo que cambia de una ejecución a otra.
+    fn stable(events: &[Value]) -> Vec<Value> {
+        events
+            .iter()
+            .cloned()
+            .map(|mut event| {
+                let fields = event.as_object_mut().unwrap();
+                for volatile in ["timestamp", "correlation_id", "duration_ms"] {
+                    assert!(fields.remove(volatile).is_some() || volatile == "duration_ms");
+                }
+                event
+            })
+            .collect()
+    }
+    fn listing(root: &std::path::Path) -> Vec<(String, u64)> {
+        let mut files: Vec<(String, u64)> = std::fs::read_dir(root)
+            .unwrap()
+            .map(|e| {
+                let e = e.unwrap();
+                (
+                    e.file_name().to_string_lossy().into_owned(),
+                    e.metadata().unwrap().len(),
+                )
+            })
+            .collect();
+        files.sort();
+        files
+    }
+
+    #[test]
+    fn duress_unlock_matches_a_normal_unlock_in_view_log_and_disk() {
+        let _serial = crate::vault::TEST_LOCK.lock().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let d = dialogs();
+
+        // Referencia: instalación nueva creada con esa frase y un desbloqueo corriente.
+        let fresh_root = temp.path().join("nueva");
+        let mut fresh = Controller::new(fresh_root.clone());
+        let created = enter(&mut fresh, DesktopMode::Source, DURESS, true, &d);
+        assert!(created.error.is_none());
+        run(&mut fresh, Action::Lock {}, &d);
+        run(
+            &mut fresh,
+            Action::SelectMode {
+                mode: DesktopMode::Source,
+            },
+            &d,
+        );
+        let (normal, normal_events) = capture(|| {
+            fresh.dispatch(
+                Action::Unlock {
+                    phrase: DURESS.into(),
+                    confirmation: None,
+                },
+                &d,
+            )
+        });
+        assert!(normal.error.is_none());
+
+        let root = temp.path().join("coaccionada");
+        let mut c = Controller::new(root.clone());
+        coercible(&mut c, &d);
+        let screen = run(
+            &mut c,
+            Action::SelectMode {
+                mode: DesktopMode::Source,
+            },
+            &d,
+        );
+        assert!(matches!(screen.screen, Screen::Unlock { exists: true }));
+        let (coerced, coerced_events) = capture(|| {
+            c.dispatch(
+                Action::Unlock {
+                    phrase: DURESS.into(),
+                    confirmation: None,
+                },
+                &d,
+            )
+        });
+
+        // Misma pantalla que un desbloqueo corriente y que una creación reciente.
+        let json = |view: &View| serde_json::to_value(view).unwrap();
+        assert_eq!(json(&coerced), json(&normal));
+        assert_eq!(json(&coerced), json(&created));
+        assert!(matches!(&coerced.screen, Screen::Cases { cases, .. } if cases.is_empty()));
+        assert!(!coerced.locked);
+
+        // Mismo registro, evento a evento, y ninguna palabra que lo delate.
+        assert_eq!(stable(&coerced_events), stable(&normal_events));
+        assert!(!named(&coerced_events, "vault.open").is_empty());
+        let all = serde_json::to_string(&coerced_events)
+            .unwrap()
+            .to_lowercase();
+        for word in ["duress", "coac", "wipe", "panic", "create", "[redacted]"] {
+            assert!(!all.contains(word), "{word}");
+        }
+
+        // Mismo disco: nombres y tamaños. El lector ha desaparecido.
+        assert_eq!(listing(&root), listing(&fresh_root));
+        let bytes = std::fs::read(root.join("source.db")).unwrap();
+        assert!(
+            !bytes
+                .windows(b"MARCADOR_PRIVADO".len())
+                .any(|w| w == b"MARCADOR_PRIVADO")
+        );
+
+        // La frase real ya no abre; la de coacción abre el almacén vacío.
+        run(&mut c, Action::Lock {}, &d);
+        let view = enter(&mut c, DesktopMode::Source, REAL, false, &d);
+        assert_eq!(view.error.as_deref(), Some("No se puede abrir el almacén"));
+        let view = enter(&mut c, DesktopMode::Source, DURESS, false, &d);
+        assert!(view.error.is_none());
+        let view = run(
+            &mut c,
+            Action::SelectMode {
+                mode: DesktopMode::Viewer,
+            },
+            &d,
+        );
+        assert!(matches!(view.screen, Screen::Unlock { exists: false }));
+
+        // Tras una coacción el registro sigue anotando las creaciones corrientes.
+        let (view, events) = capture(|| {
+            c.dispatch(
+                Action::Unlock {
+                    phrase: REAL.into(),
+                    confirmation: Some(REAL.into()),
+                },
+                &d,
+            )
+        });
+        assert!(view.error.is_none());
+        assert_eq!(named(&events, "vault.create").len(), 1);
+    }
+
+    #[test]
+    fn real_and_wrong_phrases_behave_as_before_with_a_duress_phrase_set() {
+        let _serial = crate::vault::TEST_LOCK.lock().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let d = dialogs();
+        let root = temp.path().join("vaults");
+        let mut c = Controller::new(root.clone());
+        coercible(&mut c, &d);
+
+        // Referencia de una frase incorrecta sin frase de coacción configurada.
+        let plain_root = temp.path().join("simple");
+        let mut plain = Controller::new(plain_root);
+        assert!(
+            enter(&mut plain, DesktopMode::Source, REAL, true, &d)
+                .error
+                .is_none()
+        );
+        run(&mut plain, Action::Lock {}, &d);
+        let wrong = |c: &mut Controller| {
+            run(
+                c,
+                Action::SelectMode {
+                    mode: DesktopMode::Source,
+                },
+                &d,
+            );
+            capture(|| {
+                c.dispatch(
+                    Action::Unlock {
+                        phrase: "otra frase sintética que no abre".into(),
+                        confirmation: None,
+                    },
+                    &d,
+                )
+            })
+        };
+        let (expected, expected_events) = wrong(&mut plain);
+        let before = listing(&root);
+        let (view, events) = wrong(&mut c);
+        assert_eq!(view.error.as_deref(), Some("No se puede abrir el almacén"));
+        assert_eq!(view.error, expected.error);
+        assert!(view.locked);
+        assert_eq!(stable(&events), stable(&expected_events));
+        assert_eq!(named(&events, "vault.key_rejected").len(), 1);
+        assert_eq!(listing(&root), before);
+
+        // La frase real abre el almacén con su expediente, las veces que haga falta.
+        for _ in 0..2 {
+            let view = enter(&mut c, DesktopMode::Source, REAL, false, &d);
+            assert!(view.error.is_none());
+            assert!(matches!(&view.screen, Screen::Cases { cases, .. } if cases.len() == 1));
+            run(&mut c, Action::Lock {}, &d);
+        }
+        let view = enter(&mut c, DesktopMode::Viewer, REAL, false, &d);
+        assert!(view.error.is_none());
+    }
+
+    #[test]
+    fn duress_that_cannot_finish_looks_like_a_wrong_phrase() {
+        let _serial = crate::vault::TEST_LOCK.lock().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let d = dialogs();
+        let root = temp.path().join("vaults");
+        let mut c = Controller::new(root.clone());
+        coercible(&mut c, &d);
+        let plain_root = temp.path().join("simple");
+        let mut plain = Controller::new(plain_root);
+        assert!(
+            enter(&mut plain, DesktopMode::Source, REAL, true, &d)
+                .error
+                .is_none()
+        );
+        run(&mut plain, Action::Lock {}, &d);
+        run(
+            &mut plain,
+            Action::SelectMode {
+                mode: DesktopMode::Source,
+            },
+            &d,
+        );
+        let (expected, expected_events) = capture(|| {
+            plain.dispatch(
+                Action::Unlock {
+                    phrase: DURESS.into(),
+                    confirmation: None,
+                },
+                &d,
+            )
+        });
+
+        // Otra sesión mantiene abierto el lector: su destrucción no puede completarse.
+        let other = Vault::unlock(
+            &root.join("viewer.db"),
+            Mode::Viewer,
+            Zeroizing::new(REAL.into()),
+        )
+        .unwrap();
+        run(
+            &mut c,
+            Action::SelectMode {
+                mode: DesktopMode::Source,
+            },
+            &d,
+        );
+        let (view, events) = capture(|| {
+            c.dispatch(
+                Action::Unlock {
+                    phrase: DURESS.into(),
+                    confirmation: None,
+                },
+                &d,
+            )
+        });
+        assert_eq!(view.error, expected.error);
+        assert!(view.locked);
+        assert_eq!(stable(&events), stable(&expected_events));
+        // El almacén del modo actual se destruyó aunque el otro siguiera ocupado.
+        assert!(!root.join("source.db").exists());
+        other.lock();
+    }
+
+    #[test]
+    fn duress_settings_leave_no_log_and_need_an_open_vault() {
+        let _serial = crate::vault::TEST_LOCK.lock().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let d = dialogs();
+        let mut c = Controller::new(temp.path().join("vaults"));
+        let set = |current: &str, phrase: &str, confirmation: &str| Action::SetDuress {
+            current: current.into(),
+            phrase: phrase.into(),
+            confirmation: confirmation.into(),
+        };
+        run(
+            &mut c,
+            Action::SelectMode {
+                mode: DesktopMode::Source,
+            },
+            &d,
+        );
+        let (view, events) = capture(|| c.dispatch(set(REAL, DURESS, DURESS), &d));
+        assert_eq!(view.error.as_deref(), Some("Desbloquea el almacén"));
+        assert!(c.dispatch(Action::ClearDuress {}, &d).error.is_some());
+        // Solo la denegación genérica por bloqueo, sin nombre de operación.
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["event_name"], "session.guard_denied");
+        assert!(events[0].get("operation").is_none());
+
+        assert!(
+            enter(&mut c, DesktopMode::Source, REAL, true, &d)
+                .error
+                .is_none()
+        );
+        let (views, events) = capture(|| {
+            [
+                c.dispatch(set(REAL, DURESS, DURESS), &d),
+                c.dispatch(set("otra frase sintética que no abre", DURESS, DURESS), &d),
+                c.dispatch(set(REAL, REAL, REAL), &d),
+                c.dispatch(set(REAL, DURESS, "otra confirmación distinta"), &d),
+                c.dispatch(set(REAL, "corta", "corta"), &d),
+                c.dispatch(Action::ClearDuress {}, &d),
+                c.dispatch(set(REAL, DURESS, DURESS), &d),
+            ]
+        });
+        assert!(events.is_empty(), "{events:?}");
+        let errors: Vec<Option<&str>> = views.iter().map(|v| v.error.as_deref()).collect();
+        assert_eq!(
+            errors,
+            [
+                None,
+                Some("La frase actual del almacén no es correcta"),
+                Some("La frase de coacción debe ser distinta de la frase del almacén"),
+                Some("Revisa la frase y su confirmación (15 caracteres a 512 bytes)"),
+                Some("Revisa la frase y su confirmación (15 caracteres a 512 bytes)"),
+                None,
+                None,
+            ]
+        );
+        // Las vistas no devuelven ninguna frase.
+        let shown = serde_json::to_string(&views.to_vec()).unwrap();
+        assert!(!shown.contains(REAL) && !shown.contains(DURESS));
+        assert!(!views[0].locked);
+    }
+
+    #[test]
+    fn panic_wipe_from_open_vault_and_lock_screen_leaves_a_fresh_install() {
+        let _serial = crate::vault::TEST_LOCK.lock().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let d = dialogs();
+        let root = temp.path().join("vaults");
+        let mut c = Controller::new(root.clone());
+        let fresh = serde_json::to_value(c.view()).unwrap();
+        let wipe = |scope| Action::Panic {
+            scope,
+            confirmed: true,
+        };
+
+        // Sin modo elegido no hay «almacén actual».
+        let (view, events) = capture(|| c.dispatch(wipe(WipeScope::Current), &d));
+        assert_eq!(view.error.as_deref(), Some("Elige un modo"));
+        assert_eq!(
+            named(&events, "operation.completed")[0]["error_code"],
+            "UI_MODE"
+        );
+
+        coercible(&mut c, &d);
+        assert!(
+            enter(&mut c, DesktopMode::Source, REAL, false, &d)
+                .error
+                .is_none()
+        );
+        c.draft = Some(vec![FrozenLine {
+            alias: "A".into(),
+            text: "BORRADOR_PRIVADO".into(),
+        }]);
+        let before = listing(&root);
+        assert_eq!(before.len(), 6);
+
+        // Sin confirmación no se borra nada y el almacén sigue abierto.
+        let (view, events) = capture(|| {
+            c.dispatch(
+                Action::Panic {
+                    scope: WipeScope::All,
+                    confirmed: false,
+                },
+                &d,
+            )
+        });
+        assert_eq!(
+            view.error.as_deref(),
+            Some("Confirma el borrado para continuar")
+        );
+        assert!(!view.locked);
+        assert_eq!(listing(&root), before);
+        assert_eq!(level(&events, "vault.wipe_refused"), ["WARN"]);
+        assert!(named(&events, "vault.wiped").is_empty());
+
+        // Con el almacén abierto: solo el modo actual.
+        let (view, events) = capture(|| c.dispatch(wipe(WipeScope::Current), &d));
+        assert!(view.error.is_none());
+        assert_eq!(serde_json::to_value(&view).unwrap(), fresh);
+        assert!(c.vault.is_none() && c.draft.is_none() && c.mode.is_none());
+        let names: Vec<String> = listing(&root).into_iter().map(|(name, _)| name).collect();
+        assert_eq!(names, ["viewer.db", "viewer.db.guard", "viewer.db.lock"]);
+        assert_eq!(level(&events, "vault.wiped"), ["INFO"]);
+        assert_eq!(named(&events, "vault.close").len(), 1);
+        let done = named(&events, "operation.completed");
+        assert_eq!(done[0]["operation"], "panic");
+        assert_eq!(done[0]["outcome"], "ok");
+        let all = serde_json::to_string(&events).unwrap();
+        assert!(!all.contains("[redacted]") && !all.contains(".db"));
+
+        // El modo borrado vuelve a ofrecer la creación, con cualquier frase.
+        let view = run(
+            &mut c,
+            Action::SelectMode {
+                mode: DesktopMode::Source,
+            },
+            &d,
+        );
+        assert!(matches!(view.screen, Screen::Unlock { exists: false }));
+
+        // Desde la pantalla de bloqueo del lector, sin frase: todo.
+        let view = run(
+            &mut c,
+            Action::SelectMode {
+                mode: DesktopMode::Viewer,
+            },
+            &d,
+        );
+        assert!(matches!(view.screen, Screen::Unlock { exists: true }));
+        let view = run(&mut c, wipe(WipeScope::All), &d);
+        assert_eq!(serde_json::to_value(&view).unwrap(), fresh);
+        assert!(!root.exists());
+        // Repetirlo sobre una instalación vacía no falla ni crea nada.
+        run(&mut c, wipe(WipeScope::All), &d);
+        assert!(!root.exists());
+        let view = enter(&mut c, DesktopMode::Viewer, DURESS, true, &d);
+        assert!(view.error.is_none());
+        assert!(matches!(&view.screen, Screen::Cases { cases, .. } if cases.is_empty()));
+    }
+
+    #[test]
+    fn panic_wipe_that_cannot_finish_says_so_and_can_be_repeated() {
+        let _serial = crate::vault::TEST_LOCK.lock().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let d = dialogs();
+        let root = temp.path().join("vaults");
+        let mut c = Controller::new(root.clone());
+        coercible(&mut c, &d);
+        // Otra sesión mantiene abierto el lector.
+        let other = Vault::unlock(
+            &root.join("viewer.db"),
+            Mode::Viewer,
+            Zeroizing::new(REAL.into()),
+        )
+        .unwrap();
+        let wipe = Action::Panic {
+            scope: WipeScope::All,
+            confirmed: true,
+        };
+        let (view, events) = capture(|| c.dispatch(wipe, &d));
+        assert_eq!(
+            view.error.as_deref(),
+            Some("El almacén está abierto en otra sesión")
+        );
+        assert!(matches!(view.screen, Screen::Home {}));
+        assert!(named(&events, "vault.wiped").is_empty());
+        assert_eq!(
+            named(&events, "operation.completed")[0]["error_code"],
+            "VAULT_LOCKED"
+        );
+        // Lo que sí pudo borrarse se borró; lo ocupado sigue intacto y abierto.
+        assert!(!root.join("source.db").exists());
+        assert!(other.list_cases(0).is_ok());
+        other.lock();
+        run(
+            &mut c,
+            Action::Panic {
+                scope: WipeScope::All,
+                confirmed: true,
+            },
+            &d,
+        );
+        assert!(!root.exists());
     }
 }
