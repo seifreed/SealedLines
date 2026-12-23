@@ -78,11 +78,34 @@ Requisitos: JDK 17, el SDK de Android con `ANDROID_HOME` definido (o en su ruta 
 
 ```sh
 sdkmanager "ndk;30.0.16248370" "platforms;android-37.2"
-sh scripts/android.sh          # núcleo Rust para tres ABI y APK de depuración
+sh scripts/android.sh          # núcleo Rust para tres ABI, pruebas Java y APK de depuración
 sh scripts/android.sh --lint   # además, Android Lint con los avisos como errores
 ```
 
-El script añade con `rustup` los destinos `aarch64-linux-android`, `armv7-linux-androideabi` y `x86_64-linux-android`, compila `libsealedlines_mobile.so` con `--locked --release` usando el enlazador del NDK, ejecuta el envoltorio de Gradle 9.9.4 (huella de la distribución fijada) y deja la APK en `target/android/app/outputs/apk/debug/app-debug.apk`. Termina con error si la APK declara algún permiso distinto de `android.permission.CAMERA`, e imprime su SHA-256.
+El script añade con `rustup` los destinos `aarch64-linux-android`, `armv7-linux-androideabi` y `x86_64-linux-android`, compila `libsealedlines_mobile.so` con `--locked --release` usando el enlazador del NDK, ejecuta el envoltorio de Gradle 9.9.4 (huella de la distribución fijada) y deja la APK en `target/android/app/outputs/apk/debug/app-debug.apk`. Termina con error si la APK declara algún permiso distinto de `android.permission.CAMERA`, e imprime su SHA-256. El compilador de Java trata sus avisos como errores (`-Xlint:all -Werror`).
+
+Pruebas de la aplicación Android, en tres niveles:
+
+- **JVM** (`testDebugUnitTest`, dentro de `scripts/android.sh`): JUnit 6 sobre el estado de la aplicación (`Presenter`), la lectura de las proyecciones del núcleo, los textos de cada código, la vida del dispositivo de cámara, la lectura acotada de archivos y la elección de idioma. No necesitan dispositivo. Los ejemplos de `mobile/android/app/src/test/resources/contract/` son el contrato con el núcleo: `cargo test -p sealedlines-mobile` afirma que el núcleo escribe exactamente esos bytes y las pruebas Java que la aplicación los entiende.
+- **Dispositivo** (`connectedDebugAndroidTest`, fuera del script porque necesita un emulador o un teléfono con la depuración activada): la cámara real se devuelve al sistema también cuando la lectura se cancela mientras se abre, el núcleo cargado por JNI comprueba los ejemplos de `examples/`, y Android elige los recursos esperados para cada idioma.
+
+  ```sh
+  sh scripts/android.sh
+  (cd mobile/android && ANDROID_HOME="$HOME/Library/Android/sdk" ./gradlew --no-daemon \
+    --project-cache-dir "$PWD/../../target/android/gradle" connectedDebugAndroidTest)
+  ```
+
+- **Android Lint** (`--lint`), con los avisos como errores y sin ninguna supresión.
+
+Las dependencias de compilación y de pruebas se verifican por huella: `mobile/android/gradle/verification-metadata.xml` fija el SHA-256 de cada artefacto y de sus metadatos, y Gradle se detiene si alguno no coincide. La aplicación instalada no tiene dependencias de terceros; JUnit, `org.json` y el ejecutor de pruebas de AndroidX solo se usan para probar. Al cambiar una versión hay que regenerar el archivo desde una carpeta de Gradle vacía, con un dispositivo conectado para que entren también las de las pruebas en dispositivo, y revisar el diff:
+
+```sh
+cd mobile/android
+./gradlew --no-daemon --gradle-user-home "$(mktemp -d)" --write-verification-metadata sha256 \
+  help testDebugUnitTest assembleDebug lintDebug connectedDebugAndroidTest
+```
+
+`aapt2` se publica en un artefacto distinto por sistema. El archivo incluye los de macOS, GNU/Linux y Windows; los dos últimos se añadieron a mano con la huella del archivo descargado de `maven.google.com`, y hay que repetirlo al subir la versión del complemento de Android.
 
 La primera ejecución descarga Gradle y el complemento de Android desde sus repositorios oficiales; la aplicación instalada no usa la red. La APK va firmada con la clave de depuración local de Android, distinta en cada equipo, así que su huella no es comparable entre máquinas. No existe variante de distribución ni se presupone ningún certificado.
 

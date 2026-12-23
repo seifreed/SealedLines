@@ -83,15 +83,16 @@ Qué conviene saber:
 1. Pulsa **Abrir un archivo** y elige el `.slines` que te han enviado, o pulsa **Leer códigos con la cámara** y apunta a los códigos de la otra pantalla. El sistema pide permiso para la cámara la primera vez. Verás «Tramas recibidas: 3 de 8» hasta completar la lectura. **Cancelar la lectura** cierra la cámara.
 2. Si las dos firmas son válidas aparece **Entrega comprobada**, con la referencia del recibo, los mensajes a la vista y las posiciones que siguen privadas. Si no, **Entrega no válida** con el motivo y su código.
 3. Pide a la fuente que te dicte su referencia por otro canal, escríbela en «Referencia que te ha dado la fuente» y pulsa **Cotejar**. Si no coincide, no te fíes de esa entrega.
-4. **Comprobar otra entrega** olvida el resultado y vuelve al inicio.
+4. **Comprobar otra entrega** olvida el resultado y vuelve al inicio. El botón o el gesto «atrás» del sistema hace lo mismo desde el resultado y desde la lectura; en el inicio sale de la aplicación.
 
 Qué conviene saber:
 
 - No es un certificado de autenticidad de WhatsApp ni una prueba de autoría, fechas reales, veracidad o validez judicial. La aplicación lo recuerda en el inicio y junto a cada resultado.
 - Solo comprueba entregas iniciales. Si abres una ampliación o una petición, lo dice y no muestra ningún mensaje: pedir contexto e incorporar ampliaciones se hace en el visor de escritorio, que conserva el expediente.
-- El resultado desaparece al cerrar la aplicación. La pantalla no aparece en capturas ni en la vista de aplicaciones recientes. El botón «atrás» del sistema sale de la aplicación.
-- La cámara solo está encendida en la pantalla de lectura. Las imágenes se analizan en el teléfono y no se guardan.
-- Necesita Android 10 o posterior. Se ha probado en un emulador de Android 15, no en teléfonos reales ni con lectores de pantalla.
+- El resultado desaparece al cerrar la aplicación o al volver al inicio, y se conserva al girar la pantalla. La pantalla no aparece en capturas ni en la vista de aplicaciones recientes.
+- La cámara solo está encendida en la pantalla de lectura. Las imágenes se analizan en el teléfono y no se guardan. Si giras el teléfono a mitad de lectura, las tramas ya recibidas se conservan; si sales de la aplicación, la lectura se cancela.
+- Está en los mismos siete idiomas que el escritorio: castellano, inglés, catalán, valenciano, euskera, gallego y aranés. Sigue el idioma del teléfono y, si no es ninguno de ellos, usa el castellano. Los ajustes de Android no ofrecen valenciano ni aranés, así que desde Android 13 puedes elegir cualquiera de los siete en **Idioma**, al final de la pantalla de inicio. Las traducciones no las ha revisado todavía ningún hablante nativo.
+- Necesita Android 10 o posterior. Se ha probado en emuladores de Android 13, 15 y 17, no en teléfonos reales ni con lectores de pantalla.
 
 ## Recuperación, bloqueo y eliminación
 
