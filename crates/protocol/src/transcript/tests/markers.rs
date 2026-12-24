@@ -12,6 +12,8 @@ fn imp22_markers_by_language_are_barriers() {
         "<Media omessi>",
         "<Mídia oculta>",
         "<Ficheiro não revelado>",
+        // Con espacios alrededor sigue siendo el marcador.
+        " <Media omitted>  ",
         "\u{200e}imagen omitida",
         "\u{200e}Video omitido",
         "\u{200e}GIF omitido",
@@ -71,6 +73,8 @@ fn imp22_edited_marks_keep_the_body_and_warn() {
         "Texto ficticio <This message was edited>",
         "Texto ficticio <Aquest missatge s'ha editat>",
         "Uno\ndos <Se editó este mensaje.>",
+        // Con espacios detrás de la marca.
+        "Texto ficticio <This message was edited>  ",
     ] {
         let mut session = parse(&format!("[21/12/26, 9:15:00] Iris: {body}"));
         let review = session.review_range(1, 1).unwrap();
@@ -81,11 +85,19 @@ fn imp22_edited_marks_keep_the_body_and_warn() {
 
 #[test]
 fn imp22_text_mentioning_an_edit_is_not_marked_as_edited() {
-    assert!(
-        !parse("21/12/26, 9:15 - Iris: Se editó este mensaje ayer").records()[0]
-            .warnings
-            .contains(&Warning::Edited)
-    );
+    // La marca cierra la línea: ni el texto que la menciona ni la marca
+    // seguida de un punto lo son.
+    for body in [
+        "Se editó este mensaje ayer",
+        "Texto ficticio <Se editó este mensaje>.",
+    ] {
+        assert!(
+            !parse(&format!("21/12/26, 9:15 - Iris: {body}")).records()[0]
+                .warnings
+                .contains(&Warning::Edited),
+            "{body}"
+        );
+    }
 }
 
 #[test]

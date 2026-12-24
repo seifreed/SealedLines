@@ -145,7 +145,6 @@ impl ImportSession {
         self.order = Some(order);
         self.order_by_person = true;
         self.revision += 1;
-        self.last_range = None;
         tracing::info!(
             event_name = "import.date_order_set",
             revision = self.revision,

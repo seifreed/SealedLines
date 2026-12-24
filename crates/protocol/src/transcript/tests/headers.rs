@@ -118,6 +118,69 @@ fn imp20_unsupported_header_shapes_are_rejected_after_a_valid_line() {
     }
 }
 
+/// La coma tras la fecha es parte de la forma que fija la primera cabecera:
+/// una línea que la pone o la quita no es otra cabecera del mismo archivo.
+#[test]
+fn imp20_header_that_adds_or_drops_the_comma_is_rejected() {
+    for (first, second) in [
+        ("21/12/26, 9:15", "21/12/26 9:16"),
+        ("21/12/26 9:15", "21/12/26, 9:16"),
+    ] {
+        let text = format!("{first} - Iris: Uno\n{second} - Iris: Dos");
+        assert!(
+            matches!(
+                ImportSession::parse(text.as_bytes()),
+                Err(ImportError::Header)
+            ),
+            "{second}"
+        );
+        let same = format!("{first} - Iris: Uno\n{first} - Iris: Dos");
+        assert_eq!(parse(&same).records().len(), 2, "{first}");
+    }
+}
+
+/// Un día o un mes tienen una o dos cifras: con tres, aunque el número
+/// exista, la línea no es una cabecera.
+#[test]
+fn imp20_day_or_month_of_three_digits_is_not_a_header() {
+    for header in ["021/12/26, 9:15", "2026-12-021, 9:15"] {
+        assert!(
+            matches!(
+                ImportSession::parse(format!("{header} - Iris: Texto").as_bytes()),
+                Err(ImportError::Header)
+            ),
+            "{header}"
+        );
+    }
+}
+
+/// La hora de un reloj de doce horas va de la una a las doce, y la de uno de
+/// veinticuatro no pasa de las 23:59:59: la primera cabecera del archivo, que
+/// no tiene con qué compararse, se rechaza por la hora misma.
+#[test]
+fn imp20_hour_outside_its_clock_is_rejected_in_the_first_header() {
+    for header in [
+        "21/12/26, 0:15 AM",
+        "21/12/26, 13:15 PM",
+        "21/12/26, 24:00",
+        "21/12/26, 9:60",
+    ] {
+        assert!(
+            matches!(
+                ImportSession::parse(format!("{header} - Iris: Texto").as_bytes()),
+                Err(ImportError::Header)
+            ),
+            "{header}"
+        );
+    }
+    for header in ["21/12/26, 1:15 AM", "21/12/26, 12:15 PM", "21/12/26, 23:59"] {
+        assert!(
+            ImportSession::parse(format!("{header} - Iris: Texto").as_bytes()).is_ok(),
+            "{header}"
+        );
+    }
+}
+
 #[test]
 fn imp20_year_first_and_month_first_dates_are_validated_alone() {
     // Sin el otro archivo delante, año primero valida mes y día.

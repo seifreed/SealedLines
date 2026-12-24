@@ -85,6 +85,18 @@ fn imp21_answer_changes_the_reading_and_marks_the_review_ambiguous() {
     assert!(stale.warnings().contains(&Warning::AmbiguousDate));
 }
 
+/// La pregunta sigue disponible después de responderla, para cambiar la
+/// respuesta; cuando el orden lo prueba el archivo, no hay pregunta.
+#[test]
+fn imp21_question_stays_open_after_the_answer_and_closed_when_the_file_proves_it() {
+    let mut session = parse(UNPROVEN);
+    session.set_date_order(DateOrder::MonthDay).unwrap();
+    assert_eq!(session.date_question(), Some((1, 2)));
+    let proven = parse("21/12/26, 9:15 - Iris: Uno\n1/2/26, 9:15 - Iris: Dos");
+    assert_eq!(proven.date_order(), Some(DateOrder::DayMonth));
+    assert_eq!(proven.date_question(), None);
+}
+
 #[test]
 fn imp21_changing_the_answer_rereads_the_file_and_invalidates_the_review() {
     let mut session = parse(UNPROVEN);
@@ -122,6 +134,48 @@ fn imp21_changing_the_answer_does_not_repeat_the_ambiguous_date_warning() {
     }
 }
 
+/// Cada mes tiene su último día y ninguno más, y febrero el suyo según el
+/// año sea bisiesto o no; fuera de eso no hay ni mes trece ni día, mes o año
+/// cero.
+#[test]
+fn imp05_every_month_ends_on_its_own_last_day() {
+    use super::calendar::valid_date;
+    let last_days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    for (month, last) in (1..).zip(last_days) {
+        assert!(valid_date(1, month, 2026), "{month}");
+        assert!(valid_date(last, month, 2026), "{month}");
+        assert!(!valid_date(last + 1, month, 2026), "{month}");
+    }
+    for (year, last) in [(2024, 29), (2000, 29), (2100, 28), (2026, 28)] {
+        assert!(valid_date(last, 2, year), "{year}");
+        assert!(!valid_date(last + 1, 2, year), "{year}");
+    }
+    assert!(valid_date(1, 1, 1));
+    for (day, month, year) in [(0, 1, 2026), (1, 0, 2026), (1, 13, 2026), (1, 1, 0)] {
+        assert!(!valid_date(day, month, year), "{day}/{month}/{year}");
+    }
+}
+
+/// El año uno existe: solo el cero no.
+#[test]
+fn imp05_date_in_the_year_one_is_read() {
+    let session = parse("03/05/0001, 10:00 - Ana: uno");
+    assert_eq!(session.records().len(), 1);
+    assert_eq!(session.date_question(), Some((3, 5)));
+}
+
+/// Una fecha cuyo día y mes coinciden se lee igual con cualquier orden: la
+/// respuesta de la persona no la vuelve ambigua.
+#[test]
+fn imp21_date_with_equal_day_and_month_is_not_ambiguous_whatever_the_answer() {
+    let mut session = parse("1/2/26, 9:15 - Iris: Uno\n3/3/26, 9:15 - Iris: Dos");
+    session.set_date_order(DateOrder::DayMonth).unwrap();
+    assert_eq!(session.records()[0].warnings, [Warning::AmbiguousDate]);
+    assert!(session.records()[1].warnings.is_empty());
+}
+
+/// Un día, un mes o un año a cero no existen: el archivo se rechaza al
+/// leerlo, antes de preguntar ningún orden.
 #[test]
 fn imp05_date_with_a_zero_field_is_rejected_when_read() {
     for header in [

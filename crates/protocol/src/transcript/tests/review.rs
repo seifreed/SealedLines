@@ -22,6 +22,44 @@ fn imp14_review_without_every_confirmation_is_not_accepted() {
     ));
 }
 
+/// Las tres confirmaciones hacen falta: sin una cualquiera, el tramo no se
+/// acepta.
+#[test]
+fn imp14_each_confirmation_is_needed_on_its_own() {
+    use crate::test_support::ALL_CONFIRMED;
+    let mut session = parse(&lines(1));
+    let review = session.review_range(1, 1).unwrap();
+    for missing in [
+        Confirmations {
+            boundaries: false,
+            ..ALL_CONFIRMED
+        },
+        Confirmations {
+            participants: false,
+            ..ALL_CONFIRMED
+        },
+        Confirmations {
+            warnings: false,
+            ..ALL_CONFIRMED
+        },
+    ] {
+        assert!(
+            matches!(session.accept(&review, missing), Err(ImportError::Review)),
+            "{missing:?}"
+        );
+    }
+    assert!(session.accept(&review, ALL_CONFIRMED).is_ok());
+}
+
+/// Un aviso que traen varios mensajes del tramo consta una vez.
+#[test]
+fn review_lists_each_warning_once_however_many_rows_carry_it() {
+    let mut session =
+        parse("21/12/26, 9:15 - Iris: Uno\nsigue\n21/12/26, 9:16 - Iris: Dos\nsigue\n");
+    let review = session.review_range(1, 2).unwrap();
+    assert_eq!(review.warnings(), [Warning::Continuation]);
+}
+
 #[test]
 fn imp14_session_reviews_what_it_parsed_after_the_source_bytes_change() {
     let mut bytes = lines(3).into_bytes();

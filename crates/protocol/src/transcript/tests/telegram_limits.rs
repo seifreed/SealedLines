@@ -70,8 +70,11 @@ fn imp23_telegram_date_that_is_not_iso_never_reaches_the_header() {
         "2026/12/21T09:15:00",
         "2026-12-21T09.15.00",
         "2026-12-2AT09:15:00",
-        // Una fecha ISO con algo más detrás.
+        // Una fecha ISO con algo más detrás, aunque sean cifras, o sin
+        // terminar.
         "2026-12-21T09:15:00Z",
+        "2026-12-21T09:15:001",
+        "2026-12-21T09:15",
     ] {
         let two = format!("{},{}", dated(free), message(""));
         let session = telegram(&two).unwrap();
@@ -135,10 +138,30 @@ fn imp24_telegram_depth_is_bounded_before_parsing() {
             "]".repeat(depth)
         ))
     };
+    assert_eq!(telegram::MAX_DEPTH, 12);
     // Raíz, lista de mensajes y mensaje ya suman tres niveles.
     assert!(telegram(&nested(telegram::MAX_DEPTH - 3)).is_ok());
     assert!(matches!(
         telegram(&nested(telegram::MAX_DEPTH - 2)),
+        Err(ImportError::Json)
+    ));
+}
+
+/// Cada cierre baja un nivel y solo uno: lo que se abre después de cerrar
+/// cuenta desde donde se estaba.
+#[test]
+fn imp24_telegram_depth_counts_one_level_for_each_closing_bracket() {
+    let reopened = |depth: usize| {
+        message(&format!(
+            r#","reactions":{}[],[[]]{}"#,
+            "[".repeat(depth - 2),
+            "]".repeat(depth - 2)
+        ))
+    };
+    // El mayor anidamiento es `depth`, alcanzado después de un cierre.
+    assert!(telegram(&reopened(telegram::MAX_DEPTH - 3)).is_ok());
+    assert!(matches!(
+        telegram(&reopened(telegram::MAX_DEPTH - 2)),
         Err(ImportError::Json)
     ));
 }
