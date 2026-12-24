@@ -162,6 +162,35 @@ it("el identificador completo se copia; si el sistema lo impide, se explica cóm
   expect(announced()).toEqual([]);
 });
 
+it("el anuncio de la copia y el desplegable son de su expediente: al abrir otro no siguen ahí", async () => {
+  const { user } = await show(
+    open({ type: "case", case: sourceCase }, "source"),
+  );
+  const details = () =>
+    screen.getByText("Qué se ha comprobado").closest("details");
+  await user.click(await screen.findByText("Qué se ha comprobado"));
+  expect(details()?.open).toBe(true);
+  clipboard(() => Promise.resolve());
+  await user.click(
+    screen.getByRole("button", { name: "Copiar identificador" }),
+  );
+  await screen.findByText("Identificador copiado.");
+  await project(
+    open(
+      {
+        type: "case",
+        case: { ...sourceCase, receipt_id: "OTRO_RECIBO_FICTICIO" },
+      },
+      "source",
+    ),
+  );
+  expect(
+    screen.getByLabelText<HTMLTextAreaElement>("Identificador completo").value,
+  ).toBe("OTRO_RECIBO_FICTICIO");
+  expect(screen.queryByText("Identificador copiado.")).toBeNull();
+  expect(details()?.open).toBe(false);
+});
+
 it("fuente: lo que ve quien recibe es lo que proyecta el núcleo, no una cuenta de la interfaz", async () => {
   // Autorizado el 02, pero el núcleo dice que quien recibe aún no ve nada.
   await show(

@@ -56,7 +56,12 @@ export function CaseScreen({
           </button>
         </div>
       </div>
-      <VerificationDetails receiptId={c.receipt_id} showError={showError} />
+      {/* Con su expediente: ni «copiado» ni el desplegable pasan a otro. */}
+      <VerificationDetails
+        key={c.receipt_id}
+        receiptId={c.receipt_id}
+        showError={showError}
+      />
       {c.comparison && (
         <ComparisonPanel
           comparison={c.comparison}
