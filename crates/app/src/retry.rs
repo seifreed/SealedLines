@@ -84,19 +84,28 @@ pub(crate) fn reissued<'a>(
 /// La salida reservada es exactamente la que el expediente volvería a emitir
 /// ahora. Que no lo sea, cuando el expediente sí la emitiría, es un fallo de
 /// integridad de datos propios.
+///
+/// Que el expediente no la emita es, en el lector, su estado: la petición
+/// se canceló o ya se satisfizo, y no consta. La fuente no deja de emitir lo
+/// que firmó: una salida reservada que su expediente no reconoce solo puede
+/// ser daño propio, y consta igual que la que no coincide.
 fn check_reissue(
     case: Loaded<'_>,
     operation_id: &OperationId,
     bytes: &[u8],
 ) -> Result<(), AppError> {
-    if reissued(case, operation_id)? == bytes {
-        return Ok(());
-    }
-    let (mode, error) = match case {
+    let (mode, differs) = match case {
         Loaded::Source(_) => (Mode::Source, Error::Profile),
         Loaded::Viewer(_) => (Mode::Viewer, Error::RequestMismatch),
     };
-    Err(outbox_mismatch(mode, "state", error).into())
+    let expected = reissued(case, operation_id).map_err(|error| match mode {
+        Mode::Source => outbox_mismatch(mode, "state", error),
+        Mode::Viewer => error,
+    })?;
+    if expected == bytes {
+        return Ok(());
+    }
+    Err(outbox_mismatch(mode, "state", differs).into())
 }
 
 /// Posición que pide la petición reservada por el lector. Que lo guardado no
