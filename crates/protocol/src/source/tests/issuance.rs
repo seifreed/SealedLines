@@ -32,7 +32,8 @@ fn deliveries_carry_no_private_text_label_or_private_key() {
         let (_, payload) = read_compact(&sd.jws).unwrap();
         let decoded = String::from_utf8(payload).unwrap();
         assert!(!decoded.contains("MARCADOR_SINTETICO_001"));
-        assert!(!decoded.contains(source.recipient_label()));
+        assert_eq!(source.recipient_label(), LABEL);
+        assert!(!decoded.contains(LABEL));
         assert!(
             sd.disclosures
                 .iter()

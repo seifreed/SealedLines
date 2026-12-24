@@ -126,3 +126,42 @@ fn self_check_steps_have_fixed_names_when_issuing_and_when_restoring() {
         ]
     );
 }
+
+/// Lector que abrió la entrega de todo el tramo de una fuente con esos
+/// mensajes.
+fn reader_of_everything(lines: Vec<FrozenLine>) -> ViewerCase {
+    let mut source = issue_v1(lines, "Destino de prueba".into()).unwrap();
+    let all: Vec<u16> = (1..=source.total).collect();
+    let preview = source.preview_initial_now(&all).unwrap();
+    let initial = source.decide_now(preview, APPROVE_ALL).unwrap().unwrap();
+    ViewerCase::open(verify_initial(&initial).unwrap())
+}
+
+/// La comprobación propia compara lo que leería un destinatario con el
+/// tramo: solo coincide si ve todas las posiciones, cada una con su alias y
+/// su texto.
+#[test]
+fn self_check_matches_only_a_reader_that_sees_exactly_the_span() {
+    let source = source(3);
+    assert!(source.matches_viewer(&reader_of_everything(lines(3))));
+    // Menos posiciones, aunque las que hay coincidan.
+    assert!(!source.matches_viewer(&reader_of_everything(lines(2))));
+    // Una posición que debía verse y queda privada.
+    let (_, partial, _) = delivered(3, &[3]);
+    assert!(!source.matches_viewer(&partial));
+    // El mismo texto con otro alias, y el mismo alias con otro texto.
+    for (alias, text) in [
+        ("B", "MARCADOR_SINTETICO_003"),
+        ("A", "OTRO_TEXTO_SINTETICO"),
+    ] {
+        let mut changed = lines(3);
+        changed[2] = FrozenLine {
+            alias: alias.into(),
+            text: text.into(),
+        };
+        assert!(
+            !source.matches_viewer(&reader_of_everything(changed)),
+            "{alias} {text}"
+        );
+    }
+}
