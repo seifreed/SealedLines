@@ -9,7 +9,9 @@ La novena auditoría (Rust A: `protocol`, `qr`, `diagnostics` y `app`) no encont
 - Comprobaciones de seguridad e integridad que ninguna prueba ejecutaba: la clase que declara el sobre frente a la de la entrega firmada, la coacción cuando el registro de guarda no se limpia, cuatro pasos de restaurar un expediente de emisión, la revisión fuera de rango del lector, y en Telegram el aviso de texto oculto y el fragmento con la clave `text` repetida.
 - Un comentario falso, una aserción que no podía fallar por lo que prometía, una prueba que no probaba la recuperación de la vigilancia, comentarios que citaban auditorías que no están en el repositorio, eventos del registro con un `component` que dependía del archivo, los caminos de fallo del azar sin probar, y unas listas de Clippy que dejaban pasar `File::options()`.
 
-Es la tercera auditoría seguida que encuentra rechazos sin probar. Esta vez no se cierra solo la tabla: se mide la cobertura por regiones de los cuatro crates y se da prueba a todo rechazo alcanzable que no la tenía.
+Es la tercera auditoría seguida que encuentra rechazos sin probar. Esta vez no se cierra solo la tabla: se mide la cobertura por regiones de los cuatro crates y se da prueba a todo rechazo alcanzable que quedaba sin ejecutar.
+
+> **Corrección (décima auditoría, decisión 0044).** Esta decisión afirmaba más de lo que su medida podía sostener. La cobertura por regiones dice qué código se ejecuta, no qué código hace falta: una condición `a || b` cuenta como ejecutada aunque ninguna prueba dependa de `b`, y un rechazo cuenta como probado aunque la prueba no mire qué rechazo es. La décima auditoría quitó diecinueve cláusulas y ninguna prueba falló. Lo que aquí decía «tiene su prueba» era «se ejecuta en alguna prueba»; el texto de abajo está corregido donde lo afirmaba, y la medida que sí lo sostiene, por mutación, está en la 0044.
 
 ## Decisión
 
@@ -33,9 +35,9 @@ Es un cambio observable en el campo `component` de esos seis eventos. Los nombre
 
 Las listas `disallowed-methods` de `crates/protocol` y `crates/app` nombraban `File::open`, `File::create`, `File::create_new` y `OpenOptions::new`. `File::options()` llega al mismo sitio y no estaba. En vez de perseguir constructores, `disallowed-types` prohíbe los tipos `std::fs::File`, `std::fs::OpenOptions` y `std::fs::DirBuilder`: cualquier mención en código de producción falla, se construyan como se construyan.
 
-### 4. Cada rechazo alcanzable tiene su prueba
+### 4. Cada rechazo alcanzable se ejecuta en una prueba
 
-Una prueba por caso, que afirma el error y, donde lo hay, el `step` o el `reason` del registro.
+Una prueba por caso de los que siguen, que afirma el error y, donde lo hay, el `step` o el `reason` del registro. Que cada cláusula de cada condición tuviera su caso no se comprobó aquí, salvo en las catorce de la sección de pruebas: es lo que mide la 0044.
 
 De la tabla del informe:
 
@@ -102,7 +104,7 @@ Se repasaron todas las pruebas y el soporte de pruebas de los cuatro crates busc
 - La lectura de documentos válidos «nunca por revelación» lee ahora la entrega con sus revelaciones; antes solo leía el sobre.
 - Nombres y comentarios que prometían un estado que el tipo ya garantiza, un sentido inverso que no se ejecutaba o un caso que vive en otra prueba.
 
-Queda sin aserción propia, y así consta: que el registro siga escribiendo cuando el archivo no se puede abrir (la prueba instala el registro global y solo comprueba que nada falla), y `Config::from_env`, cuya única línea es la lectura del entorno del proceso.
+Quedaba sin aserción propia, y así constaba: que el registro siga escribiendo cuando el archivo no se puede abrir (la prueba instalaba el registro global y solo comprobaba que nada fallaba), y `Config::from_env`, cuya única línea es la lectura del entorno del proceso. Las dos se podían probar relanzando la prueba como proceso hijo, y la 0044 lo hace.
 
 ## Discrepancias con el informe
 
@@ -122,7 +124,7 @@ Queda sin aserción propia, y así consta: que el registro siga escribiendo cuan
 - `viewer::verify` es `pub(crate)`: el cambio de firma no sale del crate. Ninguna firma pública cambia.
 - El campo `component` de seis eventos del registro pasa a `diagnostics`. Quien filtre por `sealedlines_diagnostics` o `layer` debe cambiar el filtro; `docs/OBSERVABILIDAD.md` lo recoge.
 - `MemoryGate` gana `refuse_prepare`, para provocar la carpeta que no se prepara.
-- Añadir un rechazo sin su prueba vuelve a notarse: la medida por regiones de estos cuatro crates no deja ningún `return Err`, `ok_or` ni `map_err` con nombre sin ejecutar, salvo los de la sección 6.
+- Añadir un rechazo que ninguna prueba ejecute vuelve a notarse: la medida por regiones de estos cuatro crates no deja ningún `return Err`, `ok_or` ni `map_err` con nombre sin ejecutar, salvo los de la sección 6. No nota una cláusula añadida a una condición que ya se ejecutaba, ni un rechazo cuya prueba no afirma el error: eso lo nota la mutación (0044).
 
 ## Pruebas
 

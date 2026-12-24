@@ -22,3 +22,5 @@ fn complete(assembler: &mut Assembler, frames: &[Vec<u8>]) -> Option<Vec<u8>> {
 }
 
 mod frames;
+mod image;
+mod render;

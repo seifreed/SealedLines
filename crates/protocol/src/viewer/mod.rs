@@ -92,10 +92,8 @@ struct RevealedLine {
 pub struct VerifiedDelivery {
     /// Entrega inicial o ampliación.
     kind: DeliveryKind,
-    /// Identificador del recibo.
+    /// Identificador del recibo: el resumen de su JWS compacto.
     receipt_id: String,
-    /// JWS compacto del recibo.
-    receipt: String,
     /// Clave pública con la que se comprobó.
     key: Value,
     /// Número de posiciones del recibo.
@@ -143,10 +141,8 @@ impl VerifiedInitial {
 /// cifrado por el almacén.
 #[derive(Clone)]
 pub struct ViewerCase {
-    /// Identificador del recibo.
+    /// Identificador del recibo: el resumen de su JWS compacto.
     receipt_id: String,
-    /// JWS compacto del recibo.
-    receipt: String,
     /// Clave pública de la fuente, fijada por la entrega inicial.
     key: Value,
     /// Número de posiciones del recibo.
@@ -176,7 +172,6 @@ impl ViewerCase {
         let VerifiedInitial { delivery, envelope } = initial;
         Self {
             receipt_id: delivery.receipt_id,
-            receipt: delivery.receipt,
             key: delivery.key,
             total: delivery.total,
             initial: delivery.outer.clone(),
@@ -242,7 +237,10 @@ impl ViewerCase {
             DeliveryKind::Initial => verify_initial_from(bytes, origin)?.delivery,
             DeliveryKind::Grant => verify(&envelope, kind, &self.key, origin)?,
         };
-        if verified.receipt_id != self.receipt_id || verified.receipt != self.receipt {
+        // El identificador es el resumen del recibo firmado, que la
+        // verificación ya cotejó: el mismo identificador es el mismo recibo,
+        // y por eso el expediente no guarda otra copia para compararla.
+        if verified.receipt_id != self.receipt_id {
             return Err(delivery_rejected("receipt", Error::ReceiptConflict));
         }
         if self.applied.contains_key(&verified.outer) {

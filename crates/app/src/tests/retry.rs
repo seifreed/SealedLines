@@ -4,7 +4,7 @@
 use super::desk::{Desk, INITIAL, written};
 use crate::{
     AppError, ExportResult, Mode, OperationId, Output, Reservation,
-    ports::{AnyStore, CaseIndex as _, CodeDrawer, Exchange, ViewerStore as _},
+    ports::{AnyStore, CaseIndex as _, CodeDrawer, Exchange, SourceStore as _, ViewerStore as _},
     request::cancel_request,
     retry::{RetryPreview, preview_retry, reserved_codes, retry_export},
     test_support::MemoryStore,
@@ -200,6 +200,40 @@ fn retry_of_a_reserved_request_that_does_not_match_the_case_is_an_integrity_erro
         assert_eq!(mismatch[0]["step"], step);
         assert_eq!(mismatch[0]["error_code"], error.code());
     }
+}
+
+/// La fuente no deja de emitir lo que firmó: una ampliación reservada que su
+/// expediente no reconoce es daño propio y consta, al enseñarla y al
+/// exportarla, a diferencia de la petición que el lector canceló.
+#[test]
+fn retry_of_a_reserved_grant_the_source_case_never_issued_is_an_integrity_error() {
+    let mut desk = Desk::new();
+    let (operation_id, request) = desk.ask(1, REQUEST);
+    let before = desk.source.load_source(&desk.id).unwrap();
+    let grant = desk.grant(&request, GRANT, false);
+    // El expediente de antes de conceder, con la ampliación reservada.
+    let mut store = MemoryStore::new(Mode::Source);
+    let reservation = Reservation {
+        operation_id: &operation_id,
+        kind: Operation::Grant,
+        bytes: &grant,
+    };
+    store.save_source(&before, Some(reservation)).unwrap();
+    desk.source = store;
+    let id = desk.id.clone();
+    let output = Output::File(Path::new(COPY));
+    let preview = capture(|| preview_retry(&desk.source.open().any(), &id, &operation_id).err());
+    let export = capture(|| retry(&mut desk, Mode::Source, &operation_id, output).err());
+    for (result, events) in [preview, export] {
+        assert_eq!(result, Some(Error::RequestMismatch.into()));
+        let mismatch = named(&events, "delivery.retry_mismatch");
+        assert_eq!(mismatch.len(), 1);
+        assert_eq!(mismatch[0]["level"], "ERROR");
+        assert_eq!(mismatch[0]["mode"], "source");
+        assert_eq!(mismatch[0]["step"], "state");
+        assert_eq!(mismatch[0]["error_code"], "PROTO_REQUEST_MISMATCH");
+    }
+    assert_eq!(desk.files.contents(Path::new(COPY)), None);
 }
 
 /// Dibuja cada trama como un código de un solo módulo.

@@ -10,6 +10,7 @@ use crate::{
     request::compare_receipt,
     test_support::{FakeClock, MemoryStore},
 };
+use sealedlines_diagnostics::testing::{capture, named};
 use sealedlines_protocol::test_support::TestEntropy;
 use sealedlines_protocol::{
     Comparison, Decision, Error, FrozenLine, ImportResult, SourceCase,
@@ -131,6 +132,29 @@ fn exchange_viewer_does_not_open_a_request() {
         opened(&viewer, &request).err(),
         Some(AppError::ExchangeKind(Mode::Viewer))
     );
+}
+
+/// El rechazo consta una vez, con el modo, lo que el archivo dice ser y su
+/// tamaño; nada de su contenido.
+#[test]
+fn exchange_of_a_kind_the_mode_does_not_open_is_one_warning() {
+    let (initial, viewer, request) = delivery_and_request();
+    let source = MemoryStore::new(Mode::Source);
+    for (store, bytes, mode, kind) in [
+        (&source, &initial, "source", "initial"),
+        (&viewer, &request, "viewer", "request"),
+    ] {
+        let incoming = classify(bytes.clone()).unwrap();
+        assert_eq!(incoming.kind().as_str(), kind);
+        assert_eq!(incoming.size(), bytes.len());
+        let (_, events) = capture(|| opened(store, bytes).map(|_| ()));
+        let rejected = named(&events, "exchange.kind_rejected");
+        assert_eq!(rejected.len(), 1, "{mode}");
+        assert_eq!(rejected[0]["level"], "WARN");
+        assert_eq!(rejected[0]["mode"], mode);
+        assert_eq!(rejected[0]["kind"], kind);
+        assert_eq!(rejected[0]["bytes"], bytes.len());
+    }
 }
 
 /// Una petición en la fuente pasa la regla: lo que falla después es que

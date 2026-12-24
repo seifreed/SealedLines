@@ -5,7 +5,10 @@ use crate::{
     policy::TICKET_LIFETIME,
     test_support::{DemoFiles as _, FakeClock},
 };
-use sealedlines_protocol::{Decision, Error, VisibleLine, test_support::TestEntropy};
+use sealedlines_diagnostics::testing::{capture, named};
+use sealedlines_protocol::{
+    Decision, Envelope, Error, Operation, VisibleLine, test_support::TestEntropy,
+};
 
 const APPROVE: Decision = Decision::Approve { confirm_all: false };
 
@@ -182,6 +185,40 @@ fn demo_reader_rejects_both_forgeries_and_keeps_what_it_saw() {
         assert_eq!(revealed(&demo.viewer().visible_lines()), before);
     }
     assert_eq!(demo.files().len(), 2);
+}
+
+/// Cada copia se rechaza por lo que es: la de otro recibo es una entrega
+/// auténtica de otro expediente, y la alterada no supera la firma. Un
+/// archivo ilegible también se rechazaría, pero no probaría nada.
+#[test]
+fn demo_forgeries_are_refused_for_what_each_one_is() {
+    let (mut demo, clock) = started();
+    step(&mut demo, &clock, APPROVE).unwrap();
+    step(&mut demo, &clock, APPROVE).unwrap();
+    let (result, events) = capture(|| check(&mut demo, &clock, Forgery::OtherReceipt));
+    assert_eq!(result, Ok(()));
+    let rejected = named(&events, "delivery.rejected");
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["reason"], "receipt");
+    assert_eq!(rejected[0]["error_code"], "PROTO_RECEIPT_CONFLICT");
+    assert!(named(&events, "signature.rejected").is_empty());
+    let (result, events) = capture(|| check(&mut demo, &clock, Forgery::Tampered));
+    assert_eq!(result, Ok(()));
+    let rejected = named(&events, "signature.rejected");
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["error_code"], "PROTO_SIGNATURE");
+}
+
+/// Lo que el destinatario conoce se enseña tal cual: el texto de cada
+/// archivo, la entrega primero y la petición después.
+#[test]
+fn demo_recipient_files_are_the_text_of_each_document() {
+    let (mut demo, clock) = started();
+    step(&mut demo, &clock, APPROVE).unwrap();
+    let shown = demo.recipient_files();
+    assert_eq!(shown[0].as_bytes(), demo.files()[0]);
+    let request = Envelope::read(shown[1].as_bytes()).unwrap();
+    assert_eq!(request.kind(), Operation::Request);
 }
 
 #[test]

@@ -4,6 +4,7 @@ use crate::{
     AppError, Confirmation, Mode, VaultError,
     phrase::{PHRASE_MAX_BYTES, PHRASE_MIN_CHARS, Phrase},
     ports::StoreGate as _,
+    session::store_exists,
     test_support::{GateCall, MemoryGate},
 };
 use sealedlines_diagnostics::testing::{capture, named};
@@ -91,6 +92,16 @@ fn opening_ignores_the_confirmation() {
     assert_eq!(attempt(&gate, REAL, Some(OTHER)), Ok(()));
 }
 
+/// Hay almacén de un modo desde que se crea, y solo de ese modo.
+#[test]
+fn store_exists_only_for_the_mode_that_was_created() {
+    let gate = MemoryGate::default();
+    assert!(!store_exists(&gate, Mode::Source));
+    attempt(&gate, REAL, Some(REAL)).unwrap();
+    assert!(store_exists(&gate, Mode::Source));
+    assert!(!store_exists(&gate, Mode::Viewer));
+}
+
 #[test]
 fn new_store_starts_without_a_duress_phrase() {
     let gate = MemoryGate::default();
@@ -100,6 +111,24 @@ fn new_store_starts_without_a_duress_phrase() {
         [
             GateCall::Create(Mode::Source),
             GateCall::ClearGuard(Mode::Source)
+        ]
+    );
+}
+
+/// Si el registro de guarda no se deja escribir, el almacén recién creado
+/// se entrega igual: el registro se repone en el siguiente desbloqueo.
+#[test]
+fn new_store_opens_even_if_its_guard_record_cannot_be_written() {
+    let gate = MemoryGate::default();
+    gate.refuse_guard(true);
+    assert_eq!(attempt(&gate, REAL, Some(REAL)), Ok(()));
+    assert_eq!(gate.take_journal(), [GateCall::Create(Mode::Source)]);
+    assert_eq!(attempt(&gate, REAL, None), Ok(()));
+    assert_eq!(
+        gate.take_journal(),
+        [
+            GateCall::Unlock(Mode::Source),
+            GateCall::RefreshGuard(Mode::Source)
         ]
     );
 }

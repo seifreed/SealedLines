@@ -33,6 +33,55 @@ fn imp24_telegram_message_without_author_is_a_barrier() {
     assert!(telegram(&anonymous).unwrap().records()[0].is_barrier());
 }
 
+/// Un autor desmedido o con caracteres de control no es un autor
+/// interpretable: el mensaje es barrera. El más largo que cabe sí lo es.
+#[test]
+fn imp24_telegram_message_whose_author_is_oversized_or_has_controls_is_a_barrier() {
+    let with_author = |author: &str| message("").replace("Iris", author);
+    for (author, case) in [
+        ("a".repeat(257), "257 bytes"),
+        (r"Ir\nis".into(), "salto de línea"),
+        (r"Ir\u0007is".into(), "campana"),
+        (r"Ir\u0085is".into(), "control C1"),
+    ] {
+        let session = telegram(&with_author(&author)).unwrap();
+        assert!(session.records()[0].is_barrier(), "{case}");
+        assert_eq!(session.records()[0].label, None, "{case}");
+    }
+    // Un autor en blanco tampoco nombra a nadie.
+    let session = telegram(&with_author("   ")).unwrap();
+    assert_eq!(session.records()[0].label, None);
+    let session = telegram(&with_author(&"a".repeat(256))).unwrap();
+    assert!(!session.records()[0].is_barrier());
+    assert_eq!(session.records()[0].label, Some("a".repeat(256)));
+}
+
+/// Solo una fecha con la forma ISO del exportador llega a la cabecera y al
+/// orden de fechas: cualquier otro texto del archivo se descarta.
+#[test]
+fn imp23_telegram_date_that_is_not_iso_never_reaches_the_header() {
+    let dated = |date: &str| message("").replace("2026-12-21T09:15:00", date);
+    for free in [
+        "Texto libre del archivo",
+        "21/12/2026 09:15",
+        "",
+        // Con la longitud de una fecha ISO, sin serlo.
+        "2026-12-21 09:15:00",
+        "2026/12/21T09:15:00",
+        "2026-12-21T09.15.00",
+        "2026-12-2AT09:15:00",
+        // Una fecha ISO con algo más detrás.
+        "2026-12-21T09:15:00Z",
+    ] {
+        let two = format!("{},{}", dated(free), message(""));
+        let session = telegram(&two).unwrap();
+        assert_eq!(session.records()[0].header, "", "{free}");
+        assert_eq!(session.records()[1].header, "2026-12-21T09:15:00");
+        // Lo descartado tampoco cuenta como fecha anterior.
+        assert!(session.records()[1].warnings.is_empty(), "{free}");
+    }
+}
+
 #[test]
 fn imp24_telegram_message_without_text_is_a_barrier() {
     let empty = message("").replace("Texto ficticio", "");
@@ -101,6 +150,32 @@ fn imp24_telegram_brackets_inside_a_string_are_not_nesting() {
     assert_eq!(
         telegram(&quoted).unwrap().records()[0].text,
         "[{".repeat(64)
+    );
+}
+
+/// Una comilla escapada no cierra la cadena: los corchetes que la siguen
+/// siguen siendo texto.
+#[test]
+fn imp24_telegram_brackets_after_an_escaped_quote_are_still_inside_the_string() {
+    let text = format!(r#"\"{}"#, "[{".repeat(64));
+    let quoted = message("").replace("Texto ficticio", &text);
+    assert_eq!(
+        telegram(&quoted).unwrap().records()[0].text,
+        format!("\"{}", "[{".repeat(64))
+    );
+}
+
+/// Solo un TXT tiene líneas que citar: el JSON de Telegram numera mensajes.
+#[test]
+fn imp23_only_text_exports_cite_lines_of_the_file() {
+    assert!(Profile::Android.cites_lines());
+    assert!(Profile::Ios.cites_lines());
+    assert!(!Profile::Telegram.cites_lines());
+    assert!(!telegram(&message("")).unwrap().profile().cites_lines());
+    assert!(
+        parse("21/12/26, 9:15 - Iris: Texto")
+            .profile()
+            .cites_lines()
     );
 }
 

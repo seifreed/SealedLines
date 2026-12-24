@@ -84,3 +84,56 @@ fn delivery_with_a_presentation_above_its_limit_is_rejected_twice_over() {
     assert_eq!(rejection.error, Error::Limit);
     assert_eq!(rejection.limit, Some(PRESENTATION_LIMIT));
 }
+
+/// Error y límite con los que la regla propia rechaza la entrega del ejemplo
+/// tras `edit`, sin pasar por el esquema.
+fn own_refusal(edit: impl Fn(&mut Value)) -> (Error, Option<usize>, Option<&'static str>) {
+    let mut delivery = example();
+    edit(&mut delivery);
+    let rejection = super::super::delivery::validate(&delivery).err().unwrap();
+    (rejection.error, rejection.limit, rejection.reason)
+}
+
+/// Las posiciones van en orden estricto: repetir una también lo rompe.
+#[test]
+fn delivery_with_a_repeated_position_is_out_of_order() {
+    assert_eq!(
+        own_refusal(|delivery| delivery["slots"] = serde_json::json!([3, 3])),
+        (Error::Profile, None, Some("slot_order"))
+    );
+}
+
+/// Los tres límites son inclusivos: en el límite exacto la entrega se sigue
+/// leyendo y se rechaza por lo siguiente que incumple, no por ese tamaño.
+#[test]
+fn delivery_parts_exactly_at_their_limits_are_still_read() {
+    let presentation = |edit: &dyn Fn(&str, &str) -> String| {
+        let delivery: Value = serde_json::from_slice(&with_presentation(edit)).unwrap();
+        delivery["presentation"].clone()
+    };
+    // Presentación de su tamaño máximo: lo que no cabe es su revelación.
+    let filled = presentation(&|receipt, disclosures| {
+        let fill = PRESENTATION_LIMIT - receipt.len() - disclosures.len() - 2;
+        format!("{receipt}~{disclosures}{}~", "A".repeat(fill))
+    });
+    assert_eq!(filled.as_str().unwrap().len(), PRESENTATION_LIMIT);
+    assert_eq!(
+        own_refusal(|delivery| delivery["presentation"] = filled.clone()),
+        (Error::Limit, Some(DISCLOSURE_LIMIT), None)
+    );
+    // Recibo de su tamaño máximo: lo que no cabe es su cabecera.
+    let receipt = presentation(&|receipt, disclosures| {
+        let (header, rest) = receipt.split_once('.').unwrap();
+        let long = "A".repeat(RECEIPT_LIMIT - receipt.len());
+        format!("{header}{long}.{rest}~{disclosures}")
+    });
+    let (error, limit, _) = own_refusal(|delivery| delivery["presentation"] = receipt.clone());
+    assert_eq!(error, Error::Limit);
+    assert_ne!(limit, Some(RECEIPT_LIMIT));
+    // Revelación de su tamaño máximo: se descodifica y no es un documento.
+    let disclosure = presentation(&|receipt, disclosures| {
+        format!("{receipt}~{disclosures}{}~", "A".repeat(DISCLOSURE_LIMIT))
+    });
+    let (error, _, _) = own_refusal(|delivery| delivery["presentation"] = disclosure.clone());
+    assert_eq!(error, Error::Format);
+}

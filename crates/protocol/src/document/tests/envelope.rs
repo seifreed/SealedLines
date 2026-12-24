@@ -1,0 +1,73 @@
+//! Lo que un sobre declara sin que nadie compruebe aún su firma, y la copia
+//! alterada de ensayo: el mismo sobre con una sola cosa cambiada.
+use super::*;
+
+const REQUEST: &[u8] = include_bytes!("../../../../../examples/interop/02-pedir-contexto.slines");
+const GRANT: &[u8] = include_bytes!("../../../../../examples/interop/03-ampliacion.slines");
+const RECEIPT: &str = "456Dnf6bUWrnYAxSMNzXhS75-YneQ-iTTXvSJP_k1bQ";
+const REQUESTED: &str = "f40a6e40-872a-402e-9d51-eaa0ea3f5076";
+
+/// Una petición lo lleva escrito en el sobre; una entrega, en su contenido
+/// firmado.
+#[test]
+fn envelope_declares_its_receipt_its_request_and_its_positions() {
+    let declared = |bytes: &[u8]| Envelope::read(bytes).unwrap().declared().unwrap();
+    assert_eq!(
+        declared(REQUEST),
+        Declared {
+            receipt_id: RECEIPT.into(),
+            request_id: Some(REQUESTED.into()),
+            positions: vec![2],
+        }
+    );
+    assert_eq!(
+        declared(INITIAL),
+        Declared {
+            receipt_id: RECEIPT.into(),
+            request_id: None,
+            positions: vec![3],
+        }
+    );
+    assert_eq!(
+        declared(GRANT),
+        Declared {
+            receipt_id: RECEIPT.into(),
+            request_id: Some(REQUESTED.into()),
+            positions: vec![2],
+        }
+    );
+}
+
+/// Texto de la primera revelación de la entrega de un sobre.
+fn first_disclosed_text(envelope: &Value) -> String {
+    let (_, payload) = read_compact(envelope["delivery"].as_str().unwrap()).unwrap();
+    let delivery: Value = serde_json::from_slice(&payload).unwrap();
+    let presentation = delivery["presentation"].as_str().unwrap();
+    let first = presentation.split('~').nth(1).unwrap();
+    let bytes = decode(first, DELIVERY_LIMIT, None).ok().unwrap();
+    let disclosure: Value = serde_json::from_slice(&bytes).unwrap();
+    disclosure[2]["text"].as_str().unwrap().to_owned()
+}
+
+/// La copia alterada es el mismo sobre, con la misma cabecera y la misma
+/// firma: solo cambia el texto de la primera revelación.
+#[test]
+fn altered_copy_is_the_same_envelope_with_only_the_disclosed_text_changed() {
+    let original: Value = serde_json::from_slice(INITIAL).unwrap();
+    let altered: Value = serde_json::from_slice(&altered_copy(INITIAL).unwrap()).unwrap();
+    for field in ["v", "kind", "key"] {
+        assert_eq!(altered[field], original[field], "{field}");
+    }
+    let parts = |envelope: &Value| -> Vec<String> {
+        let delivery = envelope["delivery"].as_str().unwrap();
+        delivery.split('.').map(str::to_owned).collect()
+    };
+    let (before, after) = (parts(&original), parts(&altered));
+    assert_eq!(after[0], before[0]);
+    assert_ne!(after[1], before[1]);
+    assert_eq!(after[2], before[2]);
+    assert_eq!(
+        first_disclosed_text(&altered),
+        format!("{}!", first_disclosed_text(&original))
+    );
+}

@@ -2,6 +2,7 @@
 //! usan SQLCipher y disco reales viven en `sealedlines-store`.
 mod bench;
 mod cases;
+mod codes;
 mod delivery;
 mod demo;
 mod desk;

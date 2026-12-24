@@ -111,13 +111,21 @@ fn assert_restore_fails_with_one_integrity_event(bytes: &[u8], step: &str, code:
         .collect();
     assert_eq!(high.len(), 1, "{step}: {high:?}");
     if matches!(step, "initial_verify" | "delivery") {
-        let inner = if step == "delivery" {
-            named(&events, "delivery.rejected")
+        // El detalle dice que lo rechazado es estado propio, no un archivo.
+        let (inner, message) = if step == "delivery" {
+            (
+                named(&events, "delivery.rejected"),
+                "Entrega guardada no incorporada al restaurar",
+            )
         } else {
-            named(&events, "signature.rejected")
+            (
+                named(&events, "signature.rejected"),
+                "Estado guardado rechazado en la verificación",
+            )
         };
         assert_eq!(inner.len(), 1, "{step}");
         assert_eq!(inner[0]["level"], "DEBUG");
+        assert_eq!(inner[0]["message"], message);
     }
 }
 
@@ -162,6 +170,51 @@ fn stored_request_that_is_a_delivery_fails_the_restore() {
     );
 }
 
+/// La petición del ejemplo con un campo cambiado, como texto guardado.
+fn example_request_with(field: &str, value: Value) -> Value {
+    let mut request: Value = serde_json::from_slice(REQUEST).unwrap();
+    request[field] = value;
+    text(&serde_json::to_vec(&request).unwrap())
+}
+
+/// Una petición guardada es de este recibo, de una posición que el recibo
+/// tiene y que sigue privada, y la única de esa posición. Cada caso incumple
+/// una sola de esas condiciones.
+#[test]
+fn stored_request_that_does_not_belong_where_it_is_kept_fails_the_restore() {
+    let foreign = "556Dnf6bUWrnYAxSMNzXhS75-YneQ-iTTXvSJP_k1bQ";
+    let second = "0b1e7a52-3c1d-4f0a-8a53-2f6d1c9e4b70";
+    let cases = [
+        (
+            "otro recibo",
+            serde_json::json!([[2, example_request_with("receiptId", foreign.into()), true]]),
+        ),
+        (
+            "posición que el recibo no tiene",
+            serde_json::json!([[4, example_request_with("slot", 4.into()), true]]),
+        ),
+        (
+            "posición ya revelada",
+            serde_json::json!([[3, example_request_with("slot", 3.into()), true]]),
+        ),
+        (
+            "segunda petición de la posición",
+            serde_json::json!([
+                [2, text(REQUEST), true],
+                [2, example_request_with("requestId", second.into()), true]
+            ]),
+        ),
+    ];
+    for (case, requests) in cases {
+        let stored = stored_with(&requests, &[]);
+        let (result, events) = capture(|| ViewerCase::restore(&stored).map(|_| ()));
+        assert_eq!(result, Err(Error::RequestMismatch), "{case}");
+        let failed = named(&events, "case.restore_failed");
+        assert_eq!(failed.len(), 1, "{case}");
+        assert_eq!(failed[0]["step"], "request_binding", "{case}");
+    }
+}
+
 /// Dos peticiones guardadas no comparten identificador, esté o no cancelada
 /// alguna: una ampliación no sabría a cuál responde.
 #[test]
@@ -197,4 +250,34 @@ fn stored_delivery_repeated_fails_the_restore() {
 fn stored_grant_of_a_cancelled_request_fails_the_restore() {
     let stored = stored_with(&example_request(false), &[GRANT]);
     assert_restore_fails_with_one_integrity_event(&stored, "delivery", "PROTO_REQUEST_MISMATCH");
+}
+
+/// Una petición guardada puede ser de la última posición del recibo.
+#[test]
+fn stored_request_for_the_last_position_of_the_receipt_is_restored() {
+    let mut case = ViewerCase::open(verify_initial(INITIAL_V2).unwrap());
+    let last = case.total;
+    case.make_request(last, &mut TestEntropy).unwrap();
+    let restored = ViewerCase::restore(&case.snapshot().unwrap()).unwrap();
+    assert_eq!(
+        restored.pending.values().copied().collect::<Vec<_>>(),
+        [last]
+    );
+}
+
+/// El cotejo guardado se restaura tal como quedó: pendiente, coincide o no
+/// coincide. Un expediente en pausa no vuelve abierto.
+#[test]
+fn stored_comparison_is_restored_as_it_was_left() {
+    let restored = |case: &ViewerCase| {
+        ViewerCase::restore(&case.snapshot().unwrap())
+            .unwrap()
+            .comparison()
+    };
+    let mut case = case();
+    assert_eq!(restored(&case), Comparison::Pending);
+    case.compare_receipt("otra referencia");
+    assert_eq!(restored(&case), Comparison::Mismatch);
+    case.compare_receipt(&case.receipt_id.clone());
+    assert_eq!(restored(&case), Comparison::Matched);
 }

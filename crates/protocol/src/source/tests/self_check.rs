@@ -15,6 +15,10 @@ impl Entropy for Exhausted {
     }
 }
 
+/// Peticiones de azar que bastan, con mucho margen, para emitir un tramo de
+/// tres mensajes.
+const ENOUGH_ENTROPY: usize = 256;
+
 fn lines(count: u16) -> Vec<FrozenLine> {
     (1..=count)
         .map(|p| FrozenLine {
@@ -30,12 +34,16 @@ fn lines(count: u16) -> Vec<FrozenLine> {
 #[test]
 fn issuance_without_entropy_fails_naming_the_step_that_needed_it() {
     let mut steps: Vec<String> = Vec::new();
-    for budget in 0.. {
+    let mut issued = false;
+    // Con azar de sobra la emisión termina: si no lo hace, el fallo no es
+    // del azar y la prueba no debe quedarse esperándolo.
+    for budget in 0..ENOUGH_ENTROPY {
         let mut entropy = Exhausted { budget };
         let (result, events) = capture(|| {
             SourceCase::new_v2(lines(3), "Destino de prueba".into(), &mut entropy).map(|_| ())
         });
         if result.is_ok() {
+            issued = true;
             break;
         }
         assert_eq!(result, Err(Error::Internal), "{budget}");
@@ -49,6 +57,7 @@ fn issuance_without_entropy_fails_naming_the_step_that_needed_it() {
             steps.push(step);
         }
     }
+    assert!(issued, "{steps:?}");
     assert_eq!(steps, ["offset", "key_generation", "issuer_id"]);
 }
 
@@ -125,4 +134,62 @@ fn self_check_steps_have_fixed_names_when_issuing_and_when_restoring() {
             ("compare", "self_check_compare"),
         ]
     );
+}
+
+/// Lector que abrió la entrega de todo el tramo de una fuente con esos
+/// mensajes.
+fn reader_of_everything(lines: Vec<FrozenLine>) -> ViewerCase {
+    let mut source = issue_v1(lines, "Destino de prueba".into()).unwrap();
+    let all: Vec<u16> = (1..=source.total).collect();
+    let preview = source.preview_initial_now(&all).unwrap();
+    let initial = source.decide_now(preview, APPROVE_ALL).unwrap().unwrap();
+    ViewerCase::open(verify_initial(&initial).unwrap())
+}
+
+/// La comprobación propia compara lo que leería un destinatario con el
+/// tramo: solo coincide si ve todas las posiciones, cada una con su alias y
+/// su texto.
+#[test]
+fn self_check_matches_only_a_reader_that_sees_exactly_the_span() {
+    let source = source(3);
+    assert!(source.matches_viewer(&reader_of_everything(lines(3))));
+    // Menos posiciones, aunque las que hay coincidan.
+    assert!(!source.matches_viewer(&reader_of_everything(lines(2))));
+    // Una posición que debía verse y queda privada.
+    let (_, partial, _) = delivered(3, &[3]);
+    assert!(!source.matches_viewer(&partial));
+    // El mismo texto con otro alias, y el mismo alias con otro texto.
+    for (alias, text) in [
+        ("B", "MARCADOR_SINTETICO_003"),
+        ("A", "OTRO_TEXTO_SINTETICO"),
+    ] {
+        let mut changed = lines(3);
+        changed[2] = FrozenLine {
+            alias: alias.into(),
+            text: text.into(),
+        };
+        assert!(
+            !source.matches_viewer(&reader_of_everything(changed)),
+            "{alias} {text}"
+        );
+    }
+}
+
+/// El desplazamiento se sortea entre cero y lo que sobra en el cubo: un
+/// tramo que llena su cubo no tiene dónde moverse, y uno que no cabe en el
+/// mayor no tiene cubo.
+#[test]
+fn padded_slack_is_what_is_left_of_the_smallest_bucket_that_holds_the_span() {
+    use crate::source::issue::padded_slack;
+    for (lines, slack) in [
+        (1, Some(15)),
+        (3, Some(13)),
+        (16, Some(0)),
+        (17, Some(15)),
+        (256, Some(0)),
+        (257, None),
+        (usize::from(u16::MAX) + 1, None),
+    ] {
+        assert_eq!(padded_slack(lines), slack, "{lines}");
+    }
 }

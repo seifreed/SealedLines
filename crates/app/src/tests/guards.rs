@@ -160,6 +160,27 @@ fn retry_of_a_reserved_delivery_that_does_not_verify_is_an_integrity_error() {
     }
 }
 
+/// Una entrega auténtica del mismo expediente, pero que no es la que el
+/// expediente volvería a emitir para esa salida, tampoco se enseña: supera
+/// la firma y la frena la comparación con lo que el expediente emite.
+#[test]
+fn retry_preview_of_a_reserved_delivery_the_case_would_not_reissue_is_an_integrity_error() {
+    let mut desk = Desk::new();
+    let (_, request) = desk.ask(1, "/intercambio/peticion.slines");
+    let grant = desk.grant(&request, "/intercambio/ampliacion.slines", false);
+    let store = source_reserving(&desk, &grant);
+    let initial = OperationId::initial();
+    let (result, events) =
+        capture(|| preview_retry(&store.open().any(), &desk.id, &initial).map(|_| ()));
+    assert_eq!(result, Err(Error::Profile.into()));
+    let mismatch = named(&events, "delivery.retry_mismatch");
+    assert_eq!(mismatch.len(), 1);
+    assert_eq!(mismatch[0]["level"], "ERROR");
+    assert_eq!(mismatch[0]["mode"], "source");
+    assert_eq!(mismatch[0]["step"], "state");
+    assert_eq!(mismatch[0]["error_code"], Error::Profile.code());
+}
+
 /// Un almacén abierto solo se presta como el de su modo.
 #[test]
 fn open_store_is_lent_only_as_the_store_of_its_mode() {
@@ -242,6 +263,22 @@ fn application_error_carries_the_code_and_the_cause_of_its_layer() {
     ] {
         assert_eq!(error.to_string(), written);
         assert!(error.source().is_none(), "{written}");
+    }
+}
+
+/// Qué es una salida reservada lo dice el modo del almacén: el lector solo
+/// reserva peticiones; en la fuente, la entrega inicial lleva su propio
+/// nombre y todo lo demás es una ampliación.
+#[test]
+fn reserved_output_is_of_the_kind_its_store_and_name_say() {
+    let request = OperationId::from_stored("00000000-0000-4000-8000-000000000001".into());
+    for (id, mode, kind) in [
+        (OperationId::initial(), Mode::Source, Operation::Initial),
+        (request.clone(), Mode::Source, Operation::Grant),
+        (request, Mode::Viewer, Operation::Request),
+        (OperationId::initial(), Mode::Viewer, Operation::Request),
+    ] {
+        assert_eq!(id.kind(mode), kind, "{id:?} en {mode:?}");
     }
 }
 

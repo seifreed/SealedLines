@@ -216,3 +216,31 @@ fn drafting_rejected_range_discards_the_one_in_review() {
         Some(AppError::NoReview)
     );
 }
+
+/// Revisar otro tramo descarta el borrador que hubiera, se acepte o se
+/// rechace el tramo: lo que se va a emitir es lo último que se revisó.
+#[test]
+fn drafting_reviewing_a_range_discards_the_previous_draft() {
+    let offered = accepted().draft().unwrap().to_vec();
+    for (end, reviewed) in [(4, true), (99, false)] {
+        let mut drafting = imported(6);
+        drafting.offer(offered.clone());
+        assert_eq!(drafting.draft().unwrap().len(), 3);
+        assert_eq!(drafting.review_range(2, end).is_ok(), reviewed);
+        assert_eq!(drafting.draft().err(), Some(AppError::NoDraft), "{end}");
+    }
+}
+
+/// Hay trabajo a medias con cualquiera de las tres cosas que solo viven en
+/// memoria: la conversación importada, el tramo en revisión o el borrador.
+#[test]
+fn drafting_is_in_progress_with_an_import_a_review_or_a_draft() {
+    assert!(!Drafting::default().in_progress());
+    assert!(imported(3).in_progress());
+    assert!(in_review().in_progress());
+    // Aceptado, solo queda el borrador; emitido, nada.
+    let mut drafting = accepted();
+    assert!(drafting.in_progress());
+    drafting.emitted();
+    assert!(!drafting.in_progress());
+}

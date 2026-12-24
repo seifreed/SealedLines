@@ -130,3 +130,80 @@ fn imp20_year_first_and_month_first_dates_are_validated_alone() {
         Err(ImportError::Header)
     ));
 }
+
+/// Una etiqueta hecha solo de espacios o de marcas de dirección no nombra a
+/// nadie: la línea es un evento, sin autor.
+#[test]
+fn imp02_label_of_only_blanks_or_direction_marks_is_no_author() {
+    for label in ["\u{200e}", " ", "\u{200e} \u{200f}", "\u{2068}\u{2069}"] {
+        let session = parse(&format!("21/12/26, 9:15 - {label}: Texto ficticio"));
+        assert_eq!(session.records()[0].label, None, "{label:?}");
+    }
+    let session = parse("21/12/26, 9:15 - \u{200e}I\u{200e}: Texto ficticio");
+    assert_eq!(session.records()[0].label.as_deref(), Some("I"));
+}
+
+/// El calendario no tiene día cero ni año cero, y cada mes acaba en su
+/// último día: se comprueba en la propia regla, sin contar con que la
+/// lectura de la cabecera ya descartó los campos a cero.
+#[test]
+fn imp05_calendar_has_no_day_zero_no_year_zero_and_no_day_past_the_month() {
+    use crate::transcript::calendar::valid_date;
+    assert!(valid_date(1, 1, 1));
+    assert!(!valid_date(0, 1, 2026));
+    assert!(!valid_date(1, 1, 0));
+    assert!(!valid_date(1, 0, 2026));
+    assert!(!valid_date(1, 13, 2026));
+    for (month, last) in [(1, 31), (2, 28), (4, 30), (12, 31)] {
+        assert!(valid_date(last, month, 2026), "{month}");
+        assert!(!valid_date(last + 1, month, 2026), "{month}");
+    }
+    // Bisiestos: cada cuatro años, salvo los siglos que no son múltiplo de 400.
+    assert!(valid_date(29, 2, 2028));
+    assert!(!valid_date(29, 2, 2100));
+    assert!(valid_date(29, 2, 2000));
+}
+
+/// Cada registro cita las líneas del archivo que ocupa, contadas desde 1:
+/// la de su cabecera y la última de su texto.
+#[test]
+fn imp02_records_cite_the_lines_of_the_file_they_span() {
+    let session = parse(
+        "21/12/26, 9:15 - Iris: Uno\nsigue en otra línea\ny en otra\n21/12/26, 9:16 - Bruno: Dos",
+    );
+    let lines: Vec<_> = session
+        .records()
+        .iter()
+        .map(|record| (record.first_line, record.last_line))
+        .collect();
+    assert_eq!(lines, [(1, 3), (4, 4)]);
+}
+
+/// La hora llega hasta las 23:59:59, estas incluidas; un minuto o un
+/// segundo 60, o cualquier valor mayor, no son una hora.
+#[test]
+fn imp05_time_runs_up_to_the_last_second_of_the_day() {
+    for header in [
+        "21/12/26, 23:59 - ",
+        "[21/12/26, 23:59:59] ",
+        "[21/12/26, 0:00:00] ",
+    ] {
+        let session = parse(&format!("{header}Iris: Texto ficticio"));
+        assert_eq!(session.records().len(), 1, "{header}");
+    }
+    for header in [
+        "21/12/26, 24:00 - ",
+        "21/12/26, 9:60 - ",
+        "21/12/26, 9:61 - ",
+        "[21/12/26, 9:15:60] ",
+        "[21/12/26, 9:15:61] ",
+    ] {
+        assert!(
+            matches!(
+                ImportSession::parse(format!("{header}Iris: Texto ficticio").as_bytes()),
+                Err(ImportError::Header)
+            ),
+            "{header}"
+        );
+    }
+}

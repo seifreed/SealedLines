@@ -111,3 +111,40 @@ fn comparison_ignores_the_blanks_around_the_dictated_reference() {
     let pasted = format!("  {}\n", case.receipt_id);
     assert_eq!(case.compare_receipt(&pasted), Comparison::Matched);
 }
+
+/// El efecto de incorporar una entrega sale en el registro con palabras fijas.
+#[test]
+fn import_results_have_fixed_names_for_the_log() {
+    assert_eq!(
+        [ImportResult::Applied, ImportResult::AlreadyApplied].map(ImportResult::token),
+        ["applied", "already_applied"]
+    );
+}
+
+/// Cada cotejo es un cambio guardable del expediente, coincida o no: sin
+/// él, el almacén no sabría que hay algo nuevo que guardar.
+#[test]
+fn every_comparison_is_a_savable_change_of_the_case() {
+    let mut case = case();
+    assert_eq!(case.revision(), 0);
+    case.compare_receipt("otra referencia");
+    assert_eq!(case.revision(), 1);
+    case.compare_receipt(&case.receipt_id.clone());
+    assert_eq!(case.revision(), 2);
+}
+
+/// Pedir, cancelar y reactivar una petición son cambios guardables; repetir
+/// una petición que ya existe no cambia nada.
+#[test]
+fn every_change_of_a_request_is_a_savable_change_of_the_case() {
+    use crate::test_support::TestEntropy;
+    let mut case = case();
+    case.make_request(2, &mut TestEntropy).unwrap();
+    assert_eq!(case.revision(), 1);
+    case.make_request(2, &mut TestEntropy).unwrap();
+    assert_eq!(case.revision(), 1);
+    case.cancel_request(2).unwrap();
+    assert_eq!(case.revision(), 2);
+    case.reactivate_request(2).unwrap();
+    assert_eq!(case.revision(), 3);
+}

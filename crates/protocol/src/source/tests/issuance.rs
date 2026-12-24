@@ -1,6 +1,9 @@
 //! Emisión: lo que no comparten dos recibos, lo que no viaja y los borradores inservibles.
 use super::*;
-use crate::test_support::TestEntropy;
+use crate::{
+    limits::{LABEL_LIMIT, TEXT_LIMIT},
+    test_support::TestEntropy,
+};
 
 /// Dos emisiones del mismo tramo no comparten recibo, clave ni sales.
 #[test]
@@ -29,7 +32,8 @@ fn deliveries_carry_no_private_text_label_or_private_key() {
         let (_, payload) = read_compact(&sd.jws).unwrap();
         let decoded = String::from_utf8(payload).unwrap();
         assert!(!decoded.contains("MARCADOR_SINTETICO_001"));
-        assert!(!decoded.contains(source.recipient_label()));
+        assert_eq!(source.recipient_label(), LABEL);
+        assert!(!decoded.contains(LABEL));
         assert!(
             sd.disclosures
                 .iter()
@@ -46,24 +50,68 @@ fn line(text: &str) -> FrozenLine {
     }
 }
 
+/// La emisión se rechaza como borrador inservible, con un único aviso de
+/// ese motivo y sin ningún error propio.
+fn assert_issuance_refused(lines: Vec<FrozenLine>, label: &str, reason: &str, case: &str) {
+    let (result, events) =
+        capture(|| SourceCase::new_v2(lines, label.into(), &mut TestEntropy).map(|_| ()));
+    assert_eq!(result, Err(Error::Draft), "{case}");
+    let rejected = named(&events, "issuance.rejected");
+    assert_eq!(rejected.len(), 1, "{case}");
+    assert_eq!(rejected[0]["level"], "WARN", "{case}");
+    assert_eq!(rejected[0]["reason"], reason, "{case}");
+    assert!(named(&events, "issuance.failed").is_empty(), "{case}");
+}
+
+const LABEL: &str = "Destino de prueba";
+
 /// Un tramo o un rótulo que no sirven para emitir tienen su propio rechazo,
 /// distinto del de un documento que incumple el perfil.
 #[test]
 fn issuance_unusable_lines_or_label_have_their_own_rejection() {
-    let label = || String::from("Destino de prueba");
-    let refused = |lines: Vec<FrozenLine>, label: String| {
-        SourceCase::new_v2(lines, label, &mut TestEntropy).err()
+    assert_issuance_refused(Vec::new(), LABEL, "line_count", "sin mensajes");
+    for (label, case) in [
+        (String::new(), "rótulo vacío"),
+        ("  ".into(), "rótulo en blanco"),
+        ("x".repeat(LABEL_LIMIT + 1), "rótulo largo"),
+        ("a\n".into(), "rótulo con salto"),
+        ("a\u{7}b".into(), "rótulo con control"),
+    ] {
+        assert_issuance_refused(vec![line("Hola")], &label, "label", case);
+    }
+}
+
+/// Cada condición de un mensaje emitible tiene su rechazo: alias de una
+/// sola letra mayúscula y texto visible, dentro del límite, sin NUL ni
+/// retorno de carro.
+#[test]
+fn issuance_line_with_unusable_alias_or_text_is_a_rejected_draft() {
+    let aliased = |alias: &str| FrozenLine {
+        alias: alias.into(),
+        text: "Hola".into(),
     };
-    assert_eq!(refused(Vec::new(), label()), Some(Error::Draft));
-    assert_eq!(
-        refused(vec![line("Hola")], String::new()),
-        Some(Error::Draft)
-    );
-    assert_eq!(
-        refused(vec![line("Hola")], "x".repeat(65)),
-        Some(Error::Draft)
-    );
-    assert_eq!(refused(vec![line("  ")], label()), Some(Error::Draft));
+    for (unusable, case) in [
+        (aliased(""), "sin alias"),
+        (aliased("a"), "alias en minúscula"),
+        (aliased("AB"), "alias de dos letras"),
+        (aliased("1"), "alias que no es letra"),
+        (line(""), "texto vacío"),
+        (line("  "), "texto en blanco"),
+        (line(&"x".repeat(TEXT_LIMIT + 1)), "texto largo"),
+        (line("a\0"), "texto con NUL"),
+        (line("a\r"), "texto con retorno"),
+    ] {
+        assert_issuance_refused(vec![line("Hola"), unusable], LABEL, "line", case);
+    }
+}
+
+/// Los límites son inclusivos: el rótulo y el texto más largos que caben se
+/// emiten.
+#[test]
+fn issuance_accepts_label_and_text_exactly_at_their_limits() {
+    let label = "x".repeat(LABEL_LIMIT);
+    let lines = vec![line(&"x".repeat(TEXT_LIMIT))];
+    assert!(SourceCase::new_v2(lines, label, &mut TestEntropy).is_ok());
 }
 
 /// Una selección vacía, fuera del tramo, desordenada o repetida también.

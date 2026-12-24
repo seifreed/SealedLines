@@ -52,8 +52,17 @@ fn allowed_fields_include_no_content_or_identifiers() {
 
 #[test]
 fn lines_and_terminal_sequences_cannot_be_injected() {
-    let hostile =
-        "ok\n{\"level\":\"ERROR\",\"event_name\":\"falso\"}\r\u{1b}[31m\u{9b}\u{202e}\u{2028}fin";
+    // Saltos y separadores de línea, secuencias de terminal y cada marca
+    // que reordena el texto: incrustaciones, anulaciones y aislantes.
+    const REORDERING: [char; 11] = [
+        '\u{2028}', '\u{2029}', '\u{202a}', '\u{202b}', '\u{202c}', '\u{202d}', '\u{202e}',
+        '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
+    ];
+    let hostile = format!(
+        "ok\n{{\"level\":\"ERROR\",\"event_name\":\"falso\"}}\r\u{1b}[31m\u{9b}{}fin",
+        String::from_iter(REORDERING)
+    );
+    let hostile = hostile.as_str();
     let config = Config {
         level: LevelFilter::TRACE,
         format: Format::Json,
@@ -69,9 +78,11 @@ fn lines_and_terminal_sequences_cannot_be_injected() {
         });
         assert_eq!(lines.lines().count(), 1, "una sola línea: {lines:?}");
         assert_eq!(lines.matches('\n').count(), 1);
-        for forbidden in ['\r', '\u{1b}', '\u{9b}', '\u{202e}', '\u{2028}'] {
+        for forbidden in ['\r', '\u{1b}', '\u{9b}'].into_iter().chain(REORDERING) {
             assert!(!lines.contains(forbidden), "{forbidden:?} en {lines:?}");
         }
+        // Lo demás del mensaje llega: se sustituye el carácter, no el texto.
+        assert!(lines.contains("ok") && lines.contains("fin"), "{lines:?}");
     }
 }
 
@@ -139,4 +150,29 @@ fn identifier_shaped_value_passes_as_correlation() {
     });
     assert_eq!(events[0]["correlation_id"], hex);
     assert_eq!(events[0]["kind"], "initial");
+}
+
+/// Solo se retira lo que tiene de verdad forma de identificador: los grupos
+/// de un UUID con dígitos hexadecimales, o 32 dígitos hexadecimales. Un
+/// código con la misma longitud que no lo es llega como está.
+#[test]
+fn value_as_long_as_an_identifier_but_not_shaped_like_one_is_kept() {
+    // Los grupos de un UUID sin ser hexadecimal, hexadecimal sin sus grupos
+    // y 32 caracteres que no son hexadecimales.
+    let lettered = "zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz";
+    let ungrouped = "3f2b8c1e5-a4d-4e6f-9a7b-0c1d2e3f4a5b";
+    let plain = "codigo_de_treinta_y_dos_letras_z";
+    assert_eq!((lettered.len(), ungrouped.len(), plain.len()), (36, 36, 32));
+    let ((), events) = capture(|| {
+        tracing::info!(
+            event_name = "x.y",
+            kind = lettered,
+            reason = ungrouped,
+            result = plain,
+            "x"
+        );
+    });
+    assert_eq!(events[0]["kind"], lettered);
+    assert_eq!(events[0]["reason"], ungrouped);
+    assert_eq!(events[0]["result"], plain);
 }

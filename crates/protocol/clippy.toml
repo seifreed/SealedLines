@@ -82,6 +82,10 @@ disallowed-types = [
     { path = "std::fs::File", reason = "no toca el disco: los archivos llegan por un puerto" },
     { path = "std::fs::OpenOptions", reason = "no toca el disco: los archivos llegan por un puerto" },
     { path = "std::fs::DirBuilder", reason = "no toca el disco: los archivos llegan por un puerto" },
+    # Igual con la red: `TcpStream::connect_timeout` no pasa por `connect`.
+    { path = "std::net::TcpStream", reason = "no abre la red" },
+    { path = "std::net::TcpListener", reason = "no abre la red" },
+    { path = "std::net::UdpSocket", reason = "no abre la red" },
     { path = "rand::rngs::SysRng", reason = "no abre el azar del sistema: llega por el puerto Entropy" },
 ]
 disallowed-macros = [

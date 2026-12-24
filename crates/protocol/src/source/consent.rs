@@ -127,9 +127,9 @@ impl SourceCase {
         };
         let slot = self.requested_position(&request)?;
         let id = request.request_id;
-        if self.grants.contains_key(&id)
-            || self.request_history.get(&id).is_some_and(|p| *p != slot)
-        {
+        // Una petición ya concedida no llega aquí: su posición está a la
+        // vista y la frena `requested_position`.
+        if self.request_history.get(&id).is_some_and(|p| *p != slot) {
             return Err(request_rejected("history", Error::RequestMismatch));
         }
         self.preview(Proposal::Request { id, slot }, now)

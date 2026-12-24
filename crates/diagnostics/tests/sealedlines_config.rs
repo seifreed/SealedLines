@@ -93,3 +93,36 @@ fn retention_outside_one_to_thirty_files_is_invalid() {
         assert_eq!(config.invalid, ["SEALEDLINES_LOG_FILES"], "{refused}");
     }
 }
+
+/// Variable que distingue al proceso hijo de la prueba siguiente.
+const CHILD: &str = "SEALEDLINES_TEST_READS_THE_ENVIRONMENT";
+
+/// La configuración del proceso sale de su entorno. La prueba se relanza a
+/// sí misma con las variables puestas, en lugar de cambiar el entorno del
+/// proceso que comparten las demás.
+#[test]
+fn process_configuration_is_read_from_its_environment() {
+    if std::env::var_os(CHILD).is_some() {
+        let config = sealedlines_diagnostics::Config::from_env();
+        assert_eq!(config.level, LevelFilter::OFF);
+        assert_eq!(config.max_files, 3);
+        assert_eq!(config.invalid, ["SEALEDLINES_LOG_FORMAT"]);
+        return;
+    }
+    let child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "process_configuration_is_read_from_its_environment",
+            "--exact",
+        ])
+        .env(CHILD, "1")
+        .env("SEALEDLINES_LOG_LEVEL", "off")
+        .env("SEALEDLINES_LOG_FILES", "3")
+        .env("SEALEDLINES_LOG_FORMAT", "xml")
+        .env_remove("SEALEDLINES_LOG_DIR")
+        .output()
+        .unwrap();
+    let output = String::from_utf8_lossy(&child.stdout);
+    assert!(child.status.success(), "{output}");
+    // El hijo ejecutó la prueba: no se quedó sin encontrarla.
+    assert!(output.contains("1 passed"), "{output}");
+}

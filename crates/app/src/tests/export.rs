@@ -162,38 +162,42 @@ fn delivery_too_large_for_codes_is_refused_before_committing_anything() {
     assert!(bench.store.list_cases(0).unwrap().is_empty());
 }
 
-/// Un error de la aplicación se escribe con nombres fijos y nombra su causa
-/// cuando viene de otra capa.
+/// Una escritura que falla deja un único aviso con el paso y la clase del
+/// fallo. Solo el destino que ya existe al publicar es un archivo que no se
+/// sustituye; lo demás es una salida que queda pendiente.
 #[test]
-fn application_error_is_written_as_a_fixed_name_and_keeps_its_source() {
-    use std::error::Error as _;
-    let wrapped = AppError::Protocol(Error::StalePreview);
-    assert_eq!(wrapped.to_string(), "PROTO_STALE_PREVIEW");
-    assert_eq!(
-        wrapped.source().map(ToString::to_string).as_deref(),
-        Some("PROTO_STALE_PREVIEW")
-    );
-    assert_eq!(
-        AppError::Vault(crate::VaultError::Locked).to_string(),
-        "VAULT_LOCKED"
-    );
-    for (own, name) in [
-        (AppError::Input, "APP_INPUT"),
-        (
-            AppError::Unconfirmed(crate::Confirmation::Wipe),
-            "UI_CONFIRMATION",
-        ),
-        (AppError::ExchangeKind(crate::Mode::Viewer), "exchange_kind"),
-        (AppError::LabelTaken, "label_taken"),
-        (AppError::NoImport, "no_import"),
-        (AppError::NoReview, "no_review"),
-        (AppError::NoDraft, "no_draft"),
-        (AppError::PageOutOfRange, "page_out_of_range"),
-        (AppError::ModeRequired, "mode_required"),
-        (AppError::Directory, "directory"),
-        (AppError::Unwatched, "unwatched"),
+fn failed_write_is_one_warning_with_its_step_and_kind() {
+    use std::io::ErrorKind::{AlreadyExists, PermissionDenied, StorageFull};
+    for (step, kind, event) in [
+        (WriteStep::Publish, AlreadyExists, "file.overwrite_refused"),
+        (WriteStep::Publish, PermissionDenied, "delivery.pending"),
+        (WriteStep::Confirm, AlreadyExists, "delivery.pending"),
+        (WriteStep::Confirm, StorageFull, "delivery.pending"),
     ] {
-        assert_eq!(own.to_string(), name);
-        assert!(own.source().is_none());
+        let mut bench = Bench::new();
+        bench.files.fail_next_write(step, kind);
+        let (result, events) = capture(|| bench.commit(Path::new(FIRST)));
+        pending_id(result);
+        let warnings: Vec<_> = events.iter().filter(|e| e["level"] == "WARN").collect();
+        assert_eq!(warnings.len(), 1, "{step:?} {kind:?}");
+        assert_eq!(warnings[0]["event_name"], event, "{step:?} {kind:?}");
+        assert_eq!(warnings[0]["step"], step.name());
+        assert_eq!(warnings[0]["error_type"], format!("{kind:?}"));
+        assert!(named(&events, "delivery.written").is_empty());
     }
+}
+
+/// La salida escrita consta una vez, con su tamaño.
+#[test]
+fn written_delivery_is_one_event_with_its_size() {
+    let mut bench = Bench::new();
+    let path = Path::new(FIRST);
+    let (_, events) = capture(|| bench.commit(path));
+    let written = named(&events, "delivery.written");
+    assert_eq!(written.len(), 1);
+    assert_eq!(written[0]["level"], "INFO");
+    assert_eq!(
+        written[0]["bytes"],
+        bench.files.contents(path).unwrap().len()
+    );
 }

@@ -147,3 +147,17 @@ fn imp21_answer_that_gives_an_impossible_date_changes_nothing() {
         Err(ImportError::DateOrder)
     ));
 }
+
+/// Un año de dos cifras es de este siglo: el cambio de año no es un reloj
+/// que retrocede.
+#[test]
+fn imp05_two_digit_year_is_of_this_century_and_new_year_is_in_order() {
+    let session = parse("31/12/25, 23:59 - Iris: Uno\n13/1/26, 0:01 - Iris: Dos");
+    let years: Vec<_> = session
+        .records
+        .iter()
+        .map(|record| record.stamp.unwrap().year)
+        .collect();
+    assert_eq!(years, [2025, 2026]);
+    assert!(session.records().iter().all(|r| r.warnings.is_empty()));
+}

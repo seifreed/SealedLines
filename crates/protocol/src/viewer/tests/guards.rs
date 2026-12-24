@@ -53,6 +53,10 @@ fn assert_not_incorporated(
     assert_eq!(rejected[0]["level"], "WARN");
     assert_eq!(rejected[0]["reason"], reason);
     assert_eq!(rejected[0]["error_code"], error.code());
+    assert_eq!(
+        rejected[0]["message"],
+        "Entrega no incorporada al expediente"
+    );
     assert_eq!(revealed(&case), [3]);
     assert_eq!(case.revision(), 0);
 }
