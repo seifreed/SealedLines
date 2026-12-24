@@ -1,4 +1,10 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   casesOf,
@@ -153,6 +159,69 @@ it.each(["privacy-cover", "privacy-lock"] as const)(
     });
   },
 );
+
+it("V22: con la vista cubierta y el núcleo sin responder, el pánico sigue al alcance", async () => {
+  const { user } = await show(marked);
+  await screen.findByText(MARKER);
+  emit("privacy-cover");
+  // El núcleo no responde: la vista no se descubre.
+  state.rejection = "Fallo ficticio";
+  await user.click(screen.getByRole("button", { name: "Borrado de pánico" }));
+  const dialog = screen.getByRole("dialog", { name: "Borrado de pánico" });
+  expectCovered();
+  await expectAccessible();
+  state.rejection = undefined;
+  await user.click(
+    within(dialog).getByLabelText("Entiendo que se borrará para siempre."),
+  );
+  await user.click(
+    within(dialog).getByRole("button", { name: "Borrar los dos almacenes" }),
+  );
+  await waitFor(() =>
+    expect(state.actions).toContainEqual({
+      type: "panic",
+      scope: "all",
+      confirmed: true,
+    }),
+  );
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("V22: cubrir cierra el diálogo abierto y descubrir no lo devuelve", async () => {
+  const { user } = await show(openView({ type: "case", case: caseOf() }));
+  await user.click(
+    await screen.findByRole("button", { name: "Pedir este mensaje" }),
+  );
+  screen.getByRole("dialog", { name: "Pedir el mensaje 01" });
+  emit("privacy-cover");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  emit("privacy-focus");
+  await screen.findByRole("button", { name: "Pedir este mensaje" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("V24: un segundo cambio de tamaño no se pide mientras el primero espera respuesta", async () => {
+  const { user } = await show();
+  let answer: () => void = () => undefined;
+  state.zoom.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+  );
+  const zoom = screen.getByRole("button", { name: "Ampliar al 200 %" });
+  await user.click(zoom);
+  await user.click(zoom);
+  expect(state.zoom).toHaveBeenCalledExactlyOnceWith(2);
+  await act(async () => {
+    answer();
+    await Promise.resolve();
+  });
+  await user.click(
+    await screen.findByRole("button", { name: "Volver al 100 %" }),
+  );
+  expect(state.zoom).toHaveBeenLastCalledWith(1);
+});
 
 it("V22: la cubierta conserva lo marcado; revisar la entrega lo descarta y bloquear borra lo escrito", async () => {
   await show(draft);

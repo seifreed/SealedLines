@@ -13,7 +13,8 @@ import { useZoom } from "./state/useZoom";
 
 /**
  * Carcasa de la aplicación: cabecera, la pantalla que pide el núcleo, pie y
- * diálogos. Todo el contenido se retira del DOM mientras la vista está cubierta.
+ * diálogos. Todo el contenido se retira del DOM mientras la vista está
+ * cubierta; la cabecera sigue ahí, y con ella el bloqueo y el pánico.
  */
 export function App() {
   const controller = useController();
@@ -56,7 +57,9 @@ export function App() {
         </main>
       )}
       <AppFooter />
-      {!covered && <AppDialogs dialogs={dialogs} view={view} send={send} />}
+      {/* Cubrir cierra los diálogos: con la vista cubierta solo puede abrirse
+          el de pánico, desde la cabecera, que no enseña nada del almacén. */}
+      <AppDialogs dialogs={dialogs} view={view} send={send} />
     </>
   );
 }
