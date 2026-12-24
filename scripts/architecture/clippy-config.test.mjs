@@ -7,6 +7,22 @@ import { test } from "node:test";
 
 const ROOT = new URL("../../", import.meta.url);
 const INNER = ["protocol", "app", "desktop"];
+// El dominio y los casos de uso no tocan el sistema por ningún camino: tampoco por los métodos
+// de `Path` que consultan el disco, ni por los que leen el reloj a partir de un instante
+// recibido, ni esperando. El escritorio adapta rutas y diálogos y no entra en esta lista.
+const WITHOUT_SYSTEM = ["protocol", "app"];
+const PATH_ON_DISK = [
+  "exists",
+  "try_exists",
+  "is_file",
+  "is_dir",
+  "is_symlink",
+  "metadata",
+  "symlink_metadata",
+  "canonicalize",
+  "read_dir",
+  "read_link",
+];
 
 /**
  * @param {string} path Ruta relativa a la raíz del repositorio.
@@ -52,6 +68,23 @@ for (const crate of INNER) {
       "clippy::disallowed_macros",
     ]) {
       assert.ok(lib.includes(lint), lint);
+    }
+  });
+}
+
+for (const crate of WITHOUT_SYSTEM) {
+  test(`clippy.toml de ${crate} prohíbe consultar el disco por Path, leer el reloj transcurrido y esperar`, async () => {
+    const own = (await settings(`crates/${crate}/clippy.toml`)).join("\n");
+    for (const path of [
+      ...PATH_ON_DISK.map((method) => `std::path::Path::${method}`),
+      "std::fs::exists",
+      "std::fs::canonicalize",
+      "std::fs::hard_link",
+      "std::time::Instant::elapsed",
+      "std::time::SystemTime::elapsed",
+      "std::thread::sleep",
+    ]) {
+      assert.ok(own.includes(`path = "${path}"`), path);
     }
   });
 }

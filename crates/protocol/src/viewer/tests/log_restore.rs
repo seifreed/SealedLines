@@ -113,3 +113,81 @@ fn assert_restore_fails_with_one_integrity_event(bytes: &[u8], step: &str, code:
         assert_eq!(inner[0]["level"], "DEBUG");
     }
 }
+
+fn text(file: &[u8]) -> Value {
+    String::from_utf8(file.to_vec()).unwrap().into()
+}
+
+/// Instantánea del expediente del ejemplo con esas peticiones y entregas
+/// guardadas.
+fn stored_with(requests: &Value, deliveries: &[&[u8]]) -> Vec<u8> {
+    let mut snapshot: Value = serde_json::from_slice(&stored_case()).unwrap();
+    snapshot["requests"] = requests.clone();
+    snapshot["deliveries"] = deliveries.iter().map(|file| text(file)).collect();
+    serde_json::to_vec(&snapshot).unwrap()
+}
+
+/// La petición del ejemplo, que pide la posición 2, tal como se guarda.
+fn example_request(active: bool) -> Value {
+    serde_json::json!([[2, text(REQUEST), active]])
+}
+
+#[test]
+fn stored_request_and_its_grant_are_restored_together() {
+    let stored = stored_with(&example_request(true), &[GRANT]);
+    let restored = ViewerCase::restore(&stored).unwrap();
+    assert_eq!(revealed(&restored), [2, 3]);
+}
+
+#[test]
+fn stored_request_that_is_not_a_readable_envelope_fails_the_restore() {
+    let stored = stored_with(&serde_json::json!([[2, "{}", true]]), &[]);
+    assert_restore_fails_with_one_integrity_event(&stored, "request_document", "PROTO_FORMAT");
+}
+
+#[test]
+fn stored_request_that_is_a_delivery_fails_the_restore() {
+    let stored = stored_with(&serde_json::json!([[2, text(INITIAL), true]]), &[]);
+    assert_restore_fails_with_one_integrity_event(
+        &stored,
+        "request_binding",
+        "PROTO_REQUEST_MISMATCH",
+    );
+}
+
+/// Dos peticiones guardadas no comparten identificador, esté o no cancelada
+/// alguna: una ampliación no sabría a cuál responde.
+#[test]
+fn stored_requests_sharing_an_identifier_fail_the_restore() {
+    let mut first: Value = serde_json::from_slice(REQUEST).unwrap();
+    first["slot"] = 1.into();
+    let first = serde_json::to_vec(&first).unwrap();
+    for cancelled in [false, true] {
+        let requests = serde_json::json!([[1, text(&first), !cancelled], [2, text(REQUEST), true]]);
+        let stored = stored_with(&requests, &[]);
+        assert_restore_fails_with_one_integrity_event(
+            &stored,
+            "request_duplicate",
+            "PROTO_REQUEST_MISMATCH",
+        );
+    }
+}
+
+#[test]
+fn stored_delivery_repeated_fails_the_restore() {
+    let stored = stored_with(&example_request(true), &[GRANT, GRANT]);
+    let (result, events) = capture(|| ViewerCase::restore(&stored).map(|_| ()));
+    assert_eq!(result, Err(Error::Profile));
+    let failed = named(&events, "case.restore_failed");
+    assert_eq!(failed.len(), 1);
+    assert_eq!(failed[0]["step"], "delivery_duplicate");
+    assert_eq!(failed[0]["error_code"], "PROTO_PROFILE");
+}
+
+/// Una petición cancelada no espera ampliación: una entrega guardada no puede
+/// haberla satisfecho, porque cancelar exige que la posición siga privada.
+#[test]
+fn stored_grant_of_a_cancelled_request_fails_the_restore() {
+    let stored = stored_with(&example_request(false), &[GRANT]);
+    assert_restore_fails_with_one_integrity_event(&stored, "delivery", "PROTO_REQUEST_MISMATCH");
+}

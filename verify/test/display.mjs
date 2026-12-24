@@ -12,7 +12,7 @@ import { report } from "../report.mjs";
 /** @typedef {{ text: string } | { code: string }} Segment */
 /** @typedef {{ name: string, text: string, segments: Segment[] }} Case */
 
-/** @type {{ cases: Case[] }} */
+/** @type {{ marked: string[], unmarked: { codes: string[] }, cases: Case[] }} */
 const shared = JSON.parse(
   readFileSync(
     new URL("../../contracts/shown-text.json", import.meta.url),
@@ -67,6 +67,66 @@ test("display: cada caso común se enseña con el código de cada carácter señ
   assert.ok(shared.cases.length > 0);
   for (const { name, text, segments } of shared.cases)
     assert.equal(shown(text), expected(segments), name);
+});
+
+/**
+ * Extremos de un rango `U+0000-U+0008` o de un solo código `U+061C` del contrato.
+ * @param {string} written
+ * @returns {[first: number, last: number]}
+ */
+const range = (written) => {
+  const [first = "", last = first] = written.split("-");
+  return [
+    Number.parseInt(first.slice("U+".length), HEXADECIMAL),
+    Number.parseInt(last.slice("U+".length), HEXADECIMAL),
+  ];
+};
+const LAST_CODE_POINT = 0x10ffff;
+const FIRST_SURROGATE = 0xd800;
+const LAST_SURROGATE = 0xdfff;
+
+/**
+ * Puntos de código que cumplen `differs`, escritos como `U+XXXX`. Los sustitutos sueltos no son
+ * caracteres y no se recorren.
+ * @param {(point: number, character: string) => boolean} differs
+ * @returns {string[]}
+ */
+const differing = (differs) => {
+  const found = [];
+  for (let point = 0; point <= LAST_CODE_POINT; point++) {
+    if (point >= FIRST_SURROGATE && point <= LAST_SURROGATE) continue;
+    const character = String.fromCodePoint(point);
+    if (differs(point, character))
+      found.push(`U+${point.toString(HEXADECIMAL).toUpperCase()}`);
+  }
+  return found;
+};
+
+test("display: el conjunto señalado es exactamente el del contrato común, punto a punto", () => {
+  const ranges = shared.marked.map(range);
+  assert.ok(ranges.length > 0);
+  assert.deepEqual(
+    differing(
+      (point, character) =>
+        ranges.some(([first, last]) => point >= first && point <= last) !==
+        (shown(character) !== character),
+    ),
+    [],
+  );
+});
+
+test("display: todo lo que Unicode manda no pintar se señala, salvo los selectores de presentación", () => {
+  // Si una versión nueva de Unicode añade un punto que no se pinta fuera de los rangos, esta
+  // prueba lo dice: la lista se amplía entonces a mano en los cuatro verificadores.
+  assert.deepEqual(
+    differing(
+      (_point, character) =>
+        /\p{Default_Ignorable_Code_Point}/u.test(character) &&
+        shown(character) === character,
+    ),
+    shared.unmarked.codes,
+  );
+  assert.deepEqual(shared.unmarked.codes, ["U+FE0E", "U+FE0F"]);
 });
 
 test("display: el salto de línea y el tabulador componen el texto y no se señalan", () => {

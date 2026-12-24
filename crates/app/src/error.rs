@@ -157,3 +157,49 @@ impl From<CodeError> for AppError {
         Self::Codes(e)
     }
 }
+
+/// Se escribe con nombres fijos, sin datos de la persona: el código de lo que
+/// viene de otra capa o, para una regla propia, su nombre. El código y el
+/// texto que ve la persona los pone la presentación.
+impl std::fmt::Display for AppError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Protocol(error) => error.code(),
+            Self::Vault(error) => error.code(),
+            Self::Import(error) => error.code(),
+            Self::Codes(error) => error.code(),
+            Self::Input => INPUT_CODE,
+            Self::Unconfirmed(_) => CONFIRMATION_CODE,
+            Self::ExchangeKind(_) => "exchange_kind",
+            Self::LabelTaken => "label_taken",
+            Self::NoImport => "no_import",
+            Self::NoReview => "no_review",
+            Self::NoDraft => "no_draft",
+            Self::PageOutOfRange => "page_out_of_range",
+            Self::ModeRequired => "mode_required",
+            Self::Directory => "directory",
+            Self::Unwatched => "unwatched",
+        })
+    }
+}
+impl std::error::Error for AppError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Protocol(error) => Some(error),
+            Self::Vault(error) => Some(error),
+            Self::Import(error) => Some(error),
+            Self::Codes(error) => Some(error),
+            Self::Input
+            | Self::ExchangeKind(_)
+            | Self::Unconfirmed(_)
+            | Self::LabelTaken
+            | Self::NoImport
+            | Self::NoReview
+            | Self::NoDraft
+            | Self::PageOutOfRange
+            | Self::ModeRequired
+            | Self::Directory
+            | Self::Unwatched => None,
+        }
+    }
+}

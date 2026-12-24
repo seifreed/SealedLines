@@ -33,7 +33,7 @@ pub mod test_support;
 /// Importación y revisión de conversaciones exportadas.
 pub mod transcript;
 mod viewer;
-pub use document::{Declared, Envelope, altered_copy};
+pub use document::{Declared, Envelope, Requested, altered_copy};
 pub use entropy::{Entropy, EntropyUnavailable};
 pub use error::Error;
 pub use limits::{DELIVERY_LIMIT, LABEL_LIMIT, PREVIEW_LIFETIME, TEXT_LIMIT};

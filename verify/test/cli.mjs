@@ -223,21 +223,34 @@ test("CLI: los errores de uso muestran la línea de uso y salen con 2", () =>
     // Un uso incorrecto no llega a abrir archivos ni menciona el argumento.
     usage(runCli([join(dir, "no-existe.slines"), "--SECRETO_EN_ARGV"]));
   }));
-// Lo que alteraría un terminal, y lo que señalan los cuatro verificadores: controles C0 (salvo
-// el salto de línea del propio JSON), DEL, C1, U+061C, espacios de ancho cero, marcas y controles
-// bidireccionales, separadores de línea Unicode, operadores invisibles y U+FEFF.
+// Lo que alteraría un terminal, y lo que señalan los cuatro verificadores
+// (`contracts/shown-text.json`): controles C0 (salvo el salto de línea del propio JSON), DEL, C1,
+// los separadores de línea Unicode, la anotación interlineal y todo punto que Unicode manda no
+// pintar, salvo los selectores de presentación U+FE0E y U+FE0F.
 const TERMINAL_UNSAFE =
-  /(?!\n)\p{Cc}|[\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/u;
+  /(?!\n)\p{Cc}|[\u034f\u17b4\u17b5]|[\u180b-\u180f]|[\ufe00-\ufe0d]|[\u{e0000}-\u{e0fff}]|[\u00ad\u061c\u115f\u1160\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff0-\ufffb\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}]/u;
 /** @type {[from: number, to: number][]} */
 const UNSAFE_RANGES = [
   [0x00, 0x09],
   [0x0b, 0x1f],
   [0x7f, 0x9f],
+  [0x00ad, 0x00ad],
+  [0x034f, 0x034f],
   [0x061c, 0x061c],
+  [0x115f, 0x1160],
+  [0x17b4, 0x17b5],
+  [0x180b, 0x180f],
   [0x200b, 0x200f],
   [0x2028, 0x202e],
-  [0x2060, 0x2069],
+  [0x2060, 0x206f],
+  [0x3164, 0x3164],
+  [0xfe00, 0xfe0d],
   [0xfeff, 0xfeff],
+  [0xffa0, 0xffa0],
+  [0xfff0, 0xfffb],
+  [0x1bca0, 0x1bca3],
+  [0x1d173, 0x1d17a],
+  [0xe0000, 0xe0fff],
 ];
 /** @param {number} point */
 const isUnsafe = (point) =>

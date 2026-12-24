@@ -110,7 +110,7 @@ pub(super) fn commit(
         operation_id: &operation_id,
         bytes: &issued.bytes,
     };
-    publish(ports.store, ports.files, &reserved, output)
+    Ok(publish(ports.store, ports.files, &reserved, output))
 }
 
 /// Salida que ya consta en el almacén, con los bytes exactos que guarda:
@@ -127,12 +127,16 @@ pub(super) struct Reserved<'a> {
 /// Saca del almacén una salida ya reservada: como códigos queda reservada;
 /// como archivo se escribe y, solo entonces, se anota como escrita. Deja el
 /// único evento de la aplicación sobre una exportación: escrita o pendiente.
+///
+/// No falla: la salida ya está comprometida, así que un archivo que no llega
+/// a constar es un resultado (`Pending`) y no un error. Quien la comprometió
+/// puede dar por hecho lo que sigue, como marcar emitido el borrador.
 pub(super) fn publish(
     index: &mut dyn CaseIndex,
     files: &dyn ExchangeFiles,
     reserved: &Reserved<'_>,
     output: Output<'_>,
-) -> Result<ExportResult, AppError> {
+) -> ExportResult {
     let Reserved {
         receipt_id: id,
         operation_id,
@@ -140,10 +144,10 @@ pub(super) fn publish(
     } = *reserved;
     let Output::File(path) = output else {
         // Nada se escribe: la salida queda guardada y sin marcar como escrita.
-        return Ok(ExportResult::Reserved {
+        return ExportResult::Reserved {
             receipt_id: id.into(),
             operation_id: operation_id.clone(),
-        });
+        };
     };
     let pending = || ExportResult::Pending {
         receipt_id: id.into(),
@@ -151,7 +155,7 @@ pub(super) fn publish(
     };
     if let Err(failure) = files.write_new(path, bytes) {
         write_failed(failure.step, failure.kind);
-        return Ok(pending());
+        return pending();
     }
     // El motivo exacto ya lo registra el almacén; aquí consta la consecuencia.
     if let Err(error) = index.mark_written(id, operation_id) {
@@ -162,7 +166,7 @@ pub(super) fn publish(
             error_code = error.code(),
             "Archivo escrito sin poder anotarlo; la salida queda pendiente"
         );
-        return Ok(pending());
+        return pending();
     }
     tracing::info!(
         target: LOG_TARGET,
@@ -170,10 +174,10 @@ pub(super) fn publish(
         bytes = bytes.len(),
         "Archivo de intercambio escrito"
     );
-    Ok(ExportResult::Written {
+    ExportResult::Written {
         receipt_id: id.into(),
         operation_id: operation_id.clone(),
-    })
+    }
 }
 
 /// Único registro de una escritura fallida: el paso y el tipo de error.

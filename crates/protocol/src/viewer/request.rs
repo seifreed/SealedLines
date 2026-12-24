@@ -144,7 +144,7 @@ impl ViewerCase {
 
     /// Bytes de la petición activa de una posición, para volver a exportarla
     /// tal cual.
-    pub fn request_bytes(&self, position: u16) -> Result<&[u8], Error> {
+    pub(crate) fn request_bytes(&self, position: u16) -> Result<&[u8], Error> {
         self.exchange_open()?;
         if self.lines.contains_key(&position) {
             return Err(Error::AlreadyExposed);
