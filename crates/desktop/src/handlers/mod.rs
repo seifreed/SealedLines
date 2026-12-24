@@ -1,6 +1,10 @@
 //! Un método del controlador por acción, repartidos por área. Aquí queda lo
-//! que comparten los dos modos: abrir un archivo de intercambio y cerrar una
-//! exportación.
+//! que comparten los dos modos: abrir un archivo de intercambio, cerrar una
+//! exportación y dejar una vista de consentimiento.
+//!
+//! Dos reglas valen para todos: lo que se puede rechazar se rechaza antes de
+//! abrir un diálogo nativo, y ni cancelar ni un rechazo destruyen el trabajo
+//! de la persona (decisión 0034).
 pub(super) mod codes;
 mod demo;
 mod duress;
@@ -14,7 +18,7 @@ use super::{
     action::{Action, Medium, payload::DialogLabel},
     controller::{Controller, Dialogs, FileKind},
     failure::Failure,
-    view::{Notice, Screen, private_lines},
+    view::{Notice, Purpose, Screen, private_lines},
 };
 use sealedlines_app::{
     self as app, ExportResult, Output, import::OpenedExchange, ports::OpenStore,
@@ -29,17 +33,6 @@ fn output(medium: Medium, path: &Option<PathBuf>) -> Option<Output<'_>> {
         Medium::File => path.as_deref().map(Output::File),
     }
 }
-/// A dónde se vuelve cuando la persona cierra el diálogo de guardar sin
-/// elegir dónde.
-#[derive(Clone, Copy)]
-enum AfterCancel {
-    /// A la lista de expedientes.
-    Cases,
-    /// Al borrador: la entrega inicial no se emitió, el borrador sigue en
-    /// memoria y la persona puede revisarla otra vez sin rehacer el tramo.
-    Draft,
-}
-
 impl Controller {
     /// Atiende una acción con el método que le corresponde. Cada acción
     /// aparece una vez y sin comodín: una nueva no compila hasta tener el
@@ -78,7 +71,8 @@ impl Controller {
             Action::Delete(delete) => self.delete(delete.confirmed),
             Action::ShareAgain {} => self.share_again(),
             Action::Discard {} => self.discard(),
-            Action::Demo {} => self.demo(),
+            Action::CancelPreview {} => self.cancel_preview(),
+            Action::Demo(demo) => self.demo(demo.wording()),
             Action::DemoStep(step) => self.demo_step(step.decision()),
             Action::DemoCheck(check) => self.demo_check(check.forgery()),
             Action::DemoRecipient {} => self.demo_recipient(),
@@ -92,7 +86,7 @@ impl Controller {
     /// lo anota la aplicación; los códigos, quien los enseña; la negativa,
     /// la decisión. Aquí solo consta lo que nadie más ve: que la persona
     /// cerró el diálogo sin elegir dónde guardar.
-    fn finish_export(&mut self, result: ExportResult, back: AfterCancel) -> Result<(), Failure> {
+    fn finish_export(&mut self, result: ExportResult) -> Result<(), Failure> {
         match result {
             ExportResult::Cancelled => {
                 tracing::info!(
@@ -101,11 +95,7 @@ impl Controller {
                     "Exportación cancelada; no se ha creado un archivo"
                 );
                 self.display.notice = Some(Notice::ExportCancelled);
-                self.focus.ticket.withdraw();
-                match back {
-                    AfterCancel::Cases => self.list(0)?,
-                    AfterCancel::Draft => self.show_draft()?,
-                }
+                self.back_from_review()?;
             }
             ExportResult::Denied => {
                 self.display.notice = Some(Notice::RequestDenied);
@@ -136,6 +126,51 @@ impl Controller {
             lines: private_lines(self.drafting.draft()?),
         };
         Ok(())
+    }
+    /// Vuelve a aquello de lo que salió lo que se estaba revisando o
+    /// pidiendo, sin decidir nada y sin perder nada: de la vista de una
+    /// entrega inicial, al borrador, que sigue en memoria y se puede revisar
+    /// otra vez sin rehacer el tramo; de cualquier otra vista y de una
+    /// petición, al expediente abierto, o a la lista si no hay ninguno. La
+    /// vista que hubiera queda retirada.
+    fn back_from_review(&mut self) -> Result<(), Failure> {
+        self.focus.ticket.withdraw();
+        let of_draft = matches!(
+            &self.display.screen,
+            Screen::Preview { preview } if preview.purpose == Purpose::Initial
+        );
+        if of_draft {
+            return self.show_draft();
+        }
+        match self.focus.current.clone() {
+            Some(id) => self.open_case(id),
+            None => self.list(0),
+        }
+    }
+    /// La persona deja la vista de consentimiento sin decidir.
+    fn cancel_preview(&mut self) -> Result<(), Failure> {
+        self.require_open()?;
+        // Sin vista en pantalla no hay nada que dejar.
+        if matches!(self.display.screen, Screen::Preview { .. }) {
+            self.back_from_review()?;
+        }
+        Ok(())
+    }
+    /// Cierra una decisión sobre una vista de consentimiento. Si gastó la
+    /// vista y no salió adelante, la vista ya no sirve para decidir nada:
+    /// en lugar de dejarla en pantalla se vuelve a aquello de lo que salió,
+    /// con el motivo del rechazo, para que un fallo nunca cueste a la persona
+    /// su borrador. Una vista que sigue vigente (el rechazo llegó antes de
+    /// canjearla) se queda donde está.
+    fn or_leave_review(&mut self, outcome: Result<(), Failure>) -> Result<(), Failure> {
+        let spent =
+            matches!(self.display.screen, Screen::Preview { .. }) && !self.focus.ticket.is_shown();
+        if outcome.is_err() && spent {
+            // Si ni siquiera se puede volver, la pantalla queda como estaba
+            // y el motivo que se dice es el del rechazo original.
+            self.back_from_review().ok();
+        }
+        outcome
     }
     /// Exige el almacén abierto y que el expediente abierto del lector admita
     /// intercambios: la misma regla que proyecta `can_exchange`.

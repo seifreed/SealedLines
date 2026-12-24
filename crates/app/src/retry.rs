@@ -1,5 +1,6 @@
 //! Salidas ya reservadas: volver a enseñarlas, exportarlas otra vez o
-//! mostrarlas como códigos. Nunca se firma de nuevo.
+//! mostrarlas como códigos. Nunca se firma de nuevo. Qué salidas se pueden
+//! exportar otra vez lo dice una sola regla, [`reissued`].
 use super::{
     LOG_TARGET, codes,
     error::AppError,
@@ -7,7 +8,9 @@ use super::{
     operation::OperationId,
     ports::{AnyStore, CaseIndex, CodeDrawer, Exchange, Mode},
 };
-use sealedlines_protocol::{Envelope, Error, Operation, VisibleLine, codes::Matrix};
+use sealedlines_protocol::{
+    Envelope, Error, Operation, SourceCase, ViewerCase, VisibleLine, codes::Matrix,
+};
 
 /// Lo que una salida reservada dejaría a la vista si se exporta otra vez.
 pub enum RetryPreview {
@@ -49,6 +52,63 @@ fn outbox_mismatch(mode: Mode, step: &'static str, error: Error) -> Error {
     error
 }
 
+/// Expediente ya cargado, del modo que sea, prestado para preguntarle por
+/// sus salidas.
+#[derive(Clone, Copy)]
+pub enum Loaded<'a> {
+    /// El de la fuente.
+    Source(&'a SourceCase),
+    /// El del lector.
+    Viewer(&'a ViewerCase),
+}
+
+/// Bytes que el expediente volvería a emitir ahora para esa salida, sin
+/// firmar nada. Es la única regla de «exportar otra vez»: la proyección la
+/// usa para ofrecerlo, la vista de consentimiento para enseñarse y la
+/// exportación para escribir.
+///
+/// La fuente repite lo que firmó. El lector solo repite una petición que
+/// sigue activa: ni cancelada, ni ya satisfecha, ni de un expediente cuyo
+/// cotejo discrepa. Un rechazo es el estado del expediente, no un fallo: no
+/// deja constancia.
+pub(crate) fn reissued<'a>(
+    case: Loaded<'a>,
+    operation_id: &OperationId,
+) -> Result<&'a [u8], Error> {
+    match case {
+        Loaded::Source(source) => source.retry_export(operation_id.answered_request()),
+        Loaded::Viewer(viewer) => viewer.retry_request(operation_id.as_str()),
+    }
+}
+
+/// La salida reservada es exactamente la que el expediente volvería a emitir
+/// ahora. Que no lo sea, cuando el expediente sí la emitiría, es un fallo de
+/// integridad de datos propios.
+fn check_reissue(
+    case: Loaded<'_>,
+    operation_id: &OperationId,
+    bytes: &[u8],
+) -> Result<(), AppError> {
+    if reissued(case, operation_id)? == bytes {
+        return Ok(());
+    }
+    let (mode, error) = match case {
+        Loaded::Source(_) => (Mode::Source, Error::Profile),
+        Loaded::Viewer(_) => (Mode::Viewer, Error::RequestMismatch),
+    };
+    Err(outbox_mismatch(mode, "state", error).into())
+}
+
+/// Posición que pide la petición reservada por el lector. Que lo guardado no
+/// sea un documento, o no sea una petición, es un fallo de integridad.
+fn reserved_position(bytes: &[u8]) -> Result<u16, Error> {
+    let mismatch = |step, error| outbox_mismatch(Mode::Viewer, step, error);
+    Envelope::read(bytes)
+        .map_err(|e| mismatch("document", e))?
+        .slot()
+        .ok_or_else(|| mismatch("slot", Error::Format))
+}
+
 /// Exporta otra vez una salida reservada, solo si es exactamente la que el
 /// expediente volvería a emitir. Sin medio, la persona canceló.
 pub fn retry_export(
@@ -62,7 +122,17 @@ pub fn retry_export(
     };
     let bytes = ports.store.index().reserved(id, operation_id)?;
     fits(output, bytes.len())?;
-    check_reserved(ports.store, id, operation_id, &bytes)?;
+    match &*ports.store {
+        AnyStore::Viewer(store) => {
+            let case = store.load_viewer(id)?;
+            reserved_position(&bytes)?;
+            check_reissue(Loaded::Viewer(&case), operation_id, &bytes)?;
+        }
+        AnyStore::Source(store) => {
+            let case = store.load_source(id)?;
+            check_reissue(Loaded::Source(&case), operation_id, &bytes)?;
+        }
+    }
     let reserved = Reserved {
         receipt_id: id,
         operation_id,
@@ -71,41 +141,11 @@ pub fn retry_export(
     publish(ports.store.index_mut(), ports.files, &reserved, output)
 }
 
-/// La salida reservada debe ser exactamente la que el caso volvería a emitir.
-fn check_reserved(
-    store: &AnyStore<'_>,
-    id: &str,
-    operation_id: &OperationId,
-    bytes: &[u8],
-) -> Result<(), AppError> {
-    let mode = store.mode();
-    let mismatch = |step: &'static str, error: Error| outbox_mismatch(mode, step, error);
-    match store {
-        // El lector solo reserva peticiones.
-        AnyStore::Viewer(store) => {
-            let case = store.load_viewer(id)?;
-            let request = Envelope::read(bytes).map_err(|e| mismatch("document", e))?;
-            let position = request
-                .slot()
-                .ok_or_else(|| mismatch("slot", Error::Format))?;
-            if case.request_bytes(position)? != bytes {
-                return Err(mismatch("state", Error::RequestMismatch).into());
-            }
-        }
-        // La fuente, la entrega inicial y las ampliaciones.
-        AnyStore::Source(store) => {
-            let case = store.load_source(id)?;
-            if case.retry_export(operation_id.answered_request())? != bytes {
-                return Err(mismatch("state", Error::Profile).into());
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Vuelve a leer una salida reservada antes de exportarla otra vez. La
-/// reservó este almacén: si no supera sus propias comprobaciones es un fallo
-/// de integridad, anotado una vez.
+/// Vuelve a leer una salida reservada antes de exportarla otra vez, con la
+/// misma regla que después aplica [`retry_export`]: lo que no se va a poder
+/// exportar se rechaza aquí, antes de enseñar la vista de consentimiento y
+/// de preguntar dónde guardar. La reservó este almacén: si no supera sus
+/// propias comprobaciones es un fallo de integridad, anotado una vez.
 pub fn preview_retry(
     store: &AnyStore<'_>,
     id: &str,
@@ -113,21 +153,23 @@ pub fn preview_retry(
 ) -> Result<RetryPreview, AppError> {
     let bytes = store.index().reserved(id, operation_id)?;
     let mode = store.mode();
-    let envelope = Envelope::read(&bytes).map_err(|e| outbox_mismatch(mode, "document", e))?;
     match store {
-        AnyStore::Viewer(_) => {
-            let position = envelope
-                .slot()
-                .ok_or_else(|| outbox_mismatch(mode, "slot", Error::Format))?;
+        AnyStore::Viewer(store) => {
+            let position = reserved_position(&bytes)?;
+            let viewer = store.load_viewer(id)?;
+            check_reissue(Loaded::Viewer(&viewer), operation_id, &bytes)?;
             Ok(RetryPreview::Request { position })
         }
         // Entrega reservada, comprobada otra vez con la clave del propio
         // expediente. La guardó este almacén: su rechazo no es un aviso.
         AnyStore::Source(store) => {
+            let envelope =
+                Envelope::read(&bytes).map_err(|e| outbox_mismatch(mode, "document", e))?;
             let source = store.load_source(id)?;
             let verified = source
                 .verify_reserved(&envelope)
                 .map_err(|e| outbox_mismatch(mode, "verify", e))?;
+            check_reissue(Loaded::Source(&source), operation_id, &bytes)?;
             let positions = verified.positions();
             Ok(RetryPreview::Delivery {
                 lines: source.span_with(&positions),

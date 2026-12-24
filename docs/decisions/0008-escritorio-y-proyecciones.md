@@ -12,7 +12,7 @@ Se incorporan Tauri 2.13.1 (build 2.8.1), RFD 0.18.0, React 19.3.1, TypeScript 7
 
 ## Bloqueo y plataformas
 
-El motor controla inactividad con reloj de pared, verifica de nuevo al regresar de un selector y no renueva el plazo por sondeos de estado. El adaptador escucha sesión/suspensión con rightkit-power 0.2.0 en macOS/Windows y logind vía zbus 6.8.0 en Linux. Una revocación atómica impide confirmar un selector pendiente y cierra el almacén al liberar la sección serializada. Se bloquea conservadoramente ante cualquier cambio notificado de energía/sesión. Sin vigilancia disponible no se permite desbloquear.
+El motor controla inactividad con reloj de pared, verifica de nuevo al regresar de un selector y no renueva el plazo por sondeos de estado. El adaptador escucha sesión/suspensión con rightkit-power 0.2.0 en macOS/Windows y logind vía zbus 6.8.0 en Linux. Una revocación atómica impide confirmar un selector pendiente y cierra el almacén al liberar la sección serializada. Se bloquea conservadoramente ante cualquier cambio notificado de energía/sesión (acotado por la decisión 0034 a los que dicen que la persona deja el equipo). Sin vigilancia disponible no se permite desbloquear.
 
 En Unix se mantienen permisos 0700/0600. En Windows se aplica una DACL protegida con el SID del usuario actual a directorio, base y bloqueo. La publicación usa MoveFileExW sin sustitución y con WRITE_THROUGH; tempfile por sí solo no ofrecía ese último parámetro. Estas ramas Windows están implementadas pero pendientes de ejecución nativa al registrar esta decisión.
 

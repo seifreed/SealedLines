@@ -175,7 +175,10 @@ impl AcceptRange {
 pub struct PreviewInitial {
     /// Etiqueta local del destinatario.
     pub label: String,
-    /// Posiciones que se entregarían.
+    /// Mensajes del borrador que se entregarían, por su número de orden en
+    /// él (desde 1). No son posiciones del recibo: el recibo aún no existe
+    /// y, en el formato v2, el tramo empieza en una posición que no se
+    /// conoce hasta firmarlo; el caso de uso los traduce.
     pub slots: Vec<u16>,
 }
 
@@ -304,6 +307,29 @@ impl Retry {
 pub struct Delete {
     /// Confirmación expresa del borrado.
     pub confirmed: bool,
+}
+
+/// Abrir el ejemplo ficticio. La interfaz redacta la conversación sintética
+/// en el idioma de la persona: el núcleo pone el guion y no escribe textos.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Demo {
+    /// Etiqueta del destinatario ficticio.
+    pub label: String,
+    /// Etiqueta de otro destinatario ficticio, para la copia con otro recibo.
+    pub other_label: String,
+    /// Texto de cada mensaje de la conversación, en orden.
+    pub texts: Vec<String>,
+}
+impl Demo {
+    /// Los textos tal como los pide la aplicación.
+    pub(crate) fn wording(self) -> sealedlines_app::demo::Wording {
+        sealedlines_app::demo::Wording {
+            label: self.label,
+            other_label: self.other_label,
+            texts: self.texts,
+        }
+    }
 }
 
 /// Avanzar un paso del ejemplo.

@@ -1,7 +1,10 @@
 //! Dominio de SealedLines: documentos del formato, emisión, verificación,
 //! importación de conversaciones y códigos. No toca el disco, no lee el
-//! reloj y no abre ninguna fuente de azar: la hora llega por parámetro y el
-//! azar por el puerto [`Entropy`], que solo usa el módulo `entropy`.
+//! reloj y no abre ninguna fuente de azar por su cuenta: la hora llega por
+//! parámetro y el azar de claves e identificadores por el puerto
+//! [`Entropy`], que solo usa el módulo `entropy`. La excepción, dicha ahí,
+//! son las sales de las revelaciones selectivas: las genera la biblioteca de
+//! SD-JWT al emitir, con su propia fuente de azar.
 #![forbid(unsafe_code)]
 // Lo que esta capa no puede tocar está en su `clippy.toml`. Se niega en el
 // código de producción; las pruebas y su soporte leen reloj, disco y azar

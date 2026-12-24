@@ -54,6 +54,17 @@ fn require_case(store: &dyn CaseIndex, receipt_id: &str) -> Result<(), AppError>
     Err(error.into())
 }
 
+/// Lo que ya se sabe que impediría aplicar la decisión sobre una petición
+/// revisada: conceder sin confirmar que todo el tramo quedará visible. No
+/// cambia nada. Quien va a preguntar a la persona dónde guardar lo comprueba
+/// antes; [`decide_request`] lo repite al firmar.
+pub fn check_decision(preview: &SourcePreview, decision: Decision) -> Result<(), AppError> {
+    match decision {
+        Decision::Approve { confirm_all } => Ok(preview.check_consent(confirm_all)?),
+        Decision::Deny => Ok(()),
+    }
+}
+
 /// Decide una petición ya revisada. Denegarla solo deja constancia local;
 /// concederla compromete la ampliación y la saca por el medio elegido. Sin
 /// medio para una concesión, la persona canceló.

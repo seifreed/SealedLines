@@ -128,10 +128,11 @@ fn spawn_watchdog(handle: tauri::AppHandle, shared: Arc<Shared>) {
 }
 
 /// Revoca la sesión mientras el monitor de energía no esté leyendo y atiende
-/// sus avisos. Devuelve si el monitor lee, para anotar solo el cambio.
+/// los avisos que tenga pendientes. Devuelve si el monitor lee, para anotar
+/// solo el cambio.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 fn watch_power(handle: &tauri::AppHandle, shared: &Shared, was_reading: bool) -> bool {
-    let power = handle.state::<rightkit_power::Power>();
+    let power = handle.state::<lifecycle::PowerWatch>();
     let reading = power.is_reading();
     if !reading {
         shared.set_monitor_ready(false);
@@ -143,30 +144,13 @@ fn watch_power(handle: &tauri::AppHandle, shared: &Shared, was_reading: bool) ->
         } else {
             // Misma revocación que antes en cada vuelta, ya anotada. Sin
             // almacén abierto el núcleo no toca nada: el ejemplo ficticio,
-            // que no usa ninguno, sigue en pantalla.
+            // que no usa ningún almacén, sigue en pantalla.
             shared.enforce_lock();
             let _ = handle.emit(UiEvent::PrivacyLock.name(), ());
         }
     }
-    for event in power.events() {
-        match event {
-            rightkit_power::Event::Suspending(ack) => {
-                ack.done();
-                tracing::debug!(target: LOG_TARGET, event_name = "session.power_event_acknowledged",
-                    kind = "suspending",
-                    "Aviso del sistema atendido"
-                );
-            }
-            rightkit_power::Event::EndingSession(ack) => {
-                ack.done();
-                tracing::debug!(target: LOG_TARGET, event_name = "session.power_event_acknowledged",
-                    kind = "ending_session",
-                    "Aviso del sistema atendido"
-                );
-            }
-            _ => {}
-        }
-    }
+    // Lo que el monitor no haya entregado ya por su propio aviso.
+    power.attend(handle, shared);
     reading
 }
 

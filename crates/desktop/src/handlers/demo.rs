@@ -6,7 +6,7 @@ use super::super::{
     failure::{Failure, no_demo},
     view::{Exposure, Line, Notice, Screen, shown_lines, visible_lines},
 };
-use sealedlines_app::demo::{Demo, DemoError, Forgery, Instruments, Step};
+use sealedlines_app::demo::{Demo, DemoError, Forgery, Instruments, Step, Wording};
 use sealedlines_protocol::Decision;
 
 /// Pantalla del ejemplo con las líneas dadas y lo que el propio ejemplo
@@ -39,10 +39,10 @@ fn instruments(adapters: &mut Adapters) -> Instruments<'_> {
 }
 
 impl Controller {
-    pub(super) fn demo(&mut self) -> Result<(), Failure> {
+    pub(super) fn demo(&mut self, wording: Wording) -> Result<(), Failure> {
         self.start_over();
         self.session.mode = None;
-        let demo = Demo::start(&mut instruments(&mut self.adapters))?;
+        let demo = Demo::start(&mut instruments(&mut self.adapters), wording)?;
         self.display.screen = viewer_screen(&demo);
         self.demo = Some(demo);
         self.display.notice = Some(Notice::DemoStarted);

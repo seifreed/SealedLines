@@ -25,14 +25,19 @@ pub(crate) const MAIN_WINDOW: &str = "main";
 pub(crate) mod reason {
     pub(crate) const WINDOW_CLOSED: &str = "window_closed";
     pub(crate) const SUSPEND: &str = "suspend";
-    /// Solo logind (Linux) distingue el bloqueo de sesión.
-    #[cfg(any(target_os = "linux", test))]
+    /// La sesión o la pantalla se bloquearon.
     pub(crate) const SESSION_LOCK: &str = "session_lock";
-    /// Solo logind (Linux) avisa de que la sesión deja de estar activa.
-    #[cfg(any(target_os = "linux", test))]
+    /// La sesión dejó de ser la activa: otra persona puede usar el equipo.
     pub(crate) const SESSION_INACTIVE: &str = "session_inactive";
     pub(crate) const MONITOR_LOST: &str = "monitor_lost";
-    /// Aviso genérico del monitor de energía de macOS y Windows.
+    /// La persona cierra la sesión o apaga el equipo (Windows).
+    #[cfg(any(target_os = "macos", target_os = "windows", test))]
+    pub(crate) const SESSION_END: &str = "session_end";
+    /// Todas las pantallas se apagaron (Windows).
+    #[cfg(any(target_os = "macos", target_os = "windows", test))]
+    pub(crate) const DISPLAY_OFF: &str = "display_off";
+    /// Aviso del monitor de energía que esta versión no conoce: se revoca,
+    /// porque no se sabe qué dice de la persona.
     #[cfg(any(target_os = "macos", target_os = "windows", test))]
     pub(crate) const POWER_MONITOR: &str = "power_monitor";
 }
@@ -145,11 +150,18 @@ impl Shared {
 
     /// Pone al día la sesión sin que la interfaz lo pida: se aplica una
     /// revocación pendiente, el núcleo aplica el bloqueo por inactividad si
-    /// toca y la cámara sigue a la pantalla que queda. Dice si el almacén está cerrado; con una operación en
-    /// curso no toca nada y responde que no, porque ella dejará el estado.
+    /// toca y la cámara sigue a la pantalla que queda. Dice si el almacén
+    /// está cerrado; con una operación en curso no toca nada y responde que
+    /// no, porque ella dejará el estado. Un controlador envenenado cuenta
+    /// como bloqueado: se cierra lo que tuviera abierto y se retira la cámara.
     pub(crate) fn settle_when_free(&self) -> bool {
-        let Ok(mut controller) = self.controller.try_lock() else {
-            return false;
+        let mut controller = match self.controller.try_lock() {
+            Ok(controller) => controller,
+            Err(TryLockError::Poisoned(poisoned)) => {
+                self.close_poisoned(&mut poisoned.into_inner());
+                return true;
+            }
+            Err(TryLockError::WouldBlock) => return false,
         };
         // Una revocación que encontró el candado ocupado y a la que no ha
         // seguido ninguna acción se aplica aquí, a lo sumo un segundo tarde.
@@ -157,8 +169,32 @@ impl Shared {
             controller.lock();
         }
         let view = controller.view();
+        self.settle(&mut controller, view).locked
+    }
+
+    /// Deja que la cámara siga a la pantalla de `view` y devuelve la vista
+    /// que vale. El permiso se publica antes de mirar si hay una revocación
+    /// pendiente: una que llegue en cualquier momento, o bien encuentra el
+    /// permiso ya publicado y lo retira ella, o bien deja la marca a tiempo
+    /// de que se vea aquí, se cierre el almacén y se retire el permiso. En
+    /// ningún orden queda la cámara concedida con la sesión revocada.
+    fn settle(&self, controller: &mut Controller, view: View) -> View {
         self.reader_open.store(reader_open(&view), Ordering::SeqCst);
-        view.locked
+        if self.revoked.swap(false, Ordering::SeqCst) {
+            controller.lock();
+            self.reader_open.store(false, Ordering::SeqCst);
+            return controller.view();
+        }
+        view
+    }
+
+    /// Cierra lo que quedara abierto en un controlador cuyo candado envenenó
+    /// un fallo anterior: el almacén, y con él el lector y la cámara. El
+    /// fallo se anota una vez por proceso.
+    fn close_poisoned(&self, controller: &mut Controller) {
+        log_controller_poisoned(&self.poison_logged);
+        controller.lock();
+        self.reader_open.store(false, Ordering::SeqCst);
     }
 
     /// Revoca sin avisar ni registrar: retira la cámara y cierra el almacén.
@@ -269,9 +305,10 @@ fn controller_for<'a>(
     match shared.controller.lock() {
         Ok(controller) => Ok(controller),
         Err(poisoned) => {
-            log_controller_poisoned(&shared.poison_logged);
             let mut controller = poisoned.into_inner();
-            controller.lock();
+            // También retira la cámara: una acción rechazada aquí no llega
+            // a publicar el permiso que corresponde a su vista.
+            shared.close_poisoned(&mut controller);
             if action.is_protective() {
                 Ok(controller)
             } else {
@@ -282,7 +319,8 @@ fn controller_for<'a>(
 }
 
 /// Ejecuta una acción en el núcleo. Una revocación pendiente se aplica antes
-/// y después: la vista que vuelve nunca muestra un almacén ya revocado.
+/// y después: la vista que vuelve nunca muestra un almacén ya revocado, y la
+/// cámara sigue a la pantalla que decide el núcleo, no a la interfaz.
 fn run_action(shared: &Arc<Shared>, action: Action) -> Result<View, Rejection> {
     let mut controller = controller_for(shared, &action)?;
     if shared.revoked.swap(false, Ordering::SeqCst) {
@@ -294,17 +332,7 @@ fn run_action(shared: &Arc<Shared>, action: Action) -> Result<View, Rejection> {
             shared: shared.clone(),
         },
     );
-    let view = if shared.revoked.swap(false, Ordering::SeqCst) {
-        controller.lock();
-        controller.view()
-    } else {
-        view
-    };
-    // La cámara sigue a la pantalla que decide el núcleo, no a la interfaz.
-    shared
-        .reader_open
-        .store(reader_open(&view), Ordering::SeqCst);
-    Ok(view)
+    Ok(shared.settle(&mut controller, view))
 }
 
 /// El lector de códigos está en pantalla y el almacén sigue abierto.

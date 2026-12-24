@@ -113,7 +113,9 @@ function PreviewActions({
   const blocked = preview.all_visible && !all;
   return (
     <div className="actions">
-      <button onClick={() => send({ type: "discard" })}>{t.cancel}</button>
+      <button onClick={() => send({ type: "cancel_preview" })}>
+        {t.cancel}
+      </button>
       {preview.purpose === "grant" && (
         <button
           onClick={() =>

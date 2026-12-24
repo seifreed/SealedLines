@@ -40,7 +40,16 @@ it("inicio: el otro modo y el ejemplo se piden al núcleo; el titular ocupa dos 
   await waitFor(() =>
     expect(state.actions.filter((a) => a.type !== "status")).toEqual([
       { type: "select_mode", mode: "viewer" },
-      { type: "demo" },
+      {
+        type: "demo",
+        label: "Ejemplo ficticio",
+        other_label: "Otro destinatario ficticio",
+        texts: [
+          "La cita es el martes.",
+          "Voy a denunciar el vertido.",
+          "Si haces eso, no vuelvas mañana.",
+        ],
+      },
     ]),
   );
 });

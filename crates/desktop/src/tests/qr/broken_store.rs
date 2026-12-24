@@ -47,7 +47,7 @@ fn qr_choosing_a_mode_closes_the_store_even_if_it_cannot_be_read() {
 #[test]
 fn qr_demo_closes_the_store_even_if_it_cannot_be_read() {
     let (mut desk, _) = scanning_over_a_broken_store();
-    let view = desk.run(Action::Demo {});
+    let view = desk.run(open_demo());
     assert!(view.locked);
     assert!(matches!(view.screen, Screen::Demo { .. }));
     assert!(!probe::is_open(&desk.controller));

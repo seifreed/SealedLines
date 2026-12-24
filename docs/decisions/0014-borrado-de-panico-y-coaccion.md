@@ -36,7 +36,7 @@
 - `VAULT_WIPE`: algún archivo no pudo sobrescribirse ni eliminarse y puede seguir abriéndose con su frase.
 - `VAULT_LOCKED`: otra sesión tiene abierto ese almacén; no se toca.
 
-En todos se intenta el resto de archivos y almacenes, el borrado puede repetirse desde la pantalla de bloqueo y la memoria ya se vació. Bajo coacción, un fallo deja destruido lo que se pudo y la pantalla de frase incorrecta; si el registro de guarda ya se sobrescribió, la frase de coacción deja de actuar y queda el borrado de pánico.
+En todos se intenta el resto de archivos y almacenes, el borrado puede repetirse desde la pantalla de bloqueo y la memoria ya se vació. Bajo coacción, un fallo deja destruido lo que se pudo y la pantalla de frase incorrecta (salvo que solo queden restos ya sobrescritos, que no impiden entregar el almacén vacío: decisión 0034); si el registro de guarda ya se sobrescribió, la frase de coacción deja de actuar y queda el borrado de pánico.
 
 **Límites.**
 

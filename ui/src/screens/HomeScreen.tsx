@@ -4,12 +4,14 @@ import { useMessages } from "../i18n/I18nProvider";
 import { Rich } from "../i18n/Rich";
 import type { Mode } from "../ipc/types";
 import type { Send } from "../state/useController";
+import { openDemo } from "./demoAction";
 
 const MODES: readonly Mode[] = ["source", "viewer"];
 
 /** Entrada: elegir modo o probar el ejemplo ficticio. */
 export function HomeScreen({ send }: { send: Send }) {
-  const t = useMessages().home;
+  const messages = useMessages();
+  const t = messages.home;
   const id = useId();
   return (
     <section className="hero">
@@ -31,7 +33,10 @@ export function HomeScreen({ send }: { send: Send }) {
           </button>
         ))}
       </div>
-      <button className="primary" onClick={() => send({ type: "demo" })}>
+      <button
+        className="primary"
+        onClick={() => send(openDemo(messages.demo.conversation))}
+      >
         {t.demo}
       </button>
       <p className="muted">{t.promise}</p>

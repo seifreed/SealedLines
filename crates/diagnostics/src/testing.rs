@@ -101,26 +101,12 @@ pub fn named<'a>(events: &'a [Value], name: &str) -> Vec<&'a Value> {
 /// Campos que pueden salir en un evento sin redactar.
 pub const SAFE_FIELDS: &[&str] = crate::sanitize::SAFE_FIELDS;
 
-/// Indicadores de salud del propio registro.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Health {
-    /// Escrituras que el destino rechazó.
-    pub write_failures: u64,
-    /// Eventos descartados por el límite de ráfaga.
-    pub suppressed: u64,
-    /// Líneas que el archivo no llegó a recibir porque el búfer estaba lleno.
-    pub dropped_lines: u64,
-}
+pub use crate::{Health, health};
 
-/// Estado del registro desde que se instaló.
-pub fn health() -> Health {
-    Health {
-        write_failures: crate::WRITE_FAILURES.load(std::sync::atomic::Ordering::Relaxed),
-        suppressed: crate::SUPPRESSED.load(std::sync::atomic::Ordering::Relaxed),
-        dropped_lines: crate::FILE_ERRORS.get().map_or(0, |counter| {
-            u64::try_from(counter.dropped_lines()).unwrap_or(u64::MAX)
-        }),
-    }
+/// Guardián sin escritor en segundo plano: soltarlo cierra el registro como
+/// al terminar la aplicación, sin instalar nada en el proceso.
+pub fn idle_guard() -> crate::Guard {
+    crate::Guard { _worker: None }
 }
 
 /// Identificador aleatorio de una operación. No deriva de datos del usuario.

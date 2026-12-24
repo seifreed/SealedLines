@@ -42,6 +42,15 @@ export const cases = {
 } as const;
 
 export const demo = {
+  // Conversación sintética del ejemplo: la interfaz la redacta y el núcleo
+  // solo pone el guion.
+  conversation: {
+    label: "Ejemplo ficticio",
+    otherLabel: "Otro destinatario ficticio",
+    first: "La cita es el martes.",
+    second: "Voy a denunciar el vertido.",
+    third: "Si haces eso, no vuelvas mañana.",
+  },
   eyebrow: "Ejemplo ficticio · solo en memoria",
   title: {
     decision: "La fuente decide sobre el contexto",

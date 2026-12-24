@@ -179,7 +179,7 @@ it("una ampliación avisa de que no prueba identidad y se puede autorizar o dene
         approve: false,
         confirm_all: false,
       },
-      { type: "discard" },
+      { type: "cancel_preview" },
     ]),
   );
 });

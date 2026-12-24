@@ -93,6 +93,7 @@ const SCREENS: Record<Screen["type"], View[]> = {
         previous: [{ position: 2, status: "eligible", request: 1 }],
         operations: [["op", false]],
         operation_kinds: { op: "request" },
+        retryable: ["op"],
       }),
     }),
     openView(
@@ -105,6 +106,7 @@ const SCREENS: Record<Screen["type"], View[]> = {
           authorized: [2],
           operations: [["inicial", true]],
           operation_kinds: { inicial: "initial" },
+          retryable: ["inicial"],
         }),
       },
       "source",

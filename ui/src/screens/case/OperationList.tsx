@@ -25,11 +25,14 @@ function OperationName({
 export function OperationList({
   operations,
   kinds,
+  retryable,
   send,
 }: {
   operations: CaseView["operations"];
   /** Qué es cada salida, por su nombre: lo dice el núcleo. */
   kinds: CaseView["operation_kinds"];
+  /** Salidas que el núcleo dejaría exportar otra vez ahora. */
+  retryable: CaseView["retryable"];
   send: Send;
 }) {
   const t = useMessages().caseFile.operations;
@@ -48,12 +51,14 @@ export function OperationList({
               written={written}
             />
           </span>
-          <button
-            aria-describedby={`${id}-${row}`}
-            onClick={() => send({ type: "retry", operation })}
-          >
-            {t.retry}
-          </button>
+          {retryable.includes(operation) && (
+            <button
+              aria-describedby={`${id}-${row}`}
+              onClick={() => send({ type: "retry", operation })}
+            >
+              {t.retry}
+            </button>
+          )}
         </div>
       ))}
     </section>

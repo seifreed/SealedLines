@@ -5,13 +5,15 @@ use super::serde_json_text;
 use crate::setup::platform;
 use sealedlines_diagnostics::testing::{capture, named};
 
-const REASONS: [&str; 6] = [
+const REASONS: [&str; 8] = [
     reason::WINDOW_CLOSED,
     reason::SUSPEND,
     reason::SESSION_LOCK,
     reason::SESSION_INACTIVE,
     reason::MONITOR_LOST,
     reason::POWER_MONITOR,
+    reason::SESSION_END,
+    reason::DISPLAY_OFF,
 ];
 
 #[test]
@@ -26,6 +28,8 @@ fn revocation_reasons_are_fixed_words() {
             "session_inactive",
             "monitor_lost",
             "power_monitor",
+            "session_end",
+            "display_off",
         ]
     );
 }

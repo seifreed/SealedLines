@@ -1,20 +1,35 @@
-//! Vigilancia de sesión y energía: cualquier señal del sistema de que la
-//! persona deja el equipo revoca la sesión.
+//! Vigilancia de sesión y energía: las señales del sistema de que la persona
+//! deja el equipo revocan la sesión. Qué señal revoca lo decide una función
+//! sin sistema por plataforma ([`revoking_reason`], [`revoking_signal`]).
 use crate::ipc::{Shared, reason};
 use std::sync::Arc;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 use tauri::Manager;
 
+/// Monitor de energía y sesión de macOS y Windows, con lo que hace falta
+/// recordar entre un aviso y el siguiente.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+pub(crate) struct PowerWatch {
+    power: rightkit_power::Power,
+    /// Las pantallas estaban apagadas la última vez que se miró.
+    display_off: std::sync::atomic::AtomicBool,
+}
+
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 pub(crate) fn start(app: &mut tauri::App, shared: Arc<Shared>) {
     let handle = app.handle().clone();
     let signal = shared.clone();
-    // El monitor no distingue aquí el tipo de cambio de sesión o energía:
-    // todos revocan. Un bloqueo de más solo obliga a escribir la frase otra
-    // vez; uno de menos dejaría el almacén abierto sin la persona delante.
-    let power = rightkit_power::Power::spawn(move || signal.revoke(&handle, reason::POWER_MONITOR));
+    // El monitor despierta a la aplicación con cada cambio; qué cambió se lee
+    // después y decide si revoca. Hasta que el monitor queda registrado no
+    // hay nada que leer: el vigilante de `setup` lo atiende en su vuelta.
+    let power = rightkit_power::Power::spawn(move || {
+        if let Some(watch) = handle.try_state::<PowerWatch>() {
+            watch.attend(&handle, &signal);
+        }
+    });
     let handle = app.handle().clone();
     let signal = shared.clone();
+    // La suspensión no espera al siguiente pase: revoca el propio aviso.
     power.on_suspending(move || signal.revoke(&handle, reason::SUSPEND));
     let ready = power.is_reading();
     shared.set_monitor_ready(ready);
@@ -22,7 +37,85 @@ pub(crate) fn start(app: &mut tauri::App, shared: Arc<Shared>) {
     if ready {
         monitor_ready();
     }
-    app.manage(power);
+    app.manage(PowerWatch {
+        power,
+        display_off: std::sync::atomic::AtomicBool::new(false),
+    });
+}
+
+/// Por qué un aviso del monitor revoca la sesión, si la revoca.
+///
+/// Revocar cierra el almacén y descarta la importación y el borrador que la
+/// persona tuviera a medias: por eso solo revoca lo que dice que deja el
+/// equipo o que otra persona puede tenerlo delante. Volver (reanudar,
+/// desbloquear, recuperar la sesión) no revoca nada, y enchufar el cargador
+/// o el ahorro de energía ni siquiera son avisos de esta lista. La
+/// suspensión la revoca su propio aviso inmediato (`on_suspending`), antes
+/// de que el evento llegue aquí. Un aviso que esta versión no conoce revoca:
+/// no se sabe qué dice de la persona.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+pub(crate) fn revoking_reason(event: &rightkit_power::Event) -> Option<&'static str> {
+    use rightkit_power::Event;
+    match event {
+        Event::Locked => Some(reason::SESSION_LOCK),
+        Event::SessionInactive => Some(reason::SESSION_INACTIVE),
+        Event::EndingSession(_) => Some(reason::SESSION_END),
+        Event::Suspending(_) | Event::Resumed | Event::Unlocked | Event::SessionActive => None,
+        _ => Some(reason::POWER_MONITOR),
+    }
+}
+
+/// Las pantallas acaban de apagarse: lo estaban encendidas y ya no.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+pub(crate) fn display_went_off(was_off: bool, is_off: bool) -> bool {
+    is_off && !was_off
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+impl PowerWatch {
+    /// El monitor está leyendo los avisos del sistema.
+    pub(crate) fn is_reading(&self) -> bool {
+        self.power.is_reading()
+    }
+
+    /// Atiende lo que el monitor tenga pendiente: revoca por lo que dice que
+    /// la persona deja el equipo y contesta a los avisos que el sistema
+    /// espera. Lo llaman el propio monitor, en cuanto algo cambia, y el
+    /// vigilante cada segundo; cada aviso lo recibe uno solo de los dos.
+    pub(crate) fn attend(&self, handle: &tauri::AppHandle, shared: &Shared) {
+        use rightkit_power::Event;
+        use std::sync::atomic::Ordering;
+        for event in self.power.events() {
+            if let Some(reason) = revoking_reason(&event) {
+                shared.revoke(handle, reason);
+            }
+            // El sistema espera la respuesta a estos dos, ya con la sesión
+            // revocada.
+            let acknowledged = match event {
+                Event::Suspending(ack) => {
+                    ack.done();
+                    Some("suspending")
+                }
+                Event::EndingSession(ack) => {
+                    ack.done();
+                    Some("ending_session")
+                }
+                _ => None,
+            };
+            if let Some(kind) = acknowledged {
+                tracing::debug!(target: crate::LOG_TARGET,
+                    event_name = "session.power_event_acknowledged",
+                    kind,
+                    "Aviso del sistema atendido"
+                );
+            }
+        }
+        let is_off = self.power.conditions().display_off;
+        let was_off = self.display_off.swap(is_off, Ordering::SeqCst);
+        if display_went_off(was_off, is_off) {
+            shared.revoke(handle, reason::DISPLAY_OFF);
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -83,16 +176,38 @@ fn monitor_failed(step: MonitorStep) -> MonitorStep {
     step
 }
 
-/// Sigue las señales de logind de la sesión propia. Llama a `ready` cuando
-/// la vigilancia queda establecida y a `revoke` con el motivo de cada señal.
-/// Solo vuelve con el paso que falló. También se compila en las pruebas de
-/// macOS, que comprueban el fallo de conexión sin un bus del sistema.
+/// Lo que logind dice de la sesión propia.
 #[cfg(any(target_os = "linux", all(test, target_os = "macos")))]
-async fn watch_linux(ready: impl Fn(), revoke: impl Fn(&'static str)) -> Result<(), MonitorStep> {
-    use futures_util::{
-        StreamExt,
-        future::{Either, select},
-    };
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SessionSignal {
+    /// El equipo va a suspenderse o acaba de volver.
+    Sleep,
+    /// Alguien pidió a logind bloquear la sesión (`loginctl lock-session`).
+    Lock,
+    /// La sesión es, o deja de ser, la activa.
+    Active(bool),
+    /// El escritorio dice que la pantalla está, o deja de estar, bloqueada.
+    /// GNOME y KDE bloquean por su cuenta y lo anotan aquí: no pasan por
+    /// la señal `Lock`.
+    LockedHint(bool),
+}
+
+/// Por qué una señal de logind revoca la sesión, si la revoca: la persona
+/// deja el equipo. Desbloquear o volver a ser la sesión activa no revoca.
+#[cfg(any(target_os = "linux", all(test, target_os = "macos")))]
+pub(crate) fn revoking_signal(signal: SessionSignal) -> Option<&'static str> {
+    match signal {
+        SessionSignal::Sleep => Some(reason::SUSPEND),
+        SessionSignal::Lock | SessionSignal::LockedHint(true) => Some(reason::SESSION_LOCK),
+        SessionSignal::Active(false) => Some(reason::SESSION_INACTIVE),
+        SessionSignal::Active(true) | SessionSignal::LockedHint(false) => None,
+    }
+}
+
+/// Conecta con logind en el bus del sistema y encuentra la sesión propia:
+/// devuelve el gestor y la sesión.
+#[cfg(any(target_os = "linux", all(test, target_os = "macos")))]
+async fn logind_session() -> Result<(zbus::Proxy<'static>, zbus::Proxy<'static>), MonitorStep> {
     let connection = zbus::Connection::system()
         .await
         .map_err(|_| monitor_failed(MonitorStep::Connect))?;
@@ -116,35 +231,65 @@ async fn watch_linux(ready: impl Fn(), revoke: impl Fn(&'static str)) -> Result<
     )
     .await
     .map_err(|_| monitor_failed(MonitorStep::Session))?;
-    let mut sleep = manager
+    Ok((manager, session))
+}
+
+/// Sigue las señales de logind de la sesión propia. Llama a `ready` cuando
+/// la vigilancia queda establecida y a `revoke` con el motivo de cada señal
+/// que revoca ([`revoking_signal`]). Solo vuelve con el paso que falló: que
+/// cualquiera de las fuentes deje de enviar es perder la vigilancia. También
+/// se compila en las pruebas de macOS, que comprueban el fallo de conexión
+/// sin un bus del sistema.
+#[cfg(any(target_os = "linux", all(test, target_os = "macos")))]
+async fn watch_linux(ready: impl Fn(), revoke: impl Fn(&'static str)) -> Result<(), MonitorStep> {
+    use futures_util::{
+        StreamExt,
+        future::ready as now,
+        stream::{once, select},
+    };
+    let (manager, session) = logind_session().await?;
+    let sleep = manager
         .receive_signal("PrepareForSleep")
         .await
         .map_err(|_| monitor_failed(MonitorStep::Subscribe))?;
-    let mut lock = session
+    let lock = session
         .receive_signal("Lock")
         .await
         .map_err(|_| monitor_failed(MonitorStep::Subscribe))?;
-    let mut active = session.receive_property_changed::<bool>("Active").await;
+    let active = session.receive_property_changed::<bool>("Active").await;
+    let locked = session.receive_property_changed::<bool>("LockedHint").await;
+    // Cada fuente, como señales de la sesión y con su final marcado: si una
+    // se agota, las demás no lo tapan.
+    let ended = || once(now(Err(MonitorStep::StreamEnded)));
+    let sleep = sleep.map(|_| Ok(SessionSignal::Sleep)).chain(ended());
+    let lock = lock.map(|_| Ok(SessionSignal::Lock)).chain(ended());
+    let active = active
+        .then(|change| async move {
+            let value = change.get().await.map_err(|_| MonitorStep::Session)?;
+            Ok(SessionSignal::Active(value))
+        })
+        .chain(ended());
+    let locked = locked
+        .then(|change| async move {
+            let value = change.get().await.map_err(|_| MonitorStep::Session)?;
+            Ok(SessionSignal::LockedHint(value))
+        })
+        .chain(ended());
+    let mut signals = Box::pin(select(select(sleep, lock), select(active, locked)));
     ready();
     monitor_ready();
     loop {
-        let sleep_or_lock = Box::pin(select(sleep.next(), lock.next()));
-        match select(sleep_or_lock, active.next()).await {
-            Either::Left((Either::Left((Some(_), _)), _)) => revoke(reason::SUSPEND),
-            Either::Left((Either::Right((Some(_), _)), _)) => revoke(reason::SESSION_LOCK),
-            Either::Right((Some(change), _)) => {
-                if !change
-                    .get()
-                    .await
-                    .map_err(|_| monitor_failed(MonitorStep::Session))?
-                {
-                    revoke(reason::SESSION_INACTIVE);
+        match signals.next().await {
+            Some(Ok(signal)) => {
+                if let Some(reason) = revoking_signal(signal) {
+                    revoke(reason);
                 }
             }
-            _ => return Err(monitor_failed(MonitorStep::StreamEnded)),
+            Some(Err(step)) => return Err(monitor_failed(step)),
+            None => return Err(monitor_failed(MonitorStep::StreamEnded)),
         }
     }
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(test)]
 mod tests;

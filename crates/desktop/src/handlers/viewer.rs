@@ -9,7 +9,7 @@ use super::super::{
     session::Pending,
     view::{Notice, PreviewView, Refusal, Screen},
 };
-use super::{AfterCancel, output};
+use super::output;
 use sealedlines_app::{
     self as app,
     import::{DeliveryKind, IncomingDelivery},
@@ -26,6 +26,11 @@ impl Controller {
         self.show_ticket(Pending::Delivery(delivery), view);
     }
     pub(super) fn accept_delivery(&mut self, preview_id: &str) -> Result<(), Failure> {
+        let outcome = self.accept_reviewed(preview_id);
+        self.or_leave_review(outcome)
+    }
+    /// Incorpora la entrega que enseñaba la vista `preview_id`.
+    fn accept_reviewed(&mut self, preview_id: &str) -> Result<(), Failure> {
         self.role(DesktopMode::Viewer)?;
         let Pending::Delivery(delivery) = self.ticket(preview_id)? else {
             return Err(fail(UI_TICKET, Refusal::ReviewDelivery));
@@ -62,6 +67,10 @@ impl Controller {
     ) -> Result<(), Failure> {
         self.role(DesktopMode::Viewer)?;
         let id = self.id()?;
+        // Antes de preguntar dónde guardar: la petición debe ser de las que
+        // el expediente acepta ahora, la misma regla que proyecta
+        // `requestable`.
+        app::request::check_request(self.viewer()?, &id, position)?;
         let path = match medium {
             Medium::Codes => None,
             Medium::File => dialogs.save("solicitud.slines"),
@@ -71,7 +80,7 @@ impl Controller {
         // La petición creada la anuncia el dominio, que es quien la crea.
         let result =
             app::request::make_request(&mut self.viewer_exchange()?, &id, position, output)?;
-        self.finish_export(result, AfterCancel::Cases)
+        self.finish_export(result)
     }
     pub(super) fn compare(&mut self, id: &str) -> Result<(), Failure> {
         self.role(DesktopMode::Viewer)?;

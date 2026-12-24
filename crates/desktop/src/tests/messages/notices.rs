@@ -47,13 +47,13 @@ fn notice_of_a_lock_does_not_survive_the_next_action() {
 #[test]
 fn notice_of_the_demo_follows_its_start() {
     let mut desk = Desk::memory();
-    assert_eq!(desk.run(Action::Demo {}).notice, Some(Notice::DemoStarted));
+    assert_eq!(desk.run(open_demo()).notice, Some(Notice::DemoStarted));
 }
 /// Salir del ejemplo ficticio, que no usa almacén, no anuncia un bloqueo.
 #[test]
 fn notice_of_a_lock_does_not_follow_the_demo() {
     let mut desk = Desk::memory();
-    desk.run(Action::Demo {});
+    desk.run(open_demo());
     assert_eq!(desk.run(Action::Home {}).notice, None);
 }
 
@@ -84,7 +84,7 @@ fn notice_of_an_external_lock_survives_a_repeated_lock() {
 #[test]
 fn external_lock_with_nothing_open_keeps_the_demo() {
     let mut desk = Desk::memory();
-    let started = desk.run(Action::Demo {});
+    let started = desk.run(open_demo());
     desk.controller.lock();
     let view = desk.controller.view();
     assert!(probe::has_demo(&desk.controller));

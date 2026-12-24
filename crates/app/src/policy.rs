@@ -177,6 +177,10 @@ impl<P> Consent<P> {
     pub fn withdraw(&mut self) {
         self.ticket = None;
     }
+    /// Hay una vista enseñada que nadie ha canjeado ni retirado.
+    pub fn is_shown(&self) -> bool {
+        self.ticket.is_some()
+    }
     /// Canjea la vista: entrega lo pendiente si la decisión cita esta vista
     /// y a tiempo. Valga o no, la vista queda gastada, y un rechazo deja el
     /// único evento.

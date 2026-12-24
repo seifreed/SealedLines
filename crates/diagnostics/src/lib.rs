@@ -38,10 +38,55 @@ static SUPPRESSED: AtomicU64 = AtomicU64::new(0);
 /// Contador de líneas que el archivo no llegó a recibir.
 static FILE_ERRORS: OnceLock<ErrorCounter> = OnceLock::new();
 
+/// Lo que el registro ha perdido desde que se instaló.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Health {
+    /// Escrituras que el destino rechazó.
+    pub write_failures: u64,
+    /// Eventos descartados por el límite de ráfaga.
+    pub suppressed: u64,
+    /// Líneas que el archivo no llegó a recibir porque el búfer estaba lleno.
+    pub dropped_lines: u64,
+}
+impl Health {
+    /// No se ha perdido nada.
+    pub fn is_complete(&self) -> bool {
+        self.write_failures == 0 && self.suppressed == 0 && self.dropped_lines == 0
+    }
+}
+
+/// Estado del registro desde que se instaló.
+pub fn health() -> Health {
+    Health {
+        write_failures: WRITE_FAILURES.load(Ordering::Relaxed),
+        suppressed: SUPPRESSED.load(Ordering::Relaxed),
+        dropped_lines: FILE_ERRORS.get().map_or(0, |counter| {
+            u64::try_from(counter.dropped_lines()).unwrap_or(u64::MAX)
+        }),
+    }
+}
+
 /// Mantiene vivo el escritor en segundo plano; al soltarlo se vacía el búfer.
 #[must_use = "al soltar el guardián se vacía y se cierra el registro"]
 pub struct Guard {
     _worker: Option<WorkerGuard>,
+}
+impl Drop for Guard {
+    /// Antes de vaciar y cerrar, deja dicho si el registro está incompleto:
+    /// quien lo lea después sabe que faltan eventos y cuántos. Un registro
+    /// completo no añade nada.
+    fn drop(&mut self) {
+        let health = health();
+        if !health.is_complete() {
+            tracing::warn!(
+                event_name = "log.incomplete",
+                write_failures = health.write_failures,
+                suppressed = health.suppressed,
+                dropped_lines = health.dropped_lines,
+                "El registro de diagnóstico perdió eventos"
+            );
+        }
+    }
 }
 
 fn stderr_sink(format: Format) -> Sink {

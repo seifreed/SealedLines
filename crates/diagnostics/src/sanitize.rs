@@ -9,6 +9,7 @@ pub(crate) const SAFE_FIELDS: &[&str] = &[
     "confirmed",
     "correlation_id",
     "count",
+    "dropped_lines",
     "duration_ms",
     "entries",
     "error_code",
@@ -41,6 +42,7 @@ pub(crate) const SAFE_FIELDS: &[&str] = &[
     "suppressed",
     "version",
     "warnings",
+    "write_failures",
 ];
 
 pub(crate) const REDACTED: &str = "[redacted]";

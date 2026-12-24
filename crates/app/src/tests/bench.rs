@@ -44,9 +44,13 @@ impl Bench {
         }
     }
     /// Borrador ficticio de tres mensajes con la vista de entregar el tercero.
-    pub(super) fn reviewed(&self) -> (SourceCase, SourcePreview) {
+    pub(super) fn reviewed(&mut self) -> (SourceCase, SourcePreview) {
+        self.try_reviewed().unwrap()
+    }
+    /// Pide la vista de entregar el tercer mensaje del borrador ficticio.
+    pub(super) fn try_reviewed(&mut self) -> Result<(SourceCase, SourcePreview), AppError> {
         let label = "Destino ficticio".into();
-        preview_initial(&self.clock, &mut TestEntropy, three_lines(), label, &[3]).unwrap()
+        preview_initial(&mut self.ports(), three_lines(), label, &[3])
     }
     /// Emite la entrega inicial hacia `path`.
     pub(super) fn commit(&mut self, path: &Path) -> ExportResult {

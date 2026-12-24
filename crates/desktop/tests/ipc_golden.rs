@@ -14,7 +14,7 @@ type Check = fn(&Action) -> bool;
 /// Caso dorado de cada variante, por su nombre en `golden/actions.json`, que
 /// la trae con todos sus campos, y la comprobación de que cada valor llega
 /// al campo que le corresponde.
-const ACTIONS: [(&str, Check); 38] = [
+const ACTIONS: [(&str, Check); 39] = [
     ("status", |a| matches!(a, Action::Status {})),
     ("interact", |a| matches!(a, Action::Interact {})),
     ("home", |a| matches!(a, Action::Home {})),
@@ -129,7 +129,11 @@ const ACTIONS: [(&str, Check); 38] = [
     }),
     ("share_again", |a| matches!(a, Action::ShareAgain {})),
     ("discard", |a| matches!(a, Action::Discard {})),
-    ("demo", |a| matches!(a, Action::Demo {})),
+    ("cancel_preview", |a| matches!(a, Action::CancelPreview {})),
+    ("demo", |a| {
+        matches!(a, Action::Demo(payload::Demo { label, other_label, texts })
+                if label == "ejemplo" && other_label == "otro" && texts == &["uno", "dos", "tres"])
+    }),
     ("demo_step", |a| {
         matches!(a, Action::DemoStep(payload::DemoStep { approve: false }))
     }),
@@ -189,7 +193,8 @@ fn golden_entry(action: &Action) -> &'static str {
         Action::Delete(_) => "delete",
         Action::ShareAgain {} => "share_again",
         Action::Discard {} => "discard",
-        Action::Demo {} => "demo",
+        Action::CancelPreview {} => "cancel_preview",
+        Action::Demo(_) => "demo",
         Action::DemoStep(_) => "demo_step",
         Action::DemoCheck(_) => "demo_check",
         Action::DemoRecipient {} => "demo_recipient",

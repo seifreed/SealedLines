@@ -94,6 +94,7 @@ export function CaseScreen({
       <OperationList
         operations={caseView.operations}
         kinds={caseView.operation_kinds}
+        retryable={caseView.retryable}
         send={send}
       />
       <button

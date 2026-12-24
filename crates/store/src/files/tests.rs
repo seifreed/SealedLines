@@ -105,22 +105,143 @@ fn exchange_file_written_in_place_does_not_follow_a_link() {
     assert_eq!(std::fs::read(&target).unwrap(), b"contenido ajeno");
 }
 
-/// Solo se escribe en su sitio cuando el volumen dice que no admite el
-/// renombrado: cualquier otro fallo se devuelve tal cual, sin archivo.
+/// Solo se escribe en su sitio cuando el volumen dice que no sabe dar nombre
+/// sin sustituir: cualquier otro fallo se devuelve tal cual, sin archivo.
 #[cfg(not(windows))]
 #[test]
 fn exchange_file_is_not_written_in_place_after_any_other_rename_failure() {
+    for kind in [
+        ErrorKind::StorageFull,
+        ErrorKind::ReadOnlyFilesystem,
+        ErrorKind::NotFound,
+        ErrorKind::Other,
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("entrega.slines");
+        let failing = move |_: tempfile::NamedTempFile, _: &Path| Err(kind.into());
+        assert_eq!(
+            publish(written_temporary(directory.path()), &path, BYTES, failing),
+            Err(WriteFailure {
+                step: WriteStep::Publish,
+                kind,
+            })
+        );
+        assert!(names(directory.path()).is_empty(), "{kind:?}");
+    }
+}
+
+/// Renombrado de un volumen sin renombrado exclusivo ni enlaces duros (FUSE,
+/// exFAT en Linux): el enlace con el que la biblioteca lo suple responde
+/// `EPERM`.
+#[cfg(not(windows))]
+fn links_unsupported(_: tempfile::NamedTempFile, _: &Path) -> std::io::Result<()> {
+    Err(ErrorKind::PermissionDenied.into())
+}
+
+/// Auditoría 6, hallazgo 17: ese volumen también recibe el archivo, creado
+/// en su sitio, y tampoco ahí se sustituye nada.
+#[cfg(not(windows))]
+#[test]
+fn exchange_file_is_written_in_place_when_the_volume_has_no_hard_links() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("entrega.slines");
-    let denied = |_: tempfile::NamedTempFile, _: &Path| Err(ErrorKind::PermissionDenied.into());
+    let temporary = written_temporary(directory.path());
+    assert_eq!(publish(temporary, &path, BYTES, links_unsupported), Ok(()));
+    assert_eq!(std::fs::read(&path).unwrap(), BYTES);
+    assert_eq!(names(directory.path()), ["entrega.slines"]);
+    let again = written_temporary(directory.path());
     assert_eq!(
-        publish(written_temporary(directory.path()), &path, BYTES, denied),
+        publish(again, &path, b"otra entrega", links_unsupported),
         Err(WriteFailure {
             step: WriteStep::Publish,
-            kind: ErrorKind::PermissionDenied,
+            kind: ErrorKind::AlreadyExists,
         })
     );
-    assert!(names(directory.path()).is_empty());
+    assert_eq!(std::fs::read(&path).unwrap(), BYTES);
+}
+
+/// Si tampoco se puede crear el archivo en su sitio, sigue siendo un fallo
+/// de publicación, con el error de esa creación, y no queda nada escrito.
+#[cfg(not(windows))]
+#[test]
+fn exchange_file_that_cannot_be_created_in_place_is_a_publish_failure() {
+    let directory = tempfile::tempdir().unwrap();
+    // El destino cuelga de algo que no es una carpeta: nada se puede crear.
+    let blocker = directory.path().join("no-es-carpeta");
+    std::fs::write(&blocker, "archivo previo").unwrap();
+    let path = blocker.join("entrega.slines");
+    let temporary = written_temporary(directory.path());
+    let refused = publish(temporary, &path, BYTES, links_unsupported).unwrap_err();
+    assert_eq!(refused.step, WriteStep::Publish);
+    assert_eq!(names(directory.path()), ["no-es-carpeta"]);
+    assert_eq!(std::fs::read(&blocker).unwrap(), b"archivo previo");
+}
+
+/// Lee un archivo regular y se niega a seguir un enlace que ocupe el nombre.
+#[cfg(unix)]
+#[test]
+fn exchange_file_is_read_but_a_link_in_its_place_is_not_followed() {
+    let directory = tempfile::tempdir().unwrap();
+    let target = directory.path().join("entrega.slines");
+    std::fs::write(&target, BYTES).unwrap();
+    assert_eq!(DiskFiles.read(&target, BYTES.len()).unwrap(), BYTES);
+    let link = directory.path().join("enlace.slines");
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    let refused = DiskFiles.read(&link, BYTES.len()).unwrap_err();
+    assert_eq!(refused.step, ReadStep::Open);
+}
+
+/// Código de Windows para «falta el privilegio»: crear enlaces simbólicos lo
+/// exige salvo en modo de desarrollador.
+#[cfg(windows)]
+const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
+
+/// Auditoría 6, hallazgo 8: en Windows tampoco se sigue un enlace simbólico
+/// que ocupe el nombre, y un archivo regular se lee igual que siempre.
+#[cfg(windows)]
+#[test]
+fn exchange_file_is_read_but_a_link_in_its_place_is_not_followed() {
+    let directory = tempfile::tempdir().unwrap();
+    let target = directory.path().join("entrega.slines");
+    std::fs::write(&target, BYTES).unwrap();
+    assert_eq!(DiskFiles.read(&target, BYTES.len()).unwrap(), BYTES);
+    let link = directory.path().join("enlace.slines");
+    match std::os::windows::fs::symlink_file(&target, &link) {
+        Ok(()) => {}
+        // Sin el privilegio no hay enlace con el que probar; la lectura del
+        // archivo regular ya quedó comprobada arriba.
+        Err(error) if error.raw_os_error() == Some(ERROR_PRIVILEGE_NOT_HELD) => return,
+        Err(error) => panic!("No se pudo crear el enlace: {:?}", error.kind()),
+    }
+    let refused = DiskFiles.read(&link, BYTES.len()).unwrap_err();
+    assert_eq!(refused.step, ReadStep::NotRegular);
+    assert_eq!(std::fs::read(&target).unwrap(), BYTES);
+}
+
+/// Auditoría 6, hallazgo 3: el archivo publicado en Windows no conserva la
+/// marca de temporario con la que nace, y sigue sin sustituir a otro.
+#[cfg(windows)]
+#[test]
+fn exchange_file_written_on_windows_is_not_marked_temporary() {
+    use std::os::windows::fs::MetadataExt;
+    use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_TEMPORARY;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("entrega.slines");
+    assert_eq!(DiskFiles.write_new(&path, BYTES), Ok(()));
+    assert_eq!(std::fs::read(&path).unwrap(), BYTES);
+    let attributes = std::fs::metadata(&path).unwrap().file_attributes();
+    assert_eq!(attributes & FILE_ATTRIBUTE_TEMPORARY, 0, "{attributes:#x}");
+    assert_eq!(names(directory.path()), ["entrega.slines"]);
+    let again = DiskFiles.write_new(&path, b"otra entrega");
+    assert_eq!(
+        again,
+        Err(WriteFailure {
+            step: WriteStep::Publish,
+            kind: ErrorKind::AlreadyExists,
+        })
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), BYTES);
+    assert_eq!(names(directory.path()), ["entrega.slines"]);
 }
 
 /// Si el archivo creado en su sitio no se puede terminar, se retira.

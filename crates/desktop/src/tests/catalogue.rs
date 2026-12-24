@@ -2,7 +2,7 @@
 use super::*;
 
 /// Etiqueta serde y JSON mínimo de cada variante.
-pub(super) const ACTIONS: [(&str, &str); 38] = [
+pub(super) const ACTIONS: [(&str, &str); 39] = [
     ("status", r#"{"type":"status"}"#),
     ("interact", r#"{"type":"interact"}"#),
     ("home", r#"{"type":"home"}"#),
@@ -73,7 +73,11 @@ pub(super) const ACTIONS: [(&str, &str); 38] = [
     ("delete", r#"{"type":"delete","confirmed":true}"#),
     ("share_again", r#"{"type":"share_again"}"#),
     ("discard", r#"{"type":"discard"}"#),
-    ("demo", r#"{"type":"demo"}"#),
+    ("cancel_preview", r#"{"type":"cancel_preview"}"#),
+    (
+        "demo",
+        r#"{"type":"demo","label":"x","other_label":"y","texts":["a","b","c"]}"#,
+    ),
     ("demo_step", r#"{"type":"demo_step","approve":true}"#),
     (
         "demo_check",
@@ -125,12 +129,13 @@ pub(super) fn action_index(action: &Action) -> usize {
         Action::Delete(_) => 28,
         Action::ShareAgain {} => 29,
         Action::Discard {} => 30,
-        Action::Demo {} => 31,
-        Action::DemoStep(_) => 32,
-        Action::DemoCheck(_) => 33,
-        Action::DemoRecipient {} => 34,
-        Action::Panic(_) => 35,
-        Action::SetDuress(_) => 36,
-        Action::ClearDuress {} => 37,
+        Action::CancelPreview {} => 31,
+        Action::Demo(_) => 32,
+        Action::DemoStep(_) => 33,
+        Action::DemoCheck(_) => 34,
+        Action::DemoRecipient {} => 35,
+        Action::Panic(_) => 36,
+        Action::SetDuress(_) => 37,
+        Action::ClearDuress {} => 38,
     }
 }

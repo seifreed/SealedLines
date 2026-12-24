@@ -2,7 +2,7 @@
 //! ofrecer llega decidido: cada permiso se calcula con la misma comprobación
 //! que ejecuta la acción correspondiente.
 use super::line::{Line, shown_lines, visible_lines};
-use sealedlines_app::{Mode, ReservedOutput};
+use sealedlines_app::{Mode, cases::OfferedOutput};
 use sealedlines_protocol::{
     Comparison as CoreComparison, Operation, Previous, PreviousStatus as CorePreviousStatus,
     RequestState as CoreRequestState, SourceCase, ViewerCase,
@@ -153,34 +153,47 @@ pub struct CaseView {
     pub reactivable: Vec<u16>,
     /// Qué es cada salida de `operations`, por su nombre.
     pub operation_kinds: BTreeMap<String, OperationKind>,
+    /// Salidas de `operations`, por su nombre, que se pueden exportar otra
+    /// vez ahora. La fuente repite todo lo que firmó; el lector, solo las
+    /// peticiones que siguen activas.
+    pub retryable: Vec<String>,
     /// El recibo tal como lo tiene a la vista quien recibe: lo no autorizado
     /// queda como hueco, y en la v2 también el relleno. Solo en la fuente;
     /// vacío en el lector.
     pub recipient: Vec<Line>,
 }
 
+/// Nombre de una salida, tal como lo lleva el contrato IPC.
+fn name(output: &OfferedOutput) -> String {
+    output.reserved.operation_id.as_str().to_owned()
+}
 /// Clase de cada salida reservada en un almacén del modo dado.
-fn kinds(mode: Mode, outputs: &[ReservedOutput]) -> BTreeMap<String, OperationKind> {
+fn kinds(mode: Mode, outputs: &[OfferedOutput]) -> BTreeMap<String, OperationKind> {
     outputs
         .iter()
-        .map(|output| {
-            let name = output.operation_id.as_str().to_owned();
-            (name, output.operation_id.kind(mode).into())
-        })
+        .map(|output| (name(output), output.reserved.operation_id.kind(mode).into()))
         .collect()
 }
 /// Las salidas como pares de nombre y «escrita», la forma que tiene el
 /// contrato IPC.
-fn pairs(outputs: &[ReservedOutput]) -> Vec<(String, bool)> {
+fn pairs(outputs: &[OfferedOutput]) -> Vec<(String, bool)> {
     outputs
         .iter()
-        .map(|output| (output.operation_id.as_str().to_owned(), output.written))
+        .map(|output| (name(output), output.reserved.written))
+        .collect()
+}
+/// Nombres de las salidas que la aplicación deja exportar otra vez.
+fn retryable(outputs: &[OfferedOutput]) -> Vec<String> {
+    outputs
+        .iter()
+        .filter(|output| output.retryable)
+        .map(name)
         .collect()
 }
 
 impl CaseView {
     /// Expediente de la fuente: todo el tramo y lo ya autorizado.
-    pub(crate) fn of_source(id: String, source: &SourceCase, outputs: &[ReservedOutput]) -> Self {
+    pub(crate) fn of_source(id: String, source: &SourceCase, outputs: &[OfferedOutput]) -> Self {
         Self {
             recipient: shown_lines(source.recipient_lines()),
             receipt_id: id,
@@ -197,12 +210,13 @@ impl CaseView {
             cancellable: Vec::new(),
             reactivable: Vec::new(),
             operation_kinds: kinds(Mode::Source, outputs),
+            retryable: retryable(outputs),
             operations: pairs(outputs),
         }
     }
     /// Expediente del lector: lo recibido, el cotejo y sus peticiones. Lo que
     /// se puede hacer llega decidido del dominio; aquí solo se copia.
-    pub(crate) fn of_viewer(id: String, viewer: &ViewerCase, outputs: &[ReservedOutput]) -> Self {
+    pub(crate) fn of_viewer(id: String, viewer: &ViewerCase, outputs: &[OfferedOutput]) -> Self {
         let permissions = viewer.permissions();
         Self {
             receipt_id: id,
@@ -224,6 +238,7 @@ impl CaseView {
                 .map(|(position, state)| (position, state.into()))
                 .collect(),
             operation_kinds: kinds(Mode::Viewer, outputs),
+            retryable: retryable(outputs),
             operations: pairs(outputs),
         }
     }

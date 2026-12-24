@@ -117,24 +117,40 @@ pub struct Demo {
     progress: Progress,
     /// Última petición ya decidida, que el destinatario conserva.
     answered: Option<Vec<u8>>,
+    /// Etiqueta del otro destinatario ficticio, para la copia con otro recibo.
+    other_label: String,
 }
 
-/// Conversación sintética del ejemplo.
-fn conversation() -> Vec<FrozenLine> {
-    vec![
-        FrozenLine {
-            alias: "A".into(),
-            text: "La cita es el martes.".into(),
-        },
-        FrozenLine {
-            alias: "A".into(),
-            text: "Voy a denunciar el vertido.".into(),
-        },
-        FrozenLine {
-            alias: "B".into(),
-            text: "Si haces eso, no vuelvas mañana.".into(),
-        },
-    ]
+/// Textos del ejemplo. Los redacta quien lo presenta, en el idioma de la
+/// persona: la aplicación pone el guion (quién habla, qué se entrega y qué
+/// se pide) y no escribe ninguna frase.
+pub struct Wording {
+    /// Etiqueta del destinatario ficticio.
+    pub label: String,
+    /// Etiqueta de otro destinatario ficticio, para la copia con otro recibo.
+    pub other_label: String,
+    /// Texto de cada mensaje de la conversación, en orden.
+    pub texts: Vec<String>,
+}
+
+/// Quién dice cada mensaje de la conversación del guion, en orden.
+const SPEAKERS: [&str; 3] = ["A", "A", "B"];
+
+/// Conversación sintética del ejemplo: los textos que llegan, dichos por
+/// quien marca el guion. Con otro número de mensajes no hay guion que
+/// seguir: se rechaza como un borrador que no vale.
+fn conversation(texts: Vec<String>) -> Result<Vec<FrozenLine>, Error> {
+    if texts.len() != SPEAKERS.len() {
+        return Err(Error::Draft);
+    }
+    Ok(SPEAKERS
+        .into_iter()
+        .zip(texts)
+        .map(|(alias, text)| FrozenLine {
+            alias: alias.into(),
+            text,
+        })
+        .collect())
 }
 
 /// Lo que el ejemplo pide al sistema: la hora y el azar de sus emisiones.
@@ -159,10 +175,15 @@ fn text(bytes: &[u8]) -> String {
 }
 
 impl Demo {
-    /// Emite la conversación ficticia y entrega un mensaje al lector ficticio.
-    pub fn start(tools: &mut Instruments<'_>) -> Result<Self, DemoError> {
-        let label = "Ejemplo ficticio".into();
-        let mut source = SourceCase::new_v2(conversation(), label, tools.entropy)?;
+    /// Emite la conversación ficticia, con los textos de `wording`, y
+    /// entrega un mensaje al lector ficticio.
+    pub fn start(tools: &mut Instruments<'_>, wording: Wording) -> Result<Self, DemoError> {
+        let Wording {
+            label,
+            other_label,
+            texts,
+        } = wording;
+        let mut source = SourceCase::new_v2(conversation(texts)?, label, tools.entropy)?;
         let initial = deliver(&mut source, tools.clock)?;
         let viewer = ViewerCase::open(verify_initial(&initial)?);
         Ok(Self {
@@ -172,6 +193,7 @@ impl Demo {
             viewer,
             progress: Progress::Delivered,
             answered: None,
+            other_label,
         })
     }
     /// Etapa en la que está el ejemplo.
@@ -318,7 +340,7 @@ impl Demo {
     fn other_receipt(&self, tools: &mut Instruments<'_>) -> Result<Vec<u8>, DemoError> {
         let mut other = SourceCase::new_v2(
             self.source.private_lines().to_vec(),
-            "Otro destinatario ficticio".into(),
+            self.other_label.clone(),
             tools.entropy,
         )?;
         deliver(&mut other, tools.clock)
