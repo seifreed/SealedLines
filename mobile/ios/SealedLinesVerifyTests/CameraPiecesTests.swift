@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Testing
+import os
 
 @testable import SealedLinesVerify
 
@@ -215,6 +216,21 @@ struct SubscriptionTests {
         withExtendedLifetime(held) {}
     }
 
+    /// Lo que no se acepta por lo que trae no se atiende.
+    @Test func noticeThatIsNotAcceptedIsNotReceived() {
+        let accepted: @Sendable (Notification) -> Bool = { $0.userInfo?["vale"] as? Bool == true }
+        let held = Subscription(center: center, name: name, object: sender, where: accepted) { [count] in
+            count.value += 1
+        }
+
+        center.post(name: name, object: sender)
+        center.post(name: name, object: sender, userInfo: ["vale": false])
+        #expect(count.value == 0)
+        center.post(name: name, object: sender, userInfo: ["vale": true])
+        #expect(count.value == 1)
+        withExtendedLifetime(held) {}
+    }
+
     /// El cierre no depende de quien se suscribió, así que solo la baja
     /// explica que deje de recibirse.
     @Test func releasingTheReferenceUnsubscribesFromTheCenter() {
@@ -268,5 +284,178 @@ struct CameraSignalsTests {
     ])
     func permissionOfTheSystemIsReadAsGrantedOnlyWhenItIs(status: AVAuthorizationStatus, permission: CameraPermission) {
         #expect(CameraPermission(system: status) == permission)
+    }
+}
+
+/// Lo que una cámara entrega a la pantalla, anotado desde cualquier hilo.
+final class Received: Sendable {
+    struct Frame: Equatable {
+        let width: Int
+        let height: Int
+        let luma: Data
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: (frames: [Frame](), failures: 0))
+
+    var frames: [Frame] {
+        state.withLock { $0.frames }
+    }
+
+    /// Veces que la cámara ha dicho que no se puede usar.
+    var failures: Int {
+        state.withLock { $0.failures }
+    }
+
+    var listener: CameraListener {
+        CameraListener(
+            frame: { [state] width, height, luma in
+                state.withLock { $0.frames.append(Frame(width: width, height: height, luma: luma)) }
+            },
+            unavailable: { [state] in state.withLock { $0.failures += 1 } })
+    }
+}
+
+/// Undécima auditoría, menor 1. La cámara del dispositivo sin dispositivo, que
+/// es lo que hay en el simulador: su sesión de captura existe igual, y los
+/// avisos del sistema sobre ella se envían a mano por un centro propio.
+@MainActor
+@Suite("Avisos de la sesión de la cámara")
+struct DeviceCameraTests {
+    private let center = NotificationCenter()
+    private let received = Received()
+
+    private func camera() -> DeviceCamera {
+        DeviceCamera(
+            pixelLimit: FakeEngine.pixelLimit, coreQueue: DispatchQueue(label: "org.sealedlines.verify.prueba"),
+            center: center, device: nil, listener: received.listener)
+    }
+
+    private func interrupt(_ session: AVCaptureSession, _ reason: AVCaptureSession.InterruptionReason) {
+        center.post(
+            name: AVCaptureSession.wasInterruptedNotification, object: session,
+            userInfo: [AVCaptureSessionInterruptionReasonKey: reason.rawValue])
+    }
+
+    @Test func errorOfItsSessionSaysTheCameraCannotBeUsed() {
+        let camera = camera()
+        #expect(received.failures == 0)
+
+        center.post(name: AVCaptureSession.runtimeErrorNotification, object: camera.session)
+
+        #expect(received.failures == 1)
+    }
+
+    @Test func interruptionOfItsSessionSaysTheCameraCannotBeUsed() {
+        let camera = camera()
+
+        interrupt(camera.session, .videoDeviceInUseByAnotherClient)
+
+        #expect(received.failures == 1)
+    }
+
+    /// Pasar a segundo plano ya termina la lectura por su cuenta, sin aviso.
+    @Test func interruptionByGoingToTheBackgroundSaysNothing() {
+        let camera = camera()
+
+        interrupt(camera.session, .videoDeviceNotAvailableInBackground)
+
+        #expect(received.failures == 0)
+    }
+
+    @Test func noticesAboutAnotherSessionSayNothing() {
+        let camera = camera()
+        let other = AVCaptureSession()
+
+        center.post(name: AVCaptureSession.runtimeErrorNotification, object: other)
+        interrupt(other, .videoDeviceInUseByAnotherClient)
+
+        #expect(received.failures == 0)
+        withExtendedLifetime(camera) {}
+    }
+
+    @Test func cameraAlreadyReleasedNoLongerListensToItsSession() {
+        let camera = camera()
+
+        camera.stop()
+        center.post(name: AVCaptureSession.runtimeErrorNotification, object: camera.session)
+        interrupt(camera.session, .videoDeviceInUseByAnotherClient)
+
+        #expect(received.failures == 0)
+    }
+
+    @Test func deviceWithoutACameraSaysSoWhenTheReadingStarts() {
+        let camera = camera()
+        #expect(camera.makePreview() == nil)
+
+        camera.start()
+
+        #expect(received.failures == 1)
+    }
+
+    /// Un fallo detrás de otro es el mismo final de la lectura: se dice una vez.
+    @Test func severalFailuresAreSaidOnce() {
+        let camera = camera()
+
+        camera.start()
+        center.post(name: AVCaptureSession.runtimeErrorNotification, object: camera.session)
+        interrupt(camera.session, .videoDeviceInUseByAnotherClient)
+
+        #expect(received.failures == 1)
+    }
+}
+
+/// Undécima auditoría, menor 1. Lo que la sesión hace con cada imagen, con
+/// imágenes escritas a mano en el formato que se le pide a la cámara.
+@Suite("Imagen de la cámara")
+struct CaptureFeedTests {
+    private let received = Received()
+
+    private func feed(pixelLimit: Int) -> CaptureFeed {
+        CaptureFeed(
+            pixelLimit: pixelLimit, coreQueue: DispatchQueue(label: "org.sealedlines.verify.prueba"),
+            listener: received.listener)
+    }
+
+    /// Una imagen con la luminancia de cada punto escrita con su fila y su columna.
+    private func image(width: Int, height: Int) throws -> CVPixelBuffer {
+        var made: CVPixelBuffer?
+        let status = CVPixelBufferCreate(
+            kCFAllocatorDefault, width, height, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, nil, &made)
+        try #require(status == kCVReturnSuccess)
+        let image = try #require(made)
+        try #require(CVPixelBufferLockBaseAddress(image, []) == kCVReturnSuccess)
+        defer { CVPixelBufferUnlockBaseAddress(image, []) }
+        let plane = try #require(CVPixelBufferGetBaseAddressOfPlane(image, 0))
+        let stride = CVPixelBufferGetBytesPerRowOfPlane(image, 0)
+        for row in 0..<height {
+            for column in 0..<width {
+                plane.storeBytes(of: UInt8(row * 16 + column), toByteOffset: row * stride + column, as: UInt8.self)
+            }
+        }
+        return image
+    }
+
+    @Test func imageTheCoreAdmitsIsDeliveredAsItsLuminance() throws {
+        let feed = feed(pixelLimit: 8)
+
+        feed.deliver(try image(width: 4, height: 2))
+
+        #expect(received.frames == [.init(width: 4, height: 2, luma: Data([0, 1, 2, 3, 16, 17, 18, 19]))])
+        #expect(received.failures == 0)
+    }
+
+    /// La cámara entrega un tamaño que el núcleo no admite: ninguna imagen
+    /// servirá, y la lectura no se queda buscando para siempre.
+    @Test func imageLargerThanTheCoreAdmitsEndsTheReadingInsteadOfBeingDelivered() throws {
+        let feed = feed(pixelLimit: 7)
+
+        feed.deliver(try image(width: 4, height: 2))
+
+        #expect(received.frames.isEmpty)
+        #expect(received.failures == 1)
+
+        feed.deliver(try image(width: 4, height: 2))
+        #expect(received.frames.isEmpty)
+        #expect(received.failures == 1)
     }
 }
