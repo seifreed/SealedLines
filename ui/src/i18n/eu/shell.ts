@@ -78,3 +78,8 @@ export const exposure: Catalog["exposure"] = {
     "Jatorrizko fitxategiaren goiburutik ez da ezer partekatzen: ez datarik, ez izenik. Mezu bakoitza bere aliasarekin eta testuarekin soilik bidaiatzen da.",
   note: "Mezuen zenbaketa bat da, ez anonimotasunaren neurri bat. Lehendik baimendutakoa eta proposamen hau hartzen ditu barnean; ez du jaso izana berresten. Gorputzaren barruan idatzitako izenak, datak eta bestelako datuak bere horretan geratzen dira.",
 };
+
+export const dialogs: Catalog["dialogs"] = {
+  transcript: "Esportatutako elkarrizketa",
+  exchange: "SealedLines fitxategia",
+};

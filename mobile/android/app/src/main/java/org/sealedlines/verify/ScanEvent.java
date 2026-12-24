@@ -34,24 +34,52 @@ final class ScanEvent {
         this.report = report;
     }
 
+    /** Veredicto con el que termina la lectura. */
+    static ScanEvent complete(Report report) {
+        return new ScanEvent(Status.COMPLETE, 0, 0, "", report);
+    }
+
+    /**
+     * Respuesta del núcleo ya leída. La que no se entiende termina la lectura
+     * con un rechazo: seguir esperando escondería el fallo.
+     */
     static ScanEvent parse(String json) {
-        JSONObject scan;
         try {
-            scan = new JSONObject(json);
-        } catch (JSONException e) {
-            return WAITING;
+            return read(Fields.of(json == null ? null : new JSONObject(json)));
+        } catch (JSONException | Fields.Unreadable e) {
+            return complete(Report.rejected(Report.UNREADABLE));
         }
-        switch (scan.optString("status")) {
-            case "partial":
-                return new ScanEvent(
-                        Status.PARTIAL, scan.optInt("received"), scan.optInt("total"), "", null);
-            case "notice":
-                return new ScanEvent(Status.NOTICE, 0, 0, scan.optString("code"), null);
-            case "complete":
-                return new ScanEvent(
-                        Status.COMPLETE, 0, 0, "", Report.from(scan.optJSONObject("report")));
-            default:
+    }
+
+    private static ScanEvent read(Fields scan) throws Fields.Unreadable {
+        switch (scan.text("status")) {
+            case "idle":
+                scan.only("status");
                 return WAITING;
+            case "partial":
+                scan.only("status", "received", "total");
+                int received = scan.integer("received");
+                int total = scan.integer("total");
+                if (received < 0 || received > total) {
+                    throw new Fields.Unreadable();
+                }
+                return new ScanEvent(Status.PARTIAL, received, total, "", null);
+            case "notice":
+                scan.only("status", "code");
+                return new ScanEvent(Status.NOTICE, 0, 0, scan.name("code"), null);
+            case "complete":
+                scan.only("status", "report");
+                return complete(Report.read(scan.object("report")));
+            default:
+                throw new Fields.Unreadable();
         }
+    }
+
+    /** El mismo progreso o aviso: pintarlo otra vez no cambia nada. */
+    boolean sameProgress(ScanEvent other) {
+        return status == other.status
+                && received == other.received
+                && total == other.total
+                && code.equals(other.code);
     }
 }

@@ -7,14 +7,14 @@ import type { Form } from "../../state/useForms";
 function Bound({
   label,
   bounds,
-  value,
+  text,
   onChange,
 }: {
   label: string;
   bounds: RangeBounds | null;
-  /** Nulo mientras no haya ningún registro que proponer. */
-  value: number | null;
-  onChange: (value: number) => void;
+  /** Lo que el campo enseña: lo tecleado o, sin tocar, lo propuesto. */
+  text: string;
+  onChange: (text: string) => void;
 }) {
   return (
     <label>
@@ -23,13 +23,20 @@ function Bound({
         type="number"
         min={bounds?.first}
         max={bounds?.last}
-        value={value ?? ""}
+        value={text}
         onChange={(e) => {
-          onChange(Number(e.target.value));
+          onChange(e.target.value);
         }}
+        required
       />
     </label>
   );
+}
+
+/** El registro que nombra `text`; nulo si está vacío o no es un número entero. */
+function recordOf(text: string): number | null {
+  const record = Number(text);
+  return text.trim() !== "" && Number.isInteger(record) ? record : null;
 }
 
 /** Primer y último registro del tramo continuo que se quiere revisar. */
@@ -43,13 +50,14 @@ export function RangeForm({
   bounds: RangeBounds | null;
   /** Sin orden de fecha decidido no se puede revisar ningún tramo. */
   enabled: boolean;
-  form: Form<"import">;
+  form: Form<"span">;
   send: Send;
 }) {
   const t = useMessages().review;
   // Hasta que la persona escribe, el tramo es el primer registro que el
-  // núcleo dice que puede entrar en uno; si ninguno puede, no hay tramo.
-  const proposed = bounds ? bounds.first : null;
+  // núcleo dice que puede entrar en uno; si ninguno puede, no hay tramo. Un
+  // campo que la persona ha vaciado se queda vacío: no es «sin tocar».
+  const proposed = bounds ? String(bounds.first) : "";
   const start = form.value.start ?? proposed;
   const end = form.value.end ?? proposed;
   return (
@@ -57,21 +65,23 @@ export function RangeForm({
       className="range-form"
       onSubmit={(e) => {
         e.preventDefault();
-        if (start !== null && end !== null)
-          send({ type: "prepare_range", start, end });
+        const first = recordOf(start);
+        const last = recordOf(end);
+        if (first !== null && last !== null)
+          send({ type: "prepare_range", start: first, end: last });
       }}
     >
       <Bound
         label={t.first}
         bounds={bounds}
-        value={start}
-        onChange={(value) => form.set({ start: value })}
+        text={start}
+        onChange={(text) => form.set({ start: text })}
       />
       <Bound
         label={t.last}
         bounds={bounds}
-        value={end}
-        onChange={(value) => form.set({ end: value })}
+        text={end}
+        onChange={(text) => form.set({ end: text })}
       />
       <button className="primary" disabled={!enabled || !bounds}>
         {t.prepare}

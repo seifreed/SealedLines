@@ -9,7 +9,7 @@ fn ambiguous_import() -> (Desk, View) {
         "ambigua.txt",
         include_bytes!("../../../../examples/whatsapp/fecha-ambigua.txt"),
     ));
-    let view = desk.run(Action::Import {});
+    let view = desk.run(pick_transcript());
     (desk, view)
 }
 
@@ -86,7 +86,7 @@ fn imp_desktop_unrecognised_files_have_stable_codes() {
     let mut desk = Desk::unlocked(DesktopMode::Source);
     for (name, bytes, code) in unrecognised() {
         desk.offer(desk.write(name, bytes));
-        let view = desk.attempt(Action::Import {});
+        let view = desk.attempt(pick_transcript());
         assert_eq!(view.error_code, Some(code), "{name}");
         // El motivo es una clave para el catálogo: ni el código ni el nombre
         // del archivo viajan en él.
@@ -102,7 +102,7 @@ fn imp_desktop_unrecognised_files_save_nothing() {
     let mut desk = Desk::unlocked(DesktopMode::Source);
     for (name, bytes, _) in unrecognised() {
         desk.offer(desk.write(name, bytes));
-        desk.attempt(Action::Import {});
+        desk.attempt(pick_transcript());
     }
     let Screen::Cases { cases, .. } = desk.run(Action::List(List { page: 0 })).screen else {
         panic!("Lista de expedientes")
@@ -117,7 +117,7 @@ fn telegram_import() -> (Desk, View) {
         "result.JSON",
         include_bytes!("../../../../examples/telegram/result.json"),
     ));
-    let view = desk.run(Action::Import {});
+    let view = desk.run(pick_transcript());
     (desk, view)
 }
 

@@ -1,128 +1,76 @@
-// Contrato de tipos con el núcleo, lado de las acciones: cada una es el JSON
-// exacto que lee la prueba dorada `crates/desktop/tests/ipc_golden.rs` y un
-// valor que debe cumplir `Action`.
-import { golden, literals } from "../test/golden";
+// Contrato de tipos con el núcleo, lado de las acciones: cada acción que el
+// tipo `Action` permite enviar es, campo a campo, la entrada de su nombre en
+// la dorada compartida `crates/desktop/tests/golden/actions.json`, que la
+// prueba `crates/desktop/tests/ipc_golden.rs` afirma que el núcleo lee.
+import { golden } from "../test/golden";
 import type { Action } from "./types";
 
-const ACTIONS = [
-  [`{"type":"status"}`, { type: "status" }],
-  [`{"type":"interact"}`, { type: "interact" }],
-  [`{"type":"home"}`, { type: "home" }],
-  [`{"type":"lock"}`, { type: "lock" }],
-  [
-    `{"type":"select_mode","mode":"viewer"}`,
-    { type: "select_mode", mode: "viewer" },
-  ],
-  [
-    `{"type":"unlock","phrase":"frase","confirmation":"otra"}`,
-    { type: "unlock", phrase: "frase", confirmation: "otra" },
-  ],
-  [`{"type":"list","page":3}`, { type: "list", page: 3 }],
-  [`{"type":"open_case","id":"caso"}`, { type: "open_case", id: "caso" }],
-  [`{"type":"import"}`, { type: "import" }],
-  [
-    `{"type":"review_page","page":2,"query":"busca"}`,
-    { type: "review_page", page: 2, query: "busca" },
-  ],
-  [`{"type":"mark_barrier","record":7}`, { type: "mark_barrier", record: 7 }],
-  [
-    `{"type":"set_date_order","day_first":true}`,
-    { type: "set_date_order", day_first: true },
-  ],
-  [
-    `{"type":"prepare_range","start":4,"end":9}`,
-    { type: "prepare_range", start: 4, end: 9 },
-  ],
-  [
-    `{"type":"accept_range","boundaries":true,"participants":false,"warnings":true}`,
-    {
-      type: "accept_range",
-      boundaries: true,
-      participants: false,
-      warnings: true,
-    },
-  ],
-  [
-    `{"type":"preview_initial","label":"rótulo","slots":[1,5]}`,
-    { type: "preview_initial", label: "rótulo", slots: [1, 5] },
-  ],
-  [
-    `{"type":"commit","preview_id":"vista","confirm_all":true,"codes":true}`,
-    { type: "commit", preview_id: "vista", confirm_all: true, codes: true },
-  ],
-  [`{"type":"choose_exchange"}`, { type: "choose_exchange" }],
-  [`{"type":"codes_done"}`, { type: "codes_done" }],
-  [`{"type":"scan_start"}`, { type: "scan_start" }],
-  [
-    `{"type":"scan_frame","width":64,"height":48,"luma":"AAEC"}`,
-    { type: "scan_frame", width: 64, height: 48, luma: "AAEC" },
-  ],
-  [`{"type":"scan_cancel"}`, { type: "scan_cancel" }],
-  [
-    `{"type":"accept_delivery","preview_id":"vista"}`,
-    { type: "accept_delivery", preview_id: "vista" },
-  ],
-  [
-    `{"type":"decide","preview_id":"vista","approve":true,"confirm_all":false,"codes":true}`,
-    {
-      type: "decide",
-      preview_id: "vista",
-      approve: true,
-      confirm_all: false,
-      codes: true,
-    },
-  ],
-  [
-    `{"type":"request","position":12,"codes":true}`,
-    { type: "request", position: 12, codes: true },
-  ],
-  [`{"type":"compare","id":"abc"}`, { type: "compare", id: "abc" }],
-  [
-    `{"type":"cancel_request","position":3}`,
-    { type: "cancel_request", position: 3 },
-  ],
-  [
-    `{"type":"reactivate_request","position":4}`,
-    { type: "reactivate_request", position: 4 },
-  ],
-  [`{"type":"retry","operation":"op"}`, { type: "retry", operation: "op" }],
-  [`{"type":"delete","confirmed":true}`, { type: "delete", confirmed: true }],
-  [`{"type":"share_again"}`, { type: "share_again" }],
-  [`{"type":"discard"}`, { type: "discard" }],
-  [`{"type":"demo"}`, { type: "demo" }],
-  [
-    `{"type":"demo_step","approve":false}`,
-    { type: "demo_step", approve: false },
-  ],
-  [
-    `{"type":"demo_check","different_receipt":true}`,
-    { type: "demo_check", different_receipt: true },
-  ],
-  [`{"type":"demo_recipient"}`, { type: "demo_recipient" }],
-  [
-    `{"type":"panic","scope":"current","confirmed":true}`,
-    { type: "panic", scope: "current", confirmed: true },
-  ],
-  [
-    `{"type":"set_duress","current":"a","phrase":"b","confirmation":"c"}`,
-    { type: "set_duress", current: "a", phrase: "b", confirmation: "c" },
-  ],
-  [`{"type":"clear_duress"}`, { type: "clear_duress" }],
-] as const satisfies readonly (readonly [string, Action])[];
-
-// Si `types.ts` gana una acción sin instantánea, esto no compila.
-type Uncovered<All, Seen> = [Exclude<All, Seen>] extends [never] ? true : never;
-const everyAction: Uncovered<
-  Action["type"],
-  (typeof ACTIONS)[number][1]["type"]
-> = true;
+/**
+ * Una muestra por acción. El tipo exige una entrada por cada `type` de
+ * `Action`, ninguna de más, y que cada una sea una acción válida de ese tipo.
+ */
+const ACTIONS = {
+  status: { type: "status" },
+  interact: { type: "interact" },
+  home: { type: "home" },
+  lock: { type: "lock" },
+  select_mode: { type: "select_mode", mode: "viewer" },
+  unlock: { type: "unlock", phrase: "frase", confirmation: "otra" },
+  list: { type: "list", page: 3 },
+  open_case: { type: "open_case", id: "caso" },
+  import: { type: "import", filter: "Conversación" },
+  review_page: { type: "review_page", page: 2, query: "busca" },
+  mark_barrier: { type: "mark_barrier", record: 7 },
+  set_date_order: { type: "set_date_order", day_first: true },
+  prepare_range: { type: "prepare_range", start: 4, end: 9 },
+  accept_range: {
+    type: "accept_range",
+    boundaries: true,
+    participants: false,
+    warnings: true,
+  },
+  preview_initial: { type: "preview_initial", label: "rótulo", slots: [1, 5] },
+  commit: {
+    type: "commit",
+    preview_id: "vista",
+    confirm_all: true,
+    codes: true,
+  },
+  choose_exchange: { type: "choose_exchange", filter: "Archivo" },
+  codes_done: { type: "codes_done" },
+  scan_start: { type: "scan_start" },
+  scan_frame: { type: "scan_frame", width: 64, height: 48, luma: "AAEC" },
+  scan_cancel: { type: "scan_cancel" },
+  accept_delivery: { type: "accept_delivery", preview_id: "vista" },
+  decide: {
+    type: "decide",
+    preview_id: "vista",
+    approve: true,
+    confirm_all: false,
+    codes: true,
+  },
+  request: { type: "request", position: 12, codes: true },
+  compare: { type: "compare", id: "abc" },
+  cancel_request: { type: "cancel_request", position: 3 },
+  reactivate_request: { type: "reactivate_request", position: 4 },
+  retry: { type: "retry", operation: "op" },
+  delete: { type: "delete", confirmed: true },
+  share_again: { type: "share_again" },
+  discard: { type: "discard" },
+  demo: { type: "demo" },
+  demo_step: { type: "demo_step", approve: false },
+  demo_check: { type: "demo_check", different_receipt: true },
+  demo_recipient: { type: "demo_recipient" },
+  panic: { type: "panic", scope: "current", confirmed: true },
+  set_duress: {
+    type: "set_duress",
+    current: "a",
+    phrase: "b",
+    confirmation: "c",
+  },
+  clear_duress: { type: "clear_duress" },
+} satisfies { [K in Action["type"]]: Action & { type: K } };
 
 it("contrato: cada acción que envía la interfaz es el JSON que lee el núcleo", () => {
-  expect(everyAction).toBe(true);
-  const declared = /const ACTIONS: \[\(&str, Check\); (\d+)\]/.exec(golden);
-  expect(Number(declared?.[1])).toBe(ACTIONS.length);
-  for (const [json, action] of ACTIONS) {
-    expect(literals).toContain(json);
-    expect(JSON.stringify(action)).toBe(json);
-  }
+  expect(ACTIONS).toEqual(golden.actions);
 });

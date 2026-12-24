@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lectura con la cámara, pantalla en vertical: la imagen ocupa el alto que
+     dejan las instrucciones y el botón. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/scan"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:accessibilityPaneTitle="@string/scan_title"
+    android:orientation="vertical"
+    android:padding="20dp"
+    android:visibility="gone">
+
+    <TextView
+        style="@style/Heading"
+        android:text="@string/scan_title" />
+
+    <TextView
+        style="@style/Body"
+        android:text="@string/scan_hint" />
+
+    <TextView
+        android:id="@+id/scan_status"
+        style="@style/Body"
+        android:accessibilityLiveRegion="polite"
+        android:text="@string/scan_waiting"
+        android:textStyle="bold" />
+
+    <FrameLayout
+        android:id="@+id/preview"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginBottom="12dp"
+        android:layout_weight="1"
+        android:contentDescription="@string/camera_preview" />
+
+    <Button
+        android:id="@+id/scan_cancel"
+        style="@style/Action"
+        android:text="@string/scan_cancel" />
+</LinearLayout>

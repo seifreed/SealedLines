@@ -76,6 +76,7 @@
     <string name="reject_proto_consent_required">Confirma que tot eth tram demorarà visible</string>
     <string name="reject_proto_filler">Aguesta posicion qu\'ei de plenatge: non i a cap de messatge entà compartir</string>
     <string name="reject_mobile_internal">Non s\'a pogut mostrar eth resultat</string>
+    <string name="reject_mobile_unreadable">Era aplicacion non compren eth resultat dera comprovacion. Eth liurament non se da per comprovat</string>
     <string name="reject_unknown">Non s\'a pogut comprovar eth liurament</string>
 
     <!-- Avisos del lector de códigos, por código -->

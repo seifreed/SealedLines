@@ -1,6 +1,6 @@
 //! Vista de consentimiento: lo que se revisa antes de aprobar una salida o
 //! aceptar una entrada.
-use super::line::{Exposure, Line, shown_lines};
+use super::line::{Exposure, Line, revealed_positions, shown_lines};
 use sealedlines_protocol::{Operation, SourceCase, SourcePreview, VisibleLine};
 use serde::Serialize;
 
@@ -47,6 +47,8 @@ pub struct PreviewView {
     /// Lo que quedaría a la vista en total, con las mismas posiciones que
     /// `lines`: las dos se pintan una junto a otra.
     pub cumulative: Vec<Line>,
+    /// Posiciones de `cumulative` que quedarían autorizadas a quien recibe.
+    pub authorized: Vec<u16>,
     /// Posiciones que se añaden.
     pub positions: Vec<u16>,
     /// Aprobar dejaría todo el tramo a la vista.
@@ -72,6 +74,7 @@ impl PreviewView {
             label: Some(source.recipient_label().into()),
             lines: preview.output().iter().cloned().map(Line::from).collect(),
             cumulative: shown_lines(source.receipt_with(preview.cumulative())),
+            authorized: preview.cumulative().to_vec(),
             positions: preview
                 .output()
                 .iter()
@@ -94,6 +97,7 @@ impl PreviewView {
             label: None,
             lines: Vec::new(),
             cumulative: Vec::new(),
+            authorized: Vec::new(),
             positions,
             all_visible: false,
             previously_denied: false,
@@ -107,6 +111,7 @@ impl PreviewView {
             purpose: Purpose::Retry,
             receipt_id,
             label: None,
+            authorized: revealed_positions(&lines),
             cumulative: lines.clone(),
             lines,
             positions,

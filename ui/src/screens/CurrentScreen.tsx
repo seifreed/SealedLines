@@ -52,7 +52,12 @@ const ROUTES: Routes = {
     />
   ),
   import: (screen, { controller, forms }) => (
-    <ImportScreen screen={screen} form={forms.import} send={controller.send} />
+    <ImportScreen
+      screen={screen}
+      search={forms.search}
+      span={forms.span}
+      send={controller.send}
+    />
   ),
   range: (screen, { controller, forms }) => (
     <RangeScreen screen={screen} form={forms.range} send={controller.send} />
@@ -61,7 +66,8 @@ const ROUTES: Routes = {
     <DraftScreen
       screen={screen}
       limits={controller.view.limits}
-      form={forms.draft}
+      recipient={forms.recipient}
+      selection={forms.draft}
       send={controller.send}
     />
   ),

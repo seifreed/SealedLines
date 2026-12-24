@@ -27,13 +27,15 @@ import {
  */
 
 /**
- * Lee un sobre de entrega. En la versión 2 exige, antes de cualquier firma, que el contenido
- * declare esa misma versión: un sobre v2 con una entrega de otra versión no cumple su contrato.
+ * Lee el sobre del archivo que ocupa un lugar de entrega (inicial o ampliación). Devuelve el sobre
+ * que haya, también una petición: su tipo lo comprueba quien conoce la posición del archivo. Si
+ * es una entrega de la versión 2 exige, antes de cualquier firma, que el contenido declare esa
+ * misma versión: un sobre v2 con una entrega de otra versión no cumple su contrato.
  * @param {Validators} validators
  * @param {Uint8Array} bytes
- * @returns {Envelope} Sobre válido; su tipo lo comprueba quien conoce la posición del archivo.
+ * @returns {Envelope} Sobre válido, de cualquier tipo.
  */
-export function readDeliveryEnvelope(validators, bytes) {
+export function readEnvelopeForDelivery(validators, bytes) {
   const envelope = readDocument(validators, "envelope", bytes);
   if (envelope.v === 2 && typeof envelope.delivery === "string") {
     const declared = declaredVersion(envelope.delivery);

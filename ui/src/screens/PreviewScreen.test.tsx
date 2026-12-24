@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import {
   expectAccessible,
   exposureOf,
@@ -128,6 +128,7 @@ it("una ampliación avisa de que no prueba identidad y se puede autorizar o dene
           purpose: "grant",
           lines,
           cumulative: [...lines, revealed(3, "B", "Ya compartido")],
+          authorized: [2, 3],
           previously_denied: true,
           exposure: exposureOf({
             total: 3,
@@ -203,4 +204,29 @@ it("una entrega recibida se guarda sin etiqueta ni aviso de reenvío", async () 
       { type: "accept_delivery", preview_id: "ticket" },
     ]),
   );
+});
+
+it("lo autorizado lo dice la proyección: la pantalla no lo deduce de lo que el acumulado enseña", async () => {
+  const lines = [revealed(2, "A", "Contexto ficticio")];
+  await show(
+    open(
+      {
+        type: "preview",
+        preview: previewOf({
+          purpose: "grant",
+          positions: [],
+          lines,
+          cumulative: [...lines, revealed(3, "B", "Otro ficticio")],
+          authorized: [3],
+        }),
+      },
+      "source",
+    ),
+  );
+  const cumulative = within(
+    screen.getByRole("heading", { name: "Acumulado tras autorizar" })
+      .parentElement ?? document.body,
+  );
+  expect(cumulative.getAllByText("Ya autorizado")).toHaveLength(1);
+  expect(cumulative.getAllByText("Solo tú")).toHaveLength(1);
 });

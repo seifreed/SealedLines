@@ -16,6 +16,7 @@ export const caseFile = {
     channel:
       "Cotéjalo por otro canal de confianza. No se consulta ningún servicio.",
     copy: "Copiar identificador",
+    copied: "Identificador copiado.",
   },
   comparison: {
     label: "Estado del cotejo",

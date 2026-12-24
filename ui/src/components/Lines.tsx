@@ -57,11 +57,13 @@ export function Lines({
     <ol className="messages" aria-label={label ?? t.label}>
       {lines.map((line) => (
         <li key={line.position} className={line.kind}>
-          <span
-            className="position"
-            aria-label={format.text(t.position, { position: line.position })}
-          >
-            {pos(line.position)}
+          <span className="position">
+            {/* Un `span` no admite nombre accesible: el lector de pantalla
+                lee el texto oculto y no las dos cifras sueltas. */}
+            <span aria-hidden="true">{pos(line.position)}</span>
+            <span className="visually-hidden">
+              {format.text(t.position, { position: line.position })}
+            </span>
           </span>
           {line.kind === "private" ? (
             <p>{t.private}</p>

@@ -69,7 +69,7 @@ it("fuente: ve el tramo completo, lo ya autorizado como lo verá quien recibe y 
   );
   await waitFor(() =>
     expect(requested()).toEqual([
-      { type: "choose_exchange" },
+      { type: "choose_exchange", filter: "Archivo SealedLines" },
       { type: "scan_start" },
       { type: "share_again" },
     ]),
@@ -142,14 +142,24 @@ it("el identificador completo se copia; si el sistema lo impide, se explica cóm
   const copied = vi.fn(() => Promise.resolve());
   clipboard(copied);
   const copy = screen.getByRole("button", { name: "Copiar identificador" });
+  const announced = () =>
+    screen
+      .getAllByRole("status")
+      .map((status) => status.textContent)
+      .filter(Boolean);
+  expect(announced()).toEqual([]);
   await user.click(copy);
   expect(copied).toHaveBeenCalledExactlyOnceWith("RECIBO_FICTICIO");
   expect(screen.queryByRole("alert")).toBeNull();
+  // Copiar no cambia nada a la vista: se anuncia a quien no la ve.
+  await waitFor(() => expect(announced()).toEqual(["Identificador copiado."]));
   clipboard(() => Promise.reject(new Error("Fallo ficticio")));
   await user.click(copy);
   expect((await screen.findByRole("alert")).textContent).toBe(
     "Selecciona el identificador y cópialo con el teclado.",
   );
+  // Y un fallo retira el anuncio de la copia anterior.
+  expect(announced()).toEqual([]);
 });
 
 it("fuente: lo que ve quien recibe es lo que proyecta el núcleo, no una cuenta de la interfaz", async () => {
@@ -166,5 +176,7 @@ it("fuente: lo que ve quien recibe es lo que proyecta el núcleo, no una cuenta 
   const shown = await screen.findByRole("list", {
     name: "Acumulado autorizado",
   });
-  expect(shown.textContent).toBe("01Mensaje privado02Mensaje privado");
+  expect(shown.textContent).toBe(
+    "01Posición 1Mensaje privado02Posición 2Mensaje privado",
+  );
 });

@@ -13,12 +13,18 @@ import {
   contentPolicy,
   inlineContent,
 } from "../../../scripts/verify-html/page.mjs";
+import { CODES, isVerdict } from "../../errors.mjs";
 import { MAX_FILE } from "../../limits.mjs";
 import { builder } from "../dom.mjs";
 import { TEXTS } from "../texts.mjs";
-import { resultView } from "../view.mjs";
+import { failureView, resultView } from "../view.mjs";
 import { EXAMPLES, example, html } from "./built.mjs";
-import { check, openPage, showMessages, shown } from "./page.mjs";
+import { check, one, openPage, showMessages, shown } from "./page.mjs";
+
+/**
+ * @import { ErrorCode } from "../../errors.mjs"
+ * @import { ChainResult } from "../../types.mjs"
+ */
 
 const CLI = fileURLToPath(new URL("../../cli.mjs", import.meta.url));
 const REJECTION = /^No se pudo verificar \((E_[A-Z_]+)(?:, archivo (\d))?\)\./;
@@ -230,7 +236,8 @@ test("vista: el contenido de un recibo se pinta como texto y con los controles a
   });
   try {
     const hostile = '<img src=x onerror="alert(1)">\u202e\u0007\nfin';
-    const view = resultView(builder(window.document), TEXTS.es, {
+    /** @type {ChainResult} */
+    const result = {
       format: 1,
       receipt_id: "<b>referencia</b>",
       comparison: "pendiente",
@@ -238,9 +245,10 @@ test("vista: el contenido de un recibo se pinta como texto y con los controles a
         { kind: "private", position: 1 },
         { kind: "revealed", position: 2, alias: "<i>A</i>", text: hostile },
       ],
-    });
-    window.document.body.append(...view);
-    showMessages(window, "body");
+    };
+    const make = builder(window.document);
+    const text = { shown: true, toggle() {} };
+    window.document.body.append(...resultView(make, TEXTS.es, result, text));
     assert.equal(window.document.querySelector("img, b, i, script"), null);
     assert.equal(
       window.document.querySelector(".message")?.textContent,
@@ -250,6 +258,75 @@ test("vista: el contenido de un recibo se pinta como texto y con los controles a
       window.document.querySelector(".alias")?.textContent,
       "<i>A</i>",
     );
+  } finally {
+    window.close();
+  }
+});
+
+test("vista: la vista pinta lo que recibe; mostrar u ocultar no es estado suyo", () => {
+  const window = openPage("<!doctype html><title>vacía</title>", {
+    crypto: false,
+  });
+  try {
+    const { document } = window;
+    /** @type {ChainResult} */
+    const result = {
+      format: 1,
+      receipt_id: "referencia",
+      comparison: "pendiente",
+      lines: [{ kind: "revealed", position: 1, alias: "A", text: "Hola" }],
+    };
+    let asked = 0;
+    for (const shown of [false, true]) {
+      const text = { shown, toggle: () => (asked += 1) };
+      document.body.replaceChildren(
+        ...resultView(builder(document), TEXTS.es, result, text),
+      );
+      const toggle = one(document, "button", window.HTMLButtonElement);
+      assert.equal(toggle.getAttribute("aria-expanded"), String(shown));
+      assert.equal(
+        toggle.textContent,
+        shown ? TEXTS.es.hideText : TEXTS.es.showText,
+      );
+      assert.equal(document.querySelector(".message") !== null, shown);
+      // Pulsar solo avisa: lo que se ve no cambia hasta que se vuelva a pintar.
+      toggle.click();
+      assert.equal(document.querySelector(".message") !== null, shown);
+    }
+    assert.equal(asked, 2);
+  } finally {
+    window.close();
+  }
+});
+
+test("vista: «No válido» solo para un veredicto; lo demás es una comprobación que no se hizo", () => {
+  const window = openPage("<!doctype html><title>vacía</title>", {
+    crypto: false,
+  });
+  try {
+    const make = builder(window.document);
+    const texts = TEXTS.es;
+    /** @param {ErrorCode} code */
+    const title = (code) =>
+      failureView(make, texts, code, null)[0]?.querySelector("h3")?.textContent;
+    assert.deepEqual(
+      CODES.filter((code) => !isVerdict(code)),
+      [
+        "E_USAGE",
+        "E_READ",
+        "E_SCHEMAS_UNAVAILABLE",
+        "E_DEPENDENCIES",
+        "E_INTERNAL",
+      ],
+    );
+    for (const code of CODES)
+      assert.equal(
+        title(code),
+        isVerdict(code) ? texts.invalidTitle : texts.failedTitle,
+        code,
+      );
+    assert.equal(title("E_SCHEMAS_UNAVAILABLE"), "No se pudo comprobar");
+    assert.equal(title("E_OUTER_SIGNATURE"), "No válido");
   } finally {
     window.close();
   }

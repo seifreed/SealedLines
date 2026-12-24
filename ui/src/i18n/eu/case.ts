@@ -17,6 +17,7 @@ export const caseFile: Catalog["caseFile"] = {
     channel:
       "Erkatu konfiantzazko beste kanal baten bidez. Ez da inolako zerbitzurik kontsultatzen.",
     copy: "Identifikatzailea kopiatu",
+    copied: "Identifikatzailea kopiatu da.",
   },
   comparison: {
     label: "Erkaketaren egoera",

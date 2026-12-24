@@ -2,8 +2,10 @@
 // cifra o un hecho del núcleo. Las aplica `eslint.config.js`.
 //
 // Estas reglas miran la sintaxis: avisan de un descuido, no demuestran nada, y
-// quien quiera esquivarlas puede. La garantía está en los tipos, y lo que un
-// tipo puede impedir ya no tiene regla aquí:
+// quien quiera esquivarlas puede. Por eso son la única red de este tipo: no
+// las repite ninguna prueba que busque las mismas formas en las fuentes
+// (decisión 0030). La garantía está en los tipos, y lo que un tipo puede
+// impedir ya no tiene regla aquí:
 //   - los textos del núcleo no existen: llegan claves (`ipc/text.ts`), así que
 //     no hay frase que buscar con `includes` ni que comparar;
 //   - `error_code` es `Unread` en `ipc/types.ts`: leerlo no compila;
@@ -22,7 +24,7 @@ const STRING = ":matches(Literal[raw=/^[\"']/], TemplateLiteral)";
 
 /** Archivos que escriben lo que dice el núcleo o reconocen sus rechazos. */
 export const KEY_READERS = [
-  "ui/src/screens/coreText.ts",
+  "ui/src/components/coreText.ts",
   "ui/src/ipc/dispatch.ts",
 ];
 /**
@@ -33,7 +35,7 @@ export const KEY_READERS = [
 export const MESSAGE_KEY = {
   selector: "MemberExpression[property.name='key']",
   message:
-    "La clave de un mensaje del núcleo solo elige su texto, en screens/coreText.ts: para decidir, usa el campo de la proyección.",
+    "La clave de un mensaje del núcleo solo elige su texto, en components/coreText.ts: para decidir, usa el campo de la proyección.",
 };
 export const CORE_STATE = {
   // Los estados del núcleo solo se nombran como tipo en `ipc/types.ts`.
@@ -83,19 +85,6 @@ export const CATALOG_FIGURE = [
       "El catálogo no escribe cifras: las recibe como argumento y las interpola.",
   },
 ];
-/**
- * Una constante numérica de módulo en una pantalla o en un componente puede
- * ser un hecho del núcleo afirmado por la interfaz. Las cifras que sí son de
- * la interfaz (ritmos de captura y de animación) están juntas y explicadas
- * en `ui/src/lib/figures.ts`: ninguna pantalla queda exenta.
- */
-export const FIXED_FIGURE = {
-  selector:
-    "Program > :matches(VariableDeclaration, ExportNamedDeclaration > VariableDeclaration) > VariableDeclarator > Literal.init[raw=/^[0-9]/]",
-  message:
-    "Una cifra fija en una pantalla puede ser un hecho del núcleo: debe llegar en la proyección.",
-};
-
 /** Ningún texto visible se escribe en una pantalla o en un componente. */
 export const CATALOG_TEXT = [
   {

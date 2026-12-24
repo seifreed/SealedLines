@@ -1,71 +1,39 @@
 // Tipos de la medida de arquitectura; este módulo no contiene código.
 
 /**
- * Archivos de texto del repositorio: ruta relativa a la raíz, siempre con `/`, y su contenido.
- * Las medidas solo leen de aquí, nunca del disco.
- * @typedef {ReadonlyMap<string, string>} Tree
- */
-
-/**
  * Resultado de una medida: cada hallazgo es un incumplimiento. Cumple si no hay ninguno.
  * @typedef {object} Measure
- * @property {string} criterion Criterio al que pertenece (`C1`…`C10`).
+ * @property {string} criterion Criterio de la decisión 0018 al que pertenece (`C1`…`C10`).
  * @property {string} name Qué se mide.
  * @property {string[]} findings Incumplimientos, uno por línea del informe.
  */
 
 /**
- * Línea de un archivo que casa con un patrón.
- * @typedef {{ file: string, line: number, text: string }} Hit
+ * Dependencia que declara un paquete, según `cargo metadata`.
+ * @typedef {object} Dependency
+ * @property {string} name Nombre real del paquete, aunque el manifiesto lo renombre.
+ * @property {string | null} kind `null` (normal), `"dev"` o `"build"`.
+ * @property {string[]} features Características que activa.
+ * @property {string | null} source Registro u origen; `null` si es una ruta local.
  */
 
 /**
- * Archivos Rust según el árbol de módulos de cada crate.
- * @typedef {object} Modules
- * @property {string[]} production Los que se compilan en producción.
- * @property {string[]} gated Los que solo existen con `cfg(test)` o la característica `testing`.
- * @property {string[]} orphans Los que ningún módulo declara.
+ * Objetivo de compilación de un paquete, según `cargo metadata`.
+ * @typedef {object} Target
+ * @property {string} name
+ * @property {string[]} kinds `lib`, `bin`, `test`, `example`, `custom-build`…
+ * @property {boolean} test Si `cargo test` lo compila y ejecuta como pruebas.
+ * @property {string} source Archivo raíz, relativo a la raíz del área de trabajo y con `/`.
  */
 
 /**
- * Archivos de producción de cada capa.
- * @typedef {object} Layers
- * @property {string[]} domain `crates/protocol`.
- * @property {string[]} application `crates/app`.
- * @property {string[]} adapters `crates/store`.
- * @property {string[]} presentation `crates/desktop`.
- * @property {string[]} composition `src-tauri`.
- * @property {string[]} inner Dominio, aplicación y presentación: no tocan el sistema.
- * @property {string[]} outer Aplicación, adaptadores y presentación: no leen el formato.
- */
-
-/**
- * Dependencia de un paquete según `cargo metadata`.
- * @typedef {{ name: string, kind: string | null, features: string[] }} Dependency
- */
-
-/**
- * Paquete del área de trabajo según `cargo metadata --no-deps`.
- * @typedef {{ name: string, dependencies: Dependency[] }} Package
- */
-
-/**
- * Diagnóstico de Clippy: el lint y dónde salta.
- * @typedef {{ code: string, file: string, line: number, column: number }} Diagnostic
- */
-
-/**
- * Pase de Clippy con los argumentos literales del control.
- * @typedef {object} ClippyRun
- * @property {boolean} failed Si cargo terminó con error.
- * @property {string} output Salida `--message-format=json`.
- */
-
-/**
- * Ejecución de `cargo test --workspace --locked`.
- * @typedef {object} TestRun
- * @property {boolean} failed Si cargo terminó con error (o falta el registro que se esperaba).
- * @property {string} log Salida estándar y de error, en el orden en que se escribieron.
+ * Paquete del área de trabajo, según `cargo metadata --no-deps`.
+ * @typedef {object} Package
+ * @property {string} name
+ * @property {string} directory Carpeta del manifiesto, relativa a la raíz y con `/`.
+ * @property {Dependency[]} dependencies
+ * @property {string[]} defaults Características que el paquete activa por omisión.
+ * @property {Target[]} targets
  */
 
 /**
@@ -78,10 +46,8 @@
 /**
  * Todo lo que las medidas necesitan, ya leído: ninguna toca el disco ni lanza procesos.
  * @typedef {object} Inputs
- * @property {Tree} tree
- * @property {Package[]} packages
- * @property {ClippyRun} clippy
- * @property {TestRun} tests
+ * @property {Package[]} packages Paquetes del área de trabajo.
+ * @property {string[]} testFiles Archivos `tests/*.rs` de esos paquetes, relativos a la raíz.
  * @property {Contracts} contracts
  */
 

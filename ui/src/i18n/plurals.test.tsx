@@ -71,7 +71,7 @@ it("composición: un hueco sin dato se deja como está y el dato se escribe tal 
   expect(format.integer(50_000)).toBe("50 000");
   expect(formatFor("en").integer(50_000)).toBe("50,000");
   expect(formatFor("ca").integer(50_000)).toBe("50.000");
-  expect(format.megabytes(10_485_760)).toBe("10");
+  expect(format.mebibytes(10_485_760)).toBe("10");
   expect(format.hundredths(5)).toBe("0,05");
 });
 
@@ -182,7 +182,7 @@ it("plurales: el aranés usa su reserva: singular solo para el uno y enumeració
   expect(aranes.list(["02", "03", "04"])).toBe("02, 03 e 04");
   // Tampoco las cifras toman el formato del sistema: millares y coma decimal.
   expect(aranes.integer(50_000)).toBe("50 000");
-  expect(aranes.megabytes(1_572_864)).toBe("1,5");
+  expect(aranes.mebibytes(1_572_864)).toBe("1,5");
 });
 
 /** Conjunción con la que cada idioma cierra una enumeración. */

@@ -59,7 +59,7 @@ fn unreadable_import() -> (Desk, View) {
     let unreadable = desk.file("roto.txt");
     std::fs::write(&unreadable, b"\xff\xfe").unwrap();
     desk.offer(unreadable);
-    let view = desk.attempt(Action::Import {});
+    let view = desk.attempt(pick_transcript());
     (desk, view)
 }
 

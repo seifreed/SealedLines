@@ -71,7 +71,7 @@ fn share(desk: &mut Desk, ordinal: usize, name: &str, confirm_all: bool) -> (Cas
 /// El lector abre un archivo de intercambio y lo acepta.
 fn accept(desk: &mut Desk, file: &std::path::Path) -> View {
     desk.offer(file.to_owned());
-    let ticket = preview_id(desk.run(Action::ChooseExchange {}));
+    let ticket = preview_id(desk.run(pick_exchange()));
     desk.run(Action::AcceptDelivery(AcceptDelivery {
         preview_id: ticket,
     }))

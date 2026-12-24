@@ -236,3 +236,33 @@ it("idioma: el inicial sale de las preferencias del sistema y, si ninguna sirve,
   expect(toLocale("gl")).toBe("gl");
   expect(toLocale("fr")).toBeUndefined();
 });
+
+it("idioma: el diálogo nativo de archivos recibe el nombre de su filtro en el idioma activo", async () => {
+  const user = await showIn(
+    "en",
+    openView({ type: "cases", page: 0, cases: [], has_next: false }, "source"),
+  );
+  await user.click(
+    screen.getByRole("button", { name: CATALOGS.en.cases.import }),
+  );
+  await user.click(
+    screen.getByRole("button", { name: CATALOGS.en.cases.open.source }),
+  );
+  expect(requested()).toEqual([
+    { type: "import", filter: "Exported conversation" },
+    { type: "choose_exchange", filter: "SealedLines file" },
+  ]);
+});
+
+it.each(LOCALES)(
+  "idioma: los nombres de filtro en «%s» son una línea escrita que el núcleo admite",
+  (locale) => {
+    // El núcleo rechaza la acción con un nombre vacío, de varias líneas o de
+    // más de 64 caracteres (`DialogLabel::MAX_CHARS`).
+    for (const label of Object.values(CATALOGS[locale].dialogs)) {
+      expect(label.trim()).not.toBe("");
+      expect(label).not.toMatch(/\p{Cc}/u);
+      expect(Array.from(label).length).toBeLessThanOrEqual(64);
+    }
+  },
+);

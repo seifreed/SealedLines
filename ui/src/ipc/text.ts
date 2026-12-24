@@ -1,7 +1,7 @@
 // Lo que el núcleo dice a la persona, tal como cruza la frontera: claves
 // estables con sus datos, nunca un texto redactado. Repite las claves de
-// `crates/desktop/src/view/text.rs` y de `bridge.rs`; la prueba dorada
-// `crates/desktop/tests/ipc_golden_text.rs` fija las mismas grafías.
+// `crates/desktop/src/view/text.rs` y de `bridge.rs`; la dorada compartida
+// `crates/desktop/tests/golden/text.json` fija las mismas grafías.
 // El texto lo pone el catálogo del idioma activo al pintar. Motivo:
 // docs/decisions/0026-mensajes-por-clave.md.
 

@@ -1,0 +1,177 @@
+package org.sealedlines.verify;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.ByteArrayInputStream;
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.io.InputStream;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Hallazgo 23 de la cuarta auditoría: el documento lo sirve otra aplicación y
+ * cualquier fallo suyo es un archivo que no se pudo abrir, no un cierre.
+ */
+class DocumentReaderTest {
+    /** Contenido que anota si se cerró. */
+    private static final class Tracked extends ByteArrayInputStream {
+        boolean closed;
+
+        Tracked(byte[] bytes) {
+            super(bytes);
+        }
+
+        @Override
+        public void close() {
+            closed = true;
+        }
+    }
+
+    @Test
+    void documentIsReadAndClosed() throws IOException {
+        Tracked content = new Tracked(new byte[] {1, 2, 3});
+
+        byte[] read = new DocumentReader(() -> content).read(10);
+
+        assertArrayEquals(new byte[] {1, 2, 3}, read);
+        assertTrue(content.closed);
+    }
+
+    @Test
+    void documentIsReadOnlyUpToTheLimit() throws IOException {
+        Tracked content = new Tracked(new byte[] {1, 2, 3});
+
+        assertArrayEquals(new byte[] {1, 2}, new DocumentReader(() -> content).read(2));
+    }
+
+    @Test
+    void providerThatGivesNothingIsAReadFailure() {
+        assertThrows(IOException.class, () -> new DocumentReader(() -> null).read(10));
+    }
+
+    @Test
+    void providerThatCannotFindTheDocumentIsAReadFailure() {
+        DocumentReader reader =
+                new DocumentReader(
+                        () -> {
+                            throw new FileNotFoundException("no existe");
+                        });
+
+        assertThrows(FileNotFoundException.class, () -> reader.read(10));
+    }
+
+    @Test
+    void permissionWithdrawnIsAReadFailure() {
+        SecurityException denied = new SecurityException("sin permiso");
+        DocumentReader reader =
+                new DocumentReader(
+                        () -> {
+                            throw denied;
+                        });
+
+        assertSame(denied, assertThrows(IOException.class, () -> reader.read(10)).getCause());
+    }
+
+    @Test
+    void providerThatThrowsWhileOpeningIsAReadFailure() {
+        for (RuntimeException failure :
+                new RuntimeException[] {
+                    new IllegalArgumentException("uri desconocido"),
+                    new NullPointerException("fallo del proveedor"),
+                    new UnsupportedOperationException("no abre archivos"),
+                    new IllegalStateException("proveedor cerrado")
+                }) {
+            DocumentReader reader =
+                    new DocumentReader(
+                            () -> {
+                                throw failure;
+                            });
+
+            assertSame(failure, assertThrows(IOException.class, () -> reader.read(10)).getCause());
+        }
+    }
+
+    @Test
+    void providerThatThrowsWhileReadingIsAReadFailureAndItsContentIsClosed() {
+        boolean[] closed = new boolean[1];
+        InputStream broken =
+                new InputStream() {
+                    @Override
+                    public int read() {
+                        throw new IllegalStateException("tubería rota");
+                    }
+
+                    @Override
+                    public void close() {
+                        closed[0] = true;
+                    }
+                };
+
+        assertThrows(IOException.class, () -> new DocumentReader(() -> broken).read(10));
+        assertTrue(closed[0]);
+    }
+
+    @Test
+    void providerThatThrowsWhileClosingIsAReadFailure() {
+        InputStream stubborn =
+                new ByteArrayInputStream(new byte[] {1}) {
+                    @Override
+                    public void close() {
+                        throw new IllegalStateException("no se deja cerrar");
+                    }
+                };
+
+        assertThrows(IOException.class, () -> new DocumentReader(() -> stubborn).read(10));
+    }
+
+    /** De punta a punta: la aplicación vuelve al inicio con su aviso. */
+    @Test
+    void failingProviderLeavesTheAppAtHomeWithItsNotice() {
+        Presenter presenter =
+                new Presenter(
+                        new Presenter.Engine() {
+                            @Override
+                            public int fileLimit() {
+                                return 10;
+                            }
+
+                            @Override
+                            public int pixelLimit() {
+                                return 1;
+                            }
+
+                            @Override
+                            public String openFile(byte[] bytes) {
+                                throw new AssertionError("no hay nada que comprobar");
+                            }
+
+                            @Override
+                            public String scanFrame(int width, int height, byte[] luma) {
+                                throw new AssertionError("no se lee con la cámara");
+                            }
+
+                            @Override
+                            public String compare(String reference) {
+                                throw new AssertionError("no se coteja");
+                            }
+
+                            @Override
+                            public void reset() {}
+                        },
+                        Runnable::run,
+                        Runnable::run,
+                        Runnable::run);
+
+        presenter.open(
+                new DocumentReader(
+                        () -> {
+                            throw new IllegalArgumentException("proveedor ajeno");
+                        }));
+
+        assertSame(ViewState.Screen.HOME, presenter.state().screen);
+        assertSame(ViewState.Notice.FILE_UNREADABLE, presenter.state().notice);
+    }
+}

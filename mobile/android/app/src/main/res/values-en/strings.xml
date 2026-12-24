@@ -76,6 +76,7 @@
     <string name="reject_proto_consent_required">Confirm that the whole range will become visible</string>
     <string name="reject_proto_filler">That position is padding: there is no message to share</string>
     <string name="reject_mobile_internal">The result could not be shown</string>
+    <string name="reject_mobile_unreadable">The app cannot read the result of the check. The delivery is not treated as checked</string>
     <string name="reject_unknown">The delivery could not be verified</string>
 
     <!-- Avisos del lector de códigos, por código -->

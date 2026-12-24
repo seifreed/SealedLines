@@ -152,3 +152,67 @@ El aviso «Hecho» del teclado devuelve `true` cuando coteja y cierra el teclado
 - El fallo del complemento de Android con las variantes de idioma hay que volver a comprobarlo al subir su versión; `LanguagesTest` en dispositivo lo detecta.
 - Las pruebas en dispositivo no forman parte de `scripts/android.sh` ni de la integración continua: necesitan un emulador.
 - Las pruebas de la JVM usan la implementación de `org.json` de Maven Central, no la de Android; `CoreContractTest` cubre la de la plataforma en dispositivo.
+
+## Revisión del 2026-12-24: cuarta auditoría
+
+La auditoría de `planning/AUDITORIA-4-JS.md` puso a la aplicación un 8 con los hallazgos 22 a 25. Esta revisión los resuelve; lo que sigue sustituye a lo que arriba se contradiga.
+
+### Un informe que no se entiende entero es un rechazo (22)
+
+`Report` saltaba las posiciones que no eran un objeto, daba posición 0 a la que no traía número y aceptaba un «verified» sin lista de posiciones: la pantalla enseñaba «Entrega comprobada» con un recibo distinto del firmado.
+
+- `Fields` lee cada objeto del núcleo de forma estricta: solo los campos esperados y cada uno con su tipo, sin conversiones ni valores por defecto. Lo usan `Report`, `ScanEvent` y `Comparison`.
+- Un «verified» exige referencia no vacía y todas las posiciones, numeradas desde 1 y sin saltos, que es como las escribe el núcleo; una posición revelada trae alias y texto, y una privada, ninguno. Un campo desconocido también invalida el informe: la aplicación y el núcleo viajan en la misma APK, así que no hay versiones que conciliar, y enseñar como comprobado algo que trae un dato que nadie pinta es peor que rechazarlo.
+- El rechazo lleva un código propio, `MOBILE_UNREADABLE`, distinto de `MOBILE_INTERNAL` (que envía el núcleo si no puede escribir una proyección). Lo pone la aplicación, nunca el núcleo. Está en `codes.txt`, que ahora enumera 25 códigos; la prueba Rust comprueba además que ningún código propio coincide con uno del dominio. Tiene texto en los siete idiomas, sin revisar por hablantes nativos.
+- Una respuesta de lectura que no se entiende termina la lectura con ese rechazo (antes dejaba la cámara buscando para siempre), y un cotejo ilegible es `FAILED` con el mismo código, nunca una coincidencia.
+- Una excepción al llamar al núcleo (`jni` convierte sus fallos en `RuntimeException`) es un rechazo `MOBILE_INTERNAL`; antes cerraba el proceso en el hilo del núcleo.
+- Alternativa descartada: tolerar campos desconocidos por compatibilidad futura. No hay compatibilidad que proteger y contradice «lo que no se entiende es un rechazo».
+
+### Proveedor de documentos ajeno (23)
+
+La actividad está exportada para «Abrir con», así que el documento lo sirve cualquier aplicación. Las excepciones de su proveedor que cruzan de proceso (`IllegalStateException`, `IllegalArgumentException`, `NullPointerException`, `UnsupportedOperationException`, `SecurityException`) llegaban al hilo de lectura y cerraban la aplicación. `DocumentReader` convierte cualquier `RuntimeException` de la apertura, la lectura o el cierre en fallo de lectura: «No se pudo abrir ese archivo». Recibe la apertura como una función, así que se prueba en la JVM.
+
+### Referencia y cotejo, anuncios, núcleo y sensor (24)
+
+- **Giro con el cotejo hecho.** La referencia escrita vive en `ViewState` junto al resultado de cotejarla, solo en memoria. Sobreviven juntas al giro, y corregir la referencia retira el resultado, que era de otra. Un cotejo que llega cuando la referencia ya es otra se descarta. Alternativa descartada: borrar el resultado al girar; se perdía un dato que la persona acababa de obtener.
+- **Anuncios repetidos.** El `Presenter` no vuelve a pintar el mismo progreso o el mismo aviso, y `Labels` solo escribe en un rótulo cuando su texto cambia. El veredicto se anuncia una vez, como título de su panel; su rótulo ya no es además región viva.
+- **`Presenter.Engine`.** Los dos límites del núcleo son métodos del puerto. `Scanner` y `DocumentReader` ya no llaman a `Core`; solo lo hace `NativeEngine`.
+- **Orientación del sensor.** `PreviewGeometry` calcula el giro de la imagen con `SENSOR_ORIENTATION`, el giro real de la pantalla y el sentido de la cámara, y da a la vista previa el mayor tamaño que conserva la proporción. El sistema gira por su cuenta el contenido de un `SurfaceView`; la aplicación solo decide el tamaño. La vista previa se coloca cuando su hueco tiene medida (antes podía colocarse con el tamaño de la imagen si la pantalla aún no se había medido) y se reajusta si cambia.
+- La pantalla de lectura tiene una disposición apaisada (`layout-land/pane_scan.xml`): con las piezas en columna a la imagen le quedaba una franja de un tercio del alto.
+
+### Pruebas de lo que no las tenía (25)
+
+| Clase                         | Lógica sacada a Java puro                                           | Prueba                                                                   |
+| ----------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `Screens`                     | `CameraGate`: cuándo se enciende y se suelta la cámara              | `CameraGateTest` (JVM); `MainActivityTest`, `ScanScreenTest`, `LabelsTest` |
+| `ReportView`                  | `Texts.comparison`; la referencia pasa al `Presenter`               | `TextsTest`, `PresenterTest` (JVM); `MainActivityTest`                   |
+| `Scanner`                     | `PreviewGeometry`                                                   | `PreviewGeometryTest` (JVM); `ScanScreenTest`                            |
+| `MainActivity`, `LanguageMenu` | Nada más que extraer: reciben al sistema y delegan                 | `MainActivityTest`                                                       |
+| `BackNavigation`              | Nada más que extraer                                                | `MainActivityTest`, `ScanScreenTest`, por tecla y por aviso              |
+| `DocumentReader`              | Recibe la apertura como función                                     | `DocumentReaderTest` (JVM); `MainActivityTest`                           |
+
+Las pruebas en dispositivo usan solo la instrumentación de la plataforma (`Instrumentation`, `UiAutomation`), sin dependencias nuevas: `verification-metadata.xml` no cambia. La APK de pruebas declara un proveedor de documentos (`ForeignDocuments`) que corre en otro proceso y con otro usuario, como una aplicación ajena de verdad. `VerifyApplication.engine(…)` es la costura por la que una prueba sustituye el verificador para inyectar respuestas que el núcleo real no da; la aplicación no la llama.
+
+Android Lint revisa también las fuentes de prueba (`checkTestSources`).
+
+### Otros cambios del repaso
+
+- Una cámara que falla antes de abrirse se cierra una sola vez (`CameraFeed` la cerraba dos veces si ya la tenía la lectura).
+- Los textos de un cotejo salen de `Texts`, como el resto.
+
+### Pruebas de la revisión
+
+- `cargo test -p sealedlines-mobile`: 24 pruebas.
+- JVM, `testDebugUnitTest`: 220 pruebas JUnit.
+- Dispositivo, `connectedDebugAndroidTest`: 58 pruebas (57 ejecutadas y 1 omitida por versión en cada emulador), en emuladores propios de Android 15 (API 35) y Android 17 (API 37), ARM64, con la cámara de la escena virtual:
+  - entrega servida por otra aplicación, copia alterada, petición y ampliación;
+  - proveedor que lanza cada una de las cinco excepciones o no tiene el documento, y la aplicación sigue comprobando después;
+  - informe con una posición ilegible y núcleo que lanza una excepción, inyectados;
+  - giro real de la pantalla con el cotejo hecho (coincide y difiere) y con la referencia a medias;
+  - lectura con la cámara en las cuatro orientaciones: la vista previa conserva la proporción de la imagen girada (calculada en la prueba con la fórmula de la documentación de `camera2`, no con el código de la aplicación), siguen llegando imágenes y la lectura es la misma; media vuelta no recrea la pantalla ni suelta la cámara;
+  - «atrás» desde el veredicto, desde la lectura y en el inicio: por tecla en Android 15 y por `OnBackInvokedCallback` en Android 17;
+  - selector de idioma.
+- Cada corrección se comprobó al revés: con el código anterior fallan 43 pruebas de `ReportTest`; quitando por separado la captura de `RuntimeException`, la proporción de la vista previa, la referencia en el estado, la lectura estricta o la escritura condicional de los rótulos, fallan las pruebas en dispositivo correspondientes (la del proveedor, con la `IllegalStateException` del proveedor en el hilo de lectura).
+- A mano, en el emulador de Android 15: capturas de la pantalla de lectura en las cuatro orientaciones; la imagen de la escena conserva su posición respecto al panel y su proporción en las cuatro.
+- `sh scripts/android.sh --lint`, sin supresiones.
+- Sin ejecutar: un teléfono real y su cámara, un dispositivo con el sensor montado a 0, 180 o 270 grados (el del emulador está a 90; los demás casos solo se prueban en la JVM), la cámara delantera, Android 10 a 14 y 16, TalkBack (se prueba que el rótulo no se reescribe, no lo que el lector dice), dispositivos con páginas de 16 KiB y las ABI `armeabi-v7a` y `x86_64`.

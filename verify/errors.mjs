@@ -1,6 +1,5 @@
 // Códigos estables de diagnóstico. Cada comprobación recibe el suyo en el punto de llamada;
 // ninguno se deriva de los datos leídos. La tabla comentada está en verify/README.md.
-import { MAX_FILE } from "./limits.mjs";
 
 export const CODES = Object.freeze(
   /** @type {const} */ ([
@@ -39,6 +38,49 @@ export const CODES = Object.freeze(
 /** Los tres archivos de una cadena, en orden. */
 export const FILE_INDEXES = /** @type {const} */ ([1, 2, 3]);
 
+/**
+ * Qué comunica un código: `rejected`, que lo aportado no supera la comprobación; `unchecked`, que
+ * la comprobación no llegó a hacerse y no hay resultado sobre el recibo.
+ * @typedef {"rejected" | "unchecked"} CodeMeaning
+ */
+
+/**
+ * Significado de cada código. El tipo exige una entrada por código: uno nuevo sin clasificar no
+ * supera la comprobación de tipos.
+ * @type {Readonly<Record<ErrorCode, CodeMeaning>>}
+ */
+const MEANINGS = Object.freeze({
+  E_USAGE: "unchecked",
+  E_READ: "unchecked",
+  E_SIZE: "rejected",
+  E_ENCODING: "rejected",
+  E_JSON: "rejected",
+  E_SCHEMA: "rejected",
+  E_KIND: "rejected",
+  E_KEY: "rejected",
+  E_OUTER_SIGNATURE: "rejected",
+  E_RECEIPT_SIGNATURE: "rejected",
+  E_PROFILE: "rejected",
+  E_RECEIPT_ID: "rejected",
+  E_SD_JWT: "rejected",
+  E_DISCLOSURE: "rejected",
+  E_POSITION: "rejected",
+  E_CHAIN: "rejected",
+  E_REQUEST_MISMATCH: "rejected",
+  E_RECEIPT_MISMATCH: "rejected",
+  E_SCHEMAS_UNAVAILABLE: "unchecked",
+  E_DEPENDENCIES: "unchecked",
+  E_INTERNAL: "unchecked",
+});
+
+/**
+ * El código es un veredicto sobre lo aportado. Si no, la comprobación no llegó a hacerse: faltó
+ * un archivo, no se pudo leer o falló la propia herramienta.
+ * @param {ErrorCode} code
+ * @returns {boolean}
+ */
+export const isVerdict = (code) => MEANINGS[code] === "rejected";
+
 const MESSAGE = "Formato o contexto no válido";
 
 /**
@@ -69,15 +111,6 @@ export class VerifyError extends Error {
  */
 export function check(condition, code) {
   if (!condition) throw new VerifyError(code);
-}
-
-/**
- * Un archivo de intercambio no supera el tamaño máximo. Lo comprueban igual quien lee de disco
- * y quien recibe el archivo del navegador, antes de cargar su contenido.
- * @param {number} size Tamaño en bytes.
- */
-export function checkFileSize(size) {
-  check(size <= MAX_FILE, "E_SIZE");
 }
 
 /**

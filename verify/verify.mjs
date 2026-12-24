@@ -7,8 +7,11 @@ import { loadValidators } from "./schemas.mjs";
  * @import { ChainResult, Documents } from "./types.mjs"
  */
 
-export { CODES, VerifyError } from "./errors.mjs";
+export { CODES, VerifyError, isVerdict } from "./errors.mjs";
 export { MAX_FILE } from "./limits.mjs";
+
+/** El núcleo con los contratos de `schemas/`, que se compilan al primer uso. */
+const verifier = () => createVerifier(loadValidators());
 
 /**
  * Verifica una entrega inicial y, opcionalmente, un par petición/ampliación sobre ella. Es el
@@ -26,7 +29,7 @@ export async function verifyChain(
   grantBytes = null,
   expectedReceipt = null,
 ) {
-  return createVerifier(loadValidators()).verifyChain(
+  return verifier().verifyChain(
     initialBytes,
     requestBytes,
     grantBytes,
@@ -44,4 +47,4 @@ export async function verifyChain(
  * @throws {VerifyError} `E_SIZE`, `E_ENCODING`, `E_JSON`, `E_SCHEMA` o `E_SCHEMAS_UNAVAILABLE`.
  */
 export const readDocument = (name, bytes, options) =>
-  createVerifier(loadValidators()).readDocument(name, bytes, options);
+  verifier().readDocument(name, bytes, options);

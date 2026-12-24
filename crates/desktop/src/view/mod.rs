@@ -162,6 +162,9 @@ pub enum Screen {
     Import {
         /// Página, desde 0.
         page: usize,
+        /// Búsqueda que produjo esta lista; vacía si no se filtra. Pasar de
+        /// página es pedir otra página de esta misma búsqueda.
+        query: String,
         /// Registros de la conversación.
         total: usize,
         /// Fuente detectada.

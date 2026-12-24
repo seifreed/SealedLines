@@ -3,7 +3,7 @@
 //! búsqueda y la paginación son del caso de uso; aquí se piden y se pintan.
 use super::super::{
     LOG_TARGET,
-    action::DesktopMode,
+    action::{DesktopMode, payload::DialogLabel},
     controller::{Controller, Dialogs, FileKind},
     failure::Failure,
     view::{ImportWarning, RangeBounds, ReviewRow, Screen, private_lines},
@@ -11,9 +11,13 @@ use super::super::{
 use sealedlines_protocol::transcript::{Confirmations, DateOrder};
 
 impl Controller {
-    pub(super) fn import(&mut self, dialogs: &dyn Dialogs) -> Result<(), Failure> {
+    pub(super) fn import(
+        &mut self,
+        filter: &DialogLabel,
+        dialogs: &dyn Dialogs,
+    ) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
-        let path = dialogs.open(FileKind::Transcript);
+        let path = dialogs.open(FileKind::Transcript, filter);
         tracing::info!(
             target: LOG_TARGET,
             event_name = "import.started",
@@ -51,6 +55,7 @@ impl Controller {
         );
         self.display.screen = Screen::Import {
             page,
+            query: query.to_owned(),
             total: import.records().len(),
             profile: import.profile().into(),
             date_order: import.date_order().map(Into::into),

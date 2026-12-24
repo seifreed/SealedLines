@@ -2,33 +2,7 @@ import { useState } from "react";
 import { useMessages } from "../i18n/I18nProvider";
 import type { Action, Limits } from "../ipc/types";
 import { Modal } from "./Modal";
-
-function PhraseField({
-  label,
-  minLength,
-  value,
-  onChange,
-}: {
-  label: string;
-  minLength: number;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label>
-      {label}
-      <input
-        type="password"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        autoComplete="off"
-        spellCheck={false}
-        minLength={minLength}
-        required
-      />
-    </label>
-  );
-}
+import { PhraseField } from "./PhraseField";
 
 /** Frase de coacción del modo abierto. Las frases no salen de este diálogo. */
 export function DuressDialog({

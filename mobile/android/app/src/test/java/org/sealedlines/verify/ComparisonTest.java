@@ -30,8 +30,25 @@ class ComparisonTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "no es JSON", "{}", "{\"status\":\"otro\"}"})
+    @ValueSource(
+            strings = {
+                "",
+                "no es JSON",
+                "{}",
+                "{\"status\":\"otro\"}",
+                "{\"status\":\"matched\",\"otro\":1}",
+                "{\"status\":\"mismatch\"}",
+                "{\"status\":\"mismatch\",\"code\":7}"
+            })
     void whatIsNotUnderstoodIsNeverAMatch(String json) {
-        assertEquals(Comparison.Status.UNAVAILABLE, Comparison.parse(json).status);
+        Comparison result = Comparison.parse(json);
+
+        assertEquals(Comparison.Status.FAILED, result.status);
+        assertEquals(Report.UNREADABLE, result.code);
+    }
+
+    @Test
+    void missingAnswerIsNeverAMatch() {
+        assertEquals(Comparison.Status.FAILED, Comparison.parse(null).status);
     }
 }

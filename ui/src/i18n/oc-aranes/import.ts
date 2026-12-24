@@ -11,7 +11,7 @@ export const importHelp: Catalog["importHelp"] = {
     header:
       "Non arreconeishem cap aguest fichèr coma ua convèrsa exportada de WhatsApp. Es sues linhes non comencen cap damb era data, era ora e eth nòm coma en ua exportacion.",
     json: "Non arreconeishem cap aguest fichèr coma un chat exportat de Telegram. Que li cau èster eth fichèr result.json d'un solet chat, non cap de tot eth compde.",
-    size: "Eth fichèr qu'ocupe mès de {megabytes} MB. Non n'auem cap liejut sonque ua part: non s'a liejut arren.",
+    size: "Eth fichèr qu'ocupe mès de {mebibytes} MiB. Non n'auem cap liejut sonque ua part: non s'a liejut arren.",
     count:
       "Era convèrsa qu'a mès de {records} messatges. Non n'auem cap liejut sonque ua part: non s'a liejut arren.",
   },

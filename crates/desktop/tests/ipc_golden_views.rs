@@ -1,6 +1,12 @@
 //! Prueba dorada del contrato IPC, proyecciones: el JSON que la interfaz
 //! recibe (`View`), con su envoltura y cada pantalla. Cualquier cambio de
 //! etiqueta, campo u orden rompe esta prueba antes de llegar a la interfaz.
+//! Cada proyección es además una entrada de `golden/views.json`, que las
+//! pruebas de la interfaz comparan con sus tipos (decisión 0030): cambiar un
+//! lado sin el otro deja en rojo a uno de los dos.
+mod shared;
+mod written;
+
 use sealedlines_desktop::{
     CaseSummary, CaseView, CodeMatrix, Comparison, DateOrder, DemoPhase, DemoScript, DesktopMode,
     Exposure, Help, ImportReason, ImportWarning, Limits, Line, Notice, OperationKind, PreviewView,
@@ -21,10 +27,54 @@ fn view(screen: Screen) -> View {
     }
 }
 
-/// JSON de la vista. Si no se pudiera serializar, la cadena vacía hace
-/// fallar la comparación con el texto dorado.
-fn json(view: &View) -> String {
-    serde_json::to_string(view).unwrap_or_default()
+/// Entradas de `golden/views.json`, en orden alfabético.
+const SHARED: [&str; 12] = [
+    "case",
+    "cases",
+    "codes",
+    "demo",
+    "draft",
+    "home_refused",
+    "import",
+    "import_telegram",
+    "preview",
+    "range",
+    "scan",
+    "unlock_viewer",
+];
+
+/// La vista se escribe como la entrada `name` de la dorada compartida, que
+/// es la única copia del JSON esperado.
+fn assert_golden(name: &str, view: &View) {
+    assert!(golden_entries(&view.screen).contains(&name), "{name}");
+    let shared = shared::read(include_str!("golden/views.json"));
+    assert_eq!(&written::written(view), shared.entry(name), "{name}");
+}
+
+/// Casos dorados que enseñan cada pantalla. Sin comodín: una pantalla nueva
+/// no compila hasta nombrar aquí el suyo, que debe estar en [`SHARED`] y, por
+/// tanto, en la dorada.
+fn golden_entries(screen: &Screen) -> &'static [&'static str] {
+    match screen {
+        Screen::Home {} => &["home_refused"],
+        Screen::Unlock { .. } => &["unlock_viewer"],
+        Screen::Cases { .. } => &["cases"],
+        Screen::Import { .. } => &["import", "import_telegram"],
+        Screen::Range { .. } => &["range"],
+        Screen::Draft { .. } => &["draft"],
+        Screen::Case { .. } => &["case"],
+        Screen::Preview { .. } => &["preview"],
+        Screen::Codes { .. } => &["codes"],
+        Screen::Scan { .. } => &["scan"],
+        Screen::Demo { .. } => &["demo"],
+    }
+}
+
+/// La dorada compartida no trae ninguna proyección que el núcleo no escriba.
+#[test]
+fn ipc_golden_shared_views_are_the_ones_asserted_here() {
+    let shared = shared::read(include_str!("golden/views.json"));
+    assert_eq!(shared.names(), SHARED);
 }
 
 fn lines() -> Vec<Line> {
@@ -38,8 +88,6 @@ fn lines() -> Vec<Line> {
     ]
 }
 
-const LINES: &str = r#"[{"kind":"private","position":1},{"kind":"revealed","position":2,"alias":"A","text":"Texto sintético"}]"#;
-
 fn exposure() -> Exposure {
     Exposure {
         total: 2,
@@ -47,28 +95,6 @@ fn exposure() -> Exposure {
         private: 1,
         private_hundredths: 5000,
     }
-}
-
-/// Solo cuenta mensajes (decisión 0029): que de la cabecera del archivo
-/// original no queda nada compartido lo afirma la interfaz en su texto.
-const EXPOSURE: &str = r#"{"total":2,"shared":1,"private":1,"private_hundredths":5000}"#;
-
-/// Límites del núcleo que la interfaz enseña o aplica, con los valores de sus
-/// constantes: frase de 15 caracteres a 512 bytes y rótulo de 64 caracteres
-/// (decisión 0019); archivo de conversación de 10 MiB, 50 000 registros e
-/// imagen del lector de un millón de píxeles (decisión 0021).
-const LIMITS: &str = concat!(
-    r#"{"phrase_min_chars":15,"phrase_max_bytes":512,"label_max_chars":64,"#,
-    r#""import_max_bytes":10485760,"import_max_records":50000,"scan_max_pixels":1000000}"#
-);
-
-/// Envoltura de cada proyección. Campos añadidos por la decisión 0019:
-/// - `help`: ayuda que acompaña al fallo, o nulo. La decide el núcleo.
-/// - `limits`: límites que un formulario enseña o aplica.
-fn framed(screen: &str) -> String {
-    format!(
-        r#"{{"mode":"source","locked":false,"screen":{screen},"notice":{{"key":"vault_open"}},"error":null,"error_code":null,"help":null,"limits":{LIMITS}}}"#
-    )
 }
 
 /// Un fallo de lectura del importador lleva la ayuda de exportación con su
@@ -87,12 +113,7 @@ fn ipc_golden_envelope_of_a_locked_view_carries_refusal_code_and_help() {
         }),
         limits: Limits::CORE,
     };
-    assert_eq!(
-        json(&locked),
-        format!(
-            r#"{{"mode":null,"locked":true,"screen":{{"type":"home"}},"notice":null,"error":{{"key":"import_header"}},"error_code":"CODIGO","help":{{"topic":"import","reason":"header"}},"limits":{LIMITS}}}"#
-        )
-    );
+    assert_golden("home_refused", &locked);
 }
 
 #[test]
@@ -101,12 +122,7 @@ fn ipc_golden_envelope_of_an_open_view_carries_mode_and_notice() {
         mode: Some(DesktopMode::Viewer),
         ..view(Screen::Unlock { exists: true })
     };
-    assert_eq!(
-        json(&viewer),
-        format!(
-            r#"{{"mode":"viewer","locked":false,"screen":{{"type":"unlock","exists":true}},"notice":{{"key":"vault_open"}},"error":null,"error_code":null,"help":null,"limits":{LIMITS}}}"#
-        )
-    );
+    assert_golden("unlock_viewer", &viewer);
 }
 
 /// `has_next`: hay otra página de expedientes detrás de esta.
@@ -121,12 +137,7 @@ fn ipc_golden_cases_screen() {
         }],
         has_next: true,
     };
-    assert_eq!(
-        json(&view(cases)),
-        framed(
-            r#"{"type":"cases","page":1,"cases":[{"id":"id","label":"rótulo","short_id":"id"}],"has_next":true}"#
-        )
-    );
+    assert_golden("cases", &view(cases));
 }
 
 #[test]
@@ -135,20 +146,12 @@ fn ipc_golden_range_screen() {
         lines: lines(),
         warnings: vec![ImportWarning::Edited],
     };
-    assert_eq!(
-        json(&view(range)),
-        framed(&format!(
-            r#"{{"type":"range","lines":{LINES},"warnings":["edited"]}}"#
-        ))
-    );
+    assert_golden("range", &view(range));
 }
 
 #[test]
 fn ipc_golden_draft_screen() {
-    assert_eq!(
-        json(&view(Screen::Draft { lines: lines() })),
-        framed(&format!(r#"{{"type":"draft","lines":{LINES}}}"#))
-    );
+    assert_golden("draft", &view(Screen::Draft { lines: lines() }));
 }
 
 #[test]
@@ -161,12 +164,7 @@ fn ipc_golden_codes_screen() {
             modules: "gA==".into(),
         }],
     };
-    assert_eq!(
-        json(&view(codes)),
-        framed(
-            r#"{"type":"codes","kind":"initial","bytes":10,"frames":[{"size":2,"modules":"gA=="}]}"#
-        )
-    );
+    assert_golden("codes", &view(codes));
 }
 
 #[test]
@@ -175,10 +173,7 @@ fn ipc_golden_scan_screen() {
         received: 1,
         total: 4,
     };
-    assert_eq!(
-        json(&view(scan)),
-        framed(r#"{"type":"scan","received":1,"total":4}"#)
-    );
+    assert_golden("scan", &view(scan));
 }
 
 /// Campos añadidos por la decisión 0019 a la revisión de una importación:
@@ -195,6 +190,7 @@ fn ipc_golden_scan_screen() {
 fn ipc_golden_import_screen() {
     let import = Screen::Import {
         page: 0,
+        query: "busca".into(),
         total: 1,
         profile: Profile::Android,
         date_order: Some(DateOrder::DayMonth),
@@ -218,17 +214,7 @@ fn ipc_golden_import_screen() {
         has_next: true,
         bounds: Some(RangeBounds { first: 1, last: 1 }),
     };
-    assert_eq!(
-        json(&view(import)),
-        framed(concat!(
-            r#"{"type":"import","page":0,"total":1,"profile":"android","date_order":"day_month","#,
-            r#""date_by_person":false,"date_question":[3,4],"rows":[{"record":1,"#,
-            r#""header":"cabecera","label":"A","text":"texto","barrier":true,"#,
-            r#""warnings":["invisible"],"truncated":false,"lines":[1,2],"#,
-            r#""marked":[{"text":"te"},{"code":"U+200B"},{"text":"xto"}]}],"#,
-            r#""has_next":true,"bounds":{"first":1,"last":1}}"#
-        ))
-    );
+    assert_golden("import", &view(import));
 }
 
 /// Un chat de Telegram no cita líneas de archivo: `rows[].lines` es nulo.
@@ -236,6 +222,7 @@ fn ipc_golden_import_screen() {
 fn ipc_golden_import_screen_without_file_lines() {
     let telegram = Screen::Import {
         page: 0,
+        query: String::new(),
         total: 1,
         profile: Profile::Telegram,
         date_order: None,
@@ -255,16 +242,7 @@ fn ipc_golden_import_screen_without_file_lines() {
         has_next: false,
         bounds: None,
     };
-    assert_eq!(
-        json(&view(telegram)),
-        framed(concat!(
-            r#"{"type":"import","page":0,"total":1,"profile":"telegram","date_order":null,"#,
-            r#""date_by_person":true,"date_question":null,"rows":[{"record":1,"#,
-            r#""header":"","label":null,"text":"texto","barrier":false,"#,
-            r#""warnings":[],"truncated":true,"lines":null,"marked":null}],"#,
-            r#""has_next":false,"bounds":null}"#
-        ))
-    );
+    assert_golden("import_telegram", &view(telegram));
 }
 
 /// Campos añadidos por la decisión 0019 a un expediente:
@@ -304,20 +282,7 @@ fn ipc_golden_case_screen() {
             recipient: vec![Line::Private { position: 1 }],
         },
     };
-    assert_eq!(
-        json(&view(case)),
-        framed(&format!(
-            concat!(
-                r#"{{"type":"case","case":{{"receipt_id":"recibo","label":null,"lines":{},"#,
-                r#""authorized":[2],"comparison":"pendiente","requests":[[3,"pendiente"]],"#,
-                r#""operations":[["op",true]],"new_positions":[2],"can_exchange":true,"#,
-                r#""requestable":[1],"previous":[{{"position":2,"status":"eligible","request":1}}],"#,
-                r#""cancellable":[3],"reactivable":[4],"operation_kinds":{{"op":"grant"}},"#,
-                r#""recipient":[{{"kind":"private","position":1}}]}}}}"#
-            ),
-            LINES
-        ))
-    );
+    assert_golden("case", &view(case));
 }
 
 #[test]
@@ -331,22 +296,13 @@ fn ipc_golden_preview_screen() {
             label: Some("rótulo".into()),
             lines: lines(),
             cumulative: Vec::new(),
+            authorized: vec![2],
             positions: vec![2],
             all_visible: false,
             previously_denied: true,
         },
     };
-    assert_eq!(
-        json(&view(preview)),
-        framed(&format!(
-            concat!(
-                r#"{{"type":"preview","preview":{{"exposure":{},"id":"vista","purpose":"initial","#,
-                r#""receipt_id":"recibo","label":"rótulo","lines":{},"cumulative":[],"#,
-                r#""positions":[2],"all_visible":false,"previously_denied":true}}}}"#
-            ),
-            EXPOSURE, LINES
-        ))
-    );
+    assert_golden("preview", &view(preview));
 }
 
 /// Campos añadidos por la decisión 0019 al ejemplo ficticio: `authorized`,
@@ -370,15 +326,5 @@ fn ipc_golden_demo_screen() {
             withheld: vec![1],
         },
     };
-    assert_eq!(
-        json(&view(demo)),
-        framed(&format!(
-            concat!(
-                r#"{{"type":"demo","lines":{},"receipt_id":"recibo","#,
-                r#""files":["a.slines"],"exposure":{},"authorized":[3],"proposed":[2],"#,
-                r#""phase":"granted","script":{{"delivered":3,"requested":2,"withheld":[1]}}}}"#
-            ),
-            LINES, EXPOSURE
-        ))
-    );
+    assert_golden("demo", &view(demo));
 }

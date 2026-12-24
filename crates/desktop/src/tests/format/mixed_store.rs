@@ -69,7 +69,7 @@ fn request_previous(desk: &mut Desk, accepted: &View) -> PathBuf {
 fn source_grants_v1(desk: &mut Desk, request: PathBuf) -> (CaseView, PathBuf) {
     desk.unlock(DesktopMode::Source);
     desk.offer(request);
-    let ticket = preview_id(desk.run(Action::ChooseExchange {}));
+    let ticket = preview_id(desk.run(pick_exchange()));
     let grant = desk.file("ampliacion-v1.slines");
     desk.save_to(grant.clone());
     let case = case_of(desk.run(Action::Decide(Decide {

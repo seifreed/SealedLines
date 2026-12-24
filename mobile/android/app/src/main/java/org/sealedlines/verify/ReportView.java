@@ -1,36 +1,70 @@
 package org.sealedlines.verify;
 
 import android.content.res.Resources;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.TextView;
+import java.util.function.Consumer;
 
-/** Pantalla del veredicto: pinta un {@link Report} y el resultado del cotejo. */
+/**
+ * Pantalla del veredicto: pinta un {@link Report}, la referencia escrita para
+ * cotejar y el resultado del cotejo. La referencia y su resultado vienen
+ * siempre juntos del estado, así que lo que se lee al lado del campo es de lo
+ * que hay escrito en él, también después de girar la pantalla.
+ */
 final class ReportView {
     private final View pane;
     private final LayoutInflater inflater;
     private final Resources resources;
     private Report shown;
 
-    ReportView(View pane, LayoutInflater inflater) {
+    /** @param typed recibe la referencia cada vez que la persona la cambia */
+    ReportView(View pane, LayoutInflater inflater, Consumer<String> typed) {
         this.pane = pane;
         this.inflater = inflater;
         this.resources = pane.getResources();
+        this.<EditText>find(R.id.reference_input)
+                .addTextChangedListener(
+                        new TextWatcher() {
+                            @Override
+                            public void beforeTextChanged(
+                                    CharSequence text, int start, int count, int after) {}
+
+                            @Override
+                            public void onTextChanged(
+                                    CharSequence text, int start, int before, int count) {}
+
+                            @Override
+                            public void afterTextChanged(Editable text) {
+                                typed.accept(text.toString());
+                            }
+                        });
     }
 
-    /** Referencia que la persona ha escrito para cotejar. */
-    String reference() {
-        return this.<EditText>find(R.id.reference_input).getText().toString();
-    }
-
-    void show(Report report, Comparison comparison) {
+    /**
+     * @param reference referencia escrita para cotejar
+     * @param comparison resultado de cotejar esa referencia
+     */
+    void show(Report report, String reference, Comparison comparison) {
         if (report != shown) {
             shown = report;
             showVerdict(report);
         }
-        showComparison(comparison);
+        showReference(reference);
+        Labels.set(this.<TextView>find(R.id.compare_status), Texts.comparison(comparison));
+    }
+
+    /** Deja en el campo la referencia del estado, sin mover el cursor si ya está. */
+    private void showReference(String reference) {
+        EditText input = find(R.id.reference_input);
+        if (!input.getText().toString().equals(reference)) {
+            input.setText(reference);
+            input.setSelection(input.length());
+        }
     }
 
     private void showVerdict(Report report) {
@@ -63,7 +97,6 @@ final class ReportView {
 
     private void showReceipt(Report report) {
         this.<TextView>find(R.id.reference).setText(report.receiptId);
-        this.<EditText>find(R.id.reference_input).setText("");
         ViewGroup list = find(R.id.lines);
         list.removeAllViews();
         for (Report.Line line : report.lines) {
@@ -95,26 +128,6 @@ final class ReportView {
             text.setVisibility(View.GONE);
         }
         return item;
-    }
-
-    private void showComparison(Comparison comparison) {
-        TextView status = find(R.id.compare_status);
-        switch (comparison.status) {
-            case MATCHED:
-                status.setText(R.string.compare_matched);
-                break;
-            case MISMATCH:
-                status.setText(Texts.rejection(comparison.code));
-                break;
-            case UNAVAILABLE:
-                status.setText(R.string.compare_unavailable);
-                break;
-            default:
-                status.setText(null);
-                break;
-        }
-        status.setVisibility(
-                comparison.status == Comparison.Status.NONE ? View.GONE : View.VISIBLE);
     }
 
     private <T extends View> T find(int id) {

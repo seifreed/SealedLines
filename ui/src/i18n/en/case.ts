@@ -17,6 +17,7 @@ export const caseFile: Catalog["caseFile"] = {
     channel:
       "Compare it over another trusted channel. No service is consulted.",
     copy: "Copy identifier",
+    copied: "Identifier copied.",
   },
   comparison: {
     label: "Comparison status",

@@ -79,3 +79,13 @@ export const exposure = {
     "De la cabecera del archivo original no se comparte nada: ni fechas ni nombres. Cada mensaje viaja solo con su alias y su texto.",
   note: "Es un recuento de mensajes, no una medida de anonimato. Incluye lo autorizado antes y esta propuesta; no confirma recepción. Los nombres, fechas y otros datos escritos dentro del cuerpo se mantienen.",
 } as const;
+
+/**
+ * Nombres de los filtros de los diálogos nativos de archivo. Viajan al
+ * núcleo con la acción que abre el diálogo, porque quien lo abre no escribe
+ * textos: una línea de 64 caracteres como mucho.
+ */
+export const dialogs = {
+  transcript: "Conversación exportada",
+  exchange: "Archivo SealedLines",
+} as const;

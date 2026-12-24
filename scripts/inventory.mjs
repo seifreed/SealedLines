@@ -28,6 +28,7 @@ import { parseCrateChecksums, repositorySlug } from "./inventory/parse.mjs";
 import { projectIdentity } from "./inventory/provenance.mjs";
 import { readToolchain, toolComponents } from "./inventory/toolchain.mjs";
 import { treeHash } from "./inventory/tree.mjs";
+import { rejects } from "./lib/options.mjs";
 
 /**
  * @import { CargoMetadata, NpmLock, Product, RootPackage } from "./inventory/types.mjs"
@@ -169,9 +170,11 @@ function assemble({ product, build, parts, lock, icon, texts }) {
 /**
  * Genera en `artifacts/` el inventario CycloneDX, la revisión de licencias y los avisos de
  * terceros del destino actual.
+ * @param {string[]} args Argumentos de la línea de órdenes; no admite ninguno.
  * @returns {Promise<number>} Código de salida.
  */
-export async function main() {
+export async function main(args) {
+  if (rejects(args, [], "inventory.mjs")) return 2;
   const { bom, review, licenses } = assemble(await collect());
   await mkdir("artifacts", { recursive: true });
   await writeFile("artifacts/SBOM.cdx.json", formatJson(bom));
@@ -183,4 +186,4 @@ export async function main() {
   return 0;
 }
 
-if (import.meta.main) process.exitCode = await main();
+if (import.meta.main) process.exitCode = await main(process.argv.slice(2));

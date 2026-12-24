@@ -19,7 +19,7 @@ fn source_issues_initial(desk: &mut Desk) -> Issued {
         "android.txt",
         include_bytes!("../../../../examples/whatsapp/android.txt"),
     ));
-    desk.run(Action::Import {});
+    desk.run(pick_transcript());
     desk.run(Action::PrepareRange(PrepareRange { start: 2, end: 4 }));
     desk.run(Action::AcceptRange(AcceptRange {
         boundaries: true,
@@ -62,7 +62,7 @@ fn assert_ticket_is_spent(desk: &mut Desk, ticket: String) {
 fn viewer_opens(desk: &mut Desk, initial: PathBuf) -> View {
     desk.unlock(DesktopMode::Viewer);
     desk.offer(initial);
-    desk.run(Action::ChooseExchange {})
+    desk.run(pick_exchange())
 }
 /// El resumen no enseña ningún texto, ni el entregado ni el privado.
 fn assert_summary_shows_no_text(view: &View) {
@@ -102,7 +102,7 @@ fn viewer_requests(desk: &mut Desk, accepted: &View) -> PathBuf {
 fn source_grants(desk: &mut Desk, request: PathBuf) -> PathBuf {
     desk.unlock(DesktopMode::Source);
     desk.offer(request);
-    let ticket = preview_id(desk.run(Action::ChooseExchange {}));
+    let ticket = preview_id(desk.run(pick_exchange()));
     let grant = desk.file("grant.slines");
     desk.save_to(grant.clone());
     desk.run(Action::Decide(Decide {
@@ -118,7 +118,7 @@ fn viewer_accepts_grant(desk: &mut Desk, id: String, grant: PathBuf) -> View {
     desk.unlock(DesktopMode::Viewer);
     desk.run(Action::OpenCase(OpenCase { id }));
     desk.offer(grant);
-    let ticket = preview_id(desk.run(Action::ChooseExchange {}));
+    let ticket = preview_id(desk.run(pick_exchange()));
     desk.run(Action::AcceptDelivery(AcceptDelivery {
         preview_id: ticket,
     }))

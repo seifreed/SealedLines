@@ -35,7 +35,7 @@ it("un fallo propio sobrevive al sondeo y a los intercambios de fondo", async ()
   await elapse(5000);
   expect(polls()).toBeGreaterThanOrEqual(5);
   expect(result.current.notes.error).toEqual(OWN);
-  await act(() => result.current.act({ type: "interact" }, true));
+  await act(() => result.current.act({ type: "interact" }, "probe"));
   emit("vault-status");
   await elapse(0);
   expect(result.current.notes.error).toEqual(OWN);

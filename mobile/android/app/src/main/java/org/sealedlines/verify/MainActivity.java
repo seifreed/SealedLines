@@ -2,6 +2,7 @@ package org.sealedlines.verify;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -48,7 +49,7 @@ public final class MainActivity extends Activity implements Presenter.View {
         findViewById(R.id.scan_codes).setOnClickListener(view -> requestScan());
         findViewById(R.id.scan_cancel).setOnClickListener(view -> presenter.home());
         findViewById(R.id.again).setOnClickListener(view -> presenter.home());
-        findViewById(R.id.compare).setOnClickListener(view -> compare());
+        findViewById(R.id.compare).setOnClickListener(view -> presenter.compare());
         this.<TextView>findViewById(R.id.reference_input)
                 .setOnEditorActionListener((view, action, event) -> onEditorAction(view, action));
         new LanguageMenu(this).attach();
@@ -133,7 +134,8 @@ public final class MainActivity extends Activity implements Presenter.View {
 
     private void open(Uri uri) {
         if (uri != null) {
-            presenter.open(new DocumentReader(getApplicationContext().getContentResolver(), uri));
+            ContentResolver resolver = getApplicationContext().getContentResolver();
+            presenter.open(new DocumentReader(() -> resolver.openInputStream(uri)));
         }
     }
 
@@ -162,16 +164,12 @@ public final class MainActivity extends Activity implements Presenter.View {
 
     // --- Cotejo -----------------------------------------------------------
 
-    private void compare() {
-        presenter.compare(screens.reference());
-    }
-
     /** «Hecho» en el teclado coteja y lo cierra. `true` si la acción se atendió. */
     private boolean onEditorAction(TextView view, int action) {
         if (action != EditorInfo.IME_ACTION_DONE) {
             return false;
         }
-        compare();
+        presenter.compare();
         getSystemService(InputMethodManager.class)
                 .hideSoftInputFromWindow(view.getWindowToken(), 0);
         return true;

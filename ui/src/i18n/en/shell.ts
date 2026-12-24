@@ -79,3 +79,8 @@ export const exposure: Catalog["exposure"] = {
     "Nothing from the headers of the original file is shared: neither dates nor names. Each message travels only with its alias and its text.",
   note: "This is a count of messages, not a measure of anonymity. It includes what was authorised before and this proposal; it does not confirm receipt. Names, dates and other details written inside a message body are kept.",
 };
+
+export const dialogs: Catalog["dialogs"] = {
+  transcript: "Exported conversation",
+  exchange: "SealedLines file",
+};

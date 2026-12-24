@@ -21,6 +21,8 @@ import org.junit.jupiter.api.Test;
 class PresenterTest {
     private static final byte[] FILE = {1, 2, 3};
     private static final byte[] LUMA = {0};
+    private static final int FILE_LIMIT = 4096;
+    private static final int PIXEL_LIMIT = 640 * 480;
 
     /** Hilo de pega: guarda las tareas y las ejecuta a petición, en orden. */
     private static final class FakeThread implements Executor {
@@ -48,10 +50,25 @@ class PresenterTest {
         boolean holdsReceipt;
         /** Tramas en la lectura en curso del núcleo. */
         int frames;
+        /** Toda llamada al verificador lanza una excepción. */
+        boolean broken;
+
+        @Override
+        public int fileLimit() {
+            return FILE_LIMIT;
+        }
+
+        @Override
+        public int pixelLimit() {
+            return PIXEL_LIMIT;
+        }
 
         @Override
         public String openFile(byte[] bytes) {
             calls.add("openFile");
+            if (broken) {
+                throw new IllegalStateException("el núcleo falla");
+            }
             frames = 0;
             holdsReceipt = true;
             return file;
@@ -60,6 +77,9 @@ class PresenterTest {
         @Override
         public String scanFrame(int width, int height, byte[] luma) {
             calls.add("scanFrame");
+            if (broken) {
+                throw new IllegalStateException("el núcleo falla");
+            }
             frames++;
             return frame;
         }
@@ -67,6 +87,9 @@ class PresenterTest {
         @Override
         public String compare(String reference) {
             calls.add("compare " + reference);
+            if (broken) {
+                throw new IllegalStateException("el núcleo falla");
+            }
             return comparison;
         }
 
@@ -109,7 +132,7 @@ class PresenterTest {
     }
 
     private void openAndVerify() {
-        presenter.open(() -> FILE);
+        presenter.open(limit -> FILE);
         settle();
     }
 
@@ -131,7 +154,7 @@ class PresenterTest {
     void openingAFileSaysItIsWorkingAndThenShowsTheVerdict() {
         presenter.attach(screen);
 
-        presenter.open(() -> FILE);
+        presenter.open(limit -> FILE);
 
         assertEquals(ViewState.Notice.WORKING, screen.last().notice);
         settle();
@@ -153,7 +176,7 @@ class PresenterTest {
     @Test
     void fileThatCannotBeReadReturnsHomeWithoutAskingTheCore() {
         presenter.open(
-                () -> {
+                limit -> {
                     throw new IOException("sin permiso");
                 });
         settle();
@@ -168,7 +191,7 @@ class PresenterTest {
         openAndVerify();
         engine.calls.clear();
 
-        presenter.open(() -> FILE);
+        presenter.open(limit -> FILE);
         settle();
 
         assertEquals(List.of("reset", "openFile"), engine.calls);
@@ -178,7 +201,7 @@ class PresenterTest {
 
     @Test
     void lateVerdictDoesNotCloseTheCodeReader() {
-        presenter.open(() -> FILE);
+        presenter.open(limit -> FILE);
         io.run();
         core.run();
 
@@ -191,7 +214,7 @@ class PresenterTest {
 
     @Test
     void lateVerdictLeavesNoReceiptInTheCore() {
-        presenter.open(() -> FILE);
+        presenter.open(limit -> FILE);
         io.run();
         core.run();
         assertTrue(engine.holdsReceipt);
@@ -205,7 +228,7 @@ class PresenterTest {
 
     @Test
     void fileStillBeingReadWhenThePersonLeavesIsNeverGivenToTheCore() {
-        presenter.open(() -> FILE);
+        presenter.open(limit -> FILE);
 
         presenter.home();
         settle();
@@ -217,12 +240,12 @@ class PresenterTest {
 
     @Test
     void lateVerdictOfAFirstFileDoesNotReplaceTheSecond() {
-        presenter.open(() -> FILE);
+        presenter.open(limit -> FILE);
         io.run();
         core.run();
         engine.file = Contract.read("rejected.json");
 
-        presenter.open(() -> FILE);
+        presenter.open(limit -> FILE);
         settle();
 
         assertEquals("PROTO_FORMAT", presenter.state().report.code);
@@ -231,7 +254,7 @@ class PresenterTest {
     @Test
     void lateReadFailureDoesNotDisturbTheCodeReader() {
         presenter.open(
-                () -> {
+                limit -> {
                     throw new IOException("lento y roto");
                 });
 
@@ -244,7 +267,7 @@ class PresenterTest {
     @Test
     void verdictThatArrivesWhileTheScreenRotatesIsPaintedOnTheNewScreen() {
         presenter.attach(screen);
-        presenter.open(() -> FILE);
+        presenter.open(limit -> FILE);
         presenter.detach();
 
         settle();
@@ -420,7 +443,8 @@ class PresenterTest {
         openAndVerify();
         Report report = presenter.state().report;
 
-        presenter.compare(" referencia ");
+        presenter.reference(" referencia ");
+        presenter.compare();
         settle();
 
         assertEquals(Comparison.Status.MATCHED, presenter.state().comparison.status);
@@ -433,7 +457,8 @@ class PresenterTest {
         openAndVerify();
         engine.comparison = Contract.read("compared-mismatch.json");
 
-        presenter.compare("otra");
+        presenter.reference("otra");
+        presenter.compare();
         settle();
 
         assertEquals(Comparison.Status.MISMATCH, presenter.state().comparison.status);
@@ -445,7 +470,8 @@ class PresenterTest {
         openAndVerify();
         engine.calls.clear();
 
-        presenter.compare("  \n");
+        presenter.reference("  \n");
+        presenter.compare();
         settle();
 
         assertTrue(engine.calls.isEmpty());
@@ -458,7 +484,8 @@ class PresenterTest {
         openAndVerify();
         engine.calls.clear();
 
-        presenter.compare("referencia");
+        presenter.reference("referencia");
+        presenter.compare();
         settle();
 
         assertTrue(engine.calls.isEmpty());
@@ -467,7 +494,8 @@ class PresenterTest {
     @Test
     void lateComparisonIsNotShownAfterLeavingTheVerdict() {
         openAndVerify();
-        presenter.compare("referencia");
+        presenter.reference("referencia");
+        presenter.compare();
         core.run();
 
         presenter.home();
@@ -482,11 +510,243 @@ class PresenterTest {
         openAndVerify();
         engine.calls.clear();
 
-        presenter.compare("referencia");
+        presenter.reference("referencia");
+        presenter.compare();
         presenter.home();
         settle();
 
         assertEquals(List.of("reset"), engine.calls);
+    }
+
+    @Test
+    void comparisonIsForTheReferenceThatIsWritten() {
+        openAndVerify();
+        presenter.reference("una");
+        presenter.compare();
+        settle();
+        assertEquals(Comparison.Status.MATCHED, presenter.state().comparison.status);
+
+        presenter.reference("otra");
+
+        assertEquals("otra", presenter.state().reference);
+        assertEquals(Comparison.Status.NONE, presenter.state().comparison.status);
+    }
+
+    @Test
+    void writingTheSameReferenceAgainKeepsItsComparison() {
+        openAndVerify();
+        presenter.reference("una");
+        presenter.compare();
+        settle();
+        ViewState compared = presenter.state();
+
+        presenter.reference("una");
+
+        assertSame(compared, presenter.state());
+    }
+
+    @Test
+    void comparisonOfAReferenceCorrectedMeanwhileIsNotShown() {
+        openAndVerify();
+        presenter.reference("una");
+        presenter.compare();
+        core.run();
+
+        presenter.reference("otra");
+        settle();
+
+        assertEquals("otra", presenter.state().reference);
+        assertEquals(Comparison.Status.NONE, presenter.state().comparison.status);
+    }
+
+    /** Hallazgo 24 de la cuarta auditoría: al girar siguen juntos referencia y cotejo. */
+    @Test
+    void rotatingKeepsTheWrittenReferenceNextToItsComparison() {
+        openAndVerify();
+        presenter.attach(screen);
+        presenter.reference("una");
+        presenter.compare();
+        settle();
+
+        presenter.detach();
+        Screen rotated = new Screen();
+        presenter.attach(rotated);
+
+        assertEquals("una", rotated.last().reference);
+        assertEquals(Comparison.Status.MATCHED, rotated.last().comparison.status);
+    }
+
+    @Test
+    void referenceIsForgottenWithItsVerdict() {
+        openAndVerify();
+        presenter.reference("una");
+
+        openAndVerify();
+
+        assertEquals("", presenter.state().reference);
+    }
+
+    @Test
+    void referenceIsNotKeptWithoutACheckedDelivery() {
+        presenter.reference("una");
+        assertEquals("", presenter.state().reference);
+
+        engine.file = Contract.read("rejected.json");
+        openAndVerify();
+        presenter.reference("una");
+
+        assertEquals("", presenter.state().reference);
+    }
+
+    @Test
+    void comparisonThatCannotBeReadIsAFailureWithItsCode() {
+        openAndVerify();
+        engine.comparison = "{\"status\":\"matched\",\"otro\":1}";
+
+        presenter.reference("una");
+        presenter.compare();
+        settle();
+
+        assertEquals(Comparison.Status.FAILED, presenter.state().comparison.status);
+        assertEquals(Report.UNREADABLE, presenter.state().comparison.code);
+    }
+
+    // --- Respuestas del núcleo que no se entienden o no llegan ------------
+
+    /** Hallazgo 22 de la cuarta auditoría, de punta a punta. */
+    @Test
+    void verdictWithAnUnreadablePositionIsShownAsARejection() {
+        engine.file =
+                "{\"status\":\"verified\",\"receiptId\":\"r\",\"lines\":[7,{\"position\":2}]}";
+
+        openAndVerify();
+
+        assertEquals(ViewState.Screen.RESULT, shown());
+        assertEquals(Report.Status.REJECTED, presenter.state().report.status);
+        assertEquals(Report.UNREADABLE, presenter.state().report.code);
+        assertFalse(presenter.state().verified());
+    }
+
+    @Test
+    void scanAnswerThatCannotBeReadEndsTheReadingWithARejection() {
+        presenter.scan();
+        long ticket = presenter.state().ticket;
+        engine.frame = "{\"status\":\"partial\",\"received\":\"1\",\"total\":8}";
+
+        presenter.frame(ticket, 1, 1, LUMA);
+        presenter.frame(ticket, 1, 1, LUMA);
+        settle();
+
+        assertEquals(ViewState.Screen.RESULT, shown());
+        assertEquals(Report.UNREADABLE, presenter.state().report.code);
+        assertEquals(1, engine.calls.stream().filter("scanFrame"::equals).count());
+    }
+
+    @Test
+    void coreThatFailsOnAFileIsARejectionNotACrash() {
+        engine.broken = true;
+
+        openAndVerify();
+
+        assertEquals(ViewState.Screen.RESULT, shown());
+        assertEquals(Report.Status.REJECTED, presenter.state().report.status);
+        assertEquals(Report.INTERNAL, presenter.state().report.code);
+    }
+
+    @Test
+    void coreThatFailsOnAnImageEndsTheReadingWithARejection() {
+        presenter.scan();
+        engine.broken = true;
+
+        presenter.frame(presenter.state().ticket, 1, 1, LUMA);
+        settle();
+
+        assertEquals(ViewState.Screen.RESULT, shown());
+        assertEquals(Report.INTERNAL, presenter.state().report.code);
+    }
+
+    @Test
+    void coreThatFailsOnAComparisonIsNeverAMatch() {
+        openAndVerify();
+        engine.broken = true;
+
+        presenter.reference("una");
+        presenter.compare();
+        settle();
+
+        assertEquals(Comparison.Status.FAILED, presenter.state().comparison.status);
+        assertEquals(Report.INTERNAL, presenter.state().comparison.code);
+        assertEquals(Report.Status.VERIFIED, presenter.state().report.status);
+    }
+
+    // --- Límites del núcleo -----------------------------------------------
+
+    @Test
+    void fileIsReadUpToTheLimitOfTheCore() {
+        int[] asked = new int[1];
+
+        presenter.open(
+                limit -> {
+                    asked[0] = limit;
+                    return FILE;
+                });
+        settle();
+
+        assertEquals(FILE_LIMIT, asked[0]);
+    }
+
+    @Test
+    void cameraImagesAreBoundedByTheLimitOfTheCore() {
+        assertEquals(PIXEL_LIMIT, presenter.pixelLimit());
+    }
+
+    /** Hallazgo 24 de la cuarta auditoría: la misma trama no se anuncia dos veces. */
+    @Test
+    void sameProgressSeenAgainIsNotPaintedAgain() {
+        presenter.attach(screen);
+        presenter.scan();
+        long ticket = presenter.state().ticket;
+        presenter.frame(ticket, 1, 1, LUMA);
+        settle();
+        int painted = screen.rendered.size();
+
+        presenter.frame(ticket, 1, 1, LUMA);
+        presenter.frame(ticket, 1, 1, LUMA);
+        settle();
+
+        assertEquals(painted, screen.rendered.size());
+    }
+
+    @Test
+    void sameNoticeSeenAgainIsNotPaintedAgain() {
+        presenter.attach(screen);
+        presenter.scan();
+        long ticket = presenter.state().ticket;
+        engine.frame = Contract.read("scan-notice.json");
+        presenter.frame(ticket, 1, 1, LUMA);
+        settle();
+        int painted = screen.rendered.size();
+
+        presenter.frame(ticket, 1, 1, LUMA);
+        settle();
+
+        assertEquals(painted, screen.rendered.size());
+    }
+
+    @Test
+    void progressAfterANoticeIsPaintedAgain() {
+        presenter.attach(screen);
+        presenter.scan();
+        long ticket = presenter.state().ticket;
+        presenter.frame(ticket, 1, 1, LUMA);
+        engine.frame = Contract.read("scan-notice.json");
+        presenter.frame(ticket, 1, 1, LUMA);
+        engine.frame = Contract.read("scan-partial.json");
+
+        presenter.frame(ticket, 1, 1, LUMA);
+        settle();
+
+        assertEquals(ScanEvent.Status.PARTIAL, screen.last().progress.status);
     }
 
     // --- Hallazgo 27: «atrás» ---------------------------------------------

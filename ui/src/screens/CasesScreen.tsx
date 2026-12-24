@@ -3,7 +3,7 @@ import { Pager } from "../components/Pager";
 import { useMessages } from "../i18n/I18nProvider";
 import type { Mode, ScreenOf } from "../ipc/types";
 import type { Send } from "../state/useController";
-import { useCoreText } from "./coreText";
+import { useCoreText } from "../components/coreText";
 
 /** Expedientes del almacén abierto y las formas de empezar un intercambio. */
 export function CasesScreen({
@@ -17,7 +17,7 @@ export function CasesScreen({
   send: Send;
   onDuress: () => void;
 }) {
-  const t = useMessages().cases;
+  const { cases: t, dialogs } = useMessages();
   const core = useCoreText();
   const source = mode === "source";
   return (
@@ -28,12 +28,18 @@ export function CasesScreen({
           {source && (
             <button
               className="primary"
-              onClick={() => send({ type: "import" })}
+              onClick={() =>
+                send({ type: "import", filter: dialogs.transcript })
+              }
             >
               {t.import}
             </button>
           )}
-          <button onClick={() => send({ type: "choose_exchange" })}>
+          <button
+            onClick={() =>
+              send({ type: "choose_exchange", filter: dialogs.exchange })
+            }
+          >
             {source ? t.open.source : t.open.viewer}
           </button>
           <button onClick={() => send({ type: "scan_start" })}>{t.scan}</button>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solo en la APK de pruebas en dispositivo: otra aplicación que sirve
+     documentos a SealedLines Verify, unos bien y otros fallando. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <provider
+            android:name="org.sealedlines.verify.ForeignDocuments"
+            android:authorities="org.sealedlines.verify.test.documents"
+            android:exported="true" />
+    </application>
+</manifest>

@@ -15,6 +15,7 @@ android {
         }
     }
     ndkVersion = pinned('ndk')
+    buildToolsVersion = pinned('buildTools')
 
     defaultConfig {
         applicationId = 'org.sealedlines.verify'
@@ -48,6 +49,8 @@ android {
         abortOnError = true
         warningsAsErrors = true
         checkReleaseBuilds = false
+        // También las pruebas: las de la JVM y las de dispositivo.
+        checkTestSources = true
     }
     testOptions {
         unitTests.all {

@@ -1,6 +1,6 @@
 // Textos de lo que dice el núcleo. El núcleo no redacta: envía una clave
 // estable con sus datos (`ipc/text.ts`) y aquí está el texto de cada una.
-// `screens/coreText.ts` comprueba al compilar que hay una entrada por clave,
+// `components/coreText.ts` comprueba al compilar que hay una entrada por clave,
 // ni una más ni una menos, y que sus huecos `{nombre}` son los datos de esa
 // clave.
 

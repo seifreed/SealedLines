@@ -25,8 +25,8 @@ it("expedientes: la fuente importa, abre peticiones y pagina; cada expediente se
   await user.click(screen.getByRole("button", { name: "Página anterior" }));
   await waitFor(() =>
     expect(requested()).toEqual([
-      { type: "import" },
-      { type: "choose_exchange" },
+      { type: "import", filter: "Conversación exportada" },
+      { type: "choose_exchange", filter: "Archivo SealedLines" },
       { type: "scan_start" },
       { type: "open_case", id: "expediente-7" },
       { type: "list", page: 2 },

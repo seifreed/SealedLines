@@ -1,7 +1,7 @@
 // Núcleo del verificador: comprueba una cadena inicial/petición/ampliación. No depende de Node
 // ni del navegador; los contratos compilados los inyecta el adaptador de cada entorno.
 import { importJWK } from "jose";
-import { readDeliveryEnvelope, verifyDelivery } from "./delivery.mjs";
+import { readEnvelopeForDelivery, verifyDelivery } from "./delivery.mjs";
 import { readDocument } from "./document.mjs";
 import { decodeBase64Url } from "./encoding.mjs";
 import { VerifyError, check, inFile, inFileAsync, wrap } from "./errors.mjs";
@@ -53,7 +53,7 @@ async function importKey(jwk) {
  * @returns {Promise<{ trust: Trust, first: VerifiedDelivery }>}
  */
 async function verifyInitial(validators, initialBytes) {
-  const initial = readDeliveryEnvelope(validators, initialBytes);
+  const initial = readEnvelopeForDelivery(validators, initialBytes);
   check(initial.kind === "initial", "E_KIND");
   const trust = { key: await importKey(initial.key), validators };
   return { trust, first: await verifyDelivery(initial, trust) };
@@ -113,7 +113,9 @@ async function verifyExtension(trust, first, requestBytes, grantBytes) {
   const envelope = inFile(2, () =>
     readDocument(validators, "envelope", requestBytes),
   );
-  const grant = inFile(3, () => readDeliveryEnvelope(validators, grantBytes));
+  const grant = inFile(3, () =>
+    readEnvelopeForDelivery(validators, grantBytes),
+  );
   const request = inFile(2, () => asRequest(envelope));
   const second = await inFileAsync(3, () => verifyGrant(grant, first, trust));
   inFile(2, () => check(request.receiptId === first.receiptId, "E_CHAIN"));

@@ -62,6 +62,16 @@ pub(crate) fn private_lines(rows: &[FrozenLine]) -> Vec<Line> {
 pub(crate) fn shown_lines(lines: Vec<VisibleLine>) -> Vec<Line> {
     lines.into_iter().map(Line::from).collect()
 }
+/// Posiciones que `lines` enseña.
+pub(crate) fn revealed_positions(lines: &[Line]) -> Vec<u16> {
+    lines
+        .iter()
+        .filter_map(|line| match line {
+            Line::Revealed { position, .. } => Some(*position),
+            Line::Private { .. } => None,
+        })
+        .collect()
+}
 /// Lo que el lector tiene a la vista de su expediente.
 pub(crate) fn visible_lines(viewer: &ViewerCase) -> Vec<Line> {
     shown_lines(viewer.visible_lines())

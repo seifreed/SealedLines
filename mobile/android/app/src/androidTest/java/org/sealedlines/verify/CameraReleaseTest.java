@@ -73,7 +73,9 @@ public class CameraReleaseTest {
                 .grantRuntimePermission(context.getPackageName(), Manifest.permission.CAMERA);
         cameraId = Scanner.pickCamera(manager);
         assumeNotNull(cameraId);
-        size = Scanner.pickSize(manager, cameraId);
+        size =
+                Scanner.pickSize(
+                        manager.getCameraCharacteristics(cameraId), new NativeEngine().pixelLimit());
         assumeNotNull(size);
         texture = new SurfaceTexture(false);
         texture.setDefaultBufferSize(size.getWidth(), size.getHeight());

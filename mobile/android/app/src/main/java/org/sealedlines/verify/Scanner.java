@@ -1,7 +1,6 @@
 package org.sealedlines.verify;
 
 import android.app.Activity;
-import android.content.res.Configuration;
 import android.graphics.ImageFormat;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
@@ -9,6 +8,7 @@ import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.params.StreamConfigurationMap;
 import android.os.Handler;
 import android.util.Size;
+import android.view.Display;
 import android.view.Gravity;
 import android.view.Surface;
 import android.view.SurfaceHolder;
@@ -20,8 +20,12 @@ import android.widget.FrameLayout;
  * Lectura de códigos en pantalla: elige la cámara trasera, muestra su vista
  * previa y pone en marcha un {@link CameraFeed}. Vive lo que la pantalla de
  * lectura; {@link #close()} suelta la cámara. Se usa en el hilo principal.
+ *
+ * <p>El sistema gira por su cuenta la imagen que llega a la vista previa; aquí
+ * solo se le da el tamaño que conserva su proporción, que depende de cómo esté
+ * montado el sensor y de cómo esté girada la pantalla.
  */
-final class Scanner implements SurfaceHolder.Callback {
+final class Scanner implements SurfaceHolder.Callback, View.OnLayoutChangeListener {
     /** Lo que la pantalla recibe de la lectura. */
     interface Listener {
         /** Imagen de luminancia. En el hilo del núcleo. */
@@ -31,20 +35,32 @@ final class Scanner implements SurfaceHolder.Callback {
         void onUnavailable();
     }
 
+    private static final int QUARTER_TURN = 90;
+
     private final Activity activity;
     private final FrameLayout container;
     private final Handler core;
+    private final long pixelLimit;
     private final Listener listener;
     private SurfaceView preview;
     private Size size;
+    private int sensorOrientation;
+    private boolean front;
     private CameraFeed feed;
     private boolean started;
     private boolean closed;
 
-    Scanner(Activity activity, FrameLayout container, Handler core, Listener listener) {
+    /** @param pixelLimit píxeles que el núcleo admite en una imagen */
+    Scanner(
+            Activity activity,
+            FrameLayout container,
+            Handler core,
+            long pixelLimit,
+            Listener listener) {
         this.activity = activity;
         this.container = container;
         this.core = core;
+        this.pixelLimit = pixelLimit;
         this.listener = listener;
     }
 
@@ -54,7 +70,9 @@ final class Scanner implements SurfaceHolder.Callback {
         String cameraId = null;
         try {
             cameraId = pickCamera(manager);
-            size = cameraId == null ? null : pickSize(manager, cameraId);
+            if (cameraId != null) {
+                describe(manager.getCameraCharacteristics(cameraId));
+            }
         } catch (CameraAccessException | IllegalArgumentException e) {
             size = null;
         }
@@ -67,7 +85,8 @@ final class Scanner implements SurfaceHolder.Callback {
         preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         preview.getHolder().setFixedSize(size.getWidth(), size.getHeight());
         preview.getHolder().addCallback(this);
-        container.post(this::attachPreview);
+        container.addOnLayoutChangeListener(this);
+        container.post(this::place);
     }
 
     /** Suelta la cámara y retira la vista previa. Se puede llamar dos veces. */
@@ -76,6 +95,7 @@ final class Scanner implements SurfaceHolder.Callback {
             return;
         }
         closed = true;
+        container.removeOnLayoutChangeListener(this);
         if (preview != null) {
             preview.getHolder().removeCallback(this);
             container.removeView(preview);
@@ -85,27 +105,62 @@ final class Scanner implements SurfaceHolder.Callback {
         }
     }
 
-    /** Vista previa centrada con la proporción de la imagen de la cámara. */
-    private void attachPreview() {
+    /** Tamaño de imagen y montaje del sensor de la cámara elegida. */
+    private void describe(CameraCharacteristics camera) {
+        size = pickSize(camera, pixelLimit);
+        Integer orientation = camera.get(CameraCharacteristics.SENSOR_ORIENTATION);
+        Integer facing = camera.get(CameraCharacteristics.LENS_FACING);
+        sensorOrientation = orientation == null ? 0 : orientation;
+        front = facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT;
+    }
+
+    /**
+     * Vista previa centrada en su hueco con la proporción de la imagen tal
+     * como se ve. Mientras el hueco no tenga medida no se coloca: se hará al
+     * medirse.
+     */
+    private void place() {
         if (closed) {
             return;
         }
-        boolean portrait =
-                activity.getResources().getConfiguration().orientation
-                        == Configuration.ORIENTATION_PORTRAIT;
-        int imageWidth = portrait ? size.getHeight() : size.getWidth();
-        int imageHeight = portrait ? size.getWidth() : size.getHeight();
-        int width = container.getWidth();
-        int height = container.getHeight();
-        if (width <= 0 || height <= 0) {
-            width = imageWidth;
-            height = imageHeight;
-        } else if ((long) width * imageHeight > (long) height * imageWidth) {
-            width = (int) ((long) height * imageWidth / imageHeight);
-        } else {
-            height = (int) ((long) width * imageHeight / imageWidth);
+        Display display = container.getDisplay();
+        int turned = display == null ? 0 : display.getRotation() * QUARTER_TURN;
+        int[] fitted =
+                PreviewGeometry.fit(
+                        container.getWidth(),
+                        container.getHeight(),
+                        size.getWidth(),
+                        size.getHeight(),
+                        PreviewGeometry.rotation(sensorOrientation, turned, front));
+        if (fitted[0] == 0 || fitted[1] == 0) {
+            return;
         }
-        container.addView(preview, new FrameLayout.LayoutParams(width, height, Gravity.CENTER));
+        if (preview.getParent() == null) {
+            container.addView(
+                    preview, new FrameLayout.LayoutParams(fitted[0], fitted[1], Gravity.CENTER));
+        } else if (preview.getLayoutParams().width != fitted[0]
+                || preview.getLayoutParams().height != fitted[1]) {
+            preview.setLayoutParams(
+                    new FrameLayout.LayoutParams(fitted[0], fitted[1], Gravity.CENTER));
+        }
+    }
+
+    /** El hueco cambia de medida: la vista previa se vuelve a ajustar. */
+    @Override
+    public void onLayoutChange(
+            View view,
+            int left,
+            int top,
+            int right,
+            int bottom,
+            int oldLeft,
+            int oldTop,
+            int oldRight,
+            int oldBottom) {
+        if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
+            // Fuera de la pasada de medida en curso.
+            container.post(this::place);
+        }
     }
 
     /** La cámara trasera o, si no hay, la primera. `null` si no hay ninguna. */
@@ -124,22 +179,23 @@ final class Scanner implements SurfaceHolder.Callback {
         return fallback;
     }
 
-    /** El mayor tamaño que el núcleo admite: más detalle para los códigos. */
-    static Size pickSize(CameraManager manager, String id) throws CameraAccessException {
+    /**
+     * El mayor tamaño que el núcleo admite: más detalle para los códigos.
+     * `null` si la cámara no ofrece ninguno.
+     */
+    static Size pickSize(CameraCharacteristics camera, long pixelLimit) {
         StreamConfigurationMap map =
-                manager.getCameraCharacteristics(id)
-                        .get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+                camera.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
         Size[] sizes = map == null ? null : map.getOutputSizes(ImageFormat.YUV_420_888);
         if (sizes == null) {
             return null;
         }
-        long limit = Core.pixelLimit();
         Size best = null;
         for (Size candidate : sizes) {
             long pixels = (long) candidate.getWidth() * candidate.getHeight();
             boolean larger =
                     best == null || pixels > (long) best.getWidth() * best.getHeight();
-            if (pixels <= limit && larger) {
+            if (pixels <= pixelLimit && larger) {
                 best = candidate;
             }
         }
