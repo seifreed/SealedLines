@@ -315,6 +315,12 @@ function main() {
   listLanguages(page.language, make);
   listen(page, state, () => repaint());
   page.check.addEventListener("click", () => void run());
+  // Al salir de la página, el navegador puede guardarla tal como está y devolverla con «atrás»:
+  // los mensajes se ocultan antes, y verlos de nuevo vuelve a pedirse.
+  window.addEventListener("pagehide", () => {
+    state.session.hideText();
+    repaint();
+  });
   repaint();
   // La plantilla oculta lo que sin guion no tendría rótulos; ya los tiene.
   for (const element of document.querySelectorAll("[data-needs-script]"))

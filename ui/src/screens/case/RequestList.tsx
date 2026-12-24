@@ -1,9 +1,13 @@
+import { useId } from "react";
 import { useFormat, useMessages } from "../../i18n/I18nProvider";
 import type { CaseView, PreviousOption } from "../../ipc/types";
 import { pos } from "../../lib/format";
 import type { Confirmation } from "../../state/useConfirm";
 
 type Ask = (confirmation: Confirmation) => void;
+
+// En las tres listas cada fila repite los mismos botones: la descripción de
+// cada uno es el texto de su fila, que dice de qué mensaje se trata.
 
 /** Pedir el anterior a una línea visible, si el núcleo lo admite. */
 function PreviousRequest({
@@ -16,10 +20,14 @@ function PreviousRequest({
   const t = useMessages().caseFile.previous;
   const format = useFormat();
   const { position, status, request } = option;
+  const row = useId();
   return (
     <div>
-      <span>{format.text(t.context, { position: pos(position) })}</span>
+      <span id={row}>
+        {format.text(t.context, { position: pos(position) })}
+      </span>
       <button
+        aria-describedby={row}
         disabled={request === null}
         onClick={() =>
           request !== null &&
@@ -52,13 +60,17 @@ export function RequestOptions({
   const t = useMessages().caseFile.request;
   const format = useFormat();
   const hidden = caseView.lines.filter((line) => line.kind === "private");
+  const id = useId();
   if (hidden.length === 0 && caseView.previous.length === 0) return null;
   return (
     <div className="requests">
       {hidden.map(({ position }) => (
         <div key={position}>
-          <span>{format.text(t.message, { position: pos(position) })}</span>
+          <span id={`${id}-${position}`}>
+            {format.text(t.message, { position: pos(position) })}
+          </span>
           <button
+            aria-describedby={`${id}-${position}`}
             disabled={!caseView.requestable.includes(position)}
             onClick={() =>
               ask({
@@ -91,6 +103,7 @@ export function RequestList({
   const t = useMessages().caseFile.requests;
   const format = useFormat();
   const { requests, cancellable, reactivable } = caseView;
+  const id = useId();
   if (requests.length === 0) return null;
   /** Lo que el núcleo admite hacer con la petición de una posición. */
   const changes = (position: number): Confirmation[] => [
@@ -118,14 +131,18 @@ export function RequestList({
       <h2 className="title-sub">{t.title}</h2>
       {requests.map(([position, state]) => (
         <div className="operation" key={position}>
-          <span>
+          <span id={`${id}-${position}`}>
             {format.text(t.row, {
               position: pos(position),
               state: t.states[state],
             })}
           </span>
           {changes(position).map((change) => (
-            <button key={change.action.type} onClick={() => ask(change)}>
+            <button
+              key={change.action.type}
+              aria-describedby={`${id}-${position}`}
+              onClick={() => ask(change)}
+            >
               {change.title}
             </button>
           ))}

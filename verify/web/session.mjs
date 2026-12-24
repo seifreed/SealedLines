@@ -44,6 +44,10 @@ export function createSession() {
     toggleText() {
       if (outcome.kind === "valid") textShown = !textShown;
     },
+    /** Vuelve a ocultar alias y texto, sin tocar el resultado: la persona deja de mirar la página. */
+    hideText() {
+      textShown = false;
+    },
     /** La entrada ha cambiado: el resultado anterior y cualquier comprobación en curso dejan de valer. */
     invalidate() {
       generation += 1;

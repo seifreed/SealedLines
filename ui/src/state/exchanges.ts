@@ -2,7 +2,7 @@
 // los originó, cuáles siguen en curso y qué respuesta vale todavía cuando
 // llega. No toca React ni el puente: `useController` lo usa y las pruebas lo
 // ejercitan a través de él. Motivo: docs/decisions/0030.
-import type { View } from "../ipc/types";
+import type { Action, View } from "../ipc/types";
 
 /**
  * Quién origina un intercambio:
@@ -18,27 +18,52 @@ export type Origin = "person" | "stream" | "probe";
 /** Lo que identifica a un intercambio enviado mientras espera su respuesta. */
 export interface Flight {
   readonly origin: Origin;
-  /** Época en la que salió. */
-  readonly epoch: number;
-  /** Acciones de la persona enviadas hasta que salió, contándolo a él. */
-  readonly asked: number;
+  /** Su puesto en el orden de salida, entre todos los intercambios. */
+  readonly order: number;
 }
+
+/**
+ * Lo que la persona pide para dejar de ver lo que tiene delante. La vista se
+ * retira en el acto, sin esperar a que el núcleo responda.
+ */
+const WITHDRAWS: ReadonlySet<Action["type"]> = new Set(["lock", "panic"]);
+
+/**
+ * Lo que la persona pide para irse de donde está: además de lo anterior,
+ * salir del modo. Lo que pidió antes ya no puede traerle nada.
+ */
+const SUPERSEDES: ReadonlySet<Action["type"]> = new Set([...WITHDRAWS, "home"]);
+
+/** La acción retira la vista en cuanto la persona la pide. */
+export const withdraws = (action: Action, origin: Origin): boolean =>
+  origin === "person" && WITHDRAWS.has(action.type);
+
+/** La acción deja sin valor las respuestas de todo lo que salió antes. */
+export const supersedes = (action: Action, origin: Origin): boolean =>
+  origin === "person" && SUPERSEDES.has(action.type);
 
 /** Los intercambios en curso. */
 export interface Flights {
   /** Lo que no pide la persona no sale mientras haya otro en curso. */
   admits: (origin: Origin) => boolean;
-  /** Sale un intercambio. */
-  depart: (origin: Origin) => Flight;
+  /**
+   * Sale un intercambio. Con `final`, lo que salió antes deja de valer desde
+   * ahora mismo, llegue su respuesta antes o después que la de este.
+   */
+  depart: (origin: Origin, final?: boolean) => Flight;
   /** Su respuesta, o su fallo, ha llegado. */
   land: (flight: Flight) => void;
   /**
-   * Su respuesta sigue valiendo: no ha habido bloqueo desde que salió y, si
-   * no lo pidió la persona, tampoco ha pedido ella nada después. Una
-   * respuesta de fondo cruzada con una acción puede traer el estado anterior
-   * a ella o callar su fallo: se tira, y el siguiente sondeo pregunta otra vez.
+   * Su respuesta, o su fallo, sigue valiendo; si vale, queda como la última
+   * atendida y las de todo lo que salió antes dejan de valer. Las respuestas
+   * se atienden en el orden en que se pidieron: la de algo anterior a lo
+   * último atendido se tira, porque trae un estado que el núcleo ya ha
+   * dejado atrás (el almacén abierto, después de bloquearlo). Tampoco vale
+   * la de fondo si la persona pidió algo después de que saliera: puede traer
+   * el estado anterior a la acción o callar su fallo. El siguiente sondeo
+   * pregunta otra vez.
    */
-  holds: (flight: Flight) => boolean;
+  claim: (flight: Flight) => boolean;
   /** El núcleo ha bloqueado: nada de lo que está en curso vale ya. */
   discard: () => void;
   /** Hay alguna acción de la persona en curso. */
@@ -48,17 +73,28 @@ export interface Flights {
 }
 
 export function createFlights(): Flights {
-  const count = { epoch: 0, asked: 0, person: 0, background: 0 };
+  const count = {
+    /** Intercambios que han salido. */
+    sent: 0,
+    /** Orden de la última acción que pidió la persona. */
+    asked: 0,
+    /** Orden hasta el que ya no vale ninguna respuesta. */
+    settled: 0,
+    person: 0,
+    background: 0,
+  };
   let waiting: (() => void)[] = [];
   const inFlight = () => count.person + count.background;
   return {
     admits: (origin) => origin === "person" || inFlight() === 0,
-    depart: (origin) => {
+    depart: (origin, final = false) => {
+      const order = ++count.sent;
       if (origin === "person") {
-        count.asked++;
+        count.asked = order;
         count.person++;
       } else count.background++;
-      return { origin, epoch: count.epoch, asked: count.asked };
+      if (final) count.settled = order - 1;
+      return { origin, order };
     },
     land: ({ origin }) => {
       if (origin === "person") count.person--;
@@ -68,11 +104,14 @@ export function createFlights(): Flights {
       waiting = [];
       for (const resolve of resolved) resolve();
     },
-    holds: (flight) =>
-      flight.epoch === count.epoch &&
-      (flight.origin === "person" || flight.asked === count.asked),
+    claim: ({ origin, order }) => {
+      const current = origin === "person" || order > count.asked;
+      if (order <= count.settled || !current) return false;
+      count.settled = order;
+      return true;
+    },
     discard: () => {
-      count.epoch++;
+      count.settled = count.sent;
     },
     busy: () => count.person > 0,
     idle: () =>
@@ -82,6 +121,18 @@ export function createFlights(): Flights {
             waiting.push(resolve);
           }),
   };
+}
+
+/**
+ * La vista retirada puede volver a pintarse con esta respuesta. Retirada
+ * (por un bloqueo o un borrado que pidió la persona, o por un bloqueo que
+ * anunció el núcleo), solo la devuelven el resultado de algo que la persona
+ * pida después o una proyección bloqueada, que no enseña nada del almacén.
+ * Una consulta que diga que sigue abierto no repinta su contenido: si el
+ * bloqueo falló, la persona lo lee y decide con la vista vacía.
+ */
+export function restores(next: View, origin: Origin): boolean {
+  return origin === "person" || next.locked;
 }
 
 /** La respuesta saca a la persona de donde estaba: otra pantalla o bloqueo. */

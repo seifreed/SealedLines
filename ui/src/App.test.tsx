@@ -18,6 +18,7 @@ import {
   core as state,
   project,
   settled,
+  viewOf,
 } from "./test/harness";
 
 const draft = openView(
@@ -260,6 +261,9 @@ it("V22: la cubierta conserva lo marcado; revisar la entrega lo descarta y bloqu
   // El bloqueo del núcleo borra también la etiqueta.
   emit("privacy-lock");
   await screen.findByText("Almacén bloqueado. Vuelve a elegir el modo.");
+  // El núcleo responde bloqueado; después la persona vuelve a abrir.
+  await project(viewOf());
+  await project(draft);
   expect(await screen.findByLabelText<HTMLInputElement>(label)).toHaveProperty(
     "value",
     "",
