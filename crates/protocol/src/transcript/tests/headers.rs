@@ -130,3 +130,15 @@ fn imp20_year_first_and_month_first_dates_are_validated_alone() {
         Err(ImportError::Header)
     ));
 }
+
+/// Una etiqueta hecha solo de espacios o de marcas de dirección no nombra a
+/// nadie: la línea es un evento, sin autor.
+#[test]
+fn imp02_label_of_only_blanks_or_direction_marks_is_no_author() {
+    for label in ["\u{200e}", " ", "\u{200e} \u{200f}", "\u{2068}\u{2069}"] {
+        let session = parse(&format!("21/12/26, 9:15 - {label}: Texto ficticio"));
+        assert_eq!(session.records()[0].label, None, "{label:?}");
+    }
+    let session = parse("21/12/26, 9:15 - \u{200e}I\u{200e}: Texto ficticio");
+    assert_eq!(session.records()[0].label.as_deref(), Some("I"));
+}

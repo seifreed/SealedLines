@@ -111,3 +111,12 @@ fn comparison_ignores_the_blanks_around_the_dictated_reference() {
     let pasted = format!("  {}\n", case.receipt_id);
     assert_eq!(case.compare_receipt(&pasted), Comparison::Matched);
 }
+
+/// El efecto de incorporar una entrega sale en el registro con palabras fijas.
+#[test]
+fn import_results_have_fixed_names_for_the_log() {
+    assert_eq!(
+        [ImportResult::Applied, ImportResult::AlreadyApplied].map(ImportResult::token),
+        ["applied", "already_applied"]
+    );
+}
