@@ -81,18 +81,27 @@ impl Drop for ProcessToken {
     }
 }
 
+/// El `TOKEN_USER` del proceso tal como lo deja
+/// `GetTokenInformation(TokenUser)`: la estructura al principio de un búfer
+/// con su alineación, seguida del SID al que apunta. Solo lo construye
+/// [`token_user`], que garantiza aquello de lo que depende leerlo: la API lo
+/// rellenó con éxito y en él cabe al menos la estructura.
+struct TokenUserBuffer(Vec<usize>);
+
 /// Lee el `TOKEN_USER` del proceso en un búfer alineado para interpretarlo en sitio.
-fn token_user(token: &ProcessToken) -> Result<Vec<usize>, PrivacyError> {
+fn token_user(token: &ProcessToken) -> Result<TokenUserBuffer, PrivacyError> {
     let mut needed = 0;
     // SAFETY: el token está abierto; con búfer nulo y tamaño cero la API solo
     // escribe en `needed` el tamaño que hace falta.
     unsafe {
         GetTokenInformation(token.0, TokenUser, ptr::null_mut(), 0, &mut needed);
     }
-    if needed == 0 {
+    let bytes = usize::try_from(needed).map_err(|_| failed("token_size"))?;
+    // Un tamaño menor que la estructura (o cero, si la consulta falló) no
+    // puede contener un `TOKEN_USER`: no se llega a interpretar.
+    if bytes < size_of::<TOKEN_USER>() {
         return Err(failed("token_size"));
     }
-    let bytes = usize::try_from(needed).map_err(|_| failed("token_size"))?;
     let mut buffer = vec![0usize; bytes.div_ceil(size_of::<usize>())];
     // SAFETY: el token está abierto y `buffer` ofrece al menos `needed` bytes
     // escribibles, que es el tamaño que se declara a la API.
@@ -108,18 +117,20 @@ fn token_user(token: &ProcessToken) -> Result<Vec<usize>, PrivacyError> {
     if read == 0 {
         return Err(failed("token_information"));
     }
-    Ok(buffer)
+    Ok(TokenUserBuffer(buffer))
 }
 
 /// Identificador de seguridad del usuario, en su forma de texto (`S-1-…`).
-fn sid_text(token_user: &[usize]) -> Result<String, PrivacyError> {
-    // SAFETY: `GetTokenInformation(TokenUser)` dejó un `TOKEN_USER` al principio
-    // del búfer, que tiene la alineación de un puntero, la que exige esa
-    // estructura; la referencia no sobrevive al búfer.
-    let user = unsafe { &*token_user.as_ptr().cast::<TOKEN_USER>() };
+fn sid_text(token_user: &TokenUserBuffer) -> Result<String, PrivacyError> {
+    // SAFETY: un `TokenUserBuffer` solo existe si `GetTokenInformation(TokenUser)`
+    // dejó un `TOKEN_USER` al principio del búfer, que mide al menos lo que
+    // esa estructura y, por ser de `usize`, tiene la alineación de un
+    // puntero, la que ella exige; la referencia no sobrevive al búfer.
+    let user = unsafe { &*token_user.0.as_ptr().cast::<TOKEN_USER>() };
     let mut sid = ptr::null_mut();
-    // SAFETY: `user.User.Sid` apunta a un SID válido dentro del búfer y `sid`
-    // es un destino válido para el puntero que reserva la API.
+    // SAFETY: `user.User.Sid` apunta a un SID válido dentro del búfer, que
+    // `token_user` sigue teniendo prestado, y `sid` es un destino válido
+    // para el puntero que reserva la API.
     let converted = unsafe { ConvertSidToStringSidW(user.User.Sid, &mut sid) };
     if converted == 0 {
         return Err(failed("sid_to_string"));
