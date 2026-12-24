@@ -1,0 +1,55 @@
+package org.sealedlines.verify;
+
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * Verificador de pega para las pruebas en dispositivo: responde lo que la
+ * prueba le dice, también lo que el núcleo real nunca respondería.
+ */
+final class ScriptedEngine implements Presenter.Engine {
+    private final Presenter.Engine real = new NativeEngine();
+    final AtomicInteger frames = new AtomicInteger();
+    final AtomicInteger resets = new AtomicInteger();
+    /** Respuesta a cualquier archivo; `null` lanza una excepción. */
+    volatile String file;
+    volatile String frame = "{\"status\":\"idle\"}";
+    volatile String comparison = "{\"status\":\"matched\"}";
+
+    ScriptedEngine(String file) {
+        this.file = file;
+    }
+
+    @Override
+    public int fileLimit() {
+        return real.fileLimit();
+    }
+
+    @Override
+    public int pixelLimit() {
+        return real.pixelLimit();
+    }
+
+    @Override
+    public String openFile(byte[] bytes) {
+        if (file == null) {
+            throw new IllegalStateException("el núcleo falla");
+        }
+        return file;
+    }
+
+    @Override
+    public String scanFrame(int width, int height, byte[] luma) {
+        frames.incrementAndGet();
+        return frame;
+    }
+
+    @Override
+    public String compare(String reference) {
+        return comparison;
+    }
+
+    @Override
+    public void reset() {
+        resets.incrementAndGet();
+    }
+}
