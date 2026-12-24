@@ -49,6 +49,41 @@ test("JSON estricto: duplicados, enteros, Unicode, profundidad, BOM y límites",
     fails("E_JSON"),
   );
 });
+test("JSON estricto: el anidamiento se limita antes de analizar, a 12 niveles de listas y objetos", () => {
+  /** @param {number} levels */
+  const nested = (levels) =>
+    Buffer.from("[".repeat(levels) + "0" + "]".repeat(levels));
+  // Doce niveles se leen como JSON, igual que en el núcleo: lo que falla es el contrato.
+  assert.throws(() => readDocument("envelope", nested(12)), fails("E_SCHEMA"));
+  for (const levels of [13, 10_000, 1_000_000])
+    assert.throws(
+      () => readDocument("envelope", nested(levels)),
+      fails("E_JSON"),
+    );
+  // Sin cerrar, con objetos y con corchetes que solo son texto de un mensaje.
+  const hostile = [
+    "[".repeat(100_000),
+    '{"a":'.repeat(100_000),
+    // Lo que un analizador tolerante leería como comentario o como texto sin cerrar no esconde
+    // niveles: fuera de un texto no caben barras, y dentro no caben saltos de línea.
+    '[/*"*/' + "[".repeat(100_000) + '"]',
+    '["\n' + "[".repeat(100_000) + '"]',
+    '["\\\n' + "[".repeat(100_000) + '"]',
+  ];
+  for (const text of hostile)
+    assert.throws(
+      () => readDocument("envelope", Buffer.from(text)),
+      fails("E_JSON"),
+    );
+  assert.throws(
+    () =>
+      readDocument(
+        "envelope",
+        Buffer.from(JSON.stringify({ x: "[{".repeat(100) + '"[[' })),
+      ),
+    fails("E_SCHEMA"),
+  );
+});
 // Cada clase de fallo conserva su código y el archivo al que corresponde.
 /** @param {Buffer} envelopeBytes */
 const flip = (envelopeBytes) => {

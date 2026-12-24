@@ -4,8 +4,15 @@ import { buildPage } from "../../../scripts/verify-html.mjs";
 
 export const EXAMPLES = new URL("../../../examples/", import.meta.url);
 
-/** Página tal como se publica. */
-export const html = await buildPage();
+/**
+ * Página que se prueba. Por omisión, una construcción nueva. Con `SEALEDLINES_VERIFY_HTML`, el
+ * archivo de esa ruta: la release prueba así el HTML exacto que adjunta, y la prueba de
+ * reproducibilidad lo compara byte a byte con una construcción propia.
+ */
+const published = process.env.SEALEDLINES_VERIFY_HTML;
+export const html = published
+  ? await readFile(published, "utf8")
+  : await buildPage();
 
 /** @param {string} name Ejemplo de `examples/`, sin extensión. */
 export const example = async (name) =>

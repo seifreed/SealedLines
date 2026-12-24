@@ -1,9 +1,9 @@
 name: SealedLines Verify para Android
-# APK de depuración del verificador de Android: núcleo Rust para tres ABI, pruebas Java, las
-# pruebas en dispositivo compiladas (no se ejecutan: no hay emulador), Android Lint con los avisos
-# como errores y comprobación de que la APK solo pide la cámara. Es bloqueante: lo llama
-# `check.yml`, y con él la release, que no publica si falla. No firma para distribución ni publica
-# nada; la APK lleva la clave de depuración efímera del ejecutor.
+# APK de depuración del verificador de Android: núcleo Rust para tres ABI, pruebas Java, Android
+# Lint con los avisos como errores y comprobación de que la APK solo pide la cámara (`apk`); y las
+# pruebas en dispositivo, ejecutadas en un emulador (`device`). Los dos trabajos son bloqueantes:
+# los llama `check.yml`, y con él la release, que no publica si fallan. No firma para distribución
+# ni publica nada; la APK lleva la clave de depuración efímera del ejecutor.
 on:
   workflow_call:
 permissions:
@@ -11,7 +11,8 @@ permissions:
 jobs:
   apk:
     # El ejecutor trae el SDK de Android (ANDROID_HOME), sus herramientas de línea de órdenes,
-    # los JDK (JAVA_HOME_<versión>_X64) y rustup; el NDK y la plataforma se instalan aquí.
+    # los JDK (JAVA_HOME_<versión>_X64) y rustup; el NDK y la plataforma los instala
+    # `.github/actions/android`.
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -22,26 +23,61 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/rust
-      - name: NDK, plataforma y build-tools fijados en mobile/android/gradle.properties
-        run: |
-          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          # `yes` termina por SIGPIPE al cerrarse la tubería; si queda una licencia sin aceptar,
-          # falla la instalación de la línea siguiente.
-          yes | "$sdkmanager" --licenses >/dev/null || true
-          "$sdkmanager" "ndk;$(sh scripts/version.sh android-ndk)" \
-            "platforms;android-$(sh scripts/version.sh android-compileSdk).$(sh scripts/version.sh android-compileSdkMinor)" \
-            "build-tools;$(sh scripts/version.sh android-buildTools)"
+      - uses: ./.github/actions/android
       - name: Núcleo Rust, pruebas, APK de depuración y de pruebas en dispositivo, Android Lint y permisos
-        run: |
-          java_home="JAVA_HOME_$(sh scripts/version.sh android-java)_X64"
-          if [ -z "${!java_home:-}" ]; then
-            echo "El ejecutor no define $java_home." >&2
-            exit 1
-          fi
-          JAVA_HOME="${!java_home}" sh scripts/android.sh --lint
+        run: sh scripts/android.sh --lint
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-verify-debug
           path: target/android/app/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 7
+  device:
+    # Las pruebas en dispositivo (`connectedDebugAndroidTest`): la actividad de verdad, la cámara
+    # y el núcleo cargado por JNI. Sin esto solo se compilaban y podían dejar de pasar sin que
+    # nada se pusiera en rojo. Es bloqueante, como `apk`: una prueba que no detiene no protege.
+    #
+    # Emulador x86_64 con KVM, que los ejecutores Linux de GitHub ofrecen. La API es la 35, la
+    # misma con la que las pruebas pasan en local (allí en ARM64); la mínima de la aplicación (29)
+    # no se ejecuta aquí, y con ella queda sin ejecutar la prueba que solo vale por debajo de la
+    # 33. La imagen del sistema y el emulador son los del canal estable en el momento de la
+    # ejecución: no están fijados por huella.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/rust
+      - uses: ./.github/actions/android
+      - name: Aceleración por KVM para el emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Pruebas en dispositivo en un emulador
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          # Las de la acción más la cámara trasera emulada: sin ella las pruebas de cámara se
+          # omiten, y `scripts/android.sh --device` lo trata como un fallo.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
+          disable-animations: true
+          script: sh scripts/android.sh --device
+      - name: Informes de las pruebas en dispositivo
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-device-tests
+          path: |
+            target/android/app/outputs/androidTest-results/
+            target/android/app/reports/androidTests/
+          if-no-files-found: warn
           retention-days: 7

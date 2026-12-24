@@ -57,6 +57,46 @@ function drop(window, bytes, name) {
   one(window.document, "#drop", window.HTMLElement).dispatchEvent(event);
 }
 
+/**
+ * Suelta algo sobre un elemento y dice si la página ha impedido lo que el navegador haría con
+ * ello por sí mismo.
+ * @param {Window & typeof globalThis} window
+ * @param {string} selector
+ * @param {"Files" | "text/plain"} type Lo que se arrastra: un archivo o texto.
+ * @returns {boolean}
+ */
+function dropPrevented(window, selector, type) {
+  const prevented = ["dragover", "drop"].map((name) => {
+    const event = new window.Event(name, { bubbles: true, cancelable: true });
+    const files = type === "Files" ? [new window.File(["x"], "x.slines")] : [];
+    Object.defineProperty(event, "dataTransfer", {
+      value: { files, types: [type] },
+    });
+    one(window.document, selector, window.HTMLElement).dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  assert.equal(prevented[0], prevented[1], selector);
+  return prevented[1] ?? false;
+}
+
+test("página: un archivo soltado fuera de las casillas no sustituye la página; en una casilla, la casilla lo recibe", () =>
+  onPage((window) => {
+    // Fuera de un control, el navegador abriría el archivo en lugar de la página.
+    for (const selector of ["body", "h1", "#result", "#check"])
+      assert.equal(dropPrevented(window, selector, "Files"), true, selector);
+    // La zona elige el archivo ella misma, también sobre su casilla.
+    for (const selector of ["#drop", "#initial"])
+      assert.equal(dropPrevented(window, selector, "Files"), true, selector);
+    // Las casillas de petición y ampliación reciben el archivo como cualquier casilla.
+    for (const selector of ["#request", "#grant"])
+      assert.equal(dropPrevented(window, selector, "Files"), false, selector);
+    // La referencia admite texto arrastrado, pero un archivo ahí también abriría el archivo.
+    assert.equal(dropPrevented(window, "#expected", "text/plain"), false);
+    assert.equal(dropPrevented(window, "#expected", "Files"), true);
+    assert.equal(dropPrevented(window, "body", "text/plain"), true);
+    return Promise.resolve();
+  }));
+
 test("sesión: el veredicto de una entrada anterior se descarta", () => {
   /** @type {Verdict} */
   const rejected = { kind: "rejected", code: "E_JSON", file: 1 };

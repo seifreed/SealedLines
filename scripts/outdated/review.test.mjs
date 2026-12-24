@@ -82,6 +82,33 @@ test("una salida que no es el listado de npm se rechaza diciendo qué falla", ()
   assert.throws(() => parseOutdated("no es JSON"), SyntaxError);
 });
 
+test("el error con el que npm responde sin registro no es un paquete", () => {
+  const refused = JSON.stringify({
+    error: {
+      code: "ECONNREFUSED",
+      summary: "FetchError: request to http://127.0.0.1:9/ajv failed",
+      detail: "If you are behind a proxy…",
+    },
+  });
+  assert.throws(() => parseOutdated(refused), {
+    message: "npm outdated no pudo consultar el registro (ECONNREFUSED)",
+  });
+  assert.throws(() => parseOutdated('{"error":{}}'), {
+    message: "npm outdated no pudo consultar el registro (sin código)",
+  });
+  // Existe un paquete llamado `error`: con sus versiones sigue siendo un paquete.
+  assert.deepEqual(
+    parseOutdated(
+      '{"error":{"current":"7.0.0","wanted":"7.0.0","latest":"7.2.1"}}',
+    ),
+    [["error", { current: "7.0.0", wanted: "7.0.0", latest: "7.2.1" }]],
+  );
+  // Sin la última versión publicada no hay nada con lo que comparar.
+  assert.throws(() => parseOutdated('{"a":{"current":"1.0.0"}}'), {
+    message: "npm outdated: entrada inesperada para a",
+  });
+});
+
 test("las retenciones vigentes son las de la decisión 0016, cada una con motivo", () => {
   assert.deepEqual([...HELD.keys()], ["eslint", "@eslint/js", "typescript"]);
   for (const reason of HELD.values()) assert.ok(reason.length > 0);

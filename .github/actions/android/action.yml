@@ -1,0 +1,29 @@
+name: SDK de Android fijado
+description: >-
+  NDK, plataforma y build-tools de mobile/android/gradle.properties, instalados en el SDK que trae
+  el ejecutor (ANDROID_HOME), y JAVA_HOME apuntando al JDK de la versión fijada. Los dos trabajos
+  de Android pasan por aquí: ninguno compila con otras versiones.
+runs:
+  using: composite
+  steps:
+    - name: NDK, plataforma y build-tools fijados en mobile/android/gradle.properties
+      shell: bash
+      run: |
+        sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+        # `yes` termina por SIGPIPE al cerrarse la tubería; si queda una licencia sin aceptar,
+        # falla la instalación de la línea siguiente.
+        yes | "$sdkmanager" --licenses >/dev/null || true
+        "$sdkmanager" "ndk;$(sh scripts/version.sh android-ndk)" \
+          "platforms;android-$(sh scripts/version.sh android-compileSdk).$(sh scripts/version.sh android-compileSdkMinor)" \
+          "build-tools;$(sh scripts/version.sh android-buildTools)"
+    - name: JDK de la versión fijada
+      shell: bash
+      run: |
+        # El ejecutor trae varios JDK en JAVA_HOME_<versión>_X64; se elige el fijado.
+        java_home="JAVA_HOME_$(sh scripts/version.sh android-java)_X64"
+        if [ -z "${!java_home:-}" ]; then
+          echo "El ejecutor no define $java_home." >&2
+          exit 1
+        fi
+        # Ruta del propio ejecutor: nada de lo que escribe este paso viene de fuera.
+        echo "JAVA_HOME=${!java_home}" >> "$GITHUB_ENV"
