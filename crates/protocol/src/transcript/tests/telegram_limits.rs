@@ -146,3 +146,25 @@ fn imp24_telegram_record_count_is_bounded() {
     assert_eq!(telegram(&many(50_000)).unwrap().records().len(), 50_000);
     assert!(matches!(telegram(&many(50_001)), Err(ImportError::Count)));
 }
+
+/// Un mensaje con muchísimas claves distintas se lee en tiempo proporcional
+/// a su tamaño: buscar las repetidas no puede costar el cuadrado. Con una
+/// búsqueda lineal por clave esta prueba no termina en un tiempo razonable.
+#[test]
+fn imp24_telegram_message_with_very_many_keys_is_read_as_a_barrier() {
+    let keys: String = (0..200_000)
+        .map(|key| format!(r#","clave_{key}":1"#))
+        .collect();
+    let session = telegram(&message(&keys)).unwrap();
+    assert!(session.records()[0].is_barrier());
+}
+
+/// La clave repetida se sigue rechazando aunque esté lejos de la primera.
+#[test]
+fn imp24_telegram_repeated_key_far_from_the_first_is_rejected() {
+    let keys: String = (0..1_000)
+        .map(|key| format!(r#","clave_{key}":1"#))
+        .collect();
+    let repeated = message(&format!(r#"{keys},"clave_0":2"#));
+    assert!(matches!(telegram(&repeated), Err(ImportError::Json)));
+}

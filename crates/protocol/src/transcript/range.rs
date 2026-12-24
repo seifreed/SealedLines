@@ -76,7 +76,7 @@ impl ImportSession {
             );
             return Err(ImportError::Range);
         };
-        target.manual_barrier = true;
+        target.barred = true;
         self.revision += 1;
         tracing::debug!(
             target: LOG_TARGET,

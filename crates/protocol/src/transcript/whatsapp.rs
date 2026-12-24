@@ -147,7 +147,7 @@ impl Reader {
             warnings,
             // En iOS, U+200E al inicio del cuerpo señala un aviso o
             // marcador escrito por la aplicación, no por la persona.
-            manual_barrier: header.shape.profile == Profile::Ios && body.starts_with('\u{200e}'),
+            barred: header.shape.profile == Profile::Ios && body.starts_with('\u{200e}'),
             identity: None,
             stamp: Some(header.stamp),
         });

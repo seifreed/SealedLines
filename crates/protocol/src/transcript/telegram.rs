@@ -4,7 +4,7 @@
 use super::{Record, Rejection, Warning, decode, direction_mark, invisible};
 use crate::limits::RECORD_LIMIT;
 use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
-use std::fmt;
+use std::{collections::HashSet, fmt};
 
 /// Anidamiento máximo de objetos y listas admitido antes de analizar.
 pub(super) const MAX_DEPTH: usize = 12;
@@ -92,7 +92,7 @@ impl<'de> Deserialize<'de> for Message {
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Message, A::Error> {
                 use serde::de::Error;
                 let mut message = Message::default();
-                let mut seen = Vec::new();
+                let mut seen = HashSet::new();
                 while let Some(key) = map.next_key::<String>()? {
                     if seen.contains(&key) {
                         return Err(A::Error::custom("clave repetida"));
@@ -117,7 +117,7 @@ impl<'de> Deserialize<'de> for Message {
                             message.other_content |= !TEXT_ONLY_KEYS.contains(&other);
                         }
                     }
-                    seen.push(key);
+                    seen.insert(key);
                 }
                 Ok(message)
             }
@@ -326,7 +326,9 @@ fn record(number: usize, message: Message, last: &mut Option<String>) -> Result<
         label: label(message.from),
         text: body,
         warnings,
-        manual_barrier: !textual,
+        // Servicio, multimedia o claves que no se entienden: no es un
+        // mensaje de solo texto y no entra en ningún tramo.
+        barred: !textual,
         identity: message.from_id,
         stamp: None,
     })

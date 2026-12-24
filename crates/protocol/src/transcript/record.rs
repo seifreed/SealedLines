@@ -86,8 +86,10 @@ pub struct Record {
     pub text: String,
     /// Avisos de revisión del registro.
     pub warnings: Vec<Warning>,
-    /// La persona lo marcó como barrera.
-    pub(super) manual_barrier: bool,
+    /// No puede entrar en ningún tramo aunque tenga autor y texto: lo marcó
+    /// la persona, o quien lo leyó vio en él un aviso de la aplicación (iOS)
+    /// o un contenido que no es solo texto (Telegram).
+    pub(super) barred: bool,
     /// Identidad estable de la fuente, si la hay, para no fusionar homónimos.
     pub(super) identity: Option<String>,
     /// Fecha y hora de la cabecera, si es un TXT.
@@ -96,7 +98,7 @@ pub struct Record {
 impl Record {
     /// Si este registro no puede entrar en un tramo y lo corta.
     pub fn is_barrier(&self) -> bool {
-        self.manual_barrier
+        self.barred
             || self.label.is_none()
             || self.text.trim().is_empty()
             || self.text.len() > TEXT_LIMIT
