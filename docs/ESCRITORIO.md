@@ -37,14 +37,14 @@ Estos nombres son el contrato propuesto de comandos Tauri. Transportar identific
 | `vault_create`, `vault_unlock` | modo y frase local | Sesión del modo. Entrada de frase efímera, sin historial. La creación exige confirmación. |
 | `vault_lock` | Ninguna | Cierra almacenamiento, invalida sesiones, descarta borradores y borra la vista. |
 | `list_cases`, `open_case` | página o ID local | Resumen por rol o proyección de trabajo. Máximo de 100 elementos por página. |
-| `choose_transcript` | Ninguna | Selector nativo de solo lectura y resumen de sesión temporal. |
+| `choose_transcript` | `filter`, el nombre del filtro del selector en el idioma de la interfaz | Selector nativo de solo lectura y resumen de sesión temporal. |
 | `review_page`, `mark_barrier` | sesión, página o registro | Vista de análisis local y advertencias, o nueva revisión. |
 | `set_date_order` | sesión y si el día va primero | Fija el orden de día y mes cuando el archivo no lo demuestra. Invalida la revisión anterior. |
 | `prepare_range` | sesión, registro inicial y final inclusivos | Vista de triples, numeración local, alias y alertas. |
 | `accept_range` | sesión, revisión y confirmaciones | Borrador temporal revisado. Descartar TXT y mapeo nominal. Las tres confirmaciones las comprueba el dominio: si falta una, `IMP_REVIEW`, y la conversación y la revisión siguen en memoria. |
 | `preview_initial` | borrador o tramo fijado, etiqueta local y, en `slots`, el número de orden en el borrador de cada mensaje elegido | Emite el recibo en formato v2 y traduce cada número a su posición del recibo. Vista de destinatario, contadores y confirmación de alcance. Ningún efecto persistente. |
 | `commit_initial` | ID de vista y confirmaciones | Selecciona salida, crea el caso y la entrega. Devuelve ID del caso y estado de exportación. |
-| `choose_exchange` | Ninguna | Selector nativo. En el visor, una entrega válida produce solo un resumen de tipo, referencia y posiciones, sin texto ni alias. Una solicitud válida abre su revisión. Una ampliación válida requiere caso y petición. |
+| `choose_exchange` | `filter`, el nombre del filtro del selector en el idioma de la interfaz | Selector nativo. En el visor, una entrega válida produce solo un resumen de tipo, referencia y posiciones, sin texto ni alias. Una solicitud válida abre su revisión. Una ampliación válida requiere caso y petición. |
 | `accept_delivery` | ID de vista verificada y revisión | Guarda o amplía la referencia en el visor. Revalidar estado y bytes en la misma operación. |
 | `compare_receipt` | caso e identificador completo recibido por otro canal | Coincidencia o discrepancia. No consultar red ni portapapeles de fondo. |
 | `make_request`, `cancel_request`, `reactivate_request` | caso, posición o ID pendiente | Guarda y exporta la solicitud, cancela localmente o reactiva el mismo ID con confirmación. |
@@ -71,6 +71,8 @@ Cada acción devuelve una proyección `View`: `mode`, `locked`, `screen`, `notic
 | `cases.has_next`, `import.has_next` | Hay otra página detrás de esta. |
 | `import.rows[].lines` | Primera y última línea del archivo que ocupa el registro; nulo si la fuente no tiene líneas que citar (Telegram). |
 | `import.rows[].marked` | Ese mismo texto en trozos, con cada carácter invisible señalado: `{"text":…}` o `{"code":"U+200B"}`. Nulo si el registro no lleva el aviso. |
+| `import.query` | La búsqueda que produjo la lista; vacía si no se filtra. Pasar de página es pedir otra página de esa búsqueda. |
+| `preview.authorized` | Posiciones del acumulado que quedarían autorizadas a quien recibe. |
 | `import.bounds` | `first` y `last`: el primer y el último registro que pueden entrar en un tramo; las barreras de los extremos quedan fuera. Nulo si ninguno puede. |
 | `import.rows[].warnings`, `range.warnings` | Advertencias del importador, cada una por su clave (`continuation`, `ambiguous_date`, `clock_backwards`, `delimiters`, `invisible`, `similar_labels`, `edited`, `forwarded`). |
 | `cases[].label`, `cases[].short_id` | La etiqueta que escribió la persona, o nulo, y el principio del recibo con el que la interfaz nombra un expediente sin etiqueta. |
@@ -92,7 +94,7 @@ Los conjuntos cerrados son enums en Rust y uniones literales en `ui/src/ipc/type
 
 Cada acción es un objeto con su nombre en `type` y, al mismo nivel, los campos de su carga; ninguna admite un campo que no sea suyo. En Rust, la carga de una acción con datos es el tipo de `sealedlines_desktop::payload` que se llama como ella, y el controlador las atiende todas en un único `match` sin comodín.
 
-El JSON exacto de cada acción lo fija `crates/desktop/tests/ipc_golden.rs`; el de cada proyección, `ipc_golden_views.rs`; el de cada conjunto cerrado, `ipc_golden_sets.rs`, y el de cada clave de mensaje, `ipc_golden_text.rs`. `ui/src/ipc/contract.test.ts`, `contract.actions.test.ts` y `contract.text.test.ts` leen esos archivos y comprueban que los tipos de la interfaz son ese mismo JSON. Un cambio de contrato se hace en la dorada, a propósito y con su comentario.
+El JSON exacto de cada acción, de cada proyección, de cada conjunto cerrado y de cada clave de mensaje está en las doradas compartidas de `crates/desktop/tests/golden/` (`actions.json`, `views.json`, `sets.json` y `text.json`). Las pruebas `crates/desktop/tests/ipc_golden*.rs` afirman que el núcleo lee o escribe exactamente cada entrada; `ui/src/ipc/contract.test.ts`, `contract.actions.test.ts` y `contract.text.test.ts`, que los tipos de la interfaz son esas mismas entradas ([decisión 0030](decisions/0030-intercambios-sujetos-y-doradas-compartidas.md)). Un cambio de contrato se hace en la dorada, a propósito, y deja en rojo al lado que no lo acompañe.
 
 Los contratos de rol se ensayan desde el motor. El visor solo gestiona solicitudes propias, cotejos y entregas recibidas. Para iniciar un expediente independiente con el mismo tramo ya guardado, la fuente usa «Compartir con otra persona» desde el expediente original. El motor recupera los triples y crea otro recibo con claves y sales nuevas, sin copiar el historial de autorizaciones. La fuente solo importa conversaciones y solicitudes y exporta entregas. Ambos pueden consultar, bloquear, repetir una salida propia y borrar casos. El selector lo abre Rust. No aceptar rutas arbitrarias del proceso web. La vista de preparación de la fuente requiere acceso momentáneo al contenido que revisa, pero nunca al conjunto de sales, clave privada, serialización completa firmada o al motor SQL.
 
