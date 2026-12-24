@@ -53,11 +53,13 @@ fn overwrite(path: &Path) -> std::io::Result<()> {
 /// archivo, lo sincroniza y lo elimina. Primero el almacén, cuya cabecera
 /// contiene la sal sin la que nada se descifra.
 ///
-/// `Ok` significa que no queda nada con el nombre del almacén. `WipeResidue`,
-/// que lo que queda se sobrescribió o no es suyo. `Wipe`, que puede quedar
-/// material sin destruir. Solo si otra sesión tiene abierto el almacén no se
-/// toca nada (`Locked`): ningún otro fallo del bloqueo, ni una carpeta que no
-/// se deja listar, impide destruir lo que se pueda.
+/// `Ok` significa que no queda nada con el nombre del almacén, y que se
+/// pudo comprobar. `WipeResidue`, que lo que queda se sobrescribió o no es
+/// suyo. `Wipe`, que puede quedar material sin destruir: también cuando la
+/// carpeta no se dejó mirar, porque un borrado que no pudo comprobar nada no
+/// es un éxito. Solo si otra sesión tiene abierto el almacén no se toca nada
+/// (`Locked`): ningún otro fallo del bloqueo, ni una carpeta que no se deja
+/// listar, impide destruir lo que se pueda.
 pub(crate) fn destroy_store(store: &Path) -> Result<(), VaultError> {
     let Some(family) = StoreFiles::of(store) else {
         wipe_failed("path", None);
@@ -65,7 +67,7 @@ pub(crate) fn destroy_store(store: &Path) -> Result<(), VaultError> {
     };
     let listed = match family.list() {
         // Sin carpeta de datos no hay nada que borrar.
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(error) if is_absent(&error) => return Ok(()),
         Err(error) => {
             wipe_failed("enumerate", Some(error.kind()));
             family.known()
@@ -73,7 +75,7 @@ pub(crate) fn destroy_store(store: &Path) -> Result<(), VaultError> {
         Ok(listed) => listed,
     };
     if listed.is_empty() {
-        return Ok(());
+        return listed.nothing_found();
     }
     let lock = session_lock(store)?;
     // El bloqueo recién tomado puede haber creado su archivo.
@@ -92,6 +94,17 @@ pub(crate) fn destroy_store(store: &Path) -> Result<(), VaultError> {
         wipe_failed("dir_sync", Some(error.kind()));
     }
     left.outcome(found.complete)
+}
+
+/// El sistema dice que ahí no hay nada: falta el archivo o la carpeta, o un
+/// tramo de la ruta es un archivo y dentro no puede haber nada. Cualquier
+/// otro fallo (permiso denegado, un enlace que no se resuelve) no dice que
+/// no exista: dice que no se pudo mirar.
+fn is_absent(error: &std::io::Error) -> bool {
+    matches!(
+        error.kind(),
+        ErrorKind::NotFound | ErrorKind::NotADirectory
+    )
 }
 
 /// El bloqueo de sesión del almacén que se va a destruir, si se deja tomar.
@@ -123,6 +136,15 @@ struct Found {
 impl Found {
     fn is_empty(&self) -> bool {
         self.files.is_empty() && self.folders.is_empty()
+    }
+    /// Resultado de no haber encontrado nada: un éxito solo si la carpeta
+    /// se recorrió entera. Si no, no se sabe qué no se vio.
+    fn nothing_found(&self) -> Result<(), VaultError> {
+        if self.complete {
+            Ok(())
+        } else {
+            Err(VaultError::Wipe)
+        }
     }
 }
 
@@ -177,7 +199,8 @@ impl<'a> StoreFiles<'a> {
 
     /// Los archivos del almacén que se conocen por su nombre, para cuando la
     /// carpeta no se deja listar. Los temporales quedan fuera: el recorrido
-    /// es incompleto.
+    /// es incompleto. Un nombre por el que no se puede preguntar cuenta como
+    /// presente: se intenta destruir y, si no se deja, consta que queda.
     fn known(&self) -> Found {
         let companions = COMPANION_SUFFIXES.iter().map(|suffix| {
             let mut name = self.store.as_os_str().to_owned();
@@ -195,7 +218,11 @@ impl<'a> StoreFiles<'a> {
             match std::fs::symlink_metadata(&path) {
                 Ok(metadata) if metadata.file_type().is_dir() => found.folders.push(path),
                 Ok(_) => found.files.push(path),
-                Err(_) => {}
+                Err(error) if is_absent(&error) => {}
+                Err(error) => {
+                    wipe_failed("inspect", Some(error.kind()));
+                    found.files.push(path);
+                }
             }
         }
         found
@@ -247,12 +274,16 @@ impl Left {
 
 /// Sobrescribe, sincroniza y elimina un archivo, en ese orden.
 fn destroy_file(file: &Path) -> Remnant {
-    let regular = std::fs::symlink_metadata(file).is_ok_and(|m| m.file_type().is_file());
-    // Un enlace se retira sin seguirlo: su destino no es del almacén.
-    let overwritten = !regular
-        || overwrite(file)
+    let overwritten = match std::fs::symlink_metadata(file) {
+        Ok(metadata) if metadata.file_type().is_file() => overwrite(file)
             .inspect_err(|error| wipe_failed("overwrite", Some(error.kind())))
-            .is_ok();
+            .is_ok(),
+        // Un enlace se retira sin seguirlo: su destino no es del almacén.
+        Ok(_) => true,
+        // Sin saber qué es no se da por sobrescrito: si tampoco se deja
+        // eliminar, puede quedar contenido que se abra.
+        Err(_) => false,
+    };
     match std::fs::remove_file(file) {
         Ok(()) => Remnant::Gone,
         Err(error) if error.kind() == ErrorKind::NotFound => Remnant::Gone,

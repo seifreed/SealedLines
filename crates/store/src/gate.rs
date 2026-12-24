@@ -33,7 +33,11 @@ impl VaultGate {
 
 impl StoreGate for VaultGate {
     fn exists(&self, mode: Mode) -> bool {
-        self.store(mode).exists()
+        // Lo que no se puede comprobar (permiso denegado, una ruta que no se
+        // resuelve) no se da por ausente: ofrecer crear un almacén donde
+        // quizá hay uno sería peor que ofrecer abrirlo y decir que no se
+        // pudo.
+        self.store(mode).try_exists().unwrap_or(true)
     }
     fn prepare(&self) -> Result<(), DirectoryUnavailable> {
         privacy::private_directory(&self.root).map_err(|_| DirectoryUnavailable)
@@ -89,3 +93,6 @@ impl UnlockRecord for VaultGate {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

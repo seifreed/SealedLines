@@ -205,7 +205,8 @@ pub type GateSteps<'a> = Box<dyn FnOnce() -> Result<OpenStore, VaultError> + 'a>
 /// Solo ofrece operaciones sueltas: cuándo se destruye, qué y en qué orden
 /// lo decide el caso de uso ([`crate::session`]).
 pub trait StoreGate {
-    /// Hay un almacén creado para el modo.
+    /// Hay un almacén creado para el modo. Si no se puede comprobar, cuenta
+    /// como que lo hay: nunca se ofrece crear uno sobre lo que no se ve.
     fn exists(&self, mode: Mode) -> bool;
     /// Deja lista la carpeta privada donde viven los almacenes.
     fn prepare(&self) -> Result<(), DirectoryUnavailable>;
