@@ -135,6 +135,10 @@ Pareja probada (sistema que muestra → sistema que lee):
 - [ ] Al bloquear la sesión del sistema y volver, la aplicación está bloqueada. Resultado:
 - [ ] Al suspender el equipo (cerrar la tapa) y reanudar, la aplicación está bloqueada. Resultado:
 - [ ] Al quitar el foco a la ventana, el contenido de los mensajes deja de verse. Resultado:
+- [ ] Con el diálogo de guardar una entrega abierto, bloquear la sesión del sistema: al volver la aplicación está bloqueada aunque el diálogo siga abierto, y elegir entonces un destino no escribe ningún archivo. Resultado:
+- [ ] Con el diálogo de elegir una conversación abierto, dejar pasar cinco minutos: la aplicación se bloquea sola y lo elegido después no se importa. Resultado:
+- [ ] Con un diálogo abierto, en los sistemas que dejan pulsar en la ventana (Linux y Windows), **Bloquear** responde al momento. Resultado:
+- [ ] Repetir la exportación de una petición propone `solicitud.slines` y la de una ampliación `ampliacion.slines`; con la interfaz en inglés, `request.slines` y `extension.slines`. Resultado:
 
 ### 7.1 Linux: la sesión que se vigila (GNOME y KDE)
 

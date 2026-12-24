@@ -10,7 +10,7 @@
 | `request`      | Visor         | Referencia al recibo, identificador de solicitud y una posición          | Fuente. Es una petición sin autenticar.      |
 | `grant`        | Fuente        | Entrega firmada con la posición solicitada y el mismo recibo             | Visor con petición correspondiente guardada. |
 
-Se usa un único sufijo `.slines`. La interfaz propone `entrega.slines`, `solicitud.slines` o `ampliacion.slines` sin nombres ni referencias al origen. La extensión y el nombre del archivo no deciden la validez.
+Se usa un único sufijo `.slines`. La interfaz propone un nombre según la clase de archivo y en su idioma (en castellano, `entrega.slines`, `solicitud.slines` o `ampliacion.slines`), sin nombres ni referencias al origen; el núcleo solo añade el sufijo. La extensión y el nombre del archivo no deciden la validez.
 
 El **recibo** es el JWT compacto firmado por la fuente que fija todas las posiciones del tramo mediante SD-JWT. Se conserva literalmente. Una **presentación** incluye ese mismo JWT y las revelaciones autorizadas en esa ocasión. Una **entrega** es un segundo JWS que firma la presentación exacta junto con las posiciones y, cuando proceda, la petición. El RFC 9901 §9.10 explica que un SD-JWT sin vinculación al titular protege cada valor, pero por sí solo no fija el subconjunto presentado. Esta es la razón de la firma exterior. La capa exterior es un contrato de SealedLines. No se implementa ni se anuncia como SD-JWT+KB.
 
