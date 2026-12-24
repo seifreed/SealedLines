@@ -79,7 +79,7 @@ test("JSON estricto: el anidamiento se limita antes de analizar, a 12 niveles de
     () =>
       readDocument(
         "envelope",
-        Buffer.from(JSON.stringify({ x: "[{".repeat(100) + '\"[[' })),
+        Buffer.from(JSON.stringify({ x: "[{".repeat(100) + '"[[' })),
       ),
     fails("E_SCHEMA"),
   );
