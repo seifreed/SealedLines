@@ -10,7 +10,7 @@ use crate::{
         Activity, AutoLock, CLOCK_SLACK, Consent, IDLE_LIMIT, TICKET_LIFETIME, TicketRefusal,
     },
     session::{Access, open_or_create},
-    test_support::{FakeClock, FakeWatch, MemoryGate},
+    test_support::{FakeClock, FakeWatch, GateCall, MemoryGate},
 };
 use sealedlines_diagnostics::testing::{capture, named};
 use std::{path::Path, time::Duration};
@@ -207,13 +207,26 @@ fn store_is_not_opened_without_a_session_watch() {
     assert!(gate.take_journal().is_empty());
 }
 
+/// La vigilancia se consulta en cada intento: los mismos puertos que no
+/// abrieron con ella caída abren en cuanto vuelve.
 #[test]
 fn store_opens_once_the_session_watch_is_back() {
     let (gate, watch) = (MemoryGate::default(), FakeWatch::default());
-    watch.set(false);
-    watch.set(true);
     let access = Access::over(&gate, &watch);
-    assert!(open_or_create(&access, Mode::Source, phrase(), Some(phrase())).is_ok());
+    watch.set(false);
+    let refused = open_or_create(&access, Mode::Source, phrase(), Some(phrase()));
+    assert!(matches!(refused, Err(AppError::Unwatched)));
+    watch.set(true);
+    let opened = open_or_create(&access, Mode::Source, phrase(), Some(phrase())).unwrap();
+    assert_eq!(opened.mode(), Mode::Source);
+    // El intento rechazado no pidió nada a la puerta: todo es del segundo.
+    assert_eq!(
+        gate.take_journal(),
+        [
+            GateCall::Create(Mode::Source),
+            GateCall::ClearGuard(Mode::Source)
+        ]
+    );
 }
 
 #[test]
