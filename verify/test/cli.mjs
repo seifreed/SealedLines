@@ -163,6 +163,12 @@ test("CLI: cada fallo sale con código, índice de archivo y nada más", () =>
       "E_RECEIPT_MISMATCH",
       1,
     );
+    // Una referencia es base64url y puede empezar por «--»: se coteja, no se toma por opción.
+    rejected(
+      runCli([initial, "--receipt-id", "--REFERENCIA_AJENA"]),
+      "E_RECEIPT_MISMATCH",
+      1,
+    );
     // Fallo en un conjunto de tres archivos: el índice señala el archivo responsable.
     rejected(runCli([initial, secret, grant]), "E_SCHEMA", 2);
     rejected(runCli([initial, grant, request]), "E_KIND", 2);
@@ -209,6 +215,11 @@ test("CLI: los errores de uso muestran la línea de uso y salen con 2", () =>
     usage(runCli([initial, "--opcion-desconocida"]));
     usage(runCli([initial, "--receipt-id"]));
     usage(runCli([initial, "--receipt-id", "a", "--receipt-id", "b"]));
+    // Una opción de la orden no es el valor de `--receipt-id`: ahí falta la referencia.
+    usage(runCli([initial, "--receipt-id", "--show-text"]));
+    usage(runCli([initial, "--receipt-id", "--help"]));
+    usage(runCli([initial, "--receipt-id", "--receipt-id"]));
+    usage(runCli(["--receipt-id", "--show-text", initial]));
     // Un uso incorrecto no llega a abrir archivos ni menciona el argumento.
     usage(runCli([join(dir, "no-existe.slines"), "--SECRETO_EN_ARGV"]));
   }));

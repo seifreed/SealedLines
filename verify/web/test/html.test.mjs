@@ -8,6 +8,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { buildPage } from "../../../scripts/verify-html.mjs";
 import "./language.mjs";
+import "./leaving.mjs";
 import "./state.mjs";
 import {
   contentPolicy,

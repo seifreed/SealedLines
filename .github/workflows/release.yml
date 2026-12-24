@@ -3,7 +3,9 @@ name: Release
 # todos los manifiestos deben declarar igual (`npm run versions`).
 # `publish` es el único trabajo que escribe y depende de todos los demás: si el control completo
 # (`check.yml`, el mismo de cada cambio, con Android incluido), un instalador o la página fallan,
-# no se publica nada.
+# no se publica nada. `publish` exige además que el commit etiquetado esté en `main` y se ejecuta
+# en el entorno `release`: si ese entorno tiene revisores obligatorios, espera a que una persona
+# lo apruebe (BUILD.md explica cómo activarlo).
 on:
   push:
     tags: ["v*"]
@@ -109,12 +111,30 @@ jobs:
     needs: [check, version, build, verify-html]
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Con revisores obligatorios en este entorno, el trabajo no empieza (ni recibe el permiso de
+    # escritura) hasta que alguien lo aprueba, ya con todo lo demás en verde.
+    environment: release
     permissions:
       contents: write # crear la release y subir sus archivos
     defaults:
       run:
         shell: bash
     steps:
+      - name: El commit etiquetado está en main
+        # Una etiqueta puede ponerse sobre cualquier commit; solo se publica lo que ya está en
+        # la rama principal. `behind` o `identical`: main contiene ese commit. Se pregunta a
+        # GitHub para no traer el repositorio al único trabajo que puede escribir.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
+          case "$status" in
+            behind | identical) ;;
+            *)
+              echo "El commit de la etiqueta $GITHUB_REF_NAME no está en main (estado: $status)." >&2
+              exit 1
+              ;;
+          esac
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: release-*

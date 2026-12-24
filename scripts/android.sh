@@ -11,10 +11,12 @@
 #
 # Las dos opciones se pueden combinar. `--device` necesita un dispositivo con
 # la depuración activada o un emulador ya arrancado, y falla si no lo hay, si
-# hay varios sin elegir uno con ANDROID_SERIAL o si se omite una prueba de
-# cámara (se omiten en un dispositivo sin cámara trasera, y eso no es haberlas
-# pasado). Las pruebas instalan la aplicación, giran la pantalla y cambian el
-# idioma de la aplicación en ese dispositivo.
+# hay varios sin elegir uno con ANDROID_SERIAL, si no se ejecuta ninguna prueba
+# o si se omite una de cámara (se omiten en un dispositivo sin cámara trasera,
+# y eso no es haberlas pasado). Necesita además Node, en la versión mayor de
+# `.node-version` y sin dependencias instaladas, para leer los informes. Las pruebas instalan la
+# aplicación, giran la pantalla y cambian el idioma de la aplicación en ese
+# dispositivo.
 #
 # Variables: ANDROID_HOME (o ANDROID_SDK_ROOT) y, si el NDK no está en
 # `$ANDROID_HOME/ndk/<versión>`, ANDROID_NDK_HOME. Las versiones del NDK, de la
@@ -74,8 +76,19 @@ aapt2=$sdk/build-tools/$build_tools_version/aapt2
   exit 1
 }
 # Dispositivo de las pruebas: se comprueba antes de compilar nada, para no
-# descubrir al final que no había dónde ejecutarlas.
+# descubrir al final que no había dónde ejecutarlas ni con qué leer sus informes.
 if [ -n "$device" ]; then
+  # Los informes los lee un guion de Node. Se exige la versión mayor fijada: con
+  # un Node anterior el guion no llegaría a ejecutarse y la comprobación pasaría
+  # vacía.
+  node_version=$(sh scripts/version.sh node)
+  case "$(node --version 2>/dev/null || true)" in
+    "v${node_version%%.*}".*) ;;
+    *)
+      printf '%s\n' "Las pruebas en dispositivo necesitan Node ${node_version%%.*} para leer sus informes (.node-version fija $node_version)." >&2
+      exit 1
+      ;;
+  esac
   adb=$sdk/platform-tools/adb
   [ -x "$adb" ] || {
     printf '%s\n' "Falta adb. Instálalo con: sdkmanager \"platform-tools\"" >&2
@@ -137,37 +150,9 @@ rm -rf "$results"
   testDebugUnitTest assembleDebug assembleDebugAndroidTest $lint $device)
 if [ -n "$device" ]; then
   # Gradle ya ha fallado si alguna prueba falla. Falta lo que da por bueno: que
-  # no haya resultados o que una prueba de cámara se haya omitido. El nombre de
-  # cada informe lleva el del dispositivo, que puede tener espacios.
-  ran=$(find "$results" -name 'TEST-*.xml' -exec \
-    sed -n 's/.*<testsuite [^>]*tests="\([0-9]*\)".*/\1/p' {} + 2>/dev/null |
-    awk '{ tests += $1 } END { print tests + 0 }')
-  [ "$ran" -gt 0 ] || {
-    printf '%s\n' "Las pruebas en dispositivo no dejaron resultados en $results" >&2
-    exit 1
-  }
-  # «Clase.prueba» de cada prueba omitida: la línea `<skipped>` sigue a la de
-  # su `<testcase>`.
-  skipped=$(find "$results" -name 'TEST-*.xml' -exec awk '
-    /<testcase / {
-      name = $0; sub(/.* name="/, "", name); sub(/".*/, "", name)
-      class = $0; sub(/.* classname="/, "", class); sub(/".*/, "", class)
-    }
-    /<skipped/ { print class "." name }' {} +)
-  printf '%s\n' "Pruebas en dispositivo: $ran, sin fallos"
-  if [ -n "$skipped" ]; then
-    printf '%s\n' "Omitidas en este dispositivo:"
-    printf '%s\n' "$skipped" | sed 's/^/  /'
-  fi
-  # Hay pruebas que solo valen para unas versiones de Android y se omiten en
-  # las demás. Las de cámara no: se omiten si el dispositivo no tiene cámara
-  # trasera, y entonces la lectura de códigos queda sin probar.
-  case "$skipped" in
-    *.CameraReleaseTest.* | *.ScanScreenTest.*)
-      printf '%s\n' "Se han omitido pruebas de cámara: hace falta un dispositivo con cámara trasera (en el emulador, -camera-back emulated)." >&2
-      exit 1
-      ;;
-  esac
+  # no haya ninguna ejecutada o que las de cámara se hayan omitido. Lo decide
+  # `scripts/android-results.mjs`, que lee los informes y tiene sus pruebas.
+  node scripts/android-results.mjs "$results"
 fi
 
 apk=target/android/app/outputs/apk/debug/app-debug.apk
