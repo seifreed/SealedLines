@@ -15,6 +15,7 @@ android {
         }
     }
     ndkVersion = pinned('ndk')
+    buildToolsVersion = pinned('buildTools')
 
     defaultConfig {
         applicationId = 'org.sealedlines.verify'

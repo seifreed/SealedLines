@@ -79,7 +79,14 @@ public final class ForeignDocuments extends ContentProvider {
         File target = new File(getContext().getCacheDir(), name);
         try (InputStream input = getContext().getAssets().open(asset);
                 OutputStream output = new FileOutputStream(target)) {
-            byte[] bytes = input.readAllBytes();
+            byte[] bytes = new byte[input.available()];
+            for (int read = 0; read < bytes.length; ) {
+                int more = input.read(bytes, read, bytes.length - read);
+                if (more == -1) {
+                    throw new IOException("ejemplo truncado");
+                }
+                read += more;
+            }
             if (altered) {
                 int signature = bytes.length - SIGNATURE_FROM_END;
                 bytes[signature] = (byte) (bytes[signature] == 'A' ? 'B' : 'A');
