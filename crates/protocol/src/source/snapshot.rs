@@ -5,6 +5,7 @@ use crate::{
     Envelope, Error, FrozenLine, Operation,
     document::{
         DeliveryClaims, Document, delivery_claims, read_compact, read_document, request_envelope,
+        stored_text,
     },
     format,
     limits::{FIRST_FORMAT_VERSION, REQUEST_FORMAT_VERSION},
@@ -142,11 +143,6 @@ impl SourceCase {
         );
         Ok(result)
     }
-}
-
-/// Una entrega guardada es JSON: texto UTF-8.
-fn stored_text(bytes: &[u8]) -> Result<String, Error> {
-    String::from_utf8(bytes.to_vec()).map_err(|_| Error::Format)
 }
 
 /// Instantánea con una revisión y un rótulo admisibles.
