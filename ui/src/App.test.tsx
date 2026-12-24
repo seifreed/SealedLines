@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   caseOf,
@@ -10,6 +10,7 @@ import {
   show,
   core as state,
   project,
+  settled,
 } from "./test/harness";
 
 const draft = openView(
@@ -75,6 +76,82 @@ it("V22: la vista cubierta es accesible y solo se descubre cuando el núcleo res
   fireEvent.click(screen.getByRole("button", { name: "Volver a esta vista" }));
   await screen.findByRole("checkbox");
 });
+
+/** El núcleo retiene cada respuesta hasta que la prueba llama a `respond`. */
+function slowCore() {
+  const waiting: (() => void)[] = [];
+  state.latency = () =>
+    new Promise((resolve) => {
+      waiting.push(resolve);
+    });
+  return async () => {
+    for (const answer of waiting.splice(0)) answer();
+    await settled();
+  };
+}
+
+const MARKER = "MARCADOR_SOLO_VISIBLE";
+const marked = openView({
+  type: "case",
+  case: caseOf({ label: "RÓTULO_FICTICIO", lines: [revealed(3, "B", MARKER)] }),
+});
+
+/** Nada del expediente está en el documento. */
+function expectCovered() {
+  screen.getByRole("heading", { name: "Vista cubierta" });
+  expect(document.body.textContent).not.toContain(MARKER);
+  expect(document.body.textContent).not.toContain("RÓTULO_FICTICIO");
+}
+
+it.each([
+  [
+    "la ventana pierde el foco",
+    () => fireEvent.blur(window),
+    () => fireEvent.focus(window),
+  ],
+  [
+    "el núcleo pide cubrir",
+    () => {
+      emit("privacy-cover");
+    },
+    () => {
+      emit("privacy-focus");
+    },
+  ],
+])(
+  "V22: si %s otra vez mientras el núcleo responde, la vista sigue cubierta",
+  async (_, cover, focus) => {
+    await show(marked);
+    await screen.findByText(MARKER);
+    cover();
+    const respond = slowCore();
+    focus();
+    await settled();
+    cover();
+    await respond();
+    expectCovered();
+    // Con el foco de vuelta se pregunta otra vez, y esa respuesta sí descubre.
+    focus();
+    await settled();
+    expectCovered();
+    await respond();
+    await screen.findByText(MARKER);
+  },
+);
+
+it.each(["privacy-cover", "privacy-lock"] as const)(
+  "V22: con %s el contenido sale del documento antes de devolver el control",
+  async (name) => {
+    await show(marked);
+    await screen.findByText(MARKER);
+    // Dentro de `act` nada se pinta hasta salir, salvo lo que se pinta en el acto.
+    act(() => {
+      state.listeners.get(name)?.();
+      expect(document.body.textContent).not.toContain(MARKER);
+      expect(document.body.textContent).not.toContain("RÓTULO_FICTICIO");
+    });
+  },
+);
 
 it("V22: la cubierta conserva lo marcado; revisar la entrega lo descarta y bloquear borra lo escrito", async () => {
   await show(draft);
