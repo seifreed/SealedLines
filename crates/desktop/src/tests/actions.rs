@@ -29,6 +29,16 @@ fn diag_action_names_are_unique() {
     }
     assert_eq!(names.len(), ACTIONS.len());
 }
+/// Solo bloquear, volver al inicio y el borrado de pánico pasan cuando el
+/// adaptador no puede fiarse de lo anterior.
+#[test]
+fn only_lock_home_and_panic_are_protective() {
+    let protective: Vec<_> = catalogued()
+        .filter(|(_, _, action)| action.is_protective())
+        .map(|(_, tag, _)| tag)
+        .collect();
+    assert_eq!(protective, ["home", "lock", "panic"]);
+}
 
 /// Fuente con un tramo de un mensaje revisado y sin aceptar.
 fn reviewed_range() -> Desk {

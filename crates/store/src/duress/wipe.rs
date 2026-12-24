@@ -184,15 +184,21 @@ impl<'a> StoreFiles<'a> {
             name.push(suffix);
             PathBuf::from(name)
         });
-        let (folders, files) = std::iter::once(self.store.to_owned())
-            .chain(companions)
-            .filter(|path| std::fs::symlink_metadata(path).is_ok())
-            .partition(|path| path.is_dir());
-        Found {
-            files,
-            folders,
+        let mut found = Found {
+            files: Vec::new(),
+            folders: Vec::new(),
             complete: false,
+        };
+        for path in std::iter::once(self.store.to_owned()).chain(companions) {
+            // Sin seguir enlaces: uno hacia una carpeta se retira como
+            // archivo, igual que al listar.
+            match std::fs::symlink_metadata(&path) {
+                Ok(metadata) if metadata.file_type().is_dir() => found.folders.push(path),
+                Ok(_) => found.files.push(path),
+                Err(_) => {}
+            }
         }
+        found
     }
 }
 
