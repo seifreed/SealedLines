@@ -91,6 +91,31 @@ fn burst_in_a_later_window_is_limited_like_the_first() {
     assert_eq!(notice[0]["suppressed"], 45);
 }
 
+/// La ventana de un punto de emisión dura un segundo desde su primer
+/// evento: la recogida de las ventanas vencidas no cierra la que aún no ha
+/// durado tanto.
+#[test]
+fn window_that_has_not_lasted_a_second_is_not_closed_early() {
+    let config = burst_of_five();
+    let clock = TestClock::default();
+    let ((), lines) = capture_lines_at(&config, &clock, || {
+        let emit = || tracing::warn!(event_name = "storm.young", "repetido");
+        clock.advance(Duration::from_millis(900));
+        for _ in 0..5 {
+            emit();
+        }
+        // Ha pasado más de un segundo desde que se instaló el registro,
+        // pero solo dos décimas desde el primer evento de este punto.
+        clock.advance(Duration::from_millis(200));
+        for _ in 0..5 {
+            emit();
+        }
+    });
+    let events = events_of(&lines);
+    assert_eq!(named(&events, "storm.young").len(), 5);
+    assert_eq!(named(&events, "log.suppressed")[0]["suppressed"], 5);
+}
+
 /// Otro punto de emisión, pasada la ventana, recoge el aviso pendiente.
 #[test]
 fn discarded_events_are_reported_by_another_callsite_after_the_window() {

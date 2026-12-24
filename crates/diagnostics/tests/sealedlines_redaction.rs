@@ -152,6 +152,35 @@ fn identifier_shaped_value_passes_as_correlation() {
     assert_eq!(events[0]["kind"], "initial");
 }
 
+/// Un campo que no está en la lista no sale, traiga lo que traiga: ni un
+/// código corto, ni un número, ni un valor lógico.
+#[test]
+fn unknown_field_is_redacted_whatever_its_value() {
+    let ((), events) = capture(|| {
+        tracing::info!(
+            event_name = "x.y",
+            phrase = "corta",
+            path = 7_u64,
+            alias = true,
+            "x"
+        );
+    });
+    for field in ["phrase", "path", "alias"] {
+        assert_eq!(events[0][field], "[redacted]", "{field}");
+    }
+}
+
+/// Un código pasa mientras no supere los cuarenta caracteres.
+#[test]
+fn token_of_forty_characters_is_kept_and_one_more_is_redacted() {
+    let (kept, long) = ("a".repeat(40), "a".repeat(41));
+    let ((), events) = capture(|| {
+        tracing::info!(event_name = "x.y", kind = kept, reason = long, "x");
+    });
+    assert_eq!(events[0]["kind"], "a".repeat(40));
+    assert_eq!(events[0]["reason"], "[redacted]");
+}
+
 /// Un texto vacío no es un identificador: tampoco pasa en un campo permitido.
 #[test]
 fn empty_value_is_redacted_in_an_allowed_field() {

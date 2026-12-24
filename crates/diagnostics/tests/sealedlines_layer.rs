@@ -149,6 +149,35 @@ fn event_inside_an_operation_inherits_only_its_name_and_correlation() {
     assert_eq!(done["kind"], "initial");
 }
 
+/// El registro está completo solo si no perdió nada por ninguna de las tres
+/// vías: una escritura rechazada, un evento descartado o una línea sin sitio.
+#[test]
+fn registry_is_complete_only_when_nothing_was_lost_in_any_way() {
+    use sealedlines_diagnostics::testing::Health;
+    let whole = Health {
+        write_failures: 0,
+        suppressed: 0,
+        dropped_lines: 0,
+    };
+    assert!(whole.is_complete());
+    for lost in [
+        Health {
+            write_failures: 1,
+            ..whole
+        },
+        Health {
+            suppressed: 1,
+            ..whole
+        },
+        Health {
+            dropped_lines: 1,
+            ..whole
+        },
+    ] {
+        assert!(!lost.is_complete(), "{lost:?}");
+    }
+}
+
 #[test]
 fn operation_without_a_recorded_outcome_closes_as_ok() {
     let ((), events) = capture(|| {
@@ -213,7 +242,8 @@ fn failing_sink_does_not_affect_the_application() {
     });
     assert_eq!(value, 7);
     assert_eq!(attempts.load(Ordering::SeqCst), 2);
-    assert!(health().write_failures >= before + 2);
+    // Ninguna otra prueba de este binario escribe en un destino roto.
+    assert_eq!(health().write_failures, before + 2);
 }
 
 /// Los campos numéricos y lógicos conservan su tipo en la línea.

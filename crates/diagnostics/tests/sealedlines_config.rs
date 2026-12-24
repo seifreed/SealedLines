@@ -14,6 +14,23 @@ fn without_variables_there_is_no_file_log_and_seven_files_are_kept() {
     );
     assert!(default.invalid.is_empty());
     assert_eq!(default.max_files, 7);
+    assert_eq!(default.burst, 20, "eventos por punto de emisión y segundo");
+}
+
+/// Sin variables, el nivel, el formato y el entorno son los de la
+/// compilación: detalle y texto en desarrollo, información y JSON en
+/// producción.
+#[test]
+fn defaults_follow_the_build_profile() {
+    let default = config_from(|_| None);
+    let (level, format, environment) = if cfg!(debug_assertions) {
+        (LevelFilter::DEBUG, Format::Text, "development")
+    } else {
+        (LevelFilter::INFO, Format::Json, "production")
+    };
+    assert_eq!(default.level, level);
+    assert_eq!(default.format, format);
+    assert_eq!(default.environment, environment);
 }
 
 #[test]
