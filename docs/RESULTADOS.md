@@ -33,27 +33,27 @@ npm ci && npm --prefix verify ci && npm --prefix lint ci
 sh scripts/check.sh
 ```
 
-Terminó con código 0. Recuento de esa ejecución:
+Terminó con código 0. Resultado de esa ejecución, por etapa. No se copian aquí los recuentos de pruebas, componentes o dependencias: cambian con cada avance y cada orden imprime el suyo al ejecutarse.
 
 | Etapa                                                        | Resultado                                                                                                        |
 | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
 | Formato (Prettier, `cargo fmt --check`)                      | Sin diferencias                                                                                                  |
 | ESLint y tipos (interfaz, Verify y scripts)                  | Sin avisos                                                                                                       |
-| Pruebas de interfaz (Vitest)                                 | 174 pruebas en 34 archivos, todas correctas                                                                      |
-| Pruebas de SealedLines Verify (`node --test`)                | 22 correctas                                                                                                     |
-| Pruebas de las recetas y de los scripts                      | 8 de retención de versiones y 42 de scripts, correctas; escenarios de empaquetado y reconstrucción comprobados   |
+| Pruebas de interfaz (Vitest)                                 | Todas correctas                                                                                                  |
+| Pruebas de SealedLines Verify (`node --test`)                | Todas correctas: núcleo, línea de órdenes y la página construida                                                 |
+| Pruebas de las recetas y de los scripts                      | Todas correctas; escenarios de empaquetado y reconstrucción comprobados                                          |
 | Contraste de texto (`npm run accessibility`)                 | Todos los pares de texto y fondo ≥ 4,5:1: aplicación (claro) y página de Verify (claro y oscuro)                 |
-| Inventario (`npm run inventory`)                             | 466 componentes; 0 declaraciones o textos pendientes de revisión                                                 |
+| Inventario (`npm run inventory`)                             | 0 declaraciones o textos pendientes de revisión                                                                  |
 | Clippy (`--workspace --all-targets --locked -- -D warnings`) | Sin avisos                                                                                                       |
-| Pruebas Rust (`cargo test --workspace --locked`)             | 202 correctas, 0 fallidas, 3 ignoradas                                                                           |
+| Pruebas Rust (`cargo test --workspace --locked`)             | Todas correctas; las ignoradas, abajo                                                                            |
 | Medida de arquitectura (`npm run architecture -- --enforce`) | 0 medidas incumplidas                                                                                            |
 | Interoperabilidad (`npm run interop`)                        | Rust ↔ Identity Common TS correcta en los formatos v1 y v2                                                       |
-| `cargo audit`                                                | 506 dependencias, sin vulnerabilidades conocidas                                                                 |
+| `cargo audit`                                                | Sin vulnerabilidades conocidas                                                                                   |
 | `cargo machete`                                              | Sin dependencias sin uso                                                                                         |
 | `npm audit` (raíz, Verify y lint)                            | 0 vulnerabilidades en los tres                                                                                   |
 | Versiones npm                                                | Al día, salvo tres paquetes retenidos con motivo en la [decisión 0016](decisions/0016-lint-y-tipos-estrictos.md) |
 
-Las tres pruebas Rust ignoradas son los dos ensayos cruzados (v1 y v2), que necesitan archivos emitidos en otras plataformas, y la medición de tiempos de desbloqueo.
+Las pruebas Rust ignoradas son las que necesitan algo que el control no tiene, y `cargo test` las lista con su motivo: los dos ensayos cruzados (v1 y v2), que necesitan archivos emitidos en otras plataformas; la medición de tiempos de desbloqueo, que es manual; y la escritura de un archivo de intercambio en un volumen exFAT real.
 
 Qué cubren las pruebas automáticas, por bloque de [VALIDACION §3](VALIDACION.md):
 
