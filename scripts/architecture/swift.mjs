@@ -1,6 +1,7 @@
 // Lectura de una fuente Swift, la justa para la medida de capas: qué módulos importa, qué
-// declara y qué nombres usa. No es un compilador: quita comentarios y literales de texto
-// (conservando el código de sus interpolaciones) y recorre lo que queda palabra a palabra.
+// declara y qué nombres usa. No es un compilador: quita comentarios, literales de texto
+// (conservando el código de sus interpolaciones) y literales de expresión regular, y recorre lo
+// que queda palabra a palabra.
 
 /** @import { SwiftFacts } from "./types.mjs" */
 
@@ -85,8 +86,91 @@ function skipBlockComment(text, start) {
   return at;
 }
 
+// Tras una de estas palabras empieza una expresión: una `/` detrás no divide nada.
+const BEFORE_EXPRESSION = new Set([
+  "return",
+  "in",
+  "case",
+  "try",
+  "await",
+  "throw",
+  "if",
+  "guard",
+  "while",
+  "where",
+  "else",
+  "switch",
+  "is",
+  "as",
+]);
+
 /**
- * Salta un comentario o un literal de texto que empiece en `at`.
+ * @param {string[]} out Código ya leído, carácter a carácter.
+ * @returns {string} Lo último escrito que no es espacio: una palabra entera o un signo.
+ */
+function lastWritten(out) {
+  let end = out.length - 1;
+  while (end >= 0 && /^\s*$/.test(out[end] ?? "")) end -= 1;
+  let start = end;
+  while (start >= 0 && /^[\p{L}\p{N}_]$/u.test(out[start] ?? "")) start -= 1;
+  return start === end
+    ? (out[end] ?? "")
+    : out.slice(start + 1, end + 1).join("");
+}
+
+/**
+ * Dónde acaba el literal de expresión regular que empieza en `at`, si empieza uno. Lleva
+ * almohadillas (`#/…/#`, que puede ocupar varias líneas) o va entre barras en una sola línea.
+ * Una barra sola también divide: es un literal si delante no hay un operando (un nombre, un
+ * número o un cierre), si detrás no hay un espacio y si la línea trae la barra que lo cierra.
+ * Dentro no hay código Swift, así que se salta entero: una comilla suya no abre ningún texto.
+ * @param {string} text
+ * @param {number} at
+ * @param {string[]} out
+ * @returns {number} La posición siguiente al literal, o `at` si ahí no empieza ninguno.
+ */
+function skipRegex(text, at, out) {
+  let open = at;
+  while (text[open] === "#") open += 1;
+  const hashes = open - at;
+  if (text[open] !== "/" || (hashes === 0 && divides(text, open, out)))
+    return at;
+  const end = regexEnd(text, open + 1, `/${"#".repeat(hashes)}`, hashes === 0);
+  if (end > at) out.push(" ");
+  return end > at ? end : at;
+}
+
+/**
+ * @param {string} text
+ * @param {number} slash Posición de una barra sin almohadillas delante.
+ * @param {string[]} out
+ * @returns {boolean} La barra divide (o no abre nada): delante hay un operando o detrás un espacio.
+ */
+function divides(text, slash, out) {
+  const before = lastWritten(out);
+  const operand =
+    /^[\p{L}\p{N}_)\]}]/u.test(before) && !BEFORE_EXPRESSION.has(before);
+  return operand || /^[\s/*]?$/.test(text[slash + 1] ?? "");
+}
+
+/**
+ * @param {string} text
+ * @param {number} from Posición siguiente a la barra que abre el literal.
+ * @param {string} close Lo que lo cierra: la barra y sus almohadillas.
+ * @param {boolean} oneLine El literal no puede pasar de la línea.
+ * @returns {number} La posición siguiente al cierre, o -1 si no se cierra.
+ */
+function regexEnd(text, from, close, oneLine) {
+  for (let end = from; end < text.length; end += 1) {
+    if (text[end] === "\\") end += 1;
+    else if (oneLine && text[end] === "\n") return -1;
+    else if (text.startsWith(close, end)) return end + close.length;
+  }
+  return -1;
+}
+
+/**
+ * Salta un comentario, un literal de texto o uno de expresión regular que empiece en `at`.
  * @param {string} text
  * @param {number} at
  * @param {string[]} out
@@ -103,12 +187,13 @@ function skipTrivia(text, at, out) {
   }
   if (text[at] === '"' || /^#+"/.test(text.slice(at, at + 8)))
     return skipString(text, at, out);
+  if (text[at] === "/" || text[at] === "#") return skipRegex(text, at, out);
   return at;
 }
 
 /**
  * @param {string} text Fuente Swift.
- * @returns {string} El código, sin comentarios ni literales de texto.
+ * @returns {string} El código, sin comentarios ni literales de texto o de expresión regular.
  */
 export function codeOf(text) {
   /** @type {string[]} */
@@ -155,11 +240,13 @@ const isWord = (/** @type {string | undefined} */ token) =>
  * @typedef {object} Step
  * @property {string} token
  * @property {string} previous Vacío al principio.
+ * @property {string} qualifier La palabra de antes del punto, si `previous` es un punto.
  * @property {string} next Vacío al final.
  * @property {string} afterNext
  * @property {SwiftFacts} facts
  * @property {string[]} open Qué abrió cada llave abierta: un tipo, una extensión u otra cosa.
  * @property {{ pending: string }} scope Qué abrirá la próxima llave.
+ * @property {string} module Nombre del módulo de la fuente; vacío si no se conoce.
  */
 
 /** Una declaración necesita un nombre detrás y no ser un miembro nombrado tras un punto. */
@@ -206,21 +293,25 @@ const RULES = [
     const { facts, open, token, next } = step;
     if (open.length === 0 && token !== "case") facts.globals.push(next);
     else if (open.at(-1) === "extension") facts.extended.push(next);
-    else facts.members.push(next);
+    // Lo declarado dentro de una función o de un cierre es local: no es miembro de nada.
+    else if (open.at(-1) === "type") facts.members.push(next);
     return true;
   },
-  ({ token, previous, facts }) => {
+  ({ token, previous, qualifier, module, facts }) => {
     if (!isWord(token)) return false;
-    (previous === "." ? facts.dotted : facts.names).push(token);
+    // `Módulo.Nombre` nombra lo mismo que `Nombre`: el punto no lo hace miembro de nada.
+    const member = previous === "." && (module === "" || qualifier !== module);
+    (member ? facts.dotted : facts.names).push(token);
     return true;
   },
 ];
 
 /**
  * @param {string} text Fuente Swift.
+ * @param {string} [module] Nombre del módulo al que pertenece la fuente.
  * @returns {SwiftFacts} Lo que importa, declara y usa.
  */
-export function factsOf(text) {
+export function factsOf(text, module = "") {
   const list = tokens(codeOf(text));
   /** @type {SwiftFacts} */
   const facts = {
@@ -239,11 +330,13 @@ export function factsOf(text) {
     const step = {
       token,
       previous: list[index - 1] ?? "",
+      qualifier: list[index - 2] ?? "",
       next: list[index + 1] ?? "",
       afterNext: list[index + 2] ?? "",
       facts,
       open,
       scope,
+      module,
     };
     RULES.some((rule) => rule(step));
   });

@@ -173,12 +173,15 @@ final class FileSourceTests {
         #expect(exists(own))
     }
 
-    @Test func sweepingWithNoInboxDoesNothing() {
+    @Test func sweepingWithNoInboxDeletesNothing() throws {
         let none = Copies(container: [container], inboxes: [container.appendingPathComponent("no-existe")])
+        let inContainer = try file("suelta.slines", Data([1]), in: container)
+        let inOtherFolder = try file("otra.slines", Data([2]), in: own)
 
         none.sweep(keeping: [])
 
-        #expect(exists(own))
+        #expect(exists(inContainer) && exists(inOtherFolder))
+        #expect(exists(own) && exists(container))
     }
 
     @Test func deviceDocumentsReadEachDocumentFromItsOwnAddress() throws {

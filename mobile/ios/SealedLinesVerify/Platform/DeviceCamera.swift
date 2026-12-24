@@ -38,10 +38,7 @@ final class DeviceCamera: Camera {
             },
             center.addObserver(forName: AVCaptureSession.wasInterruptedNotification, object: session, queue: nil) {
                 [feed] notice in
-                // Pasar a segundo plano ya termina la lectura por su cuenta, sin aviso.
-                let reason = (notice.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int)
-                    .flatMap(AVCaptureSession.InterruptionReason.init(rawValue:))
-                if reason != .videoDeviceNotAvailableInBackground {
+                if CameraSignals.endsReading(interruption: notice) {
                     feed.fail()
                 }
             },
@@ -53,6 +50,32 @@ final class DeviceCamera: Camera {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         feed.stop()
+    }
+}
+
+/// Lo que el sistema dice de la cámara, leído para la lectura.
+enum CameraSignals {
+    /// La sesión de captura se ha interrumpido: la lectura termina con su
+    /// aviso, salvo que el motivo sea que la aplicación ha pasado a segundo
+    /// plano, que ya la termina por su cuenta y sin aviso. Un motivo que no se
+    /// entiende también la termina: seguir esperando escondería el fallo.
+    static func endsReading(interruption notice: Notification) -> Bool {
+        let reason = (notice.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int)
+            .flatMap(AVCaptureSession.InterruptionReason.init(rawValue:))
+        return reason != .videoDeviceNotAvailableInBackground
+    }
+}
+
+extension CameraPermission {
+    /// El permiso que da el sistema. Solo un permiso concedido lo es; todo lo
+    /// que no es «todavía sin contestar» está denegado, también lo restringido
+    /// por un perfil o por el control parental.
+    init(system status: AVAuthorizationStatus) {
+        switch status {
+        case .authorized: self = .granted
+        case .notDetermined: self = .undetermined
+        default: self = .denied
+        }
     }
 }
 
@@ -255,11 +278,7 @@ extension AVCaptureConnection: PreviewConnection {
 /// El permiso de cámara del sistema.
 struct SystemCameraAccess: CameraAccess {
     func status() -> CameraPermission {
-        switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized: .granted
-        case .notDetermined: .undetermined
-        default: .denied
-        }
+        CameraPermission(system: AVCaptureDevice.authorizationStatus(for: .video))
     }
 
     func request(_ answer: @escaping @MainActor (Bool) -> Void) {

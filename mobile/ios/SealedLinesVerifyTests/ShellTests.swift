@@ -149,6 +149,7 @@ struct ShellTests {
     let access = FakeAccess()
     let cameras = Cameras()
     let documents = FakeDocuments()
+    let clipboard = FakeClipboard()
     let settings: UserDefaults
     let suite = "pruebas-\(UUID().uuidString)"
 
@@ -175,6 +176,7 @@ struct ShellTests {
             documents: documents,
             catalogs: BundleCatalogs(app: Fixtures.bundle),
             memory: StoredLanguage(defaults: settings),
+            clipboard: clipboard,
             main: stage.main.executor)
         if foreground {
             shell.foreground(true)
@@ -449,16 +451,33 @@ struct ShellTests {
         #expect(shell().language == nil)
     }
 
-    /// Lo único que la aplicación guarda es la etiqueta del idioma.
-    @Test func nothingButTheLanguageIsEverWrittenToTheSettings() {
+    /// Lo único que la aplicación guarda es la etiqueta del idioma: ni en los
+    /// ajustes que se le dan ni, por su cuenta, en los de la aplicación.
+    @Test func nothingButTheLanguageIsEverWrittenToTheSettings() throws {
+        let application = try #require(Bundle.main.bundleIdentifier)
+        let before = UserDefaults.standard.persistentDomain(forName: application) as NSDictionary?
         let shell = shell()
         stage.openAndVerify()
         shell.typed("referencia dictada")
         shell.compare()
         stage.settle()
+        shell.copy("texto copiado")
         shell.choose(.spanish)
+        shell.scan()
         shell.home()
+        shell.close()
+        stage.settle()
 
-        #expect(settings.persistentDomain(forName: suite).map { Array($0.keys) } == [StoredLanguage.key])
+        #expect(settings.persistentDomain(forName: suite) as NSDictionary? == [StoredLanguage.key: "es"])
+        #expect(UserDefaults.standard.persistentDomain(forName: application) as NSDictionary? == before)
+    }
+
+    /// Lo copiado va a donde la raíz de composición diga, tal cual.
+    @Test func whatThePersonCopiesGoesToTheClipboardItWasGiven() {
+        let shell = shell()
+
+        shell.copy("abc[U+202E]dcba")
+
+        #expect(clipboard.copied == ["abc[U+202E]dcba"])
     }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 
 @testable import SealedLinesVerify
 
@@ -47,6 +48,32 @@ struct CoreIntegrationTests {
     @Test func limitsAreTheOnesOfTheFormat() {
         #expect(engine.fileLimit() == 12 * 1024 * 1024 + 1)
         #expect(engine.pixelLimit() == 1_000_000)
+    }
+
+    /// Una medida que no cabe en la cabecera de C no llega al núcleo.
+    @Test func imageWhoseMeasuresDoNotFitIsAFailureNotACallToTheCore() {
+        for (width, height) in [(-1, 1), (1, -1), (Int(UInt32.max) + 1, 1), (1, Int(UInt32.max) + 1)] {
+            #expect(throws: CoreEngine.NoAnswer.self, "\(width)×\(height)") {
+                try engine.scanFrame(width: width, height: height, luma: Data([0]))
+            }
+        }
+    }
+
+    /// La pantalla que compone la aplicación de verdad copia en el
+    /// portapapeles del sistema. Que lo copiado no sale del dispositivo lo
+    /// prueba `copiedTextIsOnePlainTextItemThatStaysOnThisDevice`.
+    @MainActor
+    @Test func screenOfTheRealApplicationCopiesToThePasteboardOfTheSystem() {
+        let shell = AppServices.shared.newShell()
+        UIPasteboard.general.items = []
+        defer {
+            UIPasteboard.general.items = []
+            shell.close()
+        }
+
+        shell.copy("texto sintético copiado")
+
+        #expect(UIPasteboard.general.string == "texto sintético copiado")
     }
 
     @MainActor

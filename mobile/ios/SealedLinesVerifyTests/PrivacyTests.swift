@@ -46,10 +46,20 @@ struct PrivacyTests {
         #expect(info["LSSupportsOpeningDocumentsInPlace"] as? Bool == true)
     }
 
-    @Test func oneWindowAndNoRestoration() throws {
+    /// Una sola ventana, y la atiende `SceneDelegate`. Que nada se guarda para
+    /// restaurarla lo prueban `nothingIsSavedForRestoration` y
+    /// `nothingIsGivenToTheSystemToRestoreTheScreen`.
+    @Test func applicationHasOneSingleWindowAndTheSceneDelegateAttendsIt() throws {
         let scenes = try #require(info["UIApplicationSceneManifest"] as? [String: Any])
 
         #expect(scenes["UIApplicationSupportsMultipleScenes"] as? Bool == false)
+        let roles = try #require(scenes["UISceneConfigurations"] as? [String: [[String: Any]]])
+        #expect(Array(roles.keys) == ["UIWindowSceneSessionRoleApplication"])
+        let configurations = try #require(roles["UIWindowSceneSessionRoleApplication"])
+        #expect(configurations.count == 1)
+        let named = try #require(configurations.first?["UISceneDelegateClassName"] as? String)
+        #expect(NSClassFromString(named) == SceneDelegate.self)
+        #expect(configurations.first?["UISceneStoryboardFile"] == nil)
     }
 
     @Test func privacyManifestDeclaresNoTrackingNoDomainsAndNoCollectedData() throws {

@@ -91,7 +91,7 @@ struct ResultView: View {
         Heading(text: texts.text(.linesTitle), section: true)
         Paragraph(text: texts.summary(report))
         ForEach(report.lines, id: \.position) { line in
-            LineView(line: line, texts: texts)
+            LineView(line: line, texts: texts, copy: shell.copy)
             Divider()
         }
     }
@@ -102,6 +102,7 @@ struct ResultView: View {
 private struct LineView: View {
     let line: Report.Line
     let texts: Catalog
+    let copy: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -110,7 +111,7 @@ private struct LineView: View {
                 Text(label.attributed())
                     .font(.subheadline.weight(.semibold))
                     .accessibilityLabel(label.spoken)
-                SensitiveText(shown: Shown.of(content.text, named: texts.marked))
+                SensitiveText(shown: Shown.of(content.text, named: texts.marked), copy: copy)
             } else {
                 Text(texts.label(private: line.position))
                     .font(.subheadline.weight(.semibold))

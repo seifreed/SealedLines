@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import Testing
 import UIKit
+import UniformTypeIdentifiers
 
 @testable import SealedLinesVerify
 
@@ -11,8 +12,16 @@ import UIKit
 struct PlatformTests {
     private let shown = Shown.of([.text("abc"), .code("U+202E"), .text("dcba")]) { "carácter invisible \($0)" }
 
+    private let copied = Copied()
+
+    /// Lo que la vista entrega para copiar.
+    @MainActor
+    final class Copied {
+        var texts: [String] = []
+    }
+
     private func view() -> SensitiveTextView {
-        let view = SensitiveTextView()
+        let view = SensitiveTextView(copy: { [copied] in copied.texts.append($0) })
         view.show(shown)
         return view
     }
@@ -29,8 +38,24 @@ struct PlatformTests {
         #expect(view.accessibilityValue == "abccarácter invisible U+202Edcba")
     }
 
+    /// El rótulo de una posición (SwiftUI) resalta sus códigos donde caen,
+    /// también detrás de un carácter que ocupa dos unidades UTF-16.
+    @Test func labelOfAPositionHighlightsEachCodeWhereItFalls() {
+        let label = Shown.of([.text("ok 👍"), .code("U+202E"), .text("x"), .code("U+200B")]) { $0 }
+
+        let painted = label.attributed()
+
+        #expect(String(painted.characters) == label.painted)
+        let marked = painted.runs.filter { $0.swiftUI.backgroundColor != nil }
+        #expect(marked.map { String(painted[$0.range].characters) } == ["[U+202E]", "[U+200B]"])
+        #expect(marked.allSatisfy { $0.swiftUI.foregroundColor != nil && $0.swiftUI.font != nil })
+        let plain = Shown.of([.text("Posición 3 · B")]) { $0 }.attributed()
+        #expect(String(plain.characters) == "Posición 3 · B")
+        #expect(plain.runs.allSatisfy { $0.swiftUI.backgroundColor == nil })
+    }
+
     @Test func textWithoutMarksIsPaintedAsItIs() {
-        let view = SensitiveTextView()
+        let view = SensitiveTextView(copy: { _ in })
         view.show(Shown.of([.text("Hola")]) { $0 })
 
         #expect(view.attributedText.string == "Hola")
@@ -94,26 +119,67 @@ struct PlatformTests {
         view.selectedRange = NSRange(location: 2, length: 0)
 
         #expect(!view.canPerformAction(#selector(UIResponderStandardEditActions.copy(_:)), withSender: nil))
+        view.copy(nil)
+
+        #expect(copied.texts.isEmpty)
     }
 
-    /// Lo copiado es lo que se lee: con el código, sin aislantes y sin el carácter.
-    @Test func copyingGivesTheCodeAndStaysOnThisDevice() throws {
+    /// Lo copiado es lo que se lee: con el código, sin aislantes y sin el
+    /// carácter. La vista no lo escribe en ningún portapapeles: lo entrega a
+    /// quien sabe dejarlo solo en este dispositivo.
+    @Test func copyingHandsOverWhatIsReadAndWritesNoPasteboardItself() {
         let view = view()
-        UIPasteboard.general.items = []
+        let written = UIPasteboard.general.changeCount
         view.selectAll(nil)
 
         view.copy(nil)
 
-        #expect(UIPasteboard.general.string == "abc[U+202E]dcba")
+        #expect(copied.texts == ["abc[U+202E]dcba"])
         view.selectedRange = NSRange(location: 2, length: 5)
         view.copy(nil)
         // La selección cruza un aislante, que no se copia.
-        #expect(UIPasteboard.general.string == "c[U+")
+        #expect(copied.texts == ["abc[U+202E]dcba", "c[U+"])
+        #expect(UIPasteboard.general.changeCount == written)
+    }
+
+    // MARK: - Portapapeles
+
+    /// Lo que se le pide a un portapapeles.
+    @MainActor
+    final class Written {
+        var calls: [(items: [[String: Any]], options: [UIPasteboard.OptionsKey: Any])] = []
+    }
+
+    /// La invariante: lo copiado no sale de este dispositivo. Sin
+    /// `localOnly`, el portapapeles universal lo llevaría a los demás equipos
+    /// de la persona.
+    @Test func copiedTextIsOnePlainTextItemThatStaysOnThisDevice() throws {
+        let written = Written()
+
+        LocalClipboard(write: { written.calls.append(($0, $1)) }).copy("abc[U+202E]dcba")
+
+        #expect(written.calls.count == 1)
+        let call = try #require(written.calls.first)
+        #expect(call.items.count == 1)
+        #expect(call.items.first?.count == 1)
+        #expect(call.items.first?[UTType.utf8PlainText.identifier] as? String == "abc[U+202E]dcba")
+        #expect(call.options[.localOnly] as? Bool == true)
+        // Sin caducidad ni ninguna otra opción: solo la que lo deja aquí.
+        #expect(Array(call.options.keys) == [.localOnly])
+    }
+
+    @Test func byDefaultItWritesToTheGeneralPasteboardOfTheSystem() {
         UIPasteboard.general.items = []
+        defer { UIPasteboard.general.items = [] }
+
+        LocalClipboard().copy("texto sintético")
+
+        #expect(UIPasteboard.general.numberOfItems == 1)
+        #expect(UIPasteboard.general.string == "texto sintético")
     }
 
     @Test func heightFollowsTheTextAtTheGivenWidth() {
-        let view = SensitiveTextView()
+        let view = SensitiveTextView(copy: { _ in })
         view.show(Shown.of([.text(String(repeating: "palabra ", count: 60))]) { $0 })
 
         let narrow = view.sizeThatFits(CGSize(width: 200, height: CGFloat.greatestFiniteMagnitude)).height

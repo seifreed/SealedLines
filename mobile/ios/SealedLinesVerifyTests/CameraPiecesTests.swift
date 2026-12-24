@@ -169,7 +169,9 @@ struct PreviewTurnTests {
         _ = turn
     }
 
-    @Test func previewThatIsGoneNoLongerListensToTheSession() {
+    /// La sesión no retiene la vista previa: al soltarla deja de girar nada.
+    /// Que el aviso se da de baja lo prueba `SubscriptionTests`.
+    @Test func previewThatIsGoneIsNotKeptAliveNorTurnedByTheSession() {
         var turn: PreviewTurn? = turn()
         let connection = FakeConnection()
         preview.connection = connection
@@ -179,5 +181,92 @@ struct PreviewTurnTests {
         sessionStarts(session)
 
         #expect(connection.videoRotationAngle == 0)
+    }
+}
+
+/// Un aviso del sistema, con un centro de avisos propio y enviado a mano.
+@MainActor
+@Suite("Aviso que se da de baja")
+struct SubscriptionTests {
+    @MainActor
+    final class Count {
+        var value = 0
+    }
+
+    private let center = NotificationCenter()
+    private let name = Notification.Name("org.sealedlines.verify.prueba")
+    private let sender = NSObject()
+    private let count = Count()
+
+    private func subscription() -> Subscription {
+        Subscription(center: center, name: name, object: sender) { [count] in count.value += 1 }
+    }
+
+    @Test func itIsReceivedWhileTheReferenceIsHeldAndOnlyFromItsObject() {
+        let held = subscription()
+
+        center.post(name: name, object: sender)
+        #expect(count.value == 1)
+        center.post(name: name, object: NSObject())
+        center.post(name: Notification.Name("otro"), object: sender)
+        #expect(count.value == 1)
+        center.post(name: name, object: sender)
+        #expect(count.value == 2)
+        withExtendedLifetime(held) {}
+    }
+
+    /// El cierre no depende de quien se suscribió, así que solo la baja
+    /// explica que deje de recibirse.
+    @Test func releasingTheReferenceUnsubscribesFromTheCenter() {
+        var held: Subscription? = subscription()
+        center.post(name: name, object: sender)
+        #expect(count.value == 1 && held != nil)
+
+        held = nil
+        center.post(name: name, object: sender)
+
+        #expect(count.value == 1)
+    }
+}
+
+/// Lo que el sistema dice de la cámara: qué interrupción termina la lectura
+/// con aviso y qué permiso hay. En el simulador no hay cámara que lo provoque.
+@Suite("Avisos y permiso de la cámara")
+struct CameraSignalsTests {
+    private func interruption(_ reason: Any?) -> Notification {
+        Notification(
+            name: AVCaptureSession.wasInterruptedNotification, object: nil,
+            userInfo: reason.map { [AVCaptureSessionInterruptionReasonKey: $0] })
+    }
+
+    /// Pasar a segundo plano ya termina la lectura por su cuenta, sin aviso.
+    @Test func goingToTheBackgroundDoesNotEndTheReadingWithANotice() {
+        let background = AVCaptureSession.InterruptionReason.videoDeviceNotAvailableInBackground
+
+        #expect(!CameraSignals.endsReading(interruption: interruption(background.rawValue)))
+        #expect(!CameraSignals.endsReading(interruption: interruption(NSNumber(value: background.rawValue))))
+    }
+
+    @Test(arguments: [
+        AVCaptureSession.InterruptionReason.audioDeviceInUseByAnotherClient, .videoDeviceInUseByAnotherClient,
+        .videoDeviceNotAvailableWithMultipleForegroundApps, .videoDeviceNotAvailableDueToSystemPressure,
+    ])
+    func anyOtherInterruptionEndsTheReadingWithItsNotice(reason: AVCaptureSession.InterruptionReason) {
+        #expect(CameraSignals.endsReading(interruption: interruption(reason.rawValue)))
+    }
+
+    /// Lo que no se entiende no deja la lectura esperando para siempre.
+    @Test func interruptionWithoutAReasonOrWithOneThatIsNotUnderstoodEndsTheReading() {
+        #expect(CameraSignals.endsReading(interruption: interruption(nil)))
+        #expect(CameraSignals.endsReading(interruption: interruption("segundo plano")))
+        #expect(CameraSignals.endsReading(interruption: interruption(987_654)))
+    }
+
+    @Test(arguments: [
+        (AVAuthorizationStatus.authorized, CameraPermission.granted), (.notDetermined, .undetermined),
+        (.denied, .denied), (.restricted, .denied),
+    ])
+    func permissionOfTheSystemIsReadAsGrantedOnlyWhenItIs(status: AVAuthorizationStatus, permission: CameraPermission) {
+        #expect(CameraPermission(system: status) == permission)
     }
 }

@@ -99,7 +99,26 @@ test("se distinguen lo global, los miembros y lo añadido por extensión", () =>
   );
   assert.deepEqual(facts.globals, ["shared", "build"]);
   assert.deepEqual(facts.extended, ["description", "empty", "painted", "more"]);
-  assert.deepEqual(facts.members, ["local", "size", "grow", "step", "inner"]);
+  // `local`, `step` e `inner` son variables locales: no son miembros de nada.
+  assert.deepEqual(facts.members, ["size", "grow"]);
+});
+
+test("lo declarado dentro de una función, de un cierre o de una propiedad calculada es local", () => {
+  const facts = factsOf(
+    [
+      "struct Thing {",
+      "  var size: Int { let half = 1; return half }",
+      "  func grow() { if let painted = other { use(painted) } }",
+      "  let make = { (seed: Int) in var grown = seed; return grown }",
+      "  enum Kind { case small }",
+      "}",
+      "extension Thing {",
+      "  func more() { let painted = 2 }",
+      "}",
+    ].join("\n"),
+  );
+  assert.deepEqual(facts.members, ["size", "grow", "make", "small"]);
+  assert.deepEqual(facts.extended, ["more"]);
 });
 
 test("un nombre tras un punto es un miembro, no un tipo nombrado", () => {
@@ -112,7 +131,60 @@ test("un nombre tras un punto es un miembro, no un tipo nombrado", () => {
   assert.ok(!facts.names.includes("attributed"));
 });
 
+test("un nombre tras el nombre del módulo se nombra igual que sin él", () => {
+  const text =
+    "let a = App.CoreEngine()\nlet b: App.Shell.Kind? = App.make()\nlet c = Other.Thing()";
+  const facts = factsOf(text, "App");
+  for (const named of ["CoreEngine", "Shell", "make", "Other"])
+    assert.ok(facts.names.includes(named), named);
+  assert.deepEqual(facts.dotted, ["Kind", "Thing"]);
+  // Sin saber el módulo, todo lo que va tras un punto es un miembro.
+  assert.deepEqual(factsOf(text).dotted, [
+    "CoreEngine",
+    "Shell",
+    "Kind",
+    "make",
+    "Thing",
+  ]);
+});
+
+test("un literal de expresión regular no es código, y su comilla no abre un texto", () => {
+  /** @type {[string, string[]][]} */
+  const cases = [
+    ['let a = /"/\nlet b = CoreEngine()', []],
+    ['let a = text.firstMatch(of: /Theme"x/)\nlet b = CoreEngine()', ["Theme"]],
+    ['let a = #/ Theme "/" /#\nlet b = CoreEngine()', ["Theme"]],
+    ['let a = ##/\n  Theme "\n/##\nlet b = CoreEngine()', ["Theme"]],
+    ['return /Theme\\/"/\nlet b = CoreEngine()', ["Theme"]],
+    ['let a = [/Theme"/, /x/]\nlet b = CoreEngine()', ["Theme"]],
+  ];
+  for (const [source, hidden] of cases) {
+    const { names } = factsOf(source);
+    assert.ok(names.includes("CoreEngine"), source);
+    for (const name of hidden) assert.ok(!names.includes(name), source);
+  }
+});
+
+test("una barra que divide no abre un literal de expresión regular", () => {
+  for (const source of [
+    "let a = width / Theme.scale / 2",
+    "let a = width/Theme.scale/2",
+    "let a = size(of: x) /Theme.scale/ 2",
+    "let a = list[0] /Theme.scale/ 2",
+    "let a = 4 / Theme.scale\nlet b = 2 / other",
+    "let a = x /Theme.scale",
+  ])
+    assert.ok(factsOf(source).names.includes("Theme"), source);
+});
+
 test("una fuente que acaba a medias no detiene la lectura", () => {
+  assert.deepEqual(factsOf("let a = /sin cerrar\nstruct D {}").types, ["D"]);
+  assert.deepEqual(factsOf("let a = #/sin cerrar struct E {}").names, [
+    "a",
+    "sin",
+    "cerrar",
+    "E",
+  ]);
   assert.deepEqual(factsOf('struct A { let b = "sin cerrar').types, ["A"]);
   assert.deepEqual(factsOf("/* sin cerrar struct B {}").types, []);
   assert.deepEqual(factsOf("}} struct C {}").types, ["C"]);

@@ -263,7 +263,7 @@ struct PresenterTests {
         #expect(engine.holdsReceipt)
     }
 
-    @Test func cameraImagesAreBoundedByTheLimitOfTheCore() {
+    @Test func pixelLimitGivenToTheCameraIsTheOneOfTheCore() {
         #expect(presenter.pixelLimit == FakeEngine.pixelLimit)
     }
 
