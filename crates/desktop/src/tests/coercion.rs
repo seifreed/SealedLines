@@ -12,6 +12,13 @@ const APPROVE: Decision = Decision::Approve { confirm_all: false };
 const REAL: &str = "frase real sintética del escritorio";
 const DURESS: &str = "frase de coacción sintética escritorio";
 
+/// El borrado de pánico de `scope`, ya confirmado.
+fn wipe(scope: WipeScope) -> Action {
+    Action::Panic(Panic {
+        scope,
+        confirmed: true,
+    })
+}
 fn enter(desk: &mut Desk, mode: DesktopMode, phrase: &str, create: bool) -> View {
     desk.run(Action::SelectMode(SelectMode { mode }));
     desk.attempt(Action::Unlock(Unlock {

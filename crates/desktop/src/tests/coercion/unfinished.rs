@@ -6,12 +6,6 @@
 use super::*;
 use sealedlines_app::{Mode, ports::OpenStore};
 
-fn wipe(scope: WipeScope) -> Action {
-    Action::Panic(Panic {
-        scope,
-        confirmed: true,
-    })
-}
 fn select(desk: &mut Desk, mode: DesktopMode) -> View {
     desk.run(Action::SelectMode(SelectMode { mode }))
 }
