@@ -23,6 +23,7 @@
     "accessibility": "node scripts/accessibility.mjs",
     "architecture": "node scripts/architecture.mjs",
     "contracts": "node scripts/contracts.mjs",
+    "versions": "node scripts/versions.mjs",
     "outdated": "node scripts/outdated.mjs",
     "sbom": "sh scripts/sbom.sh",
     "verify": "node verify/cli.mjs",
