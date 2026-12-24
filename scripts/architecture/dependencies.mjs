@@ -10,6 +10,7 @@ const APPLICATION = "sealedlines-app";
 const ADAPTERS = "sealedlines-store";
 const PRESENTATION = "sealedlines-desktop";
 const MOBILE = "sealedlines-mobile";
+const CODES = "sealedlines-qr";
 const DIAGNOSTICS = "sealedlines-diagnostics";
 const COMPOSITION = "sealedlines";
 const CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index";
@@ -28,13 +29,19 @@ const TESTING = "testing";
  * una a una capa interna exige cambiar esta tabla: es una decisión de arquitectura, no un
  * detalle del manifiesto.
  *
- * - El dominio no declara disco, red, base de datos ni reloj de pared.
+ * - El dominio no declara disco, red, base de datos, reloj de pared, fuente de azar del sistema
+ *   ni bibliotecas de códigos QR: el azar le llega por un puerto y los códigos los dibuja y los
+ *   lee un adaptador.
  * - La aplicación solo declara el dominio: ni azar ni lectura del formato (`serde_json`).
  * - La presentación no declara el almacén ni el diagnóstico, y tampoco `serde_json`.
- * - Los adaptadores no declaran la presentación ni el diagnóstico.
- * - El puente JNI del verificador de Android solo declara el dominio.
+ * - Los adaptadores no declaran la presentación ni el diagnóstico. El de almacén declara
+ *   `getrandom`: es quien conecta el generador del sistema al puerto de azar del dominio.
+ * - El adaptador de códigos QR solo declara sus dos bibliotecas.
+ * - El puente JNI del verificador de Android declara el dominio, el caso de uso de lectura por
+ *   códigos de la aplicación y el adaptador de códigos: los mismos que usa el escritorio.
  * - `sealedlines` (src-tauri) es la raíz de composición: nombra la presentación, los
- *   adaptadores que le inyecta y el diagnóstico; nunca el dominio ni la aplicación.
+ *   adaptadores que le inyecta (almacén y códigos) y el diagnóstico; nunca el dominio ni la
+ *   aplicación.
  * @type {ReadonlyMap<string, Rule>}
  */
 export const RULES = new Map([
@@ -48,10 +55,8 @@ export const RULES = new Map([
         "jsonschema",
         "jsonwebtoken",
         "p256",
-        "qrcode",
         "rand",
         "regex",
-        "rqrr",
         "serde",
         "serde_json",
         "tracing",
@@ -67,6 +72,7 @@ export const RULES = new Map([
     {
       project: [APPLICATION, DOMAIN],
       external: [
+        "getrandom",
         "libc",
         "rusqlite",
         "tempfile",
@@ -84,11 +90,18 @@ export const RULES = new Map([
       external: ["base64", "serde", "tracing", "uuid", "zeroize"],
     },
   ],
-  [MOBILE, { project: [DOMAIN], external: ["jni", "serde", "serde_json"] }],
+  [CODES, { project: [APPLICATION, DOMAIN], external: ["qrcode", "rqrr"] }],
+  [
+    MOBILE,
+    {
+      project: [DOMAIN, APPLICATION, CODES],
+      external: ["jni", "serde", "serde_json"],
+    },
+  ],
   [DIAGNOSTICS, { project: [], external: null }],
   [
     COMPOSITION,
-    { project: [PRESENTATION, ADAPTERS, DIAGNOSTICS], external: null },
+    { project: [PRESENTATION, ADAPTERS, CODES, DIAGNOSTICS], external: null },
   ],
 ]);
 

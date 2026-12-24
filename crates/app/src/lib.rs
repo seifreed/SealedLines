@@ -1,6 +1,17 @@
 //! Servicio local: comprometer antes de escribir, recuperar sin volver a firmar.
 //! Los casos de uso solo conocen el dominio y los puertos de [`ports`].
 #![forbid(unsafe_code)]
+// Lo que esta capa no puede tocar está en su `clippy.toml`. Se niega en el
+// código de producción; las pruebas y su soporte leen reloj, disco y azar
+// reales a propósito.
+#![cfg_attr(
+    not(any(test, feature = "testing")),
+    deny(
+        clippy::disallowed_methods,
+        clippy::disallowed_types,
+        clippy::disallowed_macros
+    )
+)]
 /// Expedientes del almacén abierto: lista, apertura y borrado.
 pub mod cases;
 /// Envío por códigos: dibujar una salida y leer un envío con la cámara.

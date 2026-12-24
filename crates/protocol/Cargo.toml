@@ -24,13 +24,12 @@ unicode-normalization.workspace = true
 zeroize.workspace = true
 tracing.workspace = true
 rand = { version = "=0.10.5", default-features = false, features = ["std_rng"] }
-getrandom = { version = "=0.4.4", optional = true }
 
 [features]
 # Soporte de las pruebas de este crate y de los que dependen de él: emisión
 # v1, reparto fijado y una fuente de azar del sistema. Solo se activa desde
 # dev-dependencies.
-testing = ["dep:getrandom"]
+testing = ["rand/sys_rng"]
 
 # Los ejemplos generan material ficticio con el soporte de pruebas (emisión
 # v1, reparto fijado, hora del sistema): no se compilan sin `testing`, que

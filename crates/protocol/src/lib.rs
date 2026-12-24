@@ -3,6 +3,17 @@
 //! reloj y no abre ninguna fuente de azar: la hora llega por parámetro y el
 //! azar por el puerto [`Entropy`], que solo usa el módulo `entropy`.
 #![forbid(unsafe_code)]
+// Lo que esta capa no puede tocar está en su `clippy.toml`. Se niega en el
+// código de producción; las pruebas y su soporte leen reloj, disco y azar
+// reales a propósito.
+#![cfg_attr(
+    not(any(test, feature = "testing")),
+    deny(
+        clippy::disallowed_methods,
+        clippy::disallowed_types,
+        clippy::disallowed_macros
+    )
+)]
 /// Intercambio por códigos QR animados.
 pub mod codes;
 mod document;

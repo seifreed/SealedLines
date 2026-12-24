@@ -47,7 +47,10 @@ pub fn issue_v1(lines: Vec<FrozenLine>, label: String) -> Result<SourceCase, Err
 pub struct TestEntropy;
 impl Entropy for TestEntropy {
     fn fill(&mut self, bytes: &mut [u8]) -> Result<(), EntropyUnavailable> {
-        getrandom::fill(bytes).map_err(|_| EntropyUnavailable)
+        use rand::rand_core::TryRng as _;
+        rand::rngs::SysRng
+            .try_fill_bytes(bytes)
+            .map_err(|_| EntropyUnavailable)
     }
 }
 

@@ -18,6 +18,9 @@ sh scripts/architecture.sh --enforce
 npm run inventory
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
+# Las capas internas, solas y sin soporte de pruebas: ahí se niega lo que su
+# `clippy.toml` les prohíbe tocar (disco, entorno, procesos, red, reloj, azar).
+cargo clippy -p sealedlines-protocol -p sealedlines-app -p sealedlines-desktop --lib --locked -- -D warnings
 cargo test --workspace --locked
 cargo build --workspace --locked
 npm run interop
