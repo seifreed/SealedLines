@@ -1,10 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import {
-  expectAccessible,
-  exposureOf,
-  plain,
-  revealed,
-} from "../test/harness";
+import { expectAccessible, exposureOf, plain, revealed } from "../test/harness";
 import { AppFooter } from "./AppFooter";
 import { AppHeader } from "./AppHeader";
 import { CoveredView } from "./CoveredView";
@@ -284,7 +279,9 @@ it("tramo: los casos comunes de texto señalado se pintan con el código de cada
     );
     const body = container.querySelector("p.body");
     const expected = segments
-      .map((segment) => ("code" in segment ? `[${segment.code}]` : segment.text))
+      .map((segment) =>
+        "code" in segment ? `[${segment.code}]` : segment.text,
+      )
       .join("");
     expect(body?.textContent, name).toBe(expected);
     expect(marked.test(body?.textContent ?? ""), name).toBe(false);
