@@ -84,7 +84,7 @@ fn receipt(version: u64, n: u64, slots: u64) -> Vec<u8> {
             serde_json::json!({"_sd":[BASE64_URL_SAFE_NO_PAD.encode(bytes)]}),
         );
     }
-    serde_json::to_vec(&value).unwrap()
+    serde_json::Value::Object(value).to_string().into_bytes()
 }
 
 #[test]
