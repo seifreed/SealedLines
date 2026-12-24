@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import android.view.KeyEvent;
 import android.view.Surface;
@@ -16,6 +17,12 @@ import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Spinner;
 import android.widget.TextView;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.concurrent.CountDownLatch;
 import org.junit.After;
 import org.junit.Test;
 
@@ -32,6 +39,12 @@ public class MainActivityTest {
     /** Dice «verified», pero su primera posición no se entiende. */
     private static final String UNREADABLE =
             "{\"status\":\"verified\",\"receiptId\":\"r\",\"lines\":[7,{\"position\":2}]}";
+
+    /** Informe mínimo de una entrega comprobada, para el verificador de pega. */
+    private static final String CHECKED =
+            "{\"status\":\"verified\",\"receiptId\":\"r\",\"lines\":[{\"position\":1}]}";
+    /** Rato en el que no debe pasar lo que una prueba descarta. */
+    private static final long QUIET_MILLIS = 1_000;
 
     private final Device device = new Device();
 
@@ -160,6 +173,28 @@ public class MainActivityTest {
         assertEquals(device.string(R.string.unsupported_request), device.text(R.id.verdict_body));
         assertFalse(device.visible(R.id.verified));
         assertFalse(device.visible(R.id.verdict_code));
+    }
+
+    /**
+     * La actividad está exportada: otra aplicación puede nombrarle una ruta en
+     * lugar de entregarle un documento. Una ruta se leería con los permisos de
+     * SealedLines Verify, así que no se lee, ni siquiera un archivo propio que
+     * contiene una entrega válida.
+     */
+    @Test
+    public void pathNamedByAnotherAppInsteadOfADocumentIsNotRead() throws IOException {
+        File own = new File(device.application.getCacheDir(), "entrega.slines");
+        try (InputStream example = device.instrumentation.getContext().getAssets().open(INITIAL)) {
+            Files.copy(example, own.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
+        try {
+            device.view(Uri.fromFile(own));
+
+            device.awaitText(R.id.home_status, device.string(R.string.file_unreadable));
+            assertFalse(device.visible(R.id.result));
+        } finally {
+            assertTrue(own.delete());
+        }
     }
 
     // --- Hallazgo 22: informe que no se entiende entero -------------------
@@ -297,9 +332,7 @@ public class MainActivityTest {
 
     @Test
     public void rotatingBackAndForthKeepsTheVerdictWithoutAskingTheCoreAgain() {
-        ScriptedEngine engine =
-                new ScriptedEngine(
-                        "{\"status\":\"verified\",\"receiptId\":\"r\",\"lines\":[{\"position\":1}]}");
+        ScriptedEngine engine = new ScriptedEngine(CHECKED);
         device.use(engine);
         device.view(ForeignDocuments.example(INITIAL));
         device.awaitText(R.id.verdict, device.string(R.string.verified_title));
@@ -378,6 +411,94 @@ public class MainActivityTest {
         assertEquals(device.string(R.string.unsupported_grant), device.text(R.id.verdict_body));
         assertSame(activity, device.activity());
         assertFalse(device.visible(R.id.verified));
+    }
+
+    // --- «Abrir con» repetido desde la lista de recientes -----------------
+
+    /** Hallazgo 4 de la sexta auditoría: el sistema repite el «Abrir con» ya atendido. */
+    @Test
+    public void documentReplayedFromRecentsIsNotCheckedAgain() {
+        MainActivity activity = device.viewFromRecents(ForeignDocuments.example(INITIAL));
+
+        assertEquals(
+                "La marca de repetido debe llegar a la actividad",
+                Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY,
+                activity.getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY);
+        // Abrir deja el aviso «Comprobando» en el acto: sin él, nada se abrió.
+        assertTrue(device.visible(R.id.home));
+        assertFalse(device.visible(R.id.home_status));
+        device.never(
+                "el veredicto cerrado vuelve a aparecer",
+                QUIET_MILLIS,
+                () -> activity.findViewById(R.id.result).isShown());
+    }
+
+    @Test
+    public void documentReplayedFromRecentsThatCanNoLongerBeReadIsNotAnError() {
+        device.viewFromRecents(ForeignDocuments.missing());
+
+        assertTrue(device.visible(R.id.home));
+        device.never(
+                "aparece un aviso de archivo que nadie ha pedido abrir",
+                QUIET_MILLIS,
+                () -> device.activity().findViewById(R.id.home_status).isShown());
+    }
+
+    // --- Permiso de cámara interrumpido -----------------------------------
+
+    /**
+     * El sistema entrega una petición de permiso interrumpida como una
+     * respuesta sin resultados: es lo que recibe la actividad cuando la
+     * petición se retira sin que la persona conteste.
+     */
+    private void interruptCameraRequest() {
+        device.instrumentation.runOnMainSync(
+                () ->
+                        device.activity()
+                                .onRequestPermissionsResult(
+                                        MainActivity.REQUEST_CAMERA, new String[0], new int[0]));
+        device.instrumentation.waitForIdleSync();
+    }
+
+    /** Hallazgo 3 de la sexta auditoría. */
+    @Test
+    public void cameraRequestThatWasInterruptedIsNotShownAsDenied() {
+        device.launch();
+
+        interruptCameraRequest();
+
+        assertTrue(device.visible(R.id.home));
+        assertFalse(device.visible(R.id.home_status));
+        assertEquals("", device.text(R.id.home_status));
+    }
+
+    @Test
+    public void cameraRequestInterruptedByADocumentDoesNotStopItsCheck() {
+        ScriptedEngine engine = new ScriptedEngine(CHECKED);
+        engine.held = new CountDownLatch(1);
+        device.use(engine);
+        try {
+            device.view(ForeignDocuments.example(INITIAL));
+            device.awaitText(R.id.home_status, device.string(R.string.working));
+
+            interruptCameraRequest();
+
+            assertEquals(device.string(R.string.working), device.text(R.id.home_status));
+        } finally {
+            engine.held.countDown();
+        }
+        device.awaitText(R.id.verdict, device.string(R.string.verified_title));
+        assertEquals("r", device.text(R.id.reference));
+    }
+
+    @Test
+    public void cameraRequestInterruptedOverAVerdictLeavesItOnScreen() {
+        openInitial();
+
+        interruptCameraRequest();
+
+        assertTrue(device.visible(R.id.result));
+        assertEquals(RECEIPT_ID, device.text(R.id.reference));
     }
 
     // --- «Atrás» ----------------------------------------------------------

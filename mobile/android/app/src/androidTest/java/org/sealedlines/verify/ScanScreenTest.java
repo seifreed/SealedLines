@@ -38,6 +38,9 @@ public class ScanScreenTest {
     /** La imagen ocupa al menos esta parte del alto de la pantalla: 1 de 3. */
     private static final int VISIBLE_SHARE = 3;
 
+    /** Resultado de {@link CameraProbe} en este dispositivo; `null` sin mirar aún. */
+    private static Boolean cameraDelivers;
+
     private final Device device = new Device();
     private final Context context = device.instrumentation.getTargetContext();
     private final CameraManager manager = context.getSystemService(CameraManager.class);
@@ -79,6 +82,12 @@ public class ScanScreenTest {
         Integer orientation = camera.get(CameraCharacteristics.SENSOR_ORIENTATION);
         assertNotNull(orientation);
         sensor = orientation;
+        assertTrue(
+                "La cámara de este dispositivo no entrega imágenes ni a una lectura directa con"
+                        + " camera2, ajena a la aplicación: la lectura de códigos no se puede probar"
+                        + " aquí (pasa con la escena virtual del emulador de Android 13; úsese"
+                        + " -camera-back emulated)",
+                deviceCameraDelivers());
         observer.start();
         manager.registerAvailabilityCallback(callback, new Handler(observer.getLooper()));
         assertEquals("La cámara debe estar libre antes de empezar", Boolean.TRUE, next());
@@ -90,6 +99,20 @@ public class ScanScreenTest {
         device.close();
         manager.unregisterAvailabilityCallback(callback);
         observer.quitSafely();
+    }
+
+    /**
+     * La cámara del dispositivo entrega imágenes a quien la abre, sea quien
+     * sea. Se mira una vez por ejecución y sin código de la aplicación: así un
+     * «no llegan imágenes» de las pruebas de abajo solo puede ser de ella.
+     */
+    private boolean deviceCameraDelivers() throws CameraAccessException, InterruptedException {
+        synchronized (ScanScreenTest.class) {
+            if (cameraDelivers == null) {
+                cameraDelivers = CameraProbe.delivers(manager, cameraId, size, TIMEOUT_SECONDS);
+            }
+            return cameraDelivers;
+        }
     }
 
     private Boolean next() throws InterruptedException {
