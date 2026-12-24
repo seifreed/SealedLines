@@ -15,8 +15,9 @@
  * Hay una sesión por proceso; las llamadas se pueden hacer desde cualquier
  * hilo y se atienden de una en una.
  *
- * `crates/ios` implementa estas funciones y su prueba `header` falla si esta
- * cabecera y los símbolos que exporta dejan de coincidir.
+ * `crates/ios` implementa estas funciones; su prueba
+ * `header_declares_exactly_what_is_exported` falla si esta cabecera y lo que
+ * exporta dejan de coincidir.
  */
 #ifndef SEALEDLINES_H
 #define SEALEDLINES_H
