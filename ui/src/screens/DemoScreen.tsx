@@ -7,6 +7,7 @@ import { Rich } from "../i18n/Rich";
 import type { ScreenOf } from "../ipc/types";
 import { pos } from "../lib/format";
 import type { Send } from "../state/useController";
+import { openDemo } from "./demoAction";
 
 function DemoFiles({ files }: { files: readonly string[] }) {
   const t = useMessages().demo;
@@ -62,7 +63,9 @@ function DemoActions({
           <button onClick={() => reading.current?.focus()}>
             {t.backToReading}
           </button>
-          <button onClick={() => send({ type: "demo" })}>{t.restart}</button>
+          <button onClick={() => send(openDemo(t.conversation))}>
+            {t.restart}
+          </button>
         </>
       )}
       <button onClick={() => send({ type: "home" })}>{t.leave}</button>

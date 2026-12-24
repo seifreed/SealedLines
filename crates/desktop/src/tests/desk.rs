@@ -42,6 +42,21 @@ pub(super) fn pick_exchange() -> Action {
         filter: filter(FILTER),
     })
 }
+/// La acción de abrir el ejemplo ficticio, con la conversación sintética
+/// que redactaría la interfaz en castellano.
+pub(super) fn open_demo() -> Action {
+    Action::Demo(Demo {
+        label: "Ejemplo ficticio".into(),
+        other_label: "Otro destinatario ficticio".into(),
+        texts: [
+            "La cita es el martes.",
+            "Voy a denunciar el vertido.",
+            "Si haces eso, no vuelvas mañana.",
+        ]
+        .map(String::from)
+        .to_vec(),
+    })
+}
 /// Frase de los almacenes que abre `unlock`.
 pub(super) const PHRASE: &str = "frase sintética de pruebas desktop";
 

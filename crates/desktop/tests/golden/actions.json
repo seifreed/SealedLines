@@ -135,7 +135,14 @@
     "type": "cancel_preview"
   },
   "demo": {
-    "type": "demo"
+    "type": "demo",
+    "label": "ejemplo",
+    "other_label": "otro",
+    "texts": [
+      "uno",
+      "dos",
+      "tres"
+    ]
   },
   "demo_step": {
     "type": "demo_step",

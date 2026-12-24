@@ -43,6 +43,13 @@ export const cases: Catalog["cases"] = {
 };
 
 export const demo: Catalog["demo"] = {
+  conversation: {
+    label: "Fictitious example",
+    otherLabel: "Another fictitious recipient",
+    first: "The appointment is on Tuesday.",
+    second: "I'm going to report the spill.",
+    third: "If you do that, don't come back tomorrow.",
+  },
   eyebrow: "Fictional example · in memory only",
   title: {
     decision: "The source decides about the context",

@@ -31,14 +31,14 @@ pub(crate) mod reason {
     pub(crate) const SESSION_INACTIVE: &str = "session_inactive";
     pub(crate) const MONITOR_LOST: &str = "monitor_lost";
     /// La persona cierra la sesión o apaga el equipo (Windows).
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", test))]
     pub(crate) const SESSION_END: &str = "session_end";
     /// Todas las pantallas se apagaron (Windows).
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", test))]
     pub(crate) const DISPLAY_OFF: &str = "display_off";
     /// Aviso del monitor de energía que esta versión no conoce: se revoca,
     /// porque no se sabe qué dice de la persona.
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", test))]
     pub(crate) const POWER_MONITOR: &str = "power_monitor";
 }
 

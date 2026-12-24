@@ -72,7 +72,7 @@ impl Controller {
             Action::ShareAgain {} => self.share_again(),
             Action::Discard {} => self.discard(),
             Action::CancelPreview {} => self.cancel_preview(),
-            Action::Demo {} => self.demo(),
+            Action::Demo(demo) => self.demo(demo.wording()),
             Action::DemoStep(step) => self.demo_step(step.decision()),
             Action::DemoCheck(check) => self.demo_check(check.forgery()),
             Action::DemoRecipient {} => self.demo_recipient(),

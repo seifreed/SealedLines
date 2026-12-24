@@ -74,7 +74,10 @@ pub(super) const ACTIONS: [(&str, &str); 39] = [
     ("share_again", r#"{"type":"share_again"}"#),
     ("discard", r#"{"type":"discard"}"#),
     ("cancel_preview", r#"{"type":"cancel_preview"}"#),
-    ("demo", r#"{"type":"demo"}"#),
+    (
+        "demo",
+        r#"{"type":"demo","label":"x","other_label":"y","texts":["a","b","c"]}"#,
+    ),
     ("demo_step", r#"{"type":"demo_step","approve":true}"#),
     (
         "demo_check",
@@ -127,7 +130,7 @@ pub(super) fn action_index(action: &Action) -> usize {
         Action::ShareAgain {} => 29,
         Action::Discard {} => 30,
         Action::CancelPreview {} => 31,
-        Action::Demo {} => 32,
+        Action::Demo(_) => 32,
         Action::DemoStep(_) => 33,
         Action::DemoCheck(_) => 34,
         Action::DemoRecipient {} => 35,

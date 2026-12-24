@@ -129,8 +129,8 @@ pub enum Action {
     /// Dejar la vista de consentimiento sin decidir: se vuelve a aquello de
     /// lo que salió, que se conserva.
     CancelPreview {},
-    /// Abrir el ejemplo ficticio.
-    Demo {},
+    /// Abrir el ejemplo ficticio con la conversación que redacta la interfaz.
+    Demo(payload::Demo),
     /// Avanzar un paso del ejemplo.
     DemoStep(payload::DemoStep),
     /// Presentar al lector ficticio una copia que debe rechazar.
@@ -182,7 +182,7 @@ impl Action {
             Self::ShareAgain {} => "share_again",
             Self::Discard {} => "discard",
             Self::CancelPreview {} => "cancel_preview",
-            Self::Demo {} => "demo",
+            Self::Demo(_) => "demo",
             Self::DemoStep(_) => "demo_step",
             Self::DemoCheck(_) => "demo_check",
             Self::DemoRecipient {} => "demo_recipient",

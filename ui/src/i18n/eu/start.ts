@@ -43,6 +43,13 @@ export const cases: Catalog["cases"] = {
 };
 
 export const demo: Catalog["demo"] = {
+  conversation: {
+    label: "Fikziozko adibidea",
+    otherLabel: "Fikziozko beste hartzaile bat",
+    first: "Hitzordua asteartean da.",
+    second: "Isurketa salatuko dut.",
+    third: "Hori egiten baduzu, bihar ez itzuli.",
+  },
   eyebrow: "Fikziozko adibidea · memorian soilik",
   title: {
     decision: "Iturriak erabakitzen du testuinguruari buruz",

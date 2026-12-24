@@ -87,7 +87,18 @@ it("la demo envía las pruebas al motor y conserva la lectura válida tras un re
     expect(state.actions).toContainEqual({ type: "demo_recipient" }),
   );
   await user.click(screen.getByRole("button", { name: "Reiniciar ejemplo" }));
-  await waitFor(() => expect(state.actions).toContainEqual({ type: "demo" }));
+  await waitFor(() =>
+    expect(state.actions).toContainEqual({
+      type: "demo",
+      label: "Ejemplo ficticio",
+      other_label: "Otro destinatario ficticio",
+      texts: [
+        "La cita es el martes.",
+        "Voy a denunciar el vertido.",
+        "Si haces eso, no vuelvas mañana.",
+      ],
+    }),
+  );
   await user.click(screen.getByRole("button", { name: "Salir del ejemplo" }));
   await waitFor(() => expect(state.actions).toContainEqual({ type: "home" }));
 });

@@ -46,6 +46,13 @@ export const cases: Catalog["cases"] = {
 };
 
 export const demo: Catalog["demo"] = {
+  conversation: {
+    label: "Exemple fictici",
+    otherLabel: "Un altre destinatari fictici",
+    first: "La cita és dimarts.",
+    second: "Denunciaré l'abocament.",
+    third: "Si ho fas, demà no tornis.",
+  },
   eyebrow: "Exemple fictici · només en memòria",
   title: {
     decision: "La font decideix sobre el context",

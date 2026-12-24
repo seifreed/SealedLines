@@ -130,7 +130,10 @@ const ACTIONS: [(&str, Check); 39] = [
     ("share_again", |a| matches!(a, Action::ShareAgain {})),
     ("discard", |a| matches!(a, Action::Discard {})),
     ("cancel_preview", |a| matches!(a, Action::CancelPreview {})),
-    ("demo", |a| matches!(a, Action::Demo {})),
+    ("demo", |a| {
+        matches!(a, Action::Demo(payload::Demo { label, other_label, texts })
+                if label == "ejemplo" && other_label == "otro" && texts == &["uno", "dos", "tres"])
+    }),
     ("demo_step", |a| {
         matches!(a, Action::DemoStep(payload::DemoStep { approve: false }))
     }),
@@ -191,7 +194,7 @@ fn golden_entry(action: &Action) -> &'static str {
         Action::ShareAgain {} => "share_again",
         Action::Discard {} => "discard",
         Action::CancelPreview {} => "cancel_preview",
-        Action::Demo {} => "demo",
+        Action::Demo(_) => "demo",
         Action::DemoStep(_) => "demo_step",
         Action::DemoCheck(_) => "demo_check",
         Action::DemoRecipient {} => "demo_recipient",

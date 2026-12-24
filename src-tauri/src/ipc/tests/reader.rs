@@ -16,6 +16,12 @@ impl Dialogs for NoDialogs {
     }
 }
 
+/// La acción de abrir el ejemplo ficticio, tal como llega de la interfaz.
+fn demo() -> Action {
+    let json = r#"{"type":"demo","label":"Ejemplo","other_label":"Otro","texts":["a","b","c"]}"#;
+    serde_json::from_str(json).unwrap()
+}
+
 /// Bloqueado, el lector no se abre y la cámara no se concede.
 #[test]
 fn reader_does_not_open_with_the_store_locked() {
@@ -38,9 +44,7 @@ fn screens_other_than_the_reader_do_not_ask_for_the_camera() {
     assert!(!reader_open(
         &controller.dispatch(Action::Home {}, &NoDialogs)
     ));
-    assert!(!reader_open(
-        &controller.dispatch(Action::Demo {}, &NoDialogs)
-    ));
+    assert!(!reader_open(&controller.dispatch(demo(), &NoDialogs)));
     drop(controller);
     let _ = std::fs::remove_dir_all(root);
 }

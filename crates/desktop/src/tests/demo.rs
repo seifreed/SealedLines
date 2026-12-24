@@ -8,7 +8,7 @@ fn step(desk: &mut Desk, approve: bool) -> View {
 }
 /// Ejemplo recorrido hasta la ampliación concedida. Devuelve su última vista.
 fn granted_demo(desk: &mut Desk) -> View {
-    desk.run(Action::Demo {});
+    desk.run(open_demo());
     step(desk, true);
     step(desk, true)
 }
@@ -16,14 +16,14 @@ fn granted_demo(desk: &mut Desk) -> View {
 #[test]
 fn v18_demo_start_shows_no_private_text() {
     let mut desk = Desk::memory();
-    let view = desk.run(Action::Demo {});
+    let view = desk.run(open_demo());
     assert!(!serde_json::to_string(&view).unwrap().contains("La cita"));
 }
 /// La fuente ve su tramo, sin relleno: tres mensajes contiguos del recibo.
 #[test]
 fn v18_demo_consent_shows_the_source_its_span_without_padding() {
     let mut desk = Desk::memory();
-    desk.run(Action::Demo {});
+    desk.run(open_demo());
     let preview = desk.run(Action::DemoStep(DemoStep { approve: true }));
     let Screen::Demo { lines, script, .. } = preview.screen else {
         panic!("Falta consentimiento ficticio")
@@ -56,7 +56,7 @@ fn v18_demo_granted_message_is_read_by_the_real_verifier() {
 fn v18_demo_creates_no_store() {
     let mut desk = Desk::disk();
     let root = desk.vaults();
-    desk.run(Action::Demo {});
+    desk.run(open_demo());
     assert!(!root.exists());
     step(&mut desk, true);
     step(&mut desk, true);
@@ -66,7 +66,7 @@ fn v18_demo_creates_no_store() {
 #[test]
 fn demo_denial_delivers_nothing_more() {
     let mut desk = Desk::memory();
-    desk.run(Action::Demo {});
+    desk.run(open_demo());
     desk.run(Action::DemoStep(DemoStep { approve: true }));
     let denied = desk.run(Action::DemoStep(DemoStep { approve: false }));
     assert!(matches!(denied.notice, Some(Notice::DemoDenied { .. })));
@@ -118,9 +118,9 @@ fn demo_recipient_gets_the_files_that_were_authorised() {
 #[test]
 fn demo_restart_issues_another_receipt() {
     let mut desk = Desk::memory();
-    desk.run(Action::Demo {});
+    desk.run(open_demo());
     let id = probe::demo_receipt(&desk.controller);
-    desk.run(Action::Demo {});
+    desk.run(open_demo());
     assert_ne!(id, probe::demo_receipt(&desk.controller));
 }
 /// Sobre disco real: al salir no queda ejemplo en memoria ni almacén, y otra
@@ -135,4 +135,35 @@ fn demo_left_behind_is_neither_in_memory_nor_on_disk() {
     assert!(!probe::has_demo(&desk.controller) && !root.exists());
     assert!(!probe::has_demo(&disk_controller(root.clone())));
     assert!(!root.exists());
+}
+
+/// Auditoría 6, opcional 11: el ejemplo enseña los textos que redacta la
+/// interfaz en el idioma de la persona; el núcleo no escribe ninguno.
+#[test]
+fn demo_shows_the_conversation_the_interface_words() {
+    let mut desk = Desk::memory();
+    let view = desk.run(Action::Demo(Demo {
+        label: "Fictitious example".into(),
+        other_label: "Another fictitious recipient".into(),
+        texts: ["First line.", "Second line.", "Third synthetic line."]
+            .map(String::from)
+            .to_vec(),
+    }));
+    let json = serde_json::to_string(&view).unwrap();
+    assert!(json.contains("Third synthetic line."));
+    assert!(!json.contains("Si haces eso"));
+    assert!(!json.contains("First line."));
+}
+
+/// Sin los tres mensajes del guion no hay ejemplo que abrir.
+#[test]
+fn demo_without_the_three_messages_of_the_script_is_refused() {
+    let mut desk = Desk::memory();
+    let view = desk.attempt(Action::Demo(Demo {
+        label: "Ejemplo ficticio".into(),
+        other_label: "Otro destinatario ficticio".into(),
+        texts: vec!["Un solo mensaje.".into()],
+    }));
+    assert_eq!(view.error, Some(Refusal::ReviewDraft));
+    assert!(!probe::has_demo(&desk.controller));
 }

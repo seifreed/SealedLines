@@ -30,7 +30,7 @@ fn step(desk: &mut Desk, approve: bool) -> View {
 /// pedida del guion.
 fn started() -> (Desk, View, u16, u16) {
     let mut desk = Desk::memory();
-    let started = desk.run(Action::Demo {});
+    let started = desk.run(open_demo());
     let Screen::Demo { script, .. } = &started.screen else {
         panic!("Ejemplo ficticio")
     };

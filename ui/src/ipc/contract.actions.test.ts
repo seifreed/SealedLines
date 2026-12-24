@@ -58,7 +58,12 @@ const ACTIONS = {
   share_again: { type: "share_again" },
   discard: { type: "discard" },
   cancel_preview: { type: "cancel_preview" },
-  demo: { type: "demo" },
+  demo: {
+    type: "demo",
+    label: "ejemplo",
+    other_label: "otro",
+    texts: ["uno", "dos", "tres"],
+  },
   demo_step: { type: "demo_step", approve: false },
   demo_check: { type: "demo_check", different_receipt: true },
   demo_recipient: { type: "demo_recipient" },

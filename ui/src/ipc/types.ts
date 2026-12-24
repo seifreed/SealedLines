@@ -254,9 +254,13 @@ export type Action =
         | "share_again"
         | "discard"
         | "cancel_preview"
-        | "demo"
         | "demo_recipient";
     }
+  /**
+   * Abre el ejemplo ficticio. La conversación sintética la redacta la
+   * interfaz, del catálogo del idioma activo: el núcleo no escribe textos.
+   */
+  | { type: "demo"; label: string; other_label: string; texts: string[] }
   /**
    * Las dos acciones que abren un diálogo nativo para elegir un archivo.
    * `filter` es el nombre que el diálogo da a su filtro, del catálogo del

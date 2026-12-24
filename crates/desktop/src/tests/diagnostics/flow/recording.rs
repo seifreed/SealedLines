@@ -236,7 +236,7 @@ fn viewer_incorporates_scans_deletes_and_locks(
 
 /// Ejemplo ficticio y borrado de pánico de todo lo anterior.
 fn demo_and_panic(recorder: &mut Recorder, desk: &mut Desk) {
-    recorder.ok(desk, Action::Demo {});
+    recorder.ok(desk, open_demo());
     recorder.ok(desk, Action::DemoStep(DemoStep { approve: true }));
     recorder.ok(desk, Action::DemoStep(DemoStep { approve: true }));
     recorder.ok(

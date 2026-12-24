@@ -309,6 +309,29 @@ pub struct Delete {
     pub confirmed: bool,
 }
 
+/// Abrir el ejemplo ficticio. La interfaz redacta la conversación sintética
+/// en el idioma de la persona: el núcleo pone el guion y no escribe textos.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Demo {
+    /// Etiqueta del destinatario ficticio.
+    pub label: String,
+    /// Etiqueta de otro destinatario ficticio, para la copia con otro recibo.
+    pub other_label: String,
+    /// Texto de cada mensaje de la conversación, en orden.
+    pub texts: Vec<String>,
+}
+impl Demo {
+    /// Los textos tal como los pide la aplicación.
+    pub(crate) fn wording(self) -> sealedlines_app::demo::Wording {
+        sealedlines_app::demo::Wording {
+            label: self.label,
+            other_label: self.other_label,
+            texts: self.texts,
+        }
+    }
+}
+
 /// Avanzar un paso del ejemplo.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
