@@ -15,7 +15,8 @@
         android:textSize="14sp"
         android:textStyle="bold" />
 
-    <TextView
+    <!-- Seleccionable: lo que se copia va al portapapeles marcado como sensible. -->
+    <org.sealedlines.verify.SensitiveTextView
         android:id="@+id/line_text"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
