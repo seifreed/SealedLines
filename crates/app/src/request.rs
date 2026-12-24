@@ -2,7 +2,7 @@
 //! la petición y cotejar el recibo con la fuente.
 use super::{
     error::AppError,
-    export::{ExportResult, Output, Reserved, fits, publish},
+    export::{ExportResult, Output, Reserved, publish},
     operation::{OperationId, Reservation},
     ports::{Exchange, ViewerStore},
 };
@@ -26,7 +26,6 @@ pub fn make_request(
 ) -> Result<ExportResult, AppError> {
     let mut case = ports.store.load_viewer(id)?;
     let bytes = case.make_request(position, ports.entropy)?;
-    fits(output, bytes.len())?;
     // La petición se reserva con su propio identificador.
     let operation_id = OperationId::of_request(case.request_id(position)?);
     ports.store.save_viewer(

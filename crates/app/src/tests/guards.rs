@@ -93,6 +93,37 @@ fn transcript_too_large_or_unreadable_is_an_import_error() {
     );
 }
 
+/// La extensión elige el importador, se escriba como se escriba; con
+/// cualquier otra el archivo se rechaza por ella, sin llegar a leerlo.
+#[test]
+fn transcript_extension_chooses_the_importer_whatever_its_case() {
+    let whatsapp = b"21/12/26, 9:15 - Iris: Texto ficticio\n".as_slice();
+    let telegram = br#"{"name":"Ficticio","type":"personal_chat","id":1,"messages":[{"id":1,"type":"message","date":"2026-12-21T09:15:00","from":"Iris","from_id":"user1","text":"Texto ficticio"}]}"#.as_slice();
+    let files = MemoryFiles::default();
+    for (name, bytes, profile) in [
+        ("/entrada/a.txt", whatsapp, "android"),
+        ("/entrada/b.TXT", whatsapp, "android"),
+        ("/entrada/c.json", telegram, "telegram"),
+        ("/entrada/d.JsOn", telegram, "telegram"),
+    ] {
+        let path = Path::new(name);
+        files.write_new(path, bytes).unwrap();
+        let session = internals::read_transcript(&files, path).unwrap();
+        assert_eq!(session.profile().token(), profile, "{name}");
+    }
+    for name in ["/entrada/e.csv", "/entrada/sin-extension", "/entrada/txt"] {
+        let path = Path::new(name);
+        files.write_new(path, whatsapp).unwrap();
+        let (result, events) = capture(|| internals::read_transcript(&files, path).map(|_| ()));
+        assert_eq!(result, Err(AppError::Import(ImportError::Input)), "{name}");
+        assert_eq!(events.len(), 1, "{name}");
+        assert_eq!(events[0]["event_name"], "file.read_rejected");
+        assert_eq!(events[0]["level"], "WARN");
+        assert_eq!(events[0]["reason"], "extension");
+        assert_eq!(events[0]["error_code"], "IMP_INPUT");
+    }
+}
+
 #[test]
 fn exchange_file_too_large_or_unreadable_is_refused_before_reading_it() {
     let path = Path::new("/entrada/entrega.slines");

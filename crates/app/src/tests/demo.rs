@@ -150,6 +150,23 @@ fn demo_denied_request_can_be_asked_and_granted_later() {
     assert!(matches!(step(&mut demo, &clock, APPROVE), Ok(Step::Idle)));
 }
 
+/// Concedida a la primera, la petición sigue entre lo que el destinatario
+/// conoce: su entrega, la ampliación y lo que pidió.
+#[test]
+fn demo_request_granted_at_once_stays_among_the_recipient_files() {
+    let (mut demo, clock) = started();
+    step(&mut demo, &clock, APPROVE).unwrap();
+    assert!(matches!(
+        step(&mut demo, &clock, APPROVE),
+        Ok(Step::Granted)
+    ));
+    let shown = demo.recipient_files();
+    assert_eq!(shown.len(), 3);
+    assert_eq!(shown[1].as_bytes(), demo.files()[1]);
+    let request = Envelope::read(shown[2].as_bytes()).unwrap();
+    assert_eq!(request.kind(), Operation::Request);
+}
+
 /// Si la fuente tarda en decidir más de lo que vale una vista, cada paso
 /// prepara la suya: el ejemplo no caduca.
 #[test]
