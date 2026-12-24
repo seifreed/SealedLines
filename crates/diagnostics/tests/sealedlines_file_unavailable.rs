@@ -33,11 +33,11 @@ fn log_over(blocked: PathBuf) {
 }
 
 /// Eventos que el hijo dejó en su stderr, en orden.
-fn events_of(stderr: &str) -> Vec<Value> {
+fn events_of(stderr: &str) -> serde_json::Result<Vec<Value>> {
     stderr
         .lines()
         .filter(|line| line.starts_with('{'))
-        .map(|line| serde_json::from_str(line).unwrap())
+        .map(serde_json::from_str)
         .collect()
 }
 
@@ -63,7 +63,7 @@ fn unusable_directory_is_said_on_stderr_and_logging_goes_on() {
         "no es un directorio"
     );
 
-    let events = events_of(&stderr);
+    let events = events_of(&stderr).unwrap();
     let names: Vec<_> = events
         .iter()
         .map(|event| event["event_name"].as_str().unwrap())
