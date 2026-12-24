@@ -6,8 +6,9 @@ import { field, parseJson, requireLists } from "../lib/json.mjs";
 import { capture } from "../lib/process.mjs";
 import { byCodeUnit, relativePosix, walkFiles } from "../lib/walk.mjs";
 import { CONTRACT_DIRECTORIES, MANIFEST } from "./contracts.mjs";
+import { IOS_SOURCES } from "./layers.mjs";
 
-/** @import { Contracts, Dependency, Package, Target } from "./types.mjs" */
+/** @import { Contracts, Dependency, Package, SwiftSource, Target } from "./types.mjs" */
 
 const NAME = "cargo metadata";
 const BUFFER = 64 * 1024 * 1024;
@@ -167,4 +168,26 @@ export async function readContracts(root) {
       actual.set(relativePosix(root, file), sha256(await readFile(file)));
   }
   return { manifest: await readFile(join(root, MANIFEST), "utf8"), actual };
+}
+
+/**
+ * Fuentes Swift de la aplicación de iOS. Se leen como texto: la medida de capas no necesita
+ * Xcode y corre en cualquier sistema.
+ * @param {string} root
+ * @returns {Promise<SwiftSource[]>}
+ */
+export async function readSwiftSources(root) {
+  /** @type {SwiftSource[]} */
+  const sources = [];
+  const files = walkFiles(join(root, IOS_SOURCES), {
+    compare: byCodeUnit,
+    tolerateMissing: true,
+  });
+  for await (const file of files)
+    if (file.endsWith(".swift"))
+      sources.push({
+        path: relativePosix(root, file),
+        text: await readFile(file, "utf8"),
+      });
+  return sources;
 }
