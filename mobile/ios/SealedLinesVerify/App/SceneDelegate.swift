@@ -47,7 +47,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     /// «Abrir con» o «Compartir» de otra aplicación, con esta ya abierta.
     func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
-        shell?.deliver(contexts.map(\.url))
+        opened(contexts.map(\.url))
+    }
+
+    /// Lo que otra aplicación entrega a la escena ya abierta.
+    func opened(_ urls: [URL]) {
+        shell?.deliver(urls)
     }
 
     func sceneWillEnterForeground(_ scene: UIScene) {
@@ -87,23 +92,32 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         nil
     }
 
-    /// La pantalla empieza a grabarse o a duplicarse, o deja de hacerlo.
+    /// La pantalla empieza a grabarse o a duplicarse, o deja de hacerlo. La
+    /// aplicación sigue activa mientras dura: lo que se estuviera escribiendo
+    /// se deja de escribir, porque el teclado queda por encima de la tapa.
     private func captured(_ captured: Bool) {
         privacy.capture(captured)
+        if captured {
+            window?.endEditing(true)
+        }
         updateCover()
     }
 
+    /// Lo tapado no se ve, no se toca y no se oye: la tapa es la ventana de más
+    /// arriba y se queda con los toques, y el lector de pantalla no encuentra
+    /// nada en la ventana del contenido mientras está tapada.
     private func updateCover() {
         cover?.isHidden = !privacy.covers
+        window?.accessibilityElementsHidden = privacy.covers
     }
 
-    /// Ventana opaca por encima de todo, sin nada del contenido.
+    /// Ventana opaca por encima de todo, sin nada del contenido. Recibe los
+    /// toques, que no llegan a lo que tapa, y al lector de pantalla le dice
+    /// solo el nombre de la aplicación.
     private static func makeCover(_ scene: UIWindowScene) -> UIWindow {
         let cover = UIWindow(windowScene: scene)
         cover.windowLevel = .alert + 1
-        cover.isUserInteractionEnabled = false
         cover.rootViewController = UIHostingController(rootView: CoverView())
-        cover.accessibilityElementsHidden = true
         return cover
     }
 }

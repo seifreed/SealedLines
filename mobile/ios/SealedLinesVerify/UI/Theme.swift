@@ -6,12 +6,12 @@ import UIKit
 /// dos variantes.
 enum Theme {
     /// Fondo de las acciones principales y de la tapa; el texto encima es blanco.
-    static let brand = Color(
-        uiColor: UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor(red: 0x1F / 255, green: 0x7A / 255, blue: 0x6A / 255, alpha: 1)
-                : UIColor(red: 0x15 / 255, green: 0x58 / 255, blue: 0x4C / 255, alpha: 1)
-        })
+    static let brand = Color(uiColor: brandColor)
+    static let brandColor = UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0x1F / 255, green: 0x7A / 255, blue: 0x6A / 255, alpha: 1)
+            : UIColor(red: 0x15 / 255, green: 0x58 / 255, blue: 0x4C / 255, alpha: 1)
+    }
 
     /// Texto e iconos con el color de la marca sobre el fondo de la pantalla.
     static let brandText = Color(uiColor: brandTextColor)
@@ -57,7 +57,10 @@ struct Paragraph: View {
     }
 }
 
-/// Acción a todo el ancho, con un objetivo táctil amplio.
+/// Acción a todo el ancho, con un objetivo táctil amplio. Es un botón de
+/// UIKit, como el campo de la referencia y el texto revelado: montada la
+/// pantalla, es una pieza que se puede pulsar desde fuera, y así las pruebas
+/// ejecutan la acción que cada vista le ha dado (decisión 0040).
 struct ActionButton: View {
     let title: String
     var prominent = false
@@ -67,22 +70,66 @@ struct ActionButton: View {
     let action: () -> Void
 
     var body: some View {
-        if prominent {
-            button.buttonStyle(.borderedProminent).tint(Theme.brand)
-        } else {
-            button.buttonStyle(.bordered).tint(Theme.brandText)
-        }
+        // SwiftUI es quien apaga y enciende el botón de UIKit.
+        PressedButton(title: title, prominent: prominent, action: action).disabled(!enabled)
+    }
+}
+
+/// El botón de UIKit de una acción.
+private struct PressedButton: UIViewRepresentable {
+    let title: String
+    let prominent: Bool
+    let action: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(action)
     }
 
-    private var button: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.body.weight(.semibold))
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, minHeight: Theme.actionHeight - 16)
+    func makeUIView(context: Context) -> UIButton {
+        let button = UIButton(configuration: prominent ? .borderedProminent() : .tinted())
+        button.addTarget(context.coordinator, action: #selector(Coordinator.pressed), for: .primaryActionTriggered)
+        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return button
+    }
+
+    func updateUIView(_ button: UIButton, context: Context) {
+        context.coordinator.action = action
+        var look = prominent ? UIButton.Configuration.borderedProminent() : .tinted()
+        look.title = title
+        look.titleAlignment = .center
+        look.buttonSize = .large
+        look.baseBackgroundColor = prominent ? Theme.brandColor : Theme.brandTextColor
+        look.baseForegroundColor = prominent ? .white : Theme.brandTextColor
+        // El tamaño del texto sigue al que la persona ha elegido en el sistema.
+        look.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var attributes = attributes
+            attributes.font = UIFont.preferredFont(forTextStyle: .headline)
+            return attributes
         }
-        .controlSize(.large)
-        .disabled(!enabled)
+        button.configuration = look
+    }
+
+    /// Todo el ancho que le dan y el alto de su título, que puede ocupar varias líneas.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIButton, context: Context) -> CGSize? {
+        guard let width = proposal.width, width.isFinite, width > 0 else {
+            return nil
+        }
+        let fitted = uiView.systemLayoutSizeFitting(
+            CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
+        return CGSize(width: width, height: max(fitted.height, Theme.actionHeight))
+    }
+
+    final class Coordinator: NSObject {
+        var action: () -> Void
+
+        init(_ action: @escaping () -> Void) {
+            self.action = action
+        }
+
+        @objc func pressed() {
+            action()
+        }
     }
 }
 

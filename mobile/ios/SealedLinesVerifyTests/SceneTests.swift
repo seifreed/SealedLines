@@ -51,6 +51,29 @@ final class Mounted {
         return ((view as? Wanted).map { [$0] } ?? []) + view.subviews.flatMap { find(kind, in: $0) }
     }
 
+    /// El botón de una acción, por su título.
+    static func button(_ title: String, in window: UIWindow?) -> UIButton? {
+        find(UIButton.self, in: window).first { $0.configuration?.title == title }
+    }
+
+    /// Pulsa un botón: lo que UIKit hace con él tras el toque. Un botón apagado
+    /// no se puede pulsar.
+    static func press(_ button: UIButton?) throws {
+        let button = try #require(button, "El botón no está en la pantalla")
+        try #require(button.isEnabled, "El botón está apagado")
+        try #require(button.window != nil, "El botón ya no está en la pantalla")
+        button.sendActions(for: .primaryActionTriggered)
+    }
+
+    /// La vista que recibiría un toque en ese punto de la escena: la de la
+    /// ventana visible de más arriba que lo acepte, como hace UIKit.
+    static func touched(_ point: CGPoint, in scene: UIWindowScene) -> UIView? {
+        let front = scene.windows.enumerated()
+            .filter { !$0.element.isHidden }
+            .sorted { ($0.element.windowLevel.rawValue, $0.offset) > ($1.element.windowLevel.rawValue, $1.offset) }
+        return front.lazy.compactMap { $0.element.hitTest($0.element.convert(point, from: nil), with: nil) }.first
+    }
+
     /// Una vuelta de pintado de SwiftUI.
     private static func round(_ window: UIWindow?) async throws {
         window?.rootViewController?.view.setNeedsLayout()
@@ -61,9 +84,9 @@ final class Mounted {
     /// Deja que SwiftUI pinte hasta que se cumpla lo esperado.
     /// - Returns: las vueltas que hicieron falta
     @discardableResult
-    static func painted(_ window: UIWindow?, until done: () -> Bool) async throws -> Int {
+    static func painted(_ window: UIWindow?, rounds limit: Int = 200, until done: () -> Bool) async throws -> Int {
         var rounds = 0
-        while rounds < 200, !done() {
+        while rounds < limit, !done() {
             try await round(window)
             rounds += 1
         }
@@ -110,7 +133,6 @@ struct MountedTests {
             #expect(!cover.isHidden)
             #expect(cover.windowScene === scene && window.windowScene === scene)
             #expect(cover.windowLevel > window.windowLevel && cover.windowLevel > .alert)
-            #expect(!cover.isUserInteractionEnabled && cover.accessibilityElementsHidden)
 
             delegate.sceneDidBecomeActive(scene)
             #expect(cover.isHidden)
@@ -158,6 +180,82 @@ struct MountedTests {
             #expect(Mounted.find(UITextField.self, in: cover).isEmpty)
             #expect(Mounted.find(SensitiveTextView.self, in: cover).isEmpty)
             #expect(Mounted.find(UITextView.self, in: cover).isEmpty)
+        }
+
+        /// Undécima auditoría, menor 3. Durante una grabación la aplicación
+        /// sigue activa: un toque sobre un botón tapado se lo queda la tapa. El
+        /// control: sin tapa, el mismo toque llega al botón.
+        @Test func coverTakesTheTouchesThatWouldReachWhatItCovers() async throws {
+            let (delegate, scene) = try connected()
+            defer { delegate.sceneDidDisconnect(scene) }
+            let cover = try #require(delegate.cover)
+            let window = try #require(delegate.window)
+            delegate.sceneDidBecomeActive(scene)
+            mounted.stage.openAndVerify()
+            let again = mounted.shell.catalog.text(.again)
+            try await Mounted.painted(window) { Mounted.button(again, in: window).map { $0.bounds.width > 0 } == true }
+            let button = try #require(Mounted.button(again, in: window))
+            let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+            #expect(Mounted.touched(point, in: scene) === button)
+
+            window.traitOverrides.sceneCaptureState = .active
+            try await Mounted.painted(window) { !cover.isHidden }
+
+            let taken = try #require(Mounted.touched(point, in: scene))
+            #expect(taken === cover || taken.isDescendant(of: cover))
+            #expect(mounted.shell.state.verified)
+
+            window.traitOverrides.sceneCaptureState = .inactive
+            try await Mounted.painted(window) { cover.isHidden }
+            #expect(Mounted.touched(point, in: scene) === button)
+        }
+
+        /// Lo tapado tampoco se oye: el lector de pantalla no encuentra nada en
+        /// la ventana del contenido mientras la tapa está puesta, y la tapa solo
+        /// le dice el nombre de la aplicación.
+        @Test func whatIsCoveredIsHiddenFromTheScreenReaderWhileItIsCovered() async throws {
+            let (delegate, scene) = try connected()
+            defer { delegate.sceneDidDisconnect(scene) }
+            let cover = try #require(delegate.cover)
+            let window = try #require(delegate.window)
+            #expect(window.accessibilityElementsHidden)
+            #expect(!cover.accessibilityElementsHidden)
+
+            delegate.sceneDidBecomeActive(scene)
+            #expect(!window.accessibilityElementsHidden)
+
+            delegate.sceneWillResignActive(scene)
+            #expect(window.accessibilityElementsHidden)
+            delegate.sceneDidBecomeActive(scene)
+            #expect(!window.accessibilityElementsHidden)
+
+            window.traitOverrides.sceneCaptureState = .active
+            try await Mounted.painted(window) { !cover.isHidden }
+            #expect(window.accessibilityElementsHidden)
+
+            window.traitOverrides.sceneCaptureState = .inactive
+            try await Mounted.painted(window) { cover.isHidden }
+            #expect(!window.accessibilityElementsHidden)
+        }
+
+        /// El teclado queda por encima de la tapa: al empezar una grabación, lo
+        /// que se estuviera escribiendo en el campo tapado se deja de escribir.
+        @Test func recordingTheScreenEndsTheWritingInTheCoveredField() async throws {
+            let (delegate, scene) = try connected()
+            defer { delegate.sceneDidDisconnect(scene) }
+            let cover = try #require(delegate.cover)
+            let window = try #require(delegate.window)
+            delegate.sceneDidBecomeActive(scene)
+            mounted.stage.openAndVerify()
+            try await Mounted.painted(window) { !Mounted.find(UITextField.self, in: window).isEmpty }
+            let field = try #require(Mounted.find(UITextField.self, in: window).first)
+            field.becomeFirstResponder()
+            try #require(field.isFirstResponder)
+
+            window.traitOverrides.sceneCaptureState = .active
+            try await Mounted.painted(window) { !cover.isHidden }
+
+            #expect(!field.isFirstResponder)
         }
 
         @Test func recordingOrMirroringTheScreenCoversTheContentWhileItLasts() async throws {
@@ -226,6 +324,53 @@ struct MountedTests {
             #expect(mounted.documents.log == ["sweep", "source"])
             #expect(mounted.documents.swept == [[delivery]] && mounted.documents.opened == [delivery])
             #expect(mounted.shell.state.verified)
+        }
+
+        /// «Abrir con» de otra aplicación con esta ya abierta. El sistema no
+        /// deja crear un `UIOpenURLContext`: se prueba lo que el delegado hace
+        /// con las direcciones que saca de ellos.
+        @Test func documentDeliveredWithTheSceneAlreadyOpenIsOpened() throws {
+            let (delegate, scene) = try connected()
+            defer { delegate.sceneDidDisconnect(scene) }
+            #expect(mounted.documents.opened.isEmpty)
+
+            delegate.opened([delivery])
+            mounted.stage.settle()
+
+            #expect(mounted.documents.log == ["sweep", "source"])
+            #expect(mounted.documents.opened == [delivery])
+            #expect(mounted.shell.state.verified)
+        }
+
+        /// Undécima auditoría, menor 4. «Abrir un archivo» enseña el selector
+        /// de documentos del sistema, y el documento que este entrega es el
+        /// que se abre.
+        @Test func openAFileAsksTheSystemForADocumentAndOpensTheOneItGives() async throws {
+            let (delegate, scene) = try connected()
+            defer { delegate.sceneDidDisconnect(scene) }
+            delegate.sceneDidBecomeActive(scene)
+            let window = try #require(delegate.window)
+            let title = mounted.shell.catalog.text(.openFile)
+            let chosen = try Fixtures.url("interop/01-inicial.slines")
+            try await Mounted.painted(window) { Mounted.button(title, in: window) != nil }
+            #expect(window.rootViewController?.presentedViewController == nil)
+
+            try Mounted.press(Mounted.button(title, in: window))
+            // El selector es de otro proceso y tarda en aparecer.
+            try await Mounted.painted(window, rounds: 6000) {
+                window.rootViewController?.presentedViewController != nil
+            }
+            let picker = try #require(
+                window.rootViewController?.presentedViewController as? UIDocumentPickerViewController)
+            #expect(mounted.documents.opened.isEmpty)
+
+            picker.delegate?.documentPicker?(picker, didPickDocumentsAt: [chosen])
+            try await Mounted.painted(window) { !mounted.documents.opened.isEmpty }
+            mounted.stage.settle()
+
+            #expect(mounted.documents.opened == [chosen])
+            #expect(mounted.shell.state.verified)
+            picker.dismiss(animated: false)
         }
 
         @Test func launchWithNothingDeliveredSweepsOldCopiesAndStaysAtHome() throws {
@@ -311,10 +456,64 @@ struct MountedTests {
             return window
         }
 
+        // MARK: - Botones
+
+        /// Undécima auditoría, menor 4: cada botón se pulsa en la pantalla
+        /// montada, y lo que ocurre es lo que su vista le dio por acción.
+        @Test func readCodesOnTheHomeScreenStartsTheReading() async throws {
+            let window = window()
+            defer { window.isHidden = true }
+            mounted.shell.foreground(true)
+            let title = mounted.shell.catalog.text(.scanCodes)
+            try await Mounted.painted(window) { Mounted.button(title, in: window) != nil }
+
+            try Mounted.press(Mounted.button(title, in: window))
+
+            #expect(mounted.shell.state.screen == .scan)
+            #expect(mounted.cameras.count == 1 && mounted.cameras.first?.on == true)
+        }
+
+        @Test func checkAnotherOnTheVerdictReturnsHomeAndForgetsIt() async throws {
+            let window = window()
+            defer { window.isHidden = true }
+            mounted.stage.openAndVerify()
+            let title = mounted.shell.catalog.text(.again)
+            try await Mounted.painted(window) { Mounted.button(title, in: window) != nil }
+
+            try Mounted.press(Mounted.button(title, in: window))
+            mounted.stage.settle()
+
+            #expect(mounted.shell.state.screen == .home && mounted.shell.state.report == nil)
+            #expect(!mounted.stage.engine.holdsReceipt)
+        }
+
+        /// «Cotejar» está apagado sin nada escrito y coteja lo que hay escrito.
+        @Test func compareOnTheVerdictComparesWhatIsWrittenAndIsOffWithNothingWritten() async throws {
+            let window = window()
+            defer { window.isHidden = true }
+            mounted.stage.openAndVerify()
+            let title = mounted.shell.catalog.text(.compare)
+            try await Mounted.painted(window) { Mounted.button(title, in: window) != nil }
+            #expect(Mounted.button(title, in: window)?.isEnabled == false)
+
+            let field = try #require(Mounted.find(UITextField.self, in: window).first)
+            field.text = "abc"
+            field.sendActions(for: .editingChanged)
+            try await Mounted.painted(window) { Mounted.button(title, in: window)?.isEnabled == true }
+            #expect(!mounted.stage.engine.calls.contains { $0.hasPrefix("compare") })
+
+            try Mounted.press(Mounted.button(title, in: window))
+            mounted.stage.settle()
+
+            #expect(mounted.stage.engine.calls.last == "compare abc")
+            #expect(mounted.shell.state.comparison.status == .matched)
+        }
+
         // MARK: - Lectura
 
         /// De pie y apaisada: la pantalla de lectura pinta la imagen de su
-        /// cámara, la que le da la raíz de composición, y al cancelar se va.
+        /// cámara, la que le da la raíz de composición, y al pulsar «Cancelar»
+        /// se va y la cámara se suelta.
         @Test(arguments: [CGSize(width: 390, height: 844), CGSize(width: 844, height: 390)])
         func readingShowsTheImageOfItsCameraAndCancellingTakesItAway(size: CGSize) async throws {
             let window = window(size)
@@ -333,9 +532,10 @@ struct MountedTests {
             #expect(shown.first?.backgroundColor == .black)
             #expect(shown.first.map { $0.bounds.width > 0 && $0.bounds.height > 0 } == true)
 
-            mounted.shell.home()
+            try Mounted.press(Mounted.button(mounted.shell.catalog.text(.scanCancel), in: window))
             try await Mounted.painted(window) { Mounted.find(MarkedPreview.self, in: window).isEmpty }
 
+            #expect(mounted.shell.state.screen == .home)
             #expect(camera.stopped == 1)
             #expect(mounted.cameras.count == 1)
         }
@@ -386,7 +586,7 @@ struct MountedTests {
             try await Mounted.settled(window, rounds: 5)
             #expect(heard.said.isEmpty)
 
-            mounted.shell.unreadable()
+            mounted.shell.chosen(.failure(CocoaError(.fileReadNoPermission)))
             try await Mounted.painted(window) { heard.times(notice) == 1 }
 
             try await Mounted.settled(window, rounds: 20)
