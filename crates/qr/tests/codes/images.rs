@@ -2,7 +2,7 @@
 use super::{CHUNK, foreign_matrix, matrices};
 use sealedlines_app::{
     codes::{Reading, Scan},
-    ports::CodeReader as _,
+    ports::{CodeDrawer as _, CodeReader as _},
 };
 use sealedlines_protocol::{
     codes::{CodeError, MAX_PIXELS, frames},
@@ -75,13 +75,22 @@ fn qr10_buffer_that_does_not_match_its_dimensions_is_an_image_error() {
     let blank = blank();
     let read = |width, height, luma: &[u8]| Scan::new().image(&QrCodes, width, height, luma);
     assert_eq!(read(320, 240, &blank[1..]), Err(CodeError::Image));
-    assert_eq!(read(0, 0, &[]), Err(CodeError::Image));
-    assert_eq!(read(16, 16, &[0; 256]), Err(CodeError::Image));
     assert_eq!(
         read(usize::MAX, 2, &blank),
         Err(CodeError::Image),
         "desbordamiento"
     );
+}
+
+/// Una imagen cuyo búfer sí casa con sus dimensiones, pero con un lado menor
+/// que el mínimo, tampoco se lee.
+#[test]
+fn qr10_image_with_a_side_below_the_minimum_is_an_image_error() {
+    let read = |width, height, luma: &[u8]| Scan::new().image(&QrCodes, width, height, luma);
+    assert_eq!(read(0, 0, &[]), Err(CodeError::Image));
+    assert_eq!(read(16, 16, &[0; 256]), Err(CodeError::Image));
+    assert_eq!(read(31, 64, &[0; 31 * 64]), Err(CodeError::Image));
+    assert_eq!(read(64, 31, &[0; 64 * 31]), Err(CodeError::Image));
 }
 
 #[test]
@@ -107,4 +116,14 @@ fn qr11_a_foreign_code_is_read_but_never_accepted_as_a_frame() {
             total: 0,
         })
     );
+}
+
+/// Una trama del tamaño del formato cabe en un código; lo que no cabe no se
+/// recorta ni se reparte: no se dibuja.
+#[test]
+fn frame_that_does_not_fit_in_one_code_is_not_drawn() {
+    let largest = frames(&super::sample(CHUNK)).unwrap().remove(0);
+    assert!(QrCodes.draw(&largest).is_ok());
+    let oversized = vec![0; largest.len() * 4];
+    assert_eq!(QrCodes.draw(&oversized).err(), Some(CodeError::TooLarge));
 }

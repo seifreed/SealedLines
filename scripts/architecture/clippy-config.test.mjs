@@ -89,6 +89,24 @@ for (const crate of WITHOUT_SYSTEM) {
   });
 }
 
+for (const crate of WITHOUT_SYSTEM) {
+  // Prohibir `File::open` y `OpenOptions::new` deja pasar `File::options()`:
+  // lo que se prohíbe es el tipo, se construya como se construya.
+  test(`clippy.toml de ${crate} prohíbe los tipos que abren el disco, no solo sus constructores`, async () => {
+    const lines = await settings(`crates/${crate}/clippy.toml`);
+    const start = lines.indexOf("disallowed-types = [");
+    assert.notEqual(start, -1, "disallowed-types");
+    const types = lines.slice(start, lines.indexOf("]", start)).join("\n");
+    for (const path of [
+      "std::fs::File",
+      "std::fs::OpenOptions",
+      "std::fs::DirBuilder",
+    ]) {
+      assert.ok(types.includes(`path = "${path}"`), path);
+    }
+  });
+}
+
 test("el dominio no puede abrir el azar del sistema", async () => {
   const own = (await settings("crates/protocol/clippy.toml")).join("\n");
   for (const path of [

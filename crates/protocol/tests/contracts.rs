@@ -11,6 +11,7 @@ const REQUEST: &[u8] = include_bytes!("../../../examples/interop/02-pedir-contex
 
 #[test]
 fn v01_five_contracts_and_fixed_vectors() {
+    let mut deliveries = 0;
     for bytes in [
         INITIAL,
         REQUEST,
@@ -32,8 +33,11 @@ fn v01_five_contracts_and_fixed_vectors() {
             let (header, bytes) = read_compact(receipt).unwrap();
             assert_eq!(header["typ"], "sealedlines+sd-jwt");
             read_document(Document::Receipt, &bytes).unwrap();
+            deliveries += 1;
         }
     }
+    // Tres de los cinco llevan entrega; los otros dos son peticiones.
+    assert_eq!(deliveries, 3);
 }
 
 #[test]

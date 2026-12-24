@@ -41,7 +41,7 @@ fn imp13_dubious_line_start_is_rejected_instead_of_joining_the_previous_body() {
 
 #[test]
 fn imp20_header_variants_reach_the_same_message() {
-    // Cada cabecera lleva al mismo mensaje; la hora de la tarde ordena bien.
+    // Cada cabecera lleva al mismo mensaje.
     for header in [
         "21/12/26, 9:15 - ",
         "21/12/2026, 09:15 - ",

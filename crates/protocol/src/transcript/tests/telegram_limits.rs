@@ -145,6 +145,9 @@ fn imp24_telegram_record_count_is_bounded() {
     let many = |n: usize| vec![short; n].join(",");
     assert_eq!(telegram(&many(50_000)).unwrap().records().len(), 50_000);
     assert!(matches!(telegram(&many(50_001)), Err(ImportError::Count)));
+    // Lo que pasa del límite no se guarda, pero el resto se lee hasta el final:
+    // un archivo mayor se rechaza por lo mismo y no por quedar a medias.
+    assert!(matches!(telegram(&many(50_003)), Err(ImportError::Count)));
 }
 
 /// Un mensaje con muchísimas claves distintas se lee en tiempo proporcional

@@ -19,7 +19,7 @@ use crate::{
     document::{KEY_X, KEY_Y},
     format::TYPE_HEADER,
     limits::LABEL_LIMIT,
-    viewer::{Origin, verify},
+    viewer::{DeliveryKind, Origin, verify},
 };
 use affinidi_sd_jwt::{JwtSigner, SdJwt, SdJwtError};
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
@@ -149,9 +149,10 @@ impl SourceCase {
     /// Comprueba de nuevo, con la clave de este expediente, una entrega que
     /// este mismo equipo reservó. Un fallo es de integridad del estado
     /// propio, no un rechazo de un archivo ajeno: quien la pide deja el
-    /// único evento.
+    /// único evento. Una petición no es una entrega que la fuente reserve.
     pub fn verify_reserved(&self, envelope: &Envelope) -> Result<VerifiedDelivery, Error> {
-        verify(envelope, &self.key, Origin::Stored)
+        let kind = DeliveryKind::of(envelope.kind()).ok_or(Error::Format)?;
+        verify(envelope, kind, &self.key, Origin::Stored)
     }
     /// Posiciones del recibo que ocupan los mensajes reales, en orden.
     fn real_positions(&self) -> Vec<u16> {

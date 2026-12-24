@@ -73,3 +73,6 @@ pub(crate) fn uniform(entropy: &mut dyn Entropy, max: u16) -> Result<u16, Entrop
     let mut generator = StdRng::try_from_rng(&mut Injected(entropy))?;
     Ok(generator.random_range(0..=max))
 }
+
+#[cfg(test)]
+mod tests;

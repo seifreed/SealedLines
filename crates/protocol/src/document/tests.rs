@@ -203,18 +203,27 @@ fn log_compact_without_its_three_segments_is_rejected_once_naming_them() {
 }
 #[test]
 fn log_valid_documents_only_at_trace_and_never_per_disclosure() {
-    let (result, events) = capture(|| read_document(Document::Envelope, INITIAL).map(|_| ()));
+    // El sobre y, dentro, la entrega firmada con sus revelaciones.
+    let (result, events) = capture(|| {
+        let envelope = read_document(Document::Envelope, INITIAL)?;
+        let (_, payload) = read_compact(envelope["delivery"].as_str().unwrap_or_default())?;
+        read_document(Document::Delivery, &payload).map(|_| ())
+    });
     assert!(result.is_ok());
     let read = named(&events, "document.read");
-    assert!(!read.is_empty());
+    assert!(read.iter().any(|event| event["kind"] == "delivery"));
     for event in &events {
         if event["event_name"] != "schema.initialized" {
             assert_eq!(event["level"], "TRACE");
             assert_ne!(event["kind"], "disclosure");
         }
     }
-    assert_eq!(read.last().unwrap()["kind"], "envelope");
-    assert_eq!(read.last().unwrap()["bytes"], INITIAL.len());
+    let envelopes: Vec<_> = read
+        .iter()
+        .filter(|event| event["kind"] == "envelope")
+        .collect();
+    assert_eq!(envelopes.len(), 1);
+    assert_eq!(envelopes[0]["bytes"], INITIAL.len());
 }
 
 /// Respalda el único `expect` de los esquemas: los ocho contratos embebidos
@@ -224,3 +233,4 @@ fn embedded_schemas_compile() {
     assert!(schemas::compile_all().is_ok());
 }
 mod delivery;
+mod shape;

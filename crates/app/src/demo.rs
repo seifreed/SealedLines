@@ -334,11 +334,8 @@ impl Demo {
             Forgery::Tampered => altered_copy(self.grants.last().unwrap_or(&self.initial))?,
         };
         let before = self.viewer.snapshot()?;
-        let result = self.viewer.incorporate(&bytes);
-        if result.is_ok() || *before != *self.viewer.snapshot()? {
-            return Err(DemoError::VerifierAccepted);
-        }
-        Ok(())
+        let refused = self.viewer.incorporate(&bytes).is_err();
+        refused_untouched(refused, &before, &self.viewer.snapshot()?)
     }
     /// Entrega inicial del mismo tramo para otro destinatario: otro recibo.
     fn other_receipt(&self, tools: &mut Instruments<'_>) -> Result<Vec<u8>, DemoError> {
@@ -348,6 +345,20 @@ impl Demo {
             tools.entropy,
         )?;
         deliver(&mut other, tools.clock)
+    }
+}
+
+/// El lector rechazó la copia y su lectura es la de antes. Cualquier otra
+/// cosa es que el verificador aceptó lo que no debía.
+pub(crate) fn refused_untouched(
+    refused: bool,
+    before: &[u8],
+    after: &[u8],
+) -> Result<(), DemoError> {
+    if refused && before == after {
+        Ok(())
+    } else {
+        Err(DemoError::VerifierAccepted)
     }
 }
 

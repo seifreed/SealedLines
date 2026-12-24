@@ -8,6 +8,7 @@ mod desk;
 mod drafting;
 mod export;
 mod grant;
+mod guards;
 mod initial;
 mod memory_store;
 mod policy;

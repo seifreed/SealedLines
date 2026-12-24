@@ -15,7 +15,7 @@ use tracing_subscriber::layer::{Context, Layer};
 use tracing_subscriber::registry::LookupSpan;
 
 use crate::sanitize::{safe_value, sanitize_text};
-use crate::{Config, Format, SERVICE, WriteFn, count_suppressed, count_write_failure};
+use crate::{Config, Format, LOG_TARGET, SERVICE, WriteFn, count_suppressed, count_write_failure};
 
 /// Un destino de escritura con su formato.
 #[derive(Clone)]
@@ -186,7 +186,7 @@ impl DiagnosticsLayer {
             "message".into(),
             "Eventos repetidos descartados por el límite de ráfaga".into(),
         );
-        self.emit(Level::WARN, module_path!(), notice);
+        self.emit(Level::WARN, LOG_TARGET, notice);
     }
 
     fn emit(&self, level: Level, target: &str, mut fields: Map<String, Value>) {

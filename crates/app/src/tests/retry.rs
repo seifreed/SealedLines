@@ -142,6 +142,8 @@ fn retry_writes_the_reserved_bytes_again_in_either_mode() {
 #[test]
 fn retry_as_codes_leaves_the_output_reserved_and_writes_no_file() {
     let mut desk = Desk::new();
+    let outputs = desk.source.outputs(&desk.id).unwrap();
+    let files = desk.files.count();
     let result = retry(
         &mut desk,
         Mode::Source,
@@ -155,6 +157,8 @@ fn retry_as_codes_leaves_the_output_reserved_and_writes_no_file() {
             operation_id: OperationId::initial(),
         })
     );
+    assert_eq!(desk.source.outputs(&desk.id).unwrap(), outputs);
+    assert_eq!(desk.files.count(), files);
 }
 
 /// Almacén del lector con el expediente de la mesa y, reservados bajo el
@@ -222,8 +226,6 @@ fn reserved_output_is_drawn_as_codes_with_its_kind_and_size() {
         reserved_codes(&desk.source, &OneModule, &desk.id, &OperationId::initial()).unwrap();
     assert_eq!(codes.kind, Operation::Initial);
     assert_eq!(codes.size, initial.len());
-    // Dibujarla no la marca como escrita ni escribe ningún archivo.
-    assert!(!desk.viewer.outputs(&desk.id).unwrap().is_empty());
     let unknown = OperationId::from_stored("salida-que-no-consta".into());
     assert!(reserved_codes(&desk.source, &OneModule, &desk.id, &unknown).is_err());
 }

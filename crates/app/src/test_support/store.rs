@@ -25,7 +25,7 @@ struct Shelves {
     cases: BTreeMap<String, Shelf>,
     /// Bytes de cada salida reservada y si consta como escrita.
     outbox: BTreeMap<(String, OperationId), (Vec<u8>, bool)>,
-    /// La próxima anotación de «escrita» falla, como un disco lleno.
+    /// Las anotaciones de «escrita» fallan, como un disco lleno.
     refuse_mark: bool,
     /// Ninguna lectura responde, como un almacén dañado bajo la sesión.
     refuse_reads: bool,

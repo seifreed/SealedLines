@@ -86,9 +86,6 @@ impl<'de> Visitor<'de> for Seed {
     fn visit_str<E: de::Error>(self, v: &str) -> Result<Value, E> {
         Ok(v.into())
     }
-    fn visit_string<E: de::Error>(self, v: String) -> Result<Value, E> {
-        Ok(v.into())
-    }
     fn visit_unit<E: de::Error>(self) -> Result<Value, E> {
         Ok(Value::Null)
     }

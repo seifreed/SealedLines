@@ -63,7 +63,7 @@ fn imp21_equal_day_and_month_everywhere_is_not_asked() {
 
 #[test]
 fn imp21_unproven_order_is_asked_and_warns_nothing_yet() {
-    // Sin prueba: se pregunta, y la respuesta cambia la lectura.
+    // Sin prueba: se pregunta, y aún no se avisa de nada.
     let text = UNPROVEN;
     let session = parse(text);
     assert_eq!(session.date_order(), None);

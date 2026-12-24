@@ -37,8 +37,10 @@ fn v05_grant_of_a_pending_request_reveals_its_position_and_no_other() {
 fn v10_exact_duplicates_of_applied_deliveries_change_nothing() {
     let mut case = case_awaiting_grant();
     case.incorporate(GRANT).unwrap();
+    let before = case.snapshot().unwrap();
     assert_eq!(case.incorporate(GRANT), Ok(ImportResult::AlreadyApplied));
     assert_eq!(case.incorporate(INITIAL), Ok(ImportResult::AlreadyApplied));
+    assert_eq!(*case.snapshot().unwrap(), *before);
 }
 
 #[test]

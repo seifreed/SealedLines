@@ -174,7 +174,9 @@ fn drafting_range_offered_to_another_recipient_becomes_the_draft() {
     let mut drafting = accepted();
     let lines = drafting.draft().unwrap().to_vec();
     drafting.emitted();
-    assert_eq!(drafting.offer(lines).len(), 3);
+    assert!(drafting.draft().is_err());
+    drafting.offer(lines);
+    assert_eq!(drafting.draft().unwrap().len(), 3);
 }
 
 /// Un archivo que no se puede leer deja el trabajo como estaba.
@@ -182,7 +184,10 @@ fn drafting_range_offered_to_another_recipient_becomes_the_draft() {
 fn drafting_unreadable_file_keeps_the_draft() {
     let mut drafting = accepted();
     let files = MemoryFiles::default();
-    assert!(drafting.import(&files, Path::new(CHAT)).is_err());
+    assert_eq!(
+        drafting.import(&files, Path::new(CHAT)).err(),
+        Some(AppError::Import(ImportError::Input))
+    );
     assert_eq!(drafting.draft().unwrap().len(), 3);
 }
 

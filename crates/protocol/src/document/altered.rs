@@ -44,7 +44,7 @@ pub fn altered_copy(bytes: &[u8]) -> Result<Vec<u8>, Error> {
 }
 
 /// La presentación con el texto de su primera revelación cambiado.
-fn altered_presentation(presentation: &str) -> Result<String, Error> {
+pub(super) fn altered_presentation(presentation: &str) -> Result<String, Error> {
     let mut parts = presentation.split(PRESENTATION_SEPARATOR);
     let receipt = parts.next().ok_or(Error::Format)?;
     let first = parts

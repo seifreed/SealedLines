@@ -136,3 +136,4 @@ mod ranges;
 mod review;
 mod telegram_json;
 mod telegram_limits;
+mod telegram_text;

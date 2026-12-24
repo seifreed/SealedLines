@@ -32,10 +32,7 @@ pub(crate) fn verify_initial_from(bytes: &[u8], origin: Origin) -> Result<Verifi
             let key = envelope
                 .key()
                 .ok_or_else(|| origin.rejected("key", Error::Profile))?;
-            let delivery = verify(&envelope, key, origin)?;
-            if delivery.kind != DeliveryKind::Initial {
-                return Err(origin.rejected("kind", Error::Profile));
-            }
+            let delivery = verify(&envelope, DeliveryKind::Initial, key, origin)?;
             Ok(VerifiedInitial {
                 delivery,
                 envelope: bytes.to_vec(),
@@ -48,22 +45,24 @@ pub(crate) fn verify_initial_from(bytes: &[u8], origin: Origin) -> Result<Verifi
 
 /// Comprueba la entrega de un sobre contra una clave pública: firma
 /// exterior, recibo, revelaciones y selección declarada.
+///
+/// `kind` es la clase de entrega que quien llama leyó en el sobre y por la
+/// que eligió la clave: la entrega firmada debe declarar esa misma, así que
+/// lo verificado es de esa clase por construcción y nadie lo vuelve a mirar.
 pub(crate) fn verify(
     envelope: &Envelope,
+    kind: DeliveryKind,
     key: &Value,
     origin: Origin,
 ) -> Result<VerifiedDelivery, Error> {
-    let outer = verify_outer_delivery(envelope, key, origin)?;
+    let outer = verify_outer_delivery(envelope, kind, key, origin)?;
     let receipt = verify_receipt(&outer.payload, outer.verifier.for_receipt())?;
     let count = receipt_count(&receipt.payload, origin)?;
     let lines = disclosed_lines(&receipt.claims, count, origin)?;
     let claims = DeliveryClaims(&outer.payload);
     check_declared_slots(&claims, &lines, receipt.disclosures, origin)?;
     let verified = VerifiedDelivery {
-        kind: claims
-            .kind()
-            .and_then(DeliveryKind::of)
-            .ok_or_else(|| origin.rejected("kind", Error::Profile))?,
+        kind,
         receipt_id: receipt.id,
         receipt: receipt.compact,
         key: key.clone(),
@@ -94,9 +93,11 @@ struct OuterDelivery<'a> {
     verifier: JoseVerifier,
 }
 
-/// Comprueba la firma de la entrega y que declara lo mismo que su sobre.
+/// Comprueba la firma de la entrega y que declara lo mismo que su sobre:
+/// la versión y la clase `kind`, que es la del sobre.
 fn verify_outer_delivery<'a>(
     envelope: &'a Envelope,
+    kind: DeliveryKind,
     key: &Value,
     origin: Origin,
 ) -> Result<OuterDelivery<'a>, Error> {
@@ -114,7 +115,7 @@ fn verify_outer_delivery<'a>(
     if claims.version() != envelope.version() {
         return Err(origin.rejected("version", Error::Version));
     }
-    if claims.kind() != Some(envelope.kind()) {
+    if claims.kind() != Some(kind.operation()) {
         return Err(origin.rejected("kind", Error::Profile));
     }
     Ok(OuterDelivery {

@@ -4,7 +4,7 @@ use crate::{
     Envelope, Error, Operation, ViewerCase,
     document::{answer_request, delivery_claims, delivery_envelope},
     format::{DELIVERY_TYPE, TYPE_HEADER, claim_name},
-    viewer::{Origin, verify, verify_initial_from},
+    viewer::{DeliveryKind, Origin, verify, verify_initial_from},
 };
 use affinidi_sd_jwt::{JwtSigner, Sha256Hasher, holder};
 use serde_json::{Value, json};
@@ -144,16 +144,16 @@ impl SourceCase {
     ) -> Result<Vec<u8>, Failure> {
         let presentation = self.present(slots)?;
         let kind = if request_id.is_some() {
-            Operation::Grant
+            DeliveryKind::Grant
         } else {
-            Operation::Initial
+            DeliveryKind::Initial
         };
-        let envelope = self.sign_envelope(slots, request_id, kind, &presentation)?;
+        let envelope = self.sign_envelope(slots, request_id, kind.operation(), &presentation)?;
         let bytes = serde_json::to_vec(&envelope)
             .map_err(|_| Error::Format)
             .map_err(failed(Step::Encode))?;
         let envelope = Envelope::read(&bytes).map_err(failed(Step::Envelope))?;
-        let verified = verify(&envelope, &self.key, origin).map_err(failed(Step::Verify))?;
+        let verified = verify(&envelope, kind, &self.key, origin).map_err(failed(Step::Verify))?;
         if verified.positions() != slots || verified.receipt_id() != self.receipt_id {
             return Err(failed(Step::Selection)(Error::Profile));
         }
@@ -161,7 +161,7 @@ impl SourceCase {
         tracing::debug!(
             target: LOG_TARGET,
             event_name = "delivery.signed",
-            kind = kind.as_str(),
+            kind = kind.operation().as_str(),
             purpose = purpose.as_str(),
             positions = slots.len(),
             bytes = bytes.len(),
