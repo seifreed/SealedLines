@@ -84,7 +84,11 @@ it("V22: la vista cubierta es accesible y solo se descubre cuando el núcleo res
   await screen.findByRole("checkbox");
 });
 
-/** El núcleo retiene cada respuesta hasta que la prueba llama a `respond`. */
+/**
+ * El núcleo retiene cada respuesta hasta que la prueba llama a `respond`, que
+ * las suelta todas: también la de un sondeo que se hubiera cruzado y la de
+ * la pregunta que esperaba detrás de él.
+ */
 function slowCore() {
   const waiting: (() => void)[] = [];
   state.latency = () =>
@@ -92,8 +96,10 @@ function slowCore() {
       waiting.push(resolve);
     });
   return async () => {
-    for (const answer of waiting.splice(0)) answer();
-    await settled();
+    while (waiting.length > 0) {
+      for (const answer of waiting.splice(0)) answer();
+      await settled();
+    }
   };
 }
 
