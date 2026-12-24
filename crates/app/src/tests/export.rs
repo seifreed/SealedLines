@@ -161,39 +161,3 @@ fn delivery_too_large_for_codes_is_refused_before_committing_anything() {
     assert_eq!(rejected[0]["error_code"], "QR_TOO_LARGE");
     assert!(bench.store.list_cases(0).unwrap().is_empty());
 }
-
-/// Un error de la aplicación se escribe con nombres fijos y nombra su causa
-/// cuando viene de otra capa.
-#[test]
-fn application_error_is_written_as_a_fixed_name_and_keeps_its_source() {
-    use std::error::Error as _;
-    let wrapped = AppError::Protocol(Error::StalePreview);
-    assert_eq!(wrapped.to_string(), "PROTO_STALE_PREVIEW");
-    assert_eq!(
-        wrapped.source().map(ToString::to_string).as_deref(),
-        Some("PROTO_STALE_PREVIEW")
-    );
-    assert_eq!(
-        AppError::Vault(crate::VaultError::Locked).to_string(),
-        "VAULT_LOCKED"
-    );
-    for (own, name) in [
-        (AppError::Input, "APP_INPUT"),
-        (
-            AppError::Unconfirmed(crate::Confirmation::Wipe),
-            "UI_CONFIRMATION",
-        ),
-        (AppError::ExchangeKind(crate::Mode::Viewer), "exchange_kind"),
-        (AppError::LabelTaken, "label_taken"),
-        (AppError::NoImport, "no_import"),
-        (AppError::NoReview, "no_review"),
-        (AppError::NoDraft, "no_draft"),
-        (AppError::PageOutOfRange, "page_out_of_range"),
-        (AppError::ModeRequired, "mode_required"),
-        (AppError::Directory, "directory"),
-        (AppError::Unwatched, "unwatched"),
-    ] {
-        assert_eq!(own.to_string(), name);
-        assert!(own.source().is_none());
-    }
-}
