@@ -216,3 +216,63 @@ Android Lint revisa también las fuentes de prueba (`checkTestSources`).
 - A mano, en el emulador de Android 15: capturas de la pantalla de lectura en las cuatro orientaciones; la imagen de la escena conserva su posición respecto al panel y su proporción en las cuatro.
 - `sh scripts/android.sh --lint`, sin supresiones.
 - Sin ejecutar: un teléfono real y su cámara, un dispositivo con el sensor montado a 0, 180 o 270 grados (el del emulador está a 90; los demás casos solo se prueban en la JVM), la cámara delantera, Android 10 a 14 y 16, TalkBack (se prueba que el rótulo no se reescribe, no lo que el lector dice), dispositivos con páginas de 16 KiB y las ABI `armeabi-v7a` y `x86_64`.
+
+## Revisión del 2026-12-24: quinta auditoría
+
+La auditoría de `planning/AUDITORIA-5-JS.md` puso a la aplicación un 9 con dos hallazgos (H6 y H7). Esta revisión resuelve H6 y lo que apareció al comprobarlo; H7 (ejecutar las pruebas en dispositivo en el control) es de los flujos y queda fuera de este cambio. Lo que sigue sustituye a lo que arriba se contradiga.
+
+### El veredicto no se queda en las vistas que dejan de verse (H6)
+
+Las tres pantallas son paneles de la misma ventana y solo se ocultan. Al volver al inicio, los `TextView` de las posiciones, la referencia del recibo, la referencia escrita y `ReportView.shown` conservaban el recibo descifrado hasta el siguiente veredicto.
+
+- `ReportView.clear()` vacía el título, la explicación y el código del veredicto, la referencia del recibo, las posiciones (`removeAllViews`), su recuento, el campo de cotejo, su resultado y el título del panel, y olvida el informe pintado. `Screens.render` lo llama siempre que la pantalla no es la del veredicto. Llamarlo dos veces no cambia nada.
+- Un veredicto que no es una entrega comprobada vacía también el recibo del anterior: la vista no depende de que alguien pase antes por el inicio.
+- Qué ocurre en cada salida:
+
+| Salida                                              | Estado (`Presenter`)                        | Vistas                                                |
+| --------------------------------------------------- | ------------------------------------------- | ----------------------------------------------------- |
+| «Comprobar otra entrega», «atrás»                   | Inicio; núcleo vaciado                      | Vacías                                                |
+| Abrir otro archivo, también con «Abrir con»         | Inicio con «Comprobando»; núcleo vaciado    | Vacías mientras se comprueba el nuevo                 |
+| Leer códigos                                        | Lectura (solo el número de tramas)          | Vacías                                                |
+| Giro de pantalla                                    | Se conserva en memoria                      | Las de la pantalla anterior se destruyen con ella     |
+| Otra aplicación delante (segundo plano)             | Se conserva en memoria                      | Se conservan; `FLAG_SECURE` las deja fuera de capturas y de recientes |
+| Cierre de la actividad                              | Inicio; núcleo vaciado                      | Se destruyen                                          |
+
+El veredicto se conserva en segundo plano a propósito: el paso siguiente es cotejar la referencia que la fuente da por otro canal, que a menudo llega por otra aplicación del mismo teléfono. Borrarlo obligaría a abrir la entrega otra vez cada vez que se consulta. No se escribe en el estado guardado de la actividad: una prueba serializa ese estado y busca en él el recibo, el alias, el mensaje y la referencia escrita.
+
+### El autorrelleno del sistema recibía la pantalla del veredicto
+
+Para comprobar H6 a mano se volcó el montón de Java de la aplicación tras volver al inicio. El texto escrito había desaparecido, pero el mensaje revelado y la referencia del recibo seguían vivos, retenidos por un `android.app.assist.AssistStructure` que colgaba de una referencia global de JNI. Era la estructura de la pantalla que la plataforma construye para el autorrelleno: al tocar el campo de cotejo se abría una sesión de «autorrelleno aumentado» (en el emulador, hacia Android System Intelligence; `dumpsys autofill` listaba una petición `aug:` por cada veredicto con el campo tocado). `android:importantForAutofill="no"` en el campo no lo evita: el autorrelleno aumentado se dispara precisamente para las vistas no importantes, y la estructura incluye el texto de todas las vistas de la ventana. Con otro servicio de autorrelleno instalado, el destinatario sería ese servicio.
+
+`MainActivity.getSystemService` devuelve `null` para el gestor de autorrelleno, que es lo que la plataforma devuelve en un dispositivo sin autorrelleno: todas las vistas de la ventana piden el gestor a su contexto y, sin él, ninguna abre sesión. La raíz del diseño lleva además `importantForAutofill="noExcludeDescendants"`. Nada de la aplicación se rellena solo, así que no se pierde ninguna función.
+
+| Alternativa                                                             | Por qué no                                                                                   |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Solo `importantForAutofill` en la raíz                                  | No detiene el autorrelleno aumentado ni las peticiones que incluyen las vistas no importantes |
+| Subclases de `EditText` y `Spinner` con `getAutofillType()` sin tipo    | Dos clases de vista para lo mismo, y una vista rellenable añadida más tarde volvería a abrir sesión |
+| `AutofillManager.cancel()` al enfocar                                   | Llega tarde: la estructura ya se ha entregado                                                |
+
+La captura de contenido del sistema no recibe nada: con `FLAG_SECURE` la plataforma no abre sesión (`dumpsys content_capture`: sin sesiones con el veredicto delante). El asistente tampoco: para una ventana segura la plataforma no copia la jerarquía.
+
+### Una pantalla que se cierra tarde no vacía el núcleo de su sucesora
+
+La sesión del núcleo es una por proceso, pero cada actividad nueva tiene su `Presenter` y cada uno numeraba sus peticiones por separado. Android puede destruir una actividad cerrada después de que su sucesora ya esté delante (hasta varios segundos después): el `onDestroy` atrasado volvía al inicio y vaciaba un núcleo que ya guardaba el recibo de la otra, cuyo cotejo respondía entonces que no había recibo. El contador de peticiones pasa a ser de la sesión (`VerifyApplication` lo entrega a cada `Presenter`): la petición de una pantalla deja sin vigencia las de la otra, y `Presenter.close()` solo vuelve al inicio y vacía el núcleo si su petición sigue siendo la última.
+
+### Formateador de Java en el control: no se añade
+
+La auditoría lo anotó como opcional. Se probó `google-java-format` con su archivo `all-deps` (un solo artefacto que verificar en `gradle/verification-metadata.xml`) desde una tarea `JavaExec`:
+
+- Las versiones 1.35.0 a 2.0.0 (la última estable, consultada en Maven Central el 2026-12-24) están compiladas para Java 21 y no arrancan con el JDK 17 que fija `gradle.properties`. La 1.34.1 arranca y falla con `NoClassDefFoundError: JCTree$JCAnyPattern`, una clase del compilador de Java 21. La 1.28.0 funciona con Java 17, pero fijarla contradice la regla de usar la última versión estable.
+- Ejecutar la 2.0.0 exige un segundo JDK (21 o posterior) como cadena de herramientas de Gradle, que hoy no declaran ni `gradle.properties`, ni `scripts/android.sh`, ni el flujo de GitHub.
+- El complemento Spotless añade decenas de artefactos a la verificación de huellas y necesita el mismo JDK.
+
+Con la 2.0.0 en modo AOSP, el código actual cambiaría en 714 líneas (379 sin tocar los comentarios Javadoc): casi todo es el ajuste de los comentarios a 100 columnas. Cuando el proyecto pase a Java 21 bastan el artefacto `all-deps`, su huella y una tarea de la que dependan las pruebas. Mientras tanto, `-Xlint:all -Werror` y Android Lint con los avisos como errores siguen siendo el control del código Java.
+
+### Pruebas de la revisión
+
+- JVM, `testDebugUnitTest`: 224 pruebas (4 nuevas en `PresenterTest`: cierre de la pantalla, pantalla ya sustituida, archivo y cotejo de una pantalla sustituida).
+- Dispositivo, `connectedDebugAndroidTest`, en un emulador propio de Android 15 (API 35, ARM64): 66 pruebas, 65 ejecutadas y 1 omitida por versión. `ForgottenVerdictTest` (8 nuevas) recorre todas las vistas de la ventana, también las ocultas, y busca el recibo, el alias, el mensaje y la referencia escrita tras «Comprobar otra entrega», tras «atrás», tras girar y volver al inicio, al empezar a leer códigos, con otro documento todavía comprobándose y al pintar un rechazo sobre una entrega comprobada; comprueba que el estado guardado no los lleva y que ninguna vista obtiene un gestor de autorrelleno.
+- Cada corrección se comprobó al revés: con el código anterior fallan 6 de las 7 primeras pruebas de `ForgottenVerdictTest` («Una vista conserva…»; la del estado guardado ya pasaba); sin la respuesta `null` de `getSystemService` falla la del autorrelleno (48 vistas con gestor); con `close()` vaciando siempre falla `closingAScreenAlreadyReplacedLeavesTheCoreToItsSuccessor`.
+- A mano, en el mismo emulador y con `examples/interop/01-inicial.slines`: veredicto, referencia escrita y cotejada, otra aplicación delante y vuelta (el veredicto sigue), «atrás». Volcado del montón de Java con recolección previa (`am dumpheap -g`): con el veredicto delante aparecen el mensaje, la referencia del recibo y la escrita; en el inicio, con la actividad viva, ninguna de las tres aparece en ninguna codificación (antes de corregir el autorrelleno seguían el mensaje y la referencia del recibo, retenidos por la estructura entregada). `dumpsys autofill` no registra ninguna petición nueva de la aplicación.
+- `sh scripts/android.sh --lint`, sin supresiones.
+- Sin ejecutar o sin resultado útil: en un emulador de Android 13 (API 33) pasan 61 de 66 y se omite 1; fallan cuatro pruebas de `ScanScreenTest` porque no llegan imágenes de la cámara, igual que con el código anterior a esta revisión en ese mismo emulador. No se ha mirado la memoria nativa (núcleo Rust, cachés de texto de la plataforma), ni un teléfono real, ni otro servicio de autorrelleno que el del emulador, ni Android 10 a 12, 14, 16 y 17.
