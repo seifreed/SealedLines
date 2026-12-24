@@ -66,6 +66,7 @@ fn quiet_above_debug(events: &[Value]) -> bool {
 }
 
 mod deliveries;
+mod guards;
 mod interop;
 mod log_incorporate;
 mod log_restore;

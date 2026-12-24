@@ -78,6 +78,12 @@ fn damaged_snapshots(stored: &[u8]) -> Vec<(Vec<u8>, &'static str, &'static str)
             "comparison",
             "PROTO_PROFILE",
         ),
+        // No cabe en la columna entera con signo del almacén.
+        (
+            change(&|s| s["revision"] = u64::MAX.into()),
+            "revision",
+            "PROTO_PROFILE",
+        ),
     ]
 }
 
