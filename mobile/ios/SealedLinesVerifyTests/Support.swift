@@ -134,6 +134,39 @@ struct FakeSource: Source {
     }
 }
 
+/// Documentos de pega: anota qué se abre, qué copias se descartan y qué
+/// limpieza se pide, y deja elegir lo que se lee de cada uno.
+final class FakeDocuments: Documents {
+    var opened: [URL] = []
+    var discarded: [[URL]] = []
+    var swept: [[URL]] = []
+    /// Lo que pasó, en orden.
+    var log: [String] = []
+    var bytes: Data? = FakeSource.file
+
+    func source(_ url: URL) -> Source {
+        opened.append(url)
+        log.append("source")
+        return FakeSource(bytes: bytes)
+    }
+
+    func discard(_ urls: [URL]) {
+        discarded.append(urls)
+        log.append("discard")
+    }
+
+    func sweep(keeping: [URL]) {
+        swept.append(keeping)
+        log.append("sweep")
+    }
+}
+
+/// Textos de pega: los de una tabla, y la clave si falta.
+func catalog(_ texts: [TextKey: String] = [:], language: Language? = nil) -> Catalog {
+    let table = Dictionary(uniqueKeysWithValues: texts.map { ($0.key.rawValue, $0.value) })
+    return Catalog(language: language, locale: Locale(identifier: "es")) { table[$0] ?? $0 }
+}
+
 /// Un `Presenter` con su núcleo y sus hilos de pega, que solo avanzan cuando la
 /// prueba lo dice: así se reproduce cada orden de llegada de los resultados.
 @MainActor

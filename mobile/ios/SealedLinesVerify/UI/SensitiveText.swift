@@ -9,7 +9,8 @@ extension Shown {
         let source = painted as NSString
         var place = 0
         for mark in marks {
-            result += AttributedString(source.substring(with: NSRange(location: place, length: mark.lowerBound - place)))
+            result += AttributedString(
+                source.substring(with: NSRange(location: place, length: mark.lowerBound - place)))
             var code = AttributedString(source.substring(with: NSRange(location: mark.lowerBound, length: mark.count)))
             code.backgroundColor = Color(uiColor: Theme.markColor)
             code.foregroundColor = Color(uiColor: Theme.onMarkColor)

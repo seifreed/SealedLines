@@ -27,7 +27,7 @@ struct Comparison: Equatable, Sendable {
         do {
             return try read(Fields.parse(json))
         } catch {
-            return failed(Report.unreadable)
+            return failed(BoundaryCode.unreadable)
         }
     }
 
@@ -44,7 +44,7 @@ struct Comparison: Equatable, Sendable {
             return Comparison(status: .unavailable, code: "")
         case "rejected":
             // La frontera del núcleo no pudo cotejar: nunca es una coincidencia.
-            return failed(try Report.boundaryFailure(compared).code)
+            return failed(try BoundaryCode.failure(compared))
         default:
             throw Unreadable()
         }

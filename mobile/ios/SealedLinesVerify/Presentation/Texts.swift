@@ -20,8 +20,8 @@ enum Texts {
         case "PROTO_STALE_PREVIEW": .rejectProtoStalePreview
         case "PROTO_CONSENT_REQUIRED": .rejectProtoConsentRequired
         case "PROTO_FILLER": .rejectProtoFiller
-        case Report.internal: .rejectMobileInternal
-        case Report.unreadable: .rejectMobileUnreadable
+        case BoundaryCode.internal: .rejectMobileInternal
+        case BoundaryCode.unreadable: .rejectMobileUnreadable
         default: .rejectUnknown
         }
     }
@@ -67,6 +67,70 @@ enum Texts {
         case .cameraDenied: .cameraDenied
         case .cameraUnavailable: .cameraUnavailable
         case .none: nil
+        }
+    }
+}
+
+/// Un texto de la aplicación con los valores de sus huecos, todavía sin idioma.
+struct Phrase: Equatable, Sendable {
+    let key: TextKey
+    let values: [String]
+
+    init(_ key: TextKey, _ values: String...) {
+        self.key = key
+        self.values = values
+    }
+}
+
+extension Texts {
+    /// Lo que la pantalla de lectura dice del último progreso.
+    static func scan(_ progress: ScanEvent) -> Phrase {
+        switch progress.status {
+        case .partial: Phrase(.scanProgress, String(progress.received), String(progress.total))
+        case .notice: Phrase(notice(progress.code))
+        case .idle, .complete: Phrase(.scanWaiting)
+        }
+    }
+}
+
+/// Lo que la pantalla del veredicto dice de un informe del núcleo: qué título,
+/// qué explicación y qué más se enseña. La pantalla lo pinta sin decidir nada.
+struct Verdict: Equatable, Sendable {
+    let status: Report.Status
+    let title: TextKey
+    let explanation: TextKey
+    /// El código del rechazo, que se enseña tal cual; `nil` si no es un rechazo.
+    let code: Phrase?
+
+    init(_ report: Report) {
+        status = report.status
+        switch report.status {
+        case .verified:
+            title = .verifiedTitle
+            explanation = .verifiedBody
+            code = nil
+        case .unsupported:
+            title = .unsupportedTitle
+            explanation = Texts.unsupported(report.kind)
+            code = nil
+        case .rejected:
+            title = .rejectedTitle
+            explanation = Texts.rejection(report.code)
+            code = Phrase(.errorCode, report.code)
+        }
+    }
+
+    /// La referencia, el cotejo y las posiciones son solo de una entrega comprobada.
+    var showsReceipt: Bool {
+        status == .verified
+    }
+
+    /// Símbolo del sistema que acompaña al título; el veredicto no depende del color.
+    var symbol: String {
+        switch status {
+        case .verified: "checkmark.seal.fill"
+        case .unsupported: "questionmark.folder.fill"
+        case .rejected: "xmark.octagon.fill"
         }
     }
 }

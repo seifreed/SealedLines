@@ -61,50 +61,75 @@ struct PrivacyTests {
         #expect((manifest["NSPrivacyTrackingDomains"] as? [Any])?.isEmpty == true)
         #expect((manifest["NSPrivacyCollectedDataTypes"] as? [Any])?.isEmpty == true)
         let accessed = try #require(manifest["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
-        #expect(Set(accessed.compactMap { $0["NSPrivacyAccessedAPIType"] as? String }) == [
-            "NSPrivacyAccessedAPICategoryUserDefaults", "NSPrivacyAccessedAPICategoryFileTimestamp",
-        ])
+        #expect(
+            Set(accessed.compactMap { $0["NSPrivacyAccessedAPIType"] as? String }) == [
+                "NSPrivacyAccessedAPICategoryUserDefaults", "NSPrivacyAccessedAPICategoryFileTimestamp",
+            ])
     }
 }
 
-/// Los archivos de idioma que traiga la aplicación (los escribe otro equipo):
-/// cada uno tiene todos los textos y ninguno falla al rellenarse. Sin archivos
-/// de idioma no hay nada que comprobar.
+/// Los archivos de idioma de la aplicación compilada, que `scripts/ios-strings.mjs`
+/// deriva de los de Android: están los siete, cada uno tiene todos los textos y
+/// ninguno falla al rellenarse. Sin alguno de ellos, `theSevenLanguagesAreOffered`
+/// falla; las pruebas por idioma recorren los siete, estén o no.
 @Suite("Archivos de idioma de la aplicación")
 struct LocalizationTests {
-    private static let languages = Language.offered(among: Catalog.folders())
+    private static let catalogs = BundleCatalogs()
 
     @Test func theSevenLanguagesAreOffered() {
-        #expect(Self.languages == Language.allCases)
+        #expect(Self.catalogs.languages == Language.allCases)
+        #expect(Self.catalogs.folders == ["ca-ES", "ca-ES-valencia", "en", "es", "eu", "gl", "oc"])
     }
 
     @Test func araneseWritesOneMessageInTheSingular() {
-        let texts = Catalog.of(.aranese)
+        let texts = Self.catalogs.catalog(.aranese)
 
         #expect(texts.plural(.linesSummaryRevealed, 1) == "1 messatge ara vista")
         #expect(texts.plural(.linesSummaryRevealed, 2) == "2 messatges ara vista")
     }
 
-    @Test func cameraPermissionIsExplainedInEveryLanguage() {
-        for folder in Catalog.folders() {
-            let explained = Bundle.main.path(forResource: folder, ofType: "lproj").flatMap(Bundle.init(path:))?
-                .localizedString(forKey: "NSCameraUsageDescription", value: "", table: "InfoPlist")
-            #expect(explained?.isEmpty == false, "\(folder)")
-        }
+    /// El motivo del permiso de cámara es, en cada idioma, «Leer códigos con la
+    /// cámara» y la frase que dice que las imágenes no se guardan. Con un
+    /// idioma sin su `InfoPlist.strings`, el sistema devolvería el valor por
+    /// omisión, que aquí es un centinela.
+    @Test(arguments: Language.allCases)
+    func cameraPermissionIsExplainedInTheLanguage(language: Language) throws {
+        let missing = "\u{1}falta"
+        let key = "NSCameraUsageDescription"
+        let folder = try #require(Self.catalogs.bundle(of: language), "\(language.rawValue): sin carpeta de idioma")
+        let texts = Self.catalogs.catalog(language)
+        try #require(texts.language == language)
+
+        let explained = folder.localizedString(forKey: key, value: missing, table: "InfoPlist")
+
+        #expect(explained != missing && explained != key && !explained.isEmpty, "\(language.rawValue)")
+        #expect(explained.hasPrefix(texts.text(.scanCodes) + ". "), "\(language.rawValue): «\(explained)»")
+        let rest = String(explained.dropFirst(texts.text(.scanCodes).count + 2))
+        #expect(!rest.isEmpty && texts.text(.scanHint).hasSuffix(rest), "\(language.rawValue): «\(explained)»")
     }
 
-    @Test(arguments: languages)
-    func everyTextExists(language: Language) {
-        let texts = Catalog.of(language)
+    @Test func cameraPermissionInSpanishIsTheSentenceOfTheDecision() throws {
+        let folder = try #require(Self.catalogs.bundle(of: .spanish))
+
+        #expect(
+            folder.localizedString(forKey: "NSCameraUsageDescription", value: "\u{1}", table: "InfoPlist")
+                == "Leer códigos con la cámara. Las imágenes se analizan aquí y no se guardan.")
+    }
+
+    @Test(arguments: Language.allCases)
+    func everyTextExists(language: Language) throws {
+        let texts = Self.catalogs.catalog(language)
+        try #require(texts.language == language, "\(language.rawValue): sin carpeta de idioma")
         for key in TextKey.allCases where !TextKey.plurals.contains(key) {
             let text = texts.text(key)
             #expect(text != key.rawValue && !text.isEmpty, "\(language.rawValue): falta \(key.rawValue)")
         }
     }
 
-    @Test(arguments: languages)
-    func holesAreFilledAndPluralsAreWritten(language: Language) {
-        let texts = Catalog.of(language)
+    @Test(arguments: Language.allCases)
+    func holesAreFilledAndPluralsAreWritten(language: Language) throws {
+        let texts = Self.catalogs.catalog(language)
+        try #require(texts.language == language, "\(language.rawValue): sin carpeta de idioma")
         let filled = [
             texts.text(.scanProgress, "3", "8"), texts.text(.errorCode, "PROTO_FORMAT"),
             texts.text(.lineRevealed, "3", "B"), texts.text(.linePrivate, "3"), texts.marked("U+202E"),
@@ -126,7 +151,8 @@ struct LocalizationTests {
             let one = texts.plural(key, 1)
             #expect(one.contains("1"), "\(language.rawValue): «\(one)»")
             for many in [2, 5] {
-                #expect(one != texts.plural(key, many).replacing(String(many), with: "1"), "\(language.rawValue): «\(one)»")
+                #expect(
+                    one != texts.plural(key, many).replacing(String(many), with: "1"), "\(language.rawValue): «\(one)»")
             }
         }
     }

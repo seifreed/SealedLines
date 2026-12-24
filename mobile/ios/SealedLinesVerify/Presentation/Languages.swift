@@ -30,6 +30,18 @@ enum Language: String, CaseIterable, Sendable {
         self == .aranese ? Language.spanish.rawValue : rawValue
     }
 
+    /// Idioma con el que el lector de pantalla dice los textos de este cuando
+    /// se elige en la aplicación y no es el del sistema. El valenciano se dice
+    /// con la voz del catalán. Para el aranés no hay voz: `nil` deja la del
+    /// sistema.
+    var voice: String? {
+        switch self {
+        case .valencian: Language.catalan.rawValue
+        case .aranese: nil
+        default: rawValue
+        }
+    }
+
     /// Idioma al que corresponde una etiqueta BCP 47 o el nombre de una carpeta
     /// `.lproj`, con guiones o subrayados y en cualquier caja. El aranés se
     /// ofrece a cualquier occitano y el valenciano solo a la variante

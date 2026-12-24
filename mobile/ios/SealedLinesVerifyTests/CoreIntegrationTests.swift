@@ -38,7 +38,8 @@ struct CoreIntegrationTests {
     }
 
     private func example(_ path: String) throws -> Data {
-        let bytes = try FileSource(url: Fixtures.url(path), ownFolders: []).read(limit: engine.fileLimit())
+        let bytes = try FileSource(url: Fixtures.url(path), copies: Copies(container: [], inboxes: [])).read(
+            limit: engine.fileLimit())
         try #require(!bytes.isEmpty)
         return bytes
     }
@@ -183,7 +184,8 @@ struct CoreIntegrationTests {
     @Test func imageWithoutCodesIsIdleAndABadImageIsANoticeWithText() throws {
         let (blank, short, none, huge) = try core { engine in
             (
-                ScanEvent.parse(try engine.scanFrame(width: 64, height: 64, luma: Data(repeating: 255, count: 64 * 64))),
+                ScanEvent.parse(
+                    try engine.scanFrame(width: 64, height: 64, luma: Data(repeating: 255, count: 64 * 64))),
                 ScanEvent.parse(try engine.scanFrame(width: 64, height: 64, luma: Data(count: 10))),
                 ScanEvent.parse(try engine.scanFrame(width: 0, height: 0, luma: Data())),
                 ScanEvent.parse(try engine.scanFrame(width: 2000, height: 2000, luma: Data(count: 16)))
@@ -206,7 +208,8 @@ struct CoreIntegrationTests {
         let presenter = AppServices.shared.newPresenter()
         presenter.attach(screen)
 
-        presenter.open(FileSource(url: try Fixtures.url("interop/01-inicial.slines"), ownFolders: []))
+        presenter.open(
+            FileSource(url: try Fixtures.url("interop/01-inicial.slines"), copies: Copies(container: [], inboxes: [])))
         try await wait { presenter.state.screen == .result }
         #expect(presenter.state.report?.receiptId == expected.receiptId)
         #expect(screen.rendered.map(\.notice).contains(.working))

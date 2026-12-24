@@ -6,17 +6,29 @@ import Testing
 /// Lectura de un documento con archivos de verdad, en una carpeta temporal.
 @Suite("Lectura de un documento")
 final class FileSourceTests {
+    /// Carpeta de la persona: lo que hay en ella no es de la aplicación.
     private let folder: URL
+    /// Carpeta que hace de contenedor de la aplicación, con su buzón de entrada.
+    private let container: URL
     private let own: URL
+    private let copies: Copies
 
     init() throws {
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent("pruebas-\(UUID().uuidString)")
-        own = folder.appendingPathComponent("Inbox")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("pruebas-\(UUID().uuidString)")
+        folder = root.appendingPathComponent("persona")
+        container = root.appendingPathComponent("aplicacion")
+        own = container.appendingPathComponent("Inbox")
+        copies = Copies(container: [container], inboxes: [own])
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
     }
 
     deinit {
-        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.removeItem(at: folder.deletingLastPathComponent())
+    }
+
+    private func exists(_ url: URL) -> Bool {
+        FileManager.default.fileExists(atPath: url.path)
     }
 
     private func file(_ name: String, _ bytes: Data, in parent: URL? = nil) throws -> URL {
@@ -26,7 +38,7 @@ final class FileSourceTests {
     }
 
     private func source(_ url: URL) -> FileSource {
-        FileSource(url: url, ownFolders: [own])
+        FileSource(url: url, copies: copies)
     }
 
     @Test func wholeFileIsReadWhenItIsShorterThanTheLimit() throws {
@@ -58,13 +70,26 @@ final class FileSourceTests {
         }
     }
 
-    @Test func onlyLocalFilesAreRead() throws {
-        for address in ["https://example.org/entrega.slines", "data:,hola", "sealedlines://abrir"] {
-            let url = try #require(URL(string: address))
-            #expect(throws: (any Error).self) {
-                try self.source(url).read(limit: 10)
-            }
+    /// Una dirección que no es de archivo se rechaza antes de pedirle nada a
+    /// nadie: el error es el de la propia comprobación, no el de un intento de
+    /// lectura que habría fallado de otra manera.
+    @Test(arguments: ["https://example.org/entrega.slines", "data:,hola", "sealedlines://abrir"])
+    func onlyLocalFilesAreRead(address: String) throws {
+        let url = try #require(URL(string: address))
+
+        let failure = #expect(throws: CocoaError.self) {
+            try self.source(url).read(limit: 10)
         }
+
+        #expect(failure?.code == .fileReadUnsupportedScheme)
+    }
+
+    @Test func fileThatDoesNotExistFailsAsAReadNotAsAnAddress() {
+        let failure = #expect(throws: (any Error).self) {
+            try self.source(self.folder.appendingPathComponent("no-existe.slines")).read(limit: 10)
+        }
+
+        #expect((failure as? CocoaError)?.code != .fileReadUnsupportedScheme)
     }
 
     @Test func documentOpenedInPlaceIsLeftWhereItIs() throws {
@@ -93,10 +118,84 @@ final class FileSourceTests {
         #expect(FileManager.default.fileExists(atPath: own.path))
     }
 
-    @Test func foldersTheSystemCopiesIntoAreTheOnesOfTheContainer() {
-        let folders = FileSource.containerFolders().map(\.standardizedFileURL.path)
+    @Test func copyThatCouldNotBeReadIsDeletedToo() throws {
+        let copy = own.appendingPathComponent("carpeta.slines")
+        try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
 
-        #expect(folders.contains { $0.hasSuffix("/Documents") })
-        #expect(folders.contains { $0.contains("/tmp") })
+        #expect(throws: (any Error).self) {
+            try self.source(copy).read(limit: 10)
+        }
+
+        #expect(!exists(copy))
+    }
+
+    // MARK: - Copias que deja el sistema
+
+    @Test func onlyWhatIsInsideTheApplicationIsACopy() throws {
+        #expect(copies.owns(own.appendingPathComponent("entrega.slines")))
+        #expect(copies.owns(container.appendingPathComponent("suelta.slines")))
+        #expect(!copies.owns(folder.appendingPathComponent("entrega.slines")))
+        #expect(!copies.owns(container))
+        // Una carpeta vecina con el mismo principio de nombre no es la de la aplicación.
+        #expect(!copies.owns(container.deletingLastPathComponent().appendingPathComponent("aplicacion-otra/x")))
+        #expect(!copies.owns(try #require(URL(string: "https://example.org/aplicacion/Inbox/x"))))
+    }
+
+    /// Varios documentos entregados a la vez no se comprueban: sus copias se
+    /// borran, y un original que está en su sitio se queda.
+    @Test func discardingDeletesCopiesAndLeavesOriginalsWhereTheyAre() throws {
+        let copy = try file("una.slines", Data([1]), in: own)
+        let other = try file("otra.slines", Data([2]), in: own)
+        let original = try file("original.slines", Data([3]))
+
+        DeviceDocuments(copies: copies).discard([copy, original, other])
+
+        #expect(!exists(copy) && !exists(other))
+        #expect(exists(original))
+    }
+
+    /// Copias que quedaron sin leer de un uso anterior: se borran al arrancar,
+    /// salvo la que se acaba de entregar.
+    @Test func sweepingEmptiesTheInboxExceptWhatWasJustDelivered() throws {
+        let old = try file("vieja.slines", Data([1]), in: own)
+        let older = own.appendingPathComponent("carpeta-vieja")
+        try FileManager.default.createDirectory(at: older, withIntermediateDirectories: true)
+        let delivered = try file("nueva.slines", Data([2]), in: own)
+        let original = try file("original.slines", Data([3]))
+        let outside = try file("fuera-del-buzon.txt", Data([4]), in: container)
+
+        DeviceDocuments(copies: copies).sweep(keeping: [delivered, original])
+
+        #expect(!exists(old) && !exists(older))
+        #expect(exists(delivered))
+        #expect(exists(original))
+        #expect(exists(outside))
+        #expect(exists(own))
+    }
+
+    @Test func sweepingWithNoInboxDoesNothing() {
+        let none = Copies(container: [container], inboxes: [container.appendingPathComponent("no-existe")])
+
+        none.sweep(keeping: [])
+
+        #expect(exists(own))
+    }
+
+    @Test func deviceDocumentsReadEachDocumentFromItsOwnAddress() throws {
+        let url = try file("entrega.slines", Data([7, 8]))
+
+        #expect(try DeviceDocuments(copies: copies).source(url).read(limit: 10) == Data([7, 8]))
+    }
+
+    @Test func foldersTheSystemCopiesIntoAreTheOnesOfTheContainer() {
+        let copies = Copies.ofTheApplication(identifier: "org.sealedlines.verify")
+        let container = copies.container.map(\.standardizedFileURL.path)
+        let inboxes = copies.inboxes.map(\.standardizedFileURL.path)
+
+        #expect(container.contains { $0.hasSuffix("/Documents") })
+        #expect(container.contains { $0.contains("/tmp") })
+        #expect(inboxes.contains { $0.hasSuffix("/Documents/Inbox") })
+        #expect(inboxes.contains { $0.hasSuffix("/tmp/org.sealedlines.verify-Inbox") })
+        #expect(inboxes.allSatisfy { copies.owns(URL(fileURLWithPath: $0).appendingPathComponent("x")) })
     }
 }

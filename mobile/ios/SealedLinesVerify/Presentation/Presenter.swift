@@ -87,6 +87,12 @@ final class Presenter {
         }
     }
 
+    /// El archivo elegido no llegó a entregarse, o no se va a comprobar: el
+    /// inicio lo dice. Es una petición nueva, así que olvida lo que hubiera.
+    func fileUnreadable() {
+        begin(.fileUnreadable)
+    }
+
     /// Píxeles que el núcleo admite en una imagen de la cámara.
     var pixelLimit: Int {
         worker.pixelLimit
@@ -128,7 +134,7 @@ final class Presenter {
 
     /// Coteja la referencia escrita con la del recibo a la vista.
     func compare() {
-        guard state.verified, !state.reference.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard state.canCompare else {
             return
         }
         let ticket = state.ticket
@@ -259,7 +265,7 @@ final class CoreWorker: @unchecked Sendable {
         do {
             return .report(Report.parse(try engine.openFile(bytes)))
         } catch {
-            return .report(.rejected(Report.internal))
+            return .report(.rejected(BoundaryCode.internal))
         }
     }
 
@@ -273,7 +279,7 @@ final class CoreWorker: @unchecked Sendable {
         do {
             event = ScanEvent.parse(try engine.scanFrame(width: width, height: height, luma: luma))
         } catch {
-            event = .complete(.rejected(Report.internal))
+            event = .complete(.rejected(BoundaryCode.internal))
         }
         if event.status == .complete {
             // El veredicto ya está en el núcleo: no se analiza ninguna imagen más.
@@ -290,7 +296,7 @@ final class CoreWorker: @unchecked Sendable {
         do {
             return Comparison.parse(try engine.compare(reference))
         } catch {
-            return .failed(Report.internal)
+            return .failed(BoundaryCode.internal)
         }
     }
 }

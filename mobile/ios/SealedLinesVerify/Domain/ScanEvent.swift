@@ -32,7 +32,7 @@ struct ScanEvent: Equatable, Sendable {
         do {
             return try read(Fields.parse(json))
         } catch {
-            return complete(.rejected(Report.unreadable))
+            return complete(.rejected(BoundaryCode.unreadable))
         }
     }
 
@@ -58,7 +58,7 @@ struct ScanEvent: Equatable, Sendable {
         case "rejected":
             // La frontera del núcleo contesta así a una entrada que no admite o
             // a un fallo suyo: la lectura termina con ese rechazo.
-            return complete(try Report.boundaryFailure(scan))
+            return complete(.rejected(try BoundaryCode.failure(scan)))
         default:
             throw Unreadable()
         }

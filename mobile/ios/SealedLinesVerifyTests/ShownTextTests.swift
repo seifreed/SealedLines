@@ -57,6 +57,9 @@ struct ShownTextTests {
 
     @Test func contractIsNotEmpty() {
         #expect(Self.cases.count >= 14)
+        // Las pruebas por caso que solo miran los textos con algún carácter
+        // señalado tienen con qué: sin ninguno pasarían sin comprobar nada.
+        #expect(Self.cases.count { $0.text.unicodeScalars.contains(where: Segment.mustBeMarked) } >= 5)
     }
 
     @Test(arguments: cases)
@@ -129,7 +132,8 @@ struct ShownTextTests {
     @Test func marksAreMeasuredInTheUnitsTheTextViewUses() {
         let shown = Shown.of([.text("ok 👍"), .code("U+202E"), .code("U+200B")]) { $0 }
 
-        #expect(shown.marks.map { (shown.painted as NSString).substring(with: NSRange($0)) } == ["[U+202E]", "[U+200B]"])
+        #expect(
+            shown.marks.map { (shown.painted as NSString).substring(with: NSRange($0)) } == ["[U+202E]", "[U+200B]"])
     }
 
     @Test func textInsideALabelKeepsItsMarksInPlace() {

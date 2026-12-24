@@ -30,9 +30,7 @@ enum CaptureSize: CaseIterable, Sendable {
     /// El mayor tamaño que el núcleo admite y la cámara ofrece: más detalle
     /// para los códigos. `nil` si no hay ninguno.
     static func pick(pixelLimit: Int, offered: (CaptureSize) -> Bool) -> CaptureSize? {
-        allCases
-            .filter { $0.pixels <= pixelLimit && offered($0) }
-            .max { $0.pixels < $1.pixels }
+        allCases.first { $0.pixels <= pixelLimit && offered($0) }
     }
 
     /// Una imagen de ese tamaño se puede entregar al núcleo.

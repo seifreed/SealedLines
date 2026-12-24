@@ -1,5 +1,8 @@
-/// Todo lo que la pantalla enseña en un momento dado. Inmutable: cada cambio es
-/// un estado nuevo, y pintarlo dos veces da el mismo resultado.
+import Foundation
+
+/// Todo lo que la pantalla enseña en un momento dado. Fuera de este archivo es
+/// inmutable: cada cambio es un estado nuevo, y pintarlo dos veces da el mismo
+/// resultado.
 struct ViewState: Equatable, Sendable {
     enum Screen: Equatable, Sendable {
         case home
@@ -20,59 +23,73 @@ struct ViewState: Equatable, Sendable {
     /// acepta si llega con el identificador de la petición vigente.
     let ticket: Int64
     let screen: Screen
-    let notice: Notice
+    private(set) var notice = Notice.none
     /// Último progreso de la lectura con la cámara.
-    let progress: ScanEvent
+    private(set) var progress = ScanEvent.waiting
     /// Veredicto a la vista; `nil` fuera de la pantalla de veredicto.
-    let report: Report?
+    private(set) var report: Report?
     /// Referencia que la persona tiene escrita para cotejar. Solo en memoria:
     /// se olvida con el veredicto.
-    let reference: String
+    private(set) var reference = ""
     /// Resultado de cotejar `reference`, no otra anterior.
-    let comparison: Comparison
+    private(set) var comparison = Comparison.none
+    /// Cotejos hechos con este veredicto a la vista. Cotejar otra vez la misma
+    /// referencia da el mismo resultado, pero es una respuesta nueva: con este
+    /// número la pantalla la distingue de la anterior y la vuelve a anunciar.
+    private(set) var comparisons = 0
+
+    private init(_ ticket: Int64, _ screen: Screen) {
+        self.ticket = ticket
+        self.screen = screen
+    }
 
     static func home(_ ticket: Int64, _ notice: Notice) -> ViewState {
-        ViewState(
-            ticket: ticket, screen: .home, notice: notice, progress: .waiting, report: nil, reference: "",
-            comparison: .none)
+        var next = ViewState(ticket, .home)
+        next.notice = notice
+        return next
     }
 
     static func scan(_ ticket: Int64) -> ViewState {
-        ViewState(
-            ticket: ticket, screen: .scan, notice: .none, progress: .waiting, report: nil, reference: "",
-            comparison: .none)
+        ViewState(ticket, .scan)
     }
 
     /// La misma lectura con otro progreso.
     func scanning(_ event: ScanEvent) -> ViewState {
-        ViewState(
-            ticket: ticket, screen: .scan, notice: .none, progress: event, report: nil, reference: "",
-            comparison: .none)
+        var next = ViewState(ticket, .scan)
+        next.progress = event
+        return next
     }
 
     /// El veredicto de la misma petición.
     func result(_ verdict: Report) -> ViewState {
-        ViewState(
-            ticket: ticket, screen: .result, notice: .none, progress: .waiting, report: verdict, reference: "",
-            comparison: .none)
+        var next = ViewState(ticket, .result)
+        next.report = verdict
+        return next
     }
 
     /// El mismo veredicto con otra referencia escrita y, por tanto, sin cotejar.
     func typed(_ typed: String) -> ViewState {
-        ViewState(
-            ticket: ticket, screen: .result, notice: .none, progress: progress, report: report, reference: typed,
-            comparison: .none)
+        var next = self
+        next.reference = typed
+        next.comparison = .none
+        return next
     }
 
     /// El mismo veredicto con el resultado de cotejar la referencia escrita.
     func compared(_ result: Comparison) -> ViewState {
-        ViewState(
-            ticket: ticket, screen: .result, notice: .none, progress: progress, report: report,
-            reference: reference, comparison: result)
+        var next = self
+        next.comparison = result
+        next.comparisons += 1
+        return next
     }
 
     /// Hay una entrega comprobada a la vista: lo único que se puede cotejar.
     var verified: Bool {
         screen == .result && report?.status == .verified
+    }
+
+    /// Hay una entrega comprobada y una referencia escrita que cotejar con ella.
+    var canCompare: Bool {
+        verified && !reference.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 }

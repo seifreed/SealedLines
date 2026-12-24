@@ -58,8 +58,8 @@ struct TextsTests {
         #expect(
             Texts.comparison(Comparison(status: .mismatch, code: "PROTO_COMPARE_MISMATCH"))
                 == .rejectProtoCompareMismatch)
-        #expect(Texts.comparison(.failed(Report.unreadable)) == .rejectMobileUnreadable)
-        #expect(Texts.comparison(.failed(Report.internal)) == .rejectMobileInternal)
+        #expect(Texts.comparison(.failed(BoundaryCode.unreadable)) == .rejectMobileUnreadable)
+        #expect(Texts.comparison(.failed(BoundaryCode.internal)) == .rejectMobileInternal)
         #expect(Texts.home(.none) == nil)
         #expect(Texts.home(.working) == .working)
         #expect(Texts.home(.fileUnreadable) == .fileUnreadable)
