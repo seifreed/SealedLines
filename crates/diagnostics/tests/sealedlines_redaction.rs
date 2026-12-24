@@ -76,10 +76,11 @@ fn lines_and_terminal_sequences_cannot_be_injected() {
 }
 
 #[test]
-fn long_message_is_cut_at_two_hundred_bytes() {
-    let long = "a".repeat(5000);
+fn long_message_is_cut_at_two_hundred_characters() {
+    // El límite cuenta caracteres, no bytes: con letras de dos bytes se ve.
+    let long = "ñ".repeat(5000);
     let ((), events) = capture(|| tracing::info!(event_name = "x.y", "{long}"));
-    assert_eq!(events[0]["message"].as_str().unwrap().len(), 200);
+    assert_eq!(events[0]["message"].as_str().unwrap().chars().count(), 200);
 }
 
 #[test]
