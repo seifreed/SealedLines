@@ -85,9 +85,9 @@ pub(super) fn import() -> Action {
     action(r#"{"type":"import","filter":"Filtro ficticio"}"#)
 }
 
-/// La revocación llega mientras `begin` tiene el controlador: encuentra el
-/// candado ocupado y deja la marca. La primera mitad la ve antes de soltarlo,
-/// cierra el almacén y no pregunta nada.
+/// La revocación llega mientras `begin` tiene el controlador: lo encuentra
+/// tomado. La primera mitad no puede soltarlo sin verla: cierra el almacén y
+/// no pregunta nada.
 #[test]
 fn revocation_during_the_first_half_never_opens_the_dialog() {
     let (_temp, root) = scratch();
@@ -149,10 +149,10 @@ fn import_revoked_at(point: Point, nth: usize) -> (View, Vec<RevokeLock>, usize)
 
 /// La primera mitad terminó y va a soltar el controlador para preguntar:
 /// la revocación lo encuentra tomado. No puede soltarlo sin verla, así que
-/// cierra el almacén y no pregunta nada.
+/// sale con el almacén cerrado y no se pregunta nada.
 #[test]
 fn revocation_racing_the_end_of_the_first_half_is_applied_before_releasing() {
-    let (view, found, opened) = import_revoked_at(Point::LeavingToAsk, 1);
+    let (view, found, opened) = import_revoked_at(Point::Leaving, 1);
     assert_eq!(found, [RevokeLock::Busy]);
     assert_eq!(opened, 0);
     assert!(view.locked);
@@ -195,7 +195,7 @@ fn revocation_arriving_during_the_look_before_asking_opens_no_dialog() {
 /// Y la que llega cuando la mirada ya va a soltar el controlador.
 #[test]
 fn revocation_racing_the_end_of_the_look_opens_no_dialog() {
-    let (view, found, opened) = import_revoked_at(Point::Leaving, 1);
+    let (view, found, opened) = import_revoked_at(Point::Leaving, 2);
     assert_eq!(found, [RevokeLock::Busy]);
     assert_eq!(opened, 0);
     assert_eq!(view.error_code, Some("UI_LOCKED"));
@@ -206,10 +206,10 @@ fn revocation_racing_the_end_of_the_look_opens_no_dialog() {
 fn asked(shared: &Shared) -> (Asking, u64) {
     let entered = shared.revocations();
     let mut hold = shared.hold(entered, false).unwrap();
-    let begun = hold.controller().begin(import());
-    let Step::Ask(asking) = hold.release_step(begun) else {
-        panic!("sin revocación, la primera mitad pregunta")
+    let Step::Ask(asking) = hold.controller().begin(import()) else {
+        panic!("la importación pregunta qué archivo")
     };
+    hold.release_to_ask();
     (asking, entered)
 }
 

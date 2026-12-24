@@ -15,10 +15,8 @@ pub(crate) enum Point {
     Taken,
     /// La primera mitad terminó y el controlador sigue tomado.
     Begun,
-    /// Un dueño aplicó lo pendiente y va a soltar el controlador.
+    /// Un dueño aplicó las revocaciones que vio y va a soltar el controlador.
     Leaving,
-    /// Lo mismo, cuando la primera mitad va a soltarlo para preguntar.
-    LeavingToAsk,
     /// La primera mitad soltó el controlador para preguntar.
     Released,
     /// Se mira, con el controlador tomado, si el núcleo espera la respuesta.

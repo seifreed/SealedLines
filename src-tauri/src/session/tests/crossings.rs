@@ -181,6 +181,23 @@ fn revocation_after_an_action_closes_at_once() {
     assert!(!store_is_open(&shared));
 }
 
+/// La cámara se retira en el momento de revocar, aunque el controlador
+/// esté tomado y el almacén siga abierto hasta que su dueño lo suelte.
+#[test]
+fn revocation_withdraws_the_camera_at_once_even_with_the_controller_taken() {
+    let (_temp, root) = scratch();
+    let shared = scanning(&root);
+    shared.probe.set(|shared, point| {
+        if point == Point::Begun {
+            assert!(shared.reader_is_open());
+            assert_eq!(shared.enforce_lock(), RevokeLock::Busy);
+            assert!(!shared.reader_is_open());
+        }
+    });
+    assert!(run_action(&shared, status()).unwrap().locked);
+    assert!(!shared.reader_is_open());
+}
+
 /// Dos revocaciones seguidas mientras una acción tiene el controlador: las
 /// dos lo encuentran tomado y la acción cierra.
 #[test]

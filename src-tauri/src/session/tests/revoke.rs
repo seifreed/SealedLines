@@ -62,6 +62,24 @@ fn revoke_locks_a_real_poisoned_controller() {
     assert!(!shared.reader_is_open());
 }
 
+/// Revocar avisando: cuando la interfaz recibe el aviso, el almacén ya está
+/// cerrado y la revocación consta con su motivo.
+#[test]
+fn revoke_closes_the_store_and_then_announces() {
+    let (_temp, root) = scratch();
+    let shared = unlocked(&root);
+    let mut open_when_announced = None;
+    let ((), events) = capture(|| {
+        shared.revoke(reason::WINDOW_CLOSED, || {
+            open_when_announced = Some(store_is_open(&shared));
+        });
+    });
+    assert_eq!(open_when_announced, Some(false));
+    let revoked = named(&events, "session.revoked");
+    assert_eq!(revoked.len(), 1);
+    assert_eq!(revoked[0]["reason"], "window_closed");
+}
+
 #[test]
 fn poisoned_controller_is_noted_once_per_process() {
     let (_temp, root) = scratch();

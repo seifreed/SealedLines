@@ -139,9 +139,12 @@ impl Shared {
             let begun = hold.controller().begin(action);
             #[cfg(test)]
             self.reached(Point::Begun);
-            match hold.release_step(begun) {
-                Step::Done(view) => return Ok(*view),
-                Step::Ask(asking) => asking,
+            match begun {
+                Step::Done(view) => return Ok(hold.release(*view)),
+                Step::Ask(asking) => {
+                    hold.release_to_ask();
+                    asking
+                }
             }
         };
         #[cfg(test)]
@@ -216,7 +219,10 @@ impl Shared {
     }
 
     /// Hace la pregunta de una acción y devuelve lo que la persona eligió,
-    /// si el núcleo la sigue esperando.
+    /// si el núcleo la sigue esperando. Si no (la primera mitad salió con el
+    /// almacén cerrado por una revocación o por inactividad, o lo cerraron
+    /// después), no se pregunta nada y la segunda mitad recibe del núcleo la
+    /// respuesta «bloqueado», como si la persona hubiera cerrado el diálogo.
     ///
     /// El diálogo se abre con el controlador suelto. Una revocación que
     /// llegue a partir de aquí lo encuentra libre, cierra el almacén en el

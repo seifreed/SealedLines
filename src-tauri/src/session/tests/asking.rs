@@ -121,7 +121,7 @@ fn revocation_after_the_answer_and_before_the_second_half_discards_it() {
 /// termina lo suyo y cierra el almacén antes de soltar.
 #[test]
 fn revocation_during_the_second_half_is_applied_before_releasing() {
-    for (point, nth) in [(Point::Resuming, 1), (Point::Leaving, 2)] {
+    for (point, nth) in [(Point::Resuming, 1), (Point::Leaving, 3)] {
         let (temp, root) = scratch();
         let shared = unlocked(&root);
         let revoked = revoking_at(&shared, point, nth);

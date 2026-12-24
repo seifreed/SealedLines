@@ -12,7 +12,7 @@
 use super::Shared;
 #[cfg(test)]
 use super::probe::Point;
-use sealedlines_desktop::{Controller, Screen, Step, View};
+use sealedlines_desktop::{Controller, Screen, View};
 use std::sync::MutexGuard;
 
 /// Lo que guarda la puerta.
@@ -58,8 +58,8 @@ impl Gate {
 /// `seen` es la cuenta de revocaciones que este dueño tiene por aplicadas.
 /// Se lee **antes** de tomar el controlador, y solo avanza dentro de este
 /// módulo, pegada al cierre del almacén y sin que después se ejecute nada
-/// que pueda abrirlo. El candado del controlador solo se suelta en
-/// [`Hold::leave`], con la puerta tomada y `seen` al día.
+/// más que proyectar la vista y soltar. El candado del controlador solo se
+/// suelta en [`Hold::leave`], con la puerta tomada y `seen` al día.
 #[must_use]
 pub(super) struct Hold<'shared> {
     shared: &'shared Shared,
@@ -115,32 +115,14 @@ impl<'shared> Hold<'shared> {
         }
     }
 
-    /// Suelta el controlador con lo que deja la primera mitad de una acción.
-    /// La que termina sale con su vista. La que pregunta sale preguntando
-    /// solo si el almacén sigue abierto en el momento de soltar; si lo cerró
-    /// una revocación, o venció la inactividad, no se pregunta nada y la
-    /// acción termina aquí con la respuesta que da el núcleo a un diálogo
-    /// contestado tras el cierre.
-    pub(super) fn release_step(mut self, step: Step) -> Step {
-        let asking = match step {
-            Step::Done(view) => return Step::Done(Box::new(self.release(*view))),
-            Step::Ask(asking) => asking,
-        };
-        loop {
-            self.catch_up();
-            let current = self.controller.view();
-            if current.locked {
-                break;
-            }
-            #[cfg(test)]
-            self.shared.reached(Point::LeavingToAsk);
-            match self.leave(reader_open(&current)) {
-                Ok(()) => return Step::Ask(asking),
-                Err(still_held) => self = still_held,
-            }
-        }
-        let refused = self.controller.resume(asking, None);
-        Step::Done(Box::new(self.release(refused)))
+    /// Suelta el controlador para ir a preguntar a la persona, con la
+    /// cámara como diga la pantalla del momento: elegir un archivo desde el
+    /// lector lo cierra, y la cámara se retira ya, no cuando conteste. Si
+    /// una revocación cerró el almacén, sale cerrado, y quien pregunta lo
+    /// ve al mirar ([`Shared::run`]).
+    pub(super) fn release_to_ask(mut self) {
+        let current = self.controller.view();
+        let _shown = self.release(current);
     }
 
     /// Cierra el almacén y suelta el controlador.
