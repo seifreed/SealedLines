@@ -1,5 +1,7 @@
 //! Serialización compacta de JWS: cabecera, contenido y firma.
-use super::{Document, Rejection, because, decode, decode_exact, nested, over, read_document};
+use super::{
+    Document, LOG_TARGET, Rejection, because, decode, decode_exact, nested, over, read_document,
+};
 use crate::{
     Error,
     limits::{DELIVERY_LIMIT, ENCODED_HEADER_LIMIT, HEADER_LIMIT, SIGNATURE_BYTES},
@@ -11,6 +13,7 @@ pub(crate) fn read_compact(compact: &str) -> Result<(Value, Vec<u8>), Error> {
     compact_inner(compact).map_err(|rejection| {
         if !rejection.logged {
             tracing::debug!(
+                target: LOG_TARGET,
                 event_name = "document.rejected",
                 error_code = rejection.error.code(),
                 kind = "compact",

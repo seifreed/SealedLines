@@ -64,8 +64,10 @@ pub struct DiagnosticsLayer {
     clock: Clock,
 }
 
-/// Lectura del reloj monótono. La capa no lo lee por su cuenta: quien la
-/// crea decide de dónde sale la hora, y las pruebas la mueven sin esperar.
+/// Lectura del reloj monótono, con el que se miden ventanas y duraciones. La
+/// capa no lo lee por su cuenta: quien la crea decide de dónde sale, y las
+/// pruebas lo mueven sin esperar. La marca de tiempo de cada línea no sale de
+/// aquí: es la hora de pared del sistema en el momento de escribirla.
 pub type Clock = Arc<dyn Fn() -> Instant + Send + Sync>;
 
 struct SpanData {

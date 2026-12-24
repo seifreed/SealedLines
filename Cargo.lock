@@ -3287,15 +3287,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "sealedlines-ios"
+version = "0.1.0"
+dependencies = [
+ "sealedlines-app",
+ "sealedlines-protocol",
+ "sealedlines-qr",
+ "sealedlines-verifier",
+ "serde_json",
+]
+
+[[package]]
 name = "sealedlines-mobile"
 version = "0.1.0"
 dependencies = [
  "jni 0.22.5",
- "sealedlines-app",
- "sealedlines-protocol",
- "sealedlines-qr",
- "serde",
- "serde_json",
+ "sealedlines-verifier",
 ]
 
 [[package]]
@@ -3346,6 +3353,17 @@ dependencies = [
  "uuid",
  "windows-sys 0.101.0",
  "zeroize",
+]
+
+[[package]]
+name = "sealedlines-verifier"
+version = "0.1.0"
+dependencies = [
+ "sealedlines-app",
+ "sealedlines-protocol",
+ "sealedlines-qr",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

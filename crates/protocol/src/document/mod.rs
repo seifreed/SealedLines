@@ -13,7 +13,7 @@ mod tests;
 
 pub use altered::altered_copy;
 pub(crate) use compact::read_compact;
-pub use envelope::{Declared, Envelope};
+pub use envelope::{Declared, Envelope, Requested};
 pub(crate) use envelope::{
     DeliveryClaims, KEY_X, KEY_Y, answer_request, delivery_claims, delivery_envelope,
     request_envelope,
@@ -26,6 +26,10 @@ use crate::{
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
 use schemas::Schema;
 use serde_json::Value;
+
+/// Destino de los eventos de este módulo: el diagnóstico deriva de él el campo
+/// `component`, que no depende del archivo que emite.
+const LOG_TARGET: &str = module_path!();
 
 /// Clase de documento del formato, cada una con su contrato y su límite.
 #[derive(Clone, Copy)]
@@ -126,6 +130,7 @@ pub(crate) fn read_document(document: Document, bytes: &[u8]) -> Result<Value, E
             // ni siquiera en TRACE, para no describir la longitud de cada mensaje.
             if !matches!(document, Document::Disclosure) {
                 tracing::trace!(
+                    target: LOG_TARGET,
                     event_name = "document.read",
                     kind = document.token(),
                     bytes = bytes.len(),
@@ -140,6 +145,7 @@ pub(crate) fn read_document(document: Document, bytes: &[u8]) -> Result<Value, E
                 // tamaño no sale, igual que no deja evento cuando es válida.
                 let size = (!matches!(document, Document::Disclosure)).then_some(bytes.len());
                 tracing::debug!(
+                    target: LOG_TARGET,
                     event_name = "document.rejected",
                     error_code = rejection.error.code(),
                     kind = document.token(),

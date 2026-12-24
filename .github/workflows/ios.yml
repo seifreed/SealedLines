@@ -1,0 +1,49 @@
+name: SealedLines Verify para iOS
+# El verificador de iPhone: núcleo Rust para el teléfono y el simulador, `SealedLinesCore.xcframework`,
+# la aplicación compilada sin firmar y sus pruebas en un simulador. Es bloqueante: lo llama
+# `check.yml`, y con él la release, que no publica si falla.
+#
+# No firma y no publica nada. Una aplicación de iOS solo se instala en un iPhone si va firmada con
+# un equipo de desarrollo de Apple, y el proyecto no tiene certificados: lo único que sale de aquí
+# sin firma es una compilación para el simulador, que no sirve en ningún teléfono. Por eso este
+# flujo no sube ninguna aplicación y `release.yml` no adjunta nada de iOS; solo se guardan los
+# informes de las pruebas. BUILD.md explica cómo la compila cada persona con su propio equipo.
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  simulator:
+    # Xcode 27 solo está en la imagen `xcode-27` (macOS 27, ARM64); `macos-latest` es macOS 26 con
+    # Xcode 26, que `scripts/ios.sh` rechaza. La imagen trae rustup y varios Xcode 27, con el 27.1
+    # por omisión: se elige de forma explícita el 27.3, el mismo que compiló y probó la aplicación
+    # en local. Los simuladores son los que trae la imagen (el más reciente, iOS 27.2): no están
+    # fijados por huella. El guion crea el suyo, lo usa por su identificador y lo borra.
+    runs-on: xcode-27
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      XCODE: "27.3"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Xcode fijado
+        run: |
+          sudo xcode-select --switch "/Applications/Xcode_$XCODE.app"
+          test "$(xcodebuild -version | sed -n 's/^Xcode //p')" = "$XCODE"
+          xcodebuild -version
+      - uses: ./.github/actions/rust
+      - name: Núcleo Rust, xcframework, aplicación sin firmar y pruebas en un simulador
+        run: sh scripts/ios.sh
+      - name: Informes de las pruebas en el simulador
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-simulator-tests
+          # Los paquetes `.xcresult` que deja `xcodebuild test`: se abren con Xcode.
+          path: target/ios/DerivedData/Logs/Test/
+          if-no-files-found: warn
+          retention-days: 7

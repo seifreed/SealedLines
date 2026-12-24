@@ -223,3 +223,4 @@ fn log_valid_documents_only_at_trace_and_never_per_disclosure() {
 fn embedded_schemas_compile() {
     assert!(schemas::compile_all().is_ok());
 }
+mod delivery;

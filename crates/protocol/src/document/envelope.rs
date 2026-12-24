@@ -68,6 +68,19 @@ pub struct Declared {
     pub positions: Vec<u16>,
 }
 
+/// Lo que pide una petición de contexto: una posición de un recibo, con el
+/// identificador que la ampliación debe repetir. El esquema exige los tres
+/// campos, así que una petición leída los trae siempre.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Requested {
+    /// Identificador del recibo.
+    pub receipt_id: String,
+    /// Identificador de la petición.
+    pub request_id: String,
+    /// Posición pedida.
+    pub position: u16,
+}
+
 /// Sobre de intercambio con estructura válida. No acredita ninguna firma.
 pub struct Envelope {
     kind: Operation,
@@ -89,6 +102,20 @@ impl Envelope {
     /// Posición que pide una petición; `None` si el sobre es una entrega.
     pub fn slot(&self) -> Option<u16> {
         self.value.get(SLOT).and_then(format::position)
+    }
+    /// Lo que pide el sobre de una petición; `None` si el sobre es una
+    /// entrega. Sale del propio documento: sirve para buscar el expediente y
+    /// la posición, no para creer nada.
+    pub fn request(&self) -> Option<Requested> {
+        if self.kind != Operation::Request {
+            return None;
+        }
+        let text = |name: &str| self.value.get(name).and_then(Value::as_str);
+        Some(Requested {
+            receipt_id: text(RECEIPT_ID)?.to_owned(),
+            request_id: text(REQUEST_ID)?.to_owned(),
+            position: self.slot()?,
+        })
     }
     /// Lo que el sobre declara. El de una petición lo lleva escrito; el de
     /// una entrega está en su contenido firmado, que aquí se lee sin
@@ -118,7 +145,7 @@ impl Envelope {
     }
     /// Contenido de la entrega firmada, con estructura válida y sin firma
     /// comprobada.
-    fn delivery_payload(&self) -> Result<Value, Error> {
+    pub(crate) fn delivery_payload(&self) -> Result<Value, Error> {
         let (_, payload) = read_compact(self.delivery().ok_or(Error::Format)?)?;
         read_document(Document::Delivery, &payload)
     }

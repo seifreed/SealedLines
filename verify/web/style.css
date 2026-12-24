@@ -192,13 +192,15 @@ dd {
   display: block;
   font-size: 0.95rem;
 }
+/* La dirección la da el propio texto, como en el escritorio y en Android: un
+   alias o un mensaje en árabe o hebreo se lee de derecha a izquierda. */
 .alias {
   font-weight: 600;
-  unicode-bidi: isolate;
+  unicode-bidi: plaintext;
 }
 .message {
   margin: 0.25rem 0 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-  unicode-bidi: isolate;
+  unicode-bidi: plaintext;
 }

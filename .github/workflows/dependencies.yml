@@ -1,7 +1,7 @@
 name: Dependencias al día
 # La etapa de dependencias en su forma estricta: avisos de seguridad, dependencias sin uso y
-# versiones nuevas publicadas. En cada cambio las versiones nuevas solo se anotan (`check.yml`);
-# aquí detienen la ejecución, para que un atraso se vea sin poner en rojo un cambio que no lo
+# versiones nuevas publicadas de npm (las de crates, Gradle y las acciones no se consultan). En
+# cada cambio las versiones nuevas solo se anotan (`check.yml`); aquí detienen la ejecución, para que un atraso se vea sin poner en rojo un cambio que no lo
 # causa. GitHub desactiva los flujos programados tras 60 días sin actividad en el repositorio.
 on:
   schedule:

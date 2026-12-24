@@ -1,0 +1,8 @@
+# Etiquetas de ejecutor que actionlint no conoce todavía. La clave se llama `self-hosted-runner`
+# porque actionlint solo prevé etiquetas propias, pero `xcode-27` es una imagen alojada por GitHub
+# (macOS 27 con Xcode 27, de disponibilidad general desde octubre de 2026): la última versión de
+# actionlint, la 1.7.12 fijada en `scripts/tools.properties`, es anterior y la da por desconocida.
+# La usa `.github/workflows/ios.yml`. Al subir actionlint, quita la etiqueta de aquí si ya la trae.
+self-hosted-runner:
+  labels:
+    - xcode-27

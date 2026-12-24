@@ -45,7 +45,7 @@ pub fn make_request(
         operation_id: &operation_id,
         bytes: &bytes,
     };
-    publish(ports.store, ports.files, &reserved, output)
+    Ok(publish(ports.store, ports.files, &reserved, output))
 }
 
 /// Cancela la petición pendiente de `position`: una ampliación ya no la

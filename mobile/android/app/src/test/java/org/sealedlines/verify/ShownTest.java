@@ -44,12 +44,7 @@ class ShownTest {
     }
 
     private static boolean hasMarked(String text) {
-        for (int i = 0; i < text.length(); i++) {
-            if (Segment.mustBeMarked(text.charAt(i))) {
-                return true;
-            }
-        }
-        return false;
+        return Segment.hasMarked(text);
     }
 
     /** Rango «U+0000-U+0008» o un solo código «U+061C» del contrato. */
@@ -62,7 +57,7 @@ class ShownTest {
 
     @Test
     void markedSetIsExactlyTheOneOfTheSharedContract() throws JSONException {
-        boolean[] expected = new boolean[Character.MAX_VALUE + 1];
+        boolean[] expected = new boolean[Character.MAX_CODE_POINT + 1];
         JSONArray marked = SHARED.getJSONArray("marked");
         for (int i = 0; i < marked.length(); i++) {
             int[] range = range(marked.getString(i));
@@ -72,12 +67,35 @@ class ShownTest {
         }
 
         assertTrue(marked.length() > 0);
-        for (int code = 0; code <= Character.MAX_VALUE; code++) {
-            assertEquals(
-                    expected[code],
-                    Segment.mustBeMarked((char) code),
-                    String.format("U+%04X", code));
+        for (int code = 0; code <= Character.MAX_CODE_POINT; code++) {
+            if (expected[code] != Segment.mustBeMarked(code)) {
+                assertEquals(
+                        expected[code], Segment.mustBeMarked(code), String.format("U+%04X", code));
+            }
         }
+    }
+
+    /** Lo que se deja pasar a sabiendas está escrito en el contrato. */
+    @Test
+    void presentationSelectorsAreLeftUnmarkedOnPurpose() throws JSONException {
+        JSONArray unmarked = SHARED.getJSONObject("unmarked").getJSONArray("codes");
+
+        assertEquals(2, unmarked.length());
+        for (int i = 0; i < unmarked.length(); i++) {
+            assertFalse(Segment.mustBeMarked(range(unmarked.getString(i))[0]));
+        }
+        assertFalse(Segment.mustBeMarked(0xfe0e));
+        assertFalse(Segment.mustBeMarked(0xfe0f));
+    }
+
+    /** Un carácter de fuera del plano básico se señala entero, no por mitades. */
+    @Test
+    void textWithAHiddenTagIsNotReadAsPlainText() throws JSONException {
+        String hidden = "ok" + new String(Character.toChars(0xe0068));
+        JSONArray raw = new JSONArray().put(new JSONObject().put("text", hidden));
+
+        assertTrue(Segment.hasMarked(hidden));
+        assertThrows(Fields.Unreadable.class, () -> Segment.read(raw));
     }
 
     @Test

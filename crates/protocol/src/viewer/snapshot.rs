@@ -4,7 +4,7 @@ use super::{
     Comparison, ImportResult, LOG_TARGET, Origin, ViewerCase, request::ContextRequest,
     verify_initial_from,
 };
-use crate::{Envelope, Error, Operation, document::stored_text};
+use crate::{Envelope, Error, document::stored_text};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
@@ -72,7 +72,6 @@ impl ViewerCase {
             case.restore_request(position, envelope, active)?;
         }
         case.reapply_deliveries(&snapshot.deliveries)?;
-        case.forget_cancelled_requests();
         case.revision = restored_revision(snapshot.revision)?;
         case.comparison = restored_comparison(snapshot.comparison)?;
         tracing::debug!(
@@ -89,8 +88,8 @@ impl ViewerCase {
         Ok(case)
     }
 
-    /// Vuelve a registrar una petición guardada, como pendiente: las canceladas
-    /// se retiran después de incorporar las entregas.
+    /// Vuelve a registrar una petición guardada; queda pendiente solo si
+    /// sigue activa.
     fn restore_request(
         &mut self,
         position: u16,
@@ -98,25 +97,25 @@ impl ViewerCase {
         active: bool,
     ) -> Result<(), Error> {
         let request = Envelope::read(envelope.as_bytes())
-            .map_err(|e| restore_failed("request_document", e))?;
-        let declared = request
-            .declared()
-            .map_err(|e| restore_failed("request_binding", e))?;
-        if request.kind() != Operation::Request
-            || declared.receipt_id != self.receipt_id
-            || declared.positions != [position]
-            || position == 0
+            .map_err(|e| restore_failed("request_document", e))?
+            .request()
+            .ok_or_else(|| restore_failed("request_binding", Error::RequestMismatch))?;
+        if request.receipt_id != self.receipt_id
+            || request.position != position
             || position > self.total
             || self.lines.contains_key(&position)
             || self.requests.contains_key(&position)
         {
             return Err(restore_failed("request_binding", Error::RequestMismatch));
         }
-        let id = declared
-            .request_id
-            .ok_or_else(|| restore_failed("request_id", Error::Format))?;
-        if self.pending.insert(id.clone(), position).is_some() {
+        let id = request.request_id;
+        if self.requests.values().any(|known| known.id == id) {
             return Err(restore_failed("request_duplicate", Error::RequestMismatch));
+        }
+        // Solo una petición activa espera ampliación: una cancelada se
+        // conserva, pero una entrega guardada no puede haberla satisfecho.
+        if active {
+            self.pending.insert(id.clone(), position);
         }
         self.requests.insert(
             position,
@@ -141,15 +140,6 @@ impl ViewerCase {
             }
         }
         Ok(())
-    }
-
-    /// Una petición cancelada se conserva, pero deja de esperar ampliación.
-    fn forget_cancelled_requests(&mut self) {
-        for request in self.requests.values() {
-            if !request.active {
-                self.pending.remove(&request.id);
-            }
-        }
     }
 }
 

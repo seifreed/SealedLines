@@ -95,6 +95,25 @@ Qué conviene saber:
 - Está en los mismos siete idiomas que el escritorio: castellano, inglés, catalán, valenciano, euskera, gallego y aranés. Sigue el idioma del teléfono y, si no es ninguno de ellos, usa el castellano. Los ajustes de Android no ofrecen valenciano ni aranés, así que desde Android 13 puedes elegir cualquiera de los siete en **Idioma**, al final de la pantalla de inicio. Las traducciones no las ha revisado todavía ningún hablante nativo.
 - Necesita Android 10 o posterior. Se ha probado en emuladores de Android 13, 15 y 17, no en teléfonos reales ni con lectores de pantalla.
 
+## Comprobar una entrega desde un iPhone
+
+**SealedLines Verify** para iPhone hace lo mismo que en Android, con el mismo verificador: comprueba una entrega inicial, solo lee, no guarda ninguna entrega y no usa la red. **No está en el App Store ni hay un archivo que instalar.** Apple solo deja instalar aplicaciones firmadas y el proyecto no tiene certificados, así que hoy solo la usa quien la compila con Xcode y su propia cuenta de Apple ([BUILD.md](../BUILD.md) da los pasos). Con una cuenta gratuita, la aplicación deja de abrirse a los siete días y hay que instalarla otra vez.
+
+1. Pulsa **Abrir un archivo** y elige el `.slines` que te han enviado, o pulsa **Leer códigos con la cámara** y apunta a los códigos de la otra pantalla. El sistema pide permiso para la cámara la primera vez. Verás «Tramas recibidas: 3 de 8» hasta completar la lectura. **Cancelar la lectura** cierra la cámara.
+2. También puedes abrirlo desde la aplicación en la que lo recibiste: toca el archivo o usa **Compartir** y elige **SealedLines Verify**. En Archivos basta con tocar un archivo cuyo nombre acabe en `.slines`.
+3. Si las dos firmas son válidas aparece **Entrega comprobada**, con la referencia del recibo, los mensajes a la vista y las posiciones que siguen privadas. Si no, **Entrega no válida** con el motivo y su código.
+4. Pide a la fuente que te dicte su referencia por otro canal, escríbela en «Referencia que te ha dado la fuente» y pulsa **Cotejar**. Si no coincide, no te fíes de esa entrega.
+5. **Comprobar otra entrega** olvida el resultado y vuelve al inicio.
+
+Qué conviene saber:
+
+- No es un certificado de autenticidad de WhatsApp ni una prueba de autoría, fechas reales, veracidad o validez judicial. La aplicación lo recuerda en el inicio y junto a cada resultado.
+- Solo comprueba entregas iniciales. Si abres una ampliación o una petición, lo dice y no muestra ningún mensaje.
+- El resultado desaparece al cerrar la aplicación o al volver al inicio. Se conserva, solo en memoria, mientras consultas otra aplicación, por ejemplo para leer la referencia que te envía la fuente. Mientras la aplicación no está delante, en el selector de aplicaciones y al grabar o duplicar la pantalla, el contenido queda tapado. iOS no deja a una aplicación impedir las capturas: una que hagas tú con el resultado a la vista sí lo recoge, a diferencia de Android.
+- La cámara solo está encendida en la pantalla de lectura. Las imágenes se analizan en el teléfono y no se guardan. Si sales de la aplicación, la lectura se cancela.
+- Está en los mismos siete idiomas, con los mismos textos que en Android. Sigue el idioma del iPhone y, si no es ninguno de ellos ni lo es otro de tus idiomas preferidos, usa el castellano. En **Idioma**, en la pantalla de inicio, puedes elegir cualquiera de los siete; esa elección es lo único que la aplicación recuerda. Las traducciones no las ha revisado todavía ningún hablante nativo.
+- Se ha probado en un simulador, no en un iPhone: la cámara, lo que entregan Mail o WhatsApp al compartir y VoiceOver están sin comprobar. La lista de lo pendiente está en [VERIFICACION-MANUAL.md](VERIFICACION-MANUAL.md).
+
 ## Recuperación, bloqueo y eliminación
 
 - **Salidas de este dispositivo** permite revisar y repetir los mismos bytes autorizados. Si la escritura fue incierta, se considera exposición potencial. Se vuelve a elegir destino; no se guardan rutas ni se sustituyen archivos existentes.

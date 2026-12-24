@@ -97,24 +97,31 @@ final class CameraFeed {
         }
         int width;
         int height;
+        boolean fits;
         try (Image image = source.acquireLatestImage()) {
             if (image == null) {
                 return;
             }
             width = image.getWidth();
             height = image.getHeight();
-            if (luma.length != width * height) {
-                return;
-            }
-            Image.Plane plane = image.getPlanes()[0];
-            ByteBuffer buffer = plane.getBuffer();
-            int stride = plane.getRowStride();
-            for (int row = 0; row < height; row++) {
-                buffer.position(row * stride);
-                buffer.get(luma, row * width, width);
+            fits = luma.length == width * height;
+            if (fits) {
+                Image.Plane plane = image.getPlanes()[0];
+                ByteBuffer buffer = plane.getBuffer();
+                int stride = plane.getRowStride();
+                for (int row = 0; row < height; row++) {
+                    buffer.position(row * stride);
+                    buffer.get(luma, row * width, width);
+                }
             }
         } catch (IllegalStateException | IllegalArgumentException e) {
             // La cámara se cerró mientras llegaba la imagen: no hay nada que analizar.
+            return;
+        }
+        if (!fits) {
+            // La cámara entrega otro tamaño que el pedido: ninguna imagen servirá. Se dice,
+            // en vez de dejar la lectura buscando códigos para siempre.
+            fail();
             return;
         }
         listener.onFrame(width, height, luma);

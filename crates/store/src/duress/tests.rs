@@ -7,9 +7,9 @@ use crate::{
     tests::shared::private_temp,
     vault::{SourceVault, VaultError, ViewerVault},
 };
-use sealedlines_app::DuressError;
 use sealedlines_app::ports::{CaseIndex as _, OpenStore, SourceStore as _};
 use sealedlines_app::test_support::Watching;
+use sealedlines_app::{AppError, Confirmation, DuressError};
 use sealedlines_protocol::Decision;
 use sealedlines_protocol::{
     FrozenLine,
@@ -56,12 +56,22 @@ fn clear(store: &Path) -> Result<(), DuressError> {
     let (gate, mode) = gate_of(store);
     sealedlines_app::session::clear_duress(&gate, mode)
 }
-/// El caso de uso de desbloqueo, con su regla de coacción, sobre la puerta
-/// real de la carpeta `root`.
-fn unlock(root: &Path, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
+/// El caso de uso que abre un almacén, con su vigilancia de sesión y su
+/// regla de coacción, sobre la puerta real de la carpeta `root`. Sin frase
+/// repetida: abre el que existe y no crea ninguno.
+fn open(root: &Path, mode: Mode, phrase: Phrase) -> Result<OpenStore, AppError> {
     let gate = VaultGate::new(root.to_path_buf());
     let access = sealedlines_app::session::Access::over(&gate, &Watching);
-    sealedlines_app::session::unlock(&access, mode, phrase)
+    sealedlines_app::session::open_or_create(&access, mode, secret(phrase.as_str()), None)
+}
+/// [`open`] sobre un almacén que ya existe: cualquier rechazo que no venga
+/// de él es un defecto de la prueba.
+fn unlock(root: &Path, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
+    match open(root, mode, phrase) {
+        Ok(store) => Ok(store),
+        Err(AppError::Vault(error)) => Err(error),
+        Err(other) => panic!("rechazo ajeno al almacén: {other:?}"),
+    }
 }
 /// Cierra el almacén que entregó el caso de uso y suelta su bloqueo.
 trait Close {

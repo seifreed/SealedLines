@@ -100,8 +100,9 @@ fn create(access: &Access<'_>, mode: Mode, phrase: Phrase) -> Result<OpenStore, 
 
 /// Abre el almacén del modo, que ya existe. Si la frase es la de coacción,
 /// en lugar de abrirlo lo destruye y entrega uno vacío, sin que nada lo
-/// distinga de un desbloqueo corriente.
-pub fn unlock(access: &Access<'_>, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
+/// distinga de un desbloqueo corriente. Es privada: la única entrada es
+/// [`open_or_create`], que antes exige la vigilancia de sesión.
+fn unlock(access: &Access<'_>, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
     // La comprobación se hace siempre y cuesta siempre lo mismo: el tiempo
     // no dice si hay una frase de coacción configurada.
     if access.guard.guard_matches(mode, &phrase) {

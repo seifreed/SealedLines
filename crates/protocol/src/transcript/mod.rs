@@ -1,4 +1,6 @@
-//! Instantánea temporal del TXT: no lee rutas, no escribe archivos ni registra contenido.
+//! Instantánea temporal de una conversación exportada, sea el TXT de WhatsApp
+//! o el `result.json` de Telegram Desktop: no lee rutas, no escribe archivos
+//! ni registra contenido.
 mod calendar;
 mod error;
 mod markers;
@@ -160,8 +162,6 @@ impl ImportSession {
         &self.records
     }
 }
-
-pub use crate::shown::{Fragment, fragments};
 
 /// El texto lleva algún carácter que no se ve o que cambia el sentido de la
 /// lectura, según la única definición del dominio (`crate::shown`).

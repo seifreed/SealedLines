@@ -10,15 +10,19 @@ use crate::{Error, format};
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
 use serde_json::Value;
 
-/// Texto que sustituye al mensaje divulgado.
-const ALTERED_TEXT: &str = "Texto ficticio cambiado después de firmar";
+/// Signo que se añade al mensaje divulgado. No es una frase: el dominio no
+/// redacta nada, y cualquier cambio, por pequeño que sea, basta.
+const ALTERATION: char = '!';
 /// Separador de las partes de un JWS compacto y de una presentación SD-JWT.
 const COMPACT_SEPARATOR: char = '.';
 const PRESENTATION_SEPARATOR: char = '~';
 
-/// Devuelve la entrega de `bytes` con el texto de su primera revelación
-/// cambiado y la firma original intacta: una copia que ningún verificador
-/// debe aceptar. Solo tiene sentido con material ficticio.
+/// Devuelve la entrega de `bytes` con un signo añadido al texto de su
+/// primera revelación y la firma original intacta: una copia que ningún
+/// verificador debe aceptar. Solo tiene sentido con material ficticio.
+///
+/// Vive en el dominio, y no junto al ejemplo que lo usa, porque rehacer un
+/// JWS sin firmarlo exige las piezas del formato, que no se publican.
 pub fn altered_copy(bytes: &[u8]) -> Result<Vec<u8>, Error> {
     let envelope = Envelope::read(bytes)?;
     let delivery = envelope.delivery().ok_or(Error::Format)?;
@@ -55,7 +59,9 @@ fn altered_presentation(presentation: &str) -> Result<String, Error> {
         .get_mut(DISCLOSED_LINE)
         .and_then(|line| line.get_mut(format::LINE_TEXT))
         .ok_or(Error::Format)?;
-    *text = ALTERED_TEXT.into();
+    let mut changed = text.as_str().ok_or(Error::Format)?.to_owned();
+    changed.push(ALTERATION);
+    *text = changed.into();
     let mut altered = vec![receipt.to_owned(), encode(&disclosure)?];
     altered.extend(parts.map(str::to_owned));
     Ok(altered.join(&PRESENTATION_SEPARATOR.to_string()))

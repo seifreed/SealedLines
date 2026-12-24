@@ -15,23 +15,16 @@ const TEXT_MESSAGE: &str = "message";
 /// Longitud de `AAAA-MM-DDTHH:MM:SS`.
 const ISO_DATE_LENGTH: usize = 19;
 
-/// Claves que acompañan a un mensaje de solo texto. Cualquier otra indica
-/// multimedia, encuesta, ubicación u otro contenido: el mensaje es barrera.
-const TEXT_ONLY_KEYS: &[&str] = &[
+/// Claves que acompañan a un mensaje de solo texto y de las que no se lee
+/// nada; las que sí se leen las atiende el lector del mensaje. Cualquier otra
+/// indica multimedia, encuesta, ubicación u otro contenido: el mensaje es
+/// barrera.
+const IGNORED_TEXT_KEYS: &[&str] = &[
     "id",
-    "type",
-    "date",
     "date_unixtime",
-    "from",
-    "from_id",
-    "text",
     "text_entities",
-    "edited",
-    "edited_unixtime",
     "reply_to_message_id",
     "reply_to_peer_id",
-    "forwarded_from",
-    "forwarded_from_id",
     "saved_from",
     "author",
     "via_bot",
@@ -114,7 +107,7 @@ impl<'de> Deserialize<'de> for Message {
                         }
                         other => {
                             map.next_value::<IgnoredAny>()?;
-                            message.other_content |= !TEXT_ONLY_KEYS.contains(&other);
+                            message.other_content |= !IGNORED_TEXT_KEYS.contains(&other);
                         }
                     }
                     seen.insert(key);
