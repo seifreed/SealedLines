@@ -138,3 +138,21 @@ fn satisfied_request_is_not_exported_again() {
     );
     assert_eq!(case.request_id(2), Err(Error::AlreadyExposed));
 }
+
+/// Mientras el cotejo discrepe, la petición hecha antes tampoco se exporta
+/// de nuevo; cotejado bien, vuelve a poder exportarse.
+#[test]
+fn request_of_a_case_whose_comparison_differs_is_not_exported_again() {
+    let mut case = case();
+    let request = case.make_request(2, &mut TestEntropy).unwrap();
+    let id = case.request_id(2).unwrap().to_owned();
+    let receipt = case.receipt_id().to_owned();
+    assert_eq!(
+        case.compare_receipt("otra referencia"),
+        Comparison::Mismatch
+    );
+    assert_eq!(case.retry_request(&id), Err(Error::CompareMismatch));
+    assert_eq!(case.request_id(2), Err(Error::CompareMismatch));
+    assert_eq!(case.compare_receipt(&receipt), Comparison::Matched);
+    assert_eq!(case.retry_request(&id), Ok(request.as_slice()));
+}

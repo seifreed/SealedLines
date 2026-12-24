@@ -44,6 +44,19 @@ fn assert_receipt_rejected(key: &Value, delivery: &Value, step: &str) {
     assert_eq!(found[0]["error_code"], "PROTO_PROFILE");
 }
 
+/// De cada JWS se comprueba la firma ES256 y nada más. Los esquemas ya
+/// impiden que una entrega o un recibo traigan caducidad o audiencia; si se
+/// relajaran, la biblioteca tampoco las juzgaría por su cuenta.
+#[test]
+fn signature_policy_checks_the_signature_and_no_registered_claim() {
+    let policy = signature_policy();
+    assert_eq!(policy.algorithms, [Algorithm::ES256]);
+    assert!(policy.required_spec_claims.is_empty());
+    assert!(!policy.validate_exp);
+    assert!(!policy.validate_nbf);
+    assert!(!policy.validate_aud);
+}
+
 #[test]
 fn example_receipt_is_verified_as_it_is() {
     let (key, delivery) = example();

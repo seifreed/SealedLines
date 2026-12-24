@@ -281,3 +281,19 @@ fn stored_comparison_is_restored_as_it_was_left() {
     case.compare_receipt(&case.receipt_id.clone());
     assert_eq!(restored(&case), Comparison::Matched);
 }
+
+/// El cotejo se guarda con un número fijo: lo leen expedientes guardados
+/// por versiones anteriores.
+#[test]
+fn stored_comparison_keeps_its_published_codes() {
+    let stored = |case: &ViewerCase| {
+        let snapshot: Value = serde_json::from_slice(&case.snapshot().unwrap()).unwrap();
+        snapshot["comparison"].clone()
+    };
+    let mut case = case();
+    assert_eq!(stored(&case), 0);
+    case.compare_receipt(&case.receipt_id.clone());
+    assert_eq!(stored(&case), 1);
+    case.compare_receipt("otra referencia");
+    assert_eq!(stored(&case), 2);
+}
