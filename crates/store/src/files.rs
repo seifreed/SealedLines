@@ -126,7 +126,8 @@ fn publish(
 #[cfg(not(windows))]
 fn write_in_place(path: &Path, bytes: &[u8]) -> Result<(), WriteFailure> {
     create_exclusive(path, |file| {
-        file.write_all(bytes).map_err(write_failed(WriteStep::Write))?;
+        file.write_all(bytes)
+            .map_err(write_failed(WriteStep::Write))?;
         file.sync_all().map_err(write_failed(WriteStep::Confirm))
     })
 }
@@ -143,7 +144,9 @@ fn create_exclusive(
     options.write(true).create_new(true);
     #[cfg(unix)]
     crate::privacy::owner_only(&mut options);
-    let mut file = options.open(path).map_err(write_failed(WriteStep::Publish))?;
+    let mut file = options
+        .open(path)
+        .map_err(write_failed(WriteStep::Publish))?;
     let filled = fill(&mut file);
     if filled.is_err() {
         drop(file);
