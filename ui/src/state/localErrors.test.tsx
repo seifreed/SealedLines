@@ -2,12 +2,12 @@
 // segundo porque lo borraba el sondeo. Aquí el reloj es ficticio: se ve pasar
 // el sondeo y lo que retira, o no, cada fallo.
 import { act, renderHook, screen } from "@testing-library/react";
-import { core, emit, openView, show, viewOf } from "../test/harness";
+import { casesOf, core, emit, openView, show, viewOf } from "../test/harness";
 import { useController } from "./useController";
 
 /** El fallo de un gesto local, tal como lo guarda la interfaz: sin texto. */
 const OWN = { kind: "gesture", gesture: "zoom" } as const;
-const cases = openView({ type: "cases", page: 0, cases: [], has_next: false });
+const cases = openView(casesOf());
 const polls = () => core.actions.filter(({ type }) => type === "status").length;
 
 /** Deja pasar `ms` de reloj ficticio con sus sondeos y sus respuestas. */

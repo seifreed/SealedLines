@@ -6,6 +6,7 @@ import {
   removeCamera,
 } from "../../test/camera";
 import {
+  casesOf,
   expectAccessible,
   openView as open,
   previewOf,
@@ -95,7 +96,7 @@ it("QR: bloquear, cubrir la vista y cancelar sueltan la cámara", async () => {
     );
     await screen.findByText("Buscando el primer código…");
     // Lo que el núcleo responderá a la cancelación.
-    state.view = open({ type: "cases", page: 0, cases: [], has_next: false });
+    state.view = open(casesOf());
     close();
     await waitFor(() => expect(camera.track.stop).toHaveBeenCalledOnce());
     unmount();

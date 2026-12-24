@@ -3,6 +3,7 @@
 // se recorre la aplicación como lo haría la persona.
 import { fireEvent, screen } from "@testing-library/react";
 import {
+  casesOf,
   caseOf,
   importOf,
   openView,
@@ -15,10 +16,7 @@ import {
 
 const field = (name: string | RegExp) =>
   screen.getByLabelText<HTMLInputElement>(name);
-const cases = openView(
-  { type: "cases", page: 0, cases: [], has_next: false },
-  "source",
-);
+const cases = openView(casesOf(), "source");
 const imported = (total: number) =>
   openView(importOf({ total, bounds: { first: 1, last: total } }), "source");
 const draft = openView(

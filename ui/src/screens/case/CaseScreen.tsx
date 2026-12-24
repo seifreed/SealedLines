@@ -11,7 +11,10 @@ import { OperationList } from "./OperationList";
 import { RequestList, RequestOptions } from "./RequestList";
 import { VerificationDetails } from "./VerificationDetails";
 
-/** Un expediente: lectura del tramo, cotejo, peticiones y salidas propias. */
+/**
+ * Un expediente: lectura del tramo, cotejo, peticiones y salidas propias. El
+ * modo solo elige rótulos y marcas; lo que se ofrece lo decide la proyección.
+ */
 export function CaseScreen({
   screen,
   mode,
@@ -70,7 +73,7 @@ export function CaseScreen({
           send={send}
         />
       )}
-      <div className={source ? "columns" : "reading"}>
+      <div className={c.can_share_again ? "columns" : "reading"}>
         <section>
           <h2 className="title-sub">{t.reading[side]}</h2>
           <Lines
@@ -79,9 +82,9 @@ export function CaseScreen({
             authorizedPositions={c.authorized}
             source={source}
           />
-          {!source && <RequestOptions caseView={c} ask={ask} />}
+          <RequestOptions caseView={c} ask={ask} />
         </section>
-        {source && <AuthorizedPanel caseView={c} send={send} />}
+        {c.can_share_again && <AuthorizedPanel caseView={c} send={send} />}
       </div>
       <RequestList caseView={c} ask={ask} />
       <OperationList

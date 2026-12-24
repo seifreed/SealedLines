@@ -74,6 +74,8 @@ export interface CaseView {
   new_positions: number[];
   /** Admite abrir un intercambio, leer códigos y pedir más contexto. */
   can_exchange: boolean;
+  /** Admite compartir de nuevo desde su tramo: solo el de la fuente. */
+  can_share_again: boolean;
   /** Posiciones cuya petición el núcleo aceptaría ahora. */
   requestable: number[];
   /** «Pedir el anterior» de cada línea visible del lector. */
@@ -176,6 +178,8 @@ export type Screen =
       page: number;
       cases: CaseSummary[];
       has_next: boolean;
+      /** El almacén abierto admite importar una conversación. */
+      can_import: boolean;
     }
   | {
       type: "import";

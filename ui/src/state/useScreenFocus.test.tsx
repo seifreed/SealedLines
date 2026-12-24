@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import {
+  casesOf,
   caseOf,
   core,
   emit,
@@ -13,10 +14,7 @@ import {
   show,
 } from "../test/harness";
 
-const cases = openView(
-  { type: "cases", page: 0, cases: [], has_next: false },
-  "source",
-);
+const cases = openView(casesOf({ can_import: true }), "source");
 const range = openView(
   { type: "range", lines: [revealed(1, "A", "Texto ficticio")], warnings: [] },
   "source",

@@ -157,6 +157,9 @@ pub enum Screen {
         cases: Vec<CaseSummary>,
         /// Hay otra página detrás de esta.
         has_next: bool,
+        /// El almacén abierto admite importar una conversación: solo el de
+        /// la fuente.
+        can_import: bool,
     },
     /// Conversación importada, por páginas.
     Import {

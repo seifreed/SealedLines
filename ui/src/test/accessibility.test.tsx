@@ -6,6 +6,7 @@ import { ErrorBoundary } from "../components/ErrorBoundary";
 import type { DemoPhase } from "../ipc/types";
 import { fakeCamera, installCameraStubs } from "./camera";
 import {
+  casesOf,
   caseOf,
   demoOf,
   emit,
@@ -51,12 +52,10 @@ const SCREENS: Record<Screen["type"], View[]> = {
   ],
   cases: [
     openView(
-      {
-        type: "cases",
-        page: 0,
+      casesOf({
         cases: [{ id: "id", label: "Expediente ficticio", short_id: "id" }],
         has_next: true,
-      },
+      }),
       "source",
     ),
   ],
@@ -76,7 +75,7 @@ const SCREENS: Record<Screen["type"], View[]> = {
       "source",
     ),
     {
-      ...openView({ type: "cases", page: 0, cases: [], has_next: false }),
+      ...openView(casesOf()),
       mode: "source",
       error: { key: "import_header" },
       help: { topic: "import", reason: "header" },

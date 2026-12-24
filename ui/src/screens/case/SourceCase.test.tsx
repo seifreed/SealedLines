@@ -20,6 +20,7 @@ const sourceCase = caseOf({
   // Lo que ve quien recibe lo calcula el núcleo: la interfaz solo lo pinta.
   recipient: [hidden(1), revealed(2, "B", "Autorizado ficticio")],
   comparison: null,
+  can_share_again: true,
   operations: [
     ["initial", true],
     ["op-7", false],
@@ -189,6 +190,27 @@ it("el anuncio de la copia y el desplegable son de su expediente: al abrir otro 
   ).toBe("OTRO_RECIBO_FICTICIO");
   expect(screen.queryByText("Identificador copiado.")).toBeNull();
   expect(details()?.open).toBe(false);
+});
+
+it("fuente: compartir de nuevo se ofrece si el núcleo lo admite, no por el modo", async () => {
+  await show(
+    open(
+      { type: "case", case: { ...sourceCase, can_share_again: false } },
+      "source",
+    ),
+  );
+  // Los rótulos siguen siendo los de la fuente.
+  await screen.findByRole("heading", { name: "Solo tú: tramo completo" });
+  expect(
+    screen.queryByRole("button", { name: "Compartir con otra persona" }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("list", { name: "Acumulado autorizado" }),
+  ).toBeNull();
+  // Y sin nada que pedir no hay opciones de petición.
+  expect(
+    screen.queryByRole("button", { name: "Pedir este mensaje" }),
+  ).toBeNull();
 });
 
 it("fuente: lo que ve quien recibe es lo que proyecta el núcleo, no una cuenta de la interfaz", async () => {

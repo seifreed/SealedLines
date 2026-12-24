@@ -58,7 +58,8 @@
           "short_id": "id"
         }
       ],
-      "has_next": true
+      "has_next": true,
+      "can_import": true
     },
     "notice": {
       "key": "vault_open"
@@ -343,6 +344,7 @@
           2
         ],
         "can_exchange": true,
+        "can_share_again": false,
         "requestable": [
           1
         ],

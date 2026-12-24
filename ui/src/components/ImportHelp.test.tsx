@@ -2,13 +2,16 @@ import { render, screen } from "@testing-library/react";
 import { es } from "../i18n/es";
 import { fill } from "../i18n/format";
 import type { ImportReason } from "../ipc/types";
-import { expectAccessible, openView, show, viewOf } from "../test/harness";
+import {
+  casesOf,
+  expectAccessible,
+  openView,
+  show,
+  viewOf,
+} from "../test/harness";
 import { ImportHelp } from "./ImportHelp";
 
-const cases = openView(
-  { type: "cases", page: 0, cases: [], has_next: false },
-  "source",
-);
+const cases = openView(casesOf({ can_import: true }), "source");
 
 it("F01: un archivo no reconocido explica qué se esperaba y que nada se guardó", async () => {
   const { container } = await show({

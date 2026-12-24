@@ -5,7 +5,10 @@ import type { Mode, ScreenOf } from "../ipc/types";
 import type { Send } from "../state/useController";
 import { useCoreText } from "../components/coreText";
 
-/** Expedientes del almacén abierto y las formas de empezar un intercambio. */
+/**
+ * Expedientes del almacén abierto y las formas de empezar un intercambio. El
+ * modo solo elige rótulos; lo que se ofrece lo decide la proyección.
+ */
 export function CasesScreen({
   screen,
   mode,
@@ -19,13 +22,13 @@ export function CasesScreen({
 }) {
   const { cases: t, dialogs } = useMessages();
   const core = useCoreText();
-  const source = mode === "source";
+  const side = mode === "source" ? "source" : "viewer";
   return (
     <>
       <div className="section-title">
         <ScreenTitle>{t.title}</ScreenTitle>
         <div className="actions">
-          {source && (
+          {screen.can_import && (
             <button
               className="primary"
               onClick={() =>
@@ -40,7 +43,7 @@ export function CasesScreen({
               send({ type: "choose_exchange", filter: dialogs.exchange })
             }
           >
-            {source ? t.open.source : t.open.viewer}
+            {t.open[side]}
           </button>
           <button onClick={() => send({ type: "scan_start" })}>{t.scan}</button>
           <button onClick={onDuress}>{t.duress}</button>

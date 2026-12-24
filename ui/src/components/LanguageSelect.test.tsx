@@ -7,6 +7,7 @@ import { CATALOGS, LOCALES, LOCALE_NAMES, type Locale } from "../i18n/catalog";
 import { I18nProvider } from "../i18n/I18nProvider";
 import { detectLocale, toLocale } from "../i18n/locales";
 import {
+  casesOf,
   core,
   emit,
   expectAccessible,
@@ -142,10 +143,7 @@ it("idioma: lo que dice el núcleo, ya en pantalla, cambia con el idioma y conse
 });
 
 it("idioma: un aviso propio nacido en un idioma se lee en el que se elija después", async () => {
-  const user = await showIn(
-    "en",
-    openView({ type: "cases", page: 0, cases: [], has_next: false }),
-  );
+  const user = await showIn("en", openView(casesOf()));
   core.zoom.mockRejectedValueOnce(new Error("Fallo ficticio"));
   await user.click(screen.getByRole("button", { name: "Zoom to 200%" }));
   expect((await screen.findByRole("alert")).textContent).toBe(
@@ -165,10 +163,7 @@ it("idioma: un aviso propio nacido en un idioma se lee en el que se elija despu�
 });
 
 it("idioma: el rechazo del adaptador se lee en el idioma activo; uno irreconocible, con el texto propio", async () => {
-  const user = await showIn(
-    "en",
-    openView({ type: "cases", page: 0, cases: [], has_next: false }),
-  );
+  const user = await showIn("en", openView(casesOf()));
   core.rejection = { key: "task_failed" };
   await user.click(screen.getByRole("button", { name: "Lock" }));
   expect((await screen.findByRole("alert")).textContent).toBe(
@@ -203,16 +198,15 @@ it("idioma: las advertencias del importador se traducen; lo que escribió la per
   );
   screen.getByText(CATALOGS.en.core.warnings.invisible);
   await project(
-    openView({
-      type: "cases",
-      page: 0,
-      cases: [
-        { id: "abc123def456", label: null, short_id: "abc123" },
-        { id: "b", label: "Recibo de marzo…", short_id: "b" },
-        { id: "c", label: "Elige un modo", short_id: "c" },
-      ],
-      has_next: false,
-    }),
+    openView(
+      casesOf({
+        cases: [
+          { id: "abc123def456", label: null, short_id: "abc123" },
+          { id: "b", label: "Recibo de marzo…", short_id: "b" },
+          { id: "c", label: "Elige un modo", short_id: "c" },
+        ],
+      }),
+    ),
   );
   // Sin etiqueta, el nombre lo compone la interfaz en su idioma.
   screen.getByText("Receipt abc123…");
@@ -240,7 +234,7 @@ it("idioma: el inicial sale de las preferencias del sistema y, si ninguna sirve,
 it("idioma: el diálogo nativo de archivos recibe el nombre de su filtro en el idioma activo", async () => {
   const user = await showIn(
     "en",
-    openView({ type: "cases", page: 0, cases: [], has_next: false }, "source"),
+    openView(casesOf({ can_import: true }), "source"),
   );
   await user.click(
     screen.getByRole("button", { name: CATALOGS.en.cases.import }),

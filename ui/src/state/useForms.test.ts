@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import {
+  casesOf,
   caseOf,
   demoOf,
   importOf,
@@ -169,10 +170,7 @@ it.each([
   ["el lector", openView({ type: "scan", received: 0, total: 0 })],
   ["el inicio", openView({ type: "home" })],
   ["el ejemplo", openView(demoOf("delivered"))],
-  [
-    "la lista",
-    openView({ type: "cases", page: 0, cases: [], has_next: false }),
-  ],
+  ["la lista", openView(casesOf())],
 ])("formularios: en %s no se escribe nada que conservar", (_, view) => {
   expect(Object.values(subjectsOf(view))).toEqual(
     Object.keys(EMPTY_FORMS).map(() => null),

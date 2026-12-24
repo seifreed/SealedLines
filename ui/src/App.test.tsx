@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
+  casesOf,
   caseOf,
   emit,
   expectAccessible,
@@ -191,9 +192,7 @@ it("V22: la cubierta conserva lo marcado; revisar la entrega lo descarta y bloqu
 });
 
 it("los diálogos no sobreviven a un cambio de pantalla ni a la pérdida de foco", async () => {
-  const { user } = await show(
-    openView({ type: "cases", page: 0, cases: [], has_next: false }),
-  );
+  const { user } = await show(openView(casesOf()));
   await user.click(
     await screen.findByRole("button", { name: "Borrado de pánico" }),
   );
@@ -211,9 +210,7 @@ it("los diálogos no sobreviven a un cambio de pantalla ni a la pérdida de foco
 });
 
 it("la cabecera bloquea y sale del modo a través del núcleo", async () => {
-  const { user } = await show(
-    openView({ type: "cases", page: 0, cases: [], has_next: false }),
-  );
+  const { user } = await show(openView(casesOf()));
   await user.click(await screen.findByRole("button", { name: "Bloquear" }));
   await user.click(screen.getByRole("button", { name: "Salir del modo" }));
   await user.click(
