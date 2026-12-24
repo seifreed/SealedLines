@@ -170,7 +170,7 @@ fn padded_total(count: u16) -> Option<u16> {
 }
 
 /// Mayor desplazamiento que admite un tramo de `lines` mensajes en la v2.
-fn padded_slack(lines: usize) -> Option<u16> {
+pub(super) fn padded_slack(lines: usize) -> Option<u16> {
     let count = u16::try_from(lines).ok()?;
     Some(padded_total(count)? - count)
 }

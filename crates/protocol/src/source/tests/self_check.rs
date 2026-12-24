@@ -174,3 +174,22 @@ fn self_check_matches_only_a_reader_that_sees_exactly_the_span() {
         );
     }
 }
+
+/// El desplazamiento se sortea entre cero y lo que sobra en el cubo: un
+/// tramo que llena su cubo no tiene dónde moverse, y uno que no cabe en el
+/// mayor no tiene cubo.
+#[test]
+fn padded_slack_is_what_is_left_of_the_smallest_bucket_that_holds_the_span() {
+    use crate::source::issue::padded_slack;
+    for (lines, slack) in [
+        (1, Some(15)),
+        (3, Some(13)),
+        (16, Some(0)),
+        (17, Some(15)),
+        (256, Some(0)),
+        (257, None),
+        (usize::from(u16::MAX) + 1, None),
+    ] {
+        assert_eq!(padded_slack(lines), slack, "{lines}");
+    }
+}
