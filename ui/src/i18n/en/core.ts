@@ -30,6 +30,8 @@ const notices: Catalog["core"]["notices"] = {
   duress_saved:
     "Duress phrase saved. If someone forces you to open this mode, type it instead of your own",
   duress_cleared: "This mode no longer has a duress phrase",
+  wipe_unfinished:
+    "A panic wipe did not finish: what you asked to destroy may still be on this device. Run the wipe again",
   demo_started: "Fictional conversation in memory. It is not saved or exported",
   demo_other_receipt:
     "The verifier rejected the other receipt. The last valid reading and its reference are kept",

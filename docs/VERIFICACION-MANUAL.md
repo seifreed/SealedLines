@@ -214,6 +214,7 @@ Borrado de pánico (crear antes un almacén nuevo con un expediente):
 - [ ] En la carpeta de datos de la aplicación no quedan los archivos del almacén. Ruta inspeccionada y contenido:
 - [ ] Los archivos `.slines` exportados y el `.txt` original siguen en su sitio (el borrado no los toca). Resultado:
 - [ ] Con el almacén abierto en una segunda ventana o sesión, el borrado avisa de que no pudo completarse en lugar de fingir que terminó. Resultado o «no probado»:
+- [ ] Tras ese fallo, el aviso **Hay un borrado de pánico sin completar** sigue a la vista al volver al inicio, elegir modo o bloquear, y se retira al repetir el borrado con la segunda sesión cerrada. Resultado o «no probado»:
 
 ## 9. Cierre
 

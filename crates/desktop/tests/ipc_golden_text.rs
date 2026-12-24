@@ -30,7 +30,7 @@ fn ipc_golden_shared_texts_are_the_ones_asserted_here() {
 }
 
 /// Todos los avisos de estado, con datos de muestra.
-const NOTICES: [Notice; 22] = [
+const NOTICES: [Notice; 23] = [
     Notice::Locked,
     Notice::VaultOpen,
     Notice::CaseRemoved,
@@ -48,6 +48,7 @@ const NOTICES: [Notice; 22] = [
     Notice::ScanDone,
     Notice::DuressSaved,
     Notice::DuressCleared,
+    Notice::WipeUnfinished,
     Notice::DemoStarted,
     Notice::DemoOtherReceipt,
     Notice::DemoTampered,
@@ -77,6 +78,7 @@ fn ipc_golden_notices() {
             | Notice::ScanDone
             | Notice::DuressSaved
             | Notice::DuressCleared
+            | Notice::WipeUnfinished
             | Notice::DemoStarted
             | Notice::DemoOtherReceipt
             | Notice::DemoTampered

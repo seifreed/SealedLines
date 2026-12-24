@@ -25,6 +25,7 @@ export type Notice =
         | "scan_done"
         | "duress_saved"
         | "duress_cleared"
+        | "wipe_unfinished"
         | "demo_started"
         | "demo_other_receipt"
         | "demo_tampered";

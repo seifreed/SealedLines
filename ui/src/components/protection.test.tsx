@@ -86,6 +86,71 @@ it("pánico: sin modo elegido solo ofrece borrar los dos almacenes", async () =>
     expect(sent()).toEqual([{ type: "panic", scope: "all", confirmed: true }]),
   );
 });
+const UNFINISHED =
+  "Hay un borrado de pánico sin completar: lo que pediste destruir puede seguir en este equipo. Repite el borrado";
+
+/** Abre el diálogo de pánico y marca que se entiende lo que se borra. */
+async function readyToWipe(user: Awaited<ReturnType<typeof open>>) {
+  await user.click(
+    await screen.findByRole("button", { name: "Borrado de pánico" }),
+  );
+  await user.click(screen.getByRole("checkbox"));
+  return screen.getByRole("button", { name: "Borrar los dos almacenes" });
+}
+
+it("pánico: un borrado sin completar se dice con su motivo y sigue a la vista en las consultas", async () => {
+  const user = await open({ mode: "viewer", locked: false, screen: casesOf() });
+  const unfinished = viewOf({ notice: { key: "wipe_unfinished" } });
+  core.view = {
+    ...unfinished,
+    error: { key: "vault_busy" },
+    error_code: "VAULT_LOCKED",
+  };
+  await user.click(await readyToWipe(user));
+  await screen.findByText(UNFINISHED);
+  expect(screen.getByRole("alert").textContent).not.toBe("");
+  // La consulta siguiente ya no trae el motivo, pero sí el aviso.
+  await project(unfinished);
+  expect(screen.getByRole("status").textContent).toBe(UNFINISHED);
+  await expectAccessible();
+});
+
+it("pánico: un borrado sin completar se dice aunque el núcleo bloquee antes de responder", async () => {
+  const user = await open({ mode: "viewer", locked: false, screen: casesOf() });
+  let answer: (view: View) => void = () => undefined;
+  // Lo que el núcleo dice desde que el borrado falló, lo pida quien lo pida.
+  const unfinished = viewOf({ notice: { key: "wipe_unfinished" } });
+  core.answer = (action) =>
+    action.type === "panic"
+      ? new Promise<View>((resolve) => (answer = resolve))
+      : Promise.resolve(unfinished);
+  // Sin el teclado ficticio, que esperaría a que el núcleo respondiera.
+  fireEvent.click(await readyToWipe(user));
+  await settled();
+  expect(sent()).toEqual([{ type: "panic", scope: "all", confirmed: true }]);
+  // La sesión se revoca mientras el borrado sobrescribe archivos: la
+  // interfaz vacía la pantalla y descarta la respuesta que está en curso.
+  emit("privacy-lock");
+  expect(screen.getByRole("status").textContent).toBe(
+    "Almacén bloqueado. Vuelve a elegir el modo.",
+  );
+  await act(() => {
+    answer({
+      ...unfinished,
+      error: { key: "vault_busy" },
+      error_code: "VAULT_LOCKED",
+    });
+    return Promise.resolve();
+  });
+  await settled();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("status").textContent).not.toBe(UNFINISHED);
+  // La consulta siguiente lo trae, y se pinta aunque la vista esté retirada.
+  emit("vault-status");
+  await settled();
+  expect(screen.getByRole("status").textContent).toBe(UNFINISHED);
+});
+
 it("coacción: solo con el almacén abierto, explica las consecuencias y no retiene las frases", async () => {
   const user = await open({
     mode: "viewer",

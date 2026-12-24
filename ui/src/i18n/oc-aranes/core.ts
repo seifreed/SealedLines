@@ -31,6 +31,8 @@ const notices: Catalog["core"]["notices"] = {
   duress_saved:
     "Frasa de coaccion sauvada. Se quauquarrés t'obligue a daurir aguest mòde, escriu-la en lòc dera tua",
   duress_cleared: "Aguest mòde ja non a cap de frasa de coaccion",
+  wipe_unfinished:
+    "Que i a un esfaçament de panic sense completar: çò que demanères de destrusir que pòt seguir en aguest aparelh. Repetís er esfaçament",
   demo_started: "Convèrsa fictícia en memòria. Non se sauve ne s'expòrte",
   demo_other_receipt:
     "Eth verificador qu'a refusat er aute recebut. Que se sauve era darrèra lectura valida e era sua referéncia",
