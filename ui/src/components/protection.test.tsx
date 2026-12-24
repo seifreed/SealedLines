@@ -1,8 +1,20 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import {
   casesOf,
+  core,
+  emit,
   expectAccessible,
+  importOf,
+  openView,
+  project,
   requested as sent,
+  settled,
   show,
   viewOf,
   type View,
@@ -112,15 +124,227 @@ it("coacción: solo con el almacén abierto, explica las consecuencias y no reti
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(document.body.innerHTML).not.toContain("sintética");
 
-  // Al reabrir, los campos están vacíos; quitarla no pide nada más.
+  // Al reabrir, los campos están vacíos.
   await user.click(screen.getByRole("button", { name: "Frase de coacción" }));
   expect(
     screen.getByLabelText("Tu frase actual de este almacén"),
   ).toHaveProperty("value", "");
+});
+
+const CURRENT = "Tu frase actual de este almacén";
+const PHRASE = "Frase de coacción (distinta de la tuya)";
+const CONFIRMATION = "Repite la frase de coacción";
+const REAL = "frase real sintética";
+const COERCED = "frase de coacción sintética";
+
+/** Almacén abierto en la lista de expedientes, con el diálogo de coacción. */
+async function openDuress() {
+  const user = await open({ mode: "viewer", locked: false, screen: casesOf() });
+  await user.click(
+    await screen.findByRole("button", { name: "Frase de coacción" }),
+  );
+  return user;
+}
+
+/** Lo escrito en los tres campos del diálogo, en orden. */
+const written = () =>
+  [CURRENT, PHRASE, CONFIRMATION].map(
+    (label) => screen.getByLabelText<HTMLInputElement>(label).value,
+  );
+
+/** Escribe las tres frases sin enviar el formulario. */
+async function typePhrases(
+  user: Awaited<ReturnType<typeof openDuress>>,
+  current = REAL,
+  phrase = COERCED,
+) {
+  await user.type(screen.getByLabelText(CURRENT), current);
+  await user.type(screen.getByLabelText(PHRASE), phrase);
+  await user.type(screen.getByLabelText(CONFIRMATION), phrase);
+}
+
+/** Ninguna frase queda en el documento: ni en un campo ni en su marcado. */
+function expectNoPhrases() {
+  expect(document.body.innerHTML).not.toContain("sintética");
+  for (const input of document.querySelectorAll("input"))
+    expect(input.value).not.toContain("sintética");
+}
+
+it("coacción: quitarla pide confirmación y se maneja con teclado", async () => {
+  const user = await openDuress();
+  await typePhrases(user);
+  screen.getByRole("button", { name: "Quitar la frase de coacción" }).focus();
+  await user.keyboard("{Enter}");
+  // Se pregunta antes de enviar nada, y lo escrito ya no está.
+  const confirm = screen.getByRole("dialog", {
+    name: "Quitar la frase de coacción",
+  });
+  expect(screen.getAllByRole("dialog")).toEqual([confirm]);
+  expect(confirm.textContent).toContain("dejará de funcionar");
+  expect(confirm.textContent).toContain("no indica si había una");
+  expectNoPhrases();
+  expect(sent()).toEqual([]);
+  await expectAccessible();
+
+  // Volver, con el teclado o con Escape, no quita nada.
+  within(confirm).getByRole("button", { name: "Volver" }).focus();
+  await user.keyboard("{Enter}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Frase de coacción" }));
+  expect(written()).toEqual(["", "", ""]);
   await user.click(
     screen.getByRole("button", { name: "Quitar la frase de coacción" }),
   );
-  await waitFor(() => expect(sent()).toContainEqual({ type: "clear_duress" }));
+  fireEvent(
+    screen.getByRole("dialog", { name: "Quitar la frase de coacción" }),
+    new Event("cancel", { cancelable: true }),
+  );
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(sent()).toEqual([]);
+
+  // Solo confirmar la quita.
+  await user.click(screen.getByRole("button", { name: "Frase de coacción" }));
+  await user.click(
+    screen.getByRole("button", { name: "Quitar la frase de coacción" }),
+  );
+  screen.getByRole("button", { name: "Confirmar" }).focus();
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(sent()).toEqual([{ type: "clear_duress" }]));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("coacción: un rechazo se lee en el diálogo, retira la frase del almacén y conserva la nueva", async () => {
+  const user = await openDuress();
+  const opened = openView(casesOf());
+  core.view = { ...opened, error: { key: "duress_current" } };
+  await typePhrases(user, "frase equivocada sintética");
+  await user.keyboard("{Enter}");
+  const dialog = await screen.findByRole("dialog", {
+    name: "Frase de coacción",
+  });
+  const alert = await within(dialog).findByRole("alert");
+  expect(alert.textContent).toBe("La frase actual del almacén no es correcta");
+  // Solo hay que volver a escribir la frase del almacén, y el foco está ahí.
+  expect(written()).toEqual(["", COERCED, COERCED]);
+  expect(document.activeElement).toBe(screen.getByLabelText(CURRENT));
+  await expectAccessible();
+
+  // El reintento envía la nueva tal como estaba; al aceptarla, todo se vacía.
+  core.view = opened;
+  await user.keyboard(`${REAL}{Enter}`);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(sent()).toEqual([
+    {
+      type: "set_duress",
+      current: "frase equivocada sintética",
+      phrase: COERCED,
+      confirmation: COERCED,
+    },
+    {
+      type: "set_duress",
+      current: REAL,
+      phrase: COERCED,
+      confirmation: COERCED,
+    },
+  ]);
+  expectNoPhrases();
+  await user.click(screen.getByRole("button", { name: "Frase de coacción" }));
+  expect(written()).toEqual(["", "", ""]);
+  expect(within(screen.getByRole("dialog")).queryByRole("alert")).toBeNull();
+});
+
+it("coacción: si la nueva repite la frase del almacén, un rechazo no conserva ninguna", async () => {
+  const user = await openDuress();
+  core.view = { ...openView(casesOf()), error: { key: "duress_same" } };
+  await typePhrases(user, REAL, REAL);
+  await user.keyboard("{Enter}");
+  const alert = await within(screen.getByRole("dialog")).findByRole("alert");
+  expect(alert.textContent).toContain("debe ser distinta");
+  expect(written()).toEqual(["", "", ""]);
+  expectNoPhrases();
+});
+
+it("coacción: si el núcleo no responde, el diálogo sigue abierto, lo dice y no conserva ninguna frase", async () => {
+  const user = await openDuress();
+  await typePhrases(user);
+  core.rejection = "Fallo ficticio";
+  await user.keyboard("{Enter}");
+  const dialog = screen.getByRole("dialog", { name: "Frase de coacción" });
+  const alert = await within(dialog).findByRole("alert");
+  expect(alert.textContent).toContain("No se pudo completar la operación");
+  expect(alert.textContent).not.toContain("Fallo ficticio");
+  expect(written()).toEqual(["", "", ""]);
+  expectNoPhrases();
+});
+
+it("coacción: espera el resultado con el diálogo abierto y no admite otro envío entretanto", async () => {
+  const user = await openDuress();
+  let answer: (view: View) => void = () => undefined;
+  const opened = openView(casesOf());
+  core.answer = (action) =>
+    action.type === "set_duress"
+      ? new Promise<View>((resolve) => (answer = resolve))
+      : Promise.resolve(opened);
+  await typePhrases(user);
+  fireEvent.submit(screen.getByLabelText(CURRENT));
+  await settled();
+  const dialog = screen.getByRole("dialog", { name: "Frase de coacción" });
+  for (const name of [
+    "Guardar frase de coacción",
+    "Quitar la frase de coacción",
+  ])
+    expect(within(dialog).getByRole("button", { name })).toHaveProperty(
+      "disabled",
+      true,
+    );
+  expect(written()).toEqual([REAL, COERCED, COERCED]);
+  fireEvent.submit(screen.getByLabelText(CURRENT));
+  await settled();
+  expect(sent()).toHaveLength(1);
+  // Cubrir la vista mientras espera lo cierra; la respuesta no lo reabre.
+  emit("privacy-cover");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expectNoPhrases();
+  await act(() => {
+    answer({ ...opened, error: { key: "duress_write" } });
+    return Promise.resolve();
+  });
+  await settled();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expectNoPhrases();
+});
+
+it("coacción: volver, cubrir, bloquear y cambiar de pantalla no dejan ninguna frase", async () => {
+  const closes: [string, (dialog: HTMLElement) => Promise<void> | void][] = [
+    [
+      "volver",
+      (dialog) =>
+        fireEvent.click(within(dialog).getByRole("button", { name: "Volver" })),
+    ],
+    [
+      "escape",
+      (dialog) => {
+        fireEvent(dialog, new Event("cancel", { cancelable: true }));
+      },
+    ],
+    ["cubrir", () => emit("privacy-cover")],
+    ["bloquear", () => emit("privacy-lock")],
+    ["otra pantalla", () => project(openView(importOf()))],
+  ];
+  for (const [name, close] of closes) {
+    const user = await openDuress();
+    // También tras un rechazo, con la frase nueva conservada.
+    core.view = { ...openView(casesOf()), error: { key: "duress_current" } };
+    await typePhrases(user);
+    await user.keyboard("{Enter}");
+    await within(screen.getByRole("dialog")).findByRole("alert");
+    await user.keyboard(REAL);
+    expect(written(), name).toEqual([REAL, COERCED, COERCED]);
+    await close(screen.getByRole("dialog"));
+    expect(screen.queryByRole("dialog"), name).toBeNull();
+    expectNoPhrases();
+    document.body.replaceChildren();
+  }
 });
 it("coacción: la pantalla de desbloqueo no la ofrece", async () => {
   await open({ mode: "source", screen: { type: "unlock", exists: true } });

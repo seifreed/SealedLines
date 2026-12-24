@@ -30,5 +30,7 @@ export const duress = {
   confirmation: "Repite la frase de coacción",
   cancel: "Volver",
   clear: "Quitar la frase de coacción",
+  clearBody:
+    "Si este modo tiene una frase de coacción, dejará de funcionar: escribirla al desbloquear ya no borrará nada. La aplicación no indica si había una.",
   save: "Guardar frase de coacción",
 } as const;

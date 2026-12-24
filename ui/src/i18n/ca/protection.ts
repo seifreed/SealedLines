@@ -31,5 +31,7 @@ export const duress: Catalog["duress"] = {
   confirmation: "Repeteix la frase de coacció",
   cancel: "Torna",
   clear: "Treu la frase de coacció",
+  clearBody:
+    "Si aquest mode té una frase de coacció, deixarà de funcionar: escriure-la en desbloquejar ja no esborrarà res. L'aplicació no indica si n'hi havia cap.",
   save: "Desa la frase de coacció",
 };

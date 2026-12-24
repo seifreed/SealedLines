@@ -31,5 +31,7 @@ export const duress: Catalog["duress"] = {
   confirmation: "Errepikatu hertsapen-esaldia",
   cancel: "Itzuli",
   clear: "Hertsapen-esaldia kendu",
+  clearBody:
+    "Modu honek hertsapen-esaldirik badu, ez du gehiago funtzionatuko: desblokeatzean idazteak ez du ezer ezabatuko. Aplikazioak ez du adierazten bat zegoen ala ez.",
   save: "Hertsapen-esaldia gorde",
 };

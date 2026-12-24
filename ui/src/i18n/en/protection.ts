@@ -31,5 +31,7 @@ export const duress: Catalog["duress"] = {
   confirmation: "Repeat the duress phrase",
   cancel: "Back",
   clear: "Remove the duress phrase",
+  clearBody:
+    "If this mode has a duress phrase, it will stop working: typing it when unlocking will no longer erase anything. The application does not show whether there was one.",
   save: "Save duress phrase",
 };
