@@ -88,9 +88,7 @@ pub enum Refusal {
     NoDemo,
     /// No hay expediente abierto.
     NoCase,
-    /// No hay borrador que entregar: falta preparar y aceptar un tramo. La
-    /// clave conserva el nombre con el que la interfaz la conoce.
-    #[serde(rename = "no_range")]
+    /// No hay borrador que entregar: falta preparar y aceptar un tramo.
     NoDraft,
     /// No hay códigos en pantalla.
     NoCodes,
@@ -135,10 +133,6 @@ pub enum Refusal {
         /// Tamaño máximo, en bytes.
         max_bytes: usize,
     },
-    /// El ejemplo no tiene petición.
-    DemoNoRequest,
-    /// El ejemplo no tiene entrega.
-    DemoNoDelivery,
     /// El ejemplo aún no tiene la ampliación.
     DemoNotGranted,
     /// El verificador del ejemplo aceptó lo que debía rechazar.

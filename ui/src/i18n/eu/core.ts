@@ -49,7 +49,7 @@ const refusals: Catalog["core"]["refusals"] = {
   no_import: "Inportatu elkarrizketa bat",
   no_demo: "Ireki fikziozko adibidea",
   no_case: "Ireki espediente bat",
-  no_range: "Prestatu tarte bat",
+  no_draft: "Prestatu tarte bat",
   no_codes: "Ez dago koderik pantailan",
   review_range: "Berrikusi tartea",
   review_selection: "Berrikusi berriro hautapena",
@@ -73,8 +73,6 @@ const refusals: Catalog["core"]["refusals"] = {
   directory: "Ezin da direktorio pribatua prestatu",
   phrase_policy:
     "Berrikusi pasaesaldia eta haren berrespena ({min_chars} karakteretik {max_bytes} bytera)",
-  demo_no_request: "Eskaera falta da",
-  demo_no_delivery: "Entrega falta da",
   demo_not_granted: "Baimendu lehenik fikziozko testuingurua",
   demo_verifier: "Saiakuntzak ez dio baliozko irakurketari eutsi",
   format: "Ezin da entrega hau irakurri",

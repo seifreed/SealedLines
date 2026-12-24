@@ -99,7 +99,7 @@
       "key": "no_case"
     },
     {
-      "key": "no_range"
+      "key": "no_draft"
     },
     {
       "key": "no_codes"
@@ -161,12 +161,6 @@
         "min_chars": 15,
         "max_bytes": 512
       }
-    },
-    {
-      "key": "demo_no_request"
-    },
-    {
-      "key": "demo_no_delivery"
     },
     {
       "key": "demo_not_granted"

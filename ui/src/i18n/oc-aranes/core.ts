@@ -50,7 +50,7 @@ const refusals: Catalog["core"]["refusals"] = {
   no_import: "Impòrta ua convèrsa",
   no_demo: "Daurís er exemple fictiu",
   no_case: "Daurís un expedient",
-  no_range: "Prepara un tram",
+  no_draft: "Prepara un tram",
   no_codes: "Non i a cap de còdi en pantalha",
   review_range: "Revisa eth tram",
   review_selection: "Torna a revisar era seleccion",
@@ -75,8 +75,6 @@ const refusals: Catalog["core"]["refusals"] = {
   directory: "Non se pòt cap preparar eth repertòri privat",
   phrase_policy:
     "Revisa era frasa d'accès e era sua confirmacion ({min_chars} caractèrs a {max_bytes} bytes)",
-  demo_no_request: "Peticion absenta",
-  demo_no_delivery: "Liurament absent",
   demo_not_granted: "Autoriza prumèr eth contèxte fictiu",
   demo_verifier: "Er assag non a cap sauvat era lectura valida",
   format: "Non se pòt cap liéger aguest liurament",
