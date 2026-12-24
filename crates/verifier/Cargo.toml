@@ -1,0 +1,24 @@
+[package]
+name = "sealedlines-verifier"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+# Núcleo común de «SealedLines Verify»: la sesión de verificación y sus
+# respuestas JSON. Lo enlazan el puente JNI de Android (`sealedlines-mobile`)
+# y la frontera de C de iOS (`sealedlines-ios`); no conoce ninguna de las dos.
+[dependencies]
+sealedlines-protocol = { path = "../protocol" }
+sealedlines-app = { path = "../app" }
+sealedlines-qr = { path = "../qr" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+sealedlines-protocol = { path = "../protocol", features = ["testing"] }

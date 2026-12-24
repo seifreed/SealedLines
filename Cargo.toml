@@ -5,7 +5,9 @@ members = [
     "crates/store",
     "crates/desktop",
     "crates/diagnostics",
+    "crates/verifier",
     "crates/mobile",
+    "crates/ios",
     "crates/qr",
     "src-tauri",
 ]

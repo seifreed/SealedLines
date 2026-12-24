@@ -1,0 +1,4 @@
+module SealedLinesCore {
+    header "sealedlines.h"
+    export *
+}

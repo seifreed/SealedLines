@@ -84,6 +84,12 @@ test("C2: presentación, adaptadores y puente móvil tienen lista; el borde no",
     ),
     ["sealedlines-mobile -> rusqlite"],
   );
+  // El JSON lo escribe el núcleo del verificador: ni el puente ni la frontera lo tocan.
+  for (const bridge of ["sealedlines-mobile", "sealedlines-ios"])
+    assert.deepEqual(
+      onlyFailure(depending(bridge, dependency("serde_json")), OTHER_LISTS),
+      [`${bridge} -> serde_json`],
+    );
   for (const edge of ["sealedlines", "sealedlines-diagnostics"])
     assert.deepEqual(failures(depending(edge, dependency("libc"))), {});
 });
@@ -131,6 +137,15 @@ test("C2: las flechas entre crates siguen la tabla", () => {
     ),
     ["sealedlines -> sealedlines-protocol"],
   );
+  // Android e iOS solo hablan con el núcleo del verificador, nunca entre sí ni con el dominio.
+  for (const { from, to } of [
+    { from: "sealedlines-ios", to: "sealedlines-mobile" },
+    { from: "sealedlines-mobile", to: "sealedlines-ios" },
+    { from: "sealedlines-ios", to: "sealedlines-protocol" },
+  ])
+    assert.deepEqual(onlyFailure(depending(from, dependency(to)), ARROWS), [
+      `${from} -> ${to}`,
+    ]);
   // Las pruebas sí pueden usar cualquier crate del proyecto.
   assert.deepEqual(
     failures(
