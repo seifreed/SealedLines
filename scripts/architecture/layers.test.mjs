@@ -8,13 +8,14 @@ import {
   onlyFailure,
   swift,
 } from "./fixture.mjs";
-import { IOS_SOURCES, LAYERS, layerMeasures } from "./layers.mjs";
+import { IOS_MODULE, IOS_SOURCES, LAYERS, layerMeasures } from "./layers.mjs";
 
 const NAMES = "iOS: nombres de una capa de la que no se puede depender";
 const IMPORTS = "iOS: módulos importados fuera de la lista de su capa";
 const OUTSIDE = "iOS: fuentes fuera de la carpeta de una capa";
 const EMPTY = "iOS: capas sin ninguna fuente";
 const TWICE = "iOS: tipos declarados con el mismo nombre en dos capas";
+const SYSTEM = "iOS: API del sistema que no son de la capa que las usa";
 
 /**
  * Entradas con una fuente más en la aplicación de iOS.
@@ -113,6 +114,85 @@ test("cada capa interior que nombra un tipo de una exterior incumple", () => {
     );
 });
 
+test("escribir delante el nombre del módulo no esconde el nombre de una capa exterior", () => {
+  assert.equal(IOS_MODULE, IOS_SOURCES.split("/").at(-1));
+  const outer = swift(
+    "Platform/Outer.swift",
+    "func makeDevice() -> CoreEngine { CoreEngine() }",
+  );
+  /** @type {[string, string, string][]} */
+  const cases = [
+    [
+      "Presentation/Bad.swift",
+      `struct Bad { let engine = ${IOS_MODULE}.CoreEngine() }`,
+      "CoreEngine (Platform)",
+    ],
+    [
+      "UI/Bad.swift",
+      `struct Bad { func a(_ c: Engine) -> Bool { c is ${IOS_MODULE}.CoreEngine } }`,
+      "CoreEngine (Platform)",
+    ],
+    [
+      "Domain/Bad.swift",
+      `struct Bad { var root: ${IOS_MODULE} . RootView? }`,
+      "RootView (UI)",
+    ],
+    [
+      "Presentation/Bad.swift",
+      `struct Bad { let made = ${IOS_MODULE}.makeDevice() }`,
+      "makeDevice (Platform)",
+    ],
+  ];
+  for (const [file, text, named] of cases)
+    assert.deepEqual(
+      onlyFailure(
+        { ...inputs(), swift: [...application(), outer, swift(file, text)] },
+        NAMES,
+      ),
+      [`${IOS_SOURCES}/${file}: ${named}`],
+      text,
+    );
+  // Hacia dentro, con el módulo delante, sigue cumpliendo.
+  assert.deepEqual(
+    failures(
+      adding(
+        "Presentation/Good.swift",
+        `struct Good { let report: ${IOS_MODULE}.Report }`,
+      ),
+    ),
+    {},
+  );
+});
+
+test("un tipo que una capa exterior anida por extensión delata aunque vaya tras un punto", () => {
+  const given = (/** @type {string} */ file) => ({
+    ...inputs(),
+    swift: [
+      ...application(),
+      swift("UI/Painted.swift", "extension Report { struct Painted {} }"),
+      swift(file, "struct Uses { var a: Report.Painted? }"),
+    ],
+  });
+  assert.deepEqual(onlyFailure(given("Presentation/Uses.swift"), NAMES), [
+    `${IOS_SOURCES}/Presentation/Uses.swift: .Painted (UI)`,
+  ]);
+  assert.deepEqual(failures(given("UI/Uses.swift")), {});
+  assert.deepEqual(failures(given("App/Uses.swift")), {});
+});
+
+test("un literal de expresión regular con una comilla no esconde lo que viene detrás", () => {
+  assert.deepEqual(
+    onlyFailure(
+      adding(
+        "Presentation/Bad.swift",
+        'struct Bad { let quote = /"/\n let engine = CoreEngine() }',
+      ),
+      NAMES,
+    ),
+    [`${IOS_SOURCES}/Presentation/Bad.swift: CoreEngine (Platform)`],
+  );
+});
+
 test("nombrar hacia dentro, o desde la raíz de composición, cumple", () => {
   for (const [file, text] of [
     ["Presentation/Good.swift", "struct Good { let report: Report }"],
@@ -201,6 +281,60 @@ test("usar un miembro que una capa exterior añade por extensión incumple", () 
   assert.deepEqual(failures(given("App/Uses.swift")), {});
 });
 
+test("una variable local con el nombre de un miembro añadido fuera por extensión no lo esconde", () => {
+  const extension = swift(
+    "UI/Painted.swift",
+    "extension Report { func painted() -> String { code } }",
+  );
+  for (const [file, text] of [
+    [
+      "Presentation/Uses.swift",
+      "struct Uses { func a(_ r: Report) -> String { let painted = 1; return r.painted() } }",
+    ],
+    [
+      "Presentation/Uses.swift",
+      "func a(_ r: Report) -> String { let painted = 1; return r.painted() }",
+    ],
+    [
+      "Presentation/Uses.swift",
+      "struct Uses { let make = { (r: Report) in var painted = 1; return r.painted() } }",
+    ],
+  ])
+    assert.deepEqual(
+      onlyFailure(
+        {
+          ...inputs(),
+          swift: [...application(), extension, swift(file ?? "", text ?? "")],
+        },
+        NAMES,
+      ),
+      [`${IOS_SOURCES}/Presentation/Uses.swift: .painted (UI)`],
+      text,
+    );
+  // La local puede estar en otra fuente de una capa alcanzable: tampoco excusa.
+  assert.deepEqual(
+    onlyFailure(
+      {
+        ...inputs(),
+        swift: [
+          ...application(),
+          extension,
+          swift(
+            "Domain/Local.swift",
+            "func read(_ other: Int?) { if let painted = other { _ = painted } }",
+          ),
+          swift(
+            "Presentation/Uses.swift",
+            "struct Uses { func a(_ r: Report) -> String { r.painted() } }",
+          ),
+        ],
+      },
+      NAMES,
+    ),
+    [`${IOS_SOURCES}/Presentation/Uses.swift: .painted (UI)`],
+  );
+});
+
 test("un miembro propio con el nombre de uno añadido fuera por extensión no incumple", () => {
   assert.deepEqual(
     failures({
@@ -248,6 +382,122 @@ test("importar un módulo que no es de la capa incumple", () => {
       ),
       [`${IOS_SOURCES}/${layer}/Bad.swift: import ${module}`],
     );
+});
+
+test("las capas que no son adaptadores no tocan el dispositivo", () => {
+  /** @type {[string, string][]} */
+  const uses = [
+    ["let a = FileManager.default", "FileManager"],
+    ["let a = try? FileHandle(forReadingFrom: url)", "FileHandle"],
+    ["let a = NSFileCoordinator()", "NSFileCoordinator"],
+    ["let a = UserDefaults.standard", "UserDefaults"],
+    ["let a = Foundation.UserDefaults.standard", "UserDefaults"],
+    ["let a = Bundle.main", "Bundle"],
+    ["let a = NotificationCenter.default", "NotificationCenter"],
+    ["let a = ProcessInfo.processInfo", "ProcessInfo"],
+    ["let a = try? Data(contentsOf: url)", "contentsOf"],
+    ["let a = try? String(contentsOfFile: path)", "contentsOfFile"],
+  ];
+  for (const layer of ["Domain", "Presentation", "UI", "App"])
+    for (const [code, named] of uses)
+      assert.deepEqual(
+        onlyFailure(
+          adding(`${layer}/Bad.swift`, `import Foundation\nfunc bad(_ url: URL, _ path: String) { ${code} }`),
+          SYSTEM,
+        ),
+        [`${IOS_SOURCES}/${layer}/Bad.swift: ${named} (${layer})`],
+        `${layer}: ${code}`,
+      );
+  // El portapapeles y la cámara vienen de módulos que no todas las capas importan: donde
+  // sí se pueden importar, los impide esta medida.
+  for (const layer of ["UI", "App"])
+    assert.deepEqual(
+      onlyFailure(
+        adding(`${layer}/Bad.swift`, "import UIKit\nfunc bad() { UIPasteboard.general.string = nil }"),
+        SYSTEM,
+      ),
+      [`${IOS_SOURCES}/${layer}/Bad.swift: UIPasteboard (${layer})`],
+    );
+  for (const layer of ["Domain", "Presentation", "UI", "App"]) {
+    const failed = failures(
+      adding(
+        `${layer}/Bad.swift`,
+        "import AVFoundation\nfunc bad() { _ = AVCaptureSession(); _ = AVCaptureDevice.default(for: .video) }",
+      ),
+    );
+    assert.deepEqual(failed[SYSTEM], [
+      `${IOS_SOURCES}/${layer}/Bad.swift: AVCaptureDevice (${layer})`,
+      `${IOS_SOURCES}/${layer}/Bad.swift: AVCaptureSession (${layer})`,
+    ]);
+    assert.deepEqual(Object.keys(failed).sort(), [IMPORTS, SYSTEM].sort());
+  }
+});
+
+test("un adaptador sí toca el dispositivo", () => {
+  assert.deepEqual(
+    failures(
+      adding(
+        "Platform/Good.swift",
+        "import AVFoundation\nimport UIKit\nfunc good(_ url: URL) { _ = FileManager.default; _ = UserDefaults.standard; _ = Bundle.main; _ = NotificationCenter.default; _ = try? FileHandle(forReadingFrom: url); _ = try? Data(contentsOf: url); _ = UIPasteboard.general; _ = AVCaptureSession() }",
+      ),
+    ),
+    {},
+  );
+});
+
+test("ninguna capa usa la red ni guarda el estado de la pantalla", () => {
+  /** @type {[string, string, string][]} */
+  const uses = [
+    ["Foundation", "let a = URLSession.shared", "URLSession"],
+    ["Foundation", "let a = URLSessionConfiguration.ephemeral", "URLSessionConfiguration"],
+    ["Foundation", "let a = URLRequest(url: url)", "URLRequest"],
+    ["Foundation", "let a = NSUbiquitousKeyValueStore.default", "NSUbiquitousKeyValueStore"],
+    ["Foundation", "let a = NSKeyedArchiver(requiringSecureCoding: true)", "NSKeyedArchiver"],
+    ["Foundation", "let a = NSKeyedUnarchiver.self", "NSKeyedUnarchiver"],
+  ];
+  for (const layer of LAYERS.keys())
+    for (const [module, code, named] of uses)
+      assert.deepEqual(
+        onlyFailure(
+          adding(`${layer}/Bad.swift`, `import ${module}\nfunc bad(_ url: URL) { ${code} }`),
+          SYSTEM,
+        ),
+        [`${IOS_SOURCES}/${layer}/Bad.swift: ${named} (${layer})`],
+        `${layer}: ${code}`,
+      );
+  for (const layer of ["UI", "App"])
+    for (const wrapper of ["AppStorage", "SceneStorage"])
+      assert.deepEqual(
+        onlyFailure(
+          adding(
+            `${layer}/Bad.swift`,
+            `import SwiftUI\nstruct Bad: View { @${wrapper}("referencia") var kept = ""\n var body: some View { Text(kept) } }`,
+          ),
+          SYSTEM,
+        ),
+        [`${IOS_SOURCES}/${layer}/Bad.swift: ${wrapper} (${layer})`],
+      );
+});
+
+test("un nombre del sistema en un comentario, en un texto o como parte de otro no incumple", () => {
+  assert.deepEqual(
+    failures(
+      adding(
+        "Presentation/Good.swift",
+        '/// No usa `UserDefaults` ni FileManager.\nstruct Good { let note = "URLSession"; let bundleName = 1; var MyBundle: Int { 0 } }',
+      ),
+    ),
+    {},
+  );
+});
+
+test("la tabla prohíbe la red en todas las capas y el dispositivo en todas menos en los adaptadores", () => {
+  for (const [name, { forbids = [] }] of LAYERS) {
+    for (const network of ["URLSession", "URLRequest", "NSUbiquitousKeyValueStore", "AppStorage", "SceneStorage"])
+      assert.ok(forbids.includes(network), `${name}: ${network}`);
+    for (const device of ["FileManager", "FileHandle", "UserDefaults", "Bundle", "UIPasteboard", "AVCapture*"])
+      assert.equal(forbids.includes(device), name !== "Platform", `${name}: ${device}`);
+  }
 });
 
 test("una fuente suelta o en una carpeta que no es una capa incumple", () => {

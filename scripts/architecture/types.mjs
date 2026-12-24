@@ -56,9 +56,9 @@
  * @property {string[]} imports Módulos importados.
  * @property {string[]} types Tipos declarados, a cualquier profundidad.
  * @property {string[]} globals Funciones y variables declaradas fuera de todo tipo.
- * @property {string[]} members Miembros declarados dentro de un tipo.
+ * @property {string[]} members Miembros declarados directamente en un tipo; no las variables locales.
  * @property {string[]} extended Miembros declarados directamente en una extensión.
- * @property {string[]} names Nombres usados sin un punto delante.
+ * @property {string[]} names Nombres usados sin un punto delante, o tras el nombre del módulo.
  * @property {string[]} dotted Nombres usados tras un punto.
  */
 
