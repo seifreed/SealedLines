@@ -6,7 +6,9 @@ use crate::{
     AppError, ExportResult, Mode, Output,
     drafting::Drafting,
     initial::commit_initial,
-    policy::{Activity, AutoLock, Consent, IDLE_LIMIT, TICKET_LIFETIME, TicketRefusal},
+    policy::{
+        Activity, AutoLock, CLOCK_SLACK, Consent, IDLE_LIMIT, TICKET_LIFETIME, TicketRefusal,
+    },
     session::{Access, open_or_create},
     test_support::{FakeClock, FakeWatch, MemoryGate},
 };
@@ -42,13 +44,38 @@ fn idle_limit_counts_from_the_last_activity() {
     assert_eq!(activity.auto_lock(&clock), None);
 }
 
-/// Si el reloj retrocede no se puede medir la inactividad: se cierra.
+/// Si el reloj retrocede más de lo que corrige un ajuste de hora no se
+/// puede medir la inactividad: se cierra.
 #[test]
 fn clock_turned_back_locks_the_session() {
     let clock = FakeClock::new();
     let activity = Activity::starting(&clock);
-    clock.turn_back(SECOND);
+    clock.turn_back(CLOCK_SLACK + SECOND);
     assert_eq!(activity.auto_lock(&clock), Some(AutoLock::ClockWentBack));
+}
+
+/// Un retroceso mínimo, como el de un ajuste de NTP, no cierra la sesión.
+#[test]
+fn clock_adjusted_within_the_slack_keeps_the_session_open() {
+    for step in [Duration::from_millis(200), SECOND, CLOCK_SLACK] {
+        let clock = FakeClock::new();
+        let activity = Activity::starting(&clock);
+        clock.turn_back(step);
+        assert_eq!(activity.auto_lock(&clock), None, "{step:?}");
+    }
+}
+
+/// El ajuste tolerado no reinicia la cuenta: el bloqueo por inactividad
+/// llega, como mucho, el margen más tarde.
+#[test]
+fn clock_adjusted_within_the_slack_delays_the_idle_lock_by_no_more_than_the_slack() {
+    let clock = FakeClock::new();
+    let activity = Activity::starting(&clock);
+    clock.turn_back(CLOCK_SLACK);
+    clock.advance(IDLE_LIMIT + CLOCK_SLACK - SECOND);
+    assert_eq!(activity.auto_lock(&clock), None);
+    clock.advance(SECOND);
+    assert_eq!(activity.auto_lock(&clock), Some(AutoLock::Idle));
 }
 
 #[test]
@@ -110,13 +137,41 @@ fn ticket_shown_after_now_is_expired() {
     assert_eq!(consent.redeem("vista", &clock), Err(TicketRefusal::Expired));
 }
 
-/// Mirar si la vista sirve no la gasta: se puede decidir después.
+/// Canjeada antes de preguntar dónde guardar, sigue valiendo si la
+/// respuesta llega a tiempo.
 #[test]
-fn ticket_checked_is_still_redeemable() {
+fn ticket_redeemed_early_is_confirmed_while_in_time() {
     let clock = FakeClock::new();
     let mut consent = shown(&clock);
-    assert_eq!(consent.check("vista", &clock), Ok(&"pendiente"));
-    assert_eq!(consent.redeem("vista", &clock), Ok("pendiente"));
+    let (pending, validity) = consent.redeem_early("vista", &clock).unwrap();
+    clock.advance(TICKET_LIFETIME - SECOND);
+    assert_eq!(pending, "pendiente");
+    assert_eq!(validity.confirm(&clock), Ok(()));
+}
+
+/// Si la persona tarda en contestar más de lo que vale la vista, lo
+/// pendiente ya no se usa, y el rechazo deja su evento.
+#[test]
+fn ticket_redeemed_early_expires_while_the_person_answers() {
+    let clock = FakeClock::new();
+    let mut consent = shown(&clock);
+    let (_, validity) = consent.redeem_early("vista", &clock).unwrap();
+    clock.advance(TICKET_LIFETIME);
+    let (outcome, events) = capture(|| validity.confirm(&clock));
+    assert_eq!(outcome, Err(TicketRefusal::Expired));
+    assert_eq!(
+        named(&events, "consent.ticket_rejected")[0]["reason"],
+        "expired"
+    );
+}
+
+/// Canjeada antes de tiempo o no, vale una sola vez.
+#[test]
+fn ticket_redeemed_early_is_spent() {
+    let clock = FakeClock::new();
+    let mut consent = shown(&clock);
+    assert!(consent.redeem_early("vista", &clock).is_ok());
+    assert_eq!(consent.redeem("vista", &clock), Err(TicketRefusal::Missing));
 }
 
 #[test]
@@ -124,7 +179,7 @@ fn ticket_withdrawn_is_missing() {
     let clock = FakeClock::new();
     let mut consent = shown(&clock);
     consent.withdraw();
-    assert_eq!(consent.check("vista", &clock), Err(TicketRefusal::Missing));
+    assert_eq!(consent.redeem("vista", &clock), Err(TicketRefusal::Missing));
 }
 
 #[test]
