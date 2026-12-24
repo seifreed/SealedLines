@@ -1,6 +1,6 @@
 //! Cámara de la vista web: solo se concede mientras el núcleo tiene abierto el
 //! lector de códigos. Cualquier otro permiso de la vista web se deniega.
-use crate::ipc::MAIN_WINDOW;
+use crate::MAIN_WINDOW;
 use tauri::webview::{PermissionKind, PermissionResponse};
 
 /// La vista que pide un permiso tiene delante el lector de códigos: es la

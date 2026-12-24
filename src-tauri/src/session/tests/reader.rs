@@ -2,20 +2,6 @@
 use super::*;
 use crate::test_support::scratch;
 
-struct NoDialogs;
-impl Dialogs for NoDialogs {
-    fn open(
-        &self,
-        _: sealedlines_desktop::FileKind,
-        _: &sealedlines_desktop::payload::DialogLabel,
-    ) -> Option<PathBuf> {
-        None
-    }
-    fn save(&self, _: Option<&str>) -> Option<PathBuf> {
-        None
-    }
-}
-
 /// La acción de abrir el ejemplo ficticio, tal como llega de la interfaz.
 fn demo() -> Action {
     let json = r#"{"type":"demo","label":"Ejemplo","other_label":"Otro","texts":["a","b","c"]}"#;

@@ -1,52 +1,8 @@
-//! Lo que el adaptador deja en el registro: motivos, avisos y su componente, sin redactar
-//! porque solo son palabras fijas.
+//! Lo que la frontera con la vista web deja en el registro: avisos, ventanas
+//! y su componente, sin redactar porque solo son palabras fijas.
 use super::*;
 use crate::test_support::logged_json;
 use sealedlines_diagnostics::testing::{capture, named};
-
-const REASONS: [&str; 8] = [
-    reason::WINDOW_CLOSED,
-    reason::SUSPEND,
-    reason::SESSION_LOCK,
-    reason::SESSION_INACTIVE,
-    reason::MONITOR_LOST,
-    reason::POWER_MONITOR,
-    reason::SESSION_END,
-    reason::DISPLAY_OFF,
-];
-
-#[test]
-fn revocation_reasons_are_fixed_words() {
-    assert_eq!(
-        REASONS,
-        [
-            "window_closed",
-            "suspend",
-            "session_lock",
-            "session_inactive",
-            "monitor_lost",
-            "power_monitor",
-            "session_end",
-            "display_off",
-        ]
-    );
-}
-
-#[test]
-fn each_revocation_reason_is_logged_unredacted() {
-    let ((), events) = capture(|| {
-        for reason in REASONS {
-            log_revoke(reason, RevokeLock::Locked);
-        }
-    });
-    let logged: Vec<_> = named(&events, "session.revoked")
-        .iter()
-        .map(|event| event["reason"].as_str().unwrap().to_owned())
-        .collect();
-    assert_eq!(logged, REASONS);
-    let text = logged_json(&events);
-    assert!(!text.contains("[redacted]"), "{text}");
-}
 
 #[test]
 fn notice_that_does_not_reach_the_interface_notes_which_it_was() {
@@ -79,17 +35,17 @@ fn only_the_main_window_is_authorized_and_the_rejection_does_not_name_it() {
     assert!(!text.contains("otra"));
 }
 
+/// Con los tres eventos de la sesión (`session/tests/log.rs`) son los siete
+/// que el adaptador escribe con su propio destino.
 #[test]
-fn adapter_events_keep_their_component() {
+fn boundary_events_keep_their_component() {
     let ((), events) = capture(|| {
         log_ui_error(UiErrorKind::Render);
         log_ui_error(UiErrorKind::IpcRejected);
-        log_revoke(reason::SUSPEND, RevokeLock::Recovered);
         emit_failed("privacy-lock");
         assert!(!authorized("otra", "dispatch"));
-        log_controller_poisoned(&AtomicBool::new(false));
     });
-    assert_eq!(events.len(), 7);
+    assert_eq!(events.len(), 4);
     for event in &events {
         assert_eq!(event["component"], "sealedlines", "{event}");
     }

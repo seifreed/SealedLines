@@ -5,7 +5,7 @@
 //! contesta a lo que se le pregunta ([`Sessions`]). También se compila en
 //! las pruebas de macOS, que hablan con un logind de pega por una conexión
 //! directa, sin bus del sistema.
-use crate::ipc::reason;
+use crate::session::reason;
 use zbus::{OwnedFd, OwnedObjectPath};
 
 const LOGIND: &str = "org.freedesktop.login1";

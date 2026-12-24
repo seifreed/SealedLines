@@ -2,9 +2,12 @@
 //! energía sigue leyendo y recuerda a la interfaz que el almacén está
 //! cerrado. Qué hace en cada vuelta lo deciden funciones sin ventana
 //! ([`guard_monitor`], [`announce_locked`]); el hilo solo las conecta.
-use crate::ipc::{Shared, emit_failed};
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-use crate::ipc::{notify, reason};
+use crate::ipc::announce_lock;
+use crate::ipc::emit_failed;
+use crate::session::Shared;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+use crate::session::reason;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 use crate::{LOG_TARGET, lifecycle};
 use sealedlines_desktop::UiEvent;
@@ -42,7 +45,7 @@ pub(crate) fn spawn(handle: tauri::AppHandle, shared: Arc<Shared>) {
 fn watch_power(handle: &tauri::AppHandle, shared: &Shared, was_reading: bool) -> bool {
     let power = handle.state::<lifecycle::PowerWatch>();
     let reading = guard_monitor(shared, power.is_reading(), was_reading, || {
-        notify(handle, UiEvent::PrivacyLock.name());
+        announce_lock(handle);
     });
     // Lo que el monitor no haya entregado ya por su propio aviso.
     power.attend(handle, shared);

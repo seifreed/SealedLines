@@ -7,9 +7,9 @@ fn native_power_monitor_starts() {
     assert!(power.is_reading());
 }
 
-/// La vigilancia de Linux se lanza como en producción (tarea en segundo
-/// plano). Sin logind no llega a establecerse: no avisa de que está lista,
-/// no revoca por su cuenta y deja anotado el paso que falló.
+/// La vigilancia de Linux, seguida hasta el final en este hilo, como hace
+/// producción en el suyo. Sin logind no llega a establecerse: no avisa de
+/// que está lista, no revoca por su cuenta y deja anotado el paso que falló.
 #[cfg(target_os = "macos")]
 #[test]
 fn linux_watch_fails_closed_without_logind() {
@@ -28,9 +28,6 @@ fn linux_watch_fails_closed_without_logind() {
             on_revoke.fetch_add(1, Ordering::SeqCst);
         },
     );
-    // En Linux la tarea se entrega a otro hilo: el futuro debe poder enviarse.
-    fn assert_send<T: Send>(_: &T) {}
-    assert_send(&watch);
     let (outcome, events) = capture(|| tauri::async_runtime::block_on(watch));
     let step = outcome.expect_err("macOS no tiene logind");
     let step = step.name();
@@ -49,7 +46,7 @@ fn linux_watch_fails_closed_without_logind() {
 #[test]
 fn desktop_screen_lock_revokes_like_the_logind_lock_signal() {
     use super::logind::{SessionSignal, revoking_signal};
-    use crate::ipc::reason;
+    use crate::session::reason;
     assert_eq!(
         revoking_signal(SessionSignal::LockedHint(true)),
         Some(reason::SESSION_LOCK)
@@ -65,7 +62,7 @@ fn desktop_screen_lock_revokes_like_the_logind_lock_signal() {
 #[test]
 fn logind_signals_revoke_only_when_the_person_leaves() {
     use super::logind::{SessionSignal, revoking_signal};
-    use crate::ipc::reason;
+    use crate::session::reason;
     for (signal, expected) in [
         (SessionSignal::Sleep, Some(reason::SUSPEND)),
         (SessionSignal::Active(false), Some(reason::SESSION_INACTIVE)),
@@ -83,7 +80,7 @@ fn logind_signals_revoke_only_when_the_person_leaves() {
 #[test]
 fn power_events_revoke_only_when_the_person_leaves() {
     use super::revoking_reason;
-    use crate::ipc::reason;
+    use crate::session::reason;
     use rightkit_power::{Ack, Event};
     for (event, expected) in [
         (Event::Locked, Some(reason::SESSION_LOCK)),
@@ -141,7 +138,7 @@ const LIT: super::Display = super::Display {
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 #[test]
 fn session_end_is_revoked_before_the_system_gets_its_answer() {
-    use crate::ipc::reason;
+    use crate::session::reason;
     use rightkit_power::{Ack, Event};
     let ack = Ack::default();
     let revoked = attended(vec![Event::EndingSession(ack.clone())], LIT, &ack);
@@ -163,7 +160,7 @@ fn suspension_is_answered_without_revoking_again() {
     ];
     let (revoked, logged) = capture(|| attended(events, LIT, &suspending));
     // Al revocar por el cierre de sesión la suspensión ya estaba contestada.
-    assert_eq!(revoked, [(crate::ipc::reason::SESSION_END, true)]);
+    assert_eq!(revoked, [(crate::session::reason::SESSION_END, true)]);
     assert!(suspending.is_done() && ending.is_done());
     let kinds: Vec<_> = named(&logged, "session.power_event_acknowledged")
         .iter()
@@ -177,7 +174,7 @@ fn suspension_is_answered_without_revoking_again() {
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 #[test]
 fn pending_events_revoke_in_the_order_they_arrived() {
-    use crate::ipc::reason;
+    use crate::session::reason;
     use rightkit_power::{Ack, Event};
     let events = vec![
         Event::Resumed,
@@ -204,7 +201,7 @@ fn pending_events_revoke_in_the_order_they_arrived() {
 #[test]
 fn display_going_off_revokes_after_the_pending_events() {
     use super::Display;
-    use crate::ipc::reason;
+    use crate::session::reason;
     use rightkit_power::{Ack, Event};
     let ack = Ack::default();
     let went_off = Display {

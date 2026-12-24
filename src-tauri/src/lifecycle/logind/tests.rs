@@ -2,7 +2,7 @@
 //! entera contra un logind de pega por una conexión directa (sin bus del
 //! sistema, así que corre igual en Linux y en macOS).
 use super::*;
-use crate::ipc::{Shared, reason};
+use crate::session::{Shared, reason};
 use futures_util::StreamExt;
 use sealedlines_diagnostics::testing::{capture, named};
 use serde_json::Value;
@@ -288,7 +288,7 @@ impl Watched {
         };
         // Ningún almacén se abre aquí: la carpeta no llega a crearse.
         let root = std::env::temp_dir().join("sealedlines-vigilancia-sin-almacenes");
-        let shared = Arc::new(Shared::new(root, None));
+        let shared = Arc::new(crate::setup::compose(root, None));
         let watching = shared.clone();
         std::thread::spawn(move || {
             let ready = || {
@@ -407,19 +407,6 @@ fn watch_ignores_the_lock_of_another_session() {
     assert!(watched.revoked.try_recv().is_err(), "una sola revocación");
 }
 
-/// Sin sesión propia la vigilancia no se establece y dice en qué paso.
-/// Se lanza como las demás, en su hilo: si el logind de pega no contestara,
-/// la prueba fallaría al agotar el margen en vez de esperar para siempre.
-#[test]
-fn watch_without_a_session_of_the_user_fails_at_the_session_step() {
-    let watched = Watched::launch(Table::default(), None);
-    let events = watched.log();
-    let failed = named(&events, "session.monitor_failed");
-    assert_eq!(failed.len(), 1, "{events:?}");
-    assert_eq!(failed[0]["step"], MonitorStep::Session.name());
-    assert!(watched.is_ready.try_recv().is_err());
-}
-
 /// Auditoría 7, hallazgo 5: la suspensión espera a la revocación. El
 /// retraso se toma al establecer la vigilancia, se suelta después de
 /// revocar y se vuelve a tomar al reanudar.
@@ -460,8 +447,11 @@ fn losing_the_signal_stream_ends_the_watch_and_revokes() {
     assert_eq!(revoked[0]["reason"], "monitor_lost");
 }
 
-/// Auditoría 8, B6: una vigilancia que no llega a establecerse también
-/// revoca con `monitor_lost`, y el testigo nunca se enciende.
+/// Auditoría 8, B6: una vigilancia que no llega a establecerse, aquí porque
+/// la persona no tiene sesión propia, dice una vez en qué paso se quedó,
+/// revoca con `monitor_lost` y el testigo nunca se enciende. Se lanza como
+/// las demás, en su hilo: si el logind de pega no contestara, la prueba
+/// fallaría al agotar el margen en vez de esperar para siempre.
 #[test]
 fn watch_that_is_never_established_revokes_as_lost() {
     let watched = Watched::launch(Table::default(), None);
@@ -469,10 +459,9 @@ fn watch_that_is_never_established_revokes_as_lost() {
     assert!(!watched.shared.monitor_is_ready());
     assert!(watched.is_ready.try_recv().is_err());
     let events = watched.log();
-    assert_eq!(
-        named(&events, "session.monitor_failed")[0]["step"],
-        MonitorStep::Session.name()
-    );
+    let failed = named(&events, "session.monitor_failed");
+    assert_eq!(failed.len(), 1, "{events:?}");
+    assert_eq!(failed[0]["step"], MonitorStep::Session.name());
     assert!(named(&events, "session.monitor_ready").is_empty());
 }
 

@@ -1,7 +1,7 @@
 //! Lo que el vigilante decide en cada vuelta, sin ventana: la pérdida del
 //! monitor de energía (auditoría 9, B2 y B3) y el recordatorio de estado.
 use super::*;
-use crate::ipc::tests::{store_is_open, unlocked};
+use crate::session::tests::{store_is_open, unlocked};
 use crate::test_support::scratch;
 use sealedlines_diagnostics::testing::{capture, named};
 use std::cell::Cell;

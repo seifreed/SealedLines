@@ -1,11 +1,15 @@
-//! Construcción de la aplicación: registro de diagnóstico, estado compartido,
-//! ventana, vigilancia de sesión y permisos de la vista web.
+//! Construcción de la aplicación: registro de diagnóstico, composición de la
+//! sesión sobre los adaptadores reales, ventana, vigilancia de sesión y
+//! permisos de la vista web.
 #[cfg(target_os = "linux")]
-use crate::ipc::MAIN_WINDOW;
-use crate::ipc::{self, Shared, notify, reason};
+use crate::MAIN_WINDOW;
+use crate::ipc::{self, announce_lock, notify};
+use crate::session::{Shared, reason};
 use crate::{LOG_TARGET, camera, lifecycle, watchdog};
-use sealedlines_desktop::UiEvent;
-use std::{process::ExitCode, sync::Arc};
+use sealedlines_desktop::{Adapters, Controller, UiEvent, WatchFlag};
+use sealedlines_qr::QrCodes;
+use sealedlines_store::{DiskFiles, SystemClock, SystemEntropy, VaultGate};
+use std::{path::PathBuf, process::ExitCode, sync::Arc};
 use tauri::{Manager, Url};
 
 /// Puerto del servidor de desarrollo de la interfaz (`devUrl` de
@@ -109,13 +113,32 @@ fn navigation_allowed(url: &Url, development: bool) -> bool {
     }
 }
 
+/// Compone la sesión sobre los adaptadores reales: almacenes cifrados bajo
+/// `root`, archivos en disco, reloj y azar del sistema, códigos QR y el
+/// testigo de la vigilancia de sesión, que comparten el núcleo, que lo
+/// consulta antes de abrir un almacén, y la sesión, que lo enciende y lo
+/// apaga. Arranca con el almacén cerrado y sin vigilancia confirmada.
+/// `exports` es la carpeta que propone el diálogo de guardar una salida.
+pub(crate) fn compose(root: PathBuf, exports: Option<PathBuf>) -> Shared {
+    let watch = WatchFlag::default();
+    let controller = Controller::new(Adapters {
+        vaults: Box::new(VaultGate::new(root)),
+        watch: Box::new(watch.clone()),
+        files: Box::new(DiskFiles),
+        clock: Box::new(SystemClock),
+        entropy: Box::new(SystemEntropy),
+        codes: Box::new(QrCodes),
+    });
+    Shared::over(controller, watch, exports)
+}
+
 /// Crea el estado compartido y arranca la vigilancia de sesión.
 fn install(app: &mut tauri::App) -> tauri::Result<()> {
     let root = app.path().app_local_data_dir()?;
     // Sin carpeta de documentos el diálogo de guardar queda a criterio del
     // sistema: no es motivo para no arrancar.
     let exports = app.path().document_dir().ok();
-    let shared = Arc::new(Shared::new(root, exports));
+    let shared = Arc::new(compose(root, exports));
     app.manage(shared.clone());
     #[cfg(target_os = "linux")]
     if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
@@ -170,7 +193,7 @@ fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
         Some(WindowChange::Closed) => {
             window
                 .state::<Arc<Shared>>()
-                .revoke(window.app_handle(), reason::WINDOW_CLOSED);
+                .revoke(reason::WINDOW_CLOSED, || announce_lock(window.app_handle()));
         }
         None => {}
     }
