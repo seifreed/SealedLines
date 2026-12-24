@@ -246,6 +246,24 @@ fn listed(rejection: Error, notice: CodeError) -> bool {
     rejection && notice
 }
 
+/// Códigos que no son del dominio y que la interfaz también traduce:
+/// `MOBILE_INTERNAL` lo envía este crate si no puede escribir una proyección,
+/// y `MOBILE_UNREADABLE` lo pone la propia aplicación cuando no entiende
+/// entera una respuesta del núcleo. Este crate nunca envía el segundo.
+const OWN_CODES: [&str; 2] = ["MOBILE_INTERNAL", "MOBILE_UNREADABLE"];
+
+/// Los códigos propios no pueden confundirse con un rechazo del dominio ni
+/// con un aviso del lector.
+#[test]
+fn own_codes_are_not_domain_codes() {
+    for code in OWN_CODES {
+        assert!(REJECTIONS.iter().all(|rejection| rejection.code() != code));
+        assert!(NOTICES.iter().all(|notice| notice.code() != code));
+    }
+    assert!(crate::UNWRITABLE.contains(OWN_CODES[0]));
+    assert!(!crate::UNWRITABLE.contains(OWN_CODES[1]));
+}
+
 /// La interfaz traduce cada código con sus recursos. `codes.txt` enumera los
 /// que el núcleo puede enviar; las pruebas Java exigen un texto para cada uno.
 #[test]
@@ -255,7 +273,9 @@ fn every_code_the_core_can_send_is_in_the_interface_contract() {
     for rejection in REJECTIONS {
         expected.push_str(&format!("rejected {}\n", rejection.code()));
     }
-    expected.push_str("rejected MOBILE_INTERNAL\n");
+    for code in OWN_CODES {
+        expected.push_str(&format!("rejected {code}\n"));
+    }
     for notice in NOTICES {
         expected.push_str(&format!("notice {}\n", notice.code()));
     }

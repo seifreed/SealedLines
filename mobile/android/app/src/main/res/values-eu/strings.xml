@@ -76,6 +76,7 @@
     <string name="reject_proto_consent_required">Berretsi tarte osoa ikusgai geratuko dela</string>
     <string name="reject_proto_filler">Posizio hori betegarria da: ez dago partekatzeko mezurik</string>
     <string name="reject_mobile_internal">Ezin izan da emaitza erakutsi</string>
+    <string name="reject_mobile_unreadable">Aplikazioak ez du egiaztapenaren emaitza ulertzen. Entrega ez da egiaztatutzat jotzen</string>
     <string name="reject_unknown">Ezin izan da entrega egiaztatu</string>
 
     <!-- Avisos del lector de códigos, por código -->

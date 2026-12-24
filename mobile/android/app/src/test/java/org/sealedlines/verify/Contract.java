@@ -18,7 +18,8 @@ final class Contract {
             if (input == null) {
                 throw new IllegalArgumentException("Falta el ejemplo " + name);
             }
-            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+            return new String(
+                    BoundedInput.read(input, Integer.MAX_VALUE), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

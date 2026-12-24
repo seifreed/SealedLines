@@ -18,8 +18,14 @@ final class Report {
         REJECTED
     }
 
-    /** Código de un resultado que esta aplicación no sabe leer. */
+    /** Código con el que el núcleo avisa de que no pudo escribir su respuesta. */
     static final String INTERNAL = "MOBILE_INTERNAL";
+
+    /**
+     * Código propio de esta aplicación: la respuesta del núcleo no se entiende
+     * entera. Nunca lo envía el núcleo.
+     */
+    static final String UNREADABLE = "MOBILE_UNREADABLE";
 
     /** Una posición del recibo: revelada, con alias y texto, o privada. */
     static final class Line {
@@ -60,44 +66,74 @@ final class Report {
         return new Report(Status.REJECTED, "", new ArrayList<>(), code, "");
     }
 
+    /** Respuesta del núcleo ya leída; lo que no se entiende entero es un rechazo. */
     static Report parse(String json) {
-        try {
-            return from(new JSONObject(json));
-        } catch (JSONException e) {
-            return rejected(INTERNAL);
+        if (json == null) {
+            return rejected(UNREADABLE);
         }
+        JSONObject parsed;
+        try {
+            parsed = new JSONObject(json);
+        } catch (JSONException e) {
+            return rejected(UNREADABLE);
+        }
+        return from(parsed);
     }
 
     /** Veredicto ya separado de su JSON; `null` es un resultado ilegible. */
     static Report from(JSONObject json) {
-        String status = json == null ? "" : json.optString("status");
-        String receiptId = json == null ? "" : json.optString("receiptId");
-        if ("verified".equals(status) && !receiptId.isEmpty()) {
-            return new Report(Status.VERIFIED, receiptId, lines(json.optJSONArray("lines")), "", "");
+        try {
+            return read(Fields.of(json));
+        } catch (Fields.Unreadable e) {
+            return rejected(UNREADABLE);
         }
-        if ("unsupported".equals(status)) {
-            return new Report(
-                    Status.UNSUPPORTED, "", new ArrayList<>(), "", json.optString("kind"));
-        }
-        if ("rejected".equals(status)) {
-            return rejected(json.optString("code", INTERNAL));
-        }
-        return rejected(INTERNAL);
     }
 
-    private static List<Line> lines(JSONArray array) {
+    static Report read(Fields fields) throws Fields.Unreadable {
+        switch (fields.text("status")) {
+            case "verified":
+                fields.only("status", "receiptId", "lines");
+                return new Report(
+                        Status.VERIFIED,
+                        fields.name("receiptId"),
+                        lines(fields.list("lines")),
+                        "",
+                        "");
+            case "unsupported":
+                fields.only("status", "kind");
+                return new Report(
+                        Status.UNSUPPORTED, "", new ArrayList<>(), "", fields.name("kind"));
+            case "rejected":
+                fields.only("status", "code");
+                return rejected(fields.name("code"));
+            default:
+                throw new Fields.Unreadable();
+        }
+    }
+
+    /**
+     * Todas las posiciones del recibo, de la 1 en adelante y sin saltos, como
+     * las escribe el núcleo. Una sola que no se entienda invalida el informe:
+     * saltársela enseñaría como comprobado un recibo distinto del firmado.
+     */
+    private static List<Line> lines(JSONArray array) throws Fields.Unreadable {
+        if (array.length() == 0) {
+            throw new Fields.Unreadable();
+        }
         List<Line> lines = new ArrayList<>();
-        for (int i = 0; array != null && i < array.length(); i++) {
-            JSONObject line = array.optJSONObject(i);
-            if (line == null) {
-                continue;
+        for (int i = 0; i < array.length(); i++) {
+            Fields line = Fields.of(array.optJSONObject(i));
+            line.only("position", "alias", "text");
+            if (line.integer("position") != i + 1) {
+                throw new Fields.Unreadable();
             }
-            boolean revealed = line.has("text");
+            // Revelada trae alias y texto; privada, ninguno de los dos.
+            boolean revealed = line.has("alias") || line.has("text");
             lines.add(
                     new Line(
-                            line.optInt("position"),
-                            revealed ? line.optString("alias") : null,
-                            revealed ? line.optString("text") : null));
+                            i + 1,
+                            revealed ? line.text("alias") : null,
+                            revealed ? line.text("text") : null));
         }
         return lines;
     }

@@ -43,6 +43,8 @@ final class Texts {
                 return R.string.reject_proto_filler;
             case Report.INTERNAL:
                 return R.string.reject_mobile_internal;
+            case Report.UNREADABLE:
+                return R.string.reject_mobile_unreadable;
             default:
                 return R.string.reject_unknown;
         }
@@ -79,6 +81,21 @@ final class Texts {
                 return R.string.unsupported_request;
             default:
                 return R.string.unsupported_other;
+        }
+    }
+
+    /** Recurso del resultado de un cotejo; 0 si todavía no se ha cotejado. */
+    static int comparison(Comparison comparison) {
+        switch (comparison.status) {
+            case MATCHED:
+                return R.string.compare_matched;
+            case MISMATCH:
+            case FAILED:
+                return rejection(comparison.code);
+            case UNAVAILABLE:
+                return R.string.compare_unavailable;
+            default:
+                return 0;
         }
     }
 

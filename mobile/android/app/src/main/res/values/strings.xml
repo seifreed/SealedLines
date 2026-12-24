@@ -85,6 +85,7 @@
     <string name="reject_proto_consent_required">Confirma que todo el tramo quedará visible</string>
     <string name="reject_proto_filler">Esa posición es de relleno: no hay ningún mensaje que compartir</string>
     <string name="reject_mobile_internal">No se pudo mostrar el resultado</string>
+    <string name="reject_mobile_unreadable">La aplicación no entiende el resultado de la comprobación. La entrega no se da por comprobada</string>
     <string name="reject_unknown">No se pudo comprobar la entrega</string>
 
     <!-- Avisos del lector de códigos, por código -->

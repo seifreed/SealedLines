@@ -11,14 +11,16 @@ final class Comparison {
         MATCHED,
         MISMATCH,
         /** No hay ningún recibo comprobado con el que cotejar. */
-        UNAVAILABLE
+        UNAVAILABLE,
+        /** El cotejo no se pudo hacer o su respuesta no se entiende. */
+        FAILED
     }
 
     static final Comparison NONE = new Comparison(Status.NONE, "");
     private static final Comparison UNAVAILABLE = new Comparison(Status.UNAVAILABLE, "");
 
     final Status status;
-    /** Código del rechazo si las referencias difieren; vacío en otro caso. */
+    /** Código del rechazo si las referencias difieren o el cotejo falla; si no, vacío. */
     final String code;
 
     private Comparison(Status status, String code) {
@@ -26,20 +28,33 @@ final class Comparison {
         this.code = code;
     }
 
+    /** Cotejo que no se pudo hacer, con el código de su motivo. */
+    static Comparison failed(String code) {
+        return new Comparison(Status.FAILED, code);
+    }
+
+    /** Respuesta del núcleo ya leída; la que no se entiende nunca es una coincidencia. */
     static Comparison parse(String json) {
-        JSONObject compared;
         try {
-            compared = new JSONObject(json);
-        } catch (JSONException e) {
-            return UNAVAILABLE;
+            return read(Fields.of(json == null ? null : new JSONObject(json)));
+        } catch (JSONException | Fields.Unreadable e) {
+            return failed(Report.UNREADABLE);
         }
-        switch (compared.optString("status")) {
+    }
+
+    private static Comparison read(Fields compared) throws Fields.Unreadable {
+        switch (compared.text("status")) {
             case "matched":
+                compared.only("status");
                 return new Comparison(Status.MATCHED, "");
             case "mismatch":
-                return new Comparison(Status.MISMATCH, compared.optString("code"));
-            default:
+                compared.only("status", "code");
+                return new Comparison(Status.MISMATCH, compared.name("code"));
+            case "unavailable":
+                compared.only("status");
                 return UNAVAILABLE;
+            default:
+                throw new Fields.Unreadable();
         }
     }
 }

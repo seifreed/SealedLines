@@ -71,44 +71,8 @@
         </LinearLayout>
     </ScrollView>
 
-    <!-- Lectura con la cámara -->
-    <LinearLayout
-        android:id="@+id/scan"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:accessibilityPaneTitle="@string/scan_title"
-        android:orientation="vertical"
-        android:padding="20dp"
-        android:visibility="gone">
-
-        <TextView
-            style="@style/Heading"
-            android:text="@string/scan_title" />
-
-        <TextView
-            style="@style/Body"
-            android:text="@string/scan_hint" />
-
-        <TextView
-            android:id="@+id/scan_status"
-            style="@style/Body"
-            android:accessibilityLiveRegion="polite"
-            android:text="@string/scan_waiting"
-            android:textStyle="bold" />
-
-        <FrameLayout
-            android:id="@+id/preview"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_marginBottom="12dp"
-            android:layout_weight="1"
-            android:contentDescription="@string/camera_preview" />
-
-        <Button
-            android:id="@+id/scan_cancel"
-            style="@style/Action"
-            android:text="@string/scan_cancel" />
-    </LinearLayout>
+    <!-- Lectura con la cámara: `pane_scan` tiene una disposición por orientación -->
+    <include layout="@layout/pane_scan" />
 
     <!-- Veredicto -->
     <ScrollView
@@ -126,8 +90,7 @@
 
             <TextView
                 android:id="@+id/verdict"
-                style="@style/Heading"
-                android:accessibilityLiveRegion="polite" />
+                style="@style/Heading" />
 
             <TextView
                 android:id="@+id/verdict_body"
