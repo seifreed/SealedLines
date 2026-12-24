@@ -1,0 +1,151 @@
+#!/bin/sh
+# Compila «SealedLines Verify» para iOS: el núcleo Rust para el iPhone y para
+# el simulador, empaquetado en `target/ios/SealedLinesCore.xcframework`, y
+# después la aplicación, con sus pruebas, en un simulador y sin firmar. Queda
+# fuera de `scripts/check.sh` porque necesita macOS y Xcode. No firma, no
+# instala en ningún teléfono y no publica nada.
+#
+#   sh scripts/ios.sh          núcleo, aplicación y pruebas en un simulador
+#   sh scripts/ios.sh --core   solo el núcleo: se queda en el xcframework
+#
+# Sin `--core` crea un simulador propio, lo usa por su identificador y lo borra
+# al terminar; no toca ningún otro. Con IOS_SIMULATOR_UDID=<identificador> usa
+# ese simulador y no lo borra.
+#
+# La versión mayor mínima de Xcode se lee de `scripts/tools.properties` y la de
+# Rust de `rust-toolchain.toml`. El núcleo se compila con el destino de
+# despliegue por omisión de Rust, el más bajo que admite: así sirve para
+# cualquier versión mínima de iOS que fije el proyecto de Xcode.
+set -eu
+
+# Destinos de Rust. El primero es el iPhone; los otros dos son el simulador en
+# un Mac con Apple Silicon y en uno con Intel, que van juntos en un binario.
+device_target=aarch64-apple-ios
+simulator_targets="aarch64-apple-ios-sim x86_64-apple-ios"
+package=sealedlines-ios
+built=libsealedlines_ios.a
+library=libSealedLinesCore.a
+scheme=SealedLinesVerify
+
+core_only=
+for option in "$@"; do
+  case "$option" in
+    --core) core_only=1 ;;
+    *)
+      printf '%s\n' "Uso: sh scripts/ios.sh [--core]" >&2
+      exit 2
+      ;;
+  esac
+done
+
+fail() {
+  printf '%s\n' "$1" >&2
+  exit 1
+}
+
+[ "$(uname -s)" = Darwin ] ||
+  fail "El verificador de iOS solo se compila en macOS con Xcode (este sistema es $(uname -s))."
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+for tool in xcodebuild xcrun lipo nm rustup cargo; do
+  command -v "$tool" >/dev/null 2>&1 ||
+    fail "Falta $tool. Hacen falta Xcode (con sus herramientas de línea de órdenes) y rustup."
+done
+xcode_minimum=$(sh scripts/version.sh xcode)
+# `xcodebuild -version` falla si solo están las herramientas de línea de
+# órdenes, sin Xcode: no hay SDK de iOS con el que compilar.
+xcode=$(xcodebuild -version 2>/dev/null | sed -n 's/^Xcode //p' || true)
+[ -n "$xcode" ] ||
+  fail "No hay un Xcode activo. Instálalo y elígelo con: sudo xcode-select -s /Applications/Xcode.app"
+[ "${xcode%%.*}" -ge "$xcode_minimum" ] ||
+  fail "Hace falta Xcode $xcode_minimum o posterior (instalado: $xcode)."
+project=mobile/ios/$scheme.xcodeproj
+[ -n "$core_only" ] || [ -d "$project" ] ||
+  fail "No existe $project. Para compilar solo el núcleo: sh scripts/ios.sh --core"
+
+# Un destino de despliegue heredado (por ejemplo, de una fase de Xcode) no
+# decide el del núcleo.
+unset IPHONEOS_DEPLOYMENT_TARGET
+
+printf '%s\n' "Núcleo Rust para iOS (Xcode $xcode)"
+for target in $device_target $simulator_targets; do
+  rustup target add "$target" >/dev/null
+  cargo build --locked --release -p "$package" --target "$target"
+done
+
+output=$root/target/ios
+framework=$output/SealedLinesCore.xcframework
+rm -rf "$output/core" "$framework"
+mkdir -p "$output/core/device" "$output/core/simulator" "$output/core/headers"
+cp mobile/ios/Core/sealedlines.h mobile/ios/Core/module.modulemap "$output/core/headers/"
+cp "target/$device_target/release/$built" "$output/core/device/$library"
+simulator_slices=
+for target in $simulator_targets; do
+  simulator_slices="$simulator_slices target/$target/release/$built"
+done
+# shellcheck disable=SC2086 # Una ruta por destino, sin espacios.
+lipo -create $simulator_slices -output "$output/core/simulator/$library"
+xcodebuild -create-xcframework \
+  -library "$output/core/device/$library" -headers "$output/core/headers" \
+  -library "$output/core/simulator/$library" -headers "$output/core/headers" \
+  -output "$framework"
+
+# Lo que declara la cabecera es lo que debe exportar cada segmento, ni más ni
+# menos: un símbolo `sealedlines_` de más o de menos es un fallo.
+declared=$(sed -n 's/^[a-z].*[ *]\(sealedlines_[a-z_]*\)(.*;$/\1/p' mobile/ios/Core/sealedlines.h | sort)
+[ -n "$declared" ] || fail "No se leyó ninguna función de mobile/ios/Core/sealedlines.h."
+# check_slice <carpeta del xcframework> <arquitectura>...
+check_slice() {
+  slice=$framework/$1
+  shift
+  for file in "$library" Headers/sealedlines.h Headers/module.modulemap; do
+    [ -f "$slice/$file" ] || fail "El xcframework no lleva ${slice##*/}/$file."
+  done
+  [ "$(lipo -archs "$slice/$library" | wc -w | tr -d ' ')" -eq $# ] ||
+    fail "${slice##*/} lleva otras arquitecturas: $(lipo -archs "$slice/$library")"
+  for architecture in "$@"; do
+    lipo "$slice/$library" -verify_arch "$architecture" ||
+      fail "${slice##*/} no lleva la arquitectura $architecture."
+    exported=$(nm -gU -arch "$architecture" "$slice/$library" 2>/dev/null |
+      sed -n 's/^.* T _\(sealedlines_.*\)$/\1/p' | sort)
+    [ "$exported" = "$declared" ] || {
+      printf '%s\n' "${slice##*/} ($architecture) no exporta lo que declara la cabecera:" >&2
+      printf '%s\n' "$exported" >&2
+      exit 1
+    }
+  done
+}
+check_slice ios-arm64 arm64
+check_slice ios-arm64_x86_64-simulator arm64 x86_64
+printf '%s\n' "SealedLinesCore.xcframework: iPhone (arm64) y simulador (arm64, x86_64), con $(printf '%s\n' "$declared" | wc -l | tr -d ' ') funciones cada uno"
+if command -v sha256sum >/dev/null 2>&1; then
+  (cd "$framework" && sha256sum "ios-arm64/$library" "ios-arm64_x86_64-simulator/$library")
+else
+  (cd "$framework" && shasum -a 256 "ios-arm64/$library" "ios-arm64_x86_64-simulator/$library")
+fi
+[ -z "$core_only" ] || exit 0
+
+printf '%s\n' "Aplicación y pruebas en un simulador, sin firmar"
+simulator=${IOS_SIMULATOR_UDID:-}
+created=
+remove_simulator() {
+  [ -z "$created" ] || xcrun simctl delete "$created" >/dev/null 2>&1 || true
+}
+trap remove_simulator EXIT
+trap 'exit 1' HUP INT TERM
+if [ -z "$simulator" ]; then
+  # El modelo de iPhone más reciente que conoce este Xcode, con el sistema más
+  # reciente instalado que admita (lo elige `simctl`).
+  model=$(xcrun simctl list devicetypes | sed -n 's/^iPhone.*(\(com\.apple\.CoreSimulator\.SimDeviceType\.[^)]*\))$/\1/p' | head -n 1)
+  [ -n "$model" ] || fail "Este Xcode no ofrece ningún modelo de iPhone para el simulador."
+  created=$(xcrun simctl create "SealedLinesVerify-$$" "$model") ||
+    fail "No se pudo crear el simulador. Instala un sistema de iOS en Xcode > Settings > Components."
+  simulator=$created
+fi
+xcodebuild test \
+  -project "$project" -scheme "$scheme" \
+  -destination "platform=iOS Simulator,id=$simulator" \
+  -derivedDataPath "$output/DerivedData" \
+  CODE_SIGNING_ALLOWED=NO
+printf '%s\n' "SealedLines Verify para iOS: compilada y probada en el simulador $simulator"

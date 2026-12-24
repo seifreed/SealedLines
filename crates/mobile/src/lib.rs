@@ -5,35 +5,15 @@
 //!
 //! Lo único `unsafe` del crate son los atributos `export_name` que publican
 //! las funciones nativas con el nombre que busca la máquina virtual; no hay
-//! ningún bloque `unsafe`. Las reglas viven en [`session`], que lo prohíbe.
-mod session;
-
+//! ningún bloque `unsafe`. Las reglas y el JSON de cada respuesta son de
+//! `sealedlines-verifier`, el mismo núcleo que enlaza el verificador de iOS.
 use jni::{
     EnvUnowned,
     errors::{Error, ThrowRuntimeExAndDefault},
     objects::{JByteArray, JClass, JString},
     sys::jint,
 };
-use serde::Serialize;
-use session::Session;
-use std::sync::{Mutex, MutexGuard, PoisonError};
-
-/// Única sesión del proceso: vive en memoria y se vacía con `reset`.
-static SESSION: Mutex<Option<Session>> = Mutex::new(None);
-
-/// Respuesta si una proyección no pudiera escribirse como JSON.
-const UNWRITABLE: &str = r#"{"status":"rejected","code":"MOBILE_INTERNAL"}"#;
-
-/// Sesión en curso. Un hilo que fallara con el candado tomado no deja a los
-/// demás sin sesión: su estado sigue siendo coherente tras cada operación.
-fn session() -> MutexGuard<'static, Option<Session>> {
-    SESSION.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// Proyección como JSON para la interfaz.
-fn json(projection: &impl Serialize) -> String {
-    serde_json::to_string(projection).unwrap_or_else(|_| UNWRITABLE.to_owned())
-}
+use sealedlines_verifier as verifier;
 
 /// `Core.fileLimit()`: bytes que la interfaz lee de un archivo como máximo.
 /// Uno más que el límite del formato, para que el exceso lo rechace el núcleo.
@@ -42,7 +22,7 @@ pub extern "system" fn file_limit<'caller>(
     _env: EnvUnowned<'caller>,
     _class: JClass<'caller>,
 ) -> jint {
-    jint::try_from(session::FILE_LIMIT).unwrap_or(jint::MAX)
+    jint::try_from(verifier::FILE_LIMIT).unwrap_or(jint::MAX)
 }
 
 /// `Core.pixelLimit()`: píxeles que admite el lector en una imagen de cámara.
@@ -51,7 +31,7 @@ pub extern "system" fn pixel_limit<'caller>(
     _env: EnvUnowned<'caller>,
     _class: JClass<'caller>,
 ) -> jint {
-    jint::try_from(session::PIXEL_LIMIT).unwrap_or(jint::MAX)
+    jint::try_from(verifier::PIXEL_LIMIT).unwrap_or(jint::MAX)
 }
 
 /// `Core.openFile(byte[])`: veredicto de un archivo de intercambio.
@@ -63,8 +43,7 @@ pub extern "system" fn open_file<'caller>(
 ) -> JString<'caller> {
     env.with_env(|env| -> Result<_, Error> {
         let bytes = env.convert_byte_array(&bytes)?;
-        let report = session().get_or_insert_default().open(&bytes);
-        JString::from_str(env, json(&report))
+        JString::from_str(env, verifier::open_file(&bytes))
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
@@ -81,11 +60,8 @@ pub extern "system" fn scan_frame<'caller>(
 ) -> JString<'caller> {
     env.with_env(|env| -> Result<_, Error> {
         let luma = env.convert_byte_array(&luma)?;
-        let scan =
-            session()
-                .get_or_insert_default()
-                .scan(i64::from(width), i64::from(height), &luma);
-        JString::from_str(env, json(&scan))
+        let scan = verifier::scan_frame(i64::from(width), i64::from(height), &luma);
+        JString::from_str(env, scan)
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
@@ -100,8 +76,7 @@ pub extern "system" fn compare<'caller>(
 ) -> JString<'caller> {
     env.with_env(|env| -> Result<_, Error> {
         let reference = reference.try_to_string(env)?;
-        let compared = session().get_or_insert_default().compare(&reference);
-        JString::from_str(env, json(&compared))
+        JString::from_str(env, verifier::compare(&reference))
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
@@ -109,5 +84,5 @@ pub extern "system" fn compare<'caller>(
 /// `Core.reset()`: olvida el recibo comprobado y la lectura en curso.
 #[unsafe(export_name = "Java_org_sealedlines_verify_Core_reset")]
 pub extern "system" fn reset<'caller>(_env: EnvUnowned<'caller>, _class: JClass<'caller>) {
-    *session() = None;
+    verifier::reset();
 }
