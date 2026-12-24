@@ -234,6 +234,16 @@ it("intercambios: bloquear retira la vista en el acto y, si el núcleo no respon
   await answer("status", marked);
   expect(refreshed).toBe(true);
   expect(result.current.view.screen.type).toBe("home");
+  // La señal de actividad llega al núcleo: no hay que repetirla en cada gesto.
+  let signalled: boolean | null = null;
+  act(() => {
+    void result.current.act({ type: "interact" }, "probe").then((sent) => {
+      signalled = sent;
+    });
+  });
+  await answer("interact", marked);
+  expect(signalled).toBe(true);
+  expect(result.current.view.screen.type).toBe("home");
   // Lo que la persona pida después sí trae su resultado.
   act(() => result.current.send({ type: "list", page: 0 }));
   await answer("list", cases);

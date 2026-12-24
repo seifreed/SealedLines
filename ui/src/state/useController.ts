@@ -24,8 +24,8 @@ import {
 } from "./localNotes";
 
 /**
- * Envía una acción al núcleo; resuelve a `true` si su respuesta se aplicó.
- * Sin `origin`, la pide la persona.
+ * Envía una acción al núcleo; resuelve a `true` si el núcleo la atendió y su
+ * respuesta seguía valiendo al llegar. Sin `origin`, la pide la persona.
  */
 export type Act = (action: Action, origin?: Origin) => Promise<boolean>;
 
@@ -86,6 +86,10 @@ type Outcome =
   | "withheld"
   /** El adaptador lo rechazó. */
   | "failed";
+
+/** El núcleo lo atendió y su respuesta seguía valiendo al llegar. */
+const answered = (outcome: Outcome) =>
+  outcome === "applied" || outcome === "withheld";
 
 /**
  * Los intercambios con el núcleo. Cada respuesta que sigue valiendo se
@@ -150,7 +154,7 @@ function useExchanges() {
       await flights.idle();
       const outcome = await exchange({ type: "status" }, "probe");
       if (outcome !== "skipped" && outcome !== "stale")
-        return outcome !== "failed";
+        return answered(outcome);
     }
   }, [flights, exchange]);
 
@@ -178,7 +182,7 @@ export function useController(): Controller {
 
   const act = useCallback<Act>(
     async (action, origin = "person") =>
-      (await exchange(action, origin)) === "applied",
+      answered(await exchange(action, origin)),
     [exchange],
   );
 
