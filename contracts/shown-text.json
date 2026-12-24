@@ -1,9 +1,15 @@
 {
   "description": "Texto de un mensaje o de un alias tal como debe enseñarlo cualquier verificador: los caracteres que no se ven o que cambian el orden de lectura se sustituyen por su código. Lo comprueban el núcleo Rust, verify/ (Node y página), la interfaz de escritorio y Android.",
   "marked": [
-    "U+0000-U+0008", "U+000B-U+001F", "U+007F-U+009F", "U+061C", "U+200B-U+200F",
-    "U+2028-U+202E", "U+2060-U+2069", "U+FEFF"
+    "U+0000-U+0008", "U+000B-U+001F", "U+007F-U+009F", "U+00AD", "U+034F", "U+061C",
+    "U+115F-U+1160", "U+17B4-U+17B5", "U+180B-U+180F", "U+200B-U+200F", "U+2028-U+202E",
+    "U+2060-U+206F", "U+3164", "U+FE00-U+FE0D", "U+FEFF", "U+FFA0", "U+FFF0-U+FFFB",
+    "U+1BCA0-U+1BCA3", "U+1D173-U+1D17A", "U+E0000-U+E0FFF"
   ],
+  "unmarked": {
+    "description": "Lo que se deja pasar a sabiendas (decisión 0038): los selectores de presentación de texto y de emoji, que no pintan nada por sí solos y acompañan a casi todo emoji.",
+    "codes": ["U+FE0E", "U+FE0F"]
+  },
   "cases": [
     { "name": "texto corriente", "text": "Hola, ¿qué tal?", "segments": [{ "text": "Hola, ¿qué tal?" }] },
     { "name": "vacío", "text": "", "segments": [] },
@@ -16,8 +22,21 @@
     { "name": "separadores de línea y de párrafo", "text": "a\u2028b\u2029c", "segments": [{ "text": "a" }, { "code": "U+2028" }, { "text": "b" }, { "code": "U+2029" }, { "text": "c" }] },
     { "name": "controles C0, DEL y C1", "text": "a\u0000\u001b[2J\r\u007f\u0085\u009b", "segments": [{ "text": "a" }, { "code": "U+0000" }, { "code": "U+001B" }, { "text": "[2J" }, { "code": "U+000D" }, { "code": "U+007F" }, { "code": "U+0085" }, { "code": "U+009B" }] },
     { "name": "unión de palabras y operadores invisibles", "text": "\u2060\u2064\u2065", "segments": [{ "code": "U+2060" }, { "code": "U+2064" }, { "code": "U+2065" }] },
-    { "name": "vecinos de fuera de cada rango", "text": "\u200a\u2010\u2027\u202f\u205f\u206a\u061b\u061d\u00a0\ufefe\uff00", "segments": [{ "text": "\u200a\u2010\u2027\u202f\u205f\u206a\u061b\u061d\u00a0\ufefe\uff00" }] },
+    { "name": "vecinos de fuera de cada rango", "text": "\u200a\u2010\u2027\u202f\u205f\u2070\u061b\u061d\u00a0\u00ac\u00ae\u115e\u1161\u17b3\u17b6\u180a\u1810\u3163\u3165\ufe10\ufefe\uff00\uff9f\uffa1\uffef\ufffc\ud82f\udc9f\ud834\udd72\ud834\udd7b", "segments": [{ "text": "\u200a\u2010\u2027\u202f\u205f\u2070\u061b\u061d\u00a0\u00ac\u00ae\u115e\u1161\u17b3\u17b6\u180a\u1810\u3163\u3165\ufe10\ufefe\uff00\uff9f\uffa1\uffef\ufffc\ud82f\udc9f\ud834\udd72\ud834\udd7b" }] },
     { "name": "escritura de derecha a izquierda sin controles", "text": "שלום עולם", "segments": [{ "text": "שלום עולם" }] },
-    { "name": "fuera del plano básico", "text": "ok 👍\u202e", "segments": [{ "text": "ok 👍" }, { "code": "U+202E" }] }
+    { "name": "fuera del plano básico", "text": "ok 👍\u202e", "segments": [{ "text": "ok 👍" }, { "code": "U+202E" }] },
+    { "name": "guion opcional", "text": "pa\u00adgo", "segments": [{ "text": "pa" }, { "code": "U+00AD" }, { "text": "go" }] },
+    { "name": "unión de grafemas y vocales jemeres que no se pintan", "text": "a\u034fb\u17b4\u17b5", "segments": [{ "text": "a" }, { "code": "U+034F" }, { "text": "b" }, { "code": "U+17B4" }, { "code": "U+17B5" }] },
+    { "name": "rellenos de hangul", "text": "a\u115f\u1160b\u3164c\uffa0", "segments": [{ "text": "a" }, { "code": "U+115F" }, { "code": "U+1160" }, { "text": "b" }, { "code": "U+3164" }, { "text": "c" }, { "code": "U+FFA0" }] },
+    { "name": "separador vocálico y selectores mongoles", "text": "\u180ba\u180e\u180f", "segments": [{ "code": "U+180B" }, { "text": "a" }, { "code": "U+180E" }, { "code": "U+180F" }] },
+    { "name": "controles de formato en desuso", "text": "a\u206a\u206fb", "segments": [{ "text": "a" }, { "code": "U+206A" }, { "code": "U+206F" }, { "text": "b" }] },
+    { "name": "anotación interlineal y reservados que no se pintan", "text": "\ufff0\ufff8\ufff9a\ufffab\ufffb", "segments": [{ "code": "U+FFF0" }, { "code": "U+FFF8" }, { "code": "U+FFF9" }, { "text": "a" }, { "code": "U+FFFA" }, { "text": "b" }, { "code": "U+FFFB" }] },
+    { "name": "texto oculto con etiquetas", "text": "ok\udb40\udc68\udb40\udc69\udb40\udc01\udb40\udc00", "segments": [{ "text": "ok" }, { "code": "U+E0068" }, { "code": "U+E0069" }, { "code": "U+E0001" }, { "code": "U+E0000" }] },
+    { "name": "bandera de subdivisión: se ve la bandera y se nombran sus etiquetas", "text": "🏴\udb40\udc67\udb40\udc62\udb40\udc65\udb40\udc6e\udb40\udc67\udb40\udc7f", "segments": [{ "text": "🏴" }, { "code": "U+E0067" }, { "code": "U+E0062" }, { "code": "U+E0065" }, { "code": "U+E006E" }, { "code": "U+E0067" }, { "code": "U+E007F" }] },
+    { "name": "emoji compuesto: la unión de ancho cero se nombra", "text": "👩\u200d💻", "segments": [{ "text": "👩" }, { "code": "U+200D" }, { "text": "💻" }] },
+    { "name": "selectores de presentación de emoji y de texto se conservan", "text": "❤\ufe0f ☎\ufe0e 1\ufe0f\u20e3", "segments": [{ "text": "❤\ufe0f ☎\ufe0e 1\ufe0f\u20e3" }] },
+    { "name": "los demás selectores de variación", "text": "a\ufe00\ufe0d\udb40\udd00\udb40\uddef", "segments": [{ "text": "a" }, { "code": "U+FE00" }, { "code": "U+FE0D" }, { "code": "U+E0100" }, { "code": "U+E01EF" }] },
+    { "name": "controles de taquigrafía y de notación musical", "text": "\ud82f\udca0\ud82f\udca3\ud834\udd73\ud834\udd7a", "segments": [{ "code": "U+1BCA0" }, { "code": "U+1BCA3" }, { "code": "U+1D173" }, { "code": "U+1D17A" }] },
+    { "name": "último reservado del bloque de etiquetas", "text": "a\udb43\udfff", "segments": [{ "text": "a" }, { "code": "U+E0FFF" }] }
   ]
 }
