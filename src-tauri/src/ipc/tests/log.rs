@@ -1,8 +1,7 @@
 //! Lo que el adaptador deja en el registro: motivos, avisos y su componente, sin redactar
 //! porque solo son palabras fijas.
 use super::super::*;
-use super::serde_json_text;
-use crate::setup::platform;
+use crate::test_support::logged_json;
 use sealedlines_diagnostics::testing::{capture, named};
 
 const REASONS: [&str; 8] = [
@@ -47,7 +46,7 @@ fn each_revocation_reason_is_logged_unredacted() {
         .map(|event| event["reason"].as_str().unwrap().to_owned())
         .collect();
     assert_eq!(logged, reasons);
-    let text = serde_json_text(&events);
+    let text = logged_json(&events);
     assert!(!text.contains("[redacted]"), "{text}");
 }
 
@@ -62,7 +61,7 @@ fn notice_that_does_not_reach_the_interface_notes_which_it_was() {
         .map(|event| event["kind"].clone())
         .collect();
     assert_eq!(kinds, ["privacy-lock", "vault-status"]);
-    let text = serde_json_text(&events);
+    let text = logged_json(&events);
     assert!(!text.contains("[redacted]"), "{text}");
 }
 
@@ -77,23 +76,9 @@ fn only_the_main_window_is_authorized_and_the_rejection_does_not_name_it() {
     assert_eq!(refused.len(), 2);
     assert_eq!(refused[0]["level"], "WARN");
     assert_eq!(refused[1]["command"], "report_ui_error");
-    let text = serde_json_text(&events);
+    let text = logged_json(&events);
     assert!(!text.contains("[redacted]"), "{text}");
     assert!(!text.contains("otra"));
-}
-
-#[test]
-fn start_notes_version_and_platform_unredacted() {
-    let ((), events) = capture(|| {
-        tracing::info!(
-            event_name = "app.started",
-            version = env!("CARGO_PKG_VERSION"),
-            platform = platform().as_str(),
-            "Aplicación iniciada"
-        );
-    });
-    assert_eq!(events[0]["platform"], platform().as_str());
-    assert_eq!(events[0]["version"], env!("CARGO_PKG_VERSION"));
 }
 
 #[test]

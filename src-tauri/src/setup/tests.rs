@@ -1,5 +1,8 @@
+//! Lo que el arranque deja en el registro, con las funciones que lo anotan
+//! en producción.
 use super::*;
-use sealedlines_diagnostics::testing::capture;
+use crate::test_support::logged_json;
+use sealedlines_diagnostics::testing::{capture, named};
 
 #[test]
 fn start_failure_leaves_only_a_fixed_word() {
@@ -31,19 +34,27 @@ fn start_failure_leaves_only_a_fixed_word() {
     ];
     for (error, token) in cases {
         assert_eq!(start_error_token(&error), token);
-        let ((), events) = capture(|| {
-            tracing::error!(
-                event_name = "app.start_failed",
-                error_type = start_error_token(&error),
-                "No se pudo iniciar SealedLines"
-            );
-        });
-        assert_eq!(events[0]["error_type"], token);
-        let text = serde_json_text(&events);
-        assert!(!text.contains("CENTINELA") && !text.contains("[redacted]"));
+        let ((), events) = capture(|| log_start_failed(&error));
+        let failed = named(&events, "app.start_failed");
+        assert_eq!(failed.len(), 1);
+        assert_eq!(failed[0]["error_type"], token);
+        assert_eq!(failed[0]["level"], "ERROR");
+        assert_eq!(failed[0]["component"], "sealedlines");
+        let text = logged_json(&events);
+        assert!(!text.contains("CENTINELA") && !text.contains("secreto"));
+        assert!(!text.contains("[redacted]"), "{text}");
     }
 }
 
-fn serde_json_text<T: std::fmt::Debug>(events: &[T]) -> String {
-    format!("{events:?}")
+/// El arranque anota versión y plataforma tal cual: son palabras fijas y no
+/// hay nada que ocultar en ellas.
+#[test]
+fn start_notes_version_and_platform_unredacted() {
+    let ((), events) = capture(log_started);
+    let started = named(&events, "app.started");
+    assert_eq!(started.len(), 1);
+    assert_eq!(started[0]["platform"], platform().as_str());
+    assert_eq!(started[0]["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(started[0]["component"], "sealedlines");
+    assert!(!logged_json(&events).contains("[redacted]"));
 }
