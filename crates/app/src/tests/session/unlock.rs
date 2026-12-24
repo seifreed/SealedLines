@@ -6,6 +6,7 @@ use crate::{
     ports::StoreGate as _,
     test_support::{GateCall, MemoryGate},
 };
+use sealedlines_diagnostics::testing::{capture, named};
 
 #[test]
 fn phrase_at_the_limits_of_the_policy_is_kept_as_written() {
@@ -116,4 +117,35 @@ fn ordinary_unlock_refreshes_the_guard_and_destroys_nothing() {
             GateCall::RefreshGuard(Mode::Source)
         ]
     );
+}
+
+/// Una frase fuera de la política no llega al almacén que ya existe: se
+/// rechaza antes, con un único aviso que no la cita.
+#[test]
+fn phrase_outside_the_policy_is_refused_before_reaching_an_existing_store() {
+    let gate = with_source_store();
+    gate.take_journal();
+    let (result, events) = capture(|| attempt(&gate, "corta", None));
+    assert_eq!(result, Err(AppError::Vault(VaultError::Phrase)));
+    let rejected = named(&events, "vault.open_rejected");
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["level"], "WARN");
+    assert_eq!(rejected[0]["mode"], "source");
+    assert_eq!(rejected[0]["reason"], "phrase");
+    assert_eq!(rejected[0]["error_code"], "VAULT_PHRASE");
+    assert!(gate.take_journal().is_empty());
+}
+
+/// Sin carpeta privada no se abre ni se crea nada, y a la puerta no se le
+/// pide ninguna otra cosa.
+#[test]
+fn store_is_not_opened_when_its_directory_cannot_be_prepared() {
+    let gate = with_source_store();
+    gate.take_journal();
+    gate.refuse_prepare(true);
+    assert_eq!(attempt(&gate, REAL, None), Err(AppError::Directory));
+    assert_eq!(attempt(&gate, OTHER, Some(OTHER)), Err(AppError::Directory));
+    assert!(gate.take_journal().is_empty());
+    gate.refuse_prepare(false);
+    assert_eq!(attempt(&gate, REAL, None), Ok(()));
 }

@@ -97,10 +97,13 @@ pub(crate) fn read_transcript(
         );
         return Err(ImportError::Input.into());
     }
-    let bytes = read_bounded(files, path, INPUT_LIMIT).map_err(|error| match error {
-        AppError::Protocol(Error::Limit) => AppError::Import(ImportError::Size),
-        AppError::Input => AppError::Import(ImportError::Input),
-        other => other,
+    // Leer solo falla por tamaño o porque el archivo no se deja leer.
+    let bytes = read_bounded(files, path, INPUT_LIMIT).map_err(|error| {
+        AppError::Import(if error == AppError::Protocol(Error::Limit) {
+            ImportError::Size
+        } else {
+            ImportError::Input
+        })
     })?;
     Ok(if telegram {
         ImportSession::parse_telegram(&bytes)?

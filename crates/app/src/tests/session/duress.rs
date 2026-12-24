@@ -212,3 +212,27 @@ fn duress_over_leftovers_in_the_place_of_the_new_store_does_not_open() {
         Some(AppError::Vault(VaultError::Open))
     );
 }
+
+/// Si el registro de guarda no se puede limpiar, la frase de coacción
+/// seguiría destruyendo en cada desbloqueo: no se entrega el almacén nuevo y
+/// quien coacciona ve una frase que no abre. Lo destruido, destruido queda.
+#[test]
+fn duress_whose_guard_cannot_be_cleared_hands_over_no_store() {
+    let gate = coercible();
+    gate.refuse_guard(true);
+    assert_eq!(
+        open(&gate, Mode::Source, DURESS).err(),
+        Some(AppError::Vault(VaultError::Open))
+    );
+    // Se llegó a crear el almacén vacío; lo que falta es la guarda limpia.
+    assert_eq!(
+        gate.take_journal(),
+        [
+            GateCall::PlainUnlock(Mode::Source),
+            GateCall::Destroy(Mode::Source),
+            GateCall::Destroy(Mode::Viewer),
+            GateCall::Create(Mode::Source),
+        ]
+    );
+    assert!(!gate.exists(Mode::Viewer));
+}

@@ -32,6 +32,8 @@ struct Rooms {
     journal: Vec<GateCall>,
     /// El registro de guarda no se deja escribir, como un disco lleno.
     refuse_guard: bool,
+    /// La carpeta de los almacenes no se deja preparar.
+    refuse_prepare: bool,
 }
 
 /// Operación que un caso de uso pidió a la puerta en memoria.
@@ -84,6 +86,10 @@ impl MemoryGate {
     pub fn refuse_guard(&self, refuse: bool) {
         locked(&self.rooms).refuse_guard = refuse;
     }
+    /// Hace fallar, o no, la preparación de la carpeta de los almacenes.
+    pub fn refuse_prepare(&self, refuse: bool) {
+        locked(&self.rooms).refuse_prepare = refuse;
+    }
     /// Operaciones pedidas hasta ahora, en orden; la lista queda vacía.
     pub fn take_journal(&self) -> Vec<GateCall> {
         std::mem::take(&mut locked(&self.rooms).journal)
@@ -97,6 +103,9 @@ impl StoreGate for MemoryGate {
         self.store(mode).is_some()
     }
     fn prepare(&self) -> Result<(), DirectoryUnavailable> {
+        if locked(&self.rooms).refuse_prepare {
+            return Err(DirectoryUnavailable);
+        }
         Ok(())
     }
     fn create(&self, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
