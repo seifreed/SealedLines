@@ -120,6 +120,11 @@ impl Drafting {
     pub fn offer(&mut self, lines: Vec<FrozenLine>) -> &[FrozenLine] {
         self.draft.insert(lines)
     }
+    /// Hay trabajo a medias que solo vive en memoria: una conversación
+    /// importada, un tramo en revisión o un borrador sin emitir.
+    pub fn in_progress(&self) -> bool {
+        self.import.is_some() || self.range.is_some() || self.draft.is_some()
+    }
     /// El borrador listo para elegir qué entregar.
     pub fn draft(&self) -> Result<&[FrozenLine], AppError> {
         self.draft.as_deref().ok_or(AppError::NoDraft)

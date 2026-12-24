@@ -65,6 +65,11 @@ impl ExchangeFiles for DiskFiles {
             move_without_replacing(&temporary, path).map_err(write_failed(WriteStep::Publish))
         }
     }
+
+    fn is_taken(&self, path: &Path) -> bool {
+        // Sin seguir enlaces: uno roto también ocupa el nombre.
+        std::fs::symlink_metadata(path).is_ok()
+    }
 }
 
 /// Un fallo de lectura en `step`, con el tipo del error de E/S.

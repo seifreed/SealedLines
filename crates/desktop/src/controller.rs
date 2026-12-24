@@ -63,15 +63,16 @@ pub(super) struct Display {
     pub(super) notice: Option<Notice>,
 }
 
-/// Lector de códigos abierto: la lectura en curso y la pantalla que tapa.
-/// Cerrarlo repone esa pantalla sin volver a leer el almacén, así que
-/// ninguna acción, y menos las que bloquean o borran, depende de que el
-/// almacén responda para salir del lector.
+/// Lector de códigos abierto: la lectura en curso y la pantalla que tapa,
+/// sea la que sea. Ni abrirlo ni cerrarlo leen el almacén, así que ninguna
+/// acción, y menos las que bloquean o borran, depende de que el almacén
+/// responda para salir del lector.
 pub(super) struct Reader {
     /// Tramas recibidas hasta ahora.
     pub(super) scan: Scan,
     /// Pantalla que había al abrir el lector. Mientras está abierto nada
-    /// cambia en el almacén: al cerrarlo sigue siendo la vigente.
+    /// cambia en el almacén ni en la memoria: al cerrarlo sigue siendo la
+    /// vigente, con la vista de consentimiento que tuviera a la espera.
     pub(super) behind: Screen,
 }
 

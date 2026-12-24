@@ -173,6 +173,18 @@ impl<P> Consent<P> {
             pending,
         });
     }
+    /// Repone una vista ya canjeada cuya decisión no llegó a tomarse (la
+    /// persona no eligió dónde guardar): lo pendiente vuelve a esperar,
+    /// bajo un identificador nuevo porque el anterior ya se gastó, y con la
+    /// vigencia que le quedaba. Reponerla no la rejuvenece: lo que se
+    /// revisó sigue siendo de cuando se enseñó.
+    pub fn show_again(&mut self, id: String, pending: P, validity: Validity) {
+        self.ticket = Some(Ticket {
+            id,
+            shown: validity.0,
+            pending,
+        });
+    }
     /// Retira la vista en curso: lo que se revisó ya no es lo que hay.
     pub fn withdraw(&mut self) {
         self.ticket = None;

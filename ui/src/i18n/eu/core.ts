@@ -130,6 +130,10 @@ const refusals: Catalog["core"]["refusals"] = {
   duress_same:
     "Hertsapen-esaldiak biltegiaren pasaesaldia ez bezalakoa izan behar du",
   duress_write: "Ezin izan da aldaketa gorde. Ez da ezer aldatu",
+  finish_draft:
+    "Elkarrizketa bat edo zirriborro bat erdizka dago. Amaitu edo baztertu jarraitu aurretik",
+  destination_taken:
+    "Badago izen hori duen fitxategi bat, eta ez da ordezkatzen. Gorde beste izen batekin edo beste karpeta batean. Ez da ezer gorde",
 };
 
 const rejections: Catalog["core"]["rejections"] = {

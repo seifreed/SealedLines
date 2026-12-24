@@ -101,10 +101,7 @@ pub(crate) fn destroy_store(store: &Path) -> Result<(), VaultError> {
 /// otro fallo (permiso denegado, un enlace que no se resuelve) no dice que
 /// no exista: dice que no se pudo mirar.
 fn is_absent(error: &std::io::Error) -> bool {
-    matches!(
-        error.kind(),
-        ErrorKind::NotFound | ErrorKind::NotADirectory
-    )
+    matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
 }
 
 /// El bloqueo de sesión del almacén que se va a destruir, si se deja tomar.

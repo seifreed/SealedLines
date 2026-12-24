@@ -338,6 +338,11 @@ pub trait ExchangeFiles {
     /// existente: en ese caso falla en [`WriteStep::Publish`] con
     /// [`std::io::ErrorKind::AlreadyExists`].
     fn write_new(&self, path: &Path, bytes: &[u8]) -> Result<(), WriteFailure>;
+    /// Ese nombre ya está ocupado, por lo que sea: [`Self::write_new`] lo
+    /// rechazaría. Sirve para decirlo antes de comprometer nada; quien
+    /// decide sigue siendo la escritura, así que lo que no se puede
+    /// comprobar no cuenta como ocupado.
+    fn is_taken(&self, path: &Path) -> bool;
 }
 
 /// Quien dibuja códigos para la cámara del otro equipo.

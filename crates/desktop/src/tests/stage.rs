@@ -15,7 +15,7 @@ use sealedlines_app::{
         internals::{accept_grant, accept_initial},
     },
 };
-use sealedlines_protocol::{Decision, test_support::TestEntropy, transcript::Confirmations};
+use sealedlines_protocol::{test_support::TestEntropy, transcript::Confirmations};
 use sealedlines_store::{DiskFiles, VaultGate};
 use std::path::{Path, PathBuf};
 
@@ -165,12 +165,12 @@ impl Stores {
         };
         let opened = *opened;
         let file = desk.file("grant.slines");
-        let result = grant::decide_request(
+        let result = grant::grant_request(
             &mut ports(&mut *self.source, &clock, &mut self.entropy),
             &opened.receipt_id,
             opened.preview,
-            Decision::Approve { confirm_all: false },
-            Some(Output::File(&file)),
+            false,
+            Output::File(&file),
         )
         .unwrap();
         assert_eq!(written(result, &file), requested.receipt_id);

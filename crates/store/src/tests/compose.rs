@@ -49,7 +49,8 @@ pub(crate) fn commit_initial(
         confirm_all,
     )
 }
-/// [`grant::decide_request`] sobre almacén, disco y reloj reales.
+/// [`grant::deny_request`] o [`grant::grant_request`], según la decisión,
+/// sobre almacén, disco y reloj reales. Conceder exige un medio.
 pub(crate) fn decide_request(
     vault: &mut SourceVault,
     id: &str,
@@ -58,13 +59,15 @@ pub(crate) fn decide_request(
     output: Option<Output<'_>>,
 ) -> Result<ExportResult, AppError> {
     let store: &mut dyn SourceStore = vault;
-    grant::decide_request(
-        &mut exchange(store, &mut SystemEntropy),
-        id,
-        preview,
-        decision,
-        output,
-    )
+    let mut entropy = SystemEntropy;
+    let ports = &mut exchange(store, &mut entropy);
+    match (decision, output) {
+        (Decision::Deny, _) => grant::deny_request(ports, id, preview),
+        (Decision::Approve { confirm_all }, Some(output)) => {
+            grant::grant_request(ports, id, preview, confirm_all, output)
+        }
+        (Decision::Approve { .. }, None) => panic!("La prueba concede con un medio"),
+    }
 }
 /// [`initial::accept_initial`] sobre el almacén real.
 pub(crate) fn accept_initial(vault: &mut ViewerVault, bytes: &[u8]) -> Result<String, AppError> {

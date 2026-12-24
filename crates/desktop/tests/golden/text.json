@@ -305,6 +305,12 @@
     },
     {
       "key": "duress_write"
+    },
+    {
+      "key": "finish_draft"
+    },
+    {
+      "key": "destination_taken"
     }
   ],
   "import_warnings": [

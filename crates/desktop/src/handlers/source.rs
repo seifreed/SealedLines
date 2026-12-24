@@ -3,7 +3,7 @@
 use super::super::{
     LOG_TARGET,
     action::{
-        DesktopMode, Medium,
+        DesktopMode,
         payload::{Commit, Decide},
     },
     controller::{Controller, Dialogs},
@@ -12,9 +12,13 @@ use super::super::{
     session::any_exchange,
     view::{PreviewView, Purpose, Refusal},
 };
-use super::output;
+use super::{Asked, destination_taken};
+use sealedlines_app::policy::Validity;
 use sealedlines_app::{self as app, ExportResult, OperationId, grant::RequestPreview};
 use sealedlines_protocol::{Decision, SourceCase, SourcePreview};
+
+/// Nombre que se propone para el archivo de una ampliación.
+const GRANT_FILE: &str = "ampliacion.slines";
 
 /// Lo que emite `commit`: una entrega inicial revisada o una salida ya
 /// reservada que se exporta otra vez.
@@ -87,14 +91,15 @@ impl Controller {
         let (pending, validity) = self.ticket_before_asking(&commit.preview_id)?;
         let emission = Emission::of(pending)?;
         emission.check(self, commit.confirm_all)?;
-        let medium = commit.medium();
-        let path = match medium {
-            Medium::Codes => None,
-            Medium::File => dialogs.save("entrega.slines"),
+        let destination = match self.ask_where(commit.medium(), "entrega.slines", dialogs)? {
+            Asked::To(destination) => destination,
+            Asked::Cancelled => return self.finish_export(ExportResult::Cancelled),
+            // La vista ya está gastada: se vuelve al borrador o al
+            // expediente, que siguen como estaban, con el motivo.
+            Asked::Taken => return Err(destination_taken()),
         };
-        self.require_open()?;
         self.in_time(validity)?;
-        let output = output(medium, &path);
+        let output = Some(destination.output());
         let result = match emission {
             Emission::Initial { source, preview } => {
                 let (mut ports, drafting) = self.issuing()?;
@@ -129,34 +134,57 @@ impl Controller {
         let Pending::Grant { id, preview } = pending else {
             return Err(fail(UI_TICKET, Refusal::ReviewRequest));
         };
-        let (decision, medium) = (decide.decision(), decide.medium());
+        let decision = decide.decision();
         app::grant::check_decision(&preview, decision)?;
-        let approve = decision != Decision::Deny;
-        // Solo una concesión que sale como archivo necesita una ruta.
-        let path = if approve && medium == Medium::File {
-            dialogs.save("ampliacion.slines")
-        } else {
-            None
+        let result = match decision {
+            Decision::Deny => {
+                self.in_time(validity)?;
+                app::grant::deny_request(&mut self.source_exchange()?, &id, preview)?
+            }
+            // Solo una concesión tiene salida, y solo entonces se pregunta.
+            Decision::Approve { confirm_all } => {
+                let destination = match self.ask_where(decide.medium(), GRANT_FILE, dialogs)? {
+                    Asked::To(destination) => destination,
+                    undecided @ (Asked::Cancelled | Asked::Taken) => {
+                        return self.still_undecided(
+                            &undecided,
+                            Pending::Grant { id, preview },
+                            validity,
+                        );
+                    }
+                };
+                self.in_time(validity)?;
+                let ports = &mut self.source_exchange()?;
+                app::grant::grant_request(ports, &id, preview, confirm_all, destination.output())?
+            }
         };
-        self.require_open()?;
-        self.in_time(validity)?;
-        let result = app::grant::decide_request(
-            &mut self.source_exchange()?,
-            &id,
-            preview,
-            decision,
-            output(medium, &path),
-        )?;
-        // Guardado cancelado: no hay decisión que anotar.
-        if result != ExportResult::Cancelled {
-            tracing::info!(
-                target: LOG_TARGET,
-                event_name = "consent.decided",
-                approve,
-                "Decisión de la fuente sobre la petición registrada"
-            );
-        }
+        tracing::info!(
+            target: LOG_TARGET,
+            event_name = "consent.decided",
+            approve = decision != Decision::Deny,
+            "Decisión de la fuente sobre la petición registrada"
+        );
         self.finish_export(result)
+    }
+    /// La concesión no llegó a tener destino: no se ha decidido nada. La
+    /// petición revisada no está guardada en ningún sitio (solo en el
+    /// archivo o en los códigos que la persona ya leyó), así que no se
+    /// vuelve al expediente: la misma vista sigue en pantalla, a la espera
+    /// de la decisión, y se dice por qué no salió.
+    fn still_undecided(
+        &mut self,
+        asked: &Asked,
+        pending: Pending,
+        validity: Validity,
+    ) -> Result<(), Failure> {
+        self.keep_reviewing(pending, validity);
+        match asked {
+            Asked::Taken => Err(destination_taken()),
+            Asked::Cancelled | Asked::To(_) => {
+                self.export_cancelled();
+                Ok(())
+            }
+        }
     }
     /// Petición abierta por la fuente: enseña lo que quedaría a la vista.
     pub(super) fn review_request(&mut self, opened: RequestPreview) {

@@ -113,6 +113,8 @@ export const REFUSALS = every<Refusal>()([
   { key: "duress_current" },
   { key: "duress_same" },
   { key: "duress_write" },
+  { key: "finish_draft" },
+  { key: "destination_taken" },
 ]);
 
 export const REJECTIONS = every<Rejection>()([

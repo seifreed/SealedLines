@@ -128,6 +128,10 @@ const refusals: Catalog["core"]["refusals"] = {
   duress_current: "A frase actual do almacén non é correcta",
   duress_same: "A frase de coacción debe ser distinta da frase do almacén",
   duress_write: "Non se puido gardar o cambio. Non se modificou nada",
+  finish_draft:
+    "Hai unha conversa ou un borrador a medias. Remátao ou descártao antes de continuar",
+  destination_taken:
+    "Xa existe un ficheiro con ese nome e non se substitúe. Gárdao con outro nome ou noutro cartafol. Non se gardou nada",
 };
 
 const rejections: Catalog["core"]["rejections"] = {

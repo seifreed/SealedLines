@@ -1,6 +1,5 @@
 //! La puerta de los almacenes: qué dice de un almacén que no puede mirar.
 use super::*;
-use sealedlines_app::ports::StoreGate as _;
 
 /// Auditoría 7: que haya un almacén es lo que decide si se ofrece abrirlo o
 /// crearlo. Una carpeta por la que no se puede preguntar no es una carpeta

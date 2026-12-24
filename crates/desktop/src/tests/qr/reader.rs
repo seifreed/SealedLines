@@ -102,3 +102,37 @@ fn qr_reader_survives_malformed_images() {
     }
     assert!(probe::is_scanning(&desk.controller));
 }
+
+/// Auditoría 7: abrir el lector sobre una vista de consentimiento la
+/// retiraba y dejaba detrás el expediente. Ahora tapa lo que haya y, al
+/// cancelar, la persona vuelve a la misma vista, que sigue valiendo.
+#[test]
+fn qr_reader_cancelled_returns_to_the_view_it_covered() {
+    let (mut desk, issued) = Desk::with_initial();
+    desk.unlock(DesktopMode::Viewer);
+    desk.offer(issued.file.clone());
+    let ticket = preview_id(desk.run(pick_exchange()));
+    desk.run(Action::ScanStart {});
+    assert!(probe::is_scanning(&desk.controller));
+    let back = desk.run(Action::ScanCancel {});
+    assert_eq!(preview_id(back), ticket);
+    let accepted = desk.run(Action::AcceptDelivery(AcceptDelivery {
+        preview_id: ticket,
+    }));
+    assert_eq!(case_of(accepted).receipt_id, issued.receipt_id);
+}
+
+/// Y decidir con el lector abierto lo cierra y decide sobre esa vista.
+#[test]
+fn qr_reader_over_a_view_closes_when_the_view_is_decided() {
+    let (mut desk, issued) = Desk::with_initial();
+    desk.unlock(DesktopMode::Viewer);
+    desk.offer(issued.file.clone());
+    let ticket = preview_id(desk.run(pick_exchange()));
+    desk.run(Action::ScanStart {});
+    let accepted = desk.run(Action::AcceptDelivery(AcceptDelivery {
+        preview_id: ticket,
+    }));
+    assert!(!probe::is_scanning(&desk.controller));
+    assert_eq!(case_of(accepted).receipt_id, issued.receipt_id);
+}

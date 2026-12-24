@@ -48,6 +48,24 @@ pub enum Output<'a> {
     Codes,
 }
 
+/// El archivo que la persona eligió para guardar ya existe. El diálogo del
+/// sistema ofrece reemplazarlo, pero una salida nunca sustituye un archivo
+/// ([`ExchangeFiles::write_new`]): se dice aquí, antes de firmar o reservar
+/// nada, en vez de dejar una salida pendiente que nadie pidió. Deja el único
+/// evento del rechazo.
+pub fn destination_taken(files: &dyn ExchangeFiles, path: &Path) -> bool {
+    let taken = files.is_taken(path);
+    if taken {
+        tracing::warn!(
+            target: LOG_TARGET,
+            event_name = "file.overwrite_refused",
+            step = "choose",
+            "El destino elegido ya existe y no se sustituye; no se ha comprometido nada"
+        );
+    }
+    taken
+}
+
 /// Antes de comprometer nada: una salida que no cabe en códigos no se reserva.
 pub(super) fn fits(output: Output<'_>, length: usize) -> Result<(), AppError> {
     if matches!(output, Output::Codes)

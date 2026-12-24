@@ -9,9 +9,9 @@ use super::super::{
     session::Pending,
     view::{Notice, PreviewView, Refusal, Screen},
 };
-use super::output;
+use super::{Asked, destination_taken};
 use sealedlines_app::{
-    self as app,
+    self as app, ExportResult,
     import::{DeliveryKind, IncomingDelivery},
 };
 use sealedlines_protocol::{Comparison, Error};
@@ -71,15 +71,19 @@ impl Controller {
         // el expediente acepta ahora, la misma regla que proyecta
         // `requestable`.
         app::request::check_request(self.viewer()?, &id, position)?;
-        let path = match medium {
-            Medium::Codes => None,
-            Medium::File => dialogs.save("solicitud.slines"),
+        let destination = match self.ask_where(medium, "solicitud.slines", dialogs)? {
+            Asked::To(destination) => destination,
+            Asked::Cancelled => return self.finish_export(ExportResult::Cancelled),
+            // Nada se ha pedido: el expediente sigue en pantalla.
+            Asked::Taken => return Err(destination_taken()),
         };
-        self.require_open()?;
-        let output = output(medium, &path);
         // La petición creada la anuncia el dominio, que es quien la crea.
-        let result =
-            app::request::make_request(&mut self.viewer_exchange()?, &id, position, output)?;
+        let result = app::request::make_request(
+            &mut self.viewer_exchange()?,
+            &id,
+            position,
+            Some(destination.output()),
+        )?;
         self.finish_export(result)
     }
     pub(super) fn compare(&mut self, id: &str) -> Result<(), Failure> {
