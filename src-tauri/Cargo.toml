@@ -35,6 +35,12 @@ zbus = "=6.8.0"
 webkit2gtk = { version = "=3.1.0", features = ["v2_4"] }
 futures-util = "=0.3.34"
 
+# Las pruebas de la vigilancia de Linux hablan con un logind de pega por una
+# conexión directa (`p2p`), sin bus del sistema: corren en Linux y, para no
+# depender de un contenedor al desarrollar, también en macOS.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { version = "=6.8.0", features = ["p2p"] }
+
 [target.'cfg(target_os = "macos")'.dev-dependencies]
-zbus = "=6.8.0"
+zbus = { version = "=6.8.0", features = ["p2p"] }
 futures-util = "=0.3.34"
