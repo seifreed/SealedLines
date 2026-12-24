@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { buildPage } from "../../../scripts/verify-html.mjs";
 import "./language.mjs";
 import "./leaving.mjs";
+import "./shown.mjs";
 import "./state.mjs";
 import {
   contentPolicy,
