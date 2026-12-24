@@ -23,6 +23,30 @@ fn qr01_round_trip_keeps_exact_bytes_at_every_boundary() {
     }
 }
 
+/// La trama es un formato: marca, versión, total, índice y longitud en ese
+/// orden y con el byte más significativo primero, la huella SHA-256 del
+/// archivo entero y el trozo.
+#[test]
+fn qr01_frame_of_a_known_file_has_the_published_layout() {
+    const DIGEST_OF_ABC: [u8; 32] = [
+        0xba, 0x78, 0x16, 0xbf, 0x8f, 0x01, 0xcf, 0xea, 0x41, 0x41, 0x40, 0xde, 0x5d, 0xae, 0x22,
+        0x23, 0xb0, 0x03, 0x61, 0xa3, 0x96, 0x17, 0x7a, 0x9c, 0xb4, 0x10, 0xff, 0x61, 0xf2, 0x00,
+        0x15, 0xad,
+    ];
+    let frames = split(b"abc").unwrap();
+    let mut expected = b"SL\x01\x00\x01\x00\x00\x00\x00\x00\x03".to_vec();
+    expected.extend_from_slice(&DIGEST_OF_ABC);
+    expected.extend_from_slice(b"abc");
+    assert_eq!(frames, [expected]);
+    assert_eq!(
+        (FRAME_VERSION, HEADER, CHUNK, MAX_FRAMES),
+        (1, 43, 192, 256)
+    );
+    // La segunda trama de un archivo de dos lleva su índice y el mismo total.
+    let two = split(&sample(CHUNK + 1)).unwrap();
+    assert_eq!(two[1][3..11], [0, 2, 0, 1, 0, 0, 0, 193]);
+}
+
 #[test]
 fn qr02_real_exchange_files_survive_split_and_join() {
     for bytes in [
@@ -187,6 +211,30 @@ fn qr06_image_with_several_rejected_codes_reports_the_first() {
             }
         );
     }
+}
+
+/// Una imagen sin códigos no dice nada, ni siquiera el avance: no es lo
+/// mismo que una imagen con códigos ya leídos.
+#[test]
+fn qr04_image_without_codes_reads_nothing_even_in_the_middle_of_a_transfer() {
+    let frames = split(&sample(3 * CHUNK)).unwrap();
+    let mut assembler = Assembler::new();
+    assert_eq!(assembler.read(&[]), Reading::Nothing);
+    assert_eq!(
+        assembler.read(&frames[..1]),
+        Reading::Partial {
+            received: 1,
+            total: 3,
+        }
+    );
+    assert_eq!(assembler.read(&[]), Reading::Nothing);
+    assert_eq!(
+        assembler.read(&frames[..1]),
+        Reading::Partial {
+            received: 1,
+            total: 3,
+        }
+    );
 }
 
 /// Tramas mal formadas de todas las maneras que el lector distingue.
