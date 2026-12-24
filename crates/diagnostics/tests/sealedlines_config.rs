@@ -51,6 +51,21 @@ fn invalid_values_fall_back_to_defaults_and_are_noted() {
     assert_eq!(config.invalid.len(), 4);
 }
 
+/// Una variable definida pero vacía, o solo con espacios, es una variable
+/// sin definir: ni cambia nada ni consta como valor inválido.
+#[test]
+fn empty_or_blank_variable_counts_as_absent() {
+    let default = config_from(|_| None);
+    for written in ["", "  "] {
+        let config = config_from(|_| Some(written.into()));
+        assert_eq!(config.level, default.level, "{written:?}");
+        assert_eq!(config.format, default.format, "{written:?}");
+        assert_eq!(config.directory, None, "{written:?}");
+        assert_eq!(config.max_files, default.max_files, "{written:?}");
+        assert!(config.invalid.is_empty(), "{written:?}");
+    }
+}
+
 #[test]
 fn level_off_is_accepted_as_a_value() {
     assert_eq!(config_from(|_| Some("off".into())).level, LevelFilter::OFF);

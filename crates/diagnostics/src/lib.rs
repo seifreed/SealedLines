@@ -18,7 +18,7 @@ use std::sync::{Arc, OnceLock};
 
 pub use config::{Config, Format};
 pub use layer::{Clock, DiagnosticsLayer, Sink};
-use tracing_appender::non_blocking::{ErrorCounter, NonBlockingBuilder, WorkerGuard};
+use tracing_appender::non_blocking::{ErrorCounter, NonBlocking, NonBlockingBuilder, WorkerGuard};
 use tracing_appender::rolling::{Builder, Rotation};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
@@ -123,13 +123,21 @@ fn file_sink(directory: &Path, max_files: usize) -> io::Result<(Sink, WorkerGuar
         .max_log_files(max_files)
         .build(directory)
         .map_err(io::Error::other)?;
+    let (writer, worker) = background_writer(appender);
+    let sink = Sink::new(Format::Json, move |line| writer.clone().write_all(line));
+    Ok((sink, worker))
+}
+
+/// Escritor en segundo plano del archivo: con el búfer lleno la línea se
+/// descarta y se cuenta, en vez de detener a quien registra. El contador es
+/// el que lee [`health`].
+fn background_writer(file: impl Write + Send + 'static) -> (NonBlocking, WorkerGuard) {
     let (writer, worker) = NonBlockingBuilder::default()
         .lossy(true)
         .buffered_lines_limit(BUFFERED_LINES)
-        .finish(appender);
+        .finish(file);
     let _ = FILE_ERRORS.set(writer.error_counter());
-    let sink = Sink::new(Format::Json, move |line| writer.clone().write_all(line));
-    Ok((sink, worker))
+    (writer, worker)
 }
 
 /// Instala el registro global del proceso. Nunca falla: si el archivo no puede

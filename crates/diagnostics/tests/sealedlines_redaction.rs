@@ -152,6 +152,16 @@ fn identifier_shaped_value_passes_as_correlation() {
     assert_eq!(events[0]["kind"], "initial");
 }
 
+/// Un texto vacío no es un identificador: tampoco pasa en un campo permitido.
+#[test]
+fn empty_value_is_redacted_in_an_allowed_field() {
+    let ((), events) = capture(|| {
+        tracing::info!(event_name = "x.y", kind = "", reason = "motivo", "x");
+    });
+    assert_eq!(events[0]["kind"], "[redacted]");
+    assert_eq!(events[0]["reason"], "motivo");
+}
+
 /// Solo se retira lo que tiene de verdad forma de identificador: los grupos
 /// de un UUID con dígitos hexadecimales, o 32 dígitos hexadecimales. Un
 /// código con la misma longitud que no lo es llega como está.

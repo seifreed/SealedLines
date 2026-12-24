@@ -109,6 +109,19 @@ pub fn idle_guard() -> crate::Guard {
     crate::Guard { _worker: None }
 }
 
+/// El escritor en segundo plano del registro en archivo, sobre `file` en
+/// lugar del archivo diario, y las líneas que guarda en memoria antes de
+/// descartar. El guardián lo cierra al soltarlo.
+pub fn file_writer(
+    file: impl std::io::Write + Send + 'static,
+) -> (impl std::io::Write + Send, crate::Guard, usize) {
+    let (writer, worker) = crate::background_writer(file);
+    let guard = crate::Guard {
+        _worker: Some(worker),
+    };
+    (writer, guard, crate::BUFFERED_LINES)
+}
+
 /// Identificador aleatorio de una operación. No deriva de datos del usuario.
 pub fn new_correlation_id() -> String {
     uuid::Uuid::new_v4().simple().to_string()
