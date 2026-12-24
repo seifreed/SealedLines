@@ -249,6 +249,8 @@ Abrir un archivo:
 - [ ] Otra mensajería que use quien prueba (Telegram, Signal, Mensajes). Aplicación y resultado:
 - [ ] Con SealedLines Verify ya abierta y un veredicto a la vista, abrir otro archivo desde otra aplicación sustituye el veredicto. Resultado:
 - [ ] El archivo abierto así no queda copiado en la aplicación: en Archivos > En mi iPhone no aparece una carpeta de SealedLines Verify con él. Resultado:
+- [ ] Al compartir varios `.slines` a la vez con la aplicación, no abre ninguno, dice que no pudo leer el archivo y no deja copias. Resultado:
+- [ ] Con VoiceOver y un idioma elegido en la aplicación distinto del del sistema, los anuncios suenan en el idioma elegido. Resultado:
 
 Cámara:
 
@@ -257,6 +259,7 @@ Cámara:
 - [ ] El veredicto es el mismo que al abrir el archivo de esa entrega. Resultado:
 - [ ] El punto verde de la cámara se apaga al cancelar, al terminar la lectura y al pasar a otra aplicación. Resultado:
 - [ ] Al girar el iPhone a mitad de lectura la imagen queda derecha y las tramas recibidas se conservan. Resultado:
+- [ ] Al abrir la lectura con el iPhone ya en apaisado, la imagen sale derecha desde el primer momento. Resultado:
 - [ ] Un código QR que no es de SealedLines se ignora con un aviso y la lectura continúa. Resultado:
 - [ ] Con el permiso denegado, la aplicación lo explica y ofrece abrir un archivo; tras concederlo en Ajustes, la lectura funciona. Resultado:
 
