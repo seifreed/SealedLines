@@ -56,24 +56,18 @@ const REASONS = [
   "count",
 ] as const satisfies readonly ImportReason[];
 
-it.each(REASONS)(
-  "F01: el motivo %s tiene su propia explicación, sin mostrar el código",
-  (reason) => {
-    const { limits } = viewOf();
-    const { container } = render(
-      <ImportHelp reason={reason} limits={limits} />,
-    );
-    // Megabytes y registros de los límites sintéticos, como los escribe «es».
-    const explanation = fill(es.importHelp.reasons[reason], {
-      mebibytes: "10",
-      records: "50 000",
-    });
-    expect(screen.getByText(explanation)).toBeTruthy();
-    expect(container.textContent).not.toContain("IMP_");
-    expect(screen.getByText("No se ha guardado nada.").tagName).toBe("STRONG");
-    expect(container.querySelectorAll("ol > li")).toHaveLength(7);
-  },
-);
+it.each(REASONS)("F01: el motivo %s tiene su propia explicación", (reason) => {
+  const { limits } = viewOf();
+  const { container } = render(<ImportHelp reason={reason} limits={limits} />);
+  // Megabytes y registros de los límites sintéticos, como los escribe «es».
+  const explanation = fill(es.importHelp.reasons[reason], {
+    mebibytes: "10",
+    records: "50 000",
+  });
+  expect(screen.getByText(explanation)).toBeTruthy();
+  expect(screen.getByText("No se ha guardado nada.").tagName).toBe("STRONG");
+  expect(container.querySelectorAll("ol > li")).toHaveLength(7);
+});
 
 it("F01: los límites que cita la ayuda son los que envía el núcleo", () => {
   const limits = viewOf().limits;

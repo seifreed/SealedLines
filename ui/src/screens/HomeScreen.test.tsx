@@ -4,6 +4,7 @@ import { expectAccessible, core as state, show } from "../test/harness";
 it("inicio ofrece ambos modos y ejemplo ficticio", async () => {
   await show();
   await screen.findByText("Da el contexto.", { exact: false });
+  screen.getByRole("button", { name: "Comprobar una entrega" });
   fireEvent.click(screen.getByRole("button", { name: "Preparar una entrega" }));
   await waitFor(() =>
     expect(state.actions).toContainEqual({

@@ -104,14 +104,18 @@ it("la demo envía las pruebas al motor y conserva la lectura válida tras un re
 });
 
 it.each([false, true])(
-  "la decisión ficticia approve=%s exige el botón explícito",
+  "la decisión ficticia approve=%s se envía con su botón desde el teclado, sin enseñar los archivos mientras se decide",
   async (approve) => {
     await show(
-      demo("requested", [
-        hidden(1),
-        revealed(2, "A", "Propuesta ficticia"),
-        revealed(3, "B", "Ya autorizado ficticio"),
-      ]),
+      demo(
+        "requested",
+        [
+          hidden(1),
+          revealed(2, "A", "Propuesta ficticia"),
+          revealed(3, "B", "Ya autorizado ficticio"),
+        ],
+        { files: ["inicial-ficticio.slines"] },
+      ),
     );
     const user = userEvent.setup();
     const button = await screen.findByRole("button", {

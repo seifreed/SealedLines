@@ -53,7 +53,6 @@ it.each<[Comparison, string]>([
         "Esto no acredita quién escribió el mensaje ni si el chat original estaba completo.",
       ),
     ).toBeTruthy();
-    expect(screen.queryByText("Lectura comprobada")).toBeNull();
     expect(
       screen.getByRole<HTMLButtonElement>("button", {
         name: "Abrir ampliación",

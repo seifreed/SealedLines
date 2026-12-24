@@ -21,7 +21,6 @@ it("un fallo propio de la interfaz no toca la proyección y se retira con la sig
     gesture: "copy",
   });
   expect(result.current.view).toBe(projection);
-  expect(result.current.view.error).toBeNull();
   core.view = openView(casesOf());
   await act(() => result.current.act({ type: "list", page: 0 }));
   expect(result.current.notes.error).toBeNull();

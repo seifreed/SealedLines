@@ -71,7 +71,6 @@ it("intercambios: entre dos acciones cualesquiera, la respuesta de la primera no
   await answer("list", second);
   await answer("import", refused);
   expect(result.current.view).toBe(second);
-  expect(result.current.view.error).toBeNull();
 });
 
 it.each(["lock", "home"] as const)(

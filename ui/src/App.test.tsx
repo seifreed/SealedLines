@@ -169,8 +169,16 @@ it("V22: con la vista cubierta y el núcleo sin responder, el pánico sigue al a
   const { user } = await show(marked);
   await screen.findByText(MARKER);
   emit("privacy-cover");
-  // El núcleo no responde: la vista no se descubre.
+  // El núcleo no responde: se pide descubrir la vista y sigue cubierta.
   state.rejection = "Fallo ficticio";
+  await user.click(screen.getByRole("button", { name: "Volver a esta vista" }));
+  await waitFor(() =>
+    expect(state.calls).toContainEqual([
+      "report_ui_error",
+      { kind: "ipc_rejected" },
+    ]),
+  );
+  expectCovered();
   await user.click(screen.getByRole("button", { name: "Borrado de pánico" }));
   const dialog = screen.getByRole("dialog", { name: "Borrado de pánico" });
   expectCovered();

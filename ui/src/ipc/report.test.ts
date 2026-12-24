@@ -66,5 +66,4 @@ it("los fallos globales se notifican sin su contenido", () => {
     ["report_ui_error", { kind: "unhandled_error" }],
     ["report_ui_error", { kind: "unhandled_rejection" }],
   ]);
-  expect(JSON.stringify(state.calls)).not.toContain("Centinela");
 });

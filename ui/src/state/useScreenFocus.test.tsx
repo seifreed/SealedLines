@@ -78,13 +78,17 @@ it("foco: si el navegador se lo quita al control al deshabilitarlo, se le devuel
     name: "Cambiar tramo",
   });
   // jsdom no retira el foco de un control deshabilitado: se imita al navegador.
+  let blurred = false;
   const observer = new MutationObserver(() => {
-    if (change.closest("fieldset")?.disabled) change.blur();
+    if (!change.closest("fieldset")?.disabled) return;
+    change.blur();
+    blurred = true;
   });
   observer.observe(document.body, { attributes: true, subtree: true });
   await user.click(change);
   await waitFor(() => expect(requested()).toHaveLength(1));
   observer.disconnect();
+  expect(blurred).toBe(true);
   await waitFor(() => expect(document.activeElement).toBe(change));
 });
 
