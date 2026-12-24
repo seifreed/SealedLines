@@ -105,8 +105,23 @@ fn imp21_changing_the_answer_rereads_the_file_and_invalidates_the_review() {
     ));
 }
 
-/// Un día, un mes o un año a cero no existen: el archivo se rechaza al
-/// leerlo, antes de preguntar ningún orden.
+/// Cada respuesta vuelve a anotar las fechas desde cero: el aviso de fecha
+/// ambigua consta una vez por registro, no una por respuesta.
+#[test]
+fn imp21_changing_the_answer_does_not_repeat_the_ambiguous_date_warning() {
+    let mut session = parse(UNPROVEN);
+    session.set_date_order(DateOrder::DayMonth).unwrap();
+    session.set_date_order(DateOrder::MonthDay).unwrap();
+    for record in session.records() {
+        let ambiguous = record
+            .warnings
+            .iter()
+            .filter(|warning| **warning == Warning::AmbiguousDate)
+            .count();
+        assert_eq!(ambiguous, 1);
+    }
+}
+
 #[test]
 fn imp05_date_with_a_zero_field_is_rejected_when_read() {
     for header in [
