@@ -1,7 +1,8 @@
-import { base64url, compactVerify } from "jose";
-import { readDocument } from "./document.mjs";
+import { compactVerify } from "jose";
+import { parseDocument, readDocument } from "./document.mjs";
 import { decodeBase64Url, sameBytes } from "./encoding.mjs";
 import { VerifyError, check, regroup } from "./errors.mjs";
+import { isRecord } from "./guards.mjs";
 import {
   MAX_FILE,
   MAX_HEADER_BASE64URL,
@@ -47,9 +48,6 @@ import {
  */
 
 const ALGORITHMS = ["ES256"];
-/** Caracteres base64 que codifican un grupo completo de tres bytes. */
-const BASE64_GROUP = 4;
-const TOLERANT_UTF8 = new TextDecoder("utf-8", { ignoreBOM: true });
 export const DELIVERY_TYP = "sealedlines-delivery+jwt";
 export const RECEIPT_TYP = "sealedlines+sd-jwt";
 
@@ -127,21 +125,19 @@ export async function verifyJws(compact, profile) {
 
 /**
  * Versión que declara el contenido de una JWS, sin verificarla. Solo sirve para comprobar que
- * coincide con la del sobre; si no se puede leer, lo comunica después el paso de la firma.
+ * coincide con la del sobre. El contenido se lee con las mismas reglas que cualquier documento
+ * (base64url canónico, UTF-8 sin marca BOM y JSON estricto); si no las cumple no declara nada, y
+ * lo rechaza después el paso de la firma con su propio código.
  * @param {string} compact
- * @returns {unknown}
+ * @returns {unknown} `undefined` si el contenido no se puede leer o no es un objeto.
  */
 export function declaredVersion(compact) {
-  const encodedPayload = compact.split(".")[1];
-  if (encodedPayload === undefined) return undefined;
   try {
-    // Lectura tolerante, como la que hacía `Buffer`: un carácter suelto al final no aporta
-    // bytes y la marca BOM no se retira. Lo que no sea canónico lo rechaza el paso de la firma.
-    const loose = encodedPayload.length % BASE64_GROUP === 1;
-    const payload = base64url.decode(
-      loose ? encodedPayload.slice(0, -1) : encodedPayload,
-    );
-    return JSON.parse(TOLERANT_UTF8.decode(payload))?.v;
+    const [, encodedPayload] = compact.split(".");
+    // El código de este rechazo no se comunica: lo ilegible se deja al paso de la firma.
+    const payload = decodeBase64Url(encodedPayload, MAX_FILE, "E_SCHEMA");
+    const value = parseDocument(payload);
+    return isRecord(value) ? value.v : undefined;
   } catch {
     return undefined;
   }

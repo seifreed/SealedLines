@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
+import { declaredVersion } from "../jws.mjs";
 import { readDocument, verifyChain } from "../verify.mjs";
 import {
   bytes,
@@ -163,6 +164,28 @@ test("formato 2: mezcla de versiones, cubos y tipos fuera del contrato", async (
   );
   // Nada de lo anterior impide leer el caso correcto.
   assert.equal((await verifyChain(made.initial)).format, 2);
+});
+test("formato 2: la versión que declara una entrega se lee con las reglas de cualquier documento", () => {
+  /** @param {string} payload Contenido de la JWS, tal cual. */
+  const compact = (payload) =>
+    `cabecera.${Buffer.from(payload).toString("base64url")}.firma`;
+  assert.equal(declaredVersion(compact('{"v":2}')), 2);
+  assert.equal(declaredVersion(compact('{"v":1,"kind":"initial"}')), 1);
+  assert.equal(declaredVersion(compact('{"v":"2"}')), "2");
+  // Lo que no es un documento estricto no declara nada: lo rechaza después el paso de la firma.
+  const unreadable = [
+    compact('{"v":1,"v":2}'),
+    compact('\ufeff{"v":1}'),
+    compact('{"v":1,}'),
+    compact("[1]"),
+    compact("1"),
+    compact('{"v":1}').replace(".firma", "A.firma"),
+    `cabecera.${Buffer.from('{"v":1}').toString("base64")}=.firma`,
+    "cabecera..firma",
+    "sin-partes",
+  ];
+  for (const jws of unreadable)
+    assert.equal(declaredVersion(jws), undefined, jws);
 });
 test("formato 2: el CLI avisa del relleno y solo en ese formato", () => {
   /** @param {string[]} files */

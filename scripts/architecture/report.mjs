@@ -6,6 +6,18 @@
 const WIDTH = 58;
 
 /**
+ * @param {string} criterion
+ * @param {string} name
+ * @param {string[]} findings
+ * @returns {Measure}
+ */
+export const measure = (criterion, name, findings) => ({
+  criterion,
+  name,
+  findings,
+});
+
+/**
  * @param {Measure[]} measures
  * @returns {number} Medidas con algún incumplimiento.
  */

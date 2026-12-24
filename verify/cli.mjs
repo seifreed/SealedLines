@@ -1,7 +1,8 @@
 // Adaptador de Node: línea de órdenes del verificador.
 import { escapeUnsafe } from "./display.mjs";
-import { VerifyError, diagnosis } from "./errors.mjs";
-import { inputs } from "./input.mjs";
+import { diagnosis } from "./errors.mjs";
+import { readChainFiles } from "./files.mjs";
+import { readInput } from "./input.mjs";
 
 /**
  * @import { ErrorCode, FileIndex } from "./errors.mjs"
@@ -71,13 +72,6 @@ function parse(args) {
 }
 
 /**
- * JSON.stringify solo escapa C0. Se escapan además los caracteres de `display.mjs`, que
- * alterarían un terminal. Fuera de las cadenas el JSON es ASCII, así que el documento sigue
- * siendo válido y se recupera el mismo texto al analizarlo.
- */
-const terminalSafe = escapeUnsafe;
-
-/**
  * Una línea sin alias ni texto, salvo que se haya autorizado mostrarlos.
  * @param {Line} line
  * @param {boolean} show
@@ -101,7 +95,10 @@ function report(result, show) {
     alcance: SCOPE,
     ...(result.format === 2 && { relleno: PADDING_NOTICE }),
   };
-  return terminalSafe(JSON.stringify(summary, null, JSON_INDENT));
+  // `JSON.stringify` solo escapa C0: se escapan además los caracteres de `display.mjs`, que
+  // alterarían un terminal. Fuera de las cadenas el JSON es ASCII, así que el documento sigue
+  // siendo válido y se recupera el mismo texto al analizarlo.
+  return escapeUnsafe(JSON.stringify(summary, null, JSON_INDENT));
 }
 
 /**
@@ -129,8 +126,10 @@ async function run(options) {
   const verifier = await loadVerifier();
   if (!verifier) return;
   try {
-    const [initial, request = null, grant = null] = await inputs(options.files);
-    if (!initial) throw new VerifyError("E_USAGE");
+    const { initial, request, grant } = await readChainFiles(
+      options.files,
+      readInput,
+    );
     const result = await verifier.verifyChain(
       initial,
       request,

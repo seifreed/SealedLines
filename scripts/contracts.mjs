@@ -10,6 +10,7 @@ import {
   extendManifest,
 } from "./architecture/contracts.mjs";
 import { readContracts } from "./architecture/disk.mjs";
+import { rejects } from "./lib/options.mjs";
 
 const OPTIONS = ["--add"];
 
@@ -18,13 +19,7 @@ const OPTIONS = ["--add"];
  * @returns {Promise<number>} Código de salida.
  */
 export async function main(args) {
-  const unknown = args.filter((arg) => !OPTIONS.includes(arg));
-  if (unknown.length > 0) {
-    console.error(
-      `Opción desconocida: ${unknown.join(" ")}. Uso: contracts.mjs [--add]`,
-    );
-    return 2;
-  }
+  if (rejects(args, OPTIONS, "contracts.mjs [--add]")) return 2;
   const root = process.cwd();
   let contracts = await readContracts(root);
   if (args.includes("--add")) {

@@ -1,15 +1,11 @@
 // Página de comprobación: elige archivos, llama al mismo núcleo que la línea de órdenes y pinta
 // el resultado. No usa red, almacenamiento ni HTML interpretado. Todo lo que se ve sale de `paint`
-// a partir del estado: el idioma, los archivos elegidos y la sesión.
+// a partir del estado: el idioma, los archivos elegidos, la referencia escrita y la sesión. Los
+// controles solo avisan de lo que hace la persona; ninguna decisión se lee del DOM.
 import { validators } from "sealedlines:validators";
 import { createVerifier } from "../chain.mjs";
-import {
-  FILE_INDEXES,
-  VerifyError,
-  checkFileSize,
-  diagnosis,
-  inFileAsync,
-} from "../errors.mjs";
+import { VerifyError, diagnosis } from "../errors.mjs";
+import { checkFileSize, readChainFiles } from "../files.mjs";
 import { builder, safeText } from "./dom.mjs";
 import { createSession } from "./session.mjs";
 import {
@@ -23,14 +19,17 @@ import {
 import { failureView, resultView } from "./view.mjs";
 
 /**
- * @import { FileIndex } from "../errors.mjs"
  * @import { Make } from "./dom.mjs"
- * @import { Outcome, Session, Verdict } from "./session.mjs"
+ * @import { Session, Verdict } from "./session.mjs"
  * @import { Language, Texts } from "./texts.mjs"
+ * @import { TextDisplay } from "./view.mjs"
  */
 
 /** Casillas de archivo, en el orden de la cadena: inicial, petición y ampliación. */
 const SLOTS = /** @type {const} */ (["initial", "request", "grant"]);
+/** Lo que recibe el foco tras repintar el resultado: el veredicto nuevo o el botón pulsado. */
+const VERDICT_TITLE = "h3";
+const TEXT_TOGGLE = "button[aria-expanded]";
 /** Adaptador de navegador: el núcleo con los contratos compilados al construir la página. */
 const verifier = createVerifier(validators);
 
@@ -63,18 +62,17 @@ const controls = () => ({
 /**
  * Bytes de un archivo elegido, con el mismo límite que la línea de órdenes.
  * @param {File} file
- * @param {FileIndex} index Posición en la cadena, para atribuir el fallo.
  * @returns {Promise<Uint8Array>}
+ * @throws {VerifyError} `E_READ` o `E_SIZE`.
  */
-const bytesOf = (file, index) =>
-  inFileAsync(index, async () => {
-    checkFileSize(file.size);
-    try {
-      return new Uint8Array(await file.arrayBuffer());
-    } catch (cause) {
-      throw new VerifyError("E_READ", { cause });
-    }
-  });
+async function bytesOf(file) {
+  checkFileSize(file.size);
+  try {
+    return new Uint8Array(await file.arrayBuffer());
+  } catch (cause) {
+    throw new VerifyError("E_READ", { cause });
+  }
+}
 
 /** El navegador tiene lo que usa el verificador. */
 const supported = () =>
@@ -92,13 +90,7 @@ const supported = () =>
  */
 async function verdictFor(files, expected) {
   try {
-    const [initial, request, grant] = await Promise.all(
-      FILE_INDEXES.map((index) => {
-        const file = files[index - 1];
-        return file ? bytesOf(file, index) : null;
-      }),
-    );
-    if (!initial) throw new VerifyError("E_USAGE");
+    const { initial, request, grant } = await readChainFiles(files, bytesOf);
     const reference = expected.trim() || null;
     return {
       kind: "valid",
@@ -113,13 +105,18 @@ async function verdictFor(files, expected) {
  * Contenido del paso del resultado para un estado de la sesión.
  * @param {Make} make
  * @param {Texts} texts
- * @param {Outcome} outcome
+ * @param {Session} session
+ * @param {() => void} toggleText Pide mostrar u ocultar alias y texto.
  * @returns {HTMLElement[]}
  */
-function outcomeView(make, texts, outcome) {
+function outcomeView(make, texts, session, toggleText) {
+  const outcome = session.outcome();
   switch (outcome.kind) {
-    case "valid":
-      return resultView(make, texts, outcome.result);
+    case "valid": {
+      /** @type {TextDisplay} */
+      const text = { shown: session.textShown(), toggle: toggleText };
+      return resultView(make, texts, outcome.result, text);
+    }
     case "rejected":
       return failureView(make, texts, outcome.code, outcome.file);
     case "checking":
@@ -162,7 +159,8 @@ function acceptDrops(zone, choose) {
  * @typedef {object} State
  * @property {Language} language Idioma elegido; no se guarda entre visitas.
  * @property {(File | null)[]} files Inicial, petición y ampliación.
- * @property {Session} session Comprobación vigente y su resultado.
+ * @property {string} expected Referencia escrita por la persona; vacía si no hay.
+ * @property {Session} session Comprobación vigente, su resultado y si se ven los mensajes.
  * @property {boolean} ready El navegador puede comprobar recibos.
  */
 
@@ -195,14 +193,17 @@ function paintTexts(language, texts) {
  * @param {Controls} page
  * @param {Make} make
  * @param {State} state
+ * @param {() => void} toggleText Pide mostrar u ocultar alias y texto.
  */
-function paint(page, make, { language, files, session, ready }) {
+function paint(page, make, state, toggleText) {
+  const { language, files, expected, session, ready } = state;
   const texts = TEXTS[language];
-  const outcome = session.outcome();
-  const checking = outcome.kind === "checking";
+  const checking = session.outcome().kind === "checking";
   const [initial] = files;
   paintTexts(language, texts);
   page.language.value = language;
+  // Solo se escribe si difiere: mientras la persona teclea, el campo ya dice lo mismo.
+  if (page.expected.value !== expected) page.expected.value = expected;
   setText(
     page.chosen,
     initial ? fill(texts.chosen, { name: safeText(initial.name) }) : "",
@@ -210,7 +211,7 @@ function paint(page, make, { language, files, session, ready }) {
   setText(page.check, checking ? texts.checking : texts.check);
   page.check.disabled = !ready || !initial || checking;
   const view = ready
-    ? outcomeView(make, texts, outcome)
+    ? outcomeView(make, texts, session, toggleText)
     : [make("p", "", texts.unsupported)];
   page.result.replaceChildren(...view);
 }
@@ -237,11 +238,15 @@ function listen(page, state, repaint) {
       changed();
     });
   });
-  page.expected.addEventListener("input", changed);
+  page.expected.addEventListener("input", () => {
+    state.expected = page.expected.value;
+    changed();
+  });
   page.reset.addEventListener("click", () => {
+    // Una casilla de archivo no se puede pintar desde el estado: solo admite que la vacíen.
     for (const input of page.files) input.value = "";
     state.files.fill(null);
-    page.expected.value = "";
+    state.expected = "";
     changed();
   });
   acceptDrops(page.drop, (file) => {
@@ -261,22 +266,34 @@ function main() {
     // Cada vez que se abre la página se parte del idioma que prefiere el navegador.
     language: preferredLanguage(navigator.languages),
     files: [null, null, null],
+    expected: "",
     session: createSession(),
     ready: supported(),
   };
-  const repaint = () => paint(page, make, state);
+  /**
+   * Repinta y deja el foco en un elemento del resultado, que acaba de sustituirse entero.
+   * @param {string} [focused] Selector, dentro del resultado, de lo que recibe el foco.
+   */
+  const repaint = (focused) => {
+    paint(page, make, state, toggleText);
+    const target = focused ? page.result.querySelector(focused) : null;
+    if (target instanceof HTMLElement) target.focus();
+  };
+  const toggleText = () => {
+    state.session.toggleText();
+    // El botón pulsado ya no existe: el foco pasa al que lo sustituye.
+    repaint(TEXT_TOGGLE);
+  };
   const run = async () => {
     const settle = state.session.begin();
     repaint();
-    const verdict = await verdictFor([...state.files], page.expected.value);
+    const verdict = await verdictFor([...state.files], state.expected);
     // Un veredicto de una entrada que ya no es la actual se descarta sin pintarlo.
-    if (!settle(verdict)) return;
-    repaint();
-    page.result.querySelector("h3")?.focus();
+    if (settle(verdict)) repaint(VERDICT_TITLE);
   };
 
   listLanguages(page.language, make);
-  listen(page, state, repaint);
+  listen(page, state, () => repaint());
   page.check.addEventListener("click", () => void run());
   repaint();
   document.documentElement.dataset.ready = String(state.ready);

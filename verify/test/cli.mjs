@@ -174,6 +174,28 @@ test("CLI: cada fallo sale con código, índice de archivo y nada más", () =>
     rejected(runCli([initial, request, tampered]), "E_OUTER_SIGNATURE", 3);
     rejected(runCli([tampered]), "E_KIND", 1);
   }));
+test("CLI: un enlace simbólico no se sigue, apunte a lo que apunte y en cualquier posición", (t) =>
+  withFiles(async ({ initial, request, grant }, dir) => {
+    const link = join(dir, "enlace.slines");
+    try {
+      await symlink(grant, link, "file");
+    } catch (error) {
+      // Windows solo deja crear enlaces con privilegio o en modo de desarrollador.
+      assert.ok(error instanceof Error && "code" in error);
+      assert.equal(error.code, "EPERM");
+      t.skip("este sistema no permite crear enlaces simbólicos");
+      return;
+    }
+    // Sin el enlace la cadena es válida: lo único que cambia es cómo se llega al archivo.
+    assert.equal(runCli([initial, request, grant]).status, 0);
+    rejected(runCli([initial, request, link]), "E_READ", 3);
+    const first = join(dir, "inicial-enlazada.slines");
+    await symlink(initial, first, "file");
+    rejected(runCli([first]), "E_READ", 1);
+    const dangling = join(dir, "enlace-roto.slines");
+    await symlink(join(dir, "no-existe.slines"), dangling, "file");
+    rejected(runCli([dangling]), "E_READ", 1);
+  }));
 test("CLI: los errores de uso muestran la línea de uso y salen con 2", () =>
   withFiles(async ({ initial, request }, dir) => {
     usage(runCli([]));

@@ -196,9 +196,14 @@ export async function check(window, files, expected = null) {
 }
 
 /**
- * Pulsa el botón que muestra los mensajes revelados.
+ * Botón que muestra u oculta los mensajes revelados.
  * @param {Window & typeof globalThis} window
- * @param {string} [within] Selector del contenedor del resultado.
  */
-export const showMessages = (window, within = "#result") =>
-  one(window.document, `${within} button`, window.HTMLButtonElement).click();
+export const textToggle = (window) =>
+  one(window.document, "#result button", window.HTMLButtonElement);
+
+/**
+ * Pulsa el botón que muestra u oculta los mensajes revelados.
+ * @param {Window & typeof globalThis} window
+ */
+export const showMessages = (window) => textToggle(window).click();

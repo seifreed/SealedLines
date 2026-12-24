@@ -2,6 +2,8 @@
 
 Fecha: 23 de diciembre de 2026
 
+Los puntos 1, 3, 5 y 6 (las medidas que leían código Rust y la salida de `cargo test`) quedan sustituidos por la [decisión 0031](0031-medida-por-hechos-estructurales.md). El manifiesto de contratos, el control único y la fuente única de versiones siguen vigentes.
+
 ## Contexto
 
 La auditoría de los scripts (hallazgos 16 a 21) encontró que el control que vigila la arquitectura no cumplía lo que exige al resto del repositorio:

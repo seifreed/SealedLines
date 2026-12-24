@@ -29,15 +29,45 @@ export async function buildPage() {
   return assemblePage(template, { css, code, noscript });
 }
 
-/** @param {string[]} args */
-async function main(args) {
-  const flag = args.indexOf("--out");
-  const output = (flag >= 0 && args[flag + 1]) || DEFAULT_OUTPUT;
+/**
+ * Lee los argumentos de la orden. Como los demás guiones, rechaza lo que no conoce: una opción
+ * mal escrita no debe acabar escribiendo la página en la ruta por omisión.
+ * @param {string[]} args
+ * @returns {string} Ruta de la página que se escribe.
+ * @throws {Error} Si hay una opción desconocida, repetida o sin su valor.
+ */
+export function outputOf(args) {
+  if (args.length === 0) return DEFAULT_OUTPUT;
+  const [option, output, ...rest] = args;
+  if (option !== "--out" || rest.length > 0)
+    throw new Error(
+      `Opción desconocida: ${(option === "--out" ? rest : args).join(" ")}`,
+    );
+  if (!output || output.startsWith("--"))
+    throw new Error("Falta la ruta de --out");
+  return output;
+}
+
+/**
+ * @param {string[]} args Argumentos de la línea de órdenes.
+ * @returns {Promise<number>} Código de salida.
+ */
+export async function main(args) {
+  /** @type {string} */
+  let output;
+  try {
+    output = outputOf(args);
+  } catch (error) {
+    console.error(
+      `${error instanceof Error ? error.message : String(error)}. Uso: verify-html.mjs [--out RUTA]`,
+    );
+    return 2;
+  }
   const page = await buildPage();
   await mkdir(dirname(output), { recursive: true });
   await writeFile(output, page);
   console.log(`${sha256(page)}  ${output}`);
+  return 0;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url))
-  await main(process.argv.slice(2));
+if (import.meta.main) process.exitCode = await main(process.argv.slice(2));
