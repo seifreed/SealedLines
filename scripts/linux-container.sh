@@ -16,7 +16,7 @@ docker run -i --rm --name "sealedlines-linux-$$" --memory=6g --cpus=4 \
   -e SEALEDLINES_REVISION="$(git rev-parse HEAD)" -e SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)" \
   -e SEALEDLINES_SOURCE_DIRTY=false \
   -e CARGO_BUILD_JOBS=2 -e CI=true ubuntu:26.04 bash -se <<'CONTAINER'
-# bash -se no propaga el fallo del primer eslabón de una tubería (curl | sh, grep | sha256sum).
+# bash -se no propaga el fallo del primer eslabón de una tubería.
 set -o pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
@@ -24,19 +24,32 @@ apt-get install -y --no-install-recommends ca-certificates curl git xz-utils bui
 mkdir -p /work
 tar -C /work -xf /snapshot/source.tar
 cd /work
-# Las versiones salen de su única fuente en el propio snapshot.
+# Las versiones y las huellas salen de su única fuente en el propio snapshot. Nada de lo que se
+# descarga se ejecuta ni se extrae sin comprobar antes su SHA-256 contra la fijada en el
+# repositorio: ni el instalador de Rust ni Node se dan por buenos por venir de su origen.
 rust_version=$(sh scripts/version.sh rust)
 node_version=$(sh scripts/version.sh node)
 npm_version=$(sh scripts/version.sh npm)
-curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain "$rust_version"
+rustup_version=$(sh scripts/version.sh rustup)
+case "$(dpkg --print-architecture)" in
+  arm64) node_arch=arm64; rust_target=aarch64-unknown-linux-gnu;;
+  amd64) node_arch=x64; rust_target=x86_64-unknown-linux-gnu;;
+  *) echo "Arquitectura no admitida: $(dpkg --print-architecture)" >&2; exit 1;;
+esac
+rustup_sum=$(sh scripts/version.sh "rustup-init-$rust_target-sha256")
+node_sum=$(sh scripts/version.sh "node-v$node_version-linux-$node_arch-sha256")
+downloads=$(mktemp -d)
+curl --proto '=https' --tlsv1.2 -fsSL -o "$downloads/rustup-init" "https://static.rust-lang.org/rustup/archive/$rustup_version/$rust_target/rustup-init"
+echo "$rustup_sum  $downloads/rustup-init" | sha256sum --check --strict
+chmod +x "$downloads/rustup-init"
+"$downloads/rustup-init" -y --profile minimal --default-toolchain "$rust_version"
 export PATH="/root/.cargo/bin:$PATH"
 rustup component add clippy rustfmt
-case "$(dpkg --print-architecture)" in arm64) node_arch=arm64;; amd64) node_arch=x64;; *) echo "Arquitectura no admitida: $(dpkg --print-architecture)" >&2; exit 1;; esac
 node_archive="node-v$node_version-linux-$node_arch.tar.xz"
-curl -fsSLO "https://nodejs.org/dist/v$node_version/$node_archive"
-curl -fsSLO "https://nodejs.org/dist/v$node_version/SHASUMS256.txt"
-grep " $node_archive\$" SHASUMS256.txt | sha256sum --check
-tar -xJf "$node_archive" -C /usr/local --strip-components=1
+curl --proto '=https' --tlsv1.2 -fsSL -o "$downloads/$node_archive" "https://nodejs.org/dist/v$node_version/$node_archive"
+echo "$node_sum  $downloads/$node_archive" | sha256sum --check --strict
+tar -xJf "$downloads/$node_archive" -C /usr/local --strip-components=1
+rm -rf "$downloads"
 npm install --global "npm@$npm_version"
 npm ci
 npm --prefix verify ci

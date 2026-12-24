@@ -157,9 +157,10 @@ function fieldTakesDrop(event, zone) {
 
 /**
  * Soltar un archivo en la zona lo elige; soltarlo fuera de una casilla no sustituye la página
- * por él.
+ * por él. La zona solo admite un archivo: si se sueltan varios se toma el primero y se avisa a
+ * quien elige de que los demás quedaron fuera, para que lo diga la página.
  * @param {HTMLElement} zone
- * @param {(file: File) => void} choose
+ * @param {(file: File, several: boolean) => void} choose
  */
 function acceptDrops(zone, choose) {
   /** @param {DragEvent} event */
@@ -169,8 +170,8 @@ function acceptDrops(zone, choose) {
   window.addEventListener("dragover", guard);
   window.addEventListener("drop", guard);
   zone.addEventListener("drop", (event) => {
-    const [file] = event.dataTransfer?.files ?? [];
-    if (file) choose(file);
+    const [file, ...others] = event.dataTransfer?.files ?? [];
+    if (file) choose(file, others.length > 0);
   });
 }
 
@@ -179,6 +180,7 @@ function acceptDrops(zone, choose) {
  * @typedef {object} State
  * @property {Language} language Idioma elegido; no se guarda entre visitas.
  * @property {(File | null)[]} files Inicial, petición y ampliación.
+ * @property {boolean} several El archivo inicial se soltó junto a otros que no se tomaron.
  * @property {string} expected Referencia escrita por la persona; vacía si no hay.
  * @property {Session} session Comprobación vigente, su resultado y si se ven los mensajes.
  * @property {boolean} ready El navegador puede comprobar recibos.
@@ -216,7 +218,7 @@ function paintTexts(language, texts) {
  * @param {() => void} toggleText Pide mostrar u ocultar alias y texto.
  */
 function paint(page, make, state, toggleText) {
-  const { language, files, expected, session, ready } = state;
+  const { language, files, several, expected, session, ready } = state;
   const texts = TEXTS[language];
   const checking = session.outcome().kind === "checking";
   const [initial] = files;
@@ -226,7 +228,11 @@ function paint(page, make, state, toggleText) {
   if (page.expected.value !== expected) page.expected.value = expected;
   setText(
     page.chosen,
-    initial ? fill(texts.chosen, { name: safeText(initial.name) }) : "",
+    initial
+      ? fill(several ? texts.chosenAmongSeveral : texts.chosen, {
+          name: safeText(initial.name),
+        })
+      : "",
   );
   setText(page.check, checking ? texts.checking : texts.check);
   page.check.disabled = !ready || !initial || checking;
@@ -255,6 +261,8 @@ function listen(page, state, repaint) {
   page.files.forEach((input, i) => {
     input.addEventListener("change", () => {
       state.files[i] = input.files?.[0] ?? null;
+      // El aviso habla del archivo inicial que se soltó: otro inicial lo deja sin objeto.
+      if (i === 0) state.several = false;
       changed();
     });
   });
@@ -266,14 +274,16 @@ function listen(page, state, repaint) {
     // Una casilla de archivo no se puede pintar desde el estado: solo admite que la vacíen.
     for (const input of page.files) input.value = "";
     state.files.fill(null);
+    state.several = false;
     state.expected = "";
     changed();
   });
-  acceptDrops(page.drop, (file) => {
+  acceptDrops(page.drop, (file, several) => {
     // La casilla deja de nombrar un archivo anterior: manda el que se ha soltado.
     const [initial] = page.files;
     if (initial) initial.value = "";
     state.files[0] = file;
+    state.several = several;
     changed();
   });
 }
@@ -286,6 +296,7 @@ function main() {
     // Cada vez que se abre la página se parte del idioma que prefiere el navegador.
     language: preferredLanguage(navigator.languages),
     files: [null, null, null],
+    several: false,
     expected: "",
     session: createSession(),
     ready: supported(),

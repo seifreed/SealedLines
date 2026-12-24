@@ -18,6 +18,8 @@ const es = {
   initialLabel: "Archivo recibido (.slines)",
   dropHint: "También puedes arrastrarlo y soltarlo aquí.",
   chosen: "Archivo elegido: {name}",
+  chosenAmongSeveral:
+    "Archivo elegido: {name}. Soltaste varios archivos: solo se ha tomado este y los demás no se han leído.",
   moreSummary: "Tengo también una ampliación o una referencia para cotejar",
   moreHelp:
     "Si después pediste más contexto, añade la petición que enviaste y la ampliación que recibiste. Hacen falta las dos.",

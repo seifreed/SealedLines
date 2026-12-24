@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { buildPage } from "../../../scripts/verify-html.mjs";
+import "./drops.mjs";
 import "./language.mjs";
 import "./leaving.mjs";
 import "./shown.mjs";
