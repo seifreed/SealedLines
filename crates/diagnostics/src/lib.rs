@@ -23,6 +23,9 @@ use tracing_appender::rolling::{Builder, Rotation};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
+/// Destino de los eventos del propio registro: el campo `component` sale de
+/// su último tramo y no depende del archivo que emite.
+pub(crate) const LOG_TARGET: &str = concat!(module_path!(), "::diagnostics");
 /// Nombre fijo del servicio en todos los eventos.
 const SERVICE: &str = "sealedlines";
 /// Líneas en memoria antes de descartar: el registro nunca bloquea la aplicación.
@@ -79,6 +82,7 @@ impl Drop for Guard {
         let health = health();
         if !health.is_complete() {
             tracing::warn!(
+                target: LOG_TARGET,
                 event_name = "log.incomplete",
                 write_failures = health.write_failures,
                 suppressed = health.suppressed,
@@ -151,12 +155,14 @@ pub fn init(config: &Config) -> Guard {
         .is_ok();
     if installed {
         tracing::info!(
+            target: LOG_TARGET,
             event_name = "log.initialized",
             file = worker.is_some(),
             "Registro de diagnóstico iniciado"
         );
         for key in &config.invalid {
             tracing::warn!(
+                target: LOG_TARGET,
                 event_name = "config.invalid",
                 key = *key,
                 "Valor de configuración no válido; se usa el predeterminado"
@@ -164,6 +170,7 @@ pub fn init(config: &Config) -> Guard {
         }
         if let Some(kind) = file_error {
             tracing::warn!(
+                target: LOG_TARGET,
                 event_name = "log.file_unavailable",
                 error_type = ?kind,
                 "No se pudo abrir el registro en archivo; se continúa con stderr"
@@ -183,6 +190,7 @@ pub fn install_panic_hook() {
             format!("{file}:{}", location.line())
         });
         tracing::error!(
+            target: LOG_TARGET,
             event_name = "process.panic",
             location = location.as_deref().unwrap_or("desconocida"),
             "Fallo no controlado"

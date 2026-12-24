@@ -96,11 +96,12 @@ fn discarded_events_are_reported_on_close_when_nothing_else_is_emitted() {
     assert_eq!(notice.len(), 1, "{events:?}");
     assert_eq!(notice[0]["suppressed"], 45);
     assert_eq!(notice[0]["level"], "WARN");
+    assert_eq!(notice[0]["component"], "diagnostics");
 }
 
-/// Auditoría 6, hallazgo 9: los contadores de lo perdido no son solo para
-/// las pruebas. Al cerrar, un registro que perdió eventos lo deja dicho una
-/// vez, con cuántos, para quien lo lea después.
+/// Los contadores de lo perdido no son solo para las pruebas. Al cerrar, un
+/// registro que perdió eventos lo deja dicho una vez, con cuántos, para quien
+/// lo lea después.
 #[test]
 fn log_closing_an_incomplete_registry_says_what_was_lost() {
     let config = burst_of_five();
@@ -116,6 +117,7 @@ fn log_closing_an_incomplete_registry_says_what_was_lost() {
     let incomplete = named(&events, "log.incomplete");
     assert_eq!(incomplete.len(), 1);
     assert_eq!(incomplete[0]["level"], "WARN");
+    assert_eq!(incomplete[0]["component"], "diagnostics");
     assert!(incomplete[0]["suppressed"].as_u64().is_some_and(|n| n >= 3));
     assert!(incomplete[0]["write_failures"].is_u64());
     assert!(incomplete[0]["dropped_lines"].is_u64());

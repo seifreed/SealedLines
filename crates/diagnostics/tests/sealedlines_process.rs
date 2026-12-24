@@ -64,6 +64,14 @@ fn assert_events_without_panic_message(content: &str) -> Checked {
     let [initialized, invalid, _started, panic] = events.as_slice() else {
         return Err("se esperaban cuatro eventos".into());
     };
+    // Los eventos del propio registro salen con un componente fijo, estén
+    // en el archivo que estén.
+    for own in [initialized, invalid, panic] {
+        assert_eq!(
+            own.get("component").and_then(Value::as_str),
+            Some("diagnostics")
+        );
+    }
     assert_eq!(initialized.get("file"), Some(&Value::Bool(true)));
     assert_eq!(
         invalid.get("key").and_then(Value::as_str),
