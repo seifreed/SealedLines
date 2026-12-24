@@ -118,3 +118,25 @@ fn v11_all_256_positions_are_delivered() {
         .unwrap();
     assert_eq!(verify_initial(&bytes).unwrap().positions().len(), 256);
 }
+
+/// Negar con una vista que ya no vale no anota nada: ni la negativa, ni el
+/// historial, ni un cambio de revisión. Vale igual que para conceder.
+#[test]
+fn denying_with_a_stale_preview_is_refused_and_remembers_nothing() {
+    let (mut source, mut viewer, _) = delivered(4, &[4]);
+    let stale = viewer.make_request(2, &mut TestEntropy).unwrap();
+    let stale = source.preview_request_now(&stale).unwrap();
+    // Otra decisión cambia el expediente después de pedir la vista.
+    let other = viewer.make_request(3, &mut TestEntropy).unwrap();
+    grant_of(&mut source, &other, APPROVE);
+    let (revision, history) = (source.revision, source.request_history.clone());
+    let (result, events) = capture(|| source.decide_now(stale, Decision::Deny));
+    assert_eq!(result, Err(Error::StalePreview));
+    let warned = named(&events, "consent.stale_preview");
+    assert_eq!(warned.len(), 1);
+    assert_eq!(warned[0]["level"], "WARN");
+    assert_eq!(warned[0]["reason"], "revision");
+    assert!(source.denied.is_empty());
+    assert_eq!(source.request_history, history);
+    assert_eq!(source.revision, revision);
+}

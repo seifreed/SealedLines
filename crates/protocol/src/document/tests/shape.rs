@@ -156,3 +156,45 @@ fn altered_copy_of_a_request_is_refused() {
     let request = include_bytes!("../../../../../examples/interop/02-pedir-contexto.slines");
     assert_eq!(altered_copy(request), Err(Error::Format));
 }
+
+/// El mismo texto con su último carácter cambiado por otro del alfabeto que
+/// deja bits sobrantes: pasa el patrón del esquema y no es canónico.
+fn not_canonical(text: &str) -> String {
+    let mut changed = text.to_owned();
+    changed.pop();
+    changed.push('B');
+    changed
+}
+
+/// El documento se rechaza una vez por un base64url que no es canónico.
+fn assert_not_canonical(document: Document, value: &Value, kind: &str) {
+    compile_schemas_outside_any_capture();
+    let bytes = serde_json::to_vec(value).unwrap();
+    let (result, events) = capture(|| read_document(document, &bytes).map(|_| ()));
+    assert_eq!(result, Err(Error::Format), "{kind}");
+    let rejected = named(&events, "document.rejected");
+    assert_eq!(rejected.len(), 1, "{kind}");
+    assert_eq!(rejected[0]["kind"], kind);
+    assert_eq!(rejected[0]["reason"], "base64");
+}
+
+/// Una coordenada de la clave o un identificador de recibo solo tienen una
+/// forma de escribirse: dos textos distintos no pueden nombrar el mismo valor.
+#[test]
+fn key_coordinate_or_receipt_identifier_that_is_not_canonical_is_rejected() {
+    let mut initial: Value = serde_json::from_slice(INITIAL).unwrap();
+    for coordinate in ["x", "y"] {
+        let mut envelope = initial.clone();
+        envelope["key"][coordinate] =
+            not_canonical(initial["key"][coordinate].as_str().unwrap()).into();
+        assert_not_canonical(Document::Envelope, &envelope, "envelope");
+    }
+    let request = include_bytes!("../../../../../examples/interop/02-pedir-contexto.slines");
+    let mut request: Value = serde_json::from_slice(request).unwrap();
+    request["receiptId"] = not_canonical(request["receiptId"].as_str().unwrap()).into();
+    assert_not_canonical(Document::Envelope, &request, "envelope");
+    let (_, payload) = read_compact(initial["delivery"].take().as_str().unwrap()).unwrap();
+    let mut delivery: Value = serde_json::from_slice(&payload).unwrap();
+    delivery["receiptId"] = not_canonical(delivery["receiptId"].as_str().unwrap()).into();
+    assert_not_canonical(Document::Delivery, &delivery, "delivery");
+}

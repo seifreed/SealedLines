@@ -77,3 +77,20 @@ fn grant_that_reveals_nothing_is_not_incorporated() {
     grant.lines.clear();
     assert_not_incorporated(case, grant, "positions", Error::Profile);
 }
+
+/// Solo se vuelve a exportar una petición que este expediente hizo y que
+/// sigue activa: ni un identificador desconocido, ni una posición sin pedir,
+/// ni una petición cancelada.
+#[test]
+fn only_an_active_request_of_this_case_is_exported_again() {
+    let mut case = case();
+    let unknown = "00000000-0000-4000-8000-000000000009";
+    assert_eq!(case.retry_request(unknown), Err(Error::RequestMismatch));
+    assert_eq!(case.request_id(2), Err(Error::RequestMismatch));
+    let request = case.make_request(2, &mut TestEntropy).unwrap();
+    let id = case.request_id(2).unwrap().to_owned();
+    assert_eq!(case.retry_request(&id), Ok(request.as_slice()));
+    case.cancel_request(2).unwrap();
+    assert_eq!(case.retry_request(&id), Err(Error::RequestMismatch));
+    assert_eq!(case.request_id(2), Err(Error::RequestMismatch));
+}
