@@ -142,3 +142,24 @@ fn imp02_label_of_only_blanks_or_direction_marks_is_no_author() {
     let session = parse("21/12/26, 9:15 - \u{200e}I\u{200e}: Texto ficticio");
     assert_eq!(session.records()[0].label.as_deref(), Some("I"));
 }
+
+/// El calendario no tiene día cero ni año cero, y cada mes acaba en su
+/// último día: se comprueba en la propia regla, sin contar con que la
+/// lectura de la cabecera ya descartó los campos a cero.
+#[test]
+fn imp05_calendar_has_no_day_zero_no_year_zero_and_no_day_past_the_month() {
+    use crate::transcript::calendar::valid_date;
+    assert!(valid_date(1, 1, 1));
+    assert!(!valid_date(0, 1, 2026));
+    assert!(!valid_date(1, 1, 0));
+    assert!(!valid_date(1, 0, 2026));
+    assert!(!valid_date(1, 13, 2026));
+    for (month, last) in [(1, 31), (2, 28), (4, 30), (12, 31)] {
+        assert!(valid_date(last, month, 2026), "{month}");
+        assert!(!valid_date(last + 1, month, 2026), "{month}");
+    }
+    // Bisiestos: cada cuatro años, salvo los siglos que no son múltiplo de 400.
+    assert!(valid_date(29, 2, 2028));
+    assert!(!valid_date(29, 2, 2100));
+    assert!(valid_date(29, 2, 2000));
+}
