@@ -33,7 +33,8 @@ import java.util.function.Supplier;
  * instrumentación de la plataforma.
  */
 final class Device implements Application.ActivityLifecycleCallbacks {
-    private static final long TIMEOUT_MILLIS = 20_000;
+    /** Plazo de toda espera de una prueba en dispositivo. */
+    static final long TIMEOUT_MILLIS = 20_000;
     private static final long STEP_MILLIS = 50;
     /** Lo que el giro natural debe durar seguido para darlo por asentado. */
     private static final long STABLE_MILLIS = 300;
