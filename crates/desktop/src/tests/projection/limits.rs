@@ -145,7 +145,7 @@ fn projection_draft_the_interface_did_not_validate_is_refused_by_the_core() {
 /// Importa una conversación y devuelve el código del rechazo y su motivo.
 fn import_refusal(desk: &mut Desk, bytes: &[u8]) -> (Option<&'static str>, Option<Help>) {
     desk.offer(desk.write("limite.txt", bytes));
-    let view = desk.attempt(Action::Import {});
+    let view = desk.attempt(pick_transcript());
     (view.error_code, view.help)
 }
 

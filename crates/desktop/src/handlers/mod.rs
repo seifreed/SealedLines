@@ -11,7 +11,7 @@ mod viewer;
 
 use super::{
     LOG_TARGET,
-    action::{Action, DesktopMode, Medium},
+    action::{Action, DesktopMode, Medium, payload::DialogLabel},
     controller::{Controller, Dialogs, FileKind},
     failure::Failure,
     view::Notice,
@@ -42,7 +42,7 @@ impl Controller {
             Action::Unlock(unlock) => self.unlock(unlock.phrase, unlock.confirmation),
             Action::List(list) => self.list(list.page),
             Action::OpenCase(case) => self.open_case(case.id),
-            Action::Import {} => self.import(dialogs),
+            Action::Import(import) => self.import(&import.filter, dialogs),
             Action::ReviewPage(review) => self.review_page(review.page, &review.query),
             Action::MarkBarrier(mark) => self.mark_barrier(mark.record),
             Action::SetDateOrder(dates) => self.set_date_order(dates.order()),
@@ -50,7 +50,7 @@ impl Controller {
             Action::AcceptRange(accepted) => self.accept_range(accepted.confirmations()),
             Action::PreviewInitial(draft) => self.preview_initial(draft.label, &draft.slots),
             Action::Commit(commit) => self.commit(&commit, dialogs),
-            Action::ChooseExchange {} => self.choose_exchange(dialogs),
+            Action::ChooseExchange(chosen) => self.choose_exchange(&chosen.filter, dialogs),
             Action::CodesDone {} => self.codes_done(),
             Action::ScanStart {} => self.scan_start(),
             Action::ScanFrame(frame) => self.scan_frame(&frame),
@@ -128,9 +128,13 @@ impl Controller {
         }
         Ok(())
     }
-    fn choose_exchange(&mut self, dialogs: &dyn Dialogs) -> Result<(), Failure> {
+    fn choose_exchange(
+        &mut self,
+        filter: &DialogLabel,
+        dialogs: &dyn Dialogs,
+    ) -> Result<(), Failure> {
         self.require_exchange()?;
-        let path = dialogs.open(FileKind::Exchange);
+        let path = dialogs.open(FileKind::Exchange, filter);
         self.vault()?;
         if path.is_none() {
             tracing::debug!(

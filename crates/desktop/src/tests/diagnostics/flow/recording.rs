@@ -27,9 +27,9 @@ fn source_imports_and_reviews(recorder: &mut Recorder, desk: &mut Desk, chat: Pa
     unlock_with(recorder, desk, DesktopMode::Source);
     recorder.ok(desk, Action::Interact {});
     recorder.ok(desk, Action::List(List { page: 0 }));
-    recorder.ok(desk, Action::Import {}); // diálogo cancelado
+    recorder.ok(desk, pick_transcript()); // diálogo cancelado
     desk.offer(chat);
-    let view = recorder.ok(desk, Action::Import {});
+    let view = recorder.ok(desk, pick_transcript());
     assert!(
         serde_json::to_string(&view)
             .unwrap()
@@ -134,7 +134,7 @@ fn viewer_accepts_requests_and_compares(
 ) -> PathBuf {
     unlock_with(recorder, desk, DesktopMode::Viewer);
     desk.offer(initial);
-    let ticket = preview_id(recorder.ok(desk, Action::ChooseExchange {}));
+    let ticket = preview_id(recorder.ok(desk, pick_exchange()));
     let position = previous_of(&recorder.ok(
         desk,
         Action::AcceptDelivery(AcceptDelivery { preview_id: ticket }),
@@ -172,7 +172,7 @@ fn viewer_accepts_requests_and_compares(
 fn source_decides(recorder: &mut Recorder, desk: &mut Desk, request: PathBuf) -> PathBuf {
     unlock_with(recorder, desk, DesktopMode::Source);
     desk.offer(request);
-    let ticket = preview_id(recorder.ok(desk, Action::ChooseExchange {}));
+    let ticket = preview_id(recorder.ok(desk, pick_exchange()));
     let grant = desk.file("grant.slines");
     desk.save_to(grant.clone());
     recorder.ok(
@@ -197,7 +197,7 @@ fn viewer_incorporates_scans_deletes_and_locks(
     unlock_with(recorder, desk, DesktopMode::Viewer);
     recorder.ok(desk, Action::OpenCase(OpenCase { id: id.to_owned() }));
     desk.offer(grant);
-    let ticket = preview_id(recorder.ok(desk, Action::ChooseExchange {}));
+    let ticket = preview_id(recorder.ok(desk, pick_exchange()));
     let view = recorder.ok(
         desk,
         Action::AcceptDelivery(AcceptDelivery { preview_id: ticket }),

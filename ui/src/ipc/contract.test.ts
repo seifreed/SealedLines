@@ -1,17 +1,21 @@
-// Contrato de tipos con el núcleo. Cada instantánea es el JSON exacto de la
-// prueba dorada `crates/desktop/tests/ipc_golden_views.rs` (y de `ipc_golden_sets.rs` para los conjuntos cerrados), que se lee tal cual, y
-// un valor que debe cumplir `types.ts`: el compilador comprueba el tipo y la
-// prueba, que ambos son el mismo JSON, campo a campo y en el mismo orden. Las
-// acciones están en `contract.actions.test.ts`.
-import { golden, literals } from "../test/golden";
+// Contrato de tipos con el núcleo, lado de lo que la interfaz recibe. Cada
+// proyección de muestra es un valor que debe cumplir `types.ts` (lo comprueba
+// el compilador) y, campo a campo, la entrada de su nombre en la dorada
+// compartida `crates/desktop/tests/golden/views.json`, que la prueba
+// `crates/desktop/tests/ipc_golden_views.rs` afirma que el núcleo escribe. Lo
+// mismo cada conjunto cerrado con `golden/sets.json`. Las acciones están en
+// `contract.actions.test.ts` y los mensajes en `contract.text.test.ts`.
+import { golden } from "../test/golden";
 import type { CoreEvent } from "./events";
 import type { UiErrorKind } from "./report";
 import type {
   Comparison,
   DateOrder,
   DemoPhase,
+  Exposure,
   ImportProfile,
   ImportReason,
+  Limits,
   Line,
   Mode,
   OperationKind,
@@ -23,324 +27,198 @@ import type {
   WireView,
 } from "./types";
 
-/** Lo que hace `format!` de Rust con unos trozos ya presentes en la dorada. */
-function format(pieces: string[], args: Record<string, string> = {}): string {
-  let next = 0;
-  for (const piece of pieces) expect(literals).toContain(piece);
-  return pieces
-    .join("")
-    .replace(/\{\{|\}\}|\{(\w*)\}/g, (token, name: string | undefined) => {
-      if (token === "{{") return "{";
-      if (token === "}}") return "}";
-      return args[name === "" ? String(next++) : (name ?? "")] ?? token;
-    });
-}
-
-/** Trozos que la dorada une sin `format!`: se comprueban y se pegan tal cual. */
-function raw(...pieces: string[]): string {
-  for (const piece of pieces) expect(literals).toContain(piece);
-  return pieces.join("");
-}
-
-const LINES = `[{"kind":"private","position":1},{"kind":"revealed","position":2,"alias":"A","text":"Texto sintético"}]`;
-const EXPOSURE = `{"total":2,"shared":1,"private":1,"private_hundredths":5000}`;
-/** Los límites, tal como la dorada los escribe en su constante `LIMITS`. */
-const limitsJson = () =>
-  raw(
-    `{"phrase_min_chars":15,"phrase_max_bytes":512,"label_max_chars":64,`,
-    `"import_max_bytes":10485760,"import_max_records":50000,"scan_max_pixels":1000000}`,
-  );
-const FRAME = `{{"mode":"source","locked":false,"screen":{screen},"notice":{{"key":"vault_open"}},"error":null,"error_code":null,"help":null,"limits":{LIMITS}}}`;
-const framed = (screen: string) =>
-  format([FRAME], { screen, LIMITS: limitsJson() });
-/** Las dos envolturas que la dorada escribe enteras, con sus límites. */
-const HOME = `{{"mode":null,"locked":true,"screen":{{"type":"home"}},"notice":null,"error":{{"key":"import_header"}},"error_code":"CODIGO","help":{{"topic":"import","reason":"header"}},"limits":{LIMITS}}}`;
-const UNLOCK = `{{"mode":"viewer","locked":false,"screen":{{"type":"unlock","exists":true}},"notice":{{"key":"vault_open"}},"error":null,"error_code":null,"help":null,"limits":{LIMITS}}}`;
-
-const lines = [
+const lines = (): Line[] => [
   { kind: "private", position: 1 },
   { kind: "revealed", position: 2, alias: "A", text: "Texto sintético" },
-] as const satisfies readonly Line[];
-const exposure = {
+];
+const exposure: Exposure = {
   total: 2,
   shared: 1,
   private: 1,
   private_hundredths: 5000,
-} as const;
-const limits = {
+};
+const limits: Limits = {
   phrase_min_chars: 15,
   phrase_max_bytes: 512,
   label_max_chars: 64,
   import_max_bytes: 10485760,
   import_max_records: 50000,
   scan_max_pixels: 1000000,
-} as const;
-const view = <S extends Screen>(screen: S) =>
-  ({
-    mode: "source",
-    locked: false,
-    screen,
-    notice: { key: "vault_open" },
-    error: null,
-    error_code: null,
-    help: null,
-    limits,
-  }) as const;
+};
+/** La envoltura de un almacén abierto en modo fuente, sin fallo. */
+const view = <S extends Screen>(screen: S) => ({
+  mode: "source" as const,
+  locked: false,
+  screen,
+  notice: { key: "vault_open" as const },
+  error: null,
+  error_code: null,
+  help: null,
+  limits,
+});
 
-const views = () =>
-  [
-    [
-      format([HOME], { LIMITS: limitsJson() }),
+const VIEWS = {
+  home_refused: {
+    mode: null,
+    locked: true,
+    screen: { type: "home" },
+    notice: null,
+    error: { key: "import_header" },
+    error_code: "CODIGO",
+    help: { topic: "import", reason: "header" },
+    limits,
+  },
+  unlock_viewer: { ...view({ type: "unlock", exists: true }), mode: "viewer" },
+  cases: view({
+    type: "cases",
+    page: 1,
+    cases: [{ id: "id", label: "rótulo", short_id: "id" }],
+    has_next: true,
+  }),
+  range: view({ type: "range", lines: lines(), warnings: ["edited"] }),
+  draft: view({ type: "draft", lines: lines() }),
+  codes: view({
+    type: "codes",
+    kind: "initial",
+    bytes: 10,
+    frames: [{ size: 2, modules: "gA==" }],
+  }),
+  scan: view({ type: "scan", received: 1, total: 4 }),
+  import: view({
+    type: "import",
+    page: 0,
+    query: "busca",
+    total: 1,
+    profile: "android",
+    date_order: "day_month",
+    date_by_person: false,
+    date_question: [3, 4],
+    rows: [
       {
-        mode: null,
-        locked: true,
-        screen: { type: "home" },
-        notice: null,
-        error: { key: "import_header" },
-        error_code: "CODIGO",
-        help: { topic: "import", reason: "header" },
-        limits,
+        record: 1,
+        header: "cabecera",
+        label: "A",
+        text: "texto",
+        barrier: true,
+        warnings: ["invisible"],
+        truncated: false,
+        lines: [1, 2],
+        marked: [{ text: "te" }, { code: "U+200B" }, { text: "xto" }],
       },
     ],
-    [
-      format([UNLOCK], { LIMITS: limitsJson() }),
-      { ...view({ type: "unlock", exists: true }), mode: "viewer" },
+    has_next: true,
+    bounds: { first: 1, last: 1 },
+  }),
+  import_telegram: view({
+    type: "import",
+    page: 0,
+    query: "",
+    total: 1,
+    profile: "telegram",
+    date_order: null,
+    date_by_person: true,
+    date_question: null,
+    rows: [
+      {
+        record: 1,
+        header: "",
+        label: null,
+        text: "texto",
+        barrier: false,
+        warnings: [],
+        truncated: true,
+        lines: null,
+        marked: null,
+      },
     ],
-    [
-      framed(
-        raw(
-          `{"type":"cases","page":1,"cases":[{"id":"id","label":"rótulo","short_id":"id"}],"has_next":true}`,
-        ),
-      ),
-      view({
-        type: "cases",
-        page: 1,
-        cases: [{ id: "id", label: "rótulo", short_id: "id" }],
-        has_next: true,
-      }),
-    ],
-    [
-      framed(
-        format([`{{"type":"range","lines":{LINES},"warnings":["edited"]}}`], {
-          LINES,
-        }),
-      ),
-      view({ type: "range", lines: [...lines], warnings: ["edited"] }),
-    ],
-    [
-      framed(format([`{{"type":"draft","lines":{LINES}}}`], { LINES })),
-      view({ type: "draft", lines: [...lines] }),
-    ],
-    [
-      framed(
-        raw(
-          `{"type":"codes","kind":"initial","bytes":10,"frames":[{"size":2,"modules":"gA=="}]}`,
-        ),
-      ),
-      view({
-        type: "codes",
-        kind: "initial",
-        bytes: 10,
-        frames: [{ size: 2, modules: "gA==" }],
-      }),
-    ],
-    [
-      framed(raw(`{"type":"scan","received":1,"total":4}`)),
-      view({ type: "scan", received: 1, total: 4 }),
-    ],
-    [
-      framed(
-        raw(
-          `{"type":"import","page":0,"total":1,"profile":"android","date_order":"day_month",`,
-          `"date_by_person":false,"date_question":[3,4],"rows":[{"record":1,`,
-          `"header":"cabecera","label":"A","text":"texto","barrier":true,`,
-          `"warnings":["invisible"],"truncated":false,"lines":[1,2],`,
-          `"marked":[{"text":"te"},{"code":"U+200B"},{"text":"xto"}]}],`,
-          `"has_next":true,"bounds":{"first":1,"last":1}}`,
-        ),
-      ),
-      view({
-        type: "import",
-        page: 0,
-        total: 1,
-        profile: "android",
-        date_order: "day_month",
-        date_by_person: false,
-        date_question: [3, 4],
-        rows: [
-          {
-            record: 1,
-            header: "cabecera",
-            label: "A",
-            text: "texto",
-            barrier: true,
-            warnings: ["invisible"],
-            truncated: false,
-            lines: [1, 2],
-            marked: [{ text: "te" }, { code: "U+200B" }, { text: "xto" }],
-          },
-        ],
-        has_next: true,
-        bounds: { first: 1, last: 1 },
-      }),
-    ],
-    [
-      framed(
-        raw(
-          `{"type":"import","page":0,"total":1,"profile":"telegram","date_order":null,`,
-          `"date_by_person":true,"date_question":null,"rows":[{"record":1,`,
-          `"header":"","label":null,"text":"texto","barrier":false,`,
-          `"warnings":[],"truncated":true,"lines":null,"marked":null}],`,
-          `"has_next":false,"bounds":null}`,
-        ),
-      ),
-      view({
-        type: "import",
-        page: 0,
-        total: 1,
-        profile: "telegram",
-        date_order: null,
-        date_by_person: true,
-        date_question: null,
-        rows: [
-          {
-            record: 1,
-            header: "",
-            label: null,
-            text: "texto",
-            barrier: false,
-            warnings: [],
-            truncated: true,
-            lines: null,
-            marked: null,
-          },
-        ],
-        has_next: false,
-        bounds: null,
-      }),
-    ],
-    [
-      framed(
-        format(
-          [
-            `{{"type":"case","case":{{"receipt_id":"recibo","label":null,"lines":{},`,
-            `"authorized":[2],"comparison":"pendiente","requests":[[3,"pendiente"]],`,
-            `"operations":[["op",true]],"new_positions":[2],"can_exchange":true,`,
-            `"requestable":[1],"previous":[{{"position":2,"status":"eligible","request":1}}],`,
-            `"cancellable":[3],"reactivable":[4],"operation_kinds":{{"op":"grant"}},`,
-            `"recipient":[{{"kind":"private","position":1}}]}}}}`,
-          ],
-          { 0: LINES },
-        ),
-      ),
-      view({
-        type: "case",
-        case: {
-          receipt_id: "recibo",
-          label: null,
-          lines: [...lines],
-          authorized: [2],
-          comparison: "pendiente",
-          requests: [[3, "pendiente"]],
-          operations: [["op", true]],
-          new_positions: [2],
-          can_exchange: true,
-          requestable: [1],
-          previous: [{ position: 2, status: "eligible", request: 1 }],
-          cancellable: [3],
-          reactivable: [4],
-          operation_kinds: { op: "grant" },
-          recipient: [{ kind: "private", position: 1 }],
-        },
-      }),
-    ],
-    [
-      framed(
-        format(
-          [
-            `{{"type":"preview","preview":{{"exposure":{},"id":"vista","purpose":"initial",`,
-            `"receipt_id":"recibo","label":"rótulo","lines":{},"cumulative":[],`,
-            `"positions":[2],"all_visible":false,"previously_denied":true}}}}`,
-          ],
-          { 0: EXPOSURE, 1: LINES },
-        ),
-      ),
-      view({
-        type: "preview",
-        preview: {
-          exposure,
-          id: "vista",
-          purpose: "initial",
-          receipt_id: "recibo",
-          label: "rótulo",
-          lines: [...lines],
-          cumulative: [],
-          positions: [2],
-          all_visible: false,
-          previously_denied: true,
-        },
-      }),
-    ],
-    [
-      framed(
-        format(
-          [
-            `{{"type":"demo","lines":{},"receipt_id":"recibo",`,
-            `"files":["a.slines"],"exposure":{},"authorized":[3],"proposed":[2],`,
-            `"phase":"granted","script":{{"delivered":3,"requested":2,"withheld":[1]}}}}`,
-          ],
-          { 0: LINES, 1: EXPOSURE },
-        ),
-      ),
-      view({
-        type: "demo",
-        lines: [...lines],
-        receipt_id: "recibo",
-        files: ["a.slines"],
-        exposure,
-        authorized: [3],
-        proposed: [2],
-        phase: "granted",
-        script: { delivered: 3, requested: 2, withheld: [1] },
-      }),
-    ],
-  ] as const satisfies readonly (readonly [string, WireView])[];
+    has_next: false,
+    bounds: null,
+  }),
+  case: view({
+    type: "case",
+    case: {
+      receipt_id: "recibo",
+      label: null,
+      lines: lines(),
+      authorized: [2],
+      comparison: "pendiente",
+      requests: [[3, "pendiente"]],
+      operations: [["op", true]],
+      new_positions: [2],
+      can_exchange: true,
+      requestable: [1],
+      previous: [{ position: 2, status: "eligible", request: 1 }],
+      cancellable: [3],
+      reactivable: [4],
+      operation_kinds: { op: "grant" },
+      recipient: [{ kind: "private", position: 1 }],
+    },
+  }),
+  preview: view({
+    type: "preview",
+    preview: {
+      exposure,
+      id: "vista",
+      purpose: "initial",
+      receipt_id: "recibo",
+      label: "rótulo",
+      lines: lines(),
+      cumulative: [],
+      authorized: [2],
+      positions: [2],
+      all_visible: false,
+      previously_denied: true,
+    },
+  }),
+  demo: view({
+    type: "demo",
+    lines: lines(),
+    receipt_id: "recibo",
+    files: ["a.slines"],
+    exposure,
+    authorized: [3],
+    proposed: [2],
+    phase: "granted",
+    script: { delivered: 3, requested: 2, withheld: [1] },
+  }),
+} satisfies Record<string, WireView>;
 
-// Si `types.ts` gana una pantalla sin instantánea, esto no compila.
+// Si `types.ts` gana una pantalla sin muestra, esto no compila.
 type Uncovered<All, Seen> = [Exclude<All, Seen>] extends [never] ? true : never;
 const everyScreen: Uncovered<
   Screen["type"],
-  ReturnType<typeof views>[number][1]["screen"]["type"]
+  (typeof VIEWS)[keyof typeof VIEWS]["screen"]["type"]
 > = true;
 
-it("contrato: cada proyección de la prueba dorada es un `View` válido, campo a campo", () => {
+it("contrato: cada proyección que escribe el núcleo es un `View` válido, campo a campo", () => {
   expect(everyScreen).toBe(true);
-  for (const [json, value] of views()) {
-    expect(JSON.stringify(value)).toBe(json);
-    expect(JSON.parse(json)).toEqual(value);
-  }
-  // Las dos envolturas completas están en la dorada tal cual.
-  expect(literals).toContain(HOME);
-  expect(literals).toContain(UNLOCK);
-  expect(golden).toContain(`const LINES: &str = r#"${LINES}"#;`);
-  expect(golden).toContain(`const EXPOSURE: &str = r#"${EXPOSURE}"#;`);
+  expect(VIEWS).toEqual(golden.views);
 });
 
 /** Todos los valores de un conjunto cerrado, sin que falte ninguno. */
-const closed = <T extends string | number>() => {
+const closed = <T extends string>() => {
   return <const V extends readonly T[]>(
     values: V & ([Exclude<T, V[number]>] extends [never] ? V : never),
   ): readonly T[] => values;
 };
-const CLOSED_SETS = [
-  closed<Comparison>()(["pendiente", "cotejado", "discrepancia"]),
-  closed<RequestState>()(["satisfecha", "pendiente", "cancelada"]),
-  closed<PreviewPurpose>()(["initial", "grant", "delivery", "retry"]),
-  closed<OperationKind>()(["initial", "request", "grant"]),
-  closed<PreviousStatus>()(["eligible", "start", "visible"]),
-  closed<ImportProfile>()(["android", "ios", "telegram"]),
-  closed<DateOrder>()(["day_month", "month_day", "year_first"]),
-  closed<ImportReason>()([
+const SETS = {
+  comparison: closed<Comparison>()(["pendiente", "cotejado", "discrepancia"]),
+  request_state: closed<RequestState>()([
+    "satisfecha",
+    "pendiente",
+    "cancelada",
+  ]),
+  preview_purpose: closed<PreviewPurpose>()([
+    "initial",
+    "grant",
+    "delivery",
+    "retry",
+  ]),
+  operation_kind: closed<OperationKind>()(["initial", "request", "grant"]),
+  previous_status: closed<PreviousStatus>()(["eligible", "start", "visible"]),
+  import_profile: closed<ImportProfile>()(["android", "ios", "telegram"]),
+  date_order: closed<DateOrder>()(["day_month", "month_day", "year_first"]),
+  import_reason: closed<ImportReason>()([
     "input",
     "encoding",
     "header",
@@ -349,27 +227,26 @@ const CLOSED_SETS = [
     "count",
   ]),
   // Lo que la interfaz envía: modo, alcance del pánico y clase de un fallo.
-  closed<Mode>()(["source", "viewer"]),
-  closed<WipeScope>()(["current", "all"]),
-  closed<UiErrorKind>()([
+  mode: closed<Mode>()(["source", "viewer"]),
+  wipe_scope: closed<WipeScope>()(["current", "all"]),
+  ui_error_kind: closed<UiErrorKind>()([
     "render",
     "unhandled_error",
     "unhandled_rejection",
     "ipc_rejected",
   ]),
   // Los avisos que el adaptador emite y las etapas del ejemplo ficticio.
-  closed<CoreEvent>()([
+  core_event: closed<CoreEvent>()([
     "privacy-lock",
     "privacy-cover",
     "privacy-focus",
     "vault-status",
   ]),
-  closed<DemoPhase>()(["delivered", "requested", "granted"]),
-];
+  demo_phase: closed<DemoPhase>()(["delivered", "requested", "granted"]),
+};
 
-it("contrato: cada conjunto cerrado tiene los mismos valores que emite el núcleo", () => {
-  // Un valor de más o de menos en `types.ts` no compila; otra grafía no
-  // está en la dorada.
-  for (const values of CLOSED_SETS)
-    expect(literals).toContain(JSON.stringify(values));
+it("contrato: cada conjunto cerrado tiene los valores que define el núcleo, en su orden", () => {
+  // Un valor de más o de menos en `types.ts` no compila; otra grafía u otro
+  // conjunto no es la dorada.
+  expect(SETS).toEqual(golden.sets);
 });

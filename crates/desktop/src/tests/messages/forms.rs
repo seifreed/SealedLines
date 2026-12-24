@@ -1,5 +1,5 @@
-//! Lo que proponen los formularios: los extremos del tramo y las dos
-//! columnas de la vista previa.
+//! Lo que proponen los formularios: los extremos del tramo, la búsqueda
+//! vigente y las dos columnas de la vista previa.
 use super::*;
 
 /// Fuente con una conversación recién importada cuyo primer registro es una
@@ -52,6 +52,42 @@ fn range_bounds_are_absent_when_no_record_fits() {
     assert_eq!(bounds, None);
 }
 
+/// La búsqueda que produjo la lista, tal como la proyecta el núcleo.
+fn confirmed_query(screen: Screen) -> String {
+    let Screen::Import { query, .. } = screen else {
+        panic!("Revisión de la importación")
+    };
+    query
+}
+/// Una conversación recién importada se revisa sin filtro.
+#[test]
+fn import_query_is_empty_on_a_fresh_import() {
+    let (_desk, screen) = import_with_a_leading_barrier();
+    assert_eq!(confirmed_query(screen), "");
+}
+/// La lista dice con qué búsqueda se hizo: pasar de página no depende de lo
+/// que la interfaz tenga escrito.
+#[test]
+fn import_query_is_the_one_that_produced_the_list() {
+    let (mut desk, _) = import_with_a_leading_barrier();
+    let query = "Segundo".to_owned();
+    let screen = desk
+        .run(Action::ReviewPage(ReviewPage { page: 0, query }))
+        .screen;
+    assert_eq!(confirmed_query(screen), "Segundo");
+}
+/// Lo que recalcula la lista entera la devuelve sin filtro.
+#[test]
+fn import_query_is_dropped_when_the_list_is_rebuilt() {
+    let (mut desk, _) = import_with_a_leading_barrier();
+    let query = "Segundo".to_owned();
+    desk.run(Action::ReviewPage(ReviewPage { page: 0, query }));
+    let screen = desk
+        .run(Action::MarkBarrier(MarkBarrier { record: 3 }))
+        .screen;
+    assert_eq!(confirmed_query(screen), "");
+}
+
 fn positions(lines: &[Line]) -> Vec<u16> {
     lines
         .iter()
@@ -65,6 +101,16 @@ fn revealed(lines: &[Line]) -> usize {
         .iter()
         .filter(|line| matches!(line, Line::Revealed { .. }))
         .count()
+}
+/// Posiciones que `lines` enseña.
+fn shown(lines: &[Line]) -> Vec<u16> {
+    lines
+        .iter()
+        .filter_map(|line| match line {
+            Line::Revealed { position, .. } => Some(*position),
+            Line::Private { .. } => None,
+        })
+        .collect()
 }
 /// Vista previa de la entrega del segundo de tres mensajes.
 fn initial_preview() -> PreviewView {
@@ -95,6 +141,14 @@ fn preview_columns_show_the_same_positions() {
         (1, 1)
     );
 }
+/// Lo autorizado lo dice el núcleo: son las posiciones que el acumulado
+/// enseña, y la interfaz no las deduce de las líneas.
+#[test]
+fn preview_authorized_is_what_the_cumulative_shows() {
+    let preview = initial_preview();
+    assert!(!preview.authorized.is_empty());
+    assert_eq!(preview.authorized, shown(&preview.cumulative));
+}
 /// El informe sigue contando solo los mensajes del tramo.
 #[test]
 fn preview_exposure_counts_only_the_messages_of_the_span() {
@@ -109,7 +163,7 @@ fn preview_columns_of_a_grant_show_the_new_and_the_cumulative() {
     let (mut desk, staged) = Desk::with_request();
     desk.unlock(DesktopMode::Source);
     desk.offer(staged.file.clone());
-    let Screen::Preview { preview } = desk.run(Action::ChooseExchange {}).screen else {
+    let Screen::Preview { preview } = desk.run(pick_exchange()).screen else {
         panic!("Vista de consentimiento")
     };
     assert_eq!(positions(&preview.lines), positions(&preview.cumulative));

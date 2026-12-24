@@ -1,7 +1,7 @@
 //! Estado de la ventana, despacho de acciones y proyección hacia la interfaz.
 use super::{
     LOG_TARGET,
-    action::Action,
+    action::{Action, payload::DialogLabel},
     failure::Failure,
     handlers::codes::Scan,
     ids,
@@ -29,8 +29,9 @@ pub enum FileKind {
 /// El controlador no ve el sistema de archivos: recibe la ruta que la
 /// persona eligió, o `None` si canceló.
 pub trait Dialogs {
-    /// Pide elegir un archivo existente de la clase dada.
-    fn open(&self, kind: FileKind) -> Option<PathBuf>;
+    /// Pide elegir un archivo existente de la clase dada. `filter` es el
+    /// nombre que la interfaz da al filtro, en su idioma.
+    fn open(&self, kind: FileKind, filter: &DialogLabel) -> Option<PathBuf>;
     /// Pide dónde guardar una salida, con `name` como nombre propuesto.
     fn save(&self, name: &str) -> Option<PathBuf>;
 }

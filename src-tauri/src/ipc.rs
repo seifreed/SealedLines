@@ -2,6 +2,7 @@
 //! puede llamarlos y cómo se revoca la sesión mientras hay una llamada en curso.
 use sealedlines_desktop::{
     Action, Adapters, Controller, Dialogs, FileKind, Rejection, Screen, UiErrorKind, UiEvent, View,
+    payload::DialogLabel,
 };
 use sealedlines_store::{DiskFiles, SystemClock, VaultGate};
 use std::{
@@ -181,6 +182,15 @@ impl NativeDialogs {
     }
 }
 
+/// Extensiones que el diálogo de elegir ofrece para cada clase de archivo.
+/// El nombre del filtro no está aquí: lo envía la interfaz en su idioma.
+fn extensions(kind: FileKind) -> &'static [&'static str] {
+    match kind {
+        FileKind::Transcript => &["txt", "json"],
+        FileKind::Exchange => &["slines"],
+    }
+}
+
 /// Diálogo para guardar una salida. Abre siempre en `exports`: sin fijarla,
 /// el sistema propone la última carpeta usada, que suele ser la del archivo
 /// importado, y una entrega acabaría junto a la conversación original sin
@@ -196,12 +206,8 @@ fn save_dialog(name: &str, exports: Option<&Path>) -> rfd::FileDialog {
 }
 
 impl Dialogs for NativeDialogs {
-    fn open(&self, kind: FileKind) -> Option<PathBuf> {
-        let (name, extensions): (&str, &[&str]) = match kind {
-            FileKind::Transcript => ("Conversación exportada", &["txt", "json"]),
-            FileKind::Exchange => ("Archivo SealedLines", &["slines"]),
-        };
-        let dialog = rfd::FileDialog::new().add_filter(name, extensions);
+    fn open(&self, kind: FileKind, filter: &DialogLabel) -> Option<PathBuf> {
+        let dialog = rfd::FileDialog::new().add_filter(filter.as_str(), extensions(kind));
         self.unless_revoked(dialog.pick_file())
     }
     fn save(&self, name: &str) -> Option<PathBuf> {

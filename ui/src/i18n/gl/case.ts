@@ -17,6 +17,7 @@ export const caseFile: Catalog["caseFile"] = {
     channel:
       "Cotéxao por outra canle de confianza. Non se consulta ningún servizo.",
     copy: "Copiar o identificador",
+    copied: "Copiouse o identificador.",
   },
   comparison: {
     label: "Estado do cotexo",

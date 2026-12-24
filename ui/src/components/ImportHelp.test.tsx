@@ -1,8 +1,8 @@
 import { render, screen } from "@testing-library/react";
-import { es } from "../../i18n/es";
-import { fill } from "../../i18n/format";
-import type { ImportReason } from "../../ipc/types";
-import { expectAccessible, openView, show, viewOf } from "../../test/harness";
+import { es } from "../i18n/es";
+import { fill } from "../i18n/format";
+import type { ImportReason } from "../ipc/types";
+import { expectAccessible, openView, show, viewOf } from "../test/harness";
 import { ImportHelp } from "./ImportHelp";
 
 const cases = openView(
@@ -62,7 +62,7 @@ it.each(REASONS)(
     );
     // Megabytes y registros de los límites sintéticos, como los escribe «es».
     const explanation = fill(es.importHelp.reasons[reason], {
-      megabytes: "10",
+      mebibytes: "10",
       records: "50 000",
     });
     expect(screen.getByText(explanation)).toBeTruthy();
@@ -76,7 +76,7 @@ it("F01: los límites que cita la ayuda son los que envía el núcleo", () => {
   const limits = viewOf().limits;
   const { rerender } = render(<ImportHelp reason="size" limits={limits} />);
   screen.getByText(
-    "El archivo ocupa más de 10 MB. No hemos leído solo una parte: no se ha leído nada.",
+    "El archivo ocupa más de 10 MiB. No hemos leído solo una parte: no se ha leído nada.",
   );
   rerender(<ImportHelp reason="count" limits={limits} />);
   screen.getByText(
@@ -89,7 +89,7 @@ it("F01: los límites que cita la ayuda son los que envía el núcleo", () => {
     import_max_records: 1_234_567,
   };
   rerender(<ImportHelp reason="size" limits={other} />);
-  screen.getByText(/ocupa más de 2,5 MB/);
+  screen.getByText(/ocupa más de 2,5 MiB/);
   rerender(<ImportHelp reason="count" limits={other} />);
   screen.getByText(/más de 1 234 567 mensajes/);
 });

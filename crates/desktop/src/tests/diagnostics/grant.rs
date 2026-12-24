@@ -8,7 +8,7 @@ use stage::Staged;
 fn open_grant(desk: &mut Desk, granted: &Staged) -> (View, Vec<Value>) {
     desk.open(DesktopMode::Viewer, granted);
     desk.offer(granted.file.clone());
-    capture(|| desk.attempt(Action::ChooseExchange {}))
+    capture(|| desk.attempt(pick_exchange()))
 }
 
 /// Lector: abrir la ampliación la enseña, no la incorpora.
@@ -55,7 +55,7 @@ fn accept_grant_on_disk() -> (Desk, View, Vec<Value>) {
     let (mut desk, granted) = Desk::disk_with_grant();
     desk.open(DesktopMode::Viewer, &granted);
     desk.offer(granted.file);
-    let ticket = preview_id(desk.run(Action::ChooseExchange {}));
+    let ticket = preview_id(desk.run(pick_exchange()));
     let (view, events) = capture(|| {
         desk.attempt(Action::AcceptDelivery(AcceptDelivery {
             preview_id: ticket,

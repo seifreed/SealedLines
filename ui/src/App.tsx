@@ -2,8 +2,8 @@ import { AppDialogs } from "./components/AppDialogs";
 import { AppFooter } from "./components/AppFooter";
 import { AppHeader } from "./components/AppHeader";
 import { CoveredView } from "./components/CoveredView";
+import { Notices } from "./components/Notices";
 import { CurrentScreen } from "./screens/CurrentScreen";
-import { Notices } from "./screens/Notices";
 import { useController } from "./state/useController";
 import { useDialogs } from "./state/useDialogs";
 import { useForms } from "./state/useForms";
@@ -17,19 +17,21 @@ import { useZoom } from "./state/useZoom";
  */
 export function App() {
   const controller = useController();
-  const { view, busy, act, send, showError, showLocked } = controller;
+  const { view, busy, act, refresh, send, showError, showLocked } = controller;
   const zoom = useZoom(showError);
   const dialogs = useDialogs(view.screen.type);
   const forms = useForms(view);
   const { covered, uncover } = usePrivacy({
     act,
+    refresh,
     onLock: showLocked,
     onHide: dialogs.close,
   });
   const main = useScreenFocus({
     screen: view.screen.type,
     busy,
-    blocked: covered || dialogs.open,
+    covered,
+    dialog: dialogs.open,
   });
   return (
     <>

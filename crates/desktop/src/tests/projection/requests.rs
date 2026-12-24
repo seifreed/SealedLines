@@ -99,7 +99,7 @@ fn previous_is_the_decision(desk: &mut Desk, id: &str) {
 fn exchange_is_the_decision(desk: &mut Desk, id: &str) -> bool {
     let allowed = reopened(desk, id).can_exchange;
     // Sin archivo elegido: lo que se comprueba es si llega a abrir el diálogo.
-    assert_eq!(accepted(desk, Action::ChooseExchange {}), allowed);
+    assert_eq!(accepted(desk, pick_exchange()), allowed);
     reopened(desk, id);
     assert_eq!(accepted(desk, Action::ScanStart {}), allowed);
     reopened(desk, id);

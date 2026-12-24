@@ -6,7 +6,7 @@ use stage::Staged;
 /// El lector abre el archivo del intercambio preparado y acepta lo que trae.
 fn accept_staged(desk: &mut Desk, staged: &Staged) -> View {
     desk.offer(staged.file.clone());
-    let ticket = preview_id(desk.run(Action::ChooseExchange {}));
+    let ticket = preview_id(desk.run(pick_exchange()));
     desk.run(Action::AcceptDelivery(AcceptDelivery {
         preview_id: ticket,
     }))

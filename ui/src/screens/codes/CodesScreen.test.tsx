@@ -14,8 +14,7 @@ import {
   core as state,
   show,
 } from "../../test/harness";
-import { FRAME_MS } from "../../lib/figures";
-import { CodesScreen } from "./CodesScreen";
+import { CodesScreen, FRAME_MS } from "./CodesScreen";
 
 /** Matriz sintética: los bits indicados, por filas, empaquetados en base64. */
 function frame(size: number, dark: number[]): CodeFrame {

@@ -1,6 +1,11 @@
 //! Prueba dorada del contrato IPC, proyecciones: el JSON que la interfaz
 //! recibe (`View`), con su envoltura y cada pantalla. Cualquier cambio de
 //! etiqueta, campo u orden rompe esta prueba antes de llegar a la interfaz.
+//! Cada proyección es además una entrada de `golden/views.json`, que las
+//! pruebas de la interfaz comparan con sus tipos (decisión 0030): cambiar un
+//! lado sin el otro deja en rojo a uno de los dos.
+mod shared;
+
 use sealedlines_desktop::{
     CaseSummary, CaseView, CodeMatrix, Comparison, DateOrder, DemoPhase, DemoScript, DesktopMode,
     Exposure, Help, ImportReason, ImportWarning, Limits, Line, Notice, OperationKind, PreviewView,
@@ -25,6 +30,38 @@ fn view(screen: Screen) -> View {
 /// fallar la comparación con el texto dorado.
 fn json(view: &View) -> String {
     serde_json::to_string(view).unwrap_or_default()
+}
+
+/// Entradas de `golden/views.json`, en orden alfabético.
+const SHARED: [&str; 12] = [
+    "case",
+    "cases",
+    "codes",
+    "demo",
+    "draft",
+    "home_refused",
+    "import",
+    "import_telegram",
+    "preview",
+    "range",
+    "scan",
+    "unlock_viewer",
+];
+
+/// La vista se escribe como `expected`, campo a campo y en ese orden, y es
+/// la entrada `name` de la dorada compartida.
+fn assert_golden(name: &str, view: &View, expected: impl AsRef<str>) {
+    let expected = expected.as_ref();
+    assert_eq!(json(view), expected);
+    let shared = shared::read(include_str!("golden/views.json"));
+    assert_eq!(shared.entry(name), &shared::value(expected), "{name}");
+}
+
+/// La dorada compartida no trae ninguna proyección que el núcleo no escriba.
+#[test]
+fn ipc_golden_shared_views_are_the_ones_asserted_here() {
+    let shared = shared::read(include_str!("golden/views.json"));
+    assert_eq!(shared.names(), SHARED);
 }
 
 fn lines() -> Vec<Line> {
@@ -87,11 +124,12 @@ fn ipc_golden_envelope_of_a_locked_view_carries_refusal_code_and_help() {
         }),
         limits: Limits::CORE,
     };
-    assert_eq!(
-        json(&locked),
+    assert_golden(
+        "home_refused",
+        &locked,
         format!(
             r#"{{"mode":null,"locked":true,"screen":{{"type":"home"}},"notice":null,"error":{{"key":"import_header"}},"error_code":"CODIGO","help":{{"topic":"import","reason":"header"}},"limits":{LIMITS}}}"#
-        )
+        ),
     );
 }
 
@@ -101,11 +139,12 @@ fn ipc_golden_envelope_of_an_open_view_carries_mode_and_notice() {
         mode: Some(DesktopMode::Viewer),
         ..view(Screen::Unlock { exists: true })
     };
-    assert_eq!(
-        json(&viewer),
+    assert_golden(
+        "unlock_viewer",
+        &viewer,
         format!(
             r#"{{"mode":"viewer","locked":false,"screen":{{"type":"unlock","exists":true}},"notice":{{"key":"vault_open"}},"error":null,"error_code":null,"help":null,"limits":{LIMITS}}}"#
-        )
+        ),
     );
 }
 
@@ -121,11 +160,12 @@ fn ipc_golden_cases_screen() {
         }],
         has_next: true,
     };
-    assert_eq!(
-        json(&view(cases)),
+    assert_golden(
+        "cases",
+        &view(cases),
         framed(
-            r#"{"type":"cases","page":1,"cases":[{"id":"id","label":"rótulo","short_id":"id"}],"has_next":true}"#
-        )
+            r#"{"type":"cases","page":1,"cases":[{"id":"id","label":"rótulo","short_id":"id"}],"has_next":true}"#,
+        ),
     );
 }
 
@@ -135,19 +175,21 @@ fn ipc_golden_range_screen() {
         lines: lines(),
         warnings: vec![ImportWarning::Edited],
     };
-    assert_eq!(
-        json(&view(range)),
+    assert_golden(
+        "range",
+        &view(range),
         framed(&format!(
             r#"{{"type":"range","lines":{LINES},"warnings":["edited"]}}"#
-        ))
+        )),
     );
 }
 
 #[test]
 fn ipc_golden_draft_screen() {
-    assert_eq!(
-        json(&view(Screen::Draft { lines: lines() })),
-        framed(&format!(r#"{{"type":"draft","lines":{LINES}}}"#))
+    assert_golden(
+        "draft",
+        &view(Screen::Draft { lines: lines() }),
+        framed(&format!(r#"{{"type":"draft","lines":{LINES}}}"#)),
     );
 }
 
@@ -161,11 +203,12 @@ fn ipc_golden_codes_screen() {
             modules: "gA==".into(),
         }],
     };
-    assert_eq!(
-        json(&view(codes)),
+    assert_golden(
+        "codes",
+        &view(codes),
         framed(
-            r#"{"type":"codes","kind":"initial","bytes":10,"frames":[{"size":2,"modules":"gA=="}]}"#
-        )
+            r#"{"type":"codes","kind":"initial","bytes":10,"frames":[{"size":2,"modules":"gA=="}]}"#,
+        ),
     );
 }
 
@@ -175,9 +218,10 @@ fn ipc_golden_scan_screen() {
         received: 1,
         total: 4,
     };
-    assert_eq!(
-        json(&view(scan)),
-        framed(r#"{"type":"scan","received":1,"total":4}"#)
+    assert_golden(
+        "scan",
+        &view(scan),
+        framed(r#"{"type":"scan","received":1,"total":4}"#),
     );
 }
 
@@ -195,6 +239,7 @@ fn ipc_golden_scan_screen() {
 fn ipc_golden_import_screen() {
     let import = Screen::Import {
         page: 0,
+        query: "busca".into(),
         total: 1,
         profile: Profile::Android,
         date_order: Some(DateOrder::DayMonth),
@@ -218,16 +263,18 @@ fn ipc_golden_import_screen() {
         has_next: true,
         bounds: Some(RangeBounds { first: 1, last: 1 }),
     };
-    assert_eq!(
-        json(&view(import)),
+    assert_golden(
+        "import",
+        &view(import),
         framed(concat!(
-            r#"{"type":"import","page":0,"total":1,"profile":"android","date_order":"day_month","#,
+            r#"{"type":"import","page":0,"query":"busca","total":1,"profile":"android","#,
+            r#""date_order":"day_month","#,
             r#""date_by_person":false,"date_question":[3,4],"rows":[{"record":1,"#,
             r#""header":"cabecera","label":"A","text":"texto","barrier":true,"#,
             r#""warnings":["invisible"],"truncated":false,"lines":[1,2],"#,
             r#""marked":[{"text":"te"},{"code":"U+200B"},{"text":"xto"}]}],"#,
             r#""has_next":true,"bounds":{"first":1,"last":1}}"#
-        ))
+        )),
     );
 }
 
@@ -236,6 +283,7 @@ fn ipc_golden_import_screen() {
 fn ipc_golden_import_screen_without_file_lines() {
     let telegram = Screen::Import {
         page: 0,
+        query: String::new(),
         total: 1,
         profile: Profile::Telegram,
         date_order: None,
@@ -255,15 +303,17 @@ fn ipc_golden_import_screen_without_file_lines() {
         has_next: false,
         bounds: None,
     };
-    assert_eq!(
-        json(&view(telegram)),
+    assert_golden(
+        "import_telegram",
+        &view(telegram),
         framed(concat!(
-            r#"{"type":"import","page":0,"total":1,"profile":"telegram","date_order":null,"#,
+            r#"{"type":"import","page":0,"query":"","total":1,"profile":"telegram","#,
+            r#""date_order":null,"#,
             r#""date_by_person":true,"date_question":null,"rows":[{"record":1,"#,
             r#""header":"","label":null,"text":"texto","barrier":false,"#,
             r#""warnings":[],"truncated":true,"lines":null,"marked":null}],"#,
             r#""has_next":false,"bounds":null}"#
-        ))
+        )),
     );
 }
 
@@ -304,8 +354,9 @@ fn ipc_golden_case_screen() {
             recipient: vec![Line::Private { position: 1 }],
         },
     };
-    assert_eq!(
-        json(&view(case)),
+    assert_golden(
+        "case",
+        &view(case),
         framed(&format!(
             concat!(
                 r#"{{"type":"case","case":{{"receipt_id":"recibo","label":null,"lines":{},"#,
@@ -316,7 +367,7 @@ fn ipc_golden_case_screen() {
                 r#""recipient":[{{"kind":"private","position":1}}]}}}}"#
             ),
             LINES
-        ))
+        )),
     );
 }
 
@@ -331,21 +382,24 @@ fn ipc_golden_preview_screen() {
             label: Some("rótulo".into()),
             lines: lines(),
             cumulative: Vec::new(),
+            authorized: vec![2],
             positions: vec![2],
             all_visible: false,
             previously_denied: true,
         },
     };
-    assert_eq!(
-        json(&view(preview)),
+    assert_golden(
+        "preview",
+        &view(preview),
         framed(&format!(
             concat!(
                 r#"{{"type":"preview","preview":{{"exposure":{},"id":"vista","purpose":"initial","#,
                 r#""receipt_id":"recibo","label":"rótulo","lines":{},"cumulative":[],"#,
-                r#""positions":[2],"all_visible":false,"previously_denied":true}}}}"#
+                r#""authorized":[2],"positions":[2],"all_visible":false,"#,
+                r#""previously_denied":true}}}}"#
             ),
             EXPOSURE, LINES
-        ))
+        )),
     );
 }
 
@@ -370,8 +424,9 @@ fn ipc_golden_demo_screen() {
             withheld: vec![1],
         },
     };
-    assert_eq!(
-        json(&view(demo)),
+    assert_golden(
+        "demo",
+        &view(demo),
         framed(&format!(
             concat!(
                 r#"{{"type":"demo","lines":{},"receipt_id":"recibo","#,
@@ -379,6 +434,6 @@ fn ipc_golden_demo_screen() {
                 r#""phase":"granted","script":{{"delivered":3,"requested":2,"withheld":[1]}}}}"#
             ),
             LINES, EXPOSURE
-        ))
+        )),
     );
 }

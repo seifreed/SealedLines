@@ -2,7 +2,7 @@ import { useMessages } from "../i18n/I18nProvider";
 import type { View } from "../ipc/types";
 import type { LocalNotes } from "../state/localNotes";
 import { useCoreText } from "./coreText";
-import { ImportHelp } from "./import/ImportHelp";
+import { ImportHelp } from "./ImportHelp";
 
 /**
  * Avisos sobre la pantalla: el aviso vigente, el fallo y la ayuda que el

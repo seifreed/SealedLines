@@ -3,11 +3,34 @@
 //! adaptador viajan como una clave estable, con sus datos si los tiene. La
 //! interfaz declara las mismas claves en `ui/src/ipc/types.ts` y su catálogo
 //! tiene un texto por cada una en cada idioma. Cada `match` sin comodín deja
-//! de compilar si el núcleo gana una clave que esta prueba no enumera.
+//! de compilar si el núcleo gana una clave que esta prueba no enumera. Las
+//! cuatro listas son además las entradas de `golden/text.json`, la dorada
+//! compartida con la que las pruebas de la interfaz comparan sus claves
+//! (decisión 0030).
+mod shared;
+
 use sealedlines_desktop::{ImportWarning, Notice, Refusal, Rejection};
 
 fn token<T: serde::Serialize>(value: T) -> String {
     serde_json::to_string(&value).unwrap_or_default()
+}
+
+/// Lo que el núcleo escribe es `expected` y es la entrada `name` de la
+/// dorada compartida.
+fn assert_golden<T: serde::Serialize>(name: &str, said: T, expected: &str) {
+    assert_eq!(token(said), expected);
+    let shared = shared::read(include_str!("golden/text.json"));
+    assert_eq!(shared.entry(name), &shared::value(expected), "{name}");
+}
+
+/// La dorada compartida no trae ninguna lista que el núcleo no escriba.
+#[test]
+fn ipc_golden_shared_texts_are_the_ones_asserted_here() {
+    let shared = shared::read(include_str!("golden/text.json"));
+    assert_eq!(
+        shared.names(),
+        ["import_warnings", "notices", "refusals", "rejections"]
+    );
 }
 
 /// Todos los avisos de estado, con datos de muestra.
@@ -38,9 +61,10 @@ const NOTICES: [Notice; 22] = [
 
 #[test]
 fn ipc_golden_notices() {
-    assert_eq!(
-        token(NOTICES.as_slice()),
-        r#"[{"key":"locked"},{"key":"vault_open"},{"key":"case_removed"},{"key":"export_cancelled"},{"key":"request_denied"},{"key":"file_written"},{"key":"file_pending"},{"key":"delivery_verified"},{"key":"grant_verified","args":{"position":7}},{"key":"already_verified"},{"key":"codes_shown"},{"key":"codes_withdrawn"},{"key":"scan_started"},{"key":"scan_cancelled"},{"key":"scan_done"},{"key":"duress_saved"},{"key":"duress_cleared"},{"key":"demo_started"},{"key":"demo_other_receipt"},{"key":"demo_tampered"},{"key":"demo_granted","args":{"position":7}},{"key":"demo_denied","args":{"position":7}}]"#
+    assert_golden(
+        "notices",
+        NOTICES.as_slice(),
+        r#"[{"key":"locked"},{"key":"vault_open"},{"key":"case_removed"},{"key":"export_cancelled"},{"key":"request_denied"},{"key":"file_written"},{"key":"file_pending"},{"key":"delivery_verified"},{"key":"grant_verified","args":{"position":7}},{"key":"already_verified"},{"key":"codes_shown"},{"key":"codes_withdrawn"},{"key":"scan_started"},{"key":"scan_cancelled"},{"key":"scan_done"},{"key":"duress_saved"},{"key":"duress_cleared"},{"key":"demo_started"},{"key":"demo_other_receipt"},{"key":"demo_tampered"},{"key":"demo_granted","args":{"position":7}},{"key":"demo_denied","args":{"position":7}}]"#,
     );
     for value in NOTICES {
         match value {
@@ -186,9 +210,10 @@ fn enumerated(refusal: Refusal) {
 
 #[test]
 fn ipc_golden_refusals() {
-    assert_eq!(
-        token(REFUSALS.as_slice()),
-        r#"[{"key":"no_mode"},{"key":"other_mode"},{"key":"unlock_first"},{"key":"lock_first"},{"key":"no_import"},{"key":"no_demo"},{"key":"no_case"},{"key":"no_range"},{"key":"no_codes"},{"key":"review_range"},{"key":"review_selection"},{"key":"review_draft"},{"key":"label_taken"},{"key":"review_request"},{"key":"review_delivery"},{"key":"wrong_preview"},{"key":"reopen_scanner"},{"key":"page_out_of_range"},{"key":"unreadable_file"},{"key":"only_requests"},{"key":"only_deliveries"},{"key":"repeat_phrase"},{"key":"confirm_wipe"},{"key":"directory"},{"key":"phrase_policy","args":{"min_chars":15,"max_bytes":512}},{"key":"demo_no_request"},{"key":"demo_no_delivery"},{"key":"demo_prepare"},{"key":"demo_not_granted"},{"key":"demo_verifier"},{"key":"format"},{"key":"version"},{"key":"limit"},{"key":"profile"},{"key":"internal"},{"key":"signature"},{"key":"unknown_receipt"},{"key":"receipt_conflict"},{"key":"compare_mismatch"},{"key":"request_mismatch"},{"key":"already_exposed"},{"key":"consent_required"},{"key":"filler"},{"key":"import_input"},{"key":"import_size","args":{"max_mebibytes":10}},{"key":"import_encoding"},{"key":"import_header"},{"key":"import_count","args":{"max_records":50000}},{"key":"import_range","args":{"max_messages":256}},{"key":"import_barrier"},{"key":"import_participants","args":{"max_participants":26}},{"key":"import_review"},{"key":"import_date_order"},{"key":"import_json"},{"key":"codes_empty"},{"key":"codes_too_large"},{"key":"codes_frame"},{"key":"codes_version"},{"key":"codes_foreign"},{"key":"codes_digest"},{"key":"codes_image"},{"key":"vault_exists"},{"key":"vault_unopenable"},{"key":"vault_engine"},{"key":"vault_mode"},{"key":"vault_busy"},{"key":"vault_write"},{"key":"vault_wipe"},{"key":"vault_wipe_residue"},{"key":"duress_current"},{"key":"duress_same"},{"key":"duress_write"}]"#
+    assert_golden(
+        "refusals",
+        REFUSALS.as_slice(),
+        r#"[{"key":"no_mode"},{"key":"other_mode"},{"key":"unlock_first"},{"key":"lock_first"},{"key":"no_import"},{"key":"no_demo"},{"key":"no_case"},{"key":"no_range"},{"key":"no_codes"},{"key":"review_range"},{"key":"review_selection"},{"key":"review_draft"},{"key":"label_taken"},{"key":"review_request"},{"key":"review_delivery"},{"key":"wrong_preview"},{"key":"reopen_scanner"},{"key":"page_out_of_range"},{"key":"unreadable_file"},{"key":"only_requests"},{"key":"only_deliveries"},{"key":"repeat_phrase"},{"key":"confirm_wipe"},{"key":"directory"},{"key":"phrase_policy","args":{"min_chars":15,"max_bytes":512}},{"key":"demo_no_request"},{"key":"demo_no_delivery"},{"key":"demo_prepare"},{"key":"demo_not_granted"},{"key":"demo_verifier"},{"key":"format"},{"key":"version"},{"key":"limit"},{"key":"profile"},{"key":"internal"},{"key":"signature"},{"key":"unknown_receipt"},{"key":"receipt_conflict"},{"key":"compare_mismatch"},{"key":"request_mismatch"},{"key":"already_exposed"},{"key":"consent_required"},{"key":"filler"},{"key":"import_input"},{"key":"import_size","args":{"max_mebibytes":10}},{"key":"import_encoding"},{"key":"import_header"},{"key":"import_count","args":{"max_records":50000}},{"key":"import_range","args":{"max_messages":256}},{"key":"import_barrier"},{"key":"import_participants","args":{"max_participants":26}},{"key":"import_review"},{"key":"import_date_order"},{"key":"import_json"},{"key":"codes_empty"},{"key":"codes_too_large"},{"key":"codes_frame"},{"key":"codes_version"},{"key":"codes_foreign"},{"key":"codes_digest"},{"key":"codes_image"},{"key":"vault_exists"},{"key":"vault_unopenable"},{"key":"vault_engine"},{"key":"vault_mode"},{"key":"vault_busy"},{"key":"vault_write"},{"key":"vault_wipe"},{"key":"vault_wipe_residue"},{"key":"duress_current"},{"key":"duress_same"},{"key":"duress_write"}]"#,
     );
     REFUSALS.into_iter().for_each(enumerated);
 }
@@ -206,9 +231,10 @@ fn ipc_golden_import_warnings() {
         ImportWarning::Edited,
         ImportWarning::Forwarded,
     ];
-    assert_eq!(
-        token(warnings),
-        r#"["continuation","ambiguous_date","clock_backwards","delimiters","invisible","similar_labels","edited","forwarded"]"#
+    assert_golden(
+        "import_warnings",
+        warnings,
+        r#"["continuation","ambiguous_date","clock_backwards","delimiters","invisible","similar_labels","edited","forwarded"]"#,
     );
     for warning in warnings {
         match warning {
@@ -233,9 +259,10 @@ fn ipc_golden_rejections() {
         Rejection::ControllerPoisoned,
         Rejection::MonitorUnavailable,
     ];
-    assert_eq!(
-        token(rejections),
-        r#"[{"key":"unauthorized_window"},{"key":"task_failed"},{"key":"controller_poisoned"},{"key":"monitor_unavailable"}]"#
+    assert_golden(
+        "rejections",
+        rejections,
+        r#"[{"key":"unauthorized_window"},{"key":"task_failed"},{"key":"controller_poisoned"},{"key":"monitor_unavailable"}]"#,
     );
     for rejection in rejections {
         match rejection {

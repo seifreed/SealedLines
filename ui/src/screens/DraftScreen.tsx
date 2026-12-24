@@ -13,19 +13,24 @@ import type { Form } from "../state/useForms";
 export function DraftScreen({
   screen,
   limits,
-  form,
+  recipient,
+  selection,
   send,
 }: {
   screen: ScreenOf<"draft">;
   limits: Limits;
-  form: Form<"draft">;
+  /** La etiqueta: se conserva mientras se revisa la entrega de este borrador. */
+  recipient: Form<"recipient">;
+  /** Lo marcado para compartir: se descarta al salir del borrador. */
+  selection: Form<"draft">;
   send: Send;
 }) {
   const t = useMessages().draft;
   const format = useFormat();
-  const { label, slots } = form.value;
+  const { label } = recipient.value;
+  const { slots } = selection.value;
   const toggle = (position: number, checked: boolean) =>
-    form.set((old) => ({
+    selection.set((old) => ({
       slots: checked
         ? [...old.slots, position].sort((a, b) => a - b)
         : old.slots.filter((slot) => slot !== position),
@@ -39,7 +44,7 @@ export function DraftScreen({
         <input
           value={label}
           maxLength={limits.label_max_chars}
-          onChange={(e) => form.set({ label: e.target.value })}
+          onChange={(e) => recipient.set({ label: e.target.value })}
           placeholder={t.placeholder}
           autoComplete="off"
         />

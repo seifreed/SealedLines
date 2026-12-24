@@ -11,14 +11,36 @@ pub(super) const VAULTS: &str = "vaults";
 pub(super) struct Dialog {
     pub(super) open: RefCell<VecDeque<PathBuf>>,
     pub(super) save: RefCell<VecDeque<PathBuf>>,
+    /// Nombre de filtro con el que se abrió cada diálogo de elegir.
+    pub(super) filters: RefCell<Vec<String>>,
 }
 impl Dialogs for Dialog {
-    fn open(&self, _: FileKind) -> Option<PathBuf> {
+    fn open(&self, _: FileKind, filter: &DialogLabel) -> Option<PathBuf> {
+        self.filters.borrow_mut().push(filter.as_str().to_owned());
         self.open.borrow_mut().pop_front()
     }
     fn save(&self, _: &str) -> Option<PathBuf> {
         self.save.borrow_mut().pop_front()
     }
+}
+/// Nombre de filtro que llevan las acciones de las pruebas.
+pub(super) const FILTER: &str = "Filtro ficticio";
+
+/// Nombre de filtro tal como lo lleva una acción.
+pub(super) fn filter(text: &str) -> DialogLabel {
+    DialogLabel::try_from(text.to_owned()).expect("nombre de filtro válido")
+}
+/// La acción de elegir una conversación exportada.
+pub(super) fn pick_transcript() -> Action {
+    Action::Import(Import {
+        filter: filter(FILTER),
+    })
+}
+/// La acción de elegir un archivo de intercambio.
+pub(super) fn pick_exchange() -> Action {
+    Action::ChooseExchange(ChooseExchange {
+        filter: filter(FILTER),
+    })
 }
 /// Frase de los almacenes que abre `unlock`.
 pub(super) const PHRASE: &str = "frase sintética de pruebas desktop";
@@ -170,7 +192,7 @@ impl Desk {
     /// diálogo. `suffix` es la extensión, que decide la fuente.
     pub(super) fn import(&mut self, suffix: &str, bytes: &[u8]) -> View {
         self.offer(self.write(&format!("conversacion{suffix}"), bytes));
-        self.run(Action::Import {})
+        self.run(pick_transcript())
     }
     /// Deja como borrador un tramo de un solo participante con esos textos,
     /// por el camino de la persona: importar, revisar el tramo y aceptarlo.

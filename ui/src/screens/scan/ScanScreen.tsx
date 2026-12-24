@@ -4,10 +4,12 @@ import type { Messages } from "../../i18n/catalog";
 import type { Format } from "../../i18n/format";
 import { useFormat, useMessages } from "../../i18n/I18nProvider";
 import type { Mode, ScreenOf } from "../../ipc/types";
-import { CAPTURE_MS } from "../../lib/figures";
 import type { Act } from "../../state/useController";
 import { captureLuma, clearCanvas } from "./luma";
 import { useCamera } from "./useCamera";
+
+/** Milisegundos entre dos imágenes de la cámara enviadas al lector. */
+const CAPTURE_MS = 120;
 
 /** Envía al núcleo, una tras otra y en segundo plano, las imágenes del vídeo. */
 function useFrames(
@@ -27,7 +29,7 @@ function useFrames(
       const source = video.current;
       if (isClosed() || !source) return;
       const frame = captureLuma(source, canvas, maxPixels);
-      if (frame) await act({ type: "scan_frame", ...frame }, true);
+      if (frame) await act({ type: "scan_frame", ...frame }, "stream");
       if (!isClosed()) timer = setTimeout(() => void capture(), CAPTURE_MS);
     };
     void capture();
@@ -67,7 +69,7 @@ export function ScanScreen({
   /** Píxeles que el núcleo admite en una imagen. */
   maxPixels: number;
 }) {
-  const t = useMessages().scan;
+  const { scan: t, dialogs } = useMessages();
   const format = useFormat();
   const { video, failure, ready } = useCamera();
   useFrames(video, ready, act, maxPixels);
@@ -109,7 +111,9 @@ export function ScanScreen({
         {failure && (
           <button
             className="primary"
-            onClick={() => void act({ type: "choose_exchange" })}
+            onClick={() =>
+              void act({ type: "choose_exchange", filter: dialogs.exchange })
+            }
           >
             {mode === "source" ? t.file.source : t.file.viewer}
           </button>

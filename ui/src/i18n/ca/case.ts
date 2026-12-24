@@ -17,6 +17,7 @@ export const caseFile: Catalog["caseFile"] = {
     channel:
       "Acara'l per un altre canal de confiança. No es consulta cap servei.",
     copy: "Copia l'identificador",
+    copied: "S'ha copiat l'identificador.",
   },
   comparison: {
     label: "Estat de l'acarament",

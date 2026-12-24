@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMessages } from "../i18n/I18nProvider";
-import type { Action, Mode } from "../ipc/types";
+import type { Action, Mode, WipeScope } from "../ipc/types";
 import { Modal } from "./Modal";
 
 /** Borrado de pánico: exige marcar que se entiende antes de destruir nada. */
@@ -15,7 +15,7 @@ export function PanicDialog({
 }) {
   const t = useMessages().panic;
   const [understood, setUnderstood] = useState(false);
-  const wipe = (scope: "current" | "all") =>
+  const wipe = (scope: WipeScope) =>
     onAction({ type: "panic", scope, confirmed: understood });
   return (
     <Modal title={t.title} onCancel={onCancel}>

@@ -1,0 +1,71 @@
+{
+  "comparison": [
+    "pendiente",
+    "cotejado",
+    "discrepancia"
+  ],
+  "request_state": [
+    "satisfecha",
+    "pendiente",
+    "cancelada"
+  ],
+  "preview_purpose": [
+    "initial",
+    "grant",
+    "delivery",
+    "retry"
+  ],
+  "operation_kind": [
+    "initial",
+    "request",
+    "grant"
+  ],
+  "previous_status": [
+    "eligible",
+    "start",
+    "visible"
+  ],
+  "import_profile": [
+    "android",
+    "ios",
+    "telegram"
+  ],
+  "date_order": [
+    "day_month",
+    "month_day",
+    "year_first"
+  ],
+  "import_reason": [
+    "input",
+    "encoding",
+    "header",
+    "json",
+    "size",
+    "count"
+  ],
+  "mode": [
+    "source",
+    "viewer"
+  ],
+  "wipe_scope": [
+    "current",
+    "all"
+  ],
+  "ui_error_kind": [
+    "render",
+    "unhandled_error",
+    "unhandled_rejection",
+    "ipc_rejected"
+  ],
+  "core_event": [
+    "privacy-lock",
+    "privacy-cover",
+    "privacy-focus",
+    "vault-status"
+  ],
+  "demo_phase": [
+    "delivered",
+    "requested",
+    "granted"
+  ]
+}

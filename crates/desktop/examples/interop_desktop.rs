@@ -7,6 +7,7 @@
 //! efímeras.
 use sealedlines_desktop::{
     Action, Adapters, Controller, Dialogs, FileKind, Line, PreviewView, Screen, View,
+    payload::DialogLabel,
 };
 use sealedlines_store::{DiskFiles, SystemClock, VaultGate};
 use serde_json::{Value, json};
@@ -20,6 +21,8 @@ type Failure = Box<dyn std::error::Error>;
 
 /// Frase pública de los almacenes temporales del ensayo.
 const PHRASE: &str = "frase pública exclusiva del ensayo de escritorio";
+/// Nombre que la interfaz daría al filtro de los diálogos de elegir.
+const FILTER: &str = "Archivo del ensayo";
 /// Conversación ficticia: el primer mensaje nunca se divulga.
 const TRANSCRIPT: &str = "\
 21/12/26, 9:15 - Persona ficticia: PRIVADO_INTEROP_01
@@ -34,7 +37,7 @@ struct Chosen {
     save: RefCell<VecDeque<PathBuf>>,
 }
 impl Dialogs for Chosen {
-    fn open(&self, _: FileKind) -> Option<PathBuf> {
+    fn open(&self, _: FileKind, _: &DialogLabel) -> Option<PathBuf> {
         self.open.borrow_mut().pop_front()
     }
     fn save(&self, _: &str) -> Option<PathBuf> {
@@ -77,7 +80,7 @@ impl Desk {
     /// Abre el archivo de intercambio `path` y devuelve la vista de revisión.
     fn open(&mut self, path: &Path) -> Result<PreviewView, Failure> {
         self.dialogs.open.borrow_mut().push_back(path.to_owned());
-        preview(self.run(json!({"type": "choose_exchange"}))?)
+        preview(self.run(json!({"type": "choose_exchange", "filter": FILTER}))?)
     }
 }
 
@@ -111,7 +114,7 @@ fn deliver(source: &mut Desk, work: &Path, initial: &Path) -> Result<String, Fai
     std::fs::write(&chat, TRANSCRIPT)?;
     source.unlock("source")?;
     source.dialogs.open.borrow_mut().push_back(chat);
-    source.run(json!({"type": "import"}))?;
+    source.run(json!({"type": "import", "filter": FILTER}))?;
     source.run(json!({"type": "prepare_range", "start": 1, "end": 3}))?;
     source.run(json!({
         "type": "accept_range", "boundaries": true, "participants": true, "warnings": true

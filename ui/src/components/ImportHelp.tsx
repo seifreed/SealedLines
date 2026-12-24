@@ -1,6 +1,6 @@
-import { useFormat, useMessages } from "../../i18n/I18nProvider";
-import { Rich } from "../../i18n/Rich";
-import type { ImportReason, Limits } from "../../ipc/types";
+import { useFormat, useMessages } from "../i18n/I18nProvider";
+import { Rich } from "../i18n/Rich";
+import type { ImportReason, Limits } from "../ipc/types";
 
 function Steps({ steps }: { steps: readonly string[] }) {
   return (
@@ -24,7 +24,7 @@ function Explanation({
   const format = useFormat();
   if (reason === "size")
     return format.text(t.size, {
-      megabytes: format.megabytes(limits.import_max_bytes),
+      mebibytes: format.mebibytes(limits.import_max_bytes),
     });
   if (reason === "count")
     return format.text(t.count, {

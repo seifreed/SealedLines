@@ -39,7 +39,7 @@ fn diag_decision_without_a_preview_is_rejected_as_missing() {
 fn diag_opened_request_issues_a_grant_ticket() {
     let (mut desk, request) = source_with_request();
     desk.offer(request);
-    let (view, events) = capture(|| desk.attempt(Action::ChooseExchange {}));
+    let (view, events) = capture(|| desk.attempt(pick_exchange()));
     let issued = named(&events, "consent.ticket_issued");
     assert_eq!(issued.len(), 1);
     assert_eq!(issued[0]["purpose"], "grant");
@@ -50,14 +50,14 @@ fn diag_opened_request_issues_a_grant_ticket() {
 fn diag_decision_on_another_preview_is_rejected_as_mismatch() {
     let (mut desk, request) = source_with_request();
     desk.offer(request);
-    desk.run(Action::ChooseExchange {});
+    desk.run(pick_exchange());
     assert_ticket_rejected(&mut desk, "otra-vista".into(), "mismatch");
 }
 #[test]
 fn diag_decision_on_an_old_preview_is_rejected_as_expired() {
     let (mut desk, request) = source_with_request();
     desk.offer(request);
-    let ticket = preview_id(desk.run(Action::ChooseExchange {}));
+    let ticket = preview_id(desk.run(pick_exchange()));
     elapse(Duration::from_secs(121));
     assert_ticket_rejected(&mut desk, ticket, "expired");
 }
@@ -68,7 +68,7 @@ fn diag_consent_decisions_are_logged_once() {
     let (mut desk, request) = source_with_request();
     for approve in [false, true] {
         desk.offer(request.clone());
-        let ticket = preview_id(desk.run(Action::ChooseExchange {}));
+        let ticket = preview_id(desk.run(pick_exchange()));
         if approve {
             desk.save_to(desk.file("grant.slines"));
         }

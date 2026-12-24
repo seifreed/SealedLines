@@ -11,7 +11,7 @@ export const importHelp: Catalog["importHelp"] = {
     header:
       "We do not recognise this file as a conversation exported from WhatsApp. Its lines do not start with the date, the time and the name as they do in an export.",
     json: "We do not recognise this file as a chat exported from Telegram. It has to be the result.json file of a single chat, not of the whole account.",
-    size: "The file is larger than {megabytes} MB. We have not read just a part of it: nothing has been read.",
+    size: "The file is larger than {mebibytes} MiB. We have not read just a part of it: nothing has been read.",
     count:
       "The conversation has more than {records} messages. We have not read just a part of it: nothing has been read.",
   },

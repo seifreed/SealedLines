@@ -23,7 +23,7 @@ fn drafted() -> (Desk, MemoryGate) {
         )
         .unwrap();
     desk.offer(chat);
-    desk.run(Action::Import {});
+    desk.run(pick_transcript());
     desk.run(Action::PrepareRange(PrepareRange { start: 1, end: 1 }));
     desk.run(Action::AcceptRange(AcceptRange {
         boundaries: true,

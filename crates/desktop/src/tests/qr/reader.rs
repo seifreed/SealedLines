@@ -54,7 +54,7 @@ fn qr_reader_closes_on_any_other_action() {
 #[test]
 fn qr_reader_closes_when_a_file_dialog_is_cancelled() {
     let mut desk = scanning();
-    let view = desk.run(Action::ChooseExchange {});
+    let view = desk.run(pick_exchange());
     assert!(matches!(view.screen, Screen::Cases { .. }));
     assert!(!probe::is_scanning(&desk.controller));
 }

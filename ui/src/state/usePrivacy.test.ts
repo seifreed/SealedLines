@@ -1,7 +1,8 @@
 import { act, renderHook } from "@testing-library/react";
 import type { Action } from "../ipc/types";
 import { core, emit } from "../test/harness";
-import type { Act } from "./useController";
+import type { Origin } from "./exchanges";
+import type { Act, Refresh } from "./useController";
 import { usePrivacy } from "./usePrivacy";
 
 type Listener = (event: Event) => void;
@@ -14,16 +15,22 @@ type Listener = (event: Event) => void;
 function mount(sends = true) {
   const listen = vi.spyOn(window, "addEventListener");
   const unlisten = vi.spyOn(window, "removeEventListener");
-  const sent: [Action, boolean | undefined][] = [];
+  const sent: [Action, Origin | undefined][] = [];
   const answer = { sends };
-  const controllerAct: Act = (action, background) => {
-    sent.push([action, background]);
+  const controllerAct: Act = (action, origin) => {
+    sent.push([action, origin]);
+    return Promise.resolve(answer.sends);
+  };
+  /** Veces que la cubierta ha pedido refrescar el estado. */
+  const refreshed = { times: 0 };
+  const refresh: Refresh = () => {
+    refreshed.times++;
     return Promise.resolve(answer.sends);
   };
   const onLock = vi.fn();
   const onHide = vi.fn();
   const hook = renderHook(() =>
-    usePrivacy({ act: controllerAct, onLock, onHide }),
+    usePrivacy({ act: controllerAct, refresh, onLock, onHide }),
   );
   const handler = (type: string): Listener => {
     const found = listen.mock.calls.find(([name]) => name === type)?.[1];
@@ -36,7 +43,17 @@ function mount(sends = true) {
       await Promise.resolve();
     });
   };
-  return { hook, sent, answer, onLock, onHide, gesture, listen, unlisten };
+  return {
+    hook,
+    sent,
+    refreshed,
+    answer,
+    onLock,
+    onHide,
+    gesture,
+    listen,
+    unlisten,
+  };
 }
 
 /** Si la ventana tiene el foco, según el navegador. */
@@ -51,9 +68,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const INTERACT = [{ type: "interact" }, true];
+const INTERACT = [{ type: "interact" }, "probe"];
 
-it("actividad: un gesto real con la ventana enfocada avisa al núcleo, de fondo y por el controlador", async () => {
+it("actividad: un gesto real con la ventana enfocada avisa al núcleo, como consulta y por el controlador", async () => {
   const { sent, gesture } = mount();
   await gesture("pointerdown");
   expect(sent).toEqual([INTERACT]);
@@ -97,7 +114,7 @@ it("actividad: si el aviso no llega a enviarse, el siguiente gesto lo reintenta"
 });
 
 it("cubierta: perder el foco cubre y retira los diálogos; solo se descubre si el núcleo responde", async () => {
-  const { hook, sent, answer, onHide } = mount(false);
+  const { hook, sent, refreshed, answer, onHide } = mount(false);
   act(() => {
     window.dispatchEvent(new Event("blur"));
   });
@@ -107,7 +124,9 @@ it("cubierta: perder el foco cubre y retira los diálogos; solo se descubre si e
     window.dispatchEvent(new Event("focus"));
     await Promise.resolve();
   });
-  expect(sent).toEqual([[{ type: "status" }, undefined]]);
+  // No envía nada por su cuenta: pide al controlador que refresque.
+  expect(sent).toEqual([]);
+  expect(refreshed.times).toBe(1);
   expect(hook.result.current.covered).toBe(true);
   answer.sends = true;
   await act(async () => {
@@ -118,7 +137,7 @@ it("cubierta: perder el foco cubre y retira los diálogos; solo se descubre si e
 });
 
 it("cubierta: los avisos del núcleo cubren, bloquean y descubren", async () => {
-  const { hook, sent, onLock, onHide } = mount();
+  const { hook, refreshed, onLock, onHide } = mount();
   emit("privacy-cover");
   expect(hook.result.current.covered).toBe(true);
   expect(onHide).not.toHaveBeenCalled();
@@ -129,7 +148,7 @@ it("cubierta: los avisos del núcleo cubren, bloquean y descubren", async () => 
     core.listeners.get("privacy-focus")?.();
     await Promise.resolve();
   });
-  expect(sent).toEqual([[{ type: "status" }, undefined]]);
+  expect(refreshed.times).toBe(1);
   expect(hook.result.current.covered).toBe(false);
 });
 

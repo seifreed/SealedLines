@@ -25,7 +25,6 @@ import {
   CATALOG_TEXT,
   CORE_STATE,
   DECIDED,
-  FIXED_FIGURE,
   KEY_READERS,
   MESSAGE_KEY,
 } from "./decided.js";
@@ -174,12 +173,7 @@ export default tseslint.config(
         { noStrings: true, ignoreProps: true },
       ],
       // Esta regla sustituye a la del bloque anterior: se repite su lista.
-      "no-restricted-syntax": [
-        "error",
-        ...CATALOG_TEXT,
-        ...DECIDED,
-        FIXED_FIGURE,
-      ],
+      "no-restricted-syntax": ["error", ...CATALOG_TEXT, ...DECIDED],
     },
   },
   {

@@ -1,0 +1,499 @@
+{
+  "home_refused": {
+    "mode": null,
+    "locked": true,
+    "screen": {
+      "type": "home"
+    },
+    "notice": null,
+    "error": {
+      "key": "import_header"
+    },
+    "error_code": "CODIGO",
+    "help": {
+      "topic": "import",
+      "reason": "header"
+    },
+    "limits": {
+      "phrase_min_chars": 15,
+      "phrase_max_bytes": 512,
+      "label_max_chars": 64,
+      "import_max_bytes": 10485760,
+      "import_max_records": 50000,
+      "scan_max_pixels": 1000000
+    }
+  },
+  "unlock_viewer": {
+    "mode": "viewer",
+    "locked": false,
+    "screen": {
+      "type": "unlock",
+      "exists": true
+    },
+    "notice": {
+      "key": "vault_open"
+    },
+    "error": null,
+    "error_code": null,
+    "help": null,
+    "limits": {
+      "phrase_min_chars": 15,
+      "phrase_max_bytes": 512,
+      "label_max_chars": 64,
+      "import_max_bytes": 10485760,
+      "import_max_records": 50000,
+      "scan_max_pixels": 1000000
+    }
+  },
+  "cases": {
+    "mode": "source",
+    "locked": false,
+    "screen": {
+      "type": "cases",
+      "page": 1,
+      "cases": [
+        {
+          "id": "id",
+          "label": "rótulo",
+          "short_id": "id"
+        }
+      ],
+      "has_next": true
+    },
+    "notice": {
+      "key": "vault_open"
+    },
+    "error": null,
+    "error_code": null,
+    "help": null,
+    "limits": {
+      "phrase_min_chars": 15,
+      "phrase_max_bytes": 512,
+      "label_max_chars": 64,
+      "import_max_bytes": 10485760,
+      "import_max_records": 50000,
+      "scan_max_pixels": 1000000
+    }
+  },
+  "range": {
+    "mode": "source",
+    "locked": false,
+    "screen": {
+      "type": "range",
+      "lines": [
+        {
+          "kind": "private",
+          "position": 1
+        },
+        {
+          "kind": "revealed",
+          "position": 2,
+          "alias": "A",
+          "text": "Texto sintético"
+        }
+      ],
+      "warnings": [
+        "edited"
+      ]
+    },
+    "notice": {
+      "key": "vault_open"
+    },
+    "error": null,
+    "error_code": null,
+    "help": null,
+    "limits": {
+      "phrase_min_chars": 15,
+      "phrase_max_bytes": 512,
+      "label_max_chars": 64,
+      "import_max_bytes": 10485760,
+      "import_max_records": 50000,
+      "scan_max_pixels": 1000000
+    }
+  },
+  "draft": {
+    "mode": "source",
+    "locked": false,
+    "screen": {
+      "type": "draft",
+      "lines": [
+        {
+          "kind": "private",
+          "position": 1
+        },
+        {
+          "kind": "revealed",
+          "position": 2,
+          "alias": "A",
+          "text": "Texto sintético"
+        }
+      ]
+    },
+    "notice": {
+      "key": "vault_open"
+    },
+    "error": null,
+    "error_code": null,
+    "help": null,
+    "limits": {
+      "phrase_min_chars": 15,
+      "phrase_max_bytes": 512,
+      "label_max_chars": 64,
+      "import_max_bytes": 10485760,
+      "import_max_records": 50000,
+      "scan_max_pixels": 1000000
+    }
+  },
+  "codes": {
+    "mode": "source",
+    "locked": false,
+    "screen": {
+      "type": "codes",
+      "kind": "initial",
+      "bytes": 10,
+      "frames": [
+        {
+          "size": 2,
+          "modules": "gA=="
+        }
+      ]
+    },
+    "notice": {
+      "key": "vault_open"
+    },
+    "error": null,
+    "error_code": null,
+    "help": null,
+    "limits": {
+      "phrase_min_chars": 15,
+      "phrase_max_bytes": 512,
+      "label_max_chars": 64,
+      "import_max_bytes": 10485760,
+      "import_max_records": 50000,
+      "scan_max_pixels": 1000000
+    }
+  },
+  "scan": {
+    "mode": "source",
+    "locked": false,
+    "screen": {
+      "type": "scan",
+      "received": 1,
+      "total": 4
+    },
+    "notice": {
+      "key": "vault_open"
+    },
+    "error": null,
+    "error_code": null,
+    "help": null,
+    "limits": {
+      "phrase_min_chars": 15,
+      "phrase_max_bytes": 512,
+      "label_max_chars": 64,
+      "import_max_bytes": 10485760,
+      "import_max_records": 50000,
+      "scan_max_pixels": 1000000
+    }
+  },
+  "import": {
+    "mode": "source",
+    "locked": false,
+    "screen": {
+      "type": "import",
+      "page": 0,
+      "query": "busca",
+      "total": 1,
+      "profile": "android",
+      "date_order": "day_month",
+      "date_by_person": false,
+      "date_question": [
+        3,
+        4
+      ],
+      "rows": [
+        {
+          "record": 1,
+          "header": "cabecera",
+          "label": "A",
+          "text": "texto",
+          "barrier": true,
+          "warnings": [
+            "invisible"
+          ],
+          "truncated": false,
+          "lines": [
+            1,
+            2
+          ],
+          "marked": [
+            {
+              "text": "te"
+            },
+            {
+              "code": "U+200B"
+            },
+            {
+              "text": "xto"
+            }
+          ]
+        }
+      ],
+      "has_next": true,
+      "bounds": {
+        "first": 1,
+        "last": 1
+      }
+    },
+    "notice": {
+      "key": "vault_open"
+    },
+    "error": null,
+    "error_code": null,
+    "help": null,
+    "limits": {
+      "phrase_min_chars": 15,
+      "phrase_max_bytes": 512,
+      "label_max_chars": 64,
+      "import_max_bytes": 10485760,
+      "import_max_records": 50000,
+      "scan_max_pixels": 1000000
+    }
+  },
+  "import_telegram": {
+    "mode": "source",
+    "locked": false,
+    "screen": {
+      "type": "import",
+      "page": 0,
+      "query": "",
+      "total": 1,
+      "profile": "telegram",
+      "date_order": null,
+      "date_by_person": true,
+      "date_question": null,
+      "rows": [
+        {
+          "record": 1,
+          "header": "",
+          "label": null,
+          "text": "texto",
+          "barrier": false,
+          "warnings": [],
+          "truncated": true,
+          "lines": null,
+          "marked": null
+        }
+      ],
+      "has_next": false,
+      "bounds": null
+    },
+    "notice": {
+      "key": "vault_open"
+    },
+    "error": null,
+    "error_code": null,
+    "help": null,
+    "limits": {
+      "phrase_min_chars": 15,
+      "phrase_max_bytes": 512,
+      "label_max_chars": 64,
+      "import_max_bytes": 10485760,
+      "import_max_records": 50000,
+      "scan_max_pixels": 1000000
+    }
+  },
+  "case": {
+    "mode": "source",
+    "locked": false,
+    "screen": {
+      "type": "case",
+      "case": {
+        "receipt_id": "recibo",
+        "label": null,
+        "lines": [
+          {
+            "kind": "private",
+            "position": 1
+          },
+          {
+            "kind": "revealed",
+            "position": 2,
+            "alias": "A",
+            "text": "Texto sintético"
+          }
+        ],
+        "authorized": [
+          2
+        ],
+        "comparison": "pendiente",
+        "requests": [
+          [
+            3,
+            "pendiente"
+          ]
+        ],
+        "operations": [
+          [
+            "op",
+            true
+          ]
+        ],
+        "new_positions": [
+          2
+        ],
+        "can_exchange": true,
+        "requestable": [
+          1
+        ],
+        "previous": [
+          {
+            "position": 2,
+            "status": "eligible",
+            "request": 1
+          }
+        ],
+        "cancellable": [
+          3
+        ],
+        "reactivable": [
+          4
+        ],
+        "operation_kinds": {
+          "op": "grant"
+        },
+        "recipient": [
+          {
+            "kind": "private",
+            "position": 1
+          }
+        ]
+      }
+    },
+    "notice": {
+      "key": "vault_open"
+    },
+    "error": null,
+    "error_code": null,
+    "help": null,
+    "limits": {
+      "phrase_min_chars": 15,
+      "phrase_max_bytes": 512,
+      "label_max_chars": 64,
+      "import_max_bytes": 10485760,
+      "import_max_records": 50000,
+      "scan_max_pixels": 1000000
+    }
+  },
+  "preview": {
+    "mode": "source",
+    "locked": false,
+    "screen": {
+      "type": "preview",
+      "preview": {
+        "exposure": {
+          "total": 2,
+          "shared": 1,
+          "private": 1,
+          "private_hundredths": 5000
+        },
+        "id": "vista",
+        "purpose": "initial",
+        "receipt_id": "recibo",
+        "label": "rótulo",
+        "lines": [
+          {
+            "kind": "private",
+            "position": 1
+          },
+          {
+            "kind": "revealed",
+            "position": 2,
+            "alias": "A",
+            "text": "Texto sintético"
+          }
+        ],
+        "cumulative": [],
+        "authorized": [
+          2
+        ],
+        "positions": [
+          2
+        ],
+        "all_visible": false,
+        "previously_denied": true
+      }
+    },
+    "notice": {
+      "key": "vault_open"
+    },
+    "error": null,
+    "error_code": null,
+    "help": null,
+    "limits": {
+      "phrase_min_chars": 15,
+      "phrase_max_bytes": 512,
+      "label_max_chars": 64,
+      "import_max_bytes": 10485760,
+      "import_max_records": 50000,
+      "scan_max_pixels": 1000000
+    }
+  },
+  "demo": {
+    "mode": "source",
+    "locked": false,
+    "screen": {
+      "type": "demo",
+      "lines": [
+        {
+          "kind": "private",
+          "position": 1
+        },
+        {
+          "kind": "revealed",
+          "position": 2,
+          "alias": "A",
+          "text": "Texto sintético"
+        }
+      ],
+      "receipt_id": "recibo",
+      "files": [
+        "a.slines"
+      ],
+      "exposure": {
+        "total": 2,
+        "shared": 1,
+        "private": 1,
+        "private_hundredths": 5000
+      },
+      "authorized": [
+        3
+      ],
+      "proposed": [
+        2
+      ],
+      "phase": "granted",
+      "script": {
+        "delivered": 3,
+        "requested": 2,
+        "withheld": [
+          1
+        ]
+      }
+    },
+    "notice": {
+      "key": "vault_open"
+    },
+    "error": null,
+    "error_code": null,
+    "help": null,
+    "limits": {
+      "phrase_min_chars": 15,
+      "phrase_max_bytes": 512,
+      "label_max_chars": 64,
+      "import_max_bytes": 10485760,
+      "import_max_records": 50000,
+      "scan_max_pixels": 1000000
+    }
+  }
+}

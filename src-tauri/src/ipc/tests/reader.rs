@@ -4,7 +4,11 @@ use super::{scratch_root, shared_over};
 
 struct NoDialogs;
 impl Dialogs for NoDialogs {
-    fn open(&self, _: sealedlines_desktop::FileKind) -> Option<PathBuf> {
+    fn open(
+        &self,
+        _: sealedlines_desktop::FileKind,
+        _: &sealedlines_desktop::payload::DialogLabel,
+    ) -> Option<PathBuf> {
         None
     }
     fn save(&self, _: &str) -> Option<PathBuf> {

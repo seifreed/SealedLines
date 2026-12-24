@@ -50,8 +50,8 @@ export interface Format {
   list: (items: readonly string[]) => string;
   /** Entero con los millares separados: «50 000». */
   integer: (value: number) => string;
-  /** Megabytes de un tamaño en bytes: «10». */
-  megabytes: (bytes: number) => string;
+  /** Mebibytes (MiB) de un tamaño en bytes: «10». */
+  mebibytes: (bytes: number) => string;
   /** Centésimas como decimal con dos cifras: 6667 es «66,67». */
   hundredths: (value: number) => string;
 }

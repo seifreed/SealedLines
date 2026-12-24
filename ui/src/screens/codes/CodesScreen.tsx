@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { ScreenTitle } from "../../components/ScreenTitle";
 import { useFormat, useMessages } from "../../i18n/I18nProvider";
 import type { CodeFrame, ScreenOf } from "../../ipc/types";
-import { FRAME_MS } from "../../lib/figures";
 import { QUIET, modulePath } from "../../lib/qr";
 import type { Send } from "../../state/useController";
+
+/** Milisegundos que cada código queda en pantalla antes de pasar al siguiente. */
+export const FRAME_MS = 300;
 
 function reducedMotion(): boolean {
   return (

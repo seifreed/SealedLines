@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { subscribe } from "../ipc/events";
-import type { Act } from "./useController";
+import type { Act, Refresh } from "./useController";
 
 /** Separación mínima entre dos señales de actividad enviadas al núcleo. */
 const ACTIVITY_MS = 15000;
 
 interface PrivacyOptions {
   act: Act;
+  refresh: Refresh;
   /** El núcleo avisa de que ha bloqueado el almacén. */
   onLock: () => void;
   /** Hay que retirar los diálogos abiertos: bloqueo o pérdida de foco. */
@@ -19,15 +20,17 @@ interface PrivacyOptions {
  * avisa al núcleo de la actividad real del usuario para el bloqueo por
  * inactividad.
  */
-export function usePrivacy({ act, onLock, onHide }: PrivacyOptions) {
+export function usePrivacy({ act, refresh, onLock, onHide }: PrivacyOptions) {
   const [covered, setCovered] = useState(false);
   const lastActivity = useRef(0);
 
+  // No se adelanta a una acción en curso: espera su respuesta y después
+  // pregunta, para descubrir sobre lo que el núcleo diga entonces.
   const uncover = useCallback(() => {
-    void act({ type: "status" }).then((ok) => {
-      if (ok) setCovered(false);
+    void refresh().then((answered) => {
+      if (answered) setCovered(false);
     });
-  }, [act]);
+  }, [refresh]);
 
   useEffect(() => {
     const cover = () => {
@@ -41,9 +44,10 @@ export function usePrivacy({ act, onLock, onHide }: PrivacyOptions) {
       const idle = Date.now() - lastActivity.current > ACTIVITY_MS;
       if (!event.isTrusted || !document.hasFocus() || !idle) return;
       lastActivity.current = Date.now();
-      // De fondo, por el controlador: si no llega a enviarse, se reintenta
-      // con el siguiente gesto en lugar de esperar otro intervalo.
-      void act({ type: "interact" }, true).then((sent) => {
+      // Como consulta, por el controlador: si no llega a enviarse o se
+      // cruza con una acción, se reintenta con el siguiente gesto en lugar
+      // de esperar otro intervalo.
+      void act({ type: "interact" }, "probe").then((sent) => {
         if (!sent) lastActivity.current = 0;
       });
     };
