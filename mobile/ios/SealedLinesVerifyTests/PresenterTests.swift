@@ -266,6 +266,8 @@ struct PresenterTests {
         let ticket = stage.scanning()
         stage.frame(ticket)
         let painted = stage.screen.rendered.count
+        // El control: la primera vez sí se pintó.
+        #expect(stage.screen.last?.progress.status == .partial)
 
         stage.frame(ticket)
 
@@ -278,6 +280,7 @@ struct PresenterTests {
         engine.frame = Fixtures.contract("scan-notice.json")
         stage.frame(ticket)
         let painted = stage.screen.rendered.count
+        #expect(stage.screen.last?.progress.status == .notice)
 
         stage.frame(ticket)
 

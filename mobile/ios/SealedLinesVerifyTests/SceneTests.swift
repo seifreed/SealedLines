@@ -509,6 +509,46 @@ struct MountedTests {
             #expect(mounted.shell.state.comparison.status == .matched)
         }
 
+        /// Lo que cuenta la prueba del botón que cambia de acción.
+        @MainActor
+        @Observable
+        final class Counter {
+            var step = 1
+            @ObservationIgnored var pressed: [Int] = []
+        }
+
+        /// Un botón cuya acción depende de un valor que cambia.
+        struct Stepping: View {
+            let counter: Counter
+
+            var body: some View {
+                ActionButton(title: "paso", action: { [counter, step = counter.step] in counter.pressed.append(step) })
+                    .id("fijo")
+                Text(verbatim: String(counter.step))
+            }
+        }
+
+        /// El botón es el mismo al repintar la vista, y ejecuta la acción que
+        /// la vista le da ahora, no la que le dio al crearlo.
+        @Test func buttonRunsTheActionItsViewGivesItNowNotTheFirstOne() async throws {
+            let counter = Counter()
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+            window.rootViewController = UIHostingController(rootView: Stepping(counter: counter))
+            window.isHidden = false
+            defer { window.isHidden = true }
+            try await Mounted.painted(window) { Mounted.button("paso", in: window) != nil }
+            let button = try #require(Mounted.button("paso", in: window))
+            try Mounted.press(button)
+            #expect(counter.pressed == [1])
+
+            counter.step = 2
+            try await Mounted.settled(window, rounds: 20)
+
+            #expect(Mounted.button("paso", in: window) === button)
+            try Mounted.press(button)
+            #expect(counter.pressed == [1, 2])
+        }
+
         // MARK: - Lectura
 
         /// De pie y apaisada: la pantalla de lectura pinta la imagen de su
