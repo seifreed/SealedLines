@@ -97,24 +97,28 @@ fn v21_reopened_store_keeps_its_temporary_data_in_memory() {
     );
 }
 
+/// V21: un lector de SQLite sin la clave no lee el almacén. El lector es el
+/// propio motor abierto sin clave, que entonces trata el archivo como una
+/// base ordinaria: está siempre disponible, así que la comprobación no puede
+/// pasar sin afirmar nada. La misma conexión sí lee una base en claro.
 #[test]
 fn v21_ordinary_sqlite_cannot_read_the_store() {
     let _serial = TEST_LOCK.lock();
-    let (_temp, path) = marked_store();
-    let sqlite = if cfg!(target_os = "macos") {
-        "/usr/bin/sqlite3"
-    } else {
-        "sqlite3"
+    let (temp, path) = marked_store();
+    let read = |file: &std::path::Path| -> rusqlite::Result<String> {
+        rusqlite::Connection::open(file)?.query_row("SELECT text FROM synthetic", [], |r| r.get(0))
     };
-    if let Ok(result) = std::process::Command::new(sqlite)
-        .arg(&path)
-        .arg("SELECT * FROM synthetic;")
-        .output()
-    {
-        assert!(!result.status.success());
-    } else {
-        eprintln!("SQLite ordinario no disponible: comprobación externa pendiente");
-    }
+    let refused = read(&path).unwrap_err();
+    assert_eq!(
+        refused.sqlite_error_code(),
+        Some(rusqlite::ErrorCode::NotADatabase)
+    );
+    let plain = temp.path().join("en-claro.db");
+    rusqlite::Connection::open(&plain)
+        .unwrap()
+        .execute_batch("CREATE TABLE synthetic (text TEXT NOT NULL); INSERT INTO synthetic VALUES ('MARCADOR_SINTETICO_EN_CLARO');")
+        .unwrap();
+    assert_eq!(read(&plain).unwrap(), "MARCADOR_SINTETICO_EN_CLARO");
 }
 
 #[test]
