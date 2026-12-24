@@ -90,9 +90,10 @@ for (const crate of WITHOUT_SYSTEM) {
 }
 
 for (const crate of WITHOUT_SYSTEM) {
-  // Prohibir `File::open` y `OpenOptions::new` deja pasar `File::options()`:
-  // lo que se prohíbe es el tipo, se construya como se construya.
-  test(`clippy.toml de ${crate} prohíbe los tipos que abren el disco, no solo sus constructores`, async () => {
+  // Prohibir `File::open` y `OpenOptions::new` deja pasar `File::options()`,
+  // y prohibir `TcpStream::connect` deja pasar `connect_timeout`: lo que se
+  // prohíbe es el tipo, se construya como se construya.
+  test(`clippy.toml de ${crate} prohíbe los tipos que abren el disco o la red, no solo sus constructores`, async () => {
     const lines = await settings(`crates/${crate}/clippy.toml`);
     const start = lines.indexOf("disallowed-types = [");
     assert.notEqual(start, -1, "disallowed-types");
@@ -101,6 +102,9 @@ for (const crate of WITHOUT_SYSTEM) {
       "std::fs::File",
       "std::fs::OpenOptions",
       "std::fs::DirBuilder",
+      "std::net::TcpStream",
+      "std::net::TcpListener",
+      "std::net::UdpSocket",
     ]) {
       assert.ok(types.includes(`path = "${path}"`), path);
     }
