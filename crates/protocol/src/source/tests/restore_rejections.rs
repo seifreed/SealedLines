@@ -9,7 +9,7 @@ const OTHER_REQUEST: &str = "00000000-0000-4000-8000-000000000002";
 
 /// Fuente de tres mensajes con la entrega inicial del 3 y una ampliación del
 /// 2, el identificador de esa petición y su ampliación.
-fn granted_source() -> (SourceCase, String, Vec<u8>) {
+pub(super) fn granted_source() -> (SourceCase, String, Vec<u8>) {
     let (mut source, mut viewer, _) = delivered(3, &[3]);
     let request = viewer.make_request(2, &mut TestEntropy).unwrap();
     let grant = grant_of(&mut source, &request, APPROVE);
@@ -21,14 +21,14 @@ fn text(file: &[u8]) -> Value {
 }
 
 /// Instantánea de `source` tras `edit`.
-fn damaged(source: &SourceCase, edit: impl Fn(&mut Value)) -> Vec<u8> {
+pub(super) fn damaged(source: &SourceCase, edit: impl Fn(&mut Value)) -> Vec<u8> {
     let mut snapshot: Value = serde_json::from_slice(&source.snapshot().unwrap()).unwrap();
     edit(&mut snapshot);
     serde_json::to_vec(&snapshot).unwrap()
 }
 
 /// La restauración falla con un único evento de integridad de ese paso.
-fn assert_restore_fails(bytes: &[u8], step: &str, error: Error) {
+pub(super) fn assert_restore_fails(bytes: &[u8], step: &str, error: Error) {
     let (result, events) = capture(|| SourceCase::restore(bytes).map(|_| ()));
     assert_eq!(result, Err(error), "{step}");
     let failed = named(&events, "case.restore_failed");

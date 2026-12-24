@@ -109,4 +109,6 @@ mod padded_versions;
 mod permissions;
 mod rejections;
 mod requests;
+mod restore_damage;
 mod restore_rejections;
+mod self_check;
