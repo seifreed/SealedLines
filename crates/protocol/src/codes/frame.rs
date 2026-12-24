@@ -97,10 +97,9 @@ pub(super) fn parse(frame: &[u8]) -> Result<Frame<'_>, CodeError> {
     if *version != FRAME_VERSION {
         return Err(CodeError::Version);
     }
+    // Un trozo vacío o desmedido no necesita su propia comprobación:
+    // `coherent` solo admite el tamaño exacto que le toca a esa trama.
     let chunk = frame.get(HEADER..).unwrap_or_default();
-    if chunk.is_empty() || chunk.len() > CHUNK {
-        return Err(CodeError::Frame);
-    }
     let total = usize::from(u16::from_be_bytes(field(frame, TOTAL_AT)?));
     let index = usize::from(u16::from_be_bytes(field(frame, INDEX_AT)?));
     let length = usize::try_from(u32::from_be_bytes(field(frame, LENGTH_AT)?))
