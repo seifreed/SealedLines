@@ -83,8 +83,7 @@ pub fn deny_request(
 ///
 /// Exige el medio: la vista revisada se consume aquí y la petición no se
 /// guarda en ningún sitio, así que quien pregunta dónde guardar solo llama
-/// cuando ya tiene la respuesta. Si la persona cancela, conserva la vista
-/// (auditoría 7, hallazgo 4).
+/// cuando ya tiene la respuesta. Si la persona cancela, conserva la vista.
 pub fn grant_request(
     ports: &mut Exchange<'_, dyn SourceStore + '_>,
     id: &str,

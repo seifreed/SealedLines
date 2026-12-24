@@ -64,9 +64,9 @@ pub fn check_initial(
 }
 
 /// Emite la entrega inicial revisada: la compromete en el almacén y después
-/// la saca por el medio elegido. Sin medio, la persona canceló. Repite
-/// [`check_initial`] antes de anotar nada en el expediente: el almacén pudo
-/// cambiar desde que se enseñó la vista.
+/// la saca por el medio elegido. Repite [`check_initial`] antes de anotar
+/// nada en el expediente: el almacén pudo cambiar desde que se enseñó la
+/// vista.
 /// `confirm_all` dice si confirmó que todo el tramo quedará visible.
 /// Comprometida la entrega, el borrador del que salió queda emitido: aunque
 /// el archivo no llegue a constar, el expediente ya existe y la salida se

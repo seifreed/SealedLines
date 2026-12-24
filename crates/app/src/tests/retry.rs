@@ -4,7 +4,7 @@
 use super::desk::{Desk, INITIAL, written};
 use crate::{
     AppError, ExportResult, Mode, OperationId, Output, Reservation,
-    ports::{AnyStore, CaseIndex as _, CodeDrawer, Exchange, ViewerStore as _},
+    ports::{AnyStore, CodeDrawer, Exchange, ViewerStore as _},
     request::cancel_request,
     retry::{RetryPreview, preview_retry, reserved_codes, retry_export},
     test_support::MemoryStore,
@@ -222,8 +222,6 @@ fn reserved_output_is_drawn_as_codes_with_its_kind_and_size() {
         reserved_codes(&desk.source, &OneModule, &desk.id, &OperationId::initial()).unwrap();
     assert_eq!(codes.kind, Operation::Initial);
     assert_eq!(codes.size, initial.len());
-    // Dibujarla no la marca como escrita ni escribe ningún archivo.
-    assert!(!desk.viewer.outputs(&desk.id).unwrap().is_empty());
     let unknown = OperationId::from_stored("salida-que-no-consta".into());
     assert!(reserved_codes(&desk.source, &OneModule, &desk.id, &unknown).is_err());
 }

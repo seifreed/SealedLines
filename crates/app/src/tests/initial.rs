@@ -92,7 +92,7 @@ fn assert_only_the_first_case(bench: &Bench, receipt_id: &str) {
 /// Decisión 0006: cada destinatario lleva una etiqueta distinta. Lo decide
 /// el caso de uso al pedir la vista, antes de firmar el recibo: la persona
 /// lo sabe sobre el borrador, sin haber revisado nada ni elegido dónde
-/// guardar (auditoría 6, hallazgo 2).
+/// guardar.
 #[test]
 fn initial_label_of_another_case_is_refused_when_asking_for_the_view() {
     let (mut bench, receipt_id) = with_a_first_delivery();

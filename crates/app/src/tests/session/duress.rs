@@ -172,8 +172,8 @@ fn duress_that_cannot_finish_is_a_phrase_that_does_not_open() {
     assert!(gate.exists(Mode::Viewer));
 }
 
-/// Auditoría 6, opcional 15: unos restos ya sobrescritos del otro almacén no
-/// impiden terminar. El contenido está destruido y quien coacciona ve el
+/// Decisión 0034: unos restos ya sobrescritos del otro almacén no impiden
+/// terminar. El contenido está destruido y quien coacciona ve el
 /// desbloqueo corriente de un almacén vacío, no una frase que no abre.
 #[test]
 fn duress_over_overwritten_leftovers_still_opens_an_empty_store() {
