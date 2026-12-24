@@ -53,11 +53,11 @@ export function CasesScreen({
         <p>{t.empty}</p>
       ) : (
         <ul className="cases">
-          {screen.cases.map((c) => (
-            <li key={c.id}>
-              <button onClick={() => send({ type: "open_case", id: c.id })}>
-                <strong>{c.label ?? core.receipt(c.short_id)}</strong>
-                <small>{c.id}</small>
+          {screen.cases.map(({ id, label, short_id }) => (
+            <li key={id}>
+              <button onClick={() => send({ type: "open_case", id })}>
+                <strong>{label ?? core.receipt(short_id)}</strong>
+                <small>{id}</small>
               </button>
             </li>
           ))}

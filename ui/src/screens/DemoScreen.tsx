@@ -107,12 +107,7 @@ export function DemoScreen({
       <p>
         <StageSummary screen={screen} />
       </p>
-      <section
-        id="demo-reading"
-        ref={reading}
-        tabIndex={-1}
-        aria-label={t.reading}
-      >
+      <section ref={reading} tabIndex={-1} aria-label={t.reading}>
         <Lines
           lines={screen.lines}
           source={deciding}

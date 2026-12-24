@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { useFormat, useMessages } from "../../i18n/I18nProvider";
 import type { DateOrder } from "../../ipc/types";
 import type { Send } from "../../state/useController";
@@ -14,9 +15,10 @@ export function DateOrderQuestion({
 }) {
   const t = useMessages().review.dateQuestion;
   const format = useFormat();
+  const titleId = useId();
   return (
-    <section className="date-order" aria-labelledby="date-order-title">
-      <h2 id="date-order-title">{t.title}</h2>
+    <section className="date-order" aria-labelledby={titleId}>
+      <h2 id={titleId}>{t.title}</h2>
       <p>{format.text(t.body, { first, second })}</p>
       <div className="actions">
         <button

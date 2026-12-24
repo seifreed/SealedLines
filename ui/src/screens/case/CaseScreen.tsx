@@ -31,16 +31,18 @@ export function CaseScreen({
   showError: ShowError;
 }) {
   const { caseFile: t, dialogs } = useMessages();
-  const c = screen.case;
+  const caseView = screen.case;
   const source = mode === "source";
   const side = source ? "source" : "viewer";
-  const paused = !c.can_exchange;
+  const paused = !caseView.can_exchange;
   return (
     <>
       <div className="section-title">
         <div>
           <p className="eyebrow">{t.eyebrow[side]}</p>
-          <ScreenTitle look="section">{c.label ?? t.untitled}</ScreenTitle>
+          <ScreenTitle look="section">
+            {caseView.label ?? t.untitled}
+          </ScreenTitle>
         </div>
         <div className="actions">
           <button
@@ -61,35 +63,37 @@ export function CaseScreen({
       </div>
       {/* Con su expediente: ni «copiado» ni el desplegable pasan a otro. */}
       <VerificationDetails
-        key={c.receipt_id}
-        receiptId={c.receipt_id}
+        key={caseView.receipt_id}
+        receiptId={caseView.receipt_id}
         showError={showError}
       />
-      {c.comparison && (
+      {caseView.comparison && (
         <ComparisonPanel
-          comparison={c.comparison}
+          comparison={caseView.comparison}
           paused={paused}
           form={form}
           send={send}
         />
       )}
-      <div className={c.can_share_again ? "columns" : "reading"}>
+      <div className={caseView.can_share_again ? "columns" : "reading"}>
         <section>
           <h2 className="title-sub">{t.reading[side]}</h2>
           <Lines
-            lines={c.lines}
-            newPositions={c.new_positions}
-            authorizedPositions={c.authorized}
+            lines={caseView.lines}
+            newPositions={caseView.new_positions}
+            authorizedPositions={caseView.authorized}
             source={source}
           />
-          <RequestOptions caseView={c} ask={ask} />
+          <RequestOptions caseView={caseView} ask={ask} />
         </section>
-        {c.can_share_again && <AuthorizedPanel caseView={c} send={send} />}
+        {caseView.can_share_again && (
+          <AuthorizedPanel caseView={caseView} send={send} />
+        )}
       </div>
-      <RequestList caseView={c} ask={ask} />
+      <RequestList caseView={caseView} ask={ask} />
       <OperationList
-        operations={c.operations}
-        kinds={c.operation_kinds}
+        operations={caseView.operations}
+        kinds={caseView.operation_kinds}
         send={send}
       />
       <button
