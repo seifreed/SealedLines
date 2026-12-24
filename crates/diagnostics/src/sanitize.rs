@@ -4,7 +4,6 @@ use serde_json::Value;
 /// por `[redacted]`: añadir un campo aquí es una decisión de privacidad.
 pub(crate) const SAFE_FIELDS: &[&str] = &[
     "approve",
-    "attempt",
     "bytes",
     "command",
     "confirmed",
@@ -36,7 +35,6 @@ pub(crate) const SAFE_FIELDS: &[&str] = &[
     "rows",
     "schema_from",
     "schema_to",
-    "screen",
     "stage",
     "state",
     "step",

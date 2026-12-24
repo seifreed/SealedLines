@@ -149,9 +149,9 @@ fn concurrent_threads_produce_whole_lines() {
                     tracing::dispatcher::with_default(&dispatch, || {
                         for _ in 0..250 {
                             let _op =
-                                tracing::info_span!("operation", operation = "t", attempt = thread)
+                                tracing::info_span!("operation", operation = "t", count = thread)
                                     .entered();
-                            tracing::info!(event_name = "concurrent", attempt = thread, "x");
+                            tracing::info!(event_name = "concurrent", count = thread, "x");
                         }
                     });
                 });
