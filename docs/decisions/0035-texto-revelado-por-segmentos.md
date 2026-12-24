@@ -1,0 +1,78 @@
+# 0035 · El texto revelado cruza por segmentos y todos los verificadores señalan lo mismo
+
+Fecha: 24 de diciembre de 2026
+
+## Contexto
+
+La séptima auditoría (TypeScript, JavaScript, flujos y Android) encontró que el texto y el alias de una línea revelada se pintaban en crudo en el escritorio (`Lines.tsx`) y en Android (`ReportView.java`). Un mensaje con U+202E, un aislante de dirección o un carácter de ancho cero se leía reordenado o con texto que no se ve, mientras que la página `verify/web` y la línea de órdenes lo escribían como `\u202e`. El mismo recibo, ya verificado, se leía distinto según el verificador, y en dos de ellos podía leerse algo que no es el orden de los caracteres firmados.
+
+Además había dos definiciones del conjunto: la del importador en Rust (`is_invisible`: U+200B–U+200F, U+202A–U+202E, U+2060–U+2069, U+FEFF) y la de `verify/display.mjs` (DEL y C1, U+061C, U+200E, U+200F, U+2028–U+202E, U+2066–U+2069, U+FEFF, más los controles C0 en la página). Ninguna contenía a la otra.
+
+## Decisión
+
+### 1. Una sola definición, en el núcleo
+
+`sealedlines_protocol::shown` define el carácter señalado y parte un texto en trozos (`fragments`) y nombra cada carácter (`code`, `U+202E`). El conjunto es la unión de los dos anteriores:
+
+- controles (categoría Cc: C0, DEL y C1), salvo el salto de línea y el tabulador, que componen el texto;
+- U+061C;
+- U+200B–U+200F;
+- U+2028–U+202E;
+- U+2060–U+2069;
+- U+FEFF.
+
+De ella salen el aviso `Invisible` del importador, la revisión de importación, las líneas reveladas del escritorio y el informe del móvil. `verify/display.mjs` usa el mismo conjunto (se le añaden U+200B–U+200D y U+2060–U+2065; los C0 los escapa JSON en la línea de órdenes y `safeText` en la página).
+
+### 2. Casos comunes fuera de `examples/` y `schemas/`
+
+`contracts/shown-text.json` lista textos con sus segmentos esperados: extremos de cada rango, sus vecinos de fuera, texto de derecha a izquierda sin controles y caracteres fuera del plano básico. Lo comprueban:
+
+- Rust: `crates/protocol/src/shown.rs`;
+- Verify: `verify/test/display.mjs` (página y línea de órdenes);
+- escritorio: `ui/src/components/components.test.tsx`;
+- Android: las pruebas JUnit del informe, con `verified-marked.json` del contrato móvil, que el núcleo escribe y comprueba en `crates/mobile`.
+
+### 3. La proyección entrega segmentos y la interfaz solo los pinta
+
+- Escritorio: en `Line::Revealed`, `alias` y `text` dejan de ser cadenas y son listas de `Segment` (`{"text": …}` o `{"code": "U+202E"}`), el mismo tipo que ya usaba `ReviewRow.marked`. Vale para la vista de la fuente, la vista previa, el acumulado del destinatario, el lector y el ejemplo ficticio, porque todos pasan por `private_lines`/`shown_lines` y por el componente `Lines`.
+- Móvil: en el informe, `alias` y `text` de una línea revelada son listas con la misma forma. `Report`/`Fields` las leen con el mismo rigor que el resto del contrato.
+- El carácter señalado no cruza: la interfaz no puede pintarlo ni dejar que se seleccione o se copie. En el escritorio el código se pinta como `[U+202E]` dentro de un `<bdi dir="ltr">` con borde, para que no se confunda con un mensaje que escriba esas mismas letras y para que el texto de derecha a izquierda que lo rodea no lo recoloque.
+
+### 4. Formas del código
+
+El escritorio y Android escriben `U+202E`; la página y la línea de órdenes de Verify conservan `\u202e`, que es la forma de su salida JSON y la que fijan sus pruebas. El conjunto y el criterio son los mismos; la forma no se ha unificado.
+
+### 5. La frase de coacción: confirmar al quitar y no reescribir todo tras un rechazo
+
+- «Quitar la frase de coacción» pide confirmación con el mismo patrón que borrar un expediente (`ConfirmDialog`). Al pulsar «Quitar» el panel se cierra, así que las frases escritas desaparecen antes de preguntar.
+- El diálogo espera el resultado abierto, con los botones deshabilitados, y enseña el rechazo dentro. Tras un rechazo:
+  - la frase del almacén se retira siempre: es el secreto que lo abre todo y volver a escribirla reautentica el reintento;
+  - la frase de coacción nueva y su repetición se conservan: aún no abren ni destruyen nada y son lo costoso de volver a escribir;
+  - si la nueva o su repetición coinciden con la del almacén, se vacían las tres, porque conservarlas sería conservar la del almacén;
+  - si el núcleo no responde (rechazo del adaptador), se vacían las tres.
+- La regla es la misma para todos los rechazos: la interfaz no decide por la clave del rechazo (decisión 0026) y la proyección no dice qué campo falló.
+- Éxito, cierre, cubierta, bloqueo y cambio de pantalla desmontan el diálogo; las frases viven solo en su estado, y una respuesta tardía no lo reabre.
+
+### 6. El lector de códigos no se para en silencio
+
+Si capturar la imagen de la cámara lanza, `useFrames` deja de capturar, suelta la cámara y enseña el fallo `unavailable` que la pantalla ya tenía, por el mismo camino que una pista terminada.
+
+### 7. Android: lectura estricta de los trozos y copia marcada como sensible
+
+- `Segment` lee cada trozo con exactamente una clave (`text` o `code`); una clave desconocida, un tipo erróneo, un código que no cumple `U+[0-9A-F]{4,6}`, un trozo `text` vacío o un trozo `text` con un carácter del conjunto señalado son fallo de contrato (`MOBILE_UNREADABLE`): no se pinta nada.
+- `Shown` compone un `SpannableString` con el código resaltado (fondo, color y monoespaciado); el alias se coloca en el hueco de `line_revealed` en los siete idiomas. Con códigos, la descripción accesible los nombra (`marked_character`).
+- El texto revelado usa `SensitiveTextView`, que sustituye la copia (`onTextContextMenuItem(android.R.id.copy)`): copia texto plano con la marca de sensible en el `ClipDescription`, `ClipDescription.EXTRA_IS_SENSITIVE` desde API 33 y la clave documentada `android.content.extra.IS_SENSITIVE` por debajo (minSdk 29), sin supresiones de lint.
+- Límites: en Android 10–12 la marca no tiene efecto visible; no cubre «Compartir» ni arrastrar la selección a otra aplicación; la referencia del recibo se copia sin marca.
+
+## Alternativas descartadas
+
+- Escapar en cada interfaz (una función en TypeScript y otra en Java). Repite la regla en tres lenguajes y deja que una interfaz reciba el carácter; contradice la decisión 0019 («la proyección decide»).
+- Aislar con `<bdi>` o `BidiFormatter` sin señalar. Evita que el mensaje reordene lo que lo rodea, pero dentro del mensaje la inversión sigue actuando y los caracteres de ancho cero siguen sin verse.
+- Mantener el conjunto del importador y añadir otro «de pintar». Deja dos listas en el núcleo y permite que un registro sin aviso se pinte con códigos.
+
+## Consecuencias
+
+- Cambio incompatible del contrato IPC del escritorio (`Line.alias`, `Line.text`) y del informe móvil; doradas y contratos actualizados. No cambian los formatos de archivo, `examples/` ni `schemas/`.
+- El importador avisa ahora también de controles, U+061C, U+2028 y U+2029 en el cuerpo de un mensaje.
+- Verify escapa también U+200B–U+200D y U+2060–U+2065.
+- La revisión de importación sigue enseñando el texto del archivo tal cual, con su aviso y con el desplegable «ver caracteres invisibles como códigos»: es la fuente mirando su propio archivo antes de que exista un recibo. La cabecera y la etiqueta del registro tampoco van segmentadas. Queda fuera de este cambio.
