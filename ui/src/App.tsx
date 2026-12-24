@@ -30,7 +30,8 @@ export function App() {
   const main = useScreenFocus({
     screen: view.screen.type,
     busy,
-    blocked: covered || dialogs.open,
+    covered,
+    dialog: dialogs.open,
   });
   return (
     <>

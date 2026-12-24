@@ -110,7 +110,7 @@ it("V23 V24: un hueco solo contiene posición y estado privado", () => {
     />,
   );
   const rows = screen.getAllByRole("listitem");
-  expect(rows[0]?.textContent).toBe("01Mensaje privado");
+  expect(rows[0]?.textContent).toBe("01Posición 1Mensaje privado");
   expect(rows[0]?.querySelector("[title],input,textarea")).toBeNull();
   expect(screen.queryByRole("link")).toBeNull();
   expect(
@@ -163,11 +163,20 @@ it("tramo: cada posición dice su número, su alias y si es nueva, autorizada o 
     screen.getByRole("list", { name: "Tramo ficticio" }),
   ).getAllByRole("listitem");
   expect(rows.map((row) => row.textContent)).toEqual([
-    "01Alias ASolo túUno ficticio",
-    "02Alias BNuevoDos ficticio",
-    "03Alias AYa autorizadoTres ficticio",
+    "01Posición 1Alias ASolo túUno ficticio",
+    "02Posición 2Alias BNuevoDos ficticio",
+    "03Posición 3Alias AYa autorizadoTres ficticio",
   ]);
-  expect(screen.getByLabelText("Posición 2").textContent).toBe("02");
+});
+
+it("tramo: la posición se lee entera con un lector de pantalla, que no oye las cifras sueltas", () => {
+  render(<Lines lines={[{ kind: "private", position: 2 }]} />);
+  const read = screen.getByText("Posición 2");
+  // Un `span` sin rol no admite `aria-label`: lo que se lee es texto.
+  expect(read.closest("[aria-label]")?.tagName).toBe("OL");
+  expect(read.getAttribute("aria-hidden")).toBeNull();
+  expect(read.className).toBe("visually-hidden");
+  expect(screen.getByText("02").getAttribute("aria-hidden")).toBe("true");
 });
 
 it("carcasa: la cubierta, el pie y la cabecera son accesibles", async () => {

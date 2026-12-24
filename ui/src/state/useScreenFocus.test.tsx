@@ -114,3 +114,16 @@ it("foco: con un diálogo abierto no se le quita; al cerrarse va al título nuev
   await waitFor(() => expect(document.activeElement).toBe(title()));
   expect(title().textContent).toBe("Tus expedientes");
 });
+
+it("foco: al descubrir la vista va al título de la pantalla, que es la misma de antes", async () => {
+  const { user } = await show(range);
+  const [first] = screen.getAllByRole("checkbox");
+  if (!first) throw new Error("Faltan las comprobaciones");
+  await user.click(first);
+  // La cubierta retira la pantalla, y con ella el control que tenía el foco.
+  fireEvent.blur(window);
+  expect(first.isConnected).toBe(false);
+  fireEvent.focus(window);
+  await waitFor(() => expect(document.activeElement).toBe(title()));
+  expect(title().textContent).toBe("Confirma la interpretación");
+});
