@@ -15,6 +15,20 @@ class LanguagesTest {
         assertEquals("es,en,ca,ca-ES-valencia,eu,gl,oc", Languages.offered());
     }
 
+    /** El selector pinta cada nombre en la posición de su etiqueta: un cruce elegiría otro idioma. */
+    @Test
+    void everyLanguageIsShownUnderItsOwnName() {
+        assertEquals(R.string.language_system, Languages.name(Languages.position("")));
+        assertEquals(R.string.language_es, Languages.name(Languages.position("es")));
+        assertEquals(R.string.language_en, Languages.name(Languages.position("en")));
+        assertEquals(R.string.language_ca, Languages.name(Languages.position("ca")));
+        assertEquals(
+                R.string.language_valencia, Languages.name(Languages.position("ca-ES-valencia")));
+        assertEquals(R.string.language_eu, Languages.name(Languages.position("eu")));
+        assertEquals(R.string.language_gl, Languages.name(Languages.position("gl")));
+        assertEquals(R.string.language_aranes, Languages.name(Languages.position("oc")));
+    }
+
     @Test
     void everyOfferedLanguageIsItsOwnChoice() {
         for (int position = 0; position < Languages.count(); position++) {
