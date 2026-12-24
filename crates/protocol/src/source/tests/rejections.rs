@@ -167,6 +167,65 @@ fn assert_verification_rejected(bytes: &[u8], step: &str, error: Error) {
     assert!(named(&events, "signature.verified").is_empty());
 }
 
+/// El sobre dice que es la entrega inicial y lo firmado declara una
+/// ampliación: la clave del sobre firmó otra cosa que la que el sobre anuncia.
+#[test]
+fn initial_envelope_carrying_a_signed_grant_is_rejected_by_its_kind() {
+    let (source, _, initial) = delivered(3, &[3]);
+    let bytes = resigned(&source, &initial, |delivery| {
+        delivery["kind"] = "grant".into();
+        delivery["requestId"] = REQUEST_ID.into();
+    });
+    assert_verification_rejected(&bytes, "kind", Error::Profile);
+}
+
+/// Y al revés: un sobre de ampliación cuya entrega firmada declara ser la
+/// inicial no se incorpora, aunque la firme la clave del expediente.
+#[test]
+fn grant_envelope_carrying_a_signed_initial_is_rejected_by_its_kind() {
+    let (mut source, mut viewer, _) = delivered(3, &[3]);
+    let request = viewer.make_request(2, &mut TestEntropy).unwrap();
+    let grant = grant_of(&mut source, &request, APPROVE);
+    let bytes = resigned(&source, &grant, |delivery| {
+        delivery["kind"] = "initial".into();
+        delivery.as_object_mut().unwrap().remove("requestId");
+    });
+    let before = viewer.visible_lines();
+    let (result, events) = capture(|| viewer.incorporate(&bytes));
+    assert_eq!(result, Err(Error::Profile));
+    let found = named(&events, "signature.rejected");
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0]["level"], "WARN");
+    assert_eq!(found[0]["step"], "kind");
+    assert_eq!(found[0]["error_code"], "PROTO_PROFILE");
+    assert!(named(&events, "signature.verified").is_empty());
+    assert!(viewer.visible_lines() == before);
+}
+
+/// Una entrega firmada con el tipo JOSE del recibo no es una entrega: el
+/// tipo distingue qué se firmó, y la misma clave firma las dos cosas.
+#[test]
+fn delivery_signed_with_the_type_of_a_receipt_is_rejected_by_its_type() {
+    let (source, _, initial) = delivered(3, &[3]);
+    let mut envelope: Value = serde_json::from_slice(&initial).unwrap();
+    let (_, payload) = read_compact(envelope["delivery"].as_str().unwrap()).unwrap();
+    let payload: Value = serde_json::from_slice(&payload).unwrap();
+    envelope["delivery"] = source
+        .signer
+        .sign_jwt(&json!({"typ":"sealedlines+sd-jwt"}), &payload)
+        .unwrap()
+        .into();
+    let bytes = serde_json::to_vec(&envelope).unwrap();
+    let (result, events) = capture(|| verify_initial(&bytes).map(|_| ()));
+    assert_eq!(result, Err(Error::Profile));
+    let found = named(&events, "signature.rejected");
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0]["level"], "WARN");
+    assert_eq!(found[0]["step"], "outer_jws");
+    assert_eq!(found[0]["reason"], "typ");
+    assert!(named(&events, "signature.verified").is_empty());
+}
+
 #[test]
 fn delivery_declaring_another_receipt_identifier_is_a_conflict() {
     let (source, _, initial) = delivered(3, &[3]);

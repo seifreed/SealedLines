@@ -9,7 +9,7 @@ use crate::{
     },
     format,
     limits::{FIRST_FORMAT_VERSION, REQUEST_FORMAT_VERSION},
-    viewer::{Origin, verify, verify_initial_from},
+    viewer::{DeliveryKind, Origin, verify, verify_initial_from},
 };
 use affinidi_sd_jwt::{SdHasher, SdJwt, Sha256Hasher};
 use jsonwebtoken::EncodingKey;
@@ -168,10 +168,8 @@ fn restore_key(private_der: &[u8]) -> Result<Value, Error> {
 
 /// Lee el recibo de la emisión completa guardada.
 fn read_receipt(full: &str) -> Result<Receipt, Error> {
-    let compact = full
-        .split('~')
-        .next()
-        .ok_or_else(|| restore_failed("receipt_compact", Error::Format))?;
+    // El recibo es lo que precede a la primera revelación.
+    let compact = full.split_once('~').map_or(full, |(receipt, _)| receipt);
     let (_, payload) = read_compact(compact).map_err(|e| restore_failed("receipt_compact", e))?;
     let payload = read_document(Document::Receipt, &payload)
         .map_err(|e| restore_failed("receipt_document", e))?;
@@ -297,7 +295,7 @@ fn granted_positions(id: &str, bytes: &[u8], check: &GrantCheck<'_>) -> Result<V
     if DeliveryClaims(&payload).request_id() != Some(id) {
         return Err(restore_failed("grant_request", Error::RequestMismatch));
     }
-    let verified = verify(&envelope, check.key, Origin::Stored)
+    let verified = verify(&envelope, DeliveryKind::Grant, check.key, Origin::Stored)
         .map_err(|e| restore_failed("grant_verify", e))?;
     if verified.receipt_id() != check.receipt_id {
         return Err(restore_failed("grant_receipt", Error::ReceiptConflict));

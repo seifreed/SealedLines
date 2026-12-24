@@ -240,7 +240,7 @@ impl ViewerCase {
             .ok_or_else(|| delivery_rejected("kind", Error::Format))?;
         let verified = match kind {
             DeliveryKind::Initial => verify_initial_from(bytes, origin)?.delivery,
-            DeliveryKind::Grant => verify(&envelope, &self.key, origin)?,
+            DeliveryKind::Grant => verify(&envelope, kind, &self.key, origin)?,
         };
         if verified.receipt_id != self.receipt_id || verified.receipt != self.receipt {
             return Err(delivery_rejected("receipt", Error::ReceiptConflict));
