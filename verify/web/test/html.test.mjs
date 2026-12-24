@@ -214,6 +214,20 @@ test("página: los ejemplos manipulados o mal combinados se rechazan con el mism
   assert.ok(codes.size >= 8, "los casos cubren clases de fallo distintas");
 });
 
+test("página: un anidamiento que desbordaría la pila es «No válido», no un fallo inesperado", async () => {
+  const deep = new TextEncoder().encode("[".repeat(100_000));
+  assert.equal(await sameVerdict([deep]), "E_JSON");
+  const window = openPage(html);
+  try {
+    const seen = await check(window, [deep]);
+    assert.equal(seen.file, 1);
+    assert.match(seen.text, new RegExp(TEXTS.es.invalidTitle));
+    assert.doesNotMatch(seen.text, new RegExp(TEXTS.es.failedTitle));
+  } finally {
+    window.close();
+  }
+});
+
 test("página: sin WebCrypto avisa y no ofrece comprobar", () => {
   // jsdom no trae `crypto.subtle`: abierta sin prestárselo, es un navegador sin lo necesario.
   const window = openPage(html, { crypto: false });
