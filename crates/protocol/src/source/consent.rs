@@ -1,6 +1,6 @@
 //! Consentimiento: vista previa de lo que verá el destinatario y decisión.
 use super::{LOG_TARGET, SourceCase};
-use crate::{Declared, Envelope, Error, Operation, VisibleLine, limits::PREVIEW_LIFETIME};
+use crate::{Envelope, Error, Requested, VisibleLine, limits::PREVIEW_LIFETIME};
 use std::{collections::BTreeSet, time::Instant};
 
 /// Lo que la fuente decide ante una vista de consentimiento: lo que la
@@ -30,17 +30,42 @@ pub struct Issued {
 /// La selección no es una lista creciente de mensajes del tramo.
 struct InvalidSelection;
 
+/// Lo que una vista previa propone entregar. Una ampliación responde a una
+/// petición y lleva exactamente su posición: no hay vista de una petición sin
+/// posición ni con varias.
+enum Proposal {
+    /// Primera entrega: las posiciones elegidas, en orden creciente.
+    Initial { slots: Vec<u16> },
+    /// Ampliación de la petición `id`, que pide la posición `slot`.
+    Request { id: String, slot: u16 },
+}
+impl Proposal {
+    /// Posiciones que la entrega revelaría.
+    fn slots(&self) -> &[u16] {
+        match self {
+            Self::Initial { slots } => slots,
+            Self::Request { slot, .. } => std::slice::from_ref(slot),
+        }
+    }
+    /// Petición a la que responde; la primera entrega, a ninguna.
+    fn request_id(&self) -> Option<&str> {
+        match self {
+            Self::Initial { .. } => None,
+            Self::Request { id, .. } => Some(id),
+        }
+    }
+}
+
 /// Consentimiento efímero ligado al expediente y a su revisión.
 pub struct SourcePreview {
-    pub(super) receipt_id: String,
-    pub(super) revision: u64,
+    receipt_id: String,
+    revision: u64,
     expires: Instant,
-    pub(super) slots: Vec<u16>,
-    pub(super) request_id: Option<String>,
-    pub(super) output: Vec<VisibleLine>,
-    pub(super) cumulative: Vec<u16>,
-    pub(super) all_visible: bool,
-    pub(super) previously_denied: bool,
+    proposal: Proposal,
+    output: Vec<VisibleLine>,
+    cumulative: Vec<u16>,
+    all_visible: bool,
+    previously_denied: bool,
 }
 impl SourcePreview {
     /// Líneas tal como las vería el destinatario si se aprueba.
@@ -83,8 +108,13 @@ impl SourceCase {
         if self.initial.is_some() {
             return Err(selection_rejected("already_issued", Error::AlreadyExposed));
         }
-        self.preview(slots, None, now)
-            .map_err(|InvalidSelection| selection_rejected("slots", Error::Draft))
+        self.preview(
+            Proposal::Initial {
+                slots: slots.into(),
+            },
+            now,
+        )
+        .map_err(|InvalidSelection| selection_rejected("slots", Error::Draft))
     }
     /// Vista previa de la ampliación que pide `bytes`; caduca a partir de `now`.
     pub fn preview_request(&self, bytes: &[u8], now: Instant) -> Result<SourcePreview, Error> {
@@ -92,36 +122,25 @@ impl SourceCase {
             return Err(request_rejected("no_initial", Error::UnknownReceipt));
         }
         let envelope = Envelope::read(bytes).map_err(|e| request_rejected("document", e))?;
-        if envelope.kind() != Operation::Request {
+        let Some(request) = envelope.request() else {
             return Err(request_rejected("kind", Error::Format));
-        }
-        let request = envelope
-            .declared()
-            .map_err(|e| request_rejected("slot", e))?;
-        let position = self.requested_position(&request)?;
-        let request_id = request
-            .request_id
-            .ok_or_else(|| request_rejected("request_id", Error::Format))?;
-        if self.grants.contains_key(&request_id)
-            || self
-                .request_history
-                .get(&request_id)
-                .is_some_and(|p| *p != position)
+        };
+        let slot = self.requested_position(&request)?;
+        let id = request.request_id;
+        if self.grants.contains_key(&id)
+            || self.request_history.get(&id).is_some_and(|p| *p != slot)
         {
             return Err(request_rejected("history", Error::RequestMismatch));
         }
-        self.preview(&[position], Some(request_id), now)
+        self.preview(Proposal::Request { id, slot }, now)
             .map_err(|InvalidSelection| request_rejected("slot", Error::Profile))
     }
     /// Posición que pide una petición de este recibo y que aún puede concederse.
-    fn requested_position(&self, request: &Declared) -> Result<u16, Error> {
+    fn requested_position(&self, request: &Requested) -> Result<u16, Error> {
         if request.receipt_id != self.receipt_id {
             return Err(request_rejected("receipt", Error::ReceiptConflict));
         }
-        let position = *request
-            .positions
-            .first()
-            .ok_or_else(|| request_rejected("slot", Error::Format))?;
+        let position = request.position;
         // Relleno de la v2: no hay mensaje que mostrar ni que conceder. No deja
         // rastro en el expediente ni produce ningún archivo.
         if position <= self.total && self.line(position).is_none() {
@@ -132,12 +151,8 @@ impl SourceCase {
         }
         Ok(position)
     }
-    fn preview(
-        &self,
-        slots: &[u16],
-        request_id: Option<String>,
-        now: Instant,
-    ) -> Result<SourcePreview, InvalidSelection> {
+    fn preview(&self, proposal: Proposal, now: Instant) -> Result<SourcePreview, InvalidSelection> {
+        let slots = proposal.slots();
         if slots.is_empty()
             || !slots.is_sorted_by(|before, after| before < after)
             || slots.iter().any(|s| self.line(*s).is_none())
@@ -151,12 +166,11 @@ impl SourceCase {
             receipt_id: self.receipt_id.clone(),
             revision: self.revision,
             expires: now + PREVIEW_LIFETIME,
-            slots: slots.into(),
-            request_id,
             output,
             all_visible: cumulative.len() == self.lines.len(),
             cumulative: cumulative.into_iter().collect(),
             previously_denied: slots.iter().any(|s| self.denied.contains(s)),
+            proposal,
         })
     }
     /// Firma lo que la vista previa enseñaba y anota lo que queda expuesto.
@@ -177,11 +191,9 @@ impl SourceCase {
     /// `now` tampoco se anota.
     pub fn deny(&mut self, preview: SourcePreview, now: Instant) -> Result<(), Error> {
         self.check_fresh(&preview, now)?;
-        if let Some(id) = preview.request_id
-            && let Some(slot) = preview.slots.first()
-        {
-            self.request_history.insert(id, *slot);
-            self.denied.extend(preview.slots);
+        if let Proposal::Request { id, slot } = preview.proposal {
+            self.request_history.insert(id, slot);
+            self.denied.insert(slot);
         }
         self.revision += 1;
         Ok(())
@@ -215,22 +227,22 @@ impl SourceCase {
     }
     /// Firma la entrega y anota lo que queda expuesto.
     fn sign(&mut self, preview: SourcePreview) -> Result<Issued, Error> {
-        let bytes = self.delivery(&preview.slots, preview.request_id.as_deref())?;
-        match &preview.request_id {
-            Some(id) => {
-                if let Some(slot) = preview.slots.first() {
-                    self.request_history.insert(id.clone(), *slot);
-                }
-                self.grants.insert(id.clone(), bytes.clone());
-            }
-            None => self.initial = Some(bytes.clone()),
-        }
-        self.exposed.extend(preview.slots);
+        let proposal = preview.proposal;
+        let bytes = self.delivery(proposal.slots(), proposal.request_id())?;
+        self.exposed.extend(proposal.slots());
         self.revision += 1;
-        Ok(Issued {
-            bytes,
-            request_id: preview.request_id,
-        })
+        let request_id = match proposal {
+            Proposal::Initial { .. } => {
+                self.initial = Some(bytes.clone());
+                None
+            }
+            Proposal::Request { id, slot } => {
+                self.request_history.insert(id.clone(), slot);
+                self.grants.insert(id.clone(), bytes.clone());
+                Some(id)
+            }
+        };
+        Ok(Issued { bytes, request_id })
     }
 }
 
