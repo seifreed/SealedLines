@@ -20,6 +20,7 @@ fn approve(preview_id: String) -> Action {
         approve: true,
         confirm_all: false,
         codes: false,
+        file: None,
     })
 }
 /// La vista de consentimiento que hay en pantalla.
@@ -96,6 +97,7 @@ fn denied_request_still_returns_to_the_case() {
         approve: false,
         confirm_all: false,
         codes: false,
+        file: None,
     }));
     assert_eq!(denied.notice, Some(Notice::RequestDenied));
     assert_eq!(case_of(denied).receipt_id, requested.receipt_id);
@@ -144,6 +146,7 @@ fn initial_delivery_over_an_existing_file_creates_no_case_and_keeps_the_draft() 
         preview_id: ticket,
         confirm_all: true,
         codes: false,
+        file: None,
     }));
     assert_eq!(refused.error, Some(Refusal::DestinationTaken));
     assert!(matches!(refused.screen, Screen::Draft { .. }));
@@ -173,6 +176,7 @@ fn request_over_an_existing_file_reserves_nothing() {
     let refused = desk.attempt(Action::Request(Request {
         position,
         codes: false,
+        file: None,
     }));
     assert_eq!(refused.error, Some(Refusal::DestinationTaken));
     let case = case_of(refused);
@@ -194,8 +198,9 @@ fn retry_over_an_existing_file_returns_to_the_case() {
         preview_id: ticket,
         confirm_all: false,
         codes: false,
+        file: None,
     }));
     assert_eq!(refused.error, Some(Refusal::DestinationTaken));
     let case = case_of(refused);
-    assert_eq!(case.retryable, ["initial"]);
+    assert_eq!(retryable(&case), ["initial"]);
 }

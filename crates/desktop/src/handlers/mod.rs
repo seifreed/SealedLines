@@ -2,10 +2,11 @@
 //! que comparten los dos modos: abrir un archivo de intercambio, cerrar una
 //! exportación y dejar una vista de consentimiento.
 //!
-//! Tres reglas valen para todos: la sesión se comprueba antes que nada
-//! ([`guard`]), lo que se puede rechazar se rechaza antes de abrir un diálogo
-//! nativo, y ni cancelar ni un rechazo destruyen el trabajo de la persona
-//! (decisiones 0034 y 0036).
+//! Cuatro reglas valen para todos: la sesión se comprueba antes que nada
+//! ([`guard`]), lo que se puede rechazar se rechaza antes de preguntar nada
+//! a la persona, mientras ella contesta el controlador queda libre, y ni
+//! cancelar ni un rechazo destruyen su trabajo (decisiones 0034, 0036 y
+//! 0037).
 pub(super) mod codes;
 mod demo;
 mod duress;
@@ -17,14 +18,20 @@ mod viewer;
 
 use super::{
     LOG_TARGET,
-    action::{Action, Medium, payload::DialogLabel},
-    controller::{Controller, Dialogs, FileKind},
+    action::{
+        Action, Medium,
+        payload::{DialogLabel, OutputName},
+    },
+    controller::Controller,
     failure::{Failure, UI_INPUT, fail},
+    question::{FileKind, Paused, Progress, Question},
     view::{Notice, Purpose, Refusal, Screen, private_lines},
 };
 use sealedlines_app::{
-    self as app, ExportResult, Output, import::OpenedExchange, ports::OpenStore,
+    self as app, ExportResult, Output, import::OpenedExchange, policy::Validity, ports::OpenStore,
 };
+use sealedlines_protocol::SourcePreview;
+pub(super) use source::Emission;
 use std::path::PathBuf;
 
 /// Por dónde sale una salida, ya resuelto: códigos en pantalla o el archivo
@@ -49,10 +56,47 @@ impl Destination {
 pub(super) enum Asked {
     /// Hay destino.
     To(Destination),
+    /// No lo hay.
+    Not(Unanswered),
+}
+
+/// Por qué una salida se quedó sin destino.
+pub(super) enum Unanswered {
     /// La persona cerró el diálogo sin elegir.
     Cancelled,
     /// Eligió un archivo que ya existe: no se sustituye.
     Taken,
+}
+
+/// Una salida ya comprobada, a falta de saber por dónde sale.
+pub(crate) enum Outgoing {
+    /// Entrega inicial revisada o salida reservada que se repite.
+    Emission {
+        /// Lo que se emite.
+        emission: Emission,
+        /// Vigencia de la vista que se canjeó para emitirlo.
+        validity: Validity,
+        /// La persona confirma que todo el tramo quedará visible.
+        confirm_all: bool,
+    },
+    /// Ampliación que la fuente concede.
+    Grant {
+        /// Recibo del expediente.
+        id: String,
+        /// La petición revisada.
+        preview: SourcePreview,
+        /// Vigencia de la vista que se canjeó para decidir.
+        validity: Validity,
+        /// La persona confirma que todo el tramo quedará visible.
+        confirm_all: bool,
+    },
+    /// Petición del lector.
+    Request {
+        /// Recibo del expediente.
+        id: String,
+        /// Posición pedida.
+        position: u16,
+    },
 }
 
 /// El archivo elegido ya existe y no se sustituye.
@@ -62,35 +106,37 @@ pub(super) fn destination_taken() -> Failure {
 impl Controller {
     /// Atiende una acción con el método que le corresponde. Cada acción
     /// aparece una vez y sin comodín: una nueva no compila hasta tener el
-    /// suyo.
-    pub(crate) fn handle(&mut self, action: Action, dialogs: &dyn Dialogs) -> Result<(), Failure> {
+    /// suyo. Las cinco que pueden preguntar algo a la persona devuelven
+    /// hasta dónde llegaron; las demás terminan aquí.
+    pub(crate) fn handle(&mut self, action: Action) -> Result<Progress, Failure> {
         self.close_reader_before(&action);
         self.admit(&action)?;
-        match action {
-            Action::Status {} => Ok(()),
-            Action::Interact {} => self.interact(),
+        let done = match action {
+            Action::Import(import) => return Ok(Self::import(import.filter)),
+            Action::ChooseExchange(chosen) => return self.choose_exchange(chosen.filter),
+            Action::Commit(commit) => return self.commit(&commit),
+            Action::Decide(decide) => return self.decide(&decide),
+            Action::Request(request) => return self.request(&request),
+            // La guarda ya exigió el almacén abierto; lo demás lo hizo
+            // `start` al anotar la actividad.
+            Action::Status {} | Action::Interact {} => Ok(()),
             Action::Home {} => self.go_home(),
             Action::Lock {} => self.lock_store(),
             Action::SelectMode(chosen) => self.select_mode(chosen.mode),
             Action::Unlock(unlock) => self.unlock(unlock.phrase, unlock.confirmation),
             Action::List(list) => self.list(list.page),
             Action::OpenCase(case) => self.open_case(case.id),
-            Action::Import(import) => self.import(&import.filter, dialogs),
             Action::ReviewPage(review) => self.review_page(review.page, &review.query),
             Action::MarkBarrier(mark) => self.mark_barrier(mark.record),
             Action::SetDateOrder(dates) => self.set_date_order(dates.order()),
             Action::PrepareRange(range) => self.prepare_range(range.start, range.end),
             Action::AcceptRange(accepted) => self.accept_range(accepted.confirmations()),
             Action::PreviewInitial(draft) => self.preview_initial(draft.label, &draft.slots),
-            Action::Commit(commit) => self.commit(&commit, dialogs),
-            Action::ChooseExchange(chosen) => self.choose_exchange(&chosen.filter, dialogs),
             Action::CodesDone {} => self.codes_done(),
             Action::ScanStart {} => self.scan_start(),
             Action::ScanFrame(frame) => self.scan_frame(&frame),
             Action::ScanCancel {} => self.scan_cancel(),
             Action::AcceptDelivery(accepted) => self.accept_delivery(&accepted.preview_id),
-            Action::Decide(decide) => self.decide(&decide, dialogs),
-            Action::Request(request) => self.request(request.position, request.medium(), dialogs),
             Action::Compare(compare) => self.compare(&compare.id),
             Action::CancelRequest(request) => self.cancel_request(request.position),
             Action::ReactivateRequest(request) => self.reactivate_request(request.position),
@@ -106,33 +152,83 @@ impl Controller {
             Action::Panic(panic) => self.panic(panic.scope, panic.confirmed),
             Action::SetDuress(duress) => self.set_duress(duress),
             Action::ClearDuress {} => self.clear_duress(),
+        };
+        done.map(|()| Progress::Done)
+    }
+    /// Sigue la acción que dejó abierta la pregunta `serial`, con lo que la
+    /// persona eligió. Es el único sitio en que la sesión se comprueba por
+    /// segunda vez: mientras la persona elegía pudo revocarse o caducar, y
+    /// con ella se fue lo que la acción dejó a medias. Si otra acción retiró
+    /// la pregunta con el almacén abierto, la elección se descarta sin más.
+    pub(crate) fn answer(&mut self, serial: u64, chosen: Option<PathBuf>) -> Result<(), Failure> {
+        self.require_open()?;
+        match self.questions.take(serial) {
+            Some(Paused::Import) => self.import_chosen(chosen),
+            Some(Paused::Exchange) => self.exchange_chosen(chosen),
+            Some(Paused::Output(outgoing)) => {
+                let asked = self.asked(chosen);
+                self.send(*outgoing, asked)
+            }
+            None => Ok(()),
         }
     }
-    /// Resuelve por dónde sale una salida. Como archivo pregunta a la
-    /// persona dónde guardarlo, con `name` como nombre propuesto. El diálogo
-    /// del sistema ofrece reemplazar un archivo existente y una salida nunca
-    /// sustituye nada: se detecta aquí, antes de firmar o reservar, para
-    /// decirlo en vez de dejar una salida pendiente. Mientras el diálogo
-    /// está abierto la sesión puede revocarse: se comprueba al volver.
+    /// Resuelve por dónde sale una salida ya comprobada. Como códigos sale
+    /// ya; como archivo hay que preguntar a la persona dónde guardarlo, con
+    /// el nombre que la interfaz propone, y la salida espera a la respuesta.
     pub(super) fn ask_where(
         &mut self,
         medium: Medium,
-        name: &str,
-        dialogs: &dyn Dialogs,
-    ) -> Result<Asked, Failure> {
-        let path = match medium {
-            Medium::Codes => None,
-            Medium::File => dialogs.save(name),
-        };
-        self.require_open()?;
-        Ok(match (medium, path) {
-            (Medium::Codes, _) => Asked::To(Destination::Codes),
-            (Medium::File, None) => Asked::Cancelled,
-            (Medium::File, Some(path)) if app::destination_taken(&*self.adapters.files, &path) => {
-                Asked::Taken
+        name: Option<&OutputName>,
+        outgoing: Outgoing,
+    ) -> Result<Progress, Failure> {
+        match medium {
+            Medium::Codes => self
+                .send(outgoing, Asked::To(Destination::Codes))
+                .map(|()| Progress::Done),
+            Medium::File => Ok(Progress::Ask(
+                Question::Save {
+                    name: name.map(OutputName::file),
+                },
+                Paused::Output(Box::new(outgoing)),
+            )),
+        }
+    }
+    /// Lo que la persona contestó al diálogo de guardar. El diálogo del
+    /// sistema ofrece reemplazar un archivo existente y una salida nunca
+    /// sustituye nada: se detecta aquí, antes de firmar o reservar, para
+    /// decirlo en vez de dejar una salida pendiente.
+    fn asked(&self, chosen: Option<PathBuf>) -> Asked {
+        match chosen {
+            None => Asked::Not(Unanswered::Cancelled),
+            Some(path) if app::destination_taken(&*self.adapters.files, &path) => {
+                Asked::Not(Unanswered::Taken)
             }
-            (Medium::File, Some(path)) => Asked::To(Destination::File(path)),
-        })
+            Some(path) => Asked::To(Destination::File(path)),
+        }
+    }
+    /// Saca una salida por donde se resolvió, o la deja como corresponde si
+    /// se quedó sin destino.
+    fn send(&mut self, outgoing: Outgoing, asked: Asked) -> Result<(), Failure> {
+        match outgoing {
+            Outgoing::Emission {
+                emission,
+                validity,
+                confirm_all,
+            } => {
+                let outcome = self.emit(emission, validity, confirm_all, asked);
+                self.or_leave_review(outcome)
+            }
+            Outgoing::Grant {
+                id,
+                preview,
+                validity,
+                confirm_all,
+            } => {
+                let outcome = self.grant(id, preview, validity, confirm_all, asked);
+                self.or_leave_review(outcome)
+            }
+            Outgoing::Request { id, position } => self.ask_source(&id, position, asked),
+        }
     }
     /// La persona cerró el diálogo sin elegir dónde guardar: se anota y se
     /// dice. Es lo único de una exportación que nadie más ve.
@@ -149,7 +245,7 @@ impl Controller {
     /// lo anota la aplicación; los códigos, quien los enseña; la negativa,
     /// la decisión. Aquí solo consta lo que nadie más ve: que la persona
     /// cerró el diálogo sin elegir dónde guardar.
-    fn finish_export(&mut self, result: ExportResult) -> Result<(), Failure> {
+    pub(super) fn finish_export(&mut self, result: ExportResult) -> Result<(), Failure> {
         match result {
             ExportResult::Cancelled => {
                 self.export_cancelled();
@@ -207,7 +303,6 @@ impl Controller {
     }
     /// La persona deja la vista de consentimiento sin decidir.
     fn cancel_preview(&mut self) -> Result<(), Failure> {
-        self.require_open()?;
         // Sin vista en pantalla no hay nada que dejar.
         if matches!(self.display.screen, Screen::Preview { .. }) {
             self.back_from_review()?;
@@ -220,7 +315,7 @@ impl Controller {
     /// con el motivo del rechazo, para que un fallo nunca cueste a la persona
     /// su borrador. Una vista que sigue vigente (el rechazo llegó antes de
     /// canjearla) se queda donde está.
-    fn or_leave_review(&mut self, outcome: Result<(), Failure>) -> Result<(), Failure> {
+    pub(super) fn or_leave_review<T>(&mut self, outcome: Result<T, Failure>) -> Result<T, Failure> {
         let spent =
             matches!(self.display.screen, Screen::Preview { .. }) && !self.focus.ticket.is_shown();
         if outcome.is_err() && spent {
@@ -230,10 +325,10 @@ impl Controller {
         }
         outcome
     }
-    /// Exige el almacén abierto y que el expediente abierto del lector admita
-    /// intercambios: la misma regla que proyecta `can_exchange`.
-    pub(super) fn require_exchange(&mut self) -> Result<(), Failure> {
-        self.require_open()?;
+    /// Exige que el expediente abierto del lector admita intercambios: la
+    /// misma regla que proyecta `can_exchange`. El almacén abierto ya lo
+    /// exigió la guarda de la acción.
+    pub(super) fn require_exchange(&self) -> Result<(), Failure> {
         if let (Some(OpenStore::Viewer(store)), Some(id)) =
             (&self.session.vault, &self.focus.current)
         {
@@ -241,27 +336,29 @@ impl Controller {
         }
         Ok(())
     }
-    fn choose_exchange(
-        &mut self,
-        filter: &DialogLabel,
-        dialogs: &dyn Dialogs,
-    ) -> Result<(), Failure> {
+    fn choose_exchange(&mut self, filter: DialogLabel) -> Result<Progress, Failure> {
         self.require_exchange()?;
-        let path = dialogs.open(FileKind::Exchange, filter);
-        self.require_open()?;
-        if path.is_none() {
+        Ok(Progress::Ask(
+            Question::Open {
+                kind: FileKind::Exchange,
+                filter,
+            },
+            Paused::Exchange,
+        ))
+    }
+    /// Abre el archivo de intercambio que la persona eligió, si eligió uno.
+    fn exchange_chosen(&mut self, chosen: Option<PathBuf>) -> Result<(), Failure> {
+        let Some(path) = chosen else {
             tracing::debug!(
                 target: LOG_TARGET,
                 event_name = "exchange.dialog_cancelled",
                 mode = self.session.mode_token(),
                 "Selección de archivo de intercambio cancelada"
             );
-        }
-        if let Some(path) = path {
-            let bytes = app::import::read_exchange(&*self.adapters.files, &path)?;
-            self.open_exchange(bytes)?;
-        }
-        Ok(())
+            return Ok(());
+        };
+        let bytes = app::import::read_exchange(&*self.adapters.files, &path)?;
+        self.open_exchange(bytes)
     }
     /// Bytes de un archivo de intercambio, vengan del diálogo o de la cámara:
     /// las mismas comprobaciones y la misma vista de decisión. Qué abre cada

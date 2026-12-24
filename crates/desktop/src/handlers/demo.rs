@@ -40,8 +40,9 @@ fn instruments(adapters: &mut Adapters) -> Instruments<'_> {
 
 impl Controller {
     pub(super) fn demo(&mut self, wording: Wording) -> Result<(), Failure> {
-        self.start_over();
-        self.session.mode = None;
+        // El ejemplo no pertenece a ningún modo: si no arranca, la pantalla
+        // que queda es la de inicio, sin modo.
+        self.start_over(None);
         let demo = Demo::start(&mut instruments(&mut self.adapters), wording)?;
         self.display.screen = viewer_screen(&demo);
         self.demo = Some(demo);

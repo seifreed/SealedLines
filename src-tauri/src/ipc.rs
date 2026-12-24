@@ -1,17 +1,24 @@
 //! Frontera con la vista web: los dos comandos que admite el núcleo, quién
 //! puede llamarlos y cómo se revoca la sesión mientras hay una llamada en curso.
+//!
+//! El candado del controlador nunca se retiene mientras la persona contesta
+//! a un diálogo nativo: la acción se parte en dos (`begin` y `resume`) y el
+//! candado se suelta entre ambas. Así revocar la sesión con un diálogo
+//! abierto cierra el almacén en el acto, y el candado solo puede encontrarse
+//! ocupado lo que dura una acción sin nadie esperando (decisión 0037).
 use sealedlines_desktop::{
-    Action, Adapters, Controller, Dialogs, FileKind, Rejection, Screen, UiErrorKind, UiEvent, View,
-    WatchFlag, payload::DialogLabel,
+    Action, Adapters, Controller, Dialogs, FileKind, Rejection, Screen, Step, UiErrorKind, UiEvent,
+    View, WatchFlag, payload::DialogLabel,
 };
 use sealedlines_qr::QrCodes;
 use sealedlines_store::{DiskFiles, SystemClock, SystemEntropy, VaultGate};
 use std::{
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex, MutexGuard, TryLockError,
+        Arc, Mutex, MutexGuard, PoisonError, TryLockError,
         atomic::{AtomicBool, Ordering},
     },
+    time::{Duration, Instant},
 };
 use tauri::Emitter;
 
@@ -30,17 +37,32 @@ pub(crate) mod reason {
     /// La sesión dejó de ser la activa: otra persona puede usar el equipo.
     pub(crate) const SESSION_INACTIVE: &str = "session_inactive";
     pub(crate) const MONITOR_LOST: &str = "monitor_lost";
-    /// La persona cierra la sesión o apaga el equipo (Windows).
-    #[cfg(any(target_os = "macos", target_os = "windows", test))]
+    /// La persona cierra la sesión o apaga el equipo (macOS y Windows).
     pub(crate) const SESSION_END: &str = "session_end";
-    /// Todas las pantallas se apagaron (Windows).
+    /// Todas las pantallas se apagaron (macOS y Windows).
     #[cfg(any(target_os = "macos", target_os = "windows", test))]
     pub(crate) const DISPLAY_OFF: &str = "display_off";
     /// Aviso del monitor de energía que esta versión no conoce: se revoca,
-    /// porque no se sabe qué dice de la persona.
+    /// porque no se sabe qué dice de la persona (macOS y Windows).
     #[cfg(any(target_os = "macos", target_os = "windows", test))]
     pub(crate) const POWER_MONITOR: &str = "power_monitor";
+
+    /// El sistema espera a la aplicación antes de seguir con lo que motiva
+    /// la revocación: va a suspender o a cerrar la sesión. Solo entonces
+    /// merece la pena aguardar a que termine una acción en curso.
+    pub(crate) fn system_waits(reason: &str) -> bool {
+        matches!(reason, SUSPEND | SESSION_END)
+    }
 }
+
+/// Cuánto se aguarda a que una acción en curso suelte el controlador cuando
+/// el sistema espera a la aplicación para suspender o cerrar la sesión.
+/// Ninguna acción espera a una persona con el candado tomado: lo más largo
+/// es derivar la clave al abrir un almacén. Queda por debajo de los cinco
+/// segundos que logind concede por omisión a un retraso de suspensión.
+const SLEEP_PATIENCE: Duration = Duration::from_secs(3);
+/// Cada cuánto se mira si el controlador quedó libre durante esa espera.
+const SLEEP_POLL: Duration = Duration::from_millis(20);
 
 /// Qué ocurrió con el candado del controlador al revocar la sesión.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,7 +71,9 @@ pub(crate) enum RevokeLock {
     Locked,
     /// Un fallo anterior envenenó el candado; el almacén se cerró igualmente.
     Recovered,
-    /// Hay una operación en curso: cerrará el almacén al ver la marca `revoked`.
+    /// Hay una acción a medias con el controlador tomado: cerrará el almacén
+    /// al terminar, cuando vea la marca `revoked`. Ninguna espera a una
+    /// persona en ese estado.
     Busy,
 }
 
@@ -71,11 +95,20 @@ fn lock_on_revoke<T>(mutex: &Mutex<T>, lock: impl FnOnce(&mut T)) -> RevokeLock 
 
 fn log_revoke(reason: &'static str, outcome: RevokeLock) {
     tracing::info!(target: LOG_TARGET, event_name = "session.revoked", reason, "Sesión revocada");
-    if outcome == RevokeLock::Recovered {
-        tracing::error!(target: LOG_TARGET, event_name = "session.revoke_after_poison",
-            reason,
-            "Almacén cerrado tras un fallo anterior del controlador"
-        );
+    match outcome {
+        RevokeLock::Locked => {}
+        RevokeLock::Recovered => {
+            tracing::error!(target: LOG_TARGET, event_name = "session.revoke_after_poison",
+                reason,
+                "Almacén cerrado tras un fallo anterior del controlador"
+            );
+        }
+        RevokeLock::Busy => {
+            tracing::warn!(target: LOG_TARGET, event_name = "session.revoke_pending",
+                reason,
+                "Hay una acción en curso: el almacén se cerrará cuando termine"
+            );
+        }
     }
 }
 
@@ -110,6 +143,11 @@ pub(crate) fn controller(root: PathBuf, watch: WatchFlag) -> Controller {
 /// Estado que comparten los comandos, la vigilancia de sesión y la ventana.
 pub(crate) struct Shared {
     controller: Mutex<Controller>,
+    /// Turno de las acciones de la persona: van de una en una, también
+    /// mientras una de ellas espera la respuesta a un diálogo con el
+    /// controlador libre. No lo piden las acciones que protegen, ni revocar,
+    /// ni el vigilante.
+    turn: Mutex<()>,
     revoked: AtomicBool,
     /// Testigo que el núcleo consulta antes de abrir un almacén.
     watch: WatchFlag,
@@ -129,6 +167,7 @@ impl Shared {
         let watch = WatchFlag::default();
         Self {
             controller: Mutex::new(controller(root, watch.clone())),
+            turn: Mutex::new(()),
             revoked: AtomicBool::new(false),
             watch,
             poison_logged: AtomicBool::new(false),
@@ -143,6 +182,12 @@ impl Shared {
         self.watch.set(ready);
     }
 
+    /// La vigilancia de bloqueo del sistema consta como activa.
+    #[cfg(test)]
+    pub(crate) fn monitor_is_ready(&self) -> bool {
+        self.watch.is_set()
+    }
+
     /// El núcleo tiene abierto el lector de códigos con el almacén desbloqueado.
     pub(crate) fn reader_is_open(&self) -> bool {
         self.reader_open.load(Ordering::SeqCst)
@@ -151,9 +196,11 @@ impl Shared {
     /// Pone al día la sesión sin que la interfaz lo pida: se aplica una
     /// revocación pendiente, el núcleo aplica el bloqueo por inactividad si
     /// toca y la cámara sigue a la pantalla que queda. Dice si el almacén
-    /// está cerrado; con una operación en curso no toca nada y responde que
-    /// no, porque ella dejará el estado. Un controlador envenenado cuenta
-    /// como bloqueado: se cierra lo que tuviera abierto y se retira la cámara.
+    /// está cerrado; con una acción a medias no toca nada y responde que
+    /// no, porque ella dejará el estado. Un diálogo abierto no cuenta: el
+    /// controlador está libre mientras la persona contesta, y la inactividad
+    /// se aplica igual. Un controlador envenenado cuenta como bloqueado: se
+    /// cierra lo que tuviera abierto y se retira la cámara.
     pub(crate) fn settle_when_free(&self) -> bool {
         let mut controller = match self.controller.try_lock() {
             Ok(controller) => controller,
@@ -198,15 +245,47 @@ impl Shared {
     }
 
     /// Revoca sin avisar ni registrar: retira la cámara y cierra el almacén.
+    /// No espera: con una acción a medias deja la marca y responde `Busy`.
     pub(crate) fn enforce_lock(&self) -> RevokeLock {
         self.reader_open.store(false, Ordering::SeqCst);
         self.revoked.store(true, Ordering::SeqCst);
         lock_on_revoke(&self.controller, Controller::lock)
     }
 
-    pub(crate) fn revoke(&self, app: &tauri::AppHandle, reason: &'static str) {
+    /// Como [`Shared::enforce_lock`], pero si una acción tiene tomado el
+    /// controlador aguarda, `patience` como mucho, a que lo suelte y el
+    /// almacén quede cerrado. Responde `Busy` solo si se agota el plazo.
+    fn enforce_lock_within(&self, patience: Duration) -> RevokeLock {
         let outcome = self.enforce_lock();
+        if outcome != RevokeLock::Busy {
+            return outcome;
+        }
+        let deadline = Instant::now() + patience;
+        while Instant::now() < deadline {
+            std::thread::sleep(SLEEP_POLL.min(patience));
+            if self.settle_when_free() {
+                return RevokeLock::Locked;
+            }
+        }
+        RevokeLock::Busy
+    }
+
+    /// Revoca y lo anota, sin avisar a la interfaz. Si el sistema espera a
+    /// la aplicación para suspender o cerrar la sesión, aguarda a que una
+    /// acción en curso termine: quien llama puede dar por cerrado el almacén
+    /// salvo que el registro diga `session.revoke_pending`.
+    pub(crate) fn revoke_unannounced(&self, reason: &'static str) -> RevokeLock {
+        let outcome = if reason::system_waits(reason) {
+            self.enforce_lock_within(SLEEP_PATIENCE)
+        } else {
+            self.enforce_lock()
+        };
         log_revoke(reason, outcome);
+        outcome
+    }
+
+    pub(crate) fn revoke(&self, app: &tauri::AppHandle, reason: &'static str) {
+        self.revoke_unannounced(reason);
         notify(app, UiEvent::PrivacyLock.name());
     }
 }
@@ -222,20 +301,12 @@ fn log_controller_poisoned(logged: &AtomicBool) {
     }
 }
 
-/// Diálogos nativos de archivo. Si la sesión se revoca mientras están
-/// abiertos, la elección se descarta.
-struct NativeDialogs {
-    shared: Arc<Shared>,
-}
-
-impl NativeDialogs {
-    fn unless_revoked(&self, path: Option<PathBuf>) -> Option<PathBuf> {
-        if self.shared.revoked.load(Ordering::SeqCst) {
-            None
-        } else {
-            path
-        }
-    }
+/// Diálogos nativos de archivo. Se abren con el controlador libre: si la
+/// sesión se revoca mientras están abiertos, el almacén se cierra en el acto
+/// y el núcleo descarta la elección al recibirla.
+struct NativeDialogs<'a> {
+    /// Carpeta que propone el diálogo de guardar una salida.
+    exports: Option<&'a Path>,
 }
 
 /// Extensiones que el diálogo de elegir ofrece para cada clase de archivo.
@@ -251,24 +322,30 @@ fn extensions(kind: FileKind) -> &'static [&'static str] {
 /// el sistema propone la última carpeta usada, que suele ser la del archivo
 /// importado, y una entrega acabaría junto a la conversación original sin
 /// que nadie lo haya elegido.
-fn save_dialog(name: &str, exports: Option<&Path>) -> rfd::FileDialog {
-    let dialog = rfd::FileDialog::new()
-        .set_file_name(name)
-        .add_filter("SealedLines", &["slines"]);
+///
+/// `name` es el nombre que la interfaz redactó para la salida, con su
+/// extensión; sin él no se propone ninguno, porque el núcleo no escribe
+/// textos. El nombre del producto que lleva el filtro no es un texto.
+fn save_dialog(name: Option<&str>, exports: Option<&Path>) -> rfd::FileDialog {
+    let dialog = rfd::FileDialog::new().add_filter("SealedLines", extensions(FileKind::Exchange));
+    let dialog = match name {
+        Some(name) => dialog.set_file_name(name),
+        None => dialog,
+    };
     match exports {
         Some(directory) => dialog.set_directory(directory),
         None => dialog,
     }
 }
 
-impl Dialogs for NativeDialogs {
+impl Dialogs for NativeDialogs<'_> {
     fn open(&self, kind: FileKind, filter: &DialogLabel) -> Option<PathBuf> {
-        let dialog = rfd::FileDialog::new().add_filter(filter.as_str(), extensions(kind));
-        self.unless_revoked(dialog.pick_file())
+        rfd::FileDialog::new()
+            .add_filter(filter.as_str(), extensions(kind))
+            .pick_file()
     }
-    fn save(&self, name: &str) -> Option<PathBuf> {
-        let path = save_dialog(name, self.shared.exports.as_deref()).save_file();
-        self.unless_revoked(path)
+    fn save(&self, name: Option<&str>) -> Option<PathBuf> {
+        save_dialog(name, self.exports).save_file()
     }
 }
 
@@ -292,16 +369,16 @@ pub(crate) async fn dispatch(
         })?
 }
 
-/// El controlador para ejecutar `action`. Un candado envenenado por un
+/// El controlador para ejecutar una acción. Un candado envenenado por un
 /// fallo anterior cierra antes que nada el almacén que quedara abierto, y
-/// solo deja pasar las acciones que protegen: bloquear, volver al inicio y
-/// el borrado de pánico no pueden depender de que lo anterior terminara
-/// bien. El resto se rechaza, porque el estado de una acción que falló a
-/// medias no se da por bueno.
-fn controller_for<'a>(
-    shared: &'a Shared,
-    action: &Action,
-) -> Result<MutexGuard<'a, Controller>, Rejection> {
+/// solo deja pasar las acciones que protegen (`protective`): bloquear,
+/// volver al inicio y el borrado de pánico no pueden depender de que lo
+/// anterior terminara bien. El resto se rechaza, porque el estado de una
+/// acción que falló a medias no se da por bueno.
+fn controller_for(
+    shared: &Shared,
+    protective: bool,
+) -> Result<MutexGuard<'_, Controller>, Rejection> {
     match shared.controller.lock() {
         Ok(controller) => Ok(controller),
         Err(poisoned) => {
@@ -309,7 +386,7 @@ fn controller_for<'a>(
             // También retira la cámara: una acción rechazada aquí no llega
             // a publicar el permiso que corresponde a su vista.
             shared.close_poisoned(&mut controller);
-            if action.is_protective() {
+            if protective {
                 Ok(controller)
             } else {
                 Err(Rejection::ControllerPoisoned)
@@ -318,20 +395,50 @@ fn controller_for<'a>(
     }
 }
 
-/// Ejecuta una acción en el núcleo. Una revocación pendiente se aplica antes
-/// y después: la vista que vuelve nunca muestra un almacén ya revocado, y la
-/// cámara sigue a la pantalla que decide el núcleo, no a la interfaz.
-fn run_action(shared: &Arc<Shared>, action: Action) -> Result<View, Rejection> {
-    let mut controller = controller_for(shared, &action)?;
+/// El controlador con la revocación pendiente ya aplicada.
+fn settled_controller(
+    shared: &Shared,
+    protective: bool,
+) -> Result<MutexGuard<'_, Controller>, Rejection> {
+    let mut controller = controller_for(shared, protective)?;
     if shared.revoked.swap(false, Ordering::SeqCst) {
         controller.lock();
     }
-    let view = controller.dispatch(
-        action,
-        &NativeDialogs {
-            shared: shared.clone(),
-        },
-    );
+    Ok(controller)
+}
+
+/// Ejecuta una acción en el núcleo con los diálogos nativos.
+fn run_action(shared: &Shared, action: Action) -> Result<View, Rejection> {
+    let dialogs = NativeDialogs {
+        exports: shared.exports.as_deref(),
+    };
+    run_with(shared, action, &dialogs)
+}
+
+/// Ejecuta una acción en el núcleo, preguntando con `dialogs` si hace falta.
+/// Una revocación pendiente se aplica antes y después de cada mitad: la
+/// vista que vuelve nunca muestra un almacén ya revocado, y la cámara sigue a
+/// la pantalla que decide el núcleo, no a la interfaz.
+///
+/// El candado del controlador se toma dos veces y se suelta mientras la
+/// persona contesta: en ese rato revocar, bloquear y borrar encuentran el
+/// controlador libre. Las demás acciones esperan su turno, como cuando el
+/// candado duraba toda la acción, y el núcleo descarta la respuesta si la
+/// sesión ya no es la que hizo la pregunta.
+fn run_with(shared: &Shared, action: Action, dialogs: &dyn Dialogs) -> Result<View, Rejection> {
+    let protective = action.is_protective();
+    // El turno no protege ningún dato, solo el orden: envenenado sirve igual.
+    let _turn = (!protective).then(|| shared.turn.lock().unwrap_or_else(PoisonError::into_inner));
+    let asking = {
+        let mut controller = settled_controller(shared, protective)?;
+        match controller.begin(action) {
+            Step::Done(view) => return Ok(shared.settle(&mut controller, *view)),
+            Step::Ask(asking) => asking,
+        }
+    };
+    let chosen = asking.put_to(dialogs);
+    let mut controller = settled_controller(shared, false)?;
+    let view = controller.resume(asking, chosen);
     Ok(shared.settle(&mut controller, view))
 }
 

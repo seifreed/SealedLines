@@ -83,3 +83,9 @@ export const dialogs: Catalog["dialogs"] = {
   transcript: "Conversa exportada",
   exchange: "Fitxer SealedLines",
 };
+
+export const files: Catalog["files"] = {
+  initial: "lliurament",
+  request: "peticio",
+  grant: "ampliacio",
+};

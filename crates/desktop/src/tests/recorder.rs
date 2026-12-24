@@ -62,7 +62,7 @@ impl Recorder {
             Screen::Case { case } => {
                 self.ids.push(case.receipt_id.clone());
                 self.ids
-                    .extend(case.operations.iter().map(|(id, _)| id.clone()));
+                    .extend(case.operations.iter().map(|output| output.name.clone()));
             }
             Screen::Preview { preview } => {
                 self.ids.push(preview.id.clone());

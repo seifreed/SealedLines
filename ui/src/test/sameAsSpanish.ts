@@ -33,8 +33,9 @@ export const SAME_AS_SPANISH: Record<
     "review.previous",
     "review.barrier",
   ],
-  // Solo los nombres propios.
-  eu: [...PROPER_NAMES],
+  // Los nombres propios, y «entrega», que el catálogo en euskera usa tal cual
+  // («Lehen entrega») y da nombre al archivo.
+  eu: [...PROPER_NAMES, "files.initial"],
   // Gallego y castellano comparten muchas palabras: cada entrada es gallego normativo que se escribe igual.
   gl: [
     ...PROPER_NAMES,
@@ -81,6 +82,9 @@ export const SAME_AS_SPANISH: Record<
     "core.refusals.no_case",
     "core.refusals.no_draft",
     "core.labels.receipt",
+    // Nombres de archivo sin tildes: «entrega» y «ampliacion».
+    "files.initial",
+    "files.grant",
   ],
   // Palabras comunes al aranés y al castellano.
   "oc-aranes": [
@@ -90,5 +94,7 @@ export const SAME_AS_SPANISH: Record<
     "lines.alias",
     "exposure.percent",
     "review.previous",
+    // Nombre de archivo sin tildes: «ampliacion».
+    "files.grant",
   ],
 };

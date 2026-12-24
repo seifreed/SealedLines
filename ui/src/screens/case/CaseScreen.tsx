@@ -91,12 +91,7 @@ export function CaseScreen({
         )}
       </div>
       <RequestList caseView={caseView} ask={ask} />
-      <OperationList
-        operations={caseView.operations}
-        kinds={caseView.operation_kinds}
-        retryable={caseView.retryable}
-        send={send}
-      />
+      <OperationList operations={caseView.operations} send={send} />
       <button
         className="danger"
         onClick={() =>

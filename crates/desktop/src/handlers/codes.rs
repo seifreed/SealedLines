@@ -44,6 +44,8 @@ impl Controller {
         id: String,
         operation_id: &OperationId,
     ) -> Result<(), Failure> {
+        // Se llega aquí desde una exportación y desde la respuesta a un
+        // diálogo: obtener el almacén vuelve a mirar la sesión.
         self.require_open()?;
         let Some(vault) = self.session.vault.as_ref() else {
             return Err(fail(UI_LOCKED, Refusal::UnlockFirst));
@@ -70,7 +72,6 @@ impl Controller {
         Ok(())
     }
     pub(super) fn codes_done(&mut self) -> Result<(), Failure> {
-        self.require_open()?;
         if !matches!(self.display.screen, Screen::Codes { .. }) {
             return Err(fail(UI_STATE, Refusal::NoCodes));
         }
@@ -104,7 +105,6 @@ impl Controller {
         Ok(())
     }
     pub(super) fn scan_cancel(&mut self) -> Result<(), Failure> {
-        self.require_open()?;
         if self.scan.is_some() {
             tracing::info!(
                 target: LOG_TARGET,
@@ -125,7 +125,6 @@ impl Controller {
     /// Una imagen de la cámara: busca códigos, incorpora las tramas y, con el
     /// envío completo, lo abre igual que un archivo elegido en el diálogo.
     pub(super) fn scan_frame(&mut self, frame: &ScanFrame) -> Result<(), Failure> {
-        self.require_open()?;
         let Some(reader) = self.scan.as_mut() else {
             return Err(fail(UI_STATE, Refusal::ReopenScanner));
         };

@@ -23,11 +23,9 @@ const sourceCase = caseOf({
   comparison: null,
   can_share_again: true,
   operations: [
-    ["initial", true],
-    ["op-7", false],
+    { name: "initial", kind: "initial", written: true, retryable: true },
+    { name: "op-7", kind: "grant", written: false, retryable: true },
   ],
-  operation_kinds: { initial: "initial", "op-7": "grant" },
-  retryable: ["initial", "op-7"],
   requestable: [],
 });
 
@@ -97,13 +95,16 @@ it("salidas: cada una dice si se escribió y se puede repetir; sin salidas se in
       {
         type: "case",
         case: caseOf({
-          operations: [
-            ["initial", false],
-            ["op-8", true],
-          ],
-          operation_kinds: { initial: "initial", "op-8": "grant" },
           // Solo se ofrece repetir lo que el núcleo dice que aceptaría.
-          retryable: ["op-8"],
+          operations: [
+            {
+              name: "initial",
+              kind: "initial",
+              written: false,
+              retryable: false,
+            },
+            { name: "op-8", kind: "grant", written: true, retryable: true },
+          ],
         }),
       },
       "source",

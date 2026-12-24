@@ -12,6 +12,7 @@ fn approve(desk: &mut Desk, request: PathBuf) -> (View, Vec<Value>) {
             approve: true,
             confirm_all: false,
             codes: false,
+            file: None,
         }))
     })
 }
@@ -26,6 +27,7 @@ fn diag_cancelled_request_dialog_creates_nothing() {
         desk.attempt(Action::Request(Request {
             position,
             codes: false,
+            file: None,
         }))
     });
     assert!(view.error.is_none());

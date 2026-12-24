@@ -9,9 +9,9 @@ mod written;
 
 use sealedlines_desktop::{
     CaseSummary, CaseView, CodeMatrix, Comparison, DateOrder, DemoPhase, DemoScript, DesktopMode,
-    Exposure, Help, ImportReason, ImportWarning, Limits, Line, Notice, OperationKind, PreviewView,
-    PreviousOption, PreviousStatus, Profile, Purpose, RangeBounds, Refusal, RequestState,
-    ReviewRow, Screen, Segment, View,
+    Exposure, Help, ImportReason, ImportWarning, Limits, Line, Notice, OperationKind,
+    OperationView, PreviewView, PreviousOption, PreviousStatus, Profile, Purpose, RangeBounds,
+    Refusal, RequestState, RequestView, ReviewRow, Screen, Segment, View,
 };
 
 fn view(screen: Screen) -> View {
@@ -264,9 +264,8 @@ fn ipc_golden_import_screen_without_file_lines() {
 /// - `requestable`: posiciones cuya petición el núcleo aceptaría ahora.
 /// - `previous`: «pedir el anterior» de cada línea visible: su estado y la
 ///   posición que se pediría, o nulo si el núcleo no aceptaría la petición.
-/// - `cancellable` y `reactivable`: posiciones de `requests` cuya petición se
-///   puede cancelar o reactivar ahora.
-/// - `operation_kinds`: qué es cada salida de `operations`, por su nombre.
+/// - en cada petición de `requests`, si se puede cancelar o reactivar ahora.
+/// - en cada salida de `operations`, qué es.
 ///
 /// Y por la decisión 0021:
 /// - `recipient`: el tramo tal como lo tiene a la vista quien recibe; vacío en
@@ -274,8 +273,12 @@ fn ipc_golden_import_screen_without_file_lines() {
 ///
 /// Y después, con el mismo criterio:
 /// - `can_share_again`: admite compartir de nuevo desde su tramo.
-/// - `retryable`: salidas de `operations` que se pueden exportar otra vez
-///   ahora (decisión 0034).
+/// - en cada salida de `operations`, si se puede exportar otra vez ahora
+///   (decisión 0034).
+///
+/// Desde la decisión 0037 cada petición y cada salida es un objeto con lo
+/// suyo, en lugar de listas paralelas que había que casar por posición o por
+/// nombre.
 #[test]
 fn ipc_golden_case_screen() {
     let case = Screen::Case {
@@ -285,8 +288,18 @@ fn ipc_golden_case_screen() {
             lines: lines(),
             authorized: vec![2],
             comparison: Some(Comparison::Pending),
-            requests: vec![(3, RequestState::Pending)],
-            operations: vec![("op".into(), true)],
+            requests: vec![RequestView {
+                position: 3,
+                state: RequestState::Pending,
+                cancellable: true,
+                reactivable: false,
+            }],
+            operations: vec![OperationView {
+                name: "op".into(),
+                kind: OperationKind::Grant,
+                written: true,
+                retryable: true,
+            }],
             new_positions: vec![2],
             can_exchange: true,
             can_share_again: false,
@@ -296,10 +309,6 @@ fn ipc_golden_case_screen() {
                 status: PreviousStatus::Eligible,
                 request: Some(1),
             }],
-            cancellable: vec![3],
-            reactivable: vec![4],
-            operation_kinds: [("op".into(), OperationKind::Grant)].into(),
-            retryable: vec!["op".into()],
             recipient: vec![Line::Private { position: 1 }],
         },
     };
@@ -313,6 +322,7 @@ fn ipc_golden_preview_screen() {
             exposure: Some(exposure()),
             id: "vista".into(),
             purpose: Purpose::Initial,
+            output: Some(OperationKind::Initial),
             receipt_id: "recibo".into(),
             label: Some("rótulo".into()),
             lines: lines(),

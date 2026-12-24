@@ -4,6 +4,7 @@ use super::super::{
     action::DesktopMode,
     controller::Controller,
     failure::{Failure, UI_STATE, fail, no_mode},
+    ids,
     session::Pending,
     view::{
         CaseSummary, CaseView, Notice, PreviewView, Refusal, Screen, private_lines, shown_lines,
@@ -32,32 +33,22 @@ fn summary(entry: CaseEntry) -> CaseSummary {
 }
 
 impl Controller {
-    pub(super) fn interact(&mut self) -> Result<(), Failure> {
-        self.require_open()?;
-        Ok(())
-    }
     pub(super) fn go_home(&mut self) -> Result<(), Failure> {
-        self.start_over();
-        self.session.mode = None;
-        self.display.screen = Screen::Home {};
+        self.start_over(None);
         Ok(())
     }
     pub(super) fn lock_store(&mut self) -> Result<(), Failure> {
-        self.start_over();
+        self.start_over(self.session.mode);
         Ok(())
     }
     pub(super) fn select_mode(&mut self, mode: DesktopMode) -> Result<(), Failure> {
-        self.start_over();
-        self.session.mode = Some(mode);
+        self.start_over(Some(mode));
         tracing::info!(
             target: LOG_TARGET,
             event_name = "session.select_mode",
             mode = self.session.mode_token(),
             "Modo seleccionado"
         );
-        self.display.screen = Screen::Unlock {
-            exists: app::session::store_exists(&*self.adapters.vaults, mode.core()),
-        };
         Ok(())
     }
     pub(super) fn unlock(
@@ -76,17 +67,28 @@ impl Controller {
         self.list(0)
     }
     pub(super) fn list(&mut self, page: usize) -> Result<(), Failure> {
-        self.focus.ticket.withdraw();
-        self.focus.current = None;
+        let cases = self.cases_page(page)?;
+        self.show_cases(cases);
+        Ok(())
+    }
+    /// La pantalla de una página de la lista de expedientes. Solo lee: si el
+    /// almacén no responde, lo que la persona tenía delante sigue como
+    /// estaba.
+    fn cases_page(&mut self, page: usize) -> Result<Screen, Failure> {
         let listed = app::cases::list_page(self.index()?, page)?;
-        let can_import = self.require_import().is_ok();
-        self.display.screen = Screen::Cases {
+        Ok(Screen::Cases {
             page,
             cases: listed.entries.into_iter().map(summary).collect(),
             has_next: listed.has_next,
-            can_import,
-        };
-        Ok(())
+            can_import: self.can_import(),
+        })
+    }
+    /// Deja la lista en pantalla: ya no hay expediente abierto ni vista de
+    /// consentimiento a la espera.
+    fn show_cases(&mut self, cases: Screen) {
+        self.focus.ticket.withdraw();
+        self.focus.current = None;
+        self.display.screen = cases;
     }
     pub(super) fn open_case(&mut self, id: String) -> Result<(), Failure> {
         let case = match app::cases::open_case(&self.store()?.any(), &id)? {
@@ -109,10 +111,14 @@ impl Controller {
         self.display.notice = Some(Notice::CaseRemoved);
         self.list(0)
     }
+    /// Descarta el trabajo a medias y vuelve a la lista. La lista se lee
+    /// antes de tirar nada: si no se puede, el borrador sigue detrás de la
+    /// pantalla que lo enseña.
     pub(super) fn discard(&mut self) -> Result<(), Failure> {
+        let cases = self.cases_page(0)?;
         self.drafting = Drafting::default();
-        self.focus.ticket.withdraw();
-        self.list(0)
+        self.show_cases(cases);
+        Ok(())
     }
     /// Ofrece el tramo de un expediente ya emitido a otro destinatario. La
     /// guarda de la acción ya comprobó que no hay otro trabajo a medias: el
@@ -130,6 +136,8 @@ impl Controller {
     pub(super) fn retry(&mut self, operation_id: OperationId) -> Result<(), Failure> {
         let id = self.id()?;
         let preview = app::retry::preview_retry(&self.store()?.any(), &id, &operation_id)?;
+        let mode = self.session.mode.ok_or_else(no_mode)?.core();
+        let output = operation_id.kind(mode).into();
         let (positions, lines) = match preview {
             RetryPreview::Request { position } => (vec![position], Vec::new()),
             RetryPreview::Delivery { lines, positions } => (positions, shown_lines(lines)),
@@ -139,7 +147,7 @@ impl Controller {
                 id: id.clone(),
                 operation_id,
             },
-            PreviewView::of_retry(id, positions, lines),
+            PreviewView::of_retry(ids::ticket_id(), id, output, positions, lines),
         );
         Ok(())
     }

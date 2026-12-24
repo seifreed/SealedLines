@@ -37,6 +37,7 @@ fn label_of_a_case_is_only_what_the_person_wrote() {
         preview_id,
         confirm_all: true,
         codes: false,
+        file: None,
     }));
     let listed = cases_of(desk.run(Action::List(List { page: 0 })));
     assert_eq!(listed[0].label.as_deref(), Some(written));

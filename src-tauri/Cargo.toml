@@ -26,6 +26,7 @@ rfd = "=0.18.0"
 [dev-dependencies]
 sealedlines-diagnostics = { path = "../crates/diagnostics", features = ["testing"] }
 serde_json.workspace = true
+tempfile.workspace = true
 
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 rightkit-power = "=0.2.0"

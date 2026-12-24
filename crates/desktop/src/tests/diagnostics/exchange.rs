@@ -40,7 +40,7 @@ fn diag_rejected_exchange_is_not_reported_as_opened() {
 fn diag_stored_outbox_failing_its_checks_is_one_error() {
     let (mut desk, issued) = Desk::disk_with_initial();
     let case = desk.open(DesktopMode::Source, &issued);
-    let operation = case.operations[0].0.clone();
+    let operation = case.operations[0].name.clone();
     let tampered = tamper_signature(&desk.file("initial.slines"));
     for (bytes, step, code) in [
         (b"{}".to_vec(), "document", "PROTO_FORMAT"),

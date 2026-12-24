@@ -13,6 +13,7 @@ import {
   expectAccessible,
   importOf,
   openView,
+  previewOf,
   project,
   requested,
   plain,
@@ -260,6 +261,49 @@ it.each(LOCALES)(
       expect(label.trim()).not.toBe("");
       expect(label).not.toMatch(/\p{Cc}/u);
       expect(Array.from(label).length).toBeLessThanOrEqual(64);
+    }
+  },
+);
+
+it("idioma: el diálogo de guardar recibe el nombre de archivo en el idioma activo", async () => {
+  const user = await showIn(
+    "en",
+    openView(
+      { type: "preview", preview: previewOf({ purpose: "grant" }) },
+      "source",
+    ),
+  );
+  await user.click(
+    screen.getByRole("button", {
+      name: CATALOGS.en.preview.accept.outgoing,
+    }),
+  );
+  expect(requested()).toEqual([
+    {
+      type: "decide",
+      preview_id: "ticket",
+      approve: true,
+      confirm_all: false,
+      file: "extension",
+    },
+  ]);
+});
+
+it.each(LOCALES)(
+  "idioma: los nombres de archivo en «%s» son los que el núcleo admite",
+  (locale) => {
+    // El núcleo rechaza la acción con un nombre vacío, de varias líneas, de
+    // más de 64 caracteres, con separadores de ruta o que empiece por punto
+    // (`OutputName`), y le añade la extensión.
+    const names = Object.values(CATALOGS[locale].files);
+    expect(names).toHaveLength(3);
+    expect(new Set(names).size).toBe(3);
+    for (const name of names) {
+      expect(name.trim()).not.toBe("");
+      expect(name).not.toMatch(/\p{Cc}|[/\\:]/u);
+      expect(name.startsWith(".")).toBe(false);
+      expect(name).not.toMatch(/\.slines$/);
+      expect(Array.from(name).length).toBeLessThanOrEqual(64);
     }
   },
 );

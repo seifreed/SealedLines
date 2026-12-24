@@ -4,37 +4,45 @@
 use super::super::{
     LOG_TARGET,
     action::{DesktopMode, payload::DialogLabel},
-    controller::{Controller, Dialogs, FileKind},
+    controller::Controller,
     failure::Failure,
+    question::{FileKind, Paused, Progress, Question},
     view::{ImportWarning, RangeBounds, ReviewRow, Screen, private_lines},
 };
 use sealedlines_protocol::transcript::{Confirmations, DateOrder};
+use std::path::PathBuf;
 
 impl Controller {
-    /// Exige el almacén de la fuente abierto: la misma regla que proyecta
+    /// El almacén abierto admite importar una conversación: es el de la
+    /// fuente. La misma regla que la guarda de `Import`, para proyectar
     /// `can_import` en la lista de expedientes.
-    pub(super) fn require_import(&mut self) -> Result<(), Failure> {
-        self.role(DesktopMode::Source)
+    pub(super) fn can_import(&self) -> bool {
+        self.session.vault.is_some() && self.session.mode == Some(DesktopMode::Source)
     }
-    pub(super) fn import(
-        &mut self,
-        filter: &DialogLabel,
-        dialogs: &dyn Dialogs,
-    ) -> Result<(), Failure> {
-        self.require_import()?;
-        let path = dialogs.open(FileKind::Transcript, filter);
+    /// Importar empieza por preguntar qué conversación: la guarda de la
+    /// acción ya exigió el almacén de la fuente.
+    pub(super) fn import(filter: DialogLabel) -> Progress {
+        Progress::Ask(
+            Question::Open {
+                kind: FileKind::Transcript,
+                filter,
+            },
+            Paused::Import,
+        )
+    }
+    /// Importa la conversación que la persona eligió, si eligió una.
+    pub(super) fn import_chosen(&mut self, chosen: Option<PathBuf>) -> Result<(), Failure> {
         tracing::info!(
             target: LOG_TARGET,
             event_name = "import.started",
-            result = if path.is_some() {
+            result = if chosen.is_some() {
                 "selected"
             } else {
                 "cancelled"
             },
             "Importación de una conversación iniciada"
         );
-        self.require_open()?;
-        if let Some(path) = path {
+        if let Some(path) = chosen {
             self.drafting.import(&*self.adapters.files, &path)?;
             self.focus.ticket.withdraw();
             self.review_page(0, "")?;
@@ -42,7 +50,6 @@ impl Controller {
         Ok(())
     }
     pub(super) fn review_page(&mut self, page: usize, query: &str) -> Result<(), Failure> {
-        self.role(DesktopMode::Source)?;
         let listed = self.drafting.page(page, query)?;
         let import = listed.session;
         let rows: Vec<_> = listed
@@ -73,13 +80,11 @@ impl Controller {
         Ok(())
     }
     pub(super) fn mark_barrier(&mut self, record: usize) -> Result<(), Failure> {
-        self.role(DesktopMode::Source)?;
         self.drafting.mark_barrier(record)?;
         self.focus.ticket.withdraw();
         self.review_where_it_was()
     }
     pub(super) fn set_date_order(&mut self, order: DateOrder) -> Result<(), Failure> {
-        self.role(DesktopMode::Source)?;
         self.drafting.set_date_order(order)?;
         self.focus.ticket.withdraw();
         self.review_where_it_was()
@@ -98,7 +103,6 @@ impl Controller {
         self.review_page(page, &query)
     }
     pub(super) fn prepare_range(&mut self, start: usize, end: usize) -> Result<(), Failure> {
-        self.role(DesktopMode::Source)?;
         self.focus.ticket.withdraw();
         let review = self.drafting.review_range(start, end)?;
         self.display.screen = Screen::Range {
@@ -110,7 +114,6 @@ impl Controller {
     /// Fija el tramo revisado como borrador. Si el dominio lo rechaza, la
     /// conversación y la revisión siguen en memoria para confirmar de nuevo.
     pub(super) fn accept_range(&mut self, confirmations: Confirmations) -> Result<(), Failure> {
-        self.role(DesktopMode::Source)?;
         // El tramo aceptado lo anuncia el dominio, que es quien lo congela.
         let rows = self.drafting.accept(confirmations)?;
         self.display.screen = Screen::Draft {

@@ -14,6 +14,7 @@ fn delivery_cost(size: usize) -> (usize, Value, usize) {
         preview_id: ticket,
         confirm_all: false,
         codes: true,
+        file: None,
     }));
     let frames = frames_of(shown, OperationKind::Initial).len();
     (bytes.len(), opened(&bytes).receipt["n"].clone(), frames)

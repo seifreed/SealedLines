@@ -62,6 +62,7 @@ fn request_as_codes(desk: &mut Desk, position: u16) -> Vec<Matrix> {
         desk.run(Action::Request(Request {
             position,
             codes: true,
+            file: None,
         })),
         OperationKind::Request,
     )
@@ -87,6 +88,7 @@ fn grant_as_codes(desk: &mut Desk, review: View) -> Vec<Matrix> {
             approve: true,
             confirm_all: false,
             codes: true,
+            file: None,
         })),
         OperationKind::Grant,
     )

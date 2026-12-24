@@ -10,6 +10,7 @@ fn assert_ticket_rejected(desk: &mut Desk, preview_id: String, reason: &str) {
             approve: true,
             confirm_all: false,
             codes: false,
+            file: None,
         }))
     });
     assert_eq!(view.error, Some(Refusal::ReviewSelection));
@@ -78,6 +79,7 @@ fn diag_consent_decisions_are_logged_once() {
                 approve,
                 confirm_all: false,
                 codes: false,
+                file: None,
             }))
         });
         assert_eq!(view.error, None);
