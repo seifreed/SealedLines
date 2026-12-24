@@ -1,5 +1,11 @@
 import { screen, waitFor } from "@testing-library/react";
-import { expectAccessible, openView, requested, show } from "../test/harness";
+import {
+  casesOf,
+  expectAccessible,
+  openView,
+  requested,
+  show,
+} from "../test/harness";
 
 const cases = Array.from({ length: 100 }, (_, index) => ({
   id: `expediente-${index}`,
@@ -9,7 +15,10 @@ const cases = Array.from({ length: 100 }, (_, index) => ({
 
 it("expedientes: la fuente importa, abre peticiones y pagina; cada expediente se abre por su identificador", async () => {
   const { user } = await show(
-    openView({ type: "cases", page: 1, cases, has_next: true }, "source"),
+    openView(
+      casesOf({ page: 1, cases, has_next: true, can_import: true }),
+      "source",
+    ),
   );
   await screen.findByRole("heading", { name: "Tus expedientes" });
   screen.getByText("Página 2");
@@ -36,7 +45,7 @@ it("expedientes: la fuente importa, abre peticiones y pagina; cada expediente se
 });
 
 it("expedientes: quien comprueba no importa y una lista vacía lo dice", async () => {
-  await show(openView({ type: "cases", page: 0, cases: [], has_next: false }));
+  await show(openView(casesOf()));
   await screen.findByText("No hay expedientes en esta página.");
   await expectAccessible();
   expect(
@@ -49,21 +58,23 @@ it("expedientes: quien comprueba no importa y una lista vacía lo dice", async (
     ).toBe(true);
 });
 
+it("expedientes: importar se ofrece si el núcleo lo admite, no por el modo", async () => {
+  // El modo solo elige rótulos: sin el permiso, la fuente no ve el botón.
+  await show(openView(casesOf(), "source"));
+  await screen.findByRole("button", { name: "Abrir petición" });
+  expect(
+    screen.queryByRole("button", { name: "Importar conversación" }),
+  ).toBeNull();
+});
+
 it("expedientes: la lista con expedientes es accesible", async () => {
-  await show(
-    openView({
-      type: "cases",
-      page: 0,
-      cases: cases.slice(0, 3),
-      has_next: false,
-    }),
-  );
+  await show(openView(casesOf({ cases: cases.slice(0, 3) })));
   await screen.findByText("expediente-2");
   await expectAccessible();
 });
 
 it("expedientes: una página llena sin otra detrás no ofrece avanzar; lo dice el núcleo", async () => {
-  await show(openView({ type: "cases", page: 0, cases, has_next: false }));
+  await show(openView(casesOf({ cases })));
   await screen.findByText("expediente-99");
   expect(
     screen.getByRole<HTMLButtonElement>("button", { name: "Página siguiente" })

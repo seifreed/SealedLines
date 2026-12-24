@@ -69,6 +69,8 @@ Cada acción devuelve una proyección `View`: `mode`, `locked`, `screen`, `notic
 | `help` | Ayuda que acompaña al fallo, o nulo. Hoy solo `{"topic":"import","reason":…}`, con `reason` en `input`, `encoding`, `header`, `json`, `size`, `count`: el archivo elegido no se pudo leer como conversación. |
 | `limits` | `phrase_min_chars`, `phrase_max_bytes` y `label_max_chars`: lo que un formulario enseña o aplica mientras se escribe. `import_max_bytes` e `import_max_records`: los límites del importador que cita la ayuda. `scan_max_pixels`: el tamaño máximo de una imagen para el lector de códigos. El núcleo los vuelve a comprobar. |
 | `cases.has_next`, `import.has_next` | Hay otra página detrás de esta. |
+| `cases.can_import` | El almacén abierto admite importar una conversación: solo el de la fuente. La interfaz ofrece importar por este permiso, no por `mode`. |
+| `case.can_share_again` | El expediente admite compartir de nuevo desde su tramo: solo el de la fuente. |
 | `import.rows[].lines` | Primera y última línea del archivo que ocupa el registro; nulo si la fuente no tiene líneas que citar (Telegram). |
 | `import.rows[].marked` | Ese mismo texto en trozos, con cada carácter invisible señalado: `{"text":…}` o `{"code":"U+200B"}`. Nulo si el registro no lleva el aviso. |
 | `import.query` | La búsqueda que produjo la lista; vacía si no se filtra. Pasar de página es pedir otra página de esa búsqueda. |

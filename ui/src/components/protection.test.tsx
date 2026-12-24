@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import {
+  casesOf,
   expectAccessible,
   requested as sent,
   show,
@@ -77,7 +78,7 @@ it("coacción: solo con el almacén abierto, explica las consecuencias y no reti
   const user = await open({
     mode: "viewer",
     locked: false,
-    screen: { type: "cases", page: 0, cases: [], has_next: false },
+    screen: casesOf(),
   });
   await user.click(
     await screen.findByRole("button", { name: "Frase de coacción" }),

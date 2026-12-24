@@ -58,13 +58,16 @@ export function afterRejection(
   return { ...notes, error: { kind: "exchange", rejection } };
 }
 
-/** Un gesto local ha fallado (`gesture`) o ha salido bien (`null`). */
+/**
+ * Un gesto local ha fallado (`gesture`) o ha salido bien (`null`). Que salga
+ * bien retira el fallo de un gesto, no el de un intercambio: que el núcleo no
+ * responde sigue siendo cierto aunque se haya podido copiar o ampliar.
+ */
 export function withGesture(
   notes: LocalNotes,
   gesture: Gesture | null,
 ): LocalNotes {
-  return {
-    ...notes,
-    error: gesture === null ? null : { kind: "gesture", gesture },
-  };
+  if (gesture !== null)
+    return { ...notes, error: { kind: "gesture", gesture } };
+  return notes.error?.kind === "gesture" ? { ...notes, error: null } : notes;
 }

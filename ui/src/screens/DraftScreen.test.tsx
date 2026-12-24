@@ -97,13 +97,27 @@ it("F03: las posiciones elegidas viajan ordenadas, se pueden desmarcar y el borr
   );
 });
 
-it("F03: la etiqueta admite como mucho 64 caracteres", async () => {
+it("F03: la etiqueta admite 64 caracteres contados como el núcleo, no 64 unidades UTF-16", async () => {
   await show(openView({ type: "draft", lines: [hidden(1)] }, "source"));
-  expect(
-    (
-      await screen.findByLabelText<HTMLInputElement>(
-        "Etiqueta privada del destinatario",
-      )
-    ).maxLength,
-  ).toBe(64);
+  const label = await screen.findByLabelText<HTMLInputElement>(
+    "Etiqueta privada del destinatario",
+  );
+  // Cada emoji es un carácter para el núcleo y dos unidades para `maxLength`.
+  const emoji = "\u{1F512}";
+  fireEvent.change(label, { target: { value: emoji.repeat(64) } });
+  expect(label.value).toBe(emoji.repeat(64));
+  expect(label.value).toHaveLength(128);
+  // Lo que pasa del límite se recorta, se teclee o se pegue.
+  fireEvent.change(label, { target: { value: `${emoji.repeat(64)}ab` } });
+  expect(label.value).toBe(emoji.repeat(64));
+  fireEvent.change(label, { target: { value: "a".repeat(70) } });
+  expect(label.value).toBe("a".repeat(64));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Ver como destinatario" }),
+  );
+  await waitFor(() =>
+    expect(sent("preview_initial")).toEqual([
+      { type: "preview_initial", label: "a".repeat(64), slots: [] },
+    ]),
+  );
 });

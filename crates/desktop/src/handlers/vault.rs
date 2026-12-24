@@ -79,10 +79,12 @@ impl Controller {
         self.focus.ticket.withdraw();
         self.focus.current = None;
         let listed = app::cases::list_page(self.index()?, page)?;
+        let can_import = self.require_import().is_ok();
         self.display.screen = Screen::Cases {
             page,
             cases: listed.entries.into_iter().map(summary).collect(),
             has_next: listed.has_next,
+            can_import,
         };
         Ok(())
     }

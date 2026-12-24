@@ -23,9 +23,23 @@ function mount(sends = true) {
   };
   /** Veces que la cubierta ha pedido refrescar el estado. */
   const refreshed = { times: 0 };
+  /** Con `slow`, el núcleo no responde hasta que la prueba llama a `respond`. */
+  const kernel = { slow: false, waiting: [] as (() => void)[] };
   const refresh: Refresh = () => {
     refreshed.times++;
-    return Promise.resolve(answer.sends);
+    if (!kernel.slow) return Promise.resolve(answer.sends);
+    return new Promise((resolve) => {
+      kernel.waiting.push(() => {
+        resolve(answer.sends);
+      });
+    });
+  };
+  /** El núcleo responde a todo lo que la cubierta le ha preguntado. */
+  const respond = async () => {
+    await act(async () => {
+      for (const answerNow of kernel.waiting.splice(0)) answerNow();
+      await Promise.resolve();
+    });
   };
   const onLock = vi.fn();
   const onHide = vi.fn();
@@ -48,6 +62,8 @@ function mount(sends = true) {
     sent,
     refreshed,
     answer,
+    slowCore: kernel,
+    respond,
     onLock,
     onHide,
     gesture,
@@ -136,20 +152,102 @@ it("cubierta: perder el foco cubre y retira los diálogos; solo se descubre si e
   expect(hook.result.current.covered).toBe(false);
 });
 
-it("cubierta: los avisos del núcleo cubren, bloquean y descubren", async () => {
+it("cubierta: los avisos del núcleo cubren, bloquean y descubren, y cubrir o bloquear retira los diálogos", async () => {
   const { hook, refreshed, onLock, onHide } = mount();
   emit("privacy-cover");
   expect(hook.result.current.covered).toBe(true);
-  expect(onHide).not.toHaveBeenCalled();
+  expect(onHide).toHaveBeenCalledOnce();
   emit("privacy-lock");
   expect(onLock).toHaveBeenCalledOnce();
-  expect(onHide).toHaveBeenCalledOnce();
+  expect(onHide).toHaveBeenCalledTimes(2);
   await act(async () => {
     core.listeners.get("privacy-focus")?.();
     await Promise.resolve();
   });
   expect(refreshed.times).toBe(1);
   expect(hook.result.current.covered).toBe(false);
+});
+
+it("cubierta: otra pérdida de foco mientras el núcleo responde la mantiene", async () => {
+  const { hook, slowCore, respond } = mount();
+  slowCore.slow = true;
+  act(() => {
+    window.dispatchEvent(new Event("blur"));
+    window.dispatchEvent(new Event("focus"));
+    window.dispatchEvent(new Event("blur"));
+  });
+  await respond();
+  expect(hook.result.current.covered).toBe(true);
+  // Con el foco de vuelta se pregunta otra vez, y esa respuesta sí descubre.
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
+  await respond();
+  expect(hook.result.current.covered).toBe(false);
+});
+
+it("cubierta: otro aviso de cubrir mientras el núcleo responde la mantiene", async () => {
+  const { hook, slowCore, respond } = mount();
+  slowCore.slow = true;
+  emit("privacy-cover");
+  emit("privacy-focus");
+  emit("privacy-cover");
+  await respond();
+  expect(hook.result.current.covered).toBe(true);
+  emit("privacy-focus");
+  await respond();
+  expect(hook.result.current.covered).toBe(false);
+});
+
+it("cubierta: dos peticiones de descubrir cruzadas con una cobertura; solo vale la posterior a ella", async () => {
+  const { hook, slowCore, respond } = mount();
+  slowCore.slow = true;
+  emit("privacy-cover");
+  emit("privacy-focus");
+  emit("privacy-cover");
+  const [first] = slowCore.waiting.splice(0);
+  emit("privacy-focus");
+  await act(async () => {
+    first?.();
+    await Promise.resolve();
+  });
+  expect(hook.result.current.covered).toBe(true);
+  await respond();
+  expect(hook.result.current.covered).toBe(false);
+});
+
+it("cubierta: no se descubre si la ventana ya no tiene el foco cuando el núcleo responde", async () => {
+  const { hook, slowCore, respond } = mount();
+  slowCore.slow = true;
+  emit("privacy-cover");
+  emit("privacy-focus");
+  focused.value = false;
+  await respond();
+  expect(hook.result.current.covered).toBe(true);
+  focused.value = true;
+  act(() => {
+    hook.result.current.uncover();
+  });
+  await respond();
+  expect(hook.result.current.covered).toBe(false);
+});
+
+it("cubierta: se cubre en el acto, sin esperar al siguiente turno", async () => {
+  const { hook, respond } = mount();
+  // Dentro de `act` nada se pinta hasta salir, salvo lo que se pinta en el acto.
+  act(() => {
+    core.listeners.get("privacy-cover")?.();
+    expect(hook.result.current.covered).toBe(true);
+  });
+  act(() => {
+    hook.result.current.uncover();
+  });
+  await respond();
+  expect(hook.result.current.covered).toBe(false);
+  act(() => {
+    window.dispatchEvent(new Event("blur"));
+    expect(hook.result.current.covered).toBe(true);
+  });
 });
 
 it("cubierta: al desmontar deja de escuchar la ventana y al núcleo", async () => {
