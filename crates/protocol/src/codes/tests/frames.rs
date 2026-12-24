@@ -167,6 +167,28 @@ fn qr06_frame_of_an_unknown_version_has_its_stable_code() {
     assert_eq!(CodeError::Version.code(), "QR_VERSION");
 }
 
+/// De una imagen con varios códigos rechazados consta el primero, no el
+/// último que se leyó.
+#[test]
+fn qr06_image_with_several_rejected_codes_reports_the_first() {
+    let mut future = split(&sample(CHUNK)).unwrap().remove(0);
+    future[2] = FRAME_VERSION + 1;
+    let malformed = b"SL".to_vec();
+    for (contents, first) in [
+        ([future.clone(), malformed.clone()], CodeError::Version),
+        ([malformed, future], CodeError::Frame),
+    ] {
+        assert_eq!(
+            Assembler::new().read(&contents),
+            Reading::Rejected {
+                error: first,
+                received: 0,
+                total: 0,
+            }
+        );
+    }
+}
+
 /// Tramas mal formadas de todas las maneras que el lector distingue.
 fn malformed_frames(frames: &[Vec<u8>]) -> Vec<Vec<u8>> {
     let edit = |index: usize, change: &dyn Fn(&mut Vec<u8>)| {
