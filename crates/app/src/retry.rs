@@ -99,6 +99,16 @@ fn check_reissue(
     Err(outbox_mismatch(mode, "state", error).into())
 }
 
+/// Posición que pide la petición reservada por el lector. Que lo guardado no
+/// sea un documento, o no sea una petición, es un fallo de integridad.
+fn reserved_position(bytes: &[u8]) -> Result<u16, Error> {
+    let mismatch = |step, error| outbox_mismatch(Mode::Viewer, step, error);
+    Envelope::read(bytes)
+        .map_err(|e| mismatch("document", e))?
+        .slot()
+        .ok_or_else(|| mismatch("slot", Error::Format))
+}
+
 /// Exporta otra vez una salida reservada, solo si es exactamente la que el
 /// expediente volvería a emitir. Sin medio, la persona canceló.
 pub fn retry_export(
@@ -115,6 +125,7 @@ pub fn retry_export(
     match &*ports.store {
         AnyStore::Viewer(store) => {
             let case = store.load_viewer(id)?;
+            reserved_position(&bytes)?;
             check_reissue(Loaded::Viewer(&case), operation_id, &bytes)?;
         }
         AnyStore::Source(store) => {
@@ -142,19 +153,18 @@ pub fn preview_retry(
 ) -> Result<RetryPreview, AppError> {
     let bytes = store.index().reserved(id, operation_id)?;
     let mode = store.mode();
-    let envelope = Envelope::read(&bytes).map_err(|e| outbox_mismatch(mode, "document", e))?;
     match store {
         AnyStore::Viewer(store) => {
+            let position = reserved_position(&bytes)?;
             let viewer = store.load_viewer(id)?;
             check_reissue(Loaded::Viewer(&viewer), operation_id, &bytes)?;
-            let position = envelope
-                .slot()
-                .ok_or_else(|| outbox_mismatch(mode, "slot", Error::Format))?;
             Ok(RetryPreview::Request { position })
         }
         // Entrega reservada, comprobada otra vez con la clave del propio
         // expediente. La guardó este almacén: su rechazo no es un aviso.
         AnyStore::Source(store) => {
+            let envelope =
+                Envelope::read(&bytes).map_err(|e| outbox_mismatch(mode, "document", e))?;
             let source = store.load_source(id)?;
             let verified = source
                 .verify_reserved(&envelope)
