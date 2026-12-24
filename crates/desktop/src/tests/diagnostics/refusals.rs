@@ -155,10 +155,10 @@ fn diag_unreadable_import_records_the_code_of_the_import_layer() {
     std::fs::write(&broken, [0xff, 0xfe, 0x00]).unwrap();
     desk.offer(broken);
     let (view, events) = capture(|| desk.attempt(pick_transcript()));
-    let code = named(&events, "operation.completed")[0]["error_code"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    assert!(code.starts_with("IMP_") || code == "APP_INPUT", "{code}");
-    assert!(view.error.is_some());
+    assert_eq!(
+        named(&events, "operation.completed")[0]["error_code"],
+        "IMP_ENCODING"
+    );
+    assert_eq!(view.error_code, Some("IMP_ENCODING"));
+    assert_eq!(view.error, Some(Refusal::ImportEncoding));
 }

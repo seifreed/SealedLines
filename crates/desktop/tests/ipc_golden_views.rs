@@ -185,8 +185,11 @@ fn ipc_golden_scan_screen() {
 /// Campos añadidos por la decisión 0019 a la revisión de una importación:
 /// - `rows[].lines`: primera y última línea del archivo, o nulo si la fuente
 ///   no tiene líneas que citar (Telegram).
-/// - `rows[].invisible`: el texto lleva caracteres invisibles.
 /// - `has_next`: hay otra página de registros detrás de esta.
+///
+/// La 0019 añadió también `rows[].invisible`, que ya no existe: se retiró
+/// por no tener quien lo leyera. Que el texto lleva caracteres invisibles lo
+/// dice el aviso `invisible` de `rows[].warnings`.
 ///
 /// Y por la decisión 0021:
 /// - `bounds`: primer y último registro entre los que cabe un tramo.

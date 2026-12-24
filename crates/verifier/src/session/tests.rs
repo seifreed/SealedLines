@@ -269,8 +269,10 @@ fn listed(rejection: Error, notice: CodeError) -> bool {
 }
 
 /// Códigos que no son del dominio y que la interfaz también traduce:
-/// `MOBILE_INTERNAL` lo envía este crate si no puede escribir una proyección,
-/// y `MOBILE_UNREADABLE` lo pone la propia aplicación cuando no entiende
+/// `MOBILE_INTERNAL` lo envía este crate cuando no puede dar una respuesta
+/// (un fallo a media operación o una proyección que no se deja escribir),
+/// y también la frontera de cada plataforma cuando no puede atender una
+/// petición; `MOBILE_UNREADABLE` lo pone la propia aplicación cuando no entiende
 /// entera una respuesta del núcleo. Este crate nunca envía el segundo.
 const OWN_CODES: [&str; 2] = ["MOBILE_INTERNAL", "MOBILE_UNREADABLE"];
 
