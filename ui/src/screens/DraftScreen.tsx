@@ -2,7 +2,7 @@ import { ScreenTitle } from "../components/ScreenTitle";
 import { Lines } from "../components/Lines";
 import { useFormat, useMessages } from "../i18n/I18nProvider";
 import type { Limits, ScreenOf } from "../ipc/types";
-import { pos } from "../lib/format";
+import { clip, pos } from "../lib/format";
 import type { Send } from "../state/useController";
 import type { Form } from "../state/useForms";
 
@@ -43,8 +43,11 @@ export function DraftScreen({
         {t.label}
         <input
           value={label}
-          maxLength={limits.label_max_chars}
-          onChange={(e) => recipient.set({ label: e.target.value })}
+          onChange={(e) =>
+            recipient.set({
+              label: clip(e.target.value, limits.label_max_chars),
+            })
+          }
           placeholder={t.placeholder}
           autoComplete="off"
         />
