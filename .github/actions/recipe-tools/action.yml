@@ -1,0 +1,34 @@
+name: Herramientas de análisis de las recetas
+description: >-
+  ShellCheck y actionlint en la versión fijada en scripts/tools.properties, descargados de su
+  release para Linux x64. Cada archivo se comprueba contra la huella SHA-256 fijada antes de
+  extraerlo: una release sustituida no llega a ejecutarse.
+runs:
+  using: composite
+  steps:
+    - name: ShellCheck y actionlint fijados, con su huella
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ "$RUNNER_OS-$RUNNER_ARCH" != "Linux-X64" ]; then
+          echo "Estas herramientas solo están fijadas para Linux x64." >&2
+          exit 1
+        fi
+        tools="$RUNNER_TEMP/recipe-tools"
+        mkdir -p "$tools/bin"
+        cd "$tools"
+
+        shellcheck=$(sh "$GITHUB_WORKSPACE/scripts/version.sh" shellcheck)
+        archive="shellcheck-v$shellcheck.linux.x86_64.tar.xz"
+        curl --proto '=https' --tlsv1.2 -fsSLO "https://github.com/koalaman/shellcheck/releases/download/v$shellcheck/$archive"
+        echo "$(sh "$GITHUB_WORKSPACE/scripts/version.sh" shellcheck-linux-x86_64-sha256)  $archive" | sha256sum --check --strict
+        tar -xJf "$archive" --strip-components=1 -C bin "shellcheck-v$shellcheck/shellcheck"
+
+        actionlint=$(sh "$GITHUB_WORKSPACE/scripts/version.sh" actionlint)
+        archive="actionlint_${actionlint}_linux_amd64.tar.gz"
+        curl --proto '=https' --tlsv1.2 -fsSLO "https://github.com/rhysd/actionlint/releases/download/v$actionlint/$archive"
+        echo "$(sh "$GITHUB_WORKSPACE/scripts/version.sh" actionlint-linux-amd64-sha256)  $archive" | sha256sum --check --strict
+        tar -xzf "$archive" -C bin actionlint
+
+        # Ruta del propio ejecutor: nada de lo que escribe este paso viene de fuera.
+        echo "$tools/bin" >> "$GITHUB_PATH"

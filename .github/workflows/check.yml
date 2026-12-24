@@ -76,6 +76,24 @@ jobs:
           path: artifacts/interop/*.slines
           if-no-files-found: error
           retention-days: 7
+  recipes:
+    # Las propias recetas: los guiones de shell con ShellCheck y los flujos con actionlint, que
+    # además pasa ShellCheck a cada bloque `run`. No depende de la plataforma: se hace una vez.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/recipe-tools
+      - run: sh scripts/shellcheck.sh
+      - name: Flujos de GitHub
+        run: |
+          test "$(actionlint -version | sed -n 1p)" = "$(sh scripts/version.sh actionlint)"
+          actionlint
   android:
     # Bloqueante: una APK que no compila, no pasa Android Lint o pide otro permiso es un fallo.
     uses: ./.github/workflows/android.yml
