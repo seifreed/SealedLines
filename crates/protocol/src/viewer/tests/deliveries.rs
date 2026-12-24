@@ -120,3 +120,15 @@ fn import_results_have_fixed_names_for_the_log() {
         ["applied", "already_applied"]
     );
 }
+
+/// Cada cotejo es un cambio guardable del expediente, coincida o no: sin
+/// él, el almacén no sabría que hay algo nuevo que guardar.
+#[test]
+fn every_comparison_is_a_savable_change_of_the_case() {
+    let mut case = case();
+    assert_eq!(case.revision(), 0);
+    case.compare_receipt("otra referencia");
+    assert_eq!(case.revision(), 1);
+    case.compare_receipt(&case.receipt_id.clone());
+    assert_eq!(case.revision(), 2);
+}
