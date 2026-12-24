@@ -303,6 +303,27 @@ struct ShellTests {
         #expect(camera.stopped == 1)
     }
 
+    /// Undécima auditoría, menor 2: otra pantalla sobre la misma sesión del
+    /// núcleo pide algo después. La que se cierra ya no tiene la petición
+    /// vigente y su estado sigue en la lectura, pero su cámara se suelta, y sin
+    /// tocar el núcleo, que es de la otra.
+    @Test func closingAScreenAlreadyReplacedStillReleasesItsCamera() throws {
+        let shell = shell()
+        shell.scan()
+        let camera = try #require(cameras.made.first)
+        let successor = stage.newPresenter()
+        successor.open(FakeSource())
+        stage.settle()
+        #expect(camera.on && shell.state.screen == .scan)
+
+        shell.close()
+        stage.settle()
+
+        #expect(camera.stopped == 1)
+        #expect(shell.camera == nil)
+        #expect(successor.state.verified && stage.engine.holdsReceipt)
+    }
+
     @Test func whatThePersonDoesReachesTheState() {
         let shell = shell()
         stage.openAndVerify()
@@ -312,9 +333,8 @@ struct ShellTests {
         stage.settle()
         #expect(shell.state.comparison.status == .matched)
 
-        #expect(shell.back())
+        shell.back()
         #expect(shell.state.screen == .home)
-        #expect(!shell.back())
     }
 
     // MARK: - Documentos
@@ -325,7 +345,7 @@ struct ShellTests {
     @Test func chosenFileIsReadFromItsOwnAddressAndChecked() {
         let shell = shell()
 
-        shell.open(delivery)
+        shell.chosen(.success(delivery))
         #expect(documents.opened == [delivery])
         #expect(shell.state.notice == .working)
         stage.settle()
@@ -338,7 +358,7 @@ struct ShellTests {
         let shell = shell()
         documents.bytes = nil
 
-        shell.open(delivery)
+        shell.chosen(.success(delivery))
         stage.settle()
 
         #expect(shell.state.screen == .home && shell.state.notice == .fileUnreadable)
@@ -351,7 +371,7 @@ struct ShellTests {
         let shell = shell()
         stage.openAndVerify()
 
-        shell.unreadable()
+        shell.chosen(.failure(CocoaError(.fileReadNoPermission)))
         stage.settle()
 
         #expect(shell.state.screen == .home && shell.state.notice == .fileUnreadable)

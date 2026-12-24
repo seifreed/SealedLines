@@ -37,6 +37,10 @@ protocol PresenterView: AnyObject {
 /// que solo avanza cuando la prueba lo dice.
 typealias Executor = @Sendable (@escaping @Sendable () -> Void) -> Void
 
+/// El hilo principal. Lo que se le da se ejecuta aislado en él, y lo dice el
+/// tipo: pasar aquí otro hilo no compila.
+typealias MainExecutor = @Sendable (@escaping @MainActor @Sendable () -> Void) -> Void
+
 /// Contador de peticiones de la sesión del núcleo, que es una sola en todo el
 /// proceso: lo comparten todos los estados que usan esa sesión.
 final class Requests: Sendable {

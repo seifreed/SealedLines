@@ -16,10 +16,19 @@ struct PresenterTests {
     // MARK: - Archivo
 
     @Test func startsAtHomeWithoutNotice() {
-        presenter.attach(stage.screen)
+        #expect(stage.state.screen == .home)
+        #expect(stage.state.notice == ViewState.Notice.none)
+    }
 
-        #expect(stage.screen.last?.screen == .home)
-        #expect(stage.screen.last?.notice == ViewState.Notice.none)
+    /// La pantalla parte del estado que ya hay y recibe cada cambio posterior.
+    @Test func screenIsPaintedEveryChangeFromTheMomentItIsAttached() {
+        presenter.fileUnreadable()
+        presenter.attach(stage.screen)
+        #expect(stage.screen.rendered.isEmpty)
+
+        presenter.home()
+
+        #expect(stage.screen.rendered == [stage.state])
     }
 
     @Test func openingAFileSaysItIsWorkingAndThenShowsTheVerdict() {
@@ -125,21 +134,6 @@ struct PresenterTests {
         stage.settle()
 
         #expect(stage.state.screen == .scan)
-    }
-
-    @Test func verdictThatArrivesWithNoScreenAttachedIsPaintedOnTheNextOne() {
-        presenter.attach(stage.screen)
-        presenter.open(FakeSource())
-        presenter.detach()
-
-        stage.settle()
-        let next = FakeScreen()
-        presenter.attach(next)
-
-        #expect(next.rendered.count == 1)
-        #expect(next.last?.screen == .result)
-        #expect(next.last?.report?.status == .verified)
-        #expect(stage.screen.last?.notice == .working)
     }
 
     // MARK: - Cámara
@@ -536,7 +530,7 @@ struct PresenterTests {
     @Test func backFromTheVerdictReturnsHomeAndForgetsIt() {
         stage.openAndVerify()
 
-        #expect(presenter.back())
+        presenter.back()
         stage.settle()
 
         #expect(stage.state.screen == .home)
@@ -547,17 +541,23 @@ struct PresenterTests {
     @Test func backFromTheReadingReturnsHome() {
         _ = stage.scanning()
 
-        #expect(presenter.back())
+        presenter.back()
 
         #expect(stage.state.screen == .home)
     }
 
-    @Test func backAtHomeIsLeftToTheSystem() {
-        let ticket = stage.state.ticket
+    /// No es una petición nueva: ni deja sin vigencia la que hay ni vacía el núcleo.
+    @Test func backAtHomeChangesNothing() {
+        presenter.open(FakeSource())
+        let working = stage.state
+        let calls = engine.calls
 
-        #expect(!presenter.back())
+        presenter.back()
 
-        #expect(stage.state.ticket == ticket)
+        #expect(stage.state == working)
+        #expect(engine.calls == calls)
+        stage.settle()
+        #expect(stage.state.screen == .result)
     }
 
     @Test func closingTheScreenForgetsTheVerdictAndEmptiesTheCore() {

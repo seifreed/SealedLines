@@ -30,13 +30,7 @@ struct HomeView: View {
         }
         // Cualquier archivo: quien lo envía decide su nombre y su tipo. El
         // selector lo entrega en su sitio, sin copiarlo a la aplicación.
-        .fileImporter(isPresented: $choosing, allowedContentTypes: [.data]) { chosen in
-            switch chosen {
-            case .success(let url): shell.open(url)
-            // El selector no pudo entregarlo: se dice, en vez de no hacer nada.
-            case .failure: shell.unreadable()
-            }
-        }
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.data], onCompletion: shell.chosen)
     }
 
     /// Selector de idioma. Cada idioma se nombra en ese mismo idioma.
