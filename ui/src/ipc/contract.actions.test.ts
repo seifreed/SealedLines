@@ -57,6 +57,7 @@ const ACTIONS = {
   delete: { type: "delete", confirmed: true },
   share_again: { type: "share_again" },
   discard: { type: "discard" },
+  cancel_preview: { type: "cancel_preview" },
   demo: { type: "demo" },
   demo_step: { type: "demo_step", approve: false },
   demo_check: { type: "demo_check", different_receipt: true },

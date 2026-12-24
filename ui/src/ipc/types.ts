@@ -86,6 +86,8 @@ export interface CaseView {
   reactivable: number[];
   /** Qué es cada salida de `operations`, por su nombre. */
   operation_kinds: Record<string, OperationKind>;
+  /** Salidas de `operations` que se pueden exportar otra vez ahora. */
+  retryable: string[];
   /** El tramo tal como lo ve quien recibe; vacío en el expediente del lector. */
   recipient: Line[];
 }
@@ -251,6 +253,7 @@ export type Action =
         | "scan_cancel"
         | "share_again"
         | "discard"
+        | "cancel_preview"
         | "demo"
         | "demo_recipient";
     }

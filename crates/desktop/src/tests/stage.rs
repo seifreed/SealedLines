@@ -111,8 +111,13 @@ impl Stores {
         let draft = drafting.accept(confirmed).unwrap().to_vec();
         let clock = clock();
         let label = "Redacción ficticia".into();
-        let (source, preview) =
-            initial::preview_initial(&clock, &mut TestEntropy, draft, label, &[DELIVERED]).unwrap();
+        let (source, preview) = initial::preview_initial(
+            &mut ports(&mut *self.source, &clock, &mut self.entropy),
+            draft,
+            label,
+            &[DELIVERED],
+        )
+        .unwrap();
         let [first, requested, delivered] =
             [1, REQUESTED, DELIVERED].map(|ordinal| source.position_of(ordinal));
         let file = desk.file("initial.slines");

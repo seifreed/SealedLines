@@ -59,6 +59,22 @@ impl SourcePreview {
     pub fn previously_denied(&self) -> bool {
         self.previously_denied
     }
+    /// Lo que la persona debe haber confirmado para aprobar esta vista: si
+    /// anuncia que todo el tramo quedará visible, `confirm_all`. Es la regla
+    /// que aplica [`SourceCase::approve`]; quien va a preguntar algo más a
+    /// la persona antes de aprobar la comprueba primero.
+    pub fn check_consent(&self, confirm_all: bool) -> Result<(), Error> {
+        if self.all_visible && !confirm_all {
+            tracing::warn!(
+                target: LOG_TARGET,
+                event_name = "consent.required",
+                error_code = Error::ConsentRequired.code(),
+                "Falta confirmar que todo el tramo quedará visible; no se firma nada"
+            );
+            return Err(Error::ConsentRequired);
+        }
+        Ok(())
+    }
 }
 
 impl SourceCase {
@@ -153,15 +169,7 @@ impl SourceCase {
         now: Instant,
     ) -> Result<Issued, Error> {
         self.check_fresh(&preview, now)?;
-        if preview.all_visible && !confirm_all {
-            tracing::warn!(
-                target: LOG_TARGET,
-                event_name = "consent.required",
-                error_code = Error::ConsentRequired.code(),
-                "Falta confirmar que todo el tramo quedará visible; no se firma nada"
-            );
-            return Err(Error::ConsentRequired);
-        }
+        preview.check_consent(confirm_all)?;
         self.sign(preview)
     }
     /// Niega lo que la vista previa enseñaba: queda una anotación local y no

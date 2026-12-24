@@ -7,26 +7,30 @@ use super::{
     ports::{Clock, Exchange, SourceStore, ViewerStore},
 };
 use sealedlines_protocol::{
-    Entropy, Error, FrozenLine, ImportResult, SourceCase, SourcePreview, ViewerCase, verify_initial,
+    Error, FrozenLine, ImportResult, SourceCase, SourcePreview, ViewerCase, verify_initial,
 };
 
 /// Firma el recibo de un borrador y prepara la vista de lo que verá el
 /// destinatario si se entregan los mensajes `chosen`, numerados como en el
 /// borrador (desde 1). Nada se guarda todavía.
 ///
+/// La etiqueta del destinatario no puede ser la de otro expediente del
+/// almacén: se comprueba aquí, antes de firmar el recibo y de enseñar nada,
+/// para que la persona la corrija sobre el borrador.
+///
 /// Todo expediente nuevo se emite en el formato v2 (decisión 0025): el
 /// recibo se rellena hasta un tamaño fijo y el tramo empieza en una posición
 /// aleatoria, así que el número de cada mensaje en el borrador se traduce
 /// aquí a su posición en el recibo recién firmado.
 pub fn preview_initial(
-    clock: &dyn Clock,
-    entropy: &mut dyn Entropy,
+    ports: &mut Exchange<'_, dyn SourceStore + '_>,
     draft: Vec<FrozenLine>,
     label: String,
     chosen: &[u16],
 ) -> Result<(SourceCase, SourcePreview), AppError> {
-    let source = SourceCase::new_v2(draft, label, entropy)?;
-    let preview = preview_chosen(&source, clock, chosen)?;
+    require_free_label(&*ports.store, &label)?;
+    let source = SourceCase::new_v2(draft, label, ports.entropy)?;
+    let preview = preview_chosen(&source, ports.clock, chosen)?;
     Ok((source, preview))
 }
 
@@ -45,9 +49,24 @@ pub(crate) fn preview_chosen(
     source.preview_initial(&slots, clock.now())
 }
 
+/// Lo que ya se sabe que impediría emitir una entrega inicial revisada: la
+/// etiqueta la lleva otro expediente, o falta confirmar que todo el tramo
+/// quedará visible. No cambia nada. Quien va a preguntar a la persona dónde
+/// guardar lo comprueba antes; [`commit_initial`] lo repite al emitir.
+pub fn check_initial(
+    store: &dyn SourceStore,
+    source: &SourceCase,
+    preview: &SourcePreview,
+    confirm_all: bool,
+) -> Result<(), AppError> {
+    require_free_label(store, source.recipient_label())?;
+    Ok(preview.check_consent(confirm_all)?)
+}
+
 /// Emite la entrega inicial revisada: la compromete en el almacén y después
-/// la saca por el medio elegido. Sin medio, la persona canceló. La etiqueta
-/// del destinatario no puede ser la de otro expediente del almacén.
+/// la saca por el medio elegido. Sin medio, la persona canceló. Repite
+/// [`check_initial`] antes de anotar nada en el expediente: el almacén pudo
+/// cambiar desde que se enseñó la vista.
 /// `confirm_all` dice si confirmó que todo el tramo quedará visible.
 /// Comprometida la entrega, el borrador del que salió queda emitido: aunque
 /// el archivo no llegue a constar, el expediente ya existe y la salida se
@@ -63,7 +82,7 @@ pub fn commit_initial(
     let Some(output) = output else {
         return Ok(ExportResult::Cancelled);
     };
-    require_free_label(&*ports.store, source.recipient_label())?;
+    check_initial(&*ports.store, &source, &preview, confirm_all)?;
     let issued = source.approve(preview, confirm_all, ports.clock.now())?;
     let result = commit(ports, &source, &issued, output)?;
     drafting.emitted();
@@ -71,8 +90,9 @@ pub fn commit_initial(
 }
 
 /// Cada destinatario lleva una etiqueta distinta en el almacén de la fuente:
-/// es lo que la persona ve para distinguir sus expedientes. Se comprueba
-/// antes de firmar nada.
+/// es lo que la persona ve para distinguir sus expedientes. Se comprueba al
+/// pedir la vista, antes de firmar el recibo, y otra vez al emitir, antes de
+/// guardar el expediente.
 fn require_free_label(store: &dyn SourceStore, label: &str) -> Result<(), AppError> {
     if !store.label_in_use(label)? {
         return Ok(());
@@ -80,7 +100,7 @@ fn require_free_label(store: &dyn SourceStore, label: &str) -> Result<(), AppErr
     tracing::warn!(
         target: LOG_TARGET,
         event_name = "issuance.label_taken",
-        "Ya hay un expediente con esa etiqueta; no se ha emitido nada"
+        "Ya hay un expediente con esa etiqueta; no se ha guardado nada"
     );
     Err(AppError::LabelTaken)
 }

@@ -262,6 +262,8 @@ fn ipc_golden_import_screen_without_file_lines() {
 ///
 /// Y después, con el mismo criterio:
 /// - `can_share_again`: admite compartir de nuevo desde su tramo.
+/// - `retryable`: salidas de `operations` que se pueden exportar otra vez
+///   ahora (decisión 0034).
 #[test]
 fn ipc_golden_case_screen() {
     let case = Screen::Case {
@@ -285,6 +287,7 @@ fn ipc_golden_case_screen() {
             cancellable: vec![3],
             reactivable: vec![4],
             operation_kinds: [("op".into(), OperationKind::Grant)].into(),
+            retryable: vec!["op".into()],
             recipient: vec![Line::Private { position: 1 }],
         },
     };

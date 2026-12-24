@@ -64,7 +64,7 @@ fn projection_cases_has_next_is_what_the_store_returns_for_the_next_page() {
             let reservation = Reservation {
                 operation_id: &OperationId::initial(),
                 kind: Operation::Initial,
-                bytes: &case.retry_export(None).unwrap(),
+                bytes: case.retry_export(None).unwrap(),
             };
             vault.save_source(&case, Some(reservation)).unwrap();
         }

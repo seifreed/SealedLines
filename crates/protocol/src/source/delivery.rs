@@ -93,13 +93,14 @@ fn failed(step: Step) -> impl FnOnce(Error) -> Failure {
 
 impl SourceCase {
     /// Bytes ya firmados de la entrega inicial, o de la ampliación de una
-    /// petición, para exportarlos otra vez sin firmar de nuevo.
-    pub fn retry_export(&self, request_id: Option<&str>) -> Result<Vec<u8>, Error> {
+    /// petición, para exportarlos otra vez sin firmar de nuevo. Lo que este
+    /// expediente no ha emitido no se puede repetir.
+    pub fn retry_export(&self, request_id: Option<&str>) -> Result<&[u8], Error> {
         match request_id {
             Some(id) => self.grants.get(id),
             None => self.initial.as_ref(),
         }
-        .cloned()
+        .map(Vec::as_slice)
         .ok_or(Error::RequestMismatch)
     }
     /// Entrega para el destinatario; un fallo es un defecto y se registra.

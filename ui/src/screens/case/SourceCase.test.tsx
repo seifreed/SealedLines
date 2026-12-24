@@ -26,6 +26,7 @@ const sourceCase = caseOf({
     ["op-7", false],
   ],
   operation_kinds: { initial: "initial", "op-7": "grant" },
+  retryable: ["initial", "op-7"],
   requestable: [],
 });
 
@@ -100,6 +101,8 @@ it("salidas: cada una dice si se escribió y se puede repetir; sin salidas se in
             ["op-8", true],
           ],
           operation_kinds: { initial: "initial", "op-8": "grant" },
+          // Solo se ofrece repetir lo que el núcleo dice que aceptaría.
+          retryable: ["op-8"],
         }),
       },
       "source",
@@ -107,6 +110,9 @@ it("salidas: cada una dice si se escribió y se puede repetir; sin salidas se in
   );
   await screen.findByText("Entrega inicial · Pendiente de reintento");
   screen.getByText("Operación op-8 · Escrita localmente");
+  expect(
+    screen.getAllByRole("button", { name: "Revisar y repetir exportación" }),
+  ).toHaveLength(1);
   await project(open({ type: "case", case: caseOf() }));
   await screen.findByText("No hay archivos propios que recuperar.");
   screen.getByRole("heading", { name: "Entrega conservada" });

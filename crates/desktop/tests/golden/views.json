@@ -364,6 +364,9 @@
         "operation_kinds": {
           "op": "grant"
         },
+        "retryable": [
+          "op"
+        ],
         "recipient": [
           {
             "kind": "private",

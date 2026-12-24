@@ -120,9 +120,24 @@ fn source_issues_and_retries(recorder: &mut Recorder, desk: &mut Desk) -> (Strin
         }),
     ); // exportación cancelada
     recorder.ok(desk, Action::OpenCase(OpenCase { id: id.clone() }));
-    recorder.ok(desk, Action::ShareAgain {});
-    recorder.ok(desk, Action::Discard {});
+    source_shares_again_and_gives_up(recorder, desk);
     (id, initial)
+}
+
+/// Fuente: ofrece el tramo a otro destinatario, deja la vista sin decidir,
+/// con lo que vuelve al borrador, y entonces lo descarta.
+fn source_shares_again_and_gives_up(recorder: &mut Recorder, desk: &mut Desk) {
+    recorder.ok(desk, Action::ShareAgain {});
+    recorder.ok(
+        desk,
+        Action::PreviewInitial(PreviewInitial {
+            label: format!("{LABEL}_segundo"),
+            slots: vec![3],
+        }),
+    );
+    let back = recorder.ok(desk, Action::CancelPreview {});
+    assert!(matches!(back.screen, Screen::Draft { .. }));
+    recorder.ok(desk, Action::Discard {});
 }
 
 /// Lector: entrega inicial, petición y cotejo. Devuelve el archivo de la petición.

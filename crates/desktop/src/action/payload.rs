@@ -175,7 +175,10 @@ impl AcceptRange {
 pub struct PreviewInitial {
     /// Etiqueta local del destinatario.
     pub label: String,
-    /// Posiciones que se entregarían.
+    /// Mensajes del borrador que se entregarían, por su número de orden en
+    /// él (desde 1). No son posiciones del recibo: el recibo aún no existe
+    /// y, en el formato v2, el tramo empieza en una posición que no se
+    /// conoce hasta firmarlo; el caso de uso los traduce.
     pub slots: Vec<u16>,
 }
 

@@ -8,6 +8,14 @@ use super::{
 };
 use sealedlines_protocol::{Comparison, Operation};
 
+/// La petición de `position` se aceptaría ahora: la posición existe, sigue
+/// privada, no se canceló su petición y el cotejo no discrepa. No cambia
+/// nada. Quien va a preguntar a la persona dónde guardar lo comprueba antes;
+/// [`make_request`] lo repite al crearla.
+pub fn check_request(store: &dyn ViewerStore, id: &str, position: u16) -> Result<(), AppError> {
+    Ok(store.load_viewer(id)?.check_request(position)?)
+}
+
 /// Crea la petición de `position`, la compromete en el almacén y la saca por
 /// el medio elegido. Sin medio, la persona canceló.
 pub fn make_request(

@@ -6,6 +6,7 @@ use super::{
     error::{AppError, CONFIRMATION_CODE, Confirmation},
     operation::ReservedOutput,
     ports::{AnyStore, CaseIndex, SourceStore, ViewerStore},
+    retry::{self, Loaded},
 };
 use sealedlines_protocol::{Error, FrozenLine, SourceCase, ViewerCase};
 
@@ -28,6 +29,17 @@ pub fn list_page(store: &dyn CaseIndex, page: usize) -> Result<CasePage, AppErro
     Ok(CasePage { entries, has_next })
 }
 
+/// Salida reservada de un expediente abierto, con lo que se puede hacer con
+/// ella ahora.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OfferedOutput {
+    /// La salida, tal como consta en el almacén.
+    pub reserved: ReservedOutput,
+    /// El expediente volvería a emitirla: [`retry::preview_retry`] y
+    /// [`retry::retry_export`] aplican esta misma regla.
+    pub retryable: bool,
+}
+
 /// Expediente cargado, con sus salidas reservadas.
 pub enum OpenedCase {
     /// El de la fuente, con la clave de emisión.
@@ -35,29 +47,42 @@ pub enum OpenedCase {
         /// Expediente restaurado.
         case: Box<SourceCase>,
         /// Entregas reservadas.
-        outputs: Vec<ReservedOutput>,
+        outputs: Vec<OfferedOutput>,
     },
     /// El del lector.
     Viewer {
         /// Expediente restaurado.
         case: Box<ViewerCase>,
         /// Peticiones reservadas.
-        outputs: Vec<ReservedOutput>,
+        outputs: Vec<OfferedOutput>,
     },
+}
+
+/// Cada salida reservada con lo que el expediente permite hacer con ella.
+fn offered(case: Loaded<'_>, outputs: Vec<ReservedOutput>) -> Vec<OfferedOutput> {
+    outputs
+        .into_iter()
+        .map(|reserved| OfferedOutput {
+            retryable: retry::reissued(case, &reserved.operation_id).is_ok(),
+            reserved,
+        })
+        .collect()
 }
 
 /// Carga el expediente `id` del almacén, del modo que este sea.
 pub fn open_case(store: &AnyStore<'_>, id: &str) -> Result<OpenedCase, AppError> {
     let outputs = store.index().outputs(id)?;
     Ok(match store {
-        AnyStore::Source(store) => OpenedCase::Source {
-            case: Box::new(store.load_source(id)?),
-            outputs,
-        },
-        AnyStore::Viewer(store) => OpenedCase::Viewer {
-            case: Box::new(store.load_viewer(id)?),
-            outputs,
-        },
+        AnyStore::Source(store) => {
+            let case = Box::new(store.load_source(id)?);
+            let outputs = offered(Loaded::Source(&case), outputs);
+            OpenedCase::Source { case, outputs }
+        }
+        AnyStore::Viewer(store) => {
+            let case = Box::new(store.load_viewer(id)?);
+            let outputs = offered(Loaded::Viewer(&case), outputs);
+            OpenedCase::Viewer { case, outputs }
+        }
     })
 }
 

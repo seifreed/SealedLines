@@ -153,6 +153,7 @@ const VIEWS = {
       cancellable: [3],
       reactivable: [4],
       operation_kinds: { op: "grant" },
+      retryable: ["op"],
       recipient: [{ kind: "private", position: 1 }],
     },
   }),

@@ -5,7 +5,6 @@ use crate::{
     initial::{preview_chosen, preview_initial},
     ports::CaseIndex as _,
 };
-use sealedlines_protocol::test_support::TestEntropy;
 use sealedlines_protocol::{
     Error,
     test_support::{FormatVersion as _, ReceiptLayout as _, issue_v2_at},
@@ -15,7 +14,7 @@ use std::path::Path;
 /// Decisión 0025: el caso de uso emite todo expediente nuevo en v2.
 #[test]
 fn initial_new_case_is_v2_and_padded_to_sixteen_positions() {
-    let bench = Bench::new();
+    let mut bench = Bench::new();
     let (source, preview) = bench.reviewed();
     assert_eq!(source.format_version(), 2);
     assert_eq!(source.receipt_positions(), 16);
@@ -27,7 +26,7 @@ fn initial_new_case_is_v2_and_padded_to_sixteen_positions() {
 /// esté el tramo dentro del recibo.
 #[test]
 fn initial_choice_is_translated_to_receipt_positions() {
-    let bench = Bench::new();
+    let mut bench = Bench::new();
     let (source, preview) = bench.reviewed();
     let third = source.first_position() + 2;
     assert_eq!(preview.cumulative(), [third]);
@@ -68,15 +67,8 @@ fn initial_choice_inside_the_draft_is_translated_wherever_the_range_starts() {
 /// Lo que el caso de uso completo rechaza es lo mismo.
 #[test]
 fn initial_use_case_rejects_a_choice_outside_the_draft() {
-    let bench = Bench::new();
-    let draft = three_lines;
-    let refused = preview_initial(
-        &bench.clock,
-        &mut TestEntropy,
-        draft(),
-        "Destino".into(),
-        &[4],
-    );
+    let mut bench = Bench::new();
+    let refused = preview_initial(&mut bench.ports(), three_lines(), "Destino".into(), &[4]);
     assert!(matches!(refused, Err(AppError::Protocol(Error::Draft))));
 }
 
@@ -89,29 +81,49 @@ fn with_a_first_delivery() -> (Bench, String) {
     };
     (bench, receipt_id)
 }
-
-/// Decisión 0006: cada destinatario lleva una etiqueta distinta. Lo decide
-/// el caso de uso antes de firmar, con un rechazo propio: ni archivo ni
-/// expediente nuevo, sigue habiendo solo el primero.
-#[test]
-fn initial_label_of_another_case_is_refused_before_signing_anything() {
-    let (mut bench, receipt_id) = with_a_first_delivery();
-    let second = Path::new("/intercambio/segunda.slines");
-    let (source, preview) = bench.reviewed();
-    let refused = bench.issue(source, preview, Some(Output::File(second)), false);
-    assert_eq!(refused, Err(AppError::LabelTaken));
-    assert_eq!(bench.files.contents(second), None);
+/// En el almacén sigue habiendo solo el primer expediente.
+fn assert_only_the_first_case(bench: &Bench, receipt_id: &str) {
     let listed = bench.store.list_cases(0).unwrap();
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].id, receipt_id);
     assert_eq!(listed[0].label.as_deref(), Some("Destino ficticio"));
 }
 
+/// Decisión 0006: cada destinatario lleva una etiqueta distinta. Lo decide
+/// el caso de uso al pedir la vista, antes de firmar el recibo: la persona
+/// lo sabe sobre el borrador, sin haber revisado nada ni elegido dónde
+/// guardar (auditoría 6, hallazgo 2).
+#[test]
+fn initial_label_of_another_case_is_refused_when_asking_for_the_view() {
+    let (mut bench, receipt_id) = with_a_first_delivery();
+    assert!(matches!(bench.try_reviewed(), Err(AppError::LabelTaken)));
+    assert_only_the_first_case(&bench, &receipt_id);
+}
+
+/// Dos vistas pedidas con la misma etiqueta mientras ninguna se ha emitido:
+/// emitida la primera, la segunda se rechaza al emitir, antes de anotar o
+/// guardar nada. Ni archivo ni expediente nuevo.
+#[test]
+fn initial_label_taken_since_the_view_is_refused_before_saving_anything() {
+    let mut bench = Bench::new();
+    let (source, preview) = bench.reviewed();
+    let first = Path::new("/intercambio/primera.slines");
+    let ExportResult::Written { receipt_id, .. } = bench.commit(first) else {
+        panic!("La primera entrega debe escribirse");
+    };
+    let second = Path::new("/intercambio/segunda.slines");
+    let refused = bench.issue(source, preview, Some(Output::File(second)), false);
+    assert_eq!(refused, Err(AppError::LabelTaken));
+    assert_eq!(bench.files.contents(second), None);
+    assert_only_the_first_case(&bench, &receipt_id);
+}
+
 /// Cancelar no llega a comprobar nada.
 #[test]
 fn initial_cancelled_with_a_taken_label_checks_nothing() {
-    let (mut bench, _) = with_a_first_delivery();
+    let mut bench = Bench::new();
     let (source, preview) = bench.reviewed();
+    bench.commit(Path::new("/intercambio/primera.slines"));
     let cancelled = bench.issue(source, preview, None, false);
     assert_eq!(cancelled, Ok(ExportResult::Cancelled));
 }

@@ -70,8 +70,9 @@ impl ViewerCase {
         Ok(())
     }
     /// Lo que [`Self::make_request`] comprueba antes de crear o repetir una
-    /// petición, sin cambiar nada.
-    pub(crate) fn check_request(&self, position: u16) -> Result<(), Error> {
+    /// petición, sin cambiar nada: quien va a preguntar algo a la persona
+    /// antes de crearla lo comprueba primero.
+    pub fn check_request(&self, position: u16) -> Result<(), Error> {
         self.exchange_open()?;
         self.check_position(position)?;
         match self.requests.get(&position) {
@@ -153,6 +154,19 @@ impl ViewerCase {
             .filter(|request| request.active)
             .map(|request| request.envelope.as_slice())
             .ok_or(Error::RequestMismatch)
+    }
+
+    /// Bytes de la petición que lleva ese identificador, para volver a
+    /// exportarla tal cual. Con las mismas comprobaciones que
+    /// [`Self::request_bytes`]: una petición cancelada, ya satisfecha o de un
+    /// expediente cuyo cotejo discrepa no se exporta otra vez.
+    pub fn retry_request(&self, request_id: &str) -> Result<&[u8], Error> {
+        let position = self
+            .requests
+            .iter()
+            .find_map(|(position, request)| (request.id == request_id).then_some(*position))
+            .ok_or(Error::RequestMismatch)?;
+        self.request_bytes(position)
     }
 
     /// Identificador de la petición activa de una posición, con las mismas

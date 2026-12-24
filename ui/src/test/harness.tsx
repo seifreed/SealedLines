@@ -179,6 +179,7 @@ export function caseOf(overrides: Partial<CaseView> = {}): CaseView {
     cancellable: [],
     reactivable: [],
     operation_kinds: {},
+    retryable: [],
     recipient: [],
     ...overrides,
   };
