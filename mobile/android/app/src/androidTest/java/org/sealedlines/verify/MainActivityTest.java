@@ -551,19 +551,20 @@ public class MainActivityTest {
     /** Hallazgo 4 de la sexta auditoría: el sistema repite el «Abrir con» ya atendido. */
     @Test
     public void documentReplayedFromRecentsIsNotCheckedAgain() {
-        MainActivity activity = device.viewFromRecents(ForeignDocuments.example(INITIAL));
+        device.viewFromRecents(ForeignDocuments.example(INITIAL));
 
         assertEquals(
                 "La marca de repetido debe llegar a la actividad",
                 Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY,
-                activity.getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY);
+                device.activity().getIntent().getFlags()
+                        & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY);
         // Abrir deja el aviso «Comprobando» en el acto: sin él, nada se abrió.
         assertTrue(device.visible(R.id.home));
         assertFalse(device.visible(R.id.home_status));
         device.never(
                 "el veredicto cerrado vuelve a aparecer",
                 QUIET_MILLIS,
-                () -> activity.findViewById(R.id.result).isShown());
+                () -> device.activity().findViewById(R.id.result).isShown());
     }
 
     @Test
