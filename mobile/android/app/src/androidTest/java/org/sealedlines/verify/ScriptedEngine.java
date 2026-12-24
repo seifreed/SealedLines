@@ -1,5 +1,7 @@
 package org.sealedlines.verify;
 
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -7,6 +9,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * prueba le dice, también lo que el núcleo real nunca respondería.
  */
 final class ScriptedEngine implements Presenter.Engine {
+    private static final long HELD_SECONDS = 30;
+
     private final Presenter.Engine real = new NativeEngine();
     final AtomicInteger frames = new AtomicInteger();
     final AtomicInteger resets = new AtomicInteger();
@@ -14,6 +18,8 @@ final class ScriptedEngine implements Presenter.Engine {
     volatile String file;
     volatile String frame = "{\"status\":\"idle\"}";
     volatile String comparison = "{\"status\":\"matched\"}";
+    /** Si no es `null`, la comprobación de un archivo espera a que se abra. */
+    volatile CountDownLatch held;
 
     ScriptedEngine(String file) {
         this.file = file;
@@ -31,10 +37,25 @@ final class ScriptedEngine implements Presenter.Engine {
 
     @Override
     public String openFile(byte[] bytes) {
+        CountDownLatch gate = held;
+        if (gate != null) {
+            await(gate);
+        }
         if (file == null) {
             throw new IllegalStateException("el núcleo falla");
         }
         return file;
+    }
+
+    private static void await(CountDownLatch gate) {
+        try {
+            if (!gate.await(HELD_SECONDS, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("nadie soltó la comprobación");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 
     @Override

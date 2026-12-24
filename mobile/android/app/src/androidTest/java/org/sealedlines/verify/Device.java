@@ -15,6 +15,7 @@ import android.os.Bundle;
 import android.os.LocaleList;
 import android.os.SystemClock;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.TextView;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.util.ArrayList;
@@ -143,8 +144,48 @@ final class Device implements Application.ActivityLifecycleCallbacks {
         return onMain(() -> activity().<TextView>findViewById(id).getText().toString());
     }
 
+    /**
+     * Texto de un recurso en el idioma de la pantalla. Al recibir otro
+     * documento la actividad cede el primer plano un momento: se espera a que
+     * vuelva a haber una delante.
+     */
     String string(int resource, Object... arguments) {
-        return activity().getString(resource, arguments);
+        AtomicReference<MainActivity> front = new AtomicReference<>();
+        await(
+                "no hay ninguna actividad delante",
+                () -> {
+                    front.set(resumed);
+                    return front.get() != null;
+                });
+        return front.get().getString(resource, arguments);
+    }
+
+    /**
+     * Todo el texto que guardan las vistas de la ventana, estén a la vista u
+     * ocultas: lo escrito, las sugerencias y lo que se lee a la accesibilidad.
+     */
+    String retained() {
+        return onMain(
+                () -> {
+                    StringBuilder all = new StringBuilder();
+                    collect(activity().getWindow().getDecorView(), all);
+                    return all.toString();
+                });
+    }
+
+    private static void collect(View view, StringBuilder all) {
+        if (view instanceof TextView) {
+            TextView label = (TextView) view;
+            all.append(label.getText()).append('\n').append(label.getHint()).append('\n');
+        }
+        all.append(view.getContentDescription()).append('\n');
+        all.append(view.getAccessibilityPaneTitle()).append('\n');
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                collect(group.getChildAt(i), all);
+            }
+        }
     }
 
     void awaitShown(int id) {

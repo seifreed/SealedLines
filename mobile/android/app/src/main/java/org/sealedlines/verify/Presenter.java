@@ -16,6 +16,11 @@ import java.util.concurrent.atomic.AtomicLong;
  * núcleo pasan por un único hilo y el vaciado de la petición nueva va siempre
  * detrás.
  *
+ * <p>La sesión del núcleo es una por proceso, y los identificadores salen de un
+ * contador que es de ella: si una pantalla que se cierra y la que la sustituye
+ * tienen cada una su estado, la petición de una deja sin vigencia las de la
+ * otra, y la que se cierra no vacía un núcleo que ya atiende a su sucesora.
+ *
  * <p>Una llamada al núcleo que falla o una respuesta que no se entiende es un
  * rechazo con su código, nunca una entrega comprobada ni un cierre del proceso.
  *
@@ -59,7 +64,7 @@ final class Presenter {
     private final Executor io;
     private final Executor core;
     private final Executor main;
-    private final AtomicLong generation = new AtomicLong();
+    private final AtomicLong generation;
     /** Lectura que ya dio su veredicto. Solo en el hilo del núcleo. */
     private long finishedScan = -1;
 
@@ -67,12 +72,15 @@ final class Presenter {
     private View view;
 
     /**
+     * @param requests contador de peticiones de la sesión de `engine`; lo
+     *     comparten todos los estados que usan esa sesión
      * @param io lecturas de archivos, que pueden tardar
      * @param core único hilo que llama al núcleo, en orden
      * @param main hilo principal
      */
-    Presenter(Engine engine, Executor io, Executor core, Executor main) {
+    Presenter(Engine engine, AtomicLong requests, Executor io, Executor core, Executor main) {
         this.engine = engine;
+        this.generation = requests;
         this.io = io;
         this.core = core;
         this.main = main;
@@ -90,6 +98,17 @@ final class Presenter {
 
     void detach() {
         view = null;
+    }
+
+    /**
+     * La pantalla se cierra y no vuelve. Si su petición sigue vigente, olvida
+     * el veredicto y vacía el núcleo. Si otra pantalla ha pedido algo después,
+     * el núcleo es de ella, que lo vació al pedirlo: aquí no se toca.
+     */
+    void close() {
+        if (current(state.ticket)) {
+            home();
+        }
     }
 
     /** Inicio: olvida el veredicto y la lectura. */

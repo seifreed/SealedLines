@@ -9,6 +9,10 @@ import android.widget.TextView;
  * veredicto. Pinta un {@link ViewState}; no decide nada ni guarda estado
  * propio, salvo la cámara, que {@link CameraGate} enciende solo con la lectura
  * delante. Pintar dos veces el mismo estado no cambia nada.
+ *
+ * <p>Las pantallas que no se ven solo están ocultas, así que al salir del
+ * veredicto se vacía: el recibo y la referencia escrita no se quedan en vistas
+ * que ya nadie mira.
  */
 final class Screens {
     private final Activity activity;
@@ -41,9 +45,11 @@ final class Screens {
         Labels.show(activity.findViewById(R.id.result), state.screen == ViewState.Screen.RESULT);
         switch (state.screen) {
             case HOME:
+                report.clear();
                 Labels.set(activity.findViewById(R.id.home_status), Texts.home(state.notice));
                 break;
             case SCAN:
+                report.clear();
                 renderScan(state.progress);
                 break;
             default:

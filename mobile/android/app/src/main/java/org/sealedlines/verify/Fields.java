@@ -2,6 +2,7 @@ package org.sealedlines.verify;
 
 import java.util.Arrays;
 import java.util.Iterator;
+import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -36,8 +37,9 @@ final class Fields {
 
     /** Falla si el objeto trae algún campo que no esté en `known`. */
     void only(String... known) throws Unreadable {
+        List<String> expected = Arrays.asList(known);
         for (Iterator<String> keys = json.keys(); keys.hasNext(); ) {
-            if (!Arrays.asList(known).contains(keys.next())) {
+            if (!expected.contains(keys.next())) {
                 throw new Unreadable();
             }
         }
