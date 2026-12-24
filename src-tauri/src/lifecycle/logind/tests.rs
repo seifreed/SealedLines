@@ -27,6 +27,35 @@ const USER_PATH: &str = "/org/freedesktop/login1/user/_1000";
 /// Margen para que una señal cruce la conexión.
 const SOON: Duration = Duration::from_secs(10);
 
+/// Ejecuta `work` hasta el final sin que la prueba pueda quedarse esperando:
+/// corre en otro hilo y, si no termina dentro del margen, la prueba falla
+/// diciendo en qué paso. Ninguna espera de estas pruebas carece de límite.
+fn bounded<T: Send + 'static>(step: &str, work: impl Future<Output = T> + Send + 'static) -> T {
+    let (done, finished) = channel();
+    std::thread::spawn(move || {
+        done.send(tauri::async_runtime::block_on(work)).ok();
+    });
+    match finished.recv_timeout(SOON) {
+        Ok(result) => result,
+        Err(_) => panic!("{step}: sin respuesta en {SOON:?}"),
+    }
+}
+
+/// Los dos extremos de una conexión directa: el del logind de pega y el de
+/// la vigilancia.
+fn connected() -> (zbus::Connection, zbus::Connection) {
+    let (ours, theirs) = UnixStream::pair().unwrap();
+    let server = zbus::connection::Builder::unix_stream(ours)
+        .server(zbus::Guid::generate())
+        .p2p()
+        .build();
+    let client = zbus::connection::Builder::unix_stream(theirs).p2p().build();
+    let joined = bounded("saludo de la conexión", async {
+        futures_util::future::try_join(server, client).await
+    });
+    joined.unwrap()
+}
+
 fn path(text: &str) -> OwnedObjectPath {
     ObjectPath::try_from(text).unwrap().into()
 }
@@ -244,18 +273,7 @@ impl Watched {
     }
     /// Arranca el logind de pega y la vigilancia, sin esperar a nada.
     fn launch(table: Table, named: Option<&str>) -> Self {
-        let (ours, theirs) = UnixStream::pair().unwrap();
-        let guid = zbus::Guid::generate();
-        let server = zbus::connection::Builder::unix_stream(ours)
-            .server(guid)
-            .p2p()
-            .build();
-        let client = zbus::connection::Builder::unix_stream(theirs).p2p().build();
-        let (logind, connection) = tauri::async_runtime::block_on(async {
-            futures_util::future::try_join(server, client)
-                .await
-                .unwrap()
-        });
+        let (logind, connection) = connected();
         let (tell, told) = channel();
         let (serving, calls) = (logind.clone(), listen(&logind));
         std::thread::spawn(move || {
@@ -298,31 +316,36 @@ impl Watched {
     /// logind deja de hablar: su extremo de la conexión se cierra.
     fn hang_up(&self) {
         let closed = self.logind.clone().close();
-        tauri::async_runtime::block_on(closed).unwrap();
+        bounded("cierre de la conexión", closed).unwrap();
     }
     /// Lo que la vigilancia dejó en el registro al terminar.
     fn log(&self) -> Vec<Value> {
         self.ended.recv_timeout(SOON).expect("vigilancia terminada")
     }
-    fn emit<B>(&self, object: &str, interface: &str, signal: &str, body: &B)
+    fn emit<B>(&self, object: &str, interface: &str, signal: &str, body: B)
     where
-        B: serde::Serialize + zbus::DynamicType,
+        B: serde::Serialize + zbus::DynamicType + Send + Sync + 'static,
     {
-        let none = None::<&str>;
-        let sent = self
-            .logind
-            .emit_signal(none, object, interface, signal, body);
-        tauri::async_runtime::block_on(sent).unwrap();
+        let logind = self.logind.clone();
+        let (object, interface, signal) =
+            (object.to_owned(), interface.to_owned(), signal.to_owned());
+        let sent = bounded("envío de una señal", async move {
+            let none = None::<&str>;
+            logind
+                .emit_signal(none, object, interface, signal, &body)
+                .await
+        });
+        sent.unwrap();
     }
     /// El escritorio anota que la pantalla de `session` está bloqueada.
     fn lock_screen(&self, session: &str) {
         let changed = HashMap::from([("LockedHint", Variant::from(true))]);
-        let body = (SESSION, changed, Vec::<&str>::new());
         let properties = "org.freedesktop.DBus.Properties";
-        self.emit(session, properties, "PropertiesChanged", &body);
+        let body = (SESSION, changed, Vec::<String>::new());
+        self.emit(session, properties, "PropertiesChanged", body);
     }
     fn prepare_for_sleep(&self, starting: bool) {
-        self.emit(MANAGER_PATH, MANAGER, "PrepareForSleep", &starting);
+        self.emit(MANAGER_PATH, MANAGER, "PrepareForSleep", starting);
     }
     fn next_revocation(&self) -> Option<&'static str> {
         self.revoked.recv_timeout(SOON).ok()
@@ -369,7 +392,7 @@ fn watch_follows_the_session_found_by_each_route() {
         let watched = Watched::start(logind, named);
         watched.lock_screen(session);
         assert_eq!(watched.next_revocation(), Some(reason::SESSION_LOCK));
-        watched.emit(session, SESSION, "Lock", &());
+        watched.emit(session, SESSION, "Lock", ());
         assert_eq!(watched.next_revocation(), Some(reason::SESSION_LOCK));
     }
 }
@@ -385,30 +408,16 @@ fn watch_ignores_the_lock_of_another_session() {
 }
 
 /// Sin sesión propia la vigilancia no se establece y dice en qué paso.
+/// Se lanza como las demás, en su hilo: si el logind de pega no contestara,
+/// la prueba fallaría al agotar el margen en vez de esperar para siempre.
 #[test]
 fn watch_without_a_session_of_the_user_fails_at_the_session_step() {
-    let (ours, theirs) = UnixStream::pair().unwrap();
-    let server = zbus::connection::Builder::unix_stream(ours)
-        .server(zbus::Guid::generate())
-        .p2p()
-        .build();
-    let client = zbus::connection::Builder::unix_stream(theirs).p2p().build();
-    let outcome = tauri::async_runtime::block_on(async {
-        let (logind, connection) = futures_util::future::try_join(server, client)
-            .await
-            .unwrap();
-        let (tell, _told) = channel();
-        let calls = listen(&logind);
-        let serving = tauri::async_runtime::spawn(serve(logind, calls, Table::default(), tell));
-        let identity = Identity {
-            uid: ME,
-            named: None,
-        };
-        let outcome = watch_on(&connection, identity, || {}, |_| {}).await;
-        serving.abort();
-        outcome
-    });
-    assert_eq!(outcome, Err(MonitorStep::Session));
+    let watched = Watched::launch(Table::default(), None);
+    let events = watched.log();
+    let failed = named(&events, "session.monitor_failed");
+    assert_eq!(failed.len(), 1, "{events:?}");
+    assert_eq!(failed[0]["step"], MonitorStep::Session.name());
+    assert!(watched.is_ready.try_recv().is_err());
 }
 
 /// Auditoría 7, hallazgo 5: la suspensión espera a la revocación. El
