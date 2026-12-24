@@ -1,0 +1,182 @@
+import Foundation
+import Testing
+
+@testable import SealedLinesVerify
+
+/// Recursos del objetivo de pruebas: los contratos del repositorio, copiados tal cual.
+enum Fixtures {
+    private final class Marker {}
+
+    static let bundle = Bundle(for: Marker.self)
+
+    static func url(_ path: String) throws -> URL {
+        try #require(bundle.resourceURL).appendingPathComponent(path)
+    }
+
+    static func data(_ path: String) throws -> Data {
+        try Data(contentsOf: url(path))
+    }
+
+    /// Ejemplo del contrato JSON del núcleo, el mismo que usan las pruebas de Android.
+    static func contract(_ name: String) -> String {
+        (try? String(decoding: data("contract/\(name)"), as: UTF8.self)) ?? ""
+    }
+}
+
+/// Hilo de pega: guarda las tareas y las ejecuta a petición, en orden.
+final class FakeThread: @unchecked Sendable {
+    private var tasks: [@Sendable () -> Void] = []
+
+    var executor: Executor {
+        { [self] task in tasks.append(task) }
+    }
+
+    var isEmpty: Bool {
+        tasks.isEmpty
+    }
+
+    func run() {
+        while !tasks.isEmpty {
+            tasks.removeFirst()()
+        }
+    }
+}
+
+/// Núcleo de pega: responde con los ejemplos del contrato y anota las llamadas.
+final class FakeEngine: Engine, @unchecked Sendable {
+    struct Broken: Error {}
+
+    static let fileLimit = 4096
+    static let pixelLimit = 640 * 480
+
+    var calls: [String] = []
+    var file = Fixtures.contract("verified.json")
+    var frame = Fixtures.contract("scan-partial.json")
+    var comparison = Fixtures.contract("compared-matched.json")
+    /// Hay un recibo comprobado en la sesión del núcleo.
+    var holdsReceipt = false
+    /// Tramas en la lectura en curso del núcleo.
+    var frames = 0
+    /// Toda llamada al verificador falla.
+    var broken = false
+
+    func fileLimit() -> Int {
+        Self.fileLimit
+    }
+
+    func pixelLimit() -> Int {
+        Self.pixelLimit
+    }
+
+    func openFile(_ bytes: Data) throws -> String {
+        calls.append("openFile")
+        if broken {
+            throw Broken()
+        }
+        frames = 0
+        holdsReceipt = true
+        return file
+    }
+
+    func scanFrame(width: Int, height: Int, luma: Data) throws -> String {
+        calls.append("scanFrame")
+        if broken {
+            throw Broken()
+        }
+        frames += 1
+        return frame
+    }
+
+    func compare(_ reference: String) throws -> String {
+        calls.append("compare \(reference)")
+        if broken {
+            throw Broken()
+        }
+        return comparison
+    }
+
+    func reset() {
+        calls.append("reset")
+        holdsReceipt = false
+        frames = 0
+    }
+}
+
+/// Pantalla de pega: anota cada estado que se le pide pintar.
+@MainActor
+final class FakeScreen: PresenterView {
+    var rendered: [ViewState] = []
+
+    func render(_ state: ViewState) {
+        rendered.append(state)
+    }
+
+    var last: ViewState? {
+        rendered.last
+    }
+}
+
+/// Archivo de pega.
+struct FakeSource: Source {
+    struct Unreadable: Error {}
+
+    static let file = Data([1, 2, 3])
+
+    var bytes: Data? = FakeSource.file
+    var asked: (@Sendable (Int) -> Void)?
+
+    func read(limit: Int) throws -> Data {
+        asked?(limit)
+        guard let bytes else {
+            throw Unreadable()
+        }
+        return bytes
+    }
+}
+
+/// Un `Presenter` con su núcleo y sus hilos de pega, que solo avanzan cuando la
+/// prueba lo dice: así se reproduce cada orden de llegada de los resultados.
+@MainActor
+final class Stage {
+    let engine = FakeEngine()
+    let requests = Requests()
+    let io = FakeThread()
+    let core = FakeThread()
+    let main = FakeThread()
+    let screen = FakeScreen()
+    private(set) lazy var presenter = newPresenter()
+
+    /// Otro estado sobre la misma sesión del núcleo, como el de otra pantalla.
+    func newPresenter() -> Presenter {
+        Presenter(engine: engine, requests: requests, io: io.executor, core: core.executor, main: main.executor)
+    }
+
+    func settle() {
+        while !io.isEmpty || !core.isEmpty || !main.isEmpty {
+            io.run()
+            core.run()
+            main.run()
+        }
+    }
+
+    func openAndVerify() {
+        presenter.open(FakeSource())
+        settle()
+    }
+
+    var state: ViewState {
+        presenter.state
+    }
+
+    /// Una lectura con la cámara ya empezada; devuelve su identificador.
+    func scanning() -> Int64 {
+        presenter.scan()
+        settle()
+        return presenter.state.ticket
+    }
+
+    func frame(_ ticket: Int64) {
+        presenter.frame(ticket, width: 1, height: 1, luma: Data([0]))
+        settle()
+    }
+}
