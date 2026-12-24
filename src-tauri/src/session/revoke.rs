@@ -2,7 +2,7 @@
 //! del controlador y qué queda anotado.
 use crate::LOG_TARGET;
 use std::{
-    sync::{Mutex, TryLockError},
+    sync::{Mutex, MutexGuard, TryLockError},
     time::Duration,
 };
 
@@ -85,22 +85,27 @@ pub(crate) enum RevokeLock {
     Locked,
     /// Un fallo anterior envenenó el candado; el almacén se cerró igualmente.
     Recovered,
-    /// Hay una acción a medias con el controlador tomado: cerrará el almacén
-    /// antes de soltarlo, cuando vea la marca `revoked`, termine o vaya a
-    /// preguntar. Ninguna espera a una persona en ese estado.
+    /// Hay una acción a medias con el controlador tomado. No puede soltarlo
+    /// sin ver esta revocación, así que cierra el almacén antes de hacerlo,
+    /// termine o vaya a preguntar. Ninguna espera a una persona en ese
+    /// estado.
     Busy,
 }
 
-/// Cierra lo que protege `mutex` sin esperar. Un candado envenenado no impide
-/// el cierre: si se omitiera, el almacén abierto seguiría en memoria.
-pub(super) fn lock_on_revoke<T>(mutex: &Mutex<T>, lock: impl FnOnce(&mut T)) -> RevokeLock {
+/// Toma `mutex` sin esperar y se lo entrega a `lock`, que cierra lo que
+/// protege y lo suelta. Un candado envenenado no impide el cierre: si se
+/// omitiera, el almacén abierto seguiría en memoria.
+pub(super) fn lock_on_revoke<'mutex, T>(
+    mutex: &'mutex Mutex<T>,
+    lock: impl FnOnce(MutexGuard<'mutex, T>),
+) -> RevokeLock {
     match mutex.try_lock() {
-        Ok(mut guard) => {
-            lock(&mut guard);
+        Ok(guard) => {
+            lock(guard);
             RevokeLock::Locked
         }
         Err(TryLockError::Poisoned(poisoned)) => {
-            lock(&mut poisoned.into_inner());
+            lock(poisoned.into_inner());
             RevokeLock::Recovered
         }
         Err(TryLockError::WouldBlock) => RevokeLock::Busy,

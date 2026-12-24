@@ -40,7 +40,7 @@ fn failed_wipe_racing_a_revocation_still_says_it_failed() {
     assert_eq!(view.error_code, Some("VAULT_LOCKED"));
     assert_eq!(view.notice, Some(Notice::WipeUnfinished));
     assert!(root.join("viewer.db").exists());
-    assert!(!shared.revoked.load(Ordering::SeqCst));
+    assert!(!store_is_open(&shared));
     drop(other);
 }
 
@@ -98,7 +98,7 @@ fn refused_unlock_racing_a_revocation_keeps_its_refusal() {
     assert!(view.locked);
     assert!(view.error.is_some());
     assert!(view.error_code.is_some());
-    assert!(!shared.revoked.load(Ordering::SeqCst));
+    assert!(!store_is_open(&shared));
 }
 
 /// Sin fallo que conservar, la revocación deja la vista bloqueada y limpia.

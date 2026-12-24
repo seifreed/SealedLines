@@ -1,7 +1,9 @@
 //! Auditoría 9, B1: una revocación que llega mientras la primera mitad de
 //! una acción tiene tomado el controlador se aplica antes de soltarlo. El
-//! diálogo no llega a abrirse sobre un almacén revocado, y la cámara sigue a
-//! la pantalla que deja la primera mitad también cuando termina preguntando.
+//! diálogo no se abre sobre un almacén que ya estaba cerrado la última vez
+//! que se miró, y la cámara sigue a la pantalla que deja la primera mitad
+//! también cuando termina preguntando. Cada prueba intercala la revocación
+//! en un punto distinto del camino hasta el diálogo (decisión 0045).
 use super::*;
 use crate::test_support::scratch;
 use sealedlines_app::ports::Clock;
@@ -99,7 +101,6 @@ fn revocation_during_the_first_half_never_opens_the_dialog() {
     assert_eq!(view.error_code, Some("UI_LOCKED"));
     assert!(matches!(view.screen, Screen::Unlock { exists: true }));
     assert!(!store_is_open(&shared));
-    assert!(!shared.revoked.load(Ordering::SeqCst));
     assert!(!shared.reader_is_open());
 }
 
@@ -132,82 +133,84 @@ fn action_refused_in_its_first_half_can_be_repeated_after_unlocking() {
     assert_eq!(dialog.opened.load(Ordering::SeqCst), 1);
 }
 
-/// Una revocación que llega cuando la primera mitad ya miró la marca y aún
-/// no ha soltado el candado lo encuentra ocupado. La marca se ve antes de
-/// preguntar: el diálogo no se abre y la segunda mitad cierra el almacén.
-#[test]
-fn revocation_racing_the_end_of_the_first_half_is_seen_before_asking() {
+/// La acción que pregunta, intercalando una revocación la vez `nth` que
+/// pasa por `point`. Devuelve la vista, cómo encontró el controlador la
+/// revocación y cuántas veces se abrió el diálogo.
+fn import_revoked_at(point: Point, nth: usize) -> (View, Vec<RevokeLock>, usize) {
     let (_temp, root) = scratch();
-    let (shared, _trap) = trapped(root);
+    let shared = unlocked(&root);
     let dialog = CountedDialog::default();
-    let mut controller = shared.controller.lock().unwrap();
-    let begun = controller.begin(import());
-    let Step::Ask(asking) = shared.settle_step(&mut controller, begun) else {
-        panic!("sin revocación, la primera mitad pregunta")
-    };
-    assert_eq!(shared.enforce_lock(), RevokeLock::Busy);
-    drop(controller);
-    assert_eq!(shared.ask(&asking, &dialog), None);
-    assert_eq!(dialog.opened.load(Ordering::SeqCst), 0);
-    let mut controller = shared.settled_controller(false).unwrap();
-    let view = controller.resume(asking, None);
+    let revoked = revoking_at(&shared, point, nth);
+    let view = run_with(&shared, import(), &dialog).unwrap();
+    assert!(!store_is_open(&shared));
+    assert!(!shared.reader_is_open());
+    (view, found(&revoked), dialog.opened.load(Ordering::SeqCst))
+}
+
+/// La primera mitad terminó y va a soltar el controlador para preguntar:
+/// la revocación lo encuentra tomado. No puede soltarlo sin verla, así que
+/// cierra el almacén y no pregunta nada.
+#[test]
+fn revocation_racing_the_end_of_the_first_half_is_applied_before_releasing() {
+    let (view, found, opened) = import_revoked_at(Point::LeavingToAsk, 1);
+    assert_eq!(found, [RevokeLock::Busy]);
+    assert_eq!(opened, 0);
     assert!(view.locked);
     assert_eq!(view.error_code, Some("UI_LOCKED"));
-    drop(controller);
-    assert!(!store_is_open(&shared));
 }
 
-/// Auditoría 10, menor 1: la marca que dejó esa revocación puede recogerla
-/// el vigilante antes de que la acción llegue a preguntar. La pregunta no
-/// se guía por la marca, sino por el núcleo: mira, con el controlador
-/// tomado, si sigue esperando la respuesta, y el diálogo no se abre.
+/// Lo mismo un instante antes, con la primera mitad recién terminada.
 #[test]
-fn revocation_applied_by_the_watchdog_before_asking_opens_no_dialog() {
-    let (_temp, root) = scratch();
-    let (shared, _trap) = trapped(root);
-    let dialog = CountedDialog::default();
-    let mut controller = shared.controller.lock().unwrap();
-    let begun = controller.begin(import());
-    let Step::Ask(asking) = shared.settle_step(&mut controller, begun) else {
-        panic!("sin revocación, la primera mitad pregunta")
-    };
-    assert_eq!(shared.enforce_lock(), RevokeLock::Busy);
-    drop(controller);
-    assert!(shared.settle_when_free(), "el vigilante aplica la marca");
-    assert!(!shared.revoked.load(Ordering::SeqCst));
-    assert_eq!(shared.ask(&asking, &dialog), None);
-    assert_eq!(dialog.opened.load(Ordering::SeqCst), 0);
+fn revocation_after_begin_and_before_settling_opens_no_dialog() {
+    let (view, found, opened) = import_revoked_at(Point::Begun, 1);
+    assert_eq!(found, [RevokeLock::Busy]);
+    assert_eq!(opened, 0);
+    assert_eq!(view.error_code, Some("UI_LOCKED"));
 }
 
-/// Y la revocación que llega justo mientras se mira, con el controlador
-/// tomado para mirar, lo encuentra ocupado y deja la marca: se ve al
-/// soltarlo, y el diálogo tampoco se abre. La segunda mitad la aplica.
+/// La revocación llega con el controlador ya suelto y antes de mirar: lo
+/// encuentra libre y cierra ella. La pregunta se guía por el núcleo, que ya
+/// no espera ninguna respuesta, y el diálogo no se abre.
+#[test]
+fn revocation_between_the_first_half_and_the_look_opens_no_dialog() {
+    let (view, found, opened) = import_revoked_at(Point::Released, 1);
+    assert_eq!(found, [RevokeLock::Locked]);
+    assert_eq!(opened, 0);
+    assert!(view.locked);
+    assert_eq!(view.error_code, Some("UI_LOCKED"));
+}
+
+/// La revocación llega justo mientras se mira, con el controlador tomado
+/// para mirar: la mirada la aplica antes de soltarlo y el diálogo tampoco se
+/// abre, aunque al mirar el núcleo aún esperaba la respuesta.
 #[test]
 fn revocation_arriving_during_the_look_before_asking_opens_no_dialog() {
-    let (_temp, root) = scratch();
-    let (shared, _trap) = trapped(root);
-    let dialog = CountedDialog::default();
-    let asking = {
-        let mut controller = shared.controller.lock().unwrap();
-        let begun = controller.begin(import());
-        let Step::Ask(asking) = shared.settle_step(&mut controller, begun) else {
-            panic!("sin revocación, la primera mitad pregunta")
-        };
-        asking
-    };
-    let awaited = {
-        let looking = shared.settled_controller(false).unwrap();
-        assert_eq!(shared.enforce_lock(), RevokeLock::Busy);
-        looking.awaits(&asking)
-    };
-    assert!(awaited, "al mirar, el núcleo aún esperaba la respuesta");
-    assert_eq!(shared.ask_unless_revoked(awaited, &asking, &dialog), None);
-    assert_eq!(dialog.opened.load(Ordering::SeqCst), 0);
-    let mut controller = shared.settled_controller(false).unwrap();
-    let view = controller.resume(asking, None);
+    let (view, found, opened) = import_revoked_at(Point::Looking, 1);
+    assert_eq!(found, [RevokeLock::Busy]);
+    assert_eq!(opened, 0);
+    assert!(view.locked);
     assert_eq!(view.error_code, Some("UI_LOCKED"));
-    drop(controller);
-    assert!(!store_is_open(&shared));
+}
+
+/// Y la que llega cuando la mirada ya va a soltar el controlador.
+#[test]
+fn revocation_racing_the_end_of_the_look_opens_no_dialog() {
+    let (view, found, opened) = import_revoked_at(Point::Leaving, 1);
+    assert_eq!(found, [RevokeLock::Busy]);
+    assert_eq!(opened, 0);
+    assert_eq!(view.error_code, Some("UI_LOCKED"));
+}
+
+/// La primera mitad de la acción que pregunta, hecha a mano: la pregunta
+/// que deja abierta y la cuenta de revocaciones con la que entró.
+fn asked(shared: &Shared) -> (Asking, u64) {
+    let entered = shared.revocations();
+    let mut hold = shared.hold(entered, false).unwrap();
+    let begun = hold.controller().begin(import());
+    let Step::Ask(asking) = hold.release_step(begun) else {
+        panic!("sin revocación, la primera mitad pregunta")
+    };
+    (asking, entered)
 }
 
 /// Sin revocación ni cierre, la pregunta se hace.
@@ -216,42 +219,33 @@ fn question_still_awaited_and_not_revoked_is_asked() {
     let (_temp, root) = scratch();
     let (shared, _trap) = trapped(root);
     let dialog = CountedDialog::default();
-    let mut controller = shared.controller.lock().unwrap();
-    let begun = controller.begin(import());
-    let Step::Ask(asking) = shared.settle_step(&mut controller, begun) else {
-        panic!("sin revocación, la primera mitad pregunta")
-    };
-    drop(controller);
-    assert!(shared.still_awaits(&asking));
+    let (asking, entered) = asked(&shared);
+    assert!(shared.still_awaits(&asking, entered));
     assert_eq!(
-        shared.ask(&asking, &dialog),
+        shared.ask(&asking, entered, &dialog),
         None,
         "la persona no elige nada"
     );
     assert_eq!(dialog.opened.load(Ordering::SeqCst), 1);
-    assert_eq!(shared.ask_unless_revoked(false, &asking, &dialog), None);
-    assert_eq!(dialog.opened.load(Ordering::SeqCst), 1);
 }
 
-/// Lo mismo si la cierra una acción que protege mientras la primera espera
-/// a preguntar: bloquear retira la pregunta y el diálogo no se abre.
+/// Auditoría 10, menor 1: si el vigilante cierra la sesión por inactividad
+/// entre las dos mitades, o la cierra una acción que protege mientras la
+/// primera espera a preguntar, el diálogo no se abre: bloquear retira la
+/// pregunta.
 #[test]
 fn protective_action_before_asking_opens_no_dialog() {
     let (_temp, root) = scratch();
     let (shared, _trap) = trapped(root);
     let dialog = CountedDialog::default();
-    let mut controller = shared.controller.lock().unwrap();
-    let begun = controller.begin(import());
-    let Step::Ask(asking) = shared.settle_step(&mut controller, begun) else {
-        panic!("sin revocación, la primera mitad pregunta")
-    };
-    drop(controller);
+    let (asking, entered) = asked(&shared);
     assert!(
         run_action(&shared, action(r#"{"type":"lock"}"#))
             .unwrap()
             .locked
     );
-    assert_eq!(shared.ask(&asking, &dialog), None);
+    assert!(!shared.still_awaits(&asking, entered));
+    assert_eq!(shared.ask(&asking, entered, &dialog), None);
     assert_eq!(dialog.opened.load(Ordering::SeqCst), 0);
 }
 
@@ -262,14 +256,9 @@ fn poisoned_controller_before_asking_opens_no_dialog() {
     let (_temp, root) = scratch();
     let (shared, _trap) = trapped(root);
     let dialog = CountedDialog::default();
-    let mut controller = shared.controller.lock().unwrap();
-    let begun = controller.begin(import());
-    let Step::Ask(asking) = shared.settle_step(&mut controller, begun) else {
-        panic!("sin revocación, la primera mitad pregunta")
-    };
-    drop(controller);
+    let (asking, entered) = asked(&shared);
     poison(&shared);
-    assert_eq!(shared.ask(&asking, &dialog), None);
+    assert_eq!(shared.ask(&asking, entered, &dialog), None);
     assert_eq!(dialog.opened.load(Ordering::SeqCst), 0);
     assert!(!store_is_open(&shared));
 }

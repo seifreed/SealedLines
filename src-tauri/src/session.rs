@@ -1,27 +1,36 @@
 //! Sesión del adaptador: el estado que comparten los comandos de la vista
 //! web, la vigilancia del sistema y la ventana. Es el controlador del núcleo
-//! tras su candado, la marca de revocación pendiente y el permiso de cámara.
+//! tras su candado, la cuenta de revocaciones y el permiso de cámara.
 //! Aquí se decide cómo se ejecuta una acción y cuándo se aplica una
-//! revocación respecto de la acción que tiene el controlador (decisiones
-//! 0037, 0041 y 0043). No conoce la ventana ni la vista web: quien revoca le
-//! dice cómo avisar, y los adaptadores reales los compone `setup`.
+//! revocación respecto de quien tiene el controlador (decisiones 0037, 0041,
+//! 0043 y 0045). No conoce la ventana ni la vista web: quien revoca le dice
+//! cómo avisar, y los adaptadores reales los compone `setup`.
 //!
 //! El candado del controlador nunca se retiene mientras la persona contesta
 //! a un diálogo nativo: la acción se parte en dos (`begin` y `resume`) y el
 //! candado se suelta entre ambas. Así revocar la sesión con un diálogo
 //! abierto cierra el almacén en el acto, y el candado solo puede encontrarse
-//! ocupado lo que dura una acción sin nadie esperando. La revocación que lo
-//! encuentra ocupado deja una marca, y la aplica esa acción antes de
-//! soltarlo, vaya a terminar o a preguntar.
+//! ocupado lo que dura una acción sin nadie esperando.
+//!
+//! Una revocación no se pierde ni queda pendiente de que alguien pase
+//! ([`hold`]): la que encuentra el controlador libre cierra ella, y la que
+//! lo encuentra tomado la aplica quien lo tiene antes de soltarlo, porque
+//! no puede soltarlo de otro modo. Además, una acción que entró antes de
+//! una revocación termina con el almacén cerrado aunque le llegara el turno
+//! después: tampoco lo abre una orden que estaba en cola.
+mod hold;
+#[cfg(test)]
+mod probe;
 mod revoke;
 
 pub(crate) use revoke::reason;
 use revoke::{RevokeLock, SLEEP_POLL, lock_on_revoke, log_revoke};
 
 use crate::LOG_TARGET;
-use sealedlines_desktop::{
-    Action, Asking, Controller, Dialogs, Rejection, Screen, Step, View, WatchFlag,
-};
+use hold::{Gate, Hold};
+#[cfg(test)]
+use probe::{Point, Probe};
+use sealedlines_desktop::{Action, Asking, Controller, Dialogs, Rejection, Step, View, WatchFlag};
 use std::{
     path::{Path, PathBuf},
     sync::{
@@ -39,19 +48,19 @@ pub(crate) struct Shared {
     /// controlador libre. No lo piden las acciones que protegen, ni revocar,
     /// ni el vigilante.
     turn: Mutex<()>,
-    /// Revocación pendiente: llegó con el controlador tomado y la aplica el
-    /// primero que lo tenga, sea la acción en curso, la siguiente o el
-    /// vigilante.
-    revoked: AtomicBool,
+    /// La puerta: cuántas revocaciones han llegado y el permiso de cámara.
+    /// Se toma un instante, nunca durante un trabajo, y siempre después del
+    /// controlador si se tienen los dos ([`hold`]).
+    gate: Mutex<Gate>,
     /// Testigo que el núcleo consulta antes de abrir un almacén.
     watch: WatchFlag,
     /// El envenenamiento del controlador ya consta en el registro.
     poison_logged: AtomicBool,
-    /// El núcleo tiene abierto el lector de códigos: única situación en la
-    /// que la vista web puede recibir la cámara.
-    reader_open: AtomicBool,
     /// Carpeta que propone el diálogo de guardar una salida.
     exports: Option<PathBuf>,
+    /// Lo que una prueba intercala en los puntos de pausa del protocolo.
+    #[cfg(test)]
+    probe: Probe,
 }
 
 impl Shared {
@@ -62,11 +71,12 @@ impl Shared {
         Self {
             controller: Mutex::new(controller),
             turn: Mutex::new(()),
-            revoked: AtomicBool::new(false),
+            gate: Mutex::default(),
             watch,
             poison_logged: AtomicBool::new(false),
-            reader_open: AtomicBool::new(false),
             exports,
+            #[cfg(test)]
+            probe: Probe::default(),
         }
     }
 
@@ -84,7 +94,7 @@ impl Shared {
 
     /// El núcleo tiene abierto el lector de códigos con el almacén desbloqueado.
     pub(crate) fn reader_is_open(&self) -> bool {
-        self.reader_open.load(Ordering::SeqCst)
+        self.gate().reader_is_open()
     }
 
     /// Carpeta que propone el diálogo de guardar una salida, si la hay.
@@ -92,13 +102,23 @@ impl Shared {
         self.exports.as_deref()
     }
 
+    /// La puerta, tomada. Lo que guarda vale aunque un fallo la envenenara:
+    /// son una cuenta y un permiso, que ninguna operación deja a medias.
+    fn gate(&self) -> MutexGuard<'_, Gate> {
+        self.gate.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Cuántas revocaciones han llegado hasta ahora.
+    fn revocations(&self) -> u64 {
+        self.gate().revocations()
+    }
+
     /// Ejecuta una acción en el núcleo, preguntando con `dialogs` si hace
-    /// falta. Una revocación pendiente se aplica antes y después de cada
-    /// mitad, también cuando la primera termina en una pregunta: la vista
-    /// que vuelve es la de después de aplicarla, y la cámara sigue a la
-    /// pantalla que decide el núcleo, no a la interfaz. La que llegue tras
-    /// la última mirada, con el controlador aún tomado, queda marcada para
-    /// el siguiente que lo tome: una acción, o el vigilante en su vuelta.
+    /// falta. Lo primero que hace es contar las revocaciones: cualquiera que
+    /// llegue después, en el punto que sea, deja el almacén cerrado cuando
+    /// la acción suelta el controlador, y la vista que vuelve es la de
+    /// después de cerrarlo. La cámara sigue a la pantalla que decide el
+    /// núcleo, no a la interfaz.
     ///
     /// El candado del controlador se toma dos veces y se suelta mientras la
     /// persona contesta: en ese rato revocar, bloquear y borrar encuentran el
@@ -107,20 +127,33 @@ impl Shared {
     /// sesión ya no es la que hizo la pregunta.
     pub(crate) fn run(&self, action: Action, dialogs: &dyn Dialogs) -> Result<View, Rejection> {
         let protective = action.is_protective();
+        let entered = self.revocations();
+        #[cfg(test)]
+        self.reached(Point::Entered);
         // El turno no protege ningún dato, solo el orden: envenenado sirve igual.
         let _turn = (!protective).then(|| self.turn.lock().unwrap_or_else(PoisonError::into_inner));
         let asking = {
-            let mut controller = self.settled_controller(protective)?;
-            let begun = controller.begin(action);
-            match self.settle_step(&mut controller, begun) {
+            let mut hold = self.hold(entered, protective)?;
+            #[cfg(test)]
+            self.reached(Point::Taken);
+            let begun = hold.controller().begin(action);
+            #[cfg(test)]
+            self.reached(Point::Begun);
+            match hold.release_step(begun) {
                 Step::Done(view) => return Ok(*view),
                 Step::Ask(asking) => asking,
             }
         };
-        let chosen = self.ask(&asking, dialogs);
-        let mut controller = self.settled_controller(false)?;
-        let view = controller.resume(asking, chosen);
-        Ok(self.settle(&mut controller, view))
+        #[cfg(test)]
+        self.reached(Point::Released);
+        let chosen = self.ask(&asking, entered, dialogs);
+        #[cfg(test)]
+        self.reached(Point::Answered);
+        let mut hold = self.hold(entered, false)?;
+        #[cfg(test)]
+        self.reached(Point::Resuming);
+        let view = hold.controller().resume(asking, chosen);
+        Ok(hold.release(view))
     }
 
     /// El controlador para ejecutar una acción. Un candado envenenado por un
@@ -146,156 +179,74 @@ impl Shared {
         }
     }
 
-    /// El controlador con la revocación pendiente ya aplicada.
-    fn settled_controller(
-        &self,
-        protective: bool,
-    ) -> Result<MutexGuard<'_, Controller>, Rejection> {
-        let mut controller = self.controller_for(protective)?;
-        if self.revoked.swap(false, Ordering::SeqCst) {
-            controller.lock();
-        }
-        Ok(controller)
+    /// El controlador tomado por una acción que contó `entered` revocaciones
+    /// al entrar, con el almacén ya cerrado si ha llegado alguna desde
+    /// entonces.
+    fn hold(&self, entered: u64, protective: bool) -> Result<Hold<'_>, Rejection> {
+        let controller = self.controller_for(protective)?;
+        Ok(Hold::over(self, controller, entered).closed_if_revoked())
     }
 
-    /// Pone al día la sesión sin que la interfaz lo pida: se aplica una
-    /// revocación pendiente, el núcleo aplica el bloqueo por inactividad si
-    /// toca y la cámara sigue a la pantalla que queda. Dice si el almacén
-    /// está cerrado; con una acción a medias no toca nada y responde que
-    /// no, porque ella dejará el estado. Un diálogo abierto no cuenta: el
-    /// controlador está libre mientras la persona contesta, y la inactividad
-    /// se aplica igual. Un controlador envenenado cuenta como bloqueado: se
-    /// cierra lo que tuviera abierto y se retira la cámara.
+    /// Pone al día la sesión sin que la interfaz lo pida: el núcleo aplica
+    /// el bloqueo por inactividad si toca y la cámara sigue a la pantalla
+    /// que queda. Dice si el almacén está cerrado; con una acción a medias
+    /// no toca nada y responde que no, porque ella dejará el estado. Un
+    /// diálogo abierto no cuenta: el controlador está libre mientras la
+    /// persona contesta, y la inactividad se aplica igual. Un controlador
+    /// envenenado cuenta como bloqueado: se cierra lo que tuviera abierto y
+    /// se retira la cámara.
+    ///
+    /// No hay revocaciones atrasadas que recoger aquí: cada una la aplicó
+    /// quien tenía el controlador cuando llegó. La que llegue durante esta
+    /// vuelta la aplica la vuelta, como cualquier otro dueño.
     pub(crate) fn settle_when_free(&self) -> bool {
-        let mut controller = match self.controller.try_lock() {
-            Ok(controller) => controller,
+        let seen = self.revocations();
+        #[cfg(test)]
+        self.reached(Point::Watching);
+        let mut hold = match self.controller.try_lock() {
+            Ok(controller) => Hold::over(self, controller, seen),
             Err(TryLockError::Poisoned(poisoned)) => {
                 self.close_poisoned(&mut poisoned.into_inner());
                 return true;
             }
             Err(TryLockError::WouldBlock) => return false,
         };
-        // La acción que tiene el candado aplica la marca antes de soltarlo.
-        // La que se aplica aquí, dentro de `settle`, llegó cuando esa acción
-        // ya la había mirado por última vez y nadie más la ha recogido: a lo
-        // sumo un segundo tarde, que es lo que tarda el vigilante en volver.
-        let view = controller.view();
-        self.settle(&mut controller, view).locked
-    }
-
-    /// Aplica la revocación pendiente, si la hay: cierra el almacén y
-    /// devuelve la vista que queda. Cerrar cambia la pantalla, no lo que le
-    /// pasó a la acción: su fallo, con su código y su ayuda, sigue en la
-    /// vista que vuelve. Un borrado de pánico que no se completó no puede
-    /// contestarse como si nada porque la sesión se revocara a la vez
-    /// (decisión 0043).
-    fn apply_revocation(&self, controller: &mut Controller, view: View) -> View {
-        if !self.revoked.swap(false, Ordering::SeqCst) {
-            return view;
-        }
-        controller.lock();
-        View {
-            error: view.error,
-            error_code: view.error_code,
-            help: view.help,
-            ..controller.view()
-        }
-    }
-
-    /// Deja que la cámara siga a la pantalla de `view` y devuelve la vista
-    /// que vale. La revocación pendiente se mira dos veces, antes y después
-    /// de publicar el permiso, y quien revoca deja la marca antes de
-    /// retirarlo ([`Shared::enforce_lock`]). Con ese orden:
-    ///
-    /// - la marca que ya estaba se aplica antes de publicar, y lo publicado
-    ///   es que no hay cámara;
-    /// - la que llega entre las dos miradas se ve en la segunda, que cierra
-    ///   el almacén y retira el permiso;
-    /// - la que llega después de la segunda queda para el siguiente que tome
-    ///   el controlador, y su retirada del permiso es posterior a esta
-    ///   publicación: es la que queda.
-    ///
-    /// En ningún caso sigue concedida la cámara cuando las dos, esta función
-    /// y la revocación, han terminado.
-    fn settle(&self, controller: &mut Controller, view: View) -> View {
-        let view = self.apply_revocation(controller, view);
-        self.publish(controller, view)
-    }
-
-    /// Publica el permiso de cámara que corresponde a `view` y vuelve a
-    /// mirar la revocación: es la segunda mirada de [`Shared::settle`].
-    fn publish(&self, controller: &mut Controller, view: View) -> View {
-        self.reader_open.store(reader_open(&view), Ordering::SeqCst);
-        let settled = self.apply_revocation(controller, view);
-        if settled.locked {
-            self.reader_open.store(false, Ordering::SeqCst);
-        }
-        settled
-    }
-
-    /// Lo que deja la primera mitad de una acción, con la sesión puesta al
-    /// día antes de soltar el controlador. Las dos salidas pasan por
-    /// [`Shared::settle`]: la que termina, con su vista; la que pregunta, con
-    /// la vista del momento, porque el diálogo va a abrirse sobre ella. Si
-    /// al ponerla al día el almacén queda cerrado (una revocación llegó
-    /// mientras la acción tenía el controlador, o venció la inactividad), no
-    /// se pregunta nada: la acción termina aquí con la respuesta que daría
-    /// el núcleo a un diálogo contestado tras el cierre.
-    fn settle_step(&self, controller: &mut Controller, step: Step) -> Step {
-        let view = match step {
-            Step::Done(view) => self.settle(controller, *view),
-            Step::Ask(asking) => {
-                let current = controller.view();
-                if !self.settle(controller, current).locked {
-                    return Step::Ask(asking);
-                }
-                let refused = controller.resume(asking, None);
-                self.settle(controller, refused)
-            }
-        };
-        Step::Done(Box::new(view))
+        let view = hold.controller().view();
+        hold.release(view).locked
     }
 
     /// Hace la pregunta de una acción y devuelve lo que la persona eligió,
-    /// si el núcleo la sigue esperando y no ha llegado ninguna revocación.
+    /// si el núcleo la sigue esperando.
     ///
     /// El diálogo se abre con el controlador suelto. Una revocación que
     /// llegue a partir de aquí lo encuentra libre, cierra el almacén en el
-    /// acto, con el diálogo en pantalla, y el núcleo descarta lo que la
-    /// persona elija. Lo que no ocurre es que se pregunte por una sesión que
-    /// ya estaba cerrada, o a punto de cerrarse, la última vez que se miró.
-    fn ask(&self, asking: &Asking, dialogs: &dyn Dialogs) -> Option<PathBuf> {
-        let awaited = self.still_awaits(asking);
-        self.ask_unless_revoked(awaited, asking, dialogs)
-    }
-
-    /// Vuelve a tomar el controlador un instante, aplica la revocación que
-    /// hubiera pendiente y pregunta al núcleo si sigue esperando la
-    /// respuesta de `asking`. No se guía por la marca: entre las dos mitades
-    /// pudo recogerla el vigilante, o cerrar la sesión una acción que
-    /// protege, y la marca ya no diría nada. Un controlador envenenado no
-    /// espera nada.
-    fn still_awaits(&self, asking: &Asking) -> bool {
-        self.settled_controller(false)
-            .is_ok_and(|controller| controller.awaits(asking))
-    }
-
-    /// Hace la pregunta si el núcleo la esperaba (`awaited`) y, ya con el
-    /// controlador suelto, no hay ninguna revocación marcada. La marca que
-    /// se ve aquí es la de una revocación que llegó mientras se miraba, con
-    /// el controlador tomado: lo encontró ocupado y no pudo cerrar. Sin
-    /// pregunta, la segunda mitad la aplica y responde «bloqueado», como si
-    /// la persona hubiera cerrado el diálogo.
-    fn ask_unless_revoked(
-        &self,
-        awaited: bool,
-        asking: &Asking,
-        dialogs: &dyn Dialogs,
-    ) -> Option<PathBuf> {
-        if !awaited || self.revoked.load(Ordering::SeqCst) {
+    /// acto, con el diálogo en pantalla o a punto de abrirse, y el núcleo
+    /// descarta lo que la persona elija. Lo que no ocurre es que se pregunte
+    /// por una sesión que ya estaba cerrada la última vez que se miró.
+    fn ask(&self, asking: &Asking, entered: u64, dialogs: &dyn Dialogs) -> Option<PathBuf> {
+        if !self.still_awaits(asking, entered) {
             return None;
         }
+        #[cfg(test)]
+        self.reached(Point::Asking);
         asking.put_to(dialogs)
+    }
+
+    /// Vuelve a tomar el controlador un instante y pregunta al núcleo si
+    /// sigue esperando la respuesta de `asking`, con el almacén abierto en
+    /// el momento de soltarlo. Entre las dos mitades pudo cerrar la sesión
+    /// una revocación, el vigilante o una acción que protege; la revocación
+    /// que llegue mientras se mira la aplica esta mirada antes de soltar. Un
+    /// controlador envenenado no espera nada.
+    fn still_awaits(&self, asking: &Asking, entered: u64) -> bool {
+        let Ok(mut hold) = self.hold(entered, false) else {
+            return false;
+        };
+        #[cfg(test)]
+        self.reached(Point::Looking);
+        let awaited = hold.controller().awaits(asking);
+        let view = hold.controller().view();
+        !hold.release(view).locked && awaited
     }
 
     /// Cierra lo que quedara abierto en un controlador cuyo candado envenenó
@@ -304,22 +255,25 @@ impl Shared {
     fn close_poisoned(&self, controller: &mut Controller) {
         log_controller_poisoned(&self.poison_logged);
         controller.lock();
-        self.reader_open.store(false, Ordering::SeqCst);
+        self.gate().withdraw_camera();
     }
 
     /// Revoca sin avisar ni registrar: retira la cámara y cierra el almacén.
-    /// No espera: con una acción a medias deja la marca y responde `Busy`.
+    /// No espera: con una acción a medias responde `Busy`, y es esa acción
+    /// la que lo cierra antes de soltar el controlador.
+    ///
+    /// Anotar la revocación, retirar la cámara y probar el controlador
+    /// ocurren con la puerta tomada. Quien lo tenga en ese instante no ha
+    /// podido soltarlo sin la puerta, así que al ir a soltarlo ve la
+    /// revocación anotada y cierra ([`hold`]).
     pub(crate) fn enforce_lock(&self) -> RevokeLock {
-        // La marca va antes que el permiso: [`Shared::settle`] publica el
-        // permiso y después mira la marca, así que o la ve, o publicó antes
-        // de que este permiso se retire.
-        self.revoked.store(true, Ordering::SeqCst);
-        self.reader_open.store(false, Ordering::SeqCst);
-        // La marca se queda puesta aunque el almacén se cierre aquí mismo:
-        // retirarla podría borrar la de otra revocación que llegue después y
-        // encuentre el candado ocupado. Quien la recoja cerrará un almacén
-        // ya cerrado, que no hace nada.
-        lock_on_revoke(&self.controller, Controller::lock)
+        let mut gate = self.gate();
+        let seen = gate.revoke();
+        lock_on_revoke(&self.controller, |controller| {
+            // El cierre es trabajo: se hace sin la puerta.
+            drop(gate);
+            Hold::over(self, controller, seen).close();
+        })
     }
 
     /// Como [`Shared::enforce_lock`], pero si una acción tiene tomado el
@@ -330,6 +284,8 @@ impl Shared {
         if outcome != RevokeLock::Busy {
             return outcome;
         }
+        #[cfg(test)]
+        self.reached(Point::Waiting);
         let deadline = Instant::now() + patience;
         while Instant::now() < deadline {
             std::thread::sleep(SLEEP_POLL.min(patience));
@@ -360,6 +316,12 @@ impl Shared {
         self.revoke_unannounced(reason);
         announce();
     }
+
+    /// Una prueba puede intercalar algo en este punto del protocolo.
+    #[cfg(test)]
+    fn reached(&self, point: Point) {
+        self.probe.reached(self, point);
+    }
 }
 
 /// El candado envenenado no se recupera y la interfaz sondea cada segundo: el
@@ -371,11 +333,6 @@ fn log_controller_poisoned(logged: &AtomicBool) {
             "Controlador inutilizable tras un fallo anterior"
         );
     }
-}
-
-/// El lector de códigos está en pantalla y el almacén sigue abierto.
-fn reader_open(view: &View) -> bool {
-    !view.locked && matches!(view.screen, Screen::Scan { .. })
 }
 
 #[cfg(test)]

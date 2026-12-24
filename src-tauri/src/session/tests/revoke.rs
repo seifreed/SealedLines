@@ -7,7 +7,7 @@ use sealedlines_diagnostics::testing::{capture, named};
 fn revoke_locks_with_the_mutex_free() {
     let vault = Mutex::new(true);
     let (outcome, events) = capture(|| {
-        let outcome = lock_on_revoke(&vault, |open| *open = false);
+        let outcome = lock_on_revoke(&vault, |mut open| *open = false);
         log_revoke(reason::SUSPEND, outcome);
         outcome
     });
@@ -22,7 +22,7 @@ fn revoke_locks_even_with_a_poisoned_mutex() {
     let vault = Arc::new(Mutex::new(true));
     poison_mutex(&vault, |vault| vault);
     let (outcome, events) = capture(|| {
-        let outcome = lock_on_revoke(&vault, |open| *open = false);
+        let outcome = lock_on_revoke(&vault, |mut open| *open = false);
         log_revoke(reason::WINDOW_CLOSED, outcome);
         outcome
     });
@@ -42,7 +42,7 @@ fn revoke_does_not_wait_for_an_operation_in_progress() {
     let vault = Mutex::new(true);
     let held = vault.lock().unwrap();
     let (outcome, events) = capture(|| {
-        let outcome = lock_on_revoke(&vault, |open| *open = false);
+        let outcome = lock_on_revoke(&vault, |mut open| *open = false);
         log_revoke(reason::SESSION_LOCK, outcome);
         outcome
     });
@@ -55,12 +55,11 @@ fn revoke_does_not_wait_for_an_operation_in_progress() {
 #[test]
 fn revoke_locks_a_real_poisoned_controller() {
     let (_temp, root) = scratch();
-    let shared = Arc::new(shared_over(root));
+    let shared = scanning(&root);
     poison(&shared);
     assert_eq!(shared.enforce_lock(), RevokeLock::Recovered);
-    assert!(shared.revoked.load(Ordering::SeqCst));
-    let mut controller = shared.controller.lock().unwrap_or_else(|e| e.into_inner());
-    assert!(controller.view().locked);
+    assert!(!store_is_open(&shared));
+    assert!(!shared.reader_is_open());
 }
 
 #[test]

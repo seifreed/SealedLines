@@ -37,8 +37,7 @@ fn screens_other_than_the_reader_do_not_ask_for_the_camera() {
 #[test]
 fn revoke_withdraws_the_granted_camera_permission() {
     let (_temp, root) = scratch();
-    let shared = shared_over(root);
-    shared.reader_open.store(true, Ordering::SeqCst);
-    shared.enforce_lock();
-    assert!(!shared.reader_open.load(Ordering::SeqCst));
+    let shared = scanning(&root);
+    assert_eq!(shared.enforce_lock(), RevokeLock::Locked);
+    assert!(!shared.reader_is_open());
 }
