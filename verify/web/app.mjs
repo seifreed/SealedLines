@@ -141,13 +141,33 @@ function listLanguages(select, make) {
 }
 
 /**
- * Soltar un archivo en la zona lo elige; soltarlo fuera no sustituye la página por él.
+ * Lo que se suelta sobre una casilla fuera de la zona lo recibe la propia casilla, como en
+ * cualquier formulario: un archivo en las de petición y ampliación, y texto en la de referencia.
+ * Un archivo sobre la referencia no: el navegador lo abriría en lugar de la página.
+ * @param {DragEvent} event `dragover` o `drop`.
+ * @param {HTMLElement} zone
+ * @returns {boolean}
+ */
+function fieldTakesDrop(event, zone) {
+  const { target, dataTransfer } = event;
+  if (!(target instanceof HTMLInputElement) || zone.contains(target))
+    return false;
+  return target.type === "file" || !dataTransfer?.types.includes("Files");
+}
+
+/**
+ * Soltar un archivo en la zona lo elige; soltarlo fuera de una casilla no sustituye la página
+ * por él.
  * @param {HTMLElement} zone
  * @param {(file: File) => void} choose
  */
 function acceptDrops(zone, choose) {
-  for (const type of ["dragover", "drop"])
-    window.addEventListener(type, (event) => event.preventDefault());
+  /** @param {DragEvent} event */
+  const guard = (event) => {
+    if (!fieldTakesDrop(event, zone)) event.preventDefault();
+  };
+  window.addEventListener("dragover", guard);
+  window.addEventListener("drop", guard);
   zone.addEventListener("drop", (event) => {
     const [file] = event.dataTransfer?.files ?? [];
     if (file) choose(file);
@@ -296,6 +316,9 @@ function main() {
   listen(page, state, () => repaint());
   page.check.addEventListener("click", () => void run());
   repaint();
+  // La plantilla oculta lo que sin guion no tendría rótulos; ya los tiene.
+  for (const element of document.querySelectorAll("[data-needs-script]"))
+    if (element instanceof HTMLElement) element.hidden = false;
   document.documentElement.dataset.ready = String(state.ready);
 }
 
