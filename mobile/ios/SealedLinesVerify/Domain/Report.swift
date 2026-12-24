@@ -77,6 +77,18 @@ struct Report: Equatable, Sendable {
         }
     }
 
+    /// Rechazo con el que la frontera del núcleo contesta, en cualquiera de sus
+    /// funciones, a una entrada que no admite o a un fallo interno. Fuera de un
+    /// veredicto solo se entiende con ese código: lo demás no es una respuesta
+    /// de la lectura ni del cotejo.
+    static func boundaryFailure(_ fields: Fields) throws(Unreadable) -> Report {
+        try fields.only("status", "code")
+        guard try fields.text("status") == "rejected", try fields.name("code") == `internal` else {
+            throw Unreadable()
+        }
+        return rejected(`internal`)
+    }
+
     /// Todas las posiciones del recibo, de la 1 en adelante y sin saltos, como
     /// las escribe el núcleo. Una sola que no se entienda invalida el informe:
     /// saltársela enseñaría como comprobado un recibo distinto del firmado.

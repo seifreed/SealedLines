@@ -42,6 +42,9 @@ struct Comparison: Equatable, Sendable {
         case "unavailable":
             try compared.only("status")
             return Comparison(status: .unavailable, code: "")
+        case "rejected":
+            // La frontera del núcleo no pudo cotejar: nunca es una coincidencia.
+            return failed(try Report.boundaryFailure(compared).code)
         default:
             throw Unreadable()
         }

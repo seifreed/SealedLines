@@ -50,7 +50,7 @@ struct Catalog {
     func plural(_ key: TextKey, _ count: Int) -> String {
         let template = text(key)
         // Las reglas de plural de cada idioma las aplica la plataforma.
-        if template.contains("%#@") {
+        if template.contains("#@") {
             return String(format: template, locale: locale, count)
         }
         return Format.fill(template, [String(count)])

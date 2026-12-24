@@ -73,6 +73,25 @@ struct PrivacyTests {
 struct LocalizationTests {
     private static let languages = Language.offered(among: Catalog.folders())
 
+    @Test func theSevenLanguagesAreOffered() {
+        #expect(Self.languages == Language.allCases)
+    }
+
+    @Test func araneseWritesOneMessageInTheSingular() {
+        let texts = Catalog.of(.aranese)
+
+        #expect(texts.plural(.linesSummaryRevealed, 1) == "1 messatge ara vista")
+        #expect(texts.plural(.linesSummaryRevealed, 2) == "2 messatges ara vista")
+    }
+
+    @Test func cameraPermissionIsExplainedInEveryLanguage() {
+        for folder in Catalog.folders() {
+            let explained = Bundle.main.path(forResource: folder, ofType: "lproj").flatMap(Bundle.init(path:))?
+                .localizedString(forKey: "NSCameraUsageDescription", value: "", table: "InfoPlist")
+            #expect(explained?.isEmpty == false, "\(folder)")
+        }
+    }
+
     @Test(arguments: languages)
     func everyTextExists(language: Language) {
         let texts = Catalog.of(language)
@@ -100,6 +119,14 @@ struct LocalizationTests {
         #expect(texts.text(.errorCode, "PROTO_FORMAT").contains("PROTO_FORMAT"))
         #expect(texts.marked("U+202E").contains("U+202E"))
         #expect(texts.plural(.linesSummaryPrivate, 5).contains("5"))
-        #expect(texts.plural(.linesSummaryRevealed, 1) != texts.plural(.linesSummaryRevealed, 5).replacing("5", with: "1"))
+        // Uno y varios se escriben distinto en los siete idiomas, también en aranés,
+        // para el que la plataforma no trae reglas de plural.
+        for key in [TextKey.linesSummaryRevealed, .linesSummaryPrivate] {
+            let one = texts.plural(key, 1)
+            #expect(one.contains("1"), "\(language.rawValue): «\(one)»")
+            for many in [2, 5] {
+                #expect(one != texts.plural(key, many).replacing(String(many), with: "1"), "\(language.rawValue): «\(one)»")
+            }
+        }
     }
 }

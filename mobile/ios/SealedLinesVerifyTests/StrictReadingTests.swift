@@ -174,6 +174,32 @@ struct StrictReadingTests {
         #expect(event.report?.status == .rejected && event.report?.code == Report.unreadable, "\(json)")
     }
 
+    /// Lo que contesta la frontera del núcleo a una entrada que no admite.
+    @Test func boundaryFailureEndsTheReadingWithTheRejectionOfTheCore() {
+        let event = ScanEvent.parse(Fixtures.contract("rejected-internal.json"))
+
+        #expect(event.status == .complete)
+        #expect(event.report == .rejected(Report.internal))
+    }
+
+    @Test func boundaryFailureOfAComparisonIsAFailureNeverAMatch() {
+        let comparison = Comparison.parse(Fixtures.contract("rejected-internal.json"))
+
+        #expect(comparison.status == .failed)
+        #expect(comparison.code == Report.internal)
+        #expect(Texts.comparison(comparison) == .rejectMobileInternal)
+    }
+
+    @Test(arguments: [
+        "{\"status\":\"rejected\",\"code\":\"PROTO_FORMAT\"}", "{\"status\":\"rejected\"}",
+        "{\"status\":\"rejected\",\"code\":\"MOBILE_INTERNAL\",\"otro\":1}",
+        "{\"status\":\"rejected\",\"code\":7}", "{\"status\":\"verified\",\"receiptId\":\"r\",\"lines\":[{\"position\":1}]}",
+    ])
+    func noOtherVerdictIsAnAnswerToAnImageOrAComparison(json: String) {
+        #expect(ScanEvent.parse(json).report == .rejected(Report.unreadable), "\(json)")
+        #expect(Comparison.parse(json) == .failed(Report.unreadable), "\(json)")
+    }
+
     @Test func missingScanAnswerEndsTheReading() {
         #expect(ScanEvent.parse(nil).report?.code == Report.unreadable)
     }

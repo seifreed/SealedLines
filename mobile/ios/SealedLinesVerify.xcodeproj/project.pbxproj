@@ -188,7 +188,7 @@
 				es,
 				Base,
 				en,
-				ca,
+				"ca-ES",
 				"ca-ES-valencia",
 				eu,
 				gl,

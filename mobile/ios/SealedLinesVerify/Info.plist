@@ -8,7 +8,7 @@
 	     usa la red: no hay excepciones de transporte, esquemas de URL ni servicios en
 	     segundo plano. El texto lo traducen los archivos InfoPlist de cada idioma. -->
 	<key>NSCameraUsageDescription</key>
-	<string>La cámara se usa solo para leer los códigos de la otra pantalla. Las imágenes se analizan en este dispositivo y no se guardan.</string>
+	<string>Leer códigos con la cámara. Las imágenes se analizan aquí y no se guardan.</string>
 	<!-- «Abrir con» y «Compartir» para archivos de intercambio .slines. El archivo se
 	     abre en su sitio, sin copiarlo a la aplicación. -->
 	<key>CFBundleDocumentTypes</key>

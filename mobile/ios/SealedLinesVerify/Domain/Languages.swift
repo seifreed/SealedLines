@@ -24,10 +24,10 @@ enum Language: String, CaseIterable, Sendable {
     }
 
     /// Identificador del idioma cuyas reglas de plural sigue este. La plataforma
-    /// no trae reglas para el occitano y lo trataría como un idioma sin singular:
-    /// el aranés distingue uno y varios igual que el catalán.
+    /// no trae reglas para el occitano y lo trataría como un idioma sin singular
+    /// («1 messatges»): el aranés distingue uno y varios igual que el castellano.
     var pluralRules: String {
-        self == .aranese ? Language.catalan.rawValue : rawValue
+        self == .aranese ? Language.spanish.rawValue : rawValue
     }
 
     /// Idioma al que corresponde una etiqueta BCP 47 o el nombre de una carpeta

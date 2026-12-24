@@ -55,6 +55,10 @@ struct ScanEvent: Equatable, Sendable {
         case "complete":
             try scan.only("status", "report")
             return complete(try Report.read(scan.object("report")))
+        case "rejected":
+            // La frontera del núcleo contesta así a una entrada que no admite o
+            // a un fallo suyo: la lectura termina con ese rechazo.
+            return complete(try Report.boundaryFailure(scan))
         default:
             throw Unreadable()
         }

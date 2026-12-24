@@ -51,15 +51,19 @@ enum Segment: Equatable, Sendable {
     }
 
     /// El mismo conjunto que señala el núcleo (`contracts/shown-text.json`):
-    /// controles salvo el salto de línea y el tabulador, la marca árabe,
-    /// espacios de ancho cero, marcas, inversiones y aislantes de dirección,
-    /// separadores de línea Unicode, operadores invisibles y la marca de orden
-    /// de bytes.
+    /// controles salvo el salto de línea y el tabulador, guion opcional,
+    /// rellenos y separadores que no pintan nada, espacios de ancho cero,
+    /// marcas, inversiones y aislantes de dirección, separadores de línea
+    /// Unicode, operadores invisibles, selectores de variación (salvo los de
+    /// presentación de texto y de emoji, U+FE0E y U+FE0F), la marca de orden de
+    /// bytes, anotaciones interlineales y etiquetas.
     static func mustBeMarked(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.value {
         case 0x0A, 0x09:
             false
-        case 0x00...0x1F, 0x7F...0x9F, 0x061C, 0x200B...0x200F, 0x2028...0x202E, 0x2060...0x2069, 0xFEFF:
+        case 0x00...0x1F, 0x7F...0x9F, 0x00AD, 0x034F, 0x061C, 0x115F...0x1160, 0x17B4...0x17B5,
+            0x180B...0x180F, 0x200B...0x200F, 0x2028...0x202E, 0x2060...0x206F, 0x3164, 0xFE00...0xFE0D,
+            0xFEFF, 0xFFA0, 0xFFF0...0xFFFB, 0x1BCA0...0x1BCA3, 0x1D173...0x1D17A, 0xE0000...0xE0FFF:
             true
         default:
             false

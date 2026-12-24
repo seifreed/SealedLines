@@ -152,10 +152,11 @@ struct LanguagesTests {
     }
 
     @Test func eachLanguageFindsItsOwnFolder() {
-        let folders = ["Base", "en", "es", "ca", "ca-ES-valencia", "eu", "gl", "oc"]
+        let folders = ["Base", "en", "es", "ca-ES", "ca-ES-valencia", "eu", "gl", "oc"]
 
         #expect(Language.offered(among: folders) == Language.allCases)
-        #expect(Language.catalan.folder(among: folders) == "ca")
+        #expect(Language.catalan.folder(among: folders) == "ca-ES")
+        #expect(Language.catalan.folder(among: ["ca-ES", "ca", "ca-ES-valencia"]) == "ca")
         #expect(Language.valencian.folder(among: folders) == "ca-ES-valencia")
         #expect(Language.aranese.folder(among: folders) == "oc")
     }
@@ -172,8 +173,8 @@ struct LanguagesTests {
         #expect(Language.offered(among: ["en", "fr", "eu"]) == [.english, .basque])
     }
 
-    @Test func araneseCountsLikeCatalanAndTheRestLikeThemselves() {
-        #expect(Language.aranese.pluralRules == "ca")
+    @Test func araneseCountsLikeSpanishAndTheRestLikeThemselves() {
+        #expect(Language.aranese.pluralRules == "es")
         #expect(Language.allCases.filter { $0 != .aranese }.allSatisfy { $0.pluralRules == $0.rawValue })
     }
 

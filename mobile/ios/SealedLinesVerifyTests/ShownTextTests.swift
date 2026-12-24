@@ -98,6 +98,12 @@ struct ShownTextTests {
             let first = try #require(ends.first)
             marked.formUnion(first...(ends.count > 1 ? ends[1] : first))
         }
+        let unmarked = try #require((Self.contract()["unmarked"] as? [String: Any])?["codes"] as? [String])
+        for code in unmarked {
+            let value = try #require(UInt32(code.dropFirst(2), radix: 16))
+            #expect(!marked.contains(value), "\(code)")
+            #expect(!Segment.mustBeMarked(try #require(Unicode.Scalar(value))), "\(code)")
+        }
         for value in UInt32(0)...0x10FFFF {
             guard let scalar = Unicode.Scalar(value) else {
                 continue
