@@ -139,6 +139,32 @@ fn imp24_telegram_brackets_inside_a_string_are_not_nesting() {
     );
 }
 
+/// Una comilla escapada no cierra la cadena: los corchetes que la siguen
+/// siguen siendo texto.
+#[test]
+fn imp24_telegram_brackets_after_an_escaped_quote_are_still_inside_the_string() {
+    let text = format!(r#"\"{}"#, "[{".repeat(64));
+    let quoted = message("").replace("Texto ficticio", &text);
+    assert_eq!(
+        telegram(&quoted).unwrap().records()[0].text,
+        format!("\"{}", "[{".repeat(64))
+    );
+}
+
+/// Solo un TXT tiene líneas que citar: el JSON de Telegram numera mensajes.
+#[test]
+fn imp23_only_text_exports_cite_lines_of_the_file() {
+    assert!(Profile::Android.cites_lines());
+    assert!(Profile::Ios.cites_lines());
+    assert!(!Profile::Telegram.cites_lines());
+    assert!(!telegram(&message("")).unwrap().profile().cites_lines());
+    assert!(
+        parse("21/12/26, 9:15 - Iris: Texto")
+            .profile()
+            .cites_lines()
+    );
+}
+
 #[test]
 fn imp24_telegram_invalid_utf8_is_an_encoding_error() {
     assert!(matches!(
