@@ -29,7 +29,12 @@ import type {
 
 const lines = (): Line[] => [
   { kind: "private", position: 1 },
-  { kind: "revealed", position: 2, alias: "A", text: "Texto sintético" },
+  {
+    kind: "revealed",
+    position: 2,
+    alias: [{ text: "A" }],
+    text: [{ text: "Texto " }, { code: "U+202E" }, { text: "sintético" }],
+  },
 ];
 const exposure: Exposure = {
   total: 2,

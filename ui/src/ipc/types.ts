@@ -62,7 +62,13 @@ export interface DemoScript {
 }
 export type Line =
   | { kind: "private"; position: number }
-  | { kind: "revealed"; position: number; alias: string; text: string };
+  | {
+      kind: "revealed";
+      position: number;
+      /** Alias y texto ya partidos por el núcleo: el carácter señalado no cruza. */
+      alias: Segment[];
+      text: Segment[];
+    };
 export interface CaseView {
   receipt_id: string;
   label: string | null;

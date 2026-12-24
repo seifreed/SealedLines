@@ -1,6 +1,7 @@
 import { useFormat, useMessages } from "../i18n/I18nProvider";
 import type { Line } from "../ipc/types";
 import { pos } from "../lib/format";
+import { Segments, useShownText } from "./Segments";
 
 type Revealed = Extract<Line, { kind: "revealed" }>;
 
@@ -29,14 +30,15 @@ function Mark({ position, marks }: { position: number; marks: Marks }) {
 function RevealedLine({ line, marks }: { line: Revealed; marks: Marks }) {
   const t = useMessages().lines;
   const format = useFormat();
+  const shown = useShownText();
   return (
     <div>
       <span className="alias">
-        {format.text(t.alias, { alias: line.alias })}
+        {format.text(t.alias, { alias: shown(line.alias) })}
       </span>
       <Mark position={line.position} marks={marks} />
       <p className="body" dir="auto">
-        {line.text}
+        <Segments segments={line.text} />
       </p>
     </div>
   );
