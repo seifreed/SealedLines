@@ -57,7 +57,7 @@ class LumaFrameTest {
 
     /** Hallazgo M5: la cámara entrega otro tamaño que el pedido. */
     @ParameterizedTest
-    @CsvSource({"4, 2", "3, 3", "2, 2", "3, 1", "1, 1", "0, 0", "640, 480"})
+    @CsvSource({"4, 2", "3, 3", "2, 2", "3, 1", "1, 1", "0, 0", "640, 480", "2, 3", "6, 1", "1, 6"})
     void imageOfAnotherSizeIsRefusedAndNothingIsCopied(int width, int height) {
         frame.take(new Picture(3, 2, 10));
         Picture other = new Picture(width, height, 100);

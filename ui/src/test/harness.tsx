@@ -26,7 +26,7 @@ import type {
 
 /**
  * Las pruebas hacen de núcleo: escriben la proyección como viaja, con los
- * campo que la interfaz no lee (`error_code`) a la vista.
+ * campos que la interfaz no lee (`error_code`) a la vista.
  */
 export type View = WireView;
 export type { Screen, ScreenOf };

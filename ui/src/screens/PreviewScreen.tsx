@@ -15,7 +15,7 @@ import type { Form } from "../state/useForms";
  * salida va a un archivo lleva el nombre que se propone para él: el de
  * `files` que corresponde a la clase de salida que dice el núcleo.
  */
-export function outcome(
+function outcome(
   preview: Preview,
   all: boolean,
   codes: boolean,

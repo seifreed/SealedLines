@@ -185,8 +185,10 @@ impl Shared {
     /// Revoca sin avisar ni registrar: retira la cámara y cierra el almacén.
     /// No espera: con una acción a medias deja la marca y responde `Busy`.
     pub(crate) fn enforce_lock(&self) -> RevokeLock {
-        self.reader_open.store(false, Ordering::SeqCst);
+        // La marca va antes que el permiso: así `settle`, que publica el
+        // permiso y después mira la marca, nunca la pasa por alto.
         self.revoked.store(true, Ordering::SeqCst);
+        self.reader_open.store(false, Ordering::SeqCst);
         lock_on_revoke(&self.controller, Controller::lock)
     }
 

@@ -16,20 +16,22 @@ final class LumaFrame {
         void row(int row, byte[] into, int offset);
     }
 
+    private final int width;
+    private final int height;
     private final byte[] luma;
 
     LumaFrame(int width, int height) {
+        this.width = width;
+        this.height = height;
         this.luma = new byte[width * height];
     }
 
     /**
-     * Copia la luminancia de la imagen. `false` si no tiene los píxeles
-     * pedidos: entonces no se copia nada y lo que había queda como estaba.
+     * Copia la luminancia de la imagen. `false` si no tiene el ancho y el
+     * alto pedidos: entonces no se copia nada y lo que había queda como estaba.
      */
     boolean take(Source image) {
-        int width = image.width();
-        int height = image.height();
-        if (luma.length != width * height) {
+        if (image.width() != width || image.height() != height) {
             return false;
         }
         for (int row = 0; row < height; row++) {

@@ -1,5 +1,7 @@
 //! Construcción de la aplicación: registro de diagnóstico, estado compartido,
 //! ventana, vigilancia de sesión y permisos de la vista web.
+#[cfg(target_os = "linux")]
+use crate::ipc::MAIN_WINDOW;
 use crate::ipc::{self, Shared, notify, reason};
 use crate::{LOG_TARGET, camera, lifecycle, watchdog};
 use sealedlines_desktop::UiEvent;
