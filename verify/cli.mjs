@@ -31,6 +31,11 @@ const EXIT_USAGE = 2;
 const FILE_COUNTS = [1, 3];
 const JSON_INDENT = 2;
 const OPTION_PREFIX = "--";
+/** Opciones de la orden. Ninguna puede ocupar el lugar del valor de `--receipt-id`. */
+const SHOW_TEXT = "--show-text";
+const HELP = "--help";
+const RECEIPT_ID = "--receipt-id";
+const OPTIONS = [SHOW_TEXT, HELP, RECEIPT_ID];
 
 /**
  * Única línea de error: texto constante, código estable e índice de archivo. Nunca incluye
@@ -47,22 +52,34 @@ function fail(code, file = null) {
 }
 
 /**
+ * Valor de `--receipt-id`: el argumento siguiente, que así deja de leerse como opción o archivo.
+ * Una referencia es base64url y puede empezar por «--»: solo se rechazan las opciones de la
+ * orden, porque ahí lo que falta es el valor.
+ * @param {Iterator<string, undefined>} pending Argumentos que quedan por leer.
+ * @returns {string | null} `null` si no hay valor.
+ */
+function referenceAfter(pending) {
+  const value = pending.next().value;
+  return !value || OPTIONS.includes(value) ? null : value;
+}
+
+/**
  * Interpreta la línea de órdenes.
  * @param {string[]} args
  * @returns {Options | null} `null` ante cualquier uso incorrecto: opción desconocida,
- *   `--receipt-id` repetido o sin valor, o un número de archivos distinto de uno o tres.
+ *   `--receipt-id` repetido, sin valor o seguido de otra opción de la orden, o un número de
+ *   archivos distinto de uno o tres.
  */
 function parse(args) {
   /** @type {Options} */
   const options = { show: false, expected: null, help: false, files: [] };
   const pending = args.values();
   for (const arg of pending) {
-    if (arg === "--show-text") options.show = true;
-    else if (arg === "--help") options.help = true;
-    else if (arg === "--receipt-id") {
-      // El valor es el argumento siguiente, que así deja de leerse como opción o archivo.
-      const value = pending.next().value;
-      if (options.expected !== null || !value) return null;
+    if (arg === SHOW_TEXT) options.show = true;
+    else if (arg === HELP) options.help = true;
+    else if (arg === RECEIPT_ID) {
+      const value = referenceAfter(pending);
+      if (options.expected !== null || value === null) return null;
       options.expected = value;
     } else if (arg.startsWith(OPTION_PREFIX)) return null;
     else options.files.push(arg);
