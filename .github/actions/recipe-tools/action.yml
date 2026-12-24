@@ -2,7 +2,7 @@ name: Herramientas de análisis de las recetas
 description: >-
   ShellCheck y actionlint en la versión fijada en scripts/tools.properties, descargados de su
   release para Linux x64. Cada archivo se comprueba contra la huella SHA-256 fijada antes de
-  extraerlo: una release sustituida no llega a ejecutarse.
+  extraerlo: una release sustituida no llega a ejecutarse. Quedan en /usr/local/bin.
 runs:
   using: composite
   steps:
@@ -14,21 +14,23 @@ runs:
           echo "Estas herramientas solo están fijadas para Linux x64." >&2
           exit 1
         fi
-        tools="$RUNNER_TEMP/recipe-tools"
-        mkdir -p "$tools/bin"
-        cd "$tools"
+        work="$RUNNER_TEMP/recipe-tools"
+        mkdir -p "$work"
+        cd "$work"
 
         shellcheck=$(sh "$GITHUB_WORKSPACE/scripts/version.sh" shellcheck)
+        sum=$(sh "$GITHUB_WORKSPACE/scripts/version.sh" shellcheck-linux-x86_64-sha256)
         archive="shellcheck-v$shellcheck.linux.x86_64.tar.xz"
         curl --proto '=https' --tlsv1.2 -fsSLO "https://github.com/koalaman/shellcheck/releases/download/v$shellcheck/$archive"
-        echo "$(sh "$GITHUB_WORKSPACE/scripts/version.sh" shellcheck-linux-x86_64-sha256)  $archive" | sha256sum --check --strict
-        tar -xJf "$archive" --strip-components=1 -C bin "shellcheck-v$shellcheck/shellcheck"
+        echo "$sum  $archive" | sha256sum --check --strict
+        tar -xJf "$archive" --strip-components=1 "shellcheck-v$shellcheck/shellcheck"
 
         actionlint=$(sh "$GITHUB_WORKSPACE/scripts/version.sh" actionlint)
+        sum=$(sh "$GITHUB_WORKSPACE/scripts/version.sh" actionlint-linux-amd64-sha256)
         archive="actionlint_${actionlint}_linux_amd64.tar.gz"
         curl --proto '=https' --tlsv1.2 -fsSLO "https://github.com/rhysd/actionlint/releases/download/v$actionlint/$archive"
-        echo "$(sh "$GITHUB_WORKSPACE/scripts/version.sh" actionlint-linux-amd64-sha256)  $archive" | sha256sum --check --strict
-        tar -xzf "$archive" -C bin actionlint
+        echo "$sum  $archive" | sha256sum --check --strict
+        tar -xzf "$archive" actionlint
 
-        # Ruta del propio ejecutor: nada de lo que escribe este paso viene de fuera.
-        echo "$tools/bin" >> "$GITHUB_PATH"
+        # /usr/local/bin va antes que /usr/bin, donde el ejecutor trae su propio ShellCheck.
+        sudo install -m 0755 shellcheck actionlint /usr/local/bin/
