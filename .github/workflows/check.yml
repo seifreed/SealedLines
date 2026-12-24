@@ -97,6 +97,10 @@ jobs:
   android:
     # Bloqueante: una APK que no compila, no pasa Android Lint o pide otro permiso es un fallo.
     uses: ./.github/workflows/android.yml
+  ios:
+    # Bloqueante: el verificador de iPhone que no compila o no pasa sus pruebas en el simulador es
+    # un fallo. No sale ninguna aplicación: sin firma no se puede instalar en un teléfono.
+    uses: ./.github/workflows/ios.yml
   sbom:
     # Valida y puntúa el inventario de cada destino. Si un destino no llegó a compilar, `native`
     # ya ha fallado; aquí se revisan los que sí, para no perder su resultado.
