@@ -180,9 +180,11 @@ it("F01: la búsqueda acompaña a la paginación, el tramo se envía tal cual y 
   const search = await screen.findByLabelText<HTMLInputElement>(
     "Buscar en este archivo",
   );
-  // El núcleo devuelve la lista con la búsqueda que la produjo.
+  await user.type(search, "ficticio");
+  // El núcleo devuelve la lista con la búsqueda que la produjo. Se prepara con
+  // el texto ya escrito: una vista que llegara a media escritura la sustituiría.
   state.view = page("ficticio");
-  await user.type(search, "ficticio{Enter}");
+  await user.type(search, "{Enter}");
   expect(search.value).toBe("ficticio");
   await user.click(screen.getByRole("button", { name: "Siguiente" }));
   await user.click(screen.getByRole("button", { name: "Anterior" }));

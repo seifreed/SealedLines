@@ -115,6 +115,16 @@ if [ -n "$device" ]; then
         ;;
     esac
   fi
+  # Varias pruebas necesitan que la ventana de la aplicación reciba el foco y la
+  # tecla Atrás. En un emulador recién arrancado y lento puede quedar encima un
+  # diálogo del sistema («… no responde») que se lo quita: se cierra antes de
+  # empezar y se deja escrito quién tiene el foco, antes y si las pruebas fallan.
+  focus() {
+    "$adb" shell dumpsys window 2>/dev/null | tr -d '\r' | grep -E 'mCurrentFocus|mFocusedApp' || true
+  }
+  printf '%s\n' "Foco del dispositivo antes de las pruebas:"
+  focus
+  "$adb" shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
 fi
 case "$(uname -s)" in
   Darwin) host=darwin-x86_64 ;;
@@ -147,7 +157,14 @@ rm -rf "$results"
 # shellcheck disable=SC2086 # $lint y $device van vacíos o con una sola tarea.
 (cd mobile/android && ANDROID_HOME=$sdk ./gradlew --no-daemon \
   --project-cache-dir "$root/target/android/gradle" \
-  testDebugUnitTest assembleDebug assembleDebugAndroidTest $lint $device)
+  testDebugUnitTest assembleDebug assembleDebugAndroidTest $lint $device) || {
+  status=$?
+  if [ -n "$device" ]; then
+    printf '%s\n' "Foco del dispositivo tras el fallo:" >&2
+    focus >&2
+  fi
+  exit "$status"
+}
 if [ -n "$device" ]; then
   # Gradle ya ha fallado si alguna prueba falla. Falta lo que da por bueno: que
   # no haya ninguna ejecutada o que las de cámara se hayan omitido. Lo decide
