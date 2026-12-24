@@ -1,7 +1,7 @@
 //! Vista de consentimiento: lo que se revisa antes de aprobar una salida o
 //! aceptar una entrada.
 use super::line::{Exposure, Line, revealed_positions, shown_lines};
-use sealedlines_protocol::{Operation, SourceCase, SourcePreview, VisibleLine};
+use sealedlines_protocol::{Operation, SourceCase, SourcePreview};
 use serde::Serialize;
 
 /// Para qué se revisa una salida o una entrada antes de confirmarla.
@@ -66,23 +66,17 @@ impl PreviewView {
         // El informe cuenta mensajes del tramo; las dos columnas enseñan el
         // recibo como lo tiene quien recibe, con las mismas posiciones.
         let span = shown_lines(source.span_with(preview.cumulative()));
+        let lines = shown_lines(preview.output().to_vec());
         Self {
             exposure: Some(Exposure::from_lines(&span)),
             id: String::new(),
             purpose,
             receipt_id: source.receipt_id().into(),
             label: Some(source.recipient_label().into()),
-            lines: preview.output().iter().cloned().map(Line::from).collect(),
+            positions: revealed_positions(&lines),
+            lines,
             cumulative: shown_lines(source.receipt_with(preview.cumulative())),
             authorized: preview.cumulative().to_vec(),
-            positions: preview
-                .output()
-                .iter()
-                .filter_map(|l| match l {
-                    VisibleLine::Revealed { position, .. } => Some(*position),
-                    VisibleLine::Private { .. } => None,
-                })
-                .collect(),
             all_visible: preview.all_visible(),
             previously_denied: preview.previously_denied(),
         }

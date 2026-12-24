@@ -11,12 +11,22 @@ pub const IDLE_LIMIT: Duration = Duration::from_secs(300);
 /// que el dominio da a la vista previa que hay detrás.
 pub const TICKET_LIFETIME: Duration = PREVIEW_LIFETIME;
 
+/// Retroceso de la hora de pared que se tolera sin cerrar la sesión: lo que
+/// corrige de un salto un ajuste de hora (NTP), que solo llega a saltar
+/// hacia atrás cuando el desfase pasa de décimas de segundo y rara vez de
+/// unos pocos segundos. Más que esto ya no es un ajuste: alguien cambió la
+/// hora, o el reloj no es de fiar. Tolerarlo retrasa el bloqueo por
+/// inactividad, como mucho, este mismo margen. Motivo y alternativas:
+/// docs/decisions/0033.
+pub const CLOCK_SLACK: Duration = Duration::from_secs(5);
+
 /// Por qué una sesión abierta debe cerrarse sin que nadie lo pida.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AutoLock {
     /// Pasó [`IDLE_LIMIT`] sin actividad de la persona.
     Idle,
-    /// El reloj del sistema retrocedió: la inactividad no se puede medir.
+    /// El reloj del sistema retrocedió más de [`CLOCK_SLACK`]: la
+    /// inactividad no se puede medir.
     ClockWentBack,
 }
 impl AutoLock {
@@ -47,9 +57,13 @@ impl Activity {
     /// Si un almacén abierto debe cerrarse ya, y por qué. Deja el único
     /// evento del bloqueo automático: lo anota quien lo decide.
     pub fn auto_lock(&self, clock: &dyn Clock) -> Option<AutoLock> {
-        let reason = match clock.wall().checked_sub(self.last) {
+        let now = clock.wall();
+        let reason = match now.checked_sub(self.last) {
             Some(idle) if idle < IDLE_LIMIT => return None,
             Some(_) => AutoLock::Idle,
+            // Un ajuste de hora, no una manipulación: la sesión sigue y la
+            // inactividad se cuenta desde la misma última actividad.
+            None if self.last.saturating_sub(now) <= CLOCK_SLACK => return None,
             None => AutoLock::ClockWentBack,
         };
         match reason {
@@ -91,12 +105,52 @@ impl TicketRefusal {
     }
 }
 
+/// Hora de pared en que se enseñó una vista de consentimiento: de ella sale
+/// si sigue vigente.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Shown(Duration);
+impl Shown {
+    /// La vista sigue vigente: ni caducó ni se enseñó «después» de ahora,
+    /// que delataría un reloj que retrocedió.
+    fn check(self, clock: &dyn Clock) -> Result<(), TicketRefusal> {
+        let fresh = clock
+            .wall()
+            .checked_sub(self.0)
+            .is_some_and(|age| age < TICKET_LIFETIME);
+        if fresh {
+            Ok(())
+        } else {
+            Err(TicketRefusal::Expired)
+        }
+    }
+}
+
 /// Vista de consentimiento enseñada, con lo que espera a la decisión.
 struct Ticket<P> {
     id: String,
-    /// Hora de pared en que se enseñó.
-    shown: Duration,
+    shown: Shown,
     pending: P,
+}
+impl<P> Ticket<P> {
+    /// La decisión cita esta vista y a tiempo.
+    fn check(&self, id: &str, clock: &dyn Clock) -> Result<(), TicketRefusal> {
+        if self.id != id {
+            return Err(TicketRefusal::Mismatch);
+        }
+        self.shown.check(clock)
+    }
+}
+
+/// Vigencia de una vista ya canjeada. Entre canjearla y usar lo pendiente
+/// puede pasar tiempo, porque la decisión aún pregunta algo a la persona
+/// (dónde guardar): antes de usarlo se confirma que la vista sigue a tiempo.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Validity(Shown);
+impl Validity {
+    /// La vista canjeada sigue a tiempo. Un rechazo deja el único evento.
+    pub fn confirm(self, clock: &dyn Clock) -> Result<(), TicketRefusal> {
+        self.0.check(clock).map_err(refused)
+    }
 }
 
 /// La vista de consentimiento en curso, si la hay. Ata cada decisión a lo
@@ -115,7 +169,7 @@ impl<P> Consent<P> {
     pub fn show(&mut self, id: String, pending: P, clock: &dyn Clock) {
         self.ticket = Some(Ticket {
             id,
-            shown: clock.wall(),
+            shown: Shown(clock.wall()),
             pending,
         });
     }
@@ -123,34 +177,26 @@ impl<P> Consent<P> {
     pub fn withdraw(&mut self) {
         self.ticket = None;
     }
-    /// Lo que espera a la decisión que cita `id`, sin gastar la vista: para
-    /// saber si sirve antes de pedir nada más a la persona.
-    pub fn check(&self, id: &str, clock: &dyn Clock) -> Result<&P, TicketRefusal> {
-        let ticket = self.ticket.as_ref().ok_or(TicketRefusal::Missing)?;
-        if ticket.id != id {
-            return Err(TicketRefusal::Mismatch);
-        }
-        let fresh = clock
-            .wall()
-            .checked_sub(ticket.shown)
-            .is_some_and(|age| age < TICKET_LIFETIME);
-        if fresh {
-            Ok(&ticket.pending)
-        } else {
-            Err(TicketRefusal::Expired)
-        }
-    }
     /// Canjea la vista: entrega lo pendiente si la decisión cita esta vista
     /// y a tiempo. Valga o no, la vista queda gastada, y un rechazo deja el
     /// único evento.
     pub fn redeem(&mut self, id: &str, clock: &dyn Clock) -> Result<P, TicketRefusal> {
-        let checked = self.check(id, clock).map(|_| ());
-        let ticket = self.ticket.take();
-        match (checked, ticket) {
-            (Ok(()), Some(ticket)) => Ok(ticket.pending),
-            (Ok(()), None) => Err(refused(TicketRefusal::Missing)),
-            (Err(refusal), _) => Err(refused(refusal)),
-        }
+        self.redeem_early(id, clock).map(|(pending, _)| pending)
+    }
+    /// Canjea la vista para una decisión que aún tiene que preguntar algo a
+    /// la persona. Entrega lo pendiente ya, para saber qué se decide antes
+    /// de preguntar, y la vigencia que habrá que confirmar al usarlo.
+    pub fn redeem_early(
+        &mut self,
+        id: &str,
+        clock: &dyn Clock,
+    ) -> Result<(P, Validity), TicketRefusal> {
+        let ticket = self
+            .ticket
+            .take()
+            .ok_or_else(|| refused(TicketRefusal::Missing))?;
+        ticket.check(id, clock).map_err(refused)?;
+        Ok((ticket.pending, Validity(ticket.shown)))
     }
 }
 

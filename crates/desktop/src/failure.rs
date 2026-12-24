@@ -23,8 +23,6 @@ const UI_MONITOR: &str = "UI_MONITOR";
 const UI_DIRECTORY: &str = "UI_DIRECTORY";
 /// El archivo de intercambio es de un tipo que este modo no abre.
 const UI_EXCHANGE_KIND: &str = "UI_EXCHANGE_KIND";
-/// Fallo interno del ejemplo ficticio.
-const DEMO_INTERNAL: &str = "DEMO_INTERNAL";
 /// El verificador del ejemplo aceptó una copia que debía rechazar.
 const DEMO_VERIFIER: &str = "DEMO_VERIFIER";
 
@@ -178,8 +176,6 @@ impl From<DemoError> for Failure {
     fn from(error: DemoError) -> Self {
         match error {
             DemoError::Protocol(error) => error.into(),
-            DemoError::NoRequest => fail(DEMO_INTERNAL, Refusal::DemoNoRequest),
-            DemoError::NoDelivery => fail(DEMO_INTERNAL, Refusal::DemoNoDelivery),
             DemoError::NotGranted => fail(UI_STATE, Refusal::DemoNotGranted),
             DemoError::VerifierAccepted => fail(DEMO_VERIFIER, Refusal::DemoVerifier),
         }

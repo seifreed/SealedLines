@@ -52,7 +52,7 @@ const refusals = {
   no_import: "Importa una conversación",
   no_demo: "Abre el ejemplo ficticio",
   no_case: "Abre un expediente",
-  no_range: "Prepara un tramo",
+  no_draft: "Prepara un tramo",
   no_codes: "No hay códigos en pantalla",
   review_range: "Revisa el tramo",
   review_selection: "Vuelve a revisar la selección",
@@ -75,8 +75,6 @@ const refusals = {
   directory: "No se puede preparar el directorio privado",
   phrase_policy:
     "Revisa la frase y su confirmación ({min_chars} caracteres a {max_bytes} bytes)",
-  demo_no_request: "Petición ausente",
-  demo_no_delivery: "Entrega ausente",
   demo_not_granted: "Autoriza primero el contexto ficticio",
   demo_verifier: "El ensayo no ha conservado la lectura válida",
   format: "No se puede leer esta entrega",

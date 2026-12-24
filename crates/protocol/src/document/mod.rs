@@ -112,6 +112,12 @@ fn because(reason: &'static str, error: Error) -> Rejection {
     }
 }
 
+/// Un documento del formato tal como lo guarda una instantánea: son JSON o
+/// JWT compactos, texto UTF-8, y se guardan como texto dentro de ella.
+pub(crate) fn stored_text(document: &[u8]) -> Result<String, Error> {
+    String::from_utf8(document.to_vec()).map_err(|_| Error::Format)
+}
+
 /// Devuelve JSON no verificado. No debe proyectarse a una vista de mensajes.
 pub(crate) fn read_document(document: Document, bytes: &[u8]) -> Result<Value, Error> {
     match read_inner(document, bytes) {

@@ -12,7 +12,7 @@ impl Controller {
         let current = self.session.mode.map(DesktopMode::core);
         let wipe = Wipe::confirm(scope.core(), current, confirmed)?;
         // Primero se cierra el almacén y se vacía la memoria; después, el disco.
-        self.lock();
+        self.start_over();
         self.session.mode = None;
         self.display.screen = Screen::Home {};
         self.display.notice = None;

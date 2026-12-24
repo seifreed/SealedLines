@@ -2,7 +2,7 @@
 //! línea a línea. El orden de las fechas lo resuelve `calendar`.
 use super::{
     DateOrder, Profile, Record, Rejection, Warning,
-    calendar::{Stamp, check_calendar, proven_order},
+    calendar::{Stamp, check_calendar, fields_exist, proven_order},
     decode, direction_mark, invisible, label_edge, markers,
 };
 use crate::limits::RECORD_LIMIT;
@@ -147,7 +147,7 @@ impl Reader {
             warnings,
             // En iOS, U+200E al inicio del cuerpo señala un aviso o
             // marcador escrito por la aplicación, no por la persona.
-            manual_barrier: header.shape.profile == Profile::Ios && body.starts_with('\u{200e}'),
+            barred: header.shape.profile == Profile::Ios && body.starts_with('\u{200e}'),
             identity: None,
             stamp: Some(header.stamp),
         });
@@ -254,13 +254,24 @@ fn read_header(
             comma: captures.get(COMMA).is_some(),
             meridiem: afternoon.is_some(),
         },
-        Stamp {
+        dated(Stamp {
             first,
             second,
             year,
             clock,
-        },
+        })?,
     )))
+}
+
+/// La fecha de una cabecera, si ninguno de sus campos es cero: un día, un mes
+/// o un año a cero no existen con ningún orden, y el archivo se rechaza aquí
+/// en lugar de esperar a que alguien fije el orden.
+fn dated(stamp: Stamp) -> Result<Stamp, Rejection> {
+    if fields_exist(stamp) {
+        Ok(stamp)
+    } else {
+        Err(Rejection::Date)
+    }
 }
 
 /// `Some(true)` si el año va primero, `Some(false)` si va al final y `None`

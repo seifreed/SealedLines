@@ -14,7 +14,7 @@ use sealedlines_app::{
     OperationId,
     drafting::Drafting,
     import::IncomingDelivery,
-    policy::{Activity, Consent},
+    policy::{Activity, Consent, Validity},
     ports::{AnyStore, CaseIndex, Exchange, OpenStore, SourceStore, ViewerStore},
 };
 use sealedlines_protocol::{SourceCase, SourcePreview};
@@ -79,6 +79,10 @@ pub(super) struct Focus {
     pub(super) ticket: Consent<Pending>,
 }
 
+/// La vista de consentimiento falta, caducó o no es la que se decide.
+fn stale_ticket() -> Failure {
+    fail(UI_TICKET, Refusal::ReviewSelection)
+}
 fn locked() -> Failure {
     fail(UI_LOCKED, Refusal::UnlockFirst)
 }
@@ -203,16 +207,27 @@ impl Controller {
         self.focus
             .ticket
             .redeem(id, &*self.adapters.clock)
-            .map_err(|_| fail(UI_TICKET, Refusal::ReviewSelection))
+            .map_err(|_| stale_ticket())
     }
-    /// Para qué es la vista que cita la decisión, sin gastarla: así se sabe
-    /// si sirve antes de pedir a la persona dónde guardar nada. Si no vale,
-    /// queda gastada y rechazada como al canjearla.
-    pub(super) fn ticket_purpose(&mut self, id: &str) -> Result<Purpose, Failure> {
-        if let Ok(pending) = self.focus.ticket.check(id, &*self.adapters.clock) {
-            return Ok(pending.purpose());
-        }
-        self.ticket(id).map(|pending| pending.purpose())
+    /// Canjea la vista de una decisión que aún va a preguntar dónde guardar.
+    /// Lo pendiente se entrega ya: así se sabe si la vista sirve antes de
+    /// abrir ningún diálogo, y la decisión trabaja solo con lo que le
+    /// corresponde. La vigencia se confirma con [`Controller::in_time`]
+    /// cuando la persona contesta.
+    pub(super) fn ticket_before_asking(
+        &mut self,
+        id: &str,
+    ) -> Result<(Pending, Validity), Failure> {
+        self.focus
+            .ticket
+            .redeem_early(id, &*self.adapters.clock)
+            .map_err(|_| stale_ticket())
+    }
+    /// La vista canjeada antes de preguntar sigue a tiempo.
+    pub(super) fn in_time(&self, validity: Validity) -> Result<(), Failure> {
+        validity
+            .confirm(&*self.adapters.clock)
+            .map_err(|_| stale_ticket())
     }
     /// Enseña la vista de consentimiento y guarda lo que queda por decidir.
     pub(super) fn show_ticket(&mut self, pending: Pending, mut view: PreviewView) {

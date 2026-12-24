@@ -7,7 +7,7 @@ mod outbox;
 mod schema;
 
 use error::Failure;
-pub(crate) use lockfile::lock_file;
+pub(crate) use lockfile::{lock_file, take_lock};
 pub(crate) use open::{announce_current, apply_key, phrase_opens, refuse_as_wrong_phrase};
 pub(crate) use sealedlines_app::{Mode, VaultError};
 

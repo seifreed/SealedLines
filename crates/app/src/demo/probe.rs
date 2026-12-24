@@ -4,7 +4,7 @@ use super::Demo;
 use crate::test_support::DemoFiles;
 
 impl DemoFiles for Demo {
-    fn files(&self) -> &[Vec<u8>] {
-        &self.deliveries
+    fn files(&self) -> Vec<&[u8]> {
+        self.deliveries().map(Vec::as_slice).collect()
     }
 }

@@ -4,7 +4,7 @@ use super::{
     Comparison, ImportResult, LOG_TARGET, Origin, ViewerCase, request::ContextRequest,
     verify_initial_from,
 };
-use crate::{Envelope, Error, Operation};
+use crate::{Envelope, Error, Operation, document::stored_text};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
@@ -151,11 +151,6 @@ impl ViewerCase {
             }
         }
     }
-}
-
-/// Los sobres son JSON: se guardan como texto dentro de la instantánea.
-fn stored_text(envelope: &[u8]) -> Result<String, Error> {
-    String::from_utf8(envelope.to_vec()).map_err(|_| Error::Format)
 }
 
 /// El almacén guarda la revisión en una columna entera con signo.

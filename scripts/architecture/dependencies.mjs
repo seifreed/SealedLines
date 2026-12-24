@@ -77,7 +77,6 @@ export const RULES = new Map([
         "rusqlite",
         "tempfile",
         "tracing",
-        "uuid",
         "windows-sys",
         "zeroize",
       ],

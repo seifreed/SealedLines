@@ -49,7 +49,7 @@ const refusals: Catalog["core"]["refusals"] = {
   no_import: "Import a conversation",
   no_demo: "Open the fictional example",
   no_case: "Open a case file",
-  no_range: "Prepare a range",
+  no_draft: "Prepare a range",
   no_codes: "There are no codes on screen",
   review_range: "Review the range",
   review_selection: "Review the selection again",
@@ -71,8 +71,6 @@ const refusals: Catalog["core"]["refusals"] = {
   directory: "The private directory cannot be prepared",
   phrase_policy:
     "Check the passphrase and its confirmation ({min_chars} characters to {max_bytes} bytes)",
-  demo_no_request: "Request missing",
-  demo_no_delivery: "Delivery missing",
   demo_not_granted: "Authorise the fictional context first",
   demo_verifier: "The trial did not keep the valid reading",
   format: "This delivery cannot be read",

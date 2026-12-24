@@ -141,7 +141,9 @@ fn watch_power(handle: &tauri::AppHandle, shared: &Shared, was_reading: bool) ->
             );
             shared.revoke(handle, reason::MONITOR_LOST);
         } else {
-            // Misma revocación que antes en cada vuelta, ya anotada.
+            // Misma revocación que antes en cada vuelta, ya anotada. Sin
+            // almacén abierto el núcleo no toca nada: el ejemplo ficticio,
+            // que no usa ninguno, sigue en pantalla.
             shared.enforce_lock();
             let _ = handle.emit(UiEvent::PrivacyLock.name(), ());
         }

@@ -51,10 +51,6 @@ pub struct Script {
 pub enum DemoError {
     /// Rechazo del dominio.
     Protocol(Error),
-    /// No hay petición pendiente que decidir.
-    NoRequest,
-    /// No hay ninguna entrega que alterar.
-    NoDelivery,
     /// Aún no se ha autorizado el contexto ficticio.
     NotGranted,
     /// El verificador aceptó una copia que debía rechazar.
@@ -99,15 +95,28 @@ pub enum Step {
     Idle,
 }
 
+/// Por dónde va el ejemplo, con lo que cada paso necesita: la petición solo
+/// existe como pendiente mientras espera la decisión de la fuente.
+enum Progress {
+    /// Entrega inicial hecha; el lector aún puede pedir.
+    Delivered,
+    /// El lector pidió: esta petición espera la decisión de la fuente.
+    Requested(Vec<u8>),
+    /// Ampliación incorporada.
+    Granted,
+}
+
 /// Estado del ejemplo ficticio: una fuente y un lector sintéticos en memoria.
 pub struct Demo {
-    /// Entregas que la fuente ha emitido, en orden.
-    deliveries: Vec<Vec<u8>>,
+    /// Entrega inicial: el ejemplo empieza con ella.
+    initial: Vec<u8>,
+    /// Ampliaciones que la fuente ha concedido después, en orden.
+    grants: Vec<Vec<u8>>,
     source: SourceCase,
     viewer: ViewerCase,
-    /// Petición del lector pendiente de decisión.
-    request: Option<Vec<u8>>,
-    stage: Stage,
+    progress: Progress,
+    /// Última petición ya decidida, que el destinatario conserva.
+    answered: Option<Vec<u8>>,
 }
 
 /// Conversación sintética del ejemplo.
@@ -157,21 +166,39 @@ impl Demo {
         let initial = deliver(&mut source, tools.clock)?;
         let viewer = ViewerCase::open(verify_initial(&initial)?);
         Ok(Self {
-            deliveries: vec![initial],
+            initial,
+            grants: Vec::new(),
             source,
             viewer,
-            request: None,
-            stage: Stage::Delivered,
+            progress: Progress::Delivered,
+            answered: None,
         })
     }
     /// Etapa en la que está el ejemplo.
     pub fn stage(&self) -> Stage {
-        self.stage
+        match self.progress {
+            Progress::Delivered => Stage::Delivered,
+            Progress::Requested(_) => Stage::Requested,
+            Progress::Granted => Stage::Granted,
+        }
+    }
+    /// Entregas que la fuente ha emitido, en orden: la inicial y las
+    /// ampliaciones.
+    fn deliveries(&self) -> impl Iterator<Item = &Vec<u8>> {
+        std::iter::once(&self.initial).chain(&self.grants)
+    }
+    /// La petición del lector: la pendiente o, si no la hay, la última ya
+    /// decidida.
+    fn request(&self) -> Option<&Vec<u8>> {
+        match &self.progress {
+            Progress::Requested(request) => Some(request),
+            Progress::Delivered | Progress::Granted => self.answered.as_ref(),
+        }
     }
     /// Posiciones ya entregadas que la fuente ficticia tiene delante mientras
     /// decide; fuera de ese paso no hay nada que señalar.
     pub fn authorized(&self) -> Vec<u16> {
-        if self.stage == Stage::Requested {
+        if self.stage() == Stage::Requested {
             self.source.authorized()
         } else {
             Vec::new()
@@ -179,7 +206,7 @@ impl Demo {
     }
     /// Posición que el lector ficticio ha pedido, desde que la pide.
     pub fn proposed(&self) -> Vec<u16> {
-        if self.stage == Stage::Delivered {
+        if self.stage() == Stage::Delivered {
             Vec::new()
         } else {
             vec![self.source.position_of(REQUESTED_MESSAGE)]
@@ -213,9 +240,8 @@ impl Demo {
     /// Todo lo que el destinatario ficticio conoce, como texto: las entregas
     /// y, si la hay, su petición.
     pub fn recipient_files(&self) -> Vec<String> {
-        self.deliveries
-            .iter()
-            .chain(&self.request)
+        self.deliveries()
+            .chain(self.request())
             .map(|document| text(document))
             .collect()
     }
@@ -226,10 +252,13 @@ impl Demo {
         tools: &mut Instruments<'_>,
         decision: Decision,
     ) -> Result<Step, DemoError> {
-        match self.stage {
-            Stage::Delivered => self.ask(tools),
-            Stage::Requested => self.answer(tools.clock, decision),
-            Stage::Granted => Ok(Step::Idle),
+        match &self.progress {
+            Progress::Delivered => self.ask(tools),
+            Progress::Requested(request) => {
+                let request = request.clone();
+                self.answer(tools.clock, request, decision)
+            }
+            Progress::Granted => Ok(Step::Idle),
         }
     }
     /// El lector pide el mensaje privado y la fuente ve lo que quedaría a la vista.
@@ -237,25 +266,31 @@ impl Demo {
         let requested = self.source.position_of(REQUESTED_MESSAGE);
         let request = self.viewer.make_request(requested, tools.entropy)?;
         let preview = self.source.preview_request(&request, tools.clock.now())?;
-        self.request = Some(request);
-        self.stage = Stage::Requested;
+        self.progress = Progress::Requested(request);
         Ok(Step::Asked {
             lines: self.source.span_with(preview.cumulative()),
         })
     }
-    /// La fuente decide sobre la petición pendiente.
-    fn answer(&mut self, clock: &dyn Clock, decision: Decision) -> Result<Step, DemoError> {
-        let request = self.request.as_deref().ok_or(DemoError::NoRequest)?;
-        let preview = self.source.preview_request(request, clock.now())?;
+    /// La fuente decide sobre la petición pendiente. Si algo falla, la
+    /// petición sigue pendiente.
+    fn answer(
+        &mut self,
+        clock: &dyn Clock,
+        request: Vec<u8>,
+        decision: Decision,
+    ) -> Result<Step, DemoError> {
+        let preview = self.source.preview_request(&request, clock.now())?;
         let Decision::Approve { confirm_all } = decision else {
             self.source.deny(preview, clock.now())?;
-            self.stage = Stage::Delivered;
+            self.answered = Some(request);
+            self.progress = Progress::Delivered;
             return Ok(Step::Denied);
         };
         let grant = self.source.approve(preview, confirm_all, clock.now())?;
         self.viewer.incorporate(&grant.bytes)?;
-        self.deliveries.push(grant.bytes);
-        self.stage = Stage::Granted;
+        self.grants.push(grant.bytes);
+        self.answered = Some(request);
+        self.progress = Progress::Granted;
         Ok(Step::Granted)
     }
     /// Presenta al lector ficticio una copia que debe rechazar. Su lectura
@@ -265,14 +300,12 @@ impl Demo {
         tools: &mut Instruments<'_>,
         forgery: Forgery,
     ) -> Result<(), DemoError> {
-        if self.stage != Stage::Granted {
+        if self.stage() != Stage::Granted {
             return Err(DemoError::NotGranted);
         }
         let bytes = match forgery {
             Forgery::OtherReceipt => self.other_receipt(tools)?,
-            Forgery::Tampered => {
-                altered_copy(self.deliveries.last().ok_or(DemoError::NoDelivery)?)?
-            }
+            Forgery::Tampered => altered_copy(self.grants.last().unwrap_or(&self.initial))?,
         };
         let before = self.viewer.snapshot()?;
         let result = self.viewer.incorporate(&bytes);

@@ -63,6 +63,18 @@ pub(super) struct Display {
     pub(super) notice: Option<Notice>,
 }
 
+/// Lector de códigos abierto: la lectura en curso y la pantalla que tapa.
+/// Cerrarlo repone esa pantalla sin volver a leer el almacén, así que
+/// ninguna acción, y menos las que bloquean o borran, depende de que el
+/// almacén responda para salir del lector.
+pub(super) struct Reader {
+    /// Tramas recibidas hasta ahora.
+    pub(super) scan: Scan,
+    /// Pantalla que había al abrir el lector. Mientras está abierto nada
+    /// cambia en el almacén: al cerrarlo sigue siendo la vigente.
+    pub(super) behind: Screen,
+}
+
 /// Controlador sin ventana: recibe acciones y devuelve proyecciones.
 pub struct Controller {
     /// Adaptadores del sistema.
@@ -75,8 +87,9 @@ pub struct Controller {
     pub(super) focus: Focus,
     /// Ejemplo ficticio en curso.
     pub(super) demo: Option<Demo>,
-    /// Lectura con cámara en curso.
-    pub(super) scan: Option<Scan>,
+    /// Lector de códigos abierto. Lo está si, y solo si, la pantalla es la
+    /// del lector.
+    pub(super) scan: Option<Reader>,
     /// Lo que la interfaz tiene delante.
     pub(super) display: Display,
 }
@@ -118,11 +131,32 @@ impl Controller {
             limits: Limits::CORE,
         }
     }
-    /// Cierra el almacén abierto y descarta borradores y lecturas en curso.
+    /// Revoca la sesión desde fuera: inactividad, suspensión, pérdida de la
+    /// vigilancia o cierre de la ventana. Cierra el almacén abierto, descarta
+    /// lo que dependía de él y lo avisa.
+    ///
+    /// Se llama de forma redundante desde varios hilos y caminos, y sin
+    /// almacén abierto no hace nada: no hay nada que revocar, el aviso del
+    /// cierre anterior sigue en pantalla y el ejemplo ficticio, que no usa
+    /// ningún almacén, no se interrumpe.
     pub fn lock(&mut self) {
-        // Se llama de forma redundante desde varios hilos y caminos: solo se
-        // registra, y solo se avisa, cuando de verdad se cierra un almacén
-        // abierto. Sin él no había nada que bloquear ni borrador que perder.
+        if self.session.vault.is_some() {
+            self.close_everything();
+            self.display.notice = Some(Notice::Locked);
+        }
+    }
+    /// Una acción de la persona que cierra lo abierto (bloquear, volver al
+    /// inicio, cambiar de modo, abrir el ejemplo o borrar). Como toda acción
+    /// sustituye el aviso anterior, y solo anuncia un bloqueo si de verdad
+    /// cerró un almacén.
+    pub(super) fn start_over(&mut self) {
+        let was_open = self.close_everything();
+        self.display.notice = was_open.then_some(Notice::Locked);
+    }
+    /// Cierra el almacén abierto, descarta borradores, expediente, ejemplo y
+    /// lector, y deja la pantalla de bloqueo del modo o la de inicio. Nada de
+    /// esto puede fallar. Dice si había un almacén abierto.
+    fn close_everything(&mut self) -> bool {
         let was_open = self.session.vault.is_some();
         if was_open {
             // El cierre del almacén lo anota `vault.close`; esto añade el contexto.
@@ -138,17 +172,13 @@ impl Controller {
         self.focus = Focus::default();
         self.demo = None;
         self.scan = None;
-        self.display.screen = if self.session.mode.is_some() {
-            Screen::Unlock {
-                exists: self
-                    .session
-                    .mode
-                    .is_some_and(|mode| store_exists(&*self.adapters.vaults, mode.core())),
-            }
-        } else {
-            Screen::Home {}
+        self.display.screen = match self.session.mode {
+            Some(mode) => Screen::Unlock {
+                exists: store_exists(&*self.adapters.vaults, mode.core()),
+            },
+            None => Screen::Home {},
         };
-        self.display.notice = was_open.then_some(Notice::Locked);
+        was_open
     }
     /// Ejecuta una acción y devuelve la proyección resultante, con su error si lo hubo.
     pub fn dispatch(&mut self, action: Action, dialogs: &dyn Dialogs) -> View {

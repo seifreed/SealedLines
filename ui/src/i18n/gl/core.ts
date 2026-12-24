@@ -48,7 +48,7 @@ const refusals: Catalog["core"]["refusals"] = {
   no_import: "Importa unha conversa",
   no_demo: "Abre o exemplo ficticio",
   no_case: "Abre un expediente",
-  no_range: "Prepara un tramo",
+  no_draft: "Prepara un tramo",
   no_codes: "Non hai códigos na pantalla",
   review_range: "Revisa o tramo",
   review_selection: "Volve revisar a selección",
@@ -71,8 +71,6 @@ const refusals: Catalog["core"]["refusals"] = {
   directory: "Non se pode preparar o directorio privado",
   phrase_policy:
     "Revisa a frase e a súa confirmación ({min_chars} caracteres a {max_bytes} bytes)",
-  demo_no_request: "Falta a petición",
-  demo_no_delivery: "Falta a entrega",
   demo_not_granted: "Autoriza primeiro o contexto ficticio",
   demo_verifier: "O ensaio non conservou a lectura válida",
   format: "Non se pode ler esta entrega",

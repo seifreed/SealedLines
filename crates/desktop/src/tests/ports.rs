@@ -153,3 +153,84 @@ fn port_stale_ticket_is_refused_before_the_save_dialog_opens() {
     assert_eq!(view.error_code, Some("UI_TICKET"));
     assert_eq!(desk.dialogs.save.borrow().len(), 1);
 }
+
+/// Diálogo de guardar que la persona tarda en contestar más de lo que vale
+/// la vista de consentimiento.
+struct SlowDialog;
+impl Dialogs for SlowDialog {
+    fn open(&self, _: FileKind, _: &DialogLabel) -> Option<PathBuf> {
+        None
+    }
+    fn save(&self, _: &str) -> Option<PathBuf> {
+        elapse(Duration::from_secs(120));
+        Some(PathBuf::from("/intercambio/tarde.slines"))
+    }
+}
+
+/// La vista valía al abrir el diálogo y caducó mientras la persona elegía
+/// dónde guardar: no se emite nada y hay que revisarla de nuevo.
+#[test]
+fn port_ticket_that_expires_while_the_save_dialog_is_open_saves_nothing() {
+    let (mut desk, gate) = drafted();
+    let id = review(&mut desk);
+    let (view, events) = capture(|| {
+        desk.controller.dispatch(
+            Action::Commit(Commit {
+                preview_id: id,
+                confirm_all: true,
+                codes: false,
+            }),
+            &SlowDialog,
+        )
+    });
+    assert_eq!(view.error, Some(Refusal::ReviewSelection));
+    assert_eq!(view.error_code, Some("UI_TICKET"));
+    assert_eq!(
+        named(&events, "consent.ticket_rejected")[0]["reason"],
+        "expired"
+    );
+    let store = gate.store(StoreMode::Source).unwrap();
+    assert!(store.list_cases(0).unwrap().is_empty());
+    assert!(probe::has_draft(&desk.controller));
+}
+
+/// La vista de una petición no sirve para emitir: se rechaza sin abrir el
+/// diálogo de guardar y queda gastada.
+#[test]
+fn port_ticket_of_another_kind_is_refused_before_the_save_dialog_opens() {
+    let (mut desk, _) = drafted();
+    let id = review(&mut desk);
+    desk.save_to(PathBuf::from("/intercambio/otra.slines"));
+    let view = desk.attempt(Action::Decide(Decide {
+        preview_id: id.clone(),
+        approve: true,
+        confirm_all: true,
+        codes: false,
+    }));
+    assert_eq!(view.error, Some(Refusal::ReviewRequest));
+    assert_eq!(desk.dialogs.save.borrow().len(), 1);
+    assert_eq!(commit(&mut desk, id).error_code, Some("UI_TICKET"));
+}
+
+/// Cancelar el diálogo de guardar la entrega inicial devuelve al borrador,
+/// que sigue en memoria: se puede revisar y emitir sin rehacer el tramo.
+#[test]
+fn port_cancelled_save_of_the_initial_delivery_returns_to_the_draft() {
+    let (mut desk, gate) = drafted();
+    let id = review(&mut desk);
+    let cancelled = desk.run(Action::Commit(Commit {
+        preview_id: id,
+        confirm_all: true,
+        codes: false,
+    }));
+    assert_eq!(cancelled.notice, Some(Notice::ExportCancelled));
+    let Screen::Draft { lines } = &cancelled.screen else {
+        panic!("Pantalla del borrador")
+    };
+    assert_eq!(revealed(lines), [1]);
+    let store = gate.store(StoreMode::Source).unwrap();
+    assert!(store.list_cases(0).unwrap().is_empty());
+    // Desde ahí se revisa de nuevo y se emite.
+    let id = review(&mut desk);
+    assert!(matches!(commit(&mut desk, id).screen, Screen::Codes { .. }));
+}

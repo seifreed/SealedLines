@@ -50,3 +50,34 @@ fn panic_wipe_can_be_repeated_once_the_store_is_free() {
     assert_eq!(wipe.run(&gate), Ok(()));
     assert!(!gate.exists(Mode::Source));
 }
+
+/// Lo que dice el borrado de los dos almacenes cuando el de la fuente acaba
+/// con `source` y el del lector con `viewer`.
+fn wipe_all_failing_with(source: VaultError, viewer: VaultError) -> Result<(), AppError> {
+    let gate = coercible();
+    gate.fail_destroy(Mode::Source, source);
+    gate.fail_destroy(Mode::Viewer, viewer);
+    Wipe::confirm(WipeScope::All, None, true)?.run(&gate)
+}
+
+/// Material que puede quedar sin destruir pesa más que un almacén que otra
+/// sesión retiene, y este más que unos restos ya sobrescritos, sea cual sea
+/// el orden en que fallen.
+#[test]
+fn panic_wipe_reports_the_gravest_failure_whatever_the_order() {
+    use VaultError::{Locked, Wipe as Unfinished, WipeResidue};
+    for (source, viewer, gravest) in [
+        (Unfinished, Locked, Unfinished),
+        (Locked, Unfinished, Unfinished),
+        (Unfinished, WipeResidue, Unfinished),
+        (WipeResidue, Unfinished, Unfinished),
+        (Locked, WipeResidue, Locked),
+        (WipeResidue, Locked, Locked),
+    ] {
+        assert_eq!(
+            wipe_all_failing_with(source, viewer),
+            Err(AppError::Vault(gravest)),
+            "{source:?} y después {viewer:?}"
+        );
+    }
+}

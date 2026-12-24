@@ -192,6 +192,12 @@ impl Action {
     pub(super) fn is_unlogged(&self) -> bool {
         matches!(self, Self::SetDuress(_) | Self::ClearDuress {})
     }
+    /// Acciones que protegen a la persona cerrando o destruyendo: bloquear,
+    /// volver al inicio y el borrado de pánico. Quien despacha no puede
+    /// anteponerles ningún paso que pueda fallar.
+    pub fn is_protective(&self) -> bool {
+        matches!(self, Self::Home {} | Self::Lock {} | Self::Panic(_))
+    }
     /// Sondeo periódico, señal de actividad o imagen de la cámara: no describe
     /// una decisión del usuario y llega varias veces por segundo.
     pub(super) fn is_polling(&self) -> bool {

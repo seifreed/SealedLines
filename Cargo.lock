@@ -3234,6 +3234,7 @@ dependencies = [
  "sealedlines-qr",
  "sealedlines-store",
  "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tracing",

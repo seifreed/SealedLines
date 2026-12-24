@@ -87,7 +87,7 @@ fn ipc_golden_notices() {
 }
 
 /// Todos los motivos de fallo, con datos de muestra.
-const REFUSALS: [Refusal; 73] = [
+const REFUSALS: [Refusal; 71] = [
     Refusal::NoMode,
     Refusal::OtherMode,
     Refusal::UnlockFirst,
@@ -118,8 +118,6 @@ const REFUSALS: [Refusal; 73] = [
         min_chars: 15,
         max_bytes: 512,
     },
-    Refusal::DemoNoRequest,
-    Refusal::DemoNoDelivery,
     Refusal::DemoNotGranted,
     Refusal::DemoVerifier,
     Refusal::Format,
@@ -182,7 +180,6 @@ fn enumerated(refusal: Refusal) {
         Refusal::PageOutOfRange | Refusal::UnreadableFile | Refusal::OnlyRequests => {}
         Refusal::OnlyDeliveries | Refusal::RepeatPhrase | Refusal::ConfirmWipe => {}
         Refusal::Directory | Refusal::PhrasePolicy { .. } | Refusal::LabelTaken => {}
-        Refusal::DemoNoRequest | Refusal::DemoNoDelivery => {}
         Refusal::DemoNotGranted | Refusal::DemoVerifier | Refusal::Format => {}
         Refusal::Version | Refusal::Limit | Refusal::Profile | Refusal::Internal => {}
         Refusal::Signature | Refusal::UnknownReceipt | Refusal::ReceiptConflict => {}

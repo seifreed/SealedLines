@@ -135,12 +135,15 @@ impl ImportSession {
             );
             return Err(ImportError::DateOrder);
         }
+        // Antes de cambiar nada: si alguna fecha no existiera con este
+        // orden, la conversación queda como estaba. La lectura ya rechaza
+        // los campos a cero y, sin un campo mayor que 12, cualquier orden da
+        // fechas válidas; la comprobación no depende de que eso siga así.
+        calendar::check_calendar(&mut self.records, order, true).map_err(Rejection::error)?;
         self.order = Some(order);
         self.order_by_person = true;
         self.revision += 1;
         self.last_range = None;
-        // Con ambos campos hasta 12 cualquier orden da fechas válidas.
-        calendar::check_calendar(&mut self.records, order, true).map_err(Rejection::error)?;
         tracing::info!(
             event_name = "import.date_order_set",
             revision = self.revision,

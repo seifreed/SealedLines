@@ -3,6 +3,7 @@ use super::*;
 
 mod dialogs;
 mod log;
+mod open_store;
 mod reader;
 mod revoke;
 mod ui_error;

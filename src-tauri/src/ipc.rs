@@ -9,7 +9,7 @@ use sealedlines_store::{DiskFiles, SystemClock, SystemEntropy, VaultGate};
 use std::{
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex, TryLockError,
+        Arc, Mutex, MutexGuard, TryLockError,
         atomic::{AtomicBool, Ordering},
     },
 };
@@ -143,14 +143,19 @@ impl Shared {
         self.reader_open.load(Ordering::SeqCst)
     }
 
-    /// Pone al día la sesión sin que la interfaz lo pida: el núcleo aplica
-    /// el bloqueo por inactividad si toca y la cámara sigue a la pantalla
-    /// que queda. Dice si el almacén está cerrado; con una operación en
+    /// Pone al día la sesión sin que la interfaz lo pida: se aplica una
+    /// revocación pendiente, el núcleo aplica el bloqueo por inactividad si
+    /// toca y la cámara sigue a la pantalla que queda. Dice si el almacén está cerrado; con una operación en
     /// curso no toca nada y responde que no, porque ella dejará el estado.
     pub(crate) fn settle_when_free(&self) -> bool {
         let Ok(mut controller) = self.controller.try_lock() else {
             return false;
         };
+        // Una revocación que encontró el candado ocupado y a la que no ha
+        // seguido ninguna acción se aplica aquí, a lo sumo un segundo tarde.
+        if self.revoked.swap(false, Ordering::SeqCst) {
+            controller.lock();
+        }
         let view = controller.view();
         self.reader_open.store(reader_open(&view), Ordering::SeqCst);
         view.locked
@@ -171,7 +176,8 @@ impl Shared {
 }
 
 /// El candado envenenado no se recupera y la interfaz sondea cada segundo: el
-/// error se anota una vez por proceso, aunque cada llamada siga rechazándose.
+/// error se anota una vez por proceso, aunque cada llamada que no sea de
+/// protección siga rechazándose.
 fn log_controller_poisoned(logged: &AtomicBool) {
     if !logged.swap(true, Ordering::SeqCst) {
         tracing::error!(target: LOG_TARGET, event_name = "ipc.controller_poisoned",
@@ -250,13 +256,35 @@ pub(crate) async fn dispatch(
         })?
 }
 
+/// El controlador para ejecutar `action`. Un candado envenenado por un
+/// fallo anterior cierra antes que nada el almacén que quedara abierto, y
+/// solo deja pasar las acciones que protegen: bloquear, volver al inicio y
+/// el borrado de pánico no pueden depender de que lo anterior terminara
+/// bien. El resto se rechaza, porque el estado de una acción que falló a
+/// medias no se da por bueno.
+fn controller_for<'a>(
+    shared: &'a Shared,
+    action: &Action,
+) -> Result<MutexGuard<'a, Controller>, Rejection> {
+    match shared.controller.lock() {
+        Ok(controller) => Ok(controller),
+        Err(poisoned) => {
+            log_controller_poisoned(&shared.poison_logged);
+            let mut controller = poisoned.into_inner();
+            controller.lock();
+            if action.is_protective() {
+                Ok(controller)
+            } else {
+                Err(Rejection::ControllerPoisoned)
+            }
+        }
+    }
+}
+
 /// Ejecuta una acción en el núcleo. Una revocación pendiente se aplica antes
 /// y después: la vista que vuelve nunca muestra un almacén ya revocado.
 fn run_action(shared: &Arc<Shared>, action: Action) -> Result<View, Rejection> {
-    let mut controller = shared.controller.lock().map_err(|_| {
-        log_controller_poisoned(&shared.poison_logged);
-        Rejection::ControllerPoisoned
-    })?;
+    let mut controller = controller_for(shared, &action)?;
     if shared.revoked.swap(false, Ordering::SeqCst) {
         controller.lock();
     }

@@ -79,7 +79,7 @@ export const SAME_AS_SPANISH: Record<
     "scan.progressLabel",
     "scan.back",
     "core.refusals.no_case",
-    "core.refusals.no_range",
+    "core.refusals.no_draft",
     "core.labels.receipt",
   ],
   // Palabras comunes al aranés y al castellano.

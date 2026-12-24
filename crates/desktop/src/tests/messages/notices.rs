@@ -70,3 +70,24 @@ fn notice_of_an_external_lock_appears_when_a_store_was_open() {
     desk.controller.lock();
     assert_eq!(desk.controller.view().notice, Some(Notice::Locked));
 }
+/// El adaptador repite el bloqueo desde varios hilos: la segunda llamada no
+/// se lleva el aviso de la primera.
+#[test]
+fn notice_of_an_external_lock_survives_a_repeated_lock() {
+    let mut desk = Desk::unlocked(DesktopMode::Viewer);
+    desk.controller.lock();
+    desk.controller.lock();
+    assert_eq!(desk.controller.view().notice, Some(Notice::Locked));
+}
+/// Sin almacén abierto no hay nada que revocar: el ejemplo ficticio, que no
+/// usa ninguno, sigue en pantalla.
+#[test]
+fn external_lock_with_nothing_open_keeps_the_demo() {
+    let mut desk = Desk::memory();
+    let started = desk.run(Action::Demo {});
+    desk.controller.lock();
+    let view = desk.controller.view();
+    assert!(probe::has_demo(&desk.controller));
+    assert!(matches!(view.screen, Screen::Demo { .. }));
+    assert_eq!(view.notice, started.notice);
+}

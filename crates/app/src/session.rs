@@ -133,22 +133,50 @@ fn coerced(access: &Access<'_>, mode: Mode, phrase: Phrase) -> Result<OpenStore,
     )
 }
 
+/// Cuánto pesa lo que deja un borrado que no se completó.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Gravity {
+    /// Quedan restos ya sobrescritos: nada que se abra.
+    Residue,
+    /// El almacén sigue entero porque no se pudo tocar.
+    Untouched,
+    /// Puede quedar material que aún se abre.
+    Live,
+}
+impl Gravity {
+    fn of(error: VaultError) -> Self {
+        match error {
+            VaultError::WipeResidue => Self::Residue,
+            VaultError::Wipe => Self::Live,
+            VaultError::Phrase
+            | VaultError::Exists
+            | VaultError::Open
+            | VaultError::Engine
+            | VaultError::Mode
+            | VaultError::Locked
+            | VaultError::Write => Self::Untouched,
+        }
+    }
+}
+
 /// Destruye los almacenes de `modes`, en ese orden. Sigue con los demás si
-/// uno falla y devuelve el fallo más grave: que pueda quedar material que
-/// aún se abre pesa más que unos restos ya sobrescritos.
+/// uno falla y devuelve el fallo más grave, sea cual sea el orden en que
+/// ocurran: que pueda quedar material que aún se abre pesa más que un
+/// almacén que no se pudo tocar, y este más que unos restos ya sobrescritos.
+/// Entre dos de igual peso queda el primero.
 fn destroy_all(
     gate: &dyn StoreGate,
     modes: impl IntoIterator<Item = Mode>,
 ) -> Result<(), VaultError> {
-    let mut outcome = Ok(());
+    let mut gravest: Option<VaultError> = None;
     for mode in modes {
-        match gate.destroy(mode) {
-            Ok(()) => {}
-            Err(VaultError::WipeResidue) if outcome.is_err() => {}
-            Err(error) => outcome = Err(error),
+        if let Err(error) = gate.destroy(mode)
+            && gravest.is_none_or(|worst| Gravity::of(error) > Gravity::of(worst))
+        {
+            gravest = Some(error);
         }
     }
-    outcome
+    gravest.map_or(Ok(()), Err)
 }
 
 /// Constancia, sin la frase, de que no se abre un almacén porque la frase

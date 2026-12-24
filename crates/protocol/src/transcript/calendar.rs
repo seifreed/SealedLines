@@ -64,23 +64,40 @@ pub(super) fn undecided_date(records: &[Record]) -> Option<(u16, u16)> {
         .map(|stamp| (stamp.first, stamp.second))
 }
 
+/// Día y mes de una cabecera según el orden de sus campos.
+fn day_and_month(stamp: Stamp, order: DateOrder) -> (u16, u16) {
+    match order {
+        DateOrder::DayMonth => (stamp.first, stamp.second),
+        DateOrder::MonthDay | DateOrder::YearFirst => (stamp.second, stamp.first),
+    }
+}
+
+/// Ningún campo de la fecha es cero: ni día, ni mes, ni año, sea cual sea el
+/// orden. Se comprueba al leer la cabecera, antes de saber el orden.
+pub(super) fn fields_exist(stamp: Stamp) -> bool {
+    stamp.first > 0 && stamp.second > 0 && stamp.year > 0
+}
+
 /// Valida el calendario y marca los retrocesos con el orden ya fijado.
 /// `by_person` indica que el orden lo eligió la persona y no el archivo.
+/// Primero valida todas las fechas y solo después anota: si una no existe,
+/// ningún registro queda marcado a medias.
 pub(super) fn check_calendar(
     records: &mut [Record],
     order: DateOrder,
     by_person: bool,
 ) -> Result<(), Rejection> {
+    let dated = |stamp: Stamp| {
+        let (day, month) = day_and_month(stamp, order);
+        valid_date(day, month, stamp.year)
+    };
+    if !records.iter().filter_map(|record| record.stamp).all(dated) {
+        return Err(Rejection::Date);
+    }
     let mut last = None;
     for record in records {
         let Some(stamp) = record.stamp else { continue };
-        let (day, month) = match order {
-            DateOrder::DayMonth => (stamp.first, stamp.second),
-            DateOrder::MonthDay | DateOrder::YearFirst => (stamp.second, stamp.first),
-        };
-        if !valid_date(day, month, stamp.year) {
-            return Err(Rejection::Date);
-        }
+        let (day, month) = day_and_month(stamp, order);
         let time = (stamp.year, month, day, stamp.clock);
         record
             .warnings
