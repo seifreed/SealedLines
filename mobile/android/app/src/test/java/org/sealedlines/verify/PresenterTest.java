@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -119,7 +120,8 @@ class PresenterTest {
     private final FakeThread io = new FakeThread();
     private final FakeThread core = new FakeThread();
     private final FakeThread main = new FakeThread();
-    private final Presenter presenter = new Presenter(engine, io, core, main);
+    private final AtomicLong requests = new AtomicLong();
+    private final Presenter presenter = new Presenter(engine, requests, io, core, main);
     private final Screen screen = new Screen();
 
     /** Deja que todos los hilos terminen lo pendiente. */
@@ -779,5 +781,65 @@ class PresenterTest {
         assertFalse(presenter.back());
 
         assertSame(home, presenter.state());
+    }
+
+    // --- Auditoría 5: la pantalla que se cierra y la que la sustituye -----
+
+    /** Otra pantalla del mismo proceso: su estado, el mismo núcleo y su contador. */
+    private Presenter successor() {
+        Presenter next = new Presenter(engine, requests, io, core, main);
+        next.home();
+        return next;
+    }
+
+    @Test
+    void closingTheScreenForgetsTheVerdictAndEmptiesTheCore() {
+        openAndVerify();
+
+        presenter.close();
+        settle();
+
+        assertEquals(ViewState.Screen.HOME, shown());
+        assertNull(presenter.state().report);
+        assertEquals("", presenter.state().reference);
+        assertFalse(engine.holdsReceipt);
+    }
+
+    @Test
+    void closingAScreenAlreadyReplacedLeavesTheCoreToItsSuccessor() {
+        openAndVerify();
+        Presenter next = successor();
+        next.open(limit -> FILE);
+        settle();
+        engine.calls.clear();
+
+        presenter.close();
+        settle();
+
+        assertEquals(List.of(), engine.calls);
+        assertTrue(engine.holdsReceipt);
+        assertTrue(next.state().verified());
+    }
+
+    @Test
+    void fileOfAReplacedScreenNeverReachesTheCoreOfItsSuccessor() {
+        presenter.open(limit -> FILE);
+        Presenter next = successor();
+        settle();
+
+        assertFalse(engine.calls.contains("openFile"));
+        assertFalse(engine.holdsReceipt);
+        assertEquals(ViewState.Screen.HOME, next.state().screen);
+    }
+
+    @Test
+    void comparisonOfAReplacedScreenNeverReachesTheCoreOfItsSuccessor() {
+        openAndVerify();
+        presenter.reference("ref");
+        presenter.compare();
+        successor();
+        settle();
+
+        assertFalse(engine.calls.contains("compare ref"));
     }
 }

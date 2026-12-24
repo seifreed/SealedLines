@@ -9,6 +9,7 @@ import java.io.ByteArrayInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -161,6 +162,7 @@ class DocumentReaderTest {
                             @Override
                             public void reset() {}
                         },
+                        new AtomicLong(),
                         Runnable::run,
                         Runnable::run,
                         Runnable::run);

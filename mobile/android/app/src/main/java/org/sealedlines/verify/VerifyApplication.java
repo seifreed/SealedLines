@@ -9,6 +9,7 @@ import android.os.HandlerThread;
 import android.os.LocaleList;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Hilos de la aplicación, con la vida del proceso. El del núcleo atiende en
@@ -20,6 +21,8 @@ public final class VerifyApplication extends Application {
     private Handler core;
     private Executor io;
     private Presenter.Engine engine = new NativeEngine();
+    /** Peticiones a la sesión del núcleo, que es una sola en todo el proceso. */
+    private final AtomicLong requests = new AtomicLong();
 
     @Override
     public void onCreate() {
@@ -59,7 +62,7 @@ public final class VerifyApplication extends Application {
 
     /** Estado nuevo de la aplicación, con el núcleo vacío. */
     Presenter newPresenter() {
-        Presenter presenter = new Presenter(engine, io, core::post, getMainExecutor());
+        Presenter presenter = new Presenter(engine, requests, io, core::post, getMainExecutor());
         presenter.home();
         return presenter;
     }
