@@ -8,7 +8,7 @@
     "node": ">=26.15.1 <27"
   },
   "scripts": {
-    "test": "node --test verify.test.mjs web/test/html.test.mjs",
+    "test": "node web/test/environment.mjs && node --test verify.test.mjs web/test/html.test.mjs",
     "test:core": "node --test verify.test.mjs",
     "typecheck": "tsc --project tsconfig.json && tsc --project web/tsconfig.json"
   },

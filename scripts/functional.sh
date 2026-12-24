@@ -11,9 +11,14 @@ npm run build
 npm test
 npm --prefix verify run typecheck
 npm run typecheck:scripts
-npm run build:verify-html
-npm --prefix verify test
-npm run test:verify-html
+# Verify: su núcleo y su línea de órdenes, y después la página. Se construye
+# una vez y las pruebas abren ese archivo, no una construcción propia; exigen
+# además que una construcción nueva dé los mismos bytes. La release hace lo
+# mismo con el archivo que adjunta.
+npm --prefix verify run test:core
+verify_html=target/verify-html/sealedlines-verify.html
+npm run build:verify-html -- --out "$verify_html"
+SEALEDLINES_VERIFY_HTML=$verify_html npm run test:verify-html
 npm run accessibility
 npm run test:scripts
 npm run architecture -- --enforce
