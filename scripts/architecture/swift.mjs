@@ -113,7 +113,9 @@ function lastWritten(out) {
   while (end >= 0 && /^\s*$/.test(out[end] ?? "")) end -= 1;
   let start = end;
   while (start >= 0 && /^[\p{L}\p{N}_]$/u.test(out[start] ?? "")) start -= 1;
-  return start === end ? (out[end] ?? "") : out.slice(start + 1, end + 1).join("");
+  return start === end
+    ? (out[end] ?? "")
+    : out.slice(start + 1, end + 1).join("");
 }
 
 /**
@@ -130,24 +132,41 @@ function lastWritten(out) {
 function skipRegex(text, at, out) {
   let open = at;
   while (text[open] === "#") open += 1;
-  if (text[open] !== "/") return at;
   const hashes = open - at;
-  if (hashes === 0) {
-    const before = lastWritten(out);
-    const operand =
-      /^[\p{L}\p{N}_)\]}]/u.test(before) && !BEFORE_EXPRESSION.has(before);
-    if (operand || /^[\s/*]?$/.test(text[open + 1] ?? "")) return at;
-  }
-  const close = `/${"#".repeat(hashes)}`;
-  for (let end = open + 1; end < text.length; end += 1) {
+  if (text[open] !== "/" || (hashes === 0 && divides(text, open, out)))
+    return at;
+  const end = regexEnd(text, open + 1, `/${"#".repeat(hashes)}`, hashes === 0);
+  if (end > at) out.push(" ");
+  return end > at ? end : at;
+}
+
+/**
+ * @param {string} text
+ * @param {number} slash Posición de una barra sin almohadillas delante.
+ * @param {string[]} out
+ * @returns {boolean} La barra divide (o no abre nada): delante hay un operando o detrás un espacio.
+ */
+function divides(text, slash, out) {
+  const before = lastWritten(out);
+  const operand =
+    /^[\p{L}\p{N}_)\]}]/u.test(before) && !BEFORE_EXPRESSION.has(before);
+  return operand || /^[\s/*]?$/.test(text[slash + 1] ?? "");
+}
+
+/**
+ * @param {string} text
+ * @param {number} from Posición siguiente a la barra que abre el literal.
+ * @param {string} close Lo que lo cierra: la barra y sus almohadillas.
+ * @param {boolean} oneLine El literal no puede pasar de la línea.
+ * @returns {number} La posición siguiente al cierre, o -1 si no se cierra.
+ */
+function regexEnd(text, from, close, oneLine) {
+  for (let end = from; end < text.length; end += 1) {
     if (text[end] === "\\") end += 1;
-    else if (text[end] === "\n" && hashes === 0) return at;
-    else if (text.startsWith(close, end)) {
-      out.push(" ");
-      return end + close.length;
-    }
+    else if (oneLine && text[end] === "\n") return -1;
+    else if (text.startsWith(close, end)) return end + close.length;
   }
-  return at;
+  return -1;
 }
 
 /**

@@ -149,17 +149,19 @@ test("un nombre tras el nombre del módulo se nombra igual que sin él", () => {
 });
 
 test("un literal de expresión regular no es código, y su comilla no abre un texto", () => {
-  for (const [source, hidden] of [
+  /** @type {[string, string[]][]} */
+  const cases = [
     ['let a = /"/\nlet b = CoreEngine()', []],
     ['let a = text.firstMatch(of: /Theme"x/)\nlet b = CoreEngine()', ["Theme"]],
     ['let a = #/ Theme "/" /#\nlet b = CoreEngine()', ["Theme"]],
     ['let a = ##/\n  Theme "\n/##\nlet b = CoreEngine()', ["Theme"]],
     ['return /Theme\\/"/\nlet b = CoreEngine()', ["Theme"]],
     ['let a = [/Theme"/, /x/]\nlet b = CoreEngine()', ["Theme"]],
-  ]) {
-    const { names } = factsOf(source ?? "");
+  ];
+  for (const [source, hidden] of cases) {
+    const { names } = factsOf(source);
     assert.ok(names.includes("CoreEngine"), source);
-    for (const name of hidden ?? []) assert.ok(!names.includes(name), source);
+    for (const name of hidden) assert.ok(!names.includes(name), source);
   }
 });
 
