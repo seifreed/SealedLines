@@ -64,7 +64,6 @@ pub(crate) fn verify(
     let verified = VerifiedDelivery {
         kind,
         receipt_id: receipt.id,
-        receipt: receipt.compact,
         key: key.clone(),
         total: count,
         outer: outer.compact.into(),
@@ -136,8 +135,6 @@ fn decoding_key(key: &Value, origin: Origin) -> Result<DecodingKey, Error> {
 
 /// Recibo firmado que viaja dentro de la presentación de una entrega.
 struct SignedReceipt {
-    /// JWS compacto del recibo, sin revelaciones.
-    compact: String,
     /// Identificador del recibo: resumen de su JWS.
     id: String,
     /// Contenido firmado del recibo.
@@ -179,7 +176,6 @@ fn verify_receipt(delivery: &Value, verifier: JoseVerifier) -> Result<SignedRece
     }
     Ok(SignedReceipt {
         disclosures: sd_jwt.disclosures.len(),
-        compact: sd_jwt.jws,
         id,
         payload,
         claims,
