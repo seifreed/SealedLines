@@ -71,7 +71,6 @@ export const review: Catalog["review"] = {
   barrier: "{title} · Barrier",
   truncated:
     "View limited by length. This record is a barrier; the file has not been trimmed.",
-  invisible: "Show invisible characters as codes",
   invisibleCode: "[{code}]",
   markBarrier: "Mark as event or attachment",
   previous: "Previous",

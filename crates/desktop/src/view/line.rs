@@ -1,4 +1,5 @@
 //! Líneas de un recibo tal como las pinta la interfaz, y cuánto exponen.
+use super::segment::Segment;
 use sealedlines_protocol::{FrozenLine, ViewerCase, VisibleLine};
 use serde::Serialize;
 
@@ -18,10 +19,10 @@ pub enum Line {
     Revealed {
         /// Posición en el recibo.
         position: u16,
-        /// Alias del participante.
-        alias: String,
-        /// Texto del mensaje.
-        text: String,
+        /// Alias del participante, con los caracteres invisibles señalados.
+        alias: Vec<Segment>,
+        /// Texto del mensaje, con los caracteres invisibles señalados.
+        text: Vec<Segment>,
     },
 }
 impl From<VisibleLine> for Line {
@@ -34,8 +35,8 @@ impl From<VisibleLine> for Line {
                 text,
             } => Self::Revealed {
                 position,
-                alias,
-                text,
+                alias: Segment::split(&alias),
+                text: Segment::split(&text),
             },
         }
     }
@@ -52,8 +53,8 @@ pub(crate) fn private_lines(rows: &[FrozenLine]) -> Vec<Line> {
         .enumerate()
         .map(|(index, row)| Line::Revealed {
             position: position(index),
-            alias: row.alias.clone(),
-            text: row.text.clone(),
+            alias: Segment::split(&row.alias),
+            text: Segment::split(&row.text),
         })
         .collect()
 }

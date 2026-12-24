@@ -35,11 +35,13 @@ public class ForgottenVerdictTest {
     private static final String VERIFIED =
             "{\"status\":\"verified\",\"receiptId\":\""
                     + RECEIPT
-                    + "\",\"lines\":[{\"position\":1},{\"position\":2,\"alias\":\""
+                    + "\",\"lines\":[{\"position\":1},{\"position\":2,\"alias\":[{\"text\":\""
                     + ALIAS
-                    + "\",\"text\":\""
+                    + "\"}],\"text\":[{\"text\":\""
                     + MESSAGE
-                    + "\"}]}";
+                    // Con un carácter señalado, el texto está también en lo que
+                    // se lee a la accesibilidad.
+                    + "\"},{\"code\":\"U+202E\"}]}]}";
     private static final String REJECTED = "{\"status\":\"rejected\",\"code\":\"PROTO_SIGNATURE\"}";
     private static final String DOCUMENT = "interop/01-inicial.slines";
 

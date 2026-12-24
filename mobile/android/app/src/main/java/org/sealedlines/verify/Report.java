@@ -27,13 +27,17 @@ final class Report {
      */
     static final String UNREADABLE = "MOBILE_UNREADABLE";
 
-    /** Una posición del recibo: revelada, con alias y texto, o privada. */
+    /**
+     * Una posición del recibo: revelada, con alias y texto, o privada. Alias y
+     * texto son trozos ({@link Segment}), nunca una cadena que pintar tal cual;
+     * los dos son `null` en una posición privada.
+     */
     static final class Line {
         final int position;
-        final String alias;
-        final String text;
+        final List<Segment> alias;
+        final List<Segment> text;
 
-        private Line(int position, String alias, String text) {
+        private Line(int position, List<Segment> alias, List<Segment> text) {
             this.position = position;
             this.alias = alias;
             this.text = text;
@@ -132,8 +136,8 @@ final class Report {
             lines.add(
                     new Line(
                             i + 1,
-                            revealed ? line.text("alias") : null,
-                            revealed ? line.text("text") : null));
+                            revealed ? Segment.read(line.list("alias")) : null,
+                            revealed ? Segment.read(line.list("text")) : null));
         }
         return lines;
     }

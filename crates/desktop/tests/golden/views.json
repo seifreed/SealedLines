@@ -89,8 +89,22 @@
         {
           "kind": "revealed",
           "position": 2,
-          "alias": "A",
-          "text": "Texto sintético"
+          "alias": [
+            {
+              "text": "A"
+            }
+          ],
+          "text": [
+            {
+              "text": "Texto "
+            },
+            {
+              "code": "U+202E"
+            },
+            {
+              "text": "sintético"
+            }
+          ]
         }
       ],
       "warnings": [
@@ -125,8 +139,22 @@
         {
           "kind": "revealed",
           "position": 2,
-          "alias": "A",
-          "text": "Texto sintético"
+          "alias": [
+            {
+              "text": "A"
+            }
+          ],
+          "text": [
+            {
+              "text": "Texto "
+            },
+            {
+              "code": "U+202E"
+            },
+            {
+              "text": "sintético"
+            }
+          ]
         }
       ]
     },
@@ -215,19 +243,26 @@
       "rows": [
         {
           "record": 1,
-          "header": "cabecera",
-          "label": "A",
-          "text": "texto",
-          "barrier": true,
-          "warnings": [
-            "invisible"
+          "header": [
+            {
+              "text": "cabe"
+            },
+            {
+              "code": "U+202E"
+            },
+            {
+              "text": "cera"
+            }
           ],
-          "truncated": false,
-          "lines": [
-            1,
-            2
+          "label": [
+            {
+              "text": "A"
+            },
+            {
+              "code": "U+200B"
+            }
           ],
-          "marked": [
+          "text": [
             {
               "text": "te"
             },
@@ -237,6 +272,15 @@
             {
               "text": "xto"
             }
+          ],
+          "barrier": true,
+          "warnings": [
+            "invisible"
+          ],
+          "truncated": false,
+          "lines": [
+            1,
+            2
           ]
         }
       ],
@@ -276,14 +320,17 @@
       "rows": [
         {
           "record": 1,
-          "header": "",
+          "header": [],
           "label": null,
-          "text": "texto",
+          "text": [
+            {
+              "text": "texto"
+            }
+          ],
           "barrier": false,
           "warnings": [],
           "truncated": true,
-          "lines": null,
-          "marked": null
+          "lines": null
         }
       ],
       "has_next": false,
@@ -320,8 +367,22 @@
           {
             "kind": "revealed",
             "position": 2,
-            "alias": "A",
-            "text": "Texto sintético"
+            "alias": [
+              {
+                "text": "A"
+              }
+            ],
+            "text": [
+              {
+                "text": "Texto "
+              },
+              {
+                "code": "U+202E"
+              },
+              {
+                "text": "sintético"
+              }
+            ]
           }
         ],
         "authorized": [
@@ -414,8 +475,22 @@
           {
             "kind": "revealed",
             "position": 2,
-            "alias": "A",
-            "text": "Texto sintético"
+            "alias": [
+              {
+                "text": "A"
+              }
+            ],
+            "text": [
+              {
+                "text": "Texto "
+              },
+              {
+                "code": "U+202E"
+              },
+              {
+                "text": "sintético"
+              }
+            ]
           }
         ],
         "cumulative": [],
@@ -457,8 +532,22 @@
         {
           "kind": "revealed",
           "position": 2,
-          "alias": "A",
-          "text": "Texto sintético"
+          "alias": [
+            {
+              "text": "A"
+            }
+          ],
+          "text": [
+            {
+              "text": "Texto "
+            },
+            {
+              "code": "U+202E"
+            },
+            {
+              "text": "sintético"
+            }
+          ]
         }
       ],
       "receipt_id": "recibo",

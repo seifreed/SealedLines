@@ -25,6 +25,7 @@ mod error;
 mod format;
 mod limits;
 mod line;
+pub mod shown;
 mod source;
 /// Soporte compartido de pruebas, solo con la característica `testing`.
 #[cfg(feature = "testing")]

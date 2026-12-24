@@ -3,7 +3,7 @@ use super::*;
 
 /// Extremos de cada rango de caracteres invisibles y sus vecinos de fuera.
 const EDGES: [char; 17] = [
-    '\u{200a}', '\u{200b}', '\u{200f}', '\u{2010}', '\u{2029}', '\u{202a}', '\u{202e}', '\u{202f}',
+    '\u{200a}', '\u{200b}', '\u{200f}', '\u{2010}', '\u{2027}', '\u{2028}', '\u{202e}', '\u{202f}',
     '\u{205f}', '\u{2060}', '\u{2069}', '\u{206a}', '\u{fefe}', '\u{feff}', '\u{ff00}', 'a', ' ',
 ];
 

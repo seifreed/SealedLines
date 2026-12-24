@@ -44,7 +44,9 @@ public class CoreContractTest {
         assertEquals(RECEIPT_ID, report.receiptId);
         assertEquals(3, report.lines.size());
         assertEquals(1, report.revealed());
-        assertEquals("Si haces eso, no vuelvas mañana.", report.lines.get(2).text);
+        assertEquals(
+                "Si haces eso, no vuelvas mañana.",
+                Shown.of(report.lines.get(2).text, code -> code).text);
     }
 
     @Test

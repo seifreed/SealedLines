@@ -103,16 +103,76 @@ fn rows_with_an_invisible_character() -> Vec<ReviewRow> {
     rows_of(&mut desk, ".txt", text.as_bytes())
 }
 
+/// Lo que se ve de un texto ya partido, sin los códigos.
+fn visible(segments: &[Segment]) -> String {
+    segments
+        .iter()
+        .filter_map(|segment| match segment {
+            Segment::Text(text) => Some(text.as_str()),
+            Segment::Code(_) => None,
+        })
+        .collect()
+}
+/// Hay algún código entre los trozos.
+fn coded(segments: &[Segment]) -> bool {
+    segments
+        .iter()
+        .any(|segment| matches!(segment, Segment::Code(_)))
+}
+
+/// El código acompaña al aviso del núcleo: el registro sin aviso no lleva
+/// ninguno y el que lo lleva enseña el suyo.
 #[test]
 fn projection_import_rows_flag_invisible_text() {
     let rows = rows_with_an_invisible_character();
-    let flagged: Vec<_> = rows.iter().map(|row| row.marked.is_some()).collect();
+    let flagged: Vec<_> = rows.iter().map(|row| coded(&row.text)).collect();
     assert_eq!(flagged, [false, true]);
     for row in &rows {
         assert_eq!(
-            row.marked.is_some(),
+            coded(&row.text),
             row.warnings.contains(&ImportWarning::Invisible)
         );
+    }
+}
+
+/// Cabecera y etiqueta cruzan partidas como el cuerpo: una inversión de
+/// dirección o un carácter de ancho cero llegan como su código, y el JSON que
+/// recibe la interfaz no lleva el carácter ni su escape. El importador solo
+/// admite U+200E y U+200F delante de la fecha, así que la cabecera lleva uno
+/// de esos; la etiqueta admite cualquiera.
+#[test]
+fn projection_import_header_and_label_cross_with_codes_and_without_the_character() {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    let chat = "\u{200e}21/12/26, 9:15 - Ir\u{202e}i\u{200b}s: Texto\u{200b}ficticio\n";
+    let rows = rows_of(&mut desk, ".txt", chat.as_bytes());
+    let [row] = &rows[..] else {
+        panic!("Un registro")
+    };
+    let text = |text: &str| Segment::Text(text.into());
+    let code = |code: &str| Segment::Code(code.into());
+    assert_eq!(row.header, [code("U+200E"), text("21/12/26, 9:15 - ")]);
+    assert_eq!(
+        row.label,
+        Some(vec![
+            text("Ir"),
+            code("U+202E"),
+            text("i"),
+            code("U+200B"),
+            text("s")
+        ])
+    );
+    assert_eq!(row.text, [text("Texto"), code("U+200B"), text("ficticio")]);
+    let json = serde_json::to_string(row).unwrap();
+    for (character, escape) in [
+        ('\u{200b}', "\\u200b"),
+        ('\u{200e}', "\\u200e"),
+        ('\u{202e}', "\\u202e"),
+    ] {
+        assert!(!json.contains(character));
+        assert!(!json.to_lowercase().contains(escape));
+    }
+    for code in ["U+200B", "U+200E", "U+202E"] {
+        assert!(json.contains(code));
     }
 }
 
@@ -132,7 +192,7 @@ fn projection_import_rows_of_a_json_file_cite_no_lines() {
 }
 
 #[test]
-fn projection_marked_text_is_the_row_text_with_its_invisible_characters_named() {
+fn projection_row_text_names_its_invisible_characters() {
     let mut desk = Desk::unlocked(DesktopMode::Source);
     let chat = "21/12/26, 9:15 - Iris: Texto ficticio\n\
                 21/12/26, 9:16 - Iris: Con\u{200b}marca y\u{202e}otra\u{feff}\n";
@@ -142,12 +202,11 @@ fn projection_marked_text_is_the_row_text_with_its_invisible_characters_named() 
     let [plain, flagged] = &rows[..] else {
         panic!("Dos registros")
     };
-    assert_eq!(plain.marked, None);
-    let segments = flagged.marked.clone().unwrap();
+    assert_eq!(plain.text, [Segment::Text("Texto ficticio".into())]);
     let text = |text: &str| Segment::Text(text.into());
     let code = |code: &str| Segment::Code(code.into());
     assert_eq!(
-        segments,
+        flagged.text,
         [
             text("Con"),
             code("U+200B"),
@@ -157,16 +216,8 @@ fn projection_marked_text_is_the_row_text_with_its_invisible_characters_named() 
             code("U+FEFF")
         ]
     );
-    // Lo señalado es el mismo texto que se enseña: nada más y nada menos.
-    let visible: String = segments
-        .iter()
-        .filter_map(|segment| match segment {
-            Segment::Text(text) => Some(text.as_str()),
-            Segment::Code(_) => None,
-        })
-        .collect();
-    assert_eq!(visible, "Conmarca yotra");
-    assert_eq!(flagged.text, "Con\u{200b}marca y\u{202e}otra\u{feff}");
+    // Lo señalado es el mismo texto del archivo: nada más y nada menos.
+    assert_eq!(visible(&flagged.text), "Conmarca yotra");
 }
 
 /// El texto de una fila se acota en bytes, como el límite del dominio, sin
@@ -184,6 +235,7 @@ fn projection_review_text_is_bounded_in_bytes_at_a_character_boundary() {
         panic!("La importación debe enseñar la revisión")
     };
     assert!(rows[0].truncated);
-    assert_eq!(rows[0].text.len(), limit - limit % 2);
-    assert!(long.starts_with(&rows[0].text));
+    let shown = visible(&rows[0].text);
+    assert_eq!(shown.len(), limit - limit % 2);
+    assert!(long.starts_with(&shown));
 }

@@ -82,8 +82,12 @@ fn lines() -> Vec<Line> {
         Line::Private { position: 1 },
         Line::Revealed {
             position: 2,
-            alias: "A".into(),
-            text: "Texto sintético".into(),
+            alias: vec![Segment::Text("A".into())],
+            text: vec![
+                Segment::Text("Texto ".into()),
+                Segment::Code("U+202E".into()),
+                Segment::Text("sintético".into()),
+            ],
         },
     ]
 }
@@ -185,9 +189,12 @@ fn ipc_golden_scan_screen() {
 /// - `has_next`: hay otra página de registros detrás de esta.
 ///
 /// Y por la decisión 0021:
-/// - `rows[].marked`: el texto con cada carácter invisible sustituido por su
-///   código, o nulo si el registro no lleva el aviso.
 /// - `bounds`: primer y último registro entre los que cabe un tramo.
+///
+/// Y por la decisión 0035:
+/// - `rows[].header`, `rows[].label` y `rows[].text`: listas de trozos, con
+///   cada carácter invisible sustituido por su código. Desaparece
+///   `rows[].marked`, que repetía el texto ya señalado.
 #[test]
 fn ipc_golden_import_screen() {
     let import = Screen::Import {
@@ -200,18 +207,24 @@ fn ipc_golden_import_screen() {
         date_question: Some((3, 4)),
         rows: vec![ReviewRow {
             record: 1,
-            header: "cabecera".into(),
-            label: Some("A".into()),
-            text: "texto".into(),
+            header: vec![
+                Segment::Text("cabe".into()),
+                Segment::Code("U+202E".into()),
+                Segment::Text("cera".into()),
+            ],
+            label: Some(vec![
+                Segment::Text("A".into()),
+                Segment::Code("U+200B".into()),
+            ]),
+            text: vec![
+                Segment::Text("te".into()),
+                Segment::Code("U+200B".into()),
+                Segment::Text("xto".into()),
+            ],
             barrier: true,
             warnings: vec![ImportWarning::Invisible],
             truncated: false,
             lines: Some((1, 2)),
-            marked: Some(vec![
-                Segment::Text("te".into()),
-                Segment::Code("U+200B".into()),
-                Segment::Text("xto".into()),
-            ]),
         }],
         has_next: true,
         bounds: Some(RangeBounds { first: 1, last: 1 }),
@@ -232,14 +245,13 @@ fn ipc_golden_import_screen_without_file_lines() {
         date_question: None,
         rows: vec![ReviewRow {
             record: 1,
-            header: String::new(),
+            header: Vec::new(),
             label: None,
-            text: "texto".into(),
+            text: vec![Segment::Text("texto".into())],
             barrier: false,
             warnings: Vec::new(),
             truncated: true,
             lines: None,
-            marked: None,
         }],
         has_next: false,
         bounds: None,

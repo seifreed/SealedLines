@@ -31,5 +31,7 @@ export const duress: Catalog["duress"] = {
   confirmation: "Repite a frase de coacción",
   cancel: "Volver",
   clear: "Quitar a frase de coacción",
+  clearBody:
+    "Se este modo ten unha frase de coacción, deixará de funcionar: escribila ao desbloquear xa non borrará nada. A aplicación non indica se había unha.",
   save: "Gardar a frase de coacción",
 };

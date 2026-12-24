@@ -9,11 +9,14 @@ import android.app.Instrumentation;
 import android.app.LocaleManager;
 import android.app.UiAutomation;
 import android.content.Intent;
+import android.hardware.display.DisplayManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.LocaleList;
 import android.os.SystemClock;
+import android.view.Display;
+import android.view.Surface;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
@@ -32,6 +35,8 @@ import java.util.function.Supplier;
 final class Device implements Application.ActivityLifecycleCallbacks {
     private static final long TIMEOUT_MILLIS = 20_000;
     private static final long STEP_MILLIS = 50;
+    /** Lo que el giro natural debe durar seguido para darlo por asentado. */
+    private static final long STABLE_MILLIS = 300;
 
     final Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
     final VerifyApplication application =
@@ -78,9 +83,59 @@ final class Device implements Application.ActivityLifecycleCallbacks {
     private MainActivity start(Intent intent) {
         intent.setClass(instrumentation.getTargetContext(), MainActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-        MainActivity activity = (MainActivity) instrumentation.startActivitySync(intent);
-        await("la actividad no llegó a estar delante", () -> resumed == activity);
-        return activity;
+        // La instancia que devuelve `startActivitySync` no es de fiar: si el
+        // sistema aún tiene un giro pendiente, la destruye y crea otra. Se
+        // espera a la que quede delante, sea cual sea, y se devuelve esa.
+        instrumentation.startActivitySync(intent);
+        return awaitFront("la actividad no llegó a estar delante");
+    }
+
+    /**
+     * Espera a que haya una actividad delante y asentada: sin destruir, ya
+     * dibujada y con el mismo giro que la pantalla. Devuelve la vigente.
+     */
+    private MainActivity awaitFront(String otherwise) {
+        AtomicReference<MainActivity> front = new AtomicReference<>();
+        await(
+                () -> otherwise + "; " + state(),
+                () -> {
+                    MainActivity current = resumed;
+                    front.set(current);
+                    return current != null && settled(current, screenRotation());
+                });
+        return front.get();
+    }
+
+    /** Solo en el hilo principal. */
+    private static boolean settled(MainActivity activity, int rotation) {
+        View root = activity.findViewById(R.id.root);
+        return !activity.isDestroyed()
+                && !activity.isFinishing()
+                && root != null
+                && root.getDisplay() != null
+                && root.getDisplay().getRotation() == rotation
+                && root.isLaidOut()
+                && !root.isLayoutRequested();
+    }
+
+    /** Giro de la pantalla según el sistema, haya o no una actividad delante. */
+    private int screenRotation() {
+        return application
+                .getSystemService(DisplayManager.class)
+                .getDisplay(Display.DEFAULT_DISPLAY)
+                .getRotation();
+    }
+
+    /** Lo que hay cuando una espera se agota: va en el mensaje del fallo. */
+    private String state() {
+        return onMain(
+                () ->
+                        "giro de la pantalla "
+                                + screenRotation()
+                                + ", actividades sin destruir "
+                                + live.size()
+                                + ", delante "
+                                + (resumed == null ? "ninguna" : "una"));
     }
 
     /** La actividad que está delante. */
@@ -246,15 +301,34 @@ final class Device implements Application.ActivityLifecycleCallbacks {
         rotated = true;
         assertTrue(automation.setRotation(rotation));
         await(
-                "la pantalla no llegó a girar",
+                () -> "la pantalla no llegó a girar a " + rotation + "; " + state(),
                 () -> {
                     MainActivity current = resumed;
-                    View root = current == null ? null : current.findViewById(R.id.root);
-                    return root != null
-                            && root.getDisplay() != null
-                            && root.getDisplay().getRotation() == rotation
-                            && root.isLaidOut()
-                            && !root.isLayoutRequested();
+                    return current != null
+                            && screenRotation() == rotation
+                            && settled(current, rotation);
+                });
+    }
+
+    /**
+     * La pantalla está en su giro natural y sigue en él un momento después:
+     * un giro a medias pasa por él sin quedarse. Sin actividades propias no hay
+     * otra señal de que el sistema haya terminado.
+     */
+    private void awaitUpright(String otherwise) {
+        long[] since = {-1};
+        await(
+                () -> otherwise + "; " + state(),
+                () -> {
+                    long now = SystemClock.uptimeMillis();
+                    if (screenRotation() != Surface.ROTATION_0 || !live.isEmpty()) {
+                        since[0] = -1;
+                        return false;
+                    }
+                    if (since[0] < 0) {
+                        since[0] = now;
+                    }
+                    return now - since[0] >= STABLE_MILLIS;
                 });
     }
 
@@ -264,8 +338,14 @@ final class Device implements Application.ActivityLifecycleCallbacks {
         instrumentation.runOnMainSync(() -> new ArrayList<>(live).forEach(Activity::finish));
         await("la actividad no llegó a cerrarse", () -> resumed == null && live.isEmpty());
         if (rotated) {
-            automation.setRotation(UiAutomation.ROTATION_FREEZE_0);
-            automation.setRotation(UiAutomation.ROTATION_UNFREEZE);
+            // El giro se pide y se cumple más tarde. Soltarlo antes de que la
+            // pantalla haya vuelto deja al sistema con el último giro aplicado,
+            // y la vuelta llega cuando la prueba siguiente ya ha abierto su
+            // actividad, que se destruye y se crea otra vez.
+            assertTrue(automation.setRotation(UiAutomation.ROTATION_FREEZE_0));
+            awaitUpright("la pantalla no volvió a su giro natural");
+            assertTrue(automation.setRotation(UiAutomation.ROTATION_UNFREEZE));
+            awaitUpright("la pantalla no se quedó en su giro natural al soltarla");
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             // El idioma por aplicación lo guarda el sistema: se devuelve al suyo.

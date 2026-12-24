@@ -73,7 +73,6 @@ export const review: Catalog["review"] = {
   barrier: "{title} · Barrera",
   truncated:
     "Vista limitada per longitud. Este registre és una barrera; el fitxer no s'ha retallat.",
-  invisible: "Mostra els caràcters invisibles com a codis",
   invisibleCode: "[{code}]",
   markBarrier: "Marca com a esdeveniment o adjunt",
   previous: "Anterior",

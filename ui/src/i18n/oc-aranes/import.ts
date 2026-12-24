@@ -73,7 +73,6 @@ export const review: Catalog["review"] = {
   barrier: "{title} · Barrèra",
   truncated:
     "Vista limitada per longitud. Aguest registre qu'ei ua barrèra; non s'a retalhat cap eth fichèr.",
-  invisible: "Veir es caractèrs invisibles coma còdis",
   invisibleCode: "[{code}]",
   markBarrier: "Mercar coma eveniment o adjunt",
   previous: "Anterior",

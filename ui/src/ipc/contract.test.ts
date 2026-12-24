@@ -29,7 +29,12 @@ import type {
 
 const lines = (): Line[] => [
   { kind: "private", position: 1 },
-  { kind: "revealed", position: 2, alias: "A", text: "Texto sintético" },
+  {
+    kind: "revealed",
+    position: 2,
+    alias: [{ text: "A" }],
+    text: [{ text: "Texto " }, { code: "U+202E" }, { text: "sintético" }],
+  },
 ];
 const exposure: Exposure = {
   total: 2,
@@ -97,14 +102,13 @@ const VIEWS = {
     rows: [
       {
         record: 1,
-        header: "cabecera",
-        label: "A",
-        text: "texto",
+        header: [{ text: "cabe" }, { code: "U+202E" }, { text: "cera" }],
+        label: [{ text: "A" }, { code: "U+200B" }],
+        text: [{ text: "te" }, { code: "U+200B" }, { text: "xto" }],
         barrier: true,
         warnings: ["invisible"],
         truncated: false,
         lines: [1, 2],
-        marked: [{ text: "te" }, { code: "U+200B" }, { text: "xto" }],
       },
     ],
     has_next: true,
@@ -122,14 +126,13 @@ const VIEWS = {
     rows: [
       {
         record: 1,
-        header: "",
+        header: [],
         label: null,
-        text: "texto",
+        text: [{ text: "texto" }],
         barrier: false,
         warnings: [],
         truncated: true,
         lines: null,
-        marked: null,
       },
     ],
     has_next: false,

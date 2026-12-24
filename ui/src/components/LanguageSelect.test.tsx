@@ -15,6 +15,7 @@ import {
   openView,
   project,
   requested,
+  plain,
   rowOf,
   settled,
   viewOf,
@@ -185,7 +186,9 @@ it("idioma: las advertencias del importador se traducen; lo que escribió la per
     "en",
     openView(
       importOf({
-        rows: [rowOf({ warnings: ["invisible"], text: "Elige un modo" })],
+        rows: [
+          rowOf({ warnings: ["invisible"], text: plain("Elige un modo") }),
+        ],
       }),
       "source",
     ),

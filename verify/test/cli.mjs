@@ -223,19 +223,20 @@ test("CLI: los errores de uso muestran la línea de uso y salen con 2", () =>
     // Un uso incorrecto no llega a abrir archivos ni menciona el argumento.
     usage(runCli([join(dir, "no-existe.slines"), "--SECRETO_EN_ARGV"]));
   }));
-// Lo que alteraría un terminal: controles C0 (salvo el salto de línea del propio JSON), DEL,
-// C1, marcas y controles bidireccionales, separadores de línea Unicode y U+FEFF.
+// Lo que alteraría un terminal, y lo que señalan los cuatro verificadores: controles C0 (salvo
+// el salto de línea del propio JSON), DEL, C1, U+061C, espacios de ancho cero, marcas y controles
+// bidireccionales, separadores de línea Unicode, operadores invisibles y U+FEFF.
 const TERMINAL_UNSAFE =
-  /(?!\n)\p{Cc}|[\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]/u;
+  /(?!\n)\p{Cc}|[\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/u;
 /** @type {[from: number, to: number][]} */
 const UNSAFE_RANGES = [
   [0x00, 0x09],
   [0x0b, 0x1f],
   [0x7f, 0x9f],
   [0x061c, 0x061c],
-  [0x200e, 0x200f],
+  [0x200b, 0x200f],
   [0x2028, 0x202e],
-  [0x2066, 0x2069],
+  [0x2060, 0x2069],
   [0xfeff, 0xfeff],
 ];
 /** @param {number} point */
@@ -250,9 +251,11 @@ test("la expresión de caracteres peligrosos coincide con sus rangos, punto a pu
   assert.ok(!TERMINAL_UNSAFE.test("\n"));
   assert.ok(TERMINAL_UNSAFE.test("\t"));
 });
-test("CLI: --show-text escapa lo que alteraría un terminal y conserva el texto", async () => {
+test("CLI: --show-text nombra lo que alteraría un terminal y conserva el resto del texto", async () => {
   const text =
-    "a\u001b[31mb\u009b2Jc\u202ed\u2028e\u007ff\u2029g\u0085h\u2066i\u2069j\ufeffk\u200fl";
+    "a\u001b[31mb\u009b2Jc\u202ed\u2028e\u007ff\u2029g\u0085h\u2066i\u2069j\ufeffk\u200fl\u200bm\u2060n\to\np";
+  const named =
+    "aU+001B[31mbU+009B2JcU+202EdU+2028eU+007FfU+2029gU+0085hU+2066iU+2069jU+FEFFkU+200FlU+200BmU+2060n\to\np";
   const hostile = await fresh(text);
   const dir = await mkdtemp(join(tmpdir(), "sealedlines-verify-test-"));
   try {
@@ -263,12 +266,10 @@ test("CLI: --show-text escapa lo que alteraría un terminal y conserva el texto"
     assert.equal(shown.stderr, "");
     // Solo ASCII imprimible, saltos de línea del propio JSON y letras del texto fijo.
     assert.doesNotMatch(shown.stdout, TERMINAL_UNSAFE);
-    assert.ok(shown.stdout.includes("\\u001b[31m"));
-    assert.ok(shown.stdout.includes("\\u009b2J"));
-    assert.ok(shown.stdout.includes("\\u202e"));
-    assert.ok(shown.stdout.includes("\\u2028"));
-    assert.ok(shown.stdout.includes("\\u007f"));
-    assert.equal(JSON.parse(shown.stdout).lines[2].text, text);
+    // El salto de línea y el tabulador del texto van como escapes de JSON, no como códigos.
+    assert.ok(shown.stdout.includes(String.raw`U+2060n\to\np`));
+    // Lo que se analiza lleva el nombre de cada carácter señalado, no el carácter.
+    assert.equal(JSON.parse(shown.stdout).lines[2].text, named);
     const summary = runCli([input]);
     assert.equal(summary.status, 0);
     assert.ok(!summary.stdout.includes("31m"));

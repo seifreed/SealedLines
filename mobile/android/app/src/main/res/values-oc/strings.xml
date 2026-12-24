@@ -52,6 +52,7 @@
     <string name="lines_summary">%1$s e %2$s.</string>
     <string name="line_revealed">Posicion %1$d · %2$s</string>
     <string name="line_private">Posicion %1$d · Messatge privat</string>
+    <string name="marked_character">caractèr invisible %1$s</string>
     <string name="again">Comprovar un aute liurament</string>
 
     <!-- Archivos que no son una entrega inicial, por la clase que indica el núcleo -->

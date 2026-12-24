@@ -252,3 +252,11 @@ h1:focus-visible {
   margin: 1em 0;
   max-width: 75ch;
 }
+/* Código de un carácter que no se ve o que cambia el orden de lectura: se
+   distingue del texto del mensaje, que podría llevar esas mismas letras. */
+.body .code {
+  font-family: monospace;
+  border: 1px dashed currentColor;
+  border-radius: var(--radius-control);
+  padding-inline: var(--space-2xs);
+}

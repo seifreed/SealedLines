@@ -1,0 +1,23 @@
+{
+  "description": "Texto de un mensaje o de un alias tal como debe enseñarlo cualquier verificador: los caracteres que no se ven o que cambian el orden de lectura se sustituyen por su código. Lo comprueban el núcleo Rust, verify/ (Node y página), la interfaz de escritorio y Android.",
+  "marked": [
+    "U+0000-U+0008", "U+000B-U+001F", "U+007F-U+009F", "U+061C", "U+200B-U+200F",
+    "U+2028-U+202E", "U+2060-U+2069", "U+FEFF"
+  ],
+  "cases": [
+    { "name": "texto corriente", "text": "Hola, ¿qué tal?", "segments": [{ "text": "Hola, ¿qué tal?" }] },
+    { "name": "vacío", "text": "", "segments": [] },
+    { "name": "salto de línea y tabulador se conservan", "text": "uno\n\tdos", "segments": [{ "text": "uno\n\tdos" }] },
+    { "name": "inversión de derecha a izquierda", "text": "abc\u202edcba", "segments": [{ "text": "abc" }, { "code": "U+202E" }, { "text": "dcba" }] },
+    { "name": "espacio de ancho cero", "text": "pa\u200bgo", "segments": [{ "text": "pa" }, { "code": "U+200B" }, { "text": "go" }] },
+    { "name": "aislantes de dirección", "text": "\u2066x\u2069", "segments": [{ "code": "U+2066" }, { "text": "x" }, { "code": "U+2069" }] },
+    { "name": "seguidos, uno a uno", "text": "\u200e\u200f", "segments": [{ "code": "U+200E" }, { "code": "U+200F" }] },
+    { "name": "marca árabe y marca de orden de bytes", "text": "a\u061cb\ufeff", "segments": [{ "text": "a" }, { "code": "U+061C" }, { "text": "b" }, { "code": "U+FEFF" }] },
+    { "name": "separadores de línea y de párrafo", "text": "a\u2028b\u2029c", "segments": [{ "text": "a" }, { "code": "U+2028" }, { "text": "b" }, { "code": "U+2029" }, { "text": "c" }] },
+    { "name": "controles C0, DEL y C1", "text": "a\u0000\u001b[2J\r\u007f\u0085\u009b", "segments": [{ "text": "a" }, { "code": "U+0000" }, { "code": "U+001B" }, { "text": "[2J" }, { "code": "U+000D" }, { "code": "U+007F" }, { "code": "U+0085" }, { "code": "U+009B" }] },
+    { "name": "unión de palabras y operadores invisibles", "text": "\u2060\u2064\u2065", "segments": [{ "code": "U+2060" }, { "code": "U+2064" }, { "code": "U+2065" }] },
+    { "name": "vecinos de fuera de cada rango", "text": "\u200a\u2010\u2027\u202f\u205f\u206a\u061b\u061d\u00a0\ufefe\uff00", "segments": [{ "text": "\u200a\u2010\u2027\u202f\u205f\u206a\u061b\u061d\u00a0\ufefe\uff00" }] },
+    { "name": "escritura de derecha a izquierda sin controles", "text": "שלום עולם", "segments": [{ "text": "שלום עולם" }] },
+    { "name": "fuera del plano básico", "text": "ok 👍\u202e", "segments": [{ "text": "ok 👍" }, { "code": "U+202E" }] }
+  ]
+}

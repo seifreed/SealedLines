@@ -5,6 +5,7 @@ mod codes;
 mod import;
 mod line;
 mod preview;
+mod segment;
 mod text;
 
 use super::action::DesktopMode;
@@ -21,10 +22,11 @@ use serde::Serialize;
 
 pub use case::{CaseView, Comparison, OperationKind, PreviousOption, PreviousStatus, RequestState};
 pub use codes::CodeMatrix;
-pub use import::{DateOrder, Profile, RangeBounds, ReviewRow, Segment};
+pub use import::{DateOrder, Profile, RangeBounds, ReviewRow};
 pub use line::{Exposure, Line};
 pub(crate) use line::{private_lines, shown_lines, visible_lines};
 pub use preview::{PreviewView, Purpose};
+pub use segment::Segment;
 pub use text::{ImportWarning, Notice, Refusal};
 
 /// Un expediente en la lista del almacén.

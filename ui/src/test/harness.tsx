@@ -19,6 +19,7 @@ import type {
   ReviewRow,
   Screen,
   ScreenOf,
+  Segment,
   View as ReadView,
   WireView,
 } from "../ipc/types";
@@ -146,6 +147,8 @@ export const hidden = (position: number): Line => ({
   kind: "private",
   position,
 });
+/** Texto sin caracteres señalados, como lo entrega el núcleo. */
+export const plain = (text: string): Segment[] => (text ? [{ text }] : []);
 /** Mensaje visible sintético. */
 export const revealed = (
   position: number,
@@ -154,8 +157,8 @@ export const revealed = (
 ): Line => ({
   kind: "revealed",
   position,
-  alias,
-  text,
+  alias: plain(alias),
+  text: plain(text),
 });
 
 /**
@@ -254,14 +257,13 @@ export function demoOf(
 export function rowOf(overrides: Partial<ReviewRow> = {}): ReviewRow {
   return {
     record: 1,
-    header: "3/4/26, 9:15 - ",
-    label: "Iris",
-    text: "Texto ficticio",
+    header: plain("3/4/26, 9:15 - "),
+    label: plain("Iris"),
+    text: plain("Texto ficticio"),
     barrier: false,
     warnings: [],
     truncated: false,
     lines: [1, 1],
-    marked: null,
     ...overrides,
   };
 }

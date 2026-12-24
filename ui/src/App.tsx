@@ -59,7 +59,7 @@ export function App() {
       <AppFooter />
       {/* Cubrir cierra los diálogos: con la vista cubierta solo puede abrirse
           el de pánico, desde la cabecera, que no enseña nada del almacén. */}
-      <AppDialogs dialogs={dialogs} view={view} send={send} />
+      <AppDialogs dialogs={dialogs} view={view} act={act} />
     </>
   );
 }

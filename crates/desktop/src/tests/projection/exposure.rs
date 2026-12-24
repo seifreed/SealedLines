@@ -111,8 +111,8 @@ fn exposure_counts_cumulative_positions_without_anonymity_score() {
                 if position <= shared {
                     Line::Revealed {
                         position,
-                        alias: "A".into(),
-                        text: "Ficticio".into(),
+                        alias: Segment::split("A"),
+                        text: Segment::split("Ficticio"),
                     }
                 } else {
                     Line::Private { position }
@@ -125,4 +125,36 @@ fn exposure_counts_cumulative_positions_without_anonymity_score() {
         assert_eq!(report.private, usize::from(total - shared));
         assert_eq!(report.private_hundredths, expected);
     }
+}
+
+/// Una línea revelada cruza a la interfaz con sus caracteres invisibles o de
+/// dirección nombrados por su código: ni el alias ni el texto llevan el
+/// carácter, así que la interfaz no puede pintarlo ni dejar que se copie.
+#[test]
+fn projection_revealed_line_names_its_invisible_characters() -> Result<(), serde_json::Error> {
+    let line = Line::from(sealedlines_protocol::VisibleLine::Revealed {
+        position: 1,
+        alias: "B\u{200b}".into(),
+        text: "abc\u{202e}dcba".into(),
+    });
+    assert!(matches!(line, Line::Revealed { .. }));
+    let Line::Revealed { alias, text, .. } = &line else {
+        return Ok(());
+    };
+    assert_eq!(
+        alias,
+        &[Segment::Text("B".into()), Segment::Code("U+200B".into())]
+    );
+    assert_eq!(
+        text,
+        &[
+            Segment::Text("abc".into()),
+            Segment::Code("U+202E".into()),
+            Segment::Text("dcba".into())
+        ]
+    );
+    let written = serde_json::to_string(&line)?;
+    assert!(!written.contains(['\u{202e}', '\u{200b}']));
+    assert!(!written.contains("\\u202e") && !written.contains("\\u200b"));
+    Ok(())
 }

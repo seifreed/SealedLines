@@ -71,7 +71,6 @@ export const review: Catalog["review"] = {
   barrier: "{title} · Barreira",
   truncated:
     "Vista limitada pola lonxitude. Este rexistro é unha barreira; non se recortou o ficheiro.",
-  invisible: "Ver os caracteres invisibles como códigos",
   invisibleCode: "[{code}]",
   markBarrier: "Marcar como evento ou anexo",
   previous: "Anterior",

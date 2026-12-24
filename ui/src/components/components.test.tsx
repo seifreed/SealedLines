@@ -1,9 +1,11 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { expectAccessible, exposureOf } from "../test/harness";
+import { expectAccessible, exposureOf, plain, revealed } from "../test/harness";
 import { AppFooter } from "./AppFooter";
 import { AppHeader } from "./AppHeader";
 import { CoveredView } from "./CoveredView";
 import { ExposureReport } from "./ExposureReport";
+import sharedShownText from "../../../contracts/shown-text.json";
+import type { Segment } from "../ipc/types";
 import { Lines } from "./Lines";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Modal } from "./Modal";
@@ -103,8 +105,8 @@ it("V23 V24: un hueco solo contiene posición y estado privado", () => {
         {
           kind: "revealed",
           position: 3,
-          alias: "B",
-          text: "<b>Texto literal</b> https://invalid.test",
+          alias: plain("B"),
+          text: plain("<b>Texto literal</b> https://invalid.test"),
         },
       ]}
     />,
@@ -153,9 +155,9 @@ it("tramo: cada posición dice su número, su alias y si es nueva, autorizada o 
       newPositions={[2]}
       authorizedPositions={[3]}
       lines={[
-        { kind: "revealed", position: 1, alias: "A", text: "Uno ficticio" },
-        { kind: "revealed", position: 2, alias: "B", text: "Dos ficticio" },
-        { kind: "revealed", position: 3, alias: "A", text: "Tres ficticio" },
+        revealed(1, "A", "Uno ficticio"),
+        revealed(2, "B", "Dos ficticio"),
+        revealed(3, "A", "Tres ficticio"),
       ]}
     />,
   );
@@ -208,4 +210,85 @@ it("carcasa: la cubierta, el pie y la cabecera son accesibles", async () => {
   screen.getByText("SealedLines · Sin conexión en ejecución");
   fireEvent.click(screen.getByRole("button", { name: "Volver a esta vista" }));
   expect(onUncover).toHaveBeenCalledOnce();
+});
+
+/** Casos que comparten el núcleo, Verify, el escritorio y Android. */
+const shownCases = (): { name: string; text: string; segments: Segment[] }[] =>
+  sharedShownText.cases.map(({ name, text, segments }) => ({
+    name,
+    text,
+    segments: segments.map((segment) =>
+      segment.code === undefined
+        ? { text: segment.text }
+        : { code: segment.code },
+    ),
+  }));
+
+it("tramo: una inversión de dirección y un invisible se leen como su código, y lo que se selecciona o copia no lleva el carácter", () => {
+  render(
+    <Lines
+      lines={[
+        {
+          kind: "revealed",
+          position: 1,
+          alias: [{ text: "B" }, { code: "U+200B" }],
+          text: [{ text: "abc" }, { code: "U+202E" }, { text: "dcba" }],
+        },
+      ]}
+    />,
+  );
+  const row = screen.getByRole("listitem");
+  expect(row.textContent).toBe("01Posición 1Alias B[U+200B]abc[U+202E]dcba");
+  // El código va aislado de la dirección del texto que lo rodea.
+  const code = within(row).getByText("[U+202E]");
+  expect(code.tagName).toBe("BDI");
+  expect(code.getAttribute("dir")).toBe("ltr");
+  // Seleccionar toda la fila es lo más que puede copiarse de ella.
+  const selection = window.getSelection();
+  selection?.selectAllChildren(row);
+  expect(selection?.toString()).toBe(row.textContent);
+  expect(selection?.toString()).not.toMatch(/[\u202e\u200b]/u);
+});
+
+it("tramo: los casos comunes de texto señalado se pintan con el código de cada carácter y sin ninguno en crudo", () => {
+  const ranges: readonly (readonly [number, number])[] = [
+    [0x00, 0x08],
+    [0x0b, 0x1f],
+    [0x7f, 0x9f],
+    [0x061c, 0x061c],
+    [0x200b, 0x200f],
+    [0x2028, 0x202e],
+    [0x2060, 0x2069],
+    [0xfeff, 0xfeff],
+  ];
+  const marked = {
+    test: (shown: string) =>
+      Array.from(shown).some((character) =>
+        ranges.some(
+          ([first, last]) =>
+            (character.codePointAt(0) ?? 0) >= first &&
+            (character.codePointAt(0) ?? 0) <= last,
+        ),
+      ),
+  };
+  for (const { name, text, segments } of shownCases()) {
+    const { container, unmount } = render(
+      <Lines
+        lines={[{ kind: "revealed", position: 1, alias: [], text: segments }]}
+      />,
+    );
+    const body = container.querySelector("p.body");
+    const expected = segments
+      .map((segment) =>
+        "code" in segment ? `[${segment.code}]` : segment.text,
+      )
+      .join("");
+    expect(body?.textContent, name).toBe(expected);
+    expect(marked.test(body?.textContent ?? ""), name).toBe(false);
+    // El caso es de verdad el del contrato: sus trozos nombran lo que el texto lleva.
+    expect(marked.test(text), name).toBe(
+      segments.some((segment) => "code" in segment),
+    );
+    unmount();
+  }
 });

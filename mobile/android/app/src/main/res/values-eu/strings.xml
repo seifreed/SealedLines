@@ -52,6 +52,7 @@
     <string name="lines_summary">%1$s eta %2$s.</string>
     <string name="line_revealed">%1$d. posizioa · %2$s</string>
     <string name="line_private">%1$d. posizioa · Mezu pribatua</string>
+    <string name="marked_character">%1$s karaktere ikusezina</string>
     <string name="again">Beste entrega bat egiaztatu</string>
 
     <!-- Archivos que no son una entrega inicial, por la clase que indica el núcleo -->

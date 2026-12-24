@@ -3,13 +3,20 @@ package org.sealedlines.verify;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
+import android.text.Selection;
+import android.text.Spannable;
+import android.text.Spanned;
+import android.text.style.BackgroundColorSpan;
 import android.view.KeyEvent;
 import android.view.Surface;
 import android.view.View;
@@ -43,6 +50,15 @@ public class MainActivityTest {
     /** Informe mínimo de una entrega comprobada, para el verificador de pega. */
     private static final String CHECKED =
             "{\"status\":\"verified\",\"receiptId\":\"r\",\"lines\":[{\"position\":1}]}";
+    /** Entrega comprobada con caracteres señalados en el alias y en el texto. */
+    private static final String MARKED =
+            "{\"status\":\"verified\",\"receiptId\":\"r\",\"lines\":[{\"position\":1},"
+                    + "{\"position\":2,\"alias\":[{\"text\":\"B\"},{\"code\":\"U+200B\"}],"
+                    + "\"text\":[{\"text\":\"abc\"},{\"code\":\"U+202E\"},{\"text\":\"dcba\"}]}]}";
+    /** Dice «verified», pero trae el carácter que invierte la lectura, sin señalar. */
+    private static final String UNMARKED =
+            "{\"status\":\"verified\",\"receiptId\":\"r\",\"lines\":[{\"position\":1,"
+                    + "\"alias\":[{\"text\":\"B\"}],\"text\":[{\"text\":\"abc\\u202edcba\"}]}]}";
     /** Rato en el que no debe pasar lo que una prueba descarta. */
     private static final long QUIET_MILLIS = 1_000;
 
@@ -103,6 +119,123 @@ public class MainActivityTest {
     private String line(ViewGroup lines, int index, int id) {
         return device.onMain(
                 () -> lines.getChildAt(index).<TextView>findViewById(id).getText().toString());
+    }
+
+    // --- Caracteres señalados ---------------------------------------------
+
+    private ViewGroup openMarked() {
+        device.use(new ScriptedEngine(MARKED));
+        device.view(ForeignDocuments.example(INITIAL));
+        device.awaitText(R.id.verdict, device.string(R.string.verified_title));
+        return device.activity().findViewById(R.id.lines);
+    }
+
+    /** Hallazgo 1 de la séptima auditoría. */
+    @Test
+    public void markedCharactersAreShownAsTheirCodesWithAHighlightAndAName() {
+        ViewGroup lines = openMarked();
+
+        assertEquals(
+                device.string(R.string.line_revealed, 2, "BU+200B"),
+                line(lines, 1, R.id.line_label));
+        assertEquals("abcU+202Edcba", line(lines, 1, R.id.line_text));
+        TextView text = (TextView) lineView(lines, 1, R.id.line_text);
+        Spanned painted = device.onMain(() -> (Spanned) text.getText());
+        BackgroundColorSpan[] marks =
+                painted.getSpans(0, painted.length(), BackgroundColorSpan.class);
+        assertEquals(1, marks.length);
+        assertEquals(3, painted.getSpanStart(marks[0]));
+        assertEquals(9, painted.getSpanEnd(marks[0]));
+        assertEquals(
+                "abc" + device.string(R.string.marked_character, "U+202E") + "dcba",
+                String.valueOf(device.onMain(text::getContentDescription)));
+        TextView label = (TextView) lineView(lines, 1, R.id.line_label);
+        Spanned alias = device.onMain(() -> (Spanned) label.getText());
+        BackgroundColorSpan[] aliasMarks =
+                alias.getSpans(0, alias.length(), BackgroundColorSpan.class);
+        assertEquals(1, aliasMarks.length);
+        int start = alias.getSpanStart(aliasMarks[0]);
+        assertEquals("U+200B", alias.subSequence(start, alias.getSpanEnd(aliasMarks[0])).toString());
+        String retained = device.retained();
+        assertFalse(retained.contains("\u202e"));
+        assertFalse(retained.contains("\u200b"));
+    }
+
+    @Test
+    public void textWithoutMarkedCharactersHasNoDescriptionOfItsOwn() {
+        openInitial();
+        ViewGroup lines = device.activity().findViewById(R.id.lines);
+
+        View text = lineView(lines, 2, R.id.line_text);
+
+        assertNull(device.onMain(text::getContentDescription));
+    }
+
+    /** El carácter sin señalar no se pinta: la respuesta no se entiende. */
+    @Test
+    public void answerWithAnUnmarkedCharacterIsNotAVerifiedDelivery() {
+        device.use(new ScriptedEngine(UNMARKED));
+        device.view(ForeignDocuments.example(INITIAL));
+
+        device.awaitText(R.id.verdict, device.string(R.string.rejected_title));
+        assertEquals(
+                device.string(R.string.error_code, Report.UNREADABLE),
+                device.text(R.id.verdict_code));
+        assertFalse(device.retained().contains("\u202e"));
+    }
+
+    /** Opcional 8 de la séptima auditoría. */
+    @Test
+    public void copyingRevealedTextMarksItAsSensitiveAndNeverCarriesTheCharacter() {
+        ViewGroup lines = openMarked();
+        TextView text = (TextView) lineView(lines, 1, R.id.line_text);
+        ClipboardManager clipboard = device.application.getSystemService(ClipboardManager.class);
+        // El portapapeles solo se deja leer a la aplicación que tiene el foco.
+        device.await("la ventana no llegó a tener el foco", text::hasWindowFocus);
+        try {
+            boolean copied =
+                    device.onMain(
+                            () -> {
+                                text.requestFocus();
+                                Selection.setSelection((Spannable) text.getText(), 2, 11);
+                                return text.onTextContextMenuItem(android.R.id.copy);
+                            });
+
+            assertTrue(copied);
+            ClipData clip = device.onMain(clipboard::getPrimaryClip);
+            assertEquals(1, clip.getItemCount());
+            assertEquals("cU+202Edc", clip.getItemAt(0).getText().toString());
+            assertFalse(clip.getItemAt(0).getText() instanceof Spanned);
+            assertTrue(
+                    clip.getDescription()
+                            .getExtras()
+                            .getBoolean("android.content.extra.IS_SENSITIVE"));
+            assertEquals("android.content.extra.IS_SENSITIVE", SensitiveTextView.SENSITIVE);
+            assertFalse(device.onMain(text::hasSelection));
+        } finally {
+            device.onMain(
+                    () -> {
+                        clipboard.clearPrimaryClip();
+                        return null;
+                    });
+        }
+    }
+
+    @Test
+    public void copyingWithNothingSelectedLeavesTheClipboardAlone() {
+        ViewGroup lines = openMarked();
+        TextView text = (TextView) lineView(lines, 1, R.id.line_text);
+        ClipboardManager clipboard = device.application.getSystemService(ClipboardManager.class);
+        device.await("la ventana no llegó a tener el foco", text::hasWindowFocus);
+        device.onMain(
+                () -> {
+                    clipboard.clearPrimaryClip();
+                    return null;
+                });
+
+        assertTrue(device.onMain(() -> text.onTextContextMenuItem(android.R.id.copy)));
+
+        assertFalse(device.onMain(clipboard::hasPrimaryClip));
     }
 
     @Test
@@ -418,19 +551,20 @@ public class MainActivityTest {
     /** Hallazgo 4 de la sexta auditoría: el sistema repite el «Abrir con» ya atendido. */
     @Test
     public void documentReplayedFromRecentsIsNotCheckedAgain() {
-        MainActivity activity = device.viewFromRecents(ForeignDocuments.example(INITIAL));
+        device.viewFromRecents(ForeignDocuments.example(INITIAL));
 
         assertEquals(
                 "La marca de repetido debe llegar a la actividad",
                 Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY,
-                activity.getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY);
+                device.activity().getIntent().getFlags()
+                        & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY);
         // Abrir deja el aviso «Comprobando» en el acto: sin él, nada se abrió.
         assertTrue(device.visible(R.id.home));
         assertFalse(device.visible(R.id.home_status));
         device.never(
                 "el veredicto cerrado vuelve a aparecer",
                 QUIET_MILLIS,
-                () -> activity.findViewById(R.id.result).isShown());
+                () -> device.activity().findViewById(R.id.result).isShown());
     }
 
     @Test

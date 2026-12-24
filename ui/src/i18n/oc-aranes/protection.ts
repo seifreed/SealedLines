@@ -31,5 +31,7 @@ export const duress: Catalog["duress"] = {
   confirmation: "Repetís era frasa de coaccion",
   cancel: "Tornar",
   clear: "Trèir era frasa de coaccion",
+  clearBody:
+    "S'aguest mòde a ua frasa de coaccion, que deisharà de foncionar: escriuer-la en desblocar ja non esfaçarà arren. Era aplicacion non indique cap se n'i auie ua.",
   save: "Sauvar era frasa de coaccion",
 };

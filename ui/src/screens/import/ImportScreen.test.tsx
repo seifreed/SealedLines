@@ -5,11 +5,23 @@ import {
   expectAccessible,
   importOf,
   openView,
+  plain,
   requested,
   rowOf,
   show,
   project,
 } from "../../test/harness";
+
+/** Cuerpo del registro pintado en `row`. */
+function bodyOf(row: HTMLElement): HTMLElement {
+  const body = row.querySelector<HTMLElement>("p.body");
+  if (!body) throw new Error("Falta el cuerpo del registro");
+  return body;
+}
+/** Códigos de caracteres señalados que enseña `row`, en orden. */
+function codesOf(row: HTMLElement): (string | null)[] {
+  return [...row.querySelectorAll("bdi.code")].map((code) => code.textContent);
+}
 
 it("F01: el orden de día y mes se pregunta y no se revisa hasta elegir", async () => {
   await show(
@@ -40,7 +52,7 @@ it("F01: un chat de Telegram se identifica por su nombre y sin líneas", async (
       importOf({
         profile: "telegram",
         date_order: "year_first",
-        rows: [rowOf({ header: "2026-12-21T09:15:00", lines: null })],
+        rows: [rowOf({ header: plain("2026-12-21T09:15:00"), lines: null })],
       }),
       "source",
     ),
@@ -115,13 +127,8 @@ it("F01: cada registro muestra sus avisos, sus barreras y los caracteres invisib
           rowOf({
             record: 1,
             lines: [1, 2],
-            marked: [
-              { text: "Texto" },
-              { code: "U+200B" },
-              { text: "ficticio" },
-            ],
             label: null,
-            text: "Texto\u200bficticio",
+            text: [{ text: "Texto" }, { code: "U+200B" }, { text: "ficticio" }],
             warnings: ["invisible", "edited"],
           }),
           rowOf({ record: 2, barrier: true, truncated: true }),
@@ -141,16 +148,17 @@ it("F01: cada registro muestra sus avisos, sus barreras y los caracteres invisib
   within(first).getByText(
     "Mensaje editado: se conserva el texto exportado, con su marca",
   );
-  within(first).getByText("Texto[U+200B]ficticio");
-  within(first).getByText("Ver caracteres invisibles como códigos");
+  // El cuerpo enseña el código en su sitio, sin el carácter.
+  expect(bodyOf(first).textContent).toBe("Texto[U+200B]ficticio");
+  expect(codesOf(first)).toEqual(["[U+200B]"]);
   within(second).getByText("Registro 2 · línea 1 · Barrera");
   within(second).getByText(
     "Vista limitada por longitud. Este registro es una barrera; no se ha recortado el archivo.",
   );
   expect(within(second).queryByRole("button")).toBeNull();
-  expect(
-    within(second).queryByText("Ver caracteres invisibles como códigos"),
-  ).toBeNull();
+  // El registro que no lo lleva no enseña ningún código.
+  expect(bodyOf(second).textContent).toBe("Texto ficticio");
+  expect(codesOf(second)).toEqual([]);
   await user.click(
     within(first).getByRole("button", { name: "Marcar como evento o adjunto" }),
   );
@@ -300,19 +308,64 @@ it("F01: los caracteres invisibles se pintan como los señala el núcleo, sin bu
         rows: [
           rowOf({
             record: 1,
-            // El texto lleva uno; el núcleo señala otro distinto: manda el núcleo.
-            text: "Uno\u200bdos",
-            marked: [{ text: "Uno" }, { code: "U+2063" }, { text: "dos" }],
+            // El núcleo señala un código: se pinta ese, donde lo pone.
+            text: [{ text: "Uno" }, { code: "U+2063" }, { text: "dos" }],
           }),
-          // Con el carácter en el texto pero sin señalar, no se ofrece nada.
-          rowOf({ record: 2, text: "Tres\u200bcuatro" }),
+          // Un trozo de texto se pinta tal cual llega: la interfaz no busca
+          // caracteres ni convierte en código lo que el núcleo no señaló.
+          rowOf({ record: 2, text: plain("Tres\u200bcuatro") }),
         ],
       }),
       "source",
     ),
   );
-  await screen.findByText("Uno[U+2063]dos");
-  expect(
-    screen.getAllByText("Ver caracteres invisibles como códigos"),
-  ).toHaveLength(1);
+  const [first, second] = await screen.findAllByRole("listitem");
+  if (!first || !second) throw new Error("Faltan registros");
+  expect(bodyOf(first).textContent).toBe("Uno[U+2063]dos");
+  expect(codesOf(first)).toEqual(["[U+2063]"]);
+  expect(bodyOf(second).textContent).toBe("Tres\u200bcuatro");
+  expect(codesOf(second)).toEqual([]);
+});
+
+it("F01: la cabecera y la etiqueta de un registro también se pintan por trozos, con el código y sin el carácter", async () => {
+  await show(
+    openView(
+      importOf({
+        total: 2,
+        rows: [
+          rowOf({
+            record: 1,
+            header: [{ code: "U+200E" }, { text: "3/4/26, 9:15 - " }],
+            label: [
+              { text: "Ir" },
+              { code: "U+202E" },
+              { text: "i" },
+              { code: "U+200B" },
+              { text: "s" },
+            ],
+          }),
+          rowOf({ record: 2 }),
+        ],
+      }),
+      "source",
+    ),
+  );
+  const [first, second] = await screen.findAllByRole("listitem");
+  if (!first || !second) throw new Error("Faltan registros");
+  const heading = first.querySelector("small");
+  expect(heading?.textContent).toBe(
+    "[U+200E]3/4/26, 9:15 -  Ir[U+202E]i[U+200B]s",
+  );
+  expect(codesOf(first)).toEqual(["[U+200E]", "[U+202E]", "[U+200B]"]);
+  // Cada código va aislado de la dirección del texto que lo rodea.
+  for (const code of first.querySelectorAll("bdi.code")) {
+    expect(code.getAttribute("dir")).toBe("ltr");
+  }
+  // Nada de lo pintado en la fila lleva un carácter señalado.
+  expect(first.textContent).not.toMatch(/[\u200b-\u200f\u202a-\u202e]/);
+  // La cabecera y la etiqueta van separadas por un espacio, como antes.
+  expect(second.querySelector("small")?.textContent).toBe(
+    "3/4/26, 9:15 -  Iris",
+  );
+  expect(codesOf(second)).toEqual([]);
 });

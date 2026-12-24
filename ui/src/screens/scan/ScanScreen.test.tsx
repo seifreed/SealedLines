@@ -224,3 +224,37 @@ it("QR: si la cámara se desenchufa durante la lectura, se suelta, se explica y 
     name: "Abrir un archivo de entrega o ampliación",
   });
 });
+
+it("QR: si la imagen de la cámara deja de poder leerse, se suelta, se explica y no se envía nada más", async () => {
+  vi.useFakeTimers();
+  const camera = fakeCamera();
+  await show(open({ type: "scan", received: 0, total: 0 }));
+  await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS));
+  screen.getByLabelText("Vista de la cámara");
+  const before = sent("scan_frame").length;
+  expect(before).toBeGreaterThan(1);
+  expect(camera.track.stop).not.toHaveBeenCalled();
+  // El lienzo deja de entregar píxeles, como cuando el sistema retira la
+  // imagen sin terminar la pista.
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+    (() => ({
+      drawImage: () => undefined,
+      getImageData: () => {
+        throw new DOMException("Centinela", "InvalidStateError");
+      },
+    })) as never,
+  );
+  await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS));
+  const alert = screen.getByRole("alert");
+  expect(alert.textContent).toContain("La cámara no está disponible");
+  expect(alert.textContent).toContain("intercambio por archivo");
+  expect(document.body.textContent).not.toContain("Centinela");
+  expect(screen.queryByLabelText("Vista de la cámara")).toBeNull();
+  expect(camera.track.stop).toHaveBeenCalledOnce();
+  expect(sent("scan_frame").length).toBe(before);
+  await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS));
+  expect(sent("scan_frame").length).toBe(before);
+  screen.getByRole("button", {
+    name: "Abrir un archivo de entrega o ampliación",
+  });
+});
