@@ -159,19 +159,20 @@ async function buildReport(build, target) {
 
 /**
  * Compila la aplicación con Tauri y deja la evidencia local en `artifacts/build.json`.
+ * @param {string[]} args Argumentos de la línea de órdenes, que pasan a `tauri build`.
  * @returns {Promise<number>} Código de salida: el de Tauri si falla, 1 si el código cambió
  *   durante la compilación y 0 en otro caso.
  */
-export async function main() {
+export async function main(args) {
   const root = process.cwd();
   const revision = currentRevision();
   const statusBefore = sourceStatus();
   const env = buildEnvironment(root, revision);
-  const args = bundleArguments(process.argv.slice(2));
+  const bundles = bundleArguments(args);
   const cli = join(root, "node_modules/@tauri-apps/cli/tauri.js");
   const built = run(
     process.execPath,
-    [cli, "build", ...args, "--", "--locked"],
+    [cli, "build", ...bundles, "--", "--locked"],
     {
       env,
       stdio: "inherit",
@@ -184,9 +185,9 @@ export async function main() {
     return built.status ?? 1;
   }
   const target = process.env.CARGO_TARGET_DIR ?? join(root, "target");
-  verifySignature(target, args);
+  verifySignature(target, bundles);
   const report = await buildReport(
-    { revision, statusBefore, env, args },
+    { revision, statusBefore, env, args: bundles },
     target,
   );
   await mkdir("artifacts", { recursive: true });
@@ -201,4 +202,4 @@ export async function main() {
   return 1;
 }
 
-if (import.meta.main) process.exitCode = await main();
+if (import.meta.main) process.exitCode = await main(process.argv.slice(2));
