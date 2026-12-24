@@ -2,12 +2,18 @@ package org.sealedlines.verify;
 
 import android.content.res.Resources;
 import android.text.Editable;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextWatcher;
+import android.text.style.BackgroundColorSpan;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.TypefaceSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.TextView;
+import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -22,6 +28,9 @@ import java.util.function.Consumer;
  * anterior.
  */
 final class ReportView {
+    /** Hueco del alias al componer el rótulo; ningún texto de la aplicación lo trae. */
+    private static final String HOLE = "\u0000";
+
     private final View pane;
     private final LayoutInflater inflater;
     private final Resources resources;
@@ -147,20 +156,61 @@ final class ReportView {
                                         R.plurals.lines_summary_private, hidden, hidden)));
     }
 
-    /** Una posición: rótulo y, si está revelada, el texto tal como se firmó. */
+    /**
+     * Una posición: rótulo y, si está revelada, el texto que se firmó, con cada
+     * carácter señalado por el núcleo escrito por su código.
+     */
     private View lineView(ViewGroup list, Report.Line line) {
         View item = inflater.inflate(R.layout.item_line, list, false);
         TextView label = item.findViewById(R.id.line_label);
         TextView text = item.findViewById(R.id.line_text);
         if (line.revealed()) {
-            label.setText(
-                    resources.getString(R.string.line_revealed, line.position, line.alias));
-            text.setText(line.text);
+            // El rótulo se compone alrededor de un hueco, para saber dónde cae
+            // el alias sin buscarlo en un texto que puede repetirlo.
+            String frame = resources.getString(R.string.line_revealed, line.position, HOLE);
+            int hole = frame.indexOf(HOLE);
+            paint(
+                    label,
+                    shown(line.alias)
+                            .within(
+                                    frame.substring(0, hole),
+                                    frame.substring(hole + HOLE.length())));
+            paint(text, shown(line.text));
         } else {
             label.setText(resources.getString(R.string.line_private, line.position));
             text.setVisibility(View.GONE);
         }
         return item;
+    }
+
+    private Shown shown(List<Segment> segments) {
+        return Shown.of(segments, code -> resources.getString(R.string.marked_character, code));
+    }
+
+    /**
+     * Escribe el texto con sus códigos resaltados. Quien no lo ve oye cada
+     * código nombrado como carácter invisible, no cinco letras sueltas.
+     */
+    private void paint(TextView view, Shown shown) {
+        SpannableString painted = new SpannableString(shown.text);
+        for (int i = 0; i < shown.marks(); i++) {
+            int start = shown.start(i);
+            int end = shown.end(i);
+            painted.setSpan(
+                    new BackgroundColorSpan(resources.getColor(R.color.mark, null)),
+                    start,
+                    end,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            painted.setSpan(
+                    new ForegroundColorSpan(resources.getColor(R.color.on_mark, null)),
+                    start,
+                    end,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            painted.setSpan(
+                    new TypefaceSpan("monospace"), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        view.setText(painted);
+        view.setContentDescription(shown.marks() == 0 ? null : shown.spoken);
     }
 
     private <T extends View> T find(int id) {

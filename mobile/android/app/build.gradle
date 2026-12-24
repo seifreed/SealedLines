@@ -33,6 +33,11 @@ android {
         androidTest {
             assets.srcDirs = [rootProject.file('../../examples')]
         }
+        // Las pruebas de la JVM leen los casos que comparten todos los
+        // verificadores (`contracts/shown-text.json`) tal como están.
+        test {
+            resources.srcDirs += [rootProject.file('../../contracts')]
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.toVersion(pinned('java'))

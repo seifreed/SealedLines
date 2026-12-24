@@ -61,6 +61,8 @@
     <string name="lines_summary">%1$s y %2$s.</string>
     <string name="line_revealed">Posición %1$d · %2$s</string>
     <string name="line_private">Posición %1$d · Mensaje privado</string>
+    <!-- Cómo se dice a la accesibilidad un carácter señalado; %1$s es su código, como U+202E -->
+    <string name="marked_character">carácter invisible %1$s</string>
     <string name="again">Comprobar otra entrega</string>
 
     <!-- Archivos que no son una entrega inicial, por la clase que indica el núcleo -->

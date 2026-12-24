@@ -2,4 +2,7 @@
 <resources>
     <color name="brand">#15584C</color>
     <color name="paper">#FFFDF7</color>
+    <!-- Código de un carácter señalado: mismo par en tema claro y oscuro. -->
+    <color name="mark">#FFE08A</color>
+    <color name="on_mark">#3A2A00</color>
 </resources>
