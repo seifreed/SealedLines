@@ -29,6 +29,71 @@ Quien recibe una entrega suele tener un teléfono a mano, y una parte de esos te
 4. **Los textos son los de Android, derivados y comprobados.** `scripts/ios-strings.mjs --write` lee los siete `strings.xml` de `mobile/android` y escribe `Localizable.xcstrings` e `InfoPlist.xcstrings` en `mobile/ios/SealedLinesVerify/Resources/Localization/`. Sin `--write` compara, y `scripts/functional.sh` lo ejecuta en cada control: falla si falta o sobra una clave, si a un plural le falta una forma, si cambia un marcador o un texto, o si Android publica un idioma que iOS no lleva. Nadie traduce dos veces y un cambio en Android obliga a llevarlo a iOS.
 5. **Integración continua sin artefacto.** `.github/workflows/ios.yml` ejecuta `sh scripts/ios.sh` en la imagen `xcode-27` con Xcode 27.3 elegido de forma explícita, y guarda los informes de las pruebas. Lo llama `check.yml`, así que es bloqueante también para la release. No sube ninguna aplicación y `release.yml` no adjunta nada de iOS: sin certificados no existe un IPA instalable, y una compilación para el simulador no sirve en ningún teléfono.
 
+## Capas de la aplicación y su medida
+
+La aplicación es un solo módulo de Swift, así que el compilador no impide que una carpeta use a otra. Las capas son carpetas de `mobile/ios/SealedLinesVerify/` y las hace cumplir una medida (novena auditoría, hallazgos B1, B2 y M11).
+
+| Capa           | Qué contiene                                                                                                                                                                                                                                                                                    | Puede nombrar            | Puede importar                                                 |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | -------------------------------------------------------------- |
+| `Domain`       | Lo que dice el núcleo, ya leído: `Fields`, `Report`, `ScanEvent`, `Comparison`, `Segment`, `Shown` y los códigos de la frontera (`BoundaryCode`)                                                                                                                                                | —                        | `Foundation`                                                   |
+| `Presentation` | El estado (`ViewState`), sus transiciones (`Presenter`, `Shell`), los textos (`TextKey`, `Texts`, `Catalog`, `Verdict`), las decisiones puras (`CameraGate`, `PrivacyCover`, `Delivery`) y los puertos: `Engine`, `Source`, `Documents`, `Camera`, `CameraAccess`, `Catalogs`, `LanguageMemory` | `Domain`                 | `Foundation`, `Observation`, `os`                              |
+| `Platform`     | Los adaptadores del dispositivo: `CoreEngine`, `DeviceCamera`, `FileSource` y `Copies`, `BundleCatalogs`, `StoredLanguage`                                                                                                                                                                      | `Domain`, `Presentation` | `Foundation`, `UIKit`, `AVFoundation`, `SealedLinesCore`, `os` |
+| `UI`           | Las vistas de SwiftUI y sus piezas de UIKit                                                                                                                                                                                                                                                     | `Domain`, `Presentation` | `Foundation`, `SwiftUI`, `UIKit`, `UniformTypeIdentifiers`     |
+| `App`          | La raíz de composición: `AppDelegate`, `SceneDelegate`, `AppServices`                                                                                                                                                                                                                           | todas                    | `Foundation`, `SwiftUI`, `UIKit`                               |
+
+- **Adaptadores y vistas no se conocen.** La imagen de la cámara es lo único que una vista necesita de un adaptador: el puerto `Camera` no la lleva (no importa UIKit), `DeviceCamera` sabe hacerla y la vista la recibe por una función que le da la raíz de composición (`CameraPreviews`). Esa función es el único sitio con una conversión de `Camera` a `DeviceCamera`, y está en `App`.
+- **`Shell` no toca el sistema.** Recibe los documentos, los textos y la memoria del idioma por puertos; antes construía `FileSource` y leía `UserDefaults` y `Bundle` directamente.
+- **La medida** está en `scripts/architecture/layers.mjs` y entra en `npm run architecture -- --enforce`, que ejecuta `scripts/functional.sh`. Lee las fuentes como texto (`scripts/architecture/swift.mjs` quita comentarios y literales, conservando el código de las interpolaciones): no necesita Xcode y corre en los seis ejecutores. Son cinco filas del informe:
+  - una fuente fuera de la carpeta de una capa;
+  - una capa sin ninguna fuente (la medida no puede quedarse sin nada que medir);
+  - un `import` que no está en la lista de su capa;
+  - un tipo, alias, función o variable global que solo declaran capas de las que la fuente no puede depender, o un miembro que una de esas capas añade por extensión;
+  - un tipo declarado con el mismo nombre en dos capas, que escondería a cuál se nombra.
+- No vigila nombres escritos a mano, que es lo que la [decisión 0031](0031-medida-por-hechos-estructurales.md) retiró de la medida de Rust: los nombres de cada capa salen de lo que sus fuentes declaran, y renombrar algo no la esquiva. **Límite:** no es un compilador. No ve un tipo exterior que llegue solo por inferencia a través de un miembro declarado dentro de un tipo (no por extensión). Si la aplicación creciera, el paso siguiente es partirla en módulos de Swift y que lo impida el compilador.
+- Ejecutada sobre las fuentes anteriores a este cambio da los ocho cruces del hallazgo B1, los dos `import` fuera de sitio y el nombre repetido (`Status`).
+
+## Lo que deciden las pantallas, fuera de ellas
+
+Las vistas pintan; lo que deciden está en funciones puras de `Presentation`, con sus pruebas (hallazgos B5 y B6):
+
+- `Verdict(report)`: título, explicación, código y símbolo de cada veredicto, y si se enseñan la referencia y las posiciones (solo en una entrega comprobada).
+- `Texts.scan(progress)`: el texto de estado de la lectura.
+- `Catalog.label(revealed:alias:)`: el rótulo de una posición alrededor del alias, también cuando la traducción no deja hueco para él (va detrás; nunca se pierde).
+- `PrivacyCover`: el contenido solo se ve con la escena activa y sin captura de pantalla; empieza tapado. `SceneDelegate` le pasa lo que dice el sistema y enseña u oculta la ventana tapa.
+- `Luma.copy` (en `Platform`): la copia de la luminancia fila a fila. El sistema puede alinear cada fila a más bytes que su ancho; se prueba con planos escritos a mano, porque en el simulador no hay cámara que lo enseñe.
+- `PreviewTurn` (en `Platform`): el giro de la vista previa. Hallazgo B4: la conexión que hay que girar aparece en otra cola, después de montar la vista, y con el teléfono quieto en apaisado nada volvía a intentarlo. Ahora se aplica también cuando la sesión avisa de que ha arrancado (`AVCaptureSession.didStartRunningNotification`). La conexión va detrás de un protocolo y se prueba con una sesión sin entradas, que el simulador sí deja crear.
+
+## Documentos entregados y copias
+
+- **Varios documentos a la vez no se comprueban** (hallazgo M1). La sesión del núcleo guarda un solo recibo y la pantalla del veredicto no dice de qué archivo es. Antes se abría uno cualquiera (el primero de un conjunto sin orden): la persona podía atribuir el veredicto a otro archivo. Ahora, con más de un documento en la misma entrega, no se abre ninguno, se borran sus copias y el inicio dice «No se pudo abrir ese archivo». Alternativas descartadas: abrir el primero por nombre (igual de arbitrario para quien lo mira) y abrirlos en cola (la aplicación enseña un veredicto, no una lista). Un texto propio («ábrelos de uno en uno») necesita una clave nueva en Android, de donde se derivan los catálogos; queda propuesto.
+- **Ninguna copia se queda.** Cuando el sistema no puede abrir un documento en su sitio deja una copia en un buzón de entrada de la aplicación (`Documents/Inbox` o `tmp/<identificador>-Inbox`). La copia se borra al leerla (también si la lectura falla), al rechazarla por venir con otras y, si el proceso murió antes de leerla, en el arranque siguiente: al conectar la escena se vacían los buzones, salvo lo que se acaba de entregar. Un documento abierto en su sitio no se toca nunca. La aplicación no escribe ningún archivo, así que en sus buzones no puede haber otra cosa.
+- **El selector de documentos que falla lo dice** (M2): antes el fallo se descartaba sin aviso.
+
+## Diferencias con Android
+
+- **Captura de pantalla.** iOS no permite impedirla; Android sí (`FLAG_SECURE`). Está en el punto 3.
+- **«Abrir con» para un archivo sin la extensión `.slines`.** Android se ofrece para cualquier `application/octet-stream`. iOS no: la aplicación solo declara el tipo `org.sealedlines.slines`, que el sistema asigna por la extensión. Un adjunto que llega sin ella (renombrado, o enviado por un servicio que le quita el nombre) es para iOS un `public.data` sin más, y la aplicación no aparece en «Abrir con» ni en «Compartir». No se declara `public.data` porque en iOS es la raíz de todos los archivos: la aplicación se ofrecería para cada foto, cada PDF y cada documento del teléfono, que es lo contrario de lo que hace el filtro de Android, que solo cubre los binarios sin tipo. **Qué puede hacer la persona:** guardar el adjunto en Archivos y abrirlo desde la aplicación con «Abrir un archivo», cuyo selector admite cualquier archivo, se llame como se llame; o renombrarlo a `.slines` en Archivos.
+- **Varios documentos a la vez**: no se comprueba ninguno (arriba).
+
+## Accesibilidad
+
+- **Voz del idioma elegido** (M3). Con un idioma elegido en la aplicación que no es el del sistema, la aplicación se lo dice al lector de pantalla (`accessibilityLanguage` de la aplicación) y los anuncios llevan ese idioma. El valenciano usa la voz del catalán. Para el aranés no hay voz: se deja la del sistema. Sin comprobar con VoiceOver en un iPhone.
+- **Cotejar otra vez la misma referencia se vuelve a anunciar** (M4): cada cotejo es una respuesta nueva del estado, aunque el resultado sea el mismo.
+- **«Cotejar» sin nada escrito está apagado** (M4): no hay qué cotejar, y un botón apagado lo dice a la vista y al lector de pantalla. Un aviso con texto necesitaría una clave nueva en Android.
+
+## Novena auditoría
+
+Cerrados los seis hallazgos que bloqueaban y los trece menores de `planning/AUDITORIA-9-IOS.md`. Lo que no es evidente por lo anterior:
+
+- **B3.** La prueba del motivo del permiso de cámara pedía el texto con un valor por omisión vacío, y Foundation devuelve entonces la clave: no podía fallar. Ahora pide un centinela, exige que no vuelva ni el centinela ni la clave y que el texto sea la composición del punto «Adaptaciones». Las pruebas por idioma recorren los siete idiomas, no «los que haya»: con una lista vacía pasaban sin ejecutar nada.
+- **M6.** La prueba de las direcciones que no son de archivo exige el error de la propia comprobación (`fileReadUnsupportedScheme`), no un fallo cualquiera.
+- **M7.** El menú de selección se prueba llamando a `editMenu(for:suggestedActions:)` con los grupos que propone el sistema. Que UIKit llame a ese método es su contrato documentado y no se puede provocar sin una pulsación larga de verdad: queda en la verificación manual.
+- **M11.** `ViewState`, `TextKey`, `Texts`, `Format` y `Language` pasan a `Presentation`; los códigos de la frontera dejan de ser de `Report` (`BoundaryCode`).
+- **M12.** `scripts/ios.sh` ejecuta `swift format lint --strict` (viene con Xcode) con `mobile/ios/.swift-format`, que solo fija la sangría de cuatro espacios y las líneas de 120.
+- **M13.** Todas las lecturas comparten una cola de cámara: la anterior se ha soltado antes de que se encienda la siguiente.
+
+Discrepancias con el informe: ninguna de fondo. Dos matices. El informe proponía mover `Camera.swift` a `Presentation` tal cual; el puerto llevaba `UIView`, así que se le quitó la vista previa para que la presentación no importe UIKit. Y proponía borrar «las copias no atendidas» de una entrega múltiple abriendo una de ellas; se decidió no abrir ninguna, por lo dicho arriba.
+
 ## Idiomas
 
 ### Formato
@@ -127,12 +192,14 @@ Comprobado en el simulador con los catálogos reales, también leyendo el texto 
 - `node scripts/ios-strings.mjs`: «7 idiomas y 75 claves, iguales que en Android».
 - Simulador, con el proyecto de usar y tirar: cinco combinaciones de carpetas para catalán y valenciano y tres para aranés, cada una con 33 listas de idiomas del sistema; el idioma de desarrollo en `es` y en `en`; y los dos catálogos reales compilados por Xcode, con una clave de cada clase leída en los siete idiomas y en francés (frase, frase con dos números, frase con texto, plural con 1, 2 y 1.000.000, nombre visible y motivo de la cámara).
 - `actionlint` y `sh scripts/shellcheck.sh`, sin avisos.
-- La compilación del núcleo, del `xcframework` y de la aplicación, y sus pruebas en el simulador, las ejecuta `sh scripts/ios.sh`.
+- La compilación del núcleo, del `xcframework` y de la aplicación, y sus pruebas en el simulador, las ejecuta `sh scripts/ios.sh`. Antes de nada comprueba el formato de las fuentes Swift. Arranca el simulador y espera a que termine de arrancar antes de `xcodebuild test`: en la integración continua, el primer arranque de un simulador recién creado (iOS 27.2) terminaba después de que `xcodebuild` instalara la aplicación, y el lanzamiento fallaba con «unknown to FrontBoard». Si las pruebas fallan, escribe el estado del simulador, si el sistema conoce la aplicación y cómo quedó firmado lo compilado.
+- Pruebas de la aplicación en el simulador: 264, en 29 grupos. Entre ellas, `SceneDelegate` de verdad con ventanas sobre la escena de la aplicación que aloja las pruebas (la tapa al dejar de estar activa, al volver, durante una captura simulada con `traitOverrides`, el fin de la lectura al pasar a segundo plano, lo entregado al abrir, el cierre) y las pantallas de SwiftUI montadas con un informe comprobado, uno con un carácter señalado y uno rechazado.
+- `node --test scripts/architecture/*.test.mjs`: la lectura de fuentes Swift y la medida de capas sobre una aplicación sintética, una infracción cada vez.
 
 ## Sin verificar
 
-- **Un iPhone real**: la cámara, la lectura de códigos de otra pantalla, «Abrir con» y «Compartir» desde Archivos, Mail y WhatsApp, VoiceOver, y el cambio de idioma desde los ajustes. La lista está en [VERIFICACION-MANUAL.md](../VERIFICACION-MANUAL.md).
+- **Un iPhone real**: la cámara, que la vista previa salga derecha al abrir la lectura con el teléfono ya apaisado (B4: corregido leyendo el código y probado sin cámara, nunca visto en un teléfono), el relleno real de las filas de luminancia, el menú de selección del texto revelado, la voz de VoiceOver con un idioma elegido en la aplicación, una entrega de varios documentos a la vez, la lectura de códigos de otra pantalla, «Abrir con» y «Compartir» desde Archivos, Mail y WhatsApp, VoiceOver, y el cambio de idioma desde los ajustes. La lista está en [VERIFICACION-MANUAL.md](../VERIFICACION-MANUAL.md).
 - **La firma**: nadie ha compilado el proyecto con un equipo de desarrollo ni lo ha instalado en un teléfono. Los pasos de `BUILD.md` son los de Xcode, sin ejecutar.
-- **El trabajo `ios` en GitHub**: se añade sin haberlo visto pasar. La imagen y sus versiones se leyeron en el repositorio de imágenes de GitHub el 2026-12-24 (`xcode-27`: macOS 27.0.1, Xcode 27.0 a 27.3 con el 27.1 por omisión, simuladores de iOS 27.0, 27.1 y 27.2).
+- **El trabajo `ios` en GitHub**: falló la primera vez al lanzar las pruebas en un simulador de iOS 27.2 (arriba). La espera al arranque no se ha visto pasar allí, y en local no hay ese sistema para reproducir el fallo: con iOS 27.0 pasaba antes y pasa después. La imagen y sus versiones se leyeron en el repositorio de imágenes de GitHub el 2026-12-24 (`xcode-27`: macOS 27.0.1, Xcode 27.0 a 27.3 con el 27.1 por omisión, simuladores de iOS 27.0, 27.1 y 27.2).
 - **Si los ajustes de iOS ofrecen valenciano y aranés** como idioma del sistema o de la aplicación. Los identificadores se probaron pasándolos al lanzar la aplicación, no eligiéndolos en Ajustes. Android no los ofrece, y por eso lleva un selector propio.
 - iOS anterior al 27.0. Los idiomas se probaron solo en ese simulador.
