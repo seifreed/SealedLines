@@ -261,6 +261,10 @@ fn create_exclusive(
 /// porque lo que queda con el nombre definitivo es una entrega y no un
 /// temporario. Marcada, los servicios que copian o sincronizan la carpeta
 /// la pasarían por alto. Si la marca no se puede quitar no se publica nada.
+///
+/// Las dos rutas se pasan en su forma sin límite de longitud
+/// ([`unbounded`]): tal cual, una de más de 260 caracteres haría fallar
+/// estas dos llamadas aunque la biblioteca estándar sí creó el temporario.
 #[cfg(windows)]
 fn move_without_replacing(from: &Path, to: &Path) -> std::io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
@@ -275,8 +279,8 @@ fn move_without_replacing(from: &Path, to: &Path) -> std::io::Result<()> {
         text.push(0);
         Ok(text)
     };
-    let from = wide(from)?;
-    let to = wide(to)?;
+    let from = wide(&unbounded(from)?)?;
+    let to = wide(&unbounded(to)?)?;
     // SAFETY: `from` es una cadena UTF-16 terminada en cero, sin ceros
     // intermedios, que sigue viva durante la llamada; la función solo la lee.
     if unsafe { SetFileAttributesW(from.as_ptr(), FILE_ATTRIBUTE_NORMAL) } == 0 {
@@ -289,6 +293,21 @@ fn move_without_replacing(from: &Path, to: &Path) -> std::io::Result<()> {
         return Err(std::io::Error::last_os_error());
     }
     Ok(())
+}
+
+/// La ruta de un archivo en la forma que las API de Windows aceptan sin
+/// límite de longitud (`\\?\…`). La obtiene el propio sistema al resolver la
+/// carpeta, que existe: aquí no se compone ningún prefijo a mano. El nombre
+/// del archivo se añade tal cual, porque puede no existir todavía.
+#[cfg(windows)]
+fn unbounded(path: &Path) -> std::io::Result<std::path::PathBuf> {
+    let invalid = || std::io::Error::from(ErrorKind::InvalidInput);
+    let name = path.file_name().ok_or_else(invalid)?;
+    let parent = match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    Ok(std::fs::canonicalize(parent)?.join(name))
 }
 
 #[cfg(test)]

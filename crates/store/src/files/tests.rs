@@ -261,3 +261,34 @@ fn exchange_file_left_half_written_in_place_is_removed() {
     assert_eq!(half_written, Err(full));
     assert!(names(directory.path()).is_empty());
 }
+
+/// Auditoría 8, menor 16: un destino de más de 260 caracteres. La biblioteca
+/// estándar crea ahí el temporario, y las dos llamadas nativas que lo
+/// publican reciben la ruta en su forma sin límite: se escribe igual, y
+/// tampoco aquí se sustituye nada.
+#[cfg(windows)]
+#[test]
+fn exchange_file_is_written_once_under_a_path_longer_than_the_classic_limit() {
+    /// Longitud a partir de la cual las API clásicas de Windows rechazan una ruta.
+    const CLASSIC_LIMIT: usize = 260;
+    let directory = tempfile::tempdir().unwrap();
+    let mut deep = directory.path().to_path_buf();
+    while deep.as_os_str().len() <= CLASSIC_LIMIT {
+        deep.push("carpeta-ficticia-de-nombre-largo-para-la-prueba");
+    }
+    std::fs::create_dir_all(&deep).unwrap();
+    let path = deep.join("entrega.slines");
+    assert_eq!(DiskFiles.write_new(&path, BYTES), Ok(()));
+    assert_eq!(std::fs::read(&path).unwrap(), BYTES);
+    assert_eq!(names(&deep), ["entrega.slines"]);
+    let again = DiskFiles.write_new(&path, b"otra entrega");
+    assert_eq!(
+        again,
+        Err(WriteFailure {
+            step: WriteStep::Publish,
+            kind: std::io::ErrorKind::AlreadyExists,
+        })
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), BYTES);
+    assert_eq!(names(&deep), ["entrega.slines"]);
+}
