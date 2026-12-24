@@ -89,7 +89,7 @@ Una consulta al registro que no llega a hacerse cuenta como atraso en el modo es
 
 ### 8. Resto
 
-- `scripts/android.sh` lee las `build-tools` de `mobile/android/gradle.properties` (`sealedlines.buildTools`), compila las pruebas en dispositivo con `assembleDebugAndroidTest` y rechaza opciones desconocidas.
+- `scripts/android.sh` lee las `build-tools` de `mobile/android/gradle.properties` (`sealedlines.buildTools`), compila las pruebas en dispositivo con `assembleDebugAndroidTest` y rechaza opciones desconocidas. Desde la auditoría 5 también las ejecuta: `sh scripts/android.sh --device` en local y el trabajo `device` de `android.yml`, con emulador, en cada cambio y en la release. El trabajo es bloqueante porque una prueba que no detiene no protege; se añadió sin haberlo visto pasar en GitHub, y si la emulación resulta inestable allí hay que arreglarla o decir por escrito por qué deja de bloquear, no silenciarla. Una prueba de cámara omitida cuenta como fallo: las pruebas la omiten si el dispositivo no tiene cámara.
 - Todos los guiones rechazan los argumentos que no conocen (`scripts/lib/options.mjs`).
 - `scripts/interop/factories.mjs` se reparte en `cargo`, `documents`, `format`, `sdjwt`, `issuer` y `reader`. Los guiones tienen un solo `isRecord`, en `scripts/lib/json.mjs`.
 

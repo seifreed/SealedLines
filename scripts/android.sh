@@ -1,12 +1,20 @@
 #!/bin/sh
 # Compila «SealedLines Verify» para Android: el núcleo Rust para cada ABI, la
-# APK de depuración y la APK de las pruebas en dispositivo (que aquí solo se
-# compilan: ejecutarlas necesita un dispositivo o un emulador). Queda fuera de
-# `scripts/check.sh` porque necesita el SDK y el NDK de Android. No firma para
-# distribución ni publica nada.
+# APK de depuración y la APK de las pruebas en dispositivo, que siempre se
+# compilan y, con `--device`, se ejecutan en un emulador o un teléfono. Queda
+# fuera de `scripts/check.sh` porque necesita el SDK y el NDK de Android. No
+# firma para distribución ni publica nada.
 #
 #   sh scripts/android.sh            compila, prueba y comprueba la APK
 #   sh scripts/android.sh --lint     además pasa Android Lint
+#   sh scripts/android.sh --device   además ejecuta las pruebas en dispositivo
+#
+# Las dos opciones se pueden combinar. `--device` necesita un dispositivo con
+# la depuración activada o un emulador ya arrancado, y falla si no lo hay, si
+# hay varios sin elegir uno con ANDROID_SERIAL o si se omite una prueba de
+# cámara (se omiten en un dispositivo sin cámara trasera, y eso no es haberlas
+# pasado). Las pruebas instalan la aplicación, giran la pantalla y cambian el
+# idioma de la aplicación en ese dispositivo.
 #
 # Variables: ANDROID_HOME (o ANDROID_SDK_ROOT) y, si el NDK no está en
 # `$ANDROID_HOME/ndk/<versión>`, ANDROID_NDK_HOME. Las versiones del NDK, de la
@@ -18,14 +26,17 @@ armeabi-v7a:armv7-linux-androideabi:armv7a-linux-androideabi
 x86_64:x86_64-linux-android:x86_64-linux-android"
 
 lint=
-case "$#:${1:-}" in
-  0:) ;;
-  1:--lint) lint=lintDebug ;;
-  *)
-    printf '%s\n' "Uso: sh scripts/android.sh [--lint]" >&2
-    exit 2
-    ;;
-esac
+device=
+for option in "$@"; do
+  case "$option" in
+    --lint) lint=lintDebug ;;
+    --device) device=connectedDebugAndroidTest ;;
+    *)
+      printf '%s\n' "Uso: sh scripts/android.sh [--lint] [--device]" >&2
+      exit 2
+      ;;
+  esac
+done
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -62,6 +73,36 @@ aapt2=$sdk/build-tools/$build_tools_version/aapt2
   printf '%s\n' "Faltan las build-tools $build_tools_version. Instálalas con: sdkmanager \"build-tools;$build_tools_version\"" >&2
   exit 1
 }
+# Dispositivo de las pruebas: se comprueba antes de compilar nada, para no
+# descubrir al final que no había dónde ejecutarlas.
+if [ -n "$device" ]; then
+  adb=$sdk/platform-tools/adb
+  [ -x "$adb" ] || {
+    printf '%s\n' "Falta adb. Instálalo con: sdkmanager \"platform-tools\"" >&2
+    exit 1
+  }
+  # Líneas «<serie><tab>device»: las de un dispositivo sin autorizar o apagado
+  # dicen `unauthorized` u `offline` y no cuentan.
+  ready=$("$adb" devices | tr -d '\r' | awk -F '\t' '$2 == "device" { print $1 }')
+  if [ -n "${ANDROID_SERIAL:-}" ]; then
+    printf '%s\n' "$ready" | grep -qxF "$ANDROID_SERIAL" || {
+      printf '%s\n' "El dispositivo de ANDROID_SERIAL no está conectado y listo (míralo con: adb devices)." >&2
+      exit 1
+    }
+  else
+    case "$(printf '%s' "$ready" | grep -c . || true)" in
+      1) ;;
+      0)
+        printf '%s\n' "No hay ningún dispositivo ni emulador listo para las pruebas en dispositivo. Arranca un emulador o conecta un teléfono con la depuración activada (míralo con: adb devices)." >&2
+        exit 1
+        ;;
+      *)
+        printf '%s\n' "Hay varios dispositivos conectados. Elige uno con ANDROID_SERIAL=<serie> (míralos con: adb devices): las pruebas instalan la aplicación y giran la pantalla." >&2
+        exit 1
+        ;;
+    esac
+  fi
+fi
 case "$(uname -s)" in
   Darwin) host=darwin-x86_64 ;;
   Linux) host=linux-x86_64 ;;
@@ -85,12 +126,49 @@ printf '%s\n' "$abis" | while IFS=: read -r abi target clang; do
 done
 
 printf '%s\n' "Pruebas Java, APK de depuración y APK de pruebas en dispositivo"
-# `assembleDebugAndroidTest` compila las pruebas en dispositivo aunque nadie las
-# ejecute aquí: así no dejan de compilar sin que se note.
-# shellcheck disable=SC2086 # $lint va vacío o con una sola tarea.
+# `assembleDebugAndroidTest` compila las pruebas en dispositivo aunque no se
+# ejecuten: así no dejan de compilar sin que se note. Con `--device`, Gradle las
+# ejecuta en el dispositivo comprobado arriba (el de ANDROID_SERIAL, si se dio).
+results=target/android/app/outputs/androidTest-results/connected
+rm -rf "$results"
+# shellcheck disable=SC2086 # $lint y $device van vacíos o con una sola tarea.
 (cd mobile/android && ANDROID_HOME=$sdk ./gradlew --no-daemon \
   --project-cache-dir "$root/target/android/gradle" \
-  testDebugUnitTest assembleDebug assembleDebugAndroidTest $lint)
+  testDebugUnitTest assembleDebug assembleDebugAndroidTest $lint $device)
+if [ -n "$device" ]; then
+  # Gradle ya ha fallado si alguna prueba falla. Falta lo que da por bueno: que
+  # no haya resultados o que una prueba de cámara se haya omitido. El nombre de
+  # cada informe lleva el del dispositivo, que puede tener espacios.
+  ran=$(find "$results" -name 'TEST-*.xml' -exec \
+    sed -n 's/.*<testsuite [^>]*tests="\([0-9]*\)".*/\1/p' {} + 2>/dev/null |
+    awk '{ tests += $1 } END { print tests + 0 }')
+  [ "$ran" -gt 0 ] || {
+    printf '%s\n' "Las pruebas en dispositivo no dejaron resultados en $results" >&2
+    exit 1
+  }
+  # «Clase.prueba» de cada prueba omitida: la línea `<skipped>` sigue a la de
+  # su `<testcase>`.
+  skipped=$(find "$results" -name 'TEST-*.xml' -exec awk '
+    /<testcase / {
+      name = $0; sub(/.* name="/, "", name); sub(/".*/, "", name)
+      class = $0; sub(/.* classname="/, "", class); sub(/".*/, "", class)
+    }
+    /<skipped/ { print class "." name }' {} +)
+  printf '%s\n' "Pruebas en dispositivo: $ran, sin fallos"
+  if [ -n "$skipped" ]; then
+    printf '%s\n' "Omitidas en este dispositivo:"
+    printf '%s\n' "$skipped" | sed 's/^/  /'
+  fi
+  # Hay pruebas que solo valen para unas versiones de Android y se omiten en
+  # las demás. Las de cámara no: se omiten si el dispositivo no tiene cámara
+  # trasera, y entonces la lectura de códigos queda sin probar.
+  case "$skipped" in
+    *.CameraReleaseTest.* | *.ScanScreenTest.*)
+      printf '%s\n' "Se han omitido pruebas de cámara: hace falta un dispositivo con cámara trasera (en el emulador, -camera-back emulated)." >&2
+      exit 1
+      ;;
+  esac
+fi
 
 apk=target/android/app/outputs/apk/debug/app-debug.apk
 test_apk=target/android/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk
