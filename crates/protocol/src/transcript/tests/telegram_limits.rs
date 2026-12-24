@@ -48,6 +48,9 @@ fn imp24_telegram_message_whose_author_is_oversized_or_has_controls_is_a_barrier
         assert!(session.records()[0].is_barrier(), "{case}");
         assert_eq!(session.records()[0].label, None, "{case}");
     }
+    // Un autor en blanco tampoco nombra a nadie.
+    let session = telegram(&with_author("   ")).unwrap();
+    assert_eq!(session.records()[0].label, None);
     let session = telegram(&with_author(&"a".repeat(256))).unwrap();
     assert!(!session.records()[0].is_barrier());
     assert_eq!(session.records()[0].label, Some("a".repeat(256)));
@@ -58,7 +61,18 @@ fn imp24_telegram_message_whose_author_is_oversized_or_has_controls_is_a_barrier
 #[test]
 fn imp23_telegram_date_that_is_not_iso_never_reaches_the_header() {
     let dated = |date: &str| message("").replace("2026-12-21T09:15:00", date);
-    for free in ["Texto libre del archivo", "21/12/2026 09:15", ""] {
+    for free in [
+        "Texto libre del archivo",
+        "21/12/2026 09:15",
+        "",
+        // Con la longitud de una fecha ISO, sin serlo.
+        "2026-12-21 09:15:00",
+        "2026/12/21T09:15:00",
+        "2026-12-21T09.15.00",
+        "2026-12-2AT09:15:00",
+        // Una fecha ISO con algo más detrás.
+        "2026-12-21T09:15:00Z",
+    ] {
         let two = format!("{},{}", dated(free), message(""));
         let session = telegram(&two).unwrap();
         assert_eq!(session.records()[0].header, "", "{free}");

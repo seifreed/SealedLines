@@ -163,3 +163,18 @@ fn imp05_calendar_has_no_day_zero_no_year_zero_and_no_day_past_the_month() {
     assert!(!valid_date(29, 2, 2100));
     assert!(valid_date(29, 2, 2000));
 }
+
+/// Cada registro cita las líneas del archivo que ocupa, contadas desde 1:
+/// la de su cabecera y la última de su texto.
+#[test]
+fn imp02_records_cite_the_lines_of_the_file_they_span() {
+    let session = parse(
+        "21/12/26, 9:15 - Iris: Uno\nsigue en otra línea\ny en otra\n21/12/26, 9:16 - Bruno: Dos",
+    );
+    let lines: Vec<_> = session
+        .records()
+        .iter()
+        .map(|record| (record.first_line, record.last_line))
+        .collect();
+    assert_eq!(lines, [(1, 3), (4, 4)]);
+}

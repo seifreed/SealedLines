@@ -93,3 +93,17 @@ fn imp24_telegram_numeric_id_is_read_and_clock_going_back_warns() {
             .contains(&Warning::ClockBackwards)
     );
 }
+
+/// Cada mensaje es un registro numerado desde 1, que es lo que la revisión
+/// cita; dos mensajes del mismo segundo no son un reloj que retrocede.
+#[test]
+fn imp23_telegram_records_are_numbered_from_one_and_equal_dates_are_in_order() {
+    let session = telegram(&format!("{0},{0},{0}", message(""))).unwrap();
+    let numbers: Vec<_> = session
+        .records()
+        .iter()
+        .map(|record| (record.first_line, record.last_line))
+        .collect();
+    assert_eq!(numbers, [(1, 1), (2, 2), (3, 3)]);
+    assert!(session.records().iter().all(|r| r.warnings.is_empty()));
+}
