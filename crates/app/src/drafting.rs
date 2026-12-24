@@ -110,7 +110,7 @@ impl Drafting {
     /// sus nombres ya no hace falta y se suelta; si el dominio lo rechaza,
     /// conversación y revisión siguen en memoria para confirmar de nuevo.
     pub fn accept(&mut self, confirmations: Confirmations) -> Result<&[FrozenLine], AppError> {
-        let review = self.range.as_ref().ok_or(AppError::NoRange)?;
+        let review = self.range.as_ref().ok_or(AppError::NoReview)?;
         let rows = self.session()?.accept(review, confirmations)?;
         *self = Self::default();
         Ok(self.draft.insert(rows))

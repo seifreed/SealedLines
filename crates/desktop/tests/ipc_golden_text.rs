@@ -79,7 +79,7 @@ const REFUSALS: [Refusal; 73] = [
     Refusal::NoImport,
     Refusal::NoDemo,
     Refusal::NoCase,
-    Refusal::NoRange,
+    Refusal::NoDraft,
     Refusal::NoCodes,
     Refusal::ReviewRange,
     Refusal::ReviewSelection,
@@ -160,7 +160,7 @@ fn enumerated(refusal: Refusal) {
     match refusal {
         Refusal::NoMode | Refusal::OtherMode | Refusal::UnlockFirst => {}
         Refusal::LockFirst | Refusal::NoImport | Refusal::NoDemo | Refusal::NoCase => {}
-        Refusal::NoRange | Refusal::NoCodes | Refusal::ReviewRange => {}
+        Refusal::NoDraft | Refusal::NoCodes | Refusal::ReviewRange => {}
         Refusal::ReviewSelection | Refusal::ReviewDraft | Refusal::ReviewRequest => {}
         Refusal::ReviewDelivery | Refusal::WrongPreview | Refusal::ReopenScanner => {}
         Refusal::PageOutOfRange | Refusal::UnreadableFile | Refusal::OnlyRequests => {}

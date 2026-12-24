@@ -36,7 +36,7 @@ fn numbers(value: &serde_json::Value) -> Vec<usize> {
 /// Todas las confirmaciones menos la de los participantes.
 const WITHOUT_PARTICIPANTS: Confirmations = Confirmations {
     participants: false,
-    ..Confirmations::ALL
+    ..crate::test_support::ALL_CONFIRMED
 };
 /// Orden que indica la persona: día primero o mes primero.
 fn person_order(day_first: bool) -> DateOrder {

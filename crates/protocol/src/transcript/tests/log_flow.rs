@@ -64,7 +64,9 @@ fn full_flow_with_rejections(text: &str) -> Vec<String> {
     assert!(session.review_range(1, 9).is_err());
     let review = session.review_range(1, 3).unwrap();
     let mut source = issue_v1(
-        session.accept(&review, Confirmations::ALL).unwrap(),
+        session
+            .accept(&review, crate::test_support::ALL_CONFIRMED)
+            .unwrap(),
         "DESTINO_CENTINELA".into(),
     )
     .unwrap();
@@ -118,7 +120,9 @@ fn accepted_flow(text: &str) {
     let mut session = parse(text);
     let review = session.review_range(1, 3).unwrap();
     let mut source = issue_v1(
-        session.accept(&review, Confirmations::ALL).unwrap(),
+        session
+            .accept(&review, crate::test_support::ALL_CONFIRMED)
+            .unwrap(),
         "DESTINO_CENTINELA".into(),
     )
     .unwrap();

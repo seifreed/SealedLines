@@ -4,7 +4,7 @@ use super::{scratch_root, shared_over};
 use sealedlines_diagnostics::testing::{capture, named};
 
 #[test]
-fn revocar_cierra_con_el_candado_libre() {
+fn revoke_locks_with_the_mutex_free() {
     let vault = Mutex::new(true);
     let (outcome, events) = capture(|| {
         let outcome = lock_on_revoke(&vault, |open| *open = false);
@@ -18,7 +18,7 @@ fn revocar_cierra_con_el_candado_libre() {
 }
 
 #[test]
-fn revocar_cierra_aunque_el_candado_este_envenenado() {
+fn revoke_locks_even_with_a_poisoned_mutex() {
     let vault = Arc::new(Mutex::new(true));
     let poisoner = vault.clone();
     let _ = std::thread::spawn(move || {
@@ -45,7 +45,7 @@ fn revocar_cierra_aunque_el_candado_este_envenenado() {
 }
 
 #[test]
-fn revocar_no_espera_a_una_operacion_en_curso() {
+fn revoke_does_not_wait_for_an_operation_in_progress() {
     let vault = Mutex::new(true);
     let held = vault.lock().unwrap();
     let (outcome, events) = capture(|| {
@@ -60,7 +60,7 @@ fn revocar_no_espera_a_una_operacion_en_curso() {
 }
 
 #[test]
-fn revocar_cierra_un_controlador_real_envenenado() {
+fn revoke_locks_a_real_poisoned_controller() {
     let shared = Arc::new(shared_over(scratch_root()));
     let poisoner = shared.clone();
     let _ = std::thread::spawn(move || {
@@ -75,7 +75,7 @@ fn revocar_cierra_un_controlador_real_envenenado() {
 }
 
 #[test]
-fn el_controlador_envenenado_se_anota_una_sola_vez_por_proceso() {
+fn poisoned_controller_is_noted_once_per_process() {
     let shared = shared_over(scratch_root());
     // El sondeo de la interfaz repite la llamada cada segundo.
     let ((), events) = capture(|| {
@@ -90,7 +90,7 @@ fn el_controlador_envenenado_se_anota_una_sola_vez_por_proceso() {
 
 /// Otro proceso (otro estado compartido) vuelve a anotarlo.
 #[test]
-fn el_controlador_envenenado_se_anota_de_nuevo_en_otro_estado_compartido() {
+fn poisoned_controller_is_noted_again_in_another_shared_state() {
     let ((), events) = capture(|| log_controller_poisoned(&AtomicBool::new(false)));
     assert_eq!(named(&events, "ipc.controller_poisoned").len(), 1);
 }

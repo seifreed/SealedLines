@@ -7,7 +7,7 @@ fn imp14_marking_a_barrier_after_reviewing_demands_a_new_review() {
     let review = session.review_range(1, 1).unwrap();
     session.mark_barrier(3).unwrap();
     assert!(matches!(
-        session.accept(&review, Confirmations::ALL),
+        session.accept(&review, crate::test_support::ALL_CONFIRMED),
         Err(ImportError::Review)
     ));
 }
@@ -37,7 +37,7 @@ fn imp14_reviewing_other_bounds_invalidates_the_earlier_review() {
     let review = session.review_range(1, 1).unwrap();
     session.review_range(2, 2).unwrap();
     assert!(matches!(
-        session.accept(&review, Confirmations::ALL),
+        session.accept(&review, crate::test_support::ALL_CONFIRMED),
         Err(ImportError::Review)
     ));
 }

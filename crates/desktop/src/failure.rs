@@ -151,8 +151,8 @@ impl From<AppError> for Failure {
             }
             AppError::LabelTaken => fail(UI_INPUT, Refusal::LabelTaken),
             AppError::NoImport => fail(UI_STATE, Refusal::NoImport),
-            AppError::NoRange => fail(UI_STATE, Refusal::ReviewRange),
-            AppError::NoDraft => fail(UI_STATE, Refusal::NoRange),
+            AppError::NoReview => fail(UI_STATE, Refusal::ReviewRange),
+            AppError::NoDraft => fail(UI_STATE, Refusal::NoDraft),
             AppError::PageOutOfRange => fail(UI_INPUT, Refusal::PageOutOfRange),
             AppError::ModeRequired => no_mode(),
             AppError::Directory => fail(UI_DIRECTORY, Refusal::Directory),

@@ -114,7 +114,13 @@ pub struct ReviewRow {
 impl ReviewRow {
     /// Fila de revisión del registro `index` (desde 0), con el texto acotado.
     pub(crate) fn of(index: usize, record: &Record, profile: CoreProfile) -> Self {
-        let text: String = record.text.chars().take(TEXT_LIMIT).collect();
+        // El límite es de bytes, como el del dominio: se corta en el último
+        // carácter entero que cabe.
+        let shown = record
+            .text
+            .get(..record.text.floor_char_boundary(TEXT_LIMIT))
+            .unwrap_or_default();
+        let text = shown.to_owned();
         let invisible = record.warnings.contains(&Warning::Invisible);
         Self {
             record: index + 1,
@@ -122,7 +128,7 @@ impl ReviewRow {
             label: record.label.clone(),
             marked: invisible.then(|| fragments(&text).into_iter().map(Segment::from).collect()),
             text,
-            truncated: record.text.chars().nth(TEXT_LIMIT).is_some(),
+            truncated: shown.len() < record.text.len(),
             barrier: record.is_barrier(),
             warnings: record.warnings.iter().map(ImportWarning::from).collect(),
             lines: profile

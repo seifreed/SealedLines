@@ -2,7 +2,7 @@ use super::*;
 use sealedlines_diagnostics::testing::capture;
 
 #[test]
-fn el_fallo_de_arranque_solo_deja_una_palabra_fija() {
+fn start_failure_leaves_only_a_fixed_word() {
     let private = "/Users/CENTINELA/secreto";
     let cases = [
         (

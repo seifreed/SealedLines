@@ -15,7 +15,7 @@ use rusqlite::Connection;
 use std::{fs::File, marker::PhantomData};
 
 /// Los eventos de los submódulos salen con el componente del módulo padre.
-const LOG_TARGET: &str = module_path!();
+pub(crate) const LOG_TARGET: &str = module_path!();
 
 /// Lado de la conversación de un almacén, como tipo: lo que solo vale para
 /// la fuente o para el lector se implementa para su lado y no existe para el

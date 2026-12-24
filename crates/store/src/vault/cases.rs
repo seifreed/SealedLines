@@ -1,6 +1,7 @@
 //! Casos guardados: escritura con control de revisión, carga, listado y borrado.
 use super::{
     Failure, LOG_TARGET, Side, SourceVault, Vault, VaultError, ViewerVault,
+    error::{read_failed, write_failed},
     outbox::{announce_reservation, reserve_output},
 };
 use rusqlite::{OptionalExtension, Transaction};
@@ -29,13 +30,7 @@ fn refuse_stale_write(
     let old: Option<(i64, Vec<u8>)> = tx
         .query_row(READ_CASE, [id], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()
-        .map_err(|e| {
-            Failure::Write {
-                step: "read_case",
-                cause: &e,
-            }
-            .reported()
-        })?;
+        .map_err(write_failed("read_case"))?;
     let Some((old_revision, old_state)) = old else {
         return Ok(());
     };
@@ -89,35 +84,20 @@ impl<M: Side> Vault<M> {
             }
             .reported()
         })?;
-        let tx = self.connection.transaction().map_err(|e| {
-            Failure::Write {
-                step: "begin",
-                cause: &e,
-            }
-            .reported()
-        })?;
+        let tx = self
+            .connection
+            .transaction()
+            .map_err(write_failed("begin"))?;
         refuse_stale_write(&tx, id, stored_revision, state)?;
         tx.execute(
             WRITE_CASE,
             rusqlite::params![id, label, stored_revision, state],
         )
-        .map_err(|e| {
-            Failure::Write {
-                step: "write_case",
-                cause: &e,
-            }
-            .reported()
-        })?;
+        .map_err(write_failed("write_case"))?;
         if let Some(reservation) = reservation {
             reserve_output(&tx, id, revision, &reservation)?;
         }
-        tx.commit().map_err(|e| {
-            Failure::Write {
-                step: "commit",
-                cause: &e,
-            }
-            .reported()
-        })?;
+        tx.commit().map_err(write_failed("commit"))?;
         tracing::debug!(
             target: LOG_TARGET,
             event_name = "vault.save",
@@ -135,7 +115,7 @@ impl<M: Side> Vault<M> {
     fn exists(&self, query: &str, step: &'static str, value: &str) -> Result<bool, VaultError> {
         self.connection
             .query_row(query, [value], |r| r.get(0))
-            .map_err(|e| Failure::Read { step, cause: &e }.reported())
+            .map_err(read_failed(step))
     }
 
     /// Revisión y estado guardados de un caso.
@@ -198,18 +178,19 @@ impl<M: Side> Vault<M> {
 
 impl<M: Side> CaseIndex for Vault<M> {
     fn list_cases(&self, page: usize) -> Result<Vec<CaseEntry>, VaultError> {
-        let limit = i64::try_from(CASES_PER_PAGE).map_err(|_| VaultError::Open)?;
-        let offset = page
+        let limit = i64::try_from(CASES_PER_PAGE).unwrap_or(i64::MAX);
+        // Una página que no se puede ni numerar queda más allá del último
+        // expediente: está vacía, como cualquier otra de ahí en adelante.
+        let Some(offset) = page
             .checked_mul(CASES_PER_PAGE)
             .and_then(|n| i64::try_from(n).ok())
-            .ok_or(VaultError::Open)?;
-        let mut statement = self.connection.prepare(LIST_CASES).map_err(|e| {
-            Failure::Read {
-                step: "list_cases",
-                cause: &e,
-            }
-            .reported()
-        })?;
+        else {
+            return Ok(Vec::new());
+        };
+        let mut statement = self
+            .connection
+            .prepare(LIST_CASES)
+            .map_err(read_failed("list_cases"))?;
         let cases: Vec<CaseEntry> = statement
             .query_map([limit, offset], |r| {
                 Ok(CaseEntry {
@@ -217,21 +198,9 @@ impl<M: Side> CaseIndex for Vault<M> {
                     label: r.get(1)?,
                 })
             })
-            .map_err(|e| {
-                Failure::Read {
-                    step: "list_cases",
-                    cause: &e,
-                }
-                .reported()
-            })?
+            .map_err(read_failed("list_cases"))?
             .collect::<Result<_, _>>()
-            .map_err(|e| {
-                Failure::Read {
-                    step: "list_cases",
-                    cause: &e,
-                }
-                .reported()
-            })?;
+            .map_err(read_failed("list_cases"))?;
         tracing::trace!(
             target: LOG_TARGET,
             event_name = "case.list",
@@ -250,13 +219,7 @@ impl<M: Side> CaseIndex for Vault<M> {
         let rows = self
             .connection
             .execute("DELETE FROM cases WHERE receipt_id=?1", [id])
-            .map_err(|e| {
-                Failure::Write {
-                    step: "delete_case",
-                    cause: &e,
-                }
-                .reported()
-            })?;
+            .map_err(write_failed("delete_case"))?;
         if rows == 0 {
             // Nada que borrar: no se anuncia un borrado que no ha ocurrido.
             tracing::warn!(

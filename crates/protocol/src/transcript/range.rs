@@ -45,13 +45,6 @@ pub struct Confirmations {
     pub warnings: bool,
 }
 impl Confirmations {
-    /// Las tres confirmaciones dadas.
-    pub const ALL: Self = Self {
-        boundaries: true,
-        participants: true,
-        warnings: true,
-    };
-
     /// No falta ninguna.
     fn complete(self) -> bool {
         self.boundaries && self.participants && self.warnings

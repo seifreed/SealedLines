@@ -11,7 +11,9 @@ fn padded_source() -> SourceCase {
     .unwrap();
     let review = session.review_range(2, 4).unwrap();
     SourceCase::new_v2(
-        session.accept(&review, Confirmations::ALL).unwrap(),
+        session
+            .accept(&review, sealedlines_protocol::test_support::ALL_CONFIRMED)
+            .unwrap(),
         "Destino ficticio".into(),
         &mut TestEntropy,
     )

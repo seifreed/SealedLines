@@ -20,7 +20,7 @@ fn warn_level() -> Config {
 }
 
 #[test]
-fn evento_estructurado_con_campos_normalizados() {
+fn structured_event_has_normalized_fields() {
     let ((), events) = capture(|| {
         tracing::info!(
             event_name = "vault.open",
@@ -47,7 +47,7 @@ fn evento_estructurado_con_campos_normalizados() {
 }
 
 #[test]
-fn el_nivel_configurado_descarta_los_eventos_inferiores() {
+fn configured_level_discards_lower_events() {
     let config = warn_level();
     let ((), lines) = capture_lines(&config, || {
         tracing::trace!(event_name = "a.trace", "t");
@@ -64,7 +64,7 @@ fn el_nivel_configurado_descarta_los_eventos_inferiores() {
 }
 
 #[test]
-fn el_nivel_off_no_escribe_ni_los_errores() {
+fn level_off_writes_not_even_errors() {
     let config = warn_level();
     let off = Config {
         level: LevelFilter::OFF,
@@ -75,14 +75,14 @@ fn el_nivel_off_no_escribe_ni_los_errores() {
 }
 
 #[test]
-fn el_identificador_de_correlacion_es_aleatorio_y_de_32_caracteres() {
+fn correlation_id_is_random_and_32_characters_long() {
     let id = new_correlation_id();
     assert_eq!(id.len(), 32);
     assert_ne!(id, new_correlation_id());
 }
 
 #[test]
-fn la_operacion_que_falla_propaga_correlacion_y_cierra_con_aviso_y_duracion() {
+fn failed_operation_propagates_correlation_and_closes_with_a_warning_and_duration() {
     let id = new_correlation_id();
     let ((), events) = capture(|| {
         let span = tracing::info_span!(
@@ -121,7 +121,7 @@ fn la_operacion_que_falla_propaga_correlacion_y_cierra_con_aviso_y_duracion() {
 }
 
 #[test]
-fn la_operacion_sin_resultado_anotado_cierra_como_correcta() {
+fn operation_without_a_recorded_outcome_closes_as_ok() {
     let ((), events) = capture(|| {
         let _ok = tracing::info_span!("operation", operation = "status").entered();
     });
@@ -130,7 +130,7 @@ fn la_operacion_sin_resultado_anotado_cierra_como_correcta() {
 }
 
 #[test]
-fn un_evento_fuera_de_una_operacion_no_lleva_correlacion() {
+fn event_outside_an_operation_carries_no_correlation() {
     let ((), events) = capture(|| tracing::info!(event_name = "x.y", "fuera"));
     assert!(
         events[0].get("correlation_id").is_none(),
@@ -139,7 +139,7 @@ fn un_evento_fuera_de_una_operacion_no_lleva_correlacion() {
 }
 
 #[test]
-fn hilos_concurrentes_producen_lineas_integras() {
+fn concurrent_threads_produce_whole_lines() {
     let ((), events) = capture(|| {
         let dispatch = tracing::dispatcher::get_default(Clone::clone);
         std::thread::scope(|scope| {
@@ -163,7 +163,7 @@ fn hilos_concurrentes_producen_lineas_integras() {
 }
 
 #[test]
-fn un_destino_que_falla_no_afecta_a_la_aplicacion() {
+fn failing_sink_does_not_affect_the_application() {
     let attempts = Arc::new(AtomicUsize::new(0));
     let counter = attempts.clone();
     let broken = Sink::new(Format::Json, move |_| {

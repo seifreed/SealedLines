@@ -168,3 +168,22 @@ fn projection_marked_text_is_the_row_text_with_its_invisible_characters_named() 
     assert_eq!(visible, "Conmarca yotra");
     assert_eq!(flagged.text, "Con\u{200b}marca y\u{202e}otra\u{feff}");
 }
+
+/// El texto de una fila se acota en bytes, como el límite del dominio, sin
+/// partir un carácter: una letra de dos bytes no duplica lo que se enseña.
+#[test]
+fn projection_review_text_is_bounded_in_bytes_at_a_character_boundary() {
+    let limit = sealedlines_protocol::TEXT_LIMIT;
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    let long = "ñ".repeat(limit);
+    let view = desk.import(
+        ".txt",
+        format!("21/12/26, 9:15 - Persona ficticia: {long}\n").as_bytes(),
+    );
+    let Screen::Import { rows, .. } = view.screen else {
+        panic!("La importación debe enseñar la revisión")
+    };
+    assert!(rows[0].truncated);
+    assert_eq!(rows[0].text.len(), limit - limit % 2);
+    assert!(long.starts_with(&rows[0].text));
+}

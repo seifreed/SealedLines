@@ -14,7 +14,7 @@ impl Dialogs for NoDialogs {
 
 /// Bloqueado, el lector no se abre y la cámara no se concede.
 #[test]
-fn el_lector_no_se_abre_con_el_almacen_bloqueado() {
+fn reader_does_not_open_with_the_store_locked() {
     let root = scratch_root();
     let shared = shared_over(root.clone());
     let mut controller = shared.controller.lock().unwrap();
@@ -27,7 +27,7 @@ fn el_lector_no_se_abre_con_el_almacen_bloqueado() {
 
 /// Pantallas que no son el lector: sin cámara.
 #[test]
-fn las_pantallas_que_no_son_el_lector_no_piden_camara() {
+fn screens_other_than_the_reader_do_not_ask_for_the_camera() {
     let root = scratch_root();
     let shared = shared_over(root.clone());
     let mut controller = shared.controller.lock().unwrap();
@@ -43,7 +43,7 @@ fn las_pantallas_que_no_son_el_lector_no_piden_camara() {
 
 /// La revocación retira el permiso aunque quedara concedido.
 #[test]
-fn revocar_retira_el_permiso_de_camara_concedido() {
+fn revoke_withdraws_the_granted_camera_permission() {
     let root = scratch_root();
     let shared = shared_over(root.clone());
     shared.reader_open.store(true, Ordering::SeqCst);

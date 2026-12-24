@@ -10,7 +10,7 @@ use tracing::level_filters::LevelFilter;
 const SECRET: &str = "frase de acceso muy secreta";
 
 #[test]
-fn campos_desconocidos_y_valores_libres_se_redactan() {
+fn unknown_fields_and_free_values_are_redacted() {
     let ((), events) = capture(|| {
         tracing::info!(
             event_name = "delivery.export",
@@ -34,7 +34,7 @@ fn campos_desconocidos_y_valores_libres_se_redactan() {
 }
 
 #[test]
-fn los_campos_permitidos_no_incluyen_contenido_ni_identificadores() {
+fn allowed_fields_include_no_content_or_identifiers() {
     assert!(!SAFE_FIELDS.iter().any(|f| {
         [
             "phrase",
@@ -51,7 +51,7 @@ fn los_campos_permitidos_no_incluyen_contenido_ni_identificadores() {
 }
 
 #[test]
-fn no_se_pueden_inyectar_lineas_ni_secuencias_de_terminal() {
+fn lines_and_terminal_sequences_cannot_be_injected() {
     let hostile =
         "ok\n{\"level\":\"ERROR\",\"event_name\":\"falso\"}\r\u{1b}[31m\u{9b}\u{202e}\u{2028}fin";
     let config = Config {
@@ -76,14 +76,14 @@ fn no_se_pueden_inyectar_lineas_ni_secuencias_de_terminal() {
 }
 
 #[test]
-fn un_mensaje_largo_se_corta_a_doscientos_bytes() {
+fn long_message_is_cut_at_two_hundred_bytes() {
     let long = "a".repeat(5000);
     let ((), events) = capture(|| tracing::info!(event_name = "x.y", "{long}"));
     assert_eq!(events[0]["message"].as_str().unwrap().len(), 200);
 }
 
 #[test]
-fn los_eventos_de_bibliotecas_de_terceros_no_llegan_al_registro() {
+fn third_party_library_events_never_reach_the_log() {
     const FOREIGN: &str = "uid=501 /run/user/501/bus Marc";
     let ((), events) = capture(|| {
         // Misma forma que un aviso real de una biblioteca de D-Bus.
@@ -109,7 +109,7 @@ const HEX: &str = "3f2b8c1e5a4d4e6f9a7b0c1d2e3f4a5b";
 const RECEIPT: &str = "Zm9vYmFyYmF6cXV4Zm9vYmFyYmF6cXV4Zm9vYmFyYmF6cQ";
 
 #[test]
-fn un_valor_con_forma_de_identificador_se_redacta_en_un_campo_permitido() {
+fn identifier_shaped_value_is_redacted_in_an_allowed_field() {
     let (uuid, hex, receipt) = (UUID, HEX, RECEIPT);
     let ((), events) = capture(|| {
         tracing::info!(
@@ -126,7 +126,7 @@ fn un_valor_con_forma_de_identificador_se_redacta_en_un_campo_permitido() {
 }
 
 #[test]
-fn un_valor_con_forma_de_identificador_pasa_como_correlacion() {
+fn identifier_shaped_value_passes_as_correlation() {
     let hex = HEX;
     let ((), events) = capture(|| {
         tracing::info!(

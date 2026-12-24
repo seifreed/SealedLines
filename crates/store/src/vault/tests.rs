@@ -6,7 +6,7 @@ use crate::tests::compose::save_raw_output;
 use sealedlines_app::phrase::Phrase;
 use sealedlines_app::ports::{CaseIndex as _, SourceStore as _, ViewerStore as _};
 use sealedlines_app::{AppError, Confirmation};
-use sealedlines_protocol::{Comparison, Decision, transcript::Confirmations};
+use sealedlines_protocol::{Comparison, Decision};
 use sealedlines_protocol::{
     SourceCase, ViewerCase,
     test_support::{SystemTimed as _, issue_v1},

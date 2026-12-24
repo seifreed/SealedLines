@@ -29,7 +29,9 @@ fn imported_rows() -> Vec<sealedlines_protocol::FrozenLine> {
     .unwrap();
     let mut session = session;
     let review = session.review_range(2, 4).unwrap();
-    session.accept(&review, Confirmations::ALL).unwrap()
+    session
+        .accept(&review, sealedlines_protocol::test_support::ALL_CONFIRMED)
+        .unwrap()
 }
 
 fn rerun_restart_test_in_new_process(directory: &Path) -> std::process::Output {

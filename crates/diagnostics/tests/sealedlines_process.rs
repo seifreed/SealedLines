@@ -87,7 +87,7 @@ fn assert_events_without_panic_message(content: &str) -> Checked {
 }
 
 #[test]
-fn archivo_rotado_con_retencion_vaciado_al_cerrar_y_panico_sin_contenido() {
+fn file_is_rotated_with_retention_flushed_on_close_and_a_panic_carries_no_content() {
     let root = tempfile::tempdir().unwrap();
     let directory = root.path().join("registro");
     fs::create_dir(&directory).unwrap();

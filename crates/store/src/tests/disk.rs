@@ -13,7 +13,7 @@ use sealedlines_app::{AppError, ExportResult, Output, VaultError};
 use sealedlines_protocol::{
     Decision, Error, ImportResult, SourceCase,
     test_support::{FormatVersion as _, ReceiptLayout as _, SystemTimed as _, issue_v1},
-    transcript::{Confirmations, ImportError, ImportSession},
+    transcript::{ImportError, ImportSession},
 };
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
@@ -36,7 +36,9 @@ fn source() -> SourceCase {
         ImportSession::parse(include_bytes!("../../../../examples/whatsapp/android.txt")).unwrap();
     let review = session.review_range(2, 4).unwrap();
     issue_v1(
-        session.accept(&review, Confirmations::ALL).unwrap(),
+        session
+            .accept(&review, sealedlines_protocol::test_support::ALL_CONFIRMED)
+            .unwrap(),
         "Destino ficticio".into(),
     )
     .unwrap()

@@ -1,5 +1,7 @@
 //! Esquema del almacén: creación, identidad y migraciones.
-use super::{Failure, LOG_TARGET, Mode, Side, Vault, VaultError, error::sql_code};
+use super::{
+    Failure, LOG_TARGET, Mode, Side, Vault, VaultError, error::sql_code, error::write_failed,
+};
 use crate::clock::Stopwatch;
 use rusqlite::Transaction;
 
@@ -93,43 +95,20 @@ impl<M: Side> Vault<M> {
     /// primer esquema, que es el que devuelve.
     pub(super) fn initialize(&mut self) -> Result<Schema, VaultError> {
         let created = Schema::Identity;
-        let transaction = self.connection.transaction().map_err(|e| {
-            Failure::Write {
-                step: "create_begin",
-                cause: &e,
-            }
-            .reported()
-        })?;
-        transaction.execute_batch(CREATE_META).map_err(|e| {
-            Failure::Write {
-                step: "create_schema",
-                cause: &e,
-            }
-            .reported()
-        })?;
-        set_version(&transaction, created).map_err(|e| {
-            Failure::Write {
-                step: "create_schema",
-                cause: &e,
-            }
-            .reported()
-        })?;
+        let transaction = self
+            .connection
+            .transaction()
+            .map_err(write_failed("create_begin"))?;
+        transaction
+            .execute_batch(CREATE_META)
+            .map_err(write_failed("create_schema"))?;
+        set_version(&transaction, created).map_err(write_failed("create_schema"))?;
         transaction
             .execute(INSERT_META, [MARKER, M::MODE.name()])
-            .map_err(|e| {
-                Failure::Write {
-                    step: "create_meta",
-                    cause: &e,
-                }
-                .reported()
-            })?;
-        transaction.commit().map_err(|e| {
-            Failure::Write {
-                step: "create_commit",
-                cause: &e,
-            }
-            .reported()
-        })?;
+            .map_err(write_failed("create_meta"))?;
+        transaction
+            .commit()
+            .map_err(write_failed("create_commit"))?;
         Ok(created)
     }
 

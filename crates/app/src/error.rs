@@ -125,7 +125,7 @@ pub enum AppError {
     /// No hay conversación importada con la que trabajar.
     NoImport,
     /// No hay tramo en revisión que aceptar.
-    NoRange,
+    NoReview,
     /// No hay borrador aceptado del que entregar nada.
     NoDraft,
     /// La página pedida queda fuera de lo que se puede numerar.

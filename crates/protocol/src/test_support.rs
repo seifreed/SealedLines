@@ -162,3 +162,11 @@ pub fn split(bytes: &[u8]) -> Result<Vec<Vec<u8>>, CodeError> {
 
 /// Tamaño máximo del sobre de una petición.
 pub const REQUEST_LIMIT: usize = crate::limits::REQUEST_LIMIT;
+
+/// Las tres confirmaciones de un tramo, dadas: lo que la persona marca en
+/// la revisión y las pruebas dan por marcado.
+pub const ALL_CONFIRMED: crate::transcript::Confirmations = crate::transcript::Confirmations {
+    boundaries: true,
+    participants: true,
+    warnings: true,
+};

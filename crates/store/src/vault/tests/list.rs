@@ -67,3 +67,13 @@ fn list_of_a_viewer_store_gives_its_cases_without_label() {
         }]
     );
 }
+
+/// Una página más allá de lo que se puede numerar está vacía, como cualquier
+/// otra detrás del último expediente: no es un fallo del almacén.
+#[test]
+fn list_of_a_page_beyond_any_case_is_empty() {
+    let _serial = TEST_LOCK.lock();
+    let (_temp, vault, _case) = labelled_source();
+    assert_eq!(vault.list_cases(1).unwrap(), []);
+    assert_eq!(vault.list_cases(usize::MAX).unwrap(), []);
+}

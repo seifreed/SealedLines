@@ -60,7 +60,13 @@ pub struct DiagnosticsLayer {
     environment: &'static str,
     burst: u32,
     limiter: Mutex<Limiter>,
+    /// Reloj monótono con el que se miden ventanas y duraciones.
+    clock: Clock,
 }
+
+/// Lectura del reloj monótono. La capa no lo lee por su cuenta: quien la
+/// crea decide de dónde sale la hora, y las pruebas la mueven sin esperar.
+pub type Clock = Arc<dyn Fn() -> Instant + Send + Sync>;
 
 struct SpanData {
     fields: Map<String, Value>,
@@ -112,21 +118,27 @@ fn component(target: &str) -> &str {
 impl DiagnosticsLayer {
     /// Capa que escribe en `sinks` con el nivel y los límites de `config`.
     pub fn new(sinks: Vec<Sink>, config: &Config) -> Self {
+        Self::with_clock(sinks, config, Arc::new(Instant::now))
+    }
+
+    /// Como [`Self::new`], con el reloj que se le dé.
+    pub fn with_clock(sinks: Vec<Sink>, config: &Config, clock: Clock) -> Self {
         Self {
             sinks,
             environment: config.environment,
             burst: config.burst.max(1),
             limiter: Mutex::new(Limiter {
                 windows: HashMap::new(),
-                swept: Instant::now(),
+                swept: clock(),
             }),
+            clock,
         }
     }
 
     /// Límite de ráfaga por punto de emisión. Devuelve si el evento se admite y
     /// cuántos eventos descartados quedan por notificar, de cualquier punto.
     fn admit(&self, callsite: Identifier) -> (bool, u32) {
-        let now = Instant::now();
+        let now = (self.clock)();
         // Un candado envenenado no debe detener la aplicación: se sigue usando.
         let mut limiter = self.limiter.lock().unwrap_or_else(|e| e.into_inner());
         let mut dropped = 0;
@@ -249,7 +261,7 @@ where
         attrs.record(&mut Collector(&mut fields));
         span.extensions_mut().replace(SpanData {
             fields,
-            started: Instant::now(),
+            started: (self.clock)(),
         });
     }
 
@@ -298,7 +310,8 @@ where
         let failed = fields.get("outcome").and_then(Value::as_str) == Some("error");
         fields.insert("event_name".into(), "operation.completed".into());
         fields.insert("message".into(), "Operación terminada".into());
-        let elapsed = u64::try_from(data.started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let spent = (self.clock)().duration_since(data.started);
+        let elapsed = u64::try_from(spent.as_millis()).unwrap_or(u64::MAX);
         fields.insert("duration_ms".into(), elapsed.into());
         fields.entry("outcome").or_insert_with(|| "ok".into());
         let level = if failed {

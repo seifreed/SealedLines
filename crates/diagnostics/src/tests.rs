@@ -8,7 +8,7 @@ fn mode(path: &std::path::Path) -> u32 {
 }
 
 #[test]
-fn el_directorio_nuevo_se_crea_privado() {
+fn new_directory_is_created_private() {
     let root = tempfile::tempdir().unwrap();
     let created = root.path().join("nuevo");
     let _sink = file_sink(&created, 2).unwrap();
@@ -16,7 +16,7 @@ fn el_directorio_nuevo_se_crea_privado() {
 }
 
 #[test]
-fn el_directorio_existente_conserva_sus_permisos() {
+fn existing_directory_keeps_its_permissions() {
     let root = tempfile::tempdir().unwrap();
     let existing = root.path().join("existente");
     std::fs::create_dir(&existing).unwrap();
@@ -26,6 +26,6 @@ fn el_directorio_existente_conserva_sus_permisos() {
 }
 
 #[test]
-fn un_directorio_relativo_se_rechaza() {
+fn relative_directory_is_rejected() {
     assert!(file_sink(std::path::Path::new("relativo"), 2).is_err());
 }

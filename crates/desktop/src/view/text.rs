@@ -88,8 +88,10 @@ pub enum Refusal {
     NoDemo,
     /// No hay expediente abierto.
     NoCase,
-    /// No hay borrador que entregar.
-    NoRange,
+    /// No hay borrador que entregar: falta preparar y aceptar un tramo. La
+    /// clave conserva el nombre con el que la interfaz la conoce.
+    #[serde(rename = "no_range")]
+    NoDraft,
     /// No hay códigos en pantalla.
     NoCodes,
     /// No hay tramo en revisión.

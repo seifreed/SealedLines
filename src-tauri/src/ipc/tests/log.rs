@@ -15,7 +15,7 @@ const REASONS: [&str; 6] = [
 ];
 
 #[test]
-fn los_motivos_de_revocacion_son_palabras_fijas() {
+fn revocation_reasons_are_fixed_words() {
     let reasons = REASONS;
     assert_eq!(
         reasons,
@@ -31,7 +31,7 @@ fn los_motivos_de_revocacion_son_palabras_fijas() {
 }
 
 #[test]
-fn cada_motivo_de_revocacion_sale_sin_redactar() {
+fn each_revocation_reason_is_logged_unredacted() {
     let reasons = REASONS;
     let ((), events) = capture(|| {
         for reason in reasons {
@@ -48,7 +48,7 @@ fn cada_motivo_de_revocacion_sale_sin_redactar() {
 }
 
 #[test]
-fn un_aviso_que_no_llega_a_la_interfaz_anota_cual_era() {
+fn notice_that_does_not_reach_the_interface_notes_which_it_was() {
     let ((), events) = capture(|| {
         emit_failed("privacy-lock");
         emit_failed("vault-status");
@@ -63,7 +63,7 @@ fn un_aviso_que_no_llega_a_la_interfaz_anota_cual_era() {
 }
 
 #[test]
-fn solo_la_ventana_principal_esta_autorizada_y_el_rechazo_no_la_nombra() {
+fn only_the_main_window_is_authorized_and_the_rejection_does_not_name_it() {
     let ((), events) = capture(|| {
         assert!(!authorized("otra", "dispatch"));
         assert!(!authorized("otra", "report_ui_error"));
@@ -79,7 +79,7 @@ fn solo_la_ventana_principal_esta_autorizada_y_el_rechazo_no_la_nombra() {
 }
 
 #[test]
-fn el_arranque_anota_version_y_plataforma_sin_redactar() {
+fn start_notes_version_and_platform_unredacted() {
     let ((), events) = capture(|| {
         tracing::info!(
             event_name = "app.started",
@@ -93,7 +93,7 @@ fn el_arranque_anota_version_y_plataforma_sin_redactar() {
 }
 
 #[test]
-fn los_eventos_del_adaptador_conservan_su_componente() {
+fn adapter_events_keep_their_component() {
     let ((), events) = capture(|| {
         log_ui_error(UiErrorKind::Render);
         log_ui_error(UiErrorKind::IpcRejected);

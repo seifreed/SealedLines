@@ -1,5 +1,8 @@
 //! Salidas reservadas: lo que se va a escribir fuera consta antes en el almacén.
-use super::{Failure, LOG_TARGET, Side, Vault, VaultError};
+use super::{
+    Failure, LOG_TARGET, Side, Vault, VaultError,
+    error::{read_failed, write_failed},
+};
 use rusqlite::{OptionalExtension, Transaction};
 use sealedlines_app::{OperationId, Reservation, ReservedOutput};
 use sealedlines_protocol::Operation;
@@ -20,13 +23,7 @@ pub(super) fn reserve_output(
     let existing: Option<Vec<u8>> = tx
         .query_row(READ_OUTPUT, [id, operation], |r| r.get(0))
         .optional()
-        .map_err(|e| {
-            Failure::Write {
-                step: "read_outbox",
-                cause: &e,
-            }
-            .reported()
-        })?;
+        .map_err(write_failed("read_outbox"))?;
     if existing.as_ref().is_some_and(|b| b != bytes) {
         tracing::error!(
             target: LOG_TARGET,
@@ -41,13 +38,7 @@ pub(super) fn reserve_output(
         "INSERT OR IGNORE INTO outbox(receipt_id,operation_id,bytes) VALUES (?1,?2,?3)",
         rusqlite::params![id, operation, bytes],
     )
-    .map_err(|e| {
-        Failure::Write {
-            step: "write_outbox",
-            cause: &e,
-        }
-        .reported()
-    })?;
+    .map_err(write_failed("write_outbox"))?;
     Ok(())
 }
 
@@ -111,13 +102,7 @@ impl<M: Side> Vault<M> {
                 "UPDATE outbox SET written=1 WHERE receipt_id=?1 AND operation_id=?2",
                 [id, operation_id.as_str()],
             )
-            .map_err(|e| {
-                Failure::Write {
-                    step: "mark_written",
-                    cause: &e,
-                }
-                .reported()
-            })?;
+            .map_err(write_failed("mark_written"))?;
         if changed != 1 {
             tracing::error!(
                 target: LOG_TARGET,
@@ -143,13 +128,7 @@ impl<M: Side> Vault<M> {
             .prepare(
                 "SELECT operation_id,written FROM outbox WHERE receipt_id=?1 ORDER BY operation_id",
             )
-            .map_err(|e| {
-                Failure::Read {
-                    step: "operations",
-                    cause: &e,
-                }
-                .reported()
-            })?;
+            .map_err(read_failed("operations"))?;
         let operations: Vec<ReservedOutput> = query
             .query_map([id], |r| {
                 Ok(ReservedOutput {
@@ -157,21 +136,9 @@ impl<M: Side> Vault<M> {
                     written: r.get(1)?,
                 })
             })
-            .map_err(|e| {
-                Failure::Read {
-                    step: "operations",
-                    cause: &e,
-                }
-                .reported()
-            })?
+            .map_err(read_failed("operations"))?
             .collect::<Result<_, _>>()
-            .map_err(|e| {
-                Failure::Read {
-                    step: "operations",
-                    cause: &e,
-                }
-                .reported()
-            })?;
+            .map_err(read_failed("operations"))?;
         tracing::trace!(
             target: LOG_TARGET,
             event_name = "outbox.list",

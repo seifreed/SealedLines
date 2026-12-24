@@ -23,7 +23,9 @@ fn imp01_both_profiles_read_the_reference_rows_with_stable_aliases() {
 fn imp01_both_profiles_accept_the_three_reviewed_rows() {
     for bytes in [ANDROID, IOS] {
         let (session, review) = reference_review(bytes);
-        let rows = session.accept(&review, Confirmations::ALL).unwrap();
+        let rows = session
+            .accept(&review, crate::test_support::ALL_CONFIRMED)
+            .unwrap();
         assert_eq!(rows.len(), 3);
     }
 }
