@@ -11,20 +11,24 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { after, before, test } from "node:test";
 import { bundleArguments } from "./package.mjs";
 
-// Sin argumentos se pide el paquete habitual de la plataforma; una plataforma sin él se
-// rechaza con su nombre en lugar de pasar «undefined» a Tauri.
-assert.deepEqual(bundleArguments([], "darwin"), ["--bundles", "app"]);
-assert.deepEqual(bundleArguments([], "win32"), ["--bundles", "nsis"]);
-assert.deepEqual(bundleArguments([], "linux"), ["--bundles", "deb"]);
-assert.deepEqual(bundleArguments(["--no-bundle"], "freebsd"), ["--no-bundle"]);
-assert.throws(() => bundleArguments([], "freebsd"), {
-  message:
-    "No hay paquete habitual para la plataforma freebsd: indícalo con --bundles o usa --no-bundle.",
+test("sin argumentos se pide el paquete habitual de la plataforma, y una sin él se rechaza por su nombre", () => {
+  assert.deepEqual(bundleArguments([], "darwin"), ["--bundles", "app"]);
+  assert.deepEqual(bundleArguments([], "win32"), ["--bundles", "nsis"]);
+  assert.deepEqual(bundleArguments([], "linux"), ["--bundles", "deb"]);
+  assert.deepEqual(bundleArguments(["--no-bundle"], "freebsd"), [
+    "--no-bundle",
+  ]);
+  // En lugar de pasar «undefined» a Tauri.
+  assert.throws(() => bundleArguments([], "freebsd"), {
+    message:
+      "No hay paquete habitual para la plataforma freebsd: indícalo con --bundles o usa --no-bundle.",
+  });
+  // Un nombre heredado de Object.prototype tampoco es una plataforma.
+  assert.throws(() => bundleArguments([], "constructor"), /constructor/);
 });
-// Un nombre heredado de Object.prototype tampoco es una plataforma.
-assert.throws(() => bundleArguments([], "constructor"), /constructor/);
 
 const directory = await mkdtemp(join(tmpdir(), "sealedlines-package-test-"));
 const env = { ...process.env };
@@ -42,7 +46,15 @@ function run(name, args, extra = {}) {
     encoding: "utf8",
   });
 }
-try {
+/** Ejecuta la receta sin empaquetar, con el sustituto de Tauri en el modo indicado. */
+const recipe = (/** @type {NodeJS.ProcessEnv} */ extra = {}) =>
+  run(process.execPath, ["scripts/package.mjs", "--no-bundle"], extra);
+const report = async () =>
+  JSON.parse(await readFile(join(directory, "artifacts/build.json"), "utf8"));
+
+// Los casos comparten un repositorio de ensayo y van en orden: cada uno parte de lo que dejó el
+// anterior, como las compilaciones sucesivas de un mismo clon.
+before(async () => {
   await mkdir(join(directory, "scripts"));
   await mkdir(join(directory, "node_modules/@tauri-apps/cli"), {
     recursive: true,
@@ -78,68 +90,58 @@ if (process.env.SEALEDLINES_TEST_MUTATE === 'yes') {
     ["commit", "--quiet", "-m", "Snapshot de ensayo"],
   ])
     assert.equal(run("git", args).status, 0);
-  const report = async () =>
-    JSON.parse(await readFile(join(directory, "artifacts/build.json"), "utf8"));
-  assert.equal(
-    run(process.execPath, ["scripts/package.mjs", "--no-bundle"]).status,
-    0,
-  );
+});
+after(() => rm(directory, { recursive: true }));
+
+test("un snapshot limpio se anota sin cambios", async () => {
+  assert.equal(recipe().status, 0);
   assert.equal((await report()).dirty, false);
   assert.equal((await report()).sourceChangedDuringBuild, false);
-  assert.equal(
-    run(process.execPath, ["scripts/package.mjs", "--no-bundle"], {
-      SEALEDLINES_TEST_MUTATE: "yes",
-    }).status,
-    1,
-  );
+});
+
+test("un commit durante la compilación detiene la receta y queda anotado", async () => {
+  assert.equal(recipe({ SEALEDLINES_TEST_MUTATE: "yes" }).status, 1);
   assert.equal((await report()).sourceChangedDuringBuild, true);
   assert.equal((await report()).dirty, true);
-  // Un archivo sin seguimiento no es un cambio del código: las salidas de
-  // compilación de un clon limpio lo son. Uno preparado para confirmar, sí.
+});
+
+test("un archivo sin seguimiento no es un cambio del código; uno preparado para confirmar, sí", async () => {
+  // Las salidas de compilación de un clon limpio son archivos sin seguimiento.
   await writeFile(join(directory, "cambio-sin-confirmar"), "ficticio");
-  assert.equal(
-    run(process.execPath, ["scripts/package.mjs", "--no-bundle"]).status,
-    0,
-  );
+  assert.equal(recipe().status, 0);
   assert.equal((await report()).dirty, false);
   assert.equal(run("git", ["add", "cambio-sin-confirmar"]).status, 0);
-  assert.equal(
-    run(process.execPath, ["scripts/package.mjs", "--no-bundle"]).status,
-    0,
-  );
+  assert.equal(recipe().status, 0);
   assert.equal((await report()).dirty, true);
-  // Los fallos conservan su causa: estado de salida, señal y orden auxiliar que no arranca bien.
-  const exited = run(process.execPath, ["scripts/package.mjs", "--no-bundle"], {
-    SEALEDLINES_TEST_MUTATE: "exit",
-  });
+});
+
+test("una compilación que termina mal conserva su estado de salida", () => {
+  const exited = recipe({ SEALEDLINES_TEST_MUTATE: "exit" });
   assert.equal(exited.status, 3);
   assert.match(
     exited.stderr,
     /La compilación de Tauri no se completó \(estado 3\)\./,
   );
-  if (process.platform !== "win32") {
-    const killed = run(
-      process.execPath,
-      ["scripts/package.mjs", "--no-bundle"],
-      { SEALEDLINES_TEST_MUTATE: "signal" },
-    );
+});
+
+test(
+  "una compilación detenida por una señal la nombra",
+  { skip: process.platform === "win32" && "Windows no tiene señales" },
+  () => {
+    const killed = recipe({ SEALEDLINES_TEST_MUTATE: "signal" });
     assert.equal(killed.status, 1);
     assert.match(
       killed.stderr,
       /La compilación de Tauri no se completó \(señal SIGKILL\)\./,
     );
-  }
-  const noRepository = run(
-    process.execPath,
-    ["scripts/package.mjs", "--no-bundle"],
-    { GIT_DIR: join(directory, "no-es-repositorio") },
-  );
+  },
+);
+
+test("fuera de un repositorio falla la orden de git, sin rutas en el mensaje", () => {
+  const noRepository = recipe({
+    GIT_DIR: join(directory, "no-es-repositorio"),
+  });
   assert.notEqual(noRepository.status, 0);
   assert.match(noRepository.stderr, /Falló git rev-parse \(estado 128\)/);
   assert.ok(!noRepository.stderr.includes("no-es-repositorio"));
-  console.log(
-    "Procedencia local: snapshot limpio, cambio durante compilación, árbol con cambios y causas de fallo comprobados.",
-  );
-} finally {
-  await rm(directory, { recursive: true });
-}
+});
