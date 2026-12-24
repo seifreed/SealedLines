@@ -16,16 +16,16 @@
 
 1. **Los intercambios en curso tienen modelo propio** (`ui/src/state/exchanges.ts`). Cada intercambio tiene un origen:
 
-   | Origen | Quién | Ocupa la interfaz | Su respuesta |
-   |---|---|---|---|
-   | `person` | La persona lo pidió | Sí, hasta la última en curso | Es el resultado de lo que pidió |
-   | `stream` | La interfaz lo repite por ella (imágenes de la cámara) | No | También es un resultado |
-   | `probe` | La interfaz pregunta por su cuenta (sondeo, actividad, volver a mirar) | No | No trae el resultado de nada |
+   | Origen   | Quién                                                                  | Ocupa la interfaz            | Su respuesta                    |
+   | -------- | ---------------------------------------------------------------------- | ---------------------------- | ------------------------------- |
+   | `person` | La persona lo pidió                                                    | Sí, hasta la última en curso | Es el resultado de lo que pidió |
+   | `stream` | La interfaz lo repite por ella (imágenes de la cámara)                 | No                           | También es un resultado         |
+   | `probe`  | La interfaz pregunta por su cuenta (sondeo, actividad, volver a mirar) | No                           | No trae el resultado de nada    |
 
    Reglas, todas en ese módulo:
    - Lo que no pide la persona no sale mientras haya otro intercambio en curso.
    - Una respuesta de fondo se descarta si la persona pidió algo después de que saliera: puede traer el estado anterior a la acción o callar su fallo. El siguiente sondeo vuelve a preguntar.
-   - Lo que pidió la persona solo lo descarta el bloqueo, que avanza la época. Dos acciones a la vez se aplican en el orden en que responden.
+   - Las respuestas se atienden en orden de petición: una respuesta, o un fallo, más antigua que la última atendida se descarta. Pedir bloquear, pánico o salir del modo invalida todo lo anterior en cuanto se pide, y retira la vista en el acto; el bloqueo que anuncia el núcleo invalida lo que esté en curso. (Revisión del 2026-12-24: antes dos acciones a la vez se aplicaban en el orden en que respondían, y una respuesta atrasada podía repintar contenido tras bloquear.)
    - El fallo y la ayuda de una acción siguen a la vista hasta el resultado de la siguiente. Una consulta que calla no los borra; si la consulta saca a la persona de donde estaba (otra pantalla, el bloqueo), se retiran, igual que los fallos propios de la interfaz.
    - Descubrir la vista no se adelanta a la acción en curso: espera a que no quede ninguna y entonces pregunta (`refresh`).
 
