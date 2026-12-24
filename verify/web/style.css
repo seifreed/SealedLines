@@ -204,3 +204,13 @@ dd {
   white-space: pre-wrap;
   unicode-bidi: plaintext;
 }
+/* Nombre de un carácter que no se ve o que cambia el orden de lectura: se
+   distingue del texto del mensaje, que podría llevar esas mismas letras. El
+   color es el del texto que lo rodea. */
+.marked-code {
+  padding-inline: 0.25rem;
+  border: 1px dashed currentColor;
+  border-radius: 0.25rem;
+  font-family: monospace;
+  unicode-bidi: isolate;
+}
