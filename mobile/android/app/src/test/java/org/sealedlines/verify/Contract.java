@@ -7,7 +7,7 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Ejemplos del contrato con el núcleo (`src/test/resources/contract`). Las
- * pruebas de `crates/mobile` afirman que el núcleo escribe exactamente esos
+ * pruebas de `crates/verifier` afirman que el núcleo escribe exactamente esos
  * bytes; aquí se afirma que la aplicación los entiende.
  */
 final class Contract {
