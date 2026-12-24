@@ -11,7 +11,7 @@ export const importHelp: Catalog["importHelp"] = {
     header:
       "Ez dugu fitxategi hau WhatsAppetik esportatutako elkarrizketa gisa ezagutzen. Haren lerroak ez dira data, ordu eta izenarekin hasten, esportazio batean bezala.",
     json: "Ez dugu fitxategi hau Telegrametik esportatutako txat gisa ezagutzen. Txat bakar baten result.json fitxategia izan behar du, ez kontu osoarena.",
-    size: "Fitxategiak {megabytes} MB baino gehiago ditu. Ez dugu zati bat bakarrik irakurri: ez da ezer irakurri.",
+    size: "Fitxategiak {mebibytes} MiB baino gehiago ditu. Ez dugu zati bat bakarrik irakurri: ez da ezer irakurri.",
     count:
       "Elkarrizketak {records} mezu baino gehiago ditu. Ez dugu zati bat bakarrik irakurri: ez da ezer irakurri.",
   },

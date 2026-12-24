@@ -1,3 +1,4 @@
+import { PhraseField } from "../components/PhraseField";
 import { ScreenTitle } from "../components/ScreenTitle";
 import { useFormat, useMessages } from "../i18n/I18nProvider";
 import type { Limits, ScreenOf } from "../ipc/types";
@@ -42,30 +43,18 @@ export function UnlockScreen({
           });
         }}
       >
-        <label>
-          {t.phrase}
-          <input
-            type="password"
-            value={phrase}
-            onChange={(e) => form.set({ phrase: e.target.value })}
-            autoComplete="off"
-            spellCheck={false}
-            minLength={limits.phrase_min_chars}
-            required
-          />
-        </label>
+        <PhraseField
+          label={t.phrase}
+          value={phrase}
+          onChange={(value) => form.set({ phrase: value })}
+          minLength={limits.phrase_min_chars}
+        />
         {!screen.exists && (
-          <label>
-            {t.confirmation}
-            <input
-              type="password"
-              value={confirmation}
-              onChange={(e) => form.set({ confirmation: e.target.value })}
-              autoComplete="off"
-              spellCheck={false}
-              required
-            />
-          </label>
+          <PhraseField
+            label={t.confirmation}
+            value={confirmation}
+            onChange={(value) => form.set({ confirmation: value })}
+          />
         )}
         <button className="primary">{t.submit[kind]}</button>
       </form>

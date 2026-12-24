@@ -24,7 +24,7 @@ const STRING = ":matches(Literal[raw=/^[\"']/], TemplateLiteral)";
 
 /** Archivos que escriben lo que dice el núcleo o reconocen sus rechazos. */
 export const KEY_READERS = [
-  "ui/src/screens/coreText.ts",
+  "ui/src/components/coreText.ts",
   "ui/src/ipc/dispatch.ts",
 ];
 /**
@@ -35,7 +35,7 @@ export const KEY_READERS = [
 export const MESSAGE_KEY = {
   selector: "MemberExpression[property.name='key']",
   message:
-    "La clave de un mensaje del núcleo solo elige su texto, en screens/coreText.ts: para decidir, usa el campo de la proyección.",
+    "La clave de un mensaje del núcleo solo elige su texto, en components/coreText.ts: para decidir, usa el campo de la proyección.",
 };
 export const CORE_STATE = {
   // Los estados del núcleo solo se nombran como tipo en `ipc/types.ts`.

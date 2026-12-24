@@ -3,7 +3,7 @@ import { Pager } from "../components/Pager";
 import { useMessages } from "../i18n/I18nProvider";
 import type { Mode, ScreenOf } from "../ipc/types";
 import type { Send } from "../state/useController";
-import { useCoreText } from "./coreText";
+import { useCoreText } from "../components/coreText";
 
 /** Expedientes del almacén abierto y las formas de empezar un intercambio. */
 export function CasesScreen({

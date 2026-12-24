@@ -11,7 +11,7 @@ export const importHelp: Catalog["importHelp"] = {
     header:
       "No reconeixem aquest fitxer com una conversa exportada de WhatsApp. Les línies no comencen amb la data, l'hora i el nom com en una exportació.",
     json: "No reconeixem aquest fitxer com un xat exportat de Telegram. Ha de ser el fitxer result.json d'un sol xat, no de tot el compte.",
-    size: "El fitxer ocupa més de {megabytes} MB. No n'hem llegit només una part: no s'ha llegit res.",
+    size: "El fitxer ocupa més de {mebibytes} MiB. No n'hem llegit només una part: no s'ha llegit res.",
     count:
       "La conversa té més de {records} missatges. No n'hem llegit només una part: no s'ha llegit res.",
   },

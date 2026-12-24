@@ -3,7 +3,7 @@ import type { Messages } from "../../i18n/catalog";
 import type { Format } from "../../i18n/format";
 import type { ReviewRow } from "../../ipc/types";
 import type { Send } from "../../state/useController";
-import { useCoreText } from "../coreText";
+import { useCoreText } from "../../components/coreText";
 
 /** Número del registro y, si el origen las tiene, las líneas que ocupa. */
 function numbered(
