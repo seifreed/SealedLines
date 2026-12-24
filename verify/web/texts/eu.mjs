@@ -19,6 +19,8 @@ const eu = {
   initialLabel: "Jaso duzun fitxategia (.slines)",
   dropHint: "Hona arrastatu eta jaregin ere egin dezakezu.",
   chosen: "Aukeratutako fitxategia: {name}",
+  chosenAmongSeveral:
+    "Aukeratutako fitxategia: {name}. Hainbat fitxategi jaregin dituzu: hau bakarrik hartu da eta besteak ez dira irakurri.",
   moreSummary: "Zabalkuntza bat edo erkatzeko erreferentzia bat ere badut",
   moreHelp:
     "Geroago testuinguru gehiago eskatu bazenuen, gehitu bidali zenuen eskaera eta jaso zenuen zabalkuntza. Biak behar dira.",

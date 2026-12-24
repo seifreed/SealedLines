@@ -146,6 +146,34 @@ export function choose(window, slot, bytes, name = `${slot}.slines`) {
 }
 
 /**
+ * Suelta uno o varios archivos, con el mismo contenido, en la zona de la página.
+ * @param {Window & typeof globalThis} window
+ * @param {Uint8Array<ArrayBuffer>} bytes
+ * @param {...string} names
+ */
+export function drop(window, bytes, ...names) {
+  const event = new window.Event("drop", { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "dataTransfer", {
+    value: { files: names.map((name) => new window.File([bytes], name)) },
+  });
+  one(window.document, "#drop", window.HTMLElement).dispatchEvent(event);
+}
+
+/**
+ * Abre la página, ejecuta el caso y la cierra.
+ * @param {string} html
+ * @param {(window: Window & typeof globalThis) => Promise<void>} scenario
+ */
+export async function withPage(html, scenario) {
+  const window = openPage(html);
+  try {
+    await scenario(window);
+  } finally {
+    window.close();
+  }
+}
+
+/**
  * Escribe la referencia recibida por otro canal.
  * @param {Window & typeof globalThis} window
  * @param {string} reference

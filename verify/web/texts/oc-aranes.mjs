@@ -19,6 +19,8 @@ const ocAranes = {
   initialLabel: "Fichèr qu'as recebut (.slines)",
   dropHint: "Tanben lo pòs arrossegar e deishar anar ací.",
   chosen: "Fichèr triat: {name}",
+  chosenAmongSeveral:
+    "Fichèr triat: {name}. As deishat anar diuèrsi fichèrs: sonque s'a cuelhut aguest e es auti non s'an liejut.",
   moreSummary: "Qu'è tanben ua ampliacion o ua referéncia entà comparar",
   moreHelp:
     "Se dempús demanères mès contèxte, ahig era peticion qu'envières e era ampliacion que recebères. Que cau es dues.",
