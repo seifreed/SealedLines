@@ -186,3 +186,23 @@ fn failing_sink_does_not_affect_the_application() {
     assert_eq!(attempts.load(Ordering::SeqCst), 2);
     assert!(health().write_failures >= before + 2);
 }
+
+/// Los campos numéricos y lógicos conservan su tipo en la línea.
+#[test]
+fn numeric_and_boolean_fields_keep_their_type() {
+    let ((), events) = capture(|| {
+        tracing::info!(
+            event_name = "campos.tipos",
+            bytes = 42_u64,
+            count = -3_i64,
+            duration_ms = 1.5_f64,
+            file = true,
+            "Evento ficticio"
+        );
+    });
+    let event = &events[0];
+    assert_eq!(event["bytes"], 42);
+    assert_eq!(event["count"], -3);
+    assert_eq!(event["duration_ms"], 1.5);
+    assert_eq!(event["file"], true);
+}

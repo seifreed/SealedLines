@@ -1,8 +1,8 @@
 //! Configuración del registro leída del entorno: valores por omisión seguros,
 //! valores admitidos y valores inválidos que se ignoran y se anotan.
 
-use sealedlines_diagnostics::Format;
 use sealedlines_diagnostics::testing::config_from;
+use sealedlines_diagnostics::{Config, Format};
 use tracing::level_filters::LevelFilter;
 
 #[test]
@@ -54,4 +54,51 @@ fn invalid_values_fall_back_to_defaults_and_are_noted() {
 #[test]
 fn level_off_is_accepted_as_a_value() {
     assert_eq!(config_from(|_| Some("off".into())).level, LevelFilter::OFF);
+}
+
+/// Cada nivel y cada formato admitidos se leen como lo que son.
+#[test]
+fn every_level_and_format_is_read_as_itself() {
+    for (written, level) in [
+        ("off", LevelFilter::OFF),
+        ("error", LevelFilter::ERROR),
+        ("warn", LevelFilter::WARN),
+        ("info", LevelFilter::INFO),
+        ("debug", LevelFilter::DEBUG),
+        ("trace", LevelFilter::TRACE),
+    ] {
+        let config = config_from(|key| (key == "SEALEDLINES_LOG_LEVEL").then(|| written.into()));
+        assert_eq!(config.level, level, "{written}");
+        assert!(config.invalid.is_empty(), "{written}");
+    }
+    for (written, format) in [("json", Format::Json), ("text", Format::Text)] {
+        let config = config_from(|key| (key == "SEALEDLINES_LOG_FORMAT").then(|| written.into()));
+        assert_eq!(config.format, format, "{written}");
+        assert!(config.invalid.is_empty(), "{written}");
+    }
+}
+
+/// La retención admite de uno a treinta archivos diarios.
+#[test]
+fn retention_outside_one_to_thirty_files_is_invalid() {
+    let files = |written: &str| {
+        let written = written.to_owned();
+        config_from(move |key| (key == "SEALEDLINES_LOG_FILES").then(|| written.clone()))
+    };
+    assert_eq!(files("1").max_files, 1);
+    assert_eq!(files("30").max_files, 30);
+    for refused in ["0", "31", "-1", "muchos"] {
+        let config = files(refused);
+        assert_eq!(config.max_files, 7, "{refused}");
+        assert_eq!(config.invalid, ["SEALEDLINES_LOG_FILES"], "{refused}");
+    }
+}
+
+/// La configuración del proceso es la misma lectura, hecha sobre su entorno.
+#[test]
+fn process_configuration_is_read_from_its_environment() {
+    assert_eq!(
+        Config::from_env(),
+        config_from(|key| std::env::var(key).ok())
+    );
 }

@@ -2,7 +2,7 @@
 use super::{CHUNK, foreign_matrix, matrices};
 use sealedlines_app::{
     codes::{Reading, Scan},
-    ports::CodeReader as _,
+    ports::{CodeDrawer as _, CodeReader as _},
 };
 use sealedlines_protocol::{
     codes::{CodeError, MAX_PIXELS, frames},
@@ -107,4 +107,14 @@ fn qr11_a_foreign_code_is_read_but_never_accepted_as_a_frame() {
             total: 0,
         })
     );
+}
+
+/// Una trama del tamaño del formato cabe en un código; lo que no cabe no se
+/// recorta ni se reparte: no se dibuja.
+#[test]
+fn frame_that_does_not_fit_in_one_code_is_not_drawn() {
+    let largest = frames(&super::sample(CHUNK)).unwrap().remove(0);
+    assert!(QrCodes.draw(&largest).is_ok());
+    let oversized = vec![0; largest.len() * 4];
+    assert_eq!(QrCodes.draw(&oversized).err(), Some(CodeError::TooLarge));
 }
