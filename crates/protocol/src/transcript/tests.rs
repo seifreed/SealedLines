@@ -32,7 +32,6 @@ fn numbers(value: &serde_json::Value) -> Vec<usize> {
         })
         .unwrap_or_default()
 }
-/// Comprueba una sesión ya leída contra su contrato de `esperado*.json`.
 /// Todas las confirmaciones menos la de los participantes.
 const WITHOUT_PARTICIPANTS: Confirmations = Confirmations {
     participants: false,
@@ -46,6 +45,7 @@ fn person_order(day_first: bool) -> DateOrder {
         DateOrder::MonthDay
     }
 }
+/// Comprueba una sesión ya leída contra su contrato de `esperado*.json`.
 fn check_contract(name: &str, mut session: ImportSession, contract: &serde_json::Value) {
     assert_eq!(session.profile().token(), contract["profile"], "{name}");
     assert_eq!(session.records().len(), contract["records"], "{name}");
