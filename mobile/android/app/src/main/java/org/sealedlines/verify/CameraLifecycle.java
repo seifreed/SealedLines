@@ -58,6 +58,17 @@ final class CameraLifecycle {
         }
     }
 
+    /**
+     * Termina la lectura porque la cámara ha fallado. `true` si estaba en
+     * curso, pedida o abierta, y hay que avisar a quien lee; `false` si ya
+     * había terminado o no había empezado: el aviso se da una sola vez.
+     */
+    boolean fail() {
+        boolean wasReading = phase == Phase.OPENING || phase == Phase.OPEN;
+        end();
+        return wasReading;
+    }
+
     /** Hay un dispositivo abierto y en uso. */
     boolean open() {
         return phase == Phase.OPEN;
