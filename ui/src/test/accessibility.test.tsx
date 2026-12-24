@@ -1,7 +1,7 @@
 // Todas las pantallas pasan la comprobación automática de accesibilidad del
 // documento completo, sin excepciones: un `h1`, niveles consecutivos, idioma,
 // título y todo el contenido dentro de un punto de referencia.
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import type { DemoPhase } from "../ipc/types";
 import { fakeCamera, installCameraStubs } from "./camera";
@@ -194,3 +194,71 @@ it("accesibilidad: el aviso de fallo de la interfaz también pasa", async () => 
   await expectAccessible();
   vi.restoreAllMocks();
 });
+
+/** El texto que describe a un control: el de los elementos que cita. */
+const describedBy = (control: Element) =>
+  (control.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent ?? "")
+    .join(" ")
+    .trim();
+
+it.each<[string, View]>([
+  [
+    "los registros de un archivo",
+    openView(
+      importOf({ total: 2, rows: [rowOf(), rowOf({ record: 2 })] }),
+      "source",
+    ),
+  ],
+  [
+    "los huecos, los anteriores, las peticiones y las salidas de un expediente",
+    openView({
+      type: "case",
+      case: caseOf({
+        lines: [
+          hidden(1),
+          revealed(2, "A", "Texto ficticio"),
+          hidden(3),
+          revealed(4, "A", "Texto ficticio"),
+        ],
+        requestable: [1, 3],
+        previous: [
+          { position: 2, status: "eligible", request: 1 },
+          { position: 4, status: "eligible", request: 3 },
+        ],
+        requests: [
+          [1, "pendiente"],
+          [3, "cancelada"],
+          [5, "pendiente"],
+          [7, "cancelada"],
+        ],
+        cancellable: [1, 5],
+        reactivable: [3, 7],
+        operations: [
+          ["salida uno", false],
+          ["salida dos", false],
+        ],
+        operation_kinds: { "salida uno": "request", "salida dos": "grant" },
+      }),
+    }),
+  ],
+])(
+  "accesibilidad: en %s, los botones que se repiten por fila dicen de qué fila son",
+  async (_, view) => {
+    await show(view);
+    const buttons = within(screen.getByRole("main")).getAllByRole("button");
+    const named = (name: string | null) =>
+      buttons.filter((button) => button.textContent === name);
+    const repeated = buttons.filter(
+      (button) => named(button.textContent).length > 1,
+    );
+    expect(repeated.length).toBeGreaterThan(1);
+    const said = repeated.map(
+      (button) => `${button.textContent} · ${describedBy(button)}`,
+    );
+    expect(repeated.map(describedBy)).not.toContain("");
+    expect(new Set(said).size).toBe(said.length);
+    await expectAccessible();
+  },
+);
