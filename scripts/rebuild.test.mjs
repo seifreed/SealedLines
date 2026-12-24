@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { after, before, test } from "node:test";
 
 /**
  * Lo que debe quedar anotado de un intento fallido.
@@ -46,7 +47,9 @@ const run = ([command, ...args], env = {}) =>
     env: { ...process.env, ...env },
     encoding: "utf8",
   });
-try {
+/** Revisión del repositorio de ensayo, que cada informe debe citar. */
+let revision = "";
+before(async () => {
   await mkdir(join(root, "scripts"));
   await copyFile("scripts/rebuild.mjs", join(root, "scripts/rebuild.mjs"));
   await cp("scripts/lib", join(root, "scripts/lib"), { recursive: true });
@@ -75,8 +78,22 @@ try {
     ["commit", "--quiet", "-m", "Receta sintética"],
   ])
     assert.equal(run(["git", ...args]).status, 0);
-  const revision = run(["git", "rev-parse", "HEAD"]).stdout.trim();
-  for (const mode of MODES) {
+  revision = run(["git", "rev-parse", "HEAD"]).stdout.trim();
+});
+after(() => rm(root, { recursive: true }));
+
+/** Qué se comprueba en cada modo del sustituto de `package.mjs`. */
+const TITLES = {
+  good: "dos reconstrucciones iguales validan, aisladas y sin heredar revisión ni destino",
+  different: "dos ejecutables distintos no validan",
+  revision:
+    "una revisión distinta de la prevista queda como evidencia de los dos intentos",
+  failed: "un empaquetado que falla anota el paso y el motivo",
+  absent: "un informe ausente se anota sin rutas",
+};
+
+for (const mode of MODES)
+  test(`reconstrucción: ${TITLES[mode]}`, async () => {
     const p = run([process.execPath, "scripts/rebuild.mjs"], {
       npm_execpath: join(root, "npm-fixture.mjs"),
       CARGO_TARGET_DIR: join(root, "target-heredado"),
@@ -131,10 +148,4 @@ try {
     // La receta conserva el temporal fallido; el ensayo elimina únicamente su propio workspace.
     const kept = p.stderr.match(/se conserva (.+)/)?.[1];
     if (kept) await rm(kept.trim(), { recursive: true });
-  }
-  console.log(
-    "Reconstrucción: aislamiento, revisión prevista, comparación fallida, proceso fallido e informe ausente comprobados.",
-  );
-} finally {
-  await rm(root, { recursive: true });
-}
+  });

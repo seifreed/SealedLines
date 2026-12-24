@@ -153,6 +153,11 @@ test("CLI: cada fallo sale con código, índice de archivo y nada más", () =>
     rejected(runCli([big]), "E_SIZE", 1);
     await writeFile(big, "");
     rejected(runCli([big]), "E_SIZE", 1);
+    // Un anidamiento que desbordaría la pila es un archivo no válido, no un fallo interno.
+    const deep = join(dir, "anidado.slines");
+    await writeFile(deep, "[".repeat(100_000));
+    rejected(runCli([deep]), "E_JSON", 1);
+    rejected(runCli([initial, deep, grant]), "E_JSON", 2);
     rejected(
       runCli([initial, "--receipt-id", "REFERENCIA_AJENA"]),
       "E_RECEIPT_MISMATCH",

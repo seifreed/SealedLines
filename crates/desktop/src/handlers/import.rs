@@ -11,12 +11,17 @@ use super::super::{
 use sealedlines_protocol::transcript::{Confirmations, DateOrder};
 
 impl Controller {
+    /// Exige el almacén de la fuente abierto: la misma regla que proyecta
+    /// `can_import` en la lista de expedientes.
+    pub(super) fn require_import(&mut self) -> Result<(), Failure> {
+        self.role(DesktopMode::Source)
+    }
     pub(super) fn import(
         &mut self,
         filter: &DialogLabel,
         dialogs: &dyn Dialogs,
     ) -> Result<(), Failure> {
-        self.role(DesktopMode::Source)?;
+        self.require_import()?;
         let path = dialogs.open(FileKind::Transcript, filter);
         tracing::info!(
             target: LOG_TARGET,

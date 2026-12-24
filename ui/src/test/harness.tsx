@@ -173,12 +173,30 @@ export function caseOf(overrides: Partial<CaseView> = {}): CaseView {
     operations: [],
     new_positions: [],
     can_exchange: true,
+    can_share_again: false,
     requestable: [1],
     previous: [],
     cancellable: [],
     reactivable: [],
     operation_kinds: {},
     recipient: [],
+    ...overrides,
+  };
+}
+
+/**
+ * Lista de expedientes sintética: la primera página, vacía y sin otra detrás.
+ * Importar es un permiso del núcleo: lo indica la prueba que lo necesita.
+ */
+export function casesOf(
+  overrides: Partial<ScreenOf<"cases">> = {},
+): ScreenOf<"cases"> {
+  return {
+    type: "cases",
+    page: 0,
+    cases: [],
+    has_next: false,
+    can_import: false,
     ...overrides,
   };
 }

@@ -80,7 +80,7 @@ La reconstrucción fija HEAD al empezar y comprueba la revisión inicial/final d
 
 ## Android: SealedLines Verify
 
-`sh scripts/android.sh` compila la aplicación Android que solo verifica entregas ([decisión 0023](docs/decisions/0023-verificador-android.md)). No forma parte de `sh scripts/check.sh`, que no necesita el SDK de Android: ahí el crate `sealedlines-mobile` se compila para el equipo y pasa Clippy y sus pruebas (`cargo test --locked -p sealedlines-mobile`). En GitHub lo ejecuta el flujo `.github/workflows/android.yml`, que es bloqueante: lo llaman las verificaciones de cada cambio y la release, que no se publica si la APK no compila, no pasa Android Lint o declara otro permiso.
+`sh scripts/android.sh` compila la aplicación Android que solo verifica entregas ([decisión 0023](docs/decisions/0023-verificador-android.md)). No forma parte de `sh scripts/check.sh`, que no necesita el SDK de Android: ahí el crate `sealedlines-mobile` se compila para el equipo y pasa Clippy y sus pruebas (`cargo test --locked -p sealedlines-mobile`). En GitHub lo ejecuta el flujo `.github/workflows/android.yml`, que es bloqueante: lo llaman las verificaciones de cada cambio y la release, que no se publica si la APK no compila, no pasa Android Lint, declara otro permiso o falla una prueba en dispositivo. Tiene dos trabajos: `apk` (`sh scripts/android.sh --lint`) y `device`, que arranca un emulador de Android 15 (API 35, x86_64, con KVM y cámara trasera emulada) y ejecuta `sh scripts/android.sh --device`. El trabajo `device` se añadió sin haberlo visto pasar en GitHub: en local las mismas pruebas pasan en un emulador ARM64 de la misma API, y la ABI `x86_64` se ejecuta ahí por primera vez. La imagen del sistema y el emulador son los del canal estable del día, no están fijados por huella.
 
 Requisitos: JDK 17, el SDK de Android con `ANDROID_HOME` definido (o en su ruta habitual), el NDK 30.0.16248370, la plataforma 37.2 y las build-tools 36.0.0. Esas versiones están fijadas en `mobile/android/gradle.properties`, de donde las leen Gradle, el script y el flujo:
 
@@ -90,20 +90,22 @@ sdkmanager "ndk;$(sh scripts/version.sh android-ndk)" \
   "build-tools;$(sh scripts/version.sh android-buildTools)"
 sh scripts/android.sh          # núcleo Rust para tres ABI, pruebas Java, APK de depuración y APK de pruebas en dispositivo
 sh scripts/android.sh --lint   # además, Android Lint con los avisos como errores
+sh scripts/android.sh --device # además, las pruebas en dispositivo (necesita un emulador arrancado o un teléfono)
 ```
 
-El script añade con `rustup` los destinos `aarch64-linux-android`, `armv7-linux-androideabi` y `x86_64-linux-android`, compila `libsealedlines_mobile.so` con `--locked --release` usando el enlazador del NDK, ejecuta el envoltorio de Gradle 9.9.4 (huella de la distribución fijada) y deja la APK en `target/android/app/outputs/apk/debug/app-debug.apk`. También compila la APK de las pruebas en dispositivo (`assembleDebugAndroidTest`), sin ejecutarlas, para que no dejen de compilar sin que se note. Termina con error si la APK declara algún permiso distinto de `android.permission.CAMERA` (los lee con el `aapt2` de las build-tools fijadas), e imprime su SHA-256. El compilador de Java trata sus avisos como errores (`-Xlint:all -Werror`).
+El script añade con `rustup` los destinos `aarch64-linux-android`, `armv7-linux-androideabi` y `x86_64-linux-android`, compila `libsealedlines_mobile.so` con `--locked --release` usando el enlazador del NDK, ejecuta el envoltorio de Gradle 9.9.4 (huella de la distribución fijada) y deja la APK en `target/android/app/outputs/apk/debug/app-debug.apk`. También compila siempre la APK de las pruebas en dispositivo (`assembleDebugAndroidTest`), para que no dejen de compilar sin que se note, y con `--device` las ejecuta. Termina con error si la APK declara algún permiso distinto de `android.permission.CAMERA` (los lee con el `aapt2` de las build-tools fijadas), e imprime su SHA-256. El compilador de Java trata sus avisos como errores (`-Xlint:all -Werror`).
 
 Pruebas de la aplicación Android, en tres niveles:
 
 - **JVM** (`testDebugUnitTest`, dentro de `scripts/android.sh`): JUnit 6 sobre el estado de la aplicación (`Presenter`), la lectura estricta de las proyecciones del núcleo, los textos de cada código, la vida del dispositivo de cámara y cuándo se enciende, la geometría de la vista previa, la lectura acotada de archivos y de documentos de otra aplicación, y la elección de idioma. No necesitan dispositivo. Los ejemplos de `mobile/android/app/src/test/resources/contract/` son el contrato con el núcleo: `cargo test -p sealedlines-mobile` afirma que el núcleo escribe exactamente esos bytes y las pruebas Java que la aplicación los entiende.
-- **Dispositivo** (`connectedDebugAndroidTest`; el script las compila con `assembleDebugAndroidTest`, pero ejecutarlas necesita un emulador o un teléfono con la depuración activada): la actividad de verdad con sus pantallas, «atrás» y el selector de idioma; documentos servidos por otra aplicación, también cuando su proveedor falla; respuestas del núcleo que no se entienden, inyectadas; giro de pantalla con el cotejo hecho; la cámara real en las cuatro orientaciones y devuelta al sistema también cuando la lectura se cancela mientras se abre; el núcleo cargado por JNI con los ejemplos de `examples/`; y los recursos que Android elige para cada idioma. Giran la pantalla del dispositivo y cambian el idioma de la aplicación, y los devuelven a su estado al terminar.
+- **Dispositivo** (`connectedDebugAndroidTest`; el script las compila siempre y las ejecuta con `--device`, que necesita un emulador arrancado o un teléfono con la depuración activada): la actividad de verdad con sus pantallas, «atrás» y el selector de idioma; documentos servidos por otra aplicación, también cuando su proveedor falla; respuestas del núcleo que no se entienden, inyectadas; giro de pantalla con el cotejo hecho; la cámara real en las cuatro orientaciones y devuelta al sistema también cuando la lectura se cancela mientras se abre; el núcleo cargado por JNI con los ejemplos de `examples/`; y los recursos que Android elige para cada idioma. Giran la pantalla del dispositivo y cambian el idioma de la aplicación, y los devuelven a su estado al terminar.
 
   ```sh
-  sh scripts/android.sh
-  (cd mobile/android && ANDROID_HOME="$HOME/Library/Android/sdk" ./gradlew --no-daemon \
-    --project-cache-dir "$PWD/../../target/android/gradle" connectedDebugAndroidTest)
+  sh scripts/android.sh --device                              # con un solo dispositivo conectado
+  ANDROID_SERIAL=emulator-5554 sh scripts/android.sh --device # con varios: el que se elija
   ```
+
+  La orden comprueba antes de compilar que hay un dispositivo listo (`adb devices`) y termina con un mensaje si no hay ninguno, si hay varios y no se ha elegido uno con `ANDROID_SERIAL`, o si el elegido no está conectado. Al terminar dice cuántas pruebas se ejecutaron y cuáles se omitieron. Dos pruebas del selector de idioma solo valen por encima o por debajo de Android 13, así que en cualquier dispositivo se omite una. Las de cámara se omiten si no hay cámara trasera, y la orden lo trata como un fallo: no es haberlas pasado. Un emulador sin ventana se arranca con `emulator -avd <nombre> -no-window -camera-back emulated`.
 
 - **Android Lint** (`--lint`), con los avisos como errores y sin ninguna supresión.
 
@@ -123,7 +125,7 @@ Para instalarla en un dispositivo o emulador con la depuración activada: `adb i
 
 ## Análisis estático
 
-El núcleo Rust se comprueba con el comando literal `cargo clippy --workspace --all-targets --locked -- -D warnings` (los lints del área de trabajo están en `deny`), con `cargo test --workspace --locked` y con `sh scripts/architecture.sh --enforce` (o `npm run architecture -- --enforce`). Los tres forman parte de `sh scripts/functional.sh`.
+El núcleo Rust se comprueba con el comando literal `cargo clippy --workspace --all-targets --locked -- -D warnings` (los lints del área de trabajo están en `deny`), con `cargo test --workspace --locked` y con `npm run architecture -- --enforce`. Los tres forman parte de `sh scripts/functional.sh`.
 
 La medida de arquitectura está en `scripts/architecture.mjs` y `scripts/architecture/`. Solo mide hechos que no dependen de cómo se llamen las cosas en el código: las dependencias que declara cada crate según `cargo metadata` (lista exacta por capa, flechas entre crates, origen en crates.io y característica `testing`), los objetivos que `cargo test` ejecuta y las huellas de los contratos congelados. Imprime una fila por medida con su criterio de la [decisión 0018](docs/decisions/0018-capas-y-crates.md), el número de incumplimientos y, debajo, cada uno. Añadir una dependencia a `protocol`, `app`, `desktop`, `store` o `mobile` exige añadirla a su lista en `scripts/architecture/dependencies.mjs`. Lo demás lo garantizan el compilador, Clippy y las pruebas; qué garantiza cada medida, qué se dejó de medir y por qué está en la [decisión 0031](docs/decisions/0031-medida-por-hechos-estructurales.md).
 
@@ -145,11 +147,11 @@ En macOS ARM64 el inventario obtiene 95,5/100 (A). El 100 no es alcanzable con d
 
 ## Releases
 
-Las releases se publican al subir una etiqueta `vX.Y.Z` que coincida con la versión de `package.json` (`.github/workflows/release.yml`):
+Las releases se publican al subir una etiqueta `vX.Y.Z` que coincida con la versión del proyecto (`.github/workflows/release.yml`). `npm run versions` exige que la declaren igual `package.json`, `verify/package.json`, sus archivos de bloqueo, `src-tauri/tauri.conf.json` (de donde sale la versión de los instaladores), el `Cargo.toml` de cada crate y el `versionName` de Android; forma parte de `sh scripts/check.sh`, y la release lo ejecuta con `--tag` antes de construir nada:
 
 ```sh
 git tag v0.1.0
 git push origin v0.1.0
 ```
 
-El flujo ejecuta primero el control completo sobre el commit etiquetado (llama a `check.yml`, con Android incluido), compila los seis destinos y construye la página de Verify con las dependencias fijadas. Solo si todo eso termina bien adjunta `.deb`, instalador NSIS y `.dmg` de cada arquitectura y `sealedlines-verify.html` junto a `SHA256SUMS`, que cubre todos los archivos y se comprueba antes de publicar, y crea la release en GitHub. Si la etiqueta no coincide con la versión o algo falla, no se publica nada. Los instaladores no llevan firma de distribución ni notarización.
+El flujo ejecuta primero el control completo sobre el commit etiquetado (llama a `check.yml`, con Android incluido), compila los seis destinos y construye la página de Verify con las dependencias fijadas; las pruebas de la página se ejecutan sobre ese mismo archivo (`SEALEDLINES_VERIFY_HTML`), no sobre otra construcción. Solo si todo eso termina bien adjunta `.deb`, instalador NSIS y `.dmg` de cada arquitectura y `sealedlines-verify.html` junto a `SHA256SUMS`, que cubre todos los archivos y se comprueba antes de publicar, y crea la release en GitHub. Si la etiqueta no coincide con la versión, algún manifiesto declara otra o algo falla, no se publica nada. Los instaladores no llevan firma de distribución ni notarización.

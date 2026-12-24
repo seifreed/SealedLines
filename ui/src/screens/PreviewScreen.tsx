@@ -11,81 +11,87 @@ import type { Send } from "../state/useController";
 import type { Form } from "../state/useForms";
 
 /** La acción que confirma la revisión, según para qué se revisa. */
-export function outcome(p: Preview, all: boolean, codes: boolean): Action {
+export function outcome(
+  preview: Preview,
+  all: boolean,
+  codes: boolean,
+): Action {
   const extra = codes ? { codes: true } : {};
-  if (p.purpose === "delivery")
-    return { type: "accept_delivery", preview_id: p.id };
-  if (p.purpose === "grant")
+  if (preview.purpose === "delivery")
+    return { type: "accept_delivery", preview_id: preview.id };
+  if (preview.purpose === "grant")
     return {
       type: "decide",
-      preview_id: p.id,
+      preview_id: preview.id,
       approve: true,
       confirm_all: all,
       ...extra,
     };
-  return { type: "commit", preview_id: p.id, confirm_all: all, ...extra };
+  return { type: "commit", preview_id: preview.id, confirm_all: all, ...extra };
 }
 
 function titleOf(
   format: Format,
   t: Messages["preview"],
-  p: Preview,
+  preview: Preview,
   positions: string,
 ) {
-  if (p.purpose === "grant")
-    return format.plural(t.title.grant, p.positions.length, { positions });
-  return p.purpose === "delivery" ? t.title.delivery : t.title.outgoing;
+  if (preview.purpose === "grant")
+    return format.plural(t.title.grant, preview.positions.length, {
+      positions,
+    });
+  return preview.purpose === "delivery" ? t.title.delivery : t.title.outgoing;
 }
 
-function PreviewHeading({ preview: p }: { preview: Preview }) {
+function PreviewHeading({ preview }: { preview: Preview }) {
   const t = useMessages().preview;
   const format = useFormat();
-  const positions = format.list(p.positions.map(pos));
-  const count = p.positions.length;
-  const delivery = p.purpose === "delivery";
+  const positions = format.list(preview.positions.map(pos));
+  const count = preview.positions.length;
+  const delivery = preview.purpose === "delivery";
   return (
     <>
       <p className="eyebrow">
         {delivery ? t.eyebrow.delivery : t.eyebrow.outgoing}
       </p>
       <ScreenTitle look="section">
-        {titleOf(format, t, p, positions)}
+        {titleOf(format, t, preview, positions)}
       </ScreenTitle>
       <p>
-        {p.label ? (
+        {preview.label ? (
           <Rich
             text={format.form(t.summary.labelled, count)}
-            slots={{ label: <strong>{p.label}</strong>, positions }}
+            slots={{ label: <strong>{preview.label}</strong>, positions }}
           />
         ) : (
           format.plural(t.summary.plain, count, { positions })
         )}
       </p>
-      {p.purpose === "grant" && <p className="warning">{t.unproven}</p>}
-      {p.exposure && <ExposureReport report={p.exposure} />}
-      {p.previously_denied && <p className="warning">{t.denied}</p>}
+      {preview.purpose === "grant" && <p className="warning">{t.unproven}</p>}
+      {preview.exposure && <ExposureReport report={preview.exposure} />}
+      {preview.previously_denied && <p className="warning">{t.denied}</p>}
     </>
   );
 }
 
-function PreviewLines({ preview: p }: { preview: Preview }) {
+function PreviewLines({ preview }: { preview: Preview }) {
   const t = useMessages().preview;
   return (
     <div className="columns">
-      {p.lines.length > 0 && (
+      {preview.lines.length > 0 && (
         <section>
           <h2 className="title-sub">{t.output}</h2>
-          <Lines lines={p.lines} newPositions={p.positions} />
+          <Lines lines={preview.lines} newPositions={preview.positions} />
         </section>
       )}
-      {p.cumulative.length > 0 && (
+      {preview.cumulative.length > 0 && (
         <section>
           <h2 className="title-sub">{t.cumulative}</h2>
           <Lines
-            lines={p.cumulative}
-            newPositions={p.positions}
+            lines={preview.cumulative}
+            newPositions={preview.positions}
             source
-            authorizedPositions={p.authorized}
+            authorizedPositions={preview.authorized}
           />
         </section>
       )}
@@ -94,7 +100,7 @@ function PreviewLines({ preview: p }: { preview: Preview }) {
 }
 
 function PreviewActions({
-  preview: p,
+  preview,
   all,
   send,
 }: {
@@ -103,17 +109,17 @@ function PreviewActions({
   send: Send;
 }) {
   const t = useMessages().preview;
-  const delivery = p.purpose === "delivery";
-  const blocked = p.all_visible && !all;
+  const delivery = preview.purpose === "delivery";
+  const blocked = preview.all_visible && !all;
   return (
     <div className="actions">
       <button onClick={() => send({ type: "discard" })}>{t.cancel}</button>
-      {p.purpose === "grant" && (
+      {preview.purpose === "grant" && (
         <button
           onClick={() =>
             send({
               type: "decide",
-              preview_id: p.id,
+              preview_id: preview.id,
               approve: false,
               confirm_all: false,
             })
@@ -125,12 +131,15 @@ function PreviewActions({
       <button
         className="primary"
         disabled={blocked}
-        onClick={() => send(outcome(p, all, false))}
+        onClick={() => send(outcome(preview, all, false))}
       >
         {delivery ? t.accept.delivery : t.accept.outgoing}
       </button>
       {!delivery && (
-        <button disabled={blocked} onClick={() => send(outcome(p, all, true))}>
+        <button
+          disabled={blocked}
+          onClick={() => send(outcome(preview, all, true))}
+        >
           {t.codes}
         </button>
       )}
@@ -149,14 +158,14 @@ export function PreviewScreen({
   send: Send;
 }) {
   const t = useMessages().preview;
-  const p = screen.preview;
+  const { preview } = screen;
   const { all } = form.value;
   return (
     <>
-      <PreviewHeading preview={p} />
-      <PreviewLines preview={p} />
-      {p.purpose !== "delivery" && <p className="warning">{t.bodies}</p>}
-      {p.all_visible && (
+      <PreviewHeading preview={preview} />
+      <PreviewLines preview={preview} />
+      {preview.purpose !== "delivery" && <p className="warning">{t.bodies}</p>}
+      {preview.all_visible && (
         <label className="check warning">
           <input
             type="checkbox"
@@ -166,7 +175,7 @@ export function PreviewScreen({
           {t.confirmAll}
         </label>
       )}
-      <PreviewActions preview={p} all={all} send={send} />
+      <PreviewActions preview={preview} all={all} send={send} />
     </>
   );
 }

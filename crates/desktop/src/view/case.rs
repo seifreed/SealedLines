@@ -140,6 +140,9 @@ pub struct CaseView {
     /// El expediente admite abrir un intercambio, leer códigos y pedir más
     /// contexto: `false` mientras el cotejo del lector discrepe.
     pub can_exchange: bool,
+    /// El expediente admite compartir de nuevo desde su tramo: solo el de la
+    /// fuente, que es quien lo tiene.
+    pub can_share_again: bool,
     /// Posiciones cuya petición el núcleo aceptaría ahora.
     pub requestable: Vec<u16>,
     /// «Pedir el anterior» de cada línea visible del lector, en orden.
@@ -188,6 +191,7 @@ impl CaseView {
             comparison: None,
             requests: Vec::new(),
             can_exchange: true,
+            can_share_again: true,
             requestable: Vec::new(),
             previous: Vec::new(),
             cancellable: Vec::new(),
@@ -209,6 +213,7 @@ impl CaseView {
             recipient: Vec::new(),
             comparison: Some(viewer.comparison().into()),
             can_exchange: viewer.can_exchange(),
+            can_share_again: false,
             requestable: permissions.requestable,
             previous: permissions.previous.into_iter().map(Into::into).collect(),
             cancellable: permissions.cancellable,

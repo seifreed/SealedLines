@@ -11,7 +11,14 @@ import {
   preferredLanguage,
 } from "../texts.mjs";
 import { NOT_A_RECEIPT, example, html } from "./built.mjs";
-import { check, one, openPage, showMessages, textToggle } from "./page.mjs";
+import {
+  check,
+  one,
+  openPage,
+  openWithoutScript,
+  showMessages,
+  textToggle,
+} from "./page.mjs";
 
 /** @import { Language } from "../texts.mjs" */
 
@@ -168,4 +175,33 @@ test("página: sin JavaScript, el aviso va en los siete idiomas", () => {
     ),
     LANGUAGES.map((language) => [language, TEXTS[language].noscript]),
   );
+});
+
+test("página: sin JavaScript solo se ve el aviso; ningún control queda a la vista sin rótulo", () => {
+  const window = openWithoutScript(html);
+  try {
+    const { document } = window;
+    const controls = document.querySelectorAll(
+      "input, select, button, label, summary, h1, h2",
+    );
+    assert.ok(controls.length >= 10);
+    for (const control of controls)
+      assert.ok(control.closest("[hidden]"), control.outerHTML);
+    const notice = document.querySelector("noscript");
+    assert.equal(notice?.closest("[hidden]"), null);
+    assert.equal(notice?.querySelectorAll("p[lang]").length, LANGUAGES.length);
+  } finally {
+    window.close();
+  }
+});
+
+test("página: con JavaScript, lo que estaba oculto a la espera del guion se ve", () => {
+  const window = openPage(html);
+  try {
+    const { document } = window;
+    assert.equal(document.querySelector("[hidden]"), null);
+    assert.ok(document.querySelector("h1")?.textContent);
+  } finally {
+    window.close();
+  }
 });

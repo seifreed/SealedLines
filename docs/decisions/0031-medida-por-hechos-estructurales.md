@@ -74,7 +74,7 @@ La regla del proyecto es «últimas versiones estables». `scripts/outdated.mjs`
 
 `check.yml` usa `report` en cada cambio y en la release: una publicación ajena posterior al commit no pone en rojo un cambio que no la causa. El flujo programado `dependencies.yml` (lunes, y a mano) ejecuta `sh scripts/dependencies.sh` sin esa variable y falla si hay algo atrasado. Los avisos de seguridad (`cargo audit`, `npm audit`) detienen siempre, también en cada cambio y en la release: publicar con una vulnerabilidad conocida no es una molestia ajena.
 
-Una consulta al registro que no llega a hacerse cuenta como atraso en el modo estricto y como aviso en `report`: no se da por al día lo que no se ha podido comprobar.
+Una consulta al registro que no llega a hacerse cuenta como atraso en el modo estricto y como aviso en `report`: no se da por al día lo que no se ha podido comprobar. Eso incluye la respuesta `{"error": …}` con la que npm contesta sin red: no es un paquete llamado `error`, y la orden lo dice con el código de npm en lugar de resumir «ninguna versión más nueva» (auditoría 5, H3).
 
 ### 6. La release ejecuta el control completo
 
@@ -89,7 +89,7 @@ Una consulta al registro que no llega a hacerse cuenta como atraso en el modo es
 
 ### 8. Resto
 
-- `scripts/android.sh` lee las `build-tools` de `mobile/android/gradle.properties` (`sealedlines.buildTools`), compila las pruebas en dispositivo con `assembleDebugAndroidTest` y rechaza opciones desconocidas.
+- `scripts/android.sh` lee las `build-tools` de `mobile/android/gradle.properties` (`sealedlines.buildTools`), compila las pruebas en dispositivo con `assembleDebugAndroidTest` y rechaza opciones desconocidas. Desde la auditoría 5 también las ejecuta: `sh scripts/android.sh --device` en local y el trabajo `device` de `android.yml`, con emulador, en cada cambio y en la release. El trabajo es bloqueante porque una prueba que no detiene no protege; se añadió sin haberlo visto pasar en GitHub, y si la emulación resulta inestable allí hay que arreglarla o decir por escrito por qué deja de bloquear, no silenciarla. Una prueba de cámara omitida cuenta como fallo: las pruebas la omiten si el dispositivo no tiene cámara.
 - Todos los guiones rechazan los argumentos que no conocen (`scripts/lib/options.mjs`).
 - `scripts/interop/factories.mjs` se reparte en `cargo`, `documents`, `format`, `sdjwt`, `issuer` y `reader`. Los guiones tienen un solo `isRecord`, en `scripts/lib/json.mjs`.
 

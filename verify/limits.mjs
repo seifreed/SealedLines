@@ -15,7 +15,10 @@ const base64UrlLength = (bytes) => Math.ceil((bytes * 4) / 3);
 export const MAX_FILE = 12 * MIB;
 /** Tamaño máximo de un sobre de petición. */
 export const MAX_REQUEST_BYTES = 4 * KIB;
-/** Niveles de anidamiento admitidos en un documento JSON. */
+/**
+ * Listas y objetos anidados que se admiten en un documento JSON. Es el mismo límite que aplica
+ * el núcleo Rust al leer (`crates/protocol/src/document/strict.rs`).
+ */
 export const MAX_JSON_DEPTH = 12;
 /** Marca de orden de bytes de UTF-8, que ningún documento puede llevar. */
 export const UTF8_BOM = Object.freeze([0xef, 0xbb, 0xbf]);

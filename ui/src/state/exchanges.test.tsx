@@ -5,6 +5,7 @@
 import { act, fireEvent, renderHook, screen } from "@testing-library/react";
 import type { Action } from "../ipc/types";
 import {
+  casesOf,
   core,
   emit,
   importOf,
@@ -15,10 +16,7 @@ import {
 } from "../test/harness";
 import { useController } from "./useController";
 
-const cases = openView(
-  { type: "cases", page: 0, cases: [], has_next: false },
-  "source",
-);
+const cases = openView(casesOf({ can_import: true }), "source");
 const IMPORT = { type: "import", filter: "Filtro ficticio" } as const;
 /** Lo que el núcleo responde a una importación que no pudo leer el archivo. */
 const refused: View = {

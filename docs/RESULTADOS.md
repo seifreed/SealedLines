@@ -35,23 +35,23 @@ sh scripts/check.sh
 
 Terminó con código 0. Recuento de esa ejecución:
 
-| Etapa                                                           | Resultado                                                                                                        |
-| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Formato (Prettier, `cargo fmt --check`)                         | Sin diferencias                                                                                                  |
-| ESLint y tipos (interfaz, Verify y scripts)                     | Sin avisos                                                                                                       |
-| Pruebas de interfaz (Vitest)                                    | 174 pruebas en 34 archivos, todas correctas                                                                      |
-| Pruebas de SealedLines Verify (`node --test`)                   | 22 correctas                                                                                                     |
-| Pruebas de las recetas y de los scripts                         | 8 de retención de versiones y 42 de scripts, correctas; escenarios de empaquetado y reconstrucción comprobados   |
-| Contraste de texto (`npm run accessibility`)                    | 19 pares CSS con razón ≥ 4,5:1                                                                                   |
-| Inventario (`npm run inventory`)                                | 466 componentes; 0 declaraciones o textos pendientes de revisión                                                 |
-| Clippy (`--workspace --all-targets --locked -- -D warnings`)    | Sin avisos                                                                                                       |
-| Pruebas Rust (`cargo test --workspace --locked`)                | 202 correctas, 0 fallidas, 3 ignoradas                                                                           |
-| Medida de arquitectura (`sh scripts/architecture.sh --enforce`) | 0 medidas incumplidas                                                                                            |
-| Interoperabilidad (`npm run interop`)                           | Rust ↔ Identity Common TS correcta en los formatos v1 y v2                                                       |
-| `cargo audit`                                                   | 506 dependencias, sin vulnerabilidades conocidas                                                                 |
-| `cargo machete`                                                 | Sin dependencias sin uso                                                                                         |
-| `npm audit` (raíz, Verify y lint)                               | 0 vulnerabilidades en los tres                                                                                   |
-| Versiones npm                                                   | Al día, salvo tres paquetes retenidos con motivo en la [decisión 0016](decisions/0016-lint-y-tipos-estrictos.md) |
+| Etapa                                                        | Resultado                                                                                                        |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| Formato (Prettier, `cargo fmt --check`)                      | Sin diferencias                                                                                                  |
+| ESLint y tipos (interfaz, Verify y scripts)                  | Sin avisos                                                                                                       |
+| Pruebas de interfaz (Vitest)                                 | 174 pruebas en 34 archivos, todas correctas                                                                      |
+| Pruebas de SealedLines Verify (`node --test`)                | 22 correctas                                                                                                     |
+| Pruebas de las recetas y de los scripts                      | 8 de retención de versiones y 42 de scripts, correctas; escenarios de empaquetado y reconstrucción comprobados   |
+| Contraste de texto (`npm run accessibility`)                 | Todos los pares de texto y fondo ≥ 4,5:1: aplicación (claro) y página de Verify (claro y oscuro)                 |
+| Inventario (`npm run inventory`)                             | 466 componentes; 0 declaraciones o textos pendientes de revisión                                                 |
+| Clippy (`--workspace --all-targets --locked -- -D warnings`) | Sin avisos                                                                                                       |
+| Pruebas Rust (`cargo test --workspace --locked`)             | 202 correctas, 0 fallidas, 3 ignoradas                                                                           |
+| Medida de arquitectura (`npm run architecture -- --enforce`) | 0 medidas incumplidas                                                                                            |
+| Interoperabilidad (`npm run interop`)                        | Rust ↔ Identity Common TS correcta en los formatos v1 y v2                                                       |
+| `cargo audit`                                                | 506 dependencias, sin vulnerabilidades conocidas                                                                 |
+| `cargo machete`                                              | Sin dependencias sin uso                                                                                         |
+| `npm audit` (raíz, Verify y lint)                            | 0 vulnerabilidades en los tres                                                                                   |
+| Versiones npm                                                | Al día, salvo tres paquetes retenidos con motivo en la [decisión 0016](decisions/0016-lint-y-tipos-estrictos.md) |
 
 Las tres pruebas Rust ignoradas son los dos ensayos cruzados (v1 y v2), que necesitan archivos emitidos en otras plataformas, y la medición de tiempos de desbloqueo.
 

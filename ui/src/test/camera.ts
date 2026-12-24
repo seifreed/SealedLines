@@ -1,9 +1,12 @@
 // Cámara y lienzo sintéticos para las pruebas de lectura de códigos.
 import { afterEach, beforeEach, vi } from "vitest";
 
-/** Cámara sintética: una pista que se puede detener y una imagen fija. */
+/**
+ * Cámara sintética: una imagen fija y una pista que se puede detener y que
+ * avisa, como la real, cuando termina por su cuenta (`ended`).
+ */
 export function fakeCamera() {
-  const track = { stop: vi.fn() };
+  const track = Object.assign(new EventTarget(), { stop: vi.fn() });
   const stream = { getTracks: () => [track] } as unknown as MediaStream;
   const getUserMedia = vi.fn(() => Promise.resolve(stream));
   Object.defineProperty(navigator, "mediaDevices", {

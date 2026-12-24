@@ -35,20 +35,68 @@ function decodeUtf8(bytes) {
   }
 }
 
+const QUOTE = 0x22;
+const BACKSLASH = 0x5c;
+const SLASH = 0x2f;
+const FIRST_PRINTABLE = 0x20;
+const OPENERS = new Set([0x5b, 0x7b]);
+const CLOSERS = new Set([0x5d, 0x7d]);
+
+/**
+ * Posición siguiente al texto entre comillas que empieza en `start`. Un carácter de control,
+ * también tras una barra inversa, o el final sin cerrar lo descartan: así el texto acaba donde
+ * acabaría para cualquier analizador, también uno tolerante.
+ * @param {string} text
+ * @param {number} start Posición de la comilla que lo abre.
+ * @returns {number}
+ */
+function skipString(text, start) {
+  for (let at = start + 1; at < text.length; at++) {
+    const unit = text.charCodeAt(at);
+    check(unit >= FIRST_PRINTABLE, "E_JSON");
+    if (unit === QUOTE) return at + 1;
+    if (unit === BACKSLASH)
+      check(text.charCodeAt(++at) >= FIRST_PRINTABLE, "E_JSON");
+  }
+  throw new VerifyError("E_JSON");
+}
+
+/**
+ * Acota el anidamiento sin recursión y antes de construir ningún árbol: un documento con miles
+ * de niveles se rechaza aquí en lugar de desbordar la pila del analizador. Cuenta listas y
+ * objetos abiertos fuera de los textos, como el núcleo Rust. Fuera de un texto no admite barras,
+ * para que nada que un analizador tolerante tome por comentario esconda niveles.
+ * @param {string} text
+ */
+function checkDepth(text) {
+  let depth = 0;
+  let at = 0;
+  while (at < text.length) {
+    const unit = text.charCodeAt(at);
+    if (unit === QUOTE) {
+      at = skipString(text, at);
+      continue;
+    }
+    check(unit !== SLASH, "E_JSON");
+    if (OPENERS.has(unit)) check(++depth <= MAX_JSON_DEPTH, "E_JSON");
+    else if (CLOSERS.has(unit)) depth--;
+    at++;
+  }
+}
+
 /**
  * Claves bien formadas y sin repetir; después, sus valores.
  * @param {Node} node
  * @param {string} text
- * @param {number} depth
  */
-function checkObject(node, text, depth) {
+function checkObject(node, text) {
   const names = new Set();
   for (const property of node.children ?? []) {
     const [key, value] = property.children ?? [];
     check(key && value, "E_JSON");
     check(key.value.isWellFormed() && !names.has(key.value), "E_JSON");
     names.add(key.value);
-    checkNode(value, text, depth + 1);
+    checkNode(value, text);
   }
 }
 
@@ -66,19 +114,17 @@ function checkNumber(node, text) {
 }
 
 /**
- * Recorre el árbol sintáctico y rechaza lo que `JSON.parse` aceptaría en silencio.
+ * Recorre el árbol sintáctico y rechaza lo que `JSON.parse` aceptaría en silencio. La
+ * recursión es segura: `checkDepth` ya ha acotado los niveles.
  * @param {Node} node
  * @param {string} text Texto original, para leer los números tal como están escritos.
- * @param {number} depth Nivel del nodo; la raíz es 1.
  */
-function checkNode(node, text, depth) {
-  check(depth <= MAX_JSON_DEPTH, "E_JSON");
+function checkNode(node, text) {
   switch (node.type) {
     case "object":
-      return checkObject(node, text, depth);
+      return checkObject(node, text);
     case "array":
-      for (const child of node.children ?? [])
-        checkNode(child, text, depth + 1);
+      for (const child of node.children ?? []) checkNode(child, text);
       return;
     case "number":
       return checkNumber(node, text);
@@ -96,13 +142,14 @@ function checkNode(node, text, depth) {
 function parseStrictJson(text) {
   /** @type {import("jsonc-parser").ParseError[]} */
   const errors = [];
+  checkDepth(text);
   const tree = parseTree(text, errors, {
     disallowComments: true,
     allowTrailingComma: false,
     allowEmptyContent: false,
   });
   check(tree && errors.length === 0, "E_JSON");
-  checkNode(tree, text, 1);
+  checkNode(tree, text);
   try {
     return JSON.parse(text);
   } catch (error) {

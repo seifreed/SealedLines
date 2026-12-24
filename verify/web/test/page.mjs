@@ -56,6 +56,13 @@ export function openPage(html, { crypto = true, languages = ["es-ES"] } = {}) {
   return window;
 }
 
+/**
+ * Abre la página como un navegador sin JavaScript: no ejecuta el guion y `noscript` se ve.
+ * @param {string} html
+ * @returns {Window & typeof globalThis}
+ */
+export const openWithoutScript = (html) => new JSDOM(html).window;
+
 /** Deja pasar el tiempo en el que una comprobación en curso habría terminado. */
 export const quiet = () => sleep(QUIET_MS);
 

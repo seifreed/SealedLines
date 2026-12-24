@@ -38,7 +38,10 @@ function PreviousRequest({
   );
 }
 
-/** Lo que se puede pedir a la fuente: cada hueco y el anterior a cada visible. */
+/**
+ * Lo que se puede pedir a la fuente: cada hueco y el anterior a cada visible.
+ * Sin nada que pedir, como en el expediente de la fuente, no pinta nada.
+ */
 export function RequestOptions({
   caseView,
   ask,
@@ -49,6 +52,7 @@ export function RequestOptions({
   const t = useMessages().caseFile.request;
   const format = useFormat();
   const hidden = caseView.lines.filter((line) => line.kind === "private");
+  if (hidden.length === 0 && caseView.previous.length === 0) return null;
   return (
     <div className="requests">
       {hidden.map(({ position }) => (

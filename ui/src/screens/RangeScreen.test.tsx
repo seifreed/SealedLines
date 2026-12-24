@@ -1,5 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import {
+  casesOf,
   expectAccessible,
   hidden,
   openView,
@@ -69,9 +70,7 @@ it("F02: cambiar de tramo vuelve a la revisión sin búsqueda y descarta lo marc
   await waitFor(() =>
     expect(requested()).toEqual([{ type: "review_page", page: 0, query: "" }]),
   );
-  await project(
-    openView({ type: "cases", page: 0, cases: [], has_next: false }, "source"),
-  );
+  await project(openView(casesOf(), "source"));
   await screen.findByRole("heading", { name: "Tus expedientes" });
   await project(range);
   expect(

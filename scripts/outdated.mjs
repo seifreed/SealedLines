@@ -6,6 +6,8 @@
 // - Lo que depende del registro («hay una versión más nueva») hace fallar la orden por omisión:
 //   es la regla del proyecto al cerrar un avance. Con `--report` solo se informa, para que una
 //   publicación ajena posterior al commit no ponga en rojo un cambio que no la toca.
+// - Una consulta que no llega a hacerse (sin red, registro caído) no es un paquete atrasado ni
+//   permite decir «al día»: detiene la orden y, con `--report`, queda como aviso.
 //
 // Uso: node scripts/outdated.mjs [--report]. Se ejecuta desde la raíz del repositorio.
 import { readFile } from "node:fs/promises";
@@ -78,47 +80,61 @@ export function consult(root, tree) {
     shell: process.platform === "win32",
   });
   if (result.status !== 0 && !result.stdout?.trim())
-    throw new Error(`npm outdated no dio un listado para ${tree.name}`);
+    throw new Error("npm outdated no dio un listado");
   return review(parseOutdated(result.stdout ?? ""), tree.held);
 }
 
 /**
- * Lo que el registro dice de cada árbol. Una consulta que no llega a hacerse cuenta como
- * atraso: no se da por al día lo que no se ha podido comprobar.
+ * Lo que el registro dice de todos los árboles.
+ * @typedef {object} Published
+ * @property {string[]} failures Atrasos, con su árbol.
+ * @property {string[]} notices Retenciones, con su árbol.
+ * @property {string[]} unchecked Consultas que no llegaron a hacerse, con su árbol.
+ */
+
+/**
+ * Lo que el registro dice de cada árbol. Una consulta que no llega a hacerse se anota aparte:
+ * no es un atraso ni permite dar nada por al día.
  * @param {string} root
- * @returns {Review} Atrasos y retenciones, con el árbol al que pertenecen.
+ * @returns {Published} Atrasos, retenciones y consultas fallidas, con el árbol al que pertenecen.
  */
 function published(root) {
-  /** @type {Review} */
-  const all = { failures: [], notices: [] };
+  /** @type {Published} */
+  const all = { failures: [], notices: [], unchecked: [] };
   for (const tree of TREES) {
     try {
       const { failures, notices } = consult(root, tree);
       all.failures.push(...failures.map((line) => `${tree.name}: ${line}`));
       all.notices.push(...notices.map((line) => `${tree.name}: ${line}`));
     } catch (error) {
-      all.failures.push(error instanceof Error ? error.message : String(error));
+      const reason = error instanceof Error ? error.message : String(error);
+      all.unchecked.push(`${tree.name}: ${reason}`);
     }
   }
   return all;
 }
 
 /**
- * Escribe los atrasos: como errores si detienen el control y como avisos si solo informan. En
- * GitHub el aviso queda anotado en la ejecución aunque no la detenga.
- * @param {string[]} behind
+ * Escribe lo que el registro ha dicho, o que no ha dicho nada: como errores si detiene el control
+ * y como avisos si solo informa. En GitHub el aviso queda anotado en la ejecución aunque no la
+ * detenga. Con alguna consulta sin hacer no se resume «al día»: no se ha comprobado.
+ * @param {Published} published
  * @param {boolean} report
  */
-function announce(behind, report) {
+function announce({ failures, unchecked }, report) {
   const prefix =
     report && process.env.GITHUB_ACTIONS === "true" ? "::warning::" : "";
-  for (const line of behind)
-    (report ? console.log : console.error)(`${prefix}${line}`);
-  if (behind.length === 0)
+  const write = report ? console.log : console.error;
+  for (const line of [...failures, ...unchecked]) write(`${prefix}${line}`);
+  if (unchecked.length > 0)
+    write(
+      `${prefix}Dependencias de npm: ${unchecked.length} consultas al registro no se pudieron hacer; no se da nada por al día.`,
+    );
+  else if (failures.length === 0)
     console.log("Dependencias de npm: ninguna versión más nueva publicada.");
   else if (report)
     console.log(
-      `Dependencias de npm: ${behind.length} avisos del registro; no detienen este control.`,
+      `Dependencias de npm: ${failures.length} avisos del registro; no detienen este control.`,
     );
 }
 
@@ -132,10 +148,11 @@ export async function main(args) {
   const root = process.cwd();
   const broken = await controlled(root);
   for (const line of broken) console.error(line);
-  const { failures, notices } = published(root);
-  for (const notice of notices) console.log(notice);
-  announce(failures, report);
-  return broken.length > 0 || (failures.length > 0 && !report) ? 1 : 0;
+  const registry = published(root);
+  for (const notice of registry.notices) console.log(notice);
+  announce(registry, report);
+  const pending = registry.failures.length + registry.unchecked.length;
+  return broken.length > 0 || (pending > 0 && !report) ? 1 : 0;
 }
 
 if (import.meta.main) process.exitCode = await main(process.argv.slice(2));

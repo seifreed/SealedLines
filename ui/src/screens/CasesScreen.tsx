@@ -5,7 +5,10 @@ import type { Mode, ScreenOf } from "../ipc/types";
 import type { Send } from "../state/useController";
 import { useCoreText } from "../components/coreText";
 
-/** Expedientes del almacén abierto y las formas de empezar un intercambio. */
+/**
+ * Expedientes del almacén abierto y las formas de empezar un intercambio. El
+ * modo solo elige rótulos; lo que se ofrece lo decide la proyección.
+ */
 export function CasesScreen({
   screen,
   mode,
@@ -19,13 +22,13 @@ export function CasesScreen({
 }) {
   const { cases: t, dialogs } = useMessages();
   const core = useCoreText();
-  const source = mode === "source";
+  const side = mode === "source" ? "source" : "viewer";
   return (
     <>
       <div className="section-title">
         <ScreenTitle>{t.title}</ScreenTitle>
         <div className="actions">
-          {source && (
+          {screen.can_import && (
             <button
               className="primary"
               onClick={() =>
@@ -40,7 +43,7 @@ export function CasesScreen({
               send({ type: "choose_exchange", filter: dialogs.exchange })
             }
           >
-            {source ? t.open.source : t.open.viewer}
+            {t.open[side]}
           </button>
           <button onClick={() => send({ type: "scan_start" })}>{t.scan}</button>
           <button onClick={onDuress}>{t.duress}</button>
@@ -50,11 +53,11 @@ export function CasesScreen({
         <p>{t.empty}</p>
       ) : (
         <ul className="cases">
-          {screen.cases.map((c) => (
-            <li key={c.id}>
-              <button onClick={() => send({ type: "open_case", id: c.id })}>
-                <strong>{c.label ?? core.receipt(c.short_id)}</strong>
-                <small>{c.id}</small>
+          {screen.cases.map(({ id, label, short_id }) => (
+            <li key={id}>
+              <button onClick={() => send({ type: "open_case", id })}>
+                <strong>{label ?? core.receipt(short_id)}</strong>
+                <small>{id}</small>
               </button>
             </li>
           ))}

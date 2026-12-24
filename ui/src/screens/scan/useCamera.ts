@@ -43,7 +43,8 @@ function canOpenCamera(): boolean {
 
 /**
  * Cámara trasera conectada al vídeo `video` mientras la pantalla está montada. Se
- * suelta al desmontar, también si el permiso llega después.
+ * suelta al desmontar, también si el permiso llega después, y si la cámara
+ * deja de dar imagen por su cuenta.
  */
 export function useCamera() {
   const video = useRef<HTMLVideoElement>(null);
@@ -60,6 +61,11 @@ export function useCamera() {
       stream = null;
       if (video.current) video.current.srcObject = null;
     };
+    const lose = () => {
+      release();
+      setReady(false);
+      setFailure("unavailable");
+    };
     const open = async () => {
       if (!canOpenCamera()) {
         setFailure(cameraFailure(null));
@@ -73,6 +79,10 @@ export function useCamera() {
           return;
         }
         stream = opened;
+        // La pista termina sola si la cámara se desenchufa o el sistema la
+        // retira: detenerla aquí no lo provoca.
+        for (const track of opened.getTracks())
+          track.addEventListener("ended", lose, { once: true });
         if (video.current) {
           video.current.srcObject = opened;
           await video.current.play();

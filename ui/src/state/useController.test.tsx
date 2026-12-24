@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { core, openView } from "../test/harness";
+import { casesOf, core, openView } from "../test/harness";
 import { useController } from "./useController";
 
 interface Hook {
@@ -22,7 +22,7 @@ it("un fallo propio de la interfaz no toca la proyección y se retira con la sig
   });
   expect(result.current.view).toBe(projection);
   expect(result.current.view.error).toBeNull();
-  core.view = openView({ type: "cases", page: 0, cases: [], has_next: false });
+  core.view = openView(casesOf());
   await act(() => result.current.act({ type: "list", page: 0 }));
   expect(result.current.notes.error).toBeNull();
   expect(result.current.view.screen.type).toBe("cases");
@@ -45,12 +45,7 @@ it("un fallo propio no sustituye ni altera el motivo que dio el núcleo", async 
 });
 
 it("una respuesta anterior a un bloqueo del núcleo se descarta", async () => {
-  const cases = openView({
-    type: "cases",
-    page: 0,
-    cases: [],
-    has_next: false,
-  });
+  const cases = openView(casesOf());
   core.view = cases;
   const { result } = renderHook(() => useController());
   await settle(result);

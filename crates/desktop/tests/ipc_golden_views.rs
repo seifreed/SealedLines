@@ -126,6 +126,7 @@ fn ipc_golden_envelope_of_an_open_view_carries_mode_and_notice() {
 }
 
 /// `has_next`: hay otra página de expedientes detrás de esta.
+/// `can_import`: el almacén abierto admite importar una conversación.
 #[test]
 fn ipc_golden_cases_screen() {
     let cases = Screen::Cases {
@@ -136,6 +137,7 @@ fn ipc_golden_cases_screen() {
             short_id: "id".into(),
         }],
         has_next: true,
+        can_import: true,
     };
     assert_golden("cases", &view(cases));
 }
@@ -257,6 +259,9 @@ fn ipc_golden_import_screen_without_file_lines() {
 /// Y por la decisión 0021:
 /// - `recipient`: el tramo tal como lo tiene a la vista quien recibe; vacío en
 ///   el expediente del lector.
+///
+/// Y después, con el mismo criterio:
+/// - `can_share_again`: admite compartir de nuevo desde su tramo.
 #[test]
 fn ipc_golden_case_screen() {
     let case = Screen::Case {
@@ -270,6 +275,7 @@ fn ipc_golden_case_screen() {
             operations: vec![("op".into(), true)],
             new_positions: vec![2],
             can_exchange: true,
+            can_share_again: false,
             requestable: vec![1],
             previous: vec![PreviousOption {
                 position: 2,
