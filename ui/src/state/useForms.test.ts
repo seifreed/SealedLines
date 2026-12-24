@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import {
   caseOf,
+  demoOf,
   importOf,
   openView as wireOpenView,
   previewOf,
@@ -158,4 +159,28 @@ it("formularios: el vaciado ya está hecho en el mismo render que trae la proyec
   seen.length = 0;
   rerender({ view: file("B") });
   expect(seen).not.toContain("identificador de A");
+});
+
+it.each([
+  [
+    "los códigos",
+    openView({ type: "codes", kind: "initial", bytes: 0, frames: [] }),
+  ],
+  ["el lector", openView({ type: "scan", received: 0, total: 0 })],
+  ["el inicio", openView({ type: "home" })],
+  ["el ejemplo", openView(demoOf("delivered"))],
+  [
+    "la lista",
+    openView({ type: "cases", page: 0, cases: [], has_next: false }),
+  ],
+])("formularios: en %s no se escribe nada que conservar", (_, view) => {
+  expect(Object.values(subjectsOf(view))).toEqual(
+    Object.keys(EMPTY_FORMS).map(() => null),
+  );
+});
+
+it("formularios: la frase trata del almacén del modo que se abre, esté como esté la sesión", () => {
+  const open = openView({ type: "unlock", exists: true }, "source");
+  expect(subjectsOf(open)).toEqual(subjectsOf(unlock("source")));
+  expect(subjectsOf(open).unlock).not.toBe(subjectsOf(unlock("viewer")).unlock);
 });

@@ -19,6 +19,7 @@ const cases = openView(
   { type: "cases", page: 0, cases: [], has_next: false },
   "source",
 );
+const IMPORT = { type: "import", filter: "Filtro ficticio" } as const;
 /** Lo que el núcleo responde a una importación que no pudo leer el archivo. */
 const refused: View = {
   ...cases,
@@ -77,7 +78,7 @@ async function mount(state: View) {
 
 it("intercambios: el rechazo de una acción y su ayuda sobreviven al sondeo", async () => {
   const { result, answer } = await mount(cases);
-  act(() => result.current.send({ type: "import" }));
+  act(() => result.current.send(IMPORT));
   await answer("import", refused);
   expect(result.current.view.error).toEqual(refused.error);
   for (let poll = 0; poll < 3; poll++) {
@@ -90,7 +91,7 @@ it("intercambios: el rechazo de una acción y su ayuda sobreviven al sondeo", as
 
 it("intercambios: no se consulta el estado mientras hay una acción de la persona en curso", async () => {
   const { result, inFlight } = await mount(cases);
-  act(() => result.current.send({ type: "import" }));
+  act(() => result.current.send(IMPORT));
   await elapse(3000);
   emit("vault-status");
   await act(() => result.current.act({ type: "interact" }, "probe"));
@@ -99,7 +100,7 @@ it("intercambios: no se consulta el estado mientras hay una acción de la person
 
 it("intercambios: refrescar espera a la acción en curso y no pisa su resultado", async () => {
   const { result, answer, inFlight } = await mount(cases);
-  act(() => result.current.send({ type: "import" }));
+  act(() => result.current.send(IMPORT));
   let refreshed: boolean | null = null;
   act(() => {
     void result.current.refresh().then((applied) => {
@@ -121,7 +122,7 @@ it("intercambios: una consulta que estaba en vuelo no pisa la acción que la per
   const { result, answer } = await mount(cases);
   await elapse(1000);
   // El sondeo está en vuelo cuando la persona pulsa.
-  act(() => result.current.send({ type: "import" }));
+  act(() => result.current.send(IMPORT));
   expect(result.current.busy).toBe(true);
   await answer("status");
   // La consulta termina y la acción sigue viva: la interfaz sigue ocupada.
@@ -138,7 +139,7 @@ it("intercambios: una consulta adelantada que responde después de la acción se
   const imported = openView(importOf(), "source");
   const { result, answer } = await mount(cases);
   await elapse(1000);
-  act(() => result.current.send({ type: "import" }));
+  act(() => result.current.send(IMPORT));
   // El núcleo atendió antes la consulta: su respuesta llega después de la
   // de la acción y con el estado que había antes de ella.
   await answer("import", imported);
@@ -149,7 +150,7 @@ it("intercambios: una consulta adelantada que responde después de la acción se
 it("intercambios: con dos acciones de la persona a la vez, la interfaz sigue ocupada hasta la última", async () => {
   const { result, answer } = await mount(cases);
   act(() => {
-    result.current.send({ type: "import" });
+    result.current.send(IMPORT);
     result.current.send({ type: "lock" });
   });
   expect(result.current.busy).toBe(true);
@@ -162,7 +163,7 @@ it("intercambios: con dos acciones de la persona a la vez, la interfaz sigue ocu
 
 it("intercambios: el fallo se retira con la siguiente acción de la persona", async () => {
   const { result, answer } = await mount(cases);
-  act(() => result.current.send({ type: "import" }));
+  act(() => result.current.send(IMPORT));
   await answer("import", refused);
   act(() => result.current.send({ type: "list", page: 0 }));
   await answer("list", cases);
@@ -172,7 +173,7 @@ it("intercambios: el fallo se retira con la siguiente acción de la persona", as
 
 it("intercambios: el fallo se retira cuando una consulta trae el bloqueo", async () => {
   const { result, answer } = await mount(cases);
-  act(() => result.current.send({ type: "import" }));
+  act(() => result.current.send(IMPORT));
   await answer("import", refused);
   await elapse(1000);
   await answer("status", {
@@ -208,4 +209,63 @@ it("intercambios: la persona lee el rechazo y la ayuda aunque la ventana recuper
   expect(
     screen.getByRole("heading", { name: "No hemos podido leer este archivo" }),
   ).toBeTruthy();
+});
+
+it("intercambios: refrescar dice que no si el adaptador rechaza la consulta", async () => {
+  const { result } = await mount(cases);
+  core.answer = null;
+  core.rejection = { key: "task_failed" };
+  let refreshed: boolean | null = null;
+  await act(async () => {
+    refreshed = await result.current.refresh();
+  });
+  expect(refreshed).toBe(false);
+  expect(result.current.notes.error).toEqual({
+    kind: "exchange",
+    rejection: { key: "task_failed" },
+  });
+});
+
+it("intercambios: el rechazo de una acción anterior al bloqueo no se enseña", async () => {
+  const { result } = await mount(cases);
+  let fail: (reason: unknown) => void = () => undefined;
+  core.answer = () =>
+    new Promise<View>((_, reject) => {
+      fail = reject;
+    });
+  let applied: boolean | null = null;
+  act(() => {
+    void result.current.act(IMPORT).then((outcome) => {
+      applied = outcome;
+    });
+  });
+  await act(async () => {
+    result.current.showLocked();
+    fail({ key: "task_failed" });
+    await Promise.resolve();
+  });
+  expect(applied).toBe(false);
+  expect(result.current.notes).toEqual({ error: null, locked: true });
+  expect(result.current.busy).toBe(false);
+});
+
+it("intercambios: si una acción se cruza con la consulta de refrescar, se vuelve a preguntar después", async () => {
+  const { result, answer, inFlight } = await mount(cases);
+  let refreshed: boolean | null = null;
+  act(() => {
+    void result.current.refresh().then((applied) => {
+      refreshed = applied;
+    });
+  });
+  await elapse(0);
+  act(() => result.current.send(IMPORT));
+  expect(inFlight()).toEqual(["status", "import"]);
+  // La consulta ya no vale: se descarta y se espera a la acción.
+  await answer("status");
+  expect(refreshed).toBeNull();
+  await answer("import", refused);
+  expect(inFlight()).toEqual(["status"]);
+  await answer("status");
+  expect(refreshed).toBe(true);
+  expect(result.current.view.error).toEqual(refused.error);
 });
