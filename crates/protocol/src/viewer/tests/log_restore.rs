@@ -251,3 +251,16 @@ fn stored_grant_of_a_cancelled_request_fails_the_restore() {
     let stored = stored_with(&example_request(false), &[GRANT]);
     assert_restore_fails_with_one_integrity_event(&stored, "delivery", "PROTO_REQUEST_MISMATCH");
 }
+
+/// Una petición guardada puede ser de la última posición del recibo.
+#[test]
+fn stored_request_for_the_last_position_of_the_receipt_is_restored() {
+    let mut case = ViewerCase::open(verify_initial(INITIAL_V2).unwrap());
+    let last = case.total;
+    case.make_request(last, &mut TestEntropy).unwrap();
+    let restored = ViewerCase::restore(&case.snapshot().unwrap()).unwrap();
+    assert_eq!(
+        restored.pending.values().copied().collect::<Vec<_>>(),
+        [last]
+    );
+}
