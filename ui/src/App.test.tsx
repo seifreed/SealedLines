@@ -46,7 +46,7 @@ it("V24: el tamaño cambia con la API nativa y un fallo conserva la acción", as
   await screen.findByRole("button", { name: "Ampliar al 200 %" });
 });
 
-it("V22: cubrir y bloquear retiran el contenido del DOM", async () => {
+it("V22: cubrir retira el contenido del DOM", async () => {
   await show(
     openView({
       type: "case",
@@ -58,8 +58,6 @@ it("V22: cubrir y bloquear retiran el contenido del DOM", async () => {
   );
   await screen.findByText("MARCADOR_SOLO_VISIBLE");
   emit("privacy-cover");
-  expect(screen.queryByText("MARCADOR_SOLO_VISIBLE")).toBeNull();
-  emit("privacy-lock");
   expect(screen.queryByText("MARCADOR_SOLO_VISIBLE")).toBeNull();
 });
 

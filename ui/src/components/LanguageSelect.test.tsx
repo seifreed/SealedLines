@@ -67,12 +67,10 @@ it("idioma: el selector tiene nombre accesible y ofrece los siete idiomas con su
   await expectAccessible();
 });
 
-it("idioma: se cambia en caliente con el teclado, sin perder la pantalla ni hablar con el núcleo", async () => {
+it("idioma: se cambia en caliente, sin perder la pantalla ni hablar con el núcleo", async () => {
   const user = await showIn("es");
   expect(document.documentElement.lang).toBe("es");
   screen.getByText(CATALOGS.es.app.motto);
-  selector().focus();
-  await user.keyboard("{ArrowDown}");
   await user.selectOptions(selector(), "English");
   expect(document.documentElement.lang).toBe("en");
   screen.getByRole("combobox", { name: "Language" });

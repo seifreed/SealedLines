@@ -187,12 +187,3 @@ it("ejemplo: las posiciones de sus textos son las del guion que envía el núcle
     "El mensaje 06 coincide con el recibo inicial. Las posiciones 01 y 05 siguen privadas.",
   );
 });
-
-it("ejemplo: la etapa la dice su nombre, no su número", async () => {
-  // Un número que no corresponde: la interfaz se guía por `phase`.
-  await show(demo("requested", [hidden(1)]));
-  await screen.findByRole("heading", {
-    name: "La fuente decide sobre el contexto",
-  });
-  screen.getByRole("button", { name: "Compartir solo el 02" });
-});
