@@ -125,10 +125,11 @@ it("el aviso de bloqueo sustituye al del núcleo hasta su siguiente respuesta", 
   expect(result.current.view).not.toBe(projection);
   expect(result.current.view.notice).toBeNull();
   expect(result.current.view.locked).toBe(true);
-  core.view = { ...cases, notice: { key: "vault_open" } };
+  // El núcleo que avisa de un bloqueo responde bloqueado a la consulta.
+  core.view = viewOf({ notice: { key: "locked" } });
   await elapse(1000);
   expect(result.current.notes.locked).toBe(false);
-  expect(result.current.view.notice).toEqual({ key: "vault_open" });
+  expect(result.current.view.notice).toEqual({ key: "locked" });
 });
 
 it("sin almacén abierto, un bloqueo del núcleo no anuncia nada: no había qué bloquear", async () => {

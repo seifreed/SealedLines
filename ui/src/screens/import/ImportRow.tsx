@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { useFormat, useMessages } from "../../i18n/I18nProvider";
 import type { Messages } from "../../i18n/catalog";
 import type { Format } from "../../i18n/format";
@@ -30,9 +31,11 @@ export function ImportRow({ row, send }: { row: ReviewRow; send: Send }) {
   const t = useMessages().review;
   const format = useFormat();
   const core = useCoreText();
+  // Cada fila repite el mismo botón: su descripción dice de qué registro es.
+  const title = useId();
   return (
     <li>
-      <strong>
+      <strong id={title}>
         <RecordTitle row={row} />
       </strong>
       <small>
@@ -63,6 +66,7 @@ export function ImportRow({ row, send }: { row: ReviewRow; send: Send }) {
       ))}
       {!row.barrier && (
         <button
+          aria-describedby={title}
           onClick={() => send({ type: "mark_barrier", record: row.record })}
         >
           {t.markBarrier}

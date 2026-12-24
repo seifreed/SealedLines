@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { useFormat, useMessages } from "../../i18n/I18nProvider";
 import type { CaseView, OperationKind } from "../../ipc/types";
 import type { Send } from "../../state/useController";
@@ -32,20 +33,25 @@ export function OperationList({
   send: Send;
 }) {
   const t = useMessages().caseFile.operations;
+  // Cada fila repite el mismo botón: su descripción dice de qué salida es.
+  const id = useId();
   return (
     <section>
       <h2 className="title-sub">{t.title}</h2>
       {operations.length === 0 && <p>{t.empty}</p>}
-      {operations.map(([operation, written]) => (
+      {operations.map(([operation, written], row) => (
         <div className="operation" key={operation}>
-          <span>
+          <span id={`${id}-${row}`}>
             <OperationName
               operation={operation}
               kind={kinds[operation]}
               written={written}
             />
           </span>
-          <button onClick={() => send({ type: "retry", operation })}>
+          <button
+            aria-describedby={`${id}-${row}`}
+            onClick={() => send({ type: "retry", operation })}
+          >
             {t.retry}
           </button>
         </div>

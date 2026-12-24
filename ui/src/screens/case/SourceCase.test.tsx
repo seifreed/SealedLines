@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import {
   caseOf,
+  casesOf,
   expectAccessible,
   hidden,
   openView as open,
@@ -230,4 +231,27 @@ it("fuente: lo que ve quien recibe es lo que proyecta el núcleo, no una cuenta 
   expect(shown.textContent).toBe(
     "01Posición 1Mensaje privado02Posición 2Mensaje privado",
   );
+});
+
+it("copiar: un fallo que llega cuando el expediente ya no está a la vista no se anuncia en otra pantalla", async () => {
+  let fail: (reason: unknown) => void = () => undefined;
+  const { user } = await show(
+    open({ type: "case", case: sourceCase }, "source"),
+  );
+  // Después de montar: el teclado ficticio pone su propio portapapeles.
+  clipboard(
+    () =>
+      new Promise<void>((_, reject) => {
+        fail = reject;
+      }),
+  );
+  await user.click(
+    screen.getByRole("button", { name: "Copiar identificador" }),
+  );
+  await project(open(casesOf(), "source"));
+  await act(async () => {
+    fail(new Error("Fallo ficticio"));
+    await Promise.resolve();
+  });
+  expect(screen.queryByRole("alert")).toBeNull();
 });
