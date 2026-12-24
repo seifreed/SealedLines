@@ -52,8 +52,17 @@ fn allowed_fields_include_no_content_or_identifiers() {
 
 #[test]
 fn lines_and_terminal_sequences_cannot_be_injected() {
-    let hostile =
-        "ok\n{\"level\":\"ERROR\",\"event_name\":\"falso\"}\r\u{1b}[31m\u{9b}\u{202e}\u{2028}fin";
+    // Saltos y separadores de línea, secuencias de terminal y cada marca
+    // que reordena el texto: incrustaciones, anulaciones y aislantes.
+    const REORDERING: [char; 11] = [
+        '\u{2028}', '\u{2029}', '\u{202a}', '\u{202b}', '\u{202c}', '\u{202d}', '\u{202e}',
+        '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
+    ];
+    let hostile = format!(
+        "ok\n{{\"level\":\"ERROR\",\"event_name\":\"falso\"}}\r\u{1b}[31m\u{9b}{}fin",
+        String::from_iter(REORDERING)
+    );
+    let hostile = hostile.as_str();
     let config = Config {
         level: LevelFilter::TRACE,
         format: Format::Json,
@@ -69,9 +78,11 @@ fn lines_and_terminal_sequences_cannot_be_injected() {
         });
         assert_eq!(lines.lines().count(), 1, "una sola línea: {lines:?}");
         assert_eq!(lines.matches('\n').count(), 1);
-        for forbidden in ['\r', '\u{1b}', '\u{9b}', '\u{202e}', '\u{2028}'] {
+        for forbidden in ['\r', '\u{1b}', '\u{9b}'].into_iter().chain(REORDERING) {
             assert!(!lines.contains(forbidden), "{forbidden:?} en {lines:?}");
         }
+        // Lo demás del mensaje llega: se sustituye el carácter, no el texto.
+        assert!(lines.contains("ok") && lines.contains("fin"), "{lines:?}");
     }
 }
 
