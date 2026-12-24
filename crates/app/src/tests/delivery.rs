@@ -1,5 +1,6 @@
 //! Entregas que abre el lector: el resultado de aceptarlas dice si cambiaron
 //! el expediente, también cuando la entrega es la inicial.
+use super::desk::{Desk, INITIAL};
 use crate::{
     AppError, Mode,
     import::{
@@ -16,6 +17,7 @@ use sealedlines_protocol::{
     Comparison, Decision, Error, FrozenLine, ImportResult, SourceCase,
     test_support::SystemTimed as _,
 };
+use std::path::Path;
 
 /// Entrega inicial ficticia de un tramo de tres mensajes que revela el tercero.
 fn initial_delivery() -> Vec<u8> {
@@ -58,6 +60,38 @@ fn open_and_accept(store: &mut MemoryStore, bytes: &[u8]) -> (Accepted, Vec<u16>
     assert_eq!(delivery.kind(), DeliveryKind::Initial);
     let accepted = accept_delivery(store, &delivery).unwrap();
     (accepted, delivery.positions().to_vec())
+}
+
+/// Aceptar una entrega deja un evento de detalle con su resultado y su
+/// tamaño, sea la inicial o una ampliación, y lo que ya estaba se dice.
+#[test]
+fn log_accepted_delivery_is_one_debug_event_with_its_result_and_size() {
+    let mut desk = Desk::new();
+    let initial = desk.files.contents(Path::new(INITIAL)).unwrap();
+    let (_, request) = desk.ask(1, "/intercambio/peticion.slines");
+    let grant = desk.grant(&request, "/intercambio/ampliacion.slines", false);
+    for (bytes, event, result) in [
+        (&grant, "delivery.accept_grant", "applied"),
+        (&grant, "delivery.accept_grant", "already_applied"),
+        (&initial, "delivery.accept_initial", "already_applied"),
+    ] {
+        let delivery = desk.open(bytes);
+        let (accepted, events) = capture(|| accept_delivery(&mut desk.viewer, &delivery));
+        assert_eq!(accepted.unwrap().result.token(), result);
+        let detail = named(&events, event);
+        assert_eq!(detail.len(), 1, "{event} {result}");
+        assert_eq!(detail[0]["level"], "DEBUG");
+        assert_eq!(detail[0]["result"], result);
+        assert_eq!(detail[0]["bytes"], bytes.len());
+    }
+    // La inicial, en un almacén que aún no la tiene.
+    let mut store = MemoryStore::new(Mode::Viewer);
+    let delivery = open_delivery(&store, &initial);
+    let (_, events) = capture(|| accept_delivery(&mut store, &delivery));
+    let detail = named(&events, "delivery.accept_initial");
+    assert_eq!(detail.len(), 1);
+    assert_eq!(detail[0]["result"], "applied");
+    assert_eq!(detail[0]["bytes"], initial.len());
 }
 
 #[test]

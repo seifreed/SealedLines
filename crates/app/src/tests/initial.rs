@@ -5,6 +5,7 @@ use crate::{
     initial::{preview_chosen, preview_initial},
     ports::CaseIndex as _,
 };
+use sealedlines_diagnostics::testing::capture;
 use sealedlines_protocol::{
     Error,
     test_support::{FormatVersion as _, ReceiptLayout as _, issue_v2_at},
@@ -96,7 +97,12 @@ fn assert_only_the_first_case(bench: &Bench, receipt_id: &str) {
 #[test]
 fn initial_label_of_another_case_is_refused_when_asking_for_the_view() {
     let (mut bench, receipt_id) = with_a_first_delivery();
-    assert!(matches!(bench.try_reviewed(), Err(AppError::LabelTaken)));
+    let (refused, events) = capture(|| bench.try_reviewed().map(|_| ()));
+    assert_eq!(refused, Err(AppError::LabelTaken));
+    // Consta una vez, sin la etiqueta.
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["event_name"], "issuance.label_taken");
+    assert_eq!(events[0]["level"], "WARN");
     assert_only_the_first_case(&bench, &receipt_id);
 }
 

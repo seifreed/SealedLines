@@ -25,6 +25,8 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 pub trait DemoFiles {
     /// Entregas que la fuente ficticia ha emitido, en orden.
     fn files(&self) -> Vec<&[u8]>;
+    /// La fuente ficticia, para preguntarle lo que recuerda.
+    fn source(&self) -> &sealedlines_protocol::SourceCase;
 }
 
 /// Piezas de los casos de uso que la producción solo usa por dentro, para

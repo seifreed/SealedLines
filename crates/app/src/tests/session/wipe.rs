@@ -6,6 +6,7 @@ use crate::{
     session::{Wipe, WipeScope},
     test_support::{GateCall, MemoryGate},
 };
+use sealedlines_diagnostics::testing::{capture, named};
 
 /// Intenta borrarlo todo mientras otra sesión tiene abierta la fuente.
 fn wipe_all_with_the_source_held(gate: &MemoryGate) -> Result<(), AppError> {
@@ -16,10 +17,28 @@ fn wipe_all_with_the_source_held(gate: &MemoryGate) -> Result<(), AppError> {
 
 #[test]
 fn panic_wipe_without_its_confirmation_is_refused() {
-    assert_eq!(
-        Wipe::confirm(WipeScope::All, None, false).err(),
-        Some(AppError::Unconfirmed(Confirmation::Wipe))
-    );
+    let (refused, events) = capture(|| Wipe::confirm(WipeScope::All, None, false).err());
+    assert_eq!(refused, Some(AppError::Unconfirmed(Confirmation::Wipe)));
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["event_name"], "vault.wipe_refused");
+    assert_eq!(events[0]["level"], "WARN");
+    assert_eq!(events[0]["confirmed"], false);
+}
+
+/// El borrado completado consta una vez; el que no termina, no.
+#[test]
+fn log_panic_wipe_is_announced_only_when_it_finishes() {
+    let gate = coercible();
+    let wipe = Wipe::confirm(WipeScope::All, None, true).unwrap();
+    let (result, events) = capture(|| wipe.run(&gate));
+    assert_eq!(result, Ok(()));
+    let wiped = named(&events, "vault.wiped");
+    assert_eq!(wiped.len(), 1);
+    assert_eq!(wiped[0]["level"], "INFO");
+    let gate = coercible();
+    let (result, events) = capture(|| wipe_all_with_the_source_held(&gate));
+    assert!(result.is_err());
+    assert!(named(&events, "vault.wiped").is_empty());
 }
 
 #[test]

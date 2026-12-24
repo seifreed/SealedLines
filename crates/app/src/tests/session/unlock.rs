@@ -9,6 +9,13 @@ use crate::{
 };
 use sealedlines_diagnostics::testing::{capture, named};
 
+/// La política de la frase es la que se le dice a la persona: de quince
+/// caracteres a quinientos doce bytes.
+#[test]
+fn phrase_policy_is_the_published_one() {
+    assert_eq!((PHRASE_MIN_CHARS, PHRASE_MAX_BYTES), (15, 512));
+}
+
 #[test]
 fn phrase_at_the_limits_of_the_policy_is_kept_as_written() {
     let just_enough = "é".repeat(PHRASE_MIN_CHARS);
@@ -29,6 +36,36 @@ fn phrase_outside_the_policy_does_not_exist() {
     for refused in ["", too_short.as_str(), too_large.as_str()] {
         assert_eq!(Phrase::new(secret(refused)).err(), Some(VaultError::Phrase));
     }
+}
+
+/// Cada apertura pedida deja un evento de detalle que dice si el almacén se
+/// va a crear o a abrir; una frase que no sirve para crearlo, un aviso sin
+/// la frase.
+#[test]
+fn log_opening_says_whether_the_store_is_created_or_unlocked() {
+    let gate = MemoryGate::default();
+    let requested = |events: &Vec<_>| {
+        let found = named(events, "vault.unlock_requested");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0]["level"], "DEBUG");
+        assert_eq!(found[0]["mode"], "source");
+        found[0]["step"].clone()
+    };
+    let (refused, events) = capture(|| attempt(&gate, REAL, Some(OTHER)));
+    assert_eq!(refused, Err(AppError::Vault(VaultError::Phrase)));
+    assert_eq!(requested(&events), "create");
+    let rejected = named(&events, "vault.create_rejected");
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["level"], "WARN");
+    assert_eq!(rejected[0]["mode"], "source");
+    assert_eq!(rejected[0]["error_code"], VaultError::Phrase.code());
+    let (created, events) = capture(|| attempt(&gate, REAL, Some(REAL)));
+    assert_eq!(created, Ok(()));
+    assert_eq!(requested(&events), "create");
+    assert!(named(&events, "vault.create_rejected").is_empty());
+    let (opened, events) = capture(|| attempt(&gate, REAL, None));
+    assert_eq!(opened, Ok(()));
+    assert_eq!(requested(&events), "unlock");
 }
 
 #[test]

@@ -25,7 +25,7 @@ pub fn list_page(store: &dyn CaseIndex, page: usize) -> Result<CasePage, AppErro
     let entries = store.list_cases(page)?;
     // Hay otra página si la siguiente consulta, la misma que la servirá,
     // devuelve algo.
-    let has_next = !entries.is_empty() && !store.list_cases(page.saturating_add(1))?.is_empty();
+    let has_next = !store.list_cases(page.saturating_add(1))?.is_empty();
     Ok(CasePage { entries, has_next })
 }
 

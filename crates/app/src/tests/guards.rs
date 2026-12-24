@@ -124,6 +124,19 @@ fn transcript_extension_chooses_the_importer_whatever_its_case() {
     }
 }
 
+/// Un archivo leído deja un único evento de detalle con su tamaño.
+#[test]
+fn log_file_read_is_one_debug_event_with_its_size() {
+    let path = Path::new("/entrada/entrega.slines");
+    let files = files_with(path, 37);
+    let (bytes, events) = capture(|| read_exchange(&files, path));
+    assert_eq!(bytes.unwrap().len(), 37);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["event_name"], "file.read");
+    assert_eq!(events[0]["level"], "DEBUG");
+    assert_eq!(events[0]["bytes"], 37);
+}
+
 #[test]
 fn exchange_file_too_large_or_unreadable_is_refused_before_reading_it() {
     let path = Path::new("/entrada/entrega.slines");

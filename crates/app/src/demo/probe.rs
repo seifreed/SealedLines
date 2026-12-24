@@ -7,4 +7,7 @@ impl DemoFiles for Demo {
     fn files(&self) -> Vec<&[u8]> {
         self.deliveries().map(Vec::as_slice).collect()
     }
+    fn source(&self) -> &sealedlines_protocol::SourceCase {
+        &self.source
+    }
 }

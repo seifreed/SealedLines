@@ -55,6 +55,7 @@ fn list_entry_carries_the_receipt_and_the_label() {
 /// más, sí, y esa segunda página es la última.
 #[test]
 fn list_announces_a_next_page_only_when_there_is_one() {
+    assert_eq!(CASES_PER_PAGE, 100);
     let mut bench = Bench::new();
     fill(&mut bench, 0..CASES_PER_PAGE);
     let full = list_page(&bench.store, 0).unwrap();

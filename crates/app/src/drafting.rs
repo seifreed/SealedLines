@@ -34,10 +34,10 @@ pub struct Drafting {
     draft: Option<Vec<FrozenLine>>,
 }
 
-/// La búsqueda, ya en minúsculas, aparece en el texto o en la etiqueta.
+/// La búsqueda, ya en minúsculas, aparece en el texto o en la etiqueta. Una
+/// búsqueda vacía aparece en cualquier texto.
 fn matches(record: &Record, query: &str) -> bool {
-    query.is_empty()
-        || record.text.to_lowercase().contains(query)
+    record.text.to_lowercase().contains(query)
         || record
             .label
             .as_ref()
@@ -74,17 +74,15 @@ impl Drafting {
             .checked_mul(REVIEW_PAGE)
             .ok_or(AppError::PageOutOfRange)?;
         let query = query.to_lowercase();
-        let mut rows: Vec<_> = session
+        let mut matching = session
             .records()
             .iter()
             .enumerate()
             .filter(|(_, record)| matches(record, &query))
-            .skip(skip)
-            // Un registro de más dice si hay otra página; no se entrega.
-            .take(REVIEW_PAGE + 1)
-            .collect();
-        let has_next = rows.len() > REVIEW_PAGE;
-        rows.truncate(REVIEW_PAGE);
+            .skip(skip);
+        let rows: Vec<_> = matching.by_ref().take(REVIEW_PAGE).collect();
+        // Que quede algún registro dice si hay otra página; no se entrega.
+        let has_next = matching.next().is_some();
         Ok(ReviewPage {
             session,
             rows,
@@ -121,9 +119,10 @@ impl Drafting {
         self.draft.insert(lines)
     }
     /// Hay trabajo a medias que solo vive en memoria: una conversación
-    /// importada, un tramo en revisión o un borrador sin emitir.
+    /// importada, con su tramo en revisión si lo hay, o un borrador sin
+    /// emitir. Un tramo en revisión no existe sin su conversación.
     pub fn in_progress(&self) -> bool {
-        self.import.is_some() || self.range.is_some() || self.draft.is_some()
+        self.import.is_some() || self.draft.is_some()
     }
     /// El borrador listo para elegir qué entregar.
     pub fn draft(&self) -> Result<&[FrozenLine], AppError> {

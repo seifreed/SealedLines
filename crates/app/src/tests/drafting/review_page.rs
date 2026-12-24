@@ -2,6 +2,12 @@
 use super::{imported, listed};
 use crate::drafting::REVIEW_PAGE;
 
+/// La revisión enseña cien registros por página.
+#[test]
+fn review_page_holds_a_hundred_records() {
+    assert_eq!(REVIEW_PAGE, 100);
+}
+
 #[test]
 fn review_first_page_is_full_and_announces_another() {
     let drafting = imported(2 * REVIEW_PAGE + 5);
