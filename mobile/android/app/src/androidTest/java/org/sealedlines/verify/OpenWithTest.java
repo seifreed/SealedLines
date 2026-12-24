@@ -84,6 +84,7 @@ public class OpenWithTest {
         assertTrue(offered("/mi.entrega.slines", "text/plain"));
         assertTrue(offered("/mi.entrega.v2.slines", "text/plain"));
         assertTrue(offered("/2026.12.24.entrega.de.prueba.slines", "text/plain"));
+        assertTrue(offered("/a.b.c.d.e.f.g.entrega.slines", "text/plain"));
         assertTrue(
                 offered(
                         "/document/primary:Android/data/com.example.app/files/mi.entrega.v2.slines",
@@ -96,6 +97,14 @@ public class OpenWithTest {
         assertTrue(offered("/document/1234", UNKNOWN_FILE));
         assertTrue(offered("/item/8b1f", UNKNOWN_FILE));
         assertTrue(offered("", UNKNOWN_FILE));
+    }
+
+    /** El límite del filtro por nombre: ocho puntos. Con el tipo desconocido se ofrece igual. */
+    @Test
+    public void fileNameWithMoreDotsThanTheFilterCountsIsOfferedOnlyByItsType()
+            throws IOException {
+        assertFalse(offered("/a.b.c.d.e.f.g.h.entrega.slines", "text/plain"));
+        assertTrue(offered("/a.b.c.d.e.f.g.h.entrega.slines", UNKNOWN_FILE));
     }
 
     @Test
