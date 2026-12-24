@@ -11,8 +11,9 @@
 // - Ningún tipo se declara con el mismo nombre en dos capas: la medida anterior no sabría de
 //   cuál se habla.
 // - Ninguna capa usa las API del sistema que no le tocan. Importar `Foundation` trae los
-//   archivos, los ajustes y la red, e importar UIKit trae el portapapeles: solo los adaptadores
-//   de `Platform` tocan el dispositivo, y nadie toca la red.
+//   archivos, los ajustes, la red y el registro, e importar UIKit o SwiftUI trae el portapapeles
+//   y el compartir: solo los adaptadores de `Platform` tocan el dispositivo, y nadie toca la red,
+//   registra, escribe un archivo ni saca el contenido por otra vía.
 import { measure } from "./report.mjs";
 import { factsOf } from "./swift.mjs";
 
@@ -34,13 +35,20 @@ export const IOS_MODULE = "SealedLinesVerify";
 // Las API del sistema no las declara ninguna fuente de la aplicación: estas listas sí están
 // escritas a mano, y son nombres del SDK de Apple, no de este proyecto.
 
-/** La red y la sincronización con otros equipos. La aplicación no las usa en ninguna capa. */
+/**
+ * La red y la sincronización con otros equipos, también por las vistas que cargan una dirección.
+ * La aplicación no las usa en ninguna capa.
+ */
 const NETWORK = [
-  "URLSession",
-  "URLSessionConfiguration",
+  "URLSession*",
+  "NSURLSession*",
   "URLRequest",
   "NSURLConnection",
   "NSUbiquitousKeyValueStore",
+  "NWConnection",
+  "AsyncImage",
+  "WKWebView",
+  "SFSafariViewController",
 ];
 
 /**
@@ -55,14 +63,67 @@ const KEPT_STATE = [
 ];
 
 /**
+ * El registro y la salida estándar. Todas las capas tienen contenido en las manos (el dominio
+ * lo lee del núcleo, la presentación lo guarda en el estado, los adaptadores leen el archivo y
+ * la imagen, las vistas lo pintan y la raíz recibe las direcciones de lo entregado), así que
+ * un registro en cualquiera puede llevárselo: ninguna registra nada.
+ */
+const LOGGING = [
+  "print",
+  "debugPrint",
+  "dump",
+  "NSLog",
+  "NSLogv",
+  "os_log",
+  "os_signpost",
+  "Logger",
+  "OSLog",
+  "OSSignposter",
+];
+
+/**
+ * Escribir un archivo. La aplicación no escribe ninguno, tampoco desde un adaptador: `write` es
+ * `write(to:)` y `write(toFile:)` de `Data` y `String`, y lo que escribe `FileHandle`.
+ */
+const WRITING = ["write", "OutputStream", "createFile", "fopen", "fwrite"];
+
+/**
+ * Por donde el contenido sale de la aplicación sin pasar por `LocalClipboard`: compartirlo,
+ * abrir un enlace, arrastrarlo, imprimirlo, dejar que SwiftUI lo copie (`textSelection`) o
+ * anunciar al sistema lo que se está haciendo (`userActivity`). En ninguna capa.
+ */
+const LEAVING = [
+  "ShareLink",
+  "Link",
+  "UIActivityViewController",
+  "UIDocumentInteractionController",
+  "openURL",
+  "OpenURLAction",
+  "textSelection",
+  "draggable",
+  "onDrag",
+  "UIPrint*",
+  "userActivity",
+];
+
+/**
+ * La actividad que el sistema guarda para restaurar o continuar en otro equipo. Solo la nombra
+ * la raíz de composición, y solo porque el delegado de la escena tiene que contestar al sistema
+ * que no hay ninguna (`stateRestorationActivity`).
+ */
+const ACTIVITY = ["NSUserActivity"];
+
+/**
  * El dispositivo: archivos, ajustes, recursos de la aplicación, avisos del sistema, el proceso,
  * el portapapeles y la cámara. Solo lo toca un adaptador. `contentsOf` y `contentsOfFile` son
- * las etiquetas con las que `Data` y `String` leen un archivo o una dirección.
+ * las etiquetas con las que `Data` y `String` leen un archivo o una dirección, y `resourceBytes`
+ * la lectura asíncrona de una dirección.
  */
 const DEVICE = [
   "FileManager",
   "FileHandle",
   "NSFileCoordinator",
+  "InputStream",
   "UserDefaults",
   "Bundle",
   "NotificationCenter",
@@ -71,9 +132,12 @@ const DEVICE = [
   "AVCapture*",
   "contentsOf",
   "contentsOfFile",
+  "resourceBytes",
 ];
 
-const NOT_AN_ADAPTER = [...NETWORK, ...KEPT_STATE, ...DEVICE];
+/** Lo que no hace ninguna capa. */
+const NOWHERE = [...NETWORK, ...KEPT_STATE, ...LOGGING, ...WRITING, ...LEAVING];
+const NOT_AN_ADAPTER = [...NOWHERE, ...ACTIVITY, ...DEVICE];
 
 /**
  * De dentro afuera. El dominio es lo que dice el núcleo, ya leído; la presentación es el estado,
@@ -104,7 +168,7 @@ export const LAYERS = new Map([
         "UniformTypeIdentifiers",
         "os",
       ],
-      forbids: [...NETWORK, ...KEPT_STATE],
+      forbids: [...NOWHERE, ...ACTIVITY],
     },
   ],
   [
@@ -120,7 +184,7 @@ export const LAYERS = new Map([
     {
       uses: ["Domain", "Presentation", "Platform", "UI"],
       imports: ["Foundation", "SwiftUI", "UIKit"],
-      forbids: NOT_AN_ADAPTER,
+      forbids: [...NOWHERE, ...DEVICE],
     },
   ],
 ]);
