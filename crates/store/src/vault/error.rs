@@ -16,8 +16,9 @@
 //!   con sus campos: `vault.stale_write` y `case.not_found` (`cases.rs`),
 //!   `outbox.conflict`, `outbox.not_found` y `outbox.mark_failed`
 //!   (`outbox.rs`), `vault.migrate_failed` (`schema.rs`),
-//!   `vault.create_rollback_failed` y el `vault.engine` de abrir el archivo,
-//!   que lleva el código de apertura y no el del motor (`open.rs`).
+//!   `vault.create_rollback_failed` (`create.rs`) y el `vault.engine` de
+//!   abrir el archivo, que lleva el código de apertura y no el del motor
+//!   (`open.rs`).
 //!   Meterlos aquí sería una variante por evento, sin nada que compartir.
 use super::{LOG_TARGET, Mode, VaultError};
 use std::io::ErrorKind;

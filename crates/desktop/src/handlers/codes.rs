@@ -4,7 +4,8 @@ use super::super::{
     LOG_TARGET,
     action::{Action, payload::ScanFrame},
     controller::{Controller, Reader},
-    failure::{Failure, UI_LOCKED, UI_STATE, fail},
+    failure::{Failure, UI_STATE, fail},
+    session::locked,
     view::{CodeMatrix, Notice, Refusal, Screen},
 };
 use sealedlines_app::{
@@ -47,9 +48,7 @@ impl Controller {
         // Se llega aquí desde una exportación y desde la respuesta a un
         // diálogo: obtener el almacén vuelve a mirar la sesión.
         self.require_open()?;
-        let Some(vault) = self.session.vault.as_ref() else {
-            return Err(fail(UI_LOCKED, Refusal::UnlockFirst));
-        };
+        let vault = self.session.vault.as_ref().ok_or_else(locked)?;
         let reserved =
             app::retry::reserved_codes(vault.index(), &*self.adapters.codes, &id, operation_id)?;
         let kind = reserved.kind.as_str();
