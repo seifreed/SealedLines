@@ -117,13 +117,20 @@ pub fn unlock(access: &Access<'_>, mode: Mode, phrase: Phrase) -> Result<OpenSto
 /// frase de coacción, que pasa a ser su frase corriente y ya no destruye
 /// nada. Todo consta como un desbloqueo corriente; si no puede terminar,
 /// como una frase que no abre.
+///
+/// Unos restos ya sobrescritos no impiden terminar (decisión 0034): el
+/// contenido está destruido, que es lo que la frase prometía, y negar el
+/// almacén vacío solo cambiaría lo que ve quien coacciona, de un desbloqueo
+/// corriente a una frase que no abre, sin proteger nada más. Si los restos
+/// ocupan el sitio del almacén nuevo, crearlo falla y consta igualmente
+/// como una frase que no abre.
 fn coerced(access: &Access<'_>, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
     let (gate, guard) = (access.gate, access.guard);
     access.record.as_plain_unlock(
         mode,
         Box::new(move || {
             let others = Mode::ALL.into_iter().filter(|other| *other != mode);
-            destroy_all(gate, [mode].into_iter().chain(others))?;
+            content_destroyed(destroy_all(gate, [mode].into_iter().chain(others)))?;
             let store = gate.create(mode, phrase)?;
             guard
                 .set_guard(mode, None)
@@ -156,6 +163,16 @@ impl Gravity {
             | VaultError::Locked
             | VaultError::Write => Self::Untouched,
         }
+    }
+}
+
+/// Lo que la coacción exige de un borrado para seguir: que no quede
+/// contenido que se abra. Unos restos ya sobrescritos lo cumplen; un almacén
+/// que no se pudo tocar o material que aún puede abrirse, no.
+fn content_destroyed(outcome: Result<(), VaultError>) -> Result<(), VaultError> {
+    match outcome {
+        Err(error) if Gravity::of(error) > Gravity::Residue => Err(error),
+        Ok(()) | Err(_) => Ok(()),
     }
 }
 

@@ -171,3 +171,44 @@ fn duress_that_cannot_finish_is_a_phrase_that_does_not_open() {
     assert!(!gate.exists(Mode::Source));
     assert!(gate.exists(Mode::Viewer));
 }
+
+/// Auditoría 6, opcional 15: unos restos ya sobrescritos del otro almacén no
+/// impiden terminar. El contenido está destruido y quien coacciona ve el
+/// desbloqueo corriente de un almacén vacío, no una frase que no abre.
+#[test]
+fn duress_over_overwritten_leftovers_still_opens_an_empty_store() {
+    let gate = coercible();
+    gate.fail_destroy(Mode::Viewer, VaultError::WipeResidue);
+    let mut store = open(&gate, Mode::Source, DURESS).unwrap();
+    assert!(store.index().list_cases(0).unwrap().is_empty());
+    assert!(store.source().is_some());
+    // La frase de coacción ya es la corriente del almacén nuevo.
+    assert!(!gate.guard_matches(Mode::Source, &phrase(DURESS)));
+}
+
+/// Material que aún puede abrirse sí lo impide, quede donde quede: no se
+/// entrega un almacén vacío como si todo se hubiera destruido.
+#[test]
+fn duress_with_material_that_may_still_open_is_a_phrase_that_does_not_open() {
+    for stuck in Mode::ALL {
+        let gate = coercible();
+        gate.fail_destroy(stuck, VaultError::Wipe);
+        assert_eq!(
+            open(&gate, Mode::Source, DURESS).err(),
+            Some(AppError::Vault(VaultError::Open)),
+            "{stuck:?}"
+        );
+    }
+}
+
+/// Si los restos ocupan el sitio del almacén elegido, crearlo falla y consta
+/// como una frase que no abre, igual que antes.
+#[test]
+fn duress_over_leftovers_in_the_place_of_the_new_store_does_not_open() {
+    let gate = coercible();
+    gate.fail_destroy(Mode::Source, VaultError::WipeResidue);
+    assert_eq!(
+        open(&gate, Mode::Source, DURESS).err(),
+        Some(AppError::Vault(VaultError::Open))
+    );
+}
