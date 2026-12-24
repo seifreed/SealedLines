@@ -21,7 +21,7 @@ Además había dos definiciones del conjunto: la del importador en Rust (`is_inv
 - U+2060–U+2069;
 - U+FEFF.
 
-De ella salen el aviso `Invisible` del importador, la revisión de importación, las líneas reveladas del escritorio y el informe del móvil. `verify/display.mjs` usa el mismo conjunto (se le añaden U+200B–U+200D y U+2060–U+2065; los C0 los escapa JSON en la línea de órdenes y `safeText` en la página).
+De ella salen el aviso `Invisible` del importador, la revisión de importación, las líneas reveladas del escritorio y el informe del móvil. `verify/display.mjs` usa el mismo conjunto (se le añaden U+200B–U+200D, U+2060–U+2065 y los controles C0).
 
 ### 2. Casos comunes fuera de `examples/` y `schemas/`
 
@@ -38,9 +38,18 @@ De ella salen el aviso `Invisible` del importador, la revisión de importación,
 - Móvil: en el informe, `alias` y `text` de una línea revelada son listas con la misma forma. `Report`/`Fields` las leen con el mismo rigor que el resto del contrato.
 - El carácter señalado no cruza: la interfaz no puede pintarlo ni dejar que se seleccione o se copie. En el escritorio el código se pinta como `[U+202E]` dentro de un `<bdi dir="ltr">` con borde, para que no se confunda con un mensaje que escriba esas mismas letras y para que el texto de derecha a izquierda que lo rodea no lo recoloque.
 
-### 4. Formas del código
+### 4. Una sola forma del código
 
-El escritorio y Android escriben `U+202E`; la página y la línea de órdenes de Verify conservan `\u202e`, que es la forma de su salida JSON y la que fijan sus pruebas. El conjunto y el criterio son los mismos; la forma no se ha unificado.
+Los cuatro verificadores escriben el carácter señalado con el mismo nombre, `U+202E`: `U+` y el punto de código en hexadecimal, en mayúsculas y con cuatro dígitos como mínimo.
+
+- Núcleo Rust: `code` de `sealedlines_protocol::shown`.
+- Escritorio: lo recibe en el segmento y lo rodea de corchetes y borde (`[U+202E]`).
+- Android: lo recibe en el segmento y lo resalta.
+- Verify: `shown` de `verify/display.mjs` sustituye el carácter por su nombre. La página (`safeText`) y la línea de órdenes (`verify/report.mjs`) usan esa misma función.
+
+En la línea de órdenes la sustitución se aplica a los valores de texto del informe antes de escribir el JSON, no al JSON ya escrito. Así los controles C0 salen también como `U+001B` y no como escapes de JSON, y el conjunto es exactamente el de `contracts/shown-text.json`. El salto de línea y el tabulador, que componen el texto, quedan como los escapes `\n` y `\t` de JSON. Las claves, los números y la estructura no cambian.
+
+Las pruebas de Verify comparan directamente con los segmentos del contrato, sin convertir el código a otra forma: `verify/test/display.mjs` (función e informe de la línea de órdenes) y `verify/web/test/shown.mjs` (página).
 
 ### 5. La frase de coacción: confirmar al quitar y no reescribir todo tras un rechazo
 
@@ -74,5 +83,6 @@ Si capturar la imagen de la cámara lanza, `useFrames` deja de capturar, suelta 
 
 - Cambio incompatible del contrato IPC del escritorio (`Line.alias`, `Line.text`) y del informe móvil; doradas y contratos actualizados. No cambian los formatos de archivo, `examples/` ni `schemas/`.
 - El importador avisa ahora también de controles, U+061C, U+2028 y U+2029 en el cuerpo de un mensaje.
-- Verify escapa también U+200B–U+200D y U+2060–U+2065.
+- Verify señala también U+200B–U+200D y U+2060–U+2065.
+- Cambio de salida de la línea de órdenes de Verify: los caracteres señalados se escribían `\u202e` y el JSON, al analizarse, devolvía el carácter original; ahora se escribe `U+202E` y el valor analizado lleva ese nombre en lugar del carácter. Quien procese la salida ya no recupera de ella los bytes del mensaje. Los controles C0 distintos del salto de línea y el tabulador pasan de escape de JSON (`\u001b`) a `U+001B`. La página cambia igual lo que pinta (`\u202e` → `U+202E`). No cambia ningún formato de archivo.
 - La revisión de importación sigue enseñando el texto del archivo tal cual, con su aviso y con el desplegable «ver caracteres invisibles como códigos»: es la fuente mirando su propio archivo antes de que exista un recibo. La cabecera y la etiqueta del registro tampoco van segmentadas. Queda fuera de este cambio.
