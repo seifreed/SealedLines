@@ -5,19 +5,27 @@ import type { Format } from "../../i18n/format";
 import { useFormat, useMessages } from "../../i18n/I18nProvider";
 import type { Mode, ScreenOf } from "../../ipc/types";
 import type { Act } from "../../state/useController";
-import { captureLuma, clearCanvas } from "./luma";
+import { captureLuma, clearCanvas, type LumaFrame } from "./luma";
 import { useCamera } from "./useCamera";
 
 /** Milisegundos entre dos imágenes de la cámara enviadas al lector. */
 const CAPTURE_MS = 120;
 
-/** Envía al núcleo, una tras otra y en segundo plano, las imágenes del vídeo. */
+/**
+ * Envía al núcleo, una tras otra y en segundo plano, las imágenes del vídeo.
+ * Si una imagen no se puede leer, avisa con `onFailure` y no captura más: la
+ * lectura no se queda parada en silencio.
+ */
 function useFrames(
-  video: RefObject<HTMLVideoElement | null>,
-  ready: boolean,
+  camera: {
+    video: RefObject<HTMLVideoElement | null>;
+    ready: boolean;
+    onFailure: () => void;
+  },
   act: Act,
   maxPixels: number,
 ) {
+  const { video, ready, onFailure } = camera;
   useEffect(() => {
     if (!ready) return;
     let closed = false;
@@ -28,7 +36,14 @@ function useFrames(
     const capture = async () => {
       const source = video.current;
       if (isClosed() || !source) return;
-      const frame = captureLuma(source, canvas, maxPixels);
+      let frame: LumaFrame | null;
+      try {
+        frame = captureLuma(source, canvas, maxPixels);
+      } catch {
+        // El texto del fallo no se muestra ni se registra.
+        onFailure();
+        return;
+      }
       if (frame) await act({ type: "scan_frame", ...frame }, "stream");
       if (!isClosed()) timer = setTimeout(() => void capture(), CAPTURE_MS);
     };
@@ -38,7 +53,7 @@ function useFrames(
       clearTimeout(timer);
       clearCanvas(canvas);
     };
-  }, [video, ready, act, maxPixels]);
+  }, [video, ready, act, maxPixels, onFailure]);
 }
 
 function progressText(
@@ -71,8 +86,8 @@ export function ScanScreen({
 }) {
   const { scan: t, dialogs } = useMessages();
   const format = useFormat();
-  const { video, failure, ready } = useCamera();
-  useFrames(video, ready, act, maxPixels);
+  const { video, failure, ready, fail } = useCamera();
+  useFrames({ video, ready, onFailure: fail }, act, maxPixels);
   return (
     <section className="narrow">
       <p className="eyebrow">{t.eyebrow}</p>

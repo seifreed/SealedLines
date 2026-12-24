@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /** Por qué no se puede usar la cámara, sin el texto del fallo. */
 export type CameraFailure = "denied" | "missing" | "busy" | "unavailable";
@@ -44,12 +44,15 @@ function canOpenCamera(): boolean {
 /**
  * Cámara trasera conectada al vídeo `video` mientras la pantalla está montada. Se
  * suelta al desmontar, también si el permiso llega después, y si la cámara
- * deja de dar imagen por su cuenta.
+ * deja de dar imagen por su cuenta. `fail` la da por perdida desde fuera,
+ * cuando ya no se puede leer su imagen.
  */
 export function useCamera() {
   const video = useRef<HTMLVideoElement>(null);
   const [failure, setFailure] = useState<CameraFailure | null>(null);
   const [ready, setReady] = useState(false);
+  /** Cómo dar por perdida la cámara abierta; nada si no hay ninguna. */
+  const lost = useRef<() => void>(() => undefined);
   useEffect(() => {
     let closed = false;
     // Se consulta tras cada espera: la pantalla puede haberse cerrado entretanto.
@@ -66,6 +69,7 @@ export function useCamera() {
       setReady(false);
       setFailure("unavailable");
     };
+    lost.current = lose;
     const open = async () => {
       if (!canOpenCamera()) {
         setFailure(cameraFailure(null));
@@ -96,5 +100,8 @@ export function useCamera() {
     void open();
     return release;
   }, []);
-  return { video, failure, ready };
+  const fail = useCallback(() => {
+    lost.current();
+  }, []);
+  return { video, failure, ready, fail };
 }
