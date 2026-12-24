@@ -43,3 +43,17 @@ pub fn exchange<'a, S: ?Sized>(
         entropy,
     }
 }
+
+/// La misma entrega firmada con un carácter de su firma exterior cambiado:
+/// supera el tipo y la forma, no la verificación. `delivery` es el texto
+/// compacto de la entrega, cuya firma son sus últimos caracteres.
+pub fn with_altered_signature(delivery: &str) -> String {
+    /// Distancia al final del carácter que se cambia: dentro de la firma.
+    const FROM_END: usize = 12;
+    let mut letters: Vec<char> = delivery.chars().collect();
+    let cut = letters.len().saturating_sub(FROM_END);
+    if let Some(letter) = letters.get_mut(cut) {
+        *letter = if *letter == 'A' { 'B' } else { 'A' };
+    }
+    letters.into_iter().collect()
+}

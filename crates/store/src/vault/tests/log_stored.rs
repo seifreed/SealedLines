@@ -16,16 +16,8 @@ fn with_altered_signature(stored: &[u8]) -> Vec<u8> {
     let mut snapshot: Value = serde_json::from_slice(stored).unwrap();
     let initial = snapshot["initial"].as_str().unwrap().to_owned();
     let mut envelope: Value = serde_json::from_str(&initial).unwrap();
-    let delivery = envelope["delivery"].as_str().unwrap().to_owned();
-    let cut = delivery.len() - 12;
-    let flipped = if delivery.as_bytes()[cut] == b'A' {
-        "B"
-    } else {
-        "A"
-    };
-    let (before, after) = delivery.split_at(cut);
-    let after: String = after.chars().skip(1).collect();
-    envelope["delivery"] = format!("{before}{flipped}{after}").into();
+    let delivery = envelope["delivery"].as_str().unwrap();
+    envelope["delivery"] = crate::test_support::with_altered_signature(delivery).into();
     snapshot["initial"] = serde_json::to_string(&envelope).unwrap().into();
     serde_json::to_vec(&snapshot).unwrap()
 }

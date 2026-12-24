@@ -2,3 +2,4 @@
 //! disco y reloj del sistema.
 pub(crate) mod compose;
 mod disk;
+pub(crate) mod shared;

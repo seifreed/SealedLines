@@ -3,6 +3,7 @@ use super::*;
 use crate::test_support::TEST_LOCK;
 use crate::tests::compose::ByStoredText as _;
 use crate::tests::compose::save_raw_output;
+use crate::tests::shared::{assert_clean, capture, private_temp};
 use sealedlines_app::phrase::Phrase;
 use sealedlines_app::ports::{CaseIndex as _, SourceStore as _, ViewerStore as _};
 use sealedlines_app::{AppError, Confirmation};
@@ -26,15 +27,6 @@ impl<M: Side> Vault<M> {
     pub(crate) fn lock(self) {
         drop(self);
     }
-}
-fn private_temp() -> tempfile::TempDir {
-    let directory = tempfile::tempdir().unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
-    }
-    directory
 }
 fn phrase() -> Phrase {
     phrase_of("frase sintética exclusiva de las pruebas")
@@ -75,25 +67,6 @@ fn stored_comparison(vault: &ViewerVault, id: &str) -> Comparison {
 use sealedlines_diagnostics::testing::{capture as capture_all, named};
 use serde_json::Value;
 
-/// Solo los eventos de este nivel (almacén, servicio y carpetas): otros
-/// módulos del núcleo emiten los suyos y tienen sus propias pruebas.
-fn capture<T>(run: impl FnOnce() -> T) -> (T, Vec<Value>) {
-    let (result, mut events) = capture_all(run);
-    events.retain(|e| matches!(e["component"].as_str(), Some("vault" | "app" | "privacy")));
-    (result, events)
-}
-
-/// Todo evento lleva nombre y ninguno perdió un campo por no ser admitido.
-fn assert_clean(events: &[Value]) {
-    assert!(!events.is_empty());
-    for event in events {
-        assert!(
-            event["event_name"].is_string(),
-            "evento sin nombre: {event}"
-        );
-        assert!(!event.to_string().contains("[redacted]"), "{event}");
-    }
-}
 /// Solo avisos y errores, de cualquier componente.
 fn loud(events: &[Value]) -> Vec<&Value> {
     events

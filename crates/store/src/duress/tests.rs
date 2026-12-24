@@ -4,6 +4,7 @@ use super::*;
 use crate::{
     VaultGate,
     test_support::TEST_LOCK,
+    tests::shared::private_temp,
     vault::{SourceVault, VaultError, ViewerVault},
 };
 use sealedlines_app::DuressError;
@@ -86,15 +87,6 @@ fn phrase(text: &str) -> Phrase {
 }
 fn secret(text: &str) -> Zeroizing<String> {
     Zeroizing::new(text.into())
-}
-fn private_temp() -> tempfile::TempDir {
-    let directory = tempfile::tempdir().unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
-    }
-    directory
 }
 fn names(root: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(root)
