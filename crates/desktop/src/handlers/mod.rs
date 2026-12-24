@@ -118,9 +118,13 @@ impl Controller {
             Action::Commit(commit) => return self.commit(&commit),
             Action::Decide(decide) => return self.decide(&decide),
             Action::Request(request) => return self.request(&request),
-            // La guarda ya exigió el almacén abierto; lo demás lo hizo
-            // `start` al anotar la actividad.
-            Action::Status {} | Action::Interact {} => Ok(()),
+            // El sondeo no pide nada: su guarda no exige el almacén abierto
+            // y `start` no lo cuenta como actividad. Responde con la
+            // proyección del momento, con la inactividad ya comprobada.
+            Action::Status {} => Ok(()),
+            // La guarda ya exigió el almacén abierto, y `start` anotó la
+            // actividad de la persona, que es todo lo que esta acción hace.
+            Action::Interact {} => Ok(()),
             Action::Home {} => self.go_home(),
             Action::Lock {} => self.lock_store(),
             Action::SelectMode(chosen) => self.select_mode(chosen.mode),
