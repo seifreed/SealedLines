@@ -161,6 +161,16 @@ final class FakeDocuments: Documents {
     }
 }
 
+/// Portapapeles de pega: anota lo que se le pide copiar.
+@MainActor
+final class FakeClipboard: Clipboard {
+    var copied: [String] = []
+
+    func copy(_ text: String) {
+        copied.append(text)
+    }
+}
+
 /// Textos de pega: los de una tabla, y la clave si falta.
 func catalog(_ texts: [TextKey: String] = [:], language: Language? = nil) -> Catalog {
     let table = Dictionary(uniqueKeysWithValues: texts.map { ($0.key.rawValue, $0.value) })

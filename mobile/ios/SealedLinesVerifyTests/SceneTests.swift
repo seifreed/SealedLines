@@ -12,6 +12,7 @@ final class Mounted {
     let stage = Stage()
     let access = FakeAccess()
     let documents = FakeDocuments()
+    let clipboard = FakeClipboard()
     var cameras: [FakeCamera] = []
     private(set) lazy var shell = Shell(
         presenter: stage.presenter,
@@ -24,6 +25,7 @@ final class Mounted {
         documents: documents,
         catalogs: BundleCatalogs(app: Fixtures.bundle),
         memory: StoredLanguage(defaults: UserDefaults(suiteName: "pruebas-\(UUID().uuidString)") ?? .standard),
+        clipboard: clipboard,
         main: stage.main.executor)
 
     init() {
@@ -49,14 +51,32 @@ final class Mounted {
         return ((view as? Wanted).map { [$0] } ?? []) + view.subviews.flatMap { find(kind, in: $0) }
     }
 
+    /// Una vuelta de pintado de SwiftUI.
+    private static func round(_ window: UIWindow?) async throws {
+        window?.rootViewController?.view.setNeedsLayout()
+        window?.rootViewController?.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(10))
+    }
+
     /// Deja que SwiftUI pinte hasta que se cumpla lo esperado.
-    static func painted(_ window: UIWindow?, until done: () -> Bool) async throws {
-        for _ in 0..<200 where !done() {
-            window?.rootViewController?.view.setNeedsLayout()
-            window?.rootViewController?.view.layoutIfNeeded()
-            try await Task.sleep(for: .milliseconds(10))
+    /// - Returns: las vueltas que hicieron falta
+    @discardableResult
+    static func painted(_ window: UIWindow?, until done: () -> Bool) async throws -> Int {
+        var rounds = 0
+        while rounds < 200, !done() {
+            try await round(window)
+            rounds += 1
         }
         try #require(done(), "La pantalla no llegó a pintarse")
+        return rounds
+    }
+
+    /// Deja que SwiftUI pinte un número de vueltas, para afirmar después que
+    /// algo no ha aparecido.
+    static func settled(_ window: UIWindow?, rounds: Int) async throws {
+        for _ in 0..<rounds {
+            try await round(window)
+        }
     }
 }
 
@@ -116,17 +136,28 @@ struct MountedTests {
             #expect(cover.isHidden)
         }
 
+        /// Con el veredicto pintado en la ventana (el control: con este mismo
+        /// método sí se ve), la tapa la cubre entera y no lleva nada de él.
         @Test func coverShowsNothingOfTheVerdict() async throws {
             let (delegate, scene) = try connected()
             defer { delegate.sceneDidDisconnect(scene) }
+            delegate.sceneDidBecomeActive(scene)
             mounted.stage.openAndVerify()
+            let window = try #require(delegate.window)
+            let rounds = try await Mounted.painted(window) {
+                !Mounted.find(SensitiveTextView.self, in: window).isEmpty
+                    && !Mounted.find(UITextField.self, in: window).isEmpty
+            }
+
             delegate.sceneWillResignActive(scene)
             let cover = try #require(delegate.cover)
+            try await Mounted.settled(cover, rounds: rounds + 20)
 
-            cover.rootViewController?.view.layoutIfNeeded()
-
+            #expect(!cover.isHidden)
+            #expect(cover.frame == window.frame && cover.rootViewController?.view.frame == cover.bounds)
             #expect(Mounted.find(UITextField.self, in: cover).isEmpty)
             #expect(Mounted.find(SensitiveTextView.self, in: cover).isEmpty)
+            #expect(Mounted.find(UITextView.self, in: cover).isEmpty)
         }
 
         @Test func recordingOrMirroringTheScreenCoversTheContentWhileItLasts() async throws {
@@ -236,14 +267,134 @@ struct MountedTests {
     @Suite("Pantallas montadas")
     struct ScreensTests {
         private let mounted = Mounted()
+        private let previews = Previews()
+        private let heard = Heard()
 
-        private func window() -> UIWindow {
-            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-            window.rootViewController = UIHostingController(
-                rootView: RootView(shell: mounted.shell, previews: { _ in nil }))
+        /// La imagen de pega de una cámara.
+        final class MarkedPreview: UIView {}
+
+        /// Las imágenes de cámara que la pantalla ha pedido.
+        @MainActor
+        final class Previews {
+            var asked: [Camera] = []
+            var made: [MarkedPreview] = []
+        }
+
+        /// Lo que la pantalla ha pedido anunciar al lector de pantalla.
+        @MainActor
+        final class Heard {
+            var said: [String] = []
+            var languages: [String?] = []
+
+            func times(_ text: String) -> Int {
+                said.count { $0 == text }
+            }
+        }
+
+        private func window(_ size: CGSize = CGSize(width: 390, height: 844)) -> UIWindow {
+            let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+            let root = RootView(
+                shell: mounted.shell,
+                previews: { [previews] camera in
+                    let preview = MarkedPreview()
+                    previews.asked.append(camera)
+                    previews.made.append(preview)
+                    return preview
+                }
+            )
+            .environment(\.announce) { [heard] text, language in
+                heard.said.append(text)
+                heard.languages.append(language)
+            }
+            window.rootViewController = UIHostingController(rootView: root)
             window.isHidden = false
             return window
         }
+
+        // MARK: - Lectura
+
+        /// De pie y apaisada: la pantalla de lectura pinta la imagen de su
+        /// cámara, la que le da la raíz de composición, y al cancelar se va.
+        @Test(arguments: [CGSize(width: 390, height: 844), CGSize(width: 844, height: 390)])
+        func readingShowsTheImageOfItsCameraAndCancellingTakesItAway(size: CGSize) async throws {
+            let window = window(size)
+            defer { window.isHidden = true }
+            mounted.shell.foreground(true)
+            #expect(Mounted.find(MarkedPreview.self, in: window).isEmpty)
+
+            mounted.shell.scan()
+            let camera = try #require(mounted.cameras.first)
+            try await Mounted.painted(window) { !Mounted.find(MarkedPreview.self, in: window).isEmpty }
+
+            let shown = Mounted.find(MarkedPreview.self, in: window)
+            #expect(shown.count == 1)
+            #expect(previews.made.contains { $0 === shown.first })
+            #expect(!previews.asked.isEmpty && previews.asked.allSatisfy { $0 === camera })
+            #expect(shown.first?.backgroundColor == .black)
+            #expect(shown.first.map { $0.bounds.width > 0 && $0.bounds.height > 0 } == true)
+
+            mounted.shell.home()
+            try await Mounted.painted(window) { Mounted.find(MarkedPreview.self, in: window).isEmpty }
+
+            #expect(camera.stopped == 1)
+            #expect(mounted.cameras.count == 1)
+        }
+
+        /// Sin leer no se pide la imagen de ninguna cámara.
+        @Test func noCameraImageIsAskedForOutsideTheReading() async throws {
+            let window = window()
+            defer { window.isHidden = true }
+            mounted.shell.foreground(true)
+            mounted.stage.openAndVerify()
+            try await Mounted.painted(window) { !Mounted.find(UITextField.self, in: window).isEmpty }
+
+            #expect(previews.asked.isEmpty && mounted.cameras.isEmpty)
+        }
+
+        // MARK: - Anuncios
+
+        /// Hallazgo M4 de la novena auditoría, hasta la vista: cotejar otra
+        /// vez la misma referencia da el mismo texto, y se vuelve a anunciar.
+        @Test func comparingTheSameReferenceAgainIsAnnouncedAgainInItsLanguage() async throws {
+            let window = window()
+            defer { window.isHidden = true }
+            mounted.shell.choose(.catalan)
+            mounted.stage.openAndVerify()
+            try await Mounted.painted(window) { !Mounted.find(UITextField.self, in: window).isEmpty }
+            let matched = mounted.shell.catalog.text(.compareMatched)
+            #expect(heard.times(matched) == 0)
+
+            mounted.shell.typed("abc")
+            mounted.shell.compare()
+            mounted.stage.settle()
+            try await Mounted.painted(window) { heard.times(matched) == 1 }
+
+            mounted.shell.compare()
+            mounted.stage.settle()
+            try await Mounted.painted(window) { heard.times(matched) == 2 }
+
+            // Y una vez cada una: pintar de nuevo no repite el anuncio.
+            try await Mounted.settled(window, rounds: 20)
+            #expect(heard.times(matched) == 2)
+            #expect(heard.languages.allSatisfy { $0 == "ca" })
+        }
+
+        @Test func noticeOfTheHomeScreenIsAnnouncedOnceWithTheSystemVoice() async throws {
+            let window = window()
+            defer { window.isHidden = true }
+            let notice = mounted.shell.catalog.text(.fileUnreadable)
+            try await Mounted.settled(window, rounds: 5)
+            #expect(heard.said.isEmpty)
+
+            mounted.shell.unreadable()
+            try await Mounted.painted(window) { heard.times(notice) == 1 }
+
+            try await Mounted.settled(window, rounds: 20)
+            #expect(heard.said == [notice])
+            #expect(heard.languages == [nil])
+        }
+
+        // MARK: - Veredicto
 
         @Test func checkedDeliveryShowsItsRevealedTextAndTheFieldToCompare() async throws {
             let window = window()
@@ -308,6 +459,41 @@ struct MountedTests {
             field.sendActions(for: .editingChanged)
 
             #expect(mounted.shell.state.reference == "abc" && mounted.shell.state.canCompare)
+        }
+
+        /// «Hecho» en el teclado coteja lo escrito, como el botón.
+        @Test func doneOnTheKeyboardComparesWhatIsWritten() async throws {
+            let window = window()
+            defer { window.isHidden = true }
+            mounted.stage.openAndVerify()
+            try await Mounted.painted(window) { !Mounted.find(UITextField.self, in: window).isEmpty }
+            let field = try #require(Mounted.find(UITextField.self, in: window).first)
+            field.text = "abc"
+            field.sendActions(for: .editingChanged)
+
+            #expect(field.delegate?.textFieldShouldReturn?(field) == true)
+            mounted.stage.settle()
+
+            #expect(mounted.stage.engine.calls.last == "compare abc")
+            #expect(mounted.shell.state.comparison.status == .matched)
+        }
+
+        /// Lo que se copia del texto revelado llega al portapapeles que la
+        /// raíz de composición dio a la pantalla, y a ningún otro.
+        @Test func copyingFromTheRevealedTextGoesToTheClipboardOfTheScreen() async throws {
+            let window = window()
+            defer { window.isHidden = true }
+            mounted.stage.engine.file = Fixtures.contract("verified-marked.json")
+            mounted.stage.openAndVerify()
+            try await Mounted.painted(window) { !Mounted.find(SensitiveTextView.self, in: window).isEmpty }
+            let text = try #require(Mounted.find(SensitiveTextView.self, in: window).first)
+            let written = UIPasteboard.general.changeCount
+
+            text.selectAll(nil)
+            text.copy(nil)
+
+            #expect(mounted.clipboard.copied == ["abc[U+202E]dcba"])
+            #expect(UIPasteboard.general.changeCount == written)
         }
 
         /// Con un idioma elegido aquí, el lector de pantalla usa su voz.
