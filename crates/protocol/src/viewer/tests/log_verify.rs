@@ -34,6 +34,7 @@ fn log_tampered_delivery_is_one_warning_naming_the_outer_signature() {
     assert_eq!(event["step"], "outer_jws");
     assert_eq!(event["reason"], "signature");
     assert_eq!(event["error_type"], "invalid_signature");
+    assert_eq!(event["message"], "Entrega rechazada en la verificación");
     assert!(events.iter().all(|e| e["level"] != "ERROR"));
     assert!(named(&events, "signature.verified").is_empty());
 }

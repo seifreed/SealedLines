@@ -178,3 +178,32 @@ fn imp02_records_cite_the_lines_of_the_file_they_span() {
         .collect();
     assert_eq!(lines, [(1, 3), (4, 4)]);
 }
+
+/// La hora llega hasta las 23:59:59, estas incluidas; un minuto o un
+/// segundo 60, o cualquier valor mayor, no son una hora.
+#[test]
+fn imp05_time_runs_up_to_the_last_second_of_the_day() {
+    for header in [
+        "21/12/26, 23:59 - ",
+        "[21/12/26, 23:59:59] ",
+        "[21/12/26, 0:00:00] ",
+    ] {
+        let session = parse(&format!("{header}Iris: Texto ficticio"));
+        assert_eq!(session.records().len(), 1, "{header}");
+    }
+    for header in [
+        "21/12/26, 24:00 - ",
+        "21/12/26, 9:60 - ",
+        "21/12/26, 9:61 - ",
+        "[21/12/26, 9:15:60] ",
+        "[21/12/26, 9:15:61] ",
+    ] {
+        assert!(
+            matches!(
+                ImportSession::parse(format!("{header}Iris: Texto ficticio").as_bytes()),
+                Err(ImportError::Header)
+            ),
+            "{header}"
+        );
+    }
+}

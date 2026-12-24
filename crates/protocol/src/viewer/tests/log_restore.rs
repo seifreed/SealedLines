@@ -111,13 +111,21 @@ fn assert_restore_fails_with_one_integrity_event(bytes: &[u8], step: &str, code:
         .collect();
     assert_eq!(high.len(), 1, "{step}: {high:?}");
     if matches!(step, "initial_verify" | "delivery") {
-        let inner = if step == "delivery" {
-            named(&events, "delivery.rejected")
+        // El detalle dice que lo rechazado es estado propio, no un archivo.
+        let (inner, message) = if step == "delivery" {
+            (
+                named(&events, "delivery.rejected"),
+                "Entrega guardada no incorporada al restaurar",
+            )
         } else {
-            named(&events, "signature.rejected")
+            (
+                named(&events, "signature.rejected"),
+                "Estado guardado rechazado en la verificación",
+            )
         };
         assert_eq!(inner.len(), 1, "{step}");
         assert_eq!(inner[0]["level"], "DEBUG");
+        assert_eq!(inner[0]["message"], message);
     }
 }
 
