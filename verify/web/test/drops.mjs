@@ -50,6 +50,18 @@ test("página: un archivo soltado fuera de las casillas no sustituye la página;
     return Promise.resolve();
   }));
 
+test("página: el nombre del archivo elegido se escribe con el código de cada carácter señalado", async () => {
+  const initial = await example("interop/01-inicial");
+  await onPage(async (window) => {
+    // Un nombre que invertiría la lectura de su extensión: «slines.exe» leído como «exe.senils».
+    choose(window, "initial", initial, "recibo\u202esenils.exe");
+    assert.equal(
+      window.document.querySelector("#chosen")?.textContent,
+      "Archivo elegido: reciboU+202Esenils.exe",
+    );
+  });
+});
+
 test("página: al soltar varios archivos toma el primero y dice que los demás no se han leído", async () => {
   const initial = await example("interop/01-inicial");
   /** @param {Window & typeof globalThis} window */

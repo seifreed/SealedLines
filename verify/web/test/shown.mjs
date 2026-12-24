@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { MARKED_CODE, builder, safeText, shownParts } from "../dom.mjs";
+import { MARKED_CODE, builder, shownParts } from "../dom.mjs";
 import { openWithoutScript } from "./page.mjs";
 
 /** @typedef {{ text: string } | { code: string }} Segment */
@@ -16,6 +16,7 @@ const shared = JSON.parse(
     "utf8",
   ),
 );
+assert.ok(shared.cases.length > 0, "El contrato no trae ningún caso");
 /**
  * Texto que debe verse: cada trozo tal cual y cada carácter señalado por su código, tal cual.
  * @param {Segment[]} segments
@@ -54,12 +55,6 @@ function painted(text) {
     window.close();
   }
 }
-
-test("vista: una frase compuesta con texto de un archivo lleva el código de cada carácter señalado", () => {
-  assert.ok(shared.cases.length > 0);
-  for (const { name, text, segments } of shared.cases)
-    assert.equal(safeText(text), expected(segments), name);
-});
 
 test("vista: la página pinta los casos comunes con cada carácter señalado en su propio elemento", () => {
   for (const { name, text, segments } of shared.cases) {

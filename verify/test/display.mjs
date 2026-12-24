@@ -19,6 +19,7 @@ const shared = JSON.parse(
     "utf8",
   ),
 );
+assert.ok(shared.cases.length > 0, "El contrato no trae ningún caso");
 const HEXADECIMAL = 16;
 const RECEIPT_ID = "referencia-sintetica";
 
@@ -64,7 +65,6 @@ const revealed = (text) => ({
 });
 
 test("display: cada caso común se enseña con el código de cada carácter señalado", () => {
-  assert.ok(shared.cases.length > 0);
   for (const { name, text, segments } of shared.cases)
     assert.equal(shown(text), expected(segments), name);
 });

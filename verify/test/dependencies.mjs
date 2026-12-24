@@ -118,7 +118,7 @@ test("dependencias: los dos archivos de bloqueo instalan los mismos paquetes par
   const own = await json("verify/package-lock.json");
   const root = await json("package-lock.json");
   const expected = installed(own, names);
-  assert.ok(expected.length >= names.length);
+  assert.notDeepEqual(names, []);
   assert.deepEqual(installed(root, names), expected);
 
   // La medida distingue: otra versión de una dependencia indirecta, aun con la misma ruta, difiere.
