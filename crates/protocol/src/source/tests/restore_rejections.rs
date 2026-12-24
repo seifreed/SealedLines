@@ -136,3 +136,17 @@ fn stored_history_of_a_position_beyond_the_receipt_is_rejected() {
     let bytes = damaged(&source, |s| s["request_history"][OTHER_REQUEST] = 9.into());
     assert_restore_fails(&bytes, "history", Error::RequestMismatch);
 }
+
+/// Las negativas guardadas son posiciones del recibo: de la primera a la
+/// última, las dos incluidas. La 0 no es ninguna posición.
+#[test]
+fn stored_denial_of_a_position_the_receipt_does_not_have_is_rejected() {
+    let (source, _, _) = granted_source();
+    for outside in [0, 4] {
+        let bytes = damaged(&source, |s| s["denied"] = json!([outside]));
+        assert_restore_fails(&bytes, "denied", Error::Profile);
+    }
+    let bytes = damaged(&source, |s| s["denied"] = json!([1, 3]));
+    let restored = SourceCase::restore(&bytes).unwrap();
+    assert_eq!(restored.denied, BTreeSet::from([1, 3]));
+}
