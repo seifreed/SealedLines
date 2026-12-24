@@ -1,10 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BLANK_VIEW } from "../ipc/blank";
+import { flushSync } from "react-dom";
+import { BLANK_VIEW, WITHDRAWN_VIEW } from "../ipc/blank";
 import { dispatch, rejectionOf } from "../ipc/dispatch";
 import { subscribe } from "../ipc/events";
 import { reportUiError } from "../ipc/report";
 import type { Action, View } from "../ipc/types";
-import { afterAnswer, createFlights, leaves, type Origin } from "./exchanges";
+import {
+  afterAnswer,
+  createFlights,
+  leaves,
+  restores,
+  supersedes,
+  withdraws,
+  type Origin,
+} from "./exchanges";
 import {
   NO_NOTES,
   afterRejection,
@@ -28,7 +37,8 @@ export type ShowError = (gesture: Gesture | null) => void;
 
 /**
  * Pregunta el estado al núcleo cuando no queda ningún intercambio en curso;
- * resuelve a `true` si respondió.
+ * resuelve a `true` si respondió. Que responda no devuelve lo que la persona
+ * retiró de la vista.
  */
 export type Refresh = () => Promise<boolean>;
 
@@ -54,7 +64,10 @@ export interface Controller {
    * fondo: dura hasta la siguiente acción, otra pantalla o el bloqueo.
    */
   showError: ShowError;
-  /** El núcleo ha bloqueado por su cuenta: descarta lo que hubiera en curso. */
+  /**
+   * El núcleo ha bloqueado por su cuenta: retira lo que hubiera a la vista y
+   * descarta lo que hubiera en curso.
+   */
   showLocked: () => void;
 }
 
@@ -69,12 +82,16 @@ type Outcome =
   | "skipped"
   /** Respondió, pero su respuesta ya no valía. */
   | "stale"
+  /** Respondió, pero la vista está retirada y su respuesta no la devuelve. */
+  | "withheld"
   /** El adaptador lo rechazó. */
   | "failed";
 
 /**
  * Los intercambios con el núcleo. Cada respuesta que sigue valiendo se
- * aplica al llegar; cuáles valen lo decide `exchanges.ts`.
+ * aplica al llegar; cuáles valen lo decide `exchanges.ts`. Bloquear y borrar
+ * retiran la vista en cuanto se piden: lo que hubiera a la vista sale del
+ * documento antes de que el núcleo responda, y no vuelve si no responde.
  */
 function useExchanges() {
   const [view, setView] = useState<View>(BLANK_VIEW);
@@ -83,22 +100,39 @@ function useExchanges() {
   const [flights] = useState(createFlights);
   /** La proyección a la vista, para saber qué cambia la siguiente. */
   const shown = useRef<View>(BLANK_VIEW);
+  /** La vista se ha retirado y nada la ha devuelto todavía. */
+  const withdrawn = useRef(false);
+
+  const withdraw = useCallback((blank: View, notes: LocalNotes) => {
+    withdrawn.current = true;
+    shown.current = blank;
+    setView(blank);
+    setNotes(notes);
+  }, []);
 
   const exchange = useCallback(
     async (action: Action, origin: Origin): Promise<Outcome> => {
       if (!flights.admits(origin)) return "skipped";
-      const flight = flights.depart(origin);
+      const flight = flights.depart(origin, supersedes(action, origin));
+      // En el acto: el contenido sale del documento antes de devolver el
+      // control a quien lo pidió, no en el siguiente turno de React.
+      if (withdraws(action, origin))
+        flushSync(() => {
+          withdraw(WITHDRAWN_VIEW, NO_NOTES);
+        });
       setBusy(flights.busy());
       try {
         const next = await dispatch(action);
-        if (!flights.holds(flight)) return "stale";
+        if (!flights.claim(flight)) return "stale";
+        if (withdrawn.current && !restores(next, origin)) return "withheld";
+        withdrawn.current = false;
         const left = leaves(shown.current, next);
         shown.current = afterAnswer(shown.current, next, origin);
         setView(shown.current);
         setNotes((current) => afterResponse(current, origin, left));
         return "applied";
       } catch (error) {
-        if (!flights.holds(flight)) return "stale";
+        if (!flights.claim(flight)) return "stale";
         reportUiError("ipc_rejected");
         const rejection = rejectionOf(error);
         setNotes((current) => afterRejection(current, rejection));
@@ -108,15 +142,15 @@ function useExchanges() {
         setBusy(flights.busy());
       }
     },
-    [flights],
+    [flights, withdraw],
   );
 
   const refresh = useCallback<Refresh>(async () => {
     for (;;) {
       await flights.idle();
       const outcome = await exchange({ type: "status" }, "probe");
-      if (outcome === "applied" || outcome === "failed")
-        return outcome === "applied";
+      if (outcome !== "skipped" && outcome !== "stale")
+        return outcome !== "failed";
     }
   }, [flights, exchange]);
 
@@ -127,11 +161,8 @@ function useExchanges() {
    */
   const blank = useCallback(() => {
     flights.discard();
-    const wasOpen = !shown.current.locked;
-    shown.current = BLANK_VIEW;
-    setView(BLANK_VIEW);
-    setNotes({ error: null, locked: wasOpen });
-  }, [flights]);
+    withdraw(BLANK_VIEW, { error: null, locked: !shown.current.locked });
+  }, [flights, withdraw]);
 
   return { view, notes, busy, setNotes, exchange, refresh, blank };
 }

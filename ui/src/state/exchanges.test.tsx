@@ -2,8 +2,7 @@
 // intercambio se cruzaba con ella. Aquí el núcleo simulado es fiel: responde
 // a cada acción cuando la prueba lo decide y, como el real, una consulta de
 // estado no repite el fallo de la acción anterior.
-import { act, fireEvent, renderHook, screen } from "@testing-library/react";
-import type { Action } from "../ipc/types";
+import { act, fireEvent, screen } from "@testing-library/react";
 import {
   casesOf,
   core,
@@ -14,7 +13,7 @@ import {
   show,
   type View,
 } from "../test/harness";
-import { useController } from "./useController";
+import { elapse, heldCore, mountController as mount } from "../test/held";
 
 const cases = openView(casesOf({ can_import: true }), "source");
 const IMPORT = { type: "import", filter: "Filtro ficticio" } as const;
@@ -25,54 +24,6 @@ const refused: View = {
   error_code: "IMPORT_HEADER",
   help: { topic: "import", reason: "header" },
 };
-
-/**
- * Núcleo que retiene cada respuesta hasta que la prueba la suelta. A una
- * consulta responde con el estado vigente, sin fallo; a una acción, con lo
- * que la prueba le dé.
- */
-function heldCore(state: View) {
-  const waiting: { action: Action; release: (view: View) => void }[] = [];
-  const current = { state };
-  core.answer = (action) =>
-    new Promise<View>((resolve) => {
-      waiting.push({ action, release: resolve });
-    });
-  /** Suelta la respuesta más antigua de ese tipo. */
-  const answer = async (type: Action["type"], view?: View) => {
-    const index = waiting.findIndex((held) => held.action.type === type);
-    const [held] = waiting.splice(index, index < 0 ? 0 : 1);
-    if (!held) throw new Error(`Nadie espera ${type}`);
-    if (view)
-      current.state = { ...view, error: null, error_code: null, help: null };
-    await act(async () => {
-      held.release(view ?? current.state);
-      await Promise.resolve();
-    });
-  };
-  const inFlight = () => waiting.map((held) => held.action.type);
-  return { answer, inFlight };
-}
-
-/** Deja pasar `ms` de reloj ficticio con sus sondeos. */
-const elapse = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-
-/** Con el reloj detenido no hay más sondeo que el que la prueba deja pasar. */
-function stopClock() {
-  vi.useFakeTimers();
-  return () => {
-    vi.useRealTimers();
-  };
-}
-
-async function mount(state: View) {
-  onTestFinished(stopClock());
-  const held = heldCore(state);
-  const { result } = renderHook(() => useController());
-  await elapse(0);
-  await held.answer("status");
-  return { result, ...held };
-}
 
 it("intercambios: el rechazo de una acción y su ayuda sobreviven al sondeo", async () => {
   const { result, answer } = await mount(cases);
@@ -149,14 +100,15 @@ it("intercambios: con dos acciones de la persona a la vez, la interfaz sigue ocu
   const { result, answer } = await mount(cases);
   act(() => {
     result.current.send(IMPORT);
-    result.current.send({ type: "lock" });
+    result.current.send({ type: "list", page: 1 });
   });
   expect(result.current.busy).toBe(true);
-  await answer("lock");
-  expect(result.current.busy).toBe(true);
   await answer("import", refused);
-  expect(result.current.busy).toBe(false);
+  expect(result.current.busy).toBe(true);
   expect(result.current.view.error).toEqual(refused.error);
+  await answer("list", cases);
+  expect(result.current.busy).toBe(false);
+  expect(result.current.view.error).toBeNull();
 });
 
 it("intercambios: el fallo se retira con la siguiente acción de la persona", async () => {

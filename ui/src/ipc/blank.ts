@@ -23,3 +23,11 @@ export const BLANK_VIEW: View = {
     scan_max_pixels: 0,
   },
 };
+
+/**
+ * Lo que queda a la vista cuando la persona pide bloquear o borrar y el
+ * núcleo aún no ha respondido: la misma pantalla sin nada del almacén. No
+ * dice que esté bloqueado, porque eso solo lo sabe el núcleo; si su respuesta
+ * no llega, la cabecera sigue ofreciendo el bloqueo.
+ */
+export const WITHDRAWN_VIEW: View = { ...BLANK_VIEW, locked: false };
