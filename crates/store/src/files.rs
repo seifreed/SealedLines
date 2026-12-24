@@ -56,31 +56,31 @@ impl ExchangeFiles for DiskFiles {
             kind: ErrorKind::InvalidInput,
         })?;
         let mut temporary =
-            tempfile::NamedTempFile::new_in(parent).map_err(failed(WriteStep::Prepare))?;
+            tempfile::NamedTempFile::new_in(parent).map_err(write_failed(WriteStep::Prepare))?;
         temporary
             .write_all(bytes)
-            .map_err(failed(WriteStep::Write))?;
+            .map_err(write_failed(WriteStep::Write))?;
         temporary
             .as_file()
             .sync_all()
-            .map_err(failed(WriteStep::Confirm))?;
+            .map_err(write_failed(WriteStep::Confirm))?;
         #[cfg(not(windows))]
         {
             publish(temporary, path, bytes, rename_without_replacing)?;
             std::fs::File::open(parent)
                 .and_then(|directory| directory.sync_all())
-                .map_err(failed(WriteStep::Confirm))
+                .map_err(write_failed(WriteStep::Confirm))
         }
         #[cfg(windows)]
         {
             let temporary = temporary.into_temp_path();
-            move_without_replacing(&temporary, path).map_err(failed(WriteStep::Publish))
+            move_without_replacing(&temporary, path).map_err(write_failed(WriteStep::Publish))
         }
     }
 }
 
 /// Un fallo de escritura en `step`, con el tipo del error de E/S.
-fn failed(step: WriteStep) -> impl FnOnce(std::io::Error) -> WriteFailure {
+fn write_failed(step: WriteStep) -> impl FnOnce(std::io::Error) -> WriteFailure {
     move |error| WriteFailure {
         step,
         kind: error.kind(),
@@ -115,7 +115,7 @@ fn publish(
     match rename(temporary, path) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == ErrorKind::Unsupported => write_in_place(path, bytes),
-        Err(error) => Err(failed(WriteStep::Publish)(error)),
+        Err(error) => Err(write_failed(WriteStep::Publish)(error)),
     }
 }
 
@@ -126,8 +126,8 @@ fn publish(
 #[cfg(not(windows))]
 fn write_in_place(path: &Path, bytes: &[u8]) -> Result<(), WriteFailure> {
     create_exclusive(path, |file| {
-        file.write_all(bytes).map_err(failed(WriteStep::Write))?;
-        file.sync_all().map_err(failed(WriteStep::Confirm))
+        file.write_all(bytes).map_err(write_failed(WriteStep::Write))?;
+        file.sync_all().map_err(write_failed(WriteStep::Confirm))
     })
 }
 
@@ -143,7 +143,7 @@ fn create_exclusive(
     options.write(true).create_new(true);
     #[cfg(unix)]
     crate::privacy::owner_only(&mut options);
-    let mut file = options.open(path).map_err(failed(WriteStep::Publish))?;
+    let mut file = options.open(path).map_err(write_failed(WriteStep::Publish))?;
     let filled = fill(&mut file);
     if filled.is_err() {
         drop(file);
