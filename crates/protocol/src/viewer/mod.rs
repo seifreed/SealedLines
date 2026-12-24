@@ -242,7 +242,9 @@ impl ViewerCase {
             DeliveryKind::Initial => verify_initial_from(bytes, origin)?.delivery,
             DeliveryKind::Grant => verify(&envelope, kind, &self.key, origin)?,
         };
-        if verified.receipt_id != self.receipt_id || verified.receipt != self.receipt {
+        // El identificador es el resumen del recibo firmado, que la
+        // verificación ya cotejó: el mismo identificador es el mismo recibo.
+        if verified.receipt_id != self.receipt_id {
             return Err(delivery_rejected("receipt", Error::ReceiptConflict));
         }
         if self.applied.contains_key(&verified.outer) {
