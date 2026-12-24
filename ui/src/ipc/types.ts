@@ -102,6 +102,8 @@ export interface Preview {
   label: string | null;
   lines: Line[];
   cumulative: Line[];
+  /** Posiciones de `cumulative` que quedarían autorizadas a quien recibe. */
+  authorized: number[];
   positions: number[];
   all_visible: boolean;
   previously_denied: boolean;
@@ -178,6 +180,8 @@ export type Screen =
   | {
       type: "import";
       page: number;
+      /** Búsqueda que produjo esta lista; vacía si no se filtra. */
+      query: string;
       total: number;
       profile: ImportProfile;
       date_order: DateOrder | null;

@@ -11,16 +11,20 @@ import { RangeForm } from "./RangeForm";
 /** Revisión del archivo en memoria antes de fijar el tramo. */
 export function ImportScreen({
   screen,
-  form,
+  search,
+  span,
   send,
 }: {
   screen: ScreenOf<"import">;
-  form: Form<"import">;
+  search: Form<"search">;
+  span: Form<"span">;
   send: Send;
 }) {
   const t = useMessages().review;
   const format = useFormat();
-  const { query } = form.value;
+  // El campo enseña la búsqueda que produjo la lista hasta que se teclea
+  // otra; pasar de página pide otra página de la vigente, no de lo tecleado.
+  const typed = search.value.query ?? screen.query;
   const order = screen.date_order;
   return (
     <>
@@ -43,14 +47,14 @@ export function ImportScreen({
         className="actions"
         onSubmit={(e) => {
           e.preventDefault();
-          send({ type: "review_page", page: 0, query });
+          send({ type: "review_page", page: 0, query: typed });
         }}
       >
         <label>
           {t.search}
           <input
-            value={query}
-            onChange={(e) => form.set({ query: e.target.value })}
+            value={typed}
+            onChange={(e) => search.set({ query: e.target.value })}
             spellCheck={false}
           />
         </label>
@@ -66,12 +70,14 @@ export function ImportScreen({
         hasNext={screen.has_next}
         previous={t.previous}
         next={t.next}
-        onPage={(page) => send({ type: "review_page", page, query })}
+        onPage={(page) =>
+          send({ type: "review_page", page, query: screen.query })
+        }
       />
       <RangeForm
         bounds={screen.bounds}
         enabled={order !== null}
-        form={form}
+        form={span}
         send={send}
       />
       <button onClick={() => send({ type: "discard" })}>{t.cancel}</button>

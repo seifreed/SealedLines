@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
+  core as state,
   expectAccessible,
   importOf,
   openView,
@@ -162,16 +163,19 @@ it("F01: la búsqueda acompaña a la paginación, el tramo se envía tal cual y 
   const full = Array.from({ length: 100 }, (_, index) =>
     rowOf({ record: index + 101 }),
   );
-  const { user } = await show(
+  const page = (query: string) =>
     openView(
-      importOf({ page: 1, total: 250, rows: full, has_next: true }),
+      importOf({ page: 1, query, total: 250, rows: full, has_next: true }),
       "source",
-    ),
-  );
+    );
+  const { user } = await show(page(""));
   const search = await screen.findByLabelText<HTMLInputElement>(
     "Buscar en este archivo",
   );
+  // El núcleo devuelve la lista con la búsqueda que la produjo.
+  state.view = page("ficticio");
   await user.type(search, "ficticio{Enter}");
+  expect(search.value).toBe("ficticio");
   await user.click(screen.getByRole("button", { name: "Siguiente" }));
   await user.click(screen.getByRole("button", { name: "Anterior" }));
   const start = screen.getByLabelText<HTMLInputElement>("Primer registro");
@@ -216,6 +220,38 @@ it("F01: la búsqueda acompaña a la paginación, el tramo se envía tal cual y 
     screen.getByRole<HTMLButtonElement>("button", { name: "Siguiente" })
       .disabled,
   ).toBe(true);
+});
+
+it("F01: pasar de página pide la búsqueda que produjo la lista, no lo que haya tecleado sin enviar", async () => {
+  const { user } = await show(
+    openView(importOf({ query: "iris", total: 250, has_next: true }), "source"),
+  );
+  const search = await screen.findByLabelText<HTMLInputElement>(
+    "Buscar en este archivo",
+  );
+  // El campo enseña la búsqueda vigente.
+  expect(search.value).toBe("iris");
+  await user.clear(search);
+  await user.type(search, "sin enviar");
+  await user.click(screen.getByRole("button", { name: "Siguiente" }));
+  expect(requested()).toEqual([
+    { type: "review_page", page: 1, query: "iris" },
+  ]);
+  // Lo tecleado sigue en el campo: es de esta misma lista.
+  expect(search.value).toBe("sin enviar");
+});
+
+it("F01: cuando el núcleo cambia la búsqueda vigente, el campo la enseña y olvida lo tecleado", async () => {
+  const { user } = await show(
+    openView(importOf({ query: "iris", total: 250 }), "source"),
+  );
+  const search = await screen.findByLabelText<HTMLInputElement>(
+    "Buscar en este archivo",
+  );
+  await user.type(search, " y algo más");
+  // Marcar una barrera rehace la lista sin filtro.
+  await project(openView(importOf({ query: "", total: 250 }), "source"));
+  expect(search.value).toBe("");
 });
 
 it("F01: el tramo empieza y se acota donde dice el núcleo, no donde suponga la interfaz", async () => {

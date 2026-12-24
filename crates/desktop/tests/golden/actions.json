@@ -1,0 +1,160 @@
+{
+  "status": {
+    "type": "status"
+  },
+  "interact": {
+    "type": "interact"
+  },
+  "home": {
+    "type": "home"
+  },
+  "lock": {
+    "type": "lock"
+  },
+  "select_mode": {
+    "type": "select_mode",
+    "mode": "viewer"
+  },
+  "unlock": {
+    "type": "unlock",
+    "phrase": "frase",
+    "confirmation": "otra"
+  },
+  "list": {
+    "type": "list",
+    "page": 3
+  },
+  "open_case": {
+    "type": "open_case",
+    "id": "caso"
+  },
+  "import": {
+    "type": "import"
+  },
+  "review_page": {
+    "type": "review_page",
+    "page": 2,
+    "query": "busca"
+  },
+  "mark_barrier": {
+    "type": "mark_barrier",
+    "record": 7
+  },
+  "set_date_order": {
+    "type": "set_date_order",
+    "day_first": true
+  },
+  "prepare_range": {
+    "type": "prepare_range",
+    "start": 4,
+    "end": 9
+  },
+  "accept_range": {
+    "type": "accept_range",
+    "boundaries": true,
+    "participants": false,
+    "warnings": true
+  },
+  "preview_initial": {
+    "type": "preview_initial",
+    "label": "rótulo",
+    "slots": [
+      1,
+      5
+    ]
+  },
+  "commit": {
+    "type": "commit",
+    "preview_id": "vista",
+    "confirm_all": true,
+    "codes": true
+  },
+  "choose_exchange": {
+    "type": "choose_exchange"
+  },
+  "codes_done": {
+    "type": "codes_done"
+  },
+  "scan_start": {
+    "type": "scan_start"
+  },
+  "scan_frame": {
+    "type": "scan_frame",
+    "width": 64,
+    "height": 48,
+    "luma": "AAEC"
+  },
+  "scan_cancel": {
+    "type": "scan_cancel"
+  },
+  "accept_delivery": {
+    "type": "accept_delivery",
+    "preview_id": "vista"
+  },
+  "decide": {
+    "type": "decide",
+    "preview_id": "vista",
+    "approve": true,
+    "confirm_all": false,
+    "codes": true
+  },
+  "request": {
+    "type": "request",
+    "position": 12,
+    "codes": true
+  },
+  "compare": {
+    "type": "compare",
+    "id": "abc"
+  },
+  "cancel_request": {
+    "type": "cancel_request",
+    "position": 3
+  },
+  "reactivate_request": {
+    "type": "reactivate_request",
+    "position": 4
+  },
+  "retry": {
+    "type": "retry",
+    "operation": "op"
+  },
+  "delete": {
+    "type": "delete",
+    "confirmed": true
+  },
+  "share_again": {
+    "type": "share_again"
+  },
+  "discard": {
+    "type": "discard"
+  },
+  "demo": {
+    "type": "demo"
+  },
+  "demo_step": {
+    "type": "demo_step",
+    "approve": false
+  },
+  "demo_check": {
+    "type": "demo_check",
+    "different_receipt": true
+  },
+  "demo_recipient": {
+    "type": "demo_recipient"
+  },
+  "panic": {
+    "type": "panic",
+    "scope": "current",
+    "confirmed": true
+  },
+  "set_duress": {
+    "type": "set_duress",
+    "current": "a",
+    "phrase": "b",
+    "confirmation": "c"
+  },
+  "clear_duress": {
+    "type": "clear_duress"
+  }
+}

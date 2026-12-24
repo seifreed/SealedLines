@@ -5,6 +5,7 @@ import {
   emit,
   expectAccessible,
   openView,
+  previewOf,
   revealed,
   show,
   core as state,
@@ -75,7 +76,7 @@ it("V22: la vista cubierta es accesible y solo se descubre cuando el núcleo res
   await screen.findByRole("checkbox");
 });
 
-it("V22: la cubierta conserva lo marcado; cambiar de pantalla lo descarta y bloquear borra lo escrito", async () => {
+it("V22: la cubierta conserva lo marcado; revisar la entrega lo descarta y bloquear borra lo escrito", async () => {
   await show(draft);
   const label = "Etiqueta privada del destinatario";
   fireEvent.click(await screen.findByRole("checkbox"));
@@ -92,11 +93,10 @@ it("V22: la cubierta conserva lo marcado; cambiar de pantalla lo descarta y bloq
   expect(screen.getByLabelText<HTMLInputElement>(label).value).toBe(
     "Redacción A",
   );
-  // Otra pantalla descarta la selección, pero no la etiqueta ya escrita.
-  await project(
-    openView({ type: "cases", page: 0, cases: [], has_next: false }, "source"),
-  );
-  await screen.findByRole("heading", { name: "Tus expedientes" });
+  // Revisar la entrega y volver descarta la selección, pero no la etiqueta:
+  // el borrador sigue siendo el mismo.
+  await project(openView({ type: "preview", preview: previewOf() }, "source"));
+  await screen.findByRole("heading", { name: "Lo que podrá leer" });
   await project(draft);
   expect((await screen.findByRole<HTMLInputElement>("checkbox")).checked).toBe(
     false,

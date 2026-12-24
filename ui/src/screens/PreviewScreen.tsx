@@ -85,9 +85,7 @@ function PreviewLines({ preview: p }: { preview: Preview }) {
             lines={p.cumulative}
             newPositions={p.positions}
             source
-            authorizedPositions={p.cumulative
-              .filter((line) => line.kind === "revealed")
-              .map((line) => line.position)}
+            authorizedPositions={p.authorized}
           />
         </section>
       )}

@@ -193,6 +193,7 @@ export function previewOf(overrides: Partial<Preview> = {}): Preview {
     label: "Destino ficticio",
     lines: [],
     cumulative: [],
+    authorized: [],
     positions: [2],
     all_visible: false,
     previously_denied: false,
@@ -253,6 +254,7 @@ export function importOf(
   return {
     type: "import",
     page: 0,
+    query: "",
     total: 1,
     profile: "android",
     date_order: "day_month",

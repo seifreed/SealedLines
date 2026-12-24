@@ -51,6 +51,7 @@ impl Controller {
         );
         self.display.screen = Screen::Import {
             page,
+            query: query.to_owned(),
             total: import.records().len(),
             profile: import.profile().into(),
             date_order: import.date_order().map(Into::into),

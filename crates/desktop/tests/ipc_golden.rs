@@ -2,6 +2,11 @@
 //! (`Action`). Cualquier cambio de etiqueta, campo o valor por omisión rompe
 //! esta prueba antes de llegar a la interfaz. Lo que la interfaz recibe está en
 //! `ipc_golden_views.rs` y los conjuntos cerrados en `ipc_golden_sets.rs`.
+//! Cada acción es además una entrada de `golden/actions.json`, la dorada
+//! compartida con la que las pruebas de la interfaz comparan lo que su tipo
+//! `Action` permite enviar (decisión 0030).
+mod shared;
+
 use sealedlines_desktop::{Action, DesktopMode, WipeScope, payload};
 
 type Check = fn(&Action) -> bool;
@@ -177,6 +182,21 @@ const ACTIONS: [(&str, Check); 38] = [
 
 fn parse(json: &str) -> Result<Action, serde_json::Error> {
     serde_json::from_str(json)
+}
+
+/// Cada acción es, por su nombre, una entrada de la dorada compartida, y la
+/// dorada no trae ninguna que el núcleo no lea.
+#[test]
+fn ipc_golden_shared_actions_are_the_ones_read_here() {
+    let shared = shared::read(include_str!("golden/actions.json"));
+    let mut names = Vec::new();
+    for (json, _) in ACTIONS {
+        let name = parse(json).map(|action| action.name()).unwrap_or_default();
+        assert_eq!(shared.entry(name), &shared::value(json), "{json}");
+        names.push(name);
+    }
+    names.sort_unstable();
+    assert_eq!(shared.names(), names);
 }
 
 #[test]

@@ -1,7 +1,7 @@
 // Todo lo que el núcleo dice a la persona, con los datos de muestra de la
-// prueba dorada `crates/desktop/tests/ipc_golden_text.rs`. `every` no compila
-// si a una lista le falta una clave de `ipc/text.ts`; `contract.text.test.ts`
-// comprueba que cada lista es, letra a letra, la de la dorada.
+// dorada compartida `crates/desktop/tests/golden/text.json`. `every` no
+// compila si a una lista le falta una clave de `ipc/text.ts`;
+// `contract.text.test.ts` comprueba que cada lista es la de la dorada.
 import type { ImportWarning, Notice, Refusal, Rejection } from "../ipc/text";
 
 /** Mensaje con clave, o advertencia que es su propia clave. */
