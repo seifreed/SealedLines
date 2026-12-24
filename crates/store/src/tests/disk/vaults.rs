@@ -43,14 +43,8 @@ impl TwoVaults {
     pub(super) fn deliver(&mut self, draft: SourceCase, slots: &[u16]) -> String {
         let preview = draft.preview_initial_now(slots).unwrap();
         let path = self.path("initial.slines");
-        let result = commit_initial(
-            &mut self.source,
-            draft,
-            preview,
-            Some(Output::File(&path)),
-            false,
-        )
-        .unwrap();
+        let result =
+            commit_initial(&mut self.source, draft, preview, Output::File(&path), false).unwrap();
         let ExportResult::Written { receipt_id: id, .. } = result else {
             panic!("Se debe crear la entrega");
         };

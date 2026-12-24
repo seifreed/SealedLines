@@ -3,8 +3,8 @@ use crate::tests::compose::ByStoredText as _;
 use crate::tests::shared::{assert_clean, capture, private_temp as directory};
 use crate::{
     tests::compose::{
-        accept_grant, accept_initial, commit_initial, decide_request, make_request, read_bounded,
-        read_exchange, read_transcript, retry_export,
+        accept_grant, accept_initial, commit_initial, decide_request, deny_request, make_request,
+        read_bounded, read_exchange, read_transcript, retry_export,
     },
     vault::{SourceVault, ViewerVault},
 };

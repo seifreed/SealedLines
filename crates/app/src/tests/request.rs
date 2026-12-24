@@ -70,7 +70,7 @@ fn request_written_to_a_file_is_the_reserved_one_and_is_marked() {
 fn request_shown_as_codes_is_reserved_and_writes_no_file() {
     let mut desk = Desk::new();
     let (id, position) = (desk.id.clone(), desk.position(1));
-    let result = make_request(&mut desk.viewer_ports(), &id, position, Some(Output::Codes));
+    let result = make_request(&mut desk.viewer_ports(), &id, position, Output::Codes);
     let Ok(ExportResult::Reserved { operation_id, .. }) = result else {
         panic!("La petición debe quedar reservada: {result:?}");
     };
@@ -97,7 +97,7 @@ fn request_refused_reserves_and_saves_nothing() {
     let mut desk = Desk::new();
     let (id, exposed) = (desk.id.clone(), desk.position(3));
     let before = desk.viewer.load_viewer(&id).unwrap().revision();
-    let output = Some(Output::File(Path::new(REQUEST)));
+    let output = Output::File(Path::new(REQUEST));
     let result = make_request(&mut desk.viewer_ports(), &id, exposed, output);
     assert_eq!(result, Err(Error::AlreadyExposed.into()));
     assert!(desk.viewer.outputs(&id).unwrap().is_empty());
@@ -115,7 +115,7 @@ fn request_whose_file_cannot_be_written_stays_pending() {
         crate::ports::WriteStep::Write,
         std::io::ErrorKind::StorageFull,
     );
-    let output = Some(Output::File(Path::new(REQUEST)));
+    let output = Output::File(Path::new(REQUEST));
     let result = make_request(&mut desk.viewer_ports(), &id, position, output);
     assert!(matches!(result, Ok(ExportResult::Pending { .. })));
     let outputs = desk.viewer.outputs(&id).unwrap();
@@ -166,7 +166,7 @@ fn comparison_is_saved_whether_it_matches_or_not() {
 fn request_file_that_already_exists_is_not_replaced() {
     let mut desk = Desk::new();
     let (id, position) = (desk.id.clone(), desk.position(1));
-    let taken = Some(Output::File(Path::new(super::desk::INITIAL)));
+    let taken = Output::File(Path::new(super::desk::INITIAL));
     let before = desk.files.contents(Path::new(super::desk::INITIAL));
     let result = make_request(&mut desk.viewer_ports(), &id, position, taken);
     assert!(matches!(result, Ok(ExportResult::Pending { .. })));

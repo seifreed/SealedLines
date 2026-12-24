@@ -17,16 +17,13 @@ pub fn check_request(store: &dyn ViewerStore, id: &str, position: u16) -> Result
 }
 
 /// Crea la petición de `position`, la compromete en el almacén y la saca por
-/// el medio elegido. Sin medio, la persona canceló.
+/// el medio elegido.
 pub fn make_request(
     ports: &mut Exchange<'_, dyn ViewerStore + '_>,
     id: &str,
     position: u16,
-    output: Option<Output<'_>>,
+    output: Output<'_>,
 ) -> Result<ExportResult, AppError> {
-    let Some(output) = output else {
-        return Ok(ExportResult::Cancelled);
-    };
     let mut case = ports.store.load_viewer(id)?;
     let bytes = case.make_request(position, ports.entropy)?;
     fits(output, bytes.len())?;

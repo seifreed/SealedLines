@@ -55,7 +55,7 @@ impl Bench {
     /// Emite la entrega inicial hacia `path`.
     pub(super) fn commit(&mut self, path: &Path) -> ExportResult {
         let (source, preview) = self.reviewed();
-        self.issue(source, preview, Some(Output::File(path)), false)
+        self.issue(source, preview, Output::File(path), false)
             .unwrap()
     }
     /// [`commit_initial`] sobre el banco, con un trabajo previo cualquiera.
@@ -63,7 +63,7 @@ impl Bench {
         &mut self,
         source: SourceCase,
         preview: SourcePreview,
-        output: Option<Output<'_>>,
+        output: Output<'_>,
         confirm_all: bool,
     ) -> Result<ExportResult, AppError> {
         let mut drafting = Drafting::default();
@@ -84,13 +84,7 @@ impl Bench {
             clock: &self.clock,
             entropy: &mut self.entropy,
         };
-        retry_export(
-            &mut ports,
-            id,
-            &OperationId::initial(),
-            Some(Output::File(path)),
-        )
-        .unwrap()
+        retry_export(&mut ports, id, &OperationId::initial(), Output::File(path)).unwrap()
     }
 }
 pub(super) fn pending_id(result: ExportResult) -> String {

@@ -240,6 +240,14 @@ impl Controller {
         );
         self.display.notice = Some(Notice::ExportCancelled);
     }
+    /// La persona cerró el diálogo de guardar una salida que no se pierde
+    /// por ello (la entrega inicial, una repetición o una petición): se dice
+    /// y se vuelve a aquello de lo que salió, sin comprometer nada. La
+    /// cancelación no llega a los casos de uso: solo la conoce quien pregunta.
+    pub(super) fn cancel_export(&mut self) -> Result<(), Failure> {
+        self.export_cancelled();
+        self.back_from_review()
+    }
     /// Cierra una exportación y enseña lo que toca. De cada una queda un
     /// solo evento, de quien sabe lo ocurrido: el archivo escrito o pendiente
     /// lo anota la aplicación; los códigos, quien los enseña; la negativa,
@@ -247,10 +255,6 @@ impl Controller {
     /// cerró el diálogo sin elegir dónde guardar.
     pub(super) fn finish_export(&mut self, result: ExportResult) -> Result<(), Failure> {
         match result {
-            ExportResult::Cancelled => {
-                self.export_cancelled();
-                self.back_from_review()?;
-            }
             ExportResult::Denied => {
                 self.display.notice = Some(Notice::RequestDenied);
                 self.open_case(self.id()?)?;

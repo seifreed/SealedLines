@@ -126,7 +126,7 @@ impl Stores {
             &mut drafting,
             source,
             preview,
-            Some(Output::File(&file)),
+            Output::File(&file),
             false,
         )
         .unwrap();
@@ -148,7 +148,7 @@ impl Stores {
             &mut ports(&mut *self.viewer, &clock(), &mut self.entropy),
             &receipt_id,
             issued.requested,
-            Some(Output::File(&file)),
+            Output::File(&file),
         )
         .unwrap();
         written(result, &file);

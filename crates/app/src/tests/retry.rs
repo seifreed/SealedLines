@@ -49,7 +49,7 @@ fn retry(
         clock: &desk.clock,
         entropy: &mut desk.entropy,
     };
-    retry_export(&mut ports, &id, operation_id, Some(output))
+    retry_export(&mut ports, &id, operation_id, output)
 }
 
 #[test]

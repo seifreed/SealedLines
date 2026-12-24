@@ -23,7 +23,7 @@ fn written_request() -> WrittenRequest {
     vault.save_viewer(&case, None).unwrap();
     let first = temp.path().join("request.slines");
     let ExportResult::Written { operation_id, .. } =
-        make_request(&mut vault, &id, 1, Some(Output::File(&first))).unwrap()
+        make_request(&mut vault, &id, 1, Output::File(&first)).unwrap()
     else {
         panic!("La petición debe quedar escrita");
     };
@@ -58,7 +58,7 @@ fn assert_retry_mismatch_logged(
         .unwrap();
     let copy = temp.path().join("copy.slines");
     let (result, events) =
-        capture_all(|| retry_export(&mut vault, &id, &operation_id, Some(Output::File(&copy))));
+        capture_all(|| retry_export(&mut vault, &id, &operation_id, Output::File(&copy)));
     assert_eq!(result, Err(AppError::Protocol(error)), "{step}");
     assert!(!copy.exists());
     let high = loud(&events);
@@ -127,9 +127,8 @@ fn unmarked_initial(
     let preview = draft.preview_initial_now(&[2]).unwrap();
     vault.connection.execute_batch("CREATE TRIGGER synthetic_mark_failure BEFORE UPDATE ON outbox BEGIN SELECT RAISE(FAIL,'synthetic'); END;").unwrap();
     let first = root.join("initial.slines");
-    let (result, events) = capture(|| {
-        commit_initial(vault, draft, preview, Some(Output::File(&first)), false).unwrap()
-    });
+    let (result, events) =
+        capture(|| commit_initial(vault, draft, preview, Output::File(&first), false).unwrap());
     vault
         .connection
         .execute_batch("DROP TRIGGER synthetic_mark_failure;")
@@ -175,8 +174,7 @@ fn log_reserved_output_that_was_altered_is_one_error_and_writes_no_file() {
         .execute("UPDATE outbox SET bytes=x'7b7d'", [])
         .unwrap();
     let copy = root.join("copy.slines");
-    let (result, events) =
-        capture(|| retry_export(vault, id, "initial", Some(Output::File(&copy))));
+    let (result, events) = capture(|| retry_export(vault, id, "initial", Output::File(&copy)));
     assert_eq!(
         result,
         Err(sealedlines_app::AppError::Protocol(

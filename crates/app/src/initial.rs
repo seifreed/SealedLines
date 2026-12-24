@@ -76,12 +76,9 @@ pub fn commit_initial(
     drafting: &mut Drafting,
     mut source: SourceCase,
     preview: SourcePreview,
-    output: Option<Output<'_>>,
+    output: Output<'_>,
     confirm_all: bool,
 ) -> Result<ExportResult, AppError> {
-    let Some(output) = output else {
-        return Ok(ExportResult::Cancelled);
-    };
     check_initial(&*ports.store, &source, &preview, confirm_all)?;
     let issued = source.approve(preview, confirm_all, ports.clock.now())?;
     let result = commit(ports, &source, &issued, output)?;

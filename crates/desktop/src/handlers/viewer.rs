@@ -12,7 +12,7 @@ use super::super::{
 };
 use super::{Asked, Outgoing, Unanswered, destination_taken};
 use sealedlines_app::{
-    self as app, ExportResult,
+    self as app,
     import::{DeliveryKind, IncomingDelivery},
 };
 use sealedlines_protocol::{Comparison, Error};
@@ -82,7 +82,7 @@ impl Controller {
         let destination = match asked {
             Asked::To(destination) => destination,
             Asked::Not(Unanswered::Cancelled) => {
-                return self.finish_export(ExportResult::Cancelled);
+                return self.cancel_export();
             }
             Asked::Not(Unanswered::Taken) => return Err(destination_taken()),
         };
@@ -91,7 +91,7 @@ impl Controller {
             &mut self.viewer_exchange()?,
             id,
             position,
-            Some(destination.output()),
+            destination.output(),
         )?;
         self.finish_export(result)
     }

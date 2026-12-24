@@ -9,11 +9,11 @@ use super::{
 use sealedlines_protocol::{Issued, SourceCase, codes};
 use std::path::Path;
 
-/// Cómo terminó una salida revisada por la persona.
+/// Cómo terminó una salida revisada por la persona, una vez elegido el
+/// medio. Que la persona cancele antes de elegirlo no llega aquí: lo sabe
+/// quien le pregunta.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ExportResult {
-    /// La persona canceló antes de comprometer nada.
-    Cancelled,
     /// La fuente denegó la petición: no hay salida.
     Denied,
     /// Archivo escrito y anotado.

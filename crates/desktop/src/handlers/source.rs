@@ -13,7 +13,7 @@ use super::super::{
 };
 use super::{Asked, Outgoing, Unanswered, destination_taken};
 use sealedlines_app::policy::Validity;
-use sealedlines_app::{self as app, ExportResult, OperationId, grant::RequestPreview};
+use sealedlines_app::{self as app, OperationId, grant::RequestPreview};
 use sealedlines_protocol::{Decision, SourceCase, SourcePreview};
 
 /// Lo que emite `commit`: una entrega inicial revisada o una salida ya
@@ -109,12 +109,12 @@ impl Controller {
         let destination = match asked {
             Asked::To(destination) => destination,
             Asked::Not(Unanswered::Cancelled) => {
-                return self.finish_export(ExportResult::Cancelled);
+                return self.cancel_export();
             }
             Asked::Not(Unanswered::Taken) => return Err(destination_taken()),
         };
         self.in_time(validity)?;
-        let output = Some(destination.output());
+        let output = destination.output();
         let result = match emission {
             Emission::Initial { source, preview } => {
                 let (mut ports, drafting) = self.issuing()?;

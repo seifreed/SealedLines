@@ -85,7 +85,7 @@ impl Desk {
     /// Devuelve la salida reservada y sus bytes.
     pub(super) fn ask(&mut self, ordinal: u16, path: &str) -> (OperationId, Vec<u8>) {
         let (id, position) = (self.id.clone(), self.position(ordinal));
-        let output = Some(Output::File(Path::new(path)));
+        let output = Output::File(Path::new(path));
         let result = make_request(&mut self.viewer_ports(), &id, position, output).unwrap();
         let (_, operation_id) = written(result);
         let bytes = self.viewer.reserved(&id, &operation_id).unwrap();

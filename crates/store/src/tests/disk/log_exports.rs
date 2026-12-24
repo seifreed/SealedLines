@@ -12,24 +12,11 @@ fn source_vault() -> (tempfile::TempDir, SourceVault) {
 fn delivered(vault: &mut SourceVault, path: &Path) -> String {
     let draft = source();
     let preview = draft.preview_initial_now(&[3]).unwrap();
-    let result = commit_initial(vault, draft, preview, Some(Output::File(path)), false).unwrap();
+    let result = commit_initial(vault, draft, preview, Output::File(path), false).unwrap();
     let ExportResult::Written { receipt_id: id, .. } = result else {
         panic!("Se debe crear la entrega");
     };
     id
-}
-
-/// Emisión cancelada: no ha ocurrido nada y nada se registra.
-#[test]
-fn log_cancelled_initial_is_silent() {
-    let _serial = crate::test_support::TEST_LOCK.lock();
-    let (_directory, mut vault) = source_vault();
-    let vault = &mut vault;
-    let draft = source();
-    let preview = draft.preview_initial_now(&[3]).unwrap();
-    let (result, events) = capture(|| commit_initial(vault, draft, preview, None, false).unwrap());
-    assert_eq!(result, ExportResult::Cancelled);
-    assert!(events.is_empty(), "{events:?}");
 }
 
 /// Emisión escrita: la reserva y un único evento de la aplicación, con el
@@ -44,7 +31,7 @@ fn log_written_initial_is_the_reserve_and_one_app_event_with_the_file_size() {
     let draft = source();
     let preview = draft.preview_initial_now(&[3]).unwrap();
     let (result, events) =
-        capture(|| commit_initial(vault, draft, preview, Some(Output::File(path)), false).unwrap());
+        capture(|| commit_initial(vault, draft, preview, Output::File(path), false).unwrap());
     let ExportResult::Written { .. } = result else {
         panic!("Se debe crear la entrega");
     };
@@ -77,7 +64,7 @@ fn log_retry_onto_an_existing_file_is_one_overwrite_refusal_warning() {
     let id = delivered(vault, path);
     let id = id.as_str();
     let (result, events) =
-        capture(|| retry_export(vault, id, "initial", Some(Output::File(path))).unwrap());
+        capture(|| retry_export(vault, id, "initial", Output::File(path)).unwrap());
     assert!(matches!(result, ExportResult::Pending { .. }));
     assert_clean(&events);
     let refused = named(&events, "file.overwrite_refused");
@@ -100,7 +87,7 @@ fn log_retry_into_a_missing_folder_is_one_pending_warning_with_step_and_kind() {
     let absent = directory.path().join("absent").join("initial.slines");
     let absent = absent.as_path();
     let (result, events) =
-        capture(|| retry_export(vault, id, "initial", Some(Output::File(absent))).unwrap());
+        capture(|| retry_export(vault, id, "initial", Output::File(absent)).unwrap());
     assert!(matches!(result, ExportResult::Pending { .. }));
     assert_clean(&events);
     let pending = named(&events, "delivery.pending");
@@ -121,8 +108,7 @@ fn log_retry_of_an_unknown_operation_is_one_outbox_warning_without_the_receipt()
     let id = id.as_str();
     let absent = directory.path().join("absent").join("initial.slines");
     let absent = absent.as_path();
-    let (result, events) =
-        capture(|| retry_export(vault, id, "desconocida", Some(Output::File(absent))));
+    let (result, events) = capture(|| retry_export(vault, id, "desconocida", Output::File(absent)));
     assert_eq!(result, Err(AppError::Vault(VaultError::Open)));
     assert_clean(&events);
     assert_eq!(events.len(), 1);

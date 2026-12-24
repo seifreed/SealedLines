@@ -95,7 +95,7 @@ fn port_preview_expired_by_the_clock_signs_and_saves_nothing() {
     let (source, preview) = bench.reviewed();
     bench.clock.advance(Duration::from_secs(120));
     assert_eq!(
-        bench.issue(source, preview, Some(Output::File(path)), false),
+        bench.issue(source, preview, Output::File(path), false),
         Err(AppError::Protocol(Error::StalePreview))
     );
     assert!(bench.store.list_cases(0).unwrap().is_empty());
@@ -110,7 +110,7 @@ fn port_preview_one_second_before_expiring_is_emitted() {
     let (source, preview) = bench.reviewed();
     bench.clock.advance(Duration::from_secs(119));
     let result = bench
-        .issue(source, preview, Some(Output::File(path)), false)
+        .issue(source, preview, Output::File(path), false)
         .unwrap();
     assert!(matches!(result, ExportResult::Written { .. }));
 }
@@ -148,7 +148,7 @@ fn delivery_too_large_for_codes_is_refused_before_committing_anything() {
     let chosen: Vec<u16> = (1..=40).collect();
     let label = "Destino ficticio".into();
     let (source, preview) = preview_initial(&mut bench.ports(), draft, label, &chosen).unwrap();
-    let (result, events) = capture(|| bench.issue(source, preview, Some(Output::Codes), true));
+    let (result, events) = capture(|| bench.issue(source, preview, Output::Codes, true));
     assert_eq!(
         result,
         Err(AppError::Codes(
