@@ -3,6 +3,8 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { run } from "./lib/process.mjs";
 import { controlled, main } from "./outdated.mjs";
 
 /**
@@ -88,4 +90,55 @@ test("la orden rechaza una opción que no conoce antes de revisar nada", async (
   assert.deepEqual(lines, [
     "Opción desconocida: --fix. Uso: outdated.mjs [--report]",
   ]);
+});
+
+// Un registro que rechaza la conexión: el puerto 9 de la propia máquina, sin reintentos.
+const NO_REGISTRY = {
+  ...process.env,
+  npm_config_registry: "http://127.0.0.1:9",
+  npm_config_fetch_retries: "0",
+  GITHUB_ACTIONS: "false",
+};
+
+/**
+ * Ejecuta la orden sin registro.
+ * @param {string[]} args
+ */
+function withoutRegistry(args) {
+  const script = fileURLToPath(new URL("outdated.mjs", import.meta.url));
+  return run(process.execPath, [script, ...args], {
+    cwd: fileURLToPath(new URL("..", import.meta.url)),
+    env: NO_REGISTRY,
+  });
+}
+
+/**
+ * Líneas escritas, con el código de sistema del rechazo de conexión sustituido: lo demás es fijo.
+ * @param {string} text
+ */
+const written = (text) =>
+  text
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\(E[A-Z_]+\)$/, "(código)"));
+
+const UNCHECKED = [
+  "raíz: npm outdated no pudo consultar el registro (código)",
+  "verify: npm outdated no pudo consultar el registro (código)",
+  "lint: npm outdated no pudo consultar el registro (código)",
+  "Dependencias de npm: 3 consultas al registro no se pudieron hacer; no se da nada por al día.",
+];
+
+test("sin registro la orden falla y dice que no pudo consultar", () => {
+  const result = withoutRegistry([]);
+  assert.equal(result.status, 1);
+  assert.deepEqual(written(result.stderr), UNCHECKED);
+  assert.equal(result.stdout, "");
+});
+
+test("sin registro el informe avisa de la consulta fallida y no da nada por al día", () => {
+  const result = withoutRegistry(["--report"]);
+  assert.equal(result.status, 0);
+  assert.deepEqual(written(result.stdout), UNCHECKED);
+  assert.equal(result.stderr, "");
 });

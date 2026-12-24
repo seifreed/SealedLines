@@ -8,7 +8,7 @@ import { isRecord, requireRecord } from "../lib/json.mjs";
  * @typedef {object} Entry
  * @property {string} [current] Versión instalada; falta si el paquete no está instalado.
  * @property {string} [wanted] Última versión que admite el rango declarado.
- * @property {string} [latest] Última versión publicada.
+ * @property {string} latest Última versión publicada.
  */
 
 /**
@@ -61,15 +61,31 @@ const SECTIONS = ["dependencies", "devDependencies", "optionalDependencies"];
  */
 const isEntry = (value) =>
   isRecord(value) &&
-  [value.current, value.wanted, value.latest].every((version) =>
+  typeof value.latest === "string" &&
+  [value.current, value.wanted].every((version) =>
     ["string", "undefined"].includes(typeof version),
+  );
+
+/** Clave bajo la que npm devuelve su propio fallo en lugar del listado. */
+const FAILURE = "error";
+
+/**
+ * Error con el que se rechaza una consulta que npm no llegó a hacer (sin red, registro caído…).
+ * Solo cita el código de npm: su resumen puede llevar direcciones y rutas.
+ * @param {Record<string, unknown>} failure Lo que npm puso bajo `error`.
+ * @returns {Error}
+ */
+const unreachable = ({ code }) =>
+  new Error(
+    `npm outdated no pudo consultar el registro (${typeof code === "string" ? code : "sin código"})`,
   );
 
 /**
  * Interpreta la salida de `npm outdated --json`.
  * @param {string} stdout Salida de la orden; vacía si todo está al día.
  * @returns {[name: string, entry: Entry][]} Paquetes con versiones más nuevas, en el orden de npm.
- * @throws {Error} Si la salida no es el objeto de paquetes que npm documenta.
+ * @throws {Error} Si npm devolvió su propio fallo o la salida no es el objeto de paquetes que
+ *   documenta. Sin registro npm escribe `{"error": {…}}`, que no es un paquete atrasado.
  */
 export function parseOutdated(stdout) {
   /** @type {unknown} */
@@ -77,9 +93,9 @@ export function parseOutdated(stdout) {
   if (!isRecord(listed))
     throw new Error("npm outdated no devolvió un objeto de paquetes");
   return Object.entries(listed).map(([name, entry]) => {
-    if (!isEntry(entry))
-      throw new Error(`npm outdated: entrada inesperada para ${name}`);
-    return [name, entry];
+    if (isEntry(entry)) return [name, entry];
+    if (name === FAILURE && isRecord(entry)) throw unreachable(entry);
+    throw new Error(`npm outdated: entrada inesperada para ${name}`);
   });
 }
 

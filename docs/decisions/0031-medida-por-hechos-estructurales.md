@@ -74,7 +74,7 @@ La regla del proyecto es «últimas versiones estables». `scripts/outdated.mjs`
 
 `check.yml` usa `report` en cada cambio y en la release: una publicación ajena posterior al commit no pone en rojo un cambio que no la causa. El flujo programado `dependencies.yml` (lunes, y a mano) ejecuta `sh scripts/dependencies.sh` sin esa variable y falla si hay algo atrasado. Los avisos de seguridad (`cargo audit`, `npm audit`) detienen siempre, también en cada cambio y en la release: publicar con una vulnerabilidad conocida no es una molestia ajena.
 
-Una consulta al registro que no llega a hacerse cuenta como atraso en el modo estricto y como aviso en `report`: no se da por al día lo que no se ha podido comprobar.
+Una consulta al registro que no llega a hacerse cuenta como atraso en el modo estricto y como aviso en `report`: no se da por al día lo que no se ha podido comprobar. Eso incluye la respuesta `{"error": …}` con la que npm contesta sin red: no es un paquete llamado `error`, y la orden lo dice con el código de npm en lugar de resumir «ninguna versión más nueva» (auditoría 5, H3).
 
 ### 6. La release ejecuta el control completo
 
