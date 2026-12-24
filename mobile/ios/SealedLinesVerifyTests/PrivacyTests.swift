@@ -61,8 +61,9 @@ struct PrivacyTests {
         #expect((manifest["NSPrivacyTrackingDomains"] as? [Any])?.isEmpty == true)
         #expect((manifest["NSPrivacyCollectedDataTypes"] as? [Any])?.isEmpty == true)
         let accessed = try #require(manifest["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
-        #expect(accessed.compactMap { $0["NSPrivacyAccessedAPIType"] as? String }.contains(
-            "NSPrivacyAccessedAPICategoryUserDefaults"))
+        #expect(Set(accessed.compactMap { $0["NSPrivacyAccessedAPIType"] as? String }) == [
+            "NSPrivacyAccessedAPICategoryUserDefaults", "NSPrivacyAccessedAPICategoryFileTimestamp",
+        ])
     }
 }
 

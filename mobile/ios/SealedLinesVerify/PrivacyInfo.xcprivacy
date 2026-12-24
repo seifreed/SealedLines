@@ -20,6 +20,17 @@
 				<string>CA92.1</string>
 			</array>
 		</dict>
+		<!-- Metadatos de archivo: solo del documento que la persona elige o entrega
+		     (que sea un archivo corriente). El ejecutable enlaza `fstat`; la
+		     aplicación no lee ni guarda fechas. -->
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>3B52.1</string>
+			</array>
+		</dict>
 	</array>
 </dict>
 </plist>
