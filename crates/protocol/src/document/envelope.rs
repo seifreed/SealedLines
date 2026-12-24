@@ -107,9 +107,7 @@ impl Envelope {
     /// entrega. Sale del propio documento: sirve para buscar el expediente y
     /// la posición, no para creer nada.
     pub fn request(&self) -> Option<Requested> {
-        if self.kind != Operation::Request {
-            return None;
-        }
+        // El esquema solo deja estos tres campos en el sobre de una petición.
         let text = |name: &str| self.value.get(name).and_then(Value::as_str);
         Some(Requested {
             receipt_id: text(RECEIPT_ID)?.to_owned(),

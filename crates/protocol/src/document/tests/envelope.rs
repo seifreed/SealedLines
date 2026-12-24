@@ -38,6 +38,44 @@ fn envelope_declares_its_receipt_its_request_and_its_positions() {
     );
 }
 
+/// Solo el sobre de una petición pide una posición: el de una entrega no se
+/// toma por una, aunque la ampliación responda a esa misma petición.
+#[test]
+fn only_the_envelope_of_a_request_asks_for_a_position() {
+    let request = |bytes: &[u8]| Envelope::read(bytes).unwrap().request();
+    assert_eq!(
+        request(REQUEST),
+        Some(Requested {
+            receipt_id: RECEIPT.into(),
+            request_id: REQUESTED.into(),
+            position: 2,
+        })
+    );
+    assert_eq!(request(INITIAL), None);
+    assert_eq!(request(GRANT), None);
+}
+
+/// El límite propio de una petición es del sobre: otro documento que diga
+/// ser una petición se rechaza por su forma, no por ese tamaño.
+#[test]
+fn request_size_limit_applies_only_to_envelopes() {
+    let long = format!(
+        r#"{{"v":1,"kind":"request","presentation":"{}"}}"#,
+        "a".repeat(REQUEST_LIMIT)
+    );
+    assert!(long.len() > REQUEST_LIMIT && long.len() <= DELIVERY_LIMIT);
+    assert_eq!(
+        read_document(Document::Envelope, long.as_bytes()).err(),
+        Some(Error::Limit)
+    );
+    let (result, events) = capture(|| read_document(Document::Delivery, long.as_bytes()));
+    assert_eq!(result.err(), Some(Error::Format));
+    let rejected = named(&events, "document.rejected");
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["reason"], "schema");
+    assert!(rejected[0].get("limit").is_none());
+}
+
 /// Texto de la primera revelación de la entrega de un sobre.
 fn first_disclosed_text(envelope: &Value) -> String {
     let (_, payload) = read_compact(envelope["delivery"].as_str().unwrap()).unwrap();
