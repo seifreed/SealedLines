@@ -329,6 +329,8 @@ struct Rooms {
     guards: Vec<(Mode, Zeroizing<String>)>,
     /// Modos cuyo almacén tiene abierto otra sesión: no se dejan destruir.
     held: Vec<Mode>,
+    /// Modos cuyo borrado no se completa, con lo que dice el almacén.
+    stuck: Vec<(Mode, VaultError)>,
     /// Operaciones que el caso de uso pidió, en orden.
     journal: Vec<GateCall>,
     /// El registro de guarda no se deja escribir, como un disco lleno.
@@ -375,6 +377,11 @@ impl MemoryGate {
         if held {
             rooms.held.push(mode);
         }
+    }
+    /// El borrado del almacén de un modo no se completa y acaba con `error`,
+    /// como un disco que no deja sobrescribir o eliminar.
+    pub fn fail_destroy(&self, mode: Mode, error: VaultError) {
+        locked(&self.rooms).stuck.push((mode, error));
     }
     /// Hace fallar, o no, la escritura del registro de guarda.
     pub fn refuse_guard(&self, refuse: bool) {
@@ -430,6 +437,9 @@ impl StoreGate for MemoryGate {
         rooms.journal.push(GateCall::Destroy(mode));
         if rooms.held.contains(&mode) {
             return Err(VaultError::Locked);
+        }
+        if let Some((_, error)) = rooms.stuck.iter().find(|(owner, _)| *owner == mode) {
+            return Err(*error);
         }
         rooms.stores.retain(|(owner, _)| *owner != mode);
         rooms.guards.retain(|(owner, _)| *owner != mode);
