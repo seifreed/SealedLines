@@ -90,6 +90,17 @@ it("un fallo propio se retira cuando el gesto que falló sale bien", async () =>
   expect(result.current.notes.error).toBeNull();
 });
 
+it("que un gesto salga bien no retira el rechazo de un intercambio: el núcleo sigue sin responder", async () => {
+  const result = await mount();
+  core.rejection = { key: "task_failed" };
+  await act(() => result.current.act({ type: "list", page: 0 }));
+  const rejected = result.current.notes;
+  act(() => {
+    result.current.showError(null);
+  });
+  expect(result.current.notes).toBe(rejected);
+});
+
 it("el rechazo de un intercambio deja de pintarse en cuanto el núcleo vuelve a responder", async () => {
   const result = await mount();
   core.rejection = { key: "task_failed" };
