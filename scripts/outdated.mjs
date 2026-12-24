@@ -11,6 +11,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseJson } from "./lib/json.mjs";
+import { rejects } from "./lib/options.mjs";
 import { run } from "./lib/process.mjs";
 import {
   SAME_VERSIONS,
@@ -126,13 +127,7 @@ function announce(behind, report) {
  * @returns {Promise<number>} Código de salida.
  */
 export async function main(args) {
-  const unknown = args.filter((arg) => !OPTIONS.includes(arg));
-  if (unknown.length > 0) {
-    console.error(
-      `Opción desconocida: ${unknown.join(" ")}. Uso: outdated.mjs [--report]`,
-    );
-    return 2;
-  }
+  if (rejects(args, OPTIONS, "outdated.mjs [--report]")) return 2;
   const report = args.includes("--report");
   const root = process.cwd();
   const broken = await controlled(root);

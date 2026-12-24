@@ -10,6 +10,7 @@ import {
 } from "./architecture/disk.mjs";
 import { measureAll } from "./architecture/index.mjs";
 import { failing, render } from "./architecture/report.mjs";
+import { rejects } from "./lib/options.mjs";
 
 const OPTIONS = ["--enforce"];
 
@@ -18,13 +19,7 @@ const OPTIONS = ["--enforce"];
  * @returns {Promise<number>} Código de salida.
  */
 export async function main(args) {
-  const unknown = args.filter((arg) => !OPTIONS.includes(arg));
-  if (unknown.length > 0) {
-    console.error(
-      `Opción desconocida: ${unknown.join(" ")}. Uso: architecture.mjs [--enforce]`,
-    );
-    return 2;
-  }
+  if (rejects(args, OPTIONS, "architecture.mjs [--enforce]")) return 2;
   const root = process.cwd();
   const packages = readPackages(root);
   const { measures, notes } = measureAll({

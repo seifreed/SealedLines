@@ -8,6 +8,7 @@ import { parseSheet, readStylesheet } from "./accessibility/css.mjs";
 import { measureSurface } from "./accessibility/pairs.mjs";
 import { SURFACES } from "./accessibility/surfaces.mjs";
 import { formatJson } from "./lib/json.mjs";
+import { rejects } from "./lib/options.mjs";
 
 /** @import { Result, Surface } from "./accessibility/pairs.mjs" */
 
@@ -34,12 +35,7 @@ export async function measure(surfaces = SURFACES) {
  * @returns {Promise<number>} Código de salida.
  */
 export async function main(args) {
-  if (args.length > 0) {
-    console.error(
-      `Opción desconocida: ${args.join(" ")}. Uso: accessibility.mjs`,
-    );
-    return 2;
-  }
+  if (rejects(args, [], "accessibility.mjs")) return 2;
   const results = await measure();
   await mkdir("artifacts", { recursive: true });
   await writeFile(

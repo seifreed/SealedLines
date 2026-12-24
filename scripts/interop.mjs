@@ -24,6 +24,7 @@ import {
   writeEnvelopes,
 } from "./interop/issuer.mjs";
 import { createReader, openDelivery } from "./interop/reader.mjs";
+import { rejects } from "./lib/options.mjs";
 
 /**
  * @import { Line } from "../verify/types.mjs"
@@ -268,9 +269,11 @@ async function checkDesktop(directory) {
 /**
  * Ensayo de ida y vuelta entre el núcleo Rust y la segunda implementación en los formatos 1 y 2,
  * y de lo que emite el escritorio contra el verificador independiente.
+ * @param {string[]} args Argumentos de la línea de órdenes; no admite ninguno.
  * @returns {Promise<number>} Código de salida.
  */
-export async function main() {
+export async function main(args) {
+  if (rejects(args, [], "interop.mjs")) return 2;
   const directory = await mkdtemp(join(tmpdir(), "sealedlines-interop-"));
   try {
     const signer = createSigner();
@@ -283,4 +286,4 @@ export async function main() {
   return 0;
 }
 
-if (import.meta.main) process.exitCode = await main();
+if (import.meta.main) process.exitCode = await main(process.argv.slice(2));

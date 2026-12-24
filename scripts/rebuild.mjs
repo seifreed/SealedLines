@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { formatJson, parseJson, requireRecord } from "./lib/json.mjs";
 import { platformTag } from "./lib/platform.mjs";
 import { outcome, run } from "./lib/process.mjs";
+import { rejects } from "./lib/options.mjs";
 
 /**
  * Reconstrucción en curso: de dónde se clona, qué revisión y cómo se limpian los motivos.
@@ -286,9 +287,11 @@ async function prepare() {
 /**
  * Compila dos clones de la revisión actual y compara ejecutable y web; deja el resultado
  * en `artifacts/rebuild.json`.
+ * @param {string[]} args Argumentos de la línea de órdenes; no admite ninguno.
  * @returns {Promise<number>} 0 si ambas compilaciones son válidas y coinciden; 1 si no.
  */
-export async function main() {
+export async function main(args) {
+  if (rejects(args, [], "rebuild.mjs")) return 2;
   const job = await prepare();
   /** @type {Result} */
   let result = {
@@ -324,4 +327,4 @@ export async function main() {
   return 0;
 }
 
-if (import.meta.main) process.exitCode = await main();
+if (import.meta.main) process.exitCode = await main(process.argv.slice(2));
