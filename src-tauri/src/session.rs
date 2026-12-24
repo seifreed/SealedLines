@@ -256,26 +256,43 @@ impl Shared {
         Step::Done(Box::new(view))
     }
 
-    /// Hace la pregunta de una acción y devuelve lo que la persona eligió.
-    /// Antes vuelve a tomar el controlador un instante, aplica la revocación
-    /// que hubiera pendiente y pregunta al núcleo si sigue esperando la
-    /// respuesta. No se guía por la marca: entre las dos mitades pudo
-    /// recogerla el vigilante, o cerrar la sesión una acción que protege, y
-    /// la marca ya no diría nada. Si el núcleo ya no espera, no se pregunta
-    /// y la segunda mitad responde «bloqueado», como si la persona hubiera
-    /// cerrado el diálogo.
+    /// Hace la pregunta de una acción y devuelve lo que la persona eligió,
+    /// si el núcleo la sigue esperando y no ha llegado ninguna revocación.
     ///
-    /// El diálogo se abre con el controlador ya suelto, así que una
-    /// revocación puede llegar entre esta mirada y el diálogo, igual que con
-    /// él en pantalla. El efecto es el mismo: encuentra el candado libre,
-    /// cierra el almacén en el acto y el núcleo descarta lo que la persona
-    /// elija. Lo que no ocurre es que se pregunte por una sesión que ya
-    /// constaba cerrada la última vez que se miró.
+    /// El diálogo se abre con el controlador suelto. Una revocación que
+    /// llegue a partir de aquí lo encuentra libre, cierra el almacén en el
+    /// acto, con el diálogo en pantalla, y el núcleo descarta lo que la
+    /// persona elija. Lo que no ocurre es que se pregunte por una sesión que
+    /// ya estaba cerrada, o a punto de cerrarse, la última vez que se miró.
     fn ask(&self, asking: &Asking, dialogs: &dyn Dialogs) -> Option<PathBuf> {
-        let awaited = self
-            .settled_controller(false)
-            .is_ok_and(|controller| controller.awaits(asking));
-        if !awaited {
+        let awaited = self.still_awaits(asking);
+        self.ask_unless_revoked(awaited, asking, dialogs)
+    }
+
+    /// Vuelve a tomar el controlador un instante, aplica la revocación que
+    /// hubiera pendiente y pregunta al núcleo si sigue esperando la
+    /// respuesta de `asking`. No se guía por la marca: entre las dos mitades
+    /// pudo recogerla el vigilante, o cerrar la sesión una acción que
+    /// protege, y la marca ya no diría nada. Un controlador envenenado no
+    /// espera nada.
+    fn still_awaits(&self, asking: &Asking) -> bool {
+        self.settled_controller(false)
+            .is_ok_and(|controller| controller.awaits(asking))
+    }
+
+    /// Hace la pregunta si el núcleo la esperaba (`awaited`) y, ya con el
+    /// controlador suelto, no hay ninguna revocación marcada. La marca que
+    /// se ve aquí es la de una revocación que llegó mientras se miraba, con
+    /// el controlador tomado: lo encontró ocupado y no pudo cerrar. Sin
+    /// pregunta, la segunda mitad la aplica y responde «bloqueado», como si
+    /// la persona hubiera cerrado el diálogo.
+    fn ask_unless_revoked(
+        &self,
+        awaited: bool,
+        asking: &Asking,
+        dialogs: &dyn Dialogs,
+    ) -> Option<PathBuf> {
+        if !awaited || self.revoked.load(Ordering::SeqCst) {
             return None;
         }
         asking.put_to(dialogs)

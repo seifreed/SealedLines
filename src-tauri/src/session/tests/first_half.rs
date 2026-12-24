@@ -179,6 +179,60 @@ fn revocation_applied_by_the_watchdog_before_asking_opens_no_dialog() {
     assert_eq!(dialog.opened.load(Ordering::SeqCst), 0);
 }
 
+/// Y la revocación que llega justo mientras se mira, con el controlador
+/// tomado para mirar, lo encuentra ocupado y deja la marca: se ve al
+/// soltarlo, y el diálogo tampoco se abre. La segunda mitad la aplica.
+#[test]
+fn revocation_arriving_during_the_look_before_asking_opens_no_dialog() {
+    let (_temp, root) = scratch();
+    let (shared, _trap) = trapped(root);
+    let dialog = CountedDialog::default();
+    let asking = {
+        let mut controller = shared.controller.lock().unwrap();
+        let begun = controller.begin(import());
+        let Step::Ask(asking) = shared.settle_step(&mut controller, begun) else {
+            panic!("sin revocación, la primera mitad pregunta")
+        };
+        asking
+    };
+    let awaited = {
+        let looking = shared.settled_controller(false).unwrap();
+        assert_eq!(shared.enforce_lock(), RevokeLock::Busy);
+        looking.awaits(&asking)
+    };
+    assert!(awaited, "al mirar, el núcleo aún esperaba la respuesta");
+    assert_eq!(shared.ask_unless_revoked(awaited, &asking, &dialog), None);
+    assert_eq!(dialog.opened.load(Ordering::SeqCst), 0);
+    let mut controller = shared.settled_controller(false).unwrap();
+    let view = controller.resume(asking, None);
+    assert_eq!(view.error_code, Some("UI_LOCKED"));
+    drop(controller);
+    assert!(!store_is_open(&shared));
+}
+
+/// Sin revocación ni cierre, la pregunta se hace.
+#[test]
+fn question_still_awaited_and_not_revoked_is_asked() {
+    let (_temp, root) = scratch();
+    let (shared, _trap) = trapped(root);
+    let dialog = CountedDialog::default();
+    let mut controller = shared.controller.lock().unwrap();
+    let begun = controller.begin(import());
+    let Step::Ask(asking) = shared.settle_step(&mut controller, begun) else {
+        panic!("sin revocación, la primera mitad pregunta")
+    };
+    drop(controller);
+    assert!(shared.still_awaits(&asking));
+    assert_eq!(
+        shared.ask(&asking, &dialog),
+        None,
+        "la persona no elige nada"
+    );
+    assert_eq!(dialog.opened.load(Ordering::SeqCst), 1);
+    assert_eq!(shared.ask_unless_revoked(false, &asking, &dialog), None);
+    assert_eq!(dialog.opened.load(Ordering::SeqCst), 1);
+}
+
 /// Lo mismo si la cierra una acción que protege mientras la primera espera
 /// a preguntar: bloquear retira la pregunta y el diálogo no se abre.
 #[test]
