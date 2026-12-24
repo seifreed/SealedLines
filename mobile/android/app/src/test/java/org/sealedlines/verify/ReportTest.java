@@ -71,10 +71,6 @@ class ReportTest {
         assertEquals("dcba", line.text.get(2).text);
         assertEquals("BU+200B", painted(line.alias));
         assertEquals("abcU+202Edcba", painted(line.text));
-        for (String shown : new String[] {painted(line.alias), painted(line.text)}) {
-            assertFalse(shown.contains("\u202e"));
-            assertFalse(shown.contains("\u200b"));
-        }
     }
 
     @Test

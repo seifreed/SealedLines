@@ -136,14 +136,22 @@ class ShownTest {
     @Test
     void sharedTextWithMarkedCharactersIsNotReadAsOnePlainSegment() throws JSONException {
         JSONArray cases = SHARED.getJSONArray("cases");
+        int refused = 0;
         for (int i = 0; i < cases.length(); i++) {
-            String original = cases.getJSONObject(i).getString("text");
-            if (hasMarked(original)) {
-                JSONArray raw = new JSONArray().put(new JSONObject().put("text", original));
+            JSONObject example = cases.getJSONObject(i);
+            // Qué casos llevan un carácter señalado lo dice el contrato, no lo que se prueba.
+            if (example.getJSONArray("segments").toString().contains("\"code\"")) {
+                JSONArray raw =
+                        new JSONArray().put(new JSONObject().put("text", example.getString("text")));
 
-                assertThrows(Fields.Unreadable.class, () -> Segment.read(raw));
+                assertThrows(
+                        Fields.Unreadable.class,
+                        () -> Segment.read(raw),
+                        example.getString("name"));
+                refused++;
             }
         }
+        assertTrue(refused > 0, "El contrato no trae ningún carácter señalado");
     }
 
     @Test
