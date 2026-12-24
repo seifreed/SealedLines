@@ -44,12 +44,29 @@ fn dacl(path: &Path) -> (String, Vec<Entry>) {
         &format!("(Get-Acl -LiteralPath $env:{PATH_VARIABLE}).Sddl"),
         path,
     );
+    // SDDL abrevia las cuentas conocidas (`LA` es el administrador local, que
+    // es quien ejecuta las pruebas en algunos equipos): a quién va cada
+    // entrada se pide aparte, con el identificador completo y en el mismo orden.
+    let holders = powershell(
+        &format!(
+            "(Get-Acl -LiteralPath $env:{PATH_VARIABLE}).GetAccessRules($true, $true, \
+             [System.Security.Principal.SecurityIdentifier]) | \
+             ForEach-Object {{ $_.IdentityReference.Value }}"
+        ),
+        path,
+    );
+    let holders: Vec<&str> = holders.lines().map(str::trim).collect();
     let (_, list) = sddl.split_once("D:").expect("lista discrecional");
     let (flags, entries) = list.split_once('(').unwrap_or((list, ""));
-    let entries = entries
+    let entries: Vec<&str> = entries
         .split('(')
         .filter(|entry| !entry.is_empty())
-        .map(|entry| {
+        .collect();
+    assert_eq!(entries.len(), holders.len(), "entradas y titulares: {sddl}");
+    let entries = entries
+        .into_iter()
+        .zip(holders)
+        .map(|(entry, holder)| {
             let entry = entry.split(')').next().unwrap_or_default();
             let fields: Vec<&str> = entry.split(';').collect();
             assert_eq!(fields.len(), 6, "entrada inesperada: {entry}");
@@ -57,7 +74,7 @@ fn dacl(path: &Path) -> (String, Vec<Entry>) {
                 kind: fields[0].to_owned(),
                 flags: fields[1].to_owned(),
                 rights: fields[2].to_owned(),
-                sid: fields[5].to_owned(),
+                sid: holder.to_owned(),
             }
         })
         .collect();
