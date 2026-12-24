@@ -46,7 +46,7 @@ Terminó con código 0. Recuento de esa ejecución:
 | Inventario (`npm run inventory`)                                | 466 componentes; 0 declaraciones o textos pendientes de revisión                                                 |
 | Clippy (`--workspace --all-targets --locked -- -D warnings`)    | Sin avisos                                                                                                       |
 | Pruebas Rust (`cargo test --workspace --locked`)                | 202 correctas, 0 fallidas, 3 ignoradas                                                                           |
-| Medida de arquitectura (`sh scripts/architecture.sh --enforce`) | 0 medidas incumplidas                                                                                            |
+| Medida de arquitectura (`npm run architecture -- --enforce`) | 0 medidas incumplidas                                                                                            |
 | Interoperabilidad (`npm run interop`)                           | Rust ↔ Identity Common TS correcta en los formatos v1 y v2                                                       |
 | `cargo audit`                                                   | 506 dependencias, sin vulnerabilidades conocidas                                                                 |
 | `cargo machete`                                                 | Sin dependencias sin uso                                                                                         |

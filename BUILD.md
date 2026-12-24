@@ -123,7 +123,7 @@ Para instalarla en un dispositivo o emulador con la depuración activada: `adb i
 
 ## Análisis estático
 
-El núcleo Rust se comprueba con el comando literal `cargo clippy --workspace --all-targets --locked -- -D warnings` (los lints del área de trabajo están en `deny`), con `cargo test --workspace --locked` y con `sh scripts/architecture.sh --enforce` (o `npm run architecture -- --enforce`). Los tres forman parte de `sh scripts/functional.sh`.
+El núcleo Rust se comprueba con el comando literal `cargo clippy --workspace --all-targets --locked -- -D warnings` (los lints del área de trabajo están en `deny`), con `cargo test --workspace --locked` y con `npm run architecture -- --enforce`. Los tres forman parte de `sh scripts/functional.sh`.
 
 La medida de arquitectura está en `scripts/architecture.mjs` y `scripts/architecture/`. Solo mide hechos que no dependen de cómo se llamen las cosas en el código: las dependencias que declara cada crate según `cargo metadata` (lista exacta por capa, flechas entre crates, origen en crates.io y característica `testing`), los objetivos que `cargo test` ejecuta y las huellas de los contratos congelados. Imprime una fila por medida con su criterio de la [decisión 0018](docs/decisions/0018-capas-y-crates.md), el número de incumplimientos y, debajo, cada uno. Añadir una dependencia a `protocol`, `app`, `desktop`, `store` o `mobile` exige añadirla a su lista en `scripts/architecture/dependencies.mjs`. Lo demás lo garantizan el compilador, Clippy y las pruebas; qué garantiza cada medida, qué se dejó de medir y por qué está en la [decisión 0031](docs/decisions/0031-medida-por-hechos-estructurales.md).
 
@@ -145,11 +145,11 @@ En macOS ARM64 el inventario obtiene 95,5/100 (A). El 100 no es alcanzable con d
 
 ## Releases
 
-Las releases se publican al subir una etiqueta `vX.Y.Z` que coincida con la versión de `package.json` (`.github/workflows/release.yml`):
+Las releases se publican al subir una etiqueta `vX.Y.Z` que coincida con la versión del proyecto (`.github/workflows/release.yml`). `npm run versions` exige que la declaren igual `package.json`, `verify/package.json`, sus archivos de bloqueo, `src-tauri/tauri.conf.json` (de donde sale la versión de los instaladores), el `Cargo.toml` de cada crate y el `versionName` de Android; forma parte de `sh scripts/check.sh`, y la release lo ejecuta con `--tag` antes de construir nada:
 
 ```sh
 git tag v0.1.0
 git push origin v0.1.0
 ```
 
-El flujo ejecuta primero el control completo sobre el commit etiquetado (llama a `check.yml`, con Android incluido), compila los seis destinos y construye la página de Verify con las dependencias fijadas. Solo si todo eso termina bien adjunta `.deb`, instalador NSIS y `.dmg` de cada arquitectura y `sealedlines-verify.html` junto a `SHA256SUMS`, que cubre todos los archivos y se comprueba antes de publicar, y crea la release en GitHub. Si la etiqueta no coincide con la versión o algo falla, no se publica nada. Los instaladores no llevan firma de distribución ni notarización.
+El flujo ejecuta primero el control completo sobre el commit etiquetado (llama a `check.yml`, con Android incluido), compila los seis destinos y construye la página de Verify con las dependencias fijadas; las pruebas de la página se ejecutan sobre ese mismo archivo (`SEALEDLINES_VERIFY_HTML`), no sobre otra construcción. Solo si todo eso termina bien adjunta `.deb`, instalador NSIS y `.dmg` de cada arquitectura y `sealedlines-verify.html` junto a `SHA256SUMS`, que cubre todos los archivos y se comprueba antes de publicar, y crea la release en GitHub. Si la etiqueta no coincide con la versión, algún manifiesto declara otra o algo falla, no se publica nada. Los instaladores no llevan firma de distribución ni notarización.

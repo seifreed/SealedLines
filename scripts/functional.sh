@@ -1,8 +1,10 @@
 #!/bin/sh
-# Etapa funcional de `scripts/check.sh`: formato, análisis, tipos, pruebas,
-# recetas, contratos congelados y medida de arquitectura. Se ejecuta desde la
-# raíz del repositorio; cada paso que falla detiene la etapa.
+# Etapa funcional de `scripts/check.sh`: una sola versión en todos los
+# manifiestos, formato, análisis, tipos, pruebas, recetas, contratos congelados
+# y medida de arquitectura. Se ejecuta desde la raíz del repositorio; cada paso
+# que falla detiene la etapa.
 set -eu
+npm run versions
 npm run format
 npm run lint
 npm run build
@@ -14,7 +16,7 @@ npm --prefix verify test
 npm run test:verify-html
 npm run accessibility
 npm run test:scripts
-sh scripts/architecture.sh --enforce
+npm run architecture -- --enforce
 npm run inventory
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings

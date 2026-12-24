@@ -16,7 +16,7 @@ El MVP utilizará Rust estable, Tauri 2, React, TypeScript estricto, Vite y npm.
 | `schemas`, `examples`, `tests` | Contratos públicos, ejemplos de compatibilidad y aceptación | Solo datos sintéticos. |
 | `docs`, `planning` | Decisiones, guías, estado y aceptación | No guardar trazas de datos privados. |
 
-Mantener un workspace Cargo en la raíz y un único `package-lock.json`. Las flechas de dependencia solo apuntan hacia dentro (`src-tauri` → `desktop` y `store`; `desktop` y `store` → `app` → `protocol`) y las comprueba `sh scripts/architecture.sh --enforce`: [decisión 0018](decisions/0018-capas-y-crates.md). Usar código compartido para las validaciones del visor y la autocomprobación de la fuente. Las pruebas negativas se ejecutan sin ventanas ni servidores.
+Mantener un workspace Cargo en la raíz y un único `package-lock.json`. Las flechas de dependencia solo apuntan hacia dentro (`src-tauri` → `desktop` y `store`; `desktop` y `store` → `app` → `protocol`) y las comprueba `npm run architecture -- --enforce`: [decisión 0018](decisions/0018-capas-y-crates.md). Usar código compartido para las validaciones del visor y la autocomprobación de la fuente. Las pruebas negativas se ejecutan sin ventanas ni servidores.
 
 ## 2. Tipos y sesiones
 

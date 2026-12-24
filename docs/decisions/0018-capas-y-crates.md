@@ -72,7 +72,7 @@ Todo el núcleo vivía en `sealedlines-protocol`: formato y verificación, casos
 
 Desde la [decisión 0031](0031-medida-por-hechos-estructurales.md) la medida solo conserva lo que se apoya en `cargo metadata` y en el manifiesto de contratos; el resto de esta lista lo garantizan el compilador, Clippy y las pruebas, o consta allí como no medido.
 
-`sh scripts/architecture.sh --enforce`, dentro de `sh scripts/check.sh`, mide los criterios C1–C10 y falla si alguno incumple:
+`npm run architecture -- --enforce` (hasta la auditoría 5, `sh scripts/architecture.sh --enforce`), dentro de `sh scripts/check.sh`, mide los criterios C1–C10 y falla si alguno incumple:
 
 - C1 y C2: dependencias de cada crate según `cargo metadata` contra la lista del punto 2, y crates que nombra cada archivo de producción.
 - C3: ni `std::fs`, ni `SystemTime`, ni `thread_local!` en dominio, aplicación y presentación; `Instant::now` solo en `metrics.rs`.
