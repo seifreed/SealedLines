@@ -211,3 +211,26 @@ fn port_ticket_of_another_kind_is_refused_before_the_save_dialog_opens() {
     assert_eq!(desk.dialogs.save.borrow().len(), 1);
     assert_eq!(commit(&mut desk, id).error_code, Some("UI_TICKET"));
 }
+
+/// Cancelar el diálogo de guardar la entrega inicial devuelve al borrador,
+/// que sigue en memoria: se puede revisar y emitir sin rehacer el tramo.
+#[test]
+fn port_cancelled_save_of_the_initial_delivery_returns_to_the_draft() {
+    let (mut desk, gate) = drafted();
+    let id = review(&mut desk);
+    let cancelled = desk.run(Action::Commit(Commit {
+        preview_id: id,
+        confirm_all: true,
+        codes: false,
+    }));
+    assert_eq!(cancelled.notice, Some(Notice::ExportCancelled));
+    let Screen::Draft { lines } = &cancelled.screen else {
+        panic!("Pantalla del borrador")
+    };
+    assert_eq!(revealed(lines), [1]);
+    let store = gate.store(StoreMode::Source).unwrap();
+    assert!(store.list_cases(0).unwrap().is_empty());
+    // Desde ahí se revisa de nuevo y se emite.
+    let id = review(&mut desk);
+    assert!(matches!(commit(&mut desk, id).screen, Screen::Codes { .. }));
+}

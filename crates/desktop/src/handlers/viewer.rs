@@ -9,7 +9,7 @@ use super::super::{
     session::Pending,
     view::{Notice, PreviewView, Refusal, Screen},
 };
-use super::output;
+use super::{AfterCancel, output};
 use sealedlines_app::{
     self as app,
     import::{DeliveryKind, IncomingDelivery},
@@ -71,7 +71,7 @@ impl Controller {
         // La petición creada la anuncia el dominio, que es quien la crea.
         let result =
             app::request::make_request(&mut self.viewer_exchange()?, &id, position, output)?;
-        self.finish_export(result)
+        self.finish_export(result, AfterCancel::Cases)
     }
     pub(super) fn compare(&mut self, id: &str) -> Result<(), Failure> {
         self.role(DesktopMode::Viewer)?;

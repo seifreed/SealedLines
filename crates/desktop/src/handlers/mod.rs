@@ -14,7 +14,7 @@ use super::{
     action::{Action, Medium, payload::DialogLabel},
     controller::{Controller, Dialogs, FileKind},
     failure::Failure,
-    view::Notice,
+    view::{Notice, Screen, private_lines},
 };
 use sealedlines_app::{
     self as app, ExportResult, Output, import::OpenedExchange, ports::OpenStore,
@@ -29,6 +29,17 @@ fn output(medium: Medium, path: &Option<PathBuf>) -> Option<Output<'_>> {
         Medium::File => path.as_deref().map(Output::File),
     }
 }
+/// A dónde se vuelve cuando la persona cierra el diálogo de guardar sin
+/// elegir dónde.
+#[derive(Clone, Copy)]
+enum AfterCancel {
+    /// A la lista de expedientes.
+    Cases,
+    /// Al borrador: la entrega inicial no se emitió, el borrador sigue en
+    /// memoria y la persona puede revisarla otra vez sin rehacer el tramo.
+    Draft,
+}
+
 impl Controller {
     /// Atiende una acción con el método que le corresponde. Cada acción
     /// aparece una vez y sin comodín: una nueva no compila hasta tener el
@@ -81,7 +92,7 @@ impl Controller {
     /// lo anota la aplicación; los códigos, quien los enseña; la negativa,
     /// la decisión. Aquí solo consta lo que nadie más ve: que la persona
     /// cerró el diálogo sin elegir dónde guardar.
-    fn finish_export(&mut self, result: ExportResult) -> Result<(), Failure> {
+    fn finish_export(&mut self, result: ExportResult, back: AfterCancel) -> Result<(), Failure> {
         match result {
             ExportResult::Cancelled => {
                 tracing::info!(
@@ -91,7 +102,10 @@ impl Controller {
                 );
                 self.display.notice = Some(Notice::ExportCancelled);
                 self.focus.ticket.withdraw();
-                self.list(0)?;
+                match back {
+                    AfterCancel::Cases => self.list(0)?,
+                    AfterCancel::Draft => self.show_draft()?,
+                }
             }
             ExportResult::Denied => {
                 self.display.notice = Some(Notice::RequestDenied);
@@ -114,6 +128,13 @@ impl Controller {
                 self.show_codes(receipt_id, &operation_id)?;
             }
         }
+        Ok(())
+    }
+    /// Enseña el borrador que hay en memoria.
+    fn show_draft(&mut self) -> Result<(), Failure> {
+        self.display.screen = Screen::Draft {
+            lines: private_lines(self.drafting.draft()?),
+        };
         Ok(())
     }
     /// Exige el almacén abierto y que el expediente abierto del lector admita
