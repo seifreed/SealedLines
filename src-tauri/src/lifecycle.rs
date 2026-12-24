@@ -89,8 +89,11 @@ impl PowerWatch {
             if let Some(reason) = revoking_reason(&event) {
                 shared.revoke(handle, reason);
             }
-            // El sistema espera la respuesta a estos dos, ya con la sesión
-            // revocada.
+            // El sistema espera la respuesta a estos dos. La suspensión la
+            // revocó su aviso inmediato y el cierre de sesión se acaba de
+            // revocar: en los dos casos `revoke` aguardó, con su plazo, a
+            // que una acción en curso soltara el controlador. Si el plazo
+            // se agotó consta como `session.revoke_pending`.
             let acknowledged = match event {
                 Event::Suspending(ack) => {
                     ack.done();
@@ -124,11 +127,23 @@ pub(crate) fn start(app: &mut tauri::App, shared: Arc<Shared>) {
     tauri::async_runtime::spawn(async move {
         let ready = || shared.set_monitor_ready(true);
         let revoke = |reason: &'static str| shared.revoke(&handle, reason);
-        if logind::watch_linux(ready, revoke).await.is_err() {
-            shared.set_monitor_ready(false);
-            shared.revoke(&handle, reason::MONITOR_LOST);
-        }
+        watch_session(&shared, logind::watch_linux(ready, &revoke), &revoke).await;
     });
+}
+
+/// Sigue la vigilancia de Linux hasta que se pierde. Perderla, o no llegar a
+/// establecerla, apaga el testigo que el núcleo consulta antes de abrir un
+/// almacén y revoca la sesión: sin vigilancia nadie avisaría del bloqueo.
+#[cfg(any(target_os = "linux", all(test, target_os = "macos")))]
+pub(crate) async fn watch_session(
+    shared: &Shared,
+    watching: impl Future<Output = Result<(), logind::MonitorStep>>,
+    revoke: impl Fn(&'static str),
+) {
+    if watching.await.is_err() {
+        shared.set_monitor_ready(false);
+        revoke(reason::MONITOR_LOST);
+    }
 }
 
 fn monitor_ready() {
