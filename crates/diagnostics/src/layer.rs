@@ -170,9 +170,6 @@ impl DiagnosticsLayer {
             if now.is_none_or(|now| now.duration_since(window.started) >= BURST_WINDOW) {
                 dropped = dropped.saturating_add(window.seen.saturating_sub(self.burst));
                 window.seen = 0;
-                if let Some(now) = now {
-                    window.started = now;
-                }
             }
         }
         dropped

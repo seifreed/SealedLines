@@ -64,6 +64,33 @@ fn burst_of_events_is_limited_and_announced() {
     assert!(health().suppressed >= before + 495);
 }
 
+/// El límite vale para cada ventana, no solo para la primera: pasadas
+/// varias, una ráfaga nueva dentro de una misma ventana se limita igual.
+#[test]
+fn burst_in_a_later_window_is_limited_like_the_first() {
+    let config = burst_of_five();
+    let clock = TestClock::default();
+    let ((), lines) = capture_lines_at(&config, &clock, || {
+        let emit = || tracing::warn!(event_name = "storm.later", "repetido");
+        emit();
+        clock.advance(PAST_THE_WINDOW);
+        emit();
+        clock.advance(PAST_THE_WINDOW);
+        for _ in 0..50 {
+            emit();
+        }
+    });
+    let events = events_of(&lines);
+    assert_eq!(
+        named(&events, "storm.later").len(),
+        7,
+        "uno por cada ventana anterior y cinco de la ráfaga"
+    );
+    let notice = named(&events, "log.suppressed");
+    assert_eq!(notice.len(), 1);
+    assert_eq!(notice[0]["suppressed"], 45);
+}
+
 /// Otro punto de emisión, pasada la ventana, recoge el aviso pendiente.
 #[test]
 fn discarded_events_are_reported_by_another_callsite_after_the_window() {
@@ -107,6 +134,52 @@ fn discarded_events_are_reported_on_close_when_nothing_else_is_emitted() {
     assert_eq!(notice[0]["suppressed"], 45);
     assert_eq!(notice[0]["level"], "WARN");
     assert_eq!(notice[0]["component"], "diagnostics");
+    assert_eq!(
+        notice[0]["message"],
+        "Eventos repetidos descartados por el límite de ráfaga"
+    );
+}
+
+/// Un solo evento descartado también se dice, lo recoja otro punto de
+/// emisión pasada la ventana o el cierre del registro.
+#[test]
+fn a_single_discarded_event_is_reported_too() {
+    let config = burst_of_five();
+    for another_event in [true, false] {
+        let clock = TestClock::default();
+        let ((), lines) = capture_lines_at(&config, &clock, || {
+            for _ in 0..6 {
+                tracing::error!(event_name = "storm.one", "repetido");
+            }
+            if another_event {
+                clock.advance(PAST_THE_WINDOW);
+                tracing::info!(event_name = "otro.punto", "distinto");
+            }
+        });
+        let events = events_of(&lines);
+        assert_eq!(named(&events, "storm.one").len(), 5);
+        let notice = named(&events, "log.suppressed");
+        assert_eq!(notice.len(), 1, "{another_event}");
+        assert_eq!(notice[0]["suppressed"], 1);
+    }
+}
+
+/// Un límite de cero no tendría sentido: se admite al menos un evento por
+/// punto de emisión y ventana, y solo uno.
+#[test]
+fn burst_limit_of_zero_still_admits_one_event() {
+    let config = Config {
+        burst: 0,
+        ..burst_of_five()
+    };
+    let ((), lines) = capture_lines(&config, || {
+        for _ in 0..3 {
+            tracing::error!(event_name = "storm.zero", "repetido");
+        }
+    });
+    let events = events_of(&lines);
+    assert_eq!(named(&events, "storm.zero").len(), 1);
+    assert_eq!(named(&events, "log.suppressed")[0]["suppressed"], 2);
 }
 
 /// Los contadores de lo perdido no son solo para las pruebas. Al cerrar, un
