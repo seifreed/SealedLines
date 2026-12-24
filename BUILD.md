@@ -24,7 +24,7 @@ sh scripts/check.sh
 
 `sh scripts/check.sh` es el control completo y su única definición: `npm run check` y los flujos de GitHub ejecutan ese mismo guion.
 
-Cada versión de herramienta tiene una sola fuente, y las recetas la leen con `sh scripts/version.sh <herramienta>` en lugar de repetirla: Rust en `rust-toolchain.toml`, Node en `.node-version`, npm, cargo-audit, cargo-machete, sbom-tools, ShellCheck y actionlint en `scripts/tools.properties`, y las de Android (NDK, plataforma, API mínima y JDK) en `mobile/android/gradle.properties`. Para cambiar una versión se edita ese archivo y nada más.
+Cada versión de herramienta tiene una sola fuente, y las recetas la leen con `sh scripts/version.sh <herramienta>` en lugar de repetirla: Rust en `rust-toolchain.toml`, Node en `.node-version`, npm, cargo-audit, cargo-machete, sbom-tools, ShellCheck, actionlint, el Strawberry Perl que se instala en Windows si el ejecutor no lo trae y rustup-init en `scripts/tools.properties`, y las de Android (NDK, plataforma, API mínima y JDK) en `mobile/android/gradle.properties`. Para cambiar una versión se edita ese archivo y nada más.
 
 Las herramientas de auditoría se instalan con su resolución compatible actual para evitar los paquetes retirados presentes en sus bloqueos de publicación. Las compilaciones y pruebas del **producto** siempre usan `--locked`. Consulta el soporte con `eol-cli products release rust latest --json` y `eol-cli products release nodejs latest --json`; las versiones de EOL no sustituyen las pruebas de compatibilidad.
 
@@ -54,7 +54,7 @@ cargo run --release --locked -p sealedlines-protocol --example measure
 
 `interop` genera expedientes nuevos con claves efímeras y verifica en ambos sentidos con Rust y Identity Common TS. No exporta claves privadas. `npm run accessibility` mide contra 4,5:1 cada par «texto, fondo» de las hojas de estilos de la aplicación y de la página de Verify (esta, en sus temas claro y oscuro) y produce un informe local; falla también si un color queda sin medir. No sustituye el ensayo con lector de pantalla y zoom nativo. `measure` mide diez muestras en memoria; no acredita el rendimiento de una ventana ni de otro equipo.
 
-Con Docker disponible, `sh scripts/linux-container.sh` ejecuta la etapa funcional (`sh scripts/functional.sh`, la misma del control) y el empaquetado Debian en Ubuntu 26.04 de la arquitectura del host, con las versiones de Rust, Node y npm que fija el propio commit. Solo monta código de este repositorio y evidencia sintética; usa volúmenes propios de caché. Los resultados quedan en `artifacts/linux/`. Un contenedor no acredita instalación en un escritorio limpio, bloqueo de sesión ni suspensión.
+Con Docker disponible, `sh scripts/linux-container.sh` ejecuta la etapa funcional (`sh scripts/functional.sh`, la misma del control) y el empaquetado Debian en Ubuntu 26.04 de la arquitectura del host, con las versiones de Rust, Node y npm que fija el propio commit. El instalador de Rust (rustup-init) y el archivo de Node se comprueban contra la huella SHA-256 fijada en `scripts/tools.properties` antes de ejecutarlos o extraerlos; al cambiar `.node-version` hay que añadir ahí las huellas de la versión nueva. Solo monta código de este repositorio y evidencia sintética; usa volúmenes propios de caché. Los resultados quedan en `artifacts/linux/`. Un contenedor no acredita instalación en un escritorio limpio, bloqueo de sesión ni suspensión.
 
 ## Estado de distribución
 

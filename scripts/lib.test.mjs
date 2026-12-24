@@ -14,7 +14,7 @@ import {
 } from "./lib/json.mjs";
 import { rejects } from "./lib/options.mjs";
 import { platformTag } from "./lib/platform.mjs";
-import { capture, excerpt, outcome, run } from "./lib/process.mjs";
+import { capture, excerpt, npmCommand, outcome, run } from "./lib/process.mjs";
 import { byCodeUnit, byLocale, relativePosix, walkFiles } from "./lib/walk.mjs";
 
 const ABC = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
@@ -105,6 +105,38 @@ test("capture devuelve la salida recortada o falla con motivo y extracto", () =>
   assert.throws(() => capture("orden-sintetica-inexistente", []), {
     message: "Falló orden-sintetica-inexistente  (ENOENT)",
   });
+});
+
+test("npm se lanza directo salvo en Windows, donde la orden va entera al intérprete", () => {
+  assert.deepEqual(npmCommand(["outdated", "--json"], "linux"), {
+    name: "npm",
+    args: ["outdated", "--json"],
+    shell: false,
+  });
+  assert.deepEqual(npmCommand(["outdated", "--json"], "win32"), {
+    name: "npm outdated --json",
+    args: [],
+    shell: true,
+  });
+});
+
+test("npm no admite argumentos que el intérprete podría reinterpretar", () => {
+  for (const arg of ["a b", "x&y", '"z"', "$(id)", "", "%PATH%", "a;b", "a|b"])
+    for (const platform of ["linux", "win32"])
+      assert.throws(() => npmCommand(["view", arg], platform), {
+        message: "Argumento de npm que no puede ir en una orden sin comillas",
+      });
+});
+
+test("una orden entera para el intérprete no hace avisar a Node de argumentos sin proteger", () => {
+  // Con argumentos aparte y `shell: true`, Node escribe DEP0190 en el stderr de quien lo lanza.
+  const source =
+    'const { spawnSync } = require("node:child_process");' +
+    'const r = spawnSync("echo sintetico", [], { shell: true, encoding: "utf8" });' +
+    "process.stdout.write(r.stdout.trim());";
+  const result = node(source);
+  assert.equal(result.stdout, "sintetico");
+  assert.equal(result.stderr, "");
 });
 
 test("run entrega la salida como texto y respeta las opciones", () => {

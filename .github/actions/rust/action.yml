@@ -20,12 +20,7 @@ runs:
     - name: Perl completo para compilar OpenSSL en Windows
       if: runner.os == 'Windows'
       shell: bash
-      run: |
-        # El perl de Git no trae los módulos que usa OpenSSL; se indica Strawberry Perl.
-        [ -x C:/Strawberry/perl/bin/perl.exe ] || choco install strawberryperl --no-progress -y
-        C:/Strawberry/perl/bin/perl.exe -MLocale::Maketext::Simple -e1
-        # Valor fijo: nada de lo que escribe este paso viene de fuera del repositorio.
-        echo "OPENSSL_SRC_PERL=C:/Strawberry/perl/bin/perl.exe" >> "$GITHUB_ENV"
+      run: sh scripts/windows-perl.sh
     - name: Toolchain fijado
       shell: bash
       run: rustup toolchain install
@@ -34,8 +29,4 @@ runs:
       shell: bash
       env:
         TOOLS: ${{ inputs.tools }}
-      run: |
-        # --locked: cada herramienta se compila con las dependencias de su propio Cargo.lock.
-        for tool in $TOOLS; do
-          cargo install "$tool" --version "$(sh scripts/version.sh "$tool")" --locked
-        done
+      run: sh scripts/cargo-tools.sh "$TOOLS"

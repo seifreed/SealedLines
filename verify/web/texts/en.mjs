@@ -19,6 +19,8 @@ const en = {
   initialLabel: "File you received (.slines)",
   dropHint: "You can also drag it and drop it here.",
   chosen: "File chosen: {name}",
+  chosenAmongSeveral:
+    "File chosen: {name}. You dropped several files: only this one was taken and the others were not read.",
   moreSummary: "I also have an extension or a reference to compare",
   moreHelp:
     "If you asked for more context afterwards, add the request you sent and the extension you received. Both are needed.",
