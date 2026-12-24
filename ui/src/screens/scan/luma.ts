@@ -1,5 +1,12 @@
 // Lienzo intermedio de la lectura: reduce la imagen de la cámara a luminancia.
-import { CAPTURE_SIDE, CHUNK, HAVE_CURRENT_DATA } from "../../lib/figures";
+
+/**
+ * Lado mayor de la imagen reducida que se prefiere enviar: basta para leer
+ * un código y cabe de sobra en lo que el núcleo admite.
+ */
+const CAPTURE_SIDE = 800;
+/** Píxeles que se convierten de una vez, para no desbordar la pila. */
+const CHUNK = 8192;
 
 /** Imagen reducida de la cámara: un byte de luminancia por píxel, en base64. */
 export interface LumaFrame {
@@ -37,7 +44,11 @@ export function captureLuma(
 ): LumaFrame | null {
   const width = source.videoWidth;
   const height = source.videoHeight;
-  if (source.readyState < HAVE_CURRENT_DATA || width <= 0 || height <= 0)
+  if (
+    source.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ||
+    width <= 0 ||
+    height <= 0
+  )
     return null;
   // Con los dos lados por debajo de la raíz del máximo, la imagen cabe.
   const side = Math.min(CAPTURE_SIDE, Math.floor(Math.sqrt(maxPixels)));
