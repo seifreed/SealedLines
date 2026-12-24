@@ -56,7 +56,7 @@ fn permissions_are_the_decision(desk: &mut Desk, id: &str) -> [usize; 3] {
 
 /// «Pedir el anterior»: el estado describe la posición anterior y `request`
 /// solo está cuando el núcleo aceptaría la petición.
-fn previous_is_the_decision(desk: &mut Desk, id: &str) {
+fn previous_mirrors_what_the_core_permits(desk: &mut Desk, id: &str) {
     let case = reopened(desk, id);
     let revealed = |position: u16| {
         case.lines.iter().any(
@@ -96,7 +96,7 @@ fn previous_is_the_decision(desk: &mut Desk, id: &str) {
 }
 
 /// Abrir un intercambio y leer códigos se aceptan solo si `can_exchange`.
-fn exchange_is_the_decision(desk: &mut Desk, id: &str) -> bool {
+fn exchange_mirrors_what_the_core_permits(desk: &mut Desk, id: &str) -> bool {
     let allowed = reopened(desk, id).can_exchange;
     // Sin archivo elegido: lo que se comprueba es si llega a abrir el diálogo.
     assert_eq!(accepted(desk, pick_exchange()), allowed);
@@ -152,18 +152,18 @@ fn projection_of_the_viewer_outputs_names_them_requests() {
 #[test]
 fn projection_with_a_pending_request_allows_exchanges() {
     let (mut desk, id, _, _) = pending();
-    assert!(exchange_is_the_decision(&mut desk, &id));
+    assert!(exchange_mirrors_what_the_core_permits(&mut desk, &id));
 }
 
 #[test]
-fn projection_of_the_previous_message_is_the_decision_with_a_pending_request() {
+fn projection_of_the_previous_message_mirrors_what_the_core_permits_with_a_pending_request() {
     let (mut desk, id, _, _) = pending();
-    previous_is_the_decision(&mut desk, &id);
+    previous_mirrors_what_the_core_permits(&mut desk, &id);
 }
 
 /// Se piden todas las privadas, se cancelan todas y se reactivan todas.
 #[test]
-fn projection_of_a_pending_request_is_the_decision() {
+fn projection_of_a_pending_request_mirrors_what_the_core_permits() {
     let (mut desk, id, _, case) = pending();
     let private = case.lines.len() - 1;
     assert_eq!(
@@ -205,7 +205,10 @@ fn projection_of_the_source_names_each_output() {
 #[test]
 fn projection_of_the_source_allows_exchanges() {
     let (mut desk, source) = source_after_granting();
-    assert!(exchange_is_the_decision(&mut desk, &source.receipt_id));
+    assert!(exchange_mirrors_what_the_core_permits(
+        &mut desk,
+        &source.receipt_id
+    ));
 }
 
 /// Lector con la petición ya satisfecha y su expediente abierto. Devuelve el
@@ -228,18 +231,18 @@ fn projection_of_a_satisfied_request_offers_neither_to_cancel_nor_to_reactivate(
 
 /// El 02 ya está a la vista: la anterior privada es el 01, y se pide.
 #[test]
-fn projection_of_the_previous_message_is_the_decision_with_a_satisfied_request() {
+fn projection_of_the_previous_message_mirrors_what_the_core_permits_with_a_satisfied_request() {
     let (mut desk, id, _, _, _) = satisfied();
-    previous_is_the_decision(&mut desk, &id);
+    previous_mirrors_what_the_core_permits(&mut desk, &id);
     assert_eq!(reopened(&mut desk, &id).requests.len(), 2);
 }
 
 /// Una cancelada no se pide; una satisfecha ni se cancela ni se reactiva.
 #[test]
-fn projection_of_satisfied_and_cancelled_requests_is_the_decision() {
+fn projection_of_satisfied_and_cancelled_requests_mirrors_what_the_core_permits() {
     let (mut desk, id, _, first, case) = satisfied();
     let private = case.lines.len() - 2;
-    previous_is_the_decision(&mut desk, &id);
+    previous_mirrors_what_the_core_permits(&mut desk, &id);
     desk.run(Action::CancelRequest(CancelRequest { position: first }));
     assert_eq!(
         permissions_are_the_decision(&mut desk, &id),
@@ -277,13 +280,13 @@ fn projection_with_a_mismatched_receipt_offers_no_request_and_no_exchange() {
 #[test]
 fn projection_with_a_mismatched_receipt_refuses_exchanges() {
     let (mut desk, id, _, _) = mismatched();
-    assert!(!exchange_is_the_decision(&mut desk, &id));
+    assert!(!exchange_mirrors_what_the_core_permits(&mut desk, &id));
 }
 
 #[test]
-fn projection_of_the_previous_message_is_the_decision_with_a_mismatched_receipt() {
+fn projection_of_the_previous_message_mirrors_what_the_core_permits_with_a_mismatched_receipt() {
     let (mut desk, id, _, _) = mismatched();
-    previous_is_the_decision(&mut desk, &id);
+    previous_mirrors_what_the_core_permits(&mut desk, &id);
 }
 
 /// Solo queda cancelar la petición pendiente.
@@ -301,6 +304,6 @@ fn projection_with_the_receipt_matched_again_offers_everything_back() {
     assert_eq!(permissions_are_the_decision(&mut desk, &id), [0, 1, 0]);
     let case = case_of(desk.run(Action::Compare(Compare { id: id.clone() })));
     assert_eq!(case.comparison, Some(Comparison::Matched));
-    assert!(exchange_is_the_decision(&mut desk, &id));
+    assert!(exchange_mirrors_what_the_core_permits(&mut desk, &id));
     assert_eq!(reopened(&mut desk, &id).requestable.len(), private - 1);
 }

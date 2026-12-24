@@ -14,6 +14,7 @@ use sealedlines_app::{
     cases::{CaseEntry, OpenedCase},
     drafting::Drafting,
     retry::RetryPreview,
+    session::Access,
 };
 use zeroize::Zeroizing;
 
@@ -32,7 +33,7 @@ fn summary(entry: CaseEntry) -> CaseSummary {
 
 impl Controller {
     pub(super) fn interact(&mut self) -> Result<(), Failure> {
-        self.vault()?;
+        self.require_open()?;
         Ok(())
     }
     pub(super) fn go_home(&mut self) -> Result<(), Failure> {
@@ -55,7 +56,7 @@ impl Controller {
             "Modo seleccionado"
         );
         self.display.screen = Screen::Unlock {
-            exists: app::session::store_exists(&*self.adapters.gate, mode.core()),
+            exists: app::session::store_exists(&*self.adapters.vaults, mode.core()),
         };
         Ok(())
     }
@@ -68,15 +69,16 @@ impl Controller {
             return Err(fail(UI_STATE, Refusal::LockFirst));
         }
         let mode = self.session.mode.ok_or_else(no_mode)?.core();
-        let store = app::session::open_or_create(&*self.adapters.gate, mode, phrase, confirmation)?;
+        let access = Access::over(&*self.adapters.vaults, &*self.adapters.watch);
+        let store = app::session::open_or_create(&access, mode, phrase, confirmation)?;
         self.session.vault = Some(store);
         self.display.notice = Some(Notice::VaultOpen);
         self.list(0)
     }
     pub(super) fn list(&mut self, page: usize) -> Result<(), Failure> {
-        self.focus.ticket = None;
+        self.focus.ticket.withdraw();
         self.focus.current = None;
-        let listed = app::cases::list_page(self.vault()?, page)?;
+        let listed = app::cases::list_page(self.index()?, page)?;
         self.display.screen = Screen::Cases {
             page,
             cases: listed.entries.into_iter().map(summary).collect(),
@@ -85,7 +87,7 @@ impl Controller {
         Ok(())
     }
     pub(super) fn open_case(&mut self, id: String) -> Result<(), Failure> {
-        let case = match app::cases::open_case(self.vault()?, &id)? {
+        let case = match app::cases::open_case(&self.store()?.any(), &id)? {
             OpenedCase::Source { case, outputs } => {
                 CaseView::of_source(id.clone(), &case, &outputs)
             }
@@ -94,44 +96,37 @@ impl Controller {
             }
         };
         self.focus.current = Some(id);
-        self.focus.ticket = None;
+        self.focus.ticket.withdraw();
         self.display.screen = Screen::Case { case };
         Ok(())
     }
     pub(super) fn delete(&mut self, confirmed: bool) -> Result<(), Failure> {
         let id = self.id()?;
-        app::cases::delete_case(self.vault()?, &id, confirmed)?;
-        // El almacén anuncia el borrado real; aquí solo el paso de la vista.
-        tracing::debug!(
-            target: LOG_TARGET,
-            event_name = "case.deleted",
-            confirmed,
-            "Expediente eliminado de este almacén"
-        );
+        // El borrado lo anuncia quien lo hace: el almacén.
+        app::cases::delete_case(self.index()?, &id, confirmed)?;
         self.display.notice = Some(Notice::CaseRemoved);
         self.list(0)
     }
     pub(super) fn discard(&mut self) -> Result<(), Failure> {
         self.drafting = Drafting::default();
-        self.focus.ticket = None;
+        self.focus.ticket.withdraw();
         self.list(0)
     }
     /// Ofrece el tramo de un expediente ya emitido a otro destinatario.
     pub(super) fn share_again(&mut self) -> Result<(), Failure> {
-        self.role(DesktopMode::Source)?;
         let id = self.id()?;
-        let rows = app::cases::source_lines(self.vault()?, &id)?;
+        let rows = app::cases::source_lines(self.source()?, &id)?;
         self.display.screen = Screen::Draft {
             lines: private_lines(self.drafting.offer(rows)),
         };
-        self.focus.ticket = None;
+        self.focus.ticket.withdraw();
         Ok(())
     }
     /// Vuelve a enseñar una salida reservada antes de exportarla otra vez.
     pub(super) fn retry(&mut self, operation_id: OperationId) -> Result<(), Failure> {
         let id = self.id()?;
-        let (positions, lines) = match app::retry::preview_retry(self.vault()?, &id, &operation_id)?
-        {
+        let preview = app::retry::preview_retry(&self.store()?.any(), &id, &operation_id)?;
+        let (positions, lines) = match preview {
             RetryPreview::Request { position } => (vec![position], Vec::new()),
             RetryPreview::Delivery { lines, positions } => (positions, shown_lines(lines)),
         };

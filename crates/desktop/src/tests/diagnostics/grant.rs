@@ -42,7 +42,9 @@ fn diag_discarded_grant_preview_leaves_the_position_private() {
     open_grant(&mut desk, &granted);
     desk.attempt(Action::Discard {});
     let id = granted.receipt_id.as_str();
-    let stored = probe::store(&mut desk.controller).load_viewer(id).unwrap();
+    let stored = probe::viewer_store(&mut desk.controller)
+        .load_viewer(id)
+        .unwrap();
     let asked = sealedlines_protocol::VisibleLine::Private {
         position: granted.requested,
     };
@@ -83,5 +85,18 @@ fn diag_deleted_case_is_one_info_from_the_store() {
     assert!(view.error.is_none());
     assert_eq!(info_names(&events), ["case.delete"]);
     assert_eq!(named(&events, "case.delete")[0]["rows"], 1);
-    assert_eq!(level(&events, "case.deleted"), ["DEBUG"]);
+    assert!(named(&events, "case.deleted").is_empty());
+}
+
+/// Sin la confirmación expresa no se borra nada, y lo que se dice es que
+/// falta confirmar: no es un fallo del almacén.
+#[test]
+fn diag_unconfirmed_delete_is_a_missing_confirmation_not_a_store_failure() {
+    let (mut desk, _, _) = accept_grant_on_disk();
+    let (view, events) = capture(|| desk.attempt(Action::Delete(Delete { confirmed: false })));
+    assert_eq!(view.error, Some(Refusal::ConfirmDelete));
+    assert_eq!(view.error_code, Some("UI_CONFIRMATION"));
+    let refused = named(&events, "case.delete_refused");
+    assert_eq!(refused[0]["error_code"], "UI_CONFIRMATION");
+    assert!(named(&events, "case.delete").is_empty());
 }

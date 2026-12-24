@@ -1,4 +1,5 @@
-//! Error del protocolo: un código estable y el texto que ve el usuario.
+//! Error del protocolo: el motivo de un rechazo y su código estable. El
+//! texto que lee la persona no vive aquí: lo redacta la interfaz.
 use std::fmt;
 
 /// Motivo por el que el dominio rechaza un documento o una operación.
@@ -62,25 +63,11 @@ impl Error {
     }
 }
 
+/// Se escribe como su código estable: el texto para la persona lo redacta
+/// la interfaz en su idioma, a partir de la clave que le llega.
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Format => "No se puede leer esta entrega",
-            Self::Version => "Formato de otra versión",
-            Self::Limit => "El archivo supera el límite admitido",
-            Self::Profile => "No se pudo comprobar el perfil",
-            Self::Draft => "Revisa la etiqueta del destinatario y elige al menos un mensaje",
-            Self::Internal => "No se pudo generar la entrega. No se ha creado nada",
-            Self::Signature => "No se pudo comprobar la entrega",
-            Self::UnknownReceipt => "Falta la entrega inicial de este caso",
-            Self::ReceiptConflict => "La referencia difiere de la que conservas",
-            Self::CompareMismatch => "Los identificadores no coinciden. Confírmalo con la fuente",
-            Self::RequestMismatch => "No hay una petición pendiente que corresponda a este mensaje",
-            Self::AlreadyExposed => "Esa posición ya está autorizada en este expediente",
-            Self::StalePreview => "Vuelve a revisar la selección",
-            Self::ConsentRequired => "Confirma que todo el tramo quedará visible",
-            Self::Filler => "Esa posición es de relleno: no hay ningún mensaje que compartir",
-        })
+        f.write_str(self.code())
     }
 }
 impl std::error::Error for Error {}

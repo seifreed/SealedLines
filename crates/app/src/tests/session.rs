@@ -5,9 +5,10 @@ use crate::{
     AppError, DuressError, Mode,
     phrase::Phrase,
     ports::OpenStore,
-    session::{configure_duress, open_or_create},
-    test_support::MemoryGate,
+    session::{Access, configure_duress, open_or_create},
+    test_support::{MemoryGate, Watching},
 };
+use sealedlines_protocol::test_support::TestEntropy;
 use sealedlines_protocol::{Decision, FrozenLine, SourceCase, test_support::SystemTimed as _};
 use zeroize::Zeroizing;
 
@@ -24,7 +25,14 @@ fn secret(text: &str) -> Zeroizing<String> {
 }
 /// Intenta abrir o crear el almacén de la fuente y dice cómo acabó.
 fn attempt(gate: &MemoryGate, phrase: &str, confirmation: Option<&str>) -> Result<(), AppError> {
-    open_or_create(gate, Mode::Source, secret(phrase), confirmation.map(secret)).map(|_| ())
+    let access = Access::over(gate, &Watching);
+    open_or_create(
+        &access,
+        Mode::Source,
+        secret(phrase),
+        confirmation.map(secret),
+    )
+    .map(|_| ())
 }
 
 /// Puerta con el almacén de la fuente ya creado con la frase real.
@@ -38,6 +46,7 @@ fn configurer(gate: &MemoryGate) -> impl Fn(&str, &str, &str) -> Result<(), Dure
     |current: &str, phrase: &str, confirmation: &str| {
         configure_duress(
             gate,
+            gate,
             Mode::Source,
             secret(current),
             secret(phrase),
@@ -50,7 +59,7 @@ fn phrase(text: &str) -> Phrase {
 }
 /// Abre el almacén de un modo, que ya existe.
 fn open(gate: &MemoryGate, mode: Mode, text: &str) -> Result<OpenStore, AppError> {
-    open_or_create(gate, mode, secret(text), None)
+    open_or_create(&Access::over(gate, &Watching), mode, secret(text), None)
 }
 /// Expediente ficticio de la fuente, con su entrega inicial emitida.
 fn synthetic_case() -> SourceCase {
@@ -58,7 +67,8 @@ fn synthetic_case() -> SourceCase {
         alias: "A".into(),
         text: "Mensaje ficticio".into(),
     };
-    let mut case = SourceCase::new_v2(vec![line], "Destino ficticio".into()).unwrap();
+    let mut case =
+        SourceCase::new_v2(vec![line], "Destino ficticio".into(), &mut TestEntropy).unwrap();
     let preview = case.preview_initial_now(&[case.position_of(1)]).unwrap();
     let approve = Decision::Approve { confirm_all: true };
     case.decide_now(preview, approve).unwrap();
@@ -69,11 +79,19 @@ fn synthetic_case() -> SourceCase {
 fn coercible() -> MemoryGate {
     let gate = MemoryGate::default();
     for mode in Mode::ALL {
-        open_or_create(&gate, mode, secret(REAL), Some(secret(REAL))).unwrap();
+        open_or_create(
+            &Access::over(&gate, &Watching),
+            mode,
+            secret(REAL),
+            Some(secret(REAL)),
+        )
+        .unwrap();
     }
     let mut source = open(&gate, Mode::Source, REAL).unwrap();
+    let source = source.source().unwrap();
     source.save_source(&synthetic_case(), None).unwrap();
     configure_duress(
+        &gate,
         &gate,
         Mode::Source,
         secret(REAL),

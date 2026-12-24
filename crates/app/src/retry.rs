@@ -1,16 +1,13 @@
 //! Salidas ya reservadas: volver a enseñarlas, exportarlas otra vez o
 //! mostrarlas como códigos. Nunca se firma de nuevo.
 use super::{
-    LOG_TARGET,
+    LOG_TARGET, codes,
     error::AppError,
-    export::{ExportResult, Output, fits, publish},
+    export::{ExportResult, Output, Reserved, fits, publish},
     operation::OperationId,
-    ports::{CaseStore, Exchange, Mode},
+    ports::{AnyStore, CaseIndex, CodeDrawer, Exchange, Mode},
 };
-use sealedlines_protocol::{
-    Envelope, Error, Operation, VisibleLine,
-    codes::{self, Matrix},
-};
+use sealedlines_protocol::{Envelope, Error, Operation, VisibleLine, codes::Matrix};
 
 /// Lo que una salida reservada dejaría a la vista si se exporta otra vez.
 pub enum RetryPreview {
@@ -55,7 +52,7 @@ fn outbox_mismatch(mode: Mode, step: &'static str, error: Error) -> Error {
 /// Exporta otra vez una salida reservada, solo si es exactamente la que el
 /// expediente volvería a emitir. Sin medio, la persona canceló.
 pub fn retry_export(
-    ports: &mut Exchange<'_>,
+    ports: &mut Exchange<'_, AnyStore<'_>>,
     id: &str,
     operation_id: &OperationId,
     output: Option<Output<'_>>,
@@ -63,34 +60,44 @@ pub fn retry_export(
     let Some(output) = output else {
         return Ok(ExportResult::Cancelled);
     };
-    let bytes = ports.store.reserved(id, operation_id)?;
+    let bytes = ports.store.index().reserved(id, operation_id)?;
     fits(output, bytes.len())?;
-    check_reserved(&*ports.store, id, operation_id, &bytes)?;
-    publish(ports, id, operation_id, output)
+    check_reserved(ports.store, id, operation_id, &bytes)?;
+    let reserved = Reserved {
+        receipt_id: id,
+        operation_id,
+        bytes: &bytes,
+    };
+    publish(ports.store.index_mut(), ports.files, &reserved, output)
 }
 
 /// La salida reservada debe ser exactamente la que el caso volvería a emitir.
 fn check_reserved(
-    store: &dyn CaseStore,
+    store: &AnyStore<'_>,
     id: &str,
     operation_id: &OperationId,
     bytes: &[u8],
 ) -> Result<(), AppError> {
     let mode = store.mode();
     let mismatch = |step: &'static str, error: Error| outbox_mismatch(mode, step, error);
-    if operation_id.kind(mode) == Operation::Request {
-        let case = store.load_viewer(id)?;
-        let request = Envelope::read(bytes).map_err(|e| mismatch("document", e))?;
-        let position = request
-            .slot()
-            .ok_or_else(|| mismatch("slot", Error::Format))?;
-        if case.request_bytes(position)? != bytes {
-            return Err(mismatch("state", Error::RequestMismatch).into());
+    match store {
+        // El lector solo reserva peticiones.
+        AnyStore::Viewer(store) => {
+            let case = store.load_viewer(id)?;
+            let request = Envelope::read(bytes).map_err(|e| mismatch("document", e))?;
+            let position = request
+                .slot()
+                .ok_or_else(|| mismatch("slot", Error::Format))?;
+            if case.request_bytes(position)? != bytes {
+                return Err(mismatch("state", Error::RequestMismatch).into());
+            }
         }
-    } else {
-        let case = store.load_source(id)?;
-        if case.retry_export(operation_id.answered_request())? != bytes {
-            return Err(mismatch("state", Error::Profile).into());
+        // La fuente, la entrega inicial y las ampliaciones.
+        AnyStore::Source(store) => {
+            let case = store.load_source(id)?;
+            if case.retry_export(operation_id.answered_request())? != bytes {
+                return Err(mismatch("state", Error::Profile).into());
+            }
         }
     }
     Ok(())
@@ -100,41 +107,46 @@ fn check_reserved(
 /// reservó este almacén: si no supera sus propias comprobaciones es un fallo
 /// de integridad, anotado una vez.
 pub fn preview_retry(
-    store: &dyn CaseStore,
+    store: &AnyStore<'_>,
     id: &str,
     operation_id: &OperationId,
 ) -> Result<RetryPreview, AppError> {
-    let bytes = store.reserved(id, operation_id)?;
+    let bytes = store.index().reserved(id, operation_id)?;
     let mode = store.mode();
     let envelope = Envelope::read(&bytes).map_err(|e| outbox_mismatch(mode, "document", e))?;
-    if envelope.kind() == Operation::Request {
-        let position = envelope
-            .slot()
-            .ok_or_else(|| outbox_mismatch(mode, "slot", Error::Format))?;
-        return Ok(RetryPreview::Request { position });
+    match store {
+        AnyStore::Viewer(_) => {
+            let position = envelope
+                .slot()
+                .ok_or_else(|| outbox_mismatch(mode, "slot", Error::Format))?;
+            Ok(RetryPreview::Request { position })
+        }
+        // Entrega reservada, comprobada otra vez con la clave del propio
+        // expediente. La guardó este almacén: su rechazo no es un aviso.
+        AnyStore::Source(store) => {
+            let source = store.load_source(id)?;
+            let verified = source
+                .verify_reserved(&envelope)
+                .map_err(|e| outbox_mismatch(mode, "verify", e))?;
+            let positions = verified.positions();
+            Ok(RetryPreview::Delivery {
+                lines: source.span_with(&positions),
+                positions,
+            })
+        }
     }
-    // Entrega reservada, comprobada otra vez con la clave del propio
-    // expediente. La guardó este almacén: su rechazo no es un aviso.
-    let source = store.load_source(id)?;
-    let verified = source
-        .verify_reserved(&envelope)
-        .map_err(|e| outbox_mismatch(mode, "verify", e))?;
-    let positions = verified.positions();
-    Ok(RetryPreview::Delivery {
-        lines: source.span_with(&positions),
-        positions,
-    })
 }
 
 /// Bytes exactos de una salida reservada, como códigos para la cámara del
 /// otro equipo. No escribe ningún archivo ni la marca como escrita.
 pub fn reserved_codes(
-    store: &dyn CaseStore,
+    store: &dyn CaseIndex,
+    drawer: &dyn CodeDrawer,
     id: &str,
     operation_id: &OperationId,
 ) -> Result<ReservedCodes, AppError> {
     let bytes = store.reserved(id, operation_id)?;
-    let frames = codes::matrices(&bytes)?;
+    let frames = codes::draw(drawer, &bytes)?;
     let kind = Envelope::read(&bytes)?.kind();
     Ok(ReservedCodes {
         kind,

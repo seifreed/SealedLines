@@ -5,7 +5,7 @@ use super::{
     error::{AppError, INPUT_CODE},
     grant::{RequestPreview, accept_grant, check_grant, preview_request},
     initial::accept_initial,
-    ports::{CaseStore, Clock, ExchangeFiles, Mode, ReadStep},
+    ports::{AnyStore, Clock, ExchangeFiles, Mode, ReadStep, ViewerStore},
 };
 pub use sealedlines_protocol::DeliveryKind;
 use sealedlines_protocol::{
@@ -40,15 +40,30 @@ impl Incoming {
 }
 
 /// Entrega o ampliación comprobada, a la espera de que el lector la acepte.
+/// Solo la construye [`open_exchange`]: lo que se acepta es lo que se abrió.
 pub struct IncomingDelivery {
     /// Recibo al que pertenece.
-    pub receipt_id: String,
+    receipt_id: String,
     /// Posiciones que revela.
-    pub positions: Vec<u16>,
+    positions: Vec<u16>,
     /// Entrega inicial o ampliación.
-    pub kind: DeliveryKind,
+    kind: DeliveryKind,
     /// Bytes exactos del sobre.
-    pub bytes: Vec<u8>,
+    bytes: Vec<u8>,
+}
+impl IncomingDelivery {
+    /// Recibo al que pertenece.
+    pub fn receipt_id(&self) -> &str {
+        &self.receipt_id
+    }
+    /// Posiciones que revela.
+    pub fn positions(&self) -> &[u16] {
+        &self.positions
+    }
+    /// Entrega inicial o ampliación.
+    pub fn kind(&self) -> DeliveryKind {
+        self.kind
+    }
 }
 
 /// Entrega aceptada e incorporada al almacén del lector.
@@ -144,36 +159,40 @@ pub enum OpenedExchange {
 /// de qué abre cada modo: la fuente, peticiones; el lector, entregas y
 /// ampliaciones. Lo comprueba sin incorporar ni decidir nada.
 pub fn open_exchange(
-    store: &dyn CaseStore,
+    store: &AnyStore<'_>,
     clock: &dyn Clock,
     incoming: Incoming,
 ) -> Result<OpenedExchange, AppError> {
-    match (store.mode(), DeliveryKind::of(incoming.kind())) {
-        (Mode::Source, None) => {
-            let request = preview_request(store, clock, &incoming)?;
+    match (store, DeliveryKind::of(incoming.kind())) {
+        (AnyStore::Source(store), None) => {
+            let request = preview_request(&**store, clock, &incoming)?;
             Ok(OpenedExchange::Request(Box::new(request)))
         }
-        (Mode::Viewer, Some(kind)) => {
-            open_delivery(store, incoming, kind).map(OpenedExchange::Delivery)
+        (AnyStore::Viewer(store), Some(kind)) => {
+            open_delivery(&**store, incoming, kind).map(OpenedExchange::Delivery)
         }
-        (mode, _) => {
-            tracing::warn!(
-                target: LOG_TARGET,
-                event_name = "exchange.kind_rejected",
-                mode = mode.name(),
-                kind = incoming.kind().as_str(),
-                bytes = incoming.size(),
-                "El tipo de archivo no corresponde a este modo"
-            );
-            Err(AppError::ExchangeKind(mode))
-        }
+        (AnyStore::Source(_), Some(_)) => Err(kind_rejected(Mode::Source, &incoming)),
+        (AnyStore::Viewer(_), None) => Err(kind_rejected(Mode::Viewer, &incoming)),
     }
+}
+
+/// Constancia de un archivo de un tipo que el modo no abre.
+fn kind_rejected(mode: Mode, incoming: &Incoming) -> AppError {
+    tracing::warn!(
+        target: LOG_TARGET,
+        event_name = "exchange.kind_rejected",
+        mode = mode.name(),
+        kind = incoming.kind().as_str(),
+        bytes = incoming.size(),
+        "El tipo de archivo no corresponde a este modo"
+    );
+    AppError::ExchangeKind(mode)
 }
 
 /// Entrega inicial o ampliación de un expediente guardado: la comprueba sin
 /// incorporarla.
 fn open_delivery(
-    store: &dyn CaseStore,
+    store: &dyn ViewerStore,
     incoming: Incoming,
     kind: DeliveryKind,
 ) -> Result<IncomingDelivery, AppError> {
@@ -196,7 +215,7 @@ fn open_delivery(
 /// son las posiciones que revela, si de verdad cambió el expediente: una
 /// entrega ya incorporada, inicial o ampliación, no añade nada.
 pub fn accept_delivery(
-    store: &mut dyn CaseStore,
+    store: &mut dyn ViewerStore,
     delivery: &IncomingDelivery,
 ) -> Result<Accepted, AppError> {
     let result = match delivery.kind {

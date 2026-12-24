@@ -8,7 +8,7 @@ fn native_power_monitor_starts() {
 /// plano). Sin logind no llega a establecerse: no avisa de que está lista,
 /// no revoca por su cuenta y deja anotado el paso que falló.
 #[test]
-fn la_vigilancia_de_linux_falla_cerrada_sin_logind() {
+fn linux_watch_fails_closed_without_logind() {
     use sealedlines_diagnostics::testing::{capture, named};
     use std::sync::{
         Arc,

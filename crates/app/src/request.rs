@@ -1,28 +1,26 @@
 //! Peticiones del lector: pedir una posición privada, cancelar o reactivar
 //! la petición y cotejar el recibo con la fuente.
 use super::{
-    cases::require,
     error::AppError,
-    export::{ExportResult, Output, fits, publish},
+    export::{ExportResult, Output, Reserved, fits, publish},
     operation::{OperationId, Reservation},
-    ports::{CaseStore, Exchange, Mode},
+    ports::{Exchange, ViewerStore},
 };
 use sealedlines_protocol::{Comparison, Operation};
 
 /// Crea la petición de `position`, la compromete en el almacén y la saca por
 /// el medio elegido. Sin medio, la persona canceló.
 pub fn make_request(
-    ports: &mut Exchange<'_>,
+    ports: &mut Exchange<'_, dyn ViewerStore + '_>,
     id: &str,
     position: u16,
     output: Option<Output<'_>>,
 ) -> Result<ExportResult, AppError> {
-    require(&*ports.store, Mode::Viewer)?;
     let Some(output) = output else {
         return Ok(ExportResult::Cancelled);
     };
     let mut case = ports.store.load_viewer(id)?;
-    let bytes = case.make_request(position)?;
+    let bytes = case.make_request(position, ports.entropy)?;
     fits(output, bytes.len())?;
     // La petición se reserva con su propio identificador.
     let operation_id = OperationId::of_request(case.request_id(position)?);
@@ -34,12 +32,21 @@ pub fn make_request(
             bytes: &bytes,
         }),
     )?;
-    publish(ports, id, &operation_id, output)
+    let reserved = Reserved {
+        receipt_id: id,
+        operation_id: &operation_id,
+        bytes: &bytes,
+    };
+    publish(ports.store, ports.files, &reserved, output)
 }
 
 /// Cancela la petición pendiente de `position`: una ampliación ya no la
 /// satisface.
-pub fn cancel_request(store: &mut dyn CaseStore, id: &str, position: u16) -> Result<(), AppError> {
+pub fn cancel_request(
+    store: &mut dyn ViewerStore,
+    id: &str,
+    position: u16,
+) -> Result<(), AppError> {
     let mut case = store.load_viewer(id)?;
     case.cancel_request(position)?;
     store.save_viewer(&case, None)?;
@@ -48,7 +55,7 @@ pub fn cancel_request(store: &mut dyn CaseStore, id: &str, position: u16) -> Res
 
 /// Vuelve a activar una petición cancelada.
 pub fn reactivate_request(
-    store: &mut dyn CaseStore,
+    store: &mut dyn ViewerStore,
     id: &str,
     position: u16,
 ) -> Result<(), AppError> {
@@ -61,13 +68,12 @@ pub fn reactivate_request(
 /// Coteja el recibo del expediente con el identificador que dicta la fuente
 /// y guarda el resultado, coincida o no. Devuelve cómo queda el cotejo.
 pub fn compare_receipt(
-    store: &mut dyn CaseStore,
+    store: &mut dyn ViewerStore,
     id: &str,
     dictated: &str,
 ) -> Result<Comparison, AppError> {
     let mut case = store.load_viewer(id)?;
-    // La discrepancia no es un fallo del caso de uso: es su resultado.
-    let _ = case.compare_receipt(dictated);
+    let comparison = case.compare_receipt(dictated);
     store.save_viewer(&case, None)?;
-    Ok(case.comparison())
+    Ok(comparison)
 }

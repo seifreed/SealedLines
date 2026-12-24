@@ -1,18 +1,16 @@
 //! Casos guardados: escritura con control de revisión, carga, listado y borrado.
 use super::{
-    Failure, LOG_TARGET, Mode, Vault, VaultError,
+    Failure, LOG_TARGET, Side, SourceVault, Vault, VaultError, ViewerVault,
+    error::{read_failed, write_failed},
     outbox::{announce_reservation, reserve_output},
 };
 use rusqlite::{OptionalExtension, Transaction};
 use sealedlines_app::{
     OperationId, Reservation, ReservedOutput,
-    ports::{CaseEntry, CaseStore},
+    ports::{CASES_PER_PAGE, CaseEntry, CaseIndex, SourceStore, ViewerStore},
 };
 use sealedlines_protocol::{SourceCase, ViewerCase};
 use zeroize::Zeroizing;
-
-/// Casos que entrega cada página de `list_cases`.
-const CASES_PER_PAGE: usize = 100;
 
 const READ_CASE: &str = "SELECT revision,state FROM cases WHERE receipt_id=?1";
 const WRITE_CASE: &str = "INSERT INTO cases VALUES (?1,?2,?3,?4) ON CONFLICT(receipt_id) DO UPDATE SET label=excluded.label,revision=excluded.revision,state=excluded.state";
@@ -32,13 +30,7 @@ fn refuse_stale_write(
     let old: Option<(i64, Vec<u8>)> = tx
         .query_row(READ_CASE, [id], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()
-        .map_err(|e| {
-            Failure::Write {
-                step: "read_case",
-                cause: &e,
-            }
-            .reported()
-        })?;
+        .map_err(write_failed("read_case"))?;
     let Some((old_revision, old_state)) = old else {
         return Ok(());
     };
@@ -70,7 +62,7 @@ struct CaseRow<'a> {
     state: &'a [u8],
 }
 
-impl Vault {
+impl<M: Side> Vault<M> {
     /// Guarda el caso y, si la hay, su salida reservada en una sola
     /// transacción.
     fn save(
@@ -92,35 +84,20 @@ impl Vault {
             }
             .reported()
         })?;
-        let tx = self.connection.transaction().map_err(|e| {
-            Failure::Write {
-                step: "begin",
-                cause: &e,
-            }
-            .reported()
-        })?;
+        let tx = self
+            .connection
+            .transaction()
+            .map_err(write_failed("begin"))?;
         refuse_stale_write(&tx, id, stored_revision, state)?;
         tx.execute(
             WRITE_CASE,
             rusqlite::params![id, label, stored_revision, state],
         )
-        .map_err(|e| {
-            Failure::Write {
-                step: "write_case",
-                cause: &e,
-            }
-            .reported()
-        })?;
+        .map_err(write_failed("write_case"))?;
         if let Some(reservation) = reservation {
             reserve_output(&tx, id, revision, &reservation)?;
         }
-        tx.commit().map_err(|e| {
-            Failure::Write {
-                step: "commit",
-                cause: &e,
-            }
-            .reported()
-        })?;
+        tx.commit().map_err(write_failed("commit"))?;
         tracing::debug!(
             target: LOG_TARGET,
             event_name = "vault.save",
@@ -138,7 +115,7 @@ impl Vault {
     fn exists(&self, query: &str, step: &'static str, value: &str) -> Result<bool, VaultError> {
         self.connection
             .query_row(query, [value], |r| r.get(0))
-            .map_err(|e| Failure::Read { step, cause: &e }.reported())
+            .map_err(read_failed(step))
     }
 
     /// Revisión y estado guardados de un caso.
@@ -167,7 +144,7 @@ impl Vault {
         tracing::warn!(
             target: LOG_TARGET,
             event_name = "case.not_found",
-            mode = self.mode.name(),
+            mode = self.mode().name(),
             error_code = VaultError::Open.code(),
             "El caso pedido no está en el almacén"
         );
@@ -190,7 +167,7 @@ impl Vault {
         tracing::debug!(
             target: LOG_TARGET,
             event_name = "case.load",
-            mode = self.mode.name(),
+            mode = self.mode().name(),
             revision = expected.1,
             bytes,
             "Caso cargado"
@@ -199,94 +176,21 @@ impl Vault {
     }
 }
 
-impl CaseStore for Vault {
-    fn mode(&self) -> Mode {
-        self.mode
-    }
-
-    fn save_source(
-        &mut self,
-        case: &SourceCase,
-        reservation: Option<Reservation<'_>>,
-    ) -> Result<(), VaultError> {
-        self.require(Mode::Source)?;
-        let state = case.snapshot().map_err(|e| {
-            Failure::Encode {
-                step: "snapshot",
-                cause: Some(e),
-            }
-            .reported()
-        })?;
-        let row = CaseRow {
-            id: case.receipt_id(),
-            label: Some(case.recipient_label()),
-            revision: case.revision(),
-            state: &state,
-        };
-        self.save(&row, reservation)
-    }
-
-    fn save_viewer(
-        &mut self,
-        case: &ViewerCase,
-        reservation: Option<Reservation<'_>>,
-    ) -> Result<(), VaultError> {
-        self.require(Mode::Viewer)?;
-        let state = case.snapshot().map_err(|e| {
-            Failure::Encode {
-                step: "snapshot",
-                cause: Some(e),
-            }
-            .reported()
-        })?;
-        let row = CaseRow {
-            id: case.receipt_id(),
-            label: None,
-            revision: case.revision(),
-            state: &state,
-        };
-        self.save(&row, reservation)
-    }
-
-    fn load_source(&self, id: &str) -> Result<SourceCase, VaultError> {
-        self.require(Mode::Source)?;
-        let (revision, bytes) = self.load(id)?;
-        let case =
-            SourceCase::restore(&bytes).map_err(|e| Failure::Restore { cause: e }.reported())?;
-        self.confirm_loaded(
-            (id, revision),
-            (case.receipt_id(), case.revision()),
-            bytes.len(),
-        )?;
-        Ok(case)
-    }
-
-    fn load_viewer(&self, id: &str) -> Result<ViewerCase, VaultError> {
-        self.require(Mode::Viewer)?;
-        let (revision, bytes) = self.load(id)?;
-        let case =
-            ViewerCase::restore(&bytes).map_err(|e| Failure::Restore { cause: e }.reported())?;
-        self.confirm_loaded(
-            (id, revision),
-            (case.receipt_id(), case.revision()),
-            bytes.len(),
-        )?;
-        Ok(case)
-    }
-
+impl<M: Side> CaseIndex for Vault<M> {
     fn list_cases(&self, page: usize) -> Result<Vec<CaseEntry>, VaultError> {
-        let limit = i64::try_from(CASES_PER_PAGE).map_err(|_| VaultError::Open)?;
-        let offset = page
+        let limit = i64::try_from(CASES_PER_PAGE).unwrap_or(i64::MAX);
+        // Una página que no se puede ni numerar queda más allá del último
+        // expediente: está vacía, como cualquier otra de ahí en adelante.
+        let Some(offset) = page
             .checked_mul(CASES_PER_PAGE)
             .and_then(|n| i64::try_from(n).ok())
-            .ok_or(VaultError::Open)?;
-        let mut statement = self.connection.prepare(LIST_CASES).map_err(|e| {
-            Failure::Read {
-                step: "list_cases",
-                cause: &e,
-            }
-            .reported()
-        })?;
+        else {
+            return Ok(Vec::new());
+        };
+        let mut statement = self
+            .connection
+            .prepare(LIST_CASES)
+            .map_err(read_failed("list_cases"))?;
         let cases: Vec<CaseEntry> = statement
             .query_map([limit, offset], |r| {
                 Ok(CaseEntry {
@@ -294,21 +198,9 @@ impl CaseStore for Vault {
                     label: r.get(1)?,
                 })
             })
-            .map_err(|e| {
-                Failure::Read {
-                    step: "list_cases",
-                    cause: &e,
-                }
-                .reported()
-            })?
+            .map_err(read_failed("list_cases"))?
             .collect::<Result<_, _>>()
-            .map_err(|e| {
-                Failure::Read {
-                    step: "list_cases",
-                    cause: &e,
-                }
-                .reported()
-            })?;
+            .map_err(read_failed("list_cases"))?;
         tracing::trace!(
             target: LOG_TARGET,
             event_name = "case.list",
@@ -323,27 +215,17 @@ impl CaseStore for Vault {
         self.exists(CONTAINS_CASE, "contains_case", id)
     }
 
-    fn label_in_use(&self, label: &str) -> Result<bool, VaultError> {
-        self.exists(LABEL_IN_USE, "label_in_use", label)
-    }
-
     fn delete_case(&mut self, id: &str) -> Result<(), VaultError> {
         let rows = self
             .connection
             .execute("DELETE FROM cases WHERE receipt_id=?1", [id])
-            .map_err(|e| {
-                Failure::Write {
-                    step: "delete_case",
-                    cause: &e,
-                }
-                .reported()
-            })?;
+            .map_err(write_failed("delete_case"))?;
         if rows == 0 {
             // Nada que borrar: no se anuncia un borrado que no ha ocurrido.
             tracing::warn!(
                 target: LOG_TARGET,
                 event_name = "case.not_found",
-                mode = self.mode.name(),
+                mode = self.mode().name(),
                 step = "delete",
                 "El caso que se pidió borrar no está en el almacén"
             );
@@ -351,7 +233,7 @@ impl CaseStore for Vault {
             tracing::info!(
                 target: LOG_TARGET,
                 event_name = "case.delete",
-                mode = self.mode.name(),
+                mode = self.mode().name(),
                 rows,
                 "Caso borrado del almacén"
             );
@@ -369,5 +251,79 @@ impl CaseStore for Vault {
 
     fn outputs(&self, id: &str) -> Result<Vec<ReservedOutput>, VaultError> {
         self.list_outputs(id)
+    }
+}
+
+impl SourceStore for SourceVault {
+    fn label_in_use(&self, label: &str) -> Result<bool, VaultError> {
+        self.exists(LABEL_IN_USE, "label_in_use", label)
+    }
+
+    fn load_source(&self, id: &str) -> Result<SourceCase, VaultError> {
+        let (revision, bytes) = self.load(id)?;
+        let case =
+            SourceCase::restore(&bytes).map_err(|e| Failure::Restore { cause: e }.reported())?;
+        self.confirm_loaded(
+            (id, revision),
+            (case.receipt_id(), case.revision()),
+            bytes.len(),
+        )?;
+        Ok(case)
+    }
+
+    fn save_source(
+        &mut self,
+        case: &SourceCase,
+        reservation: Option<Reservation<'_>>,
+    ) -> Result<(), VaultError> {
+        let state = case.snapshot().map_err(|e| {
+            Failure::Encode {
+                step: "snapshot",
+                cause: Some(e),
+            }
+            .reported()
+        })?;
+        let row = CaseRow {
+            id: case.receipt_id(),
+            label: Some(case.recipient_label()),
+            revision: case.revision(),
+            state: &state,
+        };
+        self.save(&row, reservation)
+    }
+}
+
+impl ViewerStore for ViewerVault {
+    fn load_viewer(&self, id: &str) -> Result<ViewerCase, VaultError> {
+        let (revision, bytes) = self.load(id)?;
+        let case =
+            ViewerCase::restore(&bytes).map_err(|e| Failure::Restore { cause: e }.reported())?;
+        self.confirm_loaded(
+            (id, revision),
+            (case.receipt_id(), case.revision()),
+            bytes.len(),
+        )?;
+        Ok(case)
+    }
+
+    fn save_viewer(
+        &mut self,
+        case: &ViewerCase,
+        reservation: Option<Reservation<'_>>,
+    ) -> Result<(), VaultError> {
+        let state = case.snapshot().map_err(|e| {
+            Failure::Encode {
+                step: "snapshot",
+                cause: Some(e),
+            }
+            .reported()
+        })?;
+        let row = CaseRow {
+            id: case.receipt_id(),
+            label: None,
+            revision: case.revision(),
+            state: &state,
+        };
+        self.save(&row, reservation)
     }
 }

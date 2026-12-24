@@ -8,8 +8,44 @@ use tracing_subscriber::layer::SubscriberExt;
 
 use crate::{Config, DiagnosticsLayer, Format, Sink};
 
+/// Reloj de las pruebas: marca siempre la misma hora hasta que la prueba lo
+/// adelanta. Sus copias comparten la hora.
+#[derive(Clone)]
+pub struct TestClock {
+    origin: std::time::Instant,
+    elapsed: Arc<Mutex<std::time::Duration>>,
+}
+impl Default for TestClock {
+    fn default() -> Self {
+        Self {
+            origin: std::time::Instant::now(),
+            elapsed: Arc::default(),
+        }
+    }
+}
+impl TestClock {
+    /// Pasa el tiempo sin esperar.
+    pub fn advance(&self, time: std::time::Duration) {
+        *self.elapsed.lock().unwrap_or_else(|e| e.into_inner()) += time;
+    }
+    /// La hora que marca.
+    fn now(&self) -> std::time::Instant {
+        self.origin + *self.elapsed.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
 /// Ejecuta `run` con un registro propio del hilo y devuelve las líneas crudas.
 pub fn capture_lines<T>(config: &Config, run: impl FnOnce() -> T) -> (T, String) {
+    capture_lines_at(config, &TestClock::default(), run)
+}
+
+/// Como [`capture_lines`], con el reloj `clock`, que la prueba mueve desde
+/// dentro de `run`.
+pub fn capture_lines_at<T>(
+    config: &Config,
+    clock: &TestClock,
+    run: impl FnOnce() -> T,
+) -> (T, String) {
     // Con un único registro vivo, `tracing` decide si un punto de emisión
     // interesa según el hilo que lo estrena, y otra prueba sin captura podía
     // dejarlo desactivado. Un segundo registro permanente evita ese atajo.
@@ -24,9 +60,13 @@ pub fn capture_lines<T>(config: &Config, run: impl FnOnce() -> T) -> (T, String)
             .extend_from_slice(line);
         Ok(())
     });
-    let subscriber = tracing_subscriber::registry()
-        .with(config.level)
-        .with(DiagnosticsLayer::new(vec![sink], config));
+    let subscriber =
+        tracing_subscriber::registry()
+            .with(config.level)
+            .with(DiagnosticsLayer::with_clock(vec![sink], config, {
+                let clock = clock.clone();
+                Arc::new(move || clock.now())
+            }));
     let result = tracing::subscriber::with_default(subscriber, run);
     let bytes = buffer.lock().unwrap_or_else(|e| e.into_inner()).clone();
     (result, String::from_utf8_lossy(&bytes).into_owned())

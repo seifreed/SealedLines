@@ -66,12 +66,13 @@ const refusals: Catalog["core"]["refusals"] = {
   only_deliveries: "Neste modo só se abren entregas ou ampliacións",
   repeat_phrase: "Repite a frase para crear o almacén",
   confirm_wipe: "Confirma o borrado para continuar",
+  confirm_delete: "Confirma que queres borrar este expediente",
+  monitor_unavailable: "Non está dispoñible o control de bloqueo do sistema",
   directory: "Non se pode preparar o directorio privado",
   phrase_policy:
     "Revisa a frase e a súa confirmación ({min_chars} caracteres a {max_bytes} bytes)",
   demo_no_request: "Falta a petición",
   demo_no_delivery: "Falta a entrega",
-  demo_prepare: "O exemplo non se puido preparar",
   demo_not_granted: "Autoriza primeiro o contexto ficticio",
   demo_verifier: "O ensaio non conservou a lectura válida",
   format: "Non se pode ler esta entrega",
@@ -135,7 +136,6 @@ const rejections: Catalog["core"]["rejections"] = {
   unauthorized_window: "Xanela non autorizada",
   task_failed: "Non se puido completar a operación",
   controller_poisoned: "Reinicia a aplicación",
-  monitor_unavailable: "Non está dispoñible o control de bloqueo do sistema",
 };
 
 const warnings: Catalog["core"]["warnings"] = {

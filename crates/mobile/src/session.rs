@@ -4,11 +4,13 @@
 //! rechazo o aviso viaja como código estable y sus cifras, y la interfaz lo
 //! escribe en el idioma de la persona con sus recursos.
 #![forbid(unsafe_code)]
+use sealedlines_app::codes::{Reading, Scan as Reader};
 use sealedlines_protocol::{
-    DELIVERY_LIMIT, Envelope, Error, Operation, ViewerCase, VisibleLine,
-    codes::{self, Assembler, CodeError, Reading},
+    Comparison, DELIVERY_LIMIT, Envelope, Error, Operation, ViewerCase, VisibleLine,
+    codes::{self, CodeError},
     verify_initial,
 };
+use sealedlines_qr::QrCodes;
 use serde::Serialize;
 
 /// Bytes que la interfaz lee de un archivo como máximo: uno más que el
@@ -136,8 +138,8 @@ pub(crate) enum Compared {
 /// Lectura en curso y, si lo hay, el recibo comprobado. Solo en memoria.
 #[derive(Default)]
 pub(crate) struct Session {
-    /// Tramas leídas con la cámara.
-    assembler: Assembler,
+    /// Lectura con la cámara en curso.
+    reader: Reader,
     /// Expediente efímero del último recibo comprobado.
     case: Option<ViewerCase>,
 }
@@ -163,9 +165,8 @@ impl Session {
         let (Ok(width), Ok(height)) = (usize::try_from(width), usize::try_from(height)) else {
             return Scan::notice(CodeError::Image);
         };
-        // La regla de qué pesa más en una imagen es del dominio, la misma
-        // que usa el escritorio.
-        match self.assembler.read_image(width, height, luma) {
+        // El mismo caso de uso que el escritorio, con el mismo lector.
+        match self.reader.image(&QrCodes, width, height, luma) {
             Ok(Reading::Nothing) => Scan::Idle,
             Ok(Reading::Partial { received, total }) => Scan::Partial { received, total },
             Ok(Reading::Complete(bytes)) => Scan::Complete {
@@ -179,9 +180,11 @@ impl Session {
         let Some(case) = self.case.as_mut() else {
             return Compared::Unavailable;
         };
-        match case.compare_receipt(reference.trim()) {
-            Ok(()) => Compared::Matched,
-            Err(error) => Compared::Mismatch { code: error.code() },
+        match case.compare_receipt(reference) {
+            Comparison::Matched => Compared::Matched,
+            Comparison::Mismatch | Comparison::Pending => Compared::Mismatch {
+                code: Error::CompareMismatch.code(),
+            },
         }
     }
 }
@@ -192,7 +195,7 @@ fn examine(bytes: &[u8]) -> Result<ViewerCase, Report> {
     let envelope = Envelope::read(bytes).map_err(Report::rejected)?;
     match envelope.kind() {
         Operation::Initial => verify_initial(bytes)
-            .and_then(ViewerCase::open)
+            .map(ViewerCase::open)
             .map_err(Report::rejected),
         // Una ampliación suelta no se puede comprobar sin el expediente que la
         // pidió, y una petición no contiene ningún recibo.

@@ -13,7 +13,7 @@ fn log_verification_success() {
     assert_eq!(event["kind"], "initial");
     assert_eq!(event["entries"], 3);
     assert_eq!(event["positions"], 1);
-    assert!(event["bytes"].as_u64().unwrap() > 0 && event["duration_ms"].is_u64());
+    assert!(event["bytes"].as_u64().unwrap() > 0);
     assert!(
         events
             .iter()

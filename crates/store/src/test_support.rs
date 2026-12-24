@@ -1,8 +1,8 @@
 //! Soporte de las pruebas con SQLCipher y disco reales, para este crate y
 //! para `sealedlines-desktop`. Solo existe con la característica `testing`,
 //! que se activa desde dev-dependencies.
-use super::{DiskFiles, SystemClock};
-use sealedlines_app::ports::{CaseStore, Exchange};
+use super::{DiskFiles, SystemClock, SystemEntropy};
+use sealedlines_app::ports::Exchange;
 
 pub use super::vault::test_support::raw_connection;
 
@@ -31,11 +31,15 @@ impl TestLock {
 }
 
 /// Puertos de un caso de uso de intercambio sobre un almacén abierto, con el
-/// disco y el reloj reales.
-pub fn exchange(store: &mut dyn CaseStore) -> Exchange<'_> {
+/// disco, el reloj y el azar reales.
+pub fn exchange<'a, S: ?Sized>(
+    store: &'a mut S,
+    entropy: &'a mut SystemEntropy,
+) -> Exchange<'a, S> {
     Exchange {
         store,
         files: &DiskFiles,
         clock: &SystemClock,
+        entropy,
     }
 }

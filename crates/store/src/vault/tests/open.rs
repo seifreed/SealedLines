@@ -2,7 +2,7 @@
 use super::*;
 
 /// Almacén de la fuente abierto, con una fila que lleva el marcador.
-fn marked_store_open() -> (tempfile::TempDir, std::path::PathBuf, Vault) {
+fn marked_store_open() -> (tempfile::TempDir, std::path::PathBuf, SourceVault) {
     let (temp, path, vault) = source_vault();
     vault.connection.execute_batch("CREATE TABLE synthetic (text TEXT NOT NULL); INSERT INTO synthetic VALUES ('MARCADOR_PRIVADO_SQLCIPHER');").unwrap();
     (temp, path, vault)
@@ -26,7 +26,7 @@ fn v21_store_open_in_one_session_is_locked_for_another() {
     let _serial = TEST_LOCK.lock();
     let (_temp, path, _vault) = marked_store_open();
     assert!(matches!(
-        Vault::unlock(&path, Mode::Source, phrase()),
+        SourceVault::unlock(&path, phrase()),
         Err(VaultError::Locked)
     ));
 }
@@ -51,11 +51,7 @@ fn v21_wrong_phrase_is_refused_and_leaves_the_file_untouched() {
     let (_temp, path) = marked_store();
     let before = std::fs::read(&path).unwrap();
     assert!(matches!(
-        Vault::unlock(
-            &path,
-            Mode::Source,
-            phrase_of("otra frase sintética incorrecta")
-        ),
+        SourceVault::unlock(&path, phrase_of("otra frase sintética incorrecta")),
         Err(VaultError::Open)
     ));
     assert_eq!(std::fs::read(&path).unwrap(), before);
@@ -68,7 +64,7 @@ fn v21_create_over_the_store_is_refused_and_leaves_the_file_untouched() {
     let (_temp, path) = marked_store();
     let before = std::fs::read(&path).unwrap();
     assert!(matches!(
-        Vault::create(&path, Mode::Source, phrase()),
+        SourceVault::create(&path, phrase()),
         Err(VaultError::Exists)
     ));
     assert_eq!(std::fs::read(&path).unwrap(), before);
@@ -79,7 +75,7 @@ fn v21_create_over_the_store_is_refused_and_leaves_the_file_untouched() {
 fn v21_right_phrase_reopens_the_store_with_its_rows() {
     let _serial = TEST_LOCK.lock();
     let (_temp, path) = marked_store();
-    let vault = Vault::unlock(&path, Mode::Source, phrase()).unwrap();
+    let vault = SourceVault::unlock(&path, phrase()).unwrap();
     let marker: String = vault
         .connection
         .query_row("SELECT text FROM synthetic", [], |r| r.get(0))
@@ -91,7 +87,7 @@ fn v21_right_phrase_reopens_the_store_with_its_rows() {
 fn v21_reopened_store_keeps_its_temporary_data_in_memory() {
     let _serial = TEST_LOCK.lock();
     let (_temp, path) = marked_store();
-    let vault = Vault::unlock(&path, Mode::Source, phrase()).unwrap();
+    let vault = SourceVault::unlock(&path, phrase()).unwrap();
     assert_eq!(
         vault
             .connection
@@ -126,10 +122,10 @@ fn v27_store_of_one_mode_does_not_open_as_the_other() {
     let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let source = temp.path().join("source.db");
-    let vault = Vault::create(&source, Mode::Source, phrase()).unwrap();
+    let vault = SourceVault::create(&source, phrase()).unwrap();
     vault.lock();
     assert!(matches!(
-        Vault::unlock(&source, Mode::Viewer, phrase()),
+        ViewerVault::unlock(&source, phrase()),
         Err(VaultError::Mode)
     ));
 }
@@ -139,7 +135,7 @@ fn v27_viewer_store_reports_its_mode() {
     let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let viewer = temp.path().join("viewer.db");
-    let vault = Vault::create(&viewer, Mode::Viewer, phrase()).unwrap();
+    let vault = ViewerVault::create(&viewer, phrase()).unwrap();
     assert_eq!(vault.mode(), Mode::Viewer);
 }
 
@@ -148,7 +144,7 @@ fn v20_transaction_dropped_after_a_failed_write_leaves_nothing_of_what_it_wrote(
     let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let viewer = temp.path().join("viewer.db");
-    let mut vault = Vault::create(&viewer, Mode::Viewer, phrase()).unwrap();
+    let mut vault = ViewerVault::create(&viewer, phrase()).unwrap();
     let tx = vault.connection.transaction().unwrap();
     tx.execute_batch(
         "CREATE TABLE rollback_test (id INTEGER PRIMARY KEY); INSERT INTO rollback_test VALUES(1);",
@@ -173,7 +169,7 @@ fn v21_missing_store_is_neither_opened_nor_created() {
     let temp = private_temp();
     let path = temp.path().join("absent.db");
     assert!(matches!(
-        Vault::unlock(&path, Mode::Source, phrase()),
+        SourceVault::unlock(&path, phrase()),
         Err(VaultError::Open)
     ));
     assert!(!path.exists());
@@ -189,7 +185,7 @@ fn v21_symlink_in_place_of_the_store_is_refused_and_its_target_left_untouched() 
     std::fs::write(&actual, b"no modificar").unwrap();
     std::os::unix::fs::symlink(&actual, &path).unwrap();
     assert!(matches!(
-        Vault::unlock(&path, Mode::Source, phrase()),
+        SourceVault::unlock(&path, phrase()),
         Err(VaultError::Open)
     ));
     assert_eq!(std::fs::read(actual).unwrap(), b"no modificar");

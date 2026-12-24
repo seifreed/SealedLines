@@ -2,12 +2,11 @@
 use super::{
     CodeError,
     frame::{self, Transfer},
-    qr,
 };
 
 /// Estado de un envío por códigos tras leer una trama.
 #[derive(Debug, PartialEq, Eq)]
-pub enum Progress {
+pub(super) enum Progress {
     /// Faltan tramas. `received` cuenta las distintas ya leídas.
     Partial {
         /// Tramas distintas ya leídas.
@@ -62,36 +61,30 @@ impl Assembler {
     pub fn new() -> Self {
         Self::default()
     }
-    /// Busca códigos en una imagen de luminancia (un byte por píxel, por
-    /// filas) e incorpora sus tramas. Falla solo si la imagen no tiene una
-    /// forma admitida; lo que pasa con cada código va en el resultado.
-    pub fn read_image(
-        &mut self,
-        width: usize,
-        height: usize,
-        luma: &[u8],
-    ) -> Result<Reading, CodeError> {
-        let contents = qr::read_image(width, height, luma)?;
+    /// Incorpora las tramas de los códigos leídos en una imagen: `contents`
+    /// es el contenido en bruto de cada uno. Lo que pasa con cada código va
+    /// en el resultado.
+    pub fn read(&mut self, contents: &[Vec<u8>]) -> Reading {
         if contents.is_empty() {
-            return Ok(Reading::Nothing);
+            return Reading::Nothing;
         }
         let mut rejected = None;
         for content in contents {
-            match self.push(&content) {
-                Ok(Progress::Complete(bytes)) => return Ok(Reading::Complete(bytes)),
+            match self.push(content) {
+                Ok(Progress::Complete(bytes)) => return Reading::Complete(bytes),
                 Ok(Progress::Partial { .. }) => {}
                 Err(error) => rejected = rejected.or(Some(error)),
             }
         }
         let (received, total) = self.state();
-        Ok(match rejected {
+        match rejected {
             Some(error) => Reading::Rejected {
                 error,
                 received,
                 total,
             },
             None => Reading::Partial { received, total },
-        })
+        }
     }
     /// Tramas distintas leídas y total anunciado (cero sin envío en curso).
     fn state(&self) -> (usize, usize) {
@@ -99,7 +92,7 @@ impl Assembler {
     }
     /// Incorpora una trama. Un rechazo no altera lo ya leído, salvo la huella
     /// que no coincide: entonces se descarta todo y la lectura vuelve a empezar.
-    pub fn push(&mut self, frame: &[u8]) -> Result<Progress, CodeError> {
+    pub(super) fn push(&mut self, frame: &[u8]) -> Result<Progress, CodeError> {
         let frame = frame::parse(frame)?;
         let transfer = self.adopt(frame.transfer)?;
         self.store(frame.index, frame.chunk);

@@ -3,7 +3,7 @@ use super::{
     frame::{CHUNK, FRAME_VERSION, HEADER, MAX_FRAMES},
     *,
 };
-use crate::test_support::{TransferProgress as _, render, split};
+use crate::test_support::{TransferProgress as _, split};
 
 /// Bytes sintéticos deterministas, sin relación con ninguna conversación.
 fn sample(length: usize) -> Vec<u8> {
@@ -20,23 +20,5 @@ fn complete(assembler: &mut Assembler, frames: &[Vec<u8>]) -> Option<Vec<u8>> {
     }
     done
 }
-/// Imagen sintética con el código de una matriz.
-fn image_of(matrix: &Matrix) -> (usize, usize, Vec<u8>) {
-    render(matrix, 4, 24).unwrap()
-}
-/// Matriz de un código cualquiera, que no es una trama de SealedLines.
-fn foreign_matrix() -> Matrix {
-    let code = qrcode::QrCode::new(b"https://example.invalid/otro").unwrap();
-    Matrix {
-        size: code.width(),
-        dark: code
-            .to_colors()
-            .into_iter()
-            .map(|color| color == qrcode::Color::Dark)
-            .collect(),
-    }
-}
 
 mod frames;
-mod images;
-mod reading;

@@ -49,6 +49,13 @@ thread_local! {
     /// Reloj de la prueba en curso: cada prueba corre en su hilo y lo mueve
     /// con [`elapse`] en lugar de tocar el estado del controlador.
     static CLOCK: FakeClock = FakeClock::new();
+    /// Vigilancia de sesión de la prueba en curso: en marcha salvo que la
+    /// prueba la apague.
+    static WATCH: FakeWatch = FakeWatch::default();
+}
+/// Copia de la vigilancia de sesión de la prueba; todas comparten el estado.
+pub(super) fn watch() -> FakeWatch {
+    WATCH.with(Clone::clone)
 }
 /// Copia del reloj de la prueba; todas comparten la hora.
 pub(super) fn clock() -> FakeClock {
@@ -60,13 +67,16 @@ pub(super) fn elapse(time: Duration) {
 }
 /// Controlador sobre los adaptadores dados; el reloj es el de la prueba.
 pub(super) fn controller_over(
-    gate: Box<dyn StoreGate + Send>,
+    vaults: Box<dyn Vaults + Send>,
     files: Box<dyn ExchangeFiles + Send>,
 ) -> Controller {
     Controller::new(Adapters {
-        gate,
+        vaults,
+        watch: Box::new(watch()),
         files,
         clock: Box::new(clock()),
+        entropy: Box::new(TestEntropy),
+        codes: Box::new(QrCodes),
     })
 }
 /// Controlador de las pruebas de integración: SQLCipher y disco reales bajo
@@ -93,14 +103,11 @@ impl Desk {
         Self::over(Box::new(MemoryGate::default()))
     }
     /// Sobre una puerta de almacenes ya preparada por la prueba.
-    pub(super) fn over(gate: Box<dyn StoreGate + Send>) -> Self {
+    pub(super) fn over(gate: Box<dyn Vaults + Send>) -> Self {
         Self::with(gate, Box::new(DiskFiles))
     }
     /// Sobre la puerta y los archivos que elija la prueba.
-    pub(super) fn with(
-        gate: Box<dyn StoreGate + Send>,
-        files: Box<dyn ExchangeFiles + Send>,
-    ) -> Self {
+    pub(super) fn with(gate: Box<dyn Vaults + Send>, files: Box<dyn ExchangeFiles + Send>) -> Self {
         Self {
             controller: controller_over(gate, files),
             dialogs: Dialog::default(),

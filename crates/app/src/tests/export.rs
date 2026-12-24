@@ -3,8 +3,7 @@
 use super::bench::{Bench, initial_output, pending_id, written};
 use crate::{
     AppError, ExportResult, OperationId, Output,
-    initial::commit_initial,
-    ports::{CaseStore as _, WriteStep},
+    ports::{CaseIndex as _, WriteStep},
 };
 use sealedlines_protocol::Error;
 use std::{path::Path, time::Duration};
@@ -59,7 +58,7 @@ fn port_retry_on_another_path_writes_the_same_bytes_and_marks_them() {
 fn failed_write(bench: &mut Bench, path: &Path) -> String {
     bench
         .files
-        .fail_next_write(WriteStep::Sync, std::io::ErrorKind::StorageFull);
+        .fail_next_write(WriteStep::Confirm, std::io::ErrorKind::StorageFull);
     pending_id(bench.commit(path))
 }
 
@@ -94,13 +93,7 @@ fn port_preview_expired_by_the_clock_signs_and_saves_nothing() {
     let (source, preview) = bench.reviewed();
     bench.clock.advance(Duration::from_secs(120));
     assert_eq!(
-        commit_initial(
-            &mut bench.ports(),
-            source,
-            preview,
-            Some(Output::File(path)),
-            false
-        ),
+        bench.issue(source, preview, Some(Output::File(path)), false),
         Err(AppError::Protocol(Error::StalePreview))
     );
     assert!(bench.store.list_cases(0).unwrap().is_empty());
@@ -114,13 +107,8 @@ fn port_preview_one_second_before_expiring_is_emitted() {
     let path = Path::new(FIRST);
     let (source, preview) = bench.reviewed();
     bench.clock.advance(Duration::from_secs(119));
-    let result = commit_initial(
-        &mut bench.ports(),
-        source,
-        preview,
-        Some(Output::File(path)),
-        false,
-    )
-    .unwrap();
+    let result = bench
+        .issue(source, preview, Some(Output::File(path)), false)
+        .unwrap();
     assert!(matches!(result, ExportResult::Written { .. }));
 }

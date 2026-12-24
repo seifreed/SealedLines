@@ -6,6 +6,7 @@ members = [
     "crates/desktop",
     "crates/diagnostics",
     "crates/mobile",
+    "crates/qr",
     "src-tauri",
 ]
 resolver = "3"
@@ -62,3 +63,16 @@ undocumented_unsafe_blocks = "deny"
 indexing_slicing = "deny"
 string_slice = "deny"
 as_conversions = "deny"
+# Ningún control se apaga con un atributo: lo que haya que tolerar se
+# declara con `#[expect]` y su motivo, que además falla cuando deja de hacer
+# falta.
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+# Las listas `disallowed-*` viven en el `clippy.toml` de `protocol`, `app` y
+# `desktop`, que las niegan en su código de producción desde la raíz del
+# crate. Aquí quedan permitidas para que las pruebas y su soporte, que leen
+# reloj, disco y azar reales, no las incumplan; `scripts/functional.sh` pasa
+# Clippy otra vez solo sobre esas tres bibliotecas, sin soporte de pruebas.
+disallowed_methods = "allow"
+disallowed_types = "allow"
+disallowed_macros = "allow"

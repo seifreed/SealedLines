@@ -8,7 +8,7 @@ const CUT_READY: &str = "SEALEDLINES_PUNTO_DE_CORTE";
 /// Proceso hijo: deja una transacción a medias o confirmada y espera a que lo maten.
 fn hold_transaction_until_killed(directory: &Path) -> ! {
     use std::io::Write as _;
-    let mut vault = Vault::unlock(&directory.join("cut.db"), Mode::Source, phrase()).unwrap();
+    let mut vault = SourceVault::unlock(&directory.join("cut.db"), phrase()).unwrap();
     vault
         .connection
         .execute_batch("PRAGMA cache_size=2")
@@ -73,7 +73,7 @@ fn hold_if_cut_child() {
 fn probe_store() -> (tempfile::TempDir, std::path::PathBuf) {
     let temp = private_temp();
     let path = temp.path().join("cut.db");
-    let vault = Vault::create(&path, Mode::Source, phrase()).unwrap();
+    let vault = SourceVault::create(&path, phrase()).unwrap();
     vault
         .connection
         .execute_batch("CREATE TABLE crash_probe(value BLOB NOT NULL)")
@@ -96,7 +96,7 @@ fn cut_process(directory: &Path, test: &str, phase: &str) -> bool {
 
 /// Tras el corte el almacén se abre, está íntegro y tiene las filas esperadas.
 fn assert_reopens_intact_with(path: &Path, expected: i64) {
-    let vault = Vault::unlock(path, Mode::Source, phrase()).unwrap();
+    let vault = SourceVault::unlock(path, phrase()).unwrap();
     assert_eq!(probe_rows(&vault), expected);
     assert_eq!(
         vault
@@ -142,7 +142,7 @@ fn assert_marker_never_on_disk(directory: &Path) -> bool {
     found_journal
 }
 
-fn probe_rows(vault: &Vault) -> i64 {
+fn probe_rows<M: Side>(vault: &Vault<M>) -> i64 {
     vault
         .connection
         .query_row("SELECT count(*) FROM crash_probe", [], |row| {
@@ -187,7 +187,7 @@ fn v21_full_database_refuses_the_write_and_keeps_the_committed_row() {
     let _serial = TEST_LOCK.lock();
     let (_temp, path) = probe_store();
     let path = path.as_path();
-    let mut vault = Vault::unlock(path, Mode::Source, phrase()).unwrap();
+    let mut vault = SourceVault::unlock(path, phrase()).unwrap();
     vault
         .connection
         .execute(
@@ -212,6 +212,6 @@ fn v21_full_database_refuses_the_write_and_keeps_the_committed_row() {
     );
     drop(tx);
     vault.lock();
-    let vault = Vault::unlock(path, Mode::Source, phrase()).unwrap();
+    let vault = SourceVault::unlock(path, phrase()).unwrap();
     assert_eq!(probe_rows(&vault), 1);
 }

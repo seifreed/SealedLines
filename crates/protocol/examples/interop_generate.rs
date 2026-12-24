@@ -1,4 +1,5 @@
 //! Solo material ficticio, claves efímeras que no se escriben en disco.
+use sealedlines_protocol::test_support::TestEntropy;
 use sealedlines_protocol::{
     Decision, FrozenLine, ViewerCase,
     test_support::{SystemTimed as _, issue_v1},
@@ -32,8 +33,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Decision::Approve { confirm_all: false },
         )?
         .ok_or("Entrega ausente")?;
-    let mut viewer = ViewerCase::open(verify_initial(&initial)?)?;
-    let request = viewer.make_request(2)?;
+    let mut viewer = ViewerCase::open(verify_initial(&initial)?);
+    let request = viewer.make_request(2, &mut TestEntropy)?;
     let grant = source
         .decide_now(
             source.preview_request_now(&request)?,

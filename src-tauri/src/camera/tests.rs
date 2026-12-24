@@ -17,7 +17,7 @@ fn every_request() -> [PermissionResponse; 7] {
 }
 
 #[test]
-fn la_camara_se_concede_con_el_lector_abierto() {
+fn camera_is_granted_with_the_reader_open() {
     let (decisions, events) = capture(every_request);
     assert_eq!(decisions[0], PermissionResponse::Allow);
     let logged = named(&events, "camera.permission");
@@ -26,7 +26,7 @@ fn la_camara_se_concede_con_el_lector_abierto() {
 }
 
 #[test]
-fn la_camara_sin_lector_se_deniega_con_aviso() {
+fn camera_without_the_reader_is_denied_with_a_warning() {
     let (decisions, events) = capture(every_request);
     assert_eq!(decisions[1], PermissionResponse::Deny);
     let logged = named(&events, "camera.permission");
@@ -36,7 +36,7 @@ fn la_camara_sin_lector_se_deniega_con_aviso() {
 }
 
 #[test]
-fn cualquier_otro_permiso_se_deniega_y_se_anota_sin_decir_cual() {
+fn any_other_permission_is_denied_and_noted_without_naming_it() {
     let (decisions, events) = capture(every_request);
     assert!(
         decisions[1..]
@@ -48,7 +48,7 @@ fn cualquier_otro_permiso_se_deniega_y_se_anota_sin_decir_cual() {
 }
 
 #[test]
-fn cada_decision_se_anota_una_vez_y_sin_redactar() {
+fn each_decision_is_noted_once_and_unredacted() {
     let (_, events) = capture(every_request);
     let logged = named(&events, "camera.permission");
     assert_eq!(logged.len(), 7);

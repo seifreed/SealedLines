@@ -3,16 +3,13 @@
 //! grafías, y sus pruebas las comparan con `golden/sets.json`, la dorada
 //! compartida que aquí se afirma entrada a entrada (decisión 0030).
 mod shared;
+mod written;
 
 use sealedlines_app::demo::Stage;
 use sealedlines_desktop::{
     Comparison, DateOrder, DemoPhase, DesktopMode, ImportReason, OperationKind, PreviousStatus,
     Profile, Purpose, RequestState, UiErrorKind, UiEvent, WipeScope,
 };
-
-fn token<T: serde::Serialize>(value: T) -> String {
-    serde_json::to_string(&value).unwrap_or_default()
-}
 
 /// Entradas de `golden/sets.json`, en orden alfabético.
 const SHARED: [&str; 13] = [
@@ -31,10 +28,11 @@ const SHARED: [&str; 13] = [
     "wipe_scope",
 ];
 
-/// El conjunto `name` de la dorada compartida es exactamente `expected`.
-fn assert_shared(name: &str, expected: &str) {
+/// Lo que el núcleo escribe es el conjunto `name` de la dorada compartida,
+/// que es la única copia de sus grafías.
+fn assert_shared<T: serde::Serialize>(name: &str, said: T) {
     let shared = shared::read(include_str!("golden/sets.json"));
-    assert_eq!(shared.entry(name), &shared::value(expected), "{name}");
+    assert_eq!(&written::written(said), shared.entry(name), "{name}");
 }
 
 /// La dorada compartida no trae ningún conjunto que el núcleo no defina.
@@ -48,119 +46,107 @@ fn ipc_golden_shared_sets_are_the_ones_asserted_here() {
 
 #[test]
 fn ipc_golden_closed_set_of_comparisons() {
-    assert_eq!(
-        token([
+    assert_shared(
+        "comparison",
+        [
             Comparison::Pending,
             Comparison::Matched,
-            Comparison::Mismatch
-        ]),
-        r#"["pendiente","cotejado","discrepancia"]"#
+            Comparison::Mismatch,
+        ],
     );
-    assert_shared("comparison", r#"["pendiente","cotejado","discrepancia"]"#);
 }
 
 #[test]
 fn ipc_golden_closed_set_of_request_states() {
-    assert_eq!(
-        token([
+    assert_shared(
+        "request_state",
+        [
             RequestState::Satisfied,
             RequestState::Pending,
-            RequestState::Cancelled
-        ]),
-        r#"["satisfecha","pendiente","cancelada"]"#
+            RequestState::Cancelled,
+        ],
     );
-    assert_shared("request_state", r#"["satisfecha","pendiente","cancelada"]"#);
 }
 
 #[test]
 fn ipc_golden_closed_set_of_purposes() {
-    assert_eq!(
-        token([
+    assert_shared(
+        "preview_purpose",
+        [
             Purpose::Initial,
             Purpose::Grant,
             Purpose::Delivery,
-            Purpose::Retry
-        ]),
-        r#"["initial","grant","delivery","retry"]"#
-    );
-    assert_shared(
-        "preview_purpose",
-        r#"["initial","grant","delivery","retry"]"#,
+            Purpose::Retry,
+        ],
     );
 }
 
 #[test]
 fn ipc_golden_closed_set_of_operation_kinds() {
-    assert_eq!(
-        token([
+    assert_shared(
+        "operation_kind",
+        [
             OperationKind::Initial,
             OperationKind::Request,
-            OperationKind::Grant
-        ]),
-        r#"["initial","request","grant"]"#
+            OperationKind::Grant,
+        ],
     );
-    assert_shared("operation_kind", r#"["initial","request","grant"]"#);
 }
 
 #[test]
 fn ipc_golden_closed_set_of_previous_statuses() {
-    assert_eq!(
-        token([
+    assert_shared(
+        "previous_status",
+        [
             PreviousStatus::Eligible,
             PreviousStatus::Start,
-            PreviousStatus::Visible
-        ]),
-        r#"["eligible","start","visible"]"#
+            PreviousStatus::Visible,
+        ],
     );
-    assert_shared("previous_status", r#"["eligible","start","visible"]"#);
 }
 
 // Los conjuntos cerrados de la importación y de la ayuda de un fallo.
 
 #[test]
 fn ipc_golden_closed_set_of_profiles() {
-    assert_eq!(
-        token([Profile::Android, Profile::Ios, Profile::Telegram]),
-        r#"["android","ios","telegram"]"#
+    assert_shared(
+        "import_profile",
+        [Profile::Android, Profile::Ios, Profile::Telegram],
     );
-    assert_shared("import_profile", r#"["android","ios","telegram"]"#);
 }
 
 #[test]
 fn ipc_golden_closed_set_of_date_orders() {
-    assert_eq!(
-        token([
+    assert_shared(
+        "date_order",
+        [
             DateOrder::DayMonth,
             DateOrder::MonthDay,
-            DateOrder::YearFirst
-        ]),
-        r#"["day_month","month_day","year_first"]"#
+            DateOrder::YearFirst,
+        ],
     );
-    assert_shared("date_order", r#"["day_month","month_day","year_first"]"#);
 }
 
 #[test]
 fn ipc_golden_closed_set_of_import_reasons() {
-    assert_eq!(
-        token([
+    assert_shared(
+        "import_reason",
+        [
             ImportReason::Input,
             ImportReason::Encoding,
             ImportReason::Header,
             ImportReason::Json,
             ImportReason::Size,
-            ImportReason::Count
-        ]),
-        r#"["input","encoding","header","json","size","count"]"#
-    );
-    assert_shared(
-        "import_reason",
-        r#"["input","encoding","header","json","size","count"]"#,
+            ImportReason::Count,
+        ],
     );
 }
 
-/// Lee un conjunto cerrado que solo viaja hacia el núcleo.
-fn read<T: serde::de::DeserializeOwned>(json: &str) -> Vec<T> {
-    serde_json::from_str(json).unwrap_or_default()
+/// Lee como lo haría el núcleo el conjunto `name` de la dorada compartida:
+/// los valores que la interfaz envía. Si alguno no se leyera, queda vacío.
+fn read<T: serde::de::DeserializeOwned>(name: &str) -> Vec<T> {
+    let shared = shared::read(include_str!("golden/sets.json"));
+    serde_json::from_value(shared.entry(name).clone()).unwrap_or_default()
 }
 
 // Los conjuntos cerrados que la interfaz envía: modo, alcance del pánico y
@@ -170,9 +156,8 @@ fn read<T: serde::de::DeserializeOwned>(json: &str) -> Vec<T> {
 #[test]
 fn ipc_golden_closed_set_of_modes_the_interface_sends() {
     let modes = [DesktopMode::Source, DesktopMode::Viewer];
-    assert_eq!(token(modes), r#"["source","viewer"]"#);
-    assert!(read::<DesktopMode>(r#"["source","viewer"]"#) == modes);
-    assert_shared("mode", r#"["source","viewer"]"#);
+    assert!(read::<DesktopMode>("mode") == modes);
+    assert_shared("mode", modes);
     for mode in modes {
         match mode {
             DesktopMode::Source | DesktopMode::Viewer => {}
@@ -183,8 +168,7 @@ fn ipc_golden_closed_set_of_modes_the_interface_sends() {
 #[test]
 fn ipc_golden_closed_set_of_wipe_scopes_the_interface_sends() {
     let scopes = [WipeScope::Current, WipeScope::All];
-    assert!(read::<WipeScope>(r#"["current","all"]"#) == scopes);
-    assert_shared("wipe_scope", r#"["current","all"]"#);
+    assert!(read::<WipeScope>("wipe_scope") == scopes);
     for scope in scopes {
         match scope {
             WipeScope::Current | WipeScope::All => {}
@@ -200,9 +184,7 @@ fn ipc_golden_closed_set_of_ui_error_kinds_the_interface_sends() {
         UiErrorKind::UnhandledRejection,
         UiErrorKind::IpcRejected,
     ];
-    let spelled = r#"["render","unhandled_error","unhandled_rejection","ipc_rejected"]"#;
-    assert_eq!(read::<UiErrorKind>(spelled), kinds);
-    assert_shared("ui_error_kind", spelled);
+    assert_eq!(read::<UiErrorKind>("ui_error_kind"), kinds);
     for kind in kinds {
         match kind {
             UiErrorKind::Render
@@ -224,14 +206,7 @@ fn ipc_golden_closed_set_of_events_the_adapter_emits() {
         UiEvent::PrivacyFocus,
         UiEvent::VaultStatus,
     ];
-    assert_eq!(
-        token(events.map(UiEvent::name)),
-        r#"["privacy-lock","privacy-cover","privacy-focus","vault-status"]"#
-    );
-    assert_shared(
-        "core_event",
-        r#"["privacy-lock","privacy-cover","privacy-focus","vault-status"]"#,
-    );
+    assert_shared("core_event", events.map(UiEvent::name));
     for event in events {
         match event {
             UiEvent::PrivacyLock
@@ -245,11 +220,7 @@ fn ipc_golden_closed_set_of_events_the_adapter_emits() {
 #[test]
 fn ipc_golden_closed_set_of_demo_stages() {
     let stages = [Stage::Delivered, Stage::Requested, Stage::Granted];
-    assert_eq!(
-        token(stages.map(DemoPhase::from)),
-        r#"["delivered","requested","granted"]"#
-    );
-    assert_shared("demo_phase", r#"["delivered","requested","granted"]"#);
+    assert_shared("demo_phase", stages.map(DemoPhase::from));
     for stage in stages {
         match stage {
             Stage::Delivered | Stage::Requested | Stage::Granted => {}

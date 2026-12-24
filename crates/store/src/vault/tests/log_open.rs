@@ -17,8 +17,8 @@ fn created_and_reopened_events() -> Vec<Value> {
     let temp = private_temp();
     let path = temp.path().join("source.db");
     let ((), events) = capture(|| {
-        Vault::create(&path, Mode::Source, phrase()).unwrap().lock();
-        Vault::unlock(&path, Mode::Source, phrase()).unwrap().lock();
+        SourceVault::create(&path, phrase()).unwrap().lock();
+        SourceVault::unlock(&path, phrase()).unwrap().lock();
     });
     events
 }
@@ -109,14 +109,9 @@ fn log_wrong_phrase_is_a_warning_and_never_an_error() {
     let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let path = temp.path().join("source.db");
-    Vault::create(&path, Mode::Source, phrase()).unwrap().lock();
+    SourceVault::create(&path, phrase()).unwrap().lock();
     let (result, events) = capture(|| {
-        Vault::unlock(
-            &path,
-            Mode::Source,
-            phrase_of("otra frase sintética incorrecta"),
-        )
-        .map(|_| ())
+        SourceVault::unlock(&path, phrase_of("otra frase sintética incorrecta")).map(|_| ())
     });
     assert_eq!(result, Err(VaultError::Open));
     assert_clean(&events);
@@ -138,7 +133,7 @@ fn log_lock_contention_is_one_warning() {
     let _serial = TEST_LOCK.lock();
     let (_temp, path, _vault) = source_vault();
     let path = path.as_path();
-    let (result, events) = capture(|| Vault::unlock(path, Mode::Source, phrase()).map(|_| ()));
+    let (result, events) = capture(|| SourceVault::unlock(path, phrase()).map(|_| ()));
     assert_eq!(result, Err(VaultError::Locked));
     assert_clean(&events);
     assert_eq!(events.len(), 1);
@@ -158,7 +153,7 @@ fn log_insecure_parent_is_refused_with_its_reason() {
     vault.lock();
     let (root, path) = (temp.path(), path.as_path());
     std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let (result, events) = capture(|| Vault::unlock(path, Mode::Source, phrase()).map(|_| ()));
+    let (result, events) = capture(|| SourceVault::unlock(path, phrase()).map(|_| ()));
     assert_eq!(result, Err(VaultError::Open));
     assert_clean(&events);
     assert_eq!(events.len(), 1);

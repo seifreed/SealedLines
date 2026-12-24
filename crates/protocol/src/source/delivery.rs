@@ -45,8 +45,6 @@ pub(super) enum Step {
     Selection,
     /// La entrega completa, leída como la leería un destinatario.
     Reverify,
-    /// Abrir un expediente de lectura con ella.
-    Open,
     /// Comparar lo leído con el tramo.
     Compare,
 }
@@ -61,7 +59,6 @@ impl Step {
             Self::Envelope => "envelope",
             Self::Verify | Self::Reverify => "verify",
             Self::Selection => "selection",
-            Self::Open => "open",
             Self::Compare => "compare",
         }
     }
@@ -69,9 +66,13 @@ impl Step {
     pub(super) fn restore_name(self) -> &'static str {
         match self {
             Self::Reverify => "self_check_verify",
-            Self::Open => "self_check_open",
             Self::Compare => "self_check_compare",
-            _ => "self_check_delivery",
+            Self::Presentation
+            | Self::Sign
+            | Self::Encode
+            | Self::Envelope
+            | Self::Verify
+            | Self::Selection => "self_check_delivery",
         }
     }
 }
@@ -125,7 +126,7 @@ impl SourceCase {
     pub(super) fn self_check(&self, positions: &[u16], origin: Origin) -> Result<(), Failure> {
         let bytes = self.build_delivery(positions, None, Purpose::SelfCheck, origin)?;
         let verified = verify_initial_from(&bytes, origin).map_err(failed(Step::Reverify))?;
-        let viewer = ViewerCase::open(verified).map_err(failed(Step::Open))?;
+        let viewer = ViewerCase::open(verified);
         if self.matches_viewer(&viewer) {
             Ok(())
         } else {
@@ -140,7 +141,6 @@ impl SourceCase {
         purpose: Purpose,
         origin: Origin,
     ) -> Result<Vec<u8>, Failure> {
-        let started = crate::metrics::start();
         let presentation = self.present(slots)?;
         let kind = if request_id.is_some() {
             Operation::Grant
@@ -164,7 +164,6 @@ impl SourceCase {
             purpose = purpose.as_str(),
             positions = slots.len(),
             bytes = bytes.len(),
-            duration_ms = started.elapsed_ms(),
             "Entrega firmada y comprobada"
         );
         Ok(bytes)

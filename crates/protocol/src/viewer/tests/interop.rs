@@ -23,7 +23,7 @@ fn interop_cross_platform() {
         let initial = std::fs::read(directory.join("initial.slines")).unwrap();
         let request = std::fs::read(directory.join("request.slines")).unwrap();
         let grant = std::fs::read(directory.join("grant.slines")).unwrap();
-        let mut case = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
+        let mut case = ViewerCase::open(verify_initial(&initial).unwrap());
         let request = read_document(Document::Envelope, &request).unwrap();
         assert_eq!(request["receiptId"], case.receipt_id);
         assert_eq!(request["slot"], 2);
@@ -51,7 +51,7 @@ fn interop_v2_cross_platform() {
     let initial = std::fs::read(directory.join("initial.slines")).unwrap();
     let request = std::fs::read(directory.join("request.slines")).unwrap();
     let grant = std::fs::read(directory.join("grant.slines")).unwrap();
-    let mut case = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
+    let mut case = ViewerCase::open(verify_initial(&initial).unwrap());
     assert_eq!(case.format_version(), 2);
     assert_eq!(case.visible_lines().len(), 16);
     let before = revealed(&case);

@@ -1,5 +1,6 @@
 //! Registro del emisor: qué eventos deja y qué no contienen.
 use super::*;
+use crate::test_support::TestEntropy;
 
 #[test]
 fn log_filler_request_names_the_reason_and_no_position() {
@@ -8,8 +9,8 @@ fn log_filler_request_names_the_reason_and_no_position() {
         .decide_now(source.preview_initial_now(&[8]).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
-    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
-    let request = viewer.make_request(13).unwrap();
+    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap());
+    let request = viewer.make_request(13, &mut TestEntropy).unwrap();
     let (result, events) = capture(|| source.preview_request_now(&request).map(|_| ()));
     assert_eq!(result, Err(Error::Filler));
     let rejected = named(&events, "request.rejected");
@@ -39,7 +40,8 @@ fn log_issuance_is_one_info_event_with_the_entry_count() {
     assert_eq!(created[0]["level"], "INFO");
     assert_eq!(created[0]["component"], "source");
     assert_eq!(created[0]["entries"], 3);
-    assert!(created[0]["duration_ms"].is_u64());
+    // El dominio no lee el reloj: la duración consta en la operación.
+    assert!(created[0].get("duration_ms").is_none());
 }
 
 #[test]
@@ -53,7 +55,7 @@ fn log_signing_says_its_purpose_and_counts_positions_without_naming_them() {
     assert_eq!(signed[1]["purpose"], "export");
     assert_eq!(signed[1]["kind"], "initial");
     assert_eq!(signed[1]["positions"], 2, "recuento, no posiciones");
-    assert!(signed[1]["bytes"].as_u64().unwrap() > 0 && signed[1]["duration_ms"].is_u64());
+    assert!(signed[1]["bytes"].as_u64().unwrap() > 0);
 }
 
 #[test]
@@ -80,13 +82,13 @@ fn rejection_events() -> Vec<Value> {
             .unwrap();
         assert!(source.decide_now(stale, APPROVE).is_err());
         assert!(source.preview_request_now(&initial).is_err());
-        let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
-        let request = viewer.make_request(1).unwrap();
+        let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap());
+        let request = viewer.make_request(1, &mut TestEntropy).unwrap();
         let preview = source.preview_request_now(&request).unwrap();
         assert!(source.decide_now(preview, APPROVE).is_err());
-        let mut expired = source.preview_request_now(&request).unwrap();
-        expired.expires = Instant::now();
-        assert!(source.decide_now(expired, APPROVE_ALL).is_err());
+        let expired = source.preview_request_now(&request).unwrap();
+        let too_late = Instant::now() + crate::PREVIEW_LIFETIME;
+        assert!(source.approve(expired, true, too_late).is_err());
         let other = super::source(2);
         assert!(other.preview_request_now(&request).is_err());
     });
@@ -162,7 +164,7 @@ fn log_256_positions_leave_one_line_at_info() {
         let bytes = source
             .delivery(&(1..=256).collect::<Vec<_>>(), None)
             .unwrap();
-        let mut viewer = ViewerCase::open(verify_initial(&bytes).unwrap()).unwrap();
+        let mut viewer = ViewerCase::open(verify_initial(&bytes).unwrap());
         assert_eq!(viewer.incorporate(&bytes), Ok(ImportResult::AlreadyApplied));
         verify_initial(&bytes).unwrap().positions().len()
     });

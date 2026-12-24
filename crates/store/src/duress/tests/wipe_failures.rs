@@ -16,7 +16,7 @@ fn wipe_that_cannot_overwrite_is_reported_and_leaves_the_store_intact() {
     chmod(temp.path(), 0o700);
     chmod(&store, 0o600);
     assert_eq!(std::fs::read(&store).unwrap(), before);
-    let vault = Vault::unlock(&store, Mode::Source, phrase(REAL)).unwrap();
+    let vault = SourceVault::unlock(&store, phrase(REAL)).unwrap();
     assert!(vault.load_source(&id).is_ok());
     vault.lock();
 }
@@ -43,7 +43,7 @@ fn wipe_that_cannot_remove_destroys_the_content_and_reports_the_residue() {
     }
     assert_eq!(std::fs::metadata(&store).unwrap().len(), size);
     assert_eq!(
-        Vault::unlock(&store, Mode::Source, phrase(REAL)).err(),
+        SourceVault::unlock(&store, phrase(REAL)).err(),
         Some(VaultError::Open)
     );
 }

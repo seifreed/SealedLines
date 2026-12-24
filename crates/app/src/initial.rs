@@ -1,13 +1,13 @@
 //! Entrega inicial: la fuente la revisa y la emite; el lector la acepta.
 use super::{
     LOG_TARGET,
-    cases::require,
+    drafting::Drafting,
     error::AppError,
     export::{ExportResult, Output, commit},
-    ports::{CaseStore, Clock, Exchange, Mode},
+    ports::{Clock, Exchange, SourceStore, ViewerStore},
 };
 use sealedlines_protocol::{
-    Error, FrozenLine, ImportResult, SourceCase, SourcePreview, ViewerCase, verify_initial,
+    Entropy, Error, FrozenLine, ImportResult, SourceCase, SourcePreview, ViewerCase, verify_initial,
 };
 
 /// Firma el recibo de un borrador y prepara la vista de lo que verá el
@@ -20,11 +20,12 @@ use sealedlines_protocol::{
 /// aquí a su posición en el recibo recién firmado.
 pub fn preview_initial(
     clock: &dyn Clock,
+    entropy: &mut dyn Entropy,
     draft: Vec<FrozenLine>,
     label: String,
     chosen: &[u16],
-) -> Result<(SourceCase, SourcePreview), Error> {
-    let source = SourceCase::new_v2(draft, label)?;
+) -> Result<(SourceCase, SourcePreview), AppError> {
+    let source = SourceCase::new_v2(draft, label, entropy)?;
     let preview = preview_chosen(&source, clock, chosen)?;
     Ok((source, preview))
 }
@@ -48,26 +49,31 @@ pub(crate) fn preview_chosen(
 /// la saca por el medio elegido. Sin medio, la persona canceló. La etiqueta
 /// del destinatario no puede ser la de otro expediente del almacén.
 /// `confirm_all` dice si confirmó que todo el tramo quedará visible.
+/// Comprometida la entrega, el borrador del que salió queda emitido: aunque
+/// el archivo no llegue a constar, el expediente ya existe y la salida se
+/// repite desde él.
 pub fn commit_initial(
-    ports: &mut Exchange<'_>,
+    ports: &mut Exchange<'_, dyn SourceStore + '_>,
+    drafting: &mut Drafting,
     mut source: SourceCase,
     preview: SourcePreview,
     output: Option<Output<'_>>,
     confirm_all: bool,
 ) -> Result<ExportResult, AppError> {
-    require(&*ports.store, Mode::Source)?;
     let Some(output) = output else {
         return Ok(ExportResult::Cancelled);
     };
     require_free_label(&*ports.store, source.recipient_label())?;
     let issued = source.approve(preview, confirm_all, ports.clock.now())?;
-    commit(ports, &source, &issued, output)
+    let result = commit(ports, &source, &issued, output)?;
+    drafting.emitted();
+    Ok(result)
 }
 
 /// Cada destinatario lleva una etiqueta distinta en el almacén de la fuente:
 /// es lo que la persona ve para distinguir sus expedientes. Se comprueba
 /// antes de firmar nada.
-fn require_free_label(store: &dyn CaseStore, label: &str) -> Result<(), AppError> {
+fn require_free_label(store: &dyn SourceStore, label: &str) -> Result<(), AppError> {
     if !store.label_in_use(label)? {
         return Ok(());
     }
@@ -83,17 +89,16 @@ fn require_free_label(store: &dyn CaseStore, label: &str) -> Result<(), AppError
 /// o, si ya existe, comprueba que es la misma entrega. Dice si lo abrió o ya
 /// estaba incorporada.
 pub(crate) fn accept_initial(
-    store: &mut dyn CaseStore,
+    store: &mut dyn ViewerStore,
     bytes: &[u8],
 ) -> Result<ImportResult, AppError> {
-    require(&*store, Mode::Viewer)?;
     let verified = verify_initial(bytes)?;
     let (case, result) = if store.contains_case(verified.receipt_id())? {
         let mut case = store.load_viewer(verified.receipt_id())?;
         let result = case.incorporate(bytes)?;
         (case, result)
     } else {
-        (ViewerCase::open(verified)?, ImportResult::Applied)
+        (ViewerCase::open(verified), ImportResult::Applied)
     };
     store.save_viewer(&case, None)?;
     // El controlador anuncia la entrega aceptada; aquí solo queda el detalle.

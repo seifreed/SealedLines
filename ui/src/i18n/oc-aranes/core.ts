@@ -69,12 +69,14 @@ const refusals: Catalog["core"]["refusals"] = {
     "En aguest mòde sonque se daurissen liuraments o ampliacions",
   repeat_phrase: "Repetís era frasa d'accès entà crear eth magasèm",
   confirm_wipe: "Confirma er esfaçament entà contunhar",
+  confirm_delete: "Confirma que vòs esfaçar aguest expedient",
+  monitor_unavailable:
+    "Non ei cap disponible eth contraròtle de blocatge deth sistèma",
   directory: "Non se pòt cap preparar eth repertòri privat",
   phrase_policy:
     "Revisa era frasa d'accès e era sua confirmacion ({min_chars} caractèrs a {max_bytes} bytes)",
   demo_no_request: "Peticion absenta",
   demo_no_delivery: "Liurament absent",
-  demo_prepare: "Er exemple non s'a pogut preparar",
   demo_not_granted: "Autoriza prumèr eth contèxte fictiu",
   demo_verifier: "Er assag non a cap sauvat era lectura valida",
   format: "Non se pòt cap liéger aguest liurament",
@@ -141,8 +143,6 @@ const rejections: Catalog["core"]["rejections"] = {
   unauthorized_window: "Hièstra non autorizada",
   task_failed: "Non s'a pogut completar era operacion",
   controller_poisoned: "Reinicia era aplicacion",
-  monitor_unavailable:
-    "Non ei cap disponible eth contraròtle de blocatge deth sistèma",
 };
 
 const warnings: Catalog["core"]["warnings"] = {

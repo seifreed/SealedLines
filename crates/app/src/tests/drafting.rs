@@ -47,7 +47,9 @@ fn in_review() -> Drafting {
 /// Trabajo con el tramo del 2 al 4 ya aceptado como borrador.
 fn accepted() -> Drafting {
     let mut drafting = in_review();
-    drafting.accept(Confirmations::ALL).unwrap();
+    drafting
+        .accept(sealedlines_protocol::test_support::ALL_CONFIRMED)
+        .unwrap();
     drafting
 }
 
@@ -67,8 +69,10 @@ fn drafting_without_an_import_refuses_every_step_on_the_conversation() {
 fn drafting_accept_without_a_reviewed_range_says_so() {
     let mut empty = Drafting::default();
     assert_eq!(
-        empty.accept(Confirmations::ALL).err(),
-        Some(AppError::NoRange)
+        empty
+            .accept(sealedlines_protocol::test_support::ALL_CONFIRMED)
+            .err(),
+        Some(AppError::NoReview)
     );
 }
 
@@ -99,8 +103,10 @@ fn drafting_changing_the_conversation_discards_the_reviewed_range() {
     let mut drafting = in_review();
     drafting.mark_barrier(6).unwrap();
     assert_eq!(
-        drafting.accept(Confirmations::ALL).err(),
-        Some(AppError::NoRange)
+        drafting
+            .accept(sealedlines_protocol::test_support::ALL_CONFIRMED)
+            .err(),
+        Some(AppError::NoReview)
     );
 }
 
@@ -109,7 +115,13 @@ fn drafting_range_reviewed_again_after_a_change_can_be_accepted() {
     let mut drafting = in_review();
     drafting.mark_barrier(6).unwrap();
     drafting.review_range(2, 4).unwrap();
-    assert_eq!(drafting.accept(Confirmations::ALL).unwrap().len(), 3);
+    assert_eq!(
+        drafting
+            .accept(sealedlines_protocol::test_support::ALL_CONFIRMED)
+            .unwrap()
+            .len(),
+        3
+    );
 }
 
 /// Aceptado: queda el borrador y la conversación con nombres se suelta.
@@ -119,8 +131,10 @@ fn drafting_accepted_range_becomes_the_draft_and_releases_the_conversation() {
     assert_eq!(drafting.draft().unwrap().len(), 3);
     assert_eq!(drafting.page(0, "").err(), Some(AppError::NoImport));
     assert_eq!(
-        drafting.accept(Confirmations::ALL).err(),
-        Some(AppError::NoRange)
+        drafting
+            .accept(sealedlines_protocol::test_support::ALL_CONFIRMED)
+            .err(),
+        Some(AppError::NoReview)
     );
 }
 
@@ -145,7 +159,13 @@ fn drafting_accept_without_every_confirmation_is_refused_and_can_be_repeated() {
         drafting.accept(unconfirmed).err(),
         Some(AppError::Import(ImportError::Review))
     );
-    assert_eq!(drafting.accept(Confirmations::ALL).unwrap().len(), 3);
+    assert_eq!(
+        drafting
+            .accept(sealedlines_protocol::test_support::ALL_CONFIRMED)
+            .unwrap()
+            .len(),
+        3
+    );
 }
 
 /// Un tramo ofrecido a otro destinatario pasa a ser el borrador.
@@ -185,7 +205,9 @@ fn drafting_rejected_range_discards_the_one_in_review() {
     drafting.review_range(1, 2).unwrap();
     assert!(drafting.review_range(3, 99).is_err());
     assert_eq!(
-        drafting.accept(Confirmations::ALL).err(),
-        Some(AppError::NoRange)
+        drafting
+            .accept(sealedlines_protocol::test_support::ALL_CONFIRMED)
+            .err(),
+        Some(AppError::NoReview)
     );
 }

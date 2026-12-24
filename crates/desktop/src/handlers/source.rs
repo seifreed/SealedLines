@@ -7,28 +7,29 @@ use super::super::{
         payload::{Commit, Decide},
     },
     controller::{Controller, Dialogs},
-    failure::{Failure, UI_INPUT, UI_TICKET, fail},
+    failure::{Failure, UI_TICKET, fail},
     session::Pending,
+    session::any_exchange,
     view::{PreviewView, Purpose, Refusal},
 };
 use super::output;
 use sealedlines_app::{self as app, ExportResult, grant::RequestPreview};
-use sealedlines_protocol::{Decision, Error};
+use sealedlines_protocol::Decision;
 
 impl Controller {
     pub(super) fn preview_initial(&mut self, label: String, slots: &[u16]) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
-        self.focus.ticket = None;
+        self.focus.ticket.withdraw();
         let draft = self.drafting.draft()?.to_vec();
         // El borrador llega tal cual lo dejó la persona, sin que la interfaz
-        // lo valide: si el dominio lo rechaza, aquí se dice qué revisar.
-        let (source, preview) =
-            app::initial::preview_initial(&*self.adapters.clock, draft, label, slots).map_err(
-                |error| match error {
-                    Error::Draft => fail(UI_INPUT, Refusal::ReviewDraft),
-                    other => other.into(),
-                },
-            )?;
+        // lo valide: si el dominio lo rechaza, su motivo dice qué revisar.
+        let (source, preview) = app::initial::preview_initial(
+            &*self.adapters.clock,
+            &mut *self.adapters.entropy,
+            draft,
+            label,
+            slots,
+        )?;
         let view = PreviewView::of_source(&source, &preview, Purpose::Initial);
         self.show_ticket(
             Pending::Initial {
@@ -40,20 +41,29 @@ impl Controller {
         Ok(())
     }
     pub(super) fn commit(&mut self, commit: &Commit, dialogs: &dyn Dialogs) -> Result<(), Failure> {
-        self.vault()?;
+        self.require_open()?;
+        // Antes de preguntar dónde guardar: la vista debe valer y ser de
+        // las que se emiten. Una que no lo es queda gastada.
+        match self.ticket_purpose(&commit.preview_id)? {
+            Purpose::Initial | Purpose::Retry => {}
+            Purpose::Grant | Purpose::Delivery => {
+                self.focus.ticket.withdraw();
+                return Err(fail(UI_TICKET, Refusal::WrongPreview));
+            }
+        }
         let medium = commit.medium();
         let path = match medium {
             Medium::Codes => None,
             Medium::File => dialogs.save("entrega.slines"),
         };
-        self.vault()?;
+        self.require_open()?;
         let output = output(medium, &path);
-        let pending = self.ticket(&commit.preview_id)?;
-        let result = match pending {
+        let result = match self.ticket(&commit.preview_id)? {
             Pending::Initial { source, preview } => {
-                self.role(DesktopMode::Source)?;
+                let (mut ports, drafting) = self.issuing()?;
                 app::initial::commit_initial(
-                    &mut self.exchange()?,
+                    &mut ports,
+                    drafting,
                     *source,
                     preview,
                     output,
@@ -61,14 +71,24 @@ impl Controller {
                 )?
             }
             Pending::Retry { id, operation_id } => {
-                app::retry::retry_export(&mut self.exchange()?, &id, &operation_id, output)?
+                let (mut store, adapters) = self.any_store()?;
+                let mut ports = any_exchange(&mut store, adapters);
+                app::retry::retry_export(&mut ports, &id, &operation_id, output)?
             }
-            _ => return Err(fail(UI_TICKET, Refusal::WrongPreview)),
+            Pending::Grant { .. } | Pending::Delivery(_) => {
+                return Err(fail(UI_TICKET, Refusal::WrongPreview));
+            }
         };
         self.finish_export(result)
     }
     pub(super) fn decide(&mut self, decide: &Decide, dialogs: &dyn Dialogs) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
+        // Antes de preguntar dónde guardar: la vista debe valer y ser la de
+        // una petición.
+        if self.ticket_purpose(&decide.preview_id)? != Purpose::Grant {
+            self.focus.ticket.withdraw();
+            return Err(fail(UI_TICKET, Refusal::ReviewRequest));
+        }
         let (decision, medium) = (decide.decision(), decide.medium());
         let approve = decision != Decision::Deny;
         // Solo una concesión que sale como archivo necesita una ruta.
@@ -77,12 +97,12 @@ impl Controller {
         } else {
             None
         };
-        self.vault()?;
+        self.require_open()?;
         let Pending::Grant { id, preview } = self.ticket(&decide.preview_id)? else {
             return Err(fail(UI_TICKET, Refusal::ReviewRequest));
         };
         let result = app::grant::decide_request(
-            &mut self.exchange()?,
+            &mut self.source_exchange()?,
             &id,
             preview,
             decision,

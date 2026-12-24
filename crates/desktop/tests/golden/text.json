@@ -147,6 +147,12 @@
       "key": "confirm_wipe"
     },
     {
+      "key": "confirm_delete"
+    },
+    {
+      "key": "monitor_unavailable"
+    },
+    {
       "key": "directory"
     },
     {
@@ -161,9 +167,6 @@
     },
     {
       "key": "demo_no_delivery"
-    },
-    {
-      "key": "demo_prepare"
     },
     {
       "key": "demo_not_granted"
@@ -329,9 +332,6 @@
     },
     {
       "key": "controller_poisoned"
-    },
-    {
-      "key": "monitor_unavailable"
     }
   ]
 }

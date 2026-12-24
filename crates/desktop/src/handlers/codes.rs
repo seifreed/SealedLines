@@ -4,20 +4,14 @@ use super::super::{
     LOG_TARGET,
     action::{Action, payload::ScanFrame},
     controller::Controller,
-    failure::{Failure, UI_STATE, fail},
+    failure::{Failure, UI_LOCKED, UI_STATE, fail},
     view::{CodeMatrix, Notice, Refusal, Screen},
 };
-use sealedlines_app::{self as app, OperationId};
-use sealedlines_protocol::codes::{self, Assembler, CodeError, Reading};
-
-/// Lectura con cámara en curso. Solo existe mientras la pantalla del lector
-/// está abierta; no guarda imágenes.
-pub(crate) struct Scan {
-    /// Tramas leídas hasta ahora.
-    assembler: Assembler,
-    /// Motivos de rechazo ya anotados: ninguno se repite en cada imagen.
-    rejected: Vec<CodeError>,
-}
+use sealedlines_app::{
+    self as app, OperationId,
+    codes::{Reading, Scan},
+};
+use sealedlines_protocol::codes::{self, CodeError};
 
 /// Luminancia de una imagen, acotada antes de decodificar el base64.
 fn decode_luma(luma: &str) -> Result<Vec<u8>, CodeError> {
@@ -47,7 +41,12 @@ impl Controller {
         id: String,
         operation_id: &OperationId,
     ) -> Result<(), Failure> {
-        let reserved = app::retry::reserved_codes(self.vault()?, &id, operation_id)?;
+        self.require_open()?;
+        let Some(vault) = self.session.vault.as_ref() else {
+            return Err(fail(UI_LOCKED, Refusal::UnlockFirst));
+        };
+        let reserved =
+            app::retry::reserved_codes(vault.index(), &*self.adapters.codes, &id, operation_id)?;
         let kind = reserved.kind.as_str();
         tracing::info!(
             target: LOG_TARGET,
@@ -58,7 +57,7 @@ impl Controller {
             "Salida mostrada como códigos; no se ha escrito un archivo"
         );
         self.focus.current = Some(id);
-        self.focus.ticket = None;
+        self.focus.ticket.withdraw();
         self.display.notice = Some(Notice::CodesShown);
         self.display.screen = Screen::Codes {
             kind: reserved.kind.into(),
@@ -68,7 +67,7 @@ impl Controller {
         Ok(())
     }
     pub(super) fn codes_done(&mut self) -> Result<(), Failure> {
-        self.vault()?;
+        self.require_open()?;
         if !matches!(self.display.screen, Screen::Codes { .. }) {
             return Err(fail(UI_STATE, Refusal::NoCodes));
         }
@@ -77,11 +76,8 @@ impl Controller {
     }
     pub(super) fn scan_start(&mut self) -> Result<(), Failure> {
         self.require_exchange()?;
-        self.focus.ticket = None;
-        self.scan = Some(Scan {
-            assembler: Assembler::new(),
-            rejected: Vec::new(),
-        });
+        self.focus.ticket.withdraw();
+        self.scan = Some(Scan::new());
         tracing::info!(
             target: LOG_TARGET,
             event_name = "codes.scan_started",
@@ -96,7 +92,7 @@ impl Controller {
         Ok(())
     }
     pub(super) fn scan_cancel(&mut self) -> Result<(), Failure> {
-        self.vault()?;
+        self.require_open()?;
         if self.scan.is_some() {
             tracing::info!(
                 target: LOG_TARGET,
@@ -118,7 +114,7 @@ impl Controller {
     /// Una imagen de la cámara: busca códigos, incorpora las tramas y, con el
     /// envío completo, lo abre igual que un archivo elegido en el diálogo.
     pub(super) fn scan_frame(&mut self, frame: &ScanFrame) -> Result<(), Failure> {
-        self.vault()?;
+        self.require_open()?;
         let Some(scan) = self.scan.as_mut() else {
             if matches!(self.display.screen, Screen::Scan { .. }) {
                 self.leave_scan()?;
@@ -126,9 +122,7 @@ impl Controller {
             return Err(fail(UI_STATE, Refusal::ReopenScanner));
         };
         let luma = decode_luma(&frame.luma)?;
-        let reading = scan
-            .assembler
-            .read_image(frame.width, frame.height, &luma)?;
+        let reading = scan.image(&*self.adapters.codes, frame.width, frame.height, &luma)?;
         match reading {
             Reading::Nothing => Ok(()),
             Reading::Partial { received, total } => {
@@ -141,7 +135,7 @@ impl Controller {
                 total,
             } => {
                 self.display.screen = Screen::Scan { received, total };
-                Err(self.reject_frame(error))
+                Err(error.into())
             }
             Reading::Complete(bytes) => self.finish_scan(bytes),
         }
@@ -157,20 +151,5 @@ impl Controller {
         self.display.notice = Some(Notice::ScanDone);
         self.leave_scan()?;
         self.open_exchange(bytes)
-    }
-    /// Anota una vez cada motivo de rechazo y lo devuelve como fallo.
-    fn reject_frame(&mut self, error: CodeError) -> Failure {
-        if let Some(scan) = self.scan.as_mut()
-            && !scan.rejected.contains(&error)
-        {
-            scan.rejected.push(error);
-            tracing::warn!(
-                target: LOG_TARGET,
-                event_name = "codes.frame_rejected",
-                error_code = error.code(),
-                "Código leído y rechazado; la lectura continúa"
-            );
-        }
-        error.into()
     }
 }

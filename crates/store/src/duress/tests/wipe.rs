@@ -37,7 +37,7 @@ fn panic_wipe_leaves_the_old_phrase_unable_to_open() {
     let (store, _) = store_with_leftovers_beside_a_viewer(temp.path());
     destroy_store(&store).unwrap();
     assert_eq!(
-        Vault::unlock(&store, Mode::Source, phrase(REAL)).err(),
+        SourceVault::unlock(&store, phrase(REAL)).err(),
         Some(VaultError::Open)
     );
 }
@@ -50,9 +50,7 @@ fn panic_wipe_repeated_does_not_fail_and_the_other_mode_still_opens() {
     destroy_store(&store).unwrap();
     // Repetirlo no falla y el otro modo sigue abriéndose.
     assert_eq!(destroy_store(&store), Ok(()));
-    Vault::unlock(&viewer, Mode::Viewer, phrase(REAL))
-        .unwrap()
-        .lock();
+    ViewerVault::unlock(&viewer, phrase(REAL)).unwrap().lock();
 }
 
 #[test]
@@ -62,7 +60,7 @@ fn panic_wipe_leaves_room_to_create_the_store_again_with_any_phrase() {
     let (store, _) = store_with_leftovers_beside_a_viewer(temp.path());
     destroy_store(&store).unwrap();
     // Como recién instalado: se puede crear de nuevo con cualquier frase.
-    let vault = Vault::create(&store, Mode::Source, phrase(WRONG)).unwrap();
+    let vault = SourceVault::create(&store, phrase(WRONG)).unwrap();
     assert!(vault.list_cases(0).unwrap().is_empty());
 }
 
@@ -82,7 +80,7 @@ fn wipe_of_a_store_open_in_another_session_is_refused_and_touches_nothing() {
     let temp = private_temp();
     let (store, id) = populated(temp.path());
     let before = std::fs::read(&store).unwrap();
-    let open = Vault::unlock(&store, Mode::Source, phrase(REAL)).unwrap();
+    let open = SourceVault::unlock(&store, phrase(REAL)).unwrap();
     assert_eq!(destroy_store(&store), Err(VaultError::Locked));
     assert_eq!(std::fs::read(&store).unwrap(), before);
     assert!(open.load_source(&id).is_ok());
@@ -93,7 +91,7 @@ fn wipe_after_the_other_session_closes_leaves_nothing() {
     let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let (store, _) = populated(temp.path());
-    let open = Vault::unlock(&store, Mode::Source, phrase(REAL)).unwrap();
+    let open = SourceVault::unlock(&store, phrase(REAL)).unwrap();
     destroy_store(&store).unwrap_err();
     open.lock();
     assert_eq!(destroy_store(&store), Ok(()));

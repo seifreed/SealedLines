@@ -4,7 +4,7 @@
 //! El orden de las comprobaciones es parte del contrato: decide qué error
 //! recibe quien llama y qué `step` y `reason` lleva `signature.rejected`.
 use super::{
-    DeliveryKind, LOG_TARGET, Origin, RevealedLine, VerifiedDelivery,
+    DeliveryKind, LOG_TARGET, Origin, RevealedLine, VerifiedDelivery, VerifiedInitial,
     origin::{Evidence, Rejected},
 };
 use crate::{
@@ -20,21 +20,26 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 /// Comprueba una entrega inicial que llega de fuera.
-pub fn verify_initial(bytes: &[u8]) -> Result<VerifiedDelivery, Error> {
+pub fn verify_initial(bytes: &[u8]) -> Result<VerifiedInitial, Error> {
     verify_initial_from(bytes, Origin::External)
 }
 
 /// Comprueba una entrega inicial, venga de fuera o del propio almacén.
-pub(crate) fn verify_initial_from(bytes: &[u8], origin: Origin) -> Result<VerifiedDelivery, Error> {
+pub(crate) fn verify_initial_from(bytes: &[u8], origin: Origin) -> Result<VerifiedInitial, Error> {
     let envelope = Envelope::read(bytes).map_err(|e| origin.rejected("envelope", e))?;
     match envelope.kind() {
         Operation::Initial => {
             let key = envelope
                 .key()
                 .ok_or_else(|| origin.rejected("key", Error::Profile))?;
-            let mut verified = verify(&envelope, key, origin)?;
-            verified.envelope = bytes.to_vec();
-            Ok(verified)
+            let delivery = verify(&envelope, key, origin)?;
+            if delivery.kind != DeliveryKind::Initial {
+                return Err(origin.rejected("kind", Error::Profile));
+            }
+            Ok(VerifiedInitial {
+                delivery,
+                envelope: bytes.to_vec(),
+            })
         }
         Operation::Grant => Err(origin.rejected("kind", Error::UnknownReceipt)),
         Operation::Request => Err(origin.rejected("kind", Error::Format)),
@@ -48,7 +53,6 @@ pub(crate) fn verify(
     key: &Value,
     origin: Origin,
 ) -> Result<VerifiedDelivery, Error> {
-    let started = crate::metrics::start();
     let outer = verify_outer_delivery(envelope, key, origin)?;
     let receipt = verify_receipt(&outer.payload, outer.verifier.for_receipt())?;
     let count = receipt_count(&receipt.payload, origin)?;
@@ -56,8 +60,6 @@ pub(crate) fn verify(
     let claims = DeliveryClaims(&outer.payload);
     check_declared_slots(&claims, &lines, receipt.disclosures, origin)?;
     let verified = VerifiedDelivery {
-        envelope: serde_json::to_vec(envelope.value())
-            .map_err(|_| origin.rejected("envelope", Error::Format))?,
         kind: claims
             .kind()
             .and_then(DeliveryKind::of)
@@ -77,7 +79,6 @@ pub(crate) fn verify(
         entries = verified.total,
         positions = verified.lines.len(),
         bytes = verified.outer.len(),
-        duration_ms = started.elapsed_ms(),
         "Firmas y selección comprobadas"
     );
     Ok(verified)

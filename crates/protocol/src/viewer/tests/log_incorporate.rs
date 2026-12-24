@@ -61,7 +61,10 @@ fn log_already_applied_delivery_announces_nothing_and_keeps_the_revision() {
 #[test]
 fn log_delivery_into_a_blocked_case_names_the_block() {
     let mut blocked = case_awaiting_grant();
-    blocked.compare_receipt("otra referencia").unwrap_err();
+    assert_eq!(
+        blocked.compare_receipt("otra referencia"),
+        Comparison::Mismatch
+    );
     let (result, events) = capture(|| blocked.incorporate(GRANT));
     assert_eq!(result, Err(Error::CompareMismatch));
     let event = named(&events, "delivery.rejected")[0];

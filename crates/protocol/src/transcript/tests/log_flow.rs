@@ -1,5 +1,6 @@
 //! Registro del recorrido completo: ni contenido, ni identificadores, ni material firmado.
 use super::*;
+use crate::test_support::TestEntropy;
 
 /// Etiquetas, cuerpos y destino que el registro no puede citar.
 const SENTINELS: [&str; 6] = [
@@ -44,6 +45,13 @@ fn segments(file: &[u8], into: &mut Vec<String>) {
     );
 }
 
+/// Un cotejo con una referencia ajena y después con la del recibo.
+fn compare_wrong_then_right(viewer: &mut ViewerCase, receipt_id: &str) {
+    use crate::Comparison::{Matched, Mismatch};
+    assert_eq!(viewer.compare_receipt("REFERENCIA_CENTINELA"), Mismatch);
+    assert_eq!(viewer.compare_receipt(receipt_id), Matched);
+}
+
 /// Recorrido completo con rechazos. Devuelve lo que no puede aparecer en el registro.
 fn full_flow_with_rejections(text: &str) -> Vec<String> {
     let mut secrets = Vec::new();
@@ -56,7 +64,9 @@ fn full_flow_with_rejections(text: &str) -> Vec<String> {
     assert!(session.review_range(1, 9).is_err());
     let review = session.review_range(1, 3).unwrap();
     let mut source = issue_v1(
-        session.accept(&review, Confirmations::ALL).unwrap(),
+        session
+            .accept(&review, crate::test_support::ALL_CONFIRMED)
+            .unwrap(),
         "DESTINO_CENTINELA".into(),
     )
     .unwrap();
@@ -65,14 +75,13 @@ fn full_flow_with_rejections(text: &str) -> Vec<String> {
         .decide_now(source.preview_initial_now(&[3]).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
-    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
+    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap());
     secrets.push(viewer.receipt_id().to_owned());
-    assert!(viewer.compare_receipt("REFERENCIA_CENTINELA").is_err());
+    compare_wrong_then_right(&mut viewer, source.receipt_id());
     secrets.push("REFERENCIA_CENTINELA".into());
-    viewer.compare_receipt(source.receipt_id()).unwrap();
-    let request = viewer.make_request(2).unwrap();
-    viewer.make_request(2).unwrap();
-    let denied = viewer.make_request(1).unwrap();
+    let request = viewer.make_request(2, &mut TestEntropy).unwrap();
+    viewer.make_request(2, &mut TestEntropy).unwrap();
+    let denied = viewer.make_request(1, &mut TestEntropy).unwrap();
     assert!(
         source
             .decide_now(source.preview_request_now(&denied).unwrap(), Decision::Deny)
@@ -111,7 +120,9 @@ fn accepted_flow(text: &str) {
     let mut session = parse(text);
     let review = session.review_range(1, 3).unwrap();
     let mut source = issue_v1(
-        session.accept(&review, Confirmations::ALL).unwrap(),
+        session
+            .accept(&review, crate::test_support::ALL_CONFIRMED)
+            .unwrap(),
         "DESTINO_CENTINELA".into(),
     )
     .unwrap();
@@ -119,8 +130,8 @@ fn accepted_flow(text: &str) {
         .decide_now(source.preview_initial_now(&[3]).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
-    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
-    let request = viewer.make_request(2).unwrap();
+    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap());
+    let request = viewer.make_request(2, &mut TestEntropy).unwrap();
     let grant = source
         .decide_now(source.preview_request_now(&request).unwrap(), APPROVE)
         .unwrap()

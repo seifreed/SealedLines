@@ -16,6 +16,7 @@ tauri-build = { version = "=2.8.1", features = [] }
 [dependencies]
 sealedlines-desktop = { path = "../crates/desktop" }
 sealedlines-store = { path = "../crates/store" }
+sealedlines-qr = { path = "../crates/qr" }
 sealedlines-diagnostics = { path = "../crates/diagnostics" }
 serde.workspace = true
 tracing.workspace = true

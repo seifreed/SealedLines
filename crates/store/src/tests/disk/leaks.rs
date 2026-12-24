@@ -14,7 +14,7 @@ const LEAK_TEXT: &str = "TEXTO_CENTINELA_PRIVADO";
 const LEAK_LABEL: &str = "ETIQUETA_CENTINELA";
 
 /// Eventos por los que la prueba de fugas debe pasar: éxitos, avisos y errores.
-const LEAK_EVENTS: [&str; 32] = [
+const LEAK_EVENTS: [&str; 31] = [
     "vault.create",
     "vault.open",
     "vault.close",
@@ -24,7 +24,6 @@ const LEAK_EVENTS: [&str; 32] = [
     "vault.lock_contention",
     "vault.open_rejected",
     "vault.create_rejected",
-    "vault.mode_mismatch",
     "vault.stale_write",
     "vault.write_failed",
     "outbox.reserve",

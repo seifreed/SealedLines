@@ -86,3 +86,41 @@ fn duress_settings_views_return_no_phrase() {
     assert!(!shown.contains(REAL) && !shown.contains(DURESS));
     assert!(!views[0].locked);
 }
+
+/// Cada causa lleva su código: una frase que no abre, una frase igual a la
+/// real y una que incumple la política no son la misma entrada rechazada.
+#[test]
+fn duress_settings_carry_one_code_per_cause() {
+    let mut desk = Desk::memory();
+    let (views, _) = settings_round(&mut desk);
+    let codes: Vec<Option<&str>> = views.iter().map(|view| view.error_code).collect();
+    assert_eq!(
+        codes,
+        [
+            None,
+            Some("DURESS_CURRENT"),
+            Some("DURESS_SAME"),
+            Some("DURESS_PHRASE"),
+            Some("DURESS_PHRASE"),
+            None,
+            None,
+        ]
+    );
+}
+
+/// Que el registro de guarda no se pueda escribir no es un valor mal escrito
+/// por la persona.
+#[test]
+fn duress_setting_that_cannot_be_saved_is_a_write_failure() {
+    let gate = MemoryGate::default();
+    let mut desk = Desk::over(Box::new(gate.clone()));
+    assert!(
+        enter(&mut desk, DesktopMode::Source, REAL, true)
+            .error
+            .is_none()
+    );
+    gate.refuse_guard(true);
+    let view = desk.attempt(set(REAL, DURESS, DURESS));
+    assert_eq!(view.error, Some(Refusal::DuressWrite));
+    assert_eq!(view.error_code, Some("DURESS_WRITE"));
+}

@@ -3,7 +3,7 @@ use super::*;
 
 /// Almacén del lector con un expediente guardado y devuelto al esquema 2:
 /// sin la tabla de salidas.
-fn store_at_schema_two(path: &Path) -> (Vault, ViewerCase) {
+fn store_at_schema_two(path: &Path) -> (ViewerVault, ViewerCase) {
     let (vault, viewer) = viewer_vault(path);
     vault
         .connection
@@ -64,7 +64,7 @@ fn v21_store_without_its_tables_is_rebuilt_empty_and_current_on_unlock() {
         .execute_batch("DROP TABLE outbox; DROP TABLE cases; PRAGMA user_version=1;")
         .unwrap();
     vault.lock();
-    let vault = Vault::unlock(&path, Mode::Viewer, phrase()).unwrap();
+    let vault = ViewerVault::unlock(&path, phrase()).unwrap();
     assert!(vault.list_cases(0).unwrap().is_empty());
     assert_eq!(user_version(&vault), 3);
 }

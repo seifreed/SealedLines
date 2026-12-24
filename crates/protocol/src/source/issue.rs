@@ -1,7 +1,7 @@
 //! Emisión: valida el tramo, genera la clave y firma el recibo.
 use super::{LOG_TARGET, Signer, SourceCase, label_is_valid, line_at, public_jwk};
 use crate::{
-    Error, FrozenLine, entropy,
+    Entropy, Error, FrozenLine, entropy,
     format::{self, RECEIPT_TYPE},
     limits::{BUCKETS, LINE_LIMIT, PADDED_FORMAT_VERSION, TEXT_LIMIT},
     viewer::Origin,
@@ -47,9 +47,21 @@ impl SourceCase {
     /// existen se restauran con [`Self::restore`] y conservan su versión. Las
     /// posiciones de la selección y de las peticiones son las del recibo:
     /// [`Self::position_of`] da la de cada mensaje del tramo.
-    pub fn new_v2(lines: Vec<FrozenLine>, label: String) -> Result<Self, Error> {
-        let offset = padded_slack(lines.len()).map_or(0, entropy::uniform);
-        Self::issue_padded(lines, label, offset)
+    ///
+    /// `entropy` es la fuente de azar de la que salen la clave de emisión,
+    /// el identificador del emisor y el desplazamiento.
+    pub fn new_v2(
+        lines: Vec<FrozenLine>,
+        label: String,
+        entropy: &mut dyn Entropy,
+    ) -> Result<Self, Error> {
+        let offset = match padded_slack(lines.len()) {
+            Some(slack) => {
+                entropy::uniform(entropy, slack).map_err(|_| issuance_failed("offset"))?
+            }
+            None => 0,
+        };
+        Self::issue_padded(lines, label, offset, entropy)
     }
     /// Emite un recibo v2 con el tramo tras `offset` posiciones de relleno.
     /// Aquí no entra el azar: quien llama trae el desplazamiento decidido.
@@ -57,25 +69,30 @@ impl SourceCase {
         lines: Vec<FrozenLine>,
         label: String,
         offset: u16,
+        entropy: &mut dyn Entropy,
     ) -> Result<Self, Error> {
-        Self::issue(lines, label, |count| Placement::padded(count, offset))
+        Self::issue(lines, label, entropy, |count| {
+            Placement::padded(count, offset)
+        })
     }
     /// Valida el tramo, genera la clave, firma el recibo y lo comprueba.
     /// `place` reparte las posiciones del recibo una vez validado el tramo.
     pub(super) fn issue(
         lines: Vec<FrozenLine>,
         label: String,
+        entropy: &mut dyn Entropy,
         place: impl FnOnce(u16) -> Result<Placement, Error>,
     ) -> Result<Self, Error> {
         let count = check_input(&lines, &label)?;
-        let started = crate::metrics::start();
-        let (signer, key) = generate_key()?;
+        let (signer, key) = generate_key(entropy)?;
+        let placement = place(count)?;
         let Placement {
             version,
             total,
             offset,
-        } = place(count)?;
-        let full = sign_receipt(&lines, version, total, offset, &signer)?;
+        } = placement;
+        let issuer_id = entropy::identifier(entropy).map_err(|_| issuance_failed("issuer_id"))?;
+        let full = sign_receipt(&lines, &placement, &issuer_id, &signer)?;
         let receipt_id = Sha256Hasher.hash_b64(full.jws.as_bytes());
         let result = Self {
             label,
@@ -102,7 +119,6 @@ impl SourceCase {
             target: LOG_TARGET,
             event_name = "issuance.created",
             entries = result.lines.len(),
-            duration_ms = started.elapsed_ms(),
             "Emisión firmada y comprobada"
         );
         Ok(result)
@@ -136,8 +152,8 @@ fn line_is_valid(line: &FrozenLine) -> bool {
 }
 
 /// Clave nueva del expediente: el firmante y su clave pública.
-fn generate_key() -> Result<(Signer, Value), Error> {
-    let secret = entropy::signing_key().ok_or_else(|| issuance_failed("key_generation"))?;
+fn generate_key(entropy: &mut dyn Entropy) -> Result<(Signer, Value), Error> {
+    let secret = entropy::signing_key(entropy).map_err(|_| issuance_failed("key_generation"))?;
     let key = public_jwk(&secret).ok_or_else(|| issuance_failed("public_key"))?;
     let der = secret
         .to_pkcs8_der()
@@ -162,12 +178,16 @@ fn padded_slack(lines: usize) -> Option<u16> {
 /// Firma el recibo: una revelación por mensaje y un señuelo por relleno.
 fn sign_receipt(
     lines: &[FrozenLine],
-    version: u8,
-    total: u16,
-    offset: u16,
+    placement: &Placement,
+    issuer_id: &str,
     signer: &Signer,
 ) -> Result<SdJwt, Error> {
-    let issuer_id = format!("urn:uuid:{}", entropy::identifier());
+    let Placement {
+        version,
+        total,
+        offset,
+    } = *placement;
+    let issuer_id = format!("urn:uuid:{issuer_id}");
     let mut claims = Map::new();
     claims.insert(format::VERSION.into(), version.into());
     claims.insert(format::RECEIPT_ISSUER.into(), issuer_id.into());

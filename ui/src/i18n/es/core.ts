@@ -70,12 +70,13 @@ const refusals = {
   only_deliveries: "En este modo solo se abren entregas o ampliaciones",
   repeat_phrase: "Repite la frase para crear el almacén",
   confirm_wipe: "Confirma el borrado para continuar",
+  confirm_delete: "Confirma que quieres borrar este expediente",
+  monitor_unavailable: "No está disponible el control de bloqueo del sistema",
   directory: "No se puede preparar el directorio privado",
   phrase_policy:
     "Revisa la frase y su confirmación ({min_chars} caracteres a {max_bytes} bytes)",
   demo_no_request: "Petición ausente",
   demo_no_delivery: "Entrega ausente",
-  demo_prepare: "El ejemplo no se pudo preparar",
   demo_not_granted: "Autoriza primero el contexto ficticio",
   demo_verifier: "El ensayo no ha conservado la lectura válida",
   format: "No se puede leer esta entrega",
@@ -141,7 +142,6 @@ const rejections = {
   unauthorized_window: "Ventana no autorizada",
   task_failed: "No se pudo completar la operación",
   controller_poisoned: "Reinicia la aplicación",
-  monitor_unavailable: "No está disponible el control de bloqueo del sistema",
 } as const;
 
 /** Advertencias del importador sobre un registro o un tramo. */

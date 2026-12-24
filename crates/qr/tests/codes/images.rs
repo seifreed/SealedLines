@@ -1,21 +1,30 @@
 //! Imágenes: cada trama es un código que el lector decodifica, y lo que no lo es.
-use super::*;
+use super::{CHUNK, foreign_matrix, matrices};
+use sealedlines_app::{
+    codes::{Reading, Scan},
+    ports::CodeReader as _,
+};
+use sealedlines_protocol::{
+    codes::{CodeError, MAX_PIXELS, frames},
+    test_support::render,
+};
+use sealedlines_qr::QrCodes;
 
 #[test]
 fn qr08_every_frame_becomes_a_code_that_the_reader_decodes() {
-    let bytes = include_bytes!("../../../../../examples/interop/01-inicial.slines");
-    let frames = split(bytes).unwrap();
+    let bytes = include_bytes!("../../../../examples/interop/01-inicial.slines");
+    let split = frames(bytes).unwrap();
     let codes = matrices(bytes).unwrap();
-    assert_eq!(codes.len(), frames.len());
-    let mut assembler = Assembler::new();
+    assert_eq!(codes.len(), split.len());
+    let mut scan = Scan::new();
     let mut done = None;
     // Orden inverso: el lector puede empezar en cualquier punto del ciclo.
-    for (matrix, frame) in codes.iter().zip(&frames).rev() {
+    for (matrix, frame) in codes.iter().zip(&split).rev() {
         assert_eq!(matrix.size, 61);
         let (width, height, luma) = render(matrix, 4, 24).unwrap();
-        let read = read_image(width, height, &luma).unwrap();
+        let read = QrCodes.read(width, height, &luma).unwrap();
         assert_eq!(read, std::slice::from_ref(frame));
-        if let Progress::Complete(bytes) = assembler.push(&read[0]).unwrap() {
+        if let Reading::Complete(bytes) = scan.image(&QrCodes, width, height, &luma).unwrap() {
             done = Some(bytes);
         }
     }
@@ -26,13 +35,13 @@ fn qr08_every_frame_becomes_a_code_that_the_reader_decodes() {
 fn qr09_full_size_frames_and_other_scales_decode() {
     // Trama completa con todos los valores de byte posibles.
     let bytes: Vec<u8> = (0..=255u8).cycle().take(CHUNK * 2).collect();
-    let frames = split(&bytes).unwrap();
+    let split = frames(&bytes).unwrap();
     let codes = matrices(&bytes).unwrap();
     for scale in [3, 5, 8] {
         let (width, height, luma) = render(&codes[0], scale, 4 * scale).unwrap();
         assert_eq!(
-            read_image(width, height, &luma).unwrap(),
-            std::slice::from_ref(&frames[0]),
+            QrCodes.read(width, height, &luma).unwrap(),
+            std::slice::from_ref(&split[0]),
             "escala {scale}"
         );
     }
@@ -46,7 +55,7 @@ fn blank() -> Vec<u8> {
 #[test]
 fn qr10_blank_image_has_no_codes() {
     let blank = blank();
-    assert_eq!(read_image(320, 240, &blank), Ok(Vec::new()));
+    assert_eq!(QrCodes.read(320, 240, &blank), Ok(Vec::new()));
 }
 
 #[test]
@@ -54,19 +63,22 @@ fn qr10_noise_never_yields_an_accepted_frame() {
     let noise: Vec<u8> = (0..320 * 240)
         .map(|i| u8::try_from(i * 7919 % 251).unwrap())
         .collect();
-    for payload in read_image(320, 240, &noise).unwrap() {
-        assert!(Assembler::new().push(&payload).is_err());
-    }
+    let reading = Scan::new().image(&QrCodes, 320, 240, &noise).unwrap();
+    assert!(matches!(
+        reading,
+        Reading::Nothing | Reading::Rejected { .. }
+    ));
 }
 
 #[test]
 fn qr10_buffer_that_does_not_match_its_dimensions_is_an_image_error() {
     let blank = blank();
-    assert_eq!(read_image(320, 240, &blank[1..]), Err(CodeError::Image));
-    assert_eq!(read_image(0, 0, &[]), Err(CodeError::Image));
-    assert_eq!(read_image(16, 16, &[0; 256]), Err(CodeError::Image));
+    let read = |width, height, luma: &[u8]| Scan::new().image(&QrCodes, width, height, luma);
+    assert_eq!(read(320, 240, &blank[1..]), Err(CodeError::Image));
+    assert_eq!(read(0, 0, &[]), Err(CodeError::Image));
+    assert_eq!(read(16, 16, &[0; 256]), Err(CodeError::Image));
     assert_eq!(
-        read_image(usize::MAX, 2, &blank),
+        read(usize::MAX, 2, &blank),
         Err(CodeError::Image),
         "desbordamiento"
     );
@@ -76,16 +88,23 @@ fn qr10_buffer_that_does_not_match_its_dimensions_is_an_image_error() {
 fn qr10_image_above_the_pixel_limit_is_an_image_error() {
     let large = vec![0u8; MAX_PIXELS + 1000];
     assert_eq!(
-        read_image(1000, 1001, &large[..1000 * 1001]),
+        Scan::new().image(&QrCodes, 1000, 1001, &large[..1000 * 1001]),
         Err(CodeError::Image)
     );
 }
 
 #[test]
 fn qr11_a_foreign_code_is_read_but_never_accepted_as_a_frame() {
-    let matrix = foreign_matrix();
+    let matrix = foreign_matrix().unwrap();
     let (width, height, luma) = render(&matrix, 6, 30).unwrap();
-    let read = read_image(width, height, &luma).unwrap();
+    let read = QrCodes.read(width, height, &luma).unwrap();
     assert_eq!(read, [b"https://example.invalid/otro".to_vec()]);
-    assert_eq!(Assembler::new().push(&read[0]), Err(CodeError::Frame));
+    assert_eq!(
+        Scan::new().image(&QrCodes, width, height, &luma),
+        Ok(Reading::Rejected {
+            error: CodeError::Frame,
+            received: 0,
+            total: 0,
+        })
+    );
 }

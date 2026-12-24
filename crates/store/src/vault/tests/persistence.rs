@@ -1,5 +1,6 @@
 //! Guardar y recuperar expedientes: reapertura, escrituras obsoletas y fallidas.
 use super::*;
+use sealedlines_protocol::test_support::TestEntropy;
 use sealedlines_protocol::{ImportResult, VisibleLine, verify_initial};
 use std::path::PathBuf;
 
@@ -24,12 +25,12 @@ struct TwoStores {
 
 impl TwoStores {
     /// Crea los dos almacenes y los deja abiertos.
-    fn create() -> (Self, Vault, Vault) {
+    fn create() -> (Self, SourceVault, ViewerVault) {
         let temp = private_temp();
         let source_path = temp.path().join("source.db");
         let viewer_path = temp.path().join("viewer.db");
-        let source_vault = Vault::create(&source_path, Mode::Source, phrase()).unwrap();
-        let viewer_vault = Vault::create(&viewer_path, Mode::Viewer, phrase()).unwrap();
+        let source_vault = SourceVault::create(&source_path, phrase()).unwrap();
+        let viewer_vault = ViewerVault::create(&viewer_path, phrase()).unwrap();
         let stores = Self {
             _temp: temp,
             source_path,
@@ -38,10 +39,10 @@ impl TwoStores {
         (stores, source_vault, viewer_vault)
     }
     /// Abre los dos almacenes, como en una sesión posterior.
-    fn unlock(&self) -> (Vault, Vault) {
+    fn unlock(&self) -> (SourceVault, ViewerVault) {
         (
-            Vault::unlock(&self.source_path, Mode::Source, phrase()).unwrap(),
-            Vault::unlock(&self.viewer_path, Mode::Viewer, phrase()).unwrap(),
+            SourceVault::unlock(&self.source_path, phrase()).unwrap(),
+            ViewerVault::unlock(&self.viewer_path, phrase()).unwrap(),
         )
     }
 }
@@ -49,31 +50,27 @@ impl TwoStores {
 /// Un intercambio en marcha, con sus expedientes aún en memoria: entrega
 /// emitida y recibida, recibo cotejado y petición de la posición 2 hecha.
 struct Exchange {
-    source: SourceCase,
-    viewer: ViewerCase,
     id: String,
     initial: Vec<u8>,
     request: Vec<u8>,
 }
 
 /// Empieza el intercambio y guarda cada paso en su almacén.
-fn start_exchange(source_vault: &mut Vault, viewer_vault: &mut Vault) -> Exchange {
+fn start_exchange(source_vault: &mut SourceVault, viewer_vault: &mut ViewerVault) -> Exchange {
     let mut source = persistence_case();
     let initial = source
         .decide_now(source.preview_initial_now(&[3]).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
     source_vault.save_source(&source, None).unwrap();
-    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
+    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap());
     viewer_vault.save_viewer(&viewer, None).unwrap();
     let id = viewer.receipt_id().to_owned();
-    viewer.compare_receipt(&id).unwrap();
+    assert_eq!(viewer.compare_receipt(&id), Comparison::Matched);
     viewer_vault.save_viewer(&viewer, None).unwrap();
-    let request = viewer.make_request(2).unwrap();
+    let request = viewer.make_request(2, &mut TestEntropy).unwrap();
     viewer_vault.save_viewer(&viewer, None).unwrap();
     Exchange {
-        source,
-        viewer,
         id,
         initial,
         request,
@@ -123,28 +120,8 @@ fn second_session(first: &FirstSession) -> Vec<u8> {
     grant
 }
 
-/// V27: cada almacén deniega lo que es del otro modo.
-#[test]
-fn v27_source_vault_refuses_to_save_a_viewer_case() {
-    let _serial = TEST_LOCK.lock();
-    let (_stores, mut source_vault, mut viewer_vault) = TwoStores::create();
-    let Exchange { viewer, .. } = start_exchange(&mut source_vault, &mut viewer_vault);
-    assert!(matches!(
-        source_vault.save_viewer(&viewer, None),
-        Err(VaultError::Mode)
-    ));
-}
-
-#[test]
-fn v27_viewer_vault_refuses_to_save_a_source_case() {
-    let _serial = TEST_LOCK.lock();
-    let (_stores, mut source_vault, mut viewer_vault) = TwoStores::create();
-    let Exchange { source, .. } = start_exchange(&mut source_vault, &mut viewer_vault);
-    assert!(matches!(
-        viewer_vault.save_source(&source, None),
-        Err(VaultError::Mode)
-    ));
-}
+// V27, «cada almacén deniega lo que es del otro modo», ya no es una prueba:
+// guardar un expediente del lector en el almacén de la fuente no compila.
 
 /// V03: tras reiniciar permanece el estado de cotejo correcto.
 #[test]
@@ -182,7 +159,7 @@ fn v05_reopened_viewer_case_repeats_the_same_request() {
     } = first_session();
     let (_source_vault, viewer_vault) = stores.unlock();
     let mut viewer = viewer_vault.load_viewer(&id).unwrap();
-    assert_eq!(viewer.make_request(2).unwrap(), request);
+    assert_eq!(viewer.make_request(2, &mut TestEntropy).unwrap(), request);
 }
 
 /// V05: el mismo recibo continúa tras reiniciar.
@@ -260,9 +237,9 @@ fn v19_stale_write_is_refused_and_keeps_the_stored_case() {
     let id = viewer.receipt_id();
     let mut first = vault.load_viewer(id).unwrap();
     let mut stale = vault.load_viewer(id).unwrap();
-    first.make_request(1).unwrap();
+    first.make_request(1, &mut TestEntropy).unwrap();
     vault.save_viewer(&first, None).unwrap();
-    stale.compare_receipt(id).unwrap();
+    assert_eq!(stale.compare_receipt(id), Comparison::Matched);
     assert!(matches!(
         vault.save_viewer(&stale, None),
         Err(VaultError::Write)
@@ -277,10 +254,10 @@ fn v20_failed_write_rolls_back_and_keeps_the_stored_case() {
     let (mut vault, viewer) = viewer_vault(&temp.path().join("viewer.db"));
     let id = viewer.receipt_id();
     let mut first = vault.load_viewer(id).unwrap();
-    first.make_request(1).unwrap();
+    first.make_request(1, &mut TestEntropy).unwrap();
     vault.save_viewer(&first, None).unwrap();
     vault.connection.execute_batch("CREATE TRIGGER synthetic_write_failure BEFORE UPDATE ON cases BEGIN SELECT RAISE(FAIL,'synthetic'); END;").unwrap();
-    first.compare_receipt(id).unwrap();
+    assert_eq!(first.compare_receipt(id), Comparison::Matched);
     assert!(matches!(
         vault.save_viewer(&first, None),
         Err(VaultError::Write)

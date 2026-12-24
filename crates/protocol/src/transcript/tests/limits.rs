@@ -54,11 +54,11 @@ fn imp25_every_rejection_has_its_stable_code() {
     }
 }
 
+/// El dominio no redacta textos para la persona: un rechazo se escribe como
+/// su código y la interfaz pone la frase.
 #[test]
-fn imp25_message_for_the_person_is_a_plain_sentence_without_the_code() {
-    for (error, _) in CODES {
-        // La frase para la persona nunca es el código interno.
-        assert_eq!(error.to_string(), error.message());
-        assert!(!error.message().contains("IMP_") && error.message().len() > 20);
+fn imp25_rejection_is_written_as_its_stable_code() {
+    for (error, code) in CODES {
+        assert_eq!(error.to_string(), code);
     }
 }

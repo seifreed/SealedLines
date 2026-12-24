@@ -16,7 +16,6 @@ const REJECTIONS = new Set<string>(
     unauthorized_window: true,
     task_failed: true,
     controller_poisoned: true,
-    monitor_unavailable: true,
   } satisfies Record<Rejection["key"], true>),
 );
 

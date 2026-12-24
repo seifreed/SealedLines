@@ -1,9 +1,31 @@
 //! Lo que cruza la frontera con la interfaz además de `Action` y `View`: los
 //! avisos que el adaptador emite sin que se los pidan, los rechazos con los
-//! que responde sin llegar al controlador y las clases de fallo que la
-//! interfaz puede notificar. Están aquí, con el resto del contrato
+//! que responde sin llegar al controlador, las clases de fallo que la
+//! interfaz puede notificar y el testigo de la vigilancia de sesión. Están aquí, con el resto del contrato
 //! IPC, para que la prueba dorada los fije igual que las acciones.
+use sealedlines_app::ports::SessionWatch;
 use serde::{Deserialize, Serialize};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+
+/// Testigo de la vigilancia de sesión del sistema: lo enciende y lo apaga
+/// quien la arranca, y el núcleo lo consulta antes de abrir un almacén. Sus
+/// copias comparten el estado; empieza apagado.
+#[derive(Clone, Debug, Default)]
+pub struct WatchFlag(Arc<AtomicBool>);
+impl WatchFlag {
+    /// La vigilancia arranca, o se pierde.
+    pub fn set(&self, watching: bool) {
+        self.0.store(watching, Ordering::SeqCst);
+    }
+}
+impl SessionWatch for WatchFlag {
+    fn watching(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}
 
 /// Aviso que el adaptador envía a la interfaz. Nunca lleva datos.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,8 +63,6 @@ pub enum Rejection {
     TaskFailed,
     /// El controlador quedó inservible tras un fallo anterior.
     ControllerPoisoned,
-    /// No hay vigilancia de bloqueo del sistema: no se abre ningún almacén.
-    MonitorUnavailable,
 }
 
 /// Clases de fallo que la interfaz puede notificar. La lista es cerrada y sin

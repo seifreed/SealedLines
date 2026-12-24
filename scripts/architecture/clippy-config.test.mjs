@@ -1,0 +1,68 @@
+// Clippy lee un solo `clippy.toml` por crate: los de las capas internas repiten los umbrales
+// de la raíz y añaden lo que esa capa no puede tocar. Si la copia diverge, un umbral dejaría
+// de aplicarse en silencio.
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+
+const ROOT = new URL("../../", import.meta.url);
+const INNER = ["protocol", "app", "desktop"];
+
+/**
+ * @param {string} path Ruta relativa a la raíz del repositorio.
+ * @returns {Promise<string[]>} Líneas de configuración, sin comentarios ni huecos.
+ */
+async function settings(path) {
+  const text = await readFile(new URL(path, ROOT), "utf8");
+  return text
+    .split("\n")
+    .filter((line) => line.trim() !== "" && !line.startsWith("#"));
+}
+
+for (const crate of INNER) {
+  test(`clippy.toml de ${crate} repite los umbrales de la raíz`, async () => {
+    const root = await settings("clippy.toml");
+    const own = await settings(`crates/${crate}/clippy.toml`);
+    assert.deepEqual(own.slice(0, root.length), root);
+  });
+
+  test(`clippy.toml de ${crate} prohíbe reloj, disco, entorno y estado por hilo`, async () => {
+    const own = (await settings(`crates/${crate}/clippy.toml`)).join("\n");
+    for (const path of [
+      "std::time::Instant::now",
+      "std::time::SystemTime::now",
+      "std::fs::read",
+      "std::env::var",
+      "std::process::Command::new",
+      "std::net::TcpStream::connect",
+      "std::thread_local",
+    ]) {
+      assert.ok(own.includes(`path = "${path}"`), path);
+    }
+  });
+
+  test(`${crate} niega las listas prohibidas en su código de producción`, async () => {
+    const lib = await readFile(
+      new URL(`crates/${crate}/src/lib.rs`, ROOT),
+      "utf8",
+    );
+    for (const lint of [
+      "clippy::disallowed_methods",
+      "clippy::disallowed_types",
+      "clippy::disallowed_macros",
+    ]) {
+      assert.ok(lib.includes(lint), lint);
+    }
+  });
+}
+
+test("el dominio no puede abrir el azar del sistema", async () => {
+  const own = (await settings("crates/protocol/clippy.toml")).join("\n");
+  for (const path of [
+    "uuid::Uuid::new_v4",
+    "rand::rng",
+    "rand::rngs::SysRng",
+  ]) {
+    assert.ok(own.includes(`path = "${path}"`), path);
+  }
+});

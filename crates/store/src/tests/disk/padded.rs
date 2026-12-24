@@ -1,6 +1,7 @@
 //! Formato v2 con archivos y dos almacenes reales: el relleno sobrevive a un reinicio.
 use super::vaults::TwoVaults;
 use super::*;
+use sealedlines_protocol::test_support::TestEntropy;
 
 /// Borrador v2 del tramo de ejemplo.
 fn padded_source() -> SourceCase {
@@ -10,8 +11,11 @@ fn padded_source() -> SourceCase {
     .unwrap();
     let review = session.review_range(2, 4).unwrap();
     SourceCase::new_v2(
-        session.accept(&review, Confirmations::ALL).unwrap(),
+        session
+            .accept(&review, sealedlines_protocol::test_support::ALL_CONFIRMED)
+            .unwrap(),
         "Destino ficticio".into(),
+        &mut TestEntropy,
     )
     .unwrap()
 }

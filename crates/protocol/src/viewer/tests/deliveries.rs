@@ -5,7 +5,7 @@ use super::*;
 fn v02_first_delivery_shows_only_position_three_and_is_not_compared() {
     let verified = verify_initial(INITIAL).unwrap();
     assert_eq!(verified.positions(), vec![3]);
-    let case = ViewerCase::open(verified).unwrap();
+    let case = ViewerCase::open(verified);
     assert_eq!(case.comparison(), Comparison::Pending);
     assert!(matches!(
         case.visible_lines()[0],
@@ -67,7 +67,7 @@ fn v04_wrong_reference_suspends_incorporating_deliveries() {
     let mut case = case();
     assert_eq!(
         case.compare_receipt("otra referencia"),
-        Err(Error::CompareMismatch)
+        Comparison::Mismatch
     );
     assert_eq!(case.incorporate(GRANT), Err(Error::CompareMismatch));
 }
@@ -75,15 +75,21 @@ fn v04_wrong_reference_suspends_incorporating_deliveries() {
 #[test]
 fn v04_right_reference_after_a_wrong_one_leaves_the_case_matched() {
     let mut case = case();
-    case.compare_receipt("otra referencia").unwrap_err();
-    case.compare_receipt(&case.receipt_id.clone()).unwrap();
+    assert_eq!(
+        case.compare_receipt("otra referencia"),
+        Comparison::Mismatch
+    );
+    assert_eq!(
+        case.compare_receipt(&case.receipt_id.clone()),
+        Comparison::Matched
+    );
     assert_eq!(case.comparison(), Comparison::Matched);
 }
 
 #[test]
 fn v07_second_receipt_opens_an_independent_case() {
     let case = case();
-    let independent = ViewerCase::open(verify_initial(OTHER).unwrap()).unwrap();
+    let independent = ViewerCase::open(verify_initial(OTHER).unwrap());
     assert_ne!(independent.receipt_id(), case.receipt_id());
 }
 
@@ -93,4 +99,13 @@ fn v08_delivery_modified_after_signing_never_changes_the_view() {
     let before = case.visible_lines();
     assert_eq!(case.incorporate(&tampered()), Err(Error::Signature));
     assert!(case.visible_lines() == before);
+}
+
+/// La referencia se dicta o se pega: los espacios de alrededor no son parte
+/// de ella. La regla es del expediente, igual para quien lo use.
+#[test]
+fn comparison_ignores_the_blanks_around_the_dictated_reference() {
+    let mut case = case();
+    let pasted = format!("  {}\n", case.receipt_id);
+    assert_eq!(case.compare_receipt(&pasted), Comparison::Matched);
 }

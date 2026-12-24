@@ -152,7 +152,10 @@ pub(crate) fn set_guard(store: &Path, phrase: Option<&Phrase>) -> Result<(), Gua
 }
 
 fn wipe_failed(step: &'static str, kind: Option<std::io::ErrorKind>) {
+    // El borrado es del almacén, lo pida la persona o lo provoque la frase
+    // de coacción: el componente del evento no dice cuál de los dos.
     tracing::warn!(
+        target: vault::LOG_TARGET,
         event_name = "vault.wipe_failed",
         step,
         error_code = VaultError::Wipe.code(),

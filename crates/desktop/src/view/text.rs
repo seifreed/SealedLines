@@ -88,8 +88,10 @@ pub enum Refusal {
     NoDemo,
     /// No hay expediente abierto.
     NoCase,
-    /// No hay borrador que entregar.
-    NoRange,
+    /// No hay borrador que entregar: falta preparar y aceptar un tramo. La
+    /// clave conserva el nombre con el que la interfaz la conoce.
+    #[serde(rename = "no_range")]
+    NoDraft,
     /// No hay códigos en pantalla.
     NoCodes,
     /// No hay tramo en revisión.
@@ -120,6 +122,10 @@ pub enum Refusal {
     RepeatPhrase,
     /// Falta confirmar el borrado.
     ConfirmWipe,
+    /// Falta confirmar que se borra el expediente abierto.
+    ConfirmDelete,
+    /// No hay vigilancia de bloqueo del sistema: no se abre ningún almacén.
+    MonitorUnavailable,
     /// No se pudo preparar el directorio privado.
     Directory,
     /// La frase o su confirmación no cumplen la política.
@@ -133,8 +139,6 @@ pub enum Refusal {
     DemoNoRequest,
     /// El ejemplo no tiene entrega.
     DemoNoDelivery,
-    /// El ejemplo no se pudo preparar.
-    DemoPrepare,
     /// El ejemplo aún no tiene la ampliación.
     DemoNotGranted,
     /// El verificador del ejemplo aceptó lo que debía rechazar.

@@ -2,7 +2,7 @@
 use super::{DURESS, OTHER, REAL, coercible, configurer, open, phrase, secret, with_source_store};
 use crate::{
     AppError, DuressError, Mode, VaultError,
-    ports::StoreGate as _,
+    ports::{DuressGuard as _, StoreGate as _},
     session::{clear_duress, configure_duress},
     test_support::{GateCall, MemoryGate},
 };
@@ -80,9 +80,9 @@ fn coerced() -> MemoryGate {
 #[test]
 fn duress_phrase_destroys_both_stores_current_first_and_opens_an_empty_one() {
     let gate = coercible();
-    let store = open(&gate, Mode::Source, DURESS).unwrap();
+    let mut store = open(&gate, Mode::Source, DURESS).unwrap();
     assert_eq!(store.mode(), Mode::Source);
-    assert!(store.list_cases(0).unwrap().is_empty());
+    assert!(store.any().index().list_cases(0).unwrap().is_empty());
     assert_eq!(
         gate.take_journal(),
         [
@@ -124,6 +124,7 @@ fn duress_phrase_used_again_is_an_ordinary_unlock_of_the_new_store() {
 fn duress_from_the_other_mode_destroys_that_one_first() {
     let gate = coercible();
     configure_duress(
+        &gate,
         &gate,
         Mode::Viewer,
         secret(REAL),

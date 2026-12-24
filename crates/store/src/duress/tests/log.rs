@@ -21,7 +21,7 @@ fn log_wipe_refused_by_another_session_is_one_lock_contention() {
     let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let (store, _) = populated(temp.path());
-    let open = Vault::unlock(&store, Mode::Source, phrase(REAL)).unwrap();
+    let open = SourceVault::unlock(&store, phrase(REAL)).unwrap();
     let (result, events) = capture(|| destroy_store(&store));
     assert_eq!(result, Err(VaultError::Locked));
     assert_eq!(events.len(), 1);

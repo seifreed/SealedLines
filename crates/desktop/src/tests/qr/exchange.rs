@@ -111,7 +111,7 @@ fn viewer_scans_tampered_grant(desk: &mut Desk, grant_bytes: &[u8], id: &str) ->
     let mut tampered = grant_bytes.to_vec();
     let middle = tampered.len() / 2;
     tampered[middle] = if tampered[middle] == b'A' { b'B' } else { b'A' };
-    let forged = codes::matrices(&tampered).unwrap();
+    let forged = matrices(&tampered).unwrap();
     desk.run(Action::ScanStart {});
     let mut rejected = None;
     for matrix in &forged {
@@ -223,7 +223,7 @@ fn qr_grant_decided_after_a_scan_is_answered_with_codes() {
     let review = source_scans(&mut desk, &codes_of(&requested.file));
     let grant = grant_as_codes(&mut desk, review);
     let stored = stored_grant(&mut desk, &requested.receipt_id);
-    assert_eq!(grant, codes::matrices(&stored).unwrap());
+    assert_eq!(grant, matrices(&stored).unwrap());
 }
 #[test]
 fn qr_tampered_grant_read_by_camera_is_rejected_and_changes_nothing() {

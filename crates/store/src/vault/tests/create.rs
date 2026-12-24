@@ -3,9 +3,8 @@
 use super::{phrase, private_temp};
 use crate::{
     test_support::TEST_LOCK,
-    vault::{Mode, Vault, VaultError, lockfile::lock_refused},
+    vault::{Mode, SourceVault, VaultError, lockfile::lock_refused},
 };
-use sealedlines_app::ports::CaseStore as _;
 use std::{fs::TryLockError, io::ErrorKind, path::PathBuf};
 
 /// Una carpeta donde debe ir el archivo de bloqueo hace fallar la creación
@@ -23,7 +22,7 @@ fn create_that_fails_halfway_leaves_no_file_that_looks_like_a_store() {
     let _serial = TEST_LOCK.lock();
     let (_temp, path, _obstacle) = obstructed();
     assert!(matches!(
-        Vault::create(&path, Mode::Source, phrase()),
+        SourceVault::create(&path, phrase()),
         Err(VaultError::Open)
     ));
     // No queda un archivo vacío que parezca un almacén.
@@ -34,9 +33,9 @@ fn create_that_fails_halfway_leaves_no_file_that_looks_like_a_store() {
 fn create_that_fails_halfway_fails_the_same_way_when_repeated() {
     let _serial = TEST_LOCK.lock();
     let (_temp, path, _obstacle) = obstructed();
-    Vault::create(&path, Mode::Source, phrase()).err().unwrap();
+    SourceVault::create(&path, phrase()).err().unwrap();
     assert!(matches!(
-        Vault::create(&path, Mode::Source, phrase()),
+        SourceVault::create(&path, phrase()),
         Err(VaultError::Open)
     ));
 }
@@ -46,12 +45,12 @@ fn create_that_fails_halfway_fails_the_same_way_when_repeated() {
 fn create_once_the_obstacle_is_gone_makes_a_store_that_reopens() {
     let _serial = TEST_LOCK.lock();
     let (_temp, path, obstacle) = obstructed();
-    Vault::create(&path, Mode::Source, phrase()).err().unwrap();
+    SourceVault::create(&path, phrase()).err().unwrap();
     std::fs::remove_dir(&obstacle).unwrap();
-    let vault = Vault::create(&path, Mode::Source, phrase()).unwrap();
+    let vault = SourceVault::create(&path, phrase()).unwrap();
     assert_eq!(vault.mode(), Mode::Source);
     vault.lock();
-    Vault::unlock(&path, Mode::Source, phrase()).unwrap();
+    SourceVault::unlock(&path, phrase()).unwrap();
 }
 
 /// Lo que ya existía no es de quien intenta crear: nunca se retira.
@@ -60,14 +59,14 @@ fn create_over_an_existing_store_never_removes_it() {
     let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let path = temp.path().join("source.db");
-    Vault::create(&path, Mode::Source, phrase()).unwrap().lock();
+    SourceVault::create(&path, phrase()).unwrap().lock();
     let before = std::fs::read(&path).unwrap();
     assert!(matches!(
-        Vault::create(&path, Mode::Source, phrase()),
+        SourceVault::create(&path, phrase()),
         Err(VaultError::Exists)
     ));
     assert_eq!(std::fs::read(&path).unwrap(), before);
-    Vault::unlock(&path, Mode::Source, phrase()).unwrap();
+    SourceVault::unlock(&path, phrase()).unwrap();
 }
 
 /// Solo un bloqueo que otra sesión retiene se presenta como «abierto en otra

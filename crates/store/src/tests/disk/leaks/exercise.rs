@@ -1,14 +1,13 @@
 //! Lo que la prueba de fugas ejerce entre dos almacenes: el camino feliz y cada fallo.
 use super::*;
+use sealedlines_protocol::test_support::TestEntropy;
 
 /// Lo que el camino feliz deja para provocar después los fallos.
 struct LeakExchange {
     id: String,
     request_id: String,
     grant_id: String,
-    delivery: Vec<u8>,
     grant: Vec<u8>,
-    request_path: PathBuf,
     grant_path: PathBuf,
 }
 
@@ -18,26 +17,24 @@ impl LeakBench {
     pub(super) fn exercise(&self) -> Vec<String> {
         let source_path = self.file("source.db");
         let viewer_path = self.file("viewer.db");
-        let mut origin =
-            Vault::create(&source_path, Mode::Source, leak_secret(LEAK_PHRASE)).unwrap();
-        let mut viewer =
-            Vault::create(&viewer_path, Mode::Viewer, leak_secret(LEAK_PHRASE)).unwrap();
+        let mut origin = SourceVault::create(&source_path, leak_secret(LEAK_PHRASE)).unwrap();
+        let mut viewer = ViewerVault::create(&viewer_path, leak_secret(LEAK_PHRASE)).unwrap();
         let exchange = self.happy_path(&mut origin, &mut viewer);
         self.failed_exports(&mut origin, &mut viewer, &exchange);
         self.failed_inputs(&mut viewer, &exchange.id);
         assert!(origin.delete_case_with(&exchange.id, false).is_err());
-        assert!(Vault::unlock(&source_path, Mode::Source, leak_secret(LEAK_PHRASE)).is_err());
+        assert!(SourceVault::unlock(&source_path, leak_secret(LEAK_PHRASE)).is_err());
         origin.delete_case_with(&exchange.id, true).unwrap();
         origin.lock();
         viewer.lock();
         self.failed_openings(&source_path);
-        Vault::unlock(&viewer_path, Mode::Viewer, leak_secret(LEAK_PHRASE))
+        ViewerVault::unlock(&viewer_path, leak_secret(LEAK_PHRASE))
             .unwrap()
             .lock();
         vec![exchange.id, exchange.request_id, exchange.grant_id]
     }
     /// Camino feliz completo entre los dos almacenes.
-    fn happy_path(&self, origin: &mut Vault, viewer: &mut Vault) -> LeakExchange {
+    fn happy_path(&self, origin: &mut SourceVault, viewer: &mut ViewerVault) -> LeakExchange {
         let case = self.draft();
         let preview = case.preview_initial_now(&[3]).unwrap();
         let initial = self.file("initial.slines");
@@ -66,9 +63,7 @@ impl LeakBench {
             id,
             request_id: request_id.as_str().to_owned(),
             grant_id,
-            delivery,
             grant,
-            request_path,
             grant_path,
         }
     }
@@ -76,8 +71,8 @@ impl LeakBench {
     /// lector incorpora la ampliación.
     fn granted(
         &self,
-        origin: &mut Vault,
-        viewer: &mut Vault,
+        origin: &mut SourceVault,
+        viewer: &mut ViewerVault,
         id: &str,
         request_path: &Path,
     ) -> (String, PathBuf, Vec<u8>) {
@@ -118,13 +113,16 @@ impl LeakBench {
         (grant_id.as_str().to_owned(), grant_path, grant)
     }
     /// Caminos de fallo de las salidas y de las entregas.
-    fn failed_exports(&self, origin: &mut Vault, viewer: &mut Vault, exchange: &LeakExchange) {
+    fn failed_exports(
+        &self,
+        origin: &mut SourceVault,
+        viewer: &mut ViewerVault,
+        exchange: &LeakExchange,
+    ) {
         let LeakExchange {
             id,
             grant_id,
-            delivery,
             grant,
-            request_path,
             grant_path,
             ..
         } = exchange;
@@ -158,21 +156,23 @@ impl LeakBench {
         // el caso de uso: su restricción falla la escritura.
         let mut unchecked = self.draft();
         let preview = unchecked.preview_initial_now(&[3]).unwrap();
-        unchecked.decide_now(preview, APPROVE).unwrap();
+        let foreign = unchecked.decide_now(preview, APPROVE).unwrap().unwrap();
         assert!(origin.save_source(&unchecked, None).is_err());
-        assert!(accept_grant(viewer, id, delivery).is_err());
+        // La entrega de otro recibo no entra en este expediente.
+        assert!(accept_grant(viewer, id, &foreign).is_err());
         assert!(accept_grant(viewer, "RECIBO_CENTINELA", grant).is_err());
-        assert!(accept_initial(origin, delivery).is_err());
-        assert!(make_request(origin, id, 1, Some(Output::File(request_path))).is_err());
         assert!(origin.load_source("RECIBO_CENTINELA").is_err());
     }
     /// Escritura obsoleta y archivos de entrada que se rechazan.
-    fn failed_inputs(&self, viewer: &mut Vault, id: &str) {
+    fn failed_inputs(&self, viewer: &mut ViewerVault, id: &str) {
         let mut stale = viewer.load_viewer(id).unwrap();
         let mut current = viewer.load_viewer(id).unwrap();
-        current.compare_receipt(id).unwrap();
+        assert_eq!(
+            current.compare_receipt(id),
+            sealedlines_protocol::Comparison::Matched
+        );
         viewer.save_viewer(&current, None).unwrap();
-        stale.make_request(1).unwrap();
+        stale.make_request(1, &mut TestEntropy).unwrap();
         assert!(viewer.save_viewer(&stale, None).is_err());
         assert!(read_exchange(&self.file("ausente.slines")).is_err());
         assert!(read_exchange(self.directory.path()).is_err());
@@ -191,12 +191,10 @@ impl LeakBench {
     /// Aperturas y creaciones que el almacén rechaza.
     fn failed_openings(&self, source_path: &Path) {
         let secret = leak_secret;
-        assert!(Vault::unlock(source_path, Mode::Source, secret(LEAK_WRONG)).is_err());
-        assert!(Vault::unlock(source_path, Mode::Viewer, secret(LEAK_PHRASE)).is_err());
-        assert!(Vault::create(source_path, Mode::Source, secret(LEAK_PHRASE)).is_err());
-        assert!(
-            Vault::unlock(&self.file("ausente.db"), Mode::Source, secret(LEAK_PHRASE)).is_err()
-        );
+        assert!(SourceVault::unlock(source_path, secret(LEAK_WRONG)).is_err());
+        assert!(ViewerVault::unlock(source_path, secret(LEAK_PHRASE)).is_err());
+        assert!(SourceVault::create(source_path, secret(LEAK_PHRASE)).is_err());
+        assert!(SourceVault::unlock(&self.file("ausente.db"), secret(LEAK_PHRASE)).is_err());
         std::fs::write(
             self.file("ajeno.db"),
             format!("{LEAK_TEXT} que no es un almacén"),
@@ -211,6 +209,6 @@ impl LeakBench {
             )
             .unwrap();
         }
-        assert!(Vault::unlock(&self.file("ajeno.db"), Mode::Source, secret(LEAK_PHRASE)).is_err());
+        assert!(SourceVault::unlock(&self.file("ajeno.db"), secret(LEAK_PHRASE)).is_err());
     }
 }

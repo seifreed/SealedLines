@@ -11,113 +11,91 @@ use sealedlines_desktop::{Action, DesktopMode, WipeScope, payload};
 
 type Check = fn(&Action) -> bool;
 
-/// JSON completo de cada variante, con todos sus campos, y la comprobación de
-/// que cada valor llega al campo que le corresponde.
+/// Caso dorado de cada variante, por su nombre en `golden/actions.json`, que
+/// la trae con todos sus campos, y la comprobación de que cada valor llega
+/// al campo que le corresponde.
 const ACTIONS: [(&str, Check); 38] = [
-    (r#"{"type":"status"}"#, |a| matches!(a, Action::Status {})),
-    (r#"{"type":"interact"}"#, |a| {
-        matches!(a, Action::Interact {})
-    }),
-    (r#"{"type":"home"}"#, |a| matches!(a, Action::Home {})),
-    (r#"{"type":"lock"}"#, |a| matches!(a, Action::Lock {})),
+    ("status", |a| matches!(a, Action::Status {})),
+    ("interact", |a| matches!(a, Action::Interact {})),
+    ("home", |a| matches!(a, Action::Home {})),
+    ("lock", |a| matches!(a, Action::Lock {})),
     (
-        r#"{"type":"select_mode","mode":"viewer"}"#,
+        "select_mode",
         |a| matches!(a, Action::SelectMode(payload::SelectMode { mode }) if *mode == DesktopMode::Viewer),
     ),
-    (
-        r#"{"type":"unlock","phrase":"frase","confirmation":"otra"}"#,
-        |a| {
-            matches!(a, Action::Unlock(payload::Unlock { phrase, confirmation })
+    ("unlock", |a| {
+        matches!(a, Action::Unlock(payload::Unlock { phrase, confirmation })
                 if phrase.as_str() == "frase"
                     && confirmation.as_ref().map(|text| text.as_str()) == Some("otra"))
-        },
-    ),
-    (r#"{"type":"list","page":3}"#, |a| {
+    }),
+    ("list", |a| {
         matches!(a, Action::List(payload::List { page: 3 }))
     }),
     (
-        r#"{"type":"open_case","id":"caso"}"#,
+        "open_case",
         |a| matches!(a, Action::OpenCase(payload::OpenCase { id }) if id == "caso"),
     ),
     (
-        r#"{"type":"import","filter":"Conversación"}"#,
+        "import",
         |a| matches!(a, Action::Import(payload::Import { filter }) if filter.as_str() == "Conversación"),
     ),
     (
-        r#"{"type":"review_page","page":2,"query":"busca"}"#,
+        "review_page",
         |a| matches!(a, Action::ReviewPage(payload::ReviewPage { page: 2, query }) if query == "busca"),
     ),
-    (r#"{"type":"mark_barrier","record":7}"#, |a| {
+    ("mark_barrier", |a| {
         matches!(a, Action::MarkBarrier(payload::MarkBarrier { record: 7 }))
     }),
-    (r#"{"type":"set_date_order","day_first":true}"#, |a| {
+    ("set_date_order", |a| {
         matches!(
             a,
             Action::SetDateOrder(payload::SetDateOrder { day_first: true })
         )
     }),
-    (r#"{"type":"prepare_range","start":4,"end":9}"#, |a| {
+    ("prepare_range", |a| {
         matches!(
             a,
             Action::PrepareRange(payload::PrepareRange { start: 4, end: 9 })
         )
     }),
-    (
-        r#"{"type":"accept_range","boundaries":true,"participants":false,"warnings":true}"#,
-        |a| {
-            matches!(
-                a,
-                Action::AcceptRange(payload::AcceptRange {
-                    boundaries: true,
-                    participants: false,
-                    warnings: true
-                })
-            )
-        },
-    ),
-    (
-        r#"{"type":"preview_initial","label":"rótulo","slots":[1,5]}"#,
-        |a| {
-            matches!(a, Action::PreviewInitial(payload::PreviewInitial { label, slots })
+    ("accept_range", |a| {
+        matches!(
+            a,
+            Action::AcceptRange(payload::AcceptRange {
+                boundaries: true,
+                participants: false,
+                warnings: true
+            })
+        )
+    }),
+    ("preview_initial", |a| {
+        matches!(a, Action::PreviewInitial(payload::PreviewInitial { label, slots })
                 if label == "rótulo" && slots == &[1, 5])
-        },
-    ),
-    (
-        r#"{"type":"commit","preview_id":"vista","confirm_all":true,"codes":true}"#,
-        |a| {
-            matches!(a, Action::Commit(payload::Commit { preview_id, confirm_all: true, codes: true })
+    }),
+    ("commit", |a| {
+        matches!(a, Action::Commit(payload::Commit { preview_id, confirm_all: true, codes: true })
                 if preview_id == "vista")
-        },
-    ),
+    }),
     (
-        r#"{"type":"choose_exchange","filter":"Archivo"}"#,
+        "choose_exchange",
         |a| matches!(a, Action::ChooseExchange(payload::ChooseExchange { filter }) if filter.as_str() == "Archivo"),
     ),
-    (r#"{"type":"codes_done"}"#, |a| {
-        matches!(a, Action::CodesDone {})
-    }),
-    (r#"{"type":"scan_start"}"#, |a| {
-        matches!(a, Action::ScanStart {})
-    }),
+    ("codes_done", |a| matches!(a, Action::CodesDone {})),
+    ("scan_start", |a| matches!(a, Action::ScanStart {})),
     (
-        r#"{"type":"scan_frame","width":64,"height":48,"luma":"AAEC"}"#,
+        "scan_frame",
         |a| matches!(a, Action::ScanFrame(payload::ScanFrame { width: 64, height: 48, luma }) if luma == "AAEC"),
     ),
-    (r#"{"type":"scan_cancel"}"#, |a| {
-        matches!(a, Action::ScanCancel {})
-    }),
+    ("scan_cancel", |a| matches!(a, Action::ScanCancel {})),
     (
-        r#"{"type":"accept_delivery","preview_id":"vista"}"#,
+        "accept_delivery",
         |a| matches!(a, Action::AcceptDelivery(payload::AcceptDelivery { preview_id }) if preview_id == "vista"),
     ),
-    (
-        r#"{"type":"decide","preview_id":"vista","approve":true,"confirm_all":false,"codes":true}"#,
-        |a| {
-            matches!(a, Action::Decide(payload::Decide { preview_id, approve: true, confirm_all: false, codes: true })
+    ("decide", |a| {
+        matches!(a, Action::Decide(payload::Decide { preview_id, approve: true, confirm_all: false, codes: true })
                 if preview_id == "vista")
-        },
-    ),
-    (r#"{"type":"request","position":12,"codes":true}"#, |a| {
+    }),
+    ("request", |a| {
         matches!(
             a,
             Action::Request(payload::Request {
@@ -127,37 +105,35 @@ const ACTIONS: [(&str, Check); 38] = [
         )
     }),
     (
-        r#"{"type":"compare","id":"abc"}"#,
+        "compare",
         |a| matches!(a, Action::Compare(payload::Compare { id }) if id == "abc"),
     ),
-    (r#"{"type":"cancel_request","position":3}"#, |a| {
+    ("cancel_request", |a| {
         matches!(
             a,
             Action::CancelRequest(payload::CancelRequest { position: 3 })
         )
     }),
-    (r#"{"type":"reactivate_request","position":4}"#, |a| {
+    ("reactivate_request", |a| {
         matches!(
             a,
             Action::ReactivateRequest(payload::ReactivateRequest { position: 4 })
         )
     }),
     (
-        r#"{"type":"retry","operation":"op"}"#,
+        "retry",
         |a| matches!(a, Action::Retry(payload::Retry { operation }) if operation == "op"),
     ),
-    (r#"{"type":"delete","confirmed":true}"#, |a| {
+    ("delete", |a| {
         matches!(a, Action::Delete(payload::Delete { confirmed: true }))
     }),
-    (r#"{"type":"share_again"}"#, |a| {
-        matches!(a, Action::ShareAgain {})
-    }),
-    (r#"{"type":"discard"}"#, |a| matches!(a, Action::Discard {})),
-    (r#"{"type":"demo"}"#, |a| matches!(a, Action::Demo {})),
-    (r#"{"type":"demo_step","approve":false}"#, |a| {
+    ("share_again", |a| matches!(a, Action::ShareAgain {})),
+    ("discard", |a| matches!(a, Action::Discard {})),
+    ("demo", |a| matches!(a, Action::Demo {})),
+    ("demo_step", |a| {
         matches!(a, Action::DemoStep(payload::DemoStep { approve: false }))
     }),
-    (r#"{"type":"demo_check","different_receipt":true}"#, |a| {
+    ("demo_check", |a| {
         matches!(
             a,
             Action::DemoCheck(payload::DemoCheck {
@@ -165,24 +141,70 @@ const ACTIONS: [(&str, Check); 38] = [
             })
         )
     }),
-    (r#"{"type":"demo_recipient"}"#, |a| {
-        matches!(a, Action::DemoRecipient {})
-    }),
+    ("demo_recipient", |a| matches!(a, Action::DemoRecipient {})),
     (
-        r#"{"type":"panic","scope":"current","confirmed":true}"#,
+        "panic",
         |a| matches!(a, Action::Panic(payload::Panic { scope, confirmed: true }) if *scope == WipeScope::Current),
     ),
-    (
-        r#"{"type":"set_duress","current":"a","phrase":"b","confirmation":"c"}"#,
-        |a| {
-            matches!(a, Action::SetDuress(payload::SetDuress { current, phrase, confirmation })
+    ("set_duress", |a| {
+        matches!(a, Action::SetDuress(payload::SetDuress { current, phrase, confirmation })
                 if current.as_str() == "a" && phrase.as_str() == "b" && confirmation.as_str() == "c")
-        },
-    ),
-    (r#"{"type":"clear_duress"}"#, |a| {
-        matches!(a, Action::ClearDuress {})
     }),
+    ("clear_duress", |a| matches!(a, Action::ClearDuress {})),
 ];
+
+/// Entrada de `golden/actions.json` de cada acción. Sin comodín: una variante
+/// nueva no compila hasta nombrar aquí su caso dorado, y las pruebas exigen
+/// que ese caso exista en la dorada y en [`ACTIONS`].
+fn golden_entry(action: &Action) -> &'static str {
+    match action {
+        Action::Status {} => "status",
+        Action::Interact {} => "interact",
+        Action::Home {} => "home",
+        Action::Lock {} => "lock",
+        Action::SelectMode(_) => "select_mode",
+        Action::Unlock(_) => "unlock",
+        Action::List(_) => "list",
+        Action::OpenCase(_) => "open_case",
+        Action::Import(_) => "import",
+        Action::ReviewPage(_) => "review_page",
+        Action::MarkBarrier(_) => "mark_barrier",
+        Action::SetDateOrder(_) => "set_date_order",
+        Action::PrepareRange(_) => "prepare_range",
+        Action::AcceptRange(_) => "accept_range",
+        Action::PreviewInitial(_) => "preview_initial",
+        Action::Commit(_) => "commit",
+        Action::ChooseExchange(_) => "choose_exchange",
+        Action::CodesDone {} => "codes_done",
+        Action::ScanStart {} => "scan_start",
+        Action::ScanFrame(_) => "scan_frame",
+        Action::ScanCancel {} => "scan_cancel",
+        Action::AcceptDelivery(_) => "accept_delivery",
+        Action::Decide(_) => "decide",
+        Action::Request(_) => "request",
+        Action::Compare(_) => "compare",
+        Action::CancelRequest(_) => "cancel_request",
+        Action::ReactivateRequest(_) => "reactivate_request",
+        Action::Retry(_) => "retry",
+        Action::Delete(_) => "delete",
+        Action::ShareAgain {} => "share_again",
+        Action::Discard {} => "discard",
+        Action::Demo {} => "demo",
+        Action::DemoStep(_) => "demo_step",
+        Action::DemoCheck(_) => "demo_check",
+        Action::DemoRecipient {} => "demo_recipient",
+        Action::Panic(_) => "panic",
+        Action::SetDuress(_) => "set_duress",
+        Action::ClearDuress {} => "clear_duress",
+    }
+}
+
+/// JSON de la entrada `name` de la dorada compartida, tal como lo envía la
+/// interfaz. Es la única copia: aquí no se repite.
+fn golden(name: &str) -> String {
+    let shared = shared::read(include_str!("golden/actions.json"));
+    shared.entry(name).to_string()
+}
 
 fn parse(json: &str) -> Result<Action, serde_json::Error> {
     serde_json::from_str(json)
@@ -194,9 +216,9 @@ fn parse(json: &str) -> Result<Action, serde_json::Error> {
 fn ipc_golden_shared_actions_are_the_ones_read_here() {
     let shared = shared::read(include_str!("golden/actions.json"));
     let mut names = Vec::new();
-    for (json, _) in ACTIONS {
-        let name = parse(json).map(|action| action.name()).unwrap_or_default();
-        assert_eq!(shared.entry(name), &shared::value(json), "{json}");
+    for (name, _) in ACTIONS {
+        let entry = parse(&golden(name)).map(|action| golden_entry(&action));
+        assert_eq!(entry.ok(), Some(name));
         names.push(name);
     }
     names.sort_unstable();
@@ -206,11 +228,12 @@ fn ipc_golden_shared_actions_are_the_ones_read_here() {
 #[test]
 fn ipc_golden_every_action_reads_its_tag_and_fields() {
     let mut names = std::collections::BTreeSet::new();
-    for (json, check) in ACTIONS {
-        let action = parse(json).unwrap_or_else(|_| panic!("{json}"));
+    for (name, check) in ACTIONS {
+        let json = golden(name);
+        let action = parse(&json).unwrap_or_else(|_| panic!("{json}"));
         assert!(check(&action), "{json}");
-        let tag = format!(r#"{{"type":"{}""#, action.name());
-        assert!(json.starts_with(&tag), "{json}");
+        // La etiqueta de la acción es el nombre de su caso dorado.
+        assert_eq!(action.name(), name);
         assert!(names.insert(action.name()), "{json}");
     }
     assert_eq!(names.len(), ACTIONS.len());
@@ -346,8 +369,9 @@ fn ipc_golden_action_with_a_closed_value_spelled_otherwise_is_rejected() {
 /// Ninguna acción admite un campo que no sea suyo, lleve o no datos.
 #[test]
 fn ipc_golden_every_action_rejects_an_unknown_field() {
-    for (json, _) in ACTIONS {
-        let body = json.strip_suffix('}').unwrap_or(json);
+    for (name, _) in ACTIONS {
+        let json = golden(name);
+        let body = json.strip_suffix('}').unwrap_or(&json);
         let extended = format!(r#"{body},"extra":1}}"#);
         assert!(parse(&extended).is_err(), "{extended}");
     }

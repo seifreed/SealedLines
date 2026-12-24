@@ -1,5 +1,6 @@
 //! Formato v2, ida y vuelta: relleno hasta un cubo fijo, peticiones, consentimiento y restauración.
 use super::*;
+use crate::test_support::TestEntropy;
 
 /// Un tramo de tres mensajes emitido en v2 con desplazamiento aleatorio, en
 /// el punto del intercambio que diga quien lo construye.
@@ -31,7 +32,7 @@ fn opened() -> (Padded, ViewerCase, Vec<u8>) {
         .preview_initial_now(&[padded.first + 2])
         .unwrap();
     let initial = padded.source.decide_now(preview, APPROVE).unwrap().unwrap();
-    let viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
+    let viewer = ViewerCase::open(verify_initial(&initial).unwrap());
     (padded, viewer, initial)
 }
 
@@ -40,8 +41,12 @@ fn opened() -> (Padded, ViewerCase, Vec<u8>) {
 /// Devuelve esa ampliación sin incorporar.
 fn granted() -> (Padded, ViewerCase, Vec<u8>, Vec<u8>) {
     let (mut padded, mut viewer, initial) = opened();
-    viewer.make_request(padded.filler).unwrap();
-    let request = viewer.make_request(padded.first + 1).unwrap();
+    viewer
+        .make_request(padded.filler, &mut TestEntropy)
+        .unwrap();
+    let request = viewer
+        .make_request(padded.first + 1, &mut TestEntropy)
+        .unwrap();
     let grant = grant_of(&mut padded.source, &request, APPROVE);
     (padded, viewer, initial, grant)
 }
@@ -50,7 +55,7 @@ fn granted() -> (Padded, ViewerCase, Vec<u8>, Vec<u8>) {
 fn all_revealed() -> (Padded, ViewerCase) {
     let (mut padded, mut viewer, _, grant) = granted();
     viewer.incorporate(&grant).unwrap();
-    let request = viewer.make_request(padded.first).unwrap();
+    let request = viewer.make_request(padded.first, &mut TestEntropy).unwrap();
     let grant = grant_of(&mut padded.source, &request, APPROVE_ALL);
     viewer.incorporate(&grant).unwrap();
     (padded, viewer)
@@ -104,7 +109,7 @@ fn v2_viewer_sees_the_padded_receipt_and_only_the_revealed_message() {
     let (Padded { first, .. }, _, initial) = opened();
     let verified = verify_initial(&initial).unwrap();
     assert_eq!(verified.format_version(), 2);
-    let viewer = ViewerCase::open(verified).unwrap();
+    let viewer = ViewerCase::open(verified);
     assert_eq!(viewer.format_version(), 2);
     let visible = viewer.visible_lines();
     assert_eq!(visible.len(), 16);
@@ -129,7 +134,7 @@ fn v2_viewer_sees_the_padded_receipt_and_only_the_revealed_message() {
 #[test]
 fn v2_filler_request_is_discarded_by_the_source_without_a_trace() {
     let (Padded { source, filler, .. }, mut viewer, _) = opened();
-    let request = viewer.make_request(filler).unwrap();
+    let request = viewer.make_request(filler, &mut TestEntropy).unwrap();
     let before = source.snapshot().unwrap();
     let revision = source.revision();
     assert!(matches!(
@@ -144,7 +149,7 @@ fn v2_filler_request_is_discarded_by_the_source_without_a_trace() {
 #[test]
 fn v2_request_keeps_version_one_and_its_preview_accumulates_positions() {
     let (Padded { source, first, .. }, mut viewer, _) = opened();
-    let request = viewer.make_request(first + 1).unwrap();
+    let request = viewer.make_request(first + 1, &mut TestEntropy).unwrap();
     let envelope: Value = serde_json::from_slice(&request).unwrap();
     assert_eq!(envelope["v"], 1, "la petición no tiene versión 2");
     let preview = source.preview_request_now(&request).unwrap();
@@ -179,7 +184,7 @@ fn v2_last_real_message_requires_full_consent() {
     let (mut padded, mut viewer, _, grant) = granted();
     viewer.incorporate(&grant).unwrap();
     let source = &mut padded.source;
-    let request = viewer.make_request(padded.first).unwrap();
+    let request = viewer.make_request(padded.first, &mut TestEntropy).unwrap();
     let preview = source.preview_request_now(&request).unwrap();
     assert!(preview.all_visible());
     assert!(matches!(

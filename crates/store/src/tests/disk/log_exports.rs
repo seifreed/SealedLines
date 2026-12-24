@@ -2,14 +2,14 @@
 use super::*;
 
 /// Carpeta privada con el almacén de la fuente recién creado.
-fn source_vault() -> (tempfile::TempDir, Vault) {
+fn source_vault() -> (tempfile::TempDir, SourceVault) {
     let directory = directory();
-    let vault = Vault::create(&directory.path().join("source.db"), Mode::Source, phrase()).unwrap();
+    let vault = SourceVault::create(&directory.path().join("source.db"), phrase()).unwrap();
     (directory, vault)
 }
 
 /// Emite la entrega inicial en `path`, fuera de toda captura. Devuelve el recibo.
-fn delivered(vault: &mut Vault, path: &Path) -> String {
+fn delivered(vault: &mut SourceVault, path: &Path) -> String {
     let draft = source();
     let preview = draft.preview_initial_now(&[3]).unwrap();
     let result = commit_initial(vault, draft, preview, Some(Output::File(path)), false).unwrap();
@@ -83,7 +83,7 @@ fn log_retry_onto_an_existing_file_is_one_overwrite_refusal_warning() {
     let refused = named(&events, "file.overwrite_refused");
     assert_eq!(refused.len(), 1);
     assert_eq!(refused[0]["level"], "WARN");
-    assert_eq!(refused[0]["step"], "persist");
+    assert_eq!(refused[0]["step"], "publish");
     assert_eq!(refused[0]["error_type"], "AlreadyExists");
     assert!(named(&events, "delivery.pending").is_empty());
     assert!(events.iter().all(|e| e["level"] != "ERROR"));
@@ -106,7 +106,7 @@ fn log_retry_into_a_missing_folder_is_one_pending_warning_with_step_and_kind() {
     let pending = named(&events, "delivery.pending");
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0]["level"], "WARN");
-    assert_eq!(pending[0]["step"], "tempfile");
+    assert_eq!(pending[0]["step"], "prepare");
     assert_eq!(pending[0]["error_type"], "NotFound");
     assert!(named(&events, "file.overwrite_refused").is_empty());
 }

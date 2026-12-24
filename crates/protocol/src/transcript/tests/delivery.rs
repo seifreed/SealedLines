@@ -1,5 +1,6 @@
 //! De la conversación importada a dos entregas verificadas.
 use super::*;
+use crate::test_support::TestEntropy;
 
 /// Importa tres mensajes, entrega la posición 3 y amplía con la 2. Devuelve
 /// lo que ve quien recibe.
@@ -8,7 +9,9 @@ fn viewer_after_two_deliveries() -> ViewerCase {
     let mut session = parse(text);
     let review = session.review_range(1, 3).unwrap();
     let mut source = issue_v1(
-        session.accept(&review, Confirmations::ALL).unwrap(),
+        session
+            .accept(&review, crate::test_support::ALL_CONFIRMED)
+            .unwrap(),
         "DESTINO_LOCAL".into(),
     )
     .unwrap();
@@ -16,8 +19,8 @@ fn viewer_after_two_deliveries() -> ViewerCase {
         .decide_now(source.preview_initial_now(&[3]).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
-    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
-    let request = viewer.make_request(2).unwrap();
+    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap());
+    let request = viewer.make_request(2, &mut TestEntropy).unwrap();
     let grant = source
         .decide_now(source.preview_request_now(&request).unwrap(), APPROVE)
         .unwrap()

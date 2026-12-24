@@ -65,12 +65,13 @@ const refusals: Catalog["core"]["refusals"] = {
   only_deliveries: "En aquest mode només s'obren lliuraments o ampliacions",
   repeat_phrase: "Repeteix la frase per crear el magatzem",
   confirm_wipe: "Confirma l'esborrament per continuar",
+  confirm_delete: "Confirma que vols esborrar aquest expedient",
+  monitor_unavailable: "No està disponible el control de bloqueig del sistema",
   directory: "No es pot preparar el directori privat",
   phrase_policy:
     "Revisa la frase i la seva confirmació ({min_chars} caràcters a {max_bytes} bytes)",
   demo_no_request: "Falta la petició",
   demo_no_delivery: "Falta el lliurament",
-  demo_prepare: "L'exemple no s'ha pogut preparar",
   demo_not_granted: "Autoritza primer el context fictici",
   demo_verifier: "L'assaig no ha conservat la lectura vàlida",
   format: "No es pot llegir aquest lliurament",
@@ -136,7 +137,6 @@ const rejections: Catalog["core"]["rejections"] = {
   unauthorized_window: "Finestra no autoritzada",
   task_failed: "No s'ha pogut completar l'operació",
   controller_poisoned: "Reinicia l'aplicació",
-  monitor_unavailable: "No està disponible el control de bloqueig del sistema",
 };
 
 const warnings: Catalog["core"]["warnings"] = {

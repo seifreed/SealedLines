@@ -2,9 +2,10 @@
 //! puede llamarlos y cómo se revoca la sesión mientras hay una llamada en curso.
 use sealedlines_desktop::{
     Action, Adapters, Controller, Dialogs, FileKind, Rejection, Screen, UiErrorKind, UiEvent, View,
-    payload::DialogLabel,
+    WatchFlag, payload::DialogLabel,
 };
-use sealedlines_store::{DiskFiles, SystemClock, VaultGate};
+use sealedlines_qr::QrCodes;
+use sealedlines_store::{DiskFiles, SystemClock, SystemEntropy, VaultGate};
 use std::{
     path::{Path, PathBuf},
     sync::{
@@ -88,12 +89,16 @@ pub(crate) fn emit_failed(kind: &'static str) {
 }
 
 /// Controlador del núcleo sobre los adaptadores reales: almacenes cifrados
-/// bajo `root`, archivos en disco y reloj del sistema.
-pub(crate) fn controller(root: PathBuf) -> Controller {
+/// bajo `root`, archivos en disco, reloj y azar del sistema, códigos QR y el
+/// testigo `watch` de la vigilancia de sesión.
+pub(crate) fn controller(root: PathBuf, watch: WatchFlag) -> Controller {
     Controller::new(Adapters {
-        gate: Box::new(VaultGate::new(root)),
+        vaults: Box::new(VaultGate::new(root)),
+        watch: Box::new(watch),
         files: Box::new(DiskFiles),
         clock: Box::new(SystemClock),
+        entropy: Box::new(SystemEntropy),
+        codes: Box::new(QrCodes),
     })
 }
 
@@ -101,7 +106,8 @@ pub(crate) fn controller(root: PathBuf) -> Controller {
 pub(crate) struct Shared {
     controller: Mutex<Controller>,
     revoked: AtomicBool,
-    monitor_ready: AtomicBool,
+    /// Testigo que el núcleo consulta antes de abrir un almacén.
+    watch: WatchFlag,
     /// El envenenamiento del controlador ya consta en el registro.
     poison_logged: AtomicBool,
     /// El núcleo tiene abierto el lector de códigos: única situación en la
@@ -115,19 +121,21 @@ impl Shared {
     /// Estado inicial: almacén cerrado y sin vigilancia de sesión confirmada.
     /// `exports` es la carpeta de documentos del sistema, si la hay.
     pub(crate) fn new(root: PathBuf, exports: Option<PathBuf>) -> Self {
+        let watch = WatchFlag::default();
         Self {
-            controller: Mutex::new(controller(root)),
+            controller: Mutex::new(controller(root, watch.clone())),
             revoked: AtomicBool::new(false),
-            monitor_ready: AtomicBool::new(false),
+            watch,
             poison_logged: AtomicBool::new(false),
             reader_open: AtomicBool::new(false),
             exports,
         }
     }
 
-    /// Sin vigilancia de bloqueo del sistema el almacén no se puede abrir.
+    /// Anota si hay vigilancia de bloqueo del sistema. Sin ella el núcleo
+    /// no abre ningún almacén: la regla es suya, aquí solo se le informa.
     pub(crate) fn set_monitor_ready(&self, ready: bool) {
-        self.monitor_ready.store(ready, Ordering::SeqCst);
+        self.watch.set(ready);
     }
 
     /// El núcleo tiene abierto el lector de códigos con el almacén desbloqueado.
@@ -135,11 +143,17 @@ impl Shared {
         self.reader_open.load(Ordering::SeqCst)
     }
 
-    /// El almacén está cerrado y ninguna operación lo tiene ocupado.
-    pub(crate) fn is_idle_and_locked(&self) -> bool {
-        self.controller
-            .try_lock()
-            .is_ok_and(|mut controller| controller.view().locked)
+    /// Pone al día la sesión sin que la interfaz lo pida: el núcleo aplica
+    /// el bloqueo por inactividad si toca y la cámara sigue a la pantalla
+    /// que queda. Dice si el almacén está cerrado; con una operación en
+    /// curso no toca nada y responde que no, porque ella dejará el estado.
+    pub(crate) fn settle_when_free(&self) -> bool {
+        let Ok(mut controller) = self.controller.try_lock() else {
+            return false;
+        };
+        let view = controller.view();
+        self.reader_open.store(reader_open(&view), Ordering::SeqCst);
+        view.locked
     }
 
     /// Revoca sin avisar ni registrar: retira la cámara y cierra el almacén.
@@ -245,12 +259,6 @@ fn run_action(shared: &Arc<Shared>, action: Action) -> Result<View, Rejection> {
     })?;
     if shared.revoked.swap(false, Ordering::SeqCst) {
         controller.lock();
-    }
-    if matches!(action, Action::Unlock(_)) && !shared.monitor_ready.load(Ordering::SeqCst) {
-        tracing::warn!(target: LOG_TARGET, event_name = "session.monitor_unavailable",
-            "Apertura rechazada: no hay vigilancia de bloqueo del sistema"
-        );
-        return Err(Rejection::MonitorUnavailable);
     }
     let view = controller.dispatch(
         action,

@@ -6,8 +6,8 @@ use sealedlines_app::OperationId;
 /// `request.slines`: dos archivos de intercambio en la carpeta.
 struct Requested {
     directory: tempfile::TempDir,
-    origin: Vault,
-    viewer: Vault,
+    origin: SourceVault,
+    viewer: ViewerVault,
     id: String,
     operation_id: OperationId,
     request_path: PathBuf,
@@ -15,10 +15,8 @@ struct Requested {
 
 fn requested() -> Requested {
     let directory = directory();
-    let mut origin =
-        Vault::create(&directory.path().join("source.db"), Mode::Source, phrase()).unwrap();
-    let mut viewer =
-        Vault::create(&directory.path().join("viewer.db"), Mode::Viewer, phrase()).unwrap();
+    let mut origin = SourceVault::create(&directory.path().join("source.db"), phrase()).unwrap();
+    let mut viewer = ViewerVault::create(&directory.path().join("viewer.db"), phrase()).unwrap();
     let draft = source();
     let preview = draft.preview_initial_now(&[3]).unwrap();
     let initial = directory.path().join("initial.slines");

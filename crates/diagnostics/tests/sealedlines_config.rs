@@ -6,7 +6,7 @@ use sealedlines_diagnostics::testing::config_from;
 use tracing::level_filters::LevelFilter;
 
 #[test]
-fn sin_variables_no_hay_registro_en_disco_y_se_guardan_siete_archivos() {
+fn without_variables_there_is_no_file_log_and_seven_files_are_kept() {
     let default = config_from(|_| None);
     assert_eq!(
         default.directory, None,
@@ -17,7 +17,7 @@ fn sin_variables_no_hay_registro_en_disco_y_se_guardan_siete_archivos() {
 }
 
 #[test]
-fn los_valores_validos_se_leen_sin_distinguir_mayusculas_ni_espacios() {
+fn valid_values_are_read_ignoring_case_and_spaces() {
     let absolute = std::env::temp_dir().join("sealedlines-logs");
     let wanted = absolute.to_string_lossy().into_owned();
     let config = config_from(|key| match key {
@@ -35,7 +35,7 @@ fn los_valores_validos_se_leen_sin_distinguir_mayusculas_ni_espacios() {
 }
 
 #[test]
-fn los_valores_invalidos_dejan_los_de_omision_y_se_anotan() {
+fn invalid_values_fall_back_to_defaults_and_are_noted() {
     let default = config_from(|_| None);
     let config = config_from(|key| match key {
         "SEALEDLINES_LOG_LEVEL" => Some("ruidoso".into()),
@@ -52,6 +52,6 @@ fn los_valores_invalidos_dejan_los_de_omision_y_se_anotan() {
 }
 
 #[test]
-fn el_nivel_off_se_admite_como_valor() {
+fn level_off_is_accepted_as_a_value() {
     assert_eq!(config_from(|_| Some("off".into())).level, LevelFilter::OFF);
 }

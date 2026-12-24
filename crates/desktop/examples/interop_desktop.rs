@@ -6,10 +6,11 @@
 //! independiente. Solo material ficticio, almacenes temporales y claves
 //! efímeras.
 use sealedlines_desktop::{
-    Action, Adapters, Controller, Dialogs, FileKind, Line, PreviewView, Screen, View,
+    Action, Adapters, Controller, Dialogs, FileKind, Line, PreviewView, Screen, View, WatchFlag,
     payload::DialogLabel,
 };
-use sealedlines_store::{DiskFiles, SystemClock, VaultGate};
+use sealedlines_qr::QrCodes;
+use sealedlines_store::{DiskFiles, SystemClock, SystemEntropy, VaultGate};
 use serde_json::{Value, json};
 use std::{
     cell::RefCell,
@@ -52,11 +53,18 @@ struct Desk {
 }
 impl Desk {
     fn new(root: PathBuf) -> Self {
+        // El ensayo no tiene ventana ni sesión que vigilar: da la
+        // vigilancia por arrancada.
+        let watch = WatchFlag::default();
+        watch.set(true);
         Self {
             controller: Controller::new(Adapters {
-                gate: Box::new(VaultGate::new(root)),
+                vaults: Box::new(VaultGate::new(root)),
+                watch: Box::new(watch),
                 files: Box::new(DiskFiles),
                 clock: Box::new(SystemClock),
+                entropy: Box::new(SystemEntropy),
+                codes: Box::new(QrCodes),
             }),
             dialogs: Chosen::default(),
         }

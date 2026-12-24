@@ -1,41 +1,39 @@
-//! Sesión: modo elegido, almacén abierto, inactividad, guardas de acceso y el
-//! tique que ata cada decisión a la vista de consentimiento que se revisó.
+//! Sesión: modo elegido, almacén abierto, guardas de acceso y la vista de
+//! consentimiento en curso. Cuánto dura una sesión sin actividad y cuánto
+//! vale una vista lo decide `sealedlines_app::policy`; aquí se pregunta y se
+//! traduce la respuesta a lo que ve la persona.
 use super::{
     LOG_TARGET,
     action::DesktopMode,
-    controller::Controller,
+    controller::{Adapters, Controller},
     failure::{Failure, UI_LOCKED, UI_MODE, UI_STATE, UI_TICKET, fail},
     ids,
     view::{PreviewView, Purpose, Refusal, Screen},
 };
 use sealedlines_app::{
     OperationId,
+    drafting::Drafting,
     import::IncomingDelivery,
-    ports::{CaseStore, Exchange, OpenStore},
+    policy::{Activity, Consent},
+    ports::{AnyStore, CaseIndex, Exchange, OpenStore, SourceStore, ViewerStore},
 };
-use sealedlines_protocol::{PREVIEW_LIFETIME, SourceCase, SourcePreview};
-use std::time::Duration;
+use sealedlines_protocol::{SourceCase, SourcePreview};
 
 /// Palabra del diagnóstico cuando no hay modo elegido.
 const NO_MODE_TOKEN: &str = "none";
-/// Sin actividad de la persona durante este tiempo, el almacén se bloquea.
-const IDLE_LIMIT: Duration = Duration::from_secs(300);
-/// Una vista de consentimiento deja de valer pasado este tiempo: el mismo
-/// que el dominio da a la vista previa que hay detrás.
-const TICKET_LIFETIME: Duration = PREVIEW_LIFETIME;
 
 pub(super) struct Session {
     pub(super) mode: Option<DesktopMode>,
     pub(super) vault: Option<OpenStore>,
-    /// Hora de pared de la última acción de la persona.
-    pub(super) last_activity: Duration,
+    /// Última actividad de la persona.
+    pub(super) activity: Activity,
 }
 impl Session {
-    pub(super) fn new(now: Duration) -> Self {
+    pub(super) fn new(activity: Activity) -> Self {
         Self {
             mode: None,
             vault: None,
-            last_activity: now,
+            activity,
         }
     }
     /// Palabra fija del modo para el diagnóstico: la que le da la
@@ -65,7 +63,7 @@ pub(super) enum Pending {
     },
 }
 impl Pending {
-    fn purpose(&self) -> Purpose {
+    pub(super) fn purpose(&self) -> Purpose {
         match self {
             Self::Initial { .. } => Purpose::Initial,
             Self::Grant { .. } => Purpose::Grant,
@@ -74,60 +72,55 @@ impl Pending {
         }
     }
 }
-pub(super) struct Ticket {
-    id: String,
-    /// Hora de pared en que se enseñó la vista.
-    pub(super) created: Duration,
-    pending: Pending,
-}
-impl Ticket {
-    /// Caducado, o emitido después de `now`: el reloj retrocedió.
-    fn expired(&self, now: Duration) -> bool {
-        now.checked_sub(self.created)
-            .is_none_or(|age| age >= TICKET_LIFETIME)
-    }
-}
 /// Expediente abierto y vista de consentimiento en curso.
 #[derive(Default)]
 pub(super) struct Focus {
     pub(super) current: Option<String>,
-    pub(super) ticket: Option<Ticket>,
+    pub(super) ticket: Consent<Pending>,
 }
 
 fn locked() -> Failure {
     fail(UI_LOCKED, Refusal::UnlockFirst)
 }
+/// La acción pertenece al otro modo.
+fn other_mode() -> Failure {
+    tracing::debug!(
+        target: LOG_TARGET,
+        event_name = "session.guard_denied",
+        reason = "wrong_mode",
+        "Acción denegada: pertenece al otro modo"
+    );
+    fail(UI_MODE, Refusal::OtherMode)
+}
+/// Puertos de un caso de uso de intercambio sobre un almacén ya elegido.
+fn ports<'a, S: ?Sized>(store: &'a mut S, adapters: &'a mut Adapters) -> Exchange<'a, S> {
+    Exchange {
+        store,
+        files: &*adapters.files,
+        clock: &*adapters.clock,
+        entropy: &mut *adapters.entropy,
+    }
+}
 
 impl Controller {
     /// Anota que la persona acaba de hacer algo.
     pub(super) fn touch(&mut self) {
-        self.session.last_activity = self.adapters.clock.wall();
+        self.session.activity.touch(&*self.adapters.clock);
     }
+    /// Cierra el almacén abierto si la política de sesión dice que ya toca.
     pub(super) fn check_time(&mut self) {
-        if self.session.vault.is_none() {
-            return;
+        let due = self.session.vault.is_some()
+            && self
+                .session
+                .activity
+                .auto_lock(&*self.adapters.clock)
+                .is_some();
+        if due {
+            self.lock();
         }
-        let now = self.adapters.clock.wall();
-        match now.checked_sub(self.session.last_activity) {
-            Some(idle) if idle < IDLE_LIMIT => return,
-            Some(_) => tracing::info!(
-                target: LOG_TARGET,
-                event_name = "session.auto_lock",
-                reason = "idle",
-                "Bloqueo automático por inactividad"
-            ),
-            // El reloj del sistema retrocedió: no se puede medir la inactividad.
-            None => tracing::warn!(
-                target: LOG_TARGET,
-                event_name = "session.auto_lock",
-                reason = "clock",
-                "Bloqueo automático: el reloj del sistema retrocedió"
-            ),
-        }
-        self.lock();
     }
     /// Comprueba la inactividad y exige el almacén abierto.
-    fn require_open(&mut self) -> Result<(), Failure> {
+    pub(super) fn require_open(&mut self) -> Result<(), Failure> {
         self.check_time();
         if self.session.vault.is_none() {
             tracing::debug!(
@@ -141,36 +134,59 @@ impl Controller {
         Ok(())
     }
     /// El almacén abierto, tras comprobar la inactividad.
-    pub(super) fn vault(&mut self) -> Result<&mut dyn CaseStore, Failure> {
+    pub(super) fn store(&mut self) -> Result<&mut OpenStore, Failure> {
         self.require_open()?;
-        match self.session.vault.as_deref_mut() {
-            Some(store) => Ok(store),
-            None => Err(locked()),
-        }
+        self.session.vault.as_mut().ok_or_else(locked)
     }
-    /// Puertos de un caso de uso de intercambio, con el almacén abierto.
-    pub(super) fn exchange(&mut self) -> Result<Exchange<'_>, Failure> {
+    /// El índice del almacén abierto, del modo que sea.
+    pub(super) fn index(&mut self) -> Result<&mut dyn CaseIndex, Failure> {
+        Ok(self.store()?.index_mut())
+    }
+    /// El almacén abierto, si es el de la fuente.
+    pub(super) fn source(&mut self) -> Result<&mut dyn SourceStore, Failure> {
+        self.store()?.source().ok_or_else(other_mode)
+    }
+    /// El almacén abierto, si es el del lector.
+    pub(super) fn viewer(&mut self) -> Result<&mut dyn ViewerStore, Failure> {
+        self.store()?.viewer().ok_or_else(other_mode)
+    }
+    /// Puertos de un caso de uso de intercambio de la fuente.
+    pub(super) fn source_exchange(
+        &mut self,
+    ) -> Result<Exchange<'_, dyn SourceStore + '_>, Failure> {
+        Ok(self.issuing()?.0)
+    }
+    /// Lo que hace falta para emitir: los puertos de la fuente y el trabajo
+    /// previo del que sale el borrador.
+    pub(super) fn issuing(
+        &mut self,
+    ) -> Result<(Exchange<'_, dyn SourceStore + '_>, &mut Drafting), Failure> {
         self.require_open()?;
-        match self.session.vault.as_deref_mut() {
-            Some(store) => Ok(Exchange {
-                store,
-                files: &*self.adapters.files,
-                clock: &*self.adapters.clock,
-            }),
-            None => Err(locked()),
-        }
+        let vault = self.session.vault.as_mut().ok_or_else(locked)?;
+        let store = vault.source().ok_or_else(other_mode)?;
+        Ok((ports(store, &mut self.adapters), &mut self.drafting))
+    }
+    /// Puertos de un caso de uso de intercambio del lector.
+    pub(super) fn viewer_exchange(
+        &mut self,
+    ) -> Result<Exchange<'_, dyn ViewerStore + '_>, Failure> {
+        self.require_open()?;
+        let vault = self.session.vault.as_mut().ok_or_else(locked)?;
+        let store = vault.viewer().ok_or_else(other_mode)?;
+        Ok(ports(store, &mut self.adapters))
+    }
+    /// El almacén abierto y los adaptadores, para un caso de uso de
+    /// intercambio que vale en los dos modos.
+    pub(super) fn any_store(&mut self) -> Result<(AnyStore<'_>, &mut Adapters), Failure> {
+        self.require_open()?;
+        let vault = self.session.vault.as_mut().ok_or_else(locked)?;
+        Ok((vault.any(), &mut self.adapters))
     }
     /// Exige el almacén abierto y que la acción sea del modo en uso.
     pub(super) fn role(&mut self, mode: DesktopMode) -> Result<(), Failure> {
         self.require_open()?;
         if self.session.mode != Some(mode) {
-            tracing::debug!(
-                target: LOG_TARGET,
-                event_name = "session.guard_denied",
-                reason = "wrong_mode",
-                "Acción denegada: pertenece al otro modo"
-            );
-            return Err(fail(UI_MODE, Refusal::OtherMode));
+            return Err(other_mode());
         }
         Ok(())
     }
@@ -181,22 +197,22 @@ impl Controller {
             .clone()
             .ok_or_else(|| fail(UI_STATE, Refusal::NoCase))
     }
-    /// Canjea el tique: vale una vez, para la vista que se revisó y a tiempo.
+    /// Canjea la vista de consentimiento: vale una vez, para la vista que se
+    /// revisó y a tiempo.
     pub(super) fn ticket(&mut self, id: &str) -> Result<Pending, Failure> {
-        let now = self.adapters.clock.wall();
-        let reason = match self.focus.ticket.take() {
-            None => "missing",
-            Some(ticket) if ticket.id != id => "mismatch",
-            Some(ticket) if ticket.expired(now) => "expired",
-            Some(ticket) => return Ok(ticket.pending),
-        };
-        tracing::warn!(
-            target: LOG_TARGET,
-            event_name = "consent.ticket_rejected",
-            reason,
-            "Vista de consentimiento rechazada; hay que revisarla de nuevo"
-        );
-        Err(fail(UI_TICKET, Refusal::ReviewSelection))
+        self.focus
+            .ticket
+            .redeem(id, &*self.adapters.clock)
+            .map_err(|_| fail(UI_TICKET, Refusal::ReviewSelection))
+    }
+    /// Para qué es la vista que cita la decisión, sin gastarla: así se sabe
+    /// si sirve antes de pedir a la persona dónde guardar nada. Si no vale,
+    /// queda gastada y rechazada como al canjearla.
+    pub(super) fn ticket_purpose(&mut self, id: &str) -> Result<Purpose, Failure> {
+        if let Ok(pending) = self.focus.ticket.check(id, &*self.adapters.clock) {
+            return Ok(pending.purpose());
+        }
+        self.ticket(id).map(|pending| pending.purpose())
     }
     /// Enseña la vista de consentimiento y guarda lo que queda por decidir.
     pub(super) fn show_ticket(&mut self, pending: Pending, mut view: PreviewView) {
@@ -208,11 +224,16 @@ impl Controller {
         );
         let id = ids::ticket_id();
         view.id = id.clone();
-        self.focus.ticket = Some(Ticket {
-            id,
-            created: self.adapters.clock.wall(),
-            pending,
-        });
+        self.focus.ticket.show(id, pending, &*self.adapters.clock);
         self.display.screen = Screen::Preview { preview: view };
     }
+}
+
+/// Puertos de un caso de uso de intercambio sobre el almacén de cualquier
+/// modo, ya prestado.
+pub(super) fn any_exchange<'a, 'b>(
+    store: &'a mut AnyStore<'b>,
+    adapters: &'a mut Adapters,
+) -> Exchange<'a, AnyStore<'b>> {
+    ports(store, adapters)
 }

@@ -34,7 +34,7 @@ struct InvalidSelection;
 pub struct SourcePreview {
     pub(super) receipt_id: String,
     pub(super) revision: u64,
-    pub(super) expires: Instant,
+    expires: Instant,
     pub(super) slots: Vec<u16>,
     pub(super) request_id: Option<String>,
     pub(super) output: Vec<VisibleLine>,

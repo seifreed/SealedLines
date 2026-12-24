@@ -4,17 +4,15 @@ use super::*;
 /// Almacén de la fuente y del lector en una misma carpeta privada.
 pub(super) struct TwoVaults {
     directory: tempfile::TempDir,
-    pub(super) source: Vault,
-    pub(super) viewer: Vault,
+    pub(super) source: SourceVault,
+    pub(super) viewer: ViewerVault,
 }
 
 impl TwoVaults {
     pub(super) fn create() -> Self {
         let directory = directory();
-        let source =
-            Vault::create(&directory.path().join("source.db"), Mode::Source, phrase()).unwrap();
-        let viewer =
-            Vault::create(&directory.path().join("viewer.db"), Mode::Viewer, phrase()).unwrap();
+        let source = SourceVault::create(&directory.path().join("source.db"), phrase()).unwrap();
+        let viewer = ViewerVault::create(&directory.path().join("viewer.db"), phrase()).unwrap();
         Self {
             directory,
             source,
@@ -33,10 +31,8 @@ impl TwoVaults {
         } = self;
         source.lock();
         viewer.lock();
-        let source =
-            Vault::unlock(&directory.path().join("source.db"), Mode::Source, phrase()).unwrap();
-        let viewer =
-            Vault::unlock(&directory.path().join("viewer.db"), Mode::Viewer, phrase()).unwrap();
+        let source = SourceVault::unlock(&directory.path().join("source.db"), phrase()).unwrap();
+        let viewer = ViewerVault::unlock(&directory.path().join("viewer.db"), phrase()).unwrap();
         Self {
             directory,
             source,

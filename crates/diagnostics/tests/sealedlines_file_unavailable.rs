@@ -3,7 +3,7 @@
 use sealedlines_diagnostics::{Config, init};
 
 #[test]
-fn un_directorio_inutilizable_no_impide_arrancar_ni_registrar() {
+fn unusable_directory_does_not_prevent_starting_or_logging() {
     let root = tempfile::tempdir().unwrap();
     let blocked = root.path().join("ocupado");
     std::fs::write(&blocked, "no es un directorio").unwrap();

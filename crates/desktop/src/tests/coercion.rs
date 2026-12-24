@@ -47,7 +47,7 @@ fn other_session(
 fn coercible(desk: &mut Desk) {
     assert!(enter(desk, DesktopMode::Viewer, REAL, true).error.is_none());
     assert!(enter(desk, DesktopMode::Source, REAL, true).error.is_none());
-    probe::store(&mut desk.controller)
+    probe::source_store(&mut desk.controller)
         .save_source(&stored_case(), None)
         .unwrap();
     desk.run(Action::SetDuress(SetDuress {

@@ -1,5 +1,6 @@
 //! Doradas del contrato IPC compartidas con la interfaz: los JSON de
-//! `tests/golden/`. Las pruebas de este crate afirman que el núcleo lee o
+//! `tests/golden/`, que son la única copia de cada texto esperado. Las
+//! pruebas de este crate afirman que el núcleo lee o
 //! escribe exactamente cada entrada, y las de `ui/src/ipc/` que los tipos de
 //! la interfaz son esas mismas entradas (decisión 0030).
 use serde_json::{Map, Value};
@@ -11,11 +12,6 @@ pub(crate) struct Golden(Map<String, Value>);
 /// toda comparación con ella falla.
 pub(crate) fn read(text: &str) -> Golden {
     Golden(serde_json::from_str(text).unwrap_or_default())
-}
-
-/// El JSON `text`, leído: se compara por valor, sin depender de espacios.
-pub(crate) fn value(text: &str) -> Value {
-    serde_json::from_str(text).unwrap_or_default()
 }
 
 impl Golden {

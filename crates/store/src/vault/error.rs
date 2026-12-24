@@ -130,6 +130,30 @@ impl Failure<'_> {
     }
 }
 
+/// Fallo de una escritura del motor en `step`: lo anota una vez y entrega
+/// su error. Para `map_err`.
+pub(crate) fn write_failed(step: &'static str) -> impl FnOnce(rusqlite::Error) -> VaultError {
+    move |cause| {
+        Failure::Write {
+            step,
+            cause: &cause,
+        }
+        .reported()
+    }
+}
+
+/// Fallo de una lectura del motor en `step`: lo anota una vez y entrega su
+/// error. Para `map_err`.
+pub(crate) fn read_failed(step: &'static str) -> impl FnOnce(rusqlite::Error) -> VaultError {
+    move |cause| {
+        Failure::Read {
+            step,
+            cause: &cause,
+        }
+        .reported()
+    }
+}
+
 /// Una restricción incumplida es un rechazo previsto; el resto indica un defecto
 /// o un problema del soporte (disco lleno, E/S, corrupción).
 fn record_write(step: &'static str, cause: &rusqlite::Error) {

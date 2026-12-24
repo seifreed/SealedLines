@@ -1,6 +1,6 @@
 //! Lo que las pruebas miran de un expediente de lectura y producción no
 //! necesita. Solo existe con la característica `testing`.
-use super::{VerifiedDelivery, ViewerCase};
+use super::{VerifiedDelivery, VerifiedInitial, ViewerCase};
 use crate::{
     document::read_compact,
     format,
@@ -26,6 +26,12 @@ fn receipt_version(compact: &str) -> u8 {
 impl FormatVersion for VerifiedDelivery {
     fn format_version(&self) -> u8 {
         receipt_version(&self.receipt)
+    }
+}
+
+impl FormatVersion for VerifiedInitial {
+    fn format_version(&self) -> u8 {
+        self.delivery.format_version()
     }
 }
 

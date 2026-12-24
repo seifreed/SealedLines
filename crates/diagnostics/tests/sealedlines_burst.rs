@@ -1,12 +1,11 @@
 //! Capa de diagnóstico: límite de ráfaga por punto de emisión y aviso de lo descartado.
 //!
-//! La ventana del límite se mide con el reloj monótono del proceso, que la capa no deja
-//! inyectar: las dos pruebas que la cruzan esperan algo más de un segundo. La espera es
-//! una cota inferior, así que una máquina lenta no las hace fallar.
+//! La ventana del límite se mide con el reloj que recibe la capa: las pruebas que la
+//! cruzan adelantan el suyo y no esperan.
 
 use std::time::Duration;
 
-use sealedlines_diagnostics::testing::{capture_lines, health, named};
+use sealedlines_diagnostics::testing::{TestClock, capture_lines, capture_lines_at, health, named};
 use sealedlines_diagnostics::{Config, Format};
 use serde_json::Value;
 use tracing::level_filters::LevelFilter;
@@ -34,10 +33,11 @@ fn events_of(lines: &str) -> Vec<Value> {
 }
 
 #[test]
-fn una_tormenta_de_eventos_se_limita_y_se_avisa() {
+fn burst_of_events_is_limited_and_announced() {
     let config = burst_of_five();
     let before = health().suppressed;
-    let ((), lines) = capture_lines(&config, || {
+    let clock = TestClock::default();
+    let ((), lines) = capture_lines_at(&config, &clock, || {
         // El límite es por punto de emisión: todos los eventos salen del mismo.
         let emit = || tracing::warn!(event_name = "storm", "repetido");
         for _ in 0..500 {
@@ -47,7 +47,7 @@ fn una_tormenta_de_eventos_se_limita_y_se_avisa() {
             health().suppressed >= before + 495,
             "se cuenta al descartar"
         );
-        std::thread::sleep(PAST_THE_WINDOW);
+        clock.advance(PAST_THE_WINDOW);
         emit();
     });
     let events = events_of(&lines);
@@ -64,13 +64,14 @@ fn una_tormenta_de_eventos_se_limita_y_se_avisa() {
 
 /// Otro punto de emisión, pasada la ventana, recoge el aviso pendiente.
 #[test]
-fn los_descartes_los_notifica_otro_punto_de_emision_pasada_la_ventana() {
+fn discarded_events_are_reported_by_another_callsite_after_the_window() {
     let config = burst_of_five();
-    let ((), lines) = capture_lines(&config, || {
+    let clock = TestClock::default();
+    let ((), lines) = capture_lines_at(&config, &clock, || {
         for _ in 0..50 {
             tracing::error!(event_name = "storm.a", "repetido");
         }
-        std::thread::sleep(PAST_THE_WINDOW);
+        clock.advance(PAST_THE_WINDOW);
         tracing::info!(event_name = "otro.punto", "distinto");
     });
     let events = events_of(&lines);
@@ -80,7 +81,7 @@ fn los_descartes_los_notifica_otro_punto_de_emision_pasada_la_ventana() {
 
 /// Si no llega ningún otro evento, se notifica al cerrar el registro.
 #[test]
-fn los_descartes_se_notifican_al_cerrar_si_nadie_mas_emite() {
+fn discarded_events_are_reported_on_close_when_nothing_else_is_emitted() {
     let config = burst_of_five();
     let ((), lines) = capture_lines(&config, || {
         for _ in 0..50 {

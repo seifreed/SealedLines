@@ -3,7 +3,7 @@
 use super::*;
 use sealedlines_app::{
     Mode as StoreMode,
-    ports::CaseStore as _,
+    ports::{CaseIndex as _, StoreGate as _},
     test_support::{MemoryFiles, MemoryGate},
 };
 
@@ -116,4 +116,40 @@ fn port_wall_clock_going_backwards_locks_the_session() {
     let view = desk.attempt(Action::Status {});
     assert!(view.locked);
     assert!(!probe::is_open(&desk.controller));
+}
+
+/// Sin vigilancia de sesión el núcleo no abre el almacén, y lo dice como un
+/// motivo más de la vista.
+#[test]
+fn port_store_is_not_opened_without_a_session_watch() {
+    let mut desk = Desk::memory();
+    desk.run(Action::SelectMode(SelectMode {
+        mode: DesktopMode::Source,
+    }));
+    watch().set(false);
+    let view = desk.attempt(Action::Unlock(Unlock {
+        phrase: secret(PHRASE),
+        confirmation: Some(secret(PHRASE)),
+    }));
+    watch().set(true);
+    assert_eq!(view.error, Some(Refusal::MonitorUnavailable));
+    assert_eq!(view.error_code, Some("UI_MONITOR"));
+    assert!(view.locked);
+}
+
+/// Una vista que ya no vale se rechaza antes de preguntar dónde guardar: el
+/// diálogo no llega a abrirse.
+#[test]
+fn port_stale_ticket_is_refused_before_the_save_dialog_opens() {
+    let (mut desk, _) = drafted();
+    let id = review(&mut desk);
+    elapse(Duration::from_secs(120));
+    desk.save_to(PathBuf::from("/intercambio/tarde.slines"));
+    let view = desk.attempt(Action::Commit(Commit {
+        preview_id: id,
+        confirm_all: true,
+        codes: false,
+    }));
+    assert_eq!(view.error_code, Some("UI_TICKET"));
+    assert_eq!(desk.dialogs.save.borrow().len(), 1);
 }

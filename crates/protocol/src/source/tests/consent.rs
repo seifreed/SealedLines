@@ -1,5 +1,6 @@
 //! Vista previa y decisión de la fuente: qué se enseña, qué caduca y qué exige confirmación.
 use super::*;
+use crate::test_support::TestEntropy;
 
 /// V07: la vista previa enseña como privado lo que no se entrega.
 #[test]
@@ -38,7 +39,7 @@ fn preview_from_before_another_decision_is_stale() {
 #[test]
 fn denying_a_request_issues_nothing_and_is_remembered() {
     let (mut source, mut viewer, _) = delivered(2, &[2]);
-    let request = viewer.make_request(1).unwrap();
+    let request = viewer.make_request(1, &mut TestEntropy).unwrap();
     let preview = source.preview_request_now(&request).unwrap();
     assert!(!preview.previously_denied());
     assert_eq!(source.decide_now(preview, Decision::Deny), Ok(None));
@@ -54,7 +55,7 @@ fn denying_a_request_issues_nothing_and_is_remembered() {
 #[test]
 fn revealing_the_whole_span_requires_explicit_consent() {
     let (mut source, mut viewer, _) = delivered(2, &[2]);
-    let request = viewer.make_request(1).unwrap();
+    let request = viewer.make_request(1, &mut TestEntropy).unwrap();
     let preview = source.preview_request_now(&request).unwrap();
     assert!(preview.all_visible());
     assert!(matches!(
@@ -67,7 +68,7 @@ fn revealing_the_whole_span_requires_explicit_consent() {
 #[test]
 fn whole_span_granted_with_explicit_consent_is_all_revealed() {
     let (mut source, mut viewer, _) = delivered(2, &[2]);
-    let request = viewer.make_request(1).unwrap();
+    let request = viewer.make_request(1, &mut TestEntropy).unwrap();
     let grant = grant_of(&mut source, &request, APPROVE_ALL);
     viewer.incorporate(&grant).unwrap();
     assert!(
@@ -82,11 +83,12 @@ fn whole_span_granted_with_explicit_consent_is_all_revealed() {
 #[test]
 fn expired_preview_is_stale_even_with_full_consent() {
     let (mut source, mut viewer, _) = delivered(2, &[2]);
-    let request = viewer.make_request(1).unwrap();
-    let mut expired = source.preview_request_now(&request).unwrap();
-    expired.expires = Instant::now();
+    let request = viewer.make_request(1, &mut TestEntropy).unwrap();
+    let preview = source.preview_request_now(&request).unwrap();
+    // La hora llega por parámetro: decidir cuando la vista ya ha vencido.
+    let too_late = Instant::now() + crate::PREVIEW_LIFETIME;
     assert!(matches!(
-        source.decide_now(expired, APPROVE_ALL),
+        source.approve(preview, true, too_late),
         Err(Error::StalePreview)
     ));
 }

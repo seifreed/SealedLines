@@ -100,7 +100,7 @@ fn imp21_changing_the_answer_rereads_the_file_and_invalidates_the_review() {
             .contains(&Warning::ClockBackwards)
     );
     assert!(matches!(
-        session.accept(&stale, Confirmations::ALL),
+        session.accept(&stale, crate::test_support::ALL_CONFIRMED),
         Err(ImportError::Review)
     ));
 }

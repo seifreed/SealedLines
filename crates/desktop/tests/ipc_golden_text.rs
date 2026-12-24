@@ -8,19 +8,15 @@
 //! compartida con la que las pruebas de la interfaz comparan sus claves
 //! (decisión 0030).
 mod shared;
+mod written;
 
 use sealedlines_desktop::{ImportWarning, Notice, Refusal, Rejection};
 
-fn token<T: serde::Serialize>(value: T) -> String {
-    serde_json::to_string(&value).unwrap_or_default()
-}
-
-/// Lo que el núcleo escribe es `expected` y es la entrada `name` de la
-/// dorada compartida.
-fn assert_golden<T: serde::Serialize>(name: &str, said: T, expected: &str) {
-    assert_eq!(token(said), expected);
+/// Lo que el núcleo escribe es la entrada `name` de la dorada compartida,
+/// que es la única copia del texto esperado.
+fn assert_golden<T: serde::Serialize>(name: &str, said: T) {
     let shared = shared::read(include_str!("golden/text.json"));
-    assert_eq!(shared.entry(name), &shared::value(expected), "{name}");
+    assert_eq!(&written::written(said), shared.entry(name), "{name}");
 }
 
 /// La dorada compartida no trae ninguna lista que el núcleo no escriba.
@@ -61,11 +57,7 @@ const NOTICES: [Notice; 22] = [
 
 #[test]
 fn ipc_golden_notices() {
-    assert_golden(
-        "notices",
-        NOTICES.as_slice(),
-        r#"[{"key":"locked"},{"key":"vault_open"},{"key":"case_removed"},{"key":"export_cancelled"},{"key":"request_denied"},{"key":"file_written"},{"key":"file_pending"},{"key":"delivery_verified"},{"key":"grant_verified","args":{"position":7}},{"key":"already_verified"},{"key":"codes_shown"},{"key":"codes_withdrawn"},{"key":"scan_started"},{"key":"scan_cancelled"},{"key":"scan_done"},{"key":"duress_saved"},{"key":"duress_cleared"},{"key":"demo_started"},{"key":"demo_other_receipt"},{"key":"demo_tampered"},{"key":"demo_granted","args":{"position":7}},{"key":"demo_denied","args":{"position":7}}]"#,
-    );
+    assert_golden("notices", NOTICES.as_slice());
     for value in NOTICES {
         match value {
             Notice::Locked
@@ -95,7 +87,7 @@ fn ipc_golden_notices() {
 }
 
 /// Todos los motivos de fallo, con datos de muestra.
-const REFUSALS: [Refusal; 72] = [
+const REFUSALS: [Refusal; 73] = [
     Refusal::NoMode,
     Refusal::OtherMode,
     Refusal::UnlockFirst,
@@ -103,7 +95,7 @@ const REFUSALS: [Refusal; 72] = [
     Refusal::NoImport,
     Refusal::NoDemo,
     Refusal::NoCase,
-    Refusal::NoRange,
+    Refusal::NoDraft,
     Refusal::NoCodes,
     Refusal::ReviewRange,
     Refusal::ReviewSelection,
@@ -119,6 +111,8 @@ const REFUSALS: [Refusal; 72] = [
     Refusal::OnlyDeliveries,
     Refusal::RepeatPhrase,
     Refusal::ConfirmWipe,
+    Refusal::ConfirmDelete,
+    Refusal::MonitorUnavailable,
     Refusal::Directory,
     Refusal::PhrasePolicy {
         min_chars: 15,
@@ -126,7 +120,6 @@ const REFUSALS: [Refusal; 72] = [
     },
     Refusal::DemoNoRequest,
     Refusal::DemoNoDelivery,
-    Refusal::DemoPrepare,
     Refusal::DemoNotGranted,
     Refusal::DemoVerifier,
     Refusal::Format,
@@ -183,13 +176,13 @@ fn enumerated(refusal: Refusal) {
     match refusal {
         Refusal::NoMode | Refusal::OtherMode | Refusal::UnlockFirst => {}
         Refusal::LockFirst | Refusal::NoImport | Refusal::NoDemo | Refusal::NoCase => {}
-        Refusal::NoRange | Refusal::NoCodes | Refusal::ReviewRange => {}
+        Refusal::NoDraft | Refusal::NoCodes | Refusal::ReviewRange => {}
         Refusal::ReviewSelection | Refusal::ReviewDraft | Refusal::ReviewRequest => {}
         Refusal::ReviewDelivery | Refusal::WrongPreview | Refusal::ReopenScanner => {}
         Refusal::PageOutOfRange | Refusal::UnreadableFile | Refusal::OnlyRequests => {}
         Refusal::OnlyDeliveries | Refusal::RepeatPhrase | Refusal::ConfirmWipe => {}
         Refusal::Directory | Refusal::PhrasePolicy { .. } | Refusal::LabelTaken => {}
-        Refusal::DemoNoRequest | Refusal::DemoNoDelivery | Refusal::DemoPrepare => {}
+        Refusal::DemoNoRequest | Refusal::DemoNoDelivery => {}
         Refusal::DemoNotGranted | Refusal::DemoVerifier | Refusal::Format => {}
         Refusal::Version | Refusal::Limit | Refusal::Profile | Refusal::Internal => {}
         Refusal::Signature | Refusal::UnknownReceipt | Refusal::ReceiptConflict => {}
@@ -205,16 +198,13 @@ fn enumerated(refusal: Refusal) {
         Refusal::VaultEngine | Refusal::VaultMode | Refusal::VaultBusy => {}
         Refusal::VaultWrite | Refusal::VaultWipe | Refusal::VaultWipeResidue => {}
         Refusal::DuressCurrent | Refusal::DuressSame | Refusal::DuressWrite => {}
+        Refusal::ConfirmDelete | Refusal::MonitorUnavailable => {}
     }
 }
 
 #[test]
 fn ipc_golden_refusals() {
-    assert_golden(
-        "refusals",
-        REFUSALS.as_slice(),
-        r#"[{"key":"no_mode"},{"key":"other_mode"},{"key":"unlock_first"},{"key":"lock_first"},{"key":"no_import"},{"key":"no_demo"},{"key":"no_case"},{"key":"no_range"},{"key":"no_codes"},{"key":"review_range"},{"key":"review_selection"},{"key":"review_draft"},{"key":"label_taken"},{"key":"review_request"},{"key":"review_delivery"},{"key":"wrong_preview"},{"key":"reopen_scanner"},{"key":"page_out_of_range"},{"key":"unreadable_file"},{"key":"only_requests"},{"key":"only_deliveries"},{"key":"repeat_phrase"},{"key":"confirm_wipe"},{"key":"directory"},{"key":"phrase_policy","args":{"min_chars":15,"max_bytes":512}},{"key":"demo_no_request"},{"key":"demo_no_delivery"},{"key":"demo_prepare"},{"key":"demo_not_granted"},{"key":"demo_verifier"},{"key":"format"},{"key":"version"},{"key":"limit"},{"key":"profile"},{"key":"internal"},{"key":"signature"},{"key":"unknown_receipt"},{"key":"receipt_conflict"},{"key":"compare_mismatch"},{"key":"request_mismatch"},{"key":"already_exposed"},{"key":"consent_required"},{"key":"filler"},{"key":"import_input"},{"key":"import_size","args":{"max_mebibytes":10}},{"key":"import_encoding"},{"key":"import_header"},{"key":"import_count","args":{"max_records":50000}},{"key":"import_range","args":{"max_messages":256}},{"key":"import_barrier"},{"key":"import_participants","args":{"max_participants":26}},{"key":"import_review"},{"key":"import_date_order"},{"key":"import_json"},{"key":"codes_empty"},{"key":"codes_too_large"},{"key":"codes_frame"},{"key":"codes_version"},{"key":"codes_foreign"},{"key":"codes_digest"},{"key":"codes_image"},{"key":"vault_exists"},{"key":"vault_unopenable"},{"key":"vault_engine"},{"key":"vault_mode"},{"key":"vault_busy"},{"key":"vault_write"},{"key":"vault_wipe"},{"key":"vault_wipe_residue"},{"key":"duress_current"},{"key":"duress_same"},{"key":"duress_write"}]"#,
-    );
+    assert_golden("refusals", REFUSALS.as_slice());
     REFUSALS.into_iter().for_each(enumerated);
 }
 
@@ -231,11 +221,7 @@ fn ipc_golden_import_warnings() {
         ImportWarning::Edited,
         ImportWarning::Forwarded,
     ];
-    assert_golden(
-        "import_warnings",
-        warnings,
-        r#"["continuation","ambiguous_date","clock_backwards","delimiters","invisible","similar_labels","edited","forwarded"]"#,
-    );
+    assert_golden("import_warnings", warnings);
     for warning in warnings {
         match warning {
             ImportWarning::Continuation
@@ -257,19 +243,13 @@ fn ipc_golden_rejections() {
         Rejection::UnauthorizedWindow,
         Rejection::TaskFailed,
         Rejection::ControllerPoisoned,
-        Rejection::MonitorUnavailable,
     ];
-    assert_golden(
-        "rejections",
-        rejections,
-        r#"[{"key":"unauthorized_window"},{"key":"task_failed"},{"key":"controller_poisoned"},{"key":"monitor_unavailable"}]"#,
-    );
+    assert_golden("rejections", rejections);
     for rejection in rejections {
         match rejection {
             Rejection::UnauthorizedWindow
             | Rejection::TaskFailed
-            | Rejection::ControllerPoisoned
-            | Rejection::MonitorUnavailable => {}
+            | Rejection::ControllerPoisoned => {}
         }
     }
 }

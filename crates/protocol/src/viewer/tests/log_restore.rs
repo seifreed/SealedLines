@@ -1,17 +1,18 @@
 //! Registro de las peticiones y de restaurar un expediente guardado.
 use super::*;
+use crate::test_support::TestEntropy;
 
 /// Instantánea de un expediente con una petición pendiente.
 fn stored_case() -> Vec<u8> {
     let mut case = case();
-    case.make_request(2).unwrap();
+    case.make_request(2, &mut TestEntropy).unwrap();
     case.snapshot().unwrap().to_vec()
 }
 
 #[test]
 fn log_first_request_for_a_position_is_created() {
     let mut case = case();
-    let (_, events) = capture(|| case.make_request(2).unwrap());
+    let (_, events) = capture(|| case.make_request(2, &mut TestEntropy).unwrap());
     let event = named(&events, "request.prepared")[0];
     assert_eq!(event["level"], "DEBUG");
     assert_eq!(event["result"], "created");
@@ -20,8 +21,8 @@ fn log_first_request_for_a_position_is_created() {
 #[test]
 fn log_repeated_request_for_a_position_is_reused() {
     let mut case = case();
-    let first = case.make_request(2).unwrap();
-    let (again, events) = capture(|| case.make_request(2).unwrap());
+    let first = case.make_request(2, &mut TestEntropy).unwrap();
+    let (again, events) = capture(|| case.make_request(2, &mut TestEntropy).unwrap());
     assert_eq!(first, again);
     assert_eq!(named(&events, "request.prepared")[0]["result"], "reused");
 }

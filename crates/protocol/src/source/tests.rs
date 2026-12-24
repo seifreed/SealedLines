@@ -4,8 +4,8 @@ use crate::{
     Decision, Error, FrozenLine, ImportResult, ViewerCase, VisibleLine,
     entropy::uniform,
     test_support::{
-        Document, FormatVersion as _, ReceiptLayout as _, SystemTimed as _, issue_v1, read_compact,
-        read_document,
+        Document, FormatVersion as _, ReceiptLayout as _, SystemTimed as _, TestEntropy, issue_v1,
+        read_compact, read_document,
     },
     verify_initial,
 };
@@ -55,7 +55,8 @@ fn source_v2(n: u16, offset: Option<u16>) -> SourceCase {
             })
             .collect(),
         "Destino de prueba".into(),
-        offset.unwrap_or_else(|| uniform(padded_slack(n))),
+        offset.unwrap_or_else(|| uniform(&mut TestEntropy, padded_slack(n)).unwrap()),
+        &mut TestEntropy,
     )
     .unwrap()
 }
@@ -81,7 +82,7 @@ fn delivered(n: u16, slots: &[u16]) -> (SourceCase, ViewerCase, Vec<u8>) {
     let mut source = source(n);
     let preview = source.preview_initial_now(slots).unwrap();
     let initial = source.decide_now(preview, APPROVE).unwrap().unwrap();
-    let viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
+    let viewer = ViewerCase::open(verify_initial(&initial).unwrap());
     (source, viewer, initial)
 }
 

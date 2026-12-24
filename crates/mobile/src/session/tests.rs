@@ -1,11 +1,11 @@
 //! La sesión móvil contra los ejemplos públicos: mismo veredicto que el
 //! visor de escritorio, por archivo y por códigos.
 use super::{Compared, FILE_LIMIT, Line, Report, Scan, Session};
+use sealedlines_app::codes::draw;
 use sealedlines_protocol::{
-    Error, Operation, altered_copy,
-    codes::{CodeError, matrices},
-    test_support::render,
+    Error, Operation, altered_copy, codes::CodeError, test_support::render,
 };
+use sealedlines_qr::QrCodes;
 
 const INITIAL: &[u8] = include_bytes!("../../../../examples/interop/01-inicial.slines");
 const REQUEST: &[u8] = include_bytes!("../../../../examples/interop/02-pedir-contexto.slines");
@@ -22,7 +22,7 @@ type Image = (i64, i64, Vec<u8>);
 
 /// Imágenes de cámara de cada código de un envío, en orden.
 fn frames(bytes: &[u8]) -> Fallible<Vec<Image>> {
-    matrices(bytes)?
+    draw(&QrCodes, bytes)?
         .iter()
         .map(|matrix| {
             let (width, height, luma) = render(matrix, 4, 16)?;

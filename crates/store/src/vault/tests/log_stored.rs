@@ -4,7 +4,7 @@ use super::*;
 /// Aprobar confirmando que todo el tramo quedará visible.
 const APPROVE_ALL: Decision = Decision::Approve { confirm_all: true };
 
-fn stored_state(vault: &Vault) -> Vec<u8> {
+fn stored_state<M: Side>(vault: &Vault<M>) -> Vec<u8> {
     vault
         .connection
         .query_row("SELECT state FROM cases", [], |r| r.get(0))
@@ -34,7 +34,7 @@ fn with_altered_signature(stored: &[u8]) -> Vec<u8> {
 /// abre: un único error de restauración, con su paso y su código.
 fn assert_viewer_restore_failure_logged(alter: fn(&[u8]) -> Vec<u8>, step: &str, code: &str) {
     let temp = private_temp();
-    let mut vault = Vault::create(&temp.path().join("viewer.db"), Mode::Viewer, phrase()).unwrap();
+    let mut vault = ViewerVault::create(&temp.path().join("viewer.db"), phrase()).unwrap();
     let case = synthetic_viewer();
     let id = case.receipt_id().to_owned();
     vault.save_viewer(&case, None).unwrap();
@@ -79,7 +79,7 @@ fn log_viewer_case_with_an_altered_signature_is_one_error_at_initial_verify() {
 
 /// Almacén de la fuente con un expediente emitido y guardado. Devuelve
 /// también su recibo y el estado tal como quedó guardado.
-fn stored_source() -> (tempfile::TempDir, Vault, String, Vec<u8>) {
+fn stored_source() -> (tempfile::TempDir, SourceVault, String, Vec<u8>) {
     let (temp, _path, mut vault) = source_vault();
     let mut source = issue_v1(frozen(&[("A", "Uno ficticio")]), "Prueba".into()).unwrap();
     source
@@ -135,7 +135,7 @@ fn log_source_case_with_a_revision_that_is_not_its_own_is_one_integrity_error() 
 }
 
 /// Almacén del lector con el expediente sintético guardado.
-fn stored_viewer() -> (tempfile::TempDir, Vault, String) {
+fn stored_viewer() -> (tempfile::TempDir, ViewerVault, String) {
     let temp = private_temp();
     let (vault, case) = viewer_vault(&temp.path().join("viewer.db"));
     (temp, vault, case.receipt_id().to_owned())

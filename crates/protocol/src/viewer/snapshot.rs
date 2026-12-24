@@ -61,14 +61,13 @@ impl ViewerCase {
     /// Recupera un expediente guardado repitiendo toda la verificación: nada
     /// de la instantánea se da por bueno.
     pub fn restore(bytes: &[u8]) -> Result<Self, Error> {
-        let started = crate::metrics::start();
         // Estado propio (`Origin::Stored`): un fallo es de integridad
         // (`case.restore_failed`), no un rechazo de un archivo ajeno.
         let snapshot: Snapshot = serde_json::from_slice(bytes)
             .map_err(|_| restore_failed("snapshot_json", Error::Format))?;
         let initial = verify_initial_from(snapshot.initial.as_bytes(), Origin::Stored)
             .map_err(|e| restore_failed("initial_verify", e))?;
-        let mut case = Self::open(initial).map_err(|e| restore_failed("initial_open", e))?;
+        let mut case = Self::open(initial);
         for (position, envelope, active) in snapshot.requests {
             case.restore_request(position, envelope, active)?;
         }
@@ -85,7 +84,6 @@ impl ViewerCase {
             pending = case.pending.len(),
             count = snapshot.deliveries.len(),
             bytes = bytes.len(),
-            duration_ms = started.elapsed_ms(),
             "Expediente de lectura restaurado y comprobado de nuevo"
         );
         Ok(case)

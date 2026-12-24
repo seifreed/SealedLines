@@ -21,7 +21,7 @@ fn seed_v1(desk: &mut Desk) -> (String, Vec<u8>) {
         kind: Operation::Initial,
         bytes: &initial,
     };
-    let store = probe::store(&mut desk.controller);
+    let store = probe::source_store(&mut desk.controller);
     store.save_source(&case, Some(reservation)).unwrap();
     (case.receipt_id().to_owned(), initial)
 }

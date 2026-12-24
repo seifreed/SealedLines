@@ -4,11 +4,14 @@
 use super::{
     clock::Stopwatch,
     duress, privacy,
-    vault::{self, Mode, Vault, VaultError},
+    vault::{self, Mode, SourceVault, VaultError, ViewerVault},
 };
 use sealedlines_app::{
     phrase::Phrase,
-    ports::{DirectoryUnavailable, GateSteps, GuardUnsaved, OpenStore, StoreGate},
+    ports::{
+        DirectoryUnavailable, DuressGuard, GateSteps, GuardUnsaved, OpenStore, StoreGate,
+        UnlockRecord,
+    },
 };
 use std::path::PathBuf;
 
@@ -36,14 +39,32 @@ impl StoreGate for VaultGate {
         privacy::private_directory(&self.root).map_err(|_| DirectoryUnavailable)
     }
     fn create(&self, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
-        Ok(Box::new(Vault::create(&self.store(mode), mode, phrase)?))
+        let path = self.store(mode);
+        Ok(match mode {
+            Mode::Source => OpenStore::Source(Box::new(SourceVault::create(&path, phrase)?)),
+            Mode::Viewer => OpenStore::Viewer(Box::new(ViewerVault::create(&path, phrase)?)),
+        })
     }
     fn unlock(&self, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
-        Ok(Box::new(Vault::unlock(&self.store(mode), mode, phrase)?))
+        let path = self.store(mode);
+        Ok(match mode {
+            Mode::Source => OpenStore::Source(Box::new(SourceVault::unlock(&path, phrase)?)),
+            Mode::Viewer => OpenStore::Viewer(Box::new(ViewerVault::unlock(&path, phrase)?)),
+        })
     }
     fn opens(&self, mode: Mode, phrase: &Phrase) -> bool {
         vault::phrase_opens(&self.store(mode), phrase.as_str())
     }
+    fn destroy(&self, mode: Mode) -> Result<(), VaultError> {
+        duress::destroy_store(&self.store(mode))
+    }
+    fn forget_directory(&self) {
+        // Solo desaparece si queda vacía; lo ajeno no se toca.
+        let _ = std::fs::remove_dir(&self.root);
+    }
+}
+
+impl DuressGuard for VaultGate {
     fn guard_matches(&self, mode: Mode, phrase: &Phrase) -> bool {
         duress::guard_opens(&self.store(mode), phrase)
     }
@@ -53,13 +74,9 @@ impl StoreGate for VaultGate {
     fn refresh_guard(&self, mode: Mode) {
         duress::ensure_guard(&self.store(mode));
     }
-    fn destroy(&self, mode: Mode) -> Result<(), VaultError> {
-        duress::destroy_store(&self.store(mode))
-    }
-    fn forget_directory(&self) {
-        // Solo desaparece si queda vacía; lo ajeno no se toca.
-        let _ = std::fs::remove_dir(&self.root);
-    }
+}
+
+impl UnlockRecord for VaultGate {
     fn as_plain_unlock(&self, mode: Mode, steps: GateSteps<'_>) -> Result<OpenStore, VaultError> {
         let start = Stopwatch::start();
         match duress::silent(steps) {

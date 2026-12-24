@@ -2,7 +2,6 @@
 //! construir una `Phrase`, que es lo único que acepta la puerta de los
 //! almacenes; la presentación enseña los límites tal cual.
 use super::error::VaultError;
-use std::fmt;
 use zeroize::Zeroizing;
 
 /// Longitud mínima de una frase, en caracteres.
@@ -27,12 +26,4 @@ impl Phrase {
     pub fn as_str(&self) -> &str {
         &self.0
     }
-}
-
-/// Texto que recuerda la política, con los límites escritos una sola vez.
-pub(crate) fn write_policy(f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    write!(
-        f,
-        "Revisa la frase y su confirmación ({PHRASE_MIN_CHARS} caracteres a {PHRASE_MAX_BYTES} bytes)"
-    )
 }

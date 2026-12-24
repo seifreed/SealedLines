@@ -1,5 +1,16 @@
 //! Controlador local sin ventana. React solo recibe proyecciones por lista positiva.
 #![forbid(unsafe_code)]
+// Lo que esta capa no puede tocar está en su `clippy.toml`. Se niega en el
+// código de producción; las pruebas y su soporte leen reloj, disco y azar
+// reales a propósito.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::disallowed_methods,
+        clippy::disallowed_types,
+        clippy::disallowed_macros
+    )
+)]
 mod action;
 mod bridge;
 mod controller;
@@ -10,7 +21,7 @@ mod session;
 mod view;
 
 pub use action::{Action, DesktopMode, WipeScope, payload};
-pub use bridge::{Rejection, UiErrorKind, UiEvent};
+pub use bridge::{Rejection, UiErrorKind, UiEvent, WatchFlag};
 pub use controller::{Adapters, Controller, Dialogs, FileKind};
 pub use view::{
     CaseSummary, CaseView, CodeMatrix, Comparison, DateOrder, DemoPhase, DemoScript, Exposure,

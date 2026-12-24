@@ -15,13 +15,19 @@ fn review_events() -> Vec<serde_json::Value> {
         session.mark_barrier(27).unwrap();
         let stale = session.review_range(1, 2).unwrap();
         session.mark_barrier(26).unwrap();
-        assert!(session.accept(&stale, Confirmations::ALL).is_err());
+        assert!(
+            session
+                .accept(&stale, crate::test_support::ALL_CONFIRMED)
+                .is_err()
+        );
         let mut session = parse(&text);
         let review = session.review_range(1, 2).unwrap();
         assert!(session.accept(&review, WITHOUT_PARTICIPANTS,).is_err());
         let mut session = parse(&text);
         let review = session.review_range(1, 5).unwrap();
-        session.accept(&review, Confirmations::ALL).unwrap();
+        session
+            .accept(&review, crate::test_support::ALL_CONFIRMED)
+            .unwrap();
     });
     events
 }

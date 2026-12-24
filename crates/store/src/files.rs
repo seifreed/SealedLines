@@ -58,31 +58,31 @@ impl ExchangeFiles for DiskFiles {
             }
         };
         let parent = path.parent().ok_or(WriteFailure {
-            step: WriteStep::Parent,
+            step: WriteStep::Prepare,
             kind: std::io::ErrorKind::InvalidInput,
         })?;
         let mut temporary =
-            tempfile::NamedTempFile::new_in(parent).map_err(failed(WriteStep::Tempfile))?;
+            tempfile::NamedTempFile::new_in(parent).map_err(failed(WriteStep::Prepare))?;
         temporary
             .write_all(bytes)
             .map_err(failed(WriteStep::Write))?;
         temporary
             .as_file()
             .sync_all()
-            .map_err(failed(WriteStep::Sync))?;
+            .map_err(failed(WriteStep::Confirm))?;
         #[cfg(not(windows))]
         {
             temporary
                 .persist_noclobber(path)
-                .map_err(|error| failed(WriteStep::Persist)(error.error))?;
+                .map_err(|error| failed(WriteStep::Publish)(error.error))?;
             std::fs::File::open(parent)
                 .and_then(|directory| directory.sync_all())
-                .map_err(failed(WriteStep::DirSync))
+                .map_err(failed(WriteStep::Confirm))
         }
         #[cfg(windows)]
         {
             let temporary = temporary.into_temp_path();
-            move_without_replacing(&temporary, path).map_err(failed(WriteStep::Persist))
+            move_without_replacing(&temporary, path).map_err(failed(WriteStep::Publish))
         }
     }
 }
