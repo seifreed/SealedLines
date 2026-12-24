@@ -104,3 +104,46 @@ fn imp21_changing_the_answer_rereads_the_file_and_invalidates_the_review() {
         Err(ImportError::Review)
     ));
 }
+
+/// Un día, un mes o un año a cero no existen: el archivo se rechaza al
+/// leerlo, antes de preguntar ningún orden.
+#[test]
+fn imp05_date_with_a_zero_field_is_rejected_when_read() {
+    for header in [
+        "00/05/24, 10:00",
+        "05/00/24, 10:00",
+        "03/05/0000, 10:00",
+        "0000/05/03, 10:00",
+    ] {
+        let text = format!("{header} - Ana: uno\n03/05/24, 10:01 - Luis: dos");
+        assert!(
+            matches!(
+                ImportSession::parse(text.as_bytes()),
+                Err(ImportError::Header)
+            ),
+            "{header}"
+        );
+    }
+}
+
+/// Si el orden indicado diera una fecha imposible, la respuesta se rechaza
+/// entera: ni orden, ni revisión nueva, ni avisos a medias.
+#[test]
+fn imp21_answer_that_gives_an_impossible_date_changes_nothing() {
+    let mut session = parse(UNPROVEN);
+    // La lectura ya no deja pasar un campo a cero: se fuerza desde dentro.
+    session.records[1].stamp.as_mut().unwrap().first = 0;
+    let revision = session.revision;
+    assert!(matches!(
+        session.set_date_order(DateOrder::MonthDay),
+        Err(ImportError::Header)
+    ));
+    assert_eq!(session.date_order(), None);
+    assert!(!session.date_order_by_person());
+    assert_eq!(session.revision, revision);
+    assert!(session.records().iter().all(|r| r.warnings.is_empty()));
+    assert!(matches!(
+        session.review_range(1, 2),
+        Err(ImportError::DateOrder)
+    ));
+}
