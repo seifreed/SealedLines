@@ -8,7 +8,7 @@ use sealedlines_app::codes::{Reading, Scan as Reader};
 use sealedlines_protocol::{
     Comparison, DELIVERY_LIMIT, Envelope, Error, Operation, ViewerCase, VisibleLine,
     codes::{self, CodeError},
-    shown::{Fragment, code, fragments},
+    shown::Segment,
     verify_initial,
 };
 use sealedlines_qr::QrCodes;
@@ -19,30 +19,6 @@ use serde::Serialize;
 pub(crate) const FILE_LIMIT: usize = DELIVERY_LIMIT + 1;
 /// Píxeles que admite el lector de códigos en una imagen de cámara.
 pub(crate) const PIXEL_LIMIT: usize = codes::MAX_PIXELS;
-
-/// Trozo de un texto revelado: lo que se ve tal cual o el código de un
-/// carácter que no se ve o que cambia el orden de lectura. La interfaz pinta
-/// los trozos; el carácter señalado no cruza nunca.
-#[derive(Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum Segment {
-    /// Texto que se ve tal cual.
-    Text(String),
-    /// Código Unicode del carácter señalado, como `U+202E`.
-    Code(String),
-}
-impl Segment {
-    /// `text` partido en trozos, en orden.
-    pub(crate) fn split(text: &str) -> Vec<Self> {
-        fragments(text)
-            .into_iter()
-            .map(|fragment| match fragment {
-                Fragment::Visible(text) => Self::Text(text),
-                Fragment::Invisible(character) => Self::Code(code(character)),
-            })
-            .collect()
-    }
-}
 
 /// Posición de un recibo tal como se enseña.
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -216,6 +192,12 @@ impl Session {
 
 /// Expediente efímero de una entrega inicial comprobada, o el motivo por el
 /// que el archivo no lo es.
+///
+/// No es el caso de uso del escritorio (`app::import::open_exchange`): aquel
+/// decide qué abre cada modo sobre un almacén abierto, y aquí no hay almacén
+/// ni modo. La regla del verificador es otra y es suya: solo una entrega
+/// inicial se comprueba por sí sola. Lo que comparten las dos, leer el sobre
+/// y verificar la entrega, son las funciones del dominio.
 fn examine(bytes: &[u8]) -> Result<ViewerCase, Report> {
     let envelope = Envelope::read(bytes).map_err(Report::rejected)?;
     match envelope.kind() {
