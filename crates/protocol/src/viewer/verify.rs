@@ -53,7 +53,6 @@ pub(crate) fn verify(
     key: &Value,
     origin: Origin,
 ) -> Result<VerifiedDelivery, Error> {
-    let started = crate::metrics::start();
     let outer = verify_outer_delivery(envelope, key, origin)?;
     let receipt = verify_receipt(&outer.payload, outer.verifier.for_receipt())?;
     let count = receipt_count(&receipt.payload, origin)?;
@@ -80,7 +79,6 @@ pub(crate) fn verify(
         entries = verified.total,
         positions = verified.lines.len(),
         bytes = verified.outer.len(),
-        duration_ms = started.elapsed_ms(),
         "Firmas y selección comprobadas"
     );
     Ok(verified)

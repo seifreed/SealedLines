@@ -1,6 +1,7 @@
 //! Formato v2 con archivos y dos almacenes reales: el relleno sobrevive a un reinicio.
 use super::vaults::TwoVaults;
 use super::*;
+use sealedlines_protocol::test_support::TestEntropy;
 
 /// Borrador v2 del tramo de ejemplo.
 fn padded_source() -> SourceCase {
@@ -12,6 +13,7 @@ fn padded_source() -> SourceCase {
     SourceCase::new_v2(
         session.accept(&review, Confirmations::ALL).unwrap(),
         "Destino ficticio".into(),
+        &mut TestEntropy,
     )
     .unwrap()
 }

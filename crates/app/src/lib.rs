@@ -3,6 +3,8 @@
 #![forbid(unsafe_code)]
 /// Expedientes del almacén abierto: lista, apertura y borrado.
 pub mod cases;
+/// Envío por códigos: dibujar una salida y leer un envío con la cámara.
+pub mod codes;
 /// Ejemplo ficticio en memoria, sin almacén ni archivos.
 pub mod demo;
 /// Trabajo de la fuente antes de emitir: conversación, tramo y borrador.
@@ -18,6 +20,8 @@ pub mod initial;
 mod operation;
 /// Política de frases de los almacenes.
 pub mod phrase;
+/// Política de sesión: inactividad y vigencia de las vistas de consentimiento.
+pub mod policy;
 /// Puertos: lo que los casos de uso piden al sistema.
 pub mod ports;
 /// Peticiones del lector: pedir, cancelar y reactivar.

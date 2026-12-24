@@ -5,10 +5,10 @@ use crate::{
         accept_grant, accept_initial, commit_initial, decide_request, make_request, read_bounded,
         read_exchange, read_transcript, retry_export,
     },
-    vault::{Mode, Vault},
+    vault::{SourceVault, ViewerVault},
 };
 use sealedlines_app::phrase::Phrase;
-use sealedlines_app::ports::CaseStore as _;
+use sealedlines_app::ports::{CaseIndex as _, SourceStore as _, ViewerStore as _};
 use sealedlines_app::{AppError, ExportResult, Output, VaultError};
 use sealedlines_protocol::{
     Decision, Error, ImportResult, SourceCase,

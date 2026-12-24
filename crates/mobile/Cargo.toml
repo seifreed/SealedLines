@@ -17,6 +17,8 @@ crate-type = ["cdylib"]
 
 [dependencies]
 sealedlines-protocol = { path = "../protocol" }
+sealedlines-app = { path = "../app" }
+sealedlines-qr = { path = "../qr" }
 serde.workspace = true
 serde_json.workspace = true
 jni = "=0.22.5"

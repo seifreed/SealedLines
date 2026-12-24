@@ -66,11 +66,11 @@ export const REFUSALS = every<Refusal>()([
   { key: "repeat_phrase" },
   { key: "confirm_wipe" },
   { key: "confirm_delete" },
+  { key: "monitor_unavailable" },
   { key: "directory" },
   { key: "phrase_policy", args: { min_chars: 15, max_bytes: 512 } },
   { key: "demo_no_request" },
   { key: "demo_no_delivery" },
-  { key: "demo_prepare" },
   { key: "demo_not_granted" },
   { key: "demo_verifier" },
   { key: "format" },
@@ -121,7 +121,6 @@ export const REJECTIONS = every<Rejection>()([
   { key: "unauthorized_window" },
   { key: "task_failed" },
   { key: "controller_poisoned" },
-  { key: "monitor_unavailable" },
 ]);
 
 export const WARNINGS = every<ImportWarning>()([

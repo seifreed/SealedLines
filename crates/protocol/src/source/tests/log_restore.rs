@@ -1,5 +1,6 @@
 //! Registro de restaurar un expediente del emisor: éxito y fallos de integridad.
 use super::*;
+use crate::test_support::TestEntropy;
 
 /// Instantánea de una fuente con una entrega inicial y una ampliación.
 fn stored_source() -> Vec<u8> {
@@ -9,7 +10,7 @@ fn stored_source() -> Vec<u8> {
         .unwrap()
         .unwrap();
     let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap());
-    let request = viewer.make_request(2).unwrap();
+    let request = viewer.make_request(2, &mut TestEntropy).unwrap();
     source
         .decide_now(source.preview_request_now(&request).unwrap(), APPROVE)
         .unwrap();

@@ -212,7 +212,7 @@ fn panic_wipe_that_cannot_finish_removes_what_is_free_and_keeps_what_is_busy() {
     let busy = busy_wipe();
     let (root, other) = (&busy.root, &busy.other);
     assert!(!root.join("source.db").exists());
-    assert!(other.list_cases(0).is_ok());
+    assert!(other.index().list_cases(0).is_ok());
 }
 
 #[test]

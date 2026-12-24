@@ -1,5 +1,10 @@
 //! Almacenes vacíos para ensayo nativo aislado; nunca usa el identificador de producción.
-use sealedlines_app::{Mode, ports::OpenStore, session::open_or_create};
+use sealedlines_app::{
+    Mode,
+    ports::OpenStore,
+    session::{Access, open_or_create},
+    test_support::Watching,
+};
 use sealedlines_store::VaultGate;
 use std::{io::Write, path::PathBuf};
 use zeroize::Zeroizing;
@@ -12,7 +17,8 @@ fn open(
     confirmation: Option<Zeroizing<String>>,
 ) -> Result<OpenStore, Box<dyn std::error::Error>> {
     let phrase = Zeroizing::new(String::from(PHRASE));
-    open_or_create(gate, mode, phrase, confirmation)
+    // El ensayo no tiene ventana ni sesión que vigilar.
+    open_or_create(&Access::over(gate, &Watching), mode, phrase, confirmation)
         .map_err(|error| format!("No se pudo preparar el almacén: {error:?}").into())
 }
 

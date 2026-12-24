@@ -12,7 +12,7 @@ fn log_import_parsed_carries_only_counts() {
         assert_eq!(event["profile"], profile);
         assert_eq!(event["entries"], session.records.len());
         assert_eq!(event["bytes"], bytes.len());
-        assert!(event["warnings"].is_u64() && event["duration_ms"].is_u64());
+        assert!(event["warnings"].is_u64() && event.get("duration_ms").is_none());
     }
 }
 

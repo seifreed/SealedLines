@@ -1,13 +1,11 @@
 //! Registro de lo que el almacén rechaza o no encuentra: modo, expediente ausente, creación y apertura.
 use super::*;
 
-/// Eventos de cinco operaciones sobre un almacén de la fuente vacío: exigir
-/// el otro modo, borrar sin confirmar, cargar y borrar un expediente ausente
-/// y listar.
+/// Eventos de cuatro operaciones sobre un almacén de la fuente vacío: borrar
+/// sin confirmar, cargar y borrar un expediente ausente y listar.
 fn refused_and_absent_events() -> Vec<Value> {
     let (_temp, _path, mut vault) = source_vault();
     let ((), events) = capture(|| {
-        assert_eq!(vault.require(Mode::Viewer), Err(VaultError::Mode));
         assert_eq!(
             vault.delete_case_with("ausente", false),
             Err(AppError::Unconfirmed(Confirmation::DeleteCase))
@@ -26,15 +24,6 @@ fn log_refused_and_absent_operations_raise_no_error_and_announce_nothing() {
     assert_clean(&events);
     assert_eq!(at_level(&events, "ERROR"), 0);
     assert_eq!(at_level(&events, "INFO"), 0);
-}
-
-#[test]
-fn log_mode_mismatch_is_a_warning_with_the_mode_of_the_store() {
-    let _serial = TEST_LOCK.lock();
-    let events = refused_and_absent_events();
-    let mismatch = named(&events, "vault.mode_mismatch");
-    assert_eq!(mismatch[0]["level"], "WARN");
-    assert_eq!(mismatch[0]["mode"], "source");
 }
 
 #[test]
@@ -75,14 +64,14 @@ fn create_and_open_rejections() -> (Result<(), VaultError>, Vec<Value>) {
     let (root, path) = (temp.path(), path.as_path());
     capture(|| {
         assert_eq!(
-            Vault::create(path, Mode::Source, phrase()).map(|_| ()),
+            SourceVault::create(path, phrase()).map(|_| ()),
             Err(VaultError::Exists)
         );
         assert_eq!(
-            Vault::unlock(&root.join("ausente.db"), Mode::Source, phrase()).map(|_| ()),
+            SourceVault::unlock(&root.join("ausente.db"), phrase()).map(|_| ()),
             Err(VaultError::Open)
         );
-        Vault::unlock(path, Mode::Viewer, phrase()).map(|_| ())
+        ViewerVault::unlock(path, phrase()).map(|_| ())
     })
 }
 

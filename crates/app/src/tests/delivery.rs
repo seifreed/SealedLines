@@ -6,10 +6,11 @@ use crate::{
         Accepted, DeliveryKind, IncomingDelivery, OpenedExchange, accept_delivery, classify,
         open_exchange,
     },
-    ports::CaseStore,
+    ports::ViewerStore as _,
     request::compare_receipt,
     test_support::{FakeClock, MemoryStore},
 };
+use sealedlines_protocol::test_support::TestEntropy;
 use sealedlines_protocol::{
     Comparison, Decision, Error, FrozenLine, ImportResult, SourceCase,
     test_support::SystemTimed as _,
@@ -27,7 +28,8 @@ fn issued_initial() -> (SourceCase, Vec<u8>) {
             text: format!("Mensaje ficticio {n}"),
         })
         .collect();
-    let mut source = SourceCase::new_v2(draft, "Destino ficticio".into()).unwrap();
+    let mut source =
+        SourceCase::new_v2(draft, "Destino ficticio".into(), &mut TestEntropy).unwrap();
     let preview = source
         .preview_initial_now(&[source.position_of(3)])
         .unwrap();
@@ -37,11 +39,12 @@ fn issued_initial() -> (SourceCase, Vec<u8>) {
 }
 
 /// El archivo, abierto con el almacén dado.
-fn opened(store: &dyn CaseStore, bytes: &[u8]) -> Result<OpenedExchange, AppError> {
-    open_exchange(store, &FakeClock::new(), classify(bytes.to_vec()).unwrap())
+fn opened(store: &MemoryStore, bytes: &[u8]) -> Result<OpenedExchange, AppError> {
+    let incoming = classify(bytes.to_vec()).unwrap();
+    open_exchange(&store.open().any(), &FakeClock::new(), incoming)
 }
 /// La entrega que el lector tiene delante tras abrir el archivo.
-fn open_delivery(store: &dyn CaseStore, bytes: &[u8]) -> IncomingDelivery {
+fn open_delivery(store: &MemoryStore, bytes: &[u8]) -> IncomingDelivery {
     match opened(store, bytes) {
         Ok(OpenedExchange::Delivery(delivery)) => delivery,
         Ok(OpenedExchange::Request(_)) => panic!("El lector no abre peticiones"),
@@ -51,9 +54,9 @@ fn open_delivery(store: &dyn CaseStore, bytes: &[u8]) -> IncomingDelivery {
 /// El lector abre el archivo, revisa la entrega y la acepta.
 fn open_and_accept(store: &mut MemoryStore, bytes: &[u8]) -> (Accepted, Vec<u16>) {
     let delivery = open_delivery(store, bytes);
-    assert_eq!(delivery.kind, DeliveryKind::Initial);
+    assert_eq!(delivery.kind(), DeliveryKind::Initial);
     let accepted = accept_delivery(store, &delivery).unwrap();
-    (accepted, delivery.positions)
+    (accepted, delivery.positions().to_vec())
 }
 
 #[test]
@@ -82,7 +85,7 @@ fn delivery_initial_reopened_after_comparing_keeps_the_comparison() {
     let bytes = initial_delivery();
     let mut store = MemoryStore::new(Mode::Viewer);
     let (_, _) = open_and_accept(&mut store, &bytes);
-    let id = open_delivery(&store, &bytes).receipt_id;
+    let id = open_delivery(&store, &bytes).receipt_id().to_owned();
     assert_eq!(
         compare_receipt(&mut store, &id, &id).unwrap(),
         Comparison::Matched
@@ -90,7 +93,7 @@ fn delivery_initial_reopened_after_comparing_keeps_the_comparison() {
     let (again, _) = open_and_accept(&mut store, &bytes);
     assert_eq!(again.result, ImportResult::AlreadyApplied);
     assert_eq!(crate::cases::check_exchange(&store, &id), Ok(()));
-    let reopened = crate::ports::CaseStore::load_viewer(&store, &id).unwrap();
+    let reopened = store.load_viewer(&id).unwrap();
     assert_eq!(reopened.comparison(), Comparison::Matched);
 }
 
@@ -100,12 +103,12 @@ fn delivery_and_request() -> (Vec<u8>, MemoryStore, Vec<u8>) {
     let initial = initial_delivery();
     let mut viewer = MemoryStore::new(Mode::Viewer);
     let (_, revealed) = open_and_accept(&mut viewer, &initial);
-    let id = open_delivery(&viewer, &initial).receipt_id;
+    let id = open_delivery(&viewer, &initial).receipt_id().to_owned();
     let mut case = viewer.load_viewer(&id).unwrap();
     let hidden = (1..=16)
         .find(|position| !revealed.contains(position))
         .unwrap();
-    let request = case.make_request(hidden).unwrap();
+    let request = case.make_request(hidden, &mut TestEntropy).unwrap();
     (initial, viewer, request)
 }
 
@@ -151,7 +154,9 @@ fn exchange_grant_for_a_case_the_viewer_does_not_keep_is_an_unknown_receipt() {
     open_and_accept(&mut viewer, &initial);
     let mut case = viewer.load_viewer(source.receipt_id()).unwrap();
     // El primer mensaje del tramo: existe y no se reveló.
-    let request = case.make_request(source.position_of(1)).unwrap();
+    let request = case
+        .make_request(source.position_of(1), &mut TestEntropy)
+        .unwrap();
     let preview = source.preview_request_now(&request).unwrap();
     let approve = Decision::Approve { confirm_all: false };
     let grant = source.decide_now(preview, approve).unwrap().unwrap();

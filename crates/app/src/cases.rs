@@ -3,27 +3,11 @@
 pub use super::ports::CaseEntry;
 use super::{
     LOG_TARGET,
-    error::{AppError, CONFIRMATION_CODE, Confirmation, VaultError},
+    error::{AppError, CONFIRMATION_CODE, Confirmation},
     operation::ReservedOutput,
-    ports::{CaseStore, Mode},
+    ports::{AnyStore, CaseIndex, SourceStore, ViewerStore},
 };
 use sealedlines_protocol::{Error, FrozenLine, SourceCase, ViewerCase};
-
-/// El caso de uso pertenece a un modo: falla si el almacén es del otro.
-pub(crate) fn require(store: &dyn CaseStore, mode: Mode) -> Result<(), AppError> {
-    if store.mode() == mode {
-        return Ok(());
-    }
-    let error = VaultError::Mode;
-    tracing::warn!(
-        target: LOG_TARGET,
-        event_name = "vault.mode_mismatch",
-        mode = store.mode().name(),
-        error_code = error.code(),
-        "La operación pertenece al otro modo del almacén"
-    );
-    Err(error.into())
-}
 
 /// Una página de la lista de expedientes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,7 +20,7 @@ pub struct CasePage {
 
 /// Página `page` de la lista de expedientes del almacén. Listar no abre
 /// ningún expediente: el almacén entrega el recibo y la etiqueta de cada uno.
-pub fn list_page(store: &dyn CaseStore, page: usize) -> Result<CasePage, AppError> {
+pub fn list_page(store: &dyn CaseIndex, page: usize) -> Result<CasePage, AppError> {
     let entries = store.list_cases(page)?;
     // Hay otra página si la siguiente consulta, la misma que la servirá,
     // devuelve algo.
@@ -63,14 +47,14 @@ pub enum OpenedCase {
 }
 
 /// Carga el expediente `id` del almacén, del modo que este sea.
-pub fn open_case(store: &dyn CaseStore, id: &str) -> Result<OpenedCase, AppError> {
-    let outputs = store.outputs(id)?;
-    Ok(match store.mode() {
-        Mode::Source => OpenedCase::Source {
+pub fn open_case(store: &AnyStore<'_>, id: &str) -> Result<OpenedCase, AppError> {
+    let outputs = store.index().outputs(id)?;
+    Ok(match store {
+        AnyStore::Source(store) => OpenedCase::Source {
             case: Box::new(store.load_source(id)?),
             outputs,
         },
-        Mode::Viewer => OpenedCase::Viewer {
+        AnyStore::Viewer(store) => OpenedCase::Viewer {
             case: Box::new(store.load_viewer(id)?),
             outputs,
         },
@@ -79,7 +63,7 @@ pub fn open_case(store: &dyn CaseStore, id: &str) -> Result<OpenedCase, AppError
 
 /// Borra el expediente `id` solo de este almacén. Sin la confirmación
 /// expresa no borra nada.
-pub fn delete_case(store: &mut dyn CaseStore, id: &str, confirmed: bool) -> Result<(), AppError> {
+pub fn delete_case(store: &mut dyn CaseIndex, id: &str, confirmed: bool) -> Result<(), AppError> {
     if !confirmed {
         tracing::warn!(
             target: LOG_TARGET,
@@ -95,13 +79,13 @@ pub fn delete_case(store: &mut dyn CaseStore, id: &str, confirmed: bool) -> Resu
 
 /// Tramo completo de un expediente de la fuente, para ofrecerlo a otro
 /// destinatario. No sale del equipo.
-pub fn source_lines(store: &dyn CaseStore, id: &str) -> Result<Vec<FrozenLine>, AppError> {
+pub fn source_lines(store: &dyn SourceStore, id: &str) -> Result<Vec<FrozenLine>, AppError> {
     Ok(store.load_source(id)?.private_lines().to_vec())
 }
 
 /// El expediente `id` del lector admite peticiones y ampliaciones: su cotejo
 /// no discrepa. Es la regla que proyecta `can_exchange`.
-pub fn check_exchange(store: &dyn CaseStore, id: &str) -> Result<(), AppError> {
+pub fn check_exchange(store: &dyn ViewerStore, id: &str) -> Result<(), AppError> {
     if store.load_viewer(id)?.can_exchange() {
         Ok(())
     } else {

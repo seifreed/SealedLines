@@ -171,7 +171,7 @@ fn watch_power(handle: &tauri::AppHandle, shared: &Shared, was_reading: bool) ->
 /// Con el almacén cerrado y libre, pide a la interfaz que refresque el estado.
 /// Devuelve si el último aviso llegó, para anotar solo el primer fallo.
 fn announce_locked(handle: &tauri::AppHandle, shared: &Shared, was_delivered: bool) -> bool {
-    if !shared.is_idle_and_locked() {
+    if !shared.settle_when_free() {
         return was_delivered;
     }
     let delivered = handle.emit(UiEvent::VaultStatus.name(), ()).is_ok();

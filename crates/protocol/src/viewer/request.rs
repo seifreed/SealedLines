@@ -1,7 +1,9 @@
 //! Peticiones de contexto del visor: una por posición privada, que se puede
 //! cancelar y volver a activar.
 use super::{Comparison, LOG_TARGET, ViewerCase};
-use crate::{Envelope, Error, document::request_envelope, entropy, limits::REQUEST_FORMAT_VERSION};
+use crate::{
+    Entropy, Envelope, Error, document::request_envelope, entropy, limits::REQUEST_FORMAT_VERSION,
+};
 
 /// Petición de contexto emitida por este expediente.
 #[derive(Clone)]
@@ -99,13 +101,18 @@ impl ViewerCase {
     }
 
     /// Prepara la petición de una posición privada y la deja activa; repetirla
-    /// devuelve la misma petición.
-    pub fn make_request(&mut self, position: u16) -> Result<Vec<u8>, Error> {
+    /// devuelve la misma petición. De `entropy` sale el identificador de una
+    /// petición nueva.
+    pub fn make_request(
+        &mut self,
+        position: u16,
+        entropy: &mut dyn Entropy,
+    ) -> Result<Vec<u8>, Error> {
         self.check_request(position)?;
         if let Some(request) = self.requests.get(&position) {
             return Ok(reuse_request(request));
         }
-        let id = entropy::identifier();
+        let id = entropy::identifier(entropy).map_err(|_| request_failed())?;
         let envelope = serde_json::to_vec(&request_envelope(
             REQUEST_FORMAT_VERSION,
             &self.receipt_id,
@@ -196,4 +203,17 @@ fn reuse_request(request: &ContextRequest) -> Vec<u8> {
         "Petición de contexto ya existente reutilizada"
     );
     request.envelope.clone()
+}
+
+/// El sistema no entregó azar para el identificador de la petición: no se
+/// ha creado ninguna.
+fn request_failed() -> Error {
+    tracing::error!(
+        target: LOG_TARGET,
+        event_name = "request.failed",
+        step = "request_id",
+        error_code = Error::Internal.code(),
+        "No se pudo generar la petición"
+    );
+    Error::Internal
 }

@@ -4,7 +4,7 @@ use super::*;
 use sealedlines_app::ports::CaseEntry;
 
 /// Almacén de la fuente con un expediente emitido y guardado.
-fn labelled_source() -> (tempfile::TempDir, Vault, SourceCase) {
+fn labelled_source() -> (tempfile::TempDir, SourceVault, SourceCase) {
     let (temp, _path, mut vault) = source_vault();
     let mut case = synthetic_source();
     case.decide_now(case.preview_initial_now(&[2]).unwrap(), APPROVE)
@@ -56,7 +56,7 @@ fn list_gives_labels_without_restoring_the_cases() {
 fn list_of_a_viewer_store_gives_its_cases_without_label() {
     let _serial = TEST_LOCK.lock();
     let temp = private_temp();
-    let mut viewer = Vault::create(&temp.path().join("viewer.db"), Mode::Viewer, phrase()).unwrap();
+    let mut viewer = ViewerVault::create(&temp.path().join("viewer.db"), phrase()).unwrap();
     let received = synthetic_viewer();
     viewer.save_viewer(&received, None).unwrap();
     assert_eq!(

@@ -1,16 +1,15 @@
 //! Reinicio del proceso: otro proceso continúa el expediente guardado.
 use super::*;
+use sealedlines_protocol::test_support::TestEntropy;
 
 /// Proceso reiniciado: continúa el caso guardado con una ampliación.
 fn continue_case_after_restart(directory: &Path) {
-    let mut source_vault =
-        Vault::unlock(&directory.join("source.db"), Mode::Source, phrase()).unwrap();
-    let mut viewer_vault =
-        Vault::unlock(&directory.join("viewer.db"), Mode::Viewer, phrase()).unwrap();
+    let mut source_vault = SourceVault::unlock(&directory.join("source.db"), phrase()).unwrap();
+    let mut viewer_vault = ViewerVault::unlock(&directory.join("viewer.db"), phrase()).unwrap();
     let id = viewer_vault.list_cases(0).unwrap().remove(0).id;
     let mut source = source_vault.load_source(&id).unwrap();
     let mut viewer = viewer_vault.load_viewer(&id).unwrap();
-    let request = viewer.make_request(2).unwrap();
+    let request = viewer.make_request(2, &mut TestEntropy).unwrap();
     let grant = source
         .decide_now(source.preview_request_now(&request).unwrap(), APPROVE)
         .unwrap()
@@ -54,10 +53,8 @@ fn v05_case_saved_before_a_restart_continues_in_a_new_process() {
         return;
     }
     let temp = private_temp();
-    let mut source_vault =
-        Vault::create(&temp.path().join("source.db"), Mode::Source, phrase()).unwrap();
-    let mut viewer_vault =
-        Vault::create(&temp.path().join("viewer.db"), Mode::Viewer, phrase()).unwrap();
+    let mut source_vault = SourceVault::create(&temp.path().join("source.db"), phrase()).unwrap();
+    let mut viewer_vault = ViewerVault::create(&temp.path().join("viewer.db"), phrase()).unwrap();
     let rows = imported_rows();
     let mut source = issue_v1(rows, "Destinatario ficticio".into()).unwrap();
     let initial = source
@@ -68,7 +65,7 @@ fn v05_case_saved_before_a_restart_continues_in_a_new_process() {
     let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap());
     let id = viewer.receipt_id().to_owned();
     viewer_vault.save_viewer(&viewer, None).unwrap();
-    viewer.make_request(2).unwrap();
+    viewer.make_request(2, &mut TestEntropy).unwrap();
     viewer_vault.save_viewer(&viewer, None).unwrap();
     drop(viewer);
     drop(source);
@@ -79,8 +76,7 @@ fn v05_case_saved_before_a_restart_continues_in_a_new_process() {
         result.status.success(),
         "El proceso de ensayo debe completar la ampliación"
     );
-    let viewer_vault =
-        Vault::unlock(&temp.path().join("viewer.db"), Mode::Viewer, phrase()).unwrap();
+    let viewer_vault = ViewerVault::unlock(&temp.path().join("viewer.db"), phrase()).unwrap();
     let viewer = viewer_vault.load_viewer(&id).unwrap();
     assert_eq!(viewer.receipt_id(), id);
     assert!(matches!(

@@ -1,8 +1,9 @@
 //! Registro de guardar expedientes: escrituras, conflictos y fallos del soporte.
 use super::*;
+use sealedlines_protocol::test_support::TestEntropy;
 
 /// Almacén del lector recién creado, con el expediente sintético guardado.
-fn stored_viewer() -> (tempfile::TempDir, Vault, ViewerCase) {
+fn stored_viewer() -> (tempfile::TempDir, ViewerVault, ViewerCase) {
     let temp = private_temp();
     let (vault, viewer) = viewer_vault(&temp.path().join("viewer.db"));
     (temp, vault, viewer)
@@ -10,9 +11,9 @@ fn stored_viewer() -> (tempfile::TempDir, Vault, ViewerCase) {
 
 /// Guarda otra vez el expediente con una petición hecha. Devuelve la copia
 /// que llegó a guardarse.
-fn saved_with_request(vault: &mut Vault, id: &str) -> ViewerCase {
+fn saved_with_request(vault: &mut ViewerVault, id: &str) -> ViewerCase {
     let mut first = vault.load_viewer(id).unwrap();
-    first.make_request(1).unwrap();
+    first.make_request(1, &mut TestEntropy).unwrap();
     vault.save_viewer(&first, None).unwrap();
     first
 }
@@ -21,7 +22,7 @@ fn saved_with_request(vault: &mut Vault, id: &str) -> ViewerCase {
 fn log_save_is_one_debug_event() {
     let _serial = TEST_LOCK.lock();
     let temp = private_temp();
-    let mut vault = Vault::create(&temp.path().join("viewer.db"), Mode::Viewer, phrase()).unwrap();
+    let mut vault = ViewerVault::create(&temp.path().join("viewer.db"), phrase()).unwrap();
     let viewer = &synthetic_viewer();
     let ((), events) = capture(|| vault.save_viewer(viewer, None).unwrap());
     assert_clean(&events);

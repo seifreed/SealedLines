@@ -1,5 +1,6 @@
 //! Formato v2: el cubo entero, sus dos entregas, el relleno y la separación de v1.
 use super::*;
+use crate::test_support::TestEntropy;
 
 fn expected() -> Value {
     serde_json::from_slice(include_bytes!(
@@ -84,7 +85,7 @@ fn v2_filler_position_can_be_requested_like_any_gap() {
     let filler = read_document(Document::Envelope, FILLER_V2).unwrap();
     let filler = position(&filler["slot"]);
     assert_eq!(u64::from(filler), expected["fillerRequested"]);
-    assert!(case.make_request(filler).is_ok());
+    assert!(case.make_request(filler, &mut TestEntropy).is_ok());
 }
 
 // Los expedientes v1 y v2 no se mezclan en ningún sentido: una ampliación

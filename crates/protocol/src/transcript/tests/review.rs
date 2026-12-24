@@ -42,12 +42,6 @@ fn imp14_reviewing_other_bounds_invalidates_the_earlier_review() {
     ));
 }
 
-/// IMP-17: cancelar es soltar la sesión; no queda nada que limpiar.
-#[test]
-fn imp17_cancelled_session_is_dropped_without_side_effects() {
-    drop(parse(&lines(1)));
-}
-
 #[test]
 fn imp_fixed_samples_match_their_expected_contract() {
     let expected: serde_json::Value = serde_json::from_slice(include_bytes!(

@@ -3,17 +3,20 @@ use crate::payload::*;
 use sealedlines_app::{
     OperationId, Reservation,
     phrase::Phrase,
-    ports::{ExchangeFiles, StoreGate},
-    test_support::{FakeClock, MemoryGate},
+    ports::{ExchangeFiles, Vaults},
+    test_support::{FakeClock, FakeWatch, MemoryGate},
 };
 use sealedlines_diagnostics::testing::{capture, capture_lines, named};
 use sealedlines_diagnostics::{Config, Format};
 use sealedlines_protocol::{
     Decision, FrozenLine, Operation, SourceCase,
     codes::{self, Matrix},
-    test_support::{Document, FormatVersion as _, SystemTimed as _, issue_v1, read_document},
+    test_support::{
+        Document, FormatVersion as _, SystemTimed as _, TestEntropy, issue_v1, read_document,
+    },
     transcript::ImportError,
 };
+use sealedlines_qr::QrCodes;
 use sealedlines_store::{DiskFiles, VaultGate};
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -21,6 +24,11 @@ use std::{cell::RefCell, collections::VecDeque};
 use std::{path::PathBuf, time::Duration};
 use tracing::level_filters::LevelFilter;
 use zeroize::Zeroizing;
+
+/// Los códigos que el adaptador real dibuja para un archivo de intercambio.
+fn matrices(bytes: &[u8]) -> Result<Vec<Matrix>, codes::CodeError> {
+    sealedlines_app::codes::draw(&QrCodes, bytes)
+}
 
 /// Una frase tal como la lleva una acción.
 fn secret(text: &str) -> Zeroizing<String> {

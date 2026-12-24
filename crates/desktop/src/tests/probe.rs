@@ -1,7 +1,10 @@
 //! Lo que las pruebas miran del controlador sin pasar por la proyección.
 //! Es el único sitio que lee su estado, y no lo escribe.
 use super::Controller;
-use sealedlines_app::{ports::CaseStore, test_support::DemoFiles as _};
+use sealedlines_app::{
+    ports::{CaseIndex, SourceStore, ViewerStore},
+    test_support::DemoFiles as _,
+};
 
 /// Hay un borrador en memoria.
 pub(super) fn has_draft(controller: &Controller) -> bool {
@@ -37,7 +40,15 @@ pub(super) fn demo_snapshot(controller: &Controller) -> Vec<u8> {
 pub(super) fn demo_deliveries(controller: &Controller) -> usize {
     controller.demo.as_ref().unwrap().files().len()
 }
-/// El almacén abierto, para sembrarlo o mirar lo guardado.
-pub(super) fn store(controller: &mut Controller) -> &mut dyn CaseStore {
-    controller.session.vault.as_deref_mut().unwrap()
+/// El índice del almacén abierto, para mirar lo guardado.
+pub(super) fn store(controller: &mut Controller) -> &mut dyn CaseIndex {
+    controller.session.vault.as_mut().unwrap().index_mut()
+}
+/// El almacén abierto de la fuente, para sembrarlo o mirar lo guardado.
+pub(super) fn source_store(controller: &mut Controller) -> &mut dyn SourceStore {
+    controller.session.vault.as_mut().unwrap().source().unwrap()
+}
+/// El almacén abierto del lector, para mirar lo guardado.
+pub(super) fn viewer_store(controller: &mut Controller) -> &mut dyn ViewerStore {
+    controller.session.vault.as_mut().unwrap().viewer().unwrap()
 }

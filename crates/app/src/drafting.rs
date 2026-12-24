@@ -125,7 +125,7 @@ impl Drafting {
         self.draft.as_deref().ok_or(AppError::NoDraft)
     }
     /// El borrador ya se emitió: deja de estar pendiente.
-    pub fn emitted(&mut self) {
+    pub(crate) fn emitted(&mut self) {
         self.draft = None;
     }
 }

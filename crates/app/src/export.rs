@@ -4,7 +4,7 @@ use super::{
     LOG_TARGET,
     error::AppError,
     operation::{OperationId, Reservation},
-    ports::{Exchange, Mode, WriteStep},
+    ports::{CaseIndex, Exchange, ExchangeFiles, Mode, SourceStore, WriteStep},
 };
 use sealedlines_protocol::{Issued, SourceCase, codes};
 use std::path::Path;
@@ -72,7 +72,7 @@ pub(super) fn fits(output: Output<'_>, length: usize) -> Result<(), AppError> {
 /// La salida se llama como la operación: la entrega inicial lleva su propio
 /// nombre y una ampliación el de la petición a la que responde.
 pub(super) fn commit(
-    ports: &mut Exchange<'_>,
+    ports: &mut Exchange<'_, dyn SourceStore + '_>,
     source: &SourceCase,
     issued: &Issued,
     output: Output<'_>,
@@ -87,19 +87,39 @@ pub(super) fn commit(
             bytes: &issued.bytes,
         }),
     )?;
-    publish(ports, source.receipt_id(), &operation_id, output)
+    let reserved = Reserved {
+        receipt_id: source.receipt_id(),
+        operation_id: &operation_id,
+        bytes: &issued.bytes,
+    };
+    publish(ports.store, ports.files, &reserved, output)
+}
+
+/// Salida que ya consta en el almacén, con los bytes exactos que guarda:
+/// quien la reservó o quien la acaba de leer de él.
+pub(super) struct Reserved<'a> {
+    /// Recibo del expediente.
+    pub(super) receipt_id: &'a str,
+    /// Salida reservada dentro de él.
+    pub(super) operation_id: &'a OperationId,
+    /// Bytes reservados.
+    pub(super) bytes: &'a [u8],
 }
 
 /// Saca del almacén una salida ya reservada: como códigos queda reservada;
 /// como archivo se escribe y, solo entonces, se anota como escrita. Deja el
 /// único evento de la aplicación sobre una exportación: escrita o pendiente.
 pub(super) fn publish(
-    ports: &mut Exchange<'_>,
-    id: &str,
-    operation_id: &OperationId,
+    index: &mut dyn CaseIndex,
+    files: &dyn ExchangeFiles,
+    reserved: &Reserved<'_>,
     output: Output<'_>,
 ) -> Result<ExportResult, AppError> {
-    let bytes = ports.store.reserved(id, operation_id)?;
+    let Reserved {
+        receipt_id: id,
+        operation_id,
+        bytes,
+    } = *reserved;
     let Output::File(path) = output else {
         // Nada se escribe: la salida queda guardada y sin marcar como escrita.
         return Ok(ExportResult::Reserved {
@@ -111,12 +131,12 @@ pub(super) fn publish(
         receipt_id: id.into(),
         operation_id: operation_id.clone(),
     };
-    if let Err(failure) = ports.files.write_new(path, &bytes) {
+    if let Err(failure) = files.write_new(path, bytes) {
         write_failed(failure.step, failure.kind);
         return Ok(pending());
     }
     // El motivo exacto ya lo registra el almacén; aquí consta la consecuencia.
-    if let Err(error) = ports.store.mark_written(id, operation_id) {
+    if let Err(error) = index.mark_written(id, operation_id) {
         tracing::warn!(
             target: LOG_TARGET,
             event_name = "delivery.pending",
@@ -140,7 +160,7 @@ pub(super) fn publish(
 
 /// Único registro de una escritura fallida: el paso y el tipo de error.
 fn write_failed(step: WriteStep, kind: std::io::ErrorKind) {
-    if step == WriteStep::Persist && kind == std::io::ErrorKind::AlreadyExists {
+    if step == WriteStep::Publish && kind == std::io::ErrorKind::AlreadyExists {
         tracing::warn!(
             target: LOG_TARGET,
             event_name = "file.overwrite_refused",

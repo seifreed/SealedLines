@@ -33,10 +33,10 @@ fn duress_phrase_opens_an_empty_store_of_the_same_mode() {
     let temp = private_temp();
     let root = temp.path();
     let (_, id) = both_modes_with_duress(root);
-    let vault = unlock(root, Mode::Source, phrase(DURESS)).unwrap();
+    let mut vault = unlock(root, Mode::Source, phrase(DURESS)).unwrap();
     assert_eq!(vault.mode(), Mode::Source);
-    assert!(vault.list_cases(0).unwrap().is_empty());
-    assert!(vault.load_source(&id).is_err());
+    assert!(source(&mut vault).list_cases(0).unwrap().is_empty());
+    assert!(source(&mut vault).load_source(&id).is_err());
 }
 
 #[test]
@@ -92,10 +92,10 @@ fn duress_phrase_used_becomes_the_ordinary_phrase_and_destroys_nothing_again() {
     unlock_under_duress(root);
     assert!(!vault::phrase_opens(&guard_path(&store), DURESS));
     let mut vault = unlock(root, Mode::Source, phrase(DURESS)).unwrap();
-    vault.save_source(&later_case(), None).unwrap();
+    source(&mut vault).save_source(&later_case(), None).unwrap();
     vault.lock();
-    let vault = unlock(root, Mode::Source, phrase(DURESS)).unwrap();
-    assert_eq!(vault.list_cases(0).unwrap().len(), 1);
+    let mut vault = unlock(root, Mode::Source, phrase(DURESS)).unwrap();
+    assert_eq!(source(&mut vault).list_cases(0).unwrap().len(), 1);
 }
 
 #[test]
@@ -140,9 +140,9 @@ fn real_phrase_with_a_duress_phrase_set_opens_the_cases_every_time() {
     let (store, id) = populated(root);
     set_duress(&store);
     for _ in 0..2 {
-        let vault = unlock(root, Mode::Source, phrase(REAL)).unwrap();
-        assert_eq!(ids(&*vault), std::slice::from_ref(&id));
-        assert!(vault.load_source(&id).is_ok());
+        let mut vault = unlock(root, Mode::Source, phrase(REAL)).unwrap();
+        assert_eq!(ids(source(&mut vault)), std::slice::from_ref(&id));
+        assert!(source(&mut vault).load_source(&id).is_ok());
         vault.lock();
     }
 }

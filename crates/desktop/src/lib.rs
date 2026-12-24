@@ -10,7 +10,7 @@ mod session;
 mod view;
 
 pub use action::{Action, DesktopMode, WipeScope, payload};
-pub use bridge::{Rejection, UiErrorKind, UiEvent};
+pub use bridge::{Rejection, UiErrorKind, UiEvent, WatchFlag};
 pub use controller::{Adapters, Controller, Dialogs, FileKind};
 pub use view::{
     CaseSummary, CaseView, CodeMatrix, Comparison, DateOrder, DemoPhase, DemoScript, Exposure,

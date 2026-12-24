@@ -2,11 +2,11 @@
 //! vive en memoria y no usa el almacén.
 use super::super::{
     LOG_TARGET,
-    controller::Controller,
+    controller::{Adapters, Controller},
     failure::{Failure, no_demo},
     view::{Exposure, Line, Notice, Screen, shown_lines, visible_lines},
 };
-use sealedlines_app::demo::{Demo, DemoError, Forgery, Step};
+use sealedlines_app::demo::{Demo, DemoError, Forgery, Instruments, Step};
 use sealedlines_protocol::Decision;
 
 /// Pantalla del ejemplo con las líneas dadas y lo que el propio ejemplo
@@ -30,11 +30,19 @@ fn viewer_screen(demo: &Demo) -> Screen {
     screen(demo, visible_lines(demo.viewer()), &span)
 }
 
+/// Lo que el ejemplo pide al sistema, de los adaptadores del controlador.
+fn instruments(adapters: &mut Adapters) -> Instruments<'_> {
+    Instruments {
+        clock: &*adapters.clock,
+        entropy: &mut *adapters.entropy,
+    }
+}
+
 impl Controller {
     pub(super) fn demo(&mut self) -> Result<(), Failure> {
         self.lock();
         self.session.mode = None;
-        let demo = Demo::start(&*self.adapters.clock)?;
+        let demo = Demo::start(&mut instruments(&mut self.adapters))?;
         self.display.screen = viewer_screen(&demo);
         self.demo = Some(demo);
         self.display.notice = Some(Notice::DemoStarted);
@@ -50,7 +58,7 @@ impl Controller {
         let Screen::Demo { files, .. } = &mut self.display.screen else {
             return Err(no_demo());
         };
-        let known = demo.recipient_files()?;
+        let known = demo.recipient_files();
         tracing::debug!(
             target: LOG_TARGET,
             event_name = "demo.recipient",
@@ -62,7 +70,7 @@ impl Controller {
     }
     pub(super) fn demo_check(&mut self, forgery: Forgery) -> Result<(), Failure> {
         let demo = self.demo.as_mut().ok_or_else(no_demo)?;
-        if let Err(error) = demo.check(&*self.adapters.clock, forgery) {
+        if let Err(error) = demo.check(&mut instruments(&mut self.adapters), forgery) {
             if error == DemoError::VerifierAccepted {
                 tracing::error!(
                     target: LOG_TARGET,
@@ -91,7 +99,7 @@ impl Controller {
     }
     pub(super) fn demo_step(&mut self, decision: Decision) -> Result<(), Failure> {
         let demo = self.demo.as_mut().ok_or_else(no_demo)?;
-        match demo.step(&*self.adapters.clock, decision)? {
+        match demo.step(&mut instruments(&mut self.adapters), decision)? {
             Step::Asked { lines } => {
                 let lines = shown_lines(lines);
                 self.display.screen = screen(demo, lines.clone(), &lines);

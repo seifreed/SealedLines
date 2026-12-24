@@ -2,7 +2,7 @@
 //! él. Solo existe con la característica `testing`, que se activa desde
 //! dev-dependencies: no se compila en producción.
 use crate::{
-    Decision, Error, FrozenLine, SourceCase, SourcePreview,
+    Decision, Entropy, EntropyUnavailable, Error, FrozenLine, SourceCase, SourcePreview,
     codes::{self, CodeError, Matrix},
     document, source,
 };
@@ -39,7 +39,16 @@ pub fn render(
 /// abriendo y ampliando: de aquí salen los de las pruebas y los ejemplos
 /// congelados de la v1.
 pub fn issue_v1(lines: Vec<FrozenLine>, label: String) -> Result<SourceCase, Error> {
-    source::legacy::issue(lines, label)
+    source::legacy::issue(lines, label, &mut TestEntropy)
+}
+
+/// Fuente de azar de las pruebas y los ejemplos: el generador criptográfico
+/// del sistema, como la de producción, que vive en el adaptador.
+pub struct TestEntropy;
+impl Entropy for TestEntropy {
+    fn fill(&mut self, bytes: &mut [u8]) -> Result<(), EntropyUnavailable> {
+        getrandom::fill(bytes).map_err(|_| EntropyUnavailable)
+    }
 }
 
 /// Emite un recibo v2 con el tramo tras `offset` posiciones de relleno, sin
@@ -49,7 +58,7 @@ pub fn issue_v2_at(
     label: String,
     offset: u16,
 ) -> Result<SourceCase, Error> {
-    SourceCase::issue_padded(lines, label, offset)
+    SourceCase::issue_padded(lines, label, offset, &mut TestEntropy)
 }
 
 /// Versión de formato del recibo de un expediente o de una entrega. En la 2

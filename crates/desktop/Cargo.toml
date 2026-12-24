@@ -20,6 +20,7 @@ tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+sealedlines-qr = { path = "../qr" }
 sealedlines-protocol = { path = "../protocol", features = ["testing"] }
 sealedlines-app = { path = "../app", features = ["testing"] }
 sealedlines-store = { path = "../store", features = ["testing"] }

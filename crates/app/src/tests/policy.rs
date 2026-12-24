@@ -1,0 +1,235 @@
+//! Política de sesión con un reloj que solo avanza cuando la prueba lo dice:
+//! inactividad, vigencia de la vista de consentimiento, vigilancia de sesión
+//! y cuándo queda emitido un borrador.
+use super::bench::Bench;
+use crate::{
+    AppError, ExportResult, Mode, Output,
+    drafting::Drafting,
+    initial::commit_initial,
+    policy::{Activity, AutoLock, Consent, IDLE_LIMIT, TICKET_LIFETIME, TicketRefusal},
+    session::{Access, open_or_create},
+    test_support::{FakeClock, FakeWatch, MemoryGate},
+};
+use sealedlines_diagnostics::testing::{capture, named};
+use std::{path::Path, time::Duration};
+use zeroize::Zeroizing;
+
+const SECOND: Duration = Duration::from_secs(1);
+
+#[test]
+fn idle_session_stays_open_until_the_limit() {
+    let clock = FakeClock::new();
+    let activity = Activity::starting(&clock);
+    clock.advance(IDLE_LIMIT - SECOND);
+    assert_eq!(activity.auto_lock(&clock), None);
+}
+
+#[test]
+fn idle_session_locks_at_the_limit() {
+    let clock = FakeClock::new();
+    let activity = Activity::starting(&clock);
+    clock.advance(IDLE_LIMIT);
+    assert_eq!(activity.auto_lock(&clock), Some(AutoLock::Idle));
+}
+
+#[test]
+fn idle_limit_counts_from_the_last_activity() {
+    let clock = FakeClock::new();
+    let mut activity = Activity::starting(&clock);
+    clock.advance(IDLE_LIMIT - SECOND);
+    activity.touch(&clock);
+    clock.advance(IDLE_LIMIT - SECOND);
+    assert_eq!(activity.auto_lock(&clock), None);
+}
+
+/// Si el reloj retrocede no se puede medir la inactividad: se cierra.
+#[test]
+fn clock_turned_back_locks_the_session() {
+    let clock = FakeClock::new();
+    let activity = Activity::starting(&clock);
+    clock.turn_back(SECOND);
+    assert_eq!(activity.auto_lock(&clock), Some(AutoLock::ClockWentBack));
+}
+
+#[test]
+fn auto_lock_is_one_event_with_its_reason() {
+    let clock = FakeClock::new();
+    let activity = Activity::starting(&clock);
+    clock.advance(IDLE_LIMIT);
+    let (_, events) = capture(|| activity.auto_lock(&clock));
+    let locked = named(&events, "session.auto_lock");
+    assert_eq!(locked.len(), 1);
+    assert_eq!(locked[0]["reason"], "idle");
+}
+
+/// Vista enseñada con el identificador «vista» y un pendiente cualquiera.
+fn shown(clock: &FakeClock) -> Consent<&'static str> {
+    let mut consent = Consent::default();
+    consent.show("vista".into(), "pendiente", clock);
+    consent
+}
+
+#[test]
+fn ticket_is_redeemed_once() {
+    let clock = FakeClock::new();
+    let mut consent = shown(&clock);
+    assert_eq!(consent.redeem("vista", &clock), Ok("pendiente"));
+    assert_eq!(consent.redeem("vista", &clock), Err(TicketRefusal::Missing));
+}
+
+#[test]
+fn ticket_of_another_view_is_refused_and_spends_the_current_one() {
+    let clock = FakeClock::new();
+    let mut consent = shown(&clock);
+    assert_eq!(consent.redeem("otra", &clock), Err(TicketRefusal::Mismatch));
+    assert_eq!(consent.redeem("vista", &clock), Err(TicketRefusal::Missing));
+}
+
+#[test]
+fn ticket_is_valid_one_second_before_its_lifetime() {
+    let clock = FakeClock::new();
+    let mut consent = shown(&clock);
+    clock.advance(TICKET_LIFETIME - SECOND);
+    assert_eq!(consent.redeem("vista", &clock), Ok("pendiente"));
+}
+
+#[test]
+fn ticket_expires_at_its_lifetime() {
+    let clock = FakeClock::new();
+    let mut consent = shown(&clock);
+    clock.advance(TICKET_LIFETIME);
+    assert_eq!(consent.redeem("vista", &clock), Err(TicketRefusal::Expired));
+}
+
+/// Una vista enseñada «después» de ahora delata un reloj que retrocedió.
+#[test]
+fn ticket_shown_after_now_is_expired() {
+    let clock = FakeClock::new();
+    let mut consent = shown(&clock);
+    clock.turn_back(SECOND);
+    assert_eq!(consent.redeem("vista", &clock), Err(TicketRefusal::Expired));
+}
+
+/// Mirar si la vista sirve no la gasta: se puede decidir después.
+#[test]
+fn ticket_checked_is_still_redeemable() {
+    let clock = FakeClock::new();
+    let mut consent = shown(&clock);
+    assert_eq!(consent.check("vista", &clock), Ok(&"pendiente"));
+    assert_eq!(consent.redeem("vista", &clock), Ok("pendiente"));
+}
+
+#[test]
+fn ticket_withdrawn_is_missing() {
+    let clock = FakeClock::new();
+    let mut consent = shown(&clock);
+    consent.withdraw();
+    assert_eq!(consent.check("vista", &clock), Err(TicketRefusal::Missing));
+}
+
+#[test]
+fn ticket_refusal_is_one_warning_with_its_reason() {
+    let clock = FakeClock::new();
+    let mut consent = shown(&clock);
+    let (_, events) = capture(|| consent.redeem("otra", &clock));
+    let rejected = named(&events, "consent.ticket_rejected");
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["reason"], "mismatch");
+}
+
+fn phrase() -> Zeroizing<String> {
+    Zeroizing::new("frase sintética de la política".to_owned())
+}
+
+/// Sin vigilancia de sesión no se crea ni se abre ningún almacén.
+#[test]
+fn store_is_not_opened_without_a_session_watch() {
+    let (gate, watch) = (MemoryGate::default(), FakeWatch::default());
+    watch.set(false);
+    let access = Access::over(&gate, &watch);
+    let refused = open_or_create(&access, Mode::Source, phrase(), Some(phrase()));
+    assert!(matches!(refused, Err(AppError::Unwatched)));
+    assert!(gate.take_journal().is_empty());
+}
+
+#[test]
+fn store_opens_once_the_session_watch_is_back() {
+    let (gate, watch) = (MemoryGate::default(), FakeWatch::default());
+    watch.set(false);
+    watch.set(true);
+    let access = Access::over(&gate, &watch);
+    assert!(open_or_create(&access, Mode::Source, phrase(), Some(phrase())).is_ok());
+}
+
+#[test]
+fn refusal_without_a_session_watch_is_one_warning() {
+    let (gate, watch) = (MemoryGate::default(), FakeWatch::default());
+    watch.set(false);
+    let access = Access::over(&gate, &watch);
+    let (_, events) = capture(|| open_or_create(&access, Mode::Source, phrase(), None).is_err());
+    assert_eq!(named(&events, "session.monitor_unavailable").len(), 1);
+}
+
+/// Trabajo previo con un borrador de tres mensajes ofrecido.
+fn drafted() -> Drafting {
+    let mut drafting = Drafting::default();
+    drafting.offer(super::bench::three_lines());
+    drafting
+}
+
+/// Comprometida la entrega, el borrador queda emitido aunque el archivo no
+/// llegue a constar.
+#[test]
+fn draft_is_emitted_once_the_delivery_is_committed() {
+    let mut bench = Bench::new();
+    let mut drafting = drafted();
+    let (source, preview) = bench.reviewed();
+    let output = Some(Output::File(Path::new("/intercambio/emitida.slines")));
+    let result = commit_initial(
+        &mut bench.ports(),
+        &mut drafting,
+        source,
+        preview,
+        output,
+        false,
+    );
+    assert!(matches!(result, Ok(ExportResult::Written { .. })));
+    assert!(drafting.draft().is_err());
+}
+
+#[test]
+fn draft_survives_a_cancelled_export() {
+    let mut bench = Bench::new();
+    let mut drafting = drafted();
+    let (source, preview) = bench.reviewed();
+    let result = commit_initial(
+        &mut bench.ports(),
+        &mut drafting,
+        source,
+        preview,
+        None,
+        false,
+    );
+    assert_eq!(result, Ok(ExportResult::Cancelled));
+    assert!(drafting.draft().is_ok());
+}
+
+/// Una vista caducada no emite nada: el borrador sigue ahí para revisarlo.
+#[test]
+fn draft_survives_a_refused_delivery() {
+    let mut bench = Bench::new();
+    let mut drafting = drafted();
+    let (source, preview) = bench.reviewed();
+    bench.clock.advance(TICKET_LIFETIME);
+    let output = Some(Output::Codes);
+    let result = commit_initial(
+        &mut bench.ports(),
+        &mut drafting,
+        source,
+        preview,
+        output,
+        false,
+    );
+    assert!(result.is_err());
+    assert!(drafting.draft().is_ok());
+}

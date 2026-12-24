@@ -1,5 +1,5 @@
 //! Salidas reservadas: lo que se va a escribir fuera consta antes en el almacén.
-use super::{Failure, LOG_TARGET, Vault, VaultError};
+use super::{Failure, LOG_TARGET, Side, Vault, VaultError};
 use rusqlite::{OptionalExtension, Transaction};
 use sealedlines_app::{OperationId, Reservation, ReservedOutput};
 use sealedlines_protocol::Operation;
@@ -63,7 +63,7 @@ pub(super) fn announce_reservation(kind: Operation, revision: u64, bytes: usize)
     );
 }
 
-impl Vault {
+impl<M: Side> Vault<M> {
     /// Bytes exactos de una salida reservada.
     pub(super) fn read_output(
         &self,

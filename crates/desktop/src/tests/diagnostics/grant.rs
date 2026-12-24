@@ -42,7 +42,9 @@ fn diag_discarded_grant_preview_leaves_the_position_private() {
     open_grant(&mut desk, &granted);
     desk.attempt(Action::Discard {});
     let id = granted.receipt_id.as_str();
-    let stored = probe::store(&mut desk.controller).load_viewer(id).unwrap();
+    let stored = probe::viewer_store(&mut desk.controller)
+        .load_viewer(id)
+        .unwrap();
     let asked = sealedlines_protocol::VisibleLine::Private {
         position: granted.requested,
     };
@@ -83,7 +85,7 @@ fn diag_deleted_case_is_one_info_from_the_store() {
     assert!(view.error.is_none());
     assert_eq!(info_names(&events), ["case.delete"]);
     assert_eq!(named(&events, "case.delete")[0]["rows"], 1);
-    assert_eq!(level(&events, "case.deleted"), ["DEBUG"]);
+    assert!(named(&events, "case.deleted").is_empty());
 }
 
 /// Sin la confirmación expresa no se borra nada, y lo que se dice es que

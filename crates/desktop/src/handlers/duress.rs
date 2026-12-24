@@ -16,14 +16,15 @@ impl Controller {
         self.session.mode = None;
         self.display.screen = Screen::Home {};
         self.display.notice = None;
-        wipe.run(&*self.adapters.gate)?;
+        wipe.run(&*self.adapters.vaults)?;
         Ok(())
     }
     pub(super) fn set_duress(&mut self, duress: SetDuress) -> Result<(), Failure> {
-        self.vault()?;
+        self.require_open()?;
         let mode = self.session.mode.ok_or_else(no_mode)?.core();
         session::configure_duress(
-            &*self.adapters.gate,
+            &*self.adapters.vaults,
+            &*self.adapters.vaults,
             mode,
             duress.current,
             duress.phrase,
@@ -33,9 +34,9 @@ impl Controller {
         Ok(())
     }
     pub(super) fn clear_duress(&mut self) -> Result<(), Failure> {
-        self.vault()?;
+        self.require_open()?;
         let mode = self.session.mode.ok_or_else(no_mode)?.core();
-        session::clear_duress(&*self.adapters.gate, mode)?;
+        session::clear_duress(&*self.adapters.vaults, mode)?;
         self.display.notice = Some(Notice::DuressCleared);
         Ok(())
     }

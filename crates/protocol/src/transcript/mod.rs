@@ -7,7 +7,7 @@ mod record;
 mod telegram;
 mod whatsapp;
 
-use crate::entropy;
+use affinidi_sd_jwt::{SdHasher, Sha256Hasher};
 
 pub use crate::limits::{INPUT_LIMIT, LINE_LIMIT, PARTICIPANT_LIMIT, RECORD_LIMIT};
 pub use error::ImportError;
@@ -21,7 +21,8 @@ const LOG_TARGET: &str = module_path!();
 
 /// Conversación importada en memoria, mientras la persona la revisa.
 pub struct ImportSession {
-    /// Identificador de la sesión: ata cada revisión de tramo a su origen.
+    /// Huella del archivo leído: ata cada revisión de tramo a la
+    /// conversación de la que salió. No sale de la memoria ni del dominio.
     id: String,
     /// Cambios hechos desde que se leyó el archivo.
     revision: u64,
@@ -37,22 +38,28 @@ impl ImportSession {
     pub fn parse(bytes: &[u8]) -> Result<Self, ImportError> {
         Self::logged(bytes, |bytes| {
             let export = whatsapp::parse(bytes)?;
-            Ok(Self::new(export.profile, export.records, export.order))
+            Ok(Self::new(
+                bytes,
+                export.profile,
+                export.records,
+                export.order,
+            ))
         })
     }
     /// `result.json` de un chat exportado con Telegram Desktop.
     pub fn parse_telegram(bytes: &[u8]) -> Result<Self, ImportError> {
         Self::logged(bytes, |bytes| {
             Ok(Self::new(
+                bytes,
                 Profile::Telegram,
                 telegram::parse(bytes)?,
                 Some(DateOrder::YearFirst),
             ))
         })
     }
-    fn new(profile: Profile, records: Vec<Record>, order: Option<DateOrder>) -> Self {
+    fn new(bytes: &[u8], profile: Profile, records: Vec<Record>, order: Option<DateOrder>) -> Self {
         Self {
-            id: entropy::identifier(),
+            id: Sha256Hasher.hash_b64(bytes),
             revision: 0,
             profile,
             records,
@@ -65,7 +72,6 @@ impl ImportSession {
         bytes: &[u8],
         read: impl FnOnce(&[u8]) -> Result<Self, Rejection>,
     ) -> Result<Self, ImportError> {
-        let started = crate::metrics::start();
         // Solo recuentos: ni índices, ni cabeceras, ni etiquetas, ni texto.
         match read(bytes) {
             Ok(session) => {
@@ -80,7 +86,6 @@ impl ImportSession {
                         .map(|r| r.warnings.len())
                         .sum::<usize>(),
                     pending = session.order.is_none(),
-                    duration_ms = started.elapsed_ms(),
                     "Exportación leída"
                 );
                 Ok(session)
@@ -92,7 +97,6 @@ impl ImportSession {
                     error_code = error.code(),
                     reason = rejection.reason(),
                     bytes = bytes.len(),
-                    duration_ms = started.elapsed_ms(),
                     "Exportación rechazada"
                 );
                 Err(error)

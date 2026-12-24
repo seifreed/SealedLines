@@ -50,7 +50,7 @@ fn assert_closed_codes_leave_the_output_stored(
     let stored = probe::store(&mut desk.controller)
         .reserved(&id, &OperationId::initial())
         .unwrap();
-    assert_eq!(initial, codes::matrices(&stored).unwrap());
+    assert_eq!(initial, matrices(&stored).unwrap());
     (id, stored)
 }
 /// Vuelve a mostrar la entrega inicial ya guardada como códigos.
@@ -66,5 +66,5 @@ fn retry_initial_as_codes(desk: &mut Desk) -> View {
 }
 /// Los códigos que enseñaría la pantalla para un archivo de intercambio.
 fn codes_of(file: &std::path::Path) -> Vec<Matrix> {
-    codes::matrices(&std::fs::read(file).unwrap()).unwrap()
+    matrices(&std::fs::read(file).unwrap()).unwrap()
 }

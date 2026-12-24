@@ -166,6 +166,7 @@ fn v2_offset_that_takes_the_span_out_of_the_bucket_is_not_issued() {
             }],
             "Destino de prueba".into(),
             16,
+            &mut TestEntropy,
         )
         .is_err()
     );
@@ -178,7 +179,7 @@ fn uniform_sampling_covers_its_whole_range_without_gross_bias() {
         let mut counts = vec![0u32; usize::from(max) + 1];
         let draws = 400 * (u32::from(max) + 1);
         for _ in 0..draws {
-            counts[usize::from(uniform(max))] += 1;
+            counts[usize::from(uniform(&mut TestEntropy, max).unwrap())] += 1;
         }
         assert!(
             counts.iter().all(|c| (200..=600).contains(c)),

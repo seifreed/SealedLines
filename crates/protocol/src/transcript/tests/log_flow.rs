@@ -1,5 +1,6 @@
 //! Registro del recorrido completo: ni contenido, ni identificadores, ni material firmado.
 use super::*;
+use crate::test_support::TestEntropy;
 
 /// Etiquetas, cuerpos y destino que el registro no puede citar.
 const SENTINELS: [&str; 6] = [
@@ -76,9 +77,9 @@ fn full_flow_with_rejections(text: &str) -> Vec<String> {
     secrets.push(viewer.receipt_id().to_owned());
     compare_wrong_then_right(&mut viewer, source.receipt_id());
     secrets.push("REFERENCIA_CENTINELA".into());
-    let request = viewer.make_request(2).unwrap();
-    viewer.make_request(2).unwrap();
-    let denied = viewer.make_request(1).unwrap();
+    let request = viewer.make_request(2, &mut TestEntropy).unwrap();
+    viewer.make_request(2, &mut TestEntropy).unwrap();
+    let denied = viewer.make_request(1, &mut TestEntropy).unwrap();
     assert!(
         source
             .decide_now(source.preview_request_now(&denied).unwrap(), Decision::Deny)
@@ -126,7 +127,7 @@ fn accepted_flow(text: &str) {
         .unwrap()
         .unwrap();
     let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap());
-    let request = viewer.make_request(2).unwrap();
+    let request = viewer.make_request(2, &mut TestEntropy).unwrap();
     let grant = source
         .decide_now(source.preview_request_now(&request).unwrap(), APPROVE)
         .unwrap()

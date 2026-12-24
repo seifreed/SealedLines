@@ -8,14 +8,14 @@ use sealedlines_app::{
     drafting::Drafting,
     grant, import, initial,
     phrase::Phrase,
-    ports::{Exchange, OpenStore, StoreGate},
+    ports::{AnyStore, Exchange, OpenStore, SourceStore, StoreGate, ViewerStore},
     request,
     test_support::{
         MemoryGate,
         internals::{accept_grant, accept_initial},
     },
 };
-use sealedlines_protocol::{Decision, transcript::Confirmations};
+use sealedlines_protocol::{Decision, test_support::TestEntropy, transcript::Confirmations};
 use sealedlines_store::{DiskFiles, VaultGate};
 use std::path::{Path, PathBuf};
 
@@ -53,16 +53,22 @@ impl Staged {
 
 /// Los dos almacenes en memoria, abiertos por la preparación.
 struct Stores {
-    source: OpenStore,
-    viewer: OpenStore,
+    source: Box<dyn SourceStore + Send>,
+    viewer: Box<dyn ViewerStore + Send>,
+    entropy: TestEntropy,
 }
 
 /// Puertos de un caso de uso sobre uno de los almacenes.
-fn ports<'a>(store: &'a mut OpenStore, clock: &'a super::FakeClock) -> Exchange<'a> {
+fn ports<'a, S: ?Sized>(
+    store: &'a mut S,
+    clock: &'a super::FakeClock,
+    entropy: &'a mut TestEntropy,
+) -> Exchange<'a, S> {
     Exchange {
-        store: &mut **store,
+        store,
         files: &DiskFiles,
         clock,
+        entropy,
     }
 }
 /// Archivo que dejó una salida recién escrita.
@@ -80,9 +86,15 @@ impl Stores {
             gate.create(mode, Phrase::new(secret(PHRASE)).unwrap())
                 .unwrap()
         };
+        let (OpenStore::Source(source), OpenStore::Viewer(viewer)) =
+            (open(Mode::Source), open(Mode::Viewer))
+        else {
+            panic!("La puerta entrega cada almacén del modo pedido")
+        };
         Self {
-            source: open(Mode::Source),
-            viewer: open(Mode::Viewer),
+            source,
+            viewer,
+            entropy: TestEntropy,
         }
     }
     /// La fuente importa la conversación, fija el tramo y entrega el 03.
@@ -98,14 +110,15 @@ impl Stores {
         };
         let draft = drafting.accept(confirmed).unwrap().to_vec();
         let clock = clock();
+        let label = "Redacción ficticia".into();
         let (source, preview) =
-            initial::preview_initial(&clock, draft, "Redacción ficticia".into(), &[DELIVERED])
-                .unwrap();
+            initial::preview_initial(&clock, &mut TestEntropy, draft, label, &[DELIVERED]).unwrap();
         let [first, requested, delivered] =
             [1, REQUESTED, DELIVERED].map(|ordinal| source.position_of(ordinal));
         let file = desk.file("initial.slines");
         let result = initial::commit_initial(
-            &mut ports(&mut self.source, &clock),
+            &mut ports(&mut *self.source, &clock, &mut self.entropy),
+            &mut drafting,
             source,
             preview,
             Some(Output::File(&file)),
@@ -127,7 +140,7 @@ impl Stores {
         assert_eq!(receipt_id, issued.receipt_id);
         let file = desk.file("request.slines");
         let result = request::make_request(
-            &mut ports(&mut self.viewer, &clock()),
+            &mut ports(&mut *self.viewer, &clock(), &mut self.entropy),
             &receipt_id,
             issued.requested,
             Some(Output::File(&file)),
@@ -141,14 +154,14 @@ impl Stores {
         let clock = clock();
         let incoming = import::classify(std::fs::read(&requested.file).unwrap()).unwrap();
         let Ok(import::OpenedExchange::Request(opened)) =
-            import::open_exchange(&*self.source, &clock, incoming)
+            import::open_exchange(&AnyStore::Source(&mut *self.source), &clock, incoming)
         else {
             panic!("La fuente debe abrir la petición")
         };
         let opened = *opened;
         let file = desk.file("grant.slines");
         let result = grant::decide_request(
-            &mut ports(&mut self.source, &clock),
+            &mut ports(&mut *self.source, &clock, &mut self.entropy),
             &opened.receipt_id,
             opened.preview,
             Decision::Approve { confirm_all: false },

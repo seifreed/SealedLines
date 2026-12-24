@@ -1,5 +1,6 @@
 //! Emisión: lo que no comparten dos recibos, lo que no viaja y los borradores inservibles.
 use super::*;
+use crate::test_support::TestEntropy;
 
 /// Dos emisiones del mismo tramo no comparten recibo, clave ni sales.
 #[test]
@@ -18,7 +19,7 @@ fn issuances_of_the_same_span_share_no_receipt_key_or_salt() {
 #[test]
 fn deliveries_carry_no_private_text_label_or_private_key() {
     let (mut source, mut viewer, initial) = delivered(3, &[3]);
-    let request = viewer.make_request(2).unwrap();
+    let request = viewer.make_request(2, &mut TestEntropy).unwrap();
     let grant_two = grant_of(&mut source, &request, APPROVE);
     for bytes in [initial, grant_two] {
         let envelope = read_document(Document::Envelope, &bytes).unwrap();
@@ -50,7 +51,9 @@ fn line(text: &str) -> FrozenLine {
 #[test]
 fn issuance_unusable_lines_or_label_have_their_own_rejection() {
     let label = || String::from("Destino de prueba");
-    let refused = |lines: Vec<FrozenLine>, label: String| SourceCase::new_v2(lines, label).err();
+    let refused = |lines: Vec<FrozenLine>, label: String| {
+        SourceCase::new_v2(lines, label, &mut TestEntropy).err()
+    };
     assert_eq!(refused(Vec::new(), label()), Some(Error::Draft));
     assert_eq!(
         refused(vec![line("Hola")], String::new()),

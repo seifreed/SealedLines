@@ -1,9 +1,14 @@
 //! Coacción y borrado sobre almacenes reales en disco. Aquí queda lo que comparten; cada tema
 //! tiene su archivo.
 use super::*;
-use crate::{VaultGate, test_support::TEST_LOCK, vault::Vault};
+use crate::{
+    VaultGate,
+    test_support::TEST_LOCK,
+    vault::{SourceVault, ViewerVault},
+};
 use sealedlines_app::DuressError;
-use sealedlines_app::ports::{CaseStore as _, OpenStore};
+use sealedlines_app::ports::{CaseIndex as _, OpenStore, SourceStore as _};
+use sealedlines_app::test_support::Watching;
 use sealedlines_protocol::Decision;
 use sealedlines_protocol::{
     FrozenLine,
@@ -38,6 +43,7 @@ fn configure(
     let (gate, mode) = gate_of(store);
     sealedlines_app::session::configure_duress(
         &gate,
+        &gate,
         mode,
         current.clone(),
         phrase.clone(),
@@ -52,7 +58,9 @@ fn clear(store: &Path) -> Result<(), DuressError> {
 /// El caso de uso de desbloqueo, con su regla de coacción, sobre la puerta
 /// real de la carpeta `root`.
 fn unlock(root: &Path, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
-    sealedlines_app::session::unlock(&VaultGate::new(root.to_path_buf()), mode, phrase)
+    let gate = VaultGate::new(root.to_path_buf());
+    let access = sealedlines_app::session::Access::over(&gate, &Watching);
+    sealedlines_app::session::unlock(&access, mode, phrase)
 }
 /// Cierra el almacén que entregó el caso de uso y suelta su bloqueo.
 trait Close {
@@ -63,8 +71,12 @@ impl Close for OpenStore {
         drop(self);
     }
 }
+/// El almacén de la fuente que entregó el caso de uso de desbloqueo.
+fn source(store: &mut OpenStore) -> &mut dyn sealedlines_app::ports::SourceStore {
+    store.source().unwrap()
+}
 /// Recibos de la primera página del almacén.
-fn ids(store: &dyn sealedlines_app::ports::CaseStore) -> Vec<String> {
+fn ids(store: &dyn sealedlines_app::ports::CaseIndex) -> Vec<String> {
     let listed = store.list_cases(0).unwrap();
     listed.into_iter().map(|entry| entry.id).collect()
 }
@@ -95,7 +107,7 @@ fn names(root: &Path) -> Vec<String> {
 /// Almacén de fuente con un expediente guardado y su registro de guarda.
 fn populated(root: &Path) -> (PathBuf, String) {
     let store = root.join(store_name(Mode::Source));
-    let mut vault = Vault::create(&store, Mode::Source, phrase(REAL)).unwrap();
+    let mut vault = SourceVault::create(&store, phrase(REAL)).unwrap();
     ensure_guard(&store);
     let mut case = issue_v1(
         (1..=3)
@@ -117,9 +129,7 @@ fn populated(root: &Path) -> (PathBuf, String) {
 /// Almacén vacío del lector, con su registro de guarda, junto al de la fuente.
 fn empty_viewer(root: &Path) -> PathBuf {
     let viewer = root.join(store_name(Mode::Viewer));
-    Vault::create(&viewer, Mode::Viewer, phrase(REAL))
-        .unwrap()
-        .lock();
+    ViewerVault::create(&viewer, phrase(REAL)).unwrap().lock();
     ensure_guard(&viewer);
     viewer
 }

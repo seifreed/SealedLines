@@ -61,10 +61,10 @@ export type Refusal =
         | "repeat_phrase"
         | "confirm_wipe"
         | "confirm_delete"
+        | "monitor_unavailable"
         | "directory"
         | "demo_no_request"
         | "demo_no_delivery"
-        | "demo_prepare"
         | "demo_not_granted"
         | "demo_verifier"
         | "format"
@@ -131,8 +131,7 @@ export interface Rejection {
   key:
     | "unauthorized_window"
     | "task_failed"
-    | "controller_poisoned"
-    | "monitor_unavailable";
+    | "controller_poisoned";
 }
 /** Advertencia del importador sobre un registro o un tramo. */
 export type ImportWarning =

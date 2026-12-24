@@ -8,7 +8,7 @@ use sealedlines_app::{AppError, ExportResult, OperationId, Output};
 /// `request.slines` y reservada en la salida.
 struct WrittenRequest {
     temp: tempfile::TempDir,
-    vault: Vault,
+    vault: ViewerVault,
     case: ViewerCase,
     id: String,
     operation_id: OperationId,
@@ -17,7 +17,7 @@ struct WrittenRequest {
 
 fn written_request() -> WrittenRequest {
     let temp = private_temp();
-    let mut vault = Vault::create(&temp.path().join("viewer.db"), Mode::Viewer, phrase()).unwrap();
+    let mut vault = ViewerVault::create(&temp.path().join("viewer.db"), phrase()).unwrap();
     let case = synthetic_viewer();
     let id = case.receipt_id().to_owned();
     vault.save_viewer(&case, None).unwrap();
@@ -120,7 +120,7 @@ fn log_stored_request_replaced_by_another_for_its_position_is_one_error_at_state
 /// Emisión cuyo archivo se escribe pero cuya anotación falla. Devuelve la
 /// ruta escrita, el resultado y los eventos; el almacén queda escribible.
 fn unmarked_initial(
-    vault: &mut Vault,
+    vault: &mut SourceVault,
     root: &Path,
 ) -> (std::path::PathBuf, ExportResult, Vec<Value>) {
     let draft = synthetic_source();

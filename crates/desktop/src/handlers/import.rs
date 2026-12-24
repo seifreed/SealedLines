@@ -24,10 +24,10 @@ impl Controller {
             },
             "Importación de una conversación iniciada"
         );
-        self.vault()?;
+        self.require_open()?;
         if let Some(path) = path {
             self.drafting.import(&*self.adapters.files, &path)?;
-            self.focus.ticket = None;
+            self.focus.ticket.withdraw();
             self.review_page(0, "")?;
         }
         Ok(())
@@ -65,18 +65,18 @@ impl Controller {
     pub(super) fn mark_barrier(&mut self, record: usize) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
         self.drafting.mark_barrier(record)?;
-        self.focus.ticket = None;
+        self.focus.ticket.withdraw();
         self.review_page(0, "")
     }
     pub(super) fn set_date_order(&mut self, order: DateOrder) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
         self.drafting.set_date_order(order)?;
-        self.focus.ticket = None;
+        self.focus.ticket.withdraw();
         self.review_page(0, "")
     }
     pub(super) fn prepare_range(&mut self, start: usize, end: usize) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
-        self.focus.ticket = None;
+        self.focus.ticket.withdraw();
         let review = self.drafting.review_range(start, end)?;
         self.display.screen = Screen::Range {
             lines: private_lines(review.rows()),
@@ -88,13 +88,8 @@ impl Controller {
     /// conversación y la revisión siguen en memoria para confirmar de nuevo.
     pub(super) fn accept_range(&mut self, confirmations: Confirmations) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
+        // El tramo aceptado lo anuncia el dominio, que es quien lo congela.
         let rows = self.drafting.accept(confirmations)?;
-        tracing::info!(
-            target: LOG_TARGET,
-            event_name = "import.range_accepted",
-            rows = rows.len(),
-            "Tramo aceptado y congelado como borrador"
-        );
         self.display.screen = Screen::Draft {
             lines: private_lines(rows),
         };

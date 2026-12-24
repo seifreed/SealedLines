@@ -87,11 +87,11 @@ it("una acción en segundo plano no se envía mientras hay otra en curso", async
 it("un rechazo del adaptador se guarda por su clave y se notifica solo su tipo", async () => {
   const { result } = renderHook(() => useController());
   await settle(result);
-  core.rejection = { key: "monitor_unavailable" };
+  core.rejection = { key: "task_failed" };
   await act(() => result.current.act({ type: "home" }));
   expect(result.current.notes.error).toEqual({
     kind: "exchange",
-    rejection: { key: "monitor_unavailable" },
+    rejection: { key: "task_failed" },
   });
   expect(core.calls.filter(([command]) => command !== "dispatch")).toEqual([
     ["report_ui_error", { kind: "ipc_rejected" }],

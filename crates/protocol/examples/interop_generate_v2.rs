@@ -1,4 +1,5 @@
 //! Formato v2. Solo material ficticio, claves efímeras que no se escriben en disco.
+use sealedlines_protocol::test_support::TestEntropy;
 use sealedlines_protocol::{
     Decision, Error, FrozenLine, SourceCase, ViewerCase,
     test_support::{ReceiptLayout as _, SystemTimed as _},
@@ -26,7 +27,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .nth(1)
         .ok_or("Falta directorio temporal de prueba")?;
     let directory = std::path::PathBuf::from(directory);
-    let mut source = SourceCase::new_v2(conversation(), "Destinatario ficticio de ensayo".into())?;
+    let mut source = SourceCase::new_v2(
+        conversation(),
+        "Destinatario ficticio de ensayo".into(),
+        &mut TestEntropy,
+    )?;
     // Las posiciones son las del recibo: el tramo empieza en un punto aleatorio.
     let first = source.first_position();
     let total = source.receipt_positions();
@@ -38,7 +43,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         )?
         .ok_or("Entrega ausente")?;
     let mut viewer = ViewerCase::open(verify_initial(&initial)?);
-    let request = viewer.make_request(first + 1)?;
+    let request = viewer.make_request(first + 1, &mut TestEntropy)?;
     let grant = source
         .decide_now(
             source.preview_request_now(&request)?,
@@ -47,7 +52,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok_or("Ampliación ausente")?;
     viewer.incorporate(&grant)?;
     // El visor puede pedir una posición de relleno; la fuente no puede concederla.
-    let padding = viewer.make_request(filler)?;
+    let padding = viewer.make_request(filler, &mut TestEntropy)?;
     if !matches!(source.preview_request_now(&padding), Err(Error::Filler)) {
         return Err("La petición sobre relleno debe descartarse".into());
     }

@@ -3,17 +3,19 @@ use super::{
     LOG_TARGET,
     action::Action,
     failure::Failure,
-    handlers::codes::Scan,
     ids,
     session::{Focus, Session},
     view::{Limits, Notice, Screen, View},
 };
 use sealedlines_app::{
+    codes::Scan,
     demo::Demo,
     drafting::Drafting,
-    ports::{Clock, ExchangeFiles, StoreGate},
+    policy::Activity,
+    ports::{Clock, Codes, ExchangeFiles, SessionWatch, Vaults},
     session::store_exists,
 };
+use sealedlines_protocol::Entropy;
 use std::path::PathBuf;
 
 /// Qué clase de archivo se pide a la persona que elija.
@@ -38,12 +40,18 @@ pub trait Dialogs {
 /// Adaptadores del sistema que el controlador recibe ya construidos: los
 /// compone quien arranca la aplicación.
 pub struct Adapters {
-    /// Puerta de los almacenes.
-    pub gate: Box<dyn StoreGate + Send>,
+    /// Almacenes: su puerta, sus registros de guarda y su constancia.
+    pub vaults: Box<dyn Vaults + Send>,
+    /// Vigilancia de sesión del sistema.
+    pub watch: Box<dyn SessionWatch + Send>,
     /// Archivos que la persona elige.
     pub files: Box<dyn ExchangeFiles + Send>,
     /// Reloj del equipo.
     pub clock: Box<dyn Clock + Send>,
+    /// Fuente de azar del sistema.
+    pub entropy: Box<dyn Entropy + Send>,
+    /// Dibujo y lectura de códigos.
+    pub codes: Box<dyn Codes + Send>,
 }
 
 /// Lo que la interfaz tiene delante: pantalla y aviso de estado.
@@ -75,7 +83,7 @@ impl Controller {
     /// Controlador en la pantalla de inicio, sin ningún almacén abierto.
     pub fn new(adapters: Adapters) -> Self {
         Self {
-            session: Session::new(adapters.clock.wall()),
+            session: Session::new(Activity::starting(&*adapters.clock)),
             adapters,
             drafting: Drafting::default(),
             focus: Focus::default(),
@@ -134,7 +142,7 @@ impl Controller {
                 exists: self
                     .session
                     .mode
-                    .is_some_and(|mode| store_exists(&*self.adapters.gate, mode.core())),
+                    .is_some_and(|mode| store_exists(&*self.adapters.vaults, mode.core())),
             }
         } else {
             Screen::Home {}

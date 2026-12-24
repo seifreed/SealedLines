@@ -7,8 +7,9 @@ use super::{
     Mode, OperationId, Reservation, ReservedOutput, VaultError,
     phrase::Phrase,
     ports::{
-        CaseEntry, CaseStore, Clock, DirectoryUnavailable, ExchangeFiles, GateSteps, GuardUnsaved,
-        OpenStore, ReadFailure, ReadStep, StoreGate, WriteFailure, WriteStep,
+        CASES_PER_PAGE, CaseEntry, CaseIndex, Clock, DirectoryUnavailable, DuressGuard,
+        ExchangeFiles, GateSteps, GuardUnsaved, OpenStore, ReadFailure, ReadStep, SessionWatch,
+        SourceStore, StoreGate, UnlockRecord, ViewerStore, WriteFailure, WriteStep,
     },
 };
 use sealedlines_protocol::{SourceCase, ViewerCase};
@@ -23,9 +24,6 @@ use zeroize::Zeroizing;
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
-
-/// Expedientes por página, como el almacén real.
-const CASES_PER_PAGE: usize = 100;
 
 /// Lo que el almacén en memoria guarda de un expediente.
 struct Shelf {
@@ -75,7 +73,10 @@ impl Shelves {
 }
 
 /// Almacén en memoria. Sus copias comparten el contenido: la prueba conserva
-/// una para mirar lo guardado mientras el caso de uso trabaja con otra.
+/// una para mirar lo guardado mientras el caso de uso trabaja con otra. El
+/// modo decide cómo lo entrega [`MemoryStore::open`]; el doble sabe guardar
+/// los expedientes de los dos, y es el tipo con que cada caso de uso lo pide
+/// el que impide mezclarlos.
 #[derive(Clone)]
 pub struct MemoryStore {
     mode: Mode,
@@ -93,11 +94,11 @@ impl MemoryStore {
     pub fn refuse_mark(&self, refuse: bool) {
         locked(&self.shelves).refuse_mark = refuse;
     }
-    fn require(&self, mode: Mode) -> Result<(), VaultError> {
-        if self.mode == mode {
-            Ok(())
-        } else {
-            Err(VaultError::Mode)
+    /// El almacén tal como lo entrega la puerta, según su modo.
+    pub fn open(&self) -> OpenStore {
+        match self.mode {
+            Mode::Source => OpenStore::Source(Box::new(self.clone())),
+            Mode::Viewer => OpenStore::Viewer(Box::new(self.clone())),
         }
     }
     fn state(&self, id: &str) -> Result<Vec<u8>, VaultError> {
@@ -108,10 +109,7 @@ impl MemoryStore {
             .ok_or(VaultError::Open)
     }
 }
-impl CaseStore for MemoryStore {
-    fn mode(&self) -> Mode {
-        self.mode
-    }
+impl CaseIndex for MemoryStore {
     fn list_cases(&self, page: usize) -> Result<Vec<CaseEntry>, VaultError> {
         Ok(locked(&self.shelves)
             .cases
@@ -126,41 +124,6 @@ impl CaseStore for MemoryStore {
     }
     fn contains_case(&self, id: &str) -> Result<bool, VaultError> {
         Ok(locked(&self.shelves).cases.contains_key(id))
-    }
-    fn label_in_use(&self, label: &str) -> Result<bool, VaultError> {
-        Ok(locked(&self.shelves).labelled(Some(label), ""))
-    }
-    fn load_source(&self, id: &str) -> Result<SourceCase, VaultError> {
-        self.require(Mode::Source)?;
-        SourceCase::restore(&self.state(id)?).map_err(|_| VaultError::Open)
-    }
-    fn load_viewer(&self, id: &str) -> Result<ViewerCase, VaultError> {
-        self.require(Mode::Viewer)?;
-        ViewerCase::restore(&self.state(id)?).map_err(|_| VaultError::Open)
-    }
-    fn save_source(
-        &mut self,
-        case: &SourceCase,
-        reservation: Option<Reservation<'_>>,
-    ) -> Result<(), VaultError> {
-        self.require(Mode::Source)?;
-        let shelf = Shelf {
-            label: Some(case.recipient_label().to_owned()),
-            state: case.snapshot().map_err(|_| VaultError::Write)?.to_vec(),
-        };
-        locked(&self.shelves).save(case.receipt_id(), shelf, reservation)
-    }
-    fn save_viewer(
-        &mut self,
-        case: &ViewerCase,
-        reservation: Option<Reservation<'_>>,
-    ) -> Result<(), VaultError> {
-        self.require(Mode::Viewer)?;
-        let shelf = Shelf {
-            label: None,
-            state: case.snapshot().map_err(|_| VaultError::Write)?.to_vec(),
-        };
-        locked(&self.shelves).save(case.receipt_id(), shelf, reservation)
     }
     fn delete_case(&mut self, id: &str) -> Result<(), VaultError> {
         let mut shelves = locked(&self.shelves);
@@ -197,6 +160,42 @@ impl CaseStore for MemoryStore {
                 written: *written,
             })
             .collect())
+    }
+}
+
+impl SourceStore for MemoryStore {
+    fn label_in_use(&self, label: &str) -> Result<bool, VaultError> {
+        Ok(locked(&self.shelves).labelled(Some(label), ""))
+    }
+    fn load_source(&self, id: &str) -> Result<SourceCase, VaultError> {
+        SourceCase::restore(&self.state(id)?).map_err(|_| VaultError::Open)
+    }
+    fn save_source(
+        &mut self,
+        case: &SourceCase,
+        reservation: Option<Reservation<'_>>,
+    ) -> Result<(), VaultError> {
+        let shelf = Shelf {
+            label: Some(case.recipient_label().to_owned()),
+            state: case.snapshot().map_err(|_| VaultError::Write)?.to_vec(),
+        };
+        locked(&self.shelves).save(case.receipt_id(), shelf, reservation)
+    }
+}
+impl ViewerStore for MemoryStore {
+    fn load_viewer(&self, id: &str) -> Result<ViewerCase, VaultError> {
+        ViewerCase::restore(&self.state(id)?).map_err(|_| VaultError::Open)
+    }
+    fn save_viewer(
+        &mut self,
+        case: &ViewerCase,
+        reservation: Option<Reservation<'_>>,
+    ) -> Result<(), VaultError> {
+        let shelf = Shelf {
+            label: None,
+            state: case.snapshot().map_err(|_| VaultError::Write)?.to_vec(),
+        };
+        locked(&self.shelves).save(case.receipt_id(), shelf, reservation)
     }
 }
 
@@ -244,7 +243,7 @@ impl ExchangeFiles for MemoryFiles {
         }
         if disk.files.contains_key(path) {
             return Err(WriteFailure {
-                step: WriteStep::Persist,
+                step: WriteStep::Publish,
                 kind: std::io::ErrorKind::AlreadyExists,
             });
         }
@@ -391,7 +390,7 @@ impl StoreGate for MemoryGate {
                 store: store.clone(),
             },
         ));
-        Ok(Box::new(store))
+        Ok(store.open())
     }
     fn unlock(&self, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
         self.note(GateCall::Unlock(mode));
@@ -399,7 +398,7 @@ impl StoreGate for MemoryGate {
             .stores
             .iter()
             .find(|(owner, created)| *owner == mode && created.phrase.as_str() == phrase.as_str())
-            .map(|(_, created)| -> OpenStore { Box::new(created.store.clone()) })
+            .map(|(_, created)| created.store.open())
             .ok_or(VaultError::Open)
     }
     fn opens(&self, mode: Mode, phrase: &Phrase) -> bool {
@@ -408,6 +407,19 @@ impl StoreGate for MemoryGate {
             .iter()
             .any(|(owner, created)| *owner == mode && created.phrase.as_str() == phrase.as_str())
     }
+    fn destroy(&self, mode: Mode) -> Result<(), VaultError> {
+        let mut rooms = locked(&self.rooms);
+        rooms.journal.push(GateCall::Destroy(mode));
+        if rooms.held.contains(&mode) {
+            return Err(VaultError::Locked);
+        }
+        rooms.stores.retain(|(owner, _)| *owner != mode);
+        rooms.guards.retain(|(owner, _)| *owner != mode);
+        Ok(())
+    }
+    fn forget_directory(&self) {}
+}
+impl DuressGuard for MemoryGate {
     fn guard_matches(&self, mode: Mode, phrase: &Phrase) -> bool {
         locked(&self.rooms)
             .guards
@@ -431,21 +443,42 @@ impl StoreGate for MemoryGate {
     fn refresh_guard(&self, mode: Mode) {
         self.note(GateCall::RefreshGuard(mode));
     }
-    fn destroy(&self, mode: Mode) -> Result<(), VaultError> {
-        let mut rooms = locked(&self.rooms);
-        rooms.journal.push(GateCall::Destroy(mode));
-        if rooms.held.contains(&mode) {
-            return Err(VaultError::Locked);
-        }
-        rooms.stores.retain(|(owner, _)| *owner != mode);
-        rooms.guards.retain(|(owner, _)| *owner != mode);
-        Ok(())
-    }
-    fn forget_directory(&self) {}
+}
+impl UnlockRecord for MemoryGate {
     fn as_plain_unlock(&self, mode: Mode, steps: GateSteps<'_>) -> Result<OpenStore, VaultError> {
         self.note(GateCall::PlainUnlock(mode));
         // Falle lo que falle, quien llama ve una frase que no abre.
         steps().map_err(|_| VaultError::Open)
+    }
+}
+
+/// Vigilancia de sesión siempre en marcha.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Watching;
+impl SessionWatch for Watching {
+    fn watching(&self) -> bool {
+        true
+    }
+}
+
+/// Vigilancia de sesión que la prueba enciende o apaga. Sus copias comparten
+/// el estado.
+#[derive(Clone)]
+pub struct FakeWatch(Arc<Mutex<bool>>);
+impl Default for FakeWatch {
+    fn default() -> Self {
+        Self(Arc::new(Mutex::new(true)))
+    }
+}
+impl FakeWatch {
+    /// La vigilancia arranca, o se pierde.
+    pub fn set(&self, watching: bool) {
+        *locked(&self.0) = watching;
+    }
+}
+impl SessionWatch for FakeWatch {
+    fn watching(&self) -> bool {
+        *locked(&self.0)
     }
 }
 
@@ -460,20 +493,20 @@ pub trait DemoFiles {
 pub mod internals {
     use crate::{
         AppError, grant, import, initial,
-        ports::{CaseStore, ExchangeFiles},
+        ports::{ExchangeFiles, ViewerStore},
     };
     use sealedlines_protocol::{ImportResult, transcript::ImportSession, verify_initial};
     use std::path::Path;
 
     /// Incorpora una entrega inicial al almacén del lector. Devuelve el recibo.
-    pub fn accept_initial(store: &mut dyn CaseStore, bytes: &[u8]) -> Result<String, AppError> {
+    pub fn accept_initial(store: &mut dyn ViewerStore, bytes: &[u8]) -> Result<String, AppError> {
         let receipt_id = verify_initial(bytes)?.receipt_id().to_owned();
         initial::accept_initial(store, bytes)?;
         Ok(receipt_id)
     }
     /// Incorpora una ampliación al expediente del lector y lo guarda.
     pub fn accept_grant(
-        store: &mut dyn CaseStore,
+        store: &mut dyn ViewerStore,
         id: &str,
         bytes: &[u8],
     ) -> Result<ImportResult, AppError> {

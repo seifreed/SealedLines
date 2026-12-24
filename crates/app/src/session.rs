@@ -1,7 +1,8 @@
 //! Sesión: abrir o crear el almacén de un modo, frase de coacción y borrado
 //! de pánico. Aquí están las reglas: qué frase se acepta, cuándo una frase
 //! destruye en lugar de abrir, qué se destruye, en qué orden y qué constancia
-//! queda. La puerta ([`StoreGate`]) solo ofrece las operaciones sueltas.
+//! queda, y que sin vigilancia de sesión no se abre ninguno. Los puertos
+//! solo ofrecen las operaciones sueltas.
 //!
 //! Nada de lo que toca a la frase de coacción deja constancia en el
 //! diagnóstico: ni configurarla, ni retirarla, ni usarla. Solo el borrado de
@@ -10,7 +11,9 @@ use super::{
     LOG_TARGET,
     error::{AppError, Confirmation, DuressError, VaultError},
     phrase::Phrase,
-    ports::{GuardUnsaved, Mode, OpenStore, StoreGate},
+    ports::{
+        DuressGuard, GuardUnsaved, Mode, OpenStore, SessionWatch, StoreGate, UnlockRecord, Vaults,
+    },
 };
 use zeroize::Zeroizing;
 
@@ -19,15 +22,50 @@ pub fn store_exists(gate: &dyn StoreGate, mode: Mode) -> bool {
     gate.exists(mode)
 }
 
+/// Puertos de los casos de uso que abren un almacén.
+#[derive(Clone, Copy)]
+pub struct Access<'a> {
+    /// Puerta de los almacenes.
+    pub gate: &'a dyn StoreGate,
+    /// Registros de guarda.
+    pub guard: &'a dyn DuressGuard,
+    /// Constancia de los desbloqueos.
+    pub record: &'a dyn UnlockRecord,
+    /// Vigilancia de sesión del sistema.
+    pub watch: &'a dyn SessionWatch,
+}
+impl<'a> Access<'a> {
+    /// Puertos sobre un adaptador que los ofrece todos.
+    pub fn over(vaults: &'a dyn Vaults, watch: &'a dyn SessionWatch) -> Self {
+        Self {
+            gate: vaults,
+            guard: vaults,
+            record: vaults,
+            watch,
+        }
+    }
+}
+
 /// Abre el almacén del modo si existe y, si no, lo crea. La frase debe
 /// cumplir la política en los dos casos; crear exige además la frase
-/// repetida, que abrir no usa.
+/// repetida, que abrir no usa. Sin vigilancia de sesión no se abre ni se
+/// crea nada: un almacén abierto que nadie cerraría al dejar el equipo es
+/// peor que uno que no se abre.
 pub fn open_or_create(
-    gate: &dyn StoreGate,
+    access: &Access<'_>,
     mode: Mode,
     phrase: Zeroizing<String>,
     confirmation: Option<Zeroizing<String>>,
 ) -> Result<OpenStore, AppError> {
+    if !access.watch.watching() {
+        tracing::warn!(
+            target: LOG_TARGET,
+            event_name = "session.monitor_unavailable",
+            "Apertura rechazada: no hay vigilancia de bloqueo del sistema"
+        );
+        return Err(AppError::Unwatched);
+    }
+    let gate = access.gate;
     gate.prepare().map_err(|_| AppError::Directory)?;
     let exists = gate.exists(mode);
     tracing::debug!(
@@ -39,7 +77,7 @@ pub fn open_or_create(
     );
     if exists {
         let phrase = Phrase::new(phrase).map_err(|error| open_refused(mode, error))?;
-        return Ok(unlock(gate, mode, phrase)?);
+        return Ok(unlock(access, mode, phrase)?);
     }
     let confirmation = confirmation.ok_or(AppError::Unconfirmed(Confirmation::NewPhrase))?;
     let repeated = phrase.as_str() == confirmation.as_str();
@@ -47,30 +85,30 @@ pub fn open_or_create(
     if !repeated {
         return Err(create_refused(mode, VaultError::Phrase).into());
     }
-    Ok(create(gate, mode, phrase)?)
+    Ok(create(access, mode, phrase)?)
 }
 
 /// Crea el almacén del modo. Empieza sin frase de coacción: no hereda la de
 /// un almacén anterior del mismo modo.
-fn create(gate: &dyn StoreGate, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
-    let store = gate.create(mode, phrase)?;
+fn create(access: &Access<'_>, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
+    let store = access.gate.create(mode, phrase)?;
     // Si no se puede escribir, el almacén funciona igual y el registro de
     // guarda se repone en el siguiente desbloqueo.
-    let _: Result<(), GuardUnsaved> = gate.set_guard(mode, None);
+    let _: Result<(), GuardUnsaved> = access.guard.set_guard(mode, None);
     Ok(store)
 }
 
 /// Abre el almacén del modo, que ya existe. Si la frase es la de coacción,
 /// en lugar de abrirlo lo destruye y entrega uno vacío, sin que nada lo
 /// distinga de un desbloqueo corriente.
-pub fn unlock(gate: &dyn StoreGate, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
+pub fn unlock(access: &Access<'_>, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
     // La comprobación se hace siempre y cuesta siempre lo mismo: el tiempo
     // no dice si hay una frase de coacción configurada.
-    if gate.guard_matches(mode, &phrase) {
-        return coerced(gate, mode, phrase);
+    if access.guard.guard_matches(mode, &phrase) {
+        return coerced(access, mode, phrase);
     }
-    let store = gate.unlock(mode, phrase)?;
-    gate.refresh_guard(mode);
+    let store = access.gate.unlock(mode, phrase)?;
+    access.guard.refresh_guard(mode);
     Ok(store)
 }
 
@@ -79,14 +117,16 @@ pub fn unlock(gate: &dyn StoreGate, mode: Mode, phrase: Phrase) -> Result<OpenSt
 /// frase de coacción, que pasa a ser su frase corriente y ya no destruye
 /// nada. Todo consta como un desbloqueo corriente; si no puede terminar,
 /// como una frase que no abre.
-fn coerced(gate: &dyn StoreGate, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
-    gate.as_plain_unlock(
+fn coerced(access: &Access<'_>, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
+    let (gate, guard) = (access.gate, access.guard);
+    access.record.as_plain_unlock(
         mode,
         Box::new(move || {
             let others = Mode::ALL.into_iter().filter(|other| *other != mode);
             destroy_all(gate, [mode].into_iter().chain(others))?;
             let store = gate.create(mode, phrase)?;
-            gate.set_guard(mode, None)
+            guard
+                .set_guard(mode, None)
                 .map_err(|GuardUnsaved| VaultError::Open)?;
             Ok(store)
         }),
@@ -143,6 +183,7 @@ fn create_refused(mode: Mode, error: VaultError) -> VaultError {
 /// prueba contra el almacén: nunca se conserva tras abrir.
 pub fn configure_duress(
     gate: &dyn StoreGate,
+    guard: &dyn DuressGuard,
     mode: Mode,
     current: Zeroizing<String>,
     phrase: Zeroizing<String>,
@@ -160,13 +201,15 @@ pub fn configure_duress(
     if !gate.opens(mode, &current) {
         return Err(DuressError::Current);
     }
-    gate.set_guard(mode, Some(&phrase))
+    guard
+        .set_guard(mode, Some(&phrase))
         .map_err(|GuardUnsaved| DuressError::Write)
 }
 
 /// Retira la frase de coacción del modo.
-pub fn clear_duress(gate: &dyn StoreGate, mode: Mode) -> Result<(), DuressError> {
-    gate.set_guard(mode, None)
+pub fn clear_duress(guard: &dyn DuressGuard, mode: Mode) -> Result<(), DuressError> {
+    guard
+        .set_guard(mode, None)
         .map_err(|GuardUnsaved| DuressError::Write)
 }
 

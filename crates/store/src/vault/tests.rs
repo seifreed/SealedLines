@@ -4,7 +4,7 @@ use crate::test_support::TEST_LOCK;
 use crate::tests::compose::ByStoredText as _;
 use crate::tests::compose::save_raw_output;
 use sealedlines_app::phrase::Phrase;
-use sealedlines_app::ports::CaseStore as _;
+use sealedlines_app::ports::{CaseIndex as _, SourceStore as _, ViewerStore as _};
 use sealedlines_app::{AppError, Confirmation};
 use sealedlines_protocol::{Comparison, Decision, transcript::Confirmations};
 use sealedlines_protocol::{
@@ -15,7 +15,7 @@ use std::path::Path;
 use zeroize::Zeroizing;
 /// Aprobar una vista que no deja todo el tramo a la vista.
 const APPROVE: Decision = Decision::Approve { confirm_all: false };
-impl Vault {
+impl<M: Side> Vault<M> {
     /// Versión de SQLCipher que informa el motor.
     pub(crate) fn cipher_version(&self) -> String {
         self.connection
@@ -52,7 +52,7 @@ fn frozen(rows: &[(&str, &str)]) -> Vec<sealedlines_protocol::FrozenLine> {
         })
         .collect()
 }
-fn user_version(vault: &Vault) -> u32 {
+fn user_version<M: Side>(vault: &Vault<M>) -> u32 {
     vault
         .connection
         .pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))
@@ -60,14 +60,14 @@ fn user_version(vault: &Vault) -> u32 {
 }
 
 /// Almacén del lector recién creado con un expediente sintético guardado.
-fn viewer_vault(path: &Path) -> (Vault, ViewerCase) {
-    let mut vault = Vault::create(path, Mode::Viewer, phrase()).unwrap();
+fn viewer_vault(path: &Path) -> (ViewerVault, ViewerCase) {
+    let mut vault = ViewerVault::create(path, phrase()).unwrap();
     let viewer = synthetic_viewer();
     vault.save_viewer(&viewer, None).unwrap();
     (vault, viewer)
 }
 /// Cotejo guardado del expediente `id`.
-fn stored_comparison(vault: &Vault, id: &str) -> Comparison {
+fn stored_comparison(vault: &ViewerVault, id: &str) -> Comparison {
     vault.load_viewer(id).unwrap().comparison()
 }
 // --- Registro de diagnóstico ---
@@ -121,10 +121,10 @@ fn synthetic_viewer() -> ViewerCase {
 }
 
 /// Directorio privado con un almacén de la fuente recién creado y abierto.
-fn source_vault() -> (tempfile::TempDir, std::path::PathBuf, Vault) {
+fn source_vault() -> (tempfile::TempDir, std::path::PathBuf, SourceVault) {
     let temp = private_temp();
     let path = temp.path().join("source.db");
-    let vault = Vault::create(&path, Mode::Source, phrase()).unwrap();
+    let vault = SourceVault::create(&path, phrase()).unwrap();
     (temp, path, vault)
 }
 

@@ -52,7 +52,7 @@ fn projection_cases_has_next_is_what_the_store_returns_for_the_next_page() {
         (100, [(100, false), (0, false)]),
         (101, [(100, true), (1, false)]),
     ] {
-        let vault = probe::store(&mut desk.controller);
+        let vault = probe::source_store(&mut desk.controller);
         let already = vault.list_cases(0).unwrap().len();
         // Cada destinatario lleva su rótulo: el almacén no admite repetidos.
         for number in already..stored {
@@ -128,7 +128,8 @@ fn projection_label_of_the_maximum_length_is_accepted() {
 }
 
 /// La interfaz no valida el borrador: sin rótulo, con uno demasiado largo o
-/// sin posiciones lo rechaza el núcleo, con un mensaje que lo explica.
+/// sin posiciones lo rechaza el núcleo, con el mismo código que deja en el
+/// registro.
 #[test]
 fn projection_draft_the_interface_did_not_validate_is_refused_by_the_core() {
     let limits = Limits::CORE;
@@ -138,7 +139,7 @@ fn projection_draft_the_interface_did_not_validate_is_refused_by_the_core() {
         (String::new(), vec![1]),
         ("Destino ficticio".into(), vec![]),
     ] {
-        assert_eq!(preview(label, slots), Some("UI_INPUT"));
+        assert_eq!(preview(label, slots), Some("PROTO_DRAFT"));
     }
 }
 

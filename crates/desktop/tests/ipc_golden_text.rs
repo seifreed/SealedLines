@@ -96,6 +96,7 @@ const REFUSALS: [Refusal; 73] = [
     Refusal::RepeatPhrase,
     Refusal::ConfirmWipe,
     Refusal::ConfirmDelete,
+    Refusal::MonitorUnavailable,
     Refusal::Directory,
     Refusal::PhrasePolicy {
         min_chars: 15,
@@ -103,7 +104,6 @@ const REFUSALS: [Refusal; 73] = [
     },
     Refusal::DemoNoRequest,
     Refusal::DemoNoDelivery,
-    Refusal::DemoPrepare,
     Refusal::DemoNotGranted,
     Refusal::DemoVerifier,
     Refusal::Format,
@@ -166,7 +166,7 @@ fn enumerated(refusal: Refusal) {
         Refusal::PageOutOfRange | Refusal::UnreadableFile | Refusal::OnlyRequests => {}
         Refusal::OnlyDeliveries | Refusal::RepeatPhrase | Refusal::ConfirmWipe => {}
         Refusal::Directory | Refusal::PhrasePolicy { .. } | Refusal::LabelTaken => {}
-        Refusal::DemoNoRequest | Refusal::DemoNoDelivery | Refusal::DemoPrepare => {}
+        Refusal::DemoNoRequest | Refusal::DemoNoDelivery => {}
         Refusal::DemoNotGranted | Refusal::DemoVerifier | Refusal::Format => {}
         Refusal::Version | Refusal::Limit | Refusal::Profile | Refusal::Internal => {}
         Refusal::Signature | Refusal::UnknownReceipt | Refusal::ReceiptConflict => {}
@@ -182,7 +182,7 @@ fn enumerated(refusal: Refusal) {
         Refusal::VaultEngine | Refusal::VaultMode | Refusal::VaultBusy => {}
         Refusal::VaultWrite | Refusal::VaultWipe | Refusal::VaultWipeResidue => {}
         Refusal::DuressCurrent | Refusal::DuressSame | Refusal::DuressWrite => {}
-        Refusal::ConfirmDelete => {}
+        Refusal::ConfirmDelete | Refusal::MonitorUnavailable => {}
     }
 }
 
@@ -190,7 +190,7 @@ fn enumerated(refusal: Refusal) {
 fn ipc_golden_refusals() {
     assert_eq!(
         token(REFUSALS.as_slice()),
-        r#"[{"key":"no_mode"},{"key":"other_mode"},{"key":"unlock_first"},{"key":"lock_first"},{"key":"no_import"},{"key":"no_demo"},{"key":"no_case"},{"key":"no_range"},{"key":"no_codes"},{"key":"review_range"},{"key":"review_selection"},{"key":"review_draft"},{"key":"label_taken"},{"key":"review_request"},{"key":"review_delivery"},{"key":"wrong_preview"},{"key":"reopen_scanner"},{"key":"page_out_of_range"},{"key":"unreadable_file"},{"key":"only_requests"},{"key":"only_deliveries"},{"key":"repeat_phrase"},{"key":"confirm_wipe"},{"key":"confirm_delete"},{"key":"directory"},{"key":"phrase_policy","args":{"min_chars":15,"max_bytes":512}},{"key":"demo_no_request"},{"key":"demo_no_delivery"},{"key":"demo_prepare"},{"key":"demo_not_granted"},{"key":"demo_verifier"},{"key":"format"},{"key":"version"},{"key":"limit"},{"key":"profile"},{"key":"internal"},{"key":"signature"},{"key":"unknown_receipt"},{"key":"receipt_conflict"},{"key":"compare_mismatch"},{"key":"request_mismatch"},{"key":"already_exposed"},{"key":"consent_required"},{"key":"filler"},{"key":"import_input"},{"key":"import_size","args":{"max_mebibytes":10}},{"key":"import_encoding"},{"key":"import_header"},{"key":"import_count","args":{"max_records":50000}},{"key":"import_range","args":{"max_messages":256}},{"key":"import_barrier"},{"key":"import_participants","args":{"max_participants":26}},{"key":"import_review"},{"key":"import_date_order"},{"key":"import_json"},{"key":"codes_empty"},{"key":"codes_too_large"},{"key":"codes_frame"},{"key":"codes_version"},{"key":"codes_foreign"},{"key":"codes_digest"},{"key":"codes_image"},{"key":"vault_exists"},{"key":"vault_unopenable"},{"key":"vault_engine"},{"key":"vault_mode"},{"key":"vault_busy"},{"key":"vault_write"},{"key":"vault_wipe"},{"key":"vault_wipe_residue"},{"key":"duress_current"},{"key":"duress_same"},{"key":"duress_write"}]"#
+        r#"[{"key":"no_mode"},{"key":"other_mode"},{"key":"unlock_first"},{"key":"lock_first"},{"key":"no_import"},{"key":"no_demo"},{"key":"no_case"},{"key":"no_range"},{"key":"no_codes"},{"key":"review_range"},{"key":"review_selection"},{"key":"review_draft"},{"key":"label_taken"},{"key":"review_request"},{"key":"review_delivery"},{"key":"wrong_preview"},{"key":"reopen_scanner"},{"key":"page_out_of_range"},{"key":"unreadable_file"},{"key":"only_requests"},{"key":"only_deliveries"},{"key":"repeat_phrase"},{"key":"confirm_wipe"},{"key":"confirm_delete"},{"key":"monitor_unavailable"},{"key":"directory"},{"key":"phrase_policy","args":{"min_chars":15,"max_bytes":512}},{"key":"demo_no_request"},{"key":"demo_no_delivery"},{"key":"demo_not_granted"},{"key":"demo_verifier"},{"key":"format"},{"key":"version"},{"key":"limit"},{"key":"profile"},{"key":"internal"},{"key":"signature"},{"key":"unknown_receipt"},{"key":"receipt_conflict"},{"key":"compare_mismatch"},{"key":"request_mismatch"},{"key":"already_exposed"},{"key":"consent_required"},{"key":"filler"},{"key":"import_input"},{"key":"import_size","args":{"max_mebibytes":10}},{"key":"import_encoding"},{"key":"import_header"},{"key":"import_count","args":{"max_records":50000}},{"key":"import_range","args":{"max_messages":256}},{"key":"import_barrier"},{"key":"import_participants","args":{"max_participants":26}},{"key":"import_review"},{"key":"import_date_order"},{"key":"import_json"},{"key":"codes_empty"},{"key":"codes_too_large"},{"key":"codes_frame"},{"key":"codes_version"},{"key":"codes_foreign"},{"key":"codes_digest"},{"key":"codes_image"},{"key":"vault_exists"},{"key":"vault_unopenable"},{"key":"vault_engine"},{"key":"vault_mode"},{"key":"vault_busy"},{"key":"vault_write"},{"key":"vault_wipe"},{"key":"vault_wipe_residue"},{"key":"duress_current"},{"key":"duress_same"},{"key":"duress_write"}]"#
     );
     REFUSALS.into_iter().for_each(enumerated);
 }
@@ -233,18 +233,16 @@ fn ipc_golden_rejections() {
         Rejection::UnauthorizedWindow,
         Rejection::TaskFailed,
         Rejection::ControllerPoisoned,
-        Rejection::MonitorUnavailable,
     ];
     assert_eq!(
         token(rejections),
-        r#"[{"key":"unauthorized_window"},{"key":"task_failed"},{"key":"controller_poisoned"},{"key":"monitor_unavailable"}]"#
+        r#"[{"key":"unauthorized_window"},{"key":"task_failed"},{"key":"controller_poisoned"}]"#
     );
     for rejection in rejections {
         match rejection {
             Rejection::UnauthorizedWindow
             | Rejection::TaskFailed
-            | Rejection::ControllerPoisoned
-            | Rejection::MonitorUnavailable => {}
+            | Rejection::ControllerPoisoned => {}
         }
     }
 }

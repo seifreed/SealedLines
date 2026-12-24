@@ -89,7 +89,6 @@ impl SourceCase {
     /// Recupera un expediente guardado repitiendo toda la verificación: nada
     /// de la instantánea se da por bueno.
     pub fn restore(bytes: &[u8]) -> Result<Self, Error> {
-        let started = crate::metrics::start();
         let snapshot = read_snapshot(bytes)?;
         let key = restore_key(&snapshot.private_der)?;
         let receipt = read_receipt(&snapshot.full)?;
@@ -139,7 +138,6 @@ impl SourceCase {
             positions = result.exposed.len(),
             count = result.grants.len(),
             bytes = bytes.len(),
-            duration_ms = started.elapsed_ms(),
             "Expediente de emisión restaurado y comprobado de nuevo"
         );
         Ok(result)

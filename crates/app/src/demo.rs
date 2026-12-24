@@ -3,7 +3,8 @@
 //! No usa almacén ni archivos.
 use super::ports::Clock;
 use sealedlines_protocol::{
-    Decision, Error, FrozenLine, SourceCase, ViewerCase, VisibleLine, altered_copy, verify_initial,
+    Decision, Entropy, Error, FrozenLine, SourceCase, ViewerCase, VisibleLine, altered_copy,
+    verify_initial,
 };
 
 /// Mensaje del tramo que se entrega al principio y mensaje que el lector pide
@@ -54,8 +55,6 @@ pub enum DemoError {
     NoRequest,
     /// No hay ninguna entrega que alterar.
     NoDelivery,
-    /// Un documento del ejemplo no es texto.
-    Encoding,
     /// Aún no se ha autorizado el contexto ficticio.
     NotGranted,
     /// El verificador aceptó una copia que debía rechazar.
@@ -129,6 +128,14 @@ fn conversation() -> Vec<FrozenLine> {
     ]
 }
 
+/// Lo que el ejemplo pide al sistema: la hora y el azar de sus emisiones.
+pub struct Instruments<'a> {
+    /// Reloj para las caducidades.
+    pub clock: &'a dyn Clock,
+    /// Fuente de azar para lo que se emite.
+    pub entropy: &'a mut dyn Entropy,
+}
+
 /// Emite la entrega inicial de un mensaje del tramo para un destinatario.
 fn deliver(source: &mut SourceCase, clock: &dyn Clock) -> Result<Vec<u8>, DemoError> {
     let delivered = source.position_of(DELIVERED_MESSAGE);
@@ -136,16 +143,18 @@ fn deliver(source: &mut SourceCase, clock: &dyn Clock) -> Result<Vec<u8>, DemoEr
     Ok(source.approve(preview, false, clock.now())?.bytes)
 }
 
-/// Un documento del ejemplo como texto para enseñarlo.
-fn text(bytes: &[u8]) -> Result<String, DemoError> {
-    String::from_utf8(bytes.to_vec()).map_err(|_| DemoError::Encoding)
+/// Un documento del ejemplo como texto para enseñarlo. Los documentos del
+/// formato son JSON, que siempre es texto.
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
 }
 
 impl Demo {
     /// Emite la conversación ficticia y entrega un mensaje al lector ficticio.
-    pub fn start(clock: &dyn Clock) -> Result<Self, DemoError> {
-        let mut source = SourceCase::new_v2(conversation(), "Ejemplo ficticio".into())?;
-        let initial = deliver(&mut source, clock)?;
+    pub fn start(tools: &mut Instruments<'_>) -> Result<Self, DemoError> {
+        let label = "Ejemplo ficticio".into();
+        let mut source = SourceCase::new_v2(conversation(), label, tools.entropy)?;
+        let initial = deliver(&mut source, tools.clock)?;
         let viewer = ViewerCase::open(verify_initial(&initial)?);
         Ok(Self {
             deliveries: vec![initial],
@@ -203,7 +212,7 @@ impl Demo {
     }
     /// Todo lo que el destinatario ficticio conoce, como texto: las entregas
     /// y, si la hay, su petición.
-    pub fn recipient_files(&self) -> Result<Vec<String>, DemoError> {
+    pub fn recipient_files(&self) -> Vec<String> {
         self.deliveries
             .iter()
             .chain(&self.request)
@@ -212,18 +221,22 @@ impl Demo {
     }
     /// Avanza el ejemplo: primero el lector pide; después la fuente decide.
     /// `decision` solo cuenta en el segundo paso.
-    pub fn step(&mut self, clock: &dyn Clock, decision: Decision) -> Result<Step, DemoError> {
+    pub fn step(
+        &mut self,
+        tools: &mut Instruments<'_>,
+        decision: Decision,
+    ) -> Result<Step, DemoError> {
         match self.stage {
-            Stage::Delivered => self.ask(clock),
-            Stage::Requested => self.answer(clock, decision),
+            Stage::Delivered => self.ask(tools),
+            Stage::Requested => self.answer(tools.clock, decision),
             Stage::Granted => Ok(Step::Idle),
         }
     }
     /// El lector pide el mensaje privado y la fuente ve lo que quedaría a la vista.
-    fn ask(&mut self, clock: &dyn Clock) -> Result<Step, DemoError> {
+    fn ask(&mut self, tools: &mut Instruments<'_>) -> Result<Step, DemoError> {
         let requested = self.source.position_of(REQUESTED_MESSAGE);
-        let request = self.viewer.make_request(requested)?;
-        let preview = self.source.preview_request(&request, clock.now())?;
+        let request = self.viewer.make_request(requested, tools.entropy)?;
+        let preview = self.source.preview_request(&request, tools.clock.now())?;
         self.request = Some(request);
         self.stage = Stage::Requested;
         Ok(Step::Asked {
@@ -247,12 +260,16 @@ impl Demo {
     }
     /// Presenta al lector ficticio una copia que debe rechazar. Su lectura
     /// no cambia.
-    pub fn check(&mut self, clock: &dyn Clock, forgery: Forgery) -> Result<(), DemoError> {
+    pub fn check(
+        &mut self,
+        tools: &mut Instruments<'_>,
+        forgery: Forgery,
+    ) -> Result<(), DemoError> {
         if self.stage != Stage::Granted {
             return Err(DemoError::NotGranted);
         }
         let bytes = match forgery {
-            Forgery::OtherReceipt => self.other_receipt(clock)?,
+            Forgery::OtherReceipt => self.other_receipt(tools)?,
             Forgery::Tampered => {
                 altered_copy(self.deliveries.last().ok_or(DemoError::NoDelivery)?)?
             }
@@ -265,12 +282,13 @@ impl Demo {
         Ok(())
     }
     /// Entrega inicial del mismo tramo para otro destinatario: otro recibo.
-    fn other_receipt(&self, clock: &dyn Clock) -> Result<Vec<u8>, DemoError> {
+    fn other_receipt(&self, tools: &mut Instruments<'_>) -> Result<Vec<u8>, DemoError> {
         let mut other = SourceCase::new_v2(
             self.source.private_lines().to_vec(),
             "Otro destinatario ficticio".into(),
+            tools.entropy,
         )?;
-        deliver(&mut other, clock)
+        deliver(&mut other, tools.clock)
     }
 }
 

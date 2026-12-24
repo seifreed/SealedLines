@@ -96,12 +96,10 @@ pub(super) fn compile_all() -> Result<Validators, Defect> {
     reason = "los esquemas van embebidos en el binario y la prueba `embedded_schemas_compile` falla si alguno no compila: aquí no llega ninguna entrada del usuario"
 )]
 static VALIDATORS: LazyLock<Validators> = LazyLock::new(|| {
-    let started = crate::metrics::start();
     let validators = compile_all().expect("Contratos integrados válidos y compilables sin red");
     tracing::debug!(
         event_name = "schema.initialized",
         count = SCHEMA_COUNT,
-        duration_ms = started.elapsed_ms(),
         "Esquemas integrados compilados"
     );
     validators

@@ -134,6 +134,8 @@ pub enum AppError {
     ModeRequired,
     /// La carpeta privada de los almacenes no se pudo preparar.
     Directory,
+    /// No hay vigilancia de sesión del sistema: no se abre ningún almacén.
+    Unwatched,
 }
 impl From<Error> for AppError {
     fn from(e: Error) -> Self {

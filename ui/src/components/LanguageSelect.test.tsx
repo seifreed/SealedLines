@@ -169,14 +169,14 @@ it("idioma: el rechazo del adaptador se lee en el idioma activo; uno irreconocib
     "en",
     openView({ type: "cases", page: 0, cases: [], has_next: false }),
   );
-  core.rejection = { key: "monitor_unavailable" };
+  core.rejection = { key: "task_failed" };
   await user.click(screen.getByRole("button", { name: "Lock" }));
   expect((await screen.findByRole("alert")).textContent).toBe(
-    CATALOGS.en.core.rejections.monitor_unavailable,
+    CATALOGS.en.core.rejections.task_failed,
   );
   await user.selectOptions(selector(), "Castellano");
   expect(screen.getByRole("alert").textContent).toBe(
-    "No está disponible el control de bloqueo del sistema",
+    "No se pudo completar la operación",
   );
   core.rejection = "Texto que el adaptador ya no envía";
   await user.click(screen.getByRole("button", { name: "Bloquear" }));

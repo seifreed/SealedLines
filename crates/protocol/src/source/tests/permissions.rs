@@ -1,6 +1,7 @@
 //! Lo que el lector puede hacer coincide con lo que hace cada operación.
 use super::*;
 use crate::RequestState::{Cancelled, Pending, Satisfied};
+use crate::test_support::TestEntropy;
 
 /// Lo que dice cada comprobación coincide con lo que hace su acción, en
 /// todas las posiciones, dentro y fuera del tramo. Devuelve cuántas acciones
@@ -12,7 +13,10 @@ fn checks_agree_with_actions(viewer: &ViewerCase) -> [usize; 3] {
         let outcomes = [
             (
                 viewer.check_request(position),
-                viewer.clone().make_request(position).map(|_| ()),
+                viewer
+                    .clone()
+                    .make_request(position, &mut TestEntropy)
+                    .map(|_| ()),
             ),
             (
                 viewer.check_cancel(position),
@@ -41,10 +45,10 @@ fn without_requests() -> (SourceCase, ViewerCase) {
 /// también la petición del 2.
 fn with_pending_and_cancelled() -> (SourceCase, ViewerCase, Vec<u8>) {
     let (source, mut viewer) = without_requests();
-    let request = viewer.make_request(2).unwrap();
-    viewer.make_request(1).unwrap();
+    let request = viewer.make_request(2, &mut TestEntropy).unwrap();
+    viewer.make_request(1, &mut TestEntropy).unwrap();
     viewer.cancel_request(1).unwrap();
-    viewer.make_request(4).unwrap();
+    viewer.make_request(4, &mut TestEntropy).unwrap();
     (source, viewer, request)
 }
 
@@ -178,8 +182,8 @@ fn permissions_previous_already_visible_has_nothing_to_request() {
 /// Lector con el 3 a la vista, el 2 pendiente y el 1 cancelado.
 fn viewer_with_requests() -> ViewerCase {
     let mut viewer = viewer_with(&[3]);
-    viewer.make_request(2).unwrap();
-    viewer.make_request(1).unwrap();
+    viewer.make_request(2, &mut TestEntropy).unwrap();
+    viewer.make_request(1, &mut TestEntropy).unwrap();
     viewer.cancel_request(1).unwrap();
     viewer
 }

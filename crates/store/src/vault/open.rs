@@ -1,6 +1,6 @@
 //! Creación y apertura: frase, carpeta privada, archivo, bloqueo y motor.
 use super::{
-    Failure, LOG_TARGET, Mode, Vault, VaultError,
+    Failure, LOG_TARGET, Mode, Side, Vault, VaultError,
     error::{io_code, sql_code},
     lock_file,
     schema::Schema,
@@ -10,6 +10,7 @@ use rusqlite::{Connection, OpenFlags};
 use sealedlines_app::phrase::Phrase;
 use std::{
     fs::{File, OpenOptions},
+    marker::PhantomData,
     path::Path,
 };
 
@@ -275,18 +276,19 @@ pub(crate) fn announce_current(mode: Mode, start: Stopwatch) {
     announce_open(mode, Schema::CURRENT, start);
 }
 
-impl Vault {
+impl<M: Side> Vault<M> {
     /// Crea un almacén nuevo en `path`, que no debe existir, cifrado con la
     /// frase, y lo entrega abierto. Si falla después de crear el archivo, lo
     /// retira: o queda un almacén completo o no queda nada.
-    pub(crate) fn create(path: &Path, mode: Mode, phrase: Phrase) -> Result<Self, VaultError> {
+    pub(crate) fn create(path: &Path, phrase: Phrase) -> Result<Self, VaultError> {
+        let mode = M::MODE;
         let start = Stopwatch::start();
         private_parent(path)?;
         // Se declara antes que el almacén: si algo falla, primero se cierra
         // la conexión y después se retira el archivo.
         let unfinished = create_store_file(path, mode)?;
         let file = lock_file(path)?;
-        let mut vault = Self::connect(path, mode, phrase.as_str(), file)?;
+        let mut vault = Self::connect(path, phrase.as_str(), file)?;
         let created = vault.initialize()?;
         vault.migrate(created)?;
         unfinished.finish();
@@ -302,13 +304,14 @@ impl Vault {
         Ok(vault)
     }
 
-    /// Abre con su frase un almacén existente del modo dado.
-    pub(crate) fn unlock(path: &Path, mode: Mode, phrase: Phrase) -> Result<Self, VaultError> {
+    /// Abre con su frase un almacén existente de este lado.
+    pub(crate) fn unlock(path: &Path, phrase: Phrase) -> Result<Self, VaultError> {
+        let mode = M::MODE;
         let start = Stopwatch::start();
         private_parent(path)?;
         check_store_file(path, mode)?;
         let file = lock_file(path)?;
-        let mut vault = Self::connect(path, mode, phrase.as_str(), file)?;
+        let mut vault = Self::connect(path, phrase.as_str(), file)?;
         let stored = vault.stored_schema()?;
         vault.check_identity()?;
         vault.migrate(stored)?;
@@ -317,7 +320,8 @@ impl Vault {
         Ok(vault)
     }
 
-    fn connect(path: &Path, mode: Mode, phrase: &str, file: File) -> Result<Self, VaultError> {
+    fn connect(path: &Path, phrase: &str, file: File) -> Result<Self, VaultError> {
+        let mode = M::MODE;
         let connection = open_engine(path)?;
         require_cipher(&connection, phrase)?;
         // Primera lectura cifrada: falla igual con una frase incorrecta que con un
@@ -339,7 +343,7 @@ impl Vault {
         Ok(Self {
             connection,
             _lock: file,
-            mode,
+            side: PhantomData,
             open: false,
         })
     }

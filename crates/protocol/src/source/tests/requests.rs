@@ -1,19 +1,20 @@
 //! Peticiones y ampliaciones: repetir, cancelar, reactivar, duplicar y reutilizar.
 use super::*;
+use crate::test_support::TestEntropy;
 
 /// V15: pedir dos veces la misma posición es la misma petición.
 #[test]
 fn request_repeated_is_the_same_request() {
     let (_, mut viewer, _) = delivered(3, &[3]);
-    let request = viewer.make_request(2).unwrap();
-    assert_eq!(viewer.make_request(2).unwrap(), request);
+    let request = viewer.make_request(2, &mut TestEntropy).unwrap();
+    assert_eq!(viewer.make_request(2, &mut TestEntropy).unwrap(), request);
 }
 
 /// V17: la fuente ve lo que quedaría a la vista en total.
 #[test]
 fn request_preview_shows_the_cumulative_positions() {
     let (source, mut viewer, _) = delivered(3, &[3]);
-    let request = viewer.make_request(2).unwrap();
+    let request = viewer.make_request(2, &mut TestEntropy).unwrap();
     let preview = source.preview_request_now(&request).unwrap();
     assert_eq!(preview.cumulative(), &[2, 3]);
 }
@@ -21,7 +22,7 @@ fn request_preview_shows_the_cumulative_positions() {
 /// Lector que canceló su petición del 2 después de que la fuente la concediera.
 fn cancelled_after_grant() -> (ViewerCase, Vec<u8>, Vec<u8>) {
     let (mut source, mut viewer, _) = delivered(3, &[3]);
-    let request = viewer.make_request(2).unwrap();
+    let request = viewer.make_request(2, &mut TestEntropy).unwrap();
     let grant = grant_of(&mut source, &request, APPROVE);
     viewer.cancel_request(2).unwrap();
     (viewer, request, grant)
@@ -32,7 +33,10 @@ fn cancelled_after_grant() -> (ViewerCase, Vec<u8>, Vec<u8>) {
 fn grant_of_a_cancelled_request_is_rejected() {
     let (mut viewer, _, grant) = cancelled_after_grant();
     assert_eq!(viewer.incorporate(&grant), Err(Error::RequestMismatch));
-    assert_eq!(viewer.make_request(2), Err(Error::RequestMismatch));
+    assert_eq!(
+        viewer.make_request(2, &mut TestEntropy),
+        Err(Error::RequestMismatch)
+    );
 }
 
 /// V15: reactivada, es la misma petición y acepta el mismo archivo.
@@ -40,7 +44,7 @@ fn grant_of_a_cancelled_request_is_rejected() {
 fn reactivated_request_keeps_its_id_and_accepts_the_same_grant() {
     let (mut viewer, request, grant) = cancelled_after_grant();
     viewer.reactivate_request(2).unwrap();
-    assert_eq!(viewer.make_request(2).unwrap(), request);
+    assert_eq!(viewer.make_request(2, &mut TestEntropy).unwrap(), request);
     assert_eq!(viewer.incorporate(&grant), Ok(ImportResult::Applied));
 }
 
@@ -49,7 +53,7 @@ fn reactivated_request_keeps_its_id_and_accepts_the_same_grant() {
 #[test]
 fn grant_incorporated_twice_changes_nothing_the_second_time() {
     let (mut source, mut viewer, _) = delivered(3, &[3]);
-    let request = viewer.make_request(2).unwrap();
+    let request = viewer.make_request(2, &mut TestEntropy).unwrap();
     let grant = grant_of(&mut source, &request, APPROVE);
     assert_eq!(viewer.incorporate(&grant), Ok(ImportResult::Applied));
     assert_eq!(viewer.incorporate(&grant), Ok(ImportResult::AlreadyApplied));
@@ -63,7 +67,7 @@ fn grant_incorporated_twice_changes_nothing_the_second_time() {
 #[test]
 fn grant_can_be_exported_again_by_its_request() {
     let (mut source, mut viewer, _) = delivered(3, &[3]);
-    let request = viewer.make_request(2).unwrap();
+    let request = viewer.make_request(2, &mut TestEntropy).unwrap();
     let grant = grant_of(&mut source, &request, APPROVE);
     assert_eq!(
         source.retry_export(Some(&request_id(&request))).unwrap(),
@@ -74,7 +78,7 @@ fn grant_can_be_exported_again_by_its_request() {
 /// Fuente que denegó la petición del 1, esa petición y la misma con otra posición.
 fn denied_request() -> (SourceCase, Vec<u8>, Vec<u8>) {
     let (mut source, mut viewer, _) = delivered(3, &[3]);
-    let request = viewer.make_request(1).unwrap();
+    let request = viewer.make_request(1, &mut TestEntropy).unwrap();
     source
         .decide_now(
             source.preview_request_now(&request).unwrap(),
@@ -122,8 +126,8 @@ fn v14_request_id_cannot_be_reused_after_restoring_the_source() {
 /// 2 y su petición.
 fn two_grants() -> (SourceCase, ViewerCase, [Vec<u8>; 4]) {
     let (mut source, mut viewer, initial) = delivered(3, &[3]);
-    let request_one = viewer.make_request(1).unwrap();
-    let request_two = viewer.make_request(2).unwrap();
+    let request_one = viewer.make_request(1, &mut TestEntropy).unwrap();
+    let request_two = viewer.make_request(2, &mut TestEntropy).unwrap();
     let grant_two = grant_of(&mut source, &request_two, APPROVE);
     let grant_one = grant_of(&mut source, &request_one, APPROVE_ALL);
     let files = [initial, grant_one, grant_two, request_two];

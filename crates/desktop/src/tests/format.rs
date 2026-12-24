@@ -78,6 +78,6 @@ fn accept(desk: &mut Desk, file: &std::path::Path) -> View {
 }
 /// Versión de formato del expediente de la fuente tal como está guardado.
 fn stored_format(desk: &mut Desk, id: &str) -> u8 {
-    let store = probe::store(&mut desk.controller);
+    let store = probe::source_store(&mut desk.controller);
     store.load_source(id).unwrap().format_version()
 }

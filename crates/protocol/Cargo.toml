@@ -23,15 +23,14 @@ regex.workspace = true
 unicode-normalization.workspace = true
 zeroize.workspace = true
 tracing.workspace = true
-qrcode.workspace = true
-rqrr.workspace = true
-rand = "=0.10.5"
+rand = { version = "=0.10.5", default-features = false, features = ["std_rng"] }
+getrandom = { version = "=0.4.4", optional = true }
 
 [features]
-# Candado de las pruebas, lectura del reloj y dibujo de códigos para las
-# pruebas de este crate y de los que dependen de él. Solo se activa desde
+# Soporte de las pruebas de este crate y de los que dependen de él: emisión
+# v1, reparto fijado y una fuente de azar del sistema. Solo se activa desde
 # dev-dependencies.
-testing = []
+testing = ["dep:getrandom"]
 
 # Los ejemplos generan material ficticio con el soporte de pruebas (emisión
 # v1, reparto fijado, hora del sistema): no se compilan sin `testing`, que

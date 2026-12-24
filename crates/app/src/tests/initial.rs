@@ -2,9 +2,10 @@
 use super::bench::{Bench, three_lines};
 use crate::{
     AppError, ExportResult, Output,
-    initial::{commit_initial, preview_chosen, preview_initial},
-    ports::CaseStore as _,
+    initial::{preview_chosen, preview_initial},
+    ports::CaseIndex as _,
 };
+use sealedlines_protocol::test_support::TestEntropy;
 use sealedlines_protocol::{
     Error,
     test_support::{FormatVersion as _, ReceiptLayout as _, issue_v2_at},
@@ -69,8 +70,14 @@ fn initial_choice_inside_the_draft_is_translated_wherever_the_range_starts() {
 fn initial_use_case_rejects_a_choice_outside_the_draft() {
     let bench = Bench::new();
     let draft = three_lines;
-    let refused = preview_initial(&bench.clock, draft(), "Destino".into(), &[4]);
-    assert!(matches!(refused, Err(Error::Draft)));
+    let refused = preview_initial(
+        &bench.clock,
+        &mut TestEntropy,
+        draft(),
+        "Destino".into(),
+        &[4],
+    );
+    assert!(matches!(refused, Err(AppError::Protocol(Error::Draft))));
 }
 
 /// Banco con una primera entrega ya escrita. Devuelve también su identificador.
@@ -91,13 +98,7 @@ fn initial_label_of_another_case_is_refused_before_signing_anything() {
     let (mut bench, receipt_id) = with_a_first_delivery();
     let second = Path::new("/intercambio/segunda.slines");
     let (source, preview) = bench.reviewed();
-    let refused = commit_initial(
-        &mut bench.ports(),
-        source,
-        preview,
-        Some(Output::File(second)),
-        false,
-    );
+    let refused = bench.issue(source, preview, Some(Output::File(second)), false);
     assert_eq!(refused, Err(AppError::LabelTaken));
     assert_eq!(bench.files.contents(second), None);
     let listed = bench.store.list_cases(0).unwrap();
@@ -111,6 +112,6 @@ fn initial_label_of_another_case_is_refused_before_signing_anything() {
 fn initial_cancelled_with_a_taken_label_checks_nothing() {
     let (mut bench, _) = with_a_first_delivery();
     let (source, preview) = bench.reviewed();
-    let cancelled = commit_initial(&mut bench.ports(), source, preview, None, false);
+    let cancelled = bench.issue(source, preview, None, false);
     assert_eq!(cancelled, Ok(ExportResult::Cancelled));
 }

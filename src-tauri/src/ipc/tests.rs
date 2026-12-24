@@ -18,10 +18,12 @@ fn scratch_root() -> PathBuf {
 
 /// Estado compartido recién arrancado: bloqueado, con la vigilancia lista y sin lector.
 fn shared_over(root: PathBuf) -> Shared {
+    let watch = WatchFlag::default();
+    watch.set(true);
     Shared {
-        controller: Mutex::new(controller(root)),
+        controller: Mutex::new(controller(root, watch.clone())),
         revoked: AtomicBool::new(false),
-        monitor_ready: AtomicBool::new(true),
+        watch,
         poison_logged: AtomicBool::new(false),
         reader_open: AtomicBool::new(false),
         exports: None,

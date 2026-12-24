@@ -69,12 +69,12 @@ const refusals: Catalog["core"]["refusals"] = {
   repeat_phrase: "Errepikatu pasaesaldia biltegia sortzeko",
   confirm_wipe: "Berretsi ezabaketa jarraitzeko",
   confirm_delete: "Berretsi espediente hau ezabatu nahi duzula",
+  monitor_unavailable: "Sistemaren blokeoaren kontrola ez dago erabilgarri",
   directory: "Ezin da direktorio pribatua prestatu",
   phrase_policy:
     "Berrikusi pasaesaldia eta haren berrespena ({min_chars} karakteretik {max_bytes} bytera)",
   demo_no_request: "Eskaera falta da",
   demo_no_delivery: "Entrega falta da",
-  demo_prepare: "Ezin izan da adibidea prestatu",
   demo_not_granted: "Baimendu lehenik fikziozko testuingurua",
   demo_verifier: "Saiakuntzak ez dio baliozko irakurketari eutsi",
   format: "Ezin da entrega hau irakurri",
@@ -138,7 +138,6 @@ const rejections: Catalog["core"]["rejections"] = {
   unauthorized_window: "Baimenik gabeko leihoa",
   task_failed: "Ezin izan da eragiketa osatu",
   controller_poisoned: "Berrabiarazi aplikazioa",
-  monitor_unavailable: "Sistemaren blokeoaren kontrola ez dago erabilgarri",
 };
 
 const warnings: Catalog["core"]["warnings"] = {

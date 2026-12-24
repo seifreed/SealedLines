@@ -1,7 +1,7 @@
 //! El almacén en memoria cumple la misma restricción que el real: guardar
 //! dos expedientes con la misma etiqueta falla.
 use super::bench::Bench;
-use crate::ports::{CaseStore as _, Clock as _};
+use crate::ports::{Clock as _, SourceStore as _};
 use sealedlines_protocol::SourceCase;
 
 /// Expediente emitido con la etiqueta «Destino ficticio».

@@ -17,6 +17,8 @@ pub(super) const UI_LOCKED: &str = "UI_LOCKED";
 pub(super) const UI_INPUT: &str = "UI_INPUT";
 /// La vista de consentimiento falta, caducó o no es la que se decide.
 pub(super) const UI_TICKET: &str = "UI_TICKET";
+/// No hay vigilancia de sesión del sistema.
+const UI_MONITOR: &str = "UI_MONITOR";
 /// No se pudo preparar el directorio privado.
 const UI_DIRECTORY: &str = "UI_DIRECTORY";
 /// El archivo de intercambio es de un tipo que este modo no abre.
@@ -154,6 +156,7 @@ impl From<AppError> for Failure {
             AppError::PageOutOfRange => fail(UI_INPUT, Refusal::PageOutOfRange),
             AppError::ModeRequired => no_mode(),
             AppError::Directory => fail(UI_DIRECTORY, Refusal::Directory),
+            AppError::Unwatched => fail(UI_MONITOR, Refusal::MonitorUnavailable),
         }
     }
 }
@@ -177,7 +180,6 @@ impl From<DemoError> for Failure {
             DemoError::Protocol(error) => error.into(),
             DemoError::NoRequest => fail(DEMO_INTERNAL, Refusal::DemoNoRequest),
             DemoError::NoDelivery => fail(DEMO_INTERNAL, Refusal::DemoNoDelivery),
-            DemoError::Encoding => fail(DEMO_INTERNAL, Refusal::DemoPrepare),
             DemoError::NotGranted => fail(UI_STATE, Refusal::DemoNotGranted),
             DemoError::VerifierAccepted => fail(DEMO_VERIFIER, Refusal::DemoVerifier),
         }

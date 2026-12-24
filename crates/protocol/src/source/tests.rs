@@ -4,8 +4,8 @@ use crate::{
     Decision, Error, FrozenLine, ImportResult, ViewerCase, VisibleLine,
     entropy::uniform,
     test_support::{
-        Document, FormatVersion as _, ReceiptLayout as _, SystemTimed as _, issue_v1, read_compact,
-        read_document,
+        Document, FormatVersion as _, ReceiptLayout as _, SystemTimed as _, TestEntropy, issue_v1,
+        read_compact, read_document,
     },
     verify_initial,
 };
@@ -55,7 +55,8 @@ fn source_v2(n: u16, offset: Option<u16>) -> SourceCase {
             })
             .collect(),
         "Destino de prueba".into(),
-        offset.unwrap_or_else(|| uniform(padded_slack(n))),
+        offset.unwrap_or_else(|| uniform(&mut TestEntropy, padded_slack(n)).unwrap()),
+        &mut TestEntropy,
     )
     .unwrap()
 }

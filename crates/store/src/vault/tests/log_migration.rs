@@ -5,7 +5,7 @@ use super::*;
 fn store_at_schema_two() -> (tempfile::TempDir, std::path::PathBuf) {
     let temp = private_temp();
     let path = temp.path().join("viewer.db");
-    let vault = Vault::create(&path, Mode::Viewer, phrase()).unwrap();
+    let vault = ViewerVault::create(&path, phrase()).unwrap();
     vault
         .connection
         .execute_batch("DROP TABLE outbox; PRAGMA user_version=2;")
@@ -18,7 +18,7 @@ fn store_at_schema_two() -> (tempfile::TempDir, std::path::PathBuf) {
 fn log_migration_on_open_reports_schema_versions_and_duration() {
     let _serial = TEST_LOCK.lock();
     let (_temp, path) = store_at_schema_two();
-    let (_vault, events) = capture(|| Vault::unlock(&path, Mode::Viewer, phrase()).unwrap());
+    let (_vault, events) = capture(|| ViewerVault::unlock(&path, phrase()).unwrap());
     assert_clean(&events);
     let migrated = named(&events, "vault.migrate");
     assert_eq!(migrated.len(), 1);
@@ -34,7 +34,7 @@ fn log_migration_on_open_reports_schema_versions_and_duration() {
 fn log_migration_of_a_store_already_current_is_silent() {
     let _serial = TEST_LOCK.lock();
     let (_temp, path) = store_at_schema_two();
-    let mut vault = Vault::unlock(&path, Mode::Viewer, phrase()).unwrap();
+    let mut vault = ViewerVault::unlock(&path, phrase()).unwrap();
     let (result, events) = capture(|| vault.migrate(vault.stored_schema().unwrap()));
     assert_eq!(result, Ok(()));
     assert!(events.is_empty());
@@ -45,7 +45,7 @@ fn log_migration_of_a_store_already_current_is_silent() {
 fn log_migration_that_fails_is_one_error_with_step_versions_and_kind() {
     let _serial = TEST_LOCK.lock();
     let (_temp, path) = store_at_schema_two();
-    let mut vault = Vault::unlock(&path, Mode::Viewer, phrase()).unwrap();
+    let mut vault = ViewerVault::unlock(&path, phrase()).unwrap();
     vault
         .connection
         .execute_batch("PRAGMA user_version=1;")

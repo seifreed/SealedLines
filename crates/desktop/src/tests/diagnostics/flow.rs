@@ -28,7 +28,7 @@ fn assert_every_action_was_an_operation(recorder: &Recorder) {
     assert_eq!(recorder.operations, expected);
 }
 
-/// Transiciones del controlador presentes en el flujo.
+/// Transiciones presentes en el flujo, cada una anunciada por quien la decide.
 fn assert_controller_transitions(recorder: &Recorder) {
     for name in [
         "session.select_mode",
@@ -37,18 +37,18 @@ fn assert_controller_transitions(recorder: &Recorder) {
         "vault.lock",
         "import.started",
         "import.review_page",
-        "import.range_accepted",
+        "import.accepted",
         "consent.ticket_issued",
         "consent.ticket_rejected",
         "consent.decided",
         "exchange.opened",
         "delivery.accepted",
         "delivery.export_cancelled",
-        "request.created",
+        "request.prepared",
         "request.cancelled",
         "request.reactivated",
         "receipt.compared",
-        "case.deleted",
+        "case.delete",
         "codes.scan_started",
         "codes.scan_cancelled",
         "demo.started",
@@ -68,7 +68,7 @@ fn assert_controller_transitions(recorder: &Recorder) {
         results("import.started", "result"),
         ["\"cancelled\"", "\"selected\""]
     );
-    assert_eq!(results("import.range_accepted", "rows"), ["3"]);
+    assert_eq!(results("import.accepted", "rows"), ["3"]);
     assert_eq!(
         results("exchange.opened", "kind"),
         ["\"initial\"", "\"request\"", "\"grant\""]
@@ -84,7 +84,11 @@ fn assert_controller_transitions(recorder: &Recorder) {
         ["\"applied\"", "\"applied\""]
     );
     assert_eq!(results("delivery.accepted", "count"), ["1", "1"]);
-    assert_eq!(results("case.deleted", "confirmed"), ["true"]);
+    // Un hecho, un evento: el borrado lo anuncia el almacén y nadie más.
+    assert_eq!(named(&recorder.events, "case.delete").len(), 1);
+    assert!(named(&recorder.events, "case.deleted").is_empty());
+    assert!(named(&recorder.events, "import.range_accepted").is_empty());
+    assert!(named(&recorder.events, "request.created").is_empty());
     assert!(named(&recorder.events, "demo.verifier_accepted_tampered").is_empty());
 }
 

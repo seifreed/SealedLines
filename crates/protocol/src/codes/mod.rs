@@ -1,15 +1,20 @@
 //! Intercambio por códigos QR animados: los mismos bytes del archivo de
 //! intercambio, troceados en tramas. Aquí no se verifica ninguna firma: lo
-//! recompuesto entra después por el verificador de siempre.
+//! recompuesto entra después por el verificador de siempre. Tampoco se
+//! dibuja ni se lee ningún código: eso lo hace un adaptador, y aquí están
+//! las tramas y la regla de qué deja cada lectura.
 mod assembler;
 pub(crate) mod frame;
-mod qr;
+mod image;
 
 use std::fmt;
 
-pub use assembler::{Assembler, Progress, Reading};
-pub use frame::{MAX_TRANSFER, check_size};
-pub use qr::{MAX_PIXELS, Matrix, matrices, read_image};
+pub use assembler::{Assembler, Reading};
+pub use frame::{MAX_TRANSFER, check_size, split as frames};
+pub use image::{MAX_PIXELS, Matrix, check_image};
+
+#[cfg(test)]
+use assembler::Progress;
 
 /// Motivo por el que un envío por códigos no se puede preparar o leer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

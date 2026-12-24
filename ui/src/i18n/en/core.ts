@@ -67,12 +67,12 @@ const refusals: Catalog["core"]["refusals"] = {
   repeat_phrase: "Repeat the passphrase to create the vault",
   confirm_wipe: "Confirm the wipe to continue",
   confirm_delete: "Confirm that you want to delete this case file",
+  monitor_unavailable: "System lock monitoring is not available",
   directory: "The private directory cannot be prepared",
   phrase_policy:
     "Check the passphrase and its confirmation ({min_chars} characters to {max_bytes} bytes)",
   demo_no_request: "Request missing",
   demo_no_delivery: "Delivery missing",
-  demo_prepare: "The example could not be prepared",
   demo_not_granted: "Authorise the fictional context first",
   demo_verifier: "The trial did not keep the valid reading",
   format: "This delivery cannot be read",
@@ -135,7 +135,6 @@ const rejections: Catalog["core"]["rejections"] = {
   unauthorized_window: "Unauthorised window",
   task_failed: "The operation could not be completed",
   controller_poisoned: "Restart the application",
-  monitor_unavailable: "System lock monitoring is not available",
 };
 
 const warnings: Catalog["core"]["warnings"] = {

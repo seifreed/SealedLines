@@ -1,5 +1,5 @@
 //! Esquema del almacén: creación, identidad y migraciones.
-use super::{Failure, LOG_TARGET, Mode, Vault, VaultError, error::sql_code};
+use super::{Failure, LOG_TARGET, Mode, Side, Vault, VaultError, error::sql_code};
 use crate::clock::Stopwatch;
 use rusqlite::Transaction;
 
@@ -88,7 +88,7 @@ fn set_version(tx: &Transaction<'_>, schema: Schema) -> rusqlite::Result<()> {
     tx.pragma_update(None, VERSION_PRAGMA, schema.number())
 }
 
-impl Vault {
+impl<M: Side> Vault<M> {
     /// Deja en un almacén recién creado su identidad: marca, modo y el
     /// primer esquema, que es el que devuelve.
     pub(super) fn initialize(&mut self) -> Result<Schema, VaultError> {
@@ -115,7 +115,7 @@ impl Vault {
             .reported()
         })?;
         transaction
-            .execute(INSERT_META, [MARKER, self.mode.name()])
+            .execute(INSERT_META, [MARKER, M::MODE.name()])
             .map_err(|e| {
                 Failure::Write {
                     step: "create_meta",
@@ -135,7 +135,7 @@ impl Vault {
 
     /// Esquema de un almacén que se abre, si esta versión lo admite.
     pub(super) fn stored_schema(&self) -> Result<Schema, VaultError> {
-        let mode = self.mode;
+        let mode = self.mode();
         let version: u32 = self
             .connection
             .pragma_query_value(None, VERSION_PRAGMA, |r| r.get(0))
@@ -153,7 +153,7 @@ impl Vault {
 
     /// Comprueba que el archivo es un almacén de SealedLines y del modo pedido.
     pub(super) fn check_identity(&self) -> Result<(), VaultError> {
-        let mode = self.mode;
+        let mode = self.mode();
         let (marker, stored_mode): (String, String) = self
             .connection
             .query_row("SELECT marker, mode FROM meta WHERE id=1", [], |r| {

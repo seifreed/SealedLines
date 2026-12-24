@@ -12,49 +12,62 @@ pub(crate) use open::{announce_current, apply_key, phrase_opens, refuse_as_wrong
 pub(crate) use sealedlines_app::{Mode, VaultError};
 
 use rusqlite::Connection;
-use std::fs::File;
+use std::{fs::File, marker::PhantomData};
 
 /// Los eventos de los submódulos salen con el componente del módulo padre.
 const LOG_TARGET: &str = module_path!();
 
+/// Lado de la conversación de un almacén, como tipo: lo que solo vale para
+/// la fuente o para el lector se implementa para su lado y no existe para el
+/// otro, así que no hay nada que comprobar al ejecutar.
+pub(crate) trait Side {
+    /// Modo que el lado representa.
+    const MODE: Mode;
+}
+/// Lado de quien emite.
+pub(crate) struct SourceSide;
+impl Side for SourceSide {
+    const MODE: Mode = Mode::Source;
+}
+/// Lado de quien comprueba.
+pub(crate) struct ViewerSide;
+impl Side for ViewerSide {
+    const MODE: Mode = Mode::Viewer;
+}
+
+/// Almacén cifrado de la fuente.
+pub(crate) type SourceVault = Vault<SourceSide>;
+/// Almacén cifrado del lector.
+pub(crate) type ViewerVault = Vault<ViewerSide>;
+
 /// Almacén cifrado de un modo, abierto y con el bloqueo de sesión tomado. Al
 /// soltarlo se cierra.
-pub(crate) struct Vault {
+pub(crate) struct Vault<M: Side> {
     /// Conexión SQLCipher con la clave ya entregada.
     connection: Connection,
     /// Bloqueo de sesión: vive lo que el almacén.
     _lock: File,
-    /// Modo al que pertenece.
-    mode: Mode,
+    /// Lado al que pertenece.
+    side: PhantomData<M>,
     // Solo un almacén que llegó a entregarse abierto anuncia su cierre.
     open: bool,
 }
-impl Drop for Vault {
+impl<M: Side> Drop for Vault<M> {
     fn drop(&mut self) {
         if self.open {
             tracing::info!(
                 target: LOG_TARGET,
                 event_name = "vault.close",
-                mode = self.mode.name(),
+                mode = self.mode().name(),
                 "Almacén cerrado"
             );
         }
     }
 }
-impl Vault {
-    /// El almacén solo guarda y carga expedientes de su modo.
-    pub(crate) fn require(&self, mode: Mode) -> Result<(), VaultError> {
-        if self.mode != mode {
-            tracing::warn!(
-                target: LOG_TARGET,
-                event_name = "vault.mode_mismatch",
-                mode = self.mode.name(),
-                error_code = VaultError::Mode.code(),
-                "La operación pertenece al otro modo del almacén"
-            );
-            return Err(VaultError::Mode);
-        }
-        Ok(())
+impl<M: Side> Vault<M> {
+    /// Modo al que pertenece.
+    pub(crate) fn mode(&self) -> Mode {
+        M::MODE
     }
 }
 

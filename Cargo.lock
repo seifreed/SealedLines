@@ -3231,6 +3231,7 @@ dependencies = [
  "rightkit-power",
  "sealedlines-desktop",
  "sealedlines-diagnostics",
+ "sealedlines-qr",
  "sealedlines-store",
  "serde",
  "tauri",
@@ -3245,6 +3246,7 @@ name = "sealedlines-app"
 version = "0.1.0"
 dependencies = [
  "sealedlines-app",
+ "sealedlines-diagnostics",
  "sealedlines-protocol",
  "tracing",
  "zeroize",
@@ -3258,6 +3260,7 @@ dependencies = [
  "sealedlines-app",
  "sealedlines-diagnostics",
  "sealedlines-protocol",
+ "sealedlines-qr",
  "sealedlines-store",
  "serde",
  "serde_json",
@@ -3286,7 +3289,9 @@ name = "sealedlines-mobile"
 version = "0.1.0"
 dependencies = [
  "jni 0.22.5",
+ "sealedlines-app",
  "sealedlines-protocol",
+ "sealedlines-qr",
  "serde",
  "serde_json",
 ]
@@ -3297,13 +3302,12 @@ version = "0.1.0"
 dependencies = [
  "affinidi-sd-jwt",
  "base64 0.23.1",
+ "getrandom 0.4.4",
  "jsonschema",
  "jsonwebtoken",
  "p256",
- "qrcode",
  "rand",
  "regex",
- "rqrr",
  "sealedlines-diagnostics",
  "sealedlines-protocol",
  "serde",
@@ -3315,9 +3319,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "sealedlines-qr"
+version = "0.1.0"
+dependencies = [
+ "qrcode",
+ "rqrr",
+ "sealedlines-app",
+ "sealedlines-protocol",
+]
+
+[[package]]
 name = "sealedlines-store"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.4.4",
  "libc",
  "rusqlite",
  "sealedlines-app",

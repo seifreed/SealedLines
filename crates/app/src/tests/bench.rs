@@ -1,12 +1,13 @@
 //! Banco de los casos de uso de la fuente: almacén, archivos y reloj, todo en memoria.
 use crate::{
-    ExportResult, Mode, OperationId, Output, ReservedOutput,
+    AppError, ExportResult, Mode, OperationId, Output, ReservedOutput,
+    drafting::Drafting,
     initial::{commit_initial, preview_initial},
-    ports::Exchange,
+    ports::{AnyStore, Exchange, SourceStore},
     retry::retry_export,
     test_support::{FakeClock, MemoryFiles, MemoryStore},
 };
-use sealedlines_protocol::{FrozenLine, SourceCase, SourcePreview};
+use sealedlines_protocol::{FrozenLine, SourceCase, SourcePreview, test_support::TestEntropy};
 use std::path::Path;
 
 /// Almacén de la fuente, archivos y reloj, todo en memoria.
@@ -14,6 +15,7 @@ pub(super) struct Bench {
     pub(super) store: MemoryStore,
     pub(super) files: MemoryFiles,
     pub(super) clock: FakeClock,
+    pub(super) entropy: TestEntropy,
 }
 /// Borrador ficticio de tres mensajes.
 pub(super) fn three_lines() -> Vec<FrozenLine> {
@@ -30,34 +32,56 @@ impl Bench {
             store: MemoryStore::new(Mode::Source),
             files: MemoryFiles::default(),
             clock: FakeClock::new(),
+            entropy: TestEntropy,
         }
     }
-    pub(super) fn ports(&mut self) -> Exchange<'_> {
+    pub(super) fn ports(&mut self) -> Exchange<'_, dyn SourceStore> {
         Exchange {
             store: &mut self.store,
             files: &self.files,
             clock: &self.clock,
+            entropy: &mut self.entropy,
         }
     }
     /// Borrador ficticio de tres mensajes con la vista de entregar el tercero.
     pub(super) fn reviewed(&self) -> (SourceCase, SourcePreview) {
-        preview_initial(&self.clock, three_lines(), "Destino ficticio".into(), &[3]).unwrap()
+        let label = "Destino ficticio".into();
+        preview_initial(&self.clock, &mut TestEntropy, three_lines(), label, &[3]).unwrap()
     }
     /// Emite la entrega inicial hacia `path`.
     pub(super) fn commit(&mut self, path: &Path) -> ExportResult {
         let (source, preview) = self.reviewed();
+        self.issue(source, preview, Some(Output::File(path)), false)
+            .unwrap()
+    }
+    /// [`commit_initial`] sobre el banco, con un trabajo previo cualquiera.
+    pub(super) fn issue(
+        &mut self,
+        source: SourceCase,
+        preview: SourcePreview,
+        output: Option<Output<'_>>,
+        confirm_all: bool,
+    ) -> Result<ExportResult, AppError> {
+        let mut drafting = Drafting::default();
+        let mut ports = self.ports();
         commit_initial(
-            &mut self.ports(),
+            &mut ports,
+            &mut drafting,
             source,
             preview,
-            Some(Output::File(path)),
-            false,
+            output,
+            confirm_all,
         )
-        .unwrap()
     }
     pub(super) fn retry(&mut self, id: &str, path: &Path) -> ExportResult {
+        let mut ports = Exchange {
+            store: &mut AnyStore::Source(&mut self.store),
+            files: &self.files,
+            clock: &self.clock,
+            entropy: &mut self.entropy,
+        };
         retry_export(
-            &mut self.ports(),
+            &mut ports,
             id,
             &OperationId::initial(),
             Some(Output::File(path)),

@@ -11,12 +11,14 @@ mod viewer;
 
 use super::{
     LOG_TARGET,
-    action::{Action, DesktopMode, Medium},
+    action::{Action, Medium},
     controller::{Controller, Dialogs, FileKind},
     failure::Failure,
     view::Notice,
 };
-use sealedlines_app::{self as app, ExportResult, Output, import::OpenedExchange};
+use sealedlines_app::{
+    self as app, ExportResult, Output, import::OpenedExchange, ports::OpenStore,
+};
 use std::path::PathBuf;
 
 /// Medio de una salida: códigos en pantalla o la ruta elegida en el diálogo.
@@ -88,7 +90,7 @@ impl Controller {
                     "Exportación cancelada; no se ha creado un archivo"
                 );
                 self.display.notice = Some(Notice::ExportCancelled);
-                self.focus.ticket = None;
+                self.focus.ticket.withdraw();
                 self.list(0)?;
             }
             ExportResult::Denied => {
@@ -97,19 +99,16 @@ impl Controller {
             }
             ExportResult::Written { receipt_id, .. } => {
                 self.display.notice = Some(Notice::FileWritten);
-                self.drafting.emitted();
                 self.open_case(receipt_id)?;
             }
             ExportResult::Pending { receipt_id, .. } => {
                 self.display.notice = Some(Notice::FilePending);
-                self.drafting.emitted();
                 self.open_case(receipt_id)?;
             }
             ExportResult::Reserved {
                 receipt_id,
                 operation_id,
             } => {
-                self.drafting.emitted();
                 // Si algo impide dibujarla, la salida sigue en el expediente.
                 self.open_case(receipt_id.clone())?;
                 self.show_codes(receipt_id, &operation_id)?;
@@ -120,18 +119,18 @@ impl Controller {
     /// Exige el almacén abierto y que el expediente abierto del lector admita
     /// intercambios: la misma regla que proyecta `can_exchange`.
     pub(super) fn require_exchange(&mut self) -> Result<(), Failure> {
-        let viewer = self.session.mode == Some(DesktopMode::Viewer);
-        let current = self.focus.current.clone();
-        let vault = self.vault()?;
-        if let Some(id) = current.filter(|_| viewer) {
-            app::cases::check_exchange(vault, &id)?;
+        self.require_open()?;
+        if let (Some(OpenStore::Viewer(store)), Some(id)) =
+            (&self.session.vault, &self.focus.current)
+        {
+            app::cases::check_exchange(&**store, id)?;
         }
         Ok(())
     }
     fn choose_exchange(&mut self, dialogs: &dyn Dialogs) -> Result<(), Failure> {
         self.require_exchange()?;
         let path = dialogs.open(FileKind::Exchange);
-        self.vault()?;
+        self.require_open()?;
         if path.is_none() {
             tracing::debug!(
                 target: LOG_TARGET,
@@ -152,8 +151,8 @@ impl Controller {
     pub(super) fn open_exchange(&mut self, bytes: Vec<u8>) -> Result<(), Failure> {
         let incoming = app::import::classify(bytes)?;
         let (kind, size) = (incoming.kind().as_str(), incoming.size());
-        let ports = self.exchange()?;
-        match app::import::open_exchange(&*ports.store, ports.clock, incoming)? {
+        let (store, adapters) = self.any_store()?;
+        match app::import::open_exchange(&store, &*adapters.clock, incoming)? {
             OpenedExchange::Request(request) => self.review_request(*request),
             OpenedExchange::Delivery(delivery) => self.review_delivery(delivery),
         }

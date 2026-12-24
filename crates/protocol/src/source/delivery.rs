@@ -141,7 +141,6 @@ impl SourceCase {
         purpose: Purpose,
         origin: Origin,
     ) -> Result<Vec<u8>, Failure> {
-        let started = crate::metrics::start();
         let presentation = self.present(slots)?;
         let kind = if request_id.is_some() {
             Operation::Grant
@@ -165,7 +164,6 @@ impl SourceCase {
             purpose = purpose.as_str(),
             positions = slots.len(),
             bytes = bytes.len(),
-            duration_ms = started.elapsed_ms(),
             "Entrega firmada y comprobada"
         );
         Ok(bytes)

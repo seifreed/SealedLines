@@ -2,15 +2,12 @@
 //! lector comprueba la ampliación y la incorpora.
 use super::{
     LOG_TARGET,
-    cases::require,
     error::AppError,
     export::{ExportResult, Output, commit},
     import::Incoming,
-    ports::{CaseStore, Clock, Exchange, Mode},
+    ports::{CaseIndex, Clock, Exchange, SourceStore, ViewerStore},
 };
-use sealedlines_protocol::{
-    Decision, Envelope, Error, ImportResult, Operation, SourceCase, SourcePreview,
-};
+use sealedlines_protocol::{Decision, Envelope, Error, ImportResult, SourceCase, SourcePreview};
 
 /// Petición abierta en el modo fuente, a la espera de la decisión.
 pub struct RequestPreview {
@@ -26,7 +23,7 @@ pub struct RequestPreview {
 /// que quedaría a la vista. Que el archivo es una petición y el almacén el de
 /// la fuente lo ha decidido [`crate::import::open_exchange`].
 pub(crate) fn preview_request(
-    store: &dyn CaseStore,
+    store: &dyn SourceStore,
     clock: &dyn Clock,
     incoming: &Incoming,
 ) -> Result<RequestPreview, AppError> {
@@ -43,7 +40,7 @@ pub(crate) fn preview_request(
 
 /// Lo que llega se refiere a un expediente de este almacén. Si no está, no
 /// falla el almacén: falta la entrega inicial de ese recibo, y eso se dice.
-fn require_case(store: &dyn CaseStore, receipt_id: &str) -> Result<(), AppError> {
+fn require_case(store: &dyn CaseIndex, receipt_id: &str) -> Result<(), AppError> {
     if store.contains_case(receipt_id)? {
         return Ok(());
     }
@@ -51,7 +48,6 @@ fn require_case(store: &dyn CaseStore, receipt_id: &str) -> Result<(), AppError>
     tracing::warn!(
         target: LOG_TARGET,
         event_name = "exchange.case_missing",
-        mode = store.mode().name(),
         error_code = error.code(),
         "El archivo se refiere a un expediente que este almacén no guarda"
     );
@@ -62,13 +58,12 @@ fn require_case(store: &dyn CaseStore, receipt_id: &str) -> Result<(), AppError>
 /// concederla compromete la ampliación y la saca por el medio elegido. Sin
 /// medio para una concesión, la persona canceló.
 pub fn decide_request(
-    ports: &mut Exchange<'_>,
+    ports: &mut Exchange<'_, dyn SourceStore + '_>,
     id: &str,
     preview: SourcePreview,
     decision: Decision,
     output: Option<Output<'_>>,
 ) -> Result<ExportResult, AppError> {
-    require(&*ports.store, Mode::Source)?;
     match (decision, output) {
         (Decision::Deny, _) => {
             let mut source = ports.store.load_source(id)?;
@@ -88,7 +83,7 @@ pub fn decide_request(
 /// Comprueba una ampliación contra su expediente sin incorporarla. Devuelve
 /// el recibo y las posiciones que añadiría.
 pub(super) fn check_grant(
-    store: &dyn CaseStore,
+    store: &dyn ViewerStore,
     envelope: &Envelope,
     bytes: &[u8],
 ) -> Result<(String, Vec<u16>), AppError> {
@@ -108,23 +103,14 @@ pub(super) fn check_grant(
     Ok((declared.receipt_id, declared.positions))
 }
 
-/// Incorpora una ampliación al expediente del lector y lo guarda.
+/// Incorpora al expediente del lector una ampliación ya revisada y lo guarda.
+/// Que es una ampliación lo decidió quien la abrió; aquí el dominio vuelve a
+/// comprobarla entera contra el expediente guardado.
 pub(crate) fn accept_grant(
-    store: &mut dyn CaseStore,
+    store: &mut dyn ViewerStore,
     id: &str,
     bytes: &[u8],
 ) -> Result<ImportResult, AppError> {
-    require(&*store, Mode::Viewer)?;
-    if Envelope::read(bytes)?.kind() != Operation::Grant {
-        tracing::warn!(
-            target: LOG_TARGET,
-            event_name = "delivery.rejected",
-            reason = "kind",
-            error_code = Error::Format.code(),
-            "El archivo no es una ampliación"
-        );
-        return Err(Error::Format.into());
-    }
     let mut case = store.load_viewer(id)?;
     let result = case.incorporate(bytes)?;
     store.save_viewer(&case, None)?;

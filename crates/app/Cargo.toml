@@ -23,3 +23,4 @@ testing = []
 [dev-dependencies]
 sealedlines-app = { path = ".", features = ["testing"] }
 sealedlines-protocol = { path = "../protocol", features = ["testing"] }
+sealedlines-diagnostics = { path = "../diagnostics", features = ["testing"] }
