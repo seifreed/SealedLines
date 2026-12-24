@@ -95,8 +95,11 @@ fn wipe_all_failing_with(source: VaultError, viewer: VaultError) -> Result<(), A
 /// el orden en que fallen.
 #[test]
 fn panic_wipe_reports_the_gravest_failure_whatever_the_order() {
-    use VaultError::{Locked, Wipe as Unfinished, WipeResidue};
+    use VaultError::{Engine, Locked, Wipe as Unfinished, WipeResidue};
     for (source, viewer, gravest) in [
+        // Entre dos de igual peso queda el primero.
+        (Locked, Engine, Locked),
+        (Engine, Locked, Engine),
         (Unfinished, Locked, Unfinished),
         (Locked, Unfinished, Unfinished),
         (Unfinished, WipeResidue, Unfinished),

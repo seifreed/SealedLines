@@ -230,3 +230,17 @@ fn drafting_reviewing_a_range_discards_the_previous_draft() {
         assert_eq!(drafting.draft().err(), Some(AppError::NoDraft), "{end}");
     }
 }
+
+/// Hay trabajo a medias con cualquiera de las tres cosas que solo viven en
+/// memoria: la conversación importada, el tramo en revisión o el borrador.
+#[test]
+fn drafting_is_in_progress_with_an_import_a_review_or_a_draft() {
+    assert!(!Drafting::default().in_progress());
+    assert!(imported(3).in_progress());
+    assert!(in_review().in_progress());
+    // Aceptado, solo queda el borrador; emitido, nada.
+    let mut drafting = accepted();
+    assert!(drafting.in_progress());
+    drafting.emitted();
+    assert!(!drafting.in_progress());
+}

@@ -206,3 +206,41 @@ fn numeric_and_boolean_fields_keep_their_type() {
     assert_eq!(event["duration_ms"], 1.5);
     assert_eq!(event["file"], true);
 }
+
+/// En texto, la cabecera lleva la hora, el nivel, el componente, el nombre y
+/// el mensaje; detrás va cada campo propio del evento una sola vez. Ni el
+/// servicio ni el entorno, que son iguales en todas las líneas, se repiten.
+#[test]
+fn text_line_is_the_head_followed_by_the_fields_of_the_event_only() {
+    let config = Config {
+        level: LevelFilter::TRACE,
+        format: Format::Text,
+        ..Config::default()
+    };
+    let ((), lines) = capture_lines(&config, || {
+        tracing::warn!(
+            target: "sealedlines::prueba",
+            event_name = "x.y",
+            reason = "limit",
+            count = 3,
+            "Mensaje sintético"
+        );
+    });
+    let line = lines.strip_suffix('\n').unwrap();
+    let (timestamp, rest) = line.split_once(' ').unwrap();
+    assert!(timestamp.ends_with('Z'), "{timestamp}");
+    let (head, fields) = rest.split_once(" Mensaje sintético").unwrap();
+    assert_eq!(head, "WARN  prueba x.y");
+    let mut fields: Vec<_> = fields.split_whitespace().collect();
+    fields.sort_unstable();
+    assert_eq!(fields, ["count=3", "reason=limit"]);
+}
+
+/// La captura de las pruebas ve hasta el detalle más fino, sea cual sea el
+/// nivel por omisión de la compilación.
+#[test]
+fn test_capture_keeps_every_level_down_to_trace() {
+    let ((), events) = capture(|| tracing::trace!(event_name = "x.y", "detalle"));
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["level"], "TRACE");
+}

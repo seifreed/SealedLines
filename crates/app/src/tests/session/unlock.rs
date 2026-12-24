@@ -4,6 +4,7 @@ use crate::{
     AppError, Confirmation, Mode, VaultError,
     phrase::{PHRASE_MAX_BYTES, PHRASE_MIN_CHARS, Phrase},
     ports::StoreGate as _,
+    session::store_exists,
     test_support::{GateCall, MemoryGate},
 };
 use sealedlines_diagnostics::testing::{capture, named};
@@ -89,6 +90,16 @@ fn opening_with_the_real_phrase_opens() {
 fn opening_ignores_the_confirmation() {
     let gate = with_source_store();
     assert_eq!(attempt(&gate, REAL, Some(OTHER)), Ok(()));
+}
+
+/// Hay almacén de un modo desde que se crea, y solo de ese modo.
+#[test]
+fn store_exists_only_for_the_mode_that_was_created() {
+    let gate = MemoryGate::default();
+    assert!(!store_exists(&gate, Mode::Source));
+    attempt(&gate, REAL, Some(REAL)).unwrap();
+    assert!(store_exists(&gate, Mode::Source));
+    assert!(!store_exists(&gate, Mode::Viewer));
 }
 
 #[test]

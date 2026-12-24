@@ -266,6 +266,22 @@ fn application_error_carries_the_code_and_the_cause_of_its_layer() {
     }
 }
 
+/// Qué es una salida reservada lo dice el modo del almacén: el lector solo
+/// reserva peticiones; en la fuente, la entrega inicial lleva su propio
+/// nombre y todo lo demás es una ampliación.
+#[test]
+fn reserved_output_is_of_the_kind_its_store_and_name_say() {
+    let request = OperationId::from_stored("00000000-0000-4000-8000-000000000001".into());
+    for (id, mode, kind) in [
+        (OperationId::initial(), Mode::Source, Operation::Initial),
+        (request.clone(), Mode::Source, Operation::Grant),
+        (request, Mode::Viewer, Operation::Request),
+        (OperationId::initial(), Mode::Viewer, Operation::Request),
+    ] {
+        assert_eq!(id.kind(mode), kind, "{id:?} en {mode:?}");
+    }
+}
+
 /// Los pasos de leer y de escribir un archivo salen en el registro con
 /// nombres fijos.
 #[test]

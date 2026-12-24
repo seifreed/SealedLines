@@ -176,6 +176,46 @@ fn ticket_redeemed_early_is_spent() {
     assert_eq!(consent.redeem("vista", &clock), Err(TicketRefusal::Missing));
 }
 
+/// Una vista canjeada cuya decisión no llegó a tomarse vuelve a esperar con
+/// otro identificador y con la vigencia que le quedaba: reponerla no la
+/// rejuvenece.
+#[test]
+fn ticket_shown_again_waits_under_its_new_name_with_the_time_it_had_left() {
+    let clock = FakeClock::new();
+    let mut consent = shown(&clock);
+    clock.advance(TICKET_LIFETIME - SECOND);
+    let (pending, validity) = consent.redeem_early("vista", &clock).unwrap();
+    consent.show_again("repuesta".into(), pending, validity);
+    assert_eq!(consent.redeem("repuesta", &clock), Ok("pendiente"));
+
+    let mut consent = shown(&clock);
+    clock.advance(TICKET_LIFETIME - SECOND);
+    let (pending, validity) = consent.redeem_early("vista", &clock).unwrap();
+    consent.show_again("repuesta".into(), pending, validity);
+    clock.advance(SECOND);
+    assert_eq!(
+        consent.redeem("repuesta", &clock),
+        Err(TicketRefusal::Expired)
+    );
+}
+
+/// Hay vista enseñada desde que se enseña o se repone hasta que se canjea o
+/// se retira.
+#[test]
+fn ticket_is_shown_until_it_is_redeemed_or_withdrawn() {
+    let clock = FakeClock::new();
+    let mut consent = Consent::<&str>::default();
+    assert!(!consent.is_shown());
+    consent.show("vista".into(), "pendiente", &clock);
+    assert!(consent.is_shown());
+    let (pending, validity) = consent.redeem_early("vista", &clock).unwrap();
+    assert!(!consent.is_shown());
+    consent.show_again("repuesta".into(), pending, validity);
+    assert!(consent.is_shown());
+    consent.withdraw();
+    assert!(!consent.is_shown());
+}
+
 #[test]
 fn ticket_withdrawn_is_missing() {
     let clock = FakeClock::new();

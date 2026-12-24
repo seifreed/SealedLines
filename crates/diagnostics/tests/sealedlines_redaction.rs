@@ -151,3 +151,28 @@ fn identifier_shaped_value_passes_as_correlation() {
     assert_eq!(events[0]["correlation_id"], hex);
     assert_eq!(events[0]["kind"], "initial");
 }
+
+/// Solo se retira lo que tiene de verdad forma de identificador: los grupos
+/// de un UUID con dígitos hexadecimales, o 32 dígitos hexadecimales. Un
+/// código con la misma longitud que no lo es llega como está.
+#[test]
+fn value_as_long_as_an_identifier_but_not_shaped_like_one_is_kept() {
+    // Los grupos de un UUID sin ser hexadecimal, hexadecimal sin sus grupos
+    // y 32 caracteres que no son hexadecimales.
+    let lettered = "zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz";
+    let ungrouped = "3f2b8c1e5-a4d-4e6f-9a7b-0c1d2e3f4a5b";
+    let plain = "codigo_de_treinta_y_dos_letras_z";
+    assert_eq!((lettered.len(), ungrouped.len(), plain.len()), (36, 36, 32));
+    let ((), events) = capture(|| {
+        tracing::info!(
+            event_name = "x.y",
+            kind = lettered,
+            reason = ungrouped,
+            result = plain,
+            "x"
+        );
+    });
+    assert_eq!(events[0]["kind"], lettered);
+    assert_eq!(events[0]["reason"], ungrouped);
+    assert_eq!(events[0]["result"], plain);
+}
