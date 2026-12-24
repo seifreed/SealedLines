@@ -2,16 +2,19 @@
 //! reales que compone `setup`. Aquí vive solo el apoyo que comparten entre
 //! sí y con las del vigilante.
 use super::{
+    hold::reader_open,
+    probe::Point,
     revoke::{RevokeLock, lock_on_revoke, log_revoke},
     *,
 };
 use crate::setup::compose;
-use sealedlines_desktop::{Adapters, FileKind, payload::DialogLabel};
+use sealedlines_desktop::{Adapters, FileKind, Screen, payload::DialogLabel};
 use sealedlines_qr::QrCodes;
 use sealedlines_store::{DiskFiles, SystemClock, SystemEntropy, VaultGate};
-use std::sync::Arc;
+use std::sync::{Arc, atomic::AtomicUsize};
 
 mod asking;
+mod crossings;
 mod first_half;
 mod log;
 mod open_store;
@@ -83,6 +86,30 @@ fn scanning(root: &Path) -> Arc<Shared> {
     assert!(reader_open(&view));
     assert!(shared.reader_is_open());
     shared
+}
+
+/// Cómo encontró el controlador cada revocación que una prueba intercaló.
+type Found = Arc<Mutex<Vec<RevokeLock>>>;
+
+/// Deja preparada una revocación que llega, una sola vez, la vez número
+/// `nth` que el protocolo pasa por `point`. Devuelve dónde queda anotado
+/// cómo encontró el controlador.
+fn revoking_at(shared: &Shared, point: Point, nth: usize) -> Found {
+    let found = Found::default();
+    let (passed, noted) = (AtomicUsize::new(0), found.clone());
+    shared.probe.set(move |shared, reached| {
+        if reached == point && passed.fetch_add(1, Ordering::SeqCst) + 1 == nth {
+            let outcome = shared.enforce_lock();
+            noted.lock().unwrap().push(outcome);
+        }
+    });
+    found
+}
+
+/// Las revocaciones que una prueba intercaló, tal como encontraron el
+/// controlador.
+fn found(found: &Found) -> Vec<RevokeLock> {
+    found.lock().unwrap().clone()
 }
 
 /// Deja envenenado el candado que `mutex` saca de `owner`, como un fallo con

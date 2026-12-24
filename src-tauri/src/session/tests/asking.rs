@@ -3,9 +3,9 @@
 //! acciones que protegen no esperan a la persona y las demás guardan turno.
 use super::*;
 use crate::test_support::scratch;
-use sealedlines_desktop::{FileKind, payload::DialogLabel};
+use sealedlines_desktop::{FileKind, Help, ImportReason, payload::DialogLabel};
 use sealedlines_diagnostics::testing::{capture, named};
-use std::sync::mpsc::channel;
+use std::sync::mpsc::{Receiver, Sender, channel};
 
 /// Margen para que otro hilo termine lo que no debe esperar a nadie.
 const SOON: Duration = Duration::from_secs(10);
@@ -58,11 +58,11 @@ fn revocation_with_a_dialog_open_closes_the_store_at_once() {
     assert!(view.locked);
     assert_eq!(view.error_code, Some("UI_LOCKED"));
     assert!(matches!(view.screen, Screen::Unlock { exists: true }));
-    assert!(!shared.revoked.load(Ordering::SeqCst));
 }
 
-/// El vigilante tampoco espera al diálogo: aplica lo pendiente y ve el
-/// almacén cerrado.
+/// El vigilante tampoco espera al diálogo: con el almacén abierto y el
+/// controlador libre responde que no está cerrado, y tras una revocación,
+/// que sí.
 #[test]
 fn watchdog_settles_the_session_with_a_dialog_open() {
     let (_temp, root) = scratch();
@@ -70,13 +70,94 @@ fn watchdog_settles_the_session_with_a_dialog_open() {
     let dialog = OpenDialog {
         meanwhile: || {
             assert!(!shared.settle_when_free(), "abierto y libre");
-            shared.revoked.store(true, Ordering::SeqCst);
-            assert!(shared.settle_when_free(), "revocación pendiente aplicada");
+            assert_eq!(shared.enforce_lock(), RevokeLock::Locked);
+            assert!(shared.settle_when_free(), "cerrado por la revocación");
         },
         chosen: None,
     };
     let view = run_with(&shared, import(), &dialog).unwrap();
     assert!(view.locked);
+}
+
+/// La revocación llega cuando ya se miró y el diálogo va a abrirse: encuentra
+/// el controlador libre y cierra en el acto. El diálogo se abre sobre una
+/// sesión cerrada, que es lo único que no se puede impedir sin retener el
+/// candado ante la persona, y lo que elija no se importa.
+#[test]
+fn revocation_just_before_the_dialog_opens_discards_the_answer() {
+    let (temp, root) = scratch();
+    let shared = unlocked(&root);
+    let revoked = revoking_at(&shared, Point::Asking, 1);
+    let dialog = OpenDialog {
+        meanwhile: || assert!(!store_is_open(&shared)),
+        chosen: Some(transcript(&temp)),
+    };
+    let view = run_with(&shared, import(), &dialog).unwrap();
+    assert_eq!(found(&revoked), [RevokeLock::Locked]);
+    assert!(view.locked);
+    assert_eq!(view.error_code, Some("UI_LOCKED"));
+}
+
+/// La revocación llega con el diálogo ya contestado y antes de que la
+/// segunda mitad tome el controlador: cierra ella y la respuesta se descarta.
+#[test]
+fn revocation_after_the_answer_and_before_the_second_half_discards_it() {
+    let (temp, root) = scratch();
+    let shared = unlocked(&root);
+    let revoked = revoking_at(&shared, Point::Answered, 1);
+    let dialog = OpenDialog {
+        meanwhile: || assert!(store_is_open(&shared)),
+        chosen: Some(transcript(&temp)),
+    };
+    let view = run_with(&shared, import(), &dialog).unwrap();
+    assert_eq!(found(&revoked), [RevokeLock::Locked]);
+    assert!(view.locked);
+    assert_eq!(view.error_code, Some("UI_LOCKED"));
+    assert!(!store_is_open(&shared));
+}
+
+/// La revocación encuentra el controlador tomado por la segunda mitad, antes
+/// de que conteste al núcleo o cuando ya va a soltarlo: la segunda mitad
+/// termina lo suyo y cierra el almacén antes de soltar.
+#[test]
+fn revocation_during_the_second_half_is_applied_before_releasing() {
+    for (point, nth) in [(Point::Resuming, 1), (Point::Leaving, 3)] {
+        let (temp, root) = scratch();
+        let shared = unlocked(&root);
+        let revoked = revoking_at(&shared, point, nth);
+        let dialog = OpenDialog {
+            meanwhile: || {},
+            chosen: Some(transcript(&temp)),
+        };
+        let view = run_with(&shared, import(), &dialog).unwrap();
+        assert_eq!(found(&revoked), [RevokeLock::Busy], "{point:?}");
+        assert!(view.locked, "{point:?}");
+        assert!(view.error.is_none(), "la importación terminó: {point:?}");
+        assert!(!store_is_open(&shared), "{point:?}");
+    }
+}
+
+/// Auditoría 11, menor 2: cerrar por una revocación no borra lo que le pasó
+/// a la acción. La importación de un archivo ilegible sale con su fallo, su
+/// código y su ayuda aunque la sesión se revoque durante la segunda mitad.
+#[test]
+fn refused_import_racing_a_revocation_keeps_its_help() {
+    let (temp, root) = scratch();
+    let shared = unlocked(&root);
+    let unreadable = temp.path().join("roto.txt");
+    std::fs::write(&unreadable, b"\xff\xfe").unwrap();
+    let revoked = revoking_at(&shared, Point::Resuming, 1);
+    let dialog = OpenDialog {
+        meanwhile: || {},
+        chosen: Some(unreadable),
+    };
+    let view = run_with(&shared, import(), &dialog).unwrap();
+    assert_eq!(found(&revoked), [RevokeLock::Busy]);
+    assert!(view.locked);
+    assert!(view.error.is_some());
+    assert!(view.error_code.is_some());
+    let reason = ImportReason::Encoding;
+    assert_eq!(view.help, Some(Help::Import { reason }));
 }
 
 /// Bloquear no guarda turno: se ejecuta con el diálogo abierto.
@@ -128,46 +209,79 @@ fn other_actions_wait_their_turn_while_the_dialog_is_open() {
     thread.join().unwrap();
 }
 
+/// Acción detenida con el controlador tomado, en otro hilo, hasta que la
+/// prueba la deja seguir.
+struct Paused {
+    /// La acción ya tiene el controlador.
+    started: Receiver<()>,
+    /// Deja seguir a la acción.
+    resume: Sender<()>,
+}
+
+/// Deja preparado que la siguiente acción se detenga con el controlador
+/// tomado, recién terminada su primera mitad. Si `resumed_by_waiting`, la
+/// deja seguir la propia revocación en cuanto empieza a esperarla.
+fn pausing(shared: &Shared, resumed_by_waiting: bool) -> Paused {
+    let (start, started) = channel();
+    let (resume, resumed) = channel();
+    let (start, resumed, go) = (
+        Mutex::new(start),
+        Mutex::new(resumed),
+        Mutex::new(resume.clone()),
+    );
+    shared.probe.set(move |_, point| match point {
+        Point::Begun => {
+            start.lock().unwrap().send(()).unwrap();
+            resumed.lock().unwrap().recv_timeout(SOON).unwrap();
+        }
+        Point::Waiting if resumed_by_waiting => go.lock().unwrap().send(()).unwrap(),
+        _ => {}
+    });
+    Paused { started, resume }
+}
+
 /// Sin diálogo de por medio el candado solo está ocupado lo que dura una
 /// acción. Cuando el sistema espera para suspender, la revocación aguarda a
-/// que termine y deja el almacén cerrado antes de volver.
+/// que termine: es la acción la que cierra el almacén antes de soltar el
+/// controlador, y la revocación vuelve con él cerrado.
 #[test]
 fn revocation_before_sleep_waits_for_the_action_in_progress() {
     let (_temp, root) = scratch();
     let shared = unlocked(&root);
-    let (started, has_started) = channel();
-    let acting = shared.clone();
-    let action_in_progress = std::thread::spawn(move || {
-        let controller = acting.controller.lock().unwrap();
-        started.send(()).unwrap();
-        std::thread::sleep(Duration::from_millis(150));
-        drop(controller);
+    let paused = pausing(&shared, true);
+    std::thread::scope(|scope| {
+        let acting = scope.spawn(|| run_action(&shared, action(r#"{"type":"status"}"#)));
+        paused.started.recv_timeout(SOON).unwrap();
+        assert_eq!(shared.enforce_lock_within(SOON), RevokeLock::Locked);
+        assert!(!store_is_open(&shared));
+        assert!(acting.join().unwrap().unwrap().locked);
     });
-    has_started.recv_timeout(SOON).unwrap();
-    assert_eq!(shared.enforce_lock_within(SOON), RevokeLock::Locked);
-    assert!(!store_is_open(&shared));
-    action_in_progress.join().unwrap();
 }
 
 /// Si la acción no termina dentro del plazo, la revocación no se queda
-/// esperando: deja la marca, y lo dice.
+/// esperando, y lo dice. La acción cierra el almacén igualmente en cuanto
+/// termina, sin que nadie más tenga que pasar.
 #[test]
 fn revocation_before_sleep_gives_up_after_its_patience_and_says_so() {
     let (_temp, root) = scratch();
     let shared = unlocked(&root);
-    let busy = shared.controller.lock().unwrap();
-    let (outcome, events) = capture(|| {
-        let outcome = shared.enforce_lock_within(Duration::from_millis(60));
-        log_revoke(reason::SUSPEND, outcome);
-        outcome
+    let paused = pausing(&shared, false);
+    std::thread::scope(|scope| {
+        let acting = scope.spawn(|| run_action(&shared, action(r#"{"type":"status"}"#)));
+        paused.started.recv_timeout(SOON).unwrap();
+        let (outcome, events) = capture(|| {
+            let outcome = shared.enforce_lock_within(Duration::from_millis(60));
+            log_revoke(reason::SUSPEND, outcome);
+            outcome
+        });
+        assert_eq!(outcome, RevokeLock::Busy);
+        let pending = named(&events, "session.revoke_pending");
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0]["level"], "WARN");
+        assert_eq!(pending[0]["reason"], "suspend");
+        paused.resume.send(()).unwrap();
+        assert!(acting.join().unwrap().unwrap().locked);
     });
-    assert_eq!(outcome, RevokeLock::Busy);
-    let pending = named(&events, "session.revoke_pending");
-    assert_eq!(pending.len(), 1);
-    assert_eq!(pending[0]["level"], "WARN");
-    assert_eq!(pending[0]["reason"], "suspend");
-    drop(busy);
-    assert!(shared.settle_when_free());
     assert!(!store_is_open(&shared));
 }
 

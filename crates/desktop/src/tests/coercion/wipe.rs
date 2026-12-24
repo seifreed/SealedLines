@@ -2,13 +2,6 @@
 //! almacén abierto o desde la pantalla de bloqueo.
 use super::*;
 
-fn wipe(scope: WipeScope) -> Action {
-    Action::Panic(Panic {
-        scope,
-        confirmed: true,
-    })
-}
-
 /// Instalación con los dos almacenes, frase de coacción, la fuente abierta y
 /// un borrador en memoria.
 struct Armed {
