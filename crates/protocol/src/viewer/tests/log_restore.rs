@@ -264,3 +264,20 @@ fn stored_request_for_the_last_position_of_the_receipt_is_restored() {
         [last]
     );
 }
+
+/// El cotejo guardado se restaura tal como quedó: pendiente, coincide o no
+/// coincide. Un expediente en pausa no vuelve abierto.
+#[test]
+fn stored_comparison_is_restored_as_it_was_left() {
+    let restored = |case: &ViewerCase| {
+        ViewerCase::restore(&case.snapshot().unwrap())
+            .unwrap()
+            .comparison()
+    };
+    let mut case = case();
+    assert_eq!(restored(&case), Comparison::Pending);
+    case.compare_receipt("otra referencia");
+    assert_eq!(restored(&case), Comparison::Mismatch);
+    case.compare_receipt(&case.receipt_id.clone());
+    assert_eq!(restored(&case), Comparison::Matched);
+}
