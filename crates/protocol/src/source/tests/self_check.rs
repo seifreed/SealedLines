@@ -15,6 +15,10 @@ impl Entropy for Exhausted {
     }
 }
 
+/// Peticiones de azar que bastan, con mucho margen, para emitir un tramo de
+/// tres mensajes.
+const ENOUGH_ENTROPY: usize = 256;
+
 fn lines(count: u16) -> Vec<FrozenLine> {
     (1..=count)
         .map(|p| FrozenLine {
@@ -30,12 +34,16 @@ fn lines(count: u16) -> Vec<FrozenLine> {
 #[test]
 fn issuance_without_entropy_fails_naming_the_step_that_needed_it() {
     let mut steps: Vec<String> = Vec::new();
-    for budget in 0.. {
+    let mut issued = false;
+    // Con azar de sobra la emisión termina: si no lo hace, el fallo no es
+    // del azar y la prueba no debe quedarse esperándolo.
+    for budget in 0..ENOUGH_ENTROPY {
         let mut entropy = Exhausted { budget };
         let (result, events) = capture(|| {
             SourceCase::new_v2(lines(3), "Destino de prueba".into(), &mut entropy).map(|_| ())
         });
         if result.is_ok() {
+            issued = true;
             break;
         }
         assert_eq!(result, Err(Error::Internal), "{budget}");
@@ -49,6 +57,7 @@ fn issuance_without_entropy_fails_naming_the_step_that_needed_it() {
             steps.push(step);
         }
     }
+    assert!(issued, "{steps:?}");
     assert_eq!(steps, ["offset", "key_generation", "issuer_id"]);
 }
 
