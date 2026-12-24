@@ -63,6 +63,18 @@ pub(super) struct Display {
     pub(super) notice: Option<Notice>,
 }
 
+/// Lector de códigos abierto: la lectura en curso y la pantalla que tapa.
+/// Cerrarlo repone esa pantalla sin volver a leer el almacén, así que
+/// ninguna acción, y menos las que bloquean o borran, depende de que el
+/// almacén responda para salir del lector.
+pub(super) struct Reader {
+    /// Tramas recibidas hasta ahora.
+    pub(super) scan: Scan,
+    /// Pantalla que había al abrir el lector. Mientras está abierto nada
+    /// cambia en el almacén: al cerrarlo sigue siendo la vigente.
+    pub(super) behind: Screen,
+}
+
 /// Controlador sin ventana: recibe acciones y devuelve proyecciones.
 pub struct Controller {
     /// Adaptadores del sistema.
@@ -75,8 +87,9 @@ pub struct Controller {
     pub(super) focus: Focus,
     /// Ejemplo ficticio en curso.
     pub(super) demo: Option<Demo>,
-    /// Lectura con cámara en curso.
-    pub(super) scan: Option<Scan>,
+    /// Lector de códigos abierto. Lo está si, y solo si, la pantalla es la
+    /// del lector.
+    pub(super) scan: Option<Reader>,
     /// Lo que la interfaz tiene delante.
     pub(super) display: Display,
 }

@@ -3,7 +3,7 @@
 use super::super::{
     LOG_TARGET,
     action::{Action, payload::ScanFrame},
-    controller::Controller,
+    controller::{Controller, Reader},
     failure::{Failure, UI_LOCKED, UI_STATE, fail},
     view::{CodeMatrix, Notice, Refusal, Screen},
 };
@@ -23,17 +23,20 @@ fn decode_luma(luma: &str) -> Result<Vec<u8>, CodeError> {
     BASE64_STANDARD.decode(luma).map_err(|_| CodeError::Image)
 }
 
+/// Pantalla del lector recién abierto, sin ninguna trama.
+const EMPTY_SCAN: Screen = Screen::Scan {
+    received: 0,
+    total: 0,
+};
+
 impl Controller {
     /// Cualquier acción que no sea del lector lo cierra: no sobrevive a un
-    /// cambio de pantalla.
-    pub(crate) fn close_reader_before(&mut self, action: &Action) -> Result<(), Failure> {
+    /// cambio de pantalla. Cerrarlo no lee nada ni puede fallar: bloquear,
+    /// volver al inicio o borrar no esperan a que el almacén responda.
+    pub(crate) fn close_reader_before(&mut self, action: &Action) {
         if !action.is_polling() && !matches!(action, Action::ScanCancel {} | Action::ScanStart {}) {
-            self.scan = None;
-            if matches!(self.display.screen, Screen::Scan { .. }) && self.session.vault.is_some() {
-                self.leave_scan()?;
-            }
+            self.leave_scan();
         }
-        Ok(())
     }
     /// Muestra como códigos los bytes exactos de una salida ya reservada.
     pub(super) fn show_codes(
@@ -77,7 +80,18 @@ impl Controller {
     pub(super) fn scan_start(&mut self) -> Result<(), Failure> {
         self.require_exchange()?;
         self.focus.ticket.withdraw();
-        self.scan = Some(Scan::new());
+        let behind = match self.scan.take() {
+            // Ya estaba abierto: empieza de nuevo sobre la misma pantalla.
+            Some(reader) => reader.behind,
+            None => {
+                self.show_what_the_reader_covers()?;
+                std::mem::replace(&mut self.display.screen, EMPTY_SCAN)
+            }
+        };
+        self.scan = Some(Reader {
+            scan: Scan::new(),
+            behind,
+        });
         tracing::info!(
             target: LOG_TARGET,
             event_name = "codes.scan_started",
@@ -85,11 +99,19 @@ impl Controller {
             "Lector de códigos abierto"
         );
         self.display.notice = Some(Notice::ScanStarted);
-        self.display.screen = Screen::Scan {
-            received: 0,
-            total: 0,
-        };
+        self.display.screen = EMPTY_SCAN;
         Ok(())
+    }
+    /// Deja en pantalla aquello a lo que se vuelve al cerrar el lector: el
+    /// expediente abierto o la lista. Es la única lectura del lector y ocurre
+    /// al abrirlo, cuando un fallo solo impide abrirlo; si la pantalla ya es
+    /// esa, no lee nada.
+    fn show_what_the_reader_covers(&mut self) -> Result<(), Failure> {
+        match (&self.display.screen, self.focus.current.clone()) {
+            (Screen::Case { .. }, Some(_)) | (Screen::Cases { .. }, None) => Ok(()),
+            (_, Some(id)) => self.open_case(id),
+            (_, None) => self.list(0),
+        }
     }
     pub(super) fn scan_cancel(&mut self) -> Result<(), Failure> {
         self.require_open()?;
@@ -101,28 +123,26 @@ impl Controller {
             );
         }
         self.display.notice = Some(Notice::ScanCancelled);
-        self.leave_scan()
+        self.leave_scan();
+        Ok(())
     }
-    /// Cierra el lector y vuelve al expediente abierto o a la lista.
-    fn leave_scan(&mut self) -> Result<(), Failure> {
-        self.scan = None;
-        match self.focus.current.clone() {
-            Some(id) => self.open_case(id),
-            None => self.list(0),
+    /// Cierra el lector, si está abierto, y repone la pantalla que tapaba.
+    fn leave_scan(&mut self) {
+        if let Some(reader) = self.scan.take() {
+            self.display.screen = reader.behind;
         }
     }
     /// Una imagen de la cámara: busca códigos, incorpora las tramas y, con el
     /// envío completo, lo abre igual que un archivo elegido en el diálogo.
     pub(super) fn scan_frame(&mut self, frame: &ScanFrame) -> Result<(), Failure> {
         self.require_open()?;
-        let Some(scan) = self.scan.as_mut() else {
-            if matches!(self.display.screen, Screen::Scan { .. }) {
-                self.leave_scan()?;
-            }
+        let Some(reader) = self.scan.as_mut() else {
             return Err(fail(UI_STATE, Refusal::ReopenScanner));
         };
         let luma = decode_luma(&frame.luma)?;
-        let reading = scan.image(&*self.adapters.codes, frame.width, frame.height, &luma)?;
+        let reading = reader
+            .scan
+            .image(&*self.adapters.codes, frame.width, frame.height, &luma)?;
         match reading {
             Reading::Nothing => Ok(()),
             Reading::Partial { received, total } => {
@@ -149,7 +169,7 @@ impl Controller {
             "Envío por códigos completo; pasa a la comprobación habitual"
         );
         self.display.notice = Some(Notice::ScanDone);
-        self.leave_scan()?;
+        self.leave_scan();
         self.open_exchange(bytes)
     }
 }

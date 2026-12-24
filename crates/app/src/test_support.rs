@@ -42,6 +42,8 @@ struct Shelves {
     outbox: BTreeMap<(String, OperationId), (Vec<u8>, bool)>,
     /// La próxima anotación de «escrita» falla, como un disco lleno.
     refuse_mark: bool,
+    /// Ninguna lectura responde, como un almacén dañado bajo la sesión.
+    refuse_reads: bool,
 }
 impl Shelves {
     /// Guarda el expediente y, si la hay, la salida; una ya reservada no
@@ -63,6 +65,13 @@ impl Shelves {
                 .or_insert((reservation.bytes.to_vec(), false));
         }
         Ok(())
+    }
+    /// Lo guardado, si el almacén se deja leer.
+    fn readable(&self) -> Result<&Self, VaultError> {
+        if self.refuse_reads {
+            return Err(VaultError::Open);
+        }
+        Ok(self)
     }
     /// Algún expediente distinto de `except` lleva esa etiqueta.
     fn labelled(&self, label: Option<&str>, except: &str) -> bool {
@@ -94,6 +103,11 @@ impl MemoryStore {
     pub fn refuse_mark(&self, refuse: bool) {
         locked(&self.shelves).refuse_mark = refuse;
     }
+    /// Hace fallar, o no, todas las lecturas: listar, abrir un expediente y
+    /// consultar sus salidas.
+    pub fn refuse_reads(&self, refuse: bool) {
+        locked(&self.shelves).refuse_reads = refuse;
+    }
     /// El almacén tal como lo entrega la puerta, según su modo.
     pub fn open(&self) -> OpenStore {
         match self.mode {
@@ -103,6 +117,7 @@ impl MemoryStore {
     }
     fn state(&self, id: &str) -> Result<Vec<u8>, VaultError> {
         locked(&self.shelves)
+            .readable()?
             .cases
             .get(id)
             .map(|shelf| shelf.state.clone())
@@ -112,6 +127,7 @@ impl MemoryStore {
 impl CaseIndex for MemoryStore {
     fn list_cases(&self, page: usize) -> Result<Vec<CaseEntry>, VaultError> {
         Ok(locked(&self.shelves)
+            .readable()?
             .cases
             .iter()
             .skip(page.saturating_mul(CASES_PER_PAGE))
@@ -123,7 +139,7 @@ impl CaseIndex for MemoryStore {
             .collect())
     }
     fn contains_case(&self, id: &str) -> Result<bool, VaultError> {
-        Ok(locked(&self.shelves).cases.contains_key(id))
+        Ok(locked(&self.shelves).readable()?.cases.contains_key(id))
     }
     fn delete_case(&mut self, id: &str) -> Result<(), VaultError> {
         let mut shelves = locked(&self.shelves);
@@ -133,6 +149,7 @@ impl CaseIndex for MemoryStore {
     }
     fn reserved(&self, id: &str, operation_id: &OperationId) -> Result<Vec<u8>, VaultError> {
         locked(&self.shelves)
+            .readable()?
             .outbox
             .get(&(id.into(), operation_id.clone()))
             .map(|(bytes, _)| bytes.clone())
@@ -152,6 +169,7 @@ impl CaseIndex for MemoryStore {
     }
     fn outputs(&self, id: &str) -> Result<Vec<ReservedOutput>, VaultError> {
         Ok(locked(&self.shelves)
+            .readable()?
             .outbox
             .iter()
             .filter(|((receipt, _), _)| receipt == id)

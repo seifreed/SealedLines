@@ -2,6 +2,7 @@
 //! que por archivo, sin diálogos ni archivos.
 use super::*;
 
+mod broken_store;
 mod exchange;
 mod reader;
 mod shown;

@@ -34,7 +34,7 @@ impl Controller {
     /// aparece una vez y sin comodín: una nueva no compila hasta tener el
     /// suyo.
     pub(crate) fn handle(&mut self, action: Action, dialogs: &dyn Dialogs) -> Result<(), Failure> {
-        self.close_reader_before(&action)?;
+        self.close_reader_before(&action);
         match action {
             Action::Status {} => Ok(()),
             Action::Interact {} => self.interact(),
