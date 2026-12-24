@@ -12,6 +12,7 @@ import {
   insideWorkspace,
   parsePackages,
   readContracts,
+  readSwiftSources,
   readTestFiles,
 } from "./disk.mjs";
 import { CRATES_IO, packages } from "./fixture.mjs";
@@ -246,5 +247,26 @@ test("la medida rechaza una opción que no conoce antes de medir nada", async ()
     );
     assert.equal(status, 2);
     assert.match(output, /^Opción desconocida: --strict\./);
+  });
+});
+
+test("las fuentes Swift de iOS se leen con su ruta, y sin la carpeta no hay ninguna", async () => {
+  const base = "mobile/ios/SealedLinesVerify";
+  await withRepository(
+    {
+      [`${base}/UI/RootView.swift`]: "struct RootView {}",
+      [`${base}/Domain/Report.swift`]: "struct Report {}",
+      [`${base}/Info.plist`]: "<plist/>",
+      "mobile/ios/SealedLinesVerifyTests/Tests.swift": "struct Tests {}",
+    },
+    async (root) => {
+      assert.deepEqual(await readSwiftSources(root), [
+        { path: `${base}/Domain/Report.swift`, text: "struct Report {}" },
+        { path: `${base}/UI/RootView.swift`, text: "struct RootView {}" },
+      ]);
+    },
+  );
+  await withRepository({ "README.md": "" }, async (root) => {
+    assert.deepEqual(await readSwiftSources(root), []);
   });
 });

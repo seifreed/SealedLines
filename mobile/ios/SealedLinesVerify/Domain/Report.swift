@@ -7,13 +7,6 @@ struct Report: Equatable, Sendable {
         case rejected
     }
 
-    /// Código con el que el núcleo avisa de que no pudo escribir su respuesta.
-    static let `internal` = "MOBILE_INTERNAL"
-
-    /// Código propio de esta aplicación: la respuesta del núcleo no se entiende
-    /// entera. Nunca lo envía el núcleo.
-    static let unreadable = "MOBILE_UNREADABLE"
-
     /// Una posición del recibo: revelada, con alias y texto, o privada. Alias y
     /// texto son trozos (`Segment`), nunca una cadena que pintar tal cual.
     struct Line: Equatable, Sendable {
@@ -51,7 +44,7 @@ struct Report: Equatable, Sendable {
         do {
             return try read(Fields.parse(json))
         } catch {
-            return rejected(unreadable)
+            return rejected(BoundaryCode.unreadable)
         }
     }
 
@@ -75,18 +68,6 @@ struct Report: Equatable, Sendable {
         default:
             throw Unreadable()
         }
-    }
-
-    /// Rechazo con el que la frontera del núcleo contesta, en cualquiera de sus
-    /// funciones, a una entrada que no admite o a un fallo interno. Fuera de un
-    /// veredicto solo se entiende con ese código: lo demás no es una respuesta
-    /// de la lectura ni del cotejo.
-    static func boundaryFailure(_ fields: Fields) throws(Unreadable) -> Report {
-        try fields.only("status", "code")
-        guard try fields.text("status") == "rejected", try fields.name("code") == `internal` else {
-            throw Unreadable()
-        }
-        return rejected(`internal`)
     }
 
     /// Todas las posiciones del recibo, de la 1 en adelante y sin saltos, como

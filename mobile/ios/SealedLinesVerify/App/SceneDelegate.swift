@@ -3,15 +3,20 @@ import UIKit
 
 /// La única ventana de SealedLines Verify. Recibe lo que le entrega el sistema
 /// (un archivo de otra aplicación, el paso a segundo plano, el cierre) y lo
-/// pasa a `Shell`; lo que el `Presenter` decide lo pinta SwiftUI. No verifica ni
-/// guarda nada.
+/// pasa a `Shell`; lo que el `Presenter` decide lo pinta SwiftUI. No verifica,
+/// no guarda nada y no decide nada: cuándo se tapa el contenido lo dice
+/// `PrivacyCover`, y qué se hace con lo entregado, `Shell`.
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
+    /// Crea la pantalla de la escena y la imagen de su cámara. Las pruebas
+    /// ponen las suyas.
+    var makeShell: @MainActor () -> Shell = { AppServices.shared.newShell() }
+    var previews: CameraPreviews = AppServices.shared.previews
     private var shell: Shell?
     /// Tapa el contenido cuando la aplicación no está delante o la pantalla se
     /// está grabando o duplicando.
-    private var cover: UIWindow?
-    private var active = false
+    private(set) var cover: UIWindow?
+    private var privacy = PrivacyCover()
 
     func scene(
         _ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions
@@ -19,24 +24,30 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let scene = scene as? UIWindowScene else {
             return
         }
-        let shell = AppServices.shared.newShell()
+        connect(scene, delivered: connectionOptions.urlContexts.map(\.url))
+    }
+
+    /// Monta la ventana y su tapa en la escena y atiende lo que el sistema
+    /// entrega al abrirla.
+    func connect(_ scene: UIWindowScene, delivered: [URL]) {
+        let shell = makeShell()
         self.shell = shell
         let window = UIWindow(windowScene: scene)
-        let root = UIHostingController(rootView: RootView(shell: shell))
-        root.registerForTraitChanges([UITraitSceneCaptureState.self]) { [weak self] (_: UIViewController, _) in
-            self?.updateCover()
+        let root = UIHostingController(rootView: RootView(shell: shell, previews: previews))
+        root.registerForTraitChanges([UITraitSceneCaptureState.self]) { [weak self] (root: UIViewController, _) in
+            self?.captured(root.traitCollection.sceneCaptureState == .active)
         }
         window.rootViewController = root
         window.makeKeyAndVisible()
         self.window = window
         cover = Self.makeCover(scene)
-        updateCover()
-        open(connectionOptions.urlContexts)
+        captured(window.traitCollection.sceneCaptureState == .active)
+        shell.launch(delivered: delivered)
     }
 
     /// «Abrir con» o «Compartir» de otra aplicación, con esta ya abierta.
     func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
-        open(contexts)
+        shell?.deliver(contexts.map(\.url))
     }
 
     func sceneWillEnterForeground(_ scene: UIScene) {
@@ -44,14 +55,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
-        active = true
+        privacy.activate(true)
         updateCover()
     }
 
     /// El selector de aplicaciones enseña y fotografía la ventana desde este
     /// momento: el contenido se tapa antes.
     func sceneWillResignActive(_ scene: UIScene) {
-        active = false
+        privacy.activate(false)
         updateCover()
     }
 
@@ -65,7 +76,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func sceneDidDisconnect(_ scene: UIScene) {
         shell?.close()
         shell = nil
+        window?.isHidden = true
         window = nil
+        cover?.isHidden = true
         cover = nil
     }
 
@@ -74,16 +87,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         nil
     }
 
-    private func open(_ contexts: Set<UIOpenURLContext>) {
-        // Una entrega cada vez: la sesión del núcleo guarda un solo recibo.
-        if let url = contexts.first?.url {
-            shell?.open(url)
-        }
+    /// La pantalla empieza a grabarse o a duplicarse, o deja de hacerlo.
+    private func captured(_ captured: Bool) {
+        privacy.capture(captured)
+        updateCover()
     }
 
     private func updateCover() {
-        let captured = window?.traitCollection.sceneCaptureState == .active
-        cover?.isHidden = active && !captured
+        cover?.isHidden = !privacy.covers
     }
 
     /// Ventana opaca por encima de todo, sin nada del contenido.

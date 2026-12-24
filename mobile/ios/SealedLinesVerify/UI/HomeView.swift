@@ -14,7 +14,7 @@ struct HomeView: View {
             if shell.state.notice == .working {
                 ProgressView().accessibilityHidden(true)
             }
-            Status(text: Texts.home(shell.state.notice).map(texts.text))
+            StatusText(text: Texts.home(shell.state.notice).map(texts.text), voice: texts.voice)
             ActionButton(title: texts.text(.openFile), prominent: true) {
                 choosing = true
             }
@@ -31,8 +31,10 @@ struct HomeView: View {
         // Cualquier archivo: quien lo envía decide su nombre y su tipo. El
         // selector lo entrega en su sitio, sin copiarlo a la aplicación.
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.data]) { chosen in
-            if case .success(let url) = chosen {
-                shell.open(url)
+            switch chosen {
+            case .success(let url): shell.open(url)
+            // El selector no pudo entregarlo: se dice, en vez de no hacer nada.
+            case .failure: shell.unreadable()
             }
         }
     }

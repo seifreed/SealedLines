@@ -2,17 +2,13 @@ import Foundation
 import Observation
 
 /// Lo que une el estado con la pantalla: recibe cada `ViewState` del
-/// `Presenter` y lo publica para que SwiftUI lo pinte, enciende la cámara solo
+/// `Presenter` y lo publica para que la vista lo pinte, enciende la cámara solo
 /// con la lectura delante (`CameraGate`) y lleva al `Presenter` lo que hace la
 /// persona. No decide nada ni guarda estado propio, salvo la cámara y el idioma
 /// elegido.
 @MainActor
 @Observable
 final class Shell: PresenterView {
-    /// Clave con la que se recuerda el idioma elegido. Es lo único que la
-    /// aplicación guarda, y no es contenido: una etiqueta de idioma.
-    static let languageKey = "language"
-
     private(set) var state: ViewState
     /// Cámara de la lectura en curso; `nil` si no se está leyendo.
     private(set) var camera: Camera?
@@ -25,30 +21,38 @@ final class Shell: PresenterView {
     @ObservationIgnored let presenter: Presenter
     @ObservationIgnored private let scanRequest: ScanRequest
     @ObservationIgnored private let cameras: CameraFactory
-    @ObservationIgnored private let settings: UserDefaults
+    @ObservationIgnored private let documents: Documents
+    @ObservationIgnored private let catalogs: Catalogs
+    @ObservationIgnored private let memory: LanguageMemory
     @ObservationIgnored private let main: Executor
-    @ObservationIgnored private let app: Bundle
     @ObservationIgnored private var gate = CameraGate()
     @ObservationIgnored private var foreground = false
 
+    /// - Parameters:
+    ///   - cameras: crea la cámara de cada lectura
+    ///   - documents: los documentos que se abren y las copias que deja el sistema
+    ///   - catalogs: los textos que trae la aplicación
+    ///   - memory: dónde se recuerda el idioma elegido
+    ///   - main: hilo principal
     init(
-        presenter: Presenter, access: CameraAccess, cameras: @escaping CameraFactory,
-        main: @escaping Executor, settings: UserDefaults = .standard, app: Bundle = .main
+        presenter: Presenter, access: CameraAccess, cameras: @escaping CameraFactory, documents: Documents,
+        catalogs: Catalogs, memory: LanguageMemory, main: @escaping Executor
     ) {
         self.presenter = presenter
         self.scanRequest = ScanRequest(access: access, presenter: presenter)
         self.cameras = cameras
-        self.settings = settings
+        self.documents = documents
+        self.catalogs = catalogs
+        self.memory = memory
         self.main = main
         self.state = presenter.state
-        let offered = Language.offered(among: Catalog.folders(in: app))
-        let chosen = settings.string(forKey: Self.languageKey)
+        let offered = catalogs.languages
+        let chosen = memory.remembered()
             .flatMap(Language.init(rawValue:))
             .flatMap { offered.contains($0) ? $0 : nil }
         self.languages = offered
         self.language = chosen
-        self.catalog = Catalog.of(chosen, in: app)
-        self.app = app
+        self.catalog = catalogs.catalog(chosen)
         presenter.attach(self)
     }
 
@@ -84,9 +88,34 @@ final class Shell: PresenterView {
 
     // MARK: - Lo que hace la persona
 
-    /// Archivo elegido en el selector o entregado por otra aplicación.
+    /// Archivo elegido en el selector de documentos.
     func open(_ url: URL) {
-        presenter.open(FileSource(url: url))
+        presenter.open(documents.source(url))
+    }
+
+    /// El selector de documentos no pudo entregar el archivo elegido.
+    func unreadable() {
+        presenter.fileUnreadable()
+    }
+
+    /// Lo que entrega otra aplicación con «Abrir con» o «Compartir».
+    func deliver(_ urls: [URL]) {
+        switch Delivery.of(urls) {
+        case .nothing:
+            break
+        case .open(let url):
+            open(url)
+        case .refuse(let all):
+            documents.discard(all)
+            presenter.fileUnreadable()
+        }
+    }
+
+    /// Arranque de la pantalla, con lo que el sistema entrega al abrirla. Antes
+    /// de nada se borran las copias que quedaran de un uso anterior.
+    func launch(delivered urls: [URL]) {
+        documents.sweep(keeping: urls)
+        deliver(urls)
     }
 
     func scan() {
@@ -115,12 +144,8 @@ final class Shell: PresenterView {
     /// escribir en el idioma nuevo.
     func choose(_ chosen: Language?) {
         language = chosen
-        if let chosen {
-            settings.set(chosen.rawValue, forKey: Self.languageKey)
-        } else {
-            settings.removeObject(forKey: Self.languageKey)
-        }
-        catalog = Catalog.of(chosen, in: app)
+        memory.remember(chosen?.rawValue)
+        catalog = catalogs.catalog(chosen)
     }
 
     /// Una cámara por lectura: sus imágenes y sus fallos llevan su identificador.

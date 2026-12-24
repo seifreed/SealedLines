@@ -6,6 +6,7 @@ import SwiftUI
 /// escrita.
 struct RootView: View {
     let shell: Shell
+    let previews: CameraPreviews
 
     var body: some View {
         Group {
@@ -13,7 +14,7 @@ struct RootView: View {
             case .home:
                 HomeView(shell: shell)
             case .scan:
-                ScanView(shell: shell)
+                ScanView(shell: shell, previews: previews)
             case .result:
                 if let report = shell.state.report {
                     ResultView(shell: shell, report: report)
@@ -25,6 +26,11 @@ struct RootView: View {
         // El gesto de «atrás» de la accesibilidad vuelve al inicio.
         .accessibilityAction(.escape) {
             shell.back()
+        }
+        // Con un idioma elegido aquí que no es el del sistema, el lector de
+        // pantalla lee los textos con la voz de ese idioma.
+        .onChange(of: shell.catalog.voice, initial: true) { _, voice in
+            Voice.speak(in: voice)
         }
         .onChange(of: shell.state.screen) {
             AccessibilityNotification.ScreenChanged().post()

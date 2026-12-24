@@ -413,6 +413,50 @@ struct PresenterTests {
         #expect(stage.state.comparison.status == Comparison.Status.none)
     }
 
+    /// Cotejar otra vez la misma referencia da el mismo resultado, pero es
+    /// una respuesta nueva: se pinta, y con ello se vuelve a anunciar.
+    @Test func comparingTheSameReferenceAgainIsPaintedAsANewAnswer() {
+        presenter.attach(stage.screen)
+        stage.openAndVerify()
+        presenter.reference("abc")
+        presenter.compare()
+        stage.settle()
+        let first = stage.state
+
+        presenter.compare()
+        stage.settle()
+
+        #expect(stage.state.comparison == first.comparison && stage.state.comparison.status == .matched)
+        #expect(stage.state != first)
+        #expect(stage.state.comparisons == first.comparisons + 1)
+        #expect(stage.screen.last == stage.state)
+    }
+
+    @Test func nothingIsComparedWithoutAWrittenReference() {
+        stage.openAndVerify()
+
+        presenter.compare()
+        presenter.reference("   ")
+        presenter.compare()
+        stage.settle()
+
+        #expect(!engine.calls.contains { $0.hasPrefix("compare") })
+        #expect(stage.state.comparison == .none && stage.state.comparisons == 0)
+    }
+
+    /// El archivo no llegó a entregarse: se dice en el inicio y lo que hubiera
+    /// a la vista deja de estar vigente, como con cualquier petición nueva.
+    @Test func fileThatWasNeverDeliveredIsSaidAtHomeAndEmptiesTheCore() {
+        stage.openAndVerify()
+
+        presenter.fileUnreadable()
+        stage.settle()
+
+        #expect(stage.state.screen == .home && stage.state.notice == .fileUnreadable)
+        #expect(stage.state.report == nil)
+        #expect(!engine.holdsReceipt)
+    }
+
     @Test func referenceIsForgottenWithItsVerdict() {
         stage.openAndVerify()
         presenter.reference("abc")
@@ -431,7 +475,7 @@ struct PresenterTests {
         stage.settle()
 
         #expect(stage.state.comparison.status == .failed)
-        #expect(stage.state.comparison.code == Report.unreadable)
+        #expect(stage.state.comparison.code == BoundaryCode.unreadable)
     }
 
     // MARK: - Lo que no se entiende y lo que falla
@@ -442,7 +486,7 @@ struct PresenterTests {
         stage.openAndVerify()
 
         #expect(stage.state.report?.status == .rejected)
-        #expect(stage.state.report?.code == Report.unreadable)
+        #expect(stage.state.report?.code == BoundaryCode.unreadable)
         #expect(!stage.state.verified)
     }
 
@@ -453,7 +497,7 @@ struct PresenterTests {
         stage.frame(ticket)
 
         #expect(stage.state.screen == .result)
-        #expect(stage.state.report?.code == Report.unreadable)
+        #expect(stage.state.report?.code == BoundaryCode.unreadable)
     }
 
     @Test func coreThatFailsOnAFileIsARejectionNotACrash() {
@@ -462,7 +506,7 @@ struct PresenterTests {
         stage.openAndVerify()
 
         #expect(stage.state.report?.status == .rejected)
-        #expect(stage.state.report?.code == Report.internal)
+        #expect(stage.state.report?.code == BoundaryCode.internal)
     }
 
     @Test func coreThatFailsOnAnImageEndsTheReadingWithARejection() {
@@ -472,7 +516,7 @@ struct PresenterTests {
         stage.frame(ticket)
 
         #expect(stage.state.screen == .result)
-        #expect(stage.state.report?.code == Report.internal)
+        #expect(stage.state.report?.code == BoundaryCode.internal)
     }
 
     @Test func coreThatFailsOnAComparisonIsNeverAMatch() {
@@ -484,7 +528,7 @@ struct PresenterTests {
         stage.settle()
 
         #expect(stage.state.comparison.status == .failed)
-        #expect(stage.state.comparison.code == Report.internal)
+        #expect(stage.state.comparison.code == BoundaryCode.internal)
     }
 
     // MARK: - Atrás y cierre

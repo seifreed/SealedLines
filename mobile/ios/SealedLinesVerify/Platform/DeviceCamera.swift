@@ -20,6 +20,7 @@ final class DeviceCamera: Camera {
             ?? AVCaptureDevice.default(for: .video)
     }
 
+    /// Vista con la imagen de esta cámara; `nil` si no hay cámara que enseñar.
     func makePreview() -> UIView? {
         device.map { CameraPreviewView(session: feed.session, device: $0) }
     }
@@ -60,13 +61,15 @@ final class DeviceCamera: Camera {
 /// se guarda. Los códigos no los busca la plataforma: los busca el núcleo en esa
 /// luminancia.
 ///
-/// La sesión se configura, se enciende y se apaga en una cola propia y en
+/// La sesión se configura, se enciende y se apaga en una cola aparte y en
 /// orden, de modo que una lectura que se cancela mientras la cámara todavía se
-/// está encendiendo la apaga igualmente en cuanto termina de encenderse. Las
-/// imágenes salen por la cola del núcleo, la misma que serializa sus llamadas.
+/// está encendiendo la apaga igualmente en cuanto termina de encenderse. La
+/// cola es una sola para todas las lecturas: la cámara de la anterior se ha
+/// soltado antes de que se encienda la de la siguiente. Las imágenes salen por
+/// la cola del núcleo, la misma que serializa sus llamadas.
 final class CaptureFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     let session = AVCaptureSession()
-    private let sessionQueue = DispatchQueue(label: "org.sealedlines.verify.camara")
+    private static let sessionQueue = DispatchQueue(label: "org.sealedlines.verify.camara")
     private let coreQueue: DispatchQueue
     private let pixelLimit: Int
     private let listener: CameraListener
@@ -80,7 +83,7 @@ final class CaptureFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     }
 
     func start(_ device: AVCaptureDevice) {
-        sessionQueue.async { [self] in
+        Self.sessionQueue.async { [self] in
             if configure(device) {
                 session.startRunning()
             } else {
@@ -90,7 +93,7 @@ final class CaptureFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     }
 
     func stop() {
-        sessionQueue.async { [self] in
+        Self.sessionQueue.async { [self] in
             if session.isRunning {
                 session.stopRunning()
             }
@@ -185,23 +188,15 @@ final class CaptureFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         }
         let width = CVPixelBufferGetWidthOfPlane(image, 0)
         let height = CVPixelBufferGetHeightOfPlane(image, 0)
-        let stride = CVPixelBufferGetBytesPerRowOfPlane(image, 0)
         guard let plane = CVPixelBufferGetBaseAddressOfPlane(image, 0),
-            CaptureSize.fits(width: width, height: height, pixelLimit: pixelLimit), stride >= width
+            CaptureSize.fits(width: width, height: height, pixelLimit: pixelLimit),
+            let luma = Luma.copy(
+                plane: plane, width: width, height: height, stride: CVPixelBufferGetBytesPerRowOfPlane(image, 0))
         else {
             // La cámara entrega un tamaño que el núcleo no admite: ninguna imagen
             // servirá. Se dice, en vez de dejar la lectura buscando para siempre.
             fail()
             return
-        }
-        var luma = Data(count: width * height)
-        luma.withUnsafeMutableBytes { target in
-            guard let start = target.baseAddress else {
-                return
-            }
-            for row in 0..<height {
-                memcpy(start + row * width, plane + row * stride, width)
-            }
         }
         listener.frame(width, height, luma)
     }
@@ -210,7 +205,7 @@ final class CaptureFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
 /// Imagen de la cámara en pantalla. La capa conserva la proporción de la imagen
 /// y la gira para que se vea derecha con el dispositivo en cualquier posición.
 final class CameraPreviewView: UIView {
-    private var rotation: AVCaptureDevice.RotationCoordinator?
+    private var turn: PreviewTurn?
     private var observation: NSKeyValueObservation?
 
     override class var layerClass: AnyClass {
@@ -224,13 +219,18 @@ final class CameraPreviewView: UIView {
     init(session: AVCaptureSession, device: AVCaptureDevice) {
         super.init(frame: .zero)
         backgroundColor = .black
-        previewLayer?.videoGravity = .resizeAspect
-        previewLayer?.session = session
-        let rotation = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: previewLayer)
-        self.rotation = rotation
-        observation = rotation.observe(\.videoRotationAngleForHorizonLevelPreview) { [weak self] _, _ in
+        let layer = previewLayer
+        layer?.videoGravity = .resizeAspect
+        layer?.session = session
+        let rotation = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: layer)
+        let turn = PreviewTurn(
+            session: session,
+            angle: { rotation.videoRotationAngleForHorizonLevelPreview },
+            connection: { layer?.connection })
+        self.turn = turn
+        observation = rotation.observe(\.videoRotationAngleForHorizonLevelPreview) { [weak turn] _, _ in
             Task { @MainActor in
-                self?.turn()
+                turn?.apply()
             }
         }
     }
@@ -242,15 +242,13 @@ final class CameraPreviewView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        // La conexión no existe hasta que la sesión tiene su entrada.
-        turn()
+        turn?.apply()
     }
+}
 
-    private func turn() {
-        if let angle = rotation?.videoRotationAngleForHorizonLevelPreview,
-            let connection = previewLayer?.connection, connection.isVideoRotationAngleSupported(angle) {
-            connection.videoRotationAngle = angle
-        }
+extension AVCaptureConnection: PreviewConnection {
+    func supports(rotation angle: CGFloat) -> Bool {
+        isVideoRotationAngleSupported(angle)
     }
 }
 

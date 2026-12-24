@@ -53,6 +53,42 @@ struct PlatformTests {
         }
     }
 
+    /// El menú de selección: del que propone el sistema solo queda el grupo de
+    /// edición. «Buscar», «Traducir», «Compartir» y las sugerencias llevarían
+    /// el mensaje a otros servicios.
+    @Test func selectionMenuKeepsOnlyTheEditGroup() throws {
+        let view = view()
+        view.selectAll(nil)
+        let range = try #require(view.selectedTextRange)
+        let copy = UICommand(title: "Copiar", action: #selector(UIResponderStandardEditActions.copy(_:)))
+        let suggested: [UIMenuElement] = [
+            UIMenu(identifier: .standardEdit, options: .displayInline, children: [copy]),
+            UIMenu(identifier: .lookup, options: .displayInline, children: [UIAction(title: "Buscar") { _ in }]),
+            UIMenu(identifier: .share, options: .displayInline, children: [UIAction(title: "Compartir") { _ in }]),
+            UIMenu(identifier: .replace, options: .displayInline, children: [UIAction(title: "Reemplazar") { _ in }]),
+            UIMenu(
+                identifier: .autoFill, options: .displayInline, children: [UIAction(title: "Autorrelleno") { _ in }]),
+            UIAction(title: "Suelta") { _ in },
+            UICommand(title: "Traducir", action: Selector(("_translate:"))),
+        ]
+
+        let menu = try #require(view.editMenu(for: range, suggestedActions: suggested))
+
+        #expect(menu.children.count == 1)
+        #expect((menu.children.first as? UIMenu)?.identifier == .standardEdit)
+        #expect((menu.children.first as? UIMenu)?.children.map(\.title) == ["Copiar"])
+    }
+
+    @Test func selectionMenuWithNoEditGroupOffersNothing() throws {
+        let view = view()
+        view.selectAll(nil)
+        let range = try #require(view.selectedTextRange)
+
+        let menu = view.editMenu(for: range, suggestedActions: [UIAction(title: "Compartir") { _ in }])
+
+        #expect(menu?.children.isEmpty == true)
+    }
+
     @Test func nothingIsCopiedWithoutASelection() {
         let view = view()
         view.selectedRange = NSRange(location: 2, length: 0)
@@ -132,14 +168,15 @@ struct PlatformTests {
         #expect(!delegate.application(.shared, shouldAllowExtensionPointIdentifier: .keyboard))
     }
 
-    @Test func nothingIsSavedForRestoration() {
+    @Test func nothingIsSavedForRestoration() throws {
         let delegate = AppDelegate()
         let coder = NSKeyedArchiver(requiringSecureCoding: true)
 
         #expect(!delegate.application(.shared, shouldSaveSecureApplicationState: coder))
         #expect(!delegate.application(.shared, shouldRestoreSecureApplicationState: coder))
         coder.finishEncoding()
-        #expect(SceneDelegate().stateRestorationActivity(for: UIApplication.shared.connectedScenes.first!) == nil)
+        let scene = try #require(UIApplication.shared.connectedScenes.first)
+        #expect(SceneDelegate().stateRestorationActivity(for: scene) == nil)
     }
 
     #if targetEnvironment(simulator)
@@ -148,7 +185,8 @@ struct PlatformTests {
             let failures = Failures()
             let camera = DeviceCamera(
                 pixelLimit: 1_000_000, coreQueue: AppServices.shared.coreQueue,
-                listener: CameraListener(frame: { _, _, _ in failures.count += 100 }, unavailable: { failures.count += 1 }))
+                listener: CameraListener(
+                    frame: { _, _, _ in failures.count += 100 }, unavailable: { failures.count += 1 }))
 
             #expect(camera.makePreview() == nil)
             camera.start()

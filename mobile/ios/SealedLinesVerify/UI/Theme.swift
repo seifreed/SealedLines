@@ -61,6 +61,9 @@ struct Paragraph: View {
 struct ActionButton: View {
     let title: String
     var prominent = false
+    /// Una acción que ahora no haría nada se ve apagada y así la dice el
+    /// lector de pantalla.
+    var enabled = true
     let action: () -> Void
 
     var body: some View {
@@ -79,12 +82,18 @@ struct ActionButton: View {
                 .frame(maxWidth: .infinity, minHeight: Theme.actionHeight - 16)
         }
         .controlSize(.large)
+        .disabled(!enabled)
     }
 }
 
-/// Texto de estado que cambia solo: quien no lo ve lo oye cuando cambia, una vez.
-struct Status: View {
+/// Texto de estado que cambia solo: quien no lo ve lo oye cuando cambia, una
+/// vez. `turn` distingue una respuesta nueva con el mismo texto que la
+/// anterior (cotejar otra vez la misma referencia), que también se anuncia.
+struct StatusText: View {
     let text: String?
+    var turn = 0
+    /// Idioma en el que está escrito, si no es el del sistema.
+    let voice: String?
 
     var body: some View {
         Group {
@@ -94,11 +103,16 @@ struct Status: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .onChange(of: text, initial: true) { _, spoken in
-            if let spoken {
-                AccessibilityNotification.Announcement(spoken).post()
+        .onChange(of: Said(text: text, turn: turn), initial: true) { _, said in
+            if let spoken = said.text {
+                Voice.announce(spoken, in: voice)
             }
         }
+    }
+
+    private struct Said: Equatable {
+        let text: String?
+        let turn: Int
     }
 }
 

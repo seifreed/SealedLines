@@ -37,10 +37,6 @@ final class FakeCamera: Camera {
         self.listener = listener
     }
 
-    func makePreview() -> UIView? {
-        nil
-    }
-
     func start() {
         started += 1
     }
@@ -152,6 +148,7 @@ struct ShellTests {
     let stage = Stage()
     let access = FakeAccess()
     let cameras = Cameras()
+    let documents = FakeDocuments()
     let settings: UserDefaults
     let suite = "pruebas-\(UUID().uuidString)"
 
@@ -175,9 +172,10 @@ struct ShellTests {
                 cameras.made.append(camera)
                 return camera
             },
-            main: stage.main.executor,
-            settings: settings,
-            app: Fixtures.bundle)
+            documents: documents,
+            catalogs: BundleCatalogs(app: Fixtures.bundle),
+            memory: StoredLanguage(defaults: settings),
+            main: stage.main.executor)
         if foreground {
             shell.foreground(true)
         }
@@ -317,6 +315,105 @@ struct ShellTests {
         #expect(!shell.back())
     }
 
+    // MARK: - Documentos
+
+    private let delivery = URL(fileURLWithPath: "/entregas/una.slines")
+    private let another = URL(fileURLWithPath: "/entregas/otra.slines")
+
+    @Test func chosenFileIsReadFromItsOwnAddressAndChecked() {
+        let shell = shell()
+
+        shell.open(delivery)
+        #expect(documents.opened == [delivery])
+        #expect(shell.state.notice == .working)
+        stage.settle()
+
+        #expect(shell.state.verified)
+        #expect(stage.engine.calls.contains("openFile"))
+    }
+
+    @Test func chosenFileThatCannotBeReadIsSaidAtHome() {
+        let shell = shell()
+        documents.bytes = nil
+
+        shell.open(delivery)
+        stage.settle()
+
+        #expect(shell.state.screen == .home && shell.state.notice == .fileUnreadable)
+        #expect(!stage.engine.calls.contains("openFile"))
+    }
+
+    /// El selector de documentos falla sin entregar nada: se dice, y lo que
+    /// hubiera a la vista ya no está vigente.
+    @Test func fileThePickerCouldNotDeliverIsSaidAtHome() {
+        let shell = shell()
+        stage.openAndVerify()
+
+        shell.unreadable()
+        stage.settle()
+
+        #expect(shell.state.screen == .home && shell.state.notice == .fileUnreadable)
+        #expect(documents.opened.isEmpty)
+        #expect(!stage.engine.holdsReceipt)
+    }
+
+    @Test func oneDeliveredDocumentIsOpened() {
+        let shell = shell()
+
+        shell.deliver([delivery])
+        stage.settle()
+
+        #expect(documents.opened == [delivery])
+        #expect(documents.discarded.isEmpty)
+        #expect(shell.state.verified)
+    }
+
+    /// Con varios a la vez no se sabría de cuál es el veredicto: no se
+    /// comprueba ninguno, no queda ninguna copia y se dice.
+    @Test func severalDeliveredDocumentsAreNotCheckedAndNoCopyIsKept() {
+        let shell = shell()
+        stage.openAndVerify()
+
+        shell.deliver([delivery, another])
+        stage.settle()
+
+        #expect(documents.opened.isEmpty)
+        #expect(documents.discarded == [[delivery, another]])
+        #expect(shell.state.screen == .home && shell.state.notice == .fileUnreadable)
+        #expect(!stage.engine.holdsReceipt)
+    }
+
+    @Test func nothingDeliveredChangesNothing() {
+        let shell = shell()
+        stage.openAndVerify()
+
+        shell.deliver([])
+
+        #expect(shell.state.verified)
+        #expect(documents.log.isEmpty)
+    }
+
+    /// Las copias de un uso anterior se borran antes de abrir nada, y la que
+    /// se acaba de entregar no.
+    @Test func launchingSweepsOldCopiesBeforeOpeningWhatWasDelivered() {
+        let shell = shell()
+
+        shell.launch(delivered: [delivery])
+
+        #expect(documents.swept == [[delivery]])
+        #expect(documents.log == ["sweep", "source"])
+    }
+
+    @Test func launchingWithNothingDeliveredStillSweepsOldCopies() {
+        let shell = shell()
+
+        shell.launch(delivered: [])
+
+        #expect(documents.swept == [[]])
+        #expect(documents.opened.isEmpty)
+        #expect(shell.state.screen == .home && shell.state.notice == .none)
+    }
+
     // MARK: - Idioma
 
     @Test func languagesOfferedAreTheOnesTheApplicationBrings() {
@@ -330,7 +427,7 @@ struct ShellTests {
         shell.choose(.aranese)
 
         #expect(shell.catalog.text(.homeTitle) == "Verificar ua entrega")
-        #expect(settings.string(forKey: Shell.languageKey) == "oc")
+        #expect(settings.string(forKey: StoredLanguage.key) == "oc")
         #expect(self.shell().language == .aranese)
     }
 
@@ -340,14 +437,15 @@ struct ShellTests {
 
         shell.choose(nil)
 
-        #expect(settings.string(forKey: Shell.languageKey) == nil)
-        #expect(shell.catalog.bundle == Fixtures.bundle)
+        #expect(settings.string(forKey: StoredLanguage.key) == nil)
+        #expect(shell.catalog.language == nil)
+        #expect(shell.catalog.text(.homeTitle) == "Comprobar una entrega")
     }
 
     @Test func rememberedLanguageThatIsNoLongerOfferedFollowsTheSystem() {
-        settings.set("eu", forKey: Shell.languageKey)
+        settings.set("eu", forKey: StoredLanguage.key)
         #expect(shell().language == nil)
-        settings.set("otro", forKey: Shell.languageKey)
+        settings.set("otro", forKey: StoredLanguage.key)
         #expect(shell().language == nil)
     }
 
@@ -361,6 +459,6 @@ struct ShellTests {
         shell.choose(.spanish)
         shell.home()
 
-        #expect(settings.persistentDomain(forName: suite).map { Array($0.keys) } == [Shell.languageKey])
+        #expect(settings.persistentDomain(forName: suite).map { Array($0.keys) } == [StoredLanguage.key])
     }
 }

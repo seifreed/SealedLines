@@ -8,9 +8,12 @@
 #   sh scripts/ios.sh          núcleo, aplicación y pruebas en un simulador
 #   sh scripts/ios.sh --core   solo el núcleo: se queda en el xcframework
 #
-# Sin `--core` crea un simulador propio, lo usa por su identificador y lo borra
-# al terminar; no toca ningún otro. Con IOS_SIMULATOR_UDID=<identificador> usa
-# ese simulador y no lo borra.
+# Sin `--core` comprueba antes el formato y el estilo de las fuentes Swift
+# (`swift format lint --strict`, que viene con Xcode, con `mobile/ios/.swift-format`),
+# crea un simulador propio, lo arranca, espera a que termine de arrancar, lo usa
+# por su identificador y lo borra al terminar; no toca ningún otro. Con
+# IOS_SIMULATOR_UDID=<identificador> usa ese simulador y no lo borra; si lo
+# encuentra apagado lo arranca y lo vuelve a apagar al acabar.
 #
 # La versión mayor mínima de Xcode se lee de `scripts/tools.properties` y la de
 # Rust de `rust-toolchain.toml`. El núcleo se compila con el destino de
@@ -63,6 +66,13 @@ xcode=$(xcodebuild -version 2>/dev/null | sed -n 's/^Xcode //p' || true)
 project=mobile/ios/$scheme.xcodeproj
 [ -n "$core_only" ] || [ -d "$project" ] ||
   fail "No existe $project. Para compilar solo el núcleo: sh scripts/ios.sh --core"
+
+if [ -z "$core_only" ]; then
+  # Lo primero, porque es lo más rápido: sin Rust ni simulador.
+  xcrun swift-format lint --strict --recursive mobile/ios ||
+    fail "Las fuentes Swift no pasan el control de formato y estilo. Para formatearlas: xcrun swift-format format --in-place --recursive mobile/ios"
+  printf '%s\n' "Formato y estilo de las fuentes Swift: sin avisos"
+fi
 
 # Un destino de despliegue heredado (por ejemplo, de una fase de Xcode) no
 # decide el del núcleo.
@@ -129,10 +139,16 @@ fi
 printf '%s\n' "Aplicación y pruebas en un simulador, sin firmar"
 simulator=${IOS_SIMULATOR_UDID:-}
 created=
-remove_simulator() {
+booted=
+# Estado del simulador según `simctl`: `Booted`, `Shutdown`… o nada si no existe.
+simulator_state() {
+  xcrun simctl list devices | sed -n "s/^.*($simulator) (\([A-Za-z ]*\)).*$/\1/p" | head -n 1
+}
+release_simulator() {
+  [ -z "$booted" ] || xcrun simctl shutdown "$simulator" >/dev/null 2>&1 || true
   [ -z "$created" ] || xcrun simctl delete "$created" >/dev/null 2>&1 || true
 }
-trap remove_simulator EXIT
+trap release_simulator EXIT
 trap 'exit 1' HUP INT TERM
 if [ -z "$simulator" ]; then
   # El modelo de iPhone más reciente que conoce este Xcode, con el sistema más
@@ -143,9 +159,50 @@ if [ -z "$simulator" ]; then
     fail "No se pudo crear el simulador. Instala un sistema de iOS en Xcode > Settings > Components."
   simulator=$created
 fi
+state=$(simulator_state)
+[ -n "$state" ] || fail "No existe el simulador $simulator."
+# `xcodebuild test` arranca por su cuenta un simulador apagado, pero instala y
+# lanza la aplicación en cuanto el dispositivo contesta. En el primer arranque
+# de un simulador recién creado eso ocurre antes de que el sistema termine de
+# prepararse, y el lanzamiento falla porque todavía no conoce la aplicación
+# («unknown to FrontBoard»). Aquí se arranca y se espera a que `simctl` dé el
+# arranque por terminado.
+if [ "$state" != Booted ]; then
+  xcrun simctl boot "$simulator" || fail "No se pudo arrancar el simulador $simulator (estado: $state)."
+  booted=1
+fi
+xcrun simctl bootstatus "$simulator" >/dev/null ||
+  fail "El simulador $simulator no terminó de arrancar."
+printf '%s\n' "Simulador $simulator arrancado: $(xcrun simctl list devices | sed -n "s/^ *\(.*\) ($simulator).*$/\1/p" | head -n 1)"
+
+# Lo que sirve para entender en la integración continua un fallo de las
+# pruebas: el estado del simulador, si el sistema llegó a registrar la
+# aplicación y cómo quedó firmado lo compilado. Sin contenido de nadie.
+diagnose() {
+  app=$output/DerivedData/Build/Products/Debug-iphonesimulator/$scheme.app
+  {
+    printf '%s\n' "Diagnóstico del fallo en el simulador $simulator"
+    printf '%s\n' "  estado: $(simulator_state)"
+    printf '%s\n' "  sistema: $(xcrun simctl list devices | awk -v id="$simulator" '/^-- /{runtime=$0} index($0, id){print runtime; exit}')"
+    printf '%s\n' "  aplicaciones registradas: $(xcrun simctl listapps "$simulator" 2>/dev/null | grep -c 'CFBundleIdentifier' || true)"
+    if xcrun simctl get_app_container "$simulator" org.sealedlines.verify app >/dev/null 2>&1; then
+      printf '%s\n' "  org.sealedlines.verify: instalada y registrada"
+    else
+      printf '%s\n' "  org.sealedlines.verify: el sistema no la conoce"
+    fi
+    if [ -d "$app" ]; then
+      printf '%s\n' "  compilada: sí ($(codesign -dv "$app" 2>&1 | sed -n 's/^CodeDirectory.*flags=\([^ ]*\).*$/\1/p'), $(codesign -dv "$app" 2>&1 | sed -n 's/^\(Sealed Resources[^=]*=[a-z]*\).*$/\1/p'))"
+    else
+      printf '%s\n' "  compilada: no"
+    fi
+  } >&2
+}
 xcodebuild test \
   -project "$project" -scheme "$scheme" \
   -destination "platform=iOS Simulator,id=$simulator" \
   -derivedDataPath "$output/DerivedData" \
-  CODE_SIGNING_ALLOWED=NO
+  CODE_SIGNING_ALLOWED=NO || {
+  diagnose
+  fail "Las pruebas de la aplicación no han pasado en el simulador $simulator."
+}
 printf '%s\n' "SealedLines Verify para iOS: compilada y probada en el simulador $simulator"

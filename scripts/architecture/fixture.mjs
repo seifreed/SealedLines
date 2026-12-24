@@ -3,8 +3,9 @@
 import assert from "node:assert/strict";
 import { RULES } from "./dependencies.mjs";
 import { measureAll } from "./index.mjs";
+import { IOS_SOURCES } from "./layers.mjs";
 
-/** @import { Dependency, Inputs, Package, Target } from "./types.mjs" */
+/** @import { Dependency, Inputs, Package, SwiftSource, Target } from "./types.mjs" */
 
 export const CRATES_IO =
   "registry+https://github.com/rust-lang/crates.io-index";
@@ -54,6 +55,36 @@ export const packages = () =>
   });
 
 /**
+ * @param {string} file Ruta bajo las fuentes de la aplicación de iOS.
+ * @param {string} text
+ * @returns {SwiftSource}
+ */
+export const swift = (file, text) => ({ path: `${IOS_SOURCES}/${file}`, text });
+
+/**
+ * @returns {SwiftSource[]} Una aplicación de iOS mínima, con una fuente en cada capa.
+ */
+export const application = () => [
+  swift("Domain/Report.swift", "struct Report { let code: String }"),
+  swift(
+    "Presentation/Engine.swift",
+    "import Foundation\nprotocol Engine { func open(_ bytes: Data) -> Report }",
+  ),
+  swift(
+    "Platform/CoreEngine.swift",
+    'import Foundation\nstruct CoreEngine: Engine { func open(_ bytes: Data) -> Report { Report(code: "") } }',
+  ),
+  swift(
+    "UI/RootView.swift",
+    "import SwiftUI\nstruct RootView: View { let report: Report\n var body: some View { Text(report.code) } }",
+  ),
+  swift(
+    "App/AppServices.swift",
+    "import UIKit\nfinal class AppServices { let engine: Engine = CoreEngine()\n func root(_ report: Report) -> RootView { RootView(report: report) } }",
+  ),
+];
+
+/**
  * @returns {Inputs} Entradas con las que todas las medidas cumplen.
  */
 export const inputs = () => ({
@@ -63,6 +94,7 @@ export const inputs = () => ({
     manifest: `${HASH}  examples/interop/caso.slines\n`,
     actual: new Map([["examples/interop/caso.slines", HASH]]),
   },
+  swift: application(),
 });
 
 /**

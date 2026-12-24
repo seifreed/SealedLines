@@ -179,35 +179,39 @@ struct LanguagesTests {
     }
 
     @Test func eachLanguageIsNamedInItself() {
-        #expect(Language.allCases.map(\.ownName) == [
-            "Castellano", "English", "Català", "Valencià", "Euskara", "Galego", "Aranés",
-        ])
+        #expect(
+            Language.allCases.map(\.ownName) == [
+                "Castellano", "English", "Català", "Valencià", "Euskara", "Galego", "Aranés",
+            ])
     }
 }
 
 /// Con el catálogo de prueba del objetivo de pruebas, no con el de la aplicación.
 @Suite("Textos en un idioma")
 struct CatalogTests {
-    private let bundle = Fixtures.bundle
+    private let catalogs = BundleCatalogs(app: Fixtures.bundle)
 
     @Test func textsComeFromTheFolderOfTheChosenLanguage() {
-        #expect(Catalog.of(.spanish, in: bundle).text(.homeTitle) == "Comprobar una entrega")
-        #expect(Catalog.of(.aranese, in: bundle).text(.homeTitle) == "Verificar ua entrega")
-        #expect(Catalog.of(.catalan, in: bundle).text(.homeTitle) == "Comprovar un lliurament")
-        #expect(Catalog.of(.valencian, in: bundle).text(.homeTitle) == "Comprovar una entrega")
+        #expect(catalogs.catalog(.spanish).text(.homeTitle) == "Comprobar una entrega")
+        #expect(catalogs.catalog(.aranese).text(.homeTitle) == "Verificar ua entrega")
+        #expect(catalogs.catalog(.catalan).text(.homeTitle) == "Comprovar un lliurament")
+        #expect(catalogs.catalog(.valencian).text(.homeTitle) == "Comprovar una entrega")
     }
 
     @Test func onlyFoldersThatExistWithTheirTextsCount() {
-        #expect(Catalog.folders(in: bundle) == ["ca", "ca-ES-valencia", "es", "oc"])
+        #expect(catalogs.folders == ["ca", "ca-ES-valencia", "es", "oc"])
+        #expect(catalogs.languages == [.spanish, .catalan, .valencian, .aranese])
     }
 
     @Test func languageWithoutAFolderFollowsTheSystem() {
-        #expect(Catalog.of(.basque, in: bundle).bundle == bundle)
-        #expect(Catalog.of(nil, in: bundle).bundle == bundle)
+        #expect(catalogs.catalog(.basque).language == nil)
+        #expect(catalogs.catalog(nil).language == nil)
+        #expect(catalogs.catalog(.aranese).language == .aranese)
+        #expect(catalogs.bundle(of: .basque) == nil)
     }
 
     @Test func holesAreFilledWhateverTheirStyle() {
-        let texts = Catalog.of(.spanish, in: bundle)
+        let texts = catalogs.catalog(.spanish)
 
         #expect(texts.text(.scanProgress, "3", "8") == "Tramas recibidas: 3 de 8")
         #expect(texts.text(.errorCode, "PROTO_FORMAT") == "Código: PROTO_FORMAT")
@@ -215,7 +219,7 @@ struct CatalogTests {
     }
 
     @Test func pluralsFollowTheRulesOfTheLanguage() {
-        let texts = Catalog.of(.spanish, in: bundle)
+        let texts = catalogs.catalog(.spanish)
 
         #expect(texts.plural(.linesSummaryRevealed, 1) == "1 mensaje a la vista")
         #expect(texts.plural(.linesSummaryRevealed, 2) == "2 mensajes a la vista")
@@ -223,7 +227,7 @@ struct CatalogTests {
     }
 
     @Test func missingTextIsItsKeyAndNeverFails() {
-        let texts = Catalog.of(.aranese, in: bundle)
+        let texts = catalogs.catalog(.aranese)
 
         #expect(texts.text(.again) == "again")
         #expect(texts.text(.errorCode, "X") == "error_code")

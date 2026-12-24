@@ -1,8 +1,11 @@
 import Foundation
+import UIKit
 
-/// Hilos y sesión del núcleo, con la vida del proceso. La cola del núcleo
-/// atiende en orden todas las llamadas al verificador y las imágenes de la
-/// cámara.
+/// Raíz de composición: lo único que conoce a la vez las piezas de la
+/// presentación y los adaptadores del dispositivo, y los une. Lleva también
+/// los hilos y la sesión del núcleo, con la vida del proceso. La cola del
+/// núcleo atiende en orden todas las llamadas al verificador y las imágenes de
+/// la cámara.
 @MainActor
 final class AppServices {
     static let shared = AppServices()
@@ -28,7 +31,8 @@ final class AppServices {
         return presenter
     }
 
-    /// La pantalla de una escena, con la cámara y el permiso del dispositivo.
+    /// La pantalla de una escena, con la cámara, el permiso, los documentos y
+    /// los textos del dispositivo.
     func newShell() -> Shell {
         Shell(
             presenter: newPresenter(),
@@ -36,6 +40,14 @@ final class AppServices {
             cameras: { [coreQueue] pixelLimit, listener in
                 DeviceCamera(pixelLimit: pixelLimit, coreQueue: coreQueue, listener: listener)
             },
+            documents: DeviceDocuments(copies: .ofTheApplication()),
+            catalogs: BundleCatalogs(),
+            memory: StoredLanguage(),
             main: main)
+    }
+
+    /// La imagen de una cámara en pantalla. Solo la del dispositivo tiene una.
+    let previews: CameraPreviews = { camera in
+        (camera as? DeviceCamera)?.makePreview()
     }
 }

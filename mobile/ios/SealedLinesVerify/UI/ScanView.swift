@@ -1,9 +1,11 @@
 import SwiftUI
+import UIKit
 
 /// Lectura con la cámara: la imagen, el progreso que cuenta el núcleo y cómo
 /// cancelar. Con la pantalla apaisada la imagen va a un lado y el texto al otro.
 struct ScanView: View {
     let shell: Shell
+    let previews: CameraPreviews
 
     var body: some View {
         GeometryReader { space in
@@ -29,7 +31,7 @@ struct ScanView: View {
         let catalog = shell.catalog
         Heading(text: catalog.text(.scanTitle))
         Paragraph(text: catalog.text(.scanHint))
-        Status(text: status)
+        StatusText(text: catalog.text(Texts.scan(shell.state.progress)), voice: catalog.voice)
         if wide {
             cancel
         }
@@ -41,24 +43,11 @@ struct ScanView: View {
         }
     }
 
-    private var status: String {
-        let catalog = shell.catalog
-        let progress = shell.state.progress
-        switch progress.status {
-        case .partial:
-            return catalog.text(.scanProgress, String(progress.received), String(progress.total))
-        case .notice:
-            return catalog.text(Texts.notice(progress.code))
-        case .idle, .complete:
-            return catalog.text(.scanWaiting)
-        }
-    }
-
     @ViewBuilder
     private func preview(wide: Bool) -> some View {
         Group {
             if let camera = shell.camera {
-                CameraPreview(camera: camera)
+                CameraPreview(camera: camera, previews: previews)
             } else {
                 Color.black
             }
@@ -73,12 +62,18 @@ struct ScanView: View {
     }
 }
 
+/// Hace la vista con la imagen de una cámara; `nil` si esa cámara no tiene
+/// imagen que enseñar. La cámara es del dispositivo y la vista es de aquí: los
+/// une la raíz de composición.
+typealias CameraPreviews = @MainActor (Camera) -> UIView?
+
 /// La vista de la cámara dentro de SwiftUI.
 private struct CameraPreview: UIViewRepresentable {
     let camera: Camera
+    let previews: CameraPreviews
 
     func makeUIView(context: Context) -> UIView {
-        let view = camera.makePreview() ?? UIView()
+        let view = previews(camera) ?? UIView()
         view.backgroundColor = .black
         return view
     }

@@ -1,5 +1,4 @@
 import Foundation
-import UIKit
 
 /// Lo que la pantalla recibe de una lectura con la cámara.
 struct CameraListener: Sendable {
@@ -11,12 +10,11 @@ struct CameraListener: Sendable {
 
 /// La cámara de una lectura. Vive lo que la pantalla de lectura; `stop` la
 /// suelta. Detrás de este protocolo está todo lo que necesita un dispositivo
-/// con cámara: el resto de la aplicación se prueba sin ella.
+/// con cámara: el resto de la aplicación se prueba sin ella. Su imagen en
+/// pantalla no pasa por aquí: es cosa de la vista y del dispositivo, y los une
+/// la raíz de composición.
 @MainActor
 protocol Camera: AnyObject {
-    /// Vista con la imagen de la cámara; `nil` si no hay cámara que enseñar.
-    func makePreview() -> UIView?
-
     /// Enciende la cámara. Las imágenes y los fallos llegan a su `CameraListener`.
     func start()
 

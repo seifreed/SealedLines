@@ -44,11 +44,31 @@
  */
 
 /**
+ * Fuente Swift de la aplicación de iOS.
+ * @typedef {object} SwiftSource
+ * @property {string} path Ruta relativa a la raíz del repositorio y con `/`.
+ * @property {string} text
+ */
+
+/**
+ * Lo que una fuente Swift importa, declara y usa, fuera de comentarios y literales de texto.
+ * @typedef {object} SwiftFacts
+ * @property {string[]} imports Módulos importados.
+ * @property {string[]} types Tipos declarados, a cualquier profundidad.
+ * @property {string[]} globals Funciones y variables declaradas fuera de todo tipo.
+ * @property {string[]} members Miembros declarados dentro de un tipo.
+ * @property {string[]} extended Miembros declarados directamente en una extensión.
+ * @property {string[]} names Nombres usados sin un punto delante.
+ * @property {string[]} dotted Nombres usados tras un punto.
+ */
+
+/**
  * Todo lo que las medidas necesitan, ya leído: ninguna toca el disco ni lanza procesos.
  * @typedef {object} Inputs
  * @property {Package[]} packages Paquetes del área de trabajo.
  * @property {string[]} testFiles Archivos `tests/*.rs` de esos paquetes, relativos a la raíz.
  * @property {Contracts} contracts
+ * @property {SwiftSource[]} swift Fuentes de la aplicación de iOS.
  */
 
 export {};
