@@ -123,6 +123,58 @@ La primera ejecución descarga Gradle y el complemento de Android desde sus repo
 
 Para instalarla en un dispositivo o emulador con la depuración activada: `adb install -r target/android/app/outputs/apk/debug/app-debug.apk`.
 
+## iOS: SealedLines Verify
+
+`sh scripts/ios.sh` compila el verificador para iPhone ([decisión 0040](docs/decisions/0040-verificador-ios.md)): el núcleo Rust para el teléfono (`aarch64-apple-ios`) y para el simulador (`aarch64-apple-ios-sim` y `x86_64-apple-ios`), `target/ios/SealedLinesCore.xcframework` con la biblioteca estática y su cabecera, y después la aplicación `mobile/ios/SealedLinesVerify.xcodeproj`, que compila **sin firmar** y prueba en un simulador. No forma parte de `sh scripts/check.sh`, que no necesita macOS ni Xcode.
+
+Requisitos: un Mac con Xcode 27 o posterior (la versión mayor mínima está en `scripts/tools.properties`), un sistema de iOS para el simulador instalado en Xcode (**Settings > Components**) y rustup, que añade los tres destinos.
+
+```sh
+sh scripts/ios.sh        # núcleo, xcframework, aplicación sin firmar y pruebas en un simulador
+sh scripts/ios.sh --core # solo el núcleo y el xcframework
+```
+
+El guion crea un simulador propio, lo usa por su identificador y lo borra al terminar; con `IOS_SIMULATOR_UDID=<identificador>` usa el que se le indique y no lo borra. Los informes de las pruebas quedan en `target/ios/DerivedData/Logs/Test/`.
+
+En GitHub lo ejecuta `.github/workflows/ios.yml`, que es bloqueante: lo llaman las verificaciones de cada cambio y la release. Usa la imagen `xcode-27` (macOS 27, ARM64), la única con Xcode 27, y elige de forma explícita Xcode 27.3, porque la imagen trae varios y el 27.1 por omisión; la versión está en el propio flujo (`XCODE`). Los simuladores son los de la imagen, sin fijar por huella. El trabajo se añadió sin haberlo visto pasar en GitHub. actionlint 1.7.12 todavía no conoce esa imagen, así que `.github/actionlint.yaml` declara su etiqueta.
+
+**No se publica ninguna aplicación de iOS**, ni en la integración continua ni en la release. Un iPhone solo instala aplicaciones firmadas con un equipo de desarrollo de Apple, y el proyecto no tiene certificados: lo que se compila sin firma es para el simulador y no sirve en ningún teléfono. Publicarlo sería ofrecer un archivo que nadie puede usar.
+
+### Los textos
+
+Los siete idiomas de iOS se derivan de los de Android. `node scripts/ios-strings.mjs` compara `Localizable.xcstrings` e `InfoPlist.xcstrings` (en `mobile/ios/SealedLinesVerify/Resources/Localization/`) con lo que sale de los `strings.xml` y falla si difieren en una clave, un plural, un marcador o un texto; forma parte de `sh scripts/functional.sh` y no necesita Xcode. Tras cambiar un texto en Android:
+
+```sh
+node scripts/ios-strings.mjs --write
+```
+
+No edites los catálogos a mano ni desde Xcode: el control los devolvería a lo que dice Android.
+
+### Instalarla en tu iPhone
+
+Hace falta una cuenta de Apple; sirve una gratuita. Ninguno de estos pasos se ha ejecutado en este proyecto, que no tiene equipo de desarrollo ni iPhone de pruebas: son los de Xcode.
+
+1. Compila el núcleo: `sh scripts/ios.sh --core`. El proyecto de Xcode enlaza `target/ios/SealedLinesCore.xcframework` y no compila sin él.
+2. Abre el proyecto: `open mobile/ios/SealedLinesVerify.xcodeproj`.
+3. En **Xcode > Settings > Accounts**, pulsa **+** y entra con tu cuenta de Apple. Aparecerá un equipo; con una cuenta gratuita se llama «(Personal Team)».
+4. En el navegador de la izquierda elige el proyecto, después el objetivo **SealedLinesVerify** y la pestaña **Signing & Capabilities**. Marca **Automatically manage signing** y elige tu equipo en **Team**.
+5. Cambia **Bundle Identifier** por uno tuyo, por ejemplo `org.sealedlines.verify.tunombre`. Cada identificador pertenece a un solo equipo, y Xcode rechaza el del proyecto si otro ya lo ha registrado.
+6. Conecta el iPhone por cable, desbloquéalo y acepta **Confiar en este ordenador**. En el iPhone, activa **Ajustes > Privacidad y seguridad > Modo de desarrollador** y reinícialo cuando lo pida.
+7. Elige tu iPhone como destino en la barra superior de Xcode y pulsa **Product > Run**. Xcode firma la aplicación, la instala y la abre.
+8. La primera vez, el iPhone se niega a abrirla: ve a **Ajustes > General > VPN y gestión de dispositivos**, toca tu cuenta y pulsa **Confiar**. Ese paso necesita conexión a Internet en el iPhone, una vez; la aplicación no la usa.
+
+Los pasos 4 y 5 cambian `project.pbxproj` (tu equipo y tu identificador). No confirmes esos cambios: `git restore mobile/ios/SealedLinesVerify.xcodeproj` los deshace.
+
+Límites de una cuenta gratuita, que fija Apple:
+
+- **La aplicación deja de abrirse a los siete días.** El perfil con el que se firma caduca; hay que conectar el iPhone y repetir el paso 7. No se pierde nada, porque la aplicación no guarda entregas.
+- Como mucho tres aplicaciones instaladas así en un mismo iPhone, y un número limitado de identificadores nuevos por semana.
+- No se puede repartir a otras personas: ni TestFlight ni instalación sin cable.
+
+Con una cuenta del programa de desarrolladores de Apple, de pago, el perfil dura un año y se puede distribuir por TestFlight. El proyecto no la tiene y no publica nada por esa vía.
+
+Lo que hay que comprobar en un iPhone real, que el simulador no enseña, está en la sección 10 de [docs/VERIFICACION-MANUAL.md](docs/VERIFICACION-MANUAL.md).
+
 ## Análisis estático
 
 El núcleo Rust se comprueba con el comando literal `cargo clippy --workspace --all-targets --locked -- -D warnings` (los lints del área de trabajo están en `deny`), con `cargo test --workspace --locked` y con `npm run architecture -- --enforce`. Los tres forman parte de `sh scripts/functional.sh`.
@@ -154,7 +206,7 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-El flujo ejecuta primero el control completo sobre el commit etiquetado (llama a `check.yml`, con Android incluido), compila los seis destinos y construye la página de Verify con las dependencias fijadas; las pruebas de la página se ejecutan sobre ese mismo archivo (`SEALEDLINES_VERIFY_HTML`), no sobre otra construcción. Solo si todo eso termina bien adjunta `.deb`, instalador NSIS y `.dmg` de cada arquitectura y `sealedlines-verify.html` junto a `SHA256SUMS`, que cubre todos los archivos y se comprueba antes de publicar, y crea la release en GitHub. Si la etiqueta no coincide con la versión, algún manifiesto declara otra o algo falla, no se publica nada. Los instaladores no llevan firma de distribución ni notarización.
+El flujo ejecuta primero el control completo sobre el commit etiquetado (llama a `check.yml`, con Android e iOS incluidos; de iOS no se adjunta nada, porque sin firma no hay nada instalable), compila los seis destinos y construye la página de Verify con las dependencias fijadas; las pruebas de la página se ejecutan sobre ese mismo archivo (`SEALEDLINES_VERIFY_HTML`), no sobre otra construcción. Solo si todo eso termina bien adjunta `.deb`, instalador NSIS y `.dmg` de cada arquitectura y `sealedlines-verify.html` junto a `SHA256SUMS`, que cubre todos los archivos y se comprueba antes de publicar, y crea la release en GitHub. Si la etiqueta no coincide con la versión, algún manifiesto declara otra o algo falla, no se publica nada. Los instaladores no llevan firma de distribución ni notarización.
 
 El trabajo que publica (`publish`) comprueba antes de nada que el commit etiquetado está en `main`: una etiqueta sobre un commit de otra rama no publica. Además se ejecuta en el entorno de GitHub `release`. Un entorno sin reglas no detiene nada, y GitHub lo crea vacío la primera vez que el flujo lo nombra; para que la publicación espere a una aprobación manual hay que configurarlo una vez en el repositorio:
 

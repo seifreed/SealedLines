@@ -1,6 +1,6 @@
 # Verificación manual de uso real
 
-Lista de comprobación para una persona delante de un equipo con Windows, GNU/Linux o macOS. Cubre lo que la integración continua no puede ver: la CI compila, prueba y empaqueta, pero no abre la ventana, no usa una cámara y no instala el paquete en un escritorio.
+Lista de comprobación para una persona delante de un equipo con Windows, GNU/Linux o macOS, y en la sección 10, de un iPhone. Cubre lo que la integración continua no puede ver: la CI compila, prueba y empaqueta, pero no abre la ventana, no usa una cámara y no instala el paquete en un escritorio.
 
 **Este documento no contiene resultados.** Ejecuciones registradas hasta hoy: ninguna. Cada ejecución se añade al final copiando la hoja de registro. Una casilla solo se marca si se ha visto en pantalla en esa ejecución; lo que no se pudo probar se anota como «no probado», con el motivo.
 
@@ -216,8 +216,77 @@ Borrado de pánico (crear antes un almacén nuevo con un expediente):
 - [ ] Se han eliminado los almacenes de prueba, los archivos `.slines` generados y la copia del chat ficticio. Resultado:
 - [ ] Incidencias no cubiertas por las casillas (cuelgues, textos cortados, ventanas en blanco, mensajes en otro idioma):
 
+## 10. SealedLines Verify en un iPhone
+
+Lo que el simulador no puede enseñar: la cámara, lo que entregan otras aplicaciones, VoiceOver y los ajustes del sistema. Hace falta un iPhone con la aplicación compilada e instalada desde Xcode con un equipo de desarrollo propio ([BUILD.md](../BUILD.md)), un equipo con SealedLines de escritorio que muestre los códigos y los archivos ficticios de `examples/interop/` y `examples/interop-v2/`. Anota en la hoja de registro el modelo de iPhone, la versión de iOS, la versión de Xcode y si la cuenta de desarrollo es gratuita o de pago.
+
+Instalación y firma:
+
+- [ ] El proyecto compila en Xcode con tu equipo y un identificador propio, sin otros cambios. Avisos o errores de firma:
+- [ ] La aplicación se instala y se abre en el iPhone tras confiar en el certificado en Ajustes. Resultado:
+- [ ] Al instalarla, iOS no pide ningún permiso; en Ajustes > SealedLines Verify solo aparecen la cámara (tras el primer uso) y el idioma. Lo que aparece:
+- [ ] Con el iPhone en modo Avión, todo lo de esta sección funciona igual. Resultado:
+- [ ] El nombre bajo el icono en la pantalla de inicio. Texto que se ve (se espera cortado: «SealedLines Verify» no cabe):
+- [ ] Cuenta gratuita: pasados siete días la aplicación deja de abrirse y vuelve a funcionar al instalarla de nuevo desde Xcode. Resultado o «no probado»:
+
+Abrir un archivo:
+
+- [ ] **Abrir un archivo** muestra el selector de documentos y un `.slines` de `examples/interop/` da **Entrega comprobada**. Archivo usado:
+- [ ] Un archivo manipulado da **Entrega no válida** con su motivo y su código. Archivo y código:
+- [ ] Una ampliación y una petición se identifican como tales y no enseñan ningún mensaje. Resultado:
+- [ ] Un archivo que no es de SealedLines (una foto, un PDF) se rechaza con un mensaje y la aplicación sigue funcionando. Resultado:
+
+«Abrir con» y «Compartir» desde otra aplicación (anotar en cada una cómo aparece SealedLines Verify: al tocar el archivo, en la hoja de compartir o no aparece):
+
+- [ ] Archivos: al tocar un `.slines` guardado en el iPhone o en iCloud Drive. Resultado:
+- [ ] Archivos: mantener pulsado, **Compartir** y elegir SealedLines Verify. Resultado:
+- [ ] Mail: un `.slines` recibido como adjunto. Resultado:
+- [ ] WhatsApp: un `.slines` recibido como documento. Resultado:
+- [ ] Otra mensajería que use quien prueba (Telegram, Signal, Mensajes). Aplicación y resultado:
+- [ ] Con SealedLines Verify ya abierta y un veredicto a la vista, abrir otro archivo desde otra aplicación sustituye el veredicto. Resultado:
+- [ ] El archivo abierto así no queda copiado en la aplicación: en Archivos > En mi iPhone no aparece una carpeta de SealedLines Verify con él. Resultado:
+
+Cámara:
+
+- [ ] **Leer códigos con la cámara** pide el permiso la primera vez. Texto del aviso, e idioma en que aparece:
+- [ ] El contador «Tramas recibidas: n de m» avanza hasta completarse con los códigos de la otra pantalla. Tiempo, distancia y brillo:
+- [ ] El veredicto es el mismo que al abrir el archivo de esa entrega. Resultado:
+- [ ] El punto verde de la cámara se apaga al cancelar, al terminar la lectura y al pasar a otra aplicación. Resultado:
+- [ ] Al girar el iPhone a mitad de lectura la imagen queda derecha y las tramas recibidas se conservan. Resultado:
+- [ ] Un código QR que no es de SealedLines se ignora con un aviso y la lectura continúa. Resultado:
+- [ ] Con el permiso denegado, la aplicación lo explica y ofrece abrir un archivo; tras concederlo en Ajustes, la lectura funciona. Resultado:
+
+Cotejo y privacidad:
+
+- [ ] La referencia dictada por la fuente da «Coincide con la referencia de este recibo», y una distinta, el aviso de que no coincide. Resultado:
+- [ ] El teclado no sugiere ni recuerda la referencia escrita. Resultado:
+- [ ] Al pasar a otra aplicación y en el selector de aplicaciones, la miniatura no enseña el veredicto ni los mensajes. Lo que se ve:
+- [ ] Al grabar la pantalla o duplicarla (AirPlay, cable), el contenido queda tapado. Resultado:
+- [ ] Tras cerrar la aplicación desde el selector y abrirla de nuevo, empieza en el inicio. Resultado:
+- [ ] **Comprobar otra entrega** vuelve al inicio y no queda nada del resultado anterior. Resultado:
+- [ ] El texto copiado de un mensaje no aparece en otro dispositivo con la misma cuenta de iCloud (portapapeles universal). Resultado o «no probado»:
+
+VoiceOver (Ajustes > Accesibilidad > VoiceOver):
+
+- [ ] El inicio se recorre entero deslizando: título, explicación, los dos botones, el aviso de lo que no demuestra y el idioma. Elemento que falta o se repite:
+- [ ] Durante la lectura con la cámara se anuncia el avance de las tramas sin tener que buscarlo. Resultado:
+- [ ] El veredicto se anuncia al aparecer, y cada posición se lee con su número y su texto o «Mensaje privado». Resultado:
+- [ ] Un carácter señalado se lee como «carácter invisible» con su código. Resultado:
+- [ ] El resultado del cotejo se anuncia al pulsar **Cotejar**. Resultado:
+- [ ] Con el texto al tamaño máximo (Ajustes > Accesibilidad > Pantalla y tamaño del texto), nada se corta ni se solapa. Pantalla y texto afectados:
+
+Idiomas:
+
+- [ ] Con el iPhone en castellano, inglés, catalán, euskera y gallego, la aplicación sigue ese idioma. Idiomas probados:
+- [ ] Con el iPhone en un idioma que la aplicación no tiene (francés, por ejemplo) y sin otro preferido que sí tenga, aparece en castellano. Resultado:
+- [ ] Si Ajustes > General > Idioma y región ofrece valenciano («català (Espanya, valencià)») u occitano, la aplicación los sigue. Si no los ofrece, anótalo:
+- [ ] En Ajustes > SealedLines Verify > Idioma, los idiomas que iOS ofrece para la aplicación. Lista que aparece:
+- [ ] El selector **Idioma** del inicio ofrece los siete, cada uno con su nombre, y el cambio es inmediato. Resultado:
+- [ ] En aranés, una entrega con un solo mensaje a la vista dice «1 messatge ara vista», no «1 messatges». Texto que aparece:
+- [ ] En catalán, el aviso del permiso de cámara y el resto de la aplicación están en catalán y no en valenciano («aquí», no «ací»). Resultado:
+
 ## Ejecuciones registradas
 
 Ninguna.
 
-<!-- Añadir aquí, por cada ejecución, la hoja de registro completa y las secciones 1 a 9 con sus casillas y resultados. No resumir. -->
+<!-- Añadir aquí, por cada ejecución, la hoja de registro completa y las secciones 1 a 10 con sus casillas y resultados. No resumir. -->
