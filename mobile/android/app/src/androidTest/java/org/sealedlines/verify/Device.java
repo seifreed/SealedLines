@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 /**
  * La aplicación en marcha en el dispositivo, vista desde una prueba: la abre,
@@ -60,6 +61,18 @@ final class Device implements Application.ActivityLifecycleCallbacks {
     /** Abre la aplicación como «Abrir con» de un documento de otra aplicación. */
     MainActivity view(Uri document) {
         return start(new Intent(Intent.ACTION_VIEW).setData(document));
+    }
+
+    /**
+     * Abre la aplicación como la abre el sistema al elegirla en la lista de
+     * recientes cuando su pantalla ya se había cerrado: con el mismo «Abrir
+     * con» de entonces, marcado como repetido desde el historial.
+     */
+    MainActivity viewFromRecents(Uri document) {
+        return start(
+                new Intent(Intent.ACTION_VIEW)
+                        .setData(document)
+                        .addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY));
     }
 
     private MainActivity start(Intent intent) {
@@ -111,9 +124,16 @@ final class Device implements Application.ActivityLifecycleCallbacks {
      * otro documento) la condición aún no se cumple.
      */
     void await(String otherwise, Callable<Boolean> condition) {
+        await(() -> otherwise, condition);
+    }
+
+    /** @param otherwise lo que se dice si no se cumple, escrito al agotarse el plazo */
+    private void await(Supplier<String> otherwise, Callable<Boolean> condition) {
         long deadline = SystemClock.uptimeMillis() + TIMEOUT_MILLIS;
         while (!holds(condition)) {
-            assertTrue(otherwise, SystemClock.uptimeMillis() < deadline);
+            if (SystemClock.uptimeMillis() >= deadline) {
+                throw new AssertionError(otherwise.get());
+            }
             SystemClock.sleep(STEP_MILLIS);
         }
         instrumentation.waitForIdleSync();
@@ -194,7 +214,7 @@ final class Device implements Application.ActivityLifecycleCallbacks {
 
     void awaitText(int id, String expected) {
         await(
-                "«" + expected + "» no llegó a " + name(id) + "; hay «" + text(id) + "»",
+                () -> "«" + expected + "» no llegó a " + name(id) + "; hay «" + text(id) + "»",
                 () -> {
                     TextView view = activity().findViewById(id);
                     return view.isShown() && view.getText().toString().equals(expected);

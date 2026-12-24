@@ -22,7 +22,7 @@ import android.widget.TextView;
  */
 public final class MainActivity extends Activity implements Presenter.View {
     private static final int REQUEST_OPEN = 1;
-    private static final int REQUEST_CAMERA = 2;
+    static final int REQUEST_CAMERA = 2;
 
     private Presenter presenter;
     private Screens screens;
@@ -142,16 +142,34 @@ public final class MainActivity extends Activity implements Presenter.View {
         }
     }
 
+    /**
+     * «Abrir con» de otra aplicación. Cuando la pantalla se cerró y la persona
+     * vuelve desde la lista de recientes, el sistema repite el mismo «Abrir
+     * con» marcado como venido del historial: ese ya se atendió y no se abre
+     * otra vez, ni para enseñar un veredicto que se cerró ni para avisar de un
+     * archivo que ya no se deja leer.
+     */
     private void openFromIntent(Intent intent) {
-        if (intent != null && Intent.ACTION_VIEW.equals(intent.getAction())) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) {
+            return;
+        }
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
             open(intent.getData());
         }
     }
 
+    /**
+     * Solo se lee un documento que otra aplicación entrega (`content:`). La
+     * actividad está exportada y cualquiera puede nombrarle otra cosa, como
+     * una ruta `file:`, que se leería con los permisos de esta aplicación: eso
+     * es un archivo que no se pudo abrir.
+     */
     private void open(Uri uri) {
         if (uri != null) {
             ContentResolver resolver = getApplicationContext().getContentResolver();
-            presenter.open(new DocumentReader(() -> resolver.openInputStream(uri)));
+            boolean handedOver = ContentResolver.SCHEME_CONTENT.equals(uri.getScheme());
+            presenter.open(
+                    new DocumentReader(() -> handedOver ? resolver.openInputStream(uri) : null));
         }
     }
 
@@ -168,10 +186,13 @@ public final class MainActivity extends Activity implements Presenter.View {
     @Override
     public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
-        if (request != REQUEST_CAMERA) {
+        // Sin resultados nadie ha contestado: la petición se retiró (llegó un
+        // «Abrir con», o se pidió dos veces seguidas) y la pantalla sigue como
+        // esté, también si ya comprueba el archivo que la interrumpió.
+        if (request != REQUEST_CAMERA || results.length == 0) {
             return;
         }
-        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+        if (results[0] == PackageManager.PERMISSION_GRANTED) {
             presenter.scan();
         } else {
             presenter.cameraDenied();
