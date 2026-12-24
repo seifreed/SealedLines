@@ -5,7 +5,9 @@
 
 use std::time::Duration;
 
-use sealedlines_diagnostics::testing::{TestClock, capture_lines, capture_lines_at, health, named};
+use sealedlines_diagnostics::testing::{
+    TestClock, capture_lines, capture_lines_at, health, idle_guard, named,
+};
 use sealedlines_diagnostics::{Config, Format};
 use serde_json::Value;
 use tracing::level_filters::LevelFilter;
@@ -94,4 +96,27 @@ fn discarded_events_are_reported_on_close_when_nothing_else_is_emitted() {
     assert_eq!(notice.len(), 1, "{events:?}");
     assert_eq!(notice[0]["suppressed"], 45);
     assert_eq!(notice[0]["level"], "WARN");
+}
+
+/// Auditoría 6, hallazgo 9: los contadores de lo perdido no son solo para
+/// las pruebas. Al cerrar, un registro que perdió eventos lo deja dicho una
+/// vez, con cuántos, para quien lo lea después.
+#[test]
+fn log_closing_an_incomplete_registry_says_what_was_lost() {
+    let config = burst_of_five();
+    capture_lines(&config, || {
+        for _ in 0..8 {
+            tracing::info!(event_name = "burst.closing", "Evento ficticio repetido");
+        }
+    });
+    let lost = health();
+    assert!(!lost.is_complete());
+    let ((), lines) = capture_lines(&config, || drop(idle_guard()));
+    let events = events_of(&lines);
+    let incomplete = named(&events, "log.incomplete");
+    assert_eq!(incomplete.len(), 1);
+    assert_eq!(incomplete[0]["level"], "WARN");
+    assert!(incomplete[0]["suppressed"].as_u64().is_some_and(|n| n >= 3));
+    assert!(incomplete[0]["write_failures"].is_u64());
+    assert!(incomplete[0]["dropped_lines"].is_u64());
 }
