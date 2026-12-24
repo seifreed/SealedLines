@@ -6,14 +6,20 @@
 //! candado se suelta entre ambas. Así revocar la sesión con un diálogo
 //! abierto cierra el almacén en el acto, y el candado solo puede encontrarse
 //! ocupado lo que dura una acción sin nadie esperando (decisión 0037).
+mod dialogs;
+mod revoke;
+
+use dialogs::NativeDialogs;
+pub(crate) use revoke::{RevokeLock, reason};
+use revoke::{SLEEP_PATIENCE, SLEEP_POLL, lock_on_revoke, log_revoke};
 use sealedlines_desktop::{
-    Action, Adapters, Controller, Dialogs, FileKind, Rejection, Screen, Step, UiErrorKind, UiEvent,
-    View, WatchFlag, payload::DialogLabel,
+    Action, Adapters, Controller, Dialogs, Rejection, Screen, Step, UiErrorKind, UiEvent, View,
+    WatchFlag,
 };
 use sealedlines_qr::QrCodes;
 use sealedlines_store::{DiskFiles, SystemClock, SystemEntropy, VaultGate};
 use std::{
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError, TryLockError,
         atomic::{AtomicBool, Ordering},
@@ -26,91 +32,6 @@ use crate::LOG_TARGET;
 
 /// Única ventana que puede hablar con el núcleo y recibir la cámara.
 pub(crate) const MAIN_WINDOW: &str = "main";
-
-/// Motivos por los que se revoca la sesión. Son identificadores fijos: lo único
-/// que llega al registro sobre la causa de un bloqueo.
-pub(crate) mod reason {
-    pub(crate) const WINDOW_CLOSED: &str = "window_closed";
-    pub(crate) const SUSPEND: &str = "suspend";
-    /// La sesión o la pantalla se bloquearon.
-    pub(crate) const SESSION_LOCK: &str = "session_lock";
-    /// La sesión dejó de ser la activa: otra persona puede usar el equipo.
-    pub(crate) const SESSION_INACTIVE: &str = "session_inactive";
-    pub(crate) const MONITOR_LOST: &str = "monitor_lost";
-    /// La persona cierra la sesión o apaga el equipo (macOS y Windows).
-    pub(crate) const SESSION_END: &str = "session_end";
-    /// Todas las pantallas se apagaron (macOS y Windows).
-    #[cfg(any(target_os = "macos", target_os = "windows", test))]
-    pub(crate) const DISPLAY_OFF: &str = "display_off";
-    /// Aviso del monitor de energía que esta versión no conoce: se revoca,
-    /// porque no se sabe qué dice de la persona (macOS y Windows).
-    #[cfg(any(target_os = "macos", target_os = "windows", test))]
-    pub(crate) const POWER_MONITOR: &str = "power_monitor";
-
-    /// El sistema espera a la aplicación antes de seguir con lo que motiva
-    /// la revocación: va a suspender o a cerrar la sesión. Solo entonces
-    /// merece la pena aguardar a que termine una acción en curso.
-    pub(crate) fn system_waits(reason: &str) -> bool {
-        matches!(reason, SUSPEND | SESSION_END)
-    }
-}
-
-/// Cuánto se aguarda a que una acción en curso suelte el controlador cuando
-/// el sistema espera a la aplicación para suspender o cerrar la sesión.
-/// Ninguna acción espera a una persona con el candado tomado: lo más largo
-/// es derivar la clave al abrir un almacén. Queda por debajo de los cinco
-/// segundos que logind concede por omisión a un retraso de suspensión.
-const SLEEP_PATIENCE: Duration = Duration::from_secs(3);
-/// Cada cuánto se mira si el controlador quedó libre durante esa espera.
-const SLEEP_POLL: Duration = Duration::from_millis(20);
-
-/// Qué ocurrió con el candado del controlador al revocar la sesión.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RevokeLock {
-    /// El almacén quedó cerrado en el acto.
-    Locked,
-    /// Un fallo anterior envenenó el candado; el almacén se cerró igualmente.
-    Recovered,
-    /// Hay una acción a medias con el controlador tomado: cerrará el almacén
-    /// al terminar, cuando vea la marca `revoked`. Ninguna espera a una
-    /// persona en ese estado.
-    Busy,
-}
-
-/// Cierra lo que protege `mutex` sin esperar. Un candado envenenado no impide
-/// el cierre: si se omitiera, el almacén abierto seguiría en memoria.
-fn lock_on_revoke<T>(mutex: &Mutex<T>, lock: impl FnOnce(&mut T)) -> RevokeLock {
-    match mutex.try_lock() {
-        Ok(mut guard) => {
-            lock(&mut guard);
-            RevokeLock::Locked
-        }
-        Err(TryLockError::Poisoned(poisoned)) => {
-            lock(&mut poisoned.into_inner());
-            RevokeLock::Recovered
-        }
-        Err(TryLockError::WouldBlock) => RevokeLock::Busy,
-    }
-}
-
-fn log_revoke(reason: &'static str, outcome: RevokeLock) {
-    tracing::info!(target: LOG_TARGET, event_name = "session.revoked", reason, "Sesión revocada");
-    match outcome {
-        RevokeLock::Locked => {}
-        RevokeLock::Recovered => {
-            tracing::error!(target: LOG_TARGET, event_name = "session.revoke_after_poison",
-                reason,
-                "Almacén cerrado tras un fallo anterior del controlador"
-            );
-        }
-        RevokeLock::Busy => {
-            tracing::warn!(target: LOG_TARGET, event_name = "session.revoke_pending",
-                reason,
-                "Hay una acción en curso: el almacén se cerrará cuando termine"
-            );
-        }
-    }
-}
 
 /// Avisa a la interfaz. Un aviso perdido no detiene nada: solo se anota el tipo.
 pub(crate) fn notify<R: tauri::Runtime>(target: &impl Emitter<R>, kind: &'static str) {
@@ -298,54 +219,6 @@ fn log_controller_poisoned(logged: &AtomicBool) {
         tracing::error!(target: LOG_TARGET, event_name = "ipc.controller_poisoned",
             "Controlador inutilizable tras un fallo anterior"
         );
-    }
-}
-
-/// Diálogos nativos de archivo. Se abren con el controlador libre: si la
-/// sesión se revoca mientras están abiertos, el almacén se cierra en el acto
-/// y el núcleo descarta la elección al recibirla.
-struct NativeDialogs<'a> {
-    /// Carpeta que propone el diálogo de guardar una salida.
-    exports: Option<&'a Path>,
-}
-
-/// Extensiones que el diálogo de elegir ofrece para cada clase de archivo.
-/// El nombre del filtro no está aquí: lo envía la interfaz en su idioma.
-fn extensions(kind: FileKind) -> &'static [&'static str] {
-    match kind {
-        FileKind::Transcript => &["txt", "json"],
-        FileKind::Exchange => &["slines"],
-    }
-}
-
-/// Diálogo para guardar una salida. Abre siempre en `exports`: sin fijarla,
-/// el sistema propone la última carpeta usada, que suele ser la del archivo
-/// importado, y una entrega acabaría junto a la conversación original sin
-/// que nadie lo haya elegido.
-///
-/// `name` es el nombre que la interfaz redactó para la salida, con su
-/// extensión; sin él no se propone ninguno, porque el núcleo no escribe
-/// textos. El nombre del producto que lleva el filtro no es un texto.
-fn save_dialog(name: Option<&str>, exports: Option<&Path>) -> rfd::FileDialog {
-    let dialog = rfd::FileDialog::new().add_filter("SealedLines", extensions(FileKind::Exchange));
-    let dialog = match name {
-        Some(name) => dialog.set_file_name(name),
-        None => dialog,
-    };
-    match exports {
-        Some(directory) => dialog.set_directory(directory),
-        None => dialog,
-    }
-}
-
-impl Dialogs for NativeDialogs<'_> {
-    fn open(&self, kind: FileKind, filter: &DialogLabel) -> Option<PathBuf> {
-        rfd::FileDialog::new()
-            .add_filter(filter.as_str(), extensions(kind))
-            .pick_file()
-    }
-    fn save(&self, name: Option<&str>) -> Option<PathBuf> {
-        save_dialog(name, self.exports).save_file()
     }
 }
 

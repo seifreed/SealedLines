@@ -1,16 +1,16 @@
 //! Almacenes independientes con SQLCipher real. Nunca hay recuperación en claro.
 mod cases;
+mod create;
 mod error;
 mod lockfile;
 mod open;
 mod outbox;
 mod schema;
 
+pub(crate) use create::store_exists;
 use error::Failure;
 pub(crate) use lockfile::{lock_file, take_lock};
-pub(crate) use open::{
-    announce_current, apply_key, phrase_opens, refuse_as_wrong_phrase, store_exists,
-};
+pub(crate) use open::{announce_current, apply_key, phrase_opens, refuse_as_wrong_phrase};
 pub(crate) use sealedlines_app::{Mode, VaultError};
 
 use rusqlite::Connection;

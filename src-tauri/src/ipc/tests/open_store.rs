@@ -4,6 +4,7 @@
 use super::super::*;
 use super::shared_over;
 use crate::test_support::scratch;
+use std::path::Path;
 
 /// Frase sintética del almacén de estas pruebas.
 const PHRASE: &str = "frase sintética de pruebas ipc";

@@ -4,8 +4,9 @@
 use super::super::*;
 use super::shared_over;
 use crate::test_support::scratch;
+use sealedlines_desktop::{FileKind, payload::DialogLabel};
 use sealedlines_diagnostics::testing::{capture, named};
-use std::sync::mpsc::channel;
+use std::{path::Path, sync::mpsc::channel};
 
 /// Frase sintética del almacén de estas pruebas.
 const PHRASE: &str = "frase sintética de pruebas del diálogo";

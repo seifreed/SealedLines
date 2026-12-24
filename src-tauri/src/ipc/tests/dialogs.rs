@@ -1,5 +1,5 @@
 //! Diálogos nativos del adaptador.
-use super::super::*;
+use super::super::dialogs::save_dialog;
 
 /// El diálogo de guardar abre siempre en la carpeta de documentos: no hereda
 /// la del archivo importado, que es la última que recuerda el sistema.
