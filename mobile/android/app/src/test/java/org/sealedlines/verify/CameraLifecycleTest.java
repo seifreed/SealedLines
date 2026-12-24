@@ -82,4 +82,46 @@ class CameraLifecycleTest {
         assertEquals(0, device.closes);
         assertTrue(lifecycle.open());
     }
+
+    /** Hallazgo M5: el fallo de una lectura en curso se avisa, y el dispositivo se cierra. */
+    @Test
+    void failureOfAnOpenReadingIsReportedOnceAndClosesTheDevice() {
+        lifecycle.begin();
+        lifecycle.opened(device);
+
+        assertTrue(lifecycle.fail());
+        assertFalse(lifecycle.fail());
+
+        assertFalse(lifecycle.open());
+        assertEquals(1, device.closes);
+    }
+
+    @Test
+    void failureWhileTheCameraIsStillOpeningIsReportedAndTheLateDeviceIsClosed() {
+        lifecycle.begin();
+
+        assertTrue(lifecycle.fail());
+
+        assertFalse(lifecycle.opened(device));
+        assertEquals(1, device.closes);
+        assertFalse(lifecycle.fail());
+    }
+
+    @Test
+    void failureOfAReadingThatAlreadyEndedIsNotReported() {
+        lifecycle.begin();
+        lifecycle.opened(device);
+        lifecycle.end();
+
+        assertFalse(lifecycle.fail());
+
+        assertEquals(1, device.closes);
+    }
+
+    @Test
+    void failureBeforeTheReadingStartsIsNotReportedAndEndsIt() {
+        assertFalse(lifecycle.fail());
+
+        assertFalse(lifecycle.begin());
+    }
 }

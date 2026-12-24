@@ -28,10 +28,38 @@ const code = (character) =>
   `U+${(character.codePointAt(0) ?? 0).toString(HEXADECIMAL).toUpperCase().padStart(CODE_DIGITS, "0")}`;
 
 /**
- * Texto de un archivo tal como se enseña: cada carácter señalado se sustituye por su nombre
- * `U+XXXX`; el resto, con sus saltos de línea y tabuladores, queda igual. La línea de órdenes y
- * la página usan esta misma función.
+ * Trozo de un texto tal como se enseña: texto corriente, o el nombre de un carácter señalado.
+ * Tiene la forma de los segmentos de `contracts/shown-text.json`.
+ * @typedef {{ text: string } | { code: string }} Segment
+ */
+
+/**
+ * Texto de un archivo partido en trozos: cada carácter señalado va aparte, por su nombre
+ * `U+XXXX`; el resto, con sus saltos de línea y tabuladores, queda igual. Quien lo pinta puede
+ * así distinguir el carácter señalado de un texto que lleve escritas esas mismas letras.
+ * @param {string} text
+ * @returns {Segment[]}
+ */
+export function segments(text) {
+  /** @type {Segment[]} */
+  const parts = [];
+  let end = 0;
+  for (const match of text.matchAll(MARKED)) {
+    if (match.index > end) parts.push({ text: text.slice(end, match.index) });
+    parts.push({ code: code(match[0]) });
+    end = match.index + match[0].length;
+  }
+  if (end < text.length) parts.push({ text: text.slice(end) });
+  return parts;
+}
+
+/**
+ * Texto de un archivo tal como se enseña en una sola cadena: los trozos de {@link segments}, con
+ * cada carácter señalado sustituido por su nombre. Es lo que escribe la línea de órdenes.
  * @param {string} text
  * @returns {string}
  */
-export const shown = (text) => text.replace(MARKED, code);
+export const shown = (text) =>
+  segments(text)
+    .map((segment) => ("code" in segment ? segment.code : segment.text))
+    .join("");

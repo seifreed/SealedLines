@@ -106,7 +106,6 @@ it("F03: la etiqueta admite 64 caracteres contados como el núcleo, no 64 unidad
   const emoji = "\u{1F512}";
   fireEvent.change(label, { target: { value: emoji.repeat(64) } });
   expect(label.value).toBe(emoji.repeat(64));
-  expect(label.value).toHaveLength(128);
   // Lo que pasa del límite se recorta, se teclee o se pegue.
   fireEvent.change(label, { target: { value: `${emoji.repeat(64)}ab` } });
   expect(label.value).toBe(emoji.repeat(64));

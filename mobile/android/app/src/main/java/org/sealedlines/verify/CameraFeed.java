@@ -41,7 +41,7 @@ final class CameraFeed {
     private final Handler core;
     private final Listener listener;
     private final CameraLifecycle lifecycle = new CameraLifecycle();
-    private final byte[] luma;
+    private final LumaFrame frame;
     private ImageReader reader;
 
     CameraFeed(
@@ -51,7 +51,7 @@ final class CameraFeed {
         this.size = size;
         this.core = core;
         this.listener = listener;
-        this.luma = new byte[size.getWidth() * size.getHeight()];
+        this.frame = new LumaFrame(size.getWidth(), size.getHeight());
     }
 
     /** Pide la cámara. Sin efecto si la lectura ya empezó o ya terminó. */
@@ -76,17 +76,22 @@ final class CameraFeed {
     /** Suelta la cámara; si aún se está abriendo, se cierra en cuanto llegue. */
     void stop() {
         lifecycle.end();
-        if (reader != null) {
-            reader.close();
-            reader = null;
+        release();
+    }
+
+    /** La cámara no sirve: termina la lectura y lo dice, una sola vez. */
+    private void fail() {
+        boolean wasReading = lifecycle.fail();
+        release();
+        if (wasReading) {
+            listener.onFailure();
         }
     }
 
-    private void fail() {
-        boolean wasReading = reader != null;
-        stop();
-        if (wasReading) {
-            listener.onFailure();
+    private void release() {
+        if (reader != null) {
+            reader.close();
+            reader = null;
         }
     }
 
@@ -104,16 +109,7 @@ final class CameraFeed {
             }
             width = image.getWidth();
             height = image.getHeight();
-            fits = luma.length == width * height;
-            if (fits) {
-                Image.Plane plane = image.getPlanes()[0];
-                ByteBuffer buffer = plane.getBuffer();
-                int stride = plane.getRowStride();
-                for (int row = 0; row < height; row++) {
-                    buffer.position(row * stride);
-                    buffer.get(luma, row * width, width);
-                }
-            }
+            fits = frame.take(new Luminance(image));
         } catch (IllegalStateException | IllegalArgumentException e) {
             // La cámara se cerró mientras llegaba la imagen: no hay nada que analizar.
             return;
@@ -124,7 +120,39 @@ final class CameraFeed {
             fail();
             return;
         }
-        listener.onFrame(width, height, luma);
+        listener.onFrame(width, height, frame.luma());
+    }
+
+    /** Plano de luminancia de una imagen de la cámara, fila a fila. */
+    private static final class Luminance implements LumaFrame.Source {
+        private final int width;
+        private final int height;
+        private final ByteBuffer buffer;
+        private final int stride;
+
+        Luminance(Image image) {
+            Image.Plane plane = image.getPlanes()[0];
+            this.width = image.getWidth();
+            this.height = image.getHeight();
+            this.buffer = plane.getBuffer();
+            this.stride = plane.getRowStride();
+        }
+
+        @Override
+        public int width() {
+            return width;
+        }
+
+        @Override
+        public int height() {
+            return height;
+        }
+
+        @Override
+        public void row(int row, byte[] into, int offset) {
+            buffer.position(row * stride);
+            buffer.get(into, offset, width);
+        }
     }
 
     /** Apertura del dispositivo. */

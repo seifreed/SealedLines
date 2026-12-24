@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { shown } from "../display.mjs";
+import { segments, shown } from "../display.mjs";
 import { report } from "../report.mjs";
 
 /**
@@ -19,6 +19,7 @@ const shared = JSON.parse(
     "utf8",
   ),
 );
+assert.ok(shared.cases.length > 0, "El contrato no trae ningún caso");
 const HEXADECIMAL = 16;
 const RECEIPT_ID = "referencia-sintetica";
 
@@ -64,7 +65,6 @@ const revealed = (text) => ({
 });
 
 test("display: cada caso común se enseña con el código de cada carácter señalado", () => {
-  assert.ok(shared.cases.length > 0);
   for (const { name, text, segments } of shared.cases)
     assert.equal(shown(text), expected(segments), name);
 });
@@ -101,6 +101,16 @@ const differing = (differs) => {
   }
   return found;
 };
+
+test("display: cada caso común se parte en los mismos trozos que el contrato", () => {
+  for (const { name, text, segments: parts } of shared.cases)
+    assert.deepEqual(segments(text), parts, name);
+  // Unas letras que parecen un nombre son texto; el carácter es un trozo aparte.
+  assert.deepEqual(segments("U+202E\u202e"), [
+    { text: "U+202E" },
+    { code: "U+202E" },
+  ]);
+});
 
 test("display: el conjunto señalado es exactamente el del contrato común, punto a punto", () => {
   const ranges = shared.marked.map(range);

@@ -73,7 +73,6 @@ export const exposure: Catalog["exposure"] = {
   shared: "Messages shared or reserved",
   private: "Private messages",
   kept: "Messages kept private",
-  // El núcleo escribe el decimal con coma; en inglés va con punto.
   percent: "{value}%",
   header:
     "Nothing from the headers of the original file is shared: neither dates nor names. Each message travels only with its alias and its text.",

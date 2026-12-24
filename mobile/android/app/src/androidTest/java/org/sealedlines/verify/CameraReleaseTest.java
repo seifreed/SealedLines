@@ -11,12 +11,9 @@ import android.content.Context;
 import android.graphics.SurfaceTexture;
 import android.hardware.camera2.CameraManager;
 import android.os.Handler;
-import android.os.HandlerThread;
 import android.util.Size;
 import android.view.Surface;
 import androidx.test.platform.app.InstrumentationRegistry;
-import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.After;
@@ -29,42 +26,22 @@ import org.junit.Test;
  * la auditoría). El sistema avisa de cuándo la cámara está libre u ocupada.
  */
 public class CameraReleaseTest {
-    private static final long TIMEOUT_SECONDS = 15;
-    private static final long QUIET_SECONDS = 2;
+    private static final long QUIET_MILLIS = 2_000;
 
     private final Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
     private final Context context = instrumentation.getTargetContext();
     private final CameraManager manager = context.getSystemService(CameraManager.class);
     private final Handler core = ((VerifyApplication) context.getApplicationContext()).core();
-    private final HandlerThread observer = new HandlerThread("observador");
-    /** `true`: la cámara queda libre; `false`: alguien la ha abierto. */
-    private final BlockingQueue<Boolean> availability = new LinkedBlockingQueue<>();
     private final AtomicInteger frames = new AtomicInteger();
     private final AtomicInteger failures = new AtomicInteger();
-    private final CameraManager.AvailabilityCallback callback =
-            new CameraManager.AvailabilityCallback() {
-                @Override
-                public void onCameraAvailable(String id) {
-                    record(id, true);
-                }
-
-                @Override
-                public void onCameraUnavailable(String id) {
-                    record(id, false);
-                }
-            };
+    /** Lo que el sistema dice de la cámara; `null` si el dispositivo no tiene. */
+    private CameraWatch camera;
 
     private String cameraId;
     private Size size;
     private SurfaceTexture texture;
     private Surface surface;
     private CameraFeed feed;
-
-    private void record(String id, boolean available) {
-        if (id.equals(cameraId)) {
-            availability.add(available);
-        }
-    }
 
     @Before
     public void openObserver() throws Exception {
@@ -98,31 +75,31 @@ public class CameraReleaseTest {
                                 failures.incrementAndGet();
                             }
                         });
-        observer.start();
-        manager.registerAvailabilityCallback(callback, new Handler(observer.getLooper()));
-        assertTrue("La cámara debe estar libre antes de empezar", next());
+        camera = new CameraWatch(manager, cameraId, core);
+        camera.start();
     }
 
     @After
-    public void closeObserver() {
+    public void closeObserver() throws InterruptedException {
         if (feed != null) {
             core.post(feed::stop);
         }
-        manager.unregisterAvailabilityCallback(callback);
-        observer.quitSafely();
-        if (surface != null) {
-            surface.release();
-            texture.release();
+        try {
+            if (camera != null) {
+                // La lectura que quede abierta se suelta aquí: se espera a verlo.
+                camera.stop();
+            }
+        } finally {
+            if (surface != null) {
+                surface.release();
+                texture.release();
+            }
         }
     }
 
-    /** Siguiente aviso del sistema sobre la cámara, o `null` si no llega. */
-    private Boolean poll(long seconds) throws InterruptedException {
-        return availability.poll(seconds, TimeUnit.SECONDS);
-    }
-
+    /** Siguiente aviso del sistema sobre la cámara, esperándolo. */
     private boolean next() throws InterruptedException {
-        Boolean available = poll(TIMEOUT_SECONDS);
+        Boolean available = camera.next();
         assertTrue("El sistema no avisó del estado de la cámara", available != null);
         return available;
     }
@@ -139,7 +116,7 @@ public class CameraReleaseTest {
 
         assertEquals("La cámara llegó a abrirse", false, next());
         assertEquals("La cámara abierta tarde debe cerrarse al llegar", true, next());
-        assertNull("La cámara no debe volver a abrirse", poll(QUIET_SECONDS));
+        assertNull("La cámara no debe volver a abrirse", camera.poll(QUIET_MILLIS));
         assertEquals(0, frames.get());
         assertEquals(0, failures.get());
     }
@@ -148,7 +125,7 @@ public class CameraReleaseTest {
     public void readingDeliversImagesAndGivesTheCameraBackWhenItEnds() throws Exception {
         core.post(() -> feed.start(surface));
         assertEquals(false, next());
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS);
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(Device.TIMEOUT_MILLIS);
         while (frames.get() == 0 && System.nanoTime() < deadline) {
             TimeUnit.MILLISECONDS.sleep(50);
         }
@@ -168,7 +145,7 @@ public class CameraReleaseTest {
                     feed.start(surface);
                 });
 
-        assertNull("La cámara no debe abrirse", poll(QUIET_SECONDS));
+        assertNull("La cámara no debe abrirse", camera.poll(QUIET_MILLIS));
         assertEquals(0, frames.get());
     }
 }

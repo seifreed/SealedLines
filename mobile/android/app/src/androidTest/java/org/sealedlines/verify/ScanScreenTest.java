@@ -11,17 +11,12 @@ import android.content.Context;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
-import android.os.Handler;
-import android.os.HandlerThread;
 import android.util.Size;
 import android.view.KeyEvent;
 import android.view.Surface;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
-import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.TimeUnit;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -45,25 +40,8 @@ public class ScanScreenTest {
     private final Context context = device.instrumentation.getTargetContext();
     private final CameraManager manager = context.getSystemService(CameraManager.class);
     private final ScriptedEngine engine = new ScriptedEngine(null);
-    private final HandlerThread observer = new HandlerThread("observador");
-    /** `true`: la cámara queda libre; `false`: alguien la ha abierto. */
-    private final BlockingQueue<Boolean> availability = new LinkedBlockingQueue<>();
-    private final CameraManager.AvailabilityCallback callback =
-            new CameraManager.AvailabilityCallback() {
-                @Override
-                public void onCameraAvailable(String id) {
-                    if (id.equals(cameraId)) {
-                        availability.add(true);
-                    }
-                }
-
-                @Override
-                public void onCameraUnavailable(String id) {
-                    if (id.equals(cameraId)) {
-                        availability.add(false);
-                    }
-                }
-            };
+    /** Lo que el sistema dice de la cámara; `null` si el dispositivo no tiene. */
+    private CameraWatch camera;
 
     private String cameraId;
     private Size size;
@@ -76,29 +54,35 @@ public class ScanScreenTest {
                 .grantRuntimePermission(context.getPackageName(), Manifest.permission.CAMERA);
         cameraId = Scanner.pickCamera(manager);
         assumeNotNull(cameraId);
-        CameraCharacteristics camera = manager.getCameraCharacteristics(cameraId);
-        size = Scanner.pickSize(camera, engine.pixelLimit());
+        CameraCharacteristics characteristics = manager.getCameraCharacteristics(cameraId);
+        size = Scanner.pickSize(characteristics, engine.pixelLimit());
         assumeNotNull(size);
-        Integer orientation = camera.get(CameraCharacteristics.SENSOR_ORIENTATION);
+        Integer orientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION);
         assertNotNull(orientation);
         sensor = orientation;
+        camera = new CameraWatch(manager, cameraId, device.application.core());
+        camera.start();
         assertTrue(
                 "La cámara de este dispositivo no entrega imágenes ni a una lectura directa con"
                         + " camera2, ajena a la aplicación: la lectura de códigos no se puede probar"
                         + " aquí (pasa con la escena virtual del emulador de Android 13; úsese"
                         + " -camera-back emulated)",
                 deviceCameraDelivers());
-        observer.start();
-        manager.registerAvailabilityCallback(callback, new Handler(observer.getLooper()));
-        assertEquals("La cámara debe estar libre antes de empezar", Boolean.TRUE, next());
+        // La sonda cierra la cámara, y el sistema tarda en darla por libre.
+        camera.awaitFree("La cámara debe quedar libre tras la sonda");
         device.use(engine);
     }
 
     @After
-    public void close() {
-        device.close();
-        manager.unregisterAvailabilityCallback(callback);
-        observer.quitSafely();
+    public void close() throws InterruptedException {
+        try {
+            device.close();
+        } finally {
+            if (camera != null) {
+                // La lectura que quede abierta se suelta al cerrar: se espera a verlo.
+                camera.stop();
+            }
+        }
     }
 
     /**
@@ -115,8 +99,9 @@ public class ScanScreenTest {
         }
     }
 
+    /** Siguiente aviso del sistema sobre la cámara, esperándolo. */
     private Boolean next() throws InterruptedException {
-        return availability.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        return camera.next();
     }
 
     private void startReading() throws InterruptedException {
@@ -218,7 +203,7 @@ public class ScanScreenTest {
         startReading();
         device.rotate(Surface.ROTATION_90);
         awaitFrames();
-        availability.clear();
+        camera.forget();
         int screens = device.created();
 
         device.rotate(Surface.ROTATION_270);
@@ -226,7 +211,7 @@ public class ScanScreenTest {
         assertEquals("Media vuelta no recrea la pantalla", screens, device.created());
         assertPreviewKeepsTheImageUpright(Surface.ROTATION_270);
         awaitFrames();
-        assertTrue("La cámara no debe soltarse", availability.isEmpty());
+        assertTrue("La cámara no debe soltarse", camera.silent());
     }
 
     @Test

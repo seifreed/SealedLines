@@ -47,7 +47,7 @@ it("V17: compartir todo requiere confirmación adicional", async () => {
   );
 });
 
-it("F05: una previsualización de entrega no muestra cuerpos ni alias", async () => {
+it("F05: una entrega recibida sin líneas no pinta ninguna lista de mensajes", async () => {
   await show(
     open({
       type: "preview",

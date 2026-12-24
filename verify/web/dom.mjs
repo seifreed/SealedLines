@@ -1,7 +1,12 @@
-// Construcción del DOM sin HTML interpretado: todo texto entra por `textContent`.
-// Texto de un archivo listo para pintarse: la misma función que usa la línea de órdenes. Los
-// caracteres señalados se ven por su nombre `U+XXXX`; se conservan saltos de línea y tabuladores.
+// Construcción del DOM sin HTML interpretado: todo texto entra como texto, nunca como marcado.
+import { segments } from "../display.mjs";
+
+// Texto de un archivo en una sola cadena, para componer una frase con él: la misma función que
+// usa la línea de órdenes. Los caracteres señalados se leen por su nombre `U+XXXX`.
 export { shown as safeText } from "../display.mjs";
+
+/** Clase del elemento que pinta el nombre de un carácter señalado. */
+export const MARKED_CODE = "marked-code";
 
 /**
  * Crea elementos de un documento.
@@ -14,7 +19,7 @@ export const builder =
    * @param {T} tag
    * @param {string} [className]
    * @param {string} [text]
-   * @param {Node[]} [children]
+   * @param {(Node | string)[]} [children] Los textos entran como nodos de texto.
    * @returns {HTMLElementTagNameMap[T]}
    */
   (tag, className = "", text = "", children = []) => {
@@ -26,3 +31,20 @@ export const builder =
   };
 
 /** @typedef {ReturnType<typeof builder>} Make */
+
+/**
+ * Texto de un archivo listo para pintarse dentro de un elemento. Cada carácter señalado va en
+ * un elemento propio, con su nombre `U+XXXX`, aislado de la dirección del texto que lo rodea y
+ * con borde: un mensaje que lleve escritas las letras «U+202E» no se confunde con uno que
+ * contenga ese carácter. El texto que se lee o se copia es el mismo que da la línea de órdenes.
+ * @param {Make} make
+ * @param {string} text
+ * @returns {(HTMLElement | string)[]}
+ */
+export const shownParts = (make, text) =>
+  segments(text).map((segment) => {
+    if ("text" in segment) return segment.text;
+    const mark = make("bdi", MARKED_CODE, segment.code);
+    mark.dir = "ltr";
+    return mark;
+  });

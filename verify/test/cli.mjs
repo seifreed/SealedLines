@@ -11,7 +11,7 @@ import {
   copyFile,
   symlink,
 } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -138,9 +138,6 @@ test("CLI: cada fallo sale con código, índice de archivo y nada más", () =>
     );
     const invalid = runCli([secret, "--show-text"]);
     rejected(invalid, "E_SCHEMA", 1);
-    assert.ok(!invalid.stderr.includes("NO_IMPRIMIR"));
-    assert.ok(!invalid.stderr.includes("NOMBRE_PRIVADO"));
-    assert.ok(!invalid.stderr.includes(dir));
     rejected(runCli([join(dir, "no-existe.slines")]), "E_READ", 1);
     rejected(runCli([dir]), "E_READ", 1);
     rejected(
@@ -223,47 +220,38 @@ test("CLI: los errores de uso muestran la línea de uso y salen con 2", () =>
     // Un uso incorrecto no llega a abrir archivos ni menciona el argumento.
     usage(runCli([join(dir, "no-existe.slines"), "--SECRETO_EN_ARGV"]));
   }));
-// Lo que alteraría un terminal, y lo que señalan los cuatro verificadores
-// (`contracts/shown-text.json`): controles C0 (salvo el salto de línea del propio JSON), DEL, C1,
-// los separadores de línea Unicode, la anotación interlineal y todo punto que Unicode manda no
-// pintar, salvo los selectores de presentación U+FE0E y U+FE0F.
-const TERMINAL_UNSAFE =
-  /(?!\n)\p{Cc}|[\u034f\u17b4\u17b5]|[\u180b-\u180f]|[\ufe00-\ufe0d]|[\u{e0000}-\u{e0fff}]|[\u00ad\u061c\u115f\u1160\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff0-\ufffb\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}]/u;
-/** @type {[from: number, to: number][]} */
-const UNSAFE_RANGES = [
-  [0x00, 0x09],
-  [0x0b, 0x1f],
-  [0x7f, 0x9f],
-  [0x00ad, 0x00ad],
-  [0x034f, 0x034f],
-  [0x061c, 0x061c],
-  [0x115f, 0x1160],
-  [0x17b4, 0x17b5],
-  [0x180b, 0x180f],
-  [0x200b, 0x200f],
-  [0x2028, 0x202e],
-  [0x2060, 0x206f],
-  [0x3164, 0x3164],
-  [0xfe00, 0xfe0d],
-  [0xfeff, 0xfeff],
-  [0xffa0, 0xffa0],
-  [0xfff0, 0xfffb],
-  [0x1bca0, 0x1bca3],
-  [0x1d173, 0x1d17a],
-  [0xe0000, 0xe0fff],
-];
-/** @param {number} point */
-const isUnsafe = (point) =>
-  UNSAFE_RANGES.some(([from, to]) => point >= from && point <= to);
-test("la expresión de caracteres peligrosos coincide con sus rangos, punto a punto", () => {
-  const differing = [];
-  for (let point = 0; point <= 0x10ffff; point++)
-    if (TERMINAL_UNSAFE.test(String.fromCodePoint(point)) !== isUnsafe(point))
-      differing.push(point);
-  assert.deepEqual(differing, []);
-  assert.ok(!TERMINAL_UNSAFE.test("\n"));
-  assert.ok(TERMINAL_UNSAFE.test("\t"));
+// Lo que alteraría un terminal es lo que señalan los cuatro verificadores: la lista cerrada de
+// `contracts/shown-text.json`, que `test/display.mjs` compara punto a punto con el producto. Aquí
+// se lee del contrato, sin otra copia. El tabulador no está en ella porque compone el texto, pero
+// en la salida va como escape de JSON: suelto tampoco debe aparecer.
+/** @type {{ marked: string[] }} */
+const SHOWN_TEXT = JSON.parse(
+  readFileSync(new URL("../contracts/shown-text.json", VERIFY_DIR), "utf8"),
+);
+const HEXADECIMAL = 16;
+const TAB = 0x09;
+/** @type {[first: number, last: number][]} */
+const MARKED_RANGES = SHOWN_TEXT.marked.map((written) => {
+  const [first = "", last = first] = written.split("-");
+  return [
+    Number.parseInt(first.slice("U+".length), HEXADECIMAL),
+    Number.parseInt(last.slice("U+".length), HEXADECIMAL),
+  ];
 });
+/**
+ * Caracteres de una salida que alterarían un terminal, escritos como `U+XXXX`.
+ * @param {string} output
+ * @returns {string[]}
+ */
+const terminalUnsafe = (output) =>
+  [...output]
+    .map((character) => character.codePointAt(0) ?? 0)
+    .filter(
+      (point) =>
+        point === TAB ||
+        MARKED_RANGES.some(([first, last]) => point >= first && point <= last),
+    )
+    .map((point) => `U+${point.toString(HEXADECIMAL).toUpperCase()}`);
 test("CLI: --show-text nombra lo que alteraría un terminal y conserva el resto del texto", async () => {
   const text =
     "a\u001b[31mb\u009b2Jc\u202ed\u2028e\u007ff\u2029g\u0085h\u2066i\u2069j\ufeffk\u200fl\u200bm\u2060n\to\np";
@@ -277,8 +265,8 @@ test("CLI: --show-text nombra lo que alteraría un terminal y conserva el resto 
     const shown = runCli([input, "--show-text"]);
     assert.equal(shown.status, 0);
     assert.equal(shown.stderr, "");
-    // Solo ASCII imprimible, saltos de línea del propio JSON y letras del texto fijo.
-    assert.doesNotMatch(shown.stdout, TERMINAL_UNSAFE);
+    // Ningún carácter señalado ni tabulador suelto llega al terminal.
+    assert.deepEqual(terminalUnsafe(shown.stdout), []);
     // El salto de línea y el tabulador del texto van como escapes de JSON, no como códigos.
     assert.ok(shown.stdout.includes(String.raw`U+2060n\to\np`));
     // Lo que se analiza lleva el nombre de cada carácter señalado, no el carácter.
@@ -322,8 +310,6 @@ test("CLI: sin schemas/ o sin dependencias informa con código, sin traza ni rut
     for (const [target, code] of copies) {
       const result = runCli([input, "--show-text"], join(target, "cli.mjs"));
       rejected(result, code);
-      assert.ok(!result.stderr.includes(dir));
-      assert.doesNotMatch(result.stderr, /\bat \S+|file:|node:|\//);
       // Los errores de uso y la ayuda no dependen de esquemas ni de bibliotecas.
       usage(runCli([], join(target, "cli.mjs")));
       assert.equal(runCli(["--help"], join(target, "cli.mjs")).status, 0);

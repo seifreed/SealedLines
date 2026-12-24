@@ -195,16 +195,17 @@ const VIEWS = {
   }),
 } satisfies Record<string, WireView>;
 
-// Si `types.ts` gana una pantalla sin muestra, esto no compila.
-type Uncovered<All, Seen> = [Exclude<All, Seen>] extends [never] ? true : never;
-const everyScreen: Uncovered<
-  Screen["type"],
-  (typeof VIEWS)[keyof typeof VIEWS]["screen"]["type"]
-> = true;
+// Si `types.ts` gana una pantalla sin muestra, `VIEWS` deja de caber en este
+// tipo y la prueba no compila: lo comprueba `tsc`, no una aserción en ejecución.
+type WithEveryScreen<Views> = [
+  Exclude<Screen["type"], (typeof VIEWS)[keyof typeof VIEWS]["screen"]["type"]>,
+] extends [never]
+  ? Views
+  : never;
 
 it("contrato: cada proyección que escribe el núcleo es un `View` válido, campo a campo", () => {
-  expect(everyScreen).toBe(true);
-  expect(VIEWS).toEqual(golden.views);
+  const views: WithEveryScreen<typeof VIEWS> = VIEWS;
+  expect(views).toEqual(golden.views);
 });
 
 /** Todos los valores de un conjunto cerrado, sin que falte ninguno. */

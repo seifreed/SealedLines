@@ -247,7 +247,6 @@ it("tramo: una inversión de dirección y un invisible se leen como su código, 
   const selection = window.getSelection();
   selection?.selectAllChildren(row);
   expect(selection?.toString()).toBe(row.textContent);
-  expect(selection?.toString()).not.toMatch(/[\u202e\u200b]/u);
 });
 
 it("tramo: los casos comunes de texto señalado se pintan con el código de cada carácter y sin ninguno en crudo", () => {
@@ -270,7 +269,9 @@ it("tramo: los casos comunes de texto señalado se pintan con el código de cada
         ),
       ),
   };
-  for (const { name, text, segments } of shownCases()) {
+  const cases = shownCases();
+  expect(cases.length).toBeGreaterThan(0);
+  for (const { name, text, segments } of cases) {
     const { container, unmount } = render(
       <Lines
         lines={[{ kind: "revealed", position: 1, alias: [], text: segments }]}

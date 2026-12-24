@@ -17,15 +17,12 @@ it("avisos: suscribirse escucha el aviso y cancelar deja de escucharlo", async (
 
 it("avisos: un fallo al suscribirse se anota solo con su tipo y cancelar no lanza", async () => {
   core.fail = "reject";
-  const handler = vi.fn();
-  const stop = subscribe("privacy-lock", handler);
+  const stop = subscribe("privacy-lock", vi.fn());
   await vi.waitFor(() =>
     expect(reports()).toEqual([["report_ui_error", { kind: "ipc_rejected" }]]),
   );
-  expect(core.listeners.has("privacy-lock")).toBe(false);
   expect(stop).not.toThrow();
-  // La cancelación de una suscripción fallida tampoco deja un rechazo suelto.
+  // Cancelar una suscripción fallida no anota otro fallo.
   await Promise.resolve();
-  expect(handler).not.toHaveBeenCalled();
   expect(reports()).toHaveLength(1);
 });

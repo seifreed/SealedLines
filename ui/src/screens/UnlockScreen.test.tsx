@@ -36,7 +36,7 @@ it("almacén nuevo: pide la frase dos veces, la envía y no la retiene", async (
       },
     ]),
   );
-  // El núcleo rechaza y la pantalla sigue: los campos ya están vacíos.
+  // El núcleo responde con la misma pantalla: los campos ya están vacíos.
   expect([phrase.value, repeat.value]).toEqual(["", ""]);
   expect(document.body.innerHTML).not.toContain("sintética");
 });

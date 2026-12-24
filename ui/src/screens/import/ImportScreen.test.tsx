@@ -60,7 +60,9 @@ it("F01: un chat de Telegram se identifica por su nombre y sin líneas", async (
     ),
   );
   await screen.findByText(/origen: Telegram Desktop/);
-  expect(screen.queryByText(/líneas/)).toBeNull();
+  // Un registro sin líneas de origen se titula solo con su número.
+  screen.getByText("Registro 1");
+  expect(screen.queryByText(/líneas?\b/)).toBeNull();
   expect(screen.queryByText(/¿Cómo están escritas las fechas/)).toBeNull();
   expect(
     screen.getByRole<HTMLButtonElement>("button", {
@@ -261,7 +263,7 @@ it("F01: cuando el núcleo cambia la búsqueda vigente, el campo la enseña y ol
     "Buscar en este archivo",
   );
   await user.type(search, " y algo más");
-  // Marcar una barrera rehace la lista sin filtro.
+  // El núcleo rehace la lista sin filtro, como al marcar una barrera.
   await project(openView(importOf({ query: "", total: 250 }), "source"));
   expect(search.value).toBe("");
 });

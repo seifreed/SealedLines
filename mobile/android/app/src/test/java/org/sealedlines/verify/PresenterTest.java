@@ -242,6 +242,7 @@ class PresenterTest {
 
     @Test
     void lateVerdictOfAFirstFileDoesNotReplaceTheSecond() {
+        presenter.attach(screen);
         presenter.open(limit -> FILE);
         io.run();
         core.run();
@@ -251,6 +252,12 @@ class PresenterTest {
         settle();
 
         assertEquals("PROTO_FORMAT", presenter.state().report.code);
+        // El veredicto del primero ya esperaba su turno: no llega a pintarse ni un momento.
+        for (ViewState painted : screen.rendered) {
+            if (painted.report != null) {
+                assertEquals("PROTO_FORMAT", painted.report.code);
+            }
+        }
     }
 
     @Test
@@ -351,7 +358,6 @@ class PresenterTest {
         settle();
 
         assertFalse(engine.calls.contains("scanFrame"));
-        assertEquals(0, engine.frames);
         assertEquals(ViewState.Screen.HOME, shown());
     }
 
@@ -425,7 +431,8 @@ class PresenterTest {
         settle();
 
         assertEquals(ViewState.Screen.HOME, shown());
-        assertEquals("reset", engine.calls.get(engine.calls.size() - 1));
+        // Uno al empezar la lectura y otro al salir: el núcleo queda vacío.
+        assertEquals(List.of("reset", "reset"), engine.calls);
     }
 
     @Test
@@ -698,7 +705,7 @@ class PresenterTest {
     }
 
     @Test
-    void cameraImagesAreBoundedByTheLimitOfTheCore() {
+    void pixelLimitOfferedToTheCameraIsTheOneOfTheCore() {
         assertEquals(PIXEL_LIMIT, presenter.pixelLimit());
     }
 

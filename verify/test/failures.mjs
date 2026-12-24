@@ -209,7 +209,6 @@ test("el error no transporta contenido y la causa de biblioteca queda aparte", a
   const error = await verifyChain(
     bytes({ v: 1, kind: "initial", secret: "NO_IMPRIMIR" }),
   ).catch((e) => e);
-  assert.ok(!String(error).includes("NO_IMPRIMIR"));
   assert.equal(String(error), "VerifyError: Formato o contexto no válido");
   const decoding = await verifyChain(Buffer.from([0xff])).catch((e) => e);
   assert.equal(decoding.code, "E_ENCODING");

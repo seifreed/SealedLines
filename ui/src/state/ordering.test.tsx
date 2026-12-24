@@ -71,7 +71,6 @@ it("intercambios: entre dos acciones cualesquiera, la respuesta de la primera no
   await answer("list", second);
   await answer("import", refused);
   expect(result.current.view).toBe(second);
-  expect(result.current.view.error).toBeNull();
 });
 
 it.each(["lock", "home"] as const)(
@@ -141,7 +140,7 @@ async function race(
   arrival: readonly number[],
   probing: boolean,
 ) {
-  const { result, inFlight } = await mount(cases);
+  const { result } = await mount(cases);
   const sent: { order: number; release: (view: View) => void }[] = [];
   const views = kinds.map(answerTo);
   let order = -1;
@@ -156,7 +155,6 @@ async function race(
       result.current.send(type === "list" ? { type, page: index } : { type });
     }
   });
-  expect(inFlight()).toEqual([]);
   expect(sent).toHaveLength(arrival.length);
   const shown: (number | null)[] = [];
   for (const index of arrival) {

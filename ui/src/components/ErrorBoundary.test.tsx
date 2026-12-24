@@ -26,7 +26,6 @@ it("la barrera muestra un aviso fijo y notifica solo el tipo", () => {
   );
   expect(screen.getByRole("button", { name: "Recargar" })).toBeTruthy();
   expect(state.calls).toEqual([["report_ui_error", { kind: "render" }]]);
-  expect(document.body.textContent).not.toContain("Centinela");
   expect(document.body.innerHTML).not.toContain("Centinela");
   expect(JSON.stringify(state.calls)).not.toContain("Centinela");
 });

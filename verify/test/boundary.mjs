@@ -70,7 +70,9 @@ test("núcleo: los adaptadores de Node sí se detectan, y la página no importa 
   assert.ok(imports(await code("schemas.mjs")).includes("node:fs"));
   assert.match(await code("cli.mjs"), PLATFORM_GLOBALS);
   const web = new URL("web/", VERIFY_DIR);
-  for (const name of await modules(web)) {
+  const pages = await modules(web);
+  assert.ok(pages.includes("app.mjs") && pages.includes("view.mjs"));
+  for (const name of pages) {
     const imported = imports(await code(name, web));
     assert.deepEqual(
       imported.filter(

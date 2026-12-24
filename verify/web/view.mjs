@@ -1,7 +1,7 @@
 // Vistas del resultado: veredicto, datos del recibo, mensajes, huecos y avisos. Son funciones de
 // lo que reciben: no guardan estado ni lo leen del DOM.
 import { isVerdict } from "../errors.mjs";
-import { safeText } from "./dom.mjs";
+import { shownParts } from "./dom.mjs";
 import { fill } from "./texts.mjs";
 
 /**
@@ -74,15 +74,19 @@ function verdict(make, kind, title, text) {
  */
 function details(make, texts, result) {
   const match = result.comparison === "identificador coincidente";
+  /** @type {[name: string, value: (HTMLElement | string)[]][]} */
   const rows = [
-    [texts.format, String(result.format)],
-    [texts.receiptId, safeText(result.receipt_id)],
-    [texts.comparison, match ? texts.comparisonMatch : texts.comparisonPending],
+    [texts.format, [String(result.format)]],
+    [texts.receiptId, shownParts(make, result.receipt_id)],
+    [
+      texts.comparison,
+      [match ? texts.comparisonMatch : texts.comparisonPending],
+    ],
   ];
   const list = make("dl");
   list.dataset.comparison = result.comparison;
   for (const [name, value] of rows)
-    list.append(make("dt", "", name), make("dd", "", value));
+    list.append(make("dt", "", name), make("dd", "", "", value));
   return make("section", "", "", [
     make("h3", "", texts.detailsTitle),
     list,
@@ -114,8 +118,8 @@ function entry(make, texts, group, show) {
   item.dataset.position = String(group.position);
   if (show)
     item.append(
-      make("span", "alias", safeText(group.alias)),
-      make("p", "message", safeText(group.text)),
+      make("span", "alias", "", shownParts(make, group.alias)),
+      make("p", "message", "", shownParts(make, group.text)),
     );
   return item;
 }

@@ -17,18 +17,6 @@ import android.widget.Spinner;
  * idioma del sistema.
  */
 final class LanguageMenu implements AdapterView.OnItemSelectedListener {
-    /** Nombre de cada idioma en ese mismo idioma, en el orden de {@link Languages}. */
-    private static final int[] NAMES = {
-        R.string.language_system,
-        R.string.language_es,
-        R.string.language_en,
-        R.string.language_ca,
-        R.string.language_valencia,
-        R.string.language_eu,
-        R.string.language_gl,
-        R.string.language_aranes,
-    };
-
     private final Activity activity;
 
     LanguageMenu(Activity activity) {
@@ -45,7 +33,7 @@ final class LanguageMenu implements AdapterView.OnItemSelectedListener {
         }
         String[] names = new String[Languages.count()];
         for (int position = 0; position < names.length; position++) {
-            names[position] = activity.getString(NAMES[position]);
+            names[position] = activity.getString(Languages.name(position));
         }
         ArrayAdapter<String> adapter =
                 new ArrayAdapter<>(activity, android.R.layout.simple_spinner_item, names);

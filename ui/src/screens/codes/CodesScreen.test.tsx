@@ -54,7 +54,7 @@ it("QR: los códigos avanzan en bucle y se pueden pasar a mano", () => {
   act(() => void vi.advanceTimersByTime(2 * FRAME_MS));
   expect(screen.getByRole("img", { name: "Código 1 de 3" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Código siguiente" })).toBeNull();
-  // Avance manual: la animación se detiene y el teclado decide.
+  // Avance manual: la animación se detiene y los botones deciden.
   fireEvent.click(
     screen.getByRole("checkbox", { name: "Avance manual, sin animación" }),
   );

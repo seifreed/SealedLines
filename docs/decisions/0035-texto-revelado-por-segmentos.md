@@ -47,11 +47,11 @@ Los cuatro verificadores escriben el carácter señalado con el mismo nombre, `U
 - Núcleo Rust: `code` de `sealedlines_protocol::shown`.
 - Escritorio: lo recibe en el segmento y lo rodea de corchetes y borde (`[U+202E]`).
 - Android: lo recibe en el segmento y lo resalta.
-- Verify: `shown` de `verify/display.mjs` sustituye el carácter por su nombre. La página (`safeText`) y la línea de órdenes (`verify/report.mjs`) usan esa misma función.
+- Verify: `segments` de `verify/display.mjs` parte el texto y `shown` lo une con cada carácter sustituido por su nombre. La línea de órdenes (`verify/report.mjs`) escribe esa cadena. La página (`shownParts` de `verify/web/dom.mjs`) pinta cada nombre en un elemento propio, con borde y aislado de la dirección del texto, por la misma razón que el escritorio: un mensaje que lleve escritas las letras `U+202E` no debe verse igual que uno que contenga ese carácter. En la línea de órdenes esa distinción no existe: su salida es JSON para leer, y solo lleva el nombre.
 
 En la línea de órdenes la sustitución se aplica a los valores de texto del informe antes de escribir el JSON, no al JSON ya escrito. Así los controles C0 salen también como `U+001B` y no como escapes de JSON, y el conjunto es exactamente el de `contracts/shown-text.json`. El salto de línea y el tabulador, que componen el texto, quedan como los escapes `\n` y `\t` de JSON. Las claves, los números y la estructura no cambian.
 
-Las pruebas de Verify comparan directamente con los segmentos del contrato, sin convertir el código a otra forma: `verify/test/display.mjs` (función e informe de la línea de órdenes) y `verify/web/test/shown.mjs` (página).
+Las pruebas de Verify comparan directamente con los segmentos del contrato, sin convertir el código a otra forma: `verify/test/display.mjs` (trozos, cadena e informe de la línea de órdenes) y `verify/web/test/shown.mjs` (elementos que pinta la página). `verify/web/test/direction.mjs` comprueba las reglas de dirección y de borde del estilo que viaja en la página construida.
 
 ### 5. La frase de coacción: confirmar al quitar y no reescribir todo tras un rechazo
 

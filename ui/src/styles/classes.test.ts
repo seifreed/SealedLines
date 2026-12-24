@@ -20,8 +20,9 @@ function classes(sheet: string): Set<string> {
 // impone su caja sin que ninguna prueba de comportamiento lo note.
 it("ninguna clase de pantalla comparte nombre con una de componente", () => {
   const components = classes("components.css");
-  const shared = [...classes("screens.css")].filter((name) =>
-    components.has(name),
-  );
+  const screens = classes("screens.css");
+  expect(components.size).toBeGreaterThan(0);
+  expect(screens.size).toBeGreaterThan(0);
+  const shared = [...screens].filter((name) => components.has(name));
   expect(shared).toEqual([]);
 });

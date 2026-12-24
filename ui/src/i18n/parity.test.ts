@@ -46,6 +46,7 @@ it("paridad: los siete idiomas tienen catálogo y ninguno lleva lógica", () => 
   // Solo datos: `leaves` no admite más que textos y formas plurales.
   for (const locale of LOCALES)
     expect(leaves(CATALOGS[locale]).length).toBe(reference.size);
+  expect(() => leaves({ entry: () => "texto" })).toThrow("entry");
 });
 
 it.each(LOCALES)(
@@ -81,7 +82,6 @@ it("paridad: una forma plural con un hueco que `es` no tiene se detecta", () => 
   expect(tokens({ other: "{a} {b}" })).not.toEqual(
     tokens({ one: "{a}", other: "{a}" }),
   );
-  expect(() => leaves({ entry: () => "texto" })).toThrow("entry");
 });
 
 /** Rutas cuyo texto es idéntico al castellano en todas sus muestras. */
