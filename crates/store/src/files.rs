@@ -2,7 +2,7 @@
 //! escritura atómica que nunca sustituye un archivo existente.
 use sealedlines_app::ports::{ExchangeFiles, ReadFailure, ReadStep, WriteFailure, WriteStep};
 use std::{
-    io::{Read, Write},
+    io::{ErrorKind, Read, Write},
     path::Path,
 };
 
@@ -51,15 +51,9 @@ impl ExchangeFiles for DiskFiles {
     }
 
     fn write_new(&self, path: &Path, bytes: &[u8]) -> Result<(), WriteFailure> {
-        let failed = |step: WriteStep| {
-            move |error: std::io::Error| WriteFailure {
-                step,
-                kind: error.kind(),
-            }
-        };
         let parent = path.parent().ok_or(WriteFailure {
             step: WriteStep::Prepare,
-            kind: std::io::ErrorKind::InvalidInput,
+            kind: ErrorKind::InvalidInput,
         })?;
         let mut temporary =
             tempfile::NamedTempFile::new_in(parent).map_err(failed(WriteStep::Prepare))?;
@@ -72,9 +66,7 @@ impl ExchangeFiles for DiskFiles {
             .map_err(failed(WriteStep::Confirm))?;
         #[cfg(not(windows))]
         {
-            temporary
-                .persist_noclobber(path)
-                .map_err(|error| failed(WriteStep::Publish)(error.error))?;
+            publish(temporary, path, bytes, rename_without_replacing)?;
             std::fs::File::open(parent)
                 .and_then(|directory| directory.sync_all())
                 .map_err(failed(WriteStep::Confirm))
@@ -87,6 +79,79 @@ impl ExchangeFiles for DiskFiles {
     }
 }
 
+/// Un fallo de escritura en `step`, con el tipo del error de E/S.
+fn failed(step: WriteStep) -> impl FnOnce(std::io::Error) -> WriteFailure {
+    move |error| WriteFailure {
+        step,
+        kind: error.kind(),
+    }
+}
+
+/// Da al temporario, ya escrito y sincronizado, su nombre definitivo sin
+/// sustituir nunca otro archivo. Si falla, el temporario se retira.
+#[cfg(not(windows))]
+fn rename_without_replacing(
+    temporary: tempfile::NamedTempFile,
+    path: &Path,
+) -> std::io::Result<()> {
+    temporary
+        .persist_noclobber(path)
+        .map(|_| ())
+        .map_err(|refused| refused.error)
+}
+
+/// Publica el archivo en `path` sin sustituir nunca otro. Lo normal es
+/// renombrar el temporario, que es atómico. Hay volúmenes que no saben
+/// renombrar sin sustituir (exFAT en macOS, la memoria USB con la que se
+/// intercambian estos archivos): en ellos `rename` responde que no lo admite
+/// y el archivo se crea directamente en su sitio, de forma exclusiva.
+#[cfg(not(windows))]
+fn publish(
+    temporary: tempfile::NamedTempFile,
+    path: &Path,
+    bytes: &[u8],
+    rename: impl FnOnce(tempfile::NamedTempFile, &Path) -> std::io::Result<()>,
+) -> Result<(), WriteFailure> {
+    match rename(temporary, path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == ErrorKind::Unsupported => write_in_place(path, bytes),
+        Err(error) => Err(failed(WriteStep::Publish)(error)),
+    }
+}
+
+/// Crea `path` de forma exclusiva y escribe en él los bytes. La creación
+/// falla si ya hay algo con ese nombre, así que tampoco aquí se sustituye
+/// nada; lo que se pierde frente al renombrado es la atomicidad: el archivo
+/// existe antes de estar completo.
+#[cfg(not(windows))]
+fn write_in_place(path: &Path, bytes: &[u8]) -> Result<(), WriteFailure> {
+    create_exclusive(path, |file| {
+        file.write_all(bytes).map_err(failed(WriteStep::Write))?;
+        file.sync_all().map_err(failed(WriteStep::Confirm))
+    })
+}
+
+/// Crea `path`, que no debe existir, y lo rellena con `fill`. Si rellenarlo
+/// falla, lo retira: es el archivo que se acaba de crear aquí, y a medias no
+/// debe quedar donde alguien lo tomaría por una entrega.
+#[cfg(not(windows))]
+fn create_exclusive(
+    path: &Path,
+    fill: impl FnOnce(&mut std::fs::File) -> Result<(), WriteFailure>,
+) -> Result<(), WriteFailure> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    crate::privacy::owner_only(&mut options);
+    let mut file = options.open(path).map_err(failed(WriteStep::Publish))?;
+    let filled = fill(&mut file);
+    if filled.is_err() {
+        drop(file);
+        let _ = std::fs::remove_file(path);
+    }
+    filled
+}
+
 /// Renombra dentro del mismo volumen sin sustituir el destino y con
 /// confirmación de escritura nativa.
 #[cfg(windows)]
@@ -96,7 +161,7 @@ fn move_without_replacing(from: &Path, to: &Path) -> std::io::Result<()> {
     let wide = |path: &Path| -> std::io::Result<Vec<u16>> {
         let mut text: Vec<u16> = path.as_os_str().encode_wide().collect();
         if text.contains(&0) {
-            return Err(std::io::ErrorKind::InvalidInput.into());
+            return Err(ErrorKind::InvalidInput.into());
         }
         text.push(0);
         Ok(text)
@@ -111,3 +176,6 @@ fn move_without_replacing(from: &Path, to: &Path) -> std::io::Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
