@@ -150,3 +150,12 @@ fn stored_denial_of_a_position_the_receipt_does_not_have_is_rejected() {
     let restored = SourceCase::restore(&bytes).unwrap();
     assert_eq!(restored.denied, BTreeSet::from([1, 3]));
 }
+
+/// El historial admite hasta la última posición del recibo, esta incluida.
+#[test]
+fn stored_history_of_the_last_position_of_the_receipt_is_restored() {
+    let (source, _, _) = granted_source();
+    let bytes = damaged(&source, |s| s["request_history"][OTHER_REQUEST] = 3.into());
+    let restored = SourceCase::restore(&bytes).unwrap();
+    assert_eq!(restored.request_history.get(OTHER_REQUEST), Some(&3));
+}
