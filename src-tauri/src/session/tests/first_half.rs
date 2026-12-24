@@ -249,6 +249,24 @@ fn protective_action_before_asking_opens_no_dialog() {
     assert_eq!(dialog.opened.load(Ordering::SeqCst), 0);
 }
 
+/// La pregunta puede dejar de esperarse sin que el almacén se cierre: un
+/// borrado de pánico sin confirmar se rechaza, pero es una orden de la
+/// persona y retira la pregunta abierta. El diálogo no se abre aunque la
+/// sesión siga abierta.
+#[test]
+fn question_withdrawn_with_the_store_still_open_is_not_asked() {
+    let (_temp, root) = scratch();
+    let (shared, _trap) = trapped(root);
+    let dialog = CountedDialog::default();
+    let (asking, entered) = asked(&shared);
+    let unconfirmed = action(r#"{"type":"panic","scope":"all","confirmed":false}"#);
+    assert!(run_action(&shared, unconfirmed).unwrap().error.is_some());
+    assert!(store_is_open(&shared));
+    assert!(!shared.still_awaits(&asking, entered));
+    assert_eq!(shared.ask(&asking, entered, &dialog), None);
+    assert_eq!(dialog.opened.load(Ordering::SeqCst), 0);
+}
+
 /// Un controlador envenenado tampoco pregunta: se cierra lo abierto y la
 /// segunda mitad se rechaza.
 #[test]
