@@ -19,8 +19,12 @@ import { cameraFailure } from "./useCamera";
 
 installCameraStubs();
 
-/** Un minuto de reloj ficticio: cientos de capturas al ritmo del lector. */
-const MINUTE_MS = 60_000;
+/**
+ * Un rato de reloj ficticio: decenas de capturas al ritmo del lector (una
+ * cada 120 ms). Basta para ver que se captura y que deja de capturarse; un
+ * minuto eran quinientas por tramo y no cabía en el plazo de un equipo lento.
+ */
+const A_WHILE_MS = 5_000;
 
 it("QR: el lector envía luminancia reducida y suelta la cámara al cambiar de pantalla", async () => {
   const camera = fakeCamera();
@@ -70,14 +74,14 @@ it("QR: con la pantalla cerrada no se captura ni se envía ninguna imagen más",
   vi.useFakeTimers();
   fakeCamera();
   await show(open({ type: "scan", received: 0, total: 0 }));
-  await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS));
+  await act(() => vi.advanceTimersByTimeAsync(A_WHILE_MS));
   expect(sent("scan_frame").length).toBeGreaterThan(1);
   await project(
     open({ type: "preview", preview: previewOf({ purpose: "delivery" }) }),
   );
   screen.getByRole("button", { name: "Guardar y mostrar mensajes" });
   const before = sent("scan_frame").length;
-  await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS));
+  await act(() => vi.advanceTimersByTimeAsync(A_WHILE_MS));
   expect(sent("scan_frame").length).toBe(before);
 });
 
@@ -205,7 +209,7 @@ it("QR: si la cámara se desenchufa durante la lectura, se suelta, se explica y 
   vi.useFakeTimers();
   const camera = fakeCamera();
   await show(open({ type: "scan", received: 0, total: 0 }));
-  await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS));
+  await act(() => vi.advanceTimersByTimeAsync(A_WHILE_MS));
   screen.getByLabelText("Vista de la cámara");
   act(() => {
     camera.track.dispatchEvent(new Event("ended"));
@@ -217,7 +221,7 @@ it("QR: si la cámara se desenchufa durante la lectura, se suelta, se explica y 
   expect(camera.track.stop).toHaveBeenCalledOnce();
   const before = sent("scan_frame").length;
   expect(before).toBeGreaterThan(1);
-  await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS));
+  await act(() => vi.advanceTimersByTimeAsync(A_WHILE_MS));
   expect(sent("scan_frame").length).toBe(before);
   // Queda el intercambio por archivo, como cuando no hay cámara.
   screen.getByRole("button", {
@@ -229,7 +233,7 @@ it("QR: si la imagen de la cámara deja de poder leerse, se suelta, se explica y
   vi.useFakeTimers();
   const camera = fakeCamera();
   await show(open({ type: "scan", received: 0, total: 0 }));
-  await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS));
+  await act(() => vi.advanceTimersByTimeAsync(A_WHILE_MS));
   screen.getByLabelText("Vista de la cámara");
   const before = sent("scan_frame").length;
   expect(before).toBeGreaterThan(1);
@@ -244,7 +248,7 @@ it("QR: si la imagen de la cámara deja de poder leerse, se suelta, se explica y
       },
     })) as never,
   );
-  await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS));
+  await act(() => vi.advanceTimersByTimeAsync(A_WHILE_MS));
   const alert = screen.getByRole("alert");
   expect(alert.textContent).toContain("La cámara no está disponible");
   expect(alert.textContent).toContain("intercambio por archivo");
@@ -252,7 +256,7 @@ it("QR: si la imagen de la cámara deja de poder leerse, se suelta, se explica y
   expect(screen.queryByLabelText("Vista de la cámara")).toBeNull();
   expect(camera.track.stop).toHaveBeenCalledOnce();
   expect(sent("scan_frame").length).toBe(before);
-  await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS));
+  await act(() => vi.advanceTimersByTimeAsync(A_WHILE_MS));
   expect(sent("scan_frame").length).toBe(before);
   screen.getByRole("button", {
     name: "Abrir un archivo de entrega o ampliación",
