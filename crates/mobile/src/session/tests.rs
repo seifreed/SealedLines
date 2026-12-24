@@ -1,6 +1,6 @@
 //! La sesión móvil contra los ejemplos públicos: mismo veredicto que el
 //! visor de escritorio, por archivo y por códigos.
-use super::{Compared, FILE_LIMIT, Line, Report, Scan, Session};
+use super::{Compared, FILE_LIMIT, Line, Report, Scan, Segment, Session, VisibleLine};
 use sealedlines_app::codes::draw;
 use sealedlines_protocol::{
     Error, Operation, altered_copy, codes::CodeError, test_support::render,
@@ -57,8 +57,10 @@ fn expected_initial() -> Report {
             private(2),
             Line {
                 position: 3,
-                alias: Some("B".to_owned()),
-                text: Some("Si haces eso, no vuelvas mañana.".to_owned()),
+                alias: Some(vec![Segment::Text("B".to_owned())]),
+                text: Some(vec![Segment::Text(
+                    "Si haces eso, no vuelvas mañana.".to_owned(),
+                )]),
             },
         ],
     }
@@ -143,6 +145,26 @@ fn report_json_is_the_interface_contract() -> Outcome {
         &session.open(REQUEST),
         contract!("unsupported-request.json"),
     )
+}
+
+/// Un texto revelado con una inversión de dirección y un alias con un espacio
+/// de ancho cero cruzan a la interfaz con el código de cada uno, nunca con el
+/// carácter: el teléfono no puede pintar el mensaje reordenado.
+#[test]
+fn revealed_text_crosses_with_its_invisible_characters_named() -> Outcome {
+    let line = Line::from(VisibleLine::Revealed {
+        position: 2,
+        alias: "B\u{200b}".to_owned(),
+        text: "abc\u{202e}dcba".to_owned(),
+    });
+    let report = Report::Verified {
+        receipt_id: RECEIPT_ID.to_owned(),
+        lines: vec![private(1), line],
+    };
+    let written = serde_json::to_string(&report)?;
+    assert!(!written.contains(['\u{202e}', '\u{200b}']));
+    assert!(!written.contains("\\u202e") && !written.contains("\\u200b"));
+    assert_contract(&report, contract!("verified-marked.json"))
 }
 
 #[test]

@@ -82,8 +82,12 @@ fn lines() -> Vec<Line> {
         Line::Private { position: 1 },
         Line::Revealed {
             position: 2,
-            alias: "A".into(),
-            text: "Texto sintético".into(),
+            alias: vec![Segment::Text("A".into())],
+            text: vec![
+                Segment::Text("Texto ".into()),
+                Segment::Code("U+202E".into()),
+                Segment::Text("sintético".into()),
+            ],
         },
     ]
 }

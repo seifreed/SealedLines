@@ -8,6 +8,7 @@ use sealedlines_app::codes::{Reading, Scan as Reader};
 use sealedlines_protocol::{
     Comparison, DELIVERY_LIMIT, Envelope, Error, Operation, ViewerCase, VisibleLine,
     codes::{self, CodeError},
+    shown::{Fragment, code, fragments},
     verify_initial,
 };
 use sealedlines_qr::QrCodes;
@@ -19,6 +20,30 @@ pub(crate) const FILE_LIMIT: usize = DELIVERY_LIMIT + 1;
 /// Píxeles que admite el lector de códigos en una imagen de cámara.
 pub(crate) const PIXEL_LIMIT: usize = codes::MAX_PIXELS;
 
+/// Trozo de un texto revelado: lo que se ve tal cual o el código de un
+/// carácter que no se ve o que cambia el orden de lectura. La interfaz pinta
+/// los trozos; el carácter señalado no cruza nunca.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Segment {
+    /// Texto que se ve tal cual.
+    Text(String),
+    /// Código Unicode del carácter señalado, como `U+202E`.
+    Code(String),
+}
+impl Segment {
+    /// `text` partido en trozos, en orden.
+    pub(crate) fn split(text: &str) -> Vec<Self> {
+        fragments(text)
+            .into_iter()
+            .map(|fragment| match fragment {
+                Fragment::Visible(text) => Self::Text(text),
+                Fragment::Invisible(character) => Self::Code(code(character)),
+            })
+            .collect()
+    }
+}
+
 /// Posición de un recibo tal como se enseña.
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct Line {
@@ -26,10 +51,10 @@ pub(crate) struct Line {
     position: u16,
     /// Alias del participante, si la posición está revelada.
     #[serde(skip_serializing_if = "Option::is_none")]
-    alias: Option<String>,
+    alias: Option<Vec<Segment>>,
     /// Texto del mensaje, si la posición está revelada.
     #[serde(skip_serializing_if = "Option::is_none")]
-    text: Option<String>,
+    text: Option<Vec<Segment>>,
 }
 impl From<VisibleLine> for Line {
     fn from(line: VisibleLine) -> Self {
@@ -45,8 +70,8 @@ impl From<VisibleLine> for Line {
                 text,
             } => Self {
                 position,
-                alias: Some(alias),
-                text: Some(text),
+                alias: Some(Segment::split(&alias)),
+                text: Some(Segment::split(&text)),
             },
         }
     }

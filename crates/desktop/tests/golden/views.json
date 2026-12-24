@@ -89,8 +89,22 @@
         {
           "kind": "revealed",
           "position": 2,
-          "alias": "A",
-          "text": "Texto sintético"
+          "alias": [
+            {
+              "text": "A"
+            }
+          ],
+          "text": [
+            {
+              "text": "Texto "
+            },
+            {
+              "code": "U+202E"
+            },
+            {
+              "text": "sintético"
+            }
+          ]
         }
       ],
       "warnings": [
@@ -125,8 +139,22 @@
         {
           "kind": "revealed",
           "position": 2,
-          "alias": "A",
-          "text": "Texto sintético"
+          "alias": [
+            {
+              "text": "A"
+            }
+          ],
+          "text": [
+            {
+              "text": "Texto "
+            },
+            {
+              "code": "U+202E"
+            },
+            {
+              "text": "sintético"
+            }
+          ]
         }
       ]
     },
@@ -320,8 +348,22 @@
           {
             "kind": "revealed",
             "position": 2,
-            "alias": "A",
-            "text": "Texto sintético"
+            "alias": [
+              {
+                "text": "A"
+              }
+            ],
+            "text": [
+              {
+                "text": "Texto "
+              },
+              {
+                "code": "U+202E"
+              },
+              {
+                "text": "sintético"
+              }
+            ]
           }
         ],
         "authorized": [
@@ -414,8 +456,22 @@
           {
             "kind": "revealed",
             "position": 2,
-            "alias": "A",
-            "text": "Texto sintético"
+            "alias": [
+              {
+                "text": "A"
+              }
+            ],
+            "text": [
+              {
+                "text": "Texto "
+              },
+              {
+                "code": "U+202E"
+              },
+              {
+                "text": "sintético"
+              }
+            ]
           }
         ],
         "cumulative": [],
@@ -457,8 +513,22 @@
         {
           "kind": "revealed",
           "position": 2,
-          "alias": "A",
-          "text": "Texto sintético"
+          "alias": [
+            {
+              "text": "A"
+            }
+          ],
+          "text": [
+            {
+              "text": "Texto "
+            },
+            {
+              "code": "U+202E"
+            },
+            {
+              "text": "sintético"
+            }
+          ]
         }
       ],
       "receipt_id": "recibo",

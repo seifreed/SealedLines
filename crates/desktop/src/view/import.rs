@@ -1,10 +1,9 @@
 //! Revisión de una conversación importada: registros, avisos y fuente.
-use super::text::ImportWarning;
+use super::{segment::Segment, text::ImportWarning};
 use sealedlines_protocol::{
     TEXT_LIMIT,
     transcript::{
-        DateOrder as CoreDateOrder, Fragment, ImportSession, Profile as CoreProfile, Record,
-        Warning, fragments,
+        DateOrder as CoreDateOrder, ImportSession, Profile as CoreProfile, Record, Warning,
     },
 };
 use serde::Serialize;
@@ -69,24 +68,6 @@ impl RangeBounds {
     }
 }
 
-/// Trozo de un texto con los caracteres invisibles ya señalados.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Segment {
-    /// Texto que se ve tal cual.
-    Text(String),
-    /// Código Unicode de un carácter invisible, como `U+200B`.
-    Code(String),
-}
-impl From<Fragment> for Segment {
-    fn from(fragment: Fragment) -> Self {
-        match fragment {
-            Fragment::Visible(text) => Self::Text(text),
-            Fragment::Invisible(character) => Self::Code(format!("U+{:04X}", u32::from(character))),
-        }
-    }
-}
-
 /// Un registro de la conversación importada en la pantalla de revisión.
 #[derive(Clone, Serialize)]
 pub struct ReviewRow {
@@ -126,7 +107,7 @@ impl ReviewRow {
             record: index + 1,
             header: record.header.clone(),
             label: record.label.clone(),
-            marked: invisible.then(|| fragments(&text).into_iter().map(Segment::from).collect()),
+            marked: invisible.then(|| Segment::split(&text)),
             text,
             truncated: shown.len() < record.text.len(),
             barrier: record.is_barrier(),
