@@ -20,7 +20,10 @@ use sealedlines_protocol::{
 };
 use serde::Serialize;
 
-pub use case::{CaseView, Comparison, OperationKind, PreviousOption, PreviousStatus, RequestState};
+pub use case::{
+    CaseView, Comparison, OperationKind, OperationView, PreviousOption, PreviousStatus,
+    RequestState, RequestView,
+};
 pub use codes::CodeMatrix;
 pub use import::{DateOrder, Profile, RangeBounds, ReviewRow};
 pub use line::{Exposure, Line};

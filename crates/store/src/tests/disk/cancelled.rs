@@ -20,17 +20,10 @@ fn requested() -> Requested {
     let draft = source();
     let preview = draft.preview_initial_now(&[3]).unwrap();
     let initial = directory.path().join("initial.slines");
-    commit_initial(
-        &mut origin,
-        draft,
-        preview,
-        Some(Output::File(&initial)),
-        false,
-    )
-    .unwrap();
+    commit_initial(&mut origin, draft, preview, Output::File(&initial), false).unwrap();
     let id = accept_initial(&mut viewer, &read_exchange(&initial).unwrap()).unwrap();
     let request_path = directory.path().join("request.slines");
-    let result = make_request(&mut viewer, &id, 1, Some(Output::File(&request_path))).unwrap();
+    let result = make_request(&mut viewer, &id, 1, Output::File(&request_path)).unwrap();
     let ExportResult::Written { operation_id, .. } = result else {
         panic!("Petición escrita");
     };
@@ -67,7 +60,7 @@ fn v14_denied_request_writes_no_answer_file() {
         ..
     } = requested;
     assert_eq!(
-        decide_request(&mut origin, &id, preview, Decision::Deny, None).unwrap(),
+        deny_request(&mut origin, &id, preview).unwrap(),
         ExportResult::Denied
     );
     assert_eq!(
@@ -94,12 +87,12 @@ fn v15_cancelled_request_is_not_exported_again() {
         operation_id,
         ..
     } = requested;
-    decide_request(&mut origin, &id, preview, Decision::Deny, None).unwrap();
+    deny_request(&mut origin, &id, preview).unwrap();
     let mut case = viewer.load_viewer(&id).unwrap();
     case.cancel_request(1).unwrap();
     viewer.save_viewer(&case, None).unwrap();
     let copy = directory.path().join("copy.slines");
-    assert!(retry_export(&mut viewer, &id, &operation_id, Some(Output::File(&copy))).is_err());
+    assert!(retry_export(&mut viewer, &id, &operation_id, Output::File(&copy)).is_err());
     assert!(!copy.exists());
     assert_eq!(
         std::fs::read_dir(directory.path())

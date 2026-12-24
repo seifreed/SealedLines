@@ -41,7 +41,7 @@ impl Dialogs for Chosen {
     fn open(&self, _: FileKind, _: &DialogLabel) -> Option<PathBuf> {
         self.open.borrow_mut().pop_front()
     }
-    fn save(&self, _: &str) -> Option<PathBuf> {
+    fn save(&self, _: Option<&str>) -> Option<PathBuf> {
         self.save.borrow_mut().pop_front()
     }
 }

@@ -9,7 +9,7 @@ impl Dialogs for NoDialogs {
     fn open(&self, _: FileKind, _: &DialogLabel) -> Option<PathBuf> {
         panic!("No debe abrirse el diálogo de elegir")
     }
-    fn save(&self, _: &str) -> Option<PathBuf> {
+    fn save(&self, _: Option<&str>) -> Option<PathBuf> {
         panic!("No debe abrirse el diálogo de guardar")
     }
 }
@@ -19,7 +19,7 @@ impl Dialogs for NoDialogs {
 fn viewer_with_request() -> (Desk, String, u16) {
     let (mut desk, requested) = Desk::with_request();
     let case = desk.open(DesktopMode::Viewer, &requested);
-    let operation = case.operations[0].0.clone();
+    let operation = case.operations[0].name.clone();
     (desk, operation, requested.requested)
 }
 /// Pide exportar otra vez la salida: no debe enseñarse ninguna vista de
@@ -32,7 +32,7 @@ fn retry_refused(desk: &mut Desk, operation: String) -> View {
         panic!("La persona sigue en su expediente")
     };
     // Lo que se rechaza es lo que la proyección ya no ofrecía.
-    assert!(case.retryable.is_empty());
+    assert!(retryable(case).is_empty());
     assert_eq!(case.operations.len(), 1);
     view
 }
@@ -48,7 +48,7 @@ fn retry_of_a_cancelled_request_is_refused_before_the_consent_view() {
 fn retry_of_a_satisfied_request_is_refused_before_the_consent_view() {
     let (mut desk, granted) = Desk::with_accepted_grant();
     let case = desk.open(DesktopMode::Viewer, &granted);
-    let operation = case.operations[0].0.clone();
+    let operation = case.operations[0].name.clone();
     let view = retry_refused(&mut desk, operation);
     assert_eq!(view.error, Some(Refusal::AlreadyExposed));
 }
@@ -94,31 +94,18 @@ fn taken_label_is_refused_before_the_consent_view_and_keeps_the_draft() {
     assert!(matches!(view.screen, Screen::Preview { .. }));
 }
 
-/// Fuente con un borrador de ocho mensajes largos y su entrega completa a la
-/// vista: demasiado para códigos. Devuelve el tique.
-fn oversized_ticket(desk: &mut Desk) -> String {
-    let texts: Vec<String> = (0..8)
-        .map(|number| format!("Texto ficticio {number} ").repeat(400))
-        .collect();
-    let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
-    desk.draft_of(&texts);
-    preview_id(desk.run(Action::PreviewInitial(PreviewInitial {
-        label: "Ejemplo".into(),
-        slots: (1..=8).collect(),
-    })))
-}
-
 /// Un rechazo que solo puede saberse tras firmar (la entrega no cabe en
 /// códigos) gasta la vista, pero no deja a la persona ante una vista muerta
 /// cuyo único botón descarta el borrador: vuelve al borrador, que conserva.
 #[test]
 fn late_refusal_of_the_initial_delivery_returns_to_the_draft() {
     let mut desk = Desk::unlocked(DesktopMode::Source);
-    let ticket = oversized_ticket(&mut desk);
+    let ticket = desk.oversized_ticket();
     let view = desk.attempt(Action::Commit(Commit {
         preview_id: ticket,
         confirm_all: true,
         codes: true,
+        file: None,
     }));
     assert_eq!(view.error, Some(Refusal::CodesTooLarge));
     assert!(matches!(view.screen, Screen::Draft { .. }));
@@ -131,18 +118,18 @@ fn late_refusal_of_the_initial_delivery_returns_to_the_draft() {
 fn retryable_lists_the_outputs_whose_retry_is_accepted() {
     let (mut desk, requested) = Desk::with_request();
     let case = desk.open(DesktopMode::Viewer, &requested);
-    let operation = case.operations[0].0.clone();
-    assert_eq!(case.retryable, std::slice::from_ref(&operation));
+    let operation = case.operations[0].name.clone();
+    assert_eq!(retryable(&case), [operation.as_str()]);
     let view = desk.run(Action::Retry(Retry { operation }));
     assert!(matches!(view.screen, Screen::Preview { .. }));
     // Reactivada, la petición cancelada vuelve a ofrecerse.
     let position = requested.requested;
     let cancelled = case_of(desk.run(Action::CancelRequest(CancelRequest { position })));
-    assert!(cancelled.retryable.is_empty());
+    assert!(retryable(&cancelled).is_empty());
     let again = case_of(desk.run(Action::ReactivateRequest(ReactivateRequest { position })));
-    assert_eq!(again.retryable.len(), 1);
+    assert_eq!(retryable(&again).len(), 1);
     let source = desk.open(DesktopMode::Source, &requested);
-    assert_eq!(source.retryable, ["initial"]);
+    assert_eq!(retryable(&source), ["initial"]);
 }
 
 /// Una petición que el expediente no acepta se rechaza antes de preguntar
@@ -155,6 +142,7 @@ fn request_the_case_would_refuse_never_opens_the_save_dialog() {
         Action::Request(Request {
             position: granted.requested,
             codes: false,
+            file: None,
         }),
         &NoDialogs,
     );
@@ -183,6 +171,7 @@ fn missing_confirmation_never_opens_the_save_dialog_and_keeps_the_draft() {
             preview_id: ticket,
             confirm_all: false,
             codes: false,
+            file: None,
         }),
         &NoDialogs,
     );
@@ -204,6 +193,7 @@ fn cancelled_view_of_the_initial_delivery_returns_to_the_draft() {
         preview_id: ticket,
         confirm_all: true,
         codes: true,
+        file: None,
     }));
     assert_eq!(late.error_code, Some("UI_TICKET"));
     // El borrador se revisa otra vez y se emite sin rehacer nada.
@@ -212,6 +202,7 @@ fn cancelled_view_of_the_initial_delivery_returns_to_the_draft() {
         preview_id: ticket,
         confirm_all: true,
         codes: true,
+        file: None,
     }));
     assert!(matches!(shown.screen, Screen::Codes { .. }));
 }
@@ -243,6 +234,7 @@ fn cancelled_retry_returns_to_the_case() {
         preview_id: ticket,
         confirm_all: false,
         codes: false,
+        file: None,
     }));
     assert_eq!(cancelled.notice, Some(Notice::ExportCancelled));
     assert_eq!(case_of(cancelled).receipt_id, issued.receipt_id);
@@ -262,6 +254,7 @@ fn cancelled_save_of_a_request_returns_to_the_case() {
     let cancelled = desk.run(Action::Request(Request {
         position,
         codes: false,
+        file: None,
     }));
     assert_eq!(cancelled.notice, Some(Notice::ExportCancelled));
     let case = case_of(cancelled);

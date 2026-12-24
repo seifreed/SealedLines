@@ -39,7 +39,7 @@ impl LeakBench {
         let preview = case.preview_initial_now(&[3]).unwrap();
         let initial = self.file("initial.slines");
         let ExportResult::Written { receipt_id: id, .. } =
-            commit_initial(origin, case, preview, Some(Output::File(&initial)), false).unwrap()
+            commit_initial(origin, case, preview, Output::File(&initial), false).unwrap()
         else {
             panic!("Se debe crear la entrega");
         };
@@ -50,7 +50,7 @@ impl LeakBench {
         let ExportResult::Written {
             operation_id: request_id,
             ..
-        } = make_request(viewer, &id, 2, Some(Output::File(&request_path))).unwrap()
+        } = make_request(viewer, &id, 2, Output::File(&request_path)).unwrap()
         else {
             panic!("Petición escrita");
         };
@@ -90,7 +90,7 @@ impl LeakBench {
             id,
             preview,
             APPROVE,
-            Some(Output::File(&self.file("absent").join("grant.slines"))),
+            Output::File(&self.file("absent").join("grant.slines")),
         )
         .unwrap()
         else {
@@ -98,7 +98,7 @@ impl LeakBench {
         };
         let grant_path = self.file("grant.slines");
         assert!(matches!(
-            retry_export(origin, id, &grant_id, Some(Output::File(&grant_path))).unwrap(),
+            retry_export(origin, id, &grant_id, Output::File(&grant_path)).unwrap(),
             ExportResult::Written { .. }
         ));
         let grant = read_exchange(&grant_path).unwrap();
@@ -127,19 +127,10 @@ impl LeakBench {
             ..
         } = exchange;
         assert!(matches!(
-            retry_export(origin, id, grant_id, Some(Output::File(grant_path))).unwrap(),
+            retry_export(origin, id, grant_id, Output::File(grant_path)).unwrap(),
             ExportResult::Pending { .. }
         ));
-        assert!(
-            retry_export(
-                origin,
-                id,
-                "OPERACION_CENTINELA",
-                Some(Output::File(grant_path))
-            )
-            .is_err()
-        );
-        assert!(retry_export(origin, id, grant_id, None).is_ok());
+        assert!(retry_export(origin, id, "OPERACION_CENTINELA", Output::File(grant_path)).is_err());
         let duplicate = self.draft();
         let preview = duplicate.preview_initial_now(&[3]).unwrap();
         assert!(
@@ -147,7 +138,7 @@ impl LeakBench {
                 origin,
                 duplicate,
                 preview,
-                Some(Output::File(&self.file("duplicate.slines"))),
+                Output::File(&self.file("duplicate.slines")),
                 false
             )
             .is_err()

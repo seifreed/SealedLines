@@ -390,16 +390,20 @@
         ],
         "comparison": "pendiente",
         "requests": [
-          [
-            3,
-            "pendiente"
-          ]
+          {
+            "position": 3,
+            "state": "pendiente",
+            "cancellable": true,
+            "reactivable": false
+          }
         ],
         "operations": [
-          [
-            "op",
-            true
-          ]
+          {
+            "name": "op",
+            "kind": "grant",
+            "written": true,
+            "retryable": true
+          }
         ],
         "new_positions": [
           2
@@ -415,18 +419,6 @@
             "status": "eligible",
             "request": 1
           }
-        ],
-        "cancellable": [
-          3
-        ],
-        "reactivable": [
-          4
-        ],
-        "operation_kinds": {
-          "op": "grant"
-        },
-        "retryable": [
-          "op"
         ],
         "recipient": [
           {
@@ -465,6 +457,7 @@
         },
         "id": "vista",
         "purpose": "initial",
+        "output": "initial",
         "receipt_id": "recibo",
         "label": "rótulo",
         "lines": [

@@ -93,7 +93,11 @@ it("QR: la petición puede mostrarse como códigos desde su confirmación", asyn
   fireEvent.click(screen.getByRole("button", { name: "Pedir este mensaje" }));
   fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
   await waitFor(() =>
-    expect(sent("request")[1]).toEqual({ type: "request", position: 1 }),
+    expect(sent("request")[1]).toEqual({
+      type: "request",
+      position: 1,
+      file: "solicitud",
+    }),
   );
   fireEvent.click(screen.getByRole("button", { name: "Leer con la cámara" }));
   await waitFor(() => expect(sent("scan_start")).toHaveLength(1));
@@ -154,7 +158,7 @@ it("lectura: solo se pide el anterior si existe y sigue privado; el identificado
   await user.type(field, "abc{Enter}");
   await waitFor(() =>
     expect(requested()).toEqual([
-      { type: "request", position: 3 },
+      { type: "request", position: 3, file: "solicitud" },
       { type: "compare", id: "abc" },
     ]),
   );
@@ -194,12 +198,25 @@ it("peticiones locales: se cancelan y se reactivan con confirmación; una satisf
       case: caseOf({
         lines: [hidden(1), hidden(2), revealed(3, "A", "Texto ficticio")],
         requests: [
-          [1, "pendiente"],
-          [2, "cancelada"],
-          [3, "satisfecha"],
+          {
+            position: 1,
+            state: "pendiente",
+            cancellable: true,
+            reactivable: false,
+          },
+          {
+            position: 2,
+            state: "cancelada",
+            cancellable: false,
+            reactivable: true,
+          },
+          {
+            position: 3,
+            state: "satisfecha",
+            cancellable: false,
+            reactivable: false,
+          },
         ],
-        cancellable: [1],
-        reactivable: [2],
       }),
     }),
   );
@@ -239,14 +256,22 @@ it("los permisos llegan decididos: sin ellos no se ofrece pedir, cancelar ni rea
       case: caseOf({
         lines: [hidden(1), hidden(2), revealed(3, "A", "Texto ficticio")],
         requests: [
-          [1, "pendiente"],
-          [2, "cancelada"],
+          {
+            position: 1,
+            state: "pendiente",
+            cancellable: false,
+            reactivable: false,
+          },
+          {
+            position: 2,
+            state: "cancelada",
+            cancellable: false,
+            reactivable: false,
+          },
         ],
         // El núcleo solo admite pedir el primero: el segundo está cancelado.
         requestable: [1],
         previous: [{ position: 3, status: "eligible", request: null }],
-        cancellable: [],
-        reactivable: [],
       }),
     }),
   );

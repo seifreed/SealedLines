@@ -69,14 +69,33 @@ export type Line =
       alias: Segment[];
       text: Segment[];
     };
+/** Una petición hecha con el expediente y lo que el núcleo admite hacer con ella. */
+export interface RequestView {
+  position: number;
+  state: RequestState;
+  /** Se puede cancelar ahora. */
+  cancellable: boolean;
+  /** Se puede reactivar ahora. */
+  reactivable: boolean;
+}
+/** Una salida reservada del expediente. */
+export interface OperationView {
+  /** Nombre de la salida: el que cita la acción que la repite. */
+  name: string;
+  kind: OperationKind;
+  /** Consta como escrita. */
+  written: boolean;
+  /** Se puede exportar otra vez ahora. */
+  retryable: boolean;
+}
 export interface CaseView {
   receipt_id: string;
   label: string | null;
   lines: Line[];
   authorized: number[];
   comparison: Comparison | null;
-  requests: [number, RequestState][];
-  operations: [string, boolean][];
+  requests: RequestView[];
+  operations: OperationView[];
   new_positions: number[];
   /** Admite abrir un intercambio, leer códigos y pedir más contexto. */
   can_exchange: boolean;
@@ -86,14 +105,6 @@ export interface CaseView {
   requestable: number[];
   /** «Pedir el anterior» de cada línea visible del lector. */
   previous: PreviousOption[];
-  /** Posiciones de `requests` cuya petición se puede cancelar ahora. */
-  cancellable: number[];
-  /** Posiciones de `requests` cuya petición se puede reactivar ahora. */
-  reactivable: number[];
-  /** Qué es cada salida de `operations`, por su nombre. */
-  operation_kinds: Record<string, OperationKind>;
-  /** Salidas de `operations` que se pueden exportar otra vez ahora. */
-  retryable: string[];
   /** El tramo tal como lo ve quien recibe; vacío en el expediente del lector. */
   recipient: Line[];
 }
@@ -108,6 +119,11 @@ export interface Preview {
   exposure: Exposure | null;
   id: string;
   purpose: PreviewPurpose;
+  /**
+   * Qué clase de salida deja confirmarla: con ella se elige el nombre que se
+   * propone para su archivo. Nulo si la vista es de una entrada.
+   */
+  output: OperationKind | null;
   receipt_id: string;
   label: string | null;
   lines: Line[];
@@ -290,11 +306,17 @@ export type Action =
       warnings: boolean;
     }
   | { type: "preview_initial"; label: string; slots: number[] }
+  /**
+   * `file`, en esta acción y en las dos siguientes que la llevan, es el
+   * nombre que se propone para el archivo de la salida, sin extensión y del
+   * catálogo del idioma activo: el núcleo no escribe textos.
+   */
   | {
       type: "commit";
       preview_id: string;
       confirm_all: boolean;
       codes?: boolean;
+      file?: string;
     }
   | { type: "scan_frame"; width: number; height: number; luma: string }
   | { type: "accept_delivery"; preview_id: string }
@@ -304,8 +326,9 @@ export type Action =
       approve: boolean;
       confirm_all: boolean;
       codes?: boolean;
+      file?: string;
     }
-  | { type: "request"; position: number; codes?: boolean }
+  | { type: "request"; position: number; codes?: boolean; file?: string }
   | { type: "cancel_request" | "reactivate_request"; position: number }
   | { type: "retry"; operation: string }
   | { type: "delete"; confirmed: boolean }

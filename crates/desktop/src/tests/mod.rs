@@ -44,6 +44,7 @@ mod screens;
 use {camera::*, catalogue::*, desk::*, recorder::*, screens::*};
 
 mod actions;
+mod asking;
 mod before_dialogs;
 mod coercion;
 mod demo;
@@ -52,7 +53,9 @@ mod exchange;
 mod format;
 mod guards;
 mod importing;
+mod kept_state;
 mod messages;
+mod output_names;
 mod ports;
 mod projection;
 mod qr;

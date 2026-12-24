@@ -34,6 +34,7 @@ fn show_initial_as_codes(desk: &mut Desk) -> (View, Vec<Value>) {
             preview_id: ticket,
             confirm_all: false,
             codes: true,
+            file: None,
         }))
     })
 }
@@ -47,7 +48,10 @@ fn assert_closed_codes_leave_the_output_stored(
     let case = case_of(desk.run(Action::CodesDone {}));
     let id = case.receipt_id.clone();
     // La salida queda guardada y sin marcar como escrita.
-    assert_eq!(case.operations, [("initial".to_owned(), false)]);
+    let [output] = &case.operations[..] else {
+        panic!("Una sola salida")
+    };
+    assert_eq!((output.name.as_str(), output.written), ("initial", false));
     let stored = probe::store(&mut desk.controller)
         .reserved(&id, &OperationId::initial())
         .unwrap();
@@ -63,6 +67,7 @@ fn retry_initial_as_codes(desk: &mut Desk) -> View {
         preview_id: ticket,
         confirm_all: false,
         codes: true,
+        file: None,
     }))
 }
 /// Los códigos que enseñaría la pantalla para un archivo de intercambio.

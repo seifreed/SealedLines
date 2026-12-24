@@ -36,7 +36,7 @@ pub(crate) fn commit_initial(
     vault: &mut SourceVault,
     source: SourceCase,
     preview: SourcePreview,
-    output: Option<Output<'_>>,
+    output: Output<'_>,
     confirm_all: bool,
 ) -> Result<ExportResult, AppError> {
     let store: &mut dyn SourceStore = vault;
@@ -49,24 +49,34 @@ pub(crate) fn commit_initial(
         confirm_all,
     )
 }
+/// [`grant::deny_request`] sobre almacén, disco y reloj reales.
+pub(crate) fn deny_request(
+    vault: &mut SourceVault,
+    id: &str,
+    preview: SourcePreview,
+) -> Result<ExportResult, AppError> {
+    let store: &mut dyn SourceStore = vault;
+    let mut entropy = SystemEntropy;
+    grant::deny_request(&mut exchange(store, &mut entropy), id, preview)
+}
 /// [`grant::deny_request`] o [`grant::grant_request`], según la decisión,
-/// sobre almacén, disco y reloj reales. Conceder exige un medio.
+/// sobre almacén, disco y reloj reales, con el medio por el que saldría una
+/// concesión.
 pub(crate) fn decide_request(
     vault: &mut SourceVault,
     id: &str,
     preview: SourcePreview,
     decision: Decision,
-    output: Option<Output<'_>>,
+    output: Output<'_>,
 ) -> Result<ExportResult, AppError> {
     let store: &mut dyn SourceStore = vault;
     let mut entropy = SystemEntropy;
     let ports = &mut exchange(store, &mut entropy);
-    match (decision, output) {
-        (Decision::Deny, _) => grant::deny_request(ports, id, preview),
-        (Decision::Approve { confirm_all }, Some(output)) => {
+    match decision {
+        Decision::Deny => grant::deny_request(ports, id, preview),
+        Decision::Approve { confirm_all } => {
             grant::grant_request(ports, id, preview, confirm_all, output)
         }
-        (Decision::Approve { .. }, None) => panic!("La prueba concede con un medio"),
     }
 }
 /// [`initial::accept_initial`] sobre el almacén real.
@@ -86,7 +96,7 @@ pub(crate) fn make_request(
     vault: &mut ViewerVault,
     id: &str,
     position: u16,
-    output: Option<Output<'_>>,
+    output: Output<'_>,
 ) -> Result<ExportResult, AppError> {
     let store: &mut dyn ViewerStore = vault;
     request::make_request(
@@ -140,7 +150,7 @@ pub(crate) fn retry_export(
     vault: &mut impl EitherSide,
     id: &str,
     operation: &(impl StoredName + ?Sized),
-    output: Option<Output<'_>>,
+    output: Output<'_>,
 ) -> Result<ExportResult, AppError> {
     let mut store = vault.any();
     retry::retry_export(

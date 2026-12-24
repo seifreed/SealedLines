@@ -58,7 +58,7 @@ fn requested_and_restarted() -> (TwoVaults, String, u16) {
     } = padded_delivery();
     for (position, name) in [(first + 1, "request.slines"), (filler, "filler.slines")] {
         let path = vaults.path(name);
-        make_request(&mut vaults.viewer, &id, position, Some(Output::File(&path))).unwrap();
+        make_request(&mut vaults.viewer, &id, position, Output::File(&path)).unwrap();
     }
     (vaults.restart(), id, first)
 }
@@ -76,7 +76,7 @@ fn grant_the_message(vaults: &mut TwoVaults, id: &str) {
         id,
         preview,
         APPROVE,
-        Some(Output::File(&grant_path)),
+        Output::File(&grant_path),
     )
     .unwrap();
     accept_grant(&mut vaults.viewer, id, &read_exchange(&grant_path).unwrap()).unwrap();
@@ -95,7 +95,7 @@ fn v2_requests_for_a_message_and_for_a_filler_are_both_written() {
     let filler_path = vaults.path("filler.slines");
     for (position, path) in [(first + 1, &request_path), (filler, &filler_path)] {
         assert!(matches!(
-            make_request(&mut vaults.viewer, &id, position, Some(Output::File(path))).unwrap(),
+            make_request(&mut vaults.viewer, &id, position, Output::File(path)).unwrap(),
             ExportResult::Written { .. }
         ));
     }
@@ -140,7 +140,7 @@ fn v2_request_for_a_message_is_granted_and_applied_after_restart() {
             id,
             preview,
             APPROVE,
-            Some(Output::File(&grant_path)),
+            Output::File(&grant_path),
         )
         .unwrap(),
         ExportResult::Written { .. }

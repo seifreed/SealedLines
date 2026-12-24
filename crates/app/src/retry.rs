@@ -110,16 +110,13 @@ fn reserved_position(bytes: &[u8]) -> Result<u16, Error> {
 }
 
 /// Exporta otra vez una salida reservada, solo si es exactamente la que el
-/// expediente volvería a emitir. Sin medio, la persona canceló.
+/// expediente volvería a emitir.
 pub fn retry_export(
     ports: &mut Exchange<'_, AnyStore<'_>>,
     id: &str,
     operation_id: &OperationId,
-    output: Option<Output<'_>>,
+    output: Output<'_>,
 ) -> Result<ExportResult, AppError> {
-    let Some(output) = output else {
-        return Ok(ExportResult::Cancelled);
-    };
     let bytes = ports.store.index().reserved(id, operation_id)?;
     fits(output, bytes.len())?;
     match &*ports.store {

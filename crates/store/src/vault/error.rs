@@ -5,6 +5,20 @@
 //! con sus campos a la vista, y de ella se obtiene el error tipado (`error`)
 //! y, por separado, la constancia en el registro de diagnóstico (`record`).
 //! `reported` hace ambas cosas, una vez.
+//!
+//! `Failure` reúne los fallos que pueden ocurrir en varios pasos con la misma
+//! forma. Fuera quedan, a propósito, dos clases de constancia que anota quien
+//! las produce:
+//!
+//! - Lo que sale bien (`vault.open`, `vault.create`, `vault.save`,
+//!   `case.load`, `outbox.reserve`…): no es un fallo.
+//! - Los rechazos que solo pueden darse en un sitio y llevan un evento propio
+//!   con sus campos: `vault.stale_write` y `case.not_found` (`cases.rs`),
+//!   `outbox.conflict`, `outbox.not_found` y `outbox.mark_failed`
+//!   (`outbox.rs`), `vault.migrate_failed` (`schema.rs`),
+//!   `vault.create_rollback_failed` y el `vault.engine` de abrir el archivo,
+//!   que lleva el código de apertura y no el del motor (`open.rs`).
+//!   Meterlos aquí sería una variante por evento, sin nada que compartir.
 use super::{LOG_TARGET, Mode, VaultError};
 use std::io::ErrorKind;
 
@@ -60,6 +74,8 @@ pub(crate) enum Failure<'a> {
         error: VaultError,
         evidence: Option<String>,
     },
+    /// El almacén tiene un esquema que esta versión no admite.
+    Version { mode: Mode, version: u32 },
     /// Primera lectura cifrada fallida.
     Key { mode: Mode, evidence: &'a str },
     /// El motor de cifrado no responde como se espera.
@@ -88,6 +104,7 @@ impl Failure<'_> {
             Self::Read { .. }
             | Self::Integrity { .. }
             | Self::Restore { .. }
+            | Self::Version { .. }
             | Self::Key { .. }
             | Self::Parent { .. } => VaultError::Open,
             Self::Engine { .. } => VaultError::Engine,
@@ -112,6 +129,7 @@ impl Failure<'_> {
                 error,
                 evidence,
             } => record_open(*mode, reason, *error, evidence.as_deref()),
+            Self::Version { mode, version } => record_version(*mode, *version),
             Self::Key { mode, evidence } => record_key(*mode, evidence),
             Self::Engine { step, cause } => record_engine(step, *cause),
             Self::Lock {
@@ -241,6 +259,20 @@ fn record_open(mode: Mode, reason: &'static str, error: VaultError, evidence: Op
         reason,
         error_code = error.code(),
         error_type = evidence,
+        "No se ha abierto el almacén"
+    );
+}
+
+/// El mismo evento que cualquier otro almacén que no se abre, con el número
+/// del esquema que se encontró.
+fn record_version(mode: Mode, version: u32) {
+    tracing::warn!(
+        target: LOG_TARGET,
+        event_name = "vault.open_rejected",
+        mode = mode.name(),
+        reason = "version",
+        version,
+        error_code = VaultError::Open.code(),
         "No se ha abierto el almacén"
     );
 }

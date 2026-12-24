@@ -20,9 +20,16 @@ fn permissions_are_the_decision(desk: &mut Desk, id: &str) -> [usize; 3] {
     for position in positions.clone() {
         let case = reopened(desk, id);
         let allowed = case.requestable.contains(&position);
-        let codes = true;
+        let (codes, file) = (true, None);
         assert_eq!(
-            accepted(desk, Action::Request(Request { position, codes })),
+            accepted(
+                desk,
+                Action::Request(Request {
+                    position,
+                    codes,
+                    file
+                })
+            ),
             allowed,
             "pedir {position}"
         );
@@ -30,7 +37,7 @@ fn permissions_are_the_decision(desk: &mut Desk, id: &str) -> [usize; 3] {
     }
     for position in positions.clone() {
         let case = reopened(desk, id);
-        let allowed = case.cancellable.contains(&position);
+        let allowed = cancellable(&case).contains(&position);
         assert_eq!(
             accepted(desk, Action::CancelRequest(CancelRequest { position })),
             allowed,
@@ -40,7 +47,7 @@ fn permissions_are_the_decision(desk: &mut Desk, id: &str) -> [usize; 3] {
     }
     for position in positions {
         let case = reopened(desk, id);
-        let allowed = case.reactivable.contains(&position);
+        let allowed = reactivable(&case).contains(&position);
         assert_eq!(
             accepted(
                 desk,
@@ -84,6 +91,7 @@ fn previous_mirrors_what_the_core_permits(desk: &mut Desk, id: &str) {
         let action = Action::Request(Request {
             position: target,
             codes: true,
+            file: None,
         });
         assert_eq!(
             accepted(desk, action),
@@ -108,14 +116,16 @@ fn exchange_mirrors_what_the_core_permits(desk: &mut Desk, id: &str) -> bool {
 
 /// Las salidas del lector son peticiones; mostrarlas dice lo mismo.
 fn outputs_are_requests(desk: &mut Desk, case: CaseView) {
-    assert_eq!(case.operation_kinds.len(), 1);
-    for (operation, _) in case.operations {
-        assert_eq!(case.operation_kinds[&operation], OperationKind::Request);
+    assert_eq!(case.operations.len(), 1);
+    for output in case.operations {
+        assert_eq!(output.kind, OperationKind::Request);
+        let operation = output.name;
         let ticket = preview_id(desk.run(Action::Retry(Retry { operation })));
         let shown = desk.run(Action::Commit(Commit {
             preview_id: ticket,
             confirm_all: false,
             codes: true,
+            file: None,
         }));
         frames_of(shown, OperationKind::Request);
     }
@@ -135,11 +145,11 @@ fn pending() -> (Desk, String, u16, CaseView) {
 fn projection_of_a_pending_request_offers_to_cancel_it() {
     let (_desk, _, asked, case) = pending();
     let private = case.lines.len() - 1;
-    assert_eq!(case.requests, [(asked, RequestState::Pending)]);
+    assert_eq!(request_states(&case), [(asked, RequestState::Pending)]);
     assert_eq!(case.requestable.len(), private);
     assert_eq!(
-        (&case.cancellable[..], &case.reactivable[..]),
-        (&[asked][..], &[][..])
+        (cancellable(&case), reactivable(&case)),
+        (vec![asked], Vec::new())
     );
 }
 
@@ -191,14 +201,13 @@ fn projection_of_the_source_offers_no_requests() {
 fn projection_of_the_source_names_each_output() {
     let (_desk, source) = source_after_granting();
     assert_eq!(source.operations.len(), 2);
-    assert_eq!(source.operation_kinds.len(), source.operations.len());
-    for (operation, _) in &source.operations {
-        let expected = if operation == "initial" {
+    for output in &source.operations {
+        let expected = if output.name == "initial" {
             OperationKind::Initial
         } else {
             OperationKind::Grant
         };
-        assert_eq!(source.operation_kinds[operation], expected);
+        assert_eq!(output.kind, expected);
     }
 }
 
@@ -225,8 +234,8 @@ fn satisfied() -> (Desk, String, u16, u16, CaseView) {
 #[test]
 fn projection_of_a_satisfied_request_offers_neither_to_cancel_nor_to_reactivate() {
     let (_desk, _, asked, _, case) = satisfied();
-    assert!(case.requests.contains(&(asked, RequestState::Satisfied)));
-    assert!(!case.cancellable.contains(&asked) && !case.reactivable.contains(&asked));
+    assert!(request_states(&case).contains(&(asked, RequestState::Satisfied)));
+    assert!(!cancellable(&case).contains(&asked) && !reactivable(&case).contains(&asked));
 }
 
 /// El 02 ya está a la vista: la anterior privada es el 01, y se pide.
@@ -273,7 +282,7 @@ fn projection_with_a_mismatched_receipt_reports_the_mismatch() {
 fn projection_with_a_mismatched_receipt_offers_no_request_and_no_exchange() {
     let (_desk, _, _, view) = mismatched();
     let case = case_of(view);
-    assert!(!case.can_exchange && case.requestable.is_empty() && case.reactivable.is_empty());
+    assert!(!case.can_exchange && case.requestable.is_empty() && reactivable(&case).is_empty());
     assert!(case.previous.iter().all(|option| option.request.is_none()));
 }
 

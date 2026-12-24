@@ -376,8 +376,11 @@ pub(crate) async fn watch_on(
             revoke(reason);
         }
         match heard.going_to_sleep {
-            // Con la sesión ya revocada se deja suspender: el almacén se
-            // cerró antes, no al reanudar.
+            // Tras revocar se deja suspender. `revoke` no vuelve hasta que
+            // el almacén está cerrado o, si una acción tenía tomado el
+            // controlador, hasta agotar su plazo de espera: solo entonces
+            // puede cerrarse al reanudar, y consta como
+            // `session.revoke_pending`.
             Some(true) => drop(delay.take()),
             // De vuelta: otro retraso para la próxima suspensión.
             Some(false) => delay = delay_sleep(&manager).await,

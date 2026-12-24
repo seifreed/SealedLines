@@ -84,28 +84,41 @@ pub fn fragments(text: &str) -> Vec<Fragment> {
     parts
 }
 
+/// Trozo de un texto tal como cruza a una interfaz: lo que se ve tal cual o
+/// el código de un carácter señalado, nunca el carácter. Es la forma que
+/// escriben el escritorio y el móvil y la de `contracts/shown-text.json`:
+/// una sola definición para que no puedan divergir.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Segment {
+    /// Texto que se ve tal cual.
+    Text(String),
+    /// Código Unicode del carácter señalado, como `U+202E`.
+    Code(String),
+}
+impl Segment {
+    /// `text` partido en trozos, en orden.
+    pub fn split(text: &str) -> Vec<Self> {
+        fragments(text).into_iter().map(Self::from).collect()
+    }
+}
+impl From<Fragment> for Segment {
+    fn from(fragment: Fragment) -> Self {
+        match fragment {
+            Fragment::Visible(text) => Self::Text(text),
+            Fragment::Invisible(character) => Self::Code(code(character)),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Fragment, code, fragments, is_marked};
+    use super::{Fragment, Segment, code, fragments, is_marked};
     use serde::Deserialize;
 
     /// Casos que comparten todos los verificadores.
     const SHARED: &str = include_str!("../../../contracts/shown-text.json");
 
-    #[derive(Debug, PartialEq, Eq, Deserialize)]
-    #[serde(rename_all = "lowercase")]
-    enum Segment {
-        Text(String),
-        Code(String),
-    }
-    impl From<Fragment> for Segment {
-        fn from(fragment: Fragment) -> Self {
-            match fragment {
-                Fragment::Visible(text) => Self::Text(text),
-                Fragment::Invisible(character) => Self::Code(code(character)),
-            }
-        }
-    }
     #[derive(Deserialize)]
     struct Case {
         name: String,
@@ -144,10 +157,7 @@ mod tests {
     fn shown_shared_cases_are_split_as_every_verifier_shows_them() -> Result<(), serde_json::Error>
     {
         for case in shared()?.cases {
-            let shown: Vec<Segment> = fragments(&case.text)
-                .into_iter()
-                .map(Segment::from)
-                .collect();
+            let shown = Segment::split(&case.text);
             assert_eq!(shown, case.segments, "{}", case.name);
         }
         Ok(())

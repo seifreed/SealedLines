@@ -1,6 +1,9 @@
 //! Vista de consentimiento: lo que se revisa antes de aprobar una salida o
 //! aceptar una entrada.
-use super::line::{Exposure, Line, revealed_positions, shown_lines};
+use super::{
+    case::OperationKind,
+    line::{Exposure, Line, revealed_positions, shown_lines},
+};
 use sealedlines_protocol::{Operation, SourceCase, SourcePreview};
 use serde::Serialize;
 
@@ -18,6 +21,15 @@ pub enum Purpose {
     Retry,
 }
 impl Purpose {
+    /// La clase de salida que deja confirmar una vista de la fuente: la
+    /// entrega inicial o la ampliación que concede.
+    fn output(self) -> Option<OperationKind> {
+        match self {
+            Self::Initial => Some(OperationKind::Initial),
+            Self::Grant => Some(OperationKind::Grant),
+            Self::Delivery | Self::Retry => None,
+        }
+    }
     /// Palabra fija para el diagnóstico: la misma que recibe la interfaz.
     pub(crate) fn token(self) -> &'static str {
         match self {
@@ -38,6 +50,10 @@ pub struct PreviewView {
     pub id: String,
     /// Para qué se revisa.
     pub purpose: Purpose,
+    /// Qué clase de salida deja confirmarla: con ella la interfaz redacta el
+    /// nombre que propone para su archivo. `None` si la vista es de una
+    /// entrada, que no escribe ninguno.
+    pub output: Option<OperationKind>,
     /// Recibo del expediente.
     pub receipt_id: String,
     /// Etiqueta del destinatario, si la hay.
@@ -59,6 +75,7 @@ pub struct PreviewView {
 impl PreviewView {
     /// Lo que la fuente está a punto de entregar y lo que quedaría a la vista.
     pub(crate) fn of_source(
+        id: String,
         source: &SourceCase,
         preview: &SourcePreview,
         purpose: Purpose,
@@ -69,8 +86,9 @@ impl PreviewView {
         let lines = shown_lines(preview.output().to_vec());
         Self {
             exposure: Some(Exposure::from_lines(&span)),
-            id: String::new(),
+            id,
             purpose,
+            output: purpose.output(),
             receipt_id: source.receipt_id().into(),
             label: Some(source.recipient_label().into()),
             positions: revealed_positions(&lines),
@@ -82,11 +100,12 @@ impl PreviewView {
         }
     }
     /// Entrega o ampliación recibida, antes de aceptarla: solo sus posiciones.
-    pub(crate) fn of_delivery(receipt_id: String, positions: Vec<u16>) -> Self {
+    pub(crate) fn of_delivery(id: String, receipt_id: String, positions: Vec<u16>) -> Self {
         Self {
             exposure: None,
-            id: String::new(),
+            id,
             purpose: Purpose::Delivery,
+            output: None,
             receipt_id,
             label: None,
             lines: Vec::new(),
@@ -97,12 +116,20 @@ impl PreviewView {
             previously_denied: false,
         }
     }
-    /// Salida ya reservada que se va a exportar otra vez.
-    pub(crate) fn of_retry(receipt_id: String, positions: Vec<u16>, lines: Vec<Line>) -> Self {
+    /// Salida ya reservada, de la clase `output`, que se va a exportar otra
+    /// vez.
+    pub(crate) fn of_retry(
+        id: String,
+        receipt_id: String,
+        output: OperationKind,
+        positions: Vec<u16>,
+        lines: Vec<Line>,
+    ) -> Self {
         Self {
             exposure: None,
-            id: String::new(),
+            id,
             purpose: Purpose::Retry,
+            output: Some(output),
             receipt_id,
             label: None,
             authorized: revealed_positions(&lines),

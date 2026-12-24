@@ -1,9 +1,10 @@
 //! Estado de la ventana, despacho de acciones y proyección hacia la interfaz.
 use super::{
     LOG_TARGET,
-    action::{Action, payload::DialogLabel},
+    action::{Action, DesktopMode},
     failure::Failure,
     ids,
+    question::{Asking, Dialogs, Progress, Questions, Step},
     session::{Focus, Session},
     view::{Limits, Notice, Screen, View},
 };
@@ -18,24 +19,20 @@ use sealedlines_app::{
 use sealedlines_protocol::Entropy;
 use std::path::PathBuf;
 
-/// Qué clase de archivo se pide a la persona que elija.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FileKind {
-    /// Conversación exportada: `.txt` de WhatsApp o `.json` de Telegram.
-    Transcript,
-    /// Archivo de intercambio `.slines`.
-    Exchange,
-}
-
-/// Diálogos nativos de archivo, que solo puede abrir quien tiene la ventana.
-/// El controlador no ve el sistema de archivos: recibe la ruta que la
-/// persona eligió, o `None` si canceló.
-pub trait Dialogs {
-    /// Pide elegir un archivo existente de la clase dada. `filter` es el
-    /// nombre que la interfaz da al filtro, en su idioma.
-    fn open(&self, kind: FileKind, filter: &DialogLabel) -> Option<PathBuf>;
-    /// Pide dónde guardar una salida, con `name` como nombre propuesto.
-    fn save(&self, name: &str) -> Option<PathBuf>;
+/// Operación del diagnóstico de `$action`, al nivel `$level`: los mismos
+/// campos a cualquier nivel.
+macro_rules! operation_span {
+    ($level:expr, $action:expr) => {
+        tracing::span!(
+            target: LOG_TARGET,
+            $level,
+            "operation",
+            operation = $action.name(),
+            correlation_id = %ids::correlation_id(),
+            outcome = tracing::field::Empty,
+            error_code = tracing::field::Empty,
+        )
+    };
 }
 
 /// Adaptadores del sistema que el controlador recibe ya construidos: los
@@ -93,6 +90,8 @@ pub struct Controller {
     pub(super) scan: Option<Reader>,
     /// Lo que la interfaz tiene delante.
     pub(super) display: Display,
+    /// Pregunta a la persona que espera respuesta.
+    pub(super) questions: Questions,
 }
 impl Controller {
     /// Controlador en la pantalla de inicio, sin ningún almacén abierto.
@@ -108,6 +107,7 @@ impl Controller {
                 screen: Screen::Home {},
                 notice: None,
             },
+            questions: Questions::default(),
         }
     }
     /// Proyección actual, tras comprobar la inactividad.
@@ -142,22 +142,25 @@ impl Controller {
     /// ningún almacén, no se interrumpe.
     pub fn lock(&mut self) {
         if self.session.vault.is_some() {
-            self.close_everything();
+            self.close_everything(self.session.mode);
             self.display.notice = Some(Notice::Locked);
         }
     }
     /// Una acción de la persona que cierra lo abierto (bloquear, volver al
-    /// inicio, cambiar de modo, abrir el ejemplo o borrar). Como toda acción
-    /// sustituye el aviso anterior, y solo anuncia un bloqueo si de verdad
-    /// cerró un almacén.
-    pub(super) fn start_over(&mut self) {
-        let was_open = self.close_everything();
+    /// inicio, cambiar de modo, abrir el ejemplo o borrar) y deja la sesión
+    /// en `mode`. Como toda acción sustituye el aviso anterior, y solo
+    /// anuncia un bloqueo si de verdad cerró un almacén.
+    pub(super) fn start_over(&mut self, mode: Option<DesktopMode>) {
+        let was_open = self.close_everything(mode);
         self.display.notice = was_open.then_some(Notice::Locked);
     }
-    /// Cierra el almacén abierto, descarta borradores, expediente, ejemplo y
-    /// lector, y deja la pantalla de bloqueo del modo o la de inicio. Nada de
-    /// esto puede fallar. Dice si había un almacén abierto.
-    fn close_everything(&mut self) -> bool {
+    /// Cierra el almacén abierto, descarta borradores, expediente, ejemplo,
+    /// lector y la pregunta que esperase respuesta, y deja la sesión en
+    /// `mode` con su pantalla de bloqueo, o en la de inicio si no hay modo.
+    /// El modo se fija antes de calcular la pantalla: las dos cosas no
+    /// pueden quedar desparejadas. Nada de esto puede fallar. Dice si había
+    /// un almacén abierto.
+    fn close_everything(&mut self, mode: Option<DesktopMode>) -> bool {
         let was_open = self.session.vault.is_some();
         if was_open {
             // El cierre del almacén lo anota `vault.close`; esto añade el contexto.
@@ -169,11 +172,13 @@ impl Controller {
             );
         }
         self.session.vault = None;
+        self.session.mode = mode;
         self.drafting = Drafting::default();
         self.focus = Focus::default();
         self.demo = None;
         self.scan = None;
-        self.display.screen = match self.session.mode {
+        self.questions.withdraw();
+        self.display.screen = match mode {
             Some(mode) => Screen::Unlock {
                 exists: store_exists(&*self.adapters.vaults, mode.core()),
             },
@@ -181,45 +186,77 @@ impl Controller {
         };
         was_open
     }
-    /// Ejecuta una acción y devuelve la proyección resultante, con su error si lo hubo.
+    /// Ejecuta una acción de principio a fin, preguntando con `dialogs` si
+    /// hace falta, y devuelve la proyección resultante, con su error si lo
+    /// hubo. El controlador queda tomado mientras la persona contesta: vale
+    /// para quien lo usa desde un solo hilo. Quien lo comparte usa
+    /// [`Controller::begin`] y [`Controller::resume`] y lo suelta entre las
+    /// dos.
     pub fn dispatch(&mut self, action: Action, dialogs: &dyn Dialogs) -> View {
+        match self.begin(action) {
+            Step::Done(view) => *view,
+            Step::Ask(asking) => {
+                let chosen = asking.put_to(dialogs);
+                self.resume(asking, chosen)
+            }
+        }
+    }
+    /// Empieza una acción. Termina con su proyección o con una pregunta para
+    /// la persona; en ese caso lo que la acción dejó a medias se queda aquí
+    /// hasta [`Controller::resume`], y cerrar la sesión lo descarta.
+    pub fn begin(&mut self, action: Action) -> Step {
         // Una operación por acción, con un identificador aleatorio propio. El
         // sondeo va a nivel TRACE para no escribir una línea por segundo.
         let span = if action.is_unlogged() {
             tracing::Span::none()
         } else if action.is_polling() {
-            tracing::trace_span!(
-                target: LOG_TARGET,
-                "operation",
-                operation = action.name(),
-                correlation_id = %ids::correlation_id(),
-                outcome = tracing::field::Empty,
-                error_code = tracing::field::Empty,
-            )
+            operation_span!(tracing::Level::TRACE, action)
         } else {
-            tracing::info_span!(
-                target: LOG_TARGET,
-                "operation",
-                operation = action.name(),
-                correlation_id = %ids::correlation_id(),
-                outcome = tracing::field::Empty,
-                error_code = tracing::field::Empty,
-            )
+            operation_span!(tracing::Level::INFO, action)
         };
-        let _operation = span.enter();
+        match span.in_scope(|| self.start(action)) {
+            Ok(Progress::Ask(question, paused)) => Step::Ask(Asking {
+                serial: self.questions.open(paused),
+                question,
+                span,
+            }),
+            Ok(Progress::Done) => Step::Done(Box::new(self.projection(None))),
+            Err(failure) => Step::Done(Box::new(self.refused(&span, failure))),
+        }
+    }
+    /// Sigue la acción que abrió `asking` con lo que la persona eligió, o
+    /// `None` si cerró el diálogo. Mientras elegía la sesión pudo revocarse
+    /// o caducar: entonces lo que la acción dejó a medias ya no existe, la
+    /// elección se descarta y la respuesta es que el almacén está bloqueado.
+    pub fn resume(&mut self, asking: Asking, chosen: Option<PathBuf>) -> View {
+        let Asking { serial, span, .. } = asking;
+        match span.in_scope(|| self.answer(serial, chosen)) {
+            Ok(()) => self.projection(None),
+            Err(failure) => self.refused(&span, failure),
+        }
+    }
+    /// Comprueba la inactividad, anota la actividad de la persona y atiende
+    /// la acción.
+    fn start(&mut self, action: Action) -> Result<Progress, Failure> {
         self.check_time();
         // Ni el sondeo ni las imágenes de la cámara cuentan como actividad de
         // la persona: no aplazan el bloqueo por inactividad.
         if !matches!(action, Action::Status {} | Action::ScanFrame(_)) {
             self.touch();
         }
-        match self.handle(action, dialogs) {
-            Ok(()) => self.projection(None),
-            Err(failure) => {
-                span.record("outcome", "error");
-                span.record("error_code", failure.code);
-                self.projection(Some(failure))
-            }
+        // Una acción de la persona deja sin efecto la pregunta que siguiera
+        // abierta: su respuesta no puede aplicarse a un estado que ya es
+        // otro. El adaptador solo deja pasar aquí las que protegen.
+        if !action.is_polling() {
+            self.questions.withdraw();
         }
+        self.handle(action)
+    }
+    /// La proyección de una acción rechazada, con el fallo anotado en su
+    /// operación.
+    fn refused(&self, span: &tracing::Span, failure: Failure) -> View {
+        span.record("outcome", "error");
+        span.record("error_code", failure.code);
+        self.projection(Some(failure))
     }
 }

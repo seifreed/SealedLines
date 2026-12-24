@@ -68,7 +68,8 @@
     "type": "commit",
     "preview_id": "vista",
     "confirm_all": true,
-    "codes": true
+    "codes": true,
+    "file": "entrega"
   },
   "choose_exchange": {
     "type": "choose_exchange",
@@ -98,12 +99,14 @@
     "preview_id": "vista",
     "approve": true,
     "confirm_all": false,
-    "codes": true
+    "codes": true,
+    "file": "ampliacion"
   },
   "request": {
     "type": "request",
     "position": 12,
-    "codes": true
+    "codes": true,
+    "file": "solicitud"
   },
   "compare": {
     "type": "compare",

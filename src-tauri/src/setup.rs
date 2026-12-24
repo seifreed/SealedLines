@@ -16,19 +16,11 @@ pub(crate) fn run() -> ExitCode {
     // El guardián vive hasta el cierre: al soltarlo se vacía el registro en archivo.
     let guard = sealedlines_diagnostics::init(&sealedlines_diagnostics::Config::from_env());
     sealedlines_diagnostics::install_panic_hook();
-    tracing::info!(target: LOG_TARGET, event_name = "app.started",
-        version = env!("CARGO_PKG_VERSION"),
-        platform = platform().as_str(),
-        "Aplicación iniciada"
-    );
+    log_started();
     let app = match build() {
         Ok(app) => app,
         Err(error) => {
-            // Sin el texto del error: puede contener rutas del equipo.
-            tracing::error!(target: LOG_TARGET, event_name = "app.start_failed",
-                error_type = start_error_token(&error),
-                "No se pudo iniciar SealedLines"
-            );
+            log_start_failed(&error);
             drop(guard);
             return ExitCode::FAILURE;
         }
@@ -53,6 +45,24 @@ pub(crate) fn run() -> ExitCode {
         _ => {}
     });
     ExitCode::SUCCESS
+}
+
+/// Constancia del arranque: versión y plataforma, que son palabras fijas.
+fn log_started() {
+    tracing::info!(target: LOG_TARGET, event_name = "app.started",
+        version = env!("CARGO_PKG_VERSION"),
+        platform = platform().as_str(),
+        "Aplicación iniciada"
+    );
+}
+
+/// Constancia de un arranque fallido. Sin el texto del error, que puede
+/// contener rutas del equipo: solo la palabra fija de su causa.
+fn log_start_failed(error: &tauri::Error) {
+    tracing::error!(target: LOG_TARGET, event_name = "app.start_failed",
+        error_type = start_error_token(error),
+        "No se pudo iniciar SealedLines"
+    );
 }
 
 fn build() -> tauri::Result<tauri::App> {
@@ -215,7 +225,7 @@ fn start_error_token(error: &tauri::Error) -> &'static str {
 }
 
 /// Sistema y arquitectura de compilación, como identificador corto.
-pub(crate) fn platform() -> String {
+fn platform() -> String {
     format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)
 }
 

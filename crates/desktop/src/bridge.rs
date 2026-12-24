@@ -20,10 +20,14 @@ impl WatchFlag {
     pub fn set(&self, watching: bool) {
         self.0.store(watching, Ordering::SeqCst);
     }
+    /// La vigilancia consta como en marcha.
+    pub fn is_set(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
 }
 impl SessionWatch for WatchFlag {
     fn watching(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
+        self.is_set()
     }
 }
 

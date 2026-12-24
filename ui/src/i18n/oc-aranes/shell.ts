@@ -84,3 +84,9 @@ export const dialogs: Catalog["dialogs"] = {
   transcript: "Convèrsa exportada",
   exchange: "Fichèr SealedLines",
 };
+
+export const files: Catalog["files"] = {
+  initial: "liurament",
+  request: "peticion",
+  grant: "ampliacion",
+};

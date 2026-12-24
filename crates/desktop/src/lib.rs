@@ -17,17 +17,19 @@ mod controller;
 mod failure;
 mod handlers;
 mod ids;
+mod question;
 mod session;
 mod view;
 
 pub use action::{Action, DesktopMode, WipeScope, payload};
 pub use bridge::{Rejection, UiErrorKind, UiEvent, WatchFlag};
-pub use controller::{Adapters, Controller, Dialogs, FileKind};
+pub use controller::{Adapters, Controller};
+pub use question::{Asking, Dialogs, FileKind, Question, Step};
 pub use view::{
     CaseSummary, CaseView, CodeMatrix, Comparison, DateOrder, DemoPhase, DemoScript, Exposure,
-    Help, ImportReason, ImportWarning, Limits, Line, Notice, OperationKind, PreviewView,
-    PreviousOption, PreviousStatus, Profile, Purpose, RangeBounds, Refusal, RequestState,
-    ReviewRow, Screen, Segment, View,
+    Help, ImportReason, ImportWarning, Limits, Line, Notice, OperationKind, OperationView,
+    PreviewView, PreviousOption, PreviousStatus, Profile, Purpose, RangeBounds, Refusal,
+    RequestState, RequestView, ReviewRow, Screen, Segment, View,
 };
 
 /// Destino de todos los eventos del controlador: el diagnóstico deriva de él

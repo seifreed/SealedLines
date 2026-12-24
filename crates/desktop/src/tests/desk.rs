@@ -13,13 +13,16 @@ pub(super) struct Dialog {
     pub(super) save: RefCell<VecDeque<PathBuf>>,
     /// Nombre de filtro con el que se abrió cada diálogo de elegir.
     pub(super) filters: RefCell<Vec<String>>,
+    /// Nombre de archivo que propuso cada diálogo de guardar.
+    pub(super) proposed: RefCell<Vec<Option<String>>>,
 }
 impl Dialogs for Dialog {
     fn open(&self, _: FileKind, filter: &DialogLabel) -> Option<PathBuf> {
         self.filters.borrow_mut().push(filter.as_str().to_owned());
         self.open.borrow_mut().pop_front()
     }
-    fn save(&self, _: &str) -> Option<PathBuf> {
+    fn save(&self, name: Option<&str>) -> Option<PathBuf> {
+        self.proposed.borrow_mut().push(name.map(str::to_owned));
         self.save.borrow_mut().pop_front()
     }
 }
@@ -41,6 +44,10 @@ pub(super) fn pick_exchange() -> Action {
     Action::ChooseExchange(ChooseExchange {
         filter: filter(FILTER),
     })
+}
+/// Nombre de archivo, sin extensión, tal como lo lleva una acción.
+pub(super) fn output_name(text: &str) -> Option<OutputName> {
+    Some(OutputName::try_from(text.to_owned()).expect("nombre de archivo válido"))
 }
 /// La acción de abrir el ejemplo ficticio, con la conversación sintética
 /// que redactaría la interfaz en castellano.
@@ -233,5 +240,18 @@ impl Desk {
             participants: true,
             warnings: true,
         }))
+    }
+    /// Deja un borrador de ocho mensajes largos y su entrega completa a la
+    /// vista: demasiado para códigos. Devuelve el tique.
+    pub(super) fn oversized_ticket(&mut self) -> String {
+        let texts: Vec<String> = (0..8)
+            .map(|number| format!("Texto ficticio {number} ").repeat(400))
+            .collect();
+        let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+        self.draft_of(&texts);
+        preview_id(self.run(Action::PreviewInitial(PreviewInitial {
+            label: "Ejemplo".into(),
+            slots: (1..=8).collect(),
+        })))
     }
 }

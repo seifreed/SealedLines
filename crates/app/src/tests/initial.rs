@@ -112,18 +112,8 @@ fn initial_label_taken_since_the_view_is_refused_before_saving_anything() {
         panic!("La primera entrega debe escribirse");
     };
     let second = Path::new("/intercambio/segunda.slines");
-    let refused = bench.issue(source, preview, Some(Output::File(second)), false);
+    let refused = bench.issue(source, preview, Output::File(second), false);
     assert_eq!(refused, Err(AppError::LabelTaken));
     assert_eq!(bench.files.contents(second), None);
     assert_only_the_first_case(&bench, &receipt_id);
-}
-
-/// Cancelar no llega a comprobar nada.
-#[test]
-fn initial_cancelled_with_a_taken_label_checks_nothing() {
-    let mut bench = Bench::new();
-    let (source, preview) = bench.reviewed();
-    bench.commit(Path::new("/intercambio/primera.slines"));
-    let cancelled = bench.issue(source, preview, None, false);
-    assert_eq!(cancelled, Ok(ExportResult::Cancelled));
 }

@@ -34,6 +34,28 @@ pub(super) fn case_of(view: View) -> CaseView {
     };
     case
 }
+/// Nombres de las salidas del expediente que se pueden exportar otra vez.
+pub(super) fn retryable(case: &CaseView) -> Vec<&str> {
+    let offered = case.operations.iter().filter(|output| output.retryable);
+    offered.map(|output| output.name.as_str()).collect()
+}
+/// Posiciones cuya petición se puede cancelar ahora.
+pub(super) fn cancellable(case: &CaseView) -> Vec<u16> {
+    let offered = case.requests.iter().filter(|request| request.cancellable);
+    offered.map(|request| request.position).collect()
+}
+/// Posiciones cuya petición se puede reactivar ahora.
+pub(super) fn reactivable(case: &CaseView) -> Vec<u16> {
+    let offered = case.requests.iter().filter(|request| request.reactivable);
+    offered.map(|request| request.position).collect()
+}
+/// Las peticiones del expediente: posición y estado.
+pub(super) fn request_states(case: &CaseView) -> Vec<(u16, RequestState)> {
+    let requests = case.requests.iter();
+    requests
+        .map(|request| (request.position, request.state))
+        .collect()
+}
 pub(super) fn slines_in(directory: &std::path::Path) -> usize {
     std::fs::read_dir(directory)
         .unwrap()

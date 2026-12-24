@@ -239,7 +239,7 @@ fn draft_is_emitted_once_the_delivery_is_committed() {
     let mut bench = Bench::new();
     let mut drafting = drafted();
     let (source, preview) = bench.reviewed();
-    let output = Some(Output::File(Path::new("/intercambio/emitida.slines")));
+    let output = Output::File(Path::new("/intercambio/emitida.slines"));
     let result = commit_initial(
         &mut bench.ports(),
         &mut drafting,
@@ -252,23 +252,6 @@ fn draft_is_emitted_once_the_delivery_is_committed() {
     assert!(drafting.draft().is_err());
 }
 
-#[test]
-fn draft_survives_a_cancelled_export() {
-    let mut bench = Bench::new();
-    let mut drafting = drafted();
-    let (source, preview) = bench.reviewed();
-    let result = commit_initial(
-        &mut bench.ports(),
-        &mut drafting,
-        source,
-        preview,
-        None,
-        false,
-    );
-    assert_eq!(result, Ok(ExportResult::Cancelled));
-    assert!(drafting.draft().is_ok());
-}
-
 /// Una vista caducada no emite nada: el borrador sigue ahí para revisarlo.
 #[test]
 fn draft_survives_a_refused_delivery() {
@@ -276,7 +259,7 @@ fn draft_survives_a_refused_delivery() {
     let mut drafting = drafted();
     let (source, preview) = bench.reviewed();
     bench.clock.advance(TICKET_LIFETIME);
-    let output = Some(Output::Codes);
+    let output = Output::Codes;
     let result = commit_initial(
         &mut bench.ports(),
         &mut drafting,

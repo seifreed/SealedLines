@@ -36,6 +36,7 @@ fn source_issues_initial(desk: &mut Desk) -> Issued {
         preview_id: ticket.clone(),
         confirm_all: false,
         codes: false,
+        file: None,
     }));
     let Screen::Case { case } = view.screen else {
         panic!("Caso guardado")
@@ -52,7 +53,8 @@ fn assert_ticket_is_spent(desk: &mut Desk, ticket: String) {
         desk.attempt(Action::Commit(Commit {
             preview_id: ticket,
             confirm_all: false,
-            codes: false
+            codes: false,
+            file: None,
         }))
         .error
         .is_some()
@@ -93,6 +95,7 @@ fn viewer_requests(desk: &mut Desk, accepted: &View) -> PathBuf {
     desk.run(Action::Request(Request {
         position,
         codes: false,
+        file: None,
     }));
     desk.run(Action::CancelRequest(CancelRequest { position }));
     desk.run(Action::ReactivateRequest(ReactivateRequest { position }));
@@ -110,6 +113,7 @@ fn source_grants(desk: &mut Desk, request: PathBuf) -> PathBuf {
         approve: true,
         confirm_all: false,
         codes: false,
+        file: None,
     }));
     grant
 }

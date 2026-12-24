@@ -51,6 +51,43 @@ impl TryFrom<String> for DialogLabel {
     }
 }
 
+/// Nombre que se propone para el archivo de una salida, sin extensión y en
+/// el idioma de la interfaz. Como el del filtro, lo redacta la interfaz con
+/// su catálogo, según la clase de salida que el núcleo le dijo que era, y
+/// viaja con la acción que puede abrir el diálogo de guardar. El núcleo solo
+/// le añade la extensión de los archivos de intercambio: no lo guarda ni lo
+/// registra. Llega acotado: una línea con algo escrito, de 64 caracteres
+/// como mucho, que no empieza por punto ni lleva separadores de ruta, para
+/// que no pueda proponer otra carpeta ni un archivo oculto.
+#[derive(Deserialize)]
+#[serde(try_from = "String")]
+pub struct OutputName(String);
+impl OutputName {
+    /// Caracteres que admite el nombre.
+    const MAX_CHARS: usize = 64;
+    /// Extensión de los archivos de intercambio.
+    const EXTENSION: &'static str = "slines";
+    /// El nombre de archivo que se propone en el diálogo de guardar.
+    pub fn file(&self) -> String {
+        format!("{}.{}", self.0, Self::EXTENSION)
+    }
+}
+impl TryFrom<String> for OutputName {
+    type Error = &'static str;
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        let written = !text.trim().is_empty();
+        let plain = !text
+            .chars()
+            .any(|letter| letter.is_control() || matches!(letter, '/' | '\\' | ':'));
+        let shown = !text.starts_with('.');
+        if written && plain && shown && text.chars().count() <= Self::MAX_CHARS {
+            Ok(Self(text))
+        } else {
+            Err("output name must be one plain written line within its limit")
+        }
+    }
+}
+
 /// Elegir el modo de trabajo.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -193,6 +230,10 @@ pub struct Commit {
     /// Mostrar la salida como códigos en lugar de guardar un archivo.
     #[serde(default)]
     pub codes: bool,
+    /// Nombre que la interfaz propone para el archivo, si la salida va a
+    /// uno. Sin él, el diálogo de guardar no propone ninguno.
+    #[serde(default)]
+    pub file: Option<OutputName>,
 }
 impl Commit {
     /// Medio elegido para la salida.
@@ -234,6 +275,10 @@ pub struct Decide {
     /// Mostrar la ampliación como códigos en lugar de guardar un archivo.
     #[serde(default)]
     pub codes: bool,
+    /// Nombre que la interfaz propone para el archivo, si la salida va a
+    /// uno. Sin él, el diálogo de guardar no propone ninguno.
+    #[serde(default)]
+    pub file: Option<OutputName>,
 }
 impl Decide {
     /// La decisión de la fuente.
@@ -255,6 +300,10 @@ pub struct Request {
     /// Mostrar la petición como códigos en lugar de guardar un archivo.
     #[serde(default)]
     pub codes: bool,
+    /// Nombre que la interfaz propone para el archivo, si la salida va a
+    /// uno. Sin él, el diálogo de guardar no propone ninguno.
+    #[serde(default)]
+    pub file: Option<OutputName>,
 }
 impl Request {
     /// Medio elegido para la petición.

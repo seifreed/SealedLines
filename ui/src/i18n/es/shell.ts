@@ -89,3 +89,16 @@ export const dialogs = {
   transcript: "Conversación exportada",
   exchange: "Archivo SealedLines",
 } as const;
+
+/**
+ * Nombre que se propone para el archivo de cada clase de salida, sin
+ * extensión. Viaja al núcleo con la acción que puede abrir el diálogo de
+ * guardar, porque quien lo abre no escribe textos: una línea de 64
+ * caracteres como mucho, sin separadores de ruta ni punto inicial. Van sin
+ * tildes ni espacios para que el archivo se pueda pasar entre sistemas.
+ */
+export const files = {
+  initial: "entrega",
+  request: "solicitud",
+  grant: "ampliacion",
+} as const;

@@ -3,7 +3,7 @@ use super::super::{
     action::{DesktopMode, WipeScope, payload::SetDuress},
     controller::Controller,
     failure::{Failure, no_mode},
-    view::{Notice, Screen},
+    view::Notice,
 };
 use sealedlines_app::session::{self, Wipe};
 
@@ -12,15 +12,12 @@ impl Controller {
         let current = self.session.mode.map(DesktopMode::core);
         let wipe = Wipe::confirm(scope.core(), current, confirmed)?;
         // Primero se cierra el almacén y se vacía la memoria; después, el disco.
-        self.start_over();
-        self.session.mode = None;
-        self.display.screen = Screen::Home {};
+        self.start_over(None);
         self.display.notice = None;
         wipe.run(&*self.adapters.vaults)?;
         Ok(())
     }
     pub(super) fn set_duress(&mut self, duress: SetDuress) -> Result<(), Failure> {
-        self.require_open()?;
         let mode = self.session.mode.ok_or_else(no_mode)?.core();
         session::configure_duress(
             &*self.adapters.vaults,
@@ -34,7 +31,6 @@ impl Controller {
         Ok(())
     }
     pub(super) fn clear_duress(&mut self) -> Result<(), Failure> {
-        self.require_open()?;
         let mode = self.session.mode.ok_or_else(no_mode)?.core();
         session::clear_duress(&*self.adapters.vaults, mode)?;
         self.display.notice = Some(Notice::DuressCleared);

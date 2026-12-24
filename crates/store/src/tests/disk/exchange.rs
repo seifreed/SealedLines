@@ -10,13 +10,7 @@ fn requested_and_restarted() -> (TwoVaults, String) {
     let id = vaults.deliver(source(), &[3]);
     vaults.receive();
     let request_path = vaults.path("request.slines");
-    make_request(
-        &mut vaults.viewer,
-        &id,
-        2,
-        Some(Output::File(&request_path)),
-    )
-    .unwrap();
+    make_request(&mut vaults.viewer, &id, 2, Output::File(&request_path)).unwrap();
     (vaults.restart(), id)
 }
 
@@ -32,7 +26,7 @@ fn pending_grant(vaults: &mut TwoVaults, id: &str) -> OperationId {
         id,
         preview,
         APPROVE,
-        Some(Output::File(&absent)),
+        Output::File(&absent),
     )
     .unwrap();
     let ExportResult::Pending { operation_id, .. } = result else {
@@ -50,24 +44,10 @@ fn recovered_grant(vaults: &mut TwoVaults, id: &str) -> (OperationId, Vec<u8>) {
         &mut vaults.source,
         id,
         &operation_id,
-        Some(Output::File(&grant_path)),
+        Output::File(&grant_path),
     )
     .unwrap();
     (operation_id, read_exchange(&grant_path).unwrap())
-}
-
-/// V19: antes del compromiso no hay salida.
-#[test]
-fn v19_cancelled_initial_leaves_no_case() {
-    let _serial = crate::test_support::TEST_LOCK.lock();
-    let mut vaults = TwoVaults::create();
-    let draft = source();
-    let preview = draft.preview_initial_now(&[3]).unwrap();
-    assert_eq!(
-        commit_initial(&mut vaults.source, draft, preview, None, false).unwrap(),
-        ExportResult::Cancelled
-    );
-    assert!(vaults.source.list_cases(0).unwrap().is_empty());
 }
 
 /// V20: una emisión ya hecha no se duplica.
@@ -84,7 +64,7 @@ fn v20_second_initial_for_a_label_in_use_is_refused_without_file_or_case() {
             &mut vaults.source,
             duplicate,
             preview,
-            Some(Output::File(&forbidden)),
+            Output::File(&forbidden),
             false
         ),
         Err(AppError::LabelTaken)
@@ -106,7 +86,7 @@ fn v20_retry_onto_the_written_initial_stays_pending_and_keeps_the_file() {
             &mut vaults.source,
             &id,
             "initial",
-            Some(Output::File(&initial_path))
+            Output::File(&initial_path)
         )
         .unwrap(),
         ExportResult::Pending { .. }
@@ -122,13 +102,7 @@ fn v05_request_for_a_received_delivery_is_written_to_its_file() {
     vaults.receive();
     let request_path = vaults.path("request.slines");
     assert!(matches!(
-        make_request(
-            &mut vaults.viewer,
-            &id,
-            2,
-            Some(Output::File(&request_path))
-        )
-        .unwrap(),
+        make_request(&mut vaults.viewer, &id, 2, Output::File(&request_path)).unwrap(),
         ExportResult::Written { .. }
     ));
 }
@@ -147,7 +121,7 @@ fn v19_grant_left_pending_is_written_on_retry_after_a_restart() {
             &mut vaults.source,
             id,
             &operation_id,
-            Some(Output::File(&grant_path))
+            Output::File(&grant_path)
         )
         .unwrap(),
         ExportResult::Written { .. }
@@ -188,7 +162,7 @@ fn v19_written_grant_is_exported_again_with_the_same_bytes() {
         &mut vaults.source,
         id,
         &operation_id,
-        Some(Output::File(&second_path)),
+        Output::File(&second_path),
     )
     .unwrap();
     assert_eq!(read_exchange(&second_path).unwrap(), grant);

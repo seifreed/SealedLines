@@ -89,6 +89,7 @@ fn source_issues_and_retries(recorder: &mut Recorder, desk: &mut Desk) -> (Strin
             preview_id: ticket.clone(),
             confirm_all: false,
             codes: false,
+            file: None,
         }),
     ));
     let id = case.receipt_id.clone();
@@ -99,7 +100,8 @@ fn source_issues_and_retries(recorder: &mut Recorder, desk: &mut Desk) -> (Strin
                 Action::Commit(Commit {
                     preview_id: ticket,
                     confirm_all: false,
-                    codes: false
+                    codes: false,
+                    file: None,
                 })
             )
             .error
@@ -108,7 +110,7 @@ fn source_issues_and_retries(recorder: &mut Recorder, desk: &mut Desk) -> (Strin
     let ticket = preview_id(recorder.ok(
         desk,
         Action::Retry(Retry {
-            operation: case.operations[0].0.clone(),
+            operation: case.operations[0].name.clone(),
         }),
     ));
     recorder.ok(
@@ -117,6 +119,7 @@ fn source_issues_and_retries(recorder: &mut Recorder, desk: &mut Desk) -> (Strin
             preview_id: ticket,
             confirm_all: false,
             codes: false,
+            file: None,
         }),
     ); // exportación cancelada
     recorder.ok(desk, Action::OpenCase(OpenCase { id: id.clone() }));
@@ -161,6 +164,7 @@ fn viewer_accepts_requests_and_compares(
         Action::Request(Request {
             position,
             codes: false,
+            file: None,
         }),
     );
     recorder.ok(desk, Action::CancelRequest(CancelRequest { position }));
@@ -197,6 +201,7 @@ fn source_decides(recorder: &mut Recorder, desk: &mut Desk, request: PathBuf) ->
             approve: true,
             confirm_all: false,
             codes: false,
+            file: None,
         }),
     );
     grant

@@ -83,3 +83,9 @@ export const dialogs: Catalog["dialogs"] = {
   transcript: "Esportatutako elkarrizketa",
   exchange: "SealedLines fitxategia",
 };
+
+export const files: Catalog["files"] = {
+  initial: "entrega",
+  request: "eskaera",
+  grant: "zabalkuntza",
+};

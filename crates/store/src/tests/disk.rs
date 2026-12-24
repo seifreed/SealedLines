@@ -1,9 +1,10 @@
 //! Casos de uso sobre disco y almacén reales. Aquí queda lo que comparten; cada tema tiene su archivo.
 use crate::tests::compose::ByStoredText as _;
+use crate::tests::shared::{assert_clean, capture, private_temp as directory};
 use crate::{
     tests::compose::{
-        accept_grant, accept_initial, commit_initial, decide_request, make_request, read_bounded,
-        read_exchange, read_transcript, retry_export,
+        accept_grant, accept_initial, commit_initial, decide_request, deny_request, make_request,
+        read_bounded, read_exchange, read_transcript, retry_export,
     },
     vault::{SourceVault, ViewerVault},
 };
@@ -22,15 +23,6 @@ const APPROVE: Decision = Decision::Approve { confirm_all: false };
 fn phrase() -> Phrase {
     leak_secret("frase exclusiva del ensayo de archivos")
 }
-fn directory() -> tempfile::TempDir {
-    let directory = tempfile::tempdir().unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
-    }
-    directory
-}
 fn source() -> SourceCase {
     let mut session =
         ImportSession::parse(include_bytes!("../../../../examples/whatsapp/android.txt")).unwrap();
@@ -47,26 +39,6 @@ fn source() -> SourceCase {
 
 use sealedlines_diagnostics::testing::{capture as capture_all, named};
 use serde_json::Value;
-
-/// Solo los eventos de este nivel (almacén, servicio y carpetas): otros
-/// módulos del núcleo emiten los suyos y tienen sus propias pruebas.
-fn capture<T>(run: impl FnOnce() -> T) -> (T, Vec<Value>) {
-    let (result, mut events) = capture_all(run);
-    events.retain(|e| matches!(e["component"].as_str(), Some("vault" | "app" | "privacy")));
-    (result, events)
-}
-
-/// Todo evento lleva nombre y ninguno perdió un campo por no ser admitido.
-fn assert_clean(events: &[Value]) {
-    assert!(!events.is_empty());
-    for event in events {
-        assert!(
-            event["event_name"].is_string(),
-            "evento sin nombre: {event}"
-        );
-        assert!(!event.to_string().contains("[redacted]"), "{event}");
-    }
-}
 
 /// Una frase que cumple la política, como las que entrega el caso de uso.
 fn leak_secret(text: &str) -> Phrase {

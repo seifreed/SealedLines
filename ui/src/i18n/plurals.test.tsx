@@ -104,11 +104,19 @@ it("estados: el catálogo nombra cada estado que da el núcleo", async () => {
         lines: [hidden(1), revealed(2, "A", "Texto ficticio"), hidden(3)],
         comparison: "cotejado",
         requests: [
-          [1, "pendiente"],
-          [3, "cancelada"],
+          {
+            position: 1,
+            state: "pendiente",
+            cancellable: true,
+            reactivable: false,
+          },
+          {
+            position: 3,
+            state: "cancelada",
+            cancellable: false,
+            reactivable: true,
+          },
         ],
-        cancellable: [1],
-        reactivable: [3],
       }),
     }),
   );

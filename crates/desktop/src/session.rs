@@ -240,11 +240,12 @@ impl Controller {
             .map_err(|_| stale_ticket())
     }
     /// Enseña la vista de consentimiento y guarda lo que queda por decidir.
-    pub(super) fn show_ticket(&mut self, pending: Pending, mut view: PreviewView) {
+    /// La decisión cita el identificador con el que se construyó la vista.
+    pub(super) fn show_ticket(&mut self, pending: Pending, view: PreviewView) {
         ticket_issued(&pending);
-        let id = ids::ticket_id();
-        view.id = id.clone();
-        self.focus.ticket.show(id, pending, &*self.adapters.clock);
+        self.focus
+            .ticket
+            .show(view.id.clone(), pending, &*self.adapters.clock);
         self.display.screen = Screen::Preview { preview: view };
     }
     /// Deja a la espera de la decisión la vista que sigue en pantalla, tras

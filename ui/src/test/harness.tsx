@@ -179,10 +179,6 @@ export function caseOf(overrides: Partial<CaseView> = {}): CaseView {
     can_share_again: false,
     requestable: [1],
     previous: [],
-    cancellable: [],
-    reactivable: [],
-    operation_kinds: {},
-    retryable: [],
     recipient: [],
     ...overrides,
   };
@@ -205,12 +201,25 @@ export function casesOf(
   };
 }
 
+/**
+ * Clase de salida que el núcleo dice de una vista con ese propósito: la
+ * entrega inicial, la ampliación que se concede o, para una entrada, ninguna.
+ */
+const OUTPUT_OF = {
+  initial: "initial",
+  grant: "grant",
+  retry: "initial",
+  delivery: null,
+} as const satisfies Record<Preview["purpose"], Preview["output"]>;
+
 /** Revisión sintética de una salida inicial, sin cuerpos. */
 export function previewOf(overrides: Partial<Preview> = {}): Preview {
+  const purpose = overrides.purpose ?? "initial";
   return {
     exposure: null,
     id: "ticket",
-    purpose: "initial",
+    purpose,
+    output: OUTPUT_OF[purpose],
     receipt_id: "RECIBO_FICTICIO",
     label: "Destino ficticio",
     lines: [],

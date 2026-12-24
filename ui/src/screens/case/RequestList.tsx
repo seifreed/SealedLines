@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { useFormat, useMessages } from "../../i18n/I18nProvider";
-import type { CaseView, PreviousOption } from "../../ipc/types";
+import type { CaseView, PreviousOption, RequestView } from "../../ipc/types";
 import { pos } from "../../lib/format";
 import type { Confirmation } from "../../state/useConfirm";
 
@@ -17,7 +17,8 @@ function PreviousRequest({
   option: PreviousOption;
   ask: Ask;
 }) {
-  const t = useMessages().caseFile.previous;
+  const { caseFile, files } = useMessages();
+  const t = caseFile.previous;
   const format = useFormat();
   const { position, status, request } = option;
   const row = useId();
@@ -34,7 +35,7 @@ function PreviousRequest({
           ask({
             title: format.text(t.title, { position: pos(position) }),
             body: t.body,
-            action: { type: "request", position: request },
+            action: { type: "request", position: request, file: files.request },
             codes: { type: "request", position: request, codes: true },
           })
         }
@@ -57,7 +58,8 @@ export function RequestOptions({
   caseView: CaseView;
   ask: Ask;
 }) {
-  const t = useMessages().caseFile.request;
+  const { caseFile, files } = useMessages();
+  const t = caseFile.request;
   const format = useFormat();
   const hidden = caseView.lines.filter((line) => line.kind === "private");
   const id = useId();
@@ -76,7 +78,7 @@ export function RequestOptions({
               ask({
                 title: format.text(t.title, { position: pos(position) }),
                 body: t.body,
-                action: { type: "request", position },
+                action: { type: "request", position, file: files.request },
                 codes: { type: "request", position, codes: true },
               })
             }
@@ -102,12 +104,16 @@ export function RequestList({
 }) {
   const t = useMessages().caseFile.requests;
   const format = useFormat();
-  const { requests, cancellable, reactivable } = caseView;
+  const { requests } = caseView;
   const id = useId();
   if (requests.length === 0) return null;
-  /** Lo que el núcleo admite hacer con la petición de una posición. */
-  const changes = (position: number): Confirmation[] => [
-    ...(cancellable.includes(position)
+  /** Lo que el núcleo admite hacer con una petición. */
+  const changes = ({
+    position,
+    cancellable,
+    reactivable,
+  }: RequestView): Confirmation[] => [
+    ...(cancellable
       ? [
           {
             title: t.cancel,
@@ -116,7 +122,7 @@ export function RequestList({
           },
         ]
       : []),
-    ...(reactivable.includes(position)
+    ...(reactivable
       ? [
           {
             title: t.reactivate,
@@ -129,18 +135,18 @@ export function RequestList({
   return (
     <section>
       <h2 className="title-sub">{t.title}</h2>
-      {requests.map(([position, state]) => (
-        <div className="operation" key={position}>
-          <span id={`${id}-${position}`}>
+      {requests.map((request) => (
+        <div className="operation" key={request.position}>
+          <span id={`${id}-${request.position}`}>
             {format.text(t.row, {
-              position: pos(position),
-              state: t.states[state],
+              position: pos(request.position),
+              state: t.states[request.state],
             })}
           </span>
-          {changes(position).map((change) => (
+          {changes(request).map((change) => (
             <button
               key={change.action.type}
-              aria-describedby={`${id}-${position}`}
+              aria-describedby={`${id}-${request.position}`}
               onClick={() => ask(change)}
             >
               {change.title}

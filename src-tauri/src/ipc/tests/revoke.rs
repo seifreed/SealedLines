@@ -1,6 +1,7 @@
 //! Revocación de la sesión: cierra el almacén con el candado libre, ocupado o envenenado.
 use super::super::*;
-use super::{scratch_root, shared_over};
+use super::shared_over;
+use crate::test_support::scratch;
 use sealedlines_diagnostics::testing::{capture, named};
 
 #[test]
@@ -61,7 +62,8 @@ fn revoke_does_not_wait_for_an_operation_in_progress() {
 
 #[test]
 fn revoke_locks_a_real_poisoned_controller() {
-    let shared = Arc::new(shared_over(scratch_root()));
+    let (_temp, root) = scratch();
+    let shared = Arc::new(shared_over(root));
     let poisoner = shared.clone();
     let _ = std::thread::spawn(move || {
         let _guard = poisoner.controller.lock().unwrap();
@@ -76,7 +78,8 @@ fn revoke_locks_a_real_poisoned_controller() {
 
 #[test]
 fn poisoned_controller_is_noted_once_per_process() {
-    let shared = shared_over(scratch_root());
+    let (_temp, root) = scratch();
+    let shared = shared_over(root);
     // El sondeo de la interfaz repite la llamada cada segundo.
     let ((), events) = capture(|| {
         for _ in 0..120 {

@@ -43,6 +43,7 @@ fn commit(desk: &mut Desk, preview_id: String) -> View {
         preview_id,
         confirm_all: true,
         codes: true,
+        file: None,
     }))
 }
 
@@ -149,6 +150,7 @@ fn port_stale_ticket_is_refused_before_the_save_dialog_opens() {
         preview_id: id,
         confirm_all: true,
         codes: false,
+        file: None,
     }));
     assert_eq!(view.error_code, Some("UI_TICKET"));
     assert_eq!(desk.dialogs.save.borrow().len(), 1);
@@ -161,7 +163,7 @@ impl Dialogs for SlowDialog {
     fn open(&self, _: FileKind, _: &DialogLabel) -> Option<PathBuf> {
         None
     }
-    fn save(&self, _: &str) -> Option<PathBuf> {
+    fn save(&self, _: Option<&str>) -> Option<PathBuf> {
         elapse(Duration::from_secs(120));
         Some(PathBuf::from("/intercambio/tarde.slines"))
     }
@@ -179,6 +181,7 @@ fn port_ticket_that_expires_while_the_save_dialog_is_open_saves_nothing() {
                 preview_id: id,
                 confirm_all: true,
                 codes: false,
+                file: None,
             }),
             &SlowDialog,
         )
@@ -206,6 +209,7 @@ fn port_ticket_of_another_kind_is_refused_before_the_save_dialog_opens() {
         approve: true,
         confirm_all: true,
         codes: false,
+        file: None,
     }));
     assert_eq!(view.error, Some(Refusal::ReviewRequest));
     assert_eq!(desk.dialogs.save.borrow().len(), 1);
@@ -222,6 +226,7 @@ fn port_cancelled_save_of_the_initial_delivery_returns_to_the_draft() {
         preview_id: id,
         confirm_all: true,
         codes: false,
+        file: None,
     }));
     assert_eq!(cancelled.notice, Some(Notice::ExportCancelled));
     let Screen::Draft { lines } = &cancelled.screen else {

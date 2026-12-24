@@ -5,6 +5,8 @@ mod camera;
 mod ipc;
 mod lifecycle;
 mod setup;
+#[cfg(test)]
+mod test_support;
 
 /// Destino de los eventos de `setup` e `ipc`. El campo `component` del
 /// registro sale del último segmento del destino: estos eventos nacieron en

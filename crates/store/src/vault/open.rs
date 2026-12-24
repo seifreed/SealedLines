@@ -1,6 +1,7 @@
 //! Creación y apertura: frase, carpeta privada, archivo, bloqueo y motor.
 use super::{
     Failure, LOG_TARGET, Mode, Side, Vault, VaultError,
+    create::{create_failed, create_store_file, refuse_existing, unfinished_mark},
     error::{io_code, sql_code},
     lock_file,
     schema::Schema,
@@ -8,11 +9,7 @@ use super::{
 use crate::clock::Stopwatch;
 use rusqlite::{Connection, OpenFlags};
 use sealedlines_app::phrase::Phrase;
-use std::{
-    fs::{File, OpenOptions},
-    marker::PhantomData,
-    path::Path,
-};
+use std::{fs::File, marker::PhantomData, path::Path};
 
 /// Lectura que solo prospera si la clave descifra el archivo.
 const FIRST_ENCRYPTED_READ: &str = "SELECT count(*) FROM sqlite_master";
@@ -87,71 +84,6 @@ fn private_parent(path: &Path) -> Result<(), VaultError> {
     Ok(())
 }
 
-/// Archivo de almacén que esta creación acaba de dejar en el disco y que
-/// todavía no es un almacén. Si la creación no llega a terminar, se retira al
-/// soltarlo: un archivo a medias haría creer que el almacén existe, no se
-/// podría abrir y ya no dejaría crearlo.
-struct Unfinished<'a> {
-    path: &'a Path,
-    finished: bool,
-}
-impl<'a> Unfinished<'a> {
-    fn new(path: &'a Path) -> Self {
-        Self {
-            path,
-            finished: false,
-        }
-    }
-    /// El almacén quedó creado: el archivo se conserva.
-    fn finish(mut self) {
-        self.finished = true;
-    }
-}
-impl Drop for Unfinished<'_> {
-    fn drop(&mut self) {
-        if self.finished {
-            return;
-        }
-        if let Err(error) = std::fs::remove_file(self.path) {
-            tracing::error!(
-                target: LOG_TARGET,
-                event_name = "vault.create_rollback_failed",
-                error_code = VaultError::Open.code(),
-                error_type = io_code(&error).as_str(),
-                "No se pudo retirar el archivo de un almacén que no llegó a crearse"
-            );
-        }
-    }
-}
-
-/// Crea el archivo del almacén sin sustituir nunca uno existente. Lo entrega
-/// como almacén sin terminar: si quien llama no lo da por creado, desaparece.
-fn create_store_file(path: &Path, mode: Mode) -> Result<Unfinished<'_>, VaultError> {
-    let mut options = OpenOptions::new();
-    options.read(true).write(true).create_new(true);
-    #[cfg(unix)]
-    crate::privacy::owner_only(&mut options);
-    let file = options.open(path).map_err(|error| {
-        let kind = error.kind();
-        let result = if kind == std::io::ErrorKind::AlreadyExists {
-            VaultError::Exists
-        } else {
-            VaultError::Open
-        };
-        Failure::Create {
-            mode,
-            error: result,
-            kind: Some(kind),
-        }
-        .reported()
-    })?;
-    drop(file);
-    let unfinished = Unfinished::new(path);
-    #[cfg(windows)]
-    crate::privacy::restrict(path).map_err(|_| VaultError::Open)?;
-    Ok(unfinished)
-}
-
 /// Exige un archivo regular, no vacío y privado antes de entregarlo al motor.
 fn check_store_file(path: &Path, mode: Mode) -> Result<(), VaultError> {
     let metadata = std::fs::symlink_metadata(path).map_err(|error| {
@@ -167,6 +99,15 @@ fn check_store_file(path: &Path, mode: Mode) -> Result<(), VaultError> {
         return Err(Failure::Open {
             mode,
             reason: "not_regular",
+            error: VaultError::Open,
+            evidence: None,
+        }
+        .reported());
+    }
+    if std::fs::symlink_metadata(unfinished_mark(path)).is_ok() {
+        return Err(Failure::Open {
+            mode,
+            reason: "unfinished",
             error: VaultError::Open,
             evidence: None,
         }
@@ -279,19 +220,26 @@ pub(crate) fn announce_current(mode: Mode, start: Stopwatch) {
 impl<M: Side> Vault<M> {
     /// Crea un almacén nuevo en `path`, que no debe existir, cifrado con la
     /// frase, y lo entrega abierto. Si falla después de crear el archivo, lo
-    /// retira: o queda un almacén completo o no queda nada.
+    /// retira: o queda un almacén completo o no queda nada. Y si el proceso
+    /// muere a mitad, lo que queda lleva su marca: no pasa por un almacén y
+    /// la siguiente creación lo sustituye.
     pub(crate) fn create(path: &Path, phrase: Phrase) -> Result<Self, VaultError> {
         let mode = M::MODE;
         let start = Stopwatch::start();
         private_parent(path)?;
+        // Antes de pedir el bloqueo: un almacén que existe se dice aunque
+        // otra sesión lo tenga abierto.
+        refuse_existing(path, mode)?;
+        let file = lock_file(path)?;
         // Se declara antes que el almacén: si algo falla, primero se cierra
         // la conexión y después se retira el archivo.
-        let unfinished = create_store_file(path, mode)?;
-        let file = lock_file(path)?;
+        let mut unfinished = create_store_file(path, mode)?;
         let mut vault = Self::connect(path, phrase.as_str(), file)?;
         let created = vault.initialize()?;
         vault.migrate(created)?;
-        unfinished.finish();
+        unfinished
+            .finish()
+            .map_err(create_failed(mode, VaultError::Open))?;
         vault.open = true;
         tracing::info!(
             target: LOG_TARGET,

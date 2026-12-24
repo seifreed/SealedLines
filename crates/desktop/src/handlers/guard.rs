@@ -4,9 +4,14 @@
 //! Primero la sesión (almacén abierto y del modo que toca) y después el
 //! trabajo a medias; solo entonces el método mira lo demás.
 //!
-//! Los métodos repiten estas comprobaciones donde las necesitan de nuevo,
-//! que es después de un diálogo: mientras la persona elige un archivo la
-//! sesión puede haberse revocado.
+//! La tabla es la única comprobación previa: ningún método la repite al
+//! empezar. La sesión solo se mira otra vez en dos sitios, y ninguno es una
+//! segunda regla. Uno es la respuesta a una pregunta
+//! ([`Controller::answer`]): mientras la persona elegía un archivo la sesión
+//! pudo revocarse o caducar. El otro son los accesos al almacén (`store`,
+//! `source`, `viewer` y los puertos de intercambio), que comprueban la
+//! inactividad y el modo porque sin ellos no hay almacén que devolver; los
+//! usan también métodos a los que se llega por dentro, desde otra acción.
 use super::super::{
     action::{Action, DesktopMode},
     controller::Controller,

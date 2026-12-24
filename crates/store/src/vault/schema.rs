@@ -1,7 +1,5 @@
 //! Esquema del almacén: creación, identidad y migraciones.
-use super::{
-    Failure, LOG_TARGET, Mode, Side, Vault, VaultError, error::sql_code, error::write_failed,
-};
+use super::{Failure, LOG_TARGET, Side, Vault, VaultError, error::sql_code, error::write_failed};
 use crate::clock::Stopwatch;
 use rusqlite::Transaction;
 
@@ -72,19 +70,6 @@ fn migrate_failed(step: &'static str, from: Schema, error: &rusqlite::Error) -> 
     VaultError::Write
 }
 
-fn version_rejected(mode: Mode, version: u32) -> VaultError {
-    tracing::warn!(
-        target: LOG_TARGET,
-        event_name = "vault.open_rejected",
-        mode = mode.name(),
-        reason = "version",
-        version,
-        error_code = VaultError::Open.code(),
-        "No se ha abierto el almacén"
-    );
-    VaultError::Open
-}
-
 /// Anota en la transacción el esquema que deja.
 fn set_version(tx: &Transaction<'_>, schema: Schema) -> rusqlite::Result<()> {
     tx.pragma_update(None, VERSION_PRAGMA, schema.number())
@@ -127,7 +112,7 @@ impl<M: Side> Vault<M> {
                 }
                 .reported()
             })?;
-        Schema::numbered(version).ok_or_else(|| version_rejected(mode, version))
+        Schema::numbered(version).ok_or_else(|| Failure::Version { mode, version }.reported())
     }
 
     /// Comprueba que el archivo es un almacén de SealedLines y del modo pedido.

@@ -2,16 +2,17 @@
 //! recibo con la fuente.
 use super::super::{
     LOG_TARGET,
-    action::DesktopMode,
-    action::Medium,
-    controller::{Controller, Dialogs},
+    action::payload::Request,
+    controller::Controller,
     failure::{Failure, UI_TICKET, fail},
+    ids,
+    question::Progress,
     session::Pending,
     view::{Notice, PreviewView, Refusal, Screen},
 };
-use super::{Asked, destination_taken};
+use super::{Asked, Outgoing, Unanswered, destination_taken};
 use sealedlines_app::{
-    self as app, ExportResult,
+    self as app,
     import::{DeliveryKind, IncomingDelivery},
 };
 use sealedlines_protocol::{Comparison, Error};
@@ -20,6 +21,7 @@ impl Controller {
     /// Entrega o ampliación abierta por el lector: enseña qué añadiría.
     pub(super) fn review_delivery(&mut self, delivery: IncomingDelivery) {
         let view = PreviewView::of_delivery(
+            ids::ticket_id(),
             delivery.receipt_id().to_owned(),
             delivery.positions().to_vec(),
         );
@@ -31,7 +33,6 @@ impl Controller {
     }
     /// Incorpora la entrega que enseñaba la vista `preview_id`.
     fn accept_reviewed(&mut self, preview_id: &str) -> Result<(), Failure> {
-        self.role(DesktopMode::Viewer)?;
         let Pending::Delivery(delivery) = self.ticket(preview_id)? else {
             return Err(fail(UI_TICKET, Refusal::ReviewDelivery));
         };
@@ -59,35 +60,42 @@ impl Controller {
         }
         Ok(())
     }
-    pub(super) fn request(
-        &mut self,
-        position: u16,
-        medium: Medium,
-        dialogs: &dyn Dialogs,
-    ) -> Result<(), Failure> {
-        self.role(DesktopMode::Viewer)?;
-        let id = self.id()?;
+    /// Pide una posición privada del expediente abierto, tras preguntar
+    /// dónde guardar la petición si sale como archivo.
+    pub(super) fn request(&mut self, request: &Request) -> Result<Progress, Failure> {
+        let (id, position) = (self.id()?, request.position);
         // Antes de preguntar dónde guardar: la petición debe ser de las que
         // el expediente acepta ahora, la misma regla que proyecta
         // `requestable`.
         app::request::check_request(self.viewer()?, &id, position)?;
-        let destination = match self.ask_where(medium, "solicitud.slines", dialogs)? {
+        let outgoing = Outgoing::Request { id, position };
+        self.ask_where(request.medium(), request.file.as_ref(), outgoing)
+    }
+    /// Crea la petición y la saca por el destino que resultó de preguntar.
+    /// Sin destino nada se ha pedido: el expediente sigue en pantalla.
+    pub(super) fn ask_source(
+        &mut self,
+        id: &str,
+        position: u16,
+        asked: Asked,
+    ) -> Result<(), Failure> {
+        let destination = match asked {
             Asked::To(destination) => destination,
-            Asked::Cancelled => return self.finish_export(ExportResult::Cancelled),
-            // Nada se ha pedido: el expediente sigue en pantalla.
-            Asked::Taken => return Err(destination_taken()),
+            Asked::Not(Unanswered::Cancelled) => {
+                return self.cancel_export();
+            }
+            Asked::Not(Unanswered::Taken) => return Err(destination_taken()),
         };
         // La petición creada la anuncia el dominio, que es quien la crea.
         let result = app::request::make_request(
             &mut self.viewer_exchange()?,
-            &id,
+            id,
             position,
-            Some(destination.output()),
+            destination.output(),
         )?;
         self.finish_export(result)
     }
     pub(super) fn compare(&mut self, id: &str) -> Result<(), Failure> {
-        self.role(DesktopMode::Viewer)?;
         let case_id = self.id()?;
         let comparison = app::request::compare_receipt(self.viewer()?, &case_id, id)?;
         self.open_case(case_id)?;
@@ -110,7 +118,6 @@ impl Controller {
         }
     }
     pub(super) fn cancel_request(&mut self, position: u16) -> Result<(), Failure> {
-        self.role(DesktopMode::Viewer)?;
         let id = self.id()?;
         app::request::cancel_request(self.viewer()?, &id, position)?;
         tracing::info!(
@@ -121,7 +128,6 @@ impl Controller {
         self.open_case(id)
     }
     pub(super) fn reactivate_request(&mut self, position: u16) -> Result<(), Failure> {
-        self.role(DesktopMode::Viewer)?;
         let id = self.id()?;
         app::request::reactivate_request(self.viewer()?, &id, position)?;
         tracing::info!(

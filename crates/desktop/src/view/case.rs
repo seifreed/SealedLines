@@ -8,7 +8,6 @@ use sealedlines_protocol::{
     RequestState as CoreRequestState, SourceCase, ViewerCase,
 };
 use serde::Serialize;
-use std::collections::BTreeMap;
 
 /// Cotejo del identificador del recibo que hace el lector.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -118,6 +117,53 @@ impl From<CorePreviousStatus> for PreviousStatus {
     }
 }
 
+/// Una petición hecha con el expediente y lo que el núcleo admite hacer con
+/// ella ahora.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct RequestView {
+    /// Posición pedida.
+    pub position: u16,
+    /// Estado de la petición.
+    pub state: RequestState,
+    /// Se puede cancelar ahora.
+    pub cancellable: bool,
+    /// Se puede reactivar ahora.
+    pub reactivable: bool,
+}
+
+/// Una salida reservada del expediente.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct OperationView {
+    /// Nombre de la salida: el que cita la acción que la repite.
+    pub name: String,
+    /// Qué es.
+    pub kind: OperationKind,
+    /// Consta como escrita.
+    pub written: bool,
+    /// Se puede exportar otra vez ahora. La fuente repite todo lo que firmó;
+    /// el lector, solo las peticiones que siguen activas.
+    pub retryable: bool,
+}
+impl OperationView {
+    /// Una salida reservada en un almacén del modo dado.
+    fn of(mode: Mode, output: &OfferedOutput) -> Self {
+        let id = &output.reserved.operation_id;
+        Self {
+            name: id.as_str().to_owned(),
+            kind: id.kind(mode).into(),
+            written: output.reserved.written,
+            retryable: output.retryable,
+        }
+    }
+}
+/// Las salidas reservadas en un almacén del modo dado.
+fn operations(mode: Mode, outputs: &[OfferedOutput]) -> Vec<OperationView> {
+    outputs
+        .iter()
+        .map(|output| OperationView::of(mode, output))
+        .collect()
+}
+
 /// Un expediente abierto, de la fuente o del lector.
 #[derive(Clone, Serialize)]
 pub struct CaseView {
@@ -131,10 +177,10 @@ pub struct CaseView {
     pub authorized: Vec<u16>,
     /// Cotejo del recibo; solo en el lector.
     pub comparison: Option<Comparison>,
-    /// Peticiones hechas: posición y estado.
-    pub requests: Vec<(u16, RequestState)>,
-    /// Salidas reservadas: nombre y si constan como escritas.
-    pub operations: Vec<(String, bool)>,
+    /// Peticiones hechas, cada una con lo que se puede hacer con ella.
+    pub requests: Vec<RequestView>,
+    /// Salidas reservadas, cada una con lo que es y lo que admite.
+    pub operations: Vec<OperationView>,
     /// Posiciones recién añadidas por una ampliación.
     pub new_positions: Vec<u16>,
     /// El expediente admite abrir un intercambio, leer códigos y pedir más
@@ -147,48 +193,10 @@ pub struct CaseView {
     pub requestable: Vec<u16>,
     /// «Pedir el anterior» de cada línea visible del lector, en orden.
     pub previous: Vec<PreviousOption>,
-    /// Posiciones de `requests` cuya petición se puede cancelar ahora.
-    pub cancellable: Vec<u16>,
-    /// Posiciones de `requests` cuya petición se puede reactivar ahora.
-    pub reactivable: Vec<u16>,
-    /// Qué es cada salida de `operations`, por su nombre.
-    pub operation_kinds: BTreeMap<String, OperationKind>,
-    /// Salidas de `operations`, por su nombre, que se pueden exportar otra
-    /// vez ahora. La fuente repite todo lo que firmó; el lector, solo las
-    /// peticiones que siguen activas.
-    pub retryable: Vec<String>,
     /// El recibo tal como lo tiene a la vista quien recibe: lo no autorizado
     /// queda como hueco, y en la v2 también el relleno. Solo en la fuente;
     /// vacío en el lector.
     pub recipient: Vec<Line>,
-}
-
-/// Nombre de una salida, tal como lo lleva el contrato IPC.
-fn name(output: &OfferedOutput) -> String {
-    output.reserved.operation_id.as_str().to_owned()
-}
-/// Clase de cada salida reservada en un almacén del modo dado.
-fn kinds(mode: Mode, outputs: &[OfferedOutput]) -> BTreeMap<String, OperationKind> {
-    outputs
-        .iter()
-        .map(|output| (name(output), output.reserved.operation_id.kind(mode).into()))
-        .collect()
-}
-/// Las salidas como pares de nombre y «escrita», la forma que tiene el
-/// contrato IPC.
-fn pairs(outputs: &[OfferedOutput]) -> Vec<(String, bool)> {
-    outputs
-        .iter()
-        .map(|output| (name(output), output.reserved.written))
-        .collect()
-}
-/// Nombres de las salidas que la aplicación deja exportar otra vez.
-fn retryable(outputs: &[OfferedOutput]) -> Vec<String> {
-    outputs
-        .iter()
-        .filter(|output| output.retryable)
-        .map(name)
-        .collect()
 }
 
 impl CaseView {
@@ -207,11 +215,7 @@ impl CaseView {
             can_share_again: true,
             requestable: Vec::new(),
             previous: Vec::new(),
-            cancellable: Vec::new(),
-            reactivable: Vec::new(),
-            operation_kinds: kinds(Mode::Source, outputs),
-            retryable: retryable(outputs),
-            operations: pairs(outputs),
+            operations: operations(Mode::Source, outputs),
         }
     }
     /// Expediente del lector: lo recibido, el cotejo y sus peticiones. Lo que
@@ -230,16 +234,17 @@ impl CaseView {
             can_share_again: false,
             requestable: permissions.requestable,
             previous: permissions.previous.into_iter().map(Into::into).collect(),
-            cancellable: permissions.cancellable,
-            reactivable: permissions.reactivable,
             requests: viewer
                 .request_states()
                 .into_iter()
-                .map(|(position, state)| (position, state.into()))
+                .map(|(position, state)| RequestView {
+                    position,
+                    state: state.into(),
+                    cancellable: permissions.cancellable.contains(&position),
+                    reactivable: permissions.reactivable.contains(&position),
+                })
                 .collect(),
-            operation_kinds: kinds(Mode::Viewer, outputs),
-            retryable: retryable(outputs),
-            operations: pairs(outputs),
+            operations: operations(Mode::Viewer, outputs),
         }
     }
 }

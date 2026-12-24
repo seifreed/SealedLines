@@ -1,21 +1,13 @@
 //! Intercambios que no pasan sus comprobaciones, salidas guardadas que
 //! dejaron de pasarlas y cotejo del recibo.
 use super::*;
-use sealedlines_store::test_support::raw_connection;
+use sealedlines_store::test_support::{raw_connection, with_altered_signature};
 
 /// La misma entrega con un carácter de la firma exterior cambiado.
 fn tamper_signature(file: &std::path::Path) -> Vec<u8> {
     let mut envelope: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
-    let delivery = envelope["delivery"].as_str().unwrap().to_owned();
-    let cut = delivery.len() - 12;
-    let flipped = if delivery.as_bytes()[cut] == b'A' {
-        "B"
-    } else {
-        "A"
-    };
-    let (before, after) = delivery.split_at(cut);
-    let after: String = after.chars().skip(1).collect();
-    envelope["delivery"] = format!("{before}{flipped}{after}").into();
+    let delivery = envelope["delivery"].as_str().unwrap();
+    envelope["delivery"] = with_altered_signature(delivery).into();
     serde_json::to_vec(&envelope).unwrap()
 }
 
@@ -40,7 +32,7 @@ fn diag_rejected_exchange_is_not_reported_as_opened() {
 fn diag_stored_outbox_failing_its_checks_is_one_error() {
     let (mut desk, issued) = Desk::disk_with_initial();
     let case = desk.open(DesktopMode::Source, &issued);
-    let operation = case.operations[0].0.clone();
+    let operation = case.operations[0].name.clone();
     let tampered = tamper_signature(&desk.file("initial.slines"));
     for (bytes, step, code) in [
         (b"{}".to_vec(), "document", "PROTO_FORMAT"),

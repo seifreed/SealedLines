@@ -12,7 +12,8 @@ use std::{
 const WIPE_BLOCK_BYTES: usize = 64 * 1024;
 /// Lo que SQLite y el almacén añaden al nombre del almacén para sus archivos
 /// de acompañamiento. Solo se usa si la carpeta no se deja listar.
-const COMPANION_SUFFIXES: [&str; 5] = ["-journal", "-wal", "-shm", ".lock", ".guard"];
+const COMPANION_SUFFIXES: [&str; 6] =
+    ["-journal", "-wal", "-shm", ".lock", ".guard", ".unfinished"];
 
 fn wipe_failed(step: &'static str, kind: Option<ErrorKind>) {
     // El borrado es del almacén, lo pida la persona o lo provoque la frase
@@ -75,11 +76,13 @@ pub(crate) fn destroy_store(store: &Path) -> Result<(), VaultError> {
         Ok(listed) => listed,
     };
     if listed.is_empty() {
+        listed.report_unread();
         return listed.nothing_found();
     }
     let lock = session_lock(store)?;
     // El bloqueo recién tomado puede haber creado su archivo.
-    let mut found = family.list().unwrap_or(listed);
+    let mut found = listed.looked_again(family.list());
+    found.report_unread();
     found.files.sort_by_key(|path| path != store);
     let mut left = Left::default();
     for file in &found.files {
@@ -129,8 +132,32 @@ struct Found {
     folders: Vec<PathBuf>,
     /// La carpeta se pudo recorrer entera.
     complete: bool,
+    /// Por qué no se dejó leer cada entrada que quedó sin mirar.
+    unread: Vec<ErrorKind>,
 }
 impl Found {
+    /// Lo que vale tras mirar la carpeta por segunda vez. Si esta vez no se
+    /// dejó listar, se sigue con lo que se vio la primera, pero ya no se
+    /// puede dar por completo: no consta lo que haya aparecido después.
+    fn looked_again(self, again: std::io::Result<Self>) -> Self {
+        match again {
+            Ok(found) => found,
+            Err(error) => {
+                wipe_failed("enumerate", Some(error.kind()));
+                Self {
+                    complete: false,
+                    ..self
+                }
+            }
+        }
+    }
+    /// Deja constancia de las entradas que no se dejaron leer: por ellas el
+    /// borrado no puede darse por completo.
+    fn report_unread(&self) {
+        for kind in &self.unread {
+            wipe_failed("entry", Some(*kind));
+        }
+    }
     fn is_empty(&self) -> bool {
         self.files.is_empty() && self.folders.is_empty()
     }
@@ -167,11 +194,16 @@ impl<'a> StoreFiles<'a> {
             files: Vec::new(),
             folders: Vec::new(),
             complete: true,
+            unread: Vec::new(),
         };
         for entry in std::fs::read_dir(self.parent)? {
-            let Ok(entry) = entry else {
-                found.complete = false;
-                continue;
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(error) => {
+                    found.complete = false;
+                    found.unread.push(error.kind());
+                    continue;
+                }
             };
             if !entry
                 .file_name()
@@ -185,8 +217,9 @@ impl<'a> StoreFiles<'a> {
                 Ok(_) => found.files.push(entry.path()),
                 // Sin saber qué es, se trata como archivo: si no lo es, su
                 // eliminación falla y queda anotada.
-                Err(_) => {
+                Err(error) => {
                     found.complete = false;
+                    found.unread.push(error.kind());
                     found.files.push(entry.path());
                 }
             }
@@ -208,6 +241,7 @@ impl<'a> StoreFiles<'a> {
             files: Vec::new(),
             folders: Vec::new(),
             complete: false,
+            unread: Vec::new(),
         };
         for path in std::iter::once(self.store.to_owned()).chain(companions) {
             // Sin seguir enlaces: uno hacia una carpeta se retira como
@@ -307,3 +341,6 @@ fn remove_empty_folder(folder: &Path) -> Remnant {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

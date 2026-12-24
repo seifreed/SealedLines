@@ -73,8 +73,8 @@ const ACTIONS: [(&str, Check); 39] = [
                 if label == "rótulo" && slots == &[1, 5])
     }),
     ("commit", |a| {
-        matches!(a, Action::Commit(payload::Commit { preview_id, confirm_all: true, codes: true })
-                if preview_id == "vista")
+        matches!(a, Action::Commit(payload::Commit { preview_id, confirm_all: true, codes: true, file: Some(file) })
+                if preview_id == "vista" && file.file() == "entrega.slines")
     }),
     (
         "choose_exchange",
@@ -92,16 +92,17 @@ const ACTIONS: [(&str, Check); 39] = [
         |a| matches!(a, Action::AcceptDelivery(payload::AcceptDelivery { preview_id }) if preview_id == "vista"),
     ),
     ("decide", |a| {
-        matches!(a, Action::Decide(payload::Decide { preview_id, approve: true, confirm_all: false, codes: true })
-                if preview_id == "vista")
+        matches!(a, Action::Decide(payload::Decide { preview_id, approve: true, confirm_all: false, codes: true, file: Some(file) })
+                if preview_id == "vista" && file.file() == "ampliacion.slines")
     }),
     ("request", |a| {
         matches!(
             a,
             Action::Request(payload::Request {
                 position: 12,
-                codes: true
-            })
+                codes: true,
+                file: Some(file),
+            }) if file.file() == "solicitud.slines"
         )
     }),
     (
@@ -244,20 +245,33 @@ fn ipc_golden_every_action_reads_its_tag_and_fields() {
     assert_eq!(names.len(), ACTIONS.len());
 }
 
-/// `codes` es el único campo con valor por omisión.
+/// `codes` y `file` son los únicos campos con valor por omisión: sin ellos la
+/// salida va a un archivo y el diálogo no propone ningún nombre.
 #[test]
 fn ipc_golden_action_without_codes_reads_codes_false() {
     assert!(matches!(
         parse(r#"{"type":"commit","preview_id":"x","confirm_all":false}"#).unwrap(),
-        Action::Commit(payload::Commit { codes: false, .. })
+        Action::Commit(payload::Commit {
+            codes: false,
+            file: None,
+            ..
+        })
     ));
     assert!(matches!(
         parse(r#"{"type":"decide","preview_id":"x","approve":false,"confirm_all":false}"#).unwrap(),
-        Action::Decide(payload::Decide { codes: false, .. })
+        Action::Decide(payload::Decide {
+            codes: false,
+            file: None,
+            ..
+        })
     ));
     assert!(matches!(
         parse(r#"{"type":"request","position":1}"#).unwrap(),
-        Action::Request(payload::Request { codes: false, .. })
+        Action::Request(payload::Request {
+            codes: false,
+            file: None,
+            ..
+        })
     ));
 }
 

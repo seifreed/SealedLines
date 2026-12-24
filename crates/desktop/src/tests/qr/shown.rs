@@ -57,19 +57,6 @@ fn qr_retry_of_a_stored_output_shows_the_same_codes() {
     assert_retry_shows_the_same_codes(&mut desk, &initial);
 }
 
-/// Fuente con un borrador de ocho mensajes largos y su entrega completa a la
-/// vista: demasiado para códigos. Devuelve el tique.
-fn oversized_ticket(desk: &mut Desk) -> String {
-    let texts: Vec<String> = (0..8)
-        .map(|number| format!("Texto ficticio {number} ").repeat(400))
-        .collect();
-    let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
-    desk.draft_of(&texts);
-    preview_id(desk.run(Action::PreviewInitial(PreviewInitial {
-        label: "Ejemplo".into(),
-        slots: (1..=8).collect(),
-    })))
-}
 /// Intenta mostrar como códigos la entrega de ese tique.
 fn commit_as_codes(desk: &mut Desk, ticket: String) -> (View, Vec<Value>) {
     capture(|| {
@@ -77,6 +64,7 @@ fn commit_as_codes(desk: &mut Desk, ticket: String) -> (View, Vec<Value>) {
             preview_id: ticket,
             confirm_all: true,
             codes: true,
+            file: None,
         }))
     })
 }
@@ -84,7 +72,7 @@ fn commit_as_codes(desk: &mut Desk, ticket: String) -> (View, Vec<Value>) {
 #[test]
 fn qr_output_too_large_for_codes_is_refused_with_its_limit() {
     let mut desk = Desk::unlocked(DesktopMode::Source);
-    let ticket = oversized_ticket(&mut desk);
+    let ticket = desk.oversized_ticket();
     let (view, events) = commit_as_codes(&mut desk, ticket);
     assert_eq!(view.error, Some(Refusal::CodesTooLarge));
     let refused = named(&events, "codes.rejected");
@@ -96,7 +84,7 @@ fn qr_output_too_large_for_codes_is_refused_with_its_limit() {
 #[test]
 fn qr_output_too_large_for_codes_reserves_nothing() {
     let mut desk = Desk::unlocked(DesktopMode::Source);
-    let ticket = oversized_ticket(&mut desk);
+    let ticket = desk.oversized_ticket();
     commit_as_codes(&mut desk, ticket);
     assert!(
         probe::store(&mut desk.controller)

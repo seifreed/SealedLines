@@ -65,6 +65,7 @@ fn share(desk: &mut Desk, ordinal: usize, name: &str, confirm_all: bool) -> (Cas
         preview_id: ticket,
         confirm_all,
         codes: false,
+        file: None,
     })));
     (case, file)
 }

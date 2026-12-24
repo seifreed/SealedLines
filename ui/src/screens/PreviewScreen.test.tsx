@@ -42,6 +42,7 @@ it("V17: compartir todo requiere confirmación adicional", async () => {
       type: "commit",
       preview_id: "ticket",
       confirm_all: true,
+      file: "entrega",
     }),
   );
 });
@@ -172,6 +173,7 @@ it("una ampliación avisa de que no prueba identidad y se puede autorizar o dene
         preview_id: "ticket",
         approve: true,
         confirm_all: false,
+        file: "ampliacion",
       },
       {
         type: "decide",
@@ -230,3 +232,31 @@ it("lo autorizado lo dice la proyección: la pantalla no lo deduce de lo que el 
   expect(cumulative.getAllByText("Ya autorizado")).toHaveLength(1);
   expect(cumulative.getAllByText("Solo tú")).toHaveLength(1);
 });
+
+it.each([
+  ["initial", "entrega"],
+  ["request", "solicitud"],
+  ["grant", "ampliacion"],
+] as const)(
+  "repetir una salida «%s» propone el nombre de su clase de archivo, no el de la entrega",
+  async (output, file) => {
+    // Al repetir, el propósito es el mismo para las tres: la clase de salida
+    // la dice el núcleo en `output`.
+    await show(
+      open(
+        { type: "preview", preview: previewOf({ purpose: "retry", output }) },
+        "source",
+      ),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Confirmar y elegir dónde guardar",
+      }),
+    );
+    await waitFor(() =>
+      expect(sent("commit")).toEqual([
+        { type: "commit", preview_id: "ticket", confirm_all: false, file },
+      ]),
+    );
+  },
+);

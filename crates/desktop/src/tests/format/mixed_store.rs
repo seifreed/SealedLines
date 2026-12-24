@@ -61,6 +61,7 @@ fn request_previous(desk: &mut Desk, accepted: &View) -> PathBuf {
     desk.run(Action::Request(Request {
         position,
         codes: false,
+        file: None,
     }));
     request
 }
@@ -77,6 +78,7 @@ fn source_grants_v1(desk: &mut Desk, request: PathBuf) -> (CaseView, PathBuf) {
         approve: true,
         confirm_all: false,
         codes: false,
+        file: None,
     })));
     (case, grant)
 }

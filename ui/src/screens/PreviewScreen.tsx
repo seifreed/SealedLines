@@ -10,13 +10,19 @@ import { pos } from "../lib/format";
 import type { Send } from "../state/useController";
 import type { Form } from "../state/useForms";
 
-/** La acción que confirma la revisión, según para qué se revisa. */
+/**
+ * La acción que confirma la revisión, según para qué se revisa. Si la
+ * salida va a un archivo lleva el nombre que se propone para él: el de
+ * `files` que corresponde a la clase de salida que dice el núcleo.
+ */
 export function outcome(
   preview: Preview,
   all: boolean,
   codes: boolean,
+  files: Messages["files"],
 ): Action {
-  const extra = codes ? { codes: true } : {};
+  const named = preview.output === null ? {} : { file: files[preview.output] };
+  const extra = codes ? { codes: true } : named;
   if (preview.purpose === "delivery")
     return { type: "accept_delivery", preview_id: preview.id };
   if (preview.purpose === "grant")
@@ -108,7 +114,7 @@ function PreviewActions({
   all: boolean;
   send: Send;
 }) {
-  const t = useMessages().preview;
+  const { preview: t, files } = useMessages();
   const delivery = preview.purpose === "delivery";
   const blocked = preview.all_visible && !all;
   return (
@@ -133,14 +139,14 @@ function PreviewActions({
       <button
         className="primary"
         disabled={blocked}
-        onClick={() => send(outcome(preview, all, false))}
+        onClick={() => send(outcome(preview, all, false, files))}
       >
         {delivery ? t.accept.delivery : t.accept.outgoing}
       </button>
       {!delivery && (
         <button
           disabled={blocked}
-          onClick={() => send(outcome(preview, all, true))}
+          onClick={() => send(outcome(preview, all, true, files))}
         >
           {t.codes}
         </button>
