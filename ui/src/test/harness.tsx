@@ -257,14 +257,13 @@ export function demoOf(
 export function rowOf(overrides: Partial<ReviewRow> = {}): ReviewRow {
   return {
     record: 1,
-    header: "3/4/26, 9:15 - ",
-    label: "Iris",
-    text: "Texto ficticio",
+    header: plain("3/4/26, 9:15 - "),
+    label: plain("Iris"),
+    text: plain("Texto ficticio"),
     barrier: false,
     warnings: [],
     truncated: false,
     lines: [1, 1],
-    marked: null,
     ...overrides,
   };
 }

@@ -5,6 +5,7 @@ import type { Format } from "../../i18n/format";
 import type { ReviewRow } from "../../ipc/types";
 import type { Send } from "../../state/useController";
 import { useCoreText } from "../../components/coreText";
+import { Segments } from "../../components/Segments";
 
 /** Número del registro y, si el origen las tiene, las líneas que ocupa. */
 function numbered(
@@ -26,10 +27,13 @@ function RecordTitle({ row }: { row: ReviewRow }) {
   return row.barrier ? format.text(t.barrier, { title }) : title;
 }
 
-/** Un registro del archivo: su texto, sus avisos y cómo marcarlo como barrera. */
+/**
+ * Un registro del archivo: su texto, sus avisos y cómo marcarlo como barrera.
+ * Cabecera, etiqueta y texto se pintan con los trozos del núcleo: aquí no se
+ * busca ningún carácter.
+ */
 export function ImportRow({ row, send }: { row: ReviewRow; send: Send }) {
   const t = useMessages().review;
-  const format = useFormat();
   const core = useCoreText();
   // Cada fila repite el mismo botón: su descripción dice de qué registro es.
   const title = useId();
@@ -39,26 +43,13 @@ export function ImportRow({ row, send }: { row: ReviewRow; send: Send }) {
         <RecordTitle row={row} />
       </strong>
       <small>
-        {row.header} {row.label}
+        <Segments segments={row.header} />{" "}
+        {row.label && <Segments segments={row.label} />}
       </small>
       <p className="body" dir="auto">
-        {row.text}
+        <Segments segments={row.text} />
       </p>
       {row.truncated && <p className="warning">{t.truncated}</p>}
-      {row.marked && (
-        <details>
-          <summary>{t.invisible}</summary>
-          <p className="body">
-            {row.marked
-              .map((segment) =>
-                "code" in segment
-                  ? format.text(t.invisibleCode, { code: segment.code })
-                  : segment.text,
-              )
-              .join("")}
-          </p>
-        </details>
-      )}
       {row.warnings.map((warning) => (
         <p className="warning" key={warning}>
           {core.warning(warning)}

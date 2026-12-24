@@ -73,7 +73,6 @@ export const review: Catalog["review"] = {
   barrier: "{title} · Hesia",
   truncated:
     "Ikuspegia luzeragatik mugatuta. Erregistro hau hesi bat da; fitxategia ez da moztu.",
-  invisible: "Ikusi karaktere ikusezinak kode gisa",
   invisibleCode: "[{code}]",
   markBarrier: "Markatu gertaera edo eranskin gisa",
   previous: "Aurrekoa",

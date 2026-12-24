@@ -2,9 +2,7 @@
 use super::{segment::Segment, text::ImportWarning};
 use sealedlines_protocol::{
     TEXT_LIMIT,
-    transcript::{
-        DateOrder as CoreDateOrder, ImportSession, Profile as CoreProfile, Record, Warning,
-    },
+    transcript::{DateOrder as CoreDateOrder, ImportSession, Profile as CoreProfile, Record},
 };
 use serde::Serialize;
 
@@ -73,12 +71,14 @@ impl RangeBounds {
 pub struct ReviewRow {
     /// Número del registro, desde 1.
     pub record: usize,
-    /// Cabecera tal como está en el archivo.
-    pub header: String,
-    /// Nombre del participante, si lo hay.
-    pub label: Option<String>,
-    /// Texto, recortado si es largo.
-    pub text: String,
+    /// Cabecera del registro en el archivo, con sus caracteres invisibles
+    /// ya señalados.
+    pub header: Vec<Segment>,
+    /// Nombre del participante, si lo hay, señalado igual.
+    pub label: Option<Vec<Segment>>,
+    /// Texto, recortado si es largo y señalado igual. El carácter invisible
+    /// no cruza por ninguno de los tres campos: solo su código.
+    pub text: Vec<Segment>,
     /// No puede entrar en un tramo.
     pub barrier: bool,
     /// Avisos del registro.
@@ -88,9 +88,6 @@ pub struct ReviewRow {
     /// Primera y última línea del archivo que ocupa el registro; nulo si la
     /// fuente no tiene líneas que citar.
     pub lines: Option<(usize, usize)>,
-    /// El texto de `text` con cada carácter invisible o bidireccional
-    /// sustituido por su código; nulo si el registro no lleva el aviso.
-    pub marked: Option<Vec<Segment>>,
 }
 impl ReviewRow {
     /// Fila de revisión del registro `index` (desde 0), con el texto acotado.
@@ -101,14 +98,11 @@ impl ReviewRow {
             .text
             .get(..record.text.floor_char_boundary(TEXT_LIMIT))
             .unwrap_or_default();
-        let text = shown.to_owned();
-        let invisible = record.warnings.contains(&Warning::Invisible);
         Self {
             record: index + 1,
-            header: record.header.clone(),
-            label: record.label.clone(),
-            marked: invisible.then(|| Segment::split(&text)),
-            text,
+            header: Segment::split(&record.header),
+            label: record.label.as_deref().map(Segment::split),
+            text: Segment::split(shown),
             truncated: shown.len() < record.text.len(),
             barrier: record.is_barrier(),
             warnings: record.warnings.iter().map(ImportWarning::from).collect(),

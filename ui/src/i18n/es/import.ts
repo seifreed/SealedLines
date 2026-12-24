@@ -73,7 +73,6 @@ export const review = {
   barrier: "{title} · Barrera",
   truncated:
     "Vista limitada por longitud. Este registro es una barrera; no se ha recortado el archivo.",
-  invisible: "Ver caracteres invisibles como códigos",
   /** Cómo se escribe, dentro del texto, el código de un carácter invisible. */
   invisibleCode: "[{code}]",
   markBarrier: "Marcar como evento o adjunto",

@@ -66,7 +66,9 @@ const SCREENS: Record<Screen["type"], View[]> = {
         date_question: [3, 4],
         rows: [
           rowOf({
-            marked: [{ text: "Texto" }, { code: "U+200B" }],
+            header: [{ code: "U+200E" }, { text: "3/4/26, 9:15 - " }],
+            label: [{ text: "Ir" }, { code: "U+202E" }, { text: "is" }],
+            text: [{ text: "Texto" }, { code: "U+200B" }],
             truncated: true,
             warnings: ["edited"],
           }),

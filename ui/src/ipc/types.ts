@@ -133,19 +133,21 @@ export interface RangeBounds {
   first: number;
   last: number;
 }
-/** Un registro del archivo importado, tal como se revisa antes de fijar el tramo. */
+/**
+ * Un registro del archivo importado, tal como se revisa antes de fijar el
+ * tramo. Cabecera, etiqueta y texto llegan ya partidos: un carácter invisible
+ * o bidireccional solo cruza como su código.
+ */
 export interface ReviewRow {
   record: number;
-  header: string;
-  label: string | null;
-  text: string;
+  header: Segment[];
+  label: Segment[] | null;
+  text: Segment[];
   barrier: boolean;
   warnings: ImportWarning[];
   truncated: boolean;
   /** Primera y última línea del archivo; nulo si la fuente no las tiene. */
   lines: [number, number] | null;
-  /** `text` con cada carácter invisible o bidireccional ya señalado; nulo si no lleva el aviso. */
-  marked: Segment[] | null;
 }
 /** Por qué no se pudo leer el archivo elegido como conversación. */
 export type ImportReason =
