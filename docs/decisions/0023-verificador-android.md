@@ -49,7 +49,7 @@ Consultadas el 2026-12-23 en su registro oficial.
 
 - `Cargo.lock` añade `jni` 0.22.5, `jni-macros`, `simd_cesu8`, `simdutf8`, `android_system_properties` y `windows-link`. Solo los enlaza `sealedlines-mobile`; el ejecutable de escritorio no cambia.
 - `minSdk` 29: `SessionConfiguration` de `camera2` y el tema claro/oscuro del sistema existen sin bibliotecas de compatibilidad desde Android 10.
-- El filtro «Abrir con» solo actúa cuando el proveedor del archivo expone un nombre acabado en `.slines`; en otro caso se usa «Abrir un archivo».
+- «Abrir con» ofrece la aplicación cuando la ruta del documento acaba en `.slines` y, si la ruta no lleva nombre, cuando su tipo es `application/octet-stream` (ver la revisión de la sexta auditoría). En cualquier otro caso se usa «Abrir un archivo».
 - La APK de depuración va firmada con la clave de depuración local de Android, distinta en cada equipo: dos compilaciones no son idénticas byte a byte. No hay variante de distribución ni certificado; no se publica en ninguna tienda.
 - El lector `rqrr` no leyó en el emulador un código visto muy en oblicuo y sí de frente. No se ha probado con la cámara de un teléfono real ni con una pantalla real.
 
@@ -252,7 +252,7 @@ Para comprobar H6 a mano se volcó el montón de Java de la aplicación tras vol
 | Subclases de `EditText` y `Spinner` con `getAutofillType()` sin tipo    | Dos clases de vista para lo mismo, y una vista rellenable añadida más tarde volvería a abrir sesión |
 | `AutofillManager.cancel()` al enfocar                                   | Llega tarde: la estructura ya se ha entregado                                                |
 
-La captura de contenido del sistema no recibe nada: con `FLAG_SECURE` la plataforma no abre sesión (`dumpsys content_capture`: sin sesiones con el veredicto delante). El asistente tampoco: para una ventana segura la plataforma no copia la jerarquía.
+La captura de contenido del sistema no recibió nada en el emulador: con el veredicto delante, `dumpsys content_capture` muestra el servicio del sistema conectado (Android System Intelligence) y «no sessions». Esa comprobación no aísla el motivo: ese servicio solo atiende a una lista de 17 paquetes en la que la aplicación no está, y eso basta para que no haya sesión. Que una ventana con `FLAG_SECURE` quede además fuera de la captura de contenido, y que el asistente no reciba la jerarquía de una ventana segura, es comportamiento descrito de la plataforma que aquí no se ha ejecutado: haría falta un servicio de captura y un asistente de prueba que sí atendieran a la aplicación.
 
 ### Una pantalla que se cierra tarde no vacía el núcleo de su sucesora
 
@@ -276,3 +276,86 @@ Con la 2.0.0 en modo AOSP, el código actual cambiaría en 714 líneas (379 sin 
 - A mano, en el mismo emulador y con `examples/interop/01-inicial.slines`: veredicto, referencia escrita y cotejada, otra aplicación delante y vuelta (el veredicto sigue), «atrás». Volcado del montón de Java con recolección previa (`am dumpheap -g`): con el veredicto delante aparecen el mensaje, la referencia del recibo y la escrita; en el inicio, con la actividad viva, ninguna de las tres aparece en ninguna codificación (antes de corregir el autorrelleno seguían el mensaje y la referencia del recibo, retenidos por la estructura entregada). `dumpsys autofill` no registra ninguna petición nueva de la aplicación.
 - `sh scripts/android.sh --lint`, sin supresiones.
 - Sin ejecutar o sin resultado útil: en un emulador de Android 13 (API 33) pasan 61 de 66 y se omite 1; fallan cuatro pruebas de `ScanScreenTest` porque no llegan imágenes de la cámara, igual que con el código anterior a esta revisión en ese mismo emulador. No se ha mirado la memoria nativa (núcleo Rust, cachés de texto de la plataforma), ni un teléfono real, ni otro servicio de autorrelleno que el del emulador, ni Android 10 a 12, 14, 16 y 17.
+
+## Revisión del 2026-12-24: sexta auditoría
+
+La auditoría de `planning/AUDITORIA-6-JS.md` puso a la aplicación un 9,5 con un hallazgo que bloquea (3), uno menor (4) y uno opcional (11), todos razonados sin ejecutar. Esta revisión los reproduce en un emulador, los corrige y resuelve lo que quedó sin resultado en la anterior: las pruebas de la pantalla de lectura en Android 13. Lo que sigue sustituye a lo que arriba se contradiga.
+
+### Un permiso de cámara interrumpido no es un permiso denegado (3)
+
+Cuando la petición de permiso se retira sin que la persona conteste, Android entrega a la actividad una respuesta sin resultados. `MainActivity` la trataba como una denegación: volvía al inicio con el aviso «No hay permiso para usar la cámara» y, al volver al inicio, dejaba sin vigencia la petición en curso.
+
+Orden real de las llamadas, registrado en un emulador de Android 15 con la aplicación recién instalada (sin permiso), la petición de permiso delante y un «Abrir con» de `01-inicial.slines` enviado en ese momento (la actividad es `singleTask`, así que el sistema retira el diálogo):
+
+1. `onNewIntent` con el `ACTION_VIEW`: empieza la comprobación del archivo.
+2. `onRequestPermissionsResult` con cero resultados.
+3. `onResume`.
+
+Con el código anterior el paso 2 invalidaba la comprobación del paso 1: la pantalla quedaba en el inicio con el aviso de permiso denegado y el archivo recién abierto no llegaba a dar veredicto. La segunda consecuencia que la auditoría daba por razonada es, por tanto, la que ocurre. Lo mismo pasa sin «Abrir con» si se pide el permiso dos veces seguidas: la plataforma responde a la segunda petición con cero resultados mientras la primera sigue delante (en el emulador, `Activity: Can request only one set of permissions at a time`).
+
+Ahora una respuesta sin resultados no cambia nada: nadie ha contestado. La pantalla sigue como esté, también si ya comprueba el archivo que interrumpió la petición. Una denegación de verdad llega con su resultado y sigue dando el aviso.
+
+### El «Abrir con» que el sistema repite desde la lista de recientes (4)
+
+Si la aplicación se abrió con «Abrir con» y la persona la cierra con «atrás», la tarea sigue en la lista de recientes con ese `ACTION_VIEW` como origen. Al elegirla, el sistema crea la actividad otra vez con el mismo documento y la marca `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY` (en el emulador, `flags=0x10100000` y sin estado guardado). Con el código anterior reaparecía el veredicto que la persona había cerrado (el proveedor de pruebas sigue dejando leer el documento); con un proveedor que retira el permiso habría aparecido «No se pudo abrir ese archivo» sin que nadie hubiera pedido abrir nada.
+
+`MainActivity` no abre un `ACTION_VIEW` que lleva esa marca: ya se atendió. La aplicación empieza en el inicio, sin aviso. Volver a una aplicación que no se cerró no pasa por aquí: no hay actividad nueva ni documento repetido, y el veredicto sigue en memoria como describe la revisión anterior.
+
+### «Abrir con» por nombre y por tipo (11)
+
+El filtro era un único `pathPattern=".*\\.slines"`. En ese lenguaje de patrones cada `.*` llega solo hasta la primera aparición del carácter siguiente, así que el patrón solo casaba rutas con un único punto: ni `mi.entrega.slines` ni una carpeta `com.example.app`. Tampoco hay ruta que casar cuando el proveedor entrega el documento con un número (`/document/1234`, el adjunto de una mensajería).
+
+Ahora hay tres filtros, todos de documentos entregados por otra aplicación (`content:`):
+
+| Filtro                                   | Casa                                                                                   |
+| ---------------------------------------- | -------------------------------------------------------------------------------------- |
+| Nombre, con cualquier tipo               | Rutas acabadas en `.slines` con uno a ocho puntos en total, carpetas incluidas          |
+| Nombre, sin tipo                         | Las mismas rutas cuando el proveedor no declara tipo (un filtro con tipo no las casa)   |
+| Tipo `application/octet-stream`, sin ruta | Cualquier documento de tipo desconocido, que es como llega un `.slines` sin nombre      |
+
+| Alternativa                                   | Por qué no                                                                                                    |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `android:pathSuffix=".slines"`                | Solo existe desde Android 12; en Android 10 y 11 se ignora y Lint lo marca con la API mínima 29               |
+| Un tipo propio (`application/vnd.…`)          | Ningún proveedor lo asigna: el tipo sale de la extensión, y Android no conoce `.slines`                        |
+| Aceptar `*/*` sin ruta                        | La aplicación se ofrecería para cualquier archivo del teléfono                                                 |
+
+Consecuencia: la aplicación aparece en «Abrir con» para cualquier archivo de tipo desconocido, no solo para entregas. Lo que no es una entrega da «Entrega no válida» con su código y nada más. Una ruta con más de ocho puntos y un tipo que no sea el desconocido sigue sin ofrecerse; queda «Abrir un archivo».
+
+### Solo se lee lo que otra aplicación entrega
+
+Hallado en el repaso. La actividad está exportada y un `Intent` explícito no pasa por los filtros: otra aplicación podía nombrarle una ruta `file:` o un recurso, que `ContentResolver.openInputStream` abre con los permisos de SealedLines Verify, no con los de quien la nombra. La aplicación no guarda nada y solo enseña lo que verifica como entrega, así que no había dato que sacar, pero leer rutas elegidas por otro no es una función de la aplicación. `MainActivity.open` solo lee direcciones `content:`; cualquier otra es «No se pudo abrir ese archivo». La prueba deja una entrega válida en la caché de la propia aplicación y se la nombra por su ruta: antes daba «Entrega comprobada».
+
+### Las pruebas de lectura en Android 13 fallaban por la cámara del emulador
+
+La revisión anterior dejó sin resultado útil cuatro pruebas de `ScanScreenTest` en un emulador de Android 13 («no llegan imágenes de la cámara»). No es un defecto de la aplicación en Android 13:
+
+- Con la cámara trasera `-camera-back emulated`, la misma APK pasa en la imagen de Android 13 (`system-images;android-33;google_apis;arm64-v8a`) todas las pruebas, las seis de `ScanScreenTest` incluidas.
+- Con `-camera-back virtualscene` en esa misma imagen fallan cinco de las seis. El servicio de cámara del sistema descarta todos los búferes antes de que lleguen a ninguna aplicación: `logcat` repite `Camera3-Stream: returnBuffer: Stream 0: timestamp -15969146 is not increasing. Prev timestamp -15969146` para los dos destinos de la sesión (más de 5.000 líneas en una ejecución). La escena virtual de esa imagen entrega siempre la misma marca de tiempo, negativa.
+- Una lectura directa con `camera2`, sin ninguna clase de la aplicación (`CameraProbe`, en las pruebas), tampoco recibe de esa cámara las tres imágenes que espera en 20 segundos, y sí las recibe con la cámara `emulated`.
+- La escena virtual no falla en todas las imágenes: en la de Android 15, con `-camera-back virtualscene`, `ScanScreenTest` pasa entero (sonda incluida) y `logcat` no tiene ninguna de esas líneas.
+
+`ScanScreenTest` hace ahora esa lectura directa antes de sus pruebas, una vez por ejecución. Si la cámara del dispositivo no entrega imágenes a nadie, las seis fallan con un mensaje que lo dice y que nombra la escena virtual de Android 13; no se omiten ni se dan por buenas. Si la lectura directa recibe imágenes y la aplicación no, el fallo sigue siendo «no llegan imágenes de la cámara» y solo puede ser suyo. La sonda usa un único destino y la aplicación dos (vista previa y análisis): una cámara que fallara solo con dos destinos se seguiría viendo como fallo de la aplicación.
+
+### Captura de contenido: lo que se comprobó y lo que no
+
+La revisión anterior decía que con `FLAG_SECURE` la plataforma no abre sesión de captura de contenido. Se repitió con el veredicto delante y la frase de arriba queda corregida: no hay sesión, pero el emulador no permite saber si es por `FLAG_SECURE` o porque el servicio no atiende a la aplicación.
+
+### Otros cambios del repaso
+
+- El mensaje de una espera agotada en las pruebas en dispositivo («… no llegó a …; hay «…»») se escribía antes de esperar y enseñaba el texto del principio, no el que había al fallar. Ahora se escribe al agotarse el plazo.
+- En la lista de recientes la tarjeta de la aplicación sale en blanco con el veredicto abierto: comprobado en el emulador de Android 15 con una captura de esa lista.
+
+### Pruebas de la revisión
+
+- JVM, `testDebugUnitTest`: 224 pruebas, sin cambios.
+- Dispositivo, `sh scripts/android.sh --device` con `ANDROID_SERIAL`, en dos emuladores propios sin ventana y con `-camera-back emulated`: Android 15 (API 35, ARM64) y Android 13 (API 33, ARM64). En cada uno, 79 pruebas, 78 ejecutadas y 1 omitida por versión, sin fallos. Son 13 más que en la revisión anterior:
+  - `MainActivityTest` (6): la respuesta de permiso sin resultados en el inicio, con un archivo comprobándose (el núcleo retenido hasta después) y con un veredicto delante; el «Abrir con» repetido desde recientes con un documento legible y con uno que el proveedor ya no tiene; y la ruta `file:` de una entrega válida guardada en la caché de la aplicación.
+  - `OpenWithTest` (7): pregunta al gestor de paquetes del dispositivo (`cmd package resolve-activity`, categoría `DEFAULT`, limitado a la aplicación) por rutas con uno a ocho puntos, con tipo y sin él, por una con nueve (que solo se ofrece por el tipo desconocido), por documentos sin nombre de tipo desconocido, y por lo que no debe ofrecerse: otros tipos, otros nombres, `file:` y `https:`.
+- Cada corrección se comprobó al revés en el emulador de Android 15, con las pruebas nuevas y el código anterior: fallan las 3 del permiso (el aviso de permiso denegado en lugar de «Comprobando»), las 2 de recientes, 3 de `OpenWithTest` (varios puntos, sin tipo y sin nombre) y la de la ruta `file:`.
+- A mano, en el emulador de Android 15, con la APK y el proveedor de documentos de las pruebas instalados por `adb`, antes y después de corregir:
+  - Permiso: aplicación recién instalada, «Leer códigos con la cámara», diálogo de permiso delante y `am start -a android.intent.action.VIEW` con `01-inicial.slines`. Antes: inicio con el aviso de permiso denegado. Después: «Entrega comprobada» con la referencia de `esperado.json`. El orden de llamadas es el de arriba en los dos casos.
+  - Recientes: «Abrir con», «atrás» dos veces, lista de recientes y toque en la tarjeta. Antes: el veredicto otra vez. Después: inicio sin aviso.
+  - Dos peticiones de permiso seguidas, desde una prueba temporal que no se conserva: la plataforma avisa de la segunda y el inicio sigue sin aviso.
+- Cámara: `ScanScreenTest` en la imagen de Android 13 con `-camera-back virtualscene`, antes de añadir la sonda (5 fallos de 6) y después (6 de 6 con el mensaje de la cámara del dispositivo).
+- `sh scripts/android.sh --lint`, sin supresiones.
+- Sin ejecutar: un teléfono real y su cámara; Android 10 a 12, 14, 16 y 17 (no hay imagen instalada en este equipo; los filtros de «Abrir con» y la marca de recientes se han probado en 13 y 15); el orden de las llamadas del permiso interrumpido en Android 13 (allí solo las pruebas); un proveedor real que retire el permiso del documento al cerrarse la pantalla (se prueba con uno que dice no tener el documento); aplicaciones reales de mensajería o de archivos como origen de «Abrir con».
