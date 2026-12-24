@@ -5,9 +5,11 @@
 //!
 //! Nada de lo que llegue por la frontera provoca comportamiento indefinido
 //! que este lado pueda evitar: un puntero nulo con longitud, una longitud que
-//! no cabe en memoria, un texto que no es UTF-8 y un pánico del núcleo se
-//! responden con [`verifier::INTERNAL`], el rechazo `MOBILE_INTERNAL` que la
-//! interfaz ya conoce. Ninguna función devuelve un puntero nulo.
+//! no cabe en memoria y un texto que no es UTF-8 se responden con
+//! [`verifier::INTERNAL`], el rechazo `MOBILE_INTERNAL` que la interfaz ya
+//! conoce. Es también lo que responde el núcleo si una operación falla a
+//! medias, tras olvidar la sesión: esa regla es suya, la misma en Android.
+//! Ninguna función devuelve un puntero nulo.
 use sealedlines_verifier as verifier;
 use std::{
     ffi::{CString, c_char},
@@ -25,13 +27,12 @@ fn handed(json: String) -> *mut c_char {
         .into_raw()
 }
 
-/// Respuesta de `action`. Un pánico no cruza la frontera: se olvida la sesión,
-/// que pudo quedar a medias, y se responde con el rechazo interno.
+/// Respuesta de `action`, o el rechazo interno si no da ninguna. El núcleo ya
+/// contiene sus propios fallos y olvida la sesión que dejaron a medias; lo
+/// que se contiene aquí es un pánico de esta frontera, que no toca la sesión
+/// y tampoco puede cruzar a C.
 fn guarded(action: impl FnOnce() -> Option<String> + UnwindSafe) -> *mut c_char {
-    let json = catch_unwind(action).unwrap_or_else(|_| {
-        verifier::reset();
-        None
-    });
+    let json = catch_unwind(action).unwrap_or_default();
     handed(json.unwrap_or_else(|| verifier::INTERNAL.to_owned()))
 }
 

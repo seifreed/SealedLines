@@ -7,6 +7,11 @@
 //! las funciones nativas con el nombre que busca la máquina virtual; no hay
 //! ningún bloque `unsafe`. Las reglas y el JSON de cada respuesta son de
 //! `sealedlines-verifier`, el mismo núcleo que enlaza el verificador de iOS.
+//!
+//! Lo que llega como excepción de Java es lo que falla al traducir los
+//! tipos (una matriz o una cadena que la máquina virtual no entrega). Un
+//! fallo del núcleo a media operación no: el núcleo lo contiene, olvida la
+//! sesión y responde con el rechazo `MOBILE_INTERNAL`, igual que en iOS.
 use jni::{
     EnvUnowned,
     errors::{Error, ThrowRuntimeExAndDefault},
@@ -86,3 +91,6 @@ pub extern "system" fn compare<'caller>(
 pub extern "system" fn reset<'caller>(_env: EnvUnowned<'caller>, _class: JClass<'caller>) {
     verifier::reset();
 }
+
+#[cfg(test)]
+mod tests;

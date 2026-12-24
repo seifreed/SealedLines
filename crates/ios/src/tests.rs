@@ -265,15 +265,18 @@ fn reference_that_is_not_utf8_is_rejected() {
     );
 }
 
+/// Un pánico de la frontera no cruza a C. No pasó por el núcleo, así que la
+/// sesión sigue en pie; la que deja a medias un fallo del núcleo la olvida él
+/// (`sealedlines-verifier`, `failed_operation_forgets_the_session`).
 #[test]
-fn panic_does_not_cross_and_forgets_the_session() {
+fn panic_of_the_boundary_does_not_cross() {
     let _turn = process();
     open(INITIAL);
     let answer = guarded(|| panic!("fallo de prueba"));
     assert_eq!(taken(answer), verifier::INTERNAL);
     assert_eq!(
         compare(RECEIPT_ID.as_bytes()),
-        contract!("compared-unavailable.json")
+        contract!("compared-matched.json")
     );
 }
 

@@ -5,28 +5,32 @@
 //!
 //! Lo enlazan el puente JNI de Android y la frontera de C de iOS, que solo
 //! traducen los tipos de su plataforma: las dos dan el mismo JSON porque lo
-//! escribe este crate. Las reglas viven en [`session`].
+//! escribe este crate. Las reglas viven en [`session`], y la de qué ocurre
+//! si una operación falla a medias, en [`answered`].
 #![forbid(unsafe_code)]
 mod session;
 
 use serde::Serialize;
 use session::Session;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::{
+    panic::{AssertUnwindSafe, catch_unwind},
+    sync::{Mutex, MutexGuard, PoisonError},
+};
 
 /// Bytes que la interfaz lee de un archivo como máximo: uno más que el
 /// límite del formato, para que el exceso lo rechace el dominio.
 pub const FILE_LIMIT: usize = session::FILE_LIMIT;
 /// Píxeles que admite el lector de códigos en una imagen de cámara.
 pub const PIXEL_LIMIT: usize = session::PIXEL_LIMIT;
-/// Rechazo interno del verificador móvil: lo que responde la frontera de una
-/// plataforma cuando no puede atender una petición.
+/// Rechazo interno del verificador móvil: lo que responde este núcleo cuando
+/// no puede dar una respuesta (un fallo a media operación, una proyección
+/// que no se deja escribir) y lo que responde la frontera de una plataforma
+/// cuando no puede atender una petición.
 pub const INTERNAL: &str = r#"{"status":"rejected","code":"MOBILE_INTERNAL"}"#;
-/// Respuesta si una proyección no pudiera escribirse como JSON.
-const UNWRITABLE: &str = INTERNAL;
 
 /// Proyección como JSON para la interfaz.
 fn json(projection: &impl Serialize) -> String {
-    serde_json::to_string(projection).unwrap_or_else(|_| UNWRITABLE.to_owned())
+    serde_json::to_string(projection).unwrap_or_else(|_| INTERNAL.to_owned())
 }
 
 /// Una sesión de verificación que responde con el JSON de la interfaz.
@@ -55,30 +59,47 @@ impl Answers {
 /// Única sesión del proceso: vive en memoria y se vacía con [`reset`].
 static CURRENT: Mutex<Option<Answers>> = Mutex::new(None);
 
-/// Sesión en curso. Un hilo que fallara con el candado tomado no deja a los
-/// demás sin sesión: su estado sigue siendo coherente tras cada operación.
+/// Sesión en curso. El candado no llega a envenenarse, porque [`answered`]
+/// contiene el fallo de una operación antes de soltarlo; si lo hiciera, lo
+/// que guarda vale igual, y no deja a los demás hilos sin sesión.
 fn current() -> MutexGuard<'static, Option<Answers>> {
     CURRENT.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Respuesta de `operation` sobre la sesión del proceso.
+///
+/// Un fallo a media operación no sale de aquí como pánico, y esta es la
+/// única regla para las dos plataformas: se olvida la sesión, que pudo
+/// quedar a medias, y se responde con el rechazo interno. Por eso el estado
+/// que el fallo dejó no tiene que ser coherente: nadie vuelve a verlo.
+fn answered(operation: impl FnOnce(&mut Answers) -> String) -> String {
+    let mut current = current();
+    let session = current.get_or_insert_default();
+    catch_unwind(AssertUnwindSafe(|| operation(session))).unwrap_or_else(|_| {
+        *current = None;
+        INTERNAL.to_owned()
+    })
+}
+
 /// [`Answers::open_file`] sobre la sesión del proceso.
 pub fn open_file(bytes: &[u8]) -> String {
-    current().get_or_insert_default().open_file(bytes)
+    answered(|session| session.open_file(bytes))
 }
 
 /// [`Answers::scan_frame`] sobre la sesión del proceso.
 pub fn scan_frame(width: i64, height: i64, luma: &[u8]) -> String {
-    current()
-        .get_or_insert_default()
-        .scan_frame(width, height, luma)
+    answered(|session| session.scan_frame(width, height, luma))
 }
 
 /// [`Answers::compare`] sobre la sesión del proceso.
 pub fn compare(reference: &str) -> String {
-    current().get_or_insert_default().compare(reference)
+    answered(|session| session.compare(reference))
 }
 
 /// Olvida el recibo comprobado y la lectura en curso del proceso.
 pub fn reset() {
     *current() = None;
 }
+
+#[cfg(test)]
+mod tests;
