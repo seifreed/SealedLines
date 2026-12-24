@@ -54,3 +54,14 @@ fn each_decision_is_noted_once_and_unredacted() {
     assert_eq!(logged.len(), 7);
     assert!(!format!("{events:?}").contains("[redacted]"));
 }
+
+/// Solo la ventana principal, y solo mientras el núcleo tiene abierto el
+/// lector, cuenta como vista con el lector delante.
+#[test]
+fn only_the_main_window_with_the_reader_open_shows_the_reader() {
+    assert!(reader_is_shown("main", Some(true)));
+    assert!(!reader_is_shown("main", Some(false)));
+    assert!(!reader_is_shown("main", None));
+    assert!(!reader_is_shown("otra", Some(true)));
+    assert!(!reader_is_shown("", Some(true)));
+}

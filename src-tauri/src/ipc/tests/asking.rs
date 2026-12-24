@@ -1,38 +1,18 @@
 //! Auditoría 8, B1: mientras un diálogo nativo está abierto el candado del
 //! controlador está suelto. Revocar cierra el almacén en el acto, las
 //! acciones que protegen no esperan a la persona y las demás guardan turno.
-use super::super::*;
-use super::shared_over;
+use super::*;
 use crate::test_support::scratch;
 use sealedlines_desktop::{FileKind, payload::DialogLabel};
 use sealedlines_diagnostics::testing::{capture, named};
-use std::{path::Path, sync::mpsc::channel};
+use std::sync::mpsc::channel;
 
-/// Frase sintética del almacén de estas pruebas.
-const PHRASE: &str = "frase sintética de pruebas del diálogo";
 /// Margen para que otro hilo termine lo que no debe esperar a nadie.
 const SOON: Duration = Duration::from_secs(10);
 
-/// Una acción tal como llega de la interfaz.
-fn action(json: &str) -> Action {
-    serde_json::from_str(json).unwrap()
-}
 /// La acción que abre el diálogo de elegir una conversación.
 fn import() -> Action {
     action(r#"{"type":"import","filter":"Filtro ficticio"}"#)
-}
-
-/// Estado compartido con el almacén de la fuente recién creado y abierto.
-fn unlocked(root: &Path) -> Arc<Shared> {
-    let shared = Arc::new(shared_over(root.to_owned()));
-    run_action(&shared, action(r#"{"type":"select_mode","mode":"source"}"#)).unwrap();
-    let unlock = format!(r#"{{"type":"unlock","phrase":"{PHRASE}","confirmation":"{PHRASE}"}}"#);
-    assert!(!run_action(&shared, action(&unlock)).unwrap().locked);
-    shared
-}
-/// El almacén sigue abierto dentro del controlador.
-fn store_is_open(shared: &Shared) -> bool {
-    !shared.controller.lock().unwrap().view().locked
 }
 
 /// Diálogo de pega: mientras está «abierto» ocurre lo que la prueba diga, y
@@ -192,20 +172,43 @@ fn revocation_before_sleep_gives_up_after_its_patience_and_says_so() {
 }
 
 /// Solo se aguarda cuando el sistema espera a la aplicación: al suspender y
-/// al cerrar la sesión.
+/// al cerrar la sesión, en cualquier sistema.
 #[test]
 fn only_sleep_and_session_end_are_worth_waiting_for() {
-    for waited in [reason::SUSPEND, reason::SESSION_END] {
-        assert!(reason::system_waits(waited), "{waited}");
+    for host in [reason::Host::Windows, reason::Host::Other] {
+        for waited in [reason::SUSPEND, reason::SESSION_END] {
+            assert!(reason::patience(waited, host).is_some(), "{waited}");
+        }
+        for immediate in [
+            reason::WINDOW_CLOSED,
+            reason::SESSION_LOCK,
+            reason::SESSION_INACTIVE,
+            reason::MONITOR_LOST,
+            reason::DISPLAY_OFF,
+            reason::POWER_MONITOR,
+        ] {
+            assert_eq!(reason::patience(immediate, host), None, "{immediate}");
+        }
     }
-    for immediate in [
-        reason::WINDOW_CLOSED,
-        reason::SESSION_LOCK,
-        reason::SESSION_INACTIVE,
-        reason::MONITOR_LOST,
-        reason::DISPLAY_OFF,
-        reason::POWER_MONITOR,
-    ] {
-        assert!(!reason::system_waits(immediate), "{immediate}");
-    }
+}
+
+/// Auditoría 9, menor 1: el plazo cabe en lo que cada sistema concede.
+/// Windows da unos dos segundos al aviso de suspensión y retiene tres el
+/// cierre de sesión (`rightkit-power` 0.2.0); logind, cinco por omisión.
+#[test]
+fn patience_fits_in_what_each_system_grants() {
+    use reason::{Host, SESSION_END, SUSPEND, patience};
+    let within = |reason, host, granted: u64| {
+        patience(reason, host).is_some_and(|wait| wait < Duration::from_secs(granted))
+    };
+    assert!(within(SUSPEND, Host::Windows, 2));
+    assert!(within(SESSION_END, Host::Windows, 3));
+    assert!(within(SUSPEND, Host::Other, 5));
+    assert!(within(SESSION_END, Host::Other, 5));
+    let host = if cfg!(target_os = "windows") {
+        Host::Windows
+    } else {
+        Host::Other
+    };
+    assert_eq!(reason::HOST, host);
 }

@@ -21,7 +21,7 @@ pub(crate) fn start(app: &mut tauri::App, shared: Arc<Shared>) {
     let signal = shared.clone();
     // El monitor despierta a la aplicación con cada cambio; qué cambió se lee
     // después y decide si revoca. Hasta que el monitor queda registrado no
-    // hay nada que leer: el vigilante de `setup` lo atiende en su vuelta.
+    // hay nada que leer: el vigilante (`watchdog`) lo atiende en su vuelta.
     let power = rightkit_power::Power::spawn(move || {
         if let Some(watch) = handle.try_state::<PowerWatch>() {
             watch.attend(&handle, &signal);
@@ -33,7 +33,7 @@ pub(crate) fn start(app: &mut tauri::App, shared: Arc<Shared>) {
     power.on_suspending(move || signal.revoke(&handle, reason::SUSPEND));
     let ready = power.is_reading();
     shared.set_monitor_ready(ready);
-    // Si no arranca, el vigilante de `setup` lo anota como `session.monitor_lost`.
+    // Si no arranca, el vigilante lo anota como `session.monitor_lost`.
     if ready {
         monitor_ready();
     }
@@ -78,56 +78,88 @@ impl PowerWatch {
         self.power.is_reading()
     }
 
-    /// Atiende lo que el monitor tenga pendiente: revoca por lo que dice que
-    /// la persona deja el equipo y contesta a los avisos que el sistema
-    /// espera. Lo llaman el propio monitor, en cuanto algo cambia, y el
-    /// vigilante cada segundo; cada aviso lo recibe uno solo de los dos.
+    /// Atiende lo que el monitor tenga pendiente ([`attend_events`]). Lo
+    /// llaman el propio monitor, en cuanto algo cambia, y el vigilante cada
+    /// segundo; cada aviso lo recibe uno solo de los dos.
     pub(crate) fn attend(&self, handle: &tauri::AppHandle, shared: &Shared) {
-        use rightkit_power::Event;
         use std::sync::atomic::Ordering;
-        for event in self.power.events() {
-            if let Some(reason) = revoking_reason(&event) {
-                shared.revoke(handle, reason);
-            }
-            // El sistema espera la respuesta a estos dos. La suspensión la
-            // revocó su aviso inmediato y el cierre de sesión se acaba de
-            // revocar: en los dos casos `revoke` aguardó, con su plazo, a
-            // que una acción en curso soltara el controlador. Si el plazo
-            // se agotó consta como `session.revoke_pending`.
-            let acknowledged = match event {
-                Event::Suspending(ack) => {
-                    ack.done();
-                    Some("suspending")
-                }
-                Event::EndingSession(ack) => {
-                    ack.done();
-                    Some("ending_session")
-                }
-                _ => None,
-            };
-            if let Some(kind) = acknowledged {
-                tracing::debug!(target: crate::LOG_TARGET,
-                    event_name = "session.power_event_acknowledged",
-                    kind,
-                    "Aviso del sistema atendido"
-                );
-            }
-        }
         let is_off = self.power.conditions().display_off;
         let was_off = self.display_off.swap(is_off, Ordering::SeqCst);
-        if display_went_off(was_off, is_off) {
-            shared.revoke(handle, reason::DISPLAY_OFF);
-        }
+        let display = Display { was_off, is_off };
+        attend_events(self.power.events(), display, |reason| {
+            shared.revoke(handle, reason);
+        });
     }
 }
 
+/// Las pantallas, la última vez que se miró y ahora.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[derive(Clone, Copy)]
+pub(crate) struct Display {
+    /// Estaban apagadas la última vez.
+    pub(crate) was_off: bool,
+    /// Están apagadas ahora.
+    pub(crate) is_off: bool,
+}
+
+/// Atiende los avisos del monitor en su orden: revoca por lo que dice que la
+/// persona deja el equipo ([`revoking_reason`]) y contesta a los avisos que
+/// el sistema espera. Después revoca si las pantallas acaban de apagarse.
+///
+/// El sistema aguarda la respuesta a la suspensión y al cierre de sesión, y
+/// la respuesta sale siempre después de revocar: la suspensión la revocó su
+/// aviso inmediato (`on_suspending`) y el cierre de sesión se revoca aquí,
+/// antes de contestar. En los dos casos `revoke` aguardó, con su plazo, a
+/// que una acción en curso soltara el controlador; si el plazo se agotó
+/// consta como `session.revoke_pending`.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+pub(crate) fn attend_events(
+    events: impl IntoIterator<Item = rightkit_power::Event>,
+    display: Display,
+    mut revoke: impl FnMut(&'static str),
+) {
+    use rightkit_power::Event;
+    for event in events {
+        if let Some(reason) = revoking_reason(&event) {
+            revoke(reason);
+        }
+        let acknowledged = match event {
+            Event::Suspending(ack) => {
+                ack.done();
+                Some("suspending")
+            }
+            Event::EndingSession(ack) => {
+                ack.done();
+                Some("ending_session")
+            }
+            _ => None,
+        };
+        if let Some(kind) = acknowledged {
+            tracing::debug!(target: crate::LOG_TARGET,
+                event_name = "session.power_event_acknowledged",
+                kind,
+                "Aviso del sistema atendido"
+            );
+        }
+    }
+    if display_went_off(display.was_off, display.is_off) {
+        revoke(reason::DISPLAY_OFF);
+    }
+}
+
+/// La vigilancia de Linux corre en un hilo propio, no en una tarea del
+/// entorno asíncrono: antes de suspender, `revoke` aguarda hasta su plazo a
+/// que una acción en curso suelte el controlador, y esa espera ocupa el hilo
+/// que la hace. En el suyo no retiene a nadie más, y el retraso de la
+/// suspensión no se suelta hasta que `revoke` vuelve.
 #[cfg(target_os = "linux")]
 pub(crate) fn start(app: &mut tauri::App, shared: Arc<Shared>) {
     let handle = app.handle().clone();
-    tauri::async_runtime::spawn(async move {
+    std::thread::spawn(move || {
         let ready = || shared.set_monitor_ready(true);
         let revoke = |reason: &'static str| shared.revoke(&handle, reason);
-        watch_session(&shared, logind::watch_linux(ready, &revoke), &revoke).await;
+        let watching = watch_session(&shared, logind::watch_linux(ready, &revoke), &revoke);
+        tauri::async_runtime::block_on(watching);
     });
 }
 

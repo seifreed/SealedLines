@@ -1,6 +1,14 @@
 //! Cámara de la vista web: solo se concede mientras el núcleo tiene abierto el
 //! lector de códigos. Cualquier otro permiso de la vista web se deniega.
+use crate::ipc::MAIN_WINDOW;
 use tauri::webview::{PermissionKind, PermissionResponse};
+
+/// La vista que pide un permiso tiene delante el lector de códigos: es la
+/// ventana principal y el núcleo dice que lo tiene abierto. `reader` es lo
+/// que dice el núcleo, o `None` si el estado compartido aún no existe.
+pub(crate) fn reader_is_shown(label: &str, reader: Option<bool>) -> bool {
+    label == MAIN_WINDOW && reader == Some(true)
+}
 
 /// Decide una petición de permiso de la vista web. `reader_open` lo fija el
 /// núcleo: la interfaz no puede abrir la cámara por su cuenta.

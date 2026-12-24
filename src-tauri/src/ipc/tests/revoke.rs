@@ -1,6 +1,5 @@
 //! Revocación de la sesión: cierra el almacén con el candado libre, ocupado o envenenado.
-use super::super::*;
-use super::shared_over;
+use super::*;
 use crate::test_support::scratch;
 use sealedlines_diagnostics::testing::{capture, named};
 

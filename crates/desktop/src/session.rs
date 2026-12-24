@@ -93,7 +93,8 @@ fn ticket_issued(pending: &Pending) {
 fn stale_ticket() -> Failure {
     fail(UI_TICKET, Refusal::ReviewSelection)
 }
-fn locked() -> Failure {
+/// El almacén está bloqueado: el único rechazo que lo dice.
+pub(super) fn locked() -> Failure {
     fail(UI_LOCKED, Refusal::UnlockFirst)
 }
 /// La acción pertenece al otro modo.

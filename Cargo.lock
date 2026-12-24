@@ -3229,6 +3229,7 @@ dependencies = [
  "futures-util",
  "rfd",
  "rightkit-power",
+ "sealedlines-app",
  "sealedlines-desktop",
  "sealedlines-diagnostics",
  "sealedlines-qr",

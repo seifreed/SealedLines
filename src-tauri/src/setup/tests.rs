@@ -58,3 +58,92 @@ fn start_notes_version_and_platform_unredacted() {
     assert_eq!(started[0]["component"], "sealedlines");
     assert!(!logged_json(&events).contains("[redacted]"));
 }
+
+fn url(address: &str) -> Url {
+    Url::parse(address).unwrap()
+}
+
+/// Direcciones de la propia aplicación empaquetada, en cada plataforma.
+const OWN: [&str; 5] = [
+    "tauri://localhost",
+    "tauri://localhost/index.html",
+    "http://tauri.localhost/",
+    "http://tauri.localhost/index.html",
+    "http://tauri.localhost/assets/app.js?v=1#inicio",
+];
+/// El servidor local de la interfaz, tal como lo declara `devUrl`.
+const DEV_SERVER: [&str; 2] = ["http://127.0.0.1:1420", "http://127.0.0.1:1420/index.html"];
+/// Lo que nunca se admite: la red, nombres que se parecen al propio, otro
+/// esquema, otro puerto y los archivos del equipo.
+const FOREIGN: [&str; 16] = [
+    "https://tauri.localhost.ejemplo",
+    "http://tauri.localhost.ejemplo/",
+    "http://ejemplo.tauri.localhost/",
+    "https://tauri.localhost/",
+    "http://tauri.localhost:8080/",
+    "tauri://localhost.ejemplo",
+    "tauri://localhost:1420/",
+    "tauri://ejemplo/",
+    "http://localhost/",
+    "http://localhost:1420/",
+    "http://127.0.0.1/",
+    "http://127.0.0.1:1421/",
+    "https://127.0.0.1:1420/",
+    "https://ejemplo.invalid/",
+    "file:///etc/hosts",
+    "data:text/html,ficticio",
+];
+
+/// Auditoría 9, B3: la vista web navega solo dentro de la aplicación.
+#[test]
+fn packaged_application_navigates_only_within_itself() {
+    for own in OWN {
+        assert!(navigation_allowed(&url(own), false), "{own}");
+    }
+    for refused in FOREIGN.iter().chain(&DEV_SERVER) {
+        assert!(!navigation_allowed(&url(refused), false), "{refused}");
+    }
+}
+
+/// Al desarrollar se añade el servidor local de la interfaz, y nada más.
+#[test]
+fn development_build_adds_only_the_local_interface_server() {
+    for allowed in OWN.iter().chain(&DEV_SERVER) {
+        assert!(navigation_allowed(&url(allowed), true), "{allowed}");
+    }
+    for refused in FOREIGN {
+        assert!(!navigation_allowed(&url(refused), true), "{refused}");
+    }
+}
+
+/// El puerto admitido al desarrollar es el que declara `tauri.conf.json`.
+#[test]
+fn development_port_is_the_one_the_configuration_declares() {
+    let configuration = include_str!("../../tauri.conf.json");
+    let declared = format!(r#""devUrl": "http://127.0.0.1:{DEV_SERVER_PORT}""#);
+    assert!(configuration.contains(&declared));
+}
+
+/// Perder el foco tapa, recuperarlo destapa y destruir la ventana revoca.
+/// Moverla o cambiarla de tamaño no pide nada. (La petición de cierre, que
+/// revoca igual, lleva un objeto del sistema que una prueba no puede crear.)
+#[test]
+fn window_events_cover_uncover_and_revoke() {
+    use tauri::WindowEvent;
+    assert_eq!(
+        window_change(&WindowEvent::Focused(false)),
+        Some(WindowChange::Covered)
+    );
+    assert_eq!(
+        window_change(&WindowEvent::Focused(true)),
+        Some(WindowChange::Focused)
+    );
+    assert_eq!(
+        window_change(&WindowEvent::Destroyed),
+        Some(WindowChange::Closed)
+    );
+    let moved = WindowEvent::Moved(tauri::PhysicalPosition::new(0, 0));
+    let resized = WindowEvent::Resized(tauri::PhysicalSize::new(1, 1));
+    assert_eq!(window_change(&moved), None);
+    assert_eq!(window_change(&resized), None);
+}

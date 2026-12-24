@@ -126,21 +126,9 @@ fn positions(lines: &[Line]) -> Vec<u16> {
         })
         .collect()
 }
-fn revealed(lines: &[Line]) -> usize {
-    lines
-        .iter()
-        .filter(|line| matches!(line, Line::Revealed { .. }))
-        .count()
-}
-/// Posiciones que `lines` enseña.
-fn shown(lines: &[Line]) -> Vec<u16> {
-    lines
-        .iter()
-        .filter_map(|line| match line {
-            Line::Revealed { position, .. } => Some(*position),
-            Line::Private { .. } => None,
-        })
-        .collect()
+/// Cuántas posiciones enseña `lines`.
+fn shown(lines: &[Line]) -> usize {
+    revealed(lines).len()
 }
 /// Vista previa de la entrega del segundo de tres mensajes.
 fn initial_preview() -> PreviewView {
@@ -166,10 +154,7 @@ fn preview_columns_show_the_same_positions() {
     assert_eq!(positions(&preview.lines), positions(&preview.cumulative));
     // El recibo v2 tiene más posiciones que mensajes el tramo.
     assert!(preview.lines.len() > 3);
-    assert_eq!(
-        (revealed(&preview.lines), revealed(&preview.cumulative)),
-        (1, 1)
-    );
+    assert_eq!((shown(&preview.lines), shown(&preview.cumulative)), (1, 1));
 }
 /// Lo autorizado lo dice el núcleo: son las posiciones que el acumulado
 /// enseña, y la interfaz no las deduce de las líneas.
@@ -177,7 +162,7 @@ fn preview_columns_show_the_same_positions() {
 fn preview_authorized_is_what_the_cumulative_shows() {
     let preview = initial_preview();
     assert!(!preview.authorized.is_empty());
-    assert_eq!(preview.authorized, shown(&preview.cumulative));
+    assert_eq!(preview.authorized, revealed(&preview.cumulative));
 }
 /// El informe sigue contando solo los mensajes del tramo.
 #[test]
@@ -197,8 +182,5 @@ fn preview_columns_of_a_grant_show_the_new_and_the_cumulative() {
         panic!("Vista de consentimiento")
     };
     assert_eq!(positions(&preview.lines), positions(&preview.cumulative));
-    assert_eq!(
-        (revealed(&preview.lines), revealed(&preview.cumulative)),
-        (1, 2)
-    );
+    assert_eq!((shown(&preview.lines), shown(&preview.cumulative)), (1, 2));
 }

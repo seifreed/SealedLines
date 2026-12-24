@@ -282,8 +282,8 @@ fn own_codes_are_not_domain_codes() {
         assert!(REJECTIONS.iter().all(|rejection| rejection.code() != code));
         assert!(NOTICES.iter().all(|notice| notice.code() != code));
     }
-    assert!(crate::UNWRITABLE.contains(OWN_CODES[0]));
-    assert!(!crate::UNWRITABLE.contains(OWN_CODES[1]));
+    assert!(crate::INTERNAL.contains(OWN_CODES[0]));
+    assert!(!crate::INTERNAL.contains(OWN_CODES[1]));
 }
 
 /// La interfaz traduce cada código con sus recursos. `codes.txt` enumera los
@@ -308,9 +308,9 @@ fn every_code_the_core_can_send_is_in_the_interface_contract() {
 }
 
 #[test]
-fn unwritable_projection_is_a_rejection_the_interface_can_read() {
+fn internal_rejection_is_one_the_interface_can_read() {
     assert_eq!(
-        crate::UNWRITABLE,
+        crate::INTERNAL,
         contract!("rejected-internal.json").trim_end()
     );
 }

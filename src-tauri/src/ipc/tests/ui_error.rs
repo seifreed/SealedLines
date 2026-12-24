@@ -1,5 +1,5 @@
 //! Errores que la interfaz notifica: una lista cerrada de tipos, sin texto libre.
-use super::super::*;
+use super::*;
 use sealedlines_diagnostics::testing::{capture, named};
 use serde::Deserialize;
 use serde::de::IntoDeserializer;
