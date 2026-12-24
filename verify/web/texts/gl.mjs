@@ -19,6 +19,8 @@ const gl = {
   initialLabel: "Ficheiro recibido (.slines)",
   dropHint: "Tamén o podes arrastrar e soltar aquí.",
   chosen: "Ficheiro elixido: {name}",
+  chosenAmongSeveral:
+    "Ficheiro elixido: {name}. Soltaches varios ficheiros: só se tomou este e os demais non se leron.",
   moreSummary: "Teño tamén unha ampliación ou unha referencia para cotexar",
   moreHelp:
     "Se despois pediches máis contexto, engade a petición que enviaches e a ampliación que recibiches. Fan falta as dúas.",

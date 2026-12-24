@@ -19,6 +19,8 @@ const ca = {
   initialLabel: "Fitxer que has rebut (.slines)",
   dropHint: "També el pots arrossegar i deixar anar aquí.",
   chosen: "Fitxer triat: {name}",
+  chosenAmongSeveral:
+    "Fitxer triat: {name}. Has deixat anar diversos fitxers: només s'ha agafat aquest i els altres no s'han llegit.",
   moreSummary: "També tinc una ampliació o una referència per acarar",
   moreHelp:
     "Si després vas demanar més context, afegeix la petició que vas enviar i l'ampliació que vas rebre. Calen totes dues.",
