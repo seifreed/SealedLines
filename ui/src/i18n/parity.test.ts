@@ -1,14 +1,8 @@
 // Paridad de los siete catálogos con el de referencia: mismas entradas, ningún
 // texto vacío, ninguno copiado del castellano sin motivo y los mismos huecos.
 import { SAME_AS_SPANISH } from "../test/sameAsSpanish";
-import {
-  CATALOGS,
-  LOCALES,
-  entryPaths,
-  isPlural,
-  messagesFor,
-  type Locale,
-} from "./catalog";
+import { CATALOGS, LOCALES, messagesFor, type Locale } from "./catalog";
+import { entryPaths, isPlural } from "../test/catalogPaths";
 import { es } from "./es";
 import { formatFor } from "./format";
 import type { PluralForms } from "./plural";

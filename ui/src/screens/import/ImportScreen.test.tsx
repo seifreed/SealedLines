@@ -20,7 +20,9 @@ function bodyOf(row: HTMLElement): HTMLElement {
 }
 /** Códigos de caracteres señalados que enseña `row`, en orden. */
 function codesOf(row: HTMLElement): (string | null)[] {
-  return [...row.querySelectorAll("bdi.code")].map((code) => code.textContent);
+  return [...row.querySelectorAll("bdi.marked-code")].map(
+    (code) => code.textContent,
+  );
 }
 
 it("F01: el orden de día y mes se pregunta y no se revisa hasta elegir", async () => {
@@ -360,7 +362,7 @@ it("F01: la cabecera y la etiqueta de un registro también se pintan por trozos,
   );
   expect(codesOf(first)).toEqual(["[U+200E]", "[U+202E]", "[U+200B]"]);
   // Cada código va aislado de la dirección del texto que lo rodea.
-  for (const code of first.querySelectorAll("bdi.code")) {
+  for (const code of first.querySelectorAll("bdi.marked-code")) {
     expect(code.getAttribute("dir")).toBe("ltr");
   }
   // Nada de lo pintado en la fila lleva un carácter señalado.

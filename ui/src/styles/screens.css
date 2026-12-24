@@ -161,7 +161,7 @@ footer > details {
 }
 
 /* Intercambio por código */
-.code {
+.qr-code {
   display: block;
   width: min(100%, 70vh, 34rem);
   height: auto;

@@ -2,11 +2,13 @@
 # Etapa funcional (`scripts/functional.sh`) y paquete Debian en un contenedor Linux aislado;
 # solo se monta código y evidencia sintética.
 set -eu
-mkdir -p artifacts/linux
 if ! git diff --quiet || ! git diff --cached --quiet; then
   echo 'Confirma los cambios antes de probar el snapshot del commit.' >&2
   exit 1
 fi
+# La evidencia de una ejecución anterior no puede pasar por la de esta.
+rm -rf artifacts/linux
+mkdir -p artifacts/linux
 snapshot=$(mktemp -d)
 trap 'rm -rf "$snapshot"' EXIT HUP INT TERM
 git archive HEAD > "$snapshot/source.tar"
@@ -18,6 +20,10 @@ docker run -i --rm --name "sealedlines-linux-$$" --memory=6g --cpus=4 \
   -e CARGO_BUILD_JOBS=2 -e CI=true ubuntu:26.04 bash -se <<'CONTAINER'
 # bash -se no propaga el fallo del primer eslabón de una tubería.
 set -o pipefail
+# El guion llega por la entrada estándar: una orden que la leyera se tragaría
+# el resto y el contenedor saldría con 0 sin haberlo ejecutado. Va entero en una
+# función que se llama con la entrada cerrada.
+main() {
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y --no-install-recommends ca-certificates curl git xz-utils build-essential perl pkg-config libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev patchelf libdbus-1-dev libwayland-dev xvfb xauth
@@ -61,8 +67,17 @@ mkdir -p /evidence/interop
 cargo run --locked -p sealedlines-protocol --example interop_generate -- /evidence/interop
 cp target/release/bundle/deb/*.deb /evidence/
 cp artifacts/build.json artifacts/SBOM.cdx.json artifacts/THIRD_PARTY_LICENSES.txt artifacts/license-review.json /evidence/
-sha256sum /evidence/*.deb > /evidence/SHA256SUMS
+(cd /evidence && sha256sum ./*.deb > SHA256SUMS)
 rustc -vV > /evidence/rustc.txt
 node --version > /evidence/node.txt
 cat /etc/os-release > /evidence/os-release.txt
+}
+main </dev/null
+exit
 CONTAINER
+# Salir con 0 no basta: la evidencia tiene que estar y cuadrar con su suma.
+if command -v sha256sum >/dev/null 2>&1; then
+  (cd artifacts/linux && sha256sum --check --strict SHA256SUMS)
+else
+  (cd artifacts/linux && shasum -a 256 --check --strict SHA256SUMS)
+fi

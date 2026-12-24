@@ -140,10 +140,11 @@ printf '%s\n' "Núcleo Rust para Android"
 libraries=$root/target/android/jniLibs
 rm -rf "$libraries"
 printf '%s\n' "$abis" | while IFS=: read -r abi target clang; do
-  rustup target add "$target" >/dev/null
+  # El bucle lee de una tubería: ninguna orden de dentro debe heredar esa entrada.
+  rustup target add "$target" >/dev/null </dev/null
   variable=$(printf '%s' "$target" | tr 'a-z-' 'A-Z_')
   env "CARGO_TARGET_${variable}_LINKER=$bin/$clang$api-clang" \
-    cargo build --locked --release -p sealedlines-mobile --target "$target"
+    cargo build --locked --release -p sealedlines-mobile --target "$target" </dev/null
   mkdir -p "$libraries/$abi"
   cp "target/$target/release/libsealedlines_mobile.so" "$libraries/$abi/"
 done
@@ -188,6 +189,16 @@ expected="uses-permission: name='android.permission.CAMERA'"
   exit 1
 }
 printf '%s\n' "Permisos de la APK: solo android.permission.CAMERA"
+# Y lleva el núcleo para las tres arquitecturas: un bucle que se quedara corto
+# dejaría una APK que arranca y no puede comprobar nada.
+contents=$(unzip -Z1 "$apk")
+for abi in $(printf '%s\n' "$abis" | cut -d: -f1); do
+  printf '%s\n' "$contents" | grep -qxF "lib/$abi/libsealedlines_mobile.so" || {
+    printf '%s\n' "La APK no lleva el núcleo para $abi" >&2
+    exit 1
+  }
+done
+printf '%s\n' "Núcleo en la APK: $(printf '%s\n' "$abis" | cut -d: -f1 | tr '\n' ' ')"
 if command -v sha256sum >/dev/null 2>&1; then
   sha256sum "$apk"
 else

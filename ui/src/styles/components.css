@@ -254,7 +254,7 @@ h1:focus-visible {
 }
 /* Código de un carácter que no se ve o que cambia el orden de lectura: se
    distingue del texto del mensaje, que podría llevar esas mismas letras. */
-.body .code {
+.marked-code {
   font-family: monospace;
   border: 1px dashed currentColor;
   border-radius: var(--radius-control);

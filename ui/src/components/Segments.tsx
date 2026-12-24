@@ -31,7 +31,7 @@ export function Segments({ segments }: { segments: readonly Segment[] }) {
   // Los trozos no cambian de orden ni se editan: su lugar los identifica.
   return segments.map((segment, place) =>
     "code" in segment ? (
-      <bdi key={place} className="code" dir="ltr">
+      <bdi key={place} className="marked-code" dir="ltr">
         {mark(segment.code)}
       </bdi>
     ) : (

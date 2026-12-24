@@ -3,10 +3,10 @@ import {
   CATALOGS,
   DEFAULT_LOCALE,
   LOCALES,
-  entryPaths,
   messagesFor,
   type Locale,
 } from "./catalog";
+import { entryPaths } from "../test/catalogPaths";
 import { es } from "./es";
 import { I18nProvider, useMessages } from "./I18nProvider";
 import { pluralFor } from "./plural";

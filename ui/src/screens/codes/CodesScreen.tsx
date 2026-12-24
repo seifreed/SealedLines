@@ -23,7 +23,7 @@ function CodeImage({ frame, label }: { frame: CodeFrame; label: string }) {
   const side = frame.size + 2 * QUIET;
   return (
     <svg
-      className="code"
+      className="qr-code"
       role="img"
       aria-label={label}
       viewBox={`0 0 ${side} ${side}`}

@@ -52,7 +52,7 @@ const DESKTOP = {
     [".primary", ".primary:hover"],
   ],
   bare: [
-    [".code", "imagen del código QR; no lleva texto"],
+    [".qr-code", "imagen del código QR; no lleva texto"],
     [".camera", "vídeo de la cámara; no lleva texto"],
     ["dialog::backdrop", "velo translúcido; el texto va en dialog"],
   ],
