@@ -7,8 +7,9 @@ mod lifecycle;
 mod setup;
 #[cfg(test)]
 mod test_support;
+mod watchdog;
 
-/// Destino de los eventos de `setup` e `ipc`. El campo `component` del
+/// Destino de los eventos de `setup`, `watchdog` e `ipc`. El campo `component` del
 /// registro sale del último segmento del destino: estos eventos nacieron en
 /// la raíz del adaptador y conservan `sealedlines` aunque cambien de módulo.
 const LOG_TARGET: &str = "sealedlines";

@@ -1,14 +1,13 @@
 //! Construcción de la aplicación: registro de diagnóstico, estado compartido,
 //! ventana, vigilancia de sesión y permisos de la vista web.
-use crate::ipc::{self, MAIN_WINDOW, Shared, emit_failed, notify, reason};
-use crate::{LOG_TARGET, camera, lifecycle};
+use crate::ipc::{self, Shared, notify, reason};
+use crate::{LOG_TARGET, camera, lifecycle, watchdog};
 use sealedlines_desktop::UiEvent;
-use std::{process::ExitCode, sync::Arc, time::Duration};
-use tauri::{Emitter, Manager};
+use std::{process::ExitCode, sync::Arc};
+use tauri::{Manager, Url};
 
-/// Cada cuánto se comprueba la vigilancia de sesión y se refresca el estado.
-const WATCH_INTERVAL: Duration = Duration::from_secs(1);
-/// Puerto del servidor de desarrollo de la interfaz.
+/// Puerto del servidor de desarrollo de la interfaz (`devUrl` de
+/// `tauri.conf.json`).
 const DEV_SERVER_PORT: u16 = 1420;
 
 /// Arranca la aplicación y devuelve el código de salida del proceso.
@@ -73,11 +72,10 @@ fn build() -> tauri::Result<tauri::App> {
             ipc::report_ui_error
         ])
         .on_permission_request(|webview, kind| {
-            let open = webview.label() == MAIN_WINDOW
-                && webview
-                    .try_state::<Arc<Shared>>()
-                    .is_some_and(|shared| shared.reader_is_open());
-            camera::decide(kind, open)
+            let reader = webview
+                .try_state::<Arc<Shared>>()
+                .map(|shared| shared.reader_is_open());
+            camera::decide(kind, camera::reader_is_shown(webview.label(), reader))
         })
         .setup(|app| {
             install(app)?;
@@ -91,14 +89,22 @@ fn build() -> tauri::Result<tauri::App> {
 /// desarrollar, al servidor local de la interfaz).
 fn local_navigation() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri::plugin::Builder::<tauri::Wry>::new("local-navigation")
-        .on_navigation(|_, url| {
-            (url.scheme() == "tauri" && url.host_str() == Some("localhost"))
-                || (url.scheme() == "http" && url.host_str() == Some("tauri.localhost"))
-                || (cfg!(debug_assertions)
-                    && url.host_str() == Some("127.0.0.1")
-                    && url.port() == Some(DEV_SERVER_PORT))
-        })
+        .on_navigation(|_, url| navigation_allowed(url, cfg!(debug_assertions)))
         .build()
+}
+
+/// Direcciones a las que puede navegar la vista web: el origen con el que
+/// Tauri sirve la interfaz empaquetada (`tauri://localhost` en macOS y
+/// Linux, `http://tauri.localhost` en Windows) y, solo en una compilación de
+/// desarrollo (`development`), el servidor local de la interfaz. El origen
+/// se compara entero: esquema, nombre exacto y puerto. Todo lo demás, sea
+/// la red o un archivo del equipo, se rechaza.
+fn navigation_allowed(url: &Url, development: bool) -> bool {
+    match (url.scheme(), url.host_str(), url.port()) {
+        ("tauri", Some("localhost"), None) | ("http", Some("tauri.localhost"), None) => true,
+        ("http", Some("127.0.0.1"), Some(DEV_SERVER_PORT)) => development,
+        _ => false,
+    }
 }
 
 /// Crea el estado compartido y arranca la vigilancia de sesión.
@@ -114,91 +120,57 @@ fn install(app: &mut tauri::App) -> tauri::Result<()> {
         camera::enable(&window);
     }
     lifecycle::start(app, shared.clone());
-    spawn_watchdog(app.handle().clone(), shared);
+    watchdog::spawn(app.handle().clone(), shared);
     Ok(())
 }
 
-/// Hilo que cada segundo comprueba la vigilancia de energía y recuerda a la
-/// interfaz que el almacén está cerrado.
-fn spawn_watchdog(handle: tauri::AppHandle, shared: Arc<Shared>) {
-    std::thread::spawn(move || {
-        // El bucle corre cada segundo: solo se registran los cambios de estado.
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
-        let mut reading = true;
-        let mut status_delivered = true;
-        loop {
-            std::thread::sleep(WATCH_INTERVAL);
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
-            {
-                reading = watch_power(&handle, &shared, reading);
-            }
-            status_delivered = announce_locked(&handle, &shared, status_delivered);
-        }
-    });
+/// Lo que un cambio de la ventana pide hacer.
+#[derive(Debug, PartialEq, Eq)]
+enum WindowChange {
+    /// Perdió el foco: la interfaz tapa lo que enseña.
+    Covered,
+    /// Recuperó el foco.
+    Focused,
+    /// Se cierra o se destruyó: la sesión se revoca.
+    Closed,
 }
 
-/// Revoca la sesión mientras el monitor de energía no esté leyendo y atiende
-/// los avisos que tenga pendientes. Devuelve si el monitor lee, para anotar
-/// solo el cambio.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-fn watch_power(handle: &tauri::AppHandle, shared: &Shared, was_reading: bool) -> bool {
-    let power = handle.state::<lifecycle::PowerWatch>();
-    let reading = power.is_reading();
-    if !reading {
-        shared.set_monitor_ready(false);
-        if was_reading {
-            tracing::warn!(target: LOG_TARGET, event_name = "session.monitor_lost",
-                "Se perdió la vigilancia de sesión y energía"
-            );
-            shared.revoke(handle, reason::MONITOR_LOST);
-        } else {
-            // Misma revocación que antes en cada vuelta, ya anotada. Sin
-            // almacén abierto el núcleo no toca nada: el ejemplo ficticio,
-            // que no usa ningún almacén, sigue en pantalla.
-            shared.enforce_lock();
-            let _ = handle.emit(UiEvent::PrivacyLock.name(), ());
+/// Qué pide un evento de la ventana, si pide algo. Cerrarla revoca la
+/// sesión dos veces, al pedirse el cierre y al destruirse; la segunda no
+/// encuentra nada abierto.
+fn window_change(event: &tauri::WindowEvent) -> Option<WindowChange> {
+    match event {
+        tauri::WindowEvent::Focused(false) => Some(WindowChange::Covered),
+        tauri::WindowEvent::Focused(true) => Some(WindowChange::Focused),
+        tauri::WindowEvent::Destroyed | tauri::WindowEvent::CloseRequested { .. } => {
+            Some(WindowChange::Closed)
         }
+        _ => None,
     }
-    // Lo que el monitor no haya entregado ya por su propio aviso.
-    power.attend(handle, shared);
-    reading
-}
-
-/// Con el almacén cerrado y libre, pide a la interfaz que refresque el estado.
-/// Devuelve si el último aviso llegó, para anotar solo el primer fallo.
-fn announce_locked(handle: &tauri::AppHandle, shared: &Shared, was_delivered: bool) -> bool {
-    if !shared.settle_when_free() {
-        return was_delivered;
-    }
-    let delivered = handle.emit(UiEvent::VaultStatus.name(), ()).is_ok();
-    if !delivered && was_delivered {
-        emit_failed(UiEvent::VaultStatus.name());
-    }
-    delivered
 }
 
 fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
-    match event {
-        tauri::WindowEvent::Focused(false) => {
+    match window_change(event) {
+        Some(WindowChange::Covered) => {
             tracing::trace!(target: LOG_TARGET, event_name = "window.focus_changed",
                 state = "blurred",
                 "Ventana sin foco"
             );
             notify(window, UiEvent::PrivacyCover.name());
         }
-        tauri::WindowEvent::Focused(true) => {
+        Some(WindowChange::Focused) => {
             tracing::trace!(target: LOG_TARGET, event_name = "window.focus_changed",
                 state = "focused",
                 "Ventana con foco"
             );
             notify(window, UiEvent::PrivacyFocus.name());
         }
-        tauri::WindowEvent::Destroyed | tauri::WindowEvent::CloseRequested { .. } => {
+        Some(WindowChange::Closed) => {
             window
                 .state::<Arc<Shared>>()
                 .revoke(window.app_handle(), reason::WINDOW_CLOSED);
         }
-        _ => {}
+        None => {}
     }
 }
 

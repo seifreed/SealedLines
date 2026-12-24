@@ -113,3 +113,122 @@ fn display_revokes_once_when_it_goes_off() {
     assert!(!display_went_off(true, false));
     assert!(!display_went_off(false, false));
 }
+
+/// Lo que `attend_events` revoca, en orden, y si el aviso que acompañaba a
+/// cada revocación ya estaba contestado cuando se hizo.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn attended(
+    events: Vec<rightkit_power::Event>,
+    display: super::Display,
+    watched: &rightkit_power::Ack,
+) -> Vec<(&'static str, bool)> {
+    let mut revoked = Vec::new();
+    super::attend_events(events, display, |reason| {
+        revoked.push((reason, watched.is_done()));
+    });
+    revoked
+}
+
+/// Pantallas encendidas antes y ahora.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+const LIT: super::Display = super::Display {
+    was_off: false,
+    is_off: false,
+};
+
+/// Auditoría 9, B3: el sistema retiene el cierre de sesión hasta recibir la
+/// respuesta. Se revoca antes de contestar, y se contesta siempre.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[test]
+fn session_end_is_revoked_before_the_system_gets_its_answer() {
+    use crate::ipc::reason;
+    use rightkit_power::{Ack, Event};
+    let ack = Ack::default();
+    let revoked = attended(vec![Event::EndingSession(ack.clone())], LIT, &ack);
+    assert_eq!(revoked, [(reason::SESSION_END, false)]);
+    assert!(ack.is_done());
+}
+
+/// La suspensión ya la revocó su aviso inmediato: aquí solo se contesta, y
+/// queda anotado qué aviso se atendió.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[test]
+fn suspension_is_answered_without_revoking_again() {
+    use rightkit_power::{Ack, Event};
+    use sealedlines_diagnostics::testing::{capture, named};
+    let (suspending, ending) = (Ack::default(), Ack::default());
+    let events = vec![
+        Event::Suspending(suspending.clone()),
+        Event::EndingSession(ending.clone()),
+    ];
+    let (revoked, logged) = capture(|| attended(events, LIT, &suspending));
+    // Al revocar por el cierre de sesión la suspensión ya estaba contestada.
+    assert_eq!(revoked, [(crate::ipc::reason::SESSION_END, true)]);
+    assert!(suspending.is_done() && ending.is_done());
+    let kinds: Vec<_> = named(&logged, "session.power_event_acknowledged")
+        .iter()
+        .map(|event| event["kind"].clone())
+        .collect();
+    assert_eq!(kinds, ["suspending", "ending_session"]);
+}
+
+/// Cada aviso que revoca lo hace en su orden; volver no revoca y no hay
+/// nada que contestar.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[test]
+fn pending_events_revoke_in_the_order_they_arrived() {
+    use crate::ipc::reason;
+    use rightkit_power::{Ack, Event};
+    let events = vec![
+        Event::Resumed,
+        Event::Locked,
+        Event::Unlocked,
+        Event::SessionInactive,
+        Event::SessionActive,
+    ];
+    let unanswered = Ack::default();
+    let revoked = attended(events, LIT, &unanswered);
+    assert_eq!(
+        revoked,
+        [
+            (reason::SESSION_LOCK, false),
+            (reason::SESSION_INACTIVE, false)
+        ]
+    );
+    assert!(!unanswered.is_done());
+}
+
+/// Las pantallas que acaban de apagarse revocan, después de los avisos y
+/// aunque no haya ninguno; apagadas desde antes, o encendidas, no.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[test]
+fn display_going_off_revokes_after_the_pending_events() {
+    use super::Display;
+    use crate::ipc::reason;
+    use rightkit_power::{Ack, Event};
+    let ack = Ack::default();
+    let went_off = Display {
+        was_off: false,
+        is_off: true,
+    };
+    let reasons = |events, display| -> Vec<_> {
+        let revoked = attended(events, display, &ack);
+        revoked.into_iter().map(|(reason, _)| reason).collect()
+    };
+    assert_eq!(reasons(vec![], went_off), [reason::DISPLAY_OFF]);
+    assert_eq!(
+        reasons(vec![Event::Locked], went_off),
+        [reason::SESSION_LOCK, reason::DISPLAY_OFF]
+    );
+    let still_off = Display {
+        was_off: true,
+        is_off: true,
+    };
+    let back_on = Display {
+        was_off: true,
+        is_off: false,
+    };
+    for display in [still_off, back_on, LIT] {
+        assert!(reasons(vec![], display).is_empty());
+    }
+}
