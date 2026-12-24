@@ -1,11 +1,13 @@
 //! Escritura de la entrega inicial sobre dobles en memoria: fallos entre pasos que el
 //! almacén y el disco reales no dejan provocar, y caducidades con un reloj falso.
 use super::bench::{Bench, initial_output, pending_id, written};
+use crate::initial::preview_initial;
 use crate::{
     AppError, ExportResult, OperationId, Output,
     ports::{CaseIndex as _, WriteStep},
 };
-use sealedlines_protocol::Error;
+use sealedlines_diagnostics::testing::{capture, named};
+use sealedlines_protocol::{Error, FrozenLine};
 use std::{path::Path, time::Duration};
 
 const FIRST: &str = "/intercambio/inicial.slines";
@@ -111,4 +113,87 @@ fn port_preview_one_second_before_expiring_is_emitted() {
         .issue(source, preview, Some(Output::File(path)), false)
         .unwrap();
     assert!(matches!(result, ExportResult::Written { .. }));
+}
+
+/// Elegir un archivo que ya existe se dice antes de firmar o reservar nada,
+/// con un único aviso; uno libre no deja rastro.
+#[test]
+fn destination_that_already_exists_is_refused_with_one_warning() {
+    let mut bench = Bench::new();
+    let first = Path::new(FIRST);
+    bench.commit(first);
+    let (taken, events) = capture(|| crate::destination_taken(&bench.files, first));
+    assert!(taken);
+    let refused = named(&events, "file.overwrite_refused");
+    assert_eq!(refused.len(), 1);
+    assert_eq!(refused[0]["level"], "WARN");
+    assert_eq!(refused[0]["step"], "choose");
+    let free = Path::new("/intercambio/libre.slines");
+    let (taken, events) = capture(|| crate::destination_taken(&bench.files, free));
+    assert!(!taken);
+    assert!(events.is_empty());
+}
+
+/// Una entrega que no cabe en un envío por códigos no se firma ni se
+/// reserva: se dice antes de comprometer nada.
+#[test]
+fn delivery_too_large_for_codes_is_refused_before_committing_anything() {
+    let mut bench = Bench::new();
+    let draft: Vec<FrozenLine> = (0..40)
+        .map(|_| FrozenLine {
+            alias: "A".into(),
+            text: "x".repeat(sealedlines_protocol::TEXT_LIMIT),
+        })
+        .collect();
+    let chosen: Vec<u16> = (1..=40).collect();
+    let label = "Destino ficticio".into();
+    let (source, preview) = preview_initial(&mut bench.ports(), draft, label, &chosen).unwrap();
+    let (result, events) = capture(|| bench.issue(source, preview, Some(Output::Codes), true));
+    assert_eq!(
+        result,
+        Err(AppError::Codes(
+            sealedlines_protocol::codes::CodeError::TooLarge
+        ))
+    );
+    let rejected = named(&events, "codes.rejected");
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["reason"], "size");
+    assert_eq!(rejected[0]["error_code"], "QR_TOO_LARGE");
+    assert!(bench.store.list_cases(0).unwrap().is_empty());
+}
+
+/// Un error de la aplicación se escribe con nombres fijos y nombra su causa
+/// cuando viene de otra capa.
+#[test]
+fn application_error_is_written_as_a_fixed_name_and_keeps_its_source() {
+    use std::error::Error as _;
+    let wrapped = AppError::Protocol(Error::StalePreview);
+    assert_eq!(wrapped.to_string(), "PROTO_STALE_PREVIEW");
+    assert_eq!(
+        wrapped.source().map(ToString::to_string).as_deref(),
+        Some("PROTO_STALE_PREVIEW")
+    );
+    assert_eq!(
+        AppError::Vault(crate::VaultError::Locked).to_string(),
+        "VAULT_LOCKED"
+    );
+    for (own, name) in [
+        (AppError::Input, "APP_INPUT"),
+        (
+            AppError::Unconfirmed(crate::Confirmation::Wipe),
+            "UI_CONFIRMATION",
+        ),
+        (AppError::ExchangeKind(crate::Mode::Viewer), "exchange_kind"),
+        (AppError::LabelTaken, "label_taken"),
+        (AppError::NoImport, "no_import"),
+        (AppError::NoReview, "no_review"),
+        (AppError::NoDraft, "no_draft"),
+        (AppError::PageOutOfRange, "page_out_of_range"),
+        (AppError::ModeRequired, "mode_required"),
+        (AppError::Directory, "directory"),
+        (AppError::Unwatched, "unwatched"),
+    ] {
+        assert_eq!(own.to_string(), name);
+        assert!(own.source().is_none());
+    }
 }

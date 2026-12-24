@@ -293,8 +293,12 @@ impl Demo {
             lines: self.source.span_with(preview.cumulative()),
         })
     }
-    /// La fuente decide sobre la petición pendiente. Si algo falla, la
-    /// petición sigue pendiente.
+    /// La fuente decide sobre la petición pendiente. Si la fuente no puede
+    /// aplicar la decisión (falta confirmar que todo quedará visible), la
+    /// petición sigue pendiente y el paso se repite. Que el lector no
+    /// incorpore lo que la fuente acaba de firmar sería un defecto interno:
+    /// la fuente ya lo dio por entregado y el ejemplo no puede repetir el
+    /// paso; solo queda empezarlo de nuevo.
     fn answer(
         &mut self,
         clock: &dyn Clock,

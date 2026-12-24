@@ -1,10 +1,16 @@
 //! Pruebas de los casos de uso con dobles en memoria de los puertos. Las que
 //! usan SQLCipher y disco reales viven en `sealedlines-store`.
 mod bench;
+mod cases;
 mod delivery;
+mod demo;
+mod desk;
 mod drafting;
 mod export;
+mod grant;
 mod initial;
 mod memory_store;
 mod policy;
+mod request;
+mod retry;
 mod session;

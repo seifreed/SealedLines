@@ -1,0 +1,229 @@
+//! Salidas ya reservadas: qué se enseña antes de exportarlas otra vez, qué
+//! se escribe y qué se rechaza porque el expediente ya no las emitiría o
+//! porque lo guardado no concuerda con él.
+use super::desk::{Desk, INITIAL, written};
+use crate::{
+    AppError, ExportResult, Mode, OperationId, Output, Reservation,
+    ports::{AnyStore, CaseIndex as _, CodeDrawer, Exchange, ViewerStore as _},
+    request::cancel_request,
+    retry::{RetryPreview, preview_retry, reserved_codes, retry_export},
+    test_support::MemoryStore,
+};
+use sealedlines_diagnostics::testing::{capture, named};
+use sealedlines_protocol::{
+    Error, Operation, VisibleLine,
+    codes::{CodeError, Matrix},
+};
+use std::path::Path;
+
+const REQUEST: &str = "/intercambio/peticion.slines";
+const GRANT: &str = "/intercambio/ampliacion.slines";
+const COPY: &str = "/intercambio/copia.slines";
+
+/// Posiciones a la vista de un tramo.
+fn revealed(lines: &[VisibleLine]) -> Vec<u16> {
+    lines
+        .iter()
+        .filter_map(|line| match line {
+            VisibleLine::Revealed { position, .. } => Some(*position),
+            VisibleLine::Private { .. } => None,
+        })
+        .collect()
+}
+
+/// [`retry_export`] sobre el almacén dado, hacia `output`.
+fn retry(
+    desk: &mut Desk,
+    mode: Mode,
+    operation_id: &OperationId,
+    output: Output<'_>,
+) -> Result<ExportResult, AppError> {
+    let id = desk.id.clone();
+    let mut store = match mode {
+        Mode::Source => AnyStore::Source(&mut desk.source),
+        Mode::Viewer => AnyStore::Viewer(&mut desk.viewer),
+    };
+    let mut ports = Exchange {
+        store: &mut store,
+        files: &desk.files,
+        clock: &desk.clock,
+        entropy: &mut desk.entropy,
+    };
+    retry_export(&mut ports, &id, operation_id, Some(output))
+}
+
+#[test]
+fn retry_preview_of_a_request_names_the_position_it_asks_for() {
+    let mut desk = Desk::new();
+    let (operation_id, _) = desk.ask(1, REQUEST);
+    let preview = preview_retry(&desk.viewer.open().any(), &desk.id, &operation_id);
+    let Ok(RetryPreview::Request { position }) = preview else {
+        panic!("La petición reservada debe poder enseñarse");
+    };
+    assert_eq!(position, desk.position(1));
+}
+
+/// La vista de una entrega reservada enseña el tramo con solo lo que esa
+/// entrega revela, sea la inicial o una ampliación.
+#[test]
+fn retry_preview_of_a_delivery_shows_only_what_that_delivery_reveals() {
+    let mut desk = Desk::new();
+    let (request_id, request) = desk.ask(1, REQUEST);
+    desk.grant(&request, GRANT, false);
+    for (operation_id, ordinal) in [(OperationId::initial(), 3), (request_id, 1)] {
+        let preview = preview_retry(&desk.source.open().any(), &desk.id, &operation_id);
+        let Ok(RetryPreview::Delivery { lines, positions }) = preview else {
+            panic!("La entrega reservada debe poder enseñarse");
+        };
+        assert_eq!(positions, [desk.position(ordinal)]);
+        assert_eq!(lines.len(), 3);
+        assert_eq!(revealed(&lines), positions);
+    }
+}
+
+/// Lo que no se va a poder exportar se rechaza antes de enseñar nada: es el
+/// estado del expediente, no un fallo, y no deja constancia.
+#[test]
+fn retry_of_a_cancelled_request_is_refused_before_and_at_the_export() {
+    let mut desk = Desk::new();
+    let (operation_id, _) = desk.ask(1, REQUEST);
+    let (id, position) = (desk.id.clone(), desk.position(1));
+    cancel_request(&mut desk.viewer, &id, position).unwrap();
+    let (preview, events) =
+        capture(|| preview_retry(&desk.viewer.open().any(), &id, &operation_id).map(|_| ()));
+    assert_eq!(preview, Err(Error::RequestMismatch.into()));
+    assert!(named(&events, "delivery.retry_mismatch").is_empty());
+    let output = Output::File(Path::new(COPY));
+    assert_eq!(
+        retry(&mut desk, Mode::Viewer, &operation_id, output),
+        Err(Error::RequestMismatch.into())
+    );
+    assert_eq!(desk.files.contents(Path::new(COPY)), None);
+}
+
+#[test]
+fn retry_of_an_output_the_store_never_reserved_is_the_store_failure() {
+    let mut desk = Desk::new();
+    let unknown = OperationId::from_stored("salida-que-no-consta".into());
+    let preview = preview_retry(&desk.source.open().any(), &desk.id, &unknown).map(|_| ());
+    assert_eq!(preview, Err(AppError::Vault(crate::VaultError::Open)));
+    let output = Output::File(Path::new(COPY));
+    assert_eq!(
+        retry(&mut desk, Mode::Source, &unknown, output),
+        Err(AppError::Vault(crate::VaultError::Open))
+    );
+}
+
+/// Exportar otra vez escribe los mismos bytes, sin firmar de nuevo.
+#[test]
+fn retry_writes_the_reserved_bytes_again_in_either_mode() {
+    let mut desk = Desk::new();
+    let (request_id, request) = desk.ask(1, REQUEST);
+    let again = retry(
+        &mut desk,
+        Mode::Viewer,
+        &request_id,
+        Output::File(Path::new(COPY)),
+    );
+    assert_eq!(written(again.unwrap()), (desk.id.clone(), request_id));
+    assert_eq!(desk.files.contents(Path::new(COPY)), Some(request));
+    let initial = desk.files.contents(Path::new(INITIAL));
+    let second = "/intercambio/inicial-copia.slines";
+    let again = retry(
+        &mut desk,
+        Mode::Source,
+        &OperationId::initial(),
+        Output::File(Path::new(second)),
+    );
+    assert!(matches!(again, Ok(ExportResult::Written { .. })));
+    assert_eq!(desk.files.contents(Path::new(second)), initial);
+}
+
+#[test]
+fn retry_as_codes_leaves_the_output_reserved_and_writes_no_file() {
+    let mut desk = Desk::new();
+    let result = retry(
+        &mut desk,
+        Mode::Source,
+        &OperationId::initial(),
+        Output::Codes,
+    );
+    assert_eq!(
+        result,
+        Ok(ExportResult::Reserved {
+            receipt_id: desk.id.clone(),
+            operation_id: OperationId::initial(),
+        })
+    );
+}
+
+/// Almacén del lector con el expediente de la mesa y, reservados bajo el
+/// nombre de su petición, otros bytes.
+fn viewer_reserving(desk: &Desk, operation_id: &OperationId, bytes: &[u8]) -> MemoryStore {
+    let mut store = MemoryStore::new(Mode::Viewer);
+    let case = desk.viewer.load_viewer(&desk.id).unwrap();
+    let reservation = Reservation {
+        operation_id,
+        kind: Operation::Request,
+        bytes,
+    };
+    store.save_viewer(&case, Some(reservation)).unwrap();
+    store
+}
+
+/// Una salida reservada que no concuerda con el expediente es un fallo de
+/// integridad de datos propios: un único error con el paso.
+#[test]
+fn retry_of_a_reserved_request_that_does_not_match_the_case_is_an_integrity_error() {
+    let mut desk = Desk::new();
+    let (operation_id, _) = desk.ask(1, REQUEST);
+    // Una petición de verdad, pero de otra posición.
+    let (_, other) = desk.ask(2, "/intercambio/otra-peticion.slines");
+    let initial = desk.files.contents(Path::new(INITIAL)).unwrap();
+    for (bytes, step, error) in [
+        (b"{}".as_slice(), "document", Error::Format),
+        (initial.as_slice(), "slot", Error::Format),
+        (other.as_slice(), "state", Error::RequestMismatch),
+    ] {
+        let store = viewer_reserving(&desk, &operation_id, bytes);
+        let (result, events) =
+            capture(|| preview_retry(&store.open().any(), &desk.id, &operation_id).map(|_| ()));
+        assert_eq!(result, Err(error.into()), "{step}");
+        let mismatch = named(&events, "delivery.retry_mismatch");
+        assert_eq!(mismatch.len(), 1, "{step}");
+        assert_eq!(mismatch[0]["level"], "ERROR");
+        assert_eq!(mismatch[0]["mode"], "viewer");
+        assert_eq!(mismatch[0]["step"], step);
+        assert_eq!(mismatch[0]["error_code"], error.code());
+    }
+}
+
+/// Dibuja cada trama como un código de un solo módulo.
+struct OneModule;
+impl CodeDrawer for OneModule {
+    fn draw(&self, _frame: &[u8]) -> Result<Matrix, CodeError> {
+        Ok(Matrix {
+            size: 1,
+            dark: vec![true],
+        })
+    }
+}
+
+#[test]
+fn reserved_output_is_drawn_as_codes_with_its_kind_and_size() {
+    let mut desk = Desk::new();
+    let (operation_id, request) = desk.ask(1, REQUEST);
+    let codes = reserved_codes(&desk.viewer, &OneModule, &desk.id, &operation_id).unwrap();
+    assert_eq!(codes.kind, Operation::Request);
+    assert_eq!(codes.size, request.len());
+    assert!(!codes.frames.is_empty());
+    let initial = desk.files.contents(Path::new(INITIAL)).unwrap();
+    let codes =
+        reserved_codes(&desk.source, &OneModule, &desk.id, &OperationId::initial()).unwrap();
+    assert_eq!(codes.kind, Operation::Initial);
+    assert_eq!(codes.size, initial.len());
+    // Dibujarla no la marca como escrita ni escribe ningún archivo.
+    assert!(!desk.viewer.outputs(&desk.id).unwrap().is_empty());
+    let unknown = OperationId::from_stored("salida-que-no-consta".into());
+    assert!(reserved_codes(&desk.source, &OneModule, &desk.id, &unknown).is_err());
+}
