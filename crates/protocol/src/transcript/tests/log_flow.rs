@@ -72,7 +72,7 @@ fn full_flow_with_rejections(text: &str) -> Vec<String> {
         .decide_now(source.preview_initial_now(&[3]).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
-    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
+    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap());
     secrets.push(viewer.receipt_id().to_owned());
     compare_wrong_then_right(&mut viewer, source.receipt_id());
     secrets.push("REFERENCIA_CENTINELA".into());
@@ -125,7 +125,7 @@ fn accepted_flow(text: &str) {
         .decide_now(source.preview_initial_now(&[3]).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
-    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
+    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap());
     let request = viewer.make_request(2).unwrap();
     let grant = source
         .decide_now(source.preview_request_now(&request).unwrap(), APPROVE)

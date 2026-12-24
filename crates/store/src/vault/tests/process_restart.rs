@@ -65,7 +65,7 @@ fn v05_case_saved_before_a_restart_continues_in_a_new_process() {
         .unwrap()
         .unwrap();
     source_vault.save_source(&source, None).unwrap();
-    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
+    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap());
     let id = viewer.receipt_id().to_owned();
     viewer_vault.save_viewer(&viewer, None).unwrap();
     viewer.make_request(2).unwrap();

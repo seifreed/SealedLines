@@ -5,7 +5,7 @@ use super::*;
 fn v02_first_delivery_shows_only_position_three_and_is_not_compared() {
     let verified = verify_initial(INITIAL).unwrap();
     assert_eq!(verified.positions(), vec![3]);
-    let case = ViewerCase::open(verified).unwrap();
+    let case = ViewerCase::open(verified);
     assert_eq!(case.comparison(), Comparison::Pending);
     assert!(matches!(
         case.visible_lines()[0],
@@ -89,7 +89,7 @@ fn v04_right_reference_after_a_wrong_one_leaves_the_case_matched() {
 #[test]
 fn v07_second_receipt_opens_an_independent_case() {
     let case = case();
-    let independent = ViewerCase::open(verify_initial(OTHER).unwrap()).unwrap();
+    let independent = ViewerCase::open(verify_initial(OTHER).unwrap());
     assert_ne!(independent.receipt_id(), case.receipt_id());
 }
 

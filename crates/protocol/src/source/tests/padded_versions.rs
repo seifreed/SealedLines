@@ -85,7 +85,7 @@ fn v2_delivery_is_not_incorporated_into_a_v1_case() {
     let initial = source(3).delivery(&[3], None).unwrap();
     let v2 = source_v2(3, Some(0));
     // Una ampliación v2 no se incorpora a un expediente v1 ni al revés.
-    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
+    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap());
     let other = v2.delivery(&[3], None).unwrap();
     assert_eq!(viewer.incorporate(&other), Err(Error::ReceiptConflict));
 }

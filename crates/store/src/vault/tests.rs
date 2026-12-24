@@ -117,7 +117,7 @@ fn synthetic_viewer() -> ViewerCase {
         .decide_now(source.preview_initial_now(&[2]).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
-    ViewerCase::open(sealedlines_protocol::verify_initial(&initial).unwrap()).unwrap()
+    ViewerCase::open(sealedlines_protocol::verify_initial(&initial).unwrap())
 }
 
 /// Directorio privado con un almacén de la fuente recién creado y abierto.

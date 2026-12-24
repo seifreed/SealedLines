@@ -68,7 +68,7 @@ impl ViewerCase {
             .map_err(|_| restore_failed("snapshot_json", Error::Format))?;
         let initial = verify_initial_from(snapshot.initial.as_bytes(), Origin::Stored)
             .map_err(|e| restore_failed("initial_verify", e))?;
-        let mut case = Self::open(initial).map_err(|e| restore_failed("initial_open", e))?;
+        let mut case = Self::open(initial);
         for (position, envelope, active) in snapshot.requests {
             case.restore_request(position, envelope, active)?;
         }

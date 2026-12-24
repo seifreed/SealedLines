@@ -104,8 +104,6 @@ pub struct VerifiedDelivery {
     outer: String,
     /// Petición a la que responde una ampliación.
     request_id: Option<String>,
-    /// Bytes del sobre.
-    envelope: Vec<u8>,
     /// Líneas que revela, por posición.
     lines: BTreeMap<u16, RevealedLine>,
 }
@@ -117,6 +115,26 @@ impl VerifiedDelivery {
     /// Posiciones que esta entrega revela.
     pub fn positions(&self) -> Vec<u16> {
         self.lines.keys().copied().collect()
+    }
+}
+
+/// Entrega inicial comprobada junto a los bytes exactos de su sobre, que son
+/// los que el expediente guarda. Solo la construye la verificación: lo que
+/// se comprobó y lo que se guarda no pueden ser cosas distintas.
+pub struct VerifiedInitial {
+    /// Lo comprobado.
+    delivery: VerifiedDelivery,
+    /// Bytes del sobre tal como llegaron.
+    envelope: Vec<u8>,
+}
+impl VerifiedInitial {
+    /// Identificador del recibo.
+    pub fn receipt_id(&self) -> &str {
+        self.delivery.receipt_id()
+    }
+    /// Posiciones que la entrega revela.
+    pub fn positions(&self) -> Vec<u16> {
+        self.delivery.positions()
     }
 }
 
@@ -154,23 +172,21 @@ impl ViewerCase {
         self.revision
     }
     /// Abre un expediente de lector a partir de una entrega inicial verificada.
-    pub fn open(delivery: VerifiedDelivery) -> Result<Self, Error> {
-        if delivery.kind != DeliveryKind::Initial {
-            return Err(Error::UnknownReceipt);
-        }
-        Ok(Self {
+    pub fn open(initial: VerifiedInitial) -> Self {
+        let VerifiedInitial { delivery, envelope } = initial;
+        Self {
             receipt_id: delivery.receipt_id,
             receipt: delivery.receipt,
             key: delivery.key,
             total: delivery.total,
             initial: delivery.outer.clone(),
-            applied: BTreeMap::from([(delivery.outer, delivery.envelope)]),
+            applied: BTreeMap::from([(delivery.outer, envelope)]),
             pending: HashMap::new(),
             requests: BTreeMap::new(),
             lines: delivery.lines,
             comparison: Comparison::Pending,
             revision: 0,
-        })
+        }
     }
     /// Identificador del recibo.
     pub fn receipt_id(&self) -> &str {
@@ -223,7 +239,7 @@ impl ViewerCase {
         let kind = DeliveryKind::of(envelope.kind())
             .ok_or_else(|| delivery_rejected("kind", Error::Format))?;
         let verified = match kind {
-            DeliveryKind::Initial => verify_initial_from(bytes, origin)?,
+            DeliveryKind::Initial => verify_initial_from(bytes, origin)?.delivery,
             DeliveryKind::Grant => verify(&envelope, &self.key, origin)?,
         };
         if verified.receipt_id != self.receipt_id || verified.receipt != self.receipt {

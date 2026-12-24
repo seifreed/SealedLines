@@ -81,7 +81,7 @@ fn delivered(n: u16, slots: &[u16]) -> (SourceCase, ViewerCase, Vec<u8>) {
     let mut source = source(n);
     let preview = source.preview_initial_now(slots).unwrap();
     let initial = source.decide_now(preview, APPROVE).unwrap().unwrap();
-    let viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
+    let viewer = ViewerCase::open(verify_initial(&initial).unwrap());
     (source, viewer, initial)
 }
 

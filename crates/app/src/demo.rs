@@ -146,7 +146,7 @@ impl Demo {
     pub fn start(clock: &dyn Clock) -> Result<Self, DemoError> {
         let mut source = SourceCase::new_v2(conversation(), "Ejemplo ficticio".into())?;
         let initial = deliver(&mut source, clock)?;
-        let viewer = ViewerCase::open(verify_initial(&initial)?)?;
+        let viewer = ViewerCase::open(verify_initial(&initial)?);
         Ok(Self {
             deliveries: vec![initial],
             source,

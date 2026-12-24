@@ -37,7 +37,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Decision::Approve { confirm_all: false },
         )?
         .ok_or("Entrega ausente")?;
-    let mut viewer = ViewerCase::open(verify_initial(&initial)?)?;
+    let mut viewer = ViewerCase::open(verify_initial(&initial)?);
     let request = viewer.make_request(first + 1)?;
     let grant = source
         .decide_now(

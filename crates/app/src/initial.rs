@@ -93,7 +93,7 @@ pub(crate) fn accept_initial(
         let result = case.incorporate(bytes)?;
         (case, result)
     } else {
-        (ViewerCase::open(verified)?, ImportResult::Applied)
+        (ViewerCase::open(verified), ImportResult::Applied)
     };
     store.save_viewer(&case, None)?;
     // El controlador anuncia la entrega aceptada; aquí solo queda el detalle.

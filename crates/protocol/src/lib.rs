@@ -27,5 +27,5 @@ pub use line::{FrozenLine, Operation, VisibleLine};
 pub use source::{Decision, Issued, SourceCase, SourcePreview};
 pub use viewer::{
     Comparison, DeliveryKind, ImportResult, Permissions, Previous, PreviousStatus, RequestState,
-    VerifiedDelivery, ViewerCase, verify_initial,
+    VerifiedDelivery, VerifiedInitial, ViewerCase, verify_initial,
 };

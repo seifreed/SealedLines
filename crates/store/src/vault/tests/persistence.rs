@@ -64,7 +64,7 @@ fn start_exchange(source_vault: &mut Vault, viewer_vault: &mut Vault) -> Exchang
         .unwrap()
         .unwrap();
     source_vault.save_source(&source, None).unwrap();
-    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
+    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap());
     viewer_vault.save_viewer(&viewer, None).unwrap();
     let id = viewer.receipt_id().to_owned();
     assert_eq!(viewer.compare_receipt(&id), Comparison::Matched);

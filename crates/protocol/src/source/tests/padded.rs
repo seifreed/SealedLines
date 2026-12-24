@@ -31,7 +31,7 @@ fn opened() -> (Padded, ViewerCase, Vec<u8>) {
         .preview_initial_now(&[padded.first + 2])
         .unwrap();
     let initial = padded.source.decide_now(preview, APPROVE).unwrap().unwrap();
-    let viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
+    let viewer = ViewerCase::open(verify_initial(&initial).unwrap());
     (padded, viewer, initial)
 }
 
@@ -104,7 +104,7 @@ fn v2_viewer_sees_the_padded_receipt_and_only_the_revealed_message() {
     let (Padded { first, .. }, _, initial) = opened();
     let verified = verify_initial(&initial).unwrap();
     assert_eq!(verified.format_version(), 2);
-    let viewer = ViewerCase::open(verified).unwrap();
+    let viewer = ViewerCase::open(verified);
     assert_eq!(viewer.format_version(), 2);
     let visible = viewer.visible_lines();
     assert_eq!(visible.len(), 16);

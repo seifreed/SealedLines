@@ -8,7 +8,7 @@ fn log_filler_request_names_the_reason_and_no_position() {
         .decide_now(source.preview_initial_now(&[8]).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
-    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
+    let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap());
     let request = viewer.make_request(13).unwrap();
     let (result, events) = capture(|| source.preview_request_now(&request).map(|_| ()));
     assert_eq!(result, Err(Error::Filler));
@@ -80,7 +80,7 @@ fn rejection_events() -> Vec<Value> {
             .unwrap();
         assert!(source.decide_now(stale, APPROVE).is_err());
         assert!(source.preview_request_now(&initial).is_err());
-        let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap()).unwrap();
+        let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap());
         let request = viewer.make_request(1).unwrap();
         let preview = source.preview_request_now(&request).unwrap();
         assert!(source.decide_now(preview, APPROVE).is_err());
@@ -162,7 +162,7 @@ fn log_256_positions_leave_one_line_at_info() {
         let bytes = source
             .delivery(&(1..=256).collect::<Vec<_>>(), None)
             .unwrap();
-        let mut viewer = ViewerCase::open(verify_initial(&bytes).unwrap()).unwrap();
+        let mut viewer = ViewerCase::open(verify_initial(&bytes).unwrap());
         assert_eq!(viewer.incorporate(&bytes), Ok(ImportResult::AlreadyApplied));
         verify_initial(&bytes).unwrap().positions().len()
     });

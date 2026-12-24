@@ -139,7 +139,7 @@ fn viewer_with(revealed: &[u16]) -> ViewerCase {
     let mut source = source(4);
     let preview = source.preview_initial_now(revealed).unwrap();
     let initial = source.decide_now(preview, APPROVE).unwrap().unwrap();
-    ViewerCase::open(verify_initial(&initial).unwrap()).unwrap()
+    ViewerCase::open(verify_initial(&initial).unwrap())
 }
 
 /// La primera línea del recibo no tiene anterior; las demás la tienen, y se

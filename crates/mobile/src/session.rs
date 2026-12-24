@@ -194,7 +194,7 @@ fn examine(bytes: &[u8]) -> Result<ViewerCase, Report> {
     let envelope = Envelope::read(bytes).map_err(Report::rejected)?;
     match envelope.kind() {
         Operation::Initial => verify_initial(bytes)
-            .and_then(ViewerCase::open)
+            .map(ViewerCase::open)
             .map_err(Report::rejected),
         // Una ampliación suelta no se puede comprobar sin el expediente que la
         // pidió, y una petición no contiene ningún recibo.

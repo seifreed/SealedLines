@@ -8,7 +8,7 @@ fn expected() -> Value {
     .unwrap()
 }
 fn case_v2() -> ViewerCase {
-    ViewerCase::open(verify_initial(INITIAL_V2).unwrap()).unwrap()
+    ViewerCase::open(verify_initial(INITIAL_V2).unwrap())
 }
 /// Expediente v2 con la petición del ejemplo ya pendiente.
 fn case_v2_awaiting_grant() -> ViewerCase {

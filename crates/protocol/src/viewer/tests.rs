@@ -15,7 +15,7 @@ const FILLER_V2: &[u8] = include_bytes!("../../../../examples/interop-v2/04-pedi
 
 /// Expediente recién abierto con la entrega inicial del ejemplo.
 fn case() -> ViewerCase {
-    ViewerCase::open(verify_initial(INITIAL).unwrap()).unwrap()
+    ViewerCase::open(verify_initial(INITIAL).unwrap())
 }
 /// El mismo expediente con la petición del ejemplo ya pendiente: la
 /// ampliación del ejemplo le corresponde.
