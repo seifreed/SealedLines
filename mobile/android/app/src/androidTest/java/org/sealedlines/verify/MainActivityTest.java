@@ -5,13 +5,16 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeTrue;
 
 import android.content.Intent;
+import android.os.Build;
 import android.view.KeyEvent;
 import android.view.Surface;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
+import android.widget.Spinner;
 import android.widget.TextView;
 import org.junit.After;
 import org.junit.Test;
@@ -322,6 +325,40 @@ public class MainActivityTest {
 
         assertEquals("", device.text(R.id.reference_input));
         assertFalse(device.visible(R.id.compare_status));
+    }
+
+    // --- Idioma ------------------------------------------------------------
+
+    /** El selector solo existe donde el sistema guarda el idioma por aplicación. */
+    @Test
+    public void languageChosenAtHomeRewritesTheScreenInThatLanguage() {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU);
+        device.launch();
+        Spinner languages = device.activity().findViewById(R.id.language);
+        assertEquals(Languages.count(), (int) device.onMain(languages::getCount));
+        assertEquals(0, (int) device.onMain(languages::getSelectedItemPosition));
+        int basque = Languages.position("eu");
+
+        device.instrumentation.runOnMainSync(() -> languages.setSelection(basque));
+
+        device.awaitText(R.id.open_file, "Fitxategi bat ireki");
+        assertEquals(
+                basque,
+                (int)
+                        device.onMain(
+                                () ->
+                                        device.activity()
+                                                .<Spinner>findViewById(R.id.language)
+                                                .getSelectedItemPosition()));
+    }
+
+    @Test
+    public void languageSelectorIsHiddenWhereTheSystemCannotKeepTheChoice() {
+        assumeTrue(Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU);
+        device.launch();
+
+        assertFalse(device.visible(R.id.language));
+        assertFalse(device.visible(R.id.language_label));
     }
 
     // --- Otra entrega con la aplicación abierta ---------------------------

@@ -6,14 +6,19 @@ import static org.junit.Assert.assertTrue;
 import android.app.Activity;
 import android.app.Application;
 import android.app.Instrumentation;
+import android.app.LocaleManager;
 import android.app.UiAutomation;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.LocaleList;
 import android.os.SystemClock;
 import android.view.View;
 import android.widget.TextView;
 import androidx.test.platform.app.InstrumentationRegistry;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -33,7 +38,8 @@ final class Device implements Application.ActivityLifecycleCallbacks {
     /** La actividad que está delante ahora mismo; cambia al girar. */
     private volatile MainActivity resumed;
     private volatile int created;
-    private volatile int alive;
+    /** Actividades sin destruir. Solo en el hilo principal. */
+    private final List<Activity> live = new ArrayList<>();
     private boolean rotated;
 
     Device() {
@@ -80,31 +86,44 @@ final class Device implements Application.ActivityLifecycleCallbacks {
         return created;
     }
 
+    /** Lee algo en el hilo principal; un fallo de la lectura falla aquí, en la prueba. */
     <T> T onMain(Callable<T> read) {
         AtomicReference<T> value = new AtomicReference<>();
-        AtomicReference<Exception> failure = new AtomicReference<>();
+        AtomicReference<Throwable> failure = new AtomicReference<>();
         instrumentation.runOnMainSync(
                 () -> {
                     try {
                         value.set(read.call());
-                    } catch (Exception e) {
+                    } catch (Exception | AssertionError e) {
                         failure.set(e);
                     }
                 });
         if (failure.get() != null) {
-            throw new AssertionError(failure.get());
+            throw new AssertionError(failure.get().getMessage(), failure.get());
         }
         return value.get();
     }
 
-    /** Espera a que se cumpla una condición, comprobada en el hilo principal. */
+    /**
+     * Espera a que se cumpla una condición, comprobada en el hilo principal.
+     * Mientras no haya ninguna actividad delante (entre dos giros, o al recibir
+     * otro documento) la condición aún no se cumple.
+     */
     void await(String otherwise, Callable<Boolean> condition) {
         long deadline = SystemClock.uptimeMillis() + TIMEOUT_MILLIS;
-        while (!onMain(condition)) {
+        while (!holds(condition)) {
             assertTrue(otherwise, SystemClock.uptimeMillis() < deadline);
             SystemClock.sleep(STEP_MILLIS);
         }
         instrumentation.waitForIdleSync();
+    }
+
+    private boolean holds(Callable<Boolean> condition) {
+        try {
+            return onMain(condition);
+        } catch (AssertionError e) {
+            return false;
+        }
     }
 
     /** La condición sigue sin cumplirse pasado un rato. */
@@ -180,14 +199,18 @@ final class Device implements Application.ActivityLifecycleCallbacks {
 
     /** Cierra lo que la prueba abrió y deja el dispositivo como estaba. */
     void close() {
-        MainActivity current = resumed;
-        if (current != null) {
-            instrumentation.runOnMainSync(current::finish);
-        }
-        await("la actividad no llegó a cerrarse", () -> resumed == null && alive == 0);
+        // También la que esté a medio volver delante tras recibir otro documento.
+        instrumentation.runOnMainSync(() -> new ArrayList<>(live).forEach(Activity::finish));
+        await("la actividad no llegó a cerrarse", () -> resumed == null && live.isEmpty());
         if (rotated) {
             automation.setRotation(UiAutomation.ROTATION_FREEZE_0);
             automation.setRotation(UiAutomation.ROTATION_UNFREEZE);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // El idioma por aplicación lo guarda el sistema: se devuelve al suyo.
+            application
+                    .getSystemService(LocaleManager.class)
+                    .setApplicationLocales(LocaleList.getEmptyLocaleList());
         }
         application.unregisterActivityLifecycleCallbacks(this);
         use(new NativeEngine());
@@ -196,7 +219,7 @@ final class Device implements Application.ActivityLifecycleCallbacks {
     @Override
     public void onActivityCreated(Activity activity, Bundle state) {
         created++;
-        alive++;
+        live.add(activity);
     }
 
     @Override
@@ -213,7 +236,7 @@ final class Device implements Application.ActivityLifecycleCallbacks {
 
     @Override
     public void onActivityDestroyed(Activity activity) {
-        alive--;
+        live.remove(activity);
     }
 
     @Override
