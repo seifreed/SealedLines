@@ -224,3 +224,4 @@ fn embedded_schemas_compile() {
     assert!(schemas::compile_all().is_ok());
 }
 mod delivery;
+mod shape;

@@ -46,3 +46,32 @@ fn rejection_category_is_a_fixed_token() {
         assert_eq!(parse_classified(bytes).unwrap_err().reason(), reason);
     }
 }
+
+/// Los valores que el formato admite se leen como son: lógicos, nulo,
+/// enteros con signo y texto, con o sin escapes.
+#[test]
+fn admitted_scalars_are_read_as_they_are() {
+    for (bytes, value) in [
+        (b"true".as_slice(), serde_json::json!(true)),
+        (b"false", serde_json::json!(false)),
+        (b"null", serde_json::json!(null)),
+        (b"-7", serde_json::json!(-7)),
+        (b"7", serde_json::json!(7)),
+        (br#""a\nb""#, serde_json::json!("a\nb")),
+    ] {
+        assert_eq!(parse_classified(bytes), Ok(value));
+    }
+}
+
+/// La profundidad cuenta igual en objetos que en listas.
+#[test]
+fn depth_of_objects_is_bounded_like_that_of_lists() {
+    let nested = |depth: usize| format!("{}0{}", r#"{"a":"#.repeat(depth), "}".repeat(depth));
+    assert!(parse(nested(12).as_bytes()).is_ok());
+    assert_eq!(
+        parse_classified(nested(13).as_bytes())
+            .unwrap_err()
+            .reason(),
+        "depth"
+    );
+}

@@ -1,0 +1,158 @@
+//! Límites y formas que la lectura comprueba por su cuenta: el JWS compacto,
+//! el base64url canónico, la sal de una revelación y la copia alterada de
+//! ensayo. Varias quedan detrás de un esquema que ya las rechaza; se
+//! comprueban directamente para que sigan valiendo si el esquema cambia.
+use super::*;
+use crate::limits::{DELIVERY_LIMIT, ENCODED_HEADER_LIMIT};
+use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
+use serde_json::json;
+
+/// Firma con la forma de una ES256, a cero.
+fn blank_signature() -> String {
+    BASE64_URL_SAFE_NO_PAD.encode([0; 64])
+}
+
+/// El JWS compacto se rechaza por tamaño con un único evento que dice el límite.
+fn assert_compact_over(compact: &str, limit: usize) {
+    let (result, events) = capture(|| read_compact(compact).map(|_| ()));
+    assert_eq!(result, Err(Error::Limit));
+    let rejected = named(&events, "document.rejected");
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["kind"], "compact");
+    assert_eq!(rejected[0]["limit"], limit);
+    assert_eq!(rejected[0]["error_code"], "PROTO_LIMIT");
+}
+
+#[test]
+fn compact_above_the_delivery_limit_is_a_limit_error_before_reading_it() {
+    assert_compact_over(&"a".repeat(DELIVERY_LIMIT + 1), DELIVERY_LIMIT);
+}
+
+/// La cabecera tiene su propio límite, medido sobre el texto codificado: en
+/// el límite se sigue leyendo y falla por otra cosa; un carácter más, no.
+#[test]
+fn compact_header_above_its_limit_is_a_limit_error() {
+    let with_header = |length: usize| format!("{}.e30.{}", "a".repeat(length), blank_signature());
+    assert_compact_over(&with_header(ENCODED_HEADER_LIMIT + 1), ENCODED_HEADER_LIMIT);
+    let (result, _) = capture(|| read_compact(&with_header(ENCODED_HEADER_LIMIT)).map(|_| ()));
+    assert!(matches!(result, Err(error) if error != Error::Limit));
+}
+
+/// Motivo y límite con los que `decode` rechaza un texto.
+fn refusal(
+    text: &str,
+    limit: usize,
+    exact: Option<usize>,
+) -> (Error, Option<usize>, Option<&'static str>) {
+    let rejection = decode(text, limit, exact).unwrap_err();
+    assert!(!rejection.logged);
+    (rejection.error, rejection.limit, rejection.reason)
+}
+
+#[test]
+fn base64url_is_read_only_in_its_canonical_form_and_within_its_size() {
+    assert_eq!(decode("AAAA", 3, None).ok(), Some(vec![0, 0, 0]));
+    assert_eq!(decode_exact("AAAA", 3).ok(), Some(vec![0, 0, 0]));
+    // Más bytes que el límite.
+    assert_eq!(refusal("AAAA", 2, None), (Error::Limit, Some(2), None));
+    for (text, exact) in [
+        // Otro alfabeto, relleno y bits sobrantes que no son cero.
+        ("AA+/", None),
+        ("AA==", None),
+        ("AB", None),
+        // Tamaño distinto del exigido.
+        ("AAAA", Some(2)),
+    ] {
+        assert_eq!(
+            refusal(text, 8, exact),
+            (Error::Format, None, Some("base64")),
+            "{text}"
+        );
+    }
+}
+
+/// Revelación sintética con esa sal.
+fn disclosure_salted(salt: &str) -> Value {
+    json!([salt, "m001", {"alias": "A", "text": "Texto ficticio"}])
+}
+
+/// La sal de una revelación son al menos dieciséis bytes en base64url
+/// canónico. El esquema ya exige veintidós caracteres; la regla propia lo
+/// repite sobre los bytes.
+#[test]
+fn disclosure_salt_shorter_than_sixteen_bytes_is_a_profile_error() {
+    let enough = BASE64_URL_SAFE_NO_PAD.encode([0; 16]);
+    assert!(disclosure::validate(&disclosure_salted(&enough)).is_ok());
+    let short = BASE64_URL_SAFE_NO_PAD.encode([0; 15]);
+    let rejection = disclosure::validate(&disclosure_salted(&short)).unwrap_err();
+    assert_eq!(rejection.error, Error::Profile);
+    assert_eq!(rejection.reason, Some("salt"));
+}
+
+/// Veintidós caracteres del alfabeto que no son la forma canónica de ningún
+/// valor pasan el esquema y los rechaza la lectura, sin decir el tamaño.
+#[test]
+fn disclosure_salt_that_is_not_canonical_base64url_is_rejected() {
+    let salt = format!("{}B", "A".repeat(21));
+    let bytes = serde_json::to_vec(&disclosure_salted(&salt)).unwrap();
+    let (result, events) = capture(|| read_document(Document::Disclosure, &bytes).map(|_| ()));
+    assert_eq!(result, Err(Error::Format));
+    let rejected = named(&events, "document.rejected");
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["kind"], "disclosure");
+    assert_eq!(rejected[0]["reason"], "base64");
+    assert!(rejected[0].get("bytes").is_none_or(Value::is_null));
+}
+
+fn encoded(value: &Value) -> String {
+    BASE64_URL_SAFE_NO_PAD.encode(serde_json::to_vec(value).unwrap())
+}
+
+/// La copia de ensayo cambia el texto de la primera revelación y deja lo
+/// demás como estaba.
+#[test]
+fn altered_presentation_changes_only_the_text_of_its_first_disclosure() {
+    let first = encoded(&disclosure_salted("sal"));
+    let altered = altered::altered_presentation(&format!("recibo~{first}~otra~")).unwrap();
+    let parts: Vec<_> = altered.split('~').collect();
+    assert_eq!((parts[0], parts[2], parts[3]), ("recibo", "otra", ""));
+    let changed: Value =
+        serde_json::from_slice(&BASE64_URL_SAFE_NO_PAD.decode(parts[1]).unwrap()).unwrap();
+    let mut expected = disclosure_salted("sal");
+    expected[2]["text"] = "Texto ficticio!".into();
+    assert_eq!(changed, expected);
+}
+
+/// Sin una primera revelación con un mensaje de texto no hay nada que
+/// alterar: no se inventa una copia.
+#[test]
+fn presentation_without_a_first_disclosure_with_text_is_not_altered() {
+    for presentation in [
+        "recibo".to_owned(),
+        "recibo~".to_owned(),
+        "recibo~!!!~".to_owned(),
+        format!("recibo~{}~", BASE64_URL_SAFE_NO_PAD.encode("no es JSON")),
+        format!("recibo~{}~", encoded(&json!(["sal", "m001"]))),
+        format!(
+            "recibo~{}~",
+            encoded(&json!(["sal", "m001", {"alias": "A"}]))
+        ),
+        format!(
+            "recibo~{}~",
+            encoded(&json!(["sal", "m001", {"alias": "A", "text": 7}]))
+        ),
+    ] {
+        assert_eq!(
+            altered::altered_presentation(&presentation),
+            Err(Error::Format),
+            "{presentation}"
+        );
+    }
+}
+
+/// Una petición no lleva entrega que alterar.
+#[test]
+fn altered_copy_of_a_request_is_refused() {
+    let request = include_bytes!("../../../../../examples/interop/02-pedir-contexto.slines");
+    assert_eq!(altered_copy(request), Err(Error::Format));
+}

@@ -256,3 +256,21 @@ fn qr07_frame_with_an_altered_digest_is_another_transfer_and_the_next_cycle_comp
     // Con el ciclo siguiente la lectura se completa.
     assert_eq!(complete(&mut assembler, &frames[1..]), Some(bytes));
 }
+
+/// Un error de códigos se escribe como su código estable, sin más texto.
+#[test]
+fn code_error_is_written_as_its_stable_code() {
+    let all = [
+        (CodeError::Empty, "QR_EMPTY"),
+        (CodeError::TooLarge, "QR_TOO_LARGE"),
+        (CodeError::Frame, "QR_FRAME"),
+        (CodeError::Version, "QR_VERSION"),
+        (CodeError::Foreign, "QR_FOREIGN"),
+        (CodeError::Digest, "QR_DIGEST"),
+        (CodeError::Image, "QR_IMAGE"),
+    ];
+    for (error, code) in all {
+        assert_eq!(error.code(), code);
+        assert_eq!(error.to_string(), code);
+    }
+}
