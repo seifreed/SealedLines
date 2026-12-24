@@ -14,7 +14,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseJson } from "./lib/json.mjs";
 import { rejects } from "./lib/options.mjs";
-import { run } from "./lib/process.mjs";
+import { npmCommand, run } from "./lib/process.mjs";
 import {
   SAME_VERSIONS,
   TREES,
@@ -75,9 +75,10 @@ export async function controlled(root, trees = TREES) {
  * @throws {Error} Si npm no llega a dar un listado (sin red, sin instalar…).
  */
 export function consult(root, tree) {
-  const result = run("npm", ["outdated", "--json"], {
+  const npm = npmCommand(["outdated", "--json"]);
+  const result = run(npm.name, npm.args, {
     cwd: join(root, tree.directory),
-    shell: process.platform === "win32",
+    shell: npm.shell,
   });
   if (result.status !== 0 && !result.stdout?.trim())
     throw new Error("npm outdated no dio un listado");

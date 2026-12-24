@@ -72,3 +72,35 @@ export function capture(name, args, options = {}) {
   }
   return result.stdout.trim();
 }
+
+/**
+ * Cómo se lanza npm en una plataforma.
+ * @typedef {object} NpmCommand
+ * @property {string} name Ejecutable, o la orden entera cuando la ejecuta el intérprete.
+ * @property {string[]} args Argumentos; vacío cuando van dentro de la orden.
+ * @property {boolean} shell Si la ejecuta el intérprete de órdenes.
+ */
+
+/** Argumento que puede ir tal cual en una orden del intérprete: sin espacios, comillas ni metacaracteres. */
+const PLAIN_ARGUMENT = /^[A-Za-z0-9@._=:/-]+$/;
+
+/**
+ * Orden que ejecuta npm. En Windows npm es un `.cmd` y Node solo lo ejecuta a través del
+ * intérprete; ahí la orden va entera en una cadena, porque pasar argumentos aparte con el
+ * intérprete no los protege y Node lo avisa por stderr (DEP0190). Por eso solo se admiten
+ * argumentos que no necesitan protección.
+ * @param {string[]} args Argumentos de npm.
+ * @param {string} [platform] Plataforma; la de este proceso si no se indica.
+ * @returns {NpmCommand}
+ * @throws {Error} Si un argumento necesitaría comillas o lleva metacaracteres.
+ */
+export function npmCommand(args, platform = process.platform) {
+  const unsafe = args.find((arg) => !PLAIN_ARGUMENT.test(arg));
+  if (unsafe !== undefined)
+    throw new Error(
+      "Argumento de npm que no puede ir en una orden sin comillas",
+    );
+  return platform === "win32"
+    ? { name: ["npm", ...args].join(" "), args: [], shell: true }
+    : { name: "npm", args, shell: false };
+}

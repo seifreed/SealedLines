@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { sha256 } from "./lib/hash.mjs";
 import { formatJson } from "./lib/json.mjs";
 import { platformTag } from "./lib/platform.mjs";
-import { capture, outcome, run } from "./lib/process.mjs";
+import { capture, npmCommand, outcome, run } from "./lib/process.mjs";
 import { byLocale, relativePosix, walkFiles } from "./lib/walk.mjs";
 
 /**
@@ -118,11 +118,13 @@ function verifySignature(target, args) {
     throw new Error("El sellado técnico de la aplicación no es válido");
 }
 
-const npmVersion = () =>
-  process.env.npm_execpath
-    ? capture(process.execPath, [process.env.npm_execpath, "--version"])
-    : // En Windows npm es un .cmd y Node solo lo ejecuta a través del intérprete.
-      capture("npm", ["--version"], { shell: process.platform === "win32" });
+/** Versión de npm: la del que lanzó este guion o, sin él, la del npm de la ruta. */
+function npmVersion() {
+  if (process.env.npm_execpath)
+    return capture(process.execPath, [process.env.npm_execpath, "--version"]);
+  const npm = npmCommand(["--version"]);
+  return capture(npm.name, npm.args, { shell: npm.shell });
+}
 
 /**
  * @param {BuildRun} build
