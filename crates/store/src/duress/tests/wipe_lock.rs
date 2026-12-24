@@ -1,0 +1,90 @@
+//! Borrado con un bloqueo de sesión que no se puede tomar: solo el que otra
+//! sesión retiene lo impide. Cualquier otro estorbo del bloqueo se anota y el
+//! almacén se destruye igual.
+use super::*;
+use sealedlines_diagnostics::testing::{capture, named};
+
+/// Sustituye el archivo de bloqueo de `store` por una carpeta. Devuelve su ruta.
+fn lock_as_a_folder(store: &Path) -> PathBuf {
+    let lock = store.with_added_extension("lock");
+    std::fs::remove_file(&lock).unwrap();
+    std::fs::create_dir(&lock).unwrap();
+    lock
+}
+
+#[test]
+fn wipe_with_a_folder_in_place_of_the_lock_destroys_the_store() {
+    let _serial = TEST_LOCK.lock();
+    let temp = private_temp();
+    let (store, _) = populated(temp.path());
+    lock_as_a_folder(&store);
+    assert_eq!(destroy_store(&store), Ok(()));
+    assert!(names(temp.path()).is_empty());
+}
+
+/// Lo que no es del almacén no se toca: la carpeta con contenido ajeno queda,
+/// y el borrado lo dice como restos sin material que se abra.
+#[test]
+fn wipe_with_a_foreign_folder_in_place_of_the_lock_reports_the_residue() {
+    let _serial = TEST_LOCK.lock();
+    let temp = private_temp();
+    let (store, _) = populated(temp.path());
+    let lock = lock_as_a_folder(&store);
+    std::fs::write(lock.join("ajeno.txt"), "contenido ajeno sintético").unwrap();
+    assert_eq!(destroy_store(&store), Err(VaultError::WipeResidue));
+    assert_eq!(names(temp.path()), ["source.db.lock"]);
+    assert_eq!(
+        std::fs::read_to_string(lock.join("ajeno.txt")).unwrap(),
+        "contenido ajeno sintético"
+    );
+}
+
+#[test]
+fn log_wipe_without_the_lock_notes_the_step_and_never_a_store_that_does_not_open() {
+    let _serial = TEST_LOCK.lock();
+    let temp = private_temp();
+    let (store, _) = populated(temp.path());
+    lock_as_a_folder(&store);
+    let (result, events) = capture(|| destroy_store(&store));
+    assert_eq!(result, Ok(()));
+    assert_eq!(events.len(), 1, "{events:?}");
+    let failed = named(&events, "vault.wipe_failed");
+    assert_eq!(failed[0]["step"], "lock");
+    assert_eq!(failed[0]["level"], "WARN");
+    assert_eq!(failed[0]["error_code"], "VAULT_WIPE");
+    let all = serde_json::to_string(&events).unwrap();
+    assert!(!all.contains("VAULT_OPEN") && !all.contains("source.db"));
+}
+
+/// Un archivo de bloqueo que no se deja abrir tampoco protege al almacén.
+#[cfg(unix)]
+#[test]
+fn wipe_with_a_lock_that_cannot_be_opened_destroys_the_store() {
+    let _serial = TEST_LOCK.lock();
+    if skipped_as_root() {
+        return;
+    }
+    let temp = private_temp();
+    let (store, _) = populated(temp.path());
+    chmod(&store.with_added_extension("lock"), 0o000);
+    assert_eq!(destroy_store(&store), Ok(()));
+    assert!(names(temp.path()).is_empty());
+}
+
+/// Si la carpeta no se deja listar, se destruye lo que se conoce por nombre
+/// y el borrado se da por incompleto: puede quedar algún temporal.
+#[cfg(unix)]
+#[test]
+fn wipe_of_a_folder_that_cannot_be_listed_still_destroys_the_known_files() {
+    let _serial = TEST_LOCK.lock();
+    if skipped_as_root() {
+        return;
+    }
+    let temp = private_temp();
+    let (store, _) = populated(temp.path());
+    chmod(temp.path(), 0o300);
+    let result = destroy_store(&store);
+    chmod(temp.path(), 0o700);
+    assert_eq!(result, Err(VaultError::Wipe));
+    assert!(names(temp.path()).is_empty());
+}

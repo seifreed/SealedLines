@@ -6,22 +6,24 @@
 //! frase es intentar abrir ese registro, así que el coste es el del propio
 //! SQLCipher y no hay primitivas propias. Ver `docs/decisions/0014`.
 //!
-//! Este módulo solo ejecuta: escribe y prueba el registro de guarda y destruye
-//! archivos. Cuándo una frase destruye, qué se destruye y en qué orden lo
+//! Este módulo solo ejecuta: escribe y prueba el registro de guarda y, en
+//! `wipe`, destruye archivos. Cuándo una frase destruye, qué se destruye y en qué orden lo
 //! decide `sealedlines_app::session`.
 //!
 //! Nada de este módulo deja constancia en el registro de diagnóstico salvo los
 //! pasos de un borrado que no se completa: el uso o la configuración de la
 //! frase de coacción no deben poder distinguirse de un desbloqueo corriente.
-use super::vault::{self, Mode, VaultError};
+mod wipe;
+
+use super::vault::{self, Mode};
 use rusqlite::{Connection, OpenFlags};
 use sealedlines_app::{phrase::Phrase, ports::GuardUnsaved};
 use std::{
     fs::OpenOptions,
-    io::Write,
     path::{Path, PathBuf},
     time::SystemTime,
 };
+pub(crate) use wipe::destroy_store;
 use zeroize::Zeroizing;
 
 pub(crate) fn store_name(mode: Mode) -> &'static str {
@@ -33,8 +35,6 @@ pub(crate) fn store_name(mode: Mode) -> &'static str {
 
 /// Extensión del registro de guarda que acompaña a cada almacén.
 const GUARD_EXTENSION: &str = "guard";
-/// Bloque de ceros con el que se sobrescribe un archivo antes de eliminarlo.
-const WIPE_BLOCK_BYTES: usize = 64 * 1024;
 
 fn guard_path(store: &Path) -> PathBuf {
     store.with_added_extension(GUARD_EXTENSION)
@@ -149,158 +149,6 @@ pub(crate) fn set_guard(store: &Path, phrase: Option<&Phrase>) -> Result<(), Gua
         None => write_guard(store, &random_key()),
     };
     written.map_err(|_| GuardUnsaved)
-}
-
-fn wipe_failed(step: &'static str, kind: Option<std::io::ErrorKind>) {
-    // El borrado es del almacén, lo pida la persona o lo provoque la frase
-    // de coacción: el componente del evento no dice cuál de los dos.
-    tracing::warn!(
-        target: vault::LOG_TARGET,
-        event_name = "vault.wipe_failed",
-        step,
-        error_code = VaultError::Wipe.code(),
-        error_type = kind.map(tracing::field::debug),
-        "Un paso del borrado del almacén no se completó"
-    );
-}
-
-fn overwrite(path: &Path) -> std::io::Result<()> {
-    let mut options = OpenOptions::new();
-    options.write(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW);
-    }
-    let mut file = options.open(path)?;
-    let mut remaining = file.metadata()?.len();
-    let zeros = [0u8; WIPE_BLOCK_BYTES];
-    // Desde el principio: la sal de SQLCipher está en los primeros 16 bytes.
-    while remaining > 0 {
-        let chunk = usize::try_from(remaining).map_or(zeros.len(), |left| left.min(zeros.len()));
-        // `chunk` nunca supera el bloque: se acaba de acotar con él.
-        file.write_all(zeros.get(..chunk).unwrap_or(&zeros))?;
-        remaining = remaining.saturating_sub(u64::try_from(chunk).unwrap_or(u64::MAX));
-    }
-    file.sync_all()
-}
-
-/// Destruye un almacén y todo lo que lo acompaña (diario, WAL, memoria
-/// compartida, bloqueo, registro de guarda y temporales): sobrescribe cada
-/// archivo, lo sincroniza y lo elimina. Primero el almacén, cuya cabecera
-/// contiene la sal sin la que nada se descifra.
-///
-/// `Ok` significa que no queda ningún archivo. `WipeResidue`, que todo lo que
-/// queda se sobrescribió. `Wipe`, que puede quedar material sin destruir.
-/// Si otra sesión tiene abierto el almacén no se toca nada (`Locked`).
-pub(crate) fn destroy_store(store: &Path) -> Result<(), VaultError> {
-    let Some(family) = StoreFiles::of(store) else {
-        wipe_failed("path", None);
-        return Err(VaultError::Wipe);
-    };
-    let listed = match family.list() {
-        Ok(files) => files,
-        // Sin carpeta de datos no hay nada que borrar.
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => {
-            wipe_failed("enumerate", Some(error.kind()));
-            return Err(VaultError::Wipe);
-        }
-    };
-    if listed.is_empty() {
-        return Ok(());
-    }
-    let lock = vault::lock_file(store)?;
-    // El bloqueo recién tomado puede haber creado su archivo.
-    let mut files = family.list().unwrap_or(listed);
-    files.sort_by_key(|path| path != store);
-    let (mut live, mut residue) = (false, false);
-    for file in &files {
-        match destroy_file(file) {
-            Remnant::Gone => {}
-            Remnant::Overwritten => residue = true,
-            Remnant::Live => {
-                residue = true;
-                live = true;
-            }
-        }
-    }
-    drop(lock);
-    #[cfg(unix)]
-    if let Err(error) =
-        std::fs::File::open(family.parent).and_then(|directory| directory.sync_all())
-    {
-        wipe_failed("dir_sync", Some(error.kind()));
-    }
-    if live {
-        Err(VaultError::Wipe)
-    } else if residue {
-        Err(VaultError::WipeResidue)
-    } else {
-        Ok(())
-    }
-}
-
-/// El almacén y los archivos que lo acompañan: todos empiezan por su nombre.
-struct StoreFiles<'a> {
-    parent: &'a Path,
-    name: &'a str,
-}
-impl<'a> StoreFiles<'a> {
-    fn of(store: &'a Path) -> Option<Self> {
-        Some(Self {
-            parent: store.parent()?,
-            name: store.file_name()?.to_str()?,
-        })
-    }
-
-    fn list(&self) -> std::io::Result<Vec<PathBuf>> {
-        let mut found = Vec::new();
-        for entry in std::fs::read_dir(self.parent)? {
-            let entry = entry?;
-            if entry
-                .file_name()
-                .to_str()
-                .is_some_and(|n| n.starts_with(self.name))
-                && !entry.file_type()?.is_dir()
-            {
-                found.push(entry.path());
-            }
-        }
-        Ok(found)
-    }
-}
-
-/// Lo que queda de un archivo después de intentar destruirlo.
-enum Remnant {
-    /// El archivo ya no existe.
-    Gone,
-    /// Sigue en la carpeta, pero su contenido se sobrescribió.
-    Overwritten,
-    /// Sigue en la carpeta con contenido que puede abrirse.
-    Live,
-}
-
-/// Sobrescribe, sincroniza y elimina un archivo, en ese orden.
-fn destroy_file(file: &Path) -> Remnant {
-    let regular = std::fs::symlink_metadata(file).is_ok_and(|m| m.file_type().is_file());
-    // Un enlace se retira sin seguirlo: su destino no es del almacén.
-    let overwritten = !regular
-        || overwrite(file)
-            .inspect_err(|error| wipe_failed("overwrite", Some(error.kind())))
-            .is_ok();
-    match std::fs::remove_file(file) {
-        Ok(()) => Remnant::Gone,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Remnant::Gone,
-        Err(error) => {
-            wipe_failed("remove", Some(error.kind()));
-            if overwritten {
-                Remnant::Overwritten
-            } else {
-                Remnant::Live
-            }
-        }
-    }
 }
 
 /// Ejecuta `run` sin que ningún evento llegue al registro de diagnóstico.

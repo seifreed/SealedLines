@@ -1,0 +1,275 @@
+//! Destrucción de un almacén y de todo lo que lo acompaña. Nada que se pueda
+//! evitar la impide: solo otra sesión con el almacén abierto la detiene, y lo
+//! demás se anota y se sigue destruyendo lo que se pueda.
+use crate::vault::{self, VaultError};
+use std::{
+    fs::{File, OpenOptions},
+    io::{ErrorKind, Write},
+    path::{Path, PathBuf},
+};
+
+/// Bloque de ceros con el que se sobrescribe un archivo antes de eliminarlo.
+const WIPE_BLOCK_BYTES: usize = 64 * 1024;
+/// Lo que SQLite y el almacén añaden al nombre del almacén para sus archivos
+/// de acompañamiento. Solo se usa si la carpeta no se deja listar.
+const COMPANION_SUFFIXES: [&str; 5] = ["-journal", "-wal", "-shm", ".lock", ".guard"];
+
+fn wipe_failed(step: &'static str, kind: Option<ErrorKind>) {
+    // El borrado es del almacén, lo pida la persona o lo provoque la frase
+    // de coacción: el componente del evento no dice cuál de los dos.
+    tracing::warn!(
+        target: vault::LOG_TARGET,
+        event_name = "vault.wipe_failed",
+        step,
+        error_code = VaultError::Wipe.code(),
+        error_type = kind.map(tracing::field::debug),
+        "Un paso del borrado del almacén no se completó"
+    );
+}
+
+fn overwrite(path: &Path) -> std::io::Result<()> {
+    let mut options = OpenOptions::new();
+    options.write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
+    let mut file = options.open(path)?;
+    let mut remaining = file.metadata()?.len();
+    let zeros = [0u8; WIPE_BLOCK_BYTES];
+    // Desde el principio: la sal de SQLCipher está en los primeros 16 bytes.
+    while remaining > 0 {
+        let chunk = usize::try_from(remaining).map_or(zeros.len(), |left| left.min(zeros.len()));
+        // `chunk` nunca supera el bloque: se acaba de acotar con él.
+        file.write_all(zeros.get(..chunk).unwrap_or(&zeros))?;
+        remaining = remaining.saturating_sub(u64::try_from(chunk).unwrap_or(u64::MAX));
+    }
+    file.sync_all()
+}
+
+/// Destruye un almacén y todo lo que lo acompaña (diario, WAL, memoria
+/// compartida, bloqueo, registro de guarda y temporales): sobrescribe cada
+/// archivo, lo sincroniza y lo elimina. Primero el almacén, cuya cabecera
+/// contiene la sal sin la que nada se descifra.
+///
+/// `Ok` significa que no queda nada con el nombre del almacén. `WipeResidue`,
+/// que lo que queda se sobrescribió o no es suyo. `Wipe`, que puede quedar
+/// material sin destruir. Solo si otra sesión tiene abierto el almacén no se
+/// toca nada (`Locked`): ningún otro fallo del bloqueo, ni una carpeta que no
+/// se deja listar, impide destruir lo que se pueda.
+pub(crate) fn destroy_store(store: &Path) -> Result<(), VaultError> {
+    let Some(family) = StoreFiles::of(store) else {
+        wipe_failed("path", None);
+        return Err(VaultError::Wipe);
+    };
+    let listed = match family.list() {
+        // Sin carpeta de datos no hay nada que borrar.
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(error) => {
+            wipe_failed("enumerate", Some(error.kind()));
+            family.known()
+        }
+        Ok(listed) => listed,
+    };
+    if listed.is_empty() {
+        return Ok(());
+    }
+    let lock = session_lock(store)?;
+    // El bloqueo recién tomado puede haber creado su archivo.
+    let mut found = family.list().unwrap_or(listed);
+    found.files.sort_by_key(|path| path != store);
+    let mut left = Left::default();
+    for file in &found.files {
+        left.note(destroy_file(file));
+    }
+    for folder in &found.folders {
+        left.note(remove_empty_folder(folder));
+    }
+    drop(lock);
+    #[cfg(unix)]
+    if let Err(error) = File::open(family.parent).and_then(|directory| directory.sync_all()) {
+        wipe_failed("dir_sync", Some(error.kind()));
+    }
+    left.outcome(found.complete)
+}
+
+/// El bloqueo de sesión del almacén que se va a destruir, si se deja tomar.
+/// Que otra sesión lo retenga es el único motivo para no tocar nada; con
+/// cualquier otro estorbo (una carpeta o un enlace en su sitio, un archivo
+/// que no se abre) se anota el paso y el borrado sigue sin él, porque dejar
+/// intacto el almacén sería peor que destruirlo sin exclusión.
+fn session_lock(store: &Path) -> Result<Option<File>, VaultError> {
+    match vault::take_lock(store) {
+        Ok(lock) => Ok(Some(lock)),
+        Err(refusal) if refusal.is_held() => Err(refusal.reported()),
+        Err(_) => {
+            wipe_failed("lock", None);
+            Ok(None)
+        }
+    }
+}
+
+/// Lo que hay en la carpeta con el nombre del almacén.
+struct Found {
+    /// Archivos y enlaces: se sobrescriben y se eliminan.
+    files: Vec<PathBuf>,
+    /// Carpetas con uno de sus nombres: no son del almacén, pero una vacía
+    /// se retira para que no estorbe al siguiente.
+    folders: Vec<PathBuf>,
+    /// La carpeta se pudo recorrer entera.
+    complete: bool,
+}
+impl Found {
+    fn is_empty(&self) -> bool {
+        self.files.is_empty() && self.folders.is_empty()
+    }
+}
+
+/// El almacén y los archivos que lo acompañan: todos empiezan por su nombre.
+struct StoreFiles<'a> {
+    store: &'a Path,
+    parent: &'a Path,
+    name: &'a str,
+}
+impl<'a> StoreFiles<'a> {
+    fn of(store: &'a Path) -> Option<Self> {
+        Some(Self {
+            store,
+            parent: store.parent()?,
+            name: store.file_name()?.to_str()?,
+        })
+    }
+
+    /// Lo que la carpeta tiene con el nombre del almacén. Una entrada que no
+    /// se deja leer no detiene el recorrido: lo deja incompleto.
+    fn list(&self) -> std::io::Result<Found> {
+        let mut found = Found {
+            files: Vec::new(),
+            folders: Vec::new(),
+            complete: true,
+        };
+        for entry in std::fs::read_dir(self.parent)? {
+            let Ok(entry) = entry else {
+                found.complete = false;
+                continue;
+            };
+            if !entry
+                .file_name()
+                .to_str()
+                .is_some_and(|n| n.starts_with(self.name))
+            {
+                continue;
+            }
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => found.folders.push(entry.path()),
+                Ok(_) => found.files.push(entry.path()),
+                // Sin saber qué es, se trata como archivo: si no lo es, su
+                // eliminación falla y queda anotada.
+                Err(_) => {
+                    found.complete = false;
+                    found.files.push(entry.path());
+                }
+            }
+        }
+        Ok(found)
+    }
+
+    /// Los archivos del almacén que se conocen por su nombre, para cuando la
+    /// carpeta no se deja listar. Los temporales quedan fuera: el recorrido
+    /// es incompleto.
+    fn known(&self) -> Found {
+        let companions = COMPANION_SUFFIXES.iter().map(|suffix| {
+            let mut name = self.store.as_os_str().to_owned();
+            name.push(suffix);
+            PathBuf::from(name)
+        });
+        let (folders, files) = std::iter::once(self.store.to_owned())
+            .chain(companions)
+            .filter(|path| std::fs::symlink_metadata(path).is_ok())
+            .partition(|path| path.is_dir());
+        Found {
+            files,
+            folders,
+            complete: false,
+        }
+    }
+}
+
+/// Lo que queda de un archivo después de intentar destruirlo.
+enum Remnant {
+    /// El archivo ya no existe.
+    Gone,
+    /// Sigue en la carpeta, pero su contenido se sobrescribió o no es del
+    /// almacén.
+    Overwritten,
+    /// Sigue en la carpeta con contenido que puede abrirse.
+    Live,
+}
+
+/// Lo que va quedando en la carpeta mientras se destruye.
+#[derive(Default)]
+struct Left {
+    /// Queda algo, aunque ya no se abra.
+    residue: bool,
+    /// Queda contenido que puede abrirse.
+    live: bool,
+}
+impl Left {
+    fn note(&mut self, remnant: Remnant) {
+        match remnant {
+            Remnant::Gone => {}
+            Remnant::Overwritten => self.residue = true,
+            Remnant::Live => {
+                self.residue = true;
+                self.live = true;
+            }
+        }
+    }
+    /// Resultado del borrado. Un recorrido incompleto cuenta como material
+    /// que puede quedar: no se sabe qué no se vio.
+    fn outcome(&self, complete: bool) -> Result<(), VaultError> {
+        if self.live || !complete {
+            Err(VaultError::Wipe)
+        } else if self.residue {
+            Err(VaultError::WipeResidue)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// Sobrescribe, sincroniza y elimina un archivo, en ese orden.
+fn destroy_file(file: &Path) -> Remnant {
+    let regular = std::fs::symlink_metadata(file).is_ok_and(|m| m.file_type().is_file());
+    // Un enlace se retira sin seguirlo: su destino no es del almacén.
+    let overwritten = !regular
+        || overwrite(file)
+            .inspect_err(|error| wipe_failed("overwrite", Some(error.kind())))
+            .is_ok();
+    match std::fs::remove_file(file) {
+        Ok(()) => Remnant::Gone,
+        Err(error) if error.kind() == ErrorKind::NotFound => Remnant::Gone,
+        Err(error) => {
+            wipe_failed("remove", Some(error.kind()));
+            if overwritten {
+                Remnant::Overwritten
+            } else {
+                Remnant::Live
+            }
+        }
+    }
+}
+
+/// Retira una carpeta que ocupa uno de los nombres del almacén, solo si está
+/// vacía: lo que contenga es ajeno y no se toca.
+fn remove_empty_folder(folder: &Path) -> Remnant {
+    match std::fs::remove_dir(folder) {
+        Ok(()) => Remnant::Gone,
+        Err(error) if error.kind() == ErrorKind::NotFound => Remnant::Gone,
+        Err(error) => {
+            wipe_failed("remove", Some(error.kind()));
+            Remnant::Overwritten
+        }
+    }
+}

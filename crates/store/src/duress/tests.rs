@@ -4,7 +4,7 @@ use super::*;
 use crate::{
     VaultGate,
     test_support::TEST_LOCK,
-    vault::{SourceVault, ViewerVault},
+    vault::{SourceVault, VaultError, ViewerVault},
 };
 use sealedlines_app::DuressError;
 use sealedlines_app::ports::{CaseIndex as _, OpenStore, SourceStore as _};
@@ -171,3 +171,4 @@ mod unlock;
 mod wipe;
 #[cfg(unix)]
 mod wipe_failures;
+mod wipe_lock;
