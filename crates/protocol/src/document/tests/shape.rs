@@ -23,9 +23,12 @@ fn assert_compact_over(compact: &str, limit: usize) {
     assert_eq!(rejected[0]["error_code"], "PROTO_LIMIT");
 }
 
+/// En el límite se sigue leyendo, y falla por no tener tres segmentos.
 #[test]
 fn compact_above_the_delivery_limit_is_a_limit_error_before_reading_it() {
     assert_compact_over(&"a".repeat(DELIVERY_LIMIT + 1), DELIVERY_LIMIT);
+    let at_limit = "a".repeat(DELIVERY_LIMIT);
+    assert_eq!(read_compact(&at_limit).err(), Some(Error::Format));
 }
 
 /// La cabecera tiene su propio límite, medido sobre el texto codificado: en
