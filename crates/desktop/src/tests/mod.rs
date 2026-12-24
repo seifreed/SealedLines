@@ -44,6 +44,7 @@ mod screens;
 use {camera::*, catalogue::*, desk::*, recorder::*, screens::*};
 
 mod actions;
+mod before_dialogs;
 mod coercion;
 mod demo;
 mod diagnostics;
