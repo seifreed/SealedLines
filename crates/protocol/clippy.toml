@@ -77,6 +77,11 @@ disallowed-methods = [
     { path = "rand::random", reason = "no abre el azar del sistema: llega por el puerto Entropy" },
 ]
 disallowed-types = [
+    # Los tipos enteros, y no solo sus constructores con nombre:
+    # `File::options()` también abre el disco.
+    { path = "std::fs::File", reason = "no toca el disco: los archivos llegan por un puerto" },
+    { path = "std::fs::OpenOptions", reason = "no toca el disco: los archivos llegan por un puerto" },
+    { path = "std::fs::DirBuilder", reason = "no toca el disco: los archivos llegan por un puerto" },
     { path = "rand::rngs::SysRng", reason = "no abre el azar del sistema: llega por el puerto Entropy" },
 ]
 disallowed-macros = [
