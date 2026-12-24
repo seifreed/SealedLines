@@ -15,29 +15,14 @@ const shared = JSON.parse(
     "utf8",
   ),
 );
-const HEXADECIMAL = 16;
-const ESCAPE_DIGITS = 4;
-
 /**
- * Forma `\uXXXX` con la que Verify escribe el carácter que el núcleo nombra `U+XXXX`.
- * @param {string} code
- * @returns {string}
- */
-const written = (code) =>
-  `\\u${Number.parseInt(code.slice("U+".length), HEXADECIMAL)
-    .toString(HEXADECIMAL)
-    .padStart(ESCAPE_DIGITS, "0")}`;
-
-/**
- * Texto que debe verse: cada trozo tal cual y cada carácter señalado por su código.
+ * Texto que debe verse: cada trozo tal cual y cada carácter señalado por su código, tal cual.
  * @param {Segment[]} segments
  * @returns {string}
  */
 const expected = (segments) =>
   segments
-    .map((segment) =>
-      "code" in segment ? written(segment.code) : segment.text,
-    )
+    .map((segment) => ("code" in segment ? segment.code : segment.text))
     .join("");
 
 test("vista: la página enseña los casos comunes con el código de cada carácter señalado", () => {

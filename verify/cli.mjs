@@ -1,12 +1,11 @@
 // Adaptador de Node: línea de órdenes del verificador.
-import { escapeUnsafe } from "./display.mjs";
 import { diagnosis } from "./errors.mjs";
 import { readChainFiles } from "./files.mjs";
 import { readInput } from "./input.mjs";
+import { report } from "./report.mjs";
 
 /**
  * @import { ErrorCode, FileIndex } from "./errors.mjs"
- * @import { ChainResult, Line } from "./types.mjs"
  */
 
 /**
@@ -20,16 +19,10 @@ import { readInput } from "./input.mjs";
 
 const USAGE =
   "Uso: node verify/cli.mjs inicial.slines [peticion.slines ampliacion.slines] [--receipt-id IDENTIFICADOR] [--show-text] [--help]";
-const TOOL = "SealedLines Verify";
-const SCOPE =
-  "Coherencia con el tramo firmado. No acredita autoría, identidad humana, origen ni chat completo. El par petición/respuesta se audita sin importarlo como estado local del visor.";
-const PADDING_NOTICE =
-  "Formato 2: el número de posiciones es un cubo fijo y una posición privada puede ser relleno sin mensaje. No indica cuántos mensajes tiene el tramo.";
 const EXIT_REJECTED = 1;
 const EXIT_USAGE = 2;
 /** Una inicial sola o el trío inicial, petición y ampliación. */
 const FILE_COUNTS = [1, 3];
-const JSON_INDENT = 2;
 const OPTION_PREFIX = "--";
 /** Opciones de la orden. Ninguna puede ocupar el lugar del valor de `--receipt-id`. */
 const SHOW_TEXT = "--show-text";
@@ -86,36 +79,6 @@ function parse(args) {
   }
   const counted = options.help || FILE_COUNTS.includes(options.files.length);
   return counted ? options : null;
-}
-
-/**
- * Una línea sin alias ni texto, salvo que se haya autorizado mostrarlos.
- * @param {Line} line
- * @param {boolean} show
- */
-const visible = (line, show) =>
-  line.kind === "revealed" && !show
-    ? { kind: line.kind, position: line.position }
-    : line;
-
-/**
- * Informe que se imprime: el resultado, su alcance y, en el formato 2, el aviso de relleno.
- * @param {ChainResult} result
- * @param {boolean} show
- * @returns {string}
- */
-function report(result, show) {
-  const summary = {
-    herramienta: TOOL,
-    ...result,
-    lines: result.lines.map((line) => visible(line, show)),
-    alcance: SCOPE,
-    ...(result.format === 2 && { relleno: PADDING_NOTICE }),
-  };
-  // `JSON.stringify` solo escapa C0: se escapan además los caracteres de `display.mjs`, que
-  // alterarían un terminal. Fuera de las cadenas el JSON es ASCII, así que el documento sigue
-  // siendo válido y se recupera el mismo texto al analizarlo.
-  return escapeUnsafe(JSON.stringify(summary, null, JSON_INDENT));
 }
 
 /**

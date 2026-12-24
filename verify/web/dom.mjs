@@ -1,19 +1,7 @@
 // Construcción del DOM sin HTML interpretado: todo texto entra por `textContent`.
-import { escapeUnsafe, escaped } from "../display.mjs";
-
-const CONTROL = /\p{Cc}/gu;
-const LAYOUT = ["\n", "\t"];
-
-/**
- * Texto de un archivo listo para pintarse: los controles y las marcas bidireccionales se ven
- * como `\uXXXX`, igual que en la línea de órdenes; se conservan saltos de línea y tabuladores.
- * @param {string} text
- * @returns {string}
- */
-export const safeText = (text) =>
-  escapeUnsafe(text).replace(CONTROL, (character) =>
-    LAYOUT.includes(character) ? character : escaped(character),
-  );
+// Texto de un archivo listo para pintarse: la misma función que usa la línea de órdenes. Los
+// caracteres señalados se ven por su nombre `U+XXXX`; se conservan saltos de línea y tabuladores.
+export { shown as safeText } from "../display.mjs";
 
 /**
  * Crea elementos de un documento.

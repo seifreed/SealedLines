@@ -1,24 +1,27 @@
-// Caracteres que alterarían lo que ve quien lee una salida: DEL, controles C1 (incluido el CSI
-// de 8 bits), espacios de ancho cero, separadores de línea Unicode, marcas y controles
-// bidireccionales, operadores invisibles y U+FEFF. Con los controles C0 que añade la página
-// (`web/dom.mjs`) es el mismo conjunto que señala el núcleo (`crates/protocol/src/shown.rs`);
-// `contracts/shown-text.json` lo comprueba en los dos lados.
-const UNSAFE =
-  /[\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g;
+// Caracteres que alterarían lo que ve quien lee una salida: controles (C0, DEL y C1, incluido el
+// CSI de 8 bits) salvo el salto de línea y el tabulador, que componen el texto; U+061C; espacios
+// de ancho cero y marcas bidireccionales; separadores de línea Unicode y controles
+// bidireccionales; operadores invisibles y U+FEFF. Es el mismo conjunto que señala el núcleo
+// (`crates/protocol/src/shown.rs`); `contracts/shown-text.json` lo comprueba en los dos lados.
+const MARKED =
+  /(?![\n\t])\p{Cc}|[\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/gu;
 const HEXADECIMAL = 16;
-const ESCAPE_DIGITS = 4;
+const CODE_DIGITS = 4;
 
 /**
- * Forma visible `\uXXXX` de un carácter.
+ * Nombre `U+XXXX` de un carácter: su punto de código en hexadecimal, en mayúsculas y con cuatro
+ * dígitos como mínimo. Es la forma que escriben el núcleo, el escritorio y Android.
  * @param {string} character
  * @returns {string}
  */
-export const escaped = (character) =>
-  `\\u${character.charCodeAt(0).toString(HEXADECIMAL).padStart(ESCAPE_DIGITS, "0")}`;
+const code = (character) =>
+  `U+${(character.codePointAt(0) ?? 0).toString(HEXADECIMAL).toUpperCase().padStart(CODE_DIGITS, "0")}`;
 
 /**
- * Escapa como `\uXXXX` los caracteres que alterarían un terminal o el orden visual del texto.
+ * Texto de un archivo tal como se enseña: cada carácter señalado se sustituye por su nombre
+ * `U+XXXX`; el resto, con sus saltos de línea y tabuladores, queda igual. La línea de órdenes y
+ * la página usan esta misma función.
  * @param {string} text
  * @returns {string}
  */
-export const escapeUnsafe = (text) => text.replace(UNSAFE, escaped);
+export const shown = (text) => text.replace(MARKED, code);

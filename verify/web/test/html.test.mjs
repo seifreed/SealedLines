@@ -268,7 +268,7 @@ test("vista: el contenido de un recibo se pinta como texto y con los controles a
     assert.equal(window.document.querySelector("img, b, i, script"), null);
     assert.equal(
       window.document.querySelector(".message")?.textContent,
-      '<img src=x onerror="alert(1)">\\u202e\\u0007\nfin',
+      '<img src=x onerror="alert(1)">U+202EU+0007\nfin',
     );
     assert.equal(
       window.document.querySelector(".alias")?.textContent,
