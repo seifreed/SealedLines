@@ -72,7 +72,7 @@ Cada acción devuelve una proyección `View`: `mode`, `locked`, `screen`, `notic
 | `cases.can_import` | El almacén abierto admite importar una conversación: solo el de la fuente. La interfaz ofrece importar por este permiso, no por `mode`. |
 | `case.can_share_again` | El expediente admite compartir de nuevo desde su tramo: solo el de la fuente. |
 | `import.rows[].lines` | Primera y última línea del archivo que ocupa el registro; nulo si la fuente no tiene líneas que citar (Telegram). |
-| `import.rows[].marked` | Ese mismo texto en trozos, con cada carácter invisible señalado: `{"text":…}` o `{"code":"U+200B"}`. Nulo si el registro no lleva el aviso. |
+| `import.rows[].header`, `import.rows[].label`, `import.rows[].text` | Cabecera, etiqueta y texto del registro en trozos, con cada carácter invisible o bidireccional señalado: `{"text":…}` o `{"code":"U+200B"}`. El carácter no cruza; `label` es nulo si el registro no tiene participante. |
 | `import.query` | La búsqueda que produjo la lista; vacía si no se filtra. Pasar de página es pedir otra página de esa búsqueda. |
 | `preview.authorized` | Posiciones del acumulado que quedarían autorizadas a quien recibe. |
 | `import.bounds` | `first` y `last`: el primer y el último registro que pueden entrar en un tramo; las barreras de los extremos quedan fuera. Nulo si ninguno puede. |
