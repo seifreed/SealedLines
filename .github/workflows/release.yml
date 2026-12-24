@@ -2,10 +2,14 @@ name: Release
 # Publica una release al subir una etiqueta vX.Y.Z que coincida con la versión del proyecto, que
 # todos los manifiestos deben declarar igual (`npm run versions`).
 # `publish` es el único trabajo que escribe y depende de todos los demás: si el control completo
-# (`check.yml`, el mismo de cada cambio, con Android incluido), un instalador o la página fallan,
-# no se publica nada. `publish` exige además que el commit etiquetado esté en `main` y se ejecuta
-# en el entorno `release`: si ese entorno tiene revisores obligatorios, espera a que una persona
-# lo apruebe (BUILD.md explica cómo activarlo).
+# (`check.yml`, el mismo de cada cambio, con Android e iOS incluidos), un instalador o la página
+# fallan, no se publica nada. `publish` exige además que el commit etiquetado esté en `main` y se
+# ejecuta en el entorno `release`: si ese entorno tiene revisores obligatorios, espera a que una
+# persona lo apruebe (BUILD.md explica cómo activarlo).
+#
+# De iOS no se adjunta nada: sin certificados de Apple no hay un IPA que se pueda instalar, y una
+# compilación para el simulador no sirve en ningún teléfono. Quien lo quiera en su iPhone lo
+# compila con su equipo de desarrollo (BUILD.md). De Android tampoco se adjunta la APK.
 on:
   push:
     tags: ["v*"]

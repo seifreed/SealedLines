@@ -21,6 +21,8 @@ npm run build:verify-html -- --out "$verify_html"
 SEALEDLINES_VERIFY_HTML=$verify_html npm run test:verify-html
 npm run accessibility
 npm run test:scripts
+# Los catálogos de iOS llevan las claves, los plurales y los marcadores de Android.
+node scripts/ios-strings.mjs
 npm run architecture -- --enforce
 npm run inventory
 cargo fmt --all -- --check
