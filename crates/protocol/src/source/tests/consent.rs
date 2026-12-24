@@ -140,3 +140,19 @@ fn denying_with_a_stale_preview_is_refused_and_remembers_nothing() {
     assert_eq!(source.request_history, history);
     assert_eq!(source.revision, revision);
 }
+
+/// Negar la vista de una entrega inicial no deja ninguna posición negada ni
+/// historial de peticiones: solo cambia la revisión, y la vista ya no vale.
+#[test]
+fn denying_an_initial_preview_records_no_denied_position() {
+    let mut source = source(3);
+    let preview = source.preview_initial_now(&[3]).unwrap();
+    assert_eq!(source.decide_now(preview, Decision::Deny), Ok(None));
+    assert!(source.denied.is_empty());
+    assert!(source.request_history.is_empty());
+    assert!(source.exposed.is_empty());
+    assert_eq!(source.revision, 1);
+    // La entrega inicial se puede seguir emitiendo con una vista nueva.
+    let again = source.preview_initial_now(&[3]).unwrap();
+    assert!(source.decide_now(again, APPROVE).unwrap().is_some());
+}
