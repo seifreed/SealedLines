@@ -199,3 +199,27 @@ it("QR: la pantalla sin cámara es accesible y un fallo se clasifica solo por su
     "unavailable",
   ]);
 });
+
+it("QR: si la cámara se desenchufa durante la lectura, se suelta, se explica y no se envía nada más", async () => {
+  vi.useFakeTimers();
+  const camera = fakeCamera();
+  await show(open({ type: "scan", received: 0, total: 0 }));
+  await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS));
+  screen.getByLabelText("Vista de la cámara");
+  act(() => {
+    camera.track.dispatchEvent(new Event("ended"));
+  });
+  const alert = screen.getByRole("alert");
+  expect(alert.textContent).toContain("La cámara no está disponible");
+  expect(alert.textContent).toContain("intercambio por archivo");
+  expect(screen.queryByLabelText("Vista de la cámara")).toBeNull();
+  expect(camera.track.stop).toHaveBeenCalledOnce();
+  const before = sent("scan_frame").length;
+  expect(before).toBeGreaterThan(1);
+  await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS));
+  expect(sent("scan_frame").length).toBe(before);
+  // Queda el intercambio por archivo, como cuando no hay cámara.
+  screen.getByRole("button", {
+    name: "Abrir un archivo de entrega o ampliación",
+  });
+});
