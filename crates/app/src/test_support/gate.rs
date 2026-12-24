@@ -51,6 +51,8 @@ pub enum GateCall {
     RefreshGuard(Mode),
     /// Ejecutar unos pasos con la constancia de un desbloqueo corriente.
     PlainUnlock(Mode),
+    /// Retirar la carpeta de los almacenes.
+    ForgetDirectory,
 }
 
 /// Puerta de almacenes en memoria, uno por modo, con sus registros de guarda.
@@ -151,7 +153,9 @@ impl StoreGate for MemoryGate {
         rooms.guards.retain(|(owner, _)| *owner != mode);
         Ok(())
     }
-    fn forget_directory(&self) {}
+    fn forget_directory(&self) {
+        self.note(GateCall::ForgetDirectory);
+    }
 }
 impl DuressGuard for MemoryGate {
     fn guard_matches(&self, mode: Mode, phrase: &Phrase) -> bool {

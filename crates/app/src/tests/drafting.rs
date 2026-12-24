@@ -216,3 +216,17 @@ fn drafting_rejected_range_discards_the_one_in_review() {
         Some(AppError::NoReview)
     );
 }
+
+/// Revisar otro tramo descarta el borrador que hubiera, se acepte o se
+/// rechace el tramo: lo que se va a emitir es lo último que se revisó.
+#[test]
+fn drafting_reviewing_a_range_discards_the_previous_draft() {
+    let offered = accepted().draft().unwrap().to_vec();
+    for (end, reviewed) in [(4, true), (99, false)] {
+        let mut drafting = imported(6);
+        drafting.offer(offered.clone());
+        assert_eq!(drafting.draft().unwrap().len(), 3);
+        assert_eq!(drafting.review_range(2, end).is_ok(), reviewed);
+        assert_eq!(drafting.draft().err(), Some(AppError::NoDraft), "{end}");
+    }
+}

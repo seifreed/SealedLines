@@ -104,6 +104,24 @@ fn new_store_starts_without_a_duress_phrase() {
     );
 }
 
+/// Si el registro de guarda no se deja escribir, el almacén recién creado
+/// se entrega igual: el registro se repone en el siguiente desbloqueo.
+#[test]
+fn new_store_opens_even_if_its_guard_record_cannot_be_written() {
+    let gate = MemoryGate::default();
+    gate.refuse_guard(true);
+    assert_eq!(attempt(&gate, REAL, Some(REAL)), Ok(()));
+    assert_eq!(gate.take_journal(), [GateCall::Create(Mode::Source)]);
+    assert_eq!(attempt(&gate, REAL, None), Ok(()));
+    assert_eq!(
+        gate.take_journal(),
+        [
+            GateCall::Unlock(Mode::Source),
+            GateCall::RefreshGuard(Mode::Source)
+        ]
+    );
+}
+
 /// Abrir repone el registro de guarda y no toca nada más.
 #[test]
 fn ordinary_unlock_refreshes_the_guard_and_destroys_nothing() {

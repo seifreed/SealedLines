@@ -4,7 +4,7 @@ use crate::{
     AppError, Confirmation, Mode, VaultError,
     ports::StoreGate as _,
     session::{Wipe, WipeScope},
-    test_support::MemoryGate,
+    test_support::{GateCall, MemoryGate},
 };
 
 /// Intenta borrarlo todo mientras otra sesión tiene abierta la fuente.
@@ -28,6 +28,36 @@ fn panic_wipe_of_the_current_store_needs_a_mode() {
         Wipe::confirm(WipeScope::Current, None, true).err(),
         Some(AppError::ModeRequired)
     );
+}
+
+/// La carpeta de los almacenes solo se retira al borrarlos todos, y después
+/// de destruirlos: borrar el del modo elegido deja la carpeta, que sigue
+/// guardando el otro.
+#[test]
+fn panic_wipe_forgets_the_directory_only_when_it_wipes_every_store() {
+    let gate = coercible();
+    let wipe = Wipe::confirm(WipeScope::Current, Some(Mode::Source), true).unwrap();
+    assert_eq!(wipe.run(&gate), Ok(()));
+    assert_eq!(gate.take_journal(), [GateCall::Destroy(Mode::Source)]);
+    let wipe = Wipe::confirm(WipeScope::All, Some(Mode::Source), true).unwrap();
+    assert_eq!(wipe.run(&gate), Ok(()));
+    assert_eq!(
+        gate.take_journal(),
+        [
+            GateCall::Destroy(Mode::Source),
+            GateCall::Destroy(Mode::Viewer),
+            GateCall::ForgetDirectory
+        ]
+    );
+}
+
+/// Un borrado de todo que no termina no retira la carpeta: aún guarda lo
+/// que no se pudo destruir.
+#[test]
+fn panic_wipe_that_does_not_finish_keeps_the_directory() {
+    let gate = coercible();
+    assert!(wipe_all_with_the_source_held(&gate).is_err());
+    assert!(!gate.take_journal().contains(&GateCall::ForgetDirectory));
 }
 
 /// El fallo del primero no impidió destruir el segundo.
