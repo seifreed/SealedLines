@@ -29,6 +29,8 @@ const notices: Catalog["core"]["notices"] = {
   duress_saved:
     "Hertsapen-esaldia gorde da. Norbaitek modu hau irekitzera behartzen bazaitu, idatzi zurearen ordez",
   duress_cleared: "Modu honek ez du jada hertsapen-esaldirik",
+  wipe_unfinished:
+    "Izu-ezabaketa bat osatu gabe dago: suntsitzeko eskatu zenuena gailu honetan egon daiteke oraindik. Errepikatu ezabaketa",
   demo_started:
     "Fikziozko elkarrizketa memorian. Ez da gordetzen, ezta esportatzen ere",
   demo_other_receipt:

@@ -34,6 +34,7 @@ export const NOTICES = every<Notice>()([
   { key: "scan_done" },
   { key: "duress_saved" },
   { key: "duress_cleared" },
+  { key: "wipe_unfinished" },
   { key: "demo_started" },
   { key: "demo_other_receipt" },
   { key: "demo_tampered" },

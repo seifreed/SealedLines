@@ -27,6 +27,7 @@ use super::{
     question::{FileKind, Paused, Progress, Question},
     view::{Notice, Purpose, Refusal, Screen, private_lines},
 };
+pub(super) use duress::Unwiped;
 use sealedlines_app::{
     self as app, ExportResult, Output, import::OpenedExchange, policy::Validity, ports::OpenStore,
 };

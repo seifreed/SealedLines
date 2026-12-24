@@ -1,7 +1,8 @@
 //! Vigilancia de sesión y energía: las señales del sistema de que la persona
 //! deja el equipo revocan la sesión. Qué señal revoca lo decide una función
 //! sin sistema por plataforma ([`revoking_reason`], [`revoking_signal`]).
-use crate::ipc::{Shared, reason};
+use crate::ipc::announce_lock;
+use crate::session::{Shared, reason};
 use std::sync::Arc;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 use tauri::Manager;
@@ -30,7 +31,7 @@ pub(crate) fn start(app: &mut tauri::App, shared: Arc<Shared>) {
     let handle = app.handle().clone();
     let signal = shared.clone();
     // La suspensión no espera al siguiente pase: revoca el propio aviso.
-    power.on_suspending(move || signal.revoke(&handle, reason::SUSPEND));
+    power.on_suspending(move || signal.revoke(reason::SUSPEND, || announce_lock(&handle)));
     let ready = power.is_reading();
     shared.set_monitor_ready(ready);
     // Si no arranca, el vigilante lo anota como `session.monitor_lost`.
@@ -87,7 +88,7 @@ impl PowerWatch {
         let was_off = self.display_off.swap(is_off, Ordering::SeqCst);
         let display = Display { was_off, is_off };
         attend_events(self.power.events(), display, |reason| {
-            shared.revoke(handle, reason);
+            shared.revoke(reason, || announce_lock(handle));
         });
     }
 }
@@ -157,7 +158,7 @@ pub(crate) fn start(app: &mut tauri::App, shared: Arc<Shared>) {
     let handle = app.handle().clone();
     std::thread::spawn(move || {
         let ready = || shared.set_monitor_ready(true);
-        let revoke = |reason: &'static str| shared.revoke(&handle, reason);
+        let revoke = |reason: &'static str| shared.revoke(reason, || announce_lock(&handle));
         let watching = watch_session(&shared, logind::watch_linux(ready, &revoke), &revoke);
         tauri::async_runtime::block_on(watching);
     });

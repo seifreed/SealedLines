@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { casesOf, core, openView } from "../test/harness";
+import { casesOf, core, openView, viewOf } from "../test/harness";
 import { useController } from "./useController";
 
 interface Hook {
@@ -58,6 +58,40 @@ it("una respuesta anterior a un bloqueo del núcleo se descarta", async () => {
   expect(applied).toBe(false);
   expect(result.current.view.locked).toBe(true);
   expect(result.current.notes.locked).toBe(true);
+});
+
+it("el aviso de un borrado sin completar llega con la consulta siguiente a un bloqueo que descartó su respuesta", async () => {
+  core.view = openView(casesOf());
+  const { result } = renderHook(() => useController());
+  await settle(result);
+  const unfinished = viewOf({ notice: { key: "wipe_unfinished" } });
+  core.view = {
+    ...unfinished,
+    error: { key: "vault_busy" },
+    error_code: "VAULT_LOCKED",
+  };
+  let applied = true;
+  await act(async () => {
+    const pending = result.current.act({
+      type: "panic",
+      scope: "all",
+      confirmed: true,
+    });
+    result.current.showLocked();
+    applied = await pending;
+  });
+  expect(applied).toBe(false);
+  expect(result.current.view.error).toBeNull();
+  expect(result.current.view.notice).toBeNull();
+  // El núcleo lo sigue diciendo en cada consulta: la primera lo pinta.
+  core.view = unfinished;
+  let answered = false;
+  await act(async () => {
+    answered = await result.current.refresh();
+  });
+  expect(answered).toBe(true);
+  expect(result.current.view.notice).toEqual({ key: "wipe_unfinished" });
+  expect(result.current.notes.locked).toBe(false);
 });
 
 it("una consulta no se envía mientras hay otra acción en curso", async () => {

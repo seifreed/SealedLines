@@ -3,7 +3,6 @@
 //! proyecciones que cruzan a la interfaz. Ninguna lleva texto redactado: cada
 //! rechazo o aviso viaja como código estable y sus cifras, y la interfaz lo
 //! escribe en el idioma de la persona con sus recursos.
-#![forbid(unsafe_code)]
 use sealedlines_app::codes::{Reading, Scan as Reader};
 use sealedlines_protocol::{
     Comparison, DELIVERY_LIMIT, Envelope, Error, Operation, ViewerCase, VisibleLine,

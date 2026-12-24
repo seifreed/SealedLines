@@ -4,18 +4,6 @@
 use super::*;
 use crate::test_support::scratch;
 
-/// Deja envenenado el candado del controlador, como un fallo a media acción.
-fn poison(shared: &Arc<Shared>) {
-    let poisoner = shared.clone();
-    let _ = std::thread::spawn(move || {
-        let _guard = poisoner.controller.lock().unwrap();
-        // Sin mensaje: el fallo solo sirve para envenenar el candado.
-        std::panic::resume_unwind(Box::new(()));
-    })
-    .join();
-    assert!(shared.controller.is_poisoned());
-}
-
 /// La revocación llega con una operación en curso y ninguna acción la sigue:
 /// el vigilante la aplica en su siguiente vuelta.
 #[test]
@@ -100,7 +88,8 @@ fn poisoned_controller_is_settled_as_locked() {
 
 /// Auditoría 6, hallazgo 7: una revocación que llega cuando la acción ya
 /// miró la marca y aún no publicó el permiso no deja la cámara concedida.
-/// Publicar va antes de mirar: la marca se ve y el almacén se cierra.
+/// La marca se mira antes de publicar: se ve, el almacén se cierra y lo que
+/// se publica es que no hay cámara.
 #[test]
 fn revocation_racing_the_end_of_an_action_never_leaves_the_camera_granted() {
     let (_temp, root) = scratch();
@@ -115,6 +104,47 @@ fn revocation_racing_the_end_of_an_action_never_leaves_the_camera_granted() {
     assert!(!shared.reader_is_open());
     assert!(!shared.revoked.load(Ordering::SeqCst));
     drop(controller);
+}
+
+/// Auditoría 10, B3: la revocación llega entre las dos miradas, cuando la
+/// primera ya pasó y el permiso se está publicando. La segunda la ve:
+/// cierra el almacén y retira el permiso recién publicado.
+#[test]
+fn revocation_between_the_two_looks_withdraws_the_camera_just_granted() {
+    let (_temp, root) = scratch();
+    let shared = scanning(&root);
+    let mut controller = shared.controller.lock().unwrap();
+    let view = controller.view();
+    let looked = shared.apply_revocation(&mut controller, view);
+    assert!(
+        reader_open(&looked),
+        "sin marca, la primera mirada no cambia nada"
+    );
+    assert_eq!(shared.enforce_lock(), RevokeLock::Busy);
+    let settled = shared.publish(&mut controller, looked);
+    assert!(settled.locked);
+    assert!(!shared.reader_is_open());
+    assert!(!shared.revoked.load(Ordering::SeqCst));
+    drop(controller);
+    assert!(!store_is_open(&shared));
+}
+
+/// La que llega después de la segunda mirada deja su marca y retira el
+/// permiso ella misma; la aplica el siguiente que toma el controlador.
+#[test]
+fn revocation_after_the_last_look_stays_marked_and_withdraws_the_camera() {
+    let (_temp, root) = scratch();
+    let shared = scanning(&root);
+    let mut controller = shared.controller.lock().unwrap();
+    let view = controller.view();
+    let settled = shared.settle(&mut controller, view);
+    assert!(!settled.locked && shared.reader_is_open());
+    assert_eq!(shared.enforce_lock(), RevokeLock::Busy);
+    assert!(!shared.reader_is_open());
+    assert!(shared.revoked.load(Ordering::SeqCst));
+    drop(controller);
+    assert!(shared.settle_when_free());
+    assert!(!store_is_open(&shared));
 }
 
 /// Sin revocación, la cámara sigue a la pantalla del lector.

@@ -29,6 +29,8 @@ const notices: Catalog["core"]["notices"] = {
   duress_saved:
     "Frase de coacción gardada. Se alguén te obriga a abrir este modo, escríbea en lugar da túa",
   duress_cleared: "Este modo xa non ten frase de coacción",
+  wipe_unfinished:
+    "Hai un borrado de pánico sen completar: o que pediches destruír pode seguir neste equipo. Repite o borrado",
   demo_started: "Conversa ficticia en memoria. Non se garda nin se exporta",
   demo_other_receipt:
     "O verificador rexeitou o outro recibo. Consérvase a última lectura válida e a súa referencia",

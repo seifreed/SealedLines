@@ -55,6 +55,9 @@
       "key": "duress_cleared"
     },
     {
+      "key": "wipe_unfinished"
+    },
+    {
       "key": "demo_started"
     },
     {

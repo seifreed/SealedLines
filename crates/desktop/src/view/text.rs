@@ -52,6 +52,9 @@ pub enum Notice {
     DuressSaved,
     /// Frase de coacción retirada.
     DuressCleared,
+    /// Un borrado de pánico no se completó y ninguno posterior lo ha hecho:
+    /// puede quedar en el equipo lo que la persona pidió destruir.
+    WipeUnfinished,
     /// Ejemplo ficticio iniciado.
     DemoStarted,
     /// El verificador del ejemplo rechazó otro recibo.

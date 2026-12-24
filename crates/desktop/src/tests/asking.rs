@@ -69,7 +69,9 @@ fn revocation_while_the_open_dialog_is_open_imports_nothing() {
         panic!("Diálogo de elegir")
     };
     assert_eq!((*kind, filter.as_str()), (FileKind::Transcript, FILTER));
+    assert!(desk.controller.awaits(&asking));
     desk.controller.lock();
+    assert!(!desk.controller.awaits(&asking));
     let view = desk.controller.resume(asking, Some(chat));
     assert_answered_locked(&desk, &view);
     assert!(matches!(view.screen, Screen::Unlock { exists: true }));
@@ -204,6 +206,7 @@ fn polling_keeps_the_question_open() {
     let asking = ask(&mut desk, commit_to_file(ticket, None));
     desk.run(Action::Status {});
     desk.run(Action::Interact {});
+    assert!(desk.controller.awaits(&asking));
     let file = desk.file("entrega.slines");
     let view = desk.controller.resume(asking, Some(file.clone()));
     assert_eq!(view.error, None);
@@ -218,6 +221,7 @@ fn another_action_withdraws_the_question() {
     let (mut desk, ticket) = reviewed_draft();
     let asking = ask(&mut desk, commit_to_file(ticket, None));
     desk.run(Action::Discard {});
+    assert!(!desk.controller.awaits(&asking));
     let file = desk.file("descartada.slines");
     let view = desk.controller.resume(asking, Some(file.clone()));
     assert_eq!(view.error, None);

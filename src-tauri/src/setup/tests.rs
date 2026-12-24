@@ -1,5 +1,5 @@
 //! Lo que el arranque deja en el registro, con las funciones que lo anotan
-//! en producción.
+//! en producción, y la sesión que compone sobre los adaptadores reales.
 use super::*;
 use crate::test_support::logged_json;
 use sealedlines_diagnostics::testing::{capture, named};
@@ -146,4 +146,46 @@ fn window_events_cover_uncover_and_revoke() {
     let resized = WindowEvent::Resized(tauri::PhysicalSize::new(1, 1));
     assert_eq!(window_change(&moved), None);
     assert_eq!(window_change(&resized), None);
+}
+
+/// La sesión recién compuesta arranca cerrada: sin almacén abierto, sin
+/// cámara, sin vigilancia confirmada y sin haber creado nada en disco.
+#[test]
+fn composed_session_starts_locked_and_unwatched() {
+    let (_temp, root) = crate::test_support::scratch();
+    let exports = root.join("documentos");
+    let shared = compose(root.clone(), Some(exports.clone()));
+    assert!(!shared.monitor_is_ready());
+    assert!(!shared.reader_is_open());
+    assert!(shared.settle_when_free(), "almacén cerrado");
+    assert_eq!(shared.exports(), Some(exports.as_path()));
+    assert!(!root.exists());
+}
+
+/// Sin vigilancia confirmada el núcleo compuesto no abre ningún almacén: el
+/// testigo que consulta es el mismo que la sesión enciende.
+#[test]
+fn composed_session_opens_no_store_until_the_watch_is_confirmed() {
+    use sealedlines_desktop::{Action, Dialogs, FileKind, payload::DialogLabel};
+    struct Unasked;
+    impl Dialogs for Unasked {
+        fn open(&self, _: FileKind, _: &DialogLabel) -> Option<std::path::PathBuf> {
+            None
+        }
+        fn save(&self, _: Option<&str>) -> Option<std::path::PathBuf> {
+            None
+        }
+    }
+    let (_temp, root) = crate::test_support::scratch();
+    let shared = compose(root, None);
+    let action = |json: &str| serde_json::from_str::<Action>(json).unwrap();
+    let phrase = "frase sintética de la composición";
+    let unlock = format!(r#"{{"type":"unlock","phrase":"{phrase}","confirmation":"{phrase}"}}"#);
+    let run = |json: &str| shared.run(action(json), &Unasked).unwrap();
+    run(r#"{"type":"select_mode","mode":"source"}"#);
+    let refused = run(&unlock);
+    assert!(refused.locked);
+    assert_eq!(refused.error_code, Some("UI_MONITOR"));
+    shared.set_monitor_ready(true);
+    assert!(!run(&unlock).locked);
 }

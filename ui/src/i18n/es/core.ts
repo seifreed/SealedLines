@@ -32,6 +32,8 @@ const notices = {
   duress_saved:
     "Frase de coacción guardada. Si alguien te obliga a abrir este modo, escríbela en lugar de la tuya",
   duress_cleared: "Este modo ya no tiene frase de coacción",
+  wipe_unfinished:
+    "Hay un borrado de pánico sin completar: lo que pediste destruir puede seguir en este equipo. Repite el borrado",
   demo_started: "Conversación ficticia en memoria. No se guarda ni exporta",
   demo_other_receipt:
     "El verificador rechazó el otro recibo. Se conserva la última lectura válida y su referencia",

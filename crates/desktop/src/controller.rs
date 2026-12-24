@@ -3,6 +3,7 @@ use super::{
     LOG_TARGET,
     action::{Action, DesktopMode},
     failure::Failure,
+    handlers::Unwiped,
     ids,
     question::{Asking, Dialogs, Progress, Questions, Step},
     session::{Focus, Session},
@@ -92,6 +93,9 @@ pub struct Controller {
     pub(super) display: Display,
     /// Pregunta a la persona que espera respuesta.
     pub(super) questions: Questions,
+    /// Lo que un borrado de pánico dejó sin destruir. No es parte de lo que
+    /// hay en pantalla: no lo retira ninguna acción ni ningún cierre.
+    pub(super) unwiped: Option<Unwiped>,
 }
 impl Controller {
     /// Controlador en la pantalla de inicio, sin ningún almacén abierto.
@@ -108,6 +112,7 @@ impl Controller {
                 notice: None,
             },
             questions: Questions::default(),
+            unwiped: None,
         }
     }
     /// Proyección actual, tras comprobar la inactividad.
@@ -116,6 +121,8 @@ impl Controller {
         self.projection(None)
     }
     /// Proyección del estado actual, con el fallo de la acción si lo hubo.
+    /// Un borrado de pánico sin completar se dice antes que cualquier otro
+    /// aviso: es lo único que la persona no puede dejar de saber.
     fn projection(&self, failure: Option<Failure>) -> View {
         let (error, error_code, help) = match failure {
             Some(failure) => (Some(failure.refusal), Some(failure.code), failure.help),
@@ -125,7 +132,10 @@ impl Controller {
             mode: self.session.mode,
             locked: self.session.vault.is_none(),
             screen: self.display.screen.clone(),
-            notice: self.display.notice,
+            notice: self
+                .unwiped
+                .map(|_| Notice::WipeUnfinished)
+                .or(self.display.notice),
             error,
             error_code,
             help,
@@ -234,6 +244,14 @@ impl Controller {
             Ok(()) => self.projection(None),
             Err(failure) => self.refused(&span, failure),
         }
+    }
+    /// La pregunta de `asking` sigue esperando respuesta: ni se cerró la
+    /// sesión ni otra acción la retiró. Quien comparte el controlador lo
+    /// consulta, con él tomado, justo antes de abrir el diálogo: si ya no se
+    /// espera, [`Controller::resume`] descartaría lo que la persona eligiera
+    /// y no hay por qué preguntarle.
+    pub fn awaits(&self, asking: &Asking) -> bool {
+        self.session.vault.is_some() && self.questions.awaits(asking.serial)
     }
     /// Comprueba la inactividad, anota la actividad de la persona y atiende
     /// la acción.

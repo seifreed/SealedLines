@@ -20,14 +20,7 @@ fn revoke_locks_with_the_mutex_free() {
 #[test]
 fn revoke_locks_even_with_a_poisoned_mutex() {
     let vault = Arc::new(Mutex::new(true));
-    let poisoner = vault.clone();
-    let _ = std::thread::spawn(move || {
-        let _guard = poisoner.lock().unwrap();
-        // Sin mensaje: el fallo solo sirve para envenenar el candado.
-        std::panic::resume_unwind(Box::new(()));
-    })
-    .join();
-    assert!(vault.is_poisoned());
+    poison_mutex(&vault, |vault| vault);
     let (outcome, events) = capture(|| {
         let outcome = lock_on_revoke(&vault, |open| *open = false);
         log_revoke(reason::WINDOW_CLOSED, outcome);
@@ -63,12 +56,7 @@ fn revoke_does_not_wait_for_an_operation_in_progress() {
 fn revoke_locks_a_real_poisoned_controller() {
     let (_temp, root) = scratch();
     let shared = Arc::new(shared_over(root));
-    let poisoner = shared.clone();
-    let _ = std::thread::spawn(move || {
-        let _guard = poisoner.controller.lock().unwrap();
-        std::panic::resume_unwind(Box::new(()));
-    })
-    .join();
+    poison(&shared);
     assert_eq!(shared.enforce_lock(), RevokeLock::Recovered);
     assert!(shared.revoked.load(Ordering::SeqCst));
     let mut controller = shared.controller.lock().unwrap_or_else(|e| e.into_inner());

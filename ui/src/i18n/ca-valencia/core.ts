@@ -29,6 +29,8 @@ const notices: Catalog["core"]["notices"] = {
   duress_saved:
     "Frase de coacció guardada. Si algú t'obliga a obrir este mode, escriu-la en lloc de la teua",
   duress_cleared: "Este mode ja no té frase de coacció",
+  wipe_unfinished:
+    "Hi ha un esborrament de pànic sense completar: el que vas demanar destruir pot continuar en este equip. Repetix l'esborrament",
   demo_started: "Conversa fictícia en memòria. No es guarda ni s'exporta",
   demo_other_receipt:
     "El verificador ha rebutjat l'altre rebut. Es conserva l'última lectura vàlida i la seua referència",

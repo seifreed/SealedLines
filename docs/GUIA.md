@@ -131,7 +131,7 @@ Son dos salidas para cuando el cifrado ya no basta: van a quitarte el equipo o a
 1. Pulsa **Borrado de pánico**. Lee el aviso y marca **Entiendo que se borrará para siempre**.
 2. Elige **Borrar solo** el modo en el que estás o **Borrar los dos almacenes**. **Volver sin borrar** o Escape cancelan.
 3. Si el borrado termina, la aplicación vuelve a la pantalla inicial **sin ningún mensaje**, igual que recién instalada. Ese silencio es intencionado.
-4. Si algo falla, aparece un aviso que distingue dos casos: el almacén ya no se puede abrir pero quedan archivos sin eliminar, o el borrado no se completó y el almacén puede seguir ahí. En ambos puedes repetirlo.
+4. Si algo falla, aparece un aviso que distingue dos casos: el almacén ya no se puede abrir pero quedan archivos sin eliminar, o el borrado no se completó y el almacén puede seguir ahí. En ambos puedes repetirlo. Además, mientras no lo repitas y termine bien, la aplicación mantiene a la vista el aviso **Hay un borrado de pánico sin completar**, también si la sesión se bloqueó mientras borraba o si cambiaste de pantalla antes de leer el motivo. El aviso se retira cuando un borrado posterior termina, o al cerrar la aplicación.
 
 Se pierden los expedientes, las claves de firma, las peticiones y las salidas pendientes. Ya no podrás ampliar las entregas que hiciste. No se borran los archivos que exportaste, el TXT original ni las copias que tienen otras personas.
 
