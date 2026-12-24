@@ -127,3 +127,18 @@ fn frame_that_does_not_fit_in_one_code_is_not_drawn() {
     let oversized = vec![0; largest.len() * 4];
     assert_eq!(QrCodes.draw(&oversized).err(), Some(CodeError::TooLarge));
 }
+
+/// La corrección de errores es la M: un código de la versión 11 lleva con
+/// ella 251 bytes y ni uno más. Con una corrección menor cabría más, y un
+/// código dañado se leería peor; con una mayor no cabría una trama.
+#[test]
+fn code_holds_exactly_what_version_11_with_medium_correction_holds() {
+    // Bytes que solo caben en modo binario: ni cifras ni letras ni kanji.
+    const CAPACITY: usize = 251;
+    let drawn = QrCodes.draw(&vec![0xa7; CAPACITY]).unwrap();
+    assert_eq!(drawn.size, 61);
+    assert_eq!(
+        QrCodes.draw(&vec![0xa7; CAPACITY + 1]).err(),
+        Some(CodeError::TooLarge)
+    );
+}
