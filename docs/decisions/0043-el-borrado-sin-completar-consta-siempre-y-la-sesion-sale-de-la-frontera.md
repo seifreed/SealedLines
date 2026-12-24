@@ -44,6 +44,8 @@ La marca no se retira cuando `enforce_lock` cierra el almacén en el acto. Se pr
 
 La carrera, que el informe no pudo reproducir, queda reproducida: `settle_racing_a_revocation_never_leaves_the_camera_granted` cruza `settle` y `enforce_lock` 200 000 veces con dos hilos que esperan sin dormirse y un desfase que cambia en cada vuelta. Con el orden anterior de `enforce_lock` falla en las tres ejecuciones que se hicieron (vueltas 56 440, 57 261 y 138 774); con el actual pasa.
 
+> **Corrección (decisión 0045).** Este apartado describe un protocolo que la auditoría 11 demostró incompleto. Tres de sus afirmaciones no se sostenían: que el orden «marca, después permiso» bastara (la acción que abre el almacén consumía la marca antes de `begin`, y la revocación se perdía con el almacén abierto); que la marca que llega tras la segunda mirada la recogiera siempre «el siguiente que tome el controlador» sin daño (si el siguiente era un desbloqueo, la recogía antes de abrir); y que retirar la marca al cerrar en el acto fuera siempre inseguro. La 0045 retira la marca, las dos miradas y el papel del vigilante en esto: hay una cuenta de revocaciones que nadie borra y el controlador solo se suelta, con la puerta tomada, cuando su dueño las ha aplicado todas. La prueba de los 200 000 cruces sigue, ahora sobre la salida del dueño (`release_racing_a_revocation_never_loses_it_nor_leaves_the_camera_granted`).
+
 ### Menor 1 · La pregunta se guía por el núcleo, y después por la marca
 
 `Shared::ask` leía la marca sin candado. Si el vigilante la recogía entre las dos mitades, o una acción que protege cerraba la sesión, la marca ya no decía nada y el diálogo se abría sobre una sesión cerrada (la respuesta se descartaba bien). Ahora `ask` mira dos cosas, en este orden:
@@ -54,6 +56,8 @@ La carrera, que el informe no pudo reproducir, queda reproducida: `settle_racing
 Con las dos, una revocación anterior al diálogo o está aplicada, o está marcada y vista, o llega con el controlador libre y cierra ella. Si no se pregunta, la segunda mitad aplica lo pendiente y responde «bloqueado».
 
 Se rebaja además lo que afirmaban `ipc.rs` y la decisión 0041 («no hay orden en el que el diálogo se abra sobre un almacén revocado»). El diálogo se abre con el controlador suelto, así que una revocación puede llegar con él ya en pantalla o a punto de estarlo: encuentra el candado libre, cierra el almacén en el acto y el núcleo descarta lo que la persona elija. Lo que se garantiza es que no se pregunta por una sesión que estaba cerrada, o a punto de cerrarse, la última vez que se miró. Queda un caso sin cubrir, y se deja escrito: que en ese instante tenga el controlador el vigilante o una acción que protege y la revocación llegue después de su última mirada; la marca espera entonces a la vuelta siguiente del vigilante, un segundo como mucho, con el diálogo abierto.
+
+> **Corrección (decisión 0045).** El caso sin cubrir ya no existe: el vigilante y las acciones que protegen sueltan el controlador como cualquier otro dueño, aplicando antes la revocación que les llegó. `ask_unless_revoked` desaparece, porque la mirada de `still_awaits` no puede soltar el controlador con una revocación sin aplicar. Sigue siendo cierto, y es lo único que queda, que una revocación puede llegar con el diálogo abierto o a punto de abrirse: encuentra el controlador libre y cierra en el acto.
 
 ### Menor 9 · `session` es un módulo propio y `setup` compone
 

@@ -21,9 +21,13 @@ La novena auditoría de Rust (B: `store`, `desktop`, `verifier`, `mobile`, `ios`
 
 Queda un resquicio que esa mirada no puede cubrir: una revocación que llega después de ella y antes de que el candado se suelte lo encuentra ocupado y deja la marca. `Shared::ask` la mira otra vez, ya con el candado suelto y antes de abrir el diálogo: con marca no pregunta, y la segunda mitad cierra el almacén y responde «bloqueado». Cualquier revocación posterior encuentra el candado libre y cierra ella. Con las dos miradas no hay orden en el que el diálogo se abra sobre un almacén revocado y abierto.
 
+> **Corrección (decisiones 0043 y 0045).** La última frase no era cierta tal como estaba escrita. La 0043 la rebajó: el diálogo se abre con el controlador suelto y una revocación puede llegar con él ya en pantalla. Y la auditoría 11 reprodujo un orden en el que la marca se perdía (la acción que abre el almacén la consumía antes de empezar). La 0045 sustituye la marca por una cuenta de revocaciones tras una puerta: quien tiene el controlador no puede soltarlo sin aplicar las que hayan llegado, así que este resquicio ya no existe.
+
 El estado compartido (`Shared`: el controlador tras su candado, la marca y el permiso de cámara) pasa de `ipc.rs` a `ipc/shared.rs`. `ipc.rs` conserva los comandos y la ejecución de una acción, y ninguno de los dos archivos pasa de 400 líneas.
 
 Cuando la acción termina sin preguntar, ese mismo resquicio (una marca que llega tras la última mirada y antes de soltar) lo sigue recogiendo el vigilante en su vuelta, a lo sumo un segundo después, y la revocación que precede a una suspensión o a un cierre de sesión lo espera. El comentario de `settle_when_free` lo dice así.
+
+> **Corrección (decisión 0045).** Ese resquicio ya no existe y el vigilante no recoge revocaciones atrasadas: mirar si queda alguna y soltar el controlador ocurren juntos, con la puerta tomada.
 
 ### B2 · El aviso sale una vez
 
