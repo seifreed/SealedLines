@@ -242,8 +242,6 @@ export type Action =
         | "interact"
         | "home"
         | "lock"
-        | "import"
-        | "choose_exchange"
         | "codes_done"
         | "scan_start"
         | "scan_cancel"
@@ -252,6 +250,12 @@ export type Action =
         | "demo"
         | "demo_recipient";
     }
+  /**
+   * Las dos acciones que abren un diálogo nativo para elegir un archivo.
+   * `filter` es el nombre que el diálogo da a su filtro, del catálogo del
+   * idioma activo: el núcleo no escribe textos.
+   */
+  | { type: "import" | "choose_exchange"; filter: string }
   | { type: "select_mode"; mode: Mode }
   | { type: "unlock"; phrase: string; confirmation: string | null }
   | { type: "list"; page: number }

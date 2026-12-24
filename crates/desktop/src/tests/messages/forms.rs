@@ -163,7 +163,7 @@ fn preview_columns_of_a_grant_show_the_new_and_the_cumulative() {
     let (mut desk, staged) = Desk::with_request();
     desk.unlock(DesktopMode::Source);
     desk.offer(staged.file.clone());
-    let Screen::Preview { preview } = desk.run(Action::ChooseExchange {}).screen else {
+    let Screen::Preview { preview } = desk.run(pick_exchange()).screen else {
         panic!("Vista de consentimiento")
     };
     assert_eq!(positions(&preview.lines), positions(&preview.cumulative));

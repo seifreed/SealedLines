@@ -69,7 +69,7 @@ export function ScanScreen({
   /** Píxeles que el núcleo admite en una imagen. */
   maxPixels: number;
 }) {
-  const t = useMessages().scan;
+  const { scan: t, dialogs } = useMessages();
   const format = useFormat();
   const { video, failure, ready } = useCamera();
   useFrames(video, ready, act, maxPixels);
@@ -111,7 +111,9 @@ export function ScanScreen({
         {failure && (
           <button
             className="primary"
-            onClick={() => void act({ type: "choose_exchange" })}
+            onClick={() =>
+              void act({ type: "choose_exchange", filter: dialogs.exchange })
+            }
           >
             {mode === "source" ? t.file.source : t.file.viewer}
           </button>

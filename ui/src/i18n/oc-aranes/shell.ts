@@ -79,3 +79,8 @@ export const exposure: Catalog["exposure"] = {
     "Dera capçalèra deth fichèr originau non se compartís arren: ne dates ne nòms. Cada messatge que viatge sonque damb eth sòn alias e eth sòn tèxte.",
   note: "Qu'ei un compde de messatges, non cap ua mesura d'anonimat. Qu'includís çò autorizat abans e aguesta proposicion; non confirme cap era recepcion. Es nòms, dates e d'autes donades escrites laguens deth còs que se mantien.",
 };
+
+export const dialogs: Catalog["dialogs"] = {
+  transcript: "Convèrsa exportada",
+  exchange: "Fichèr SealedLines",
+};

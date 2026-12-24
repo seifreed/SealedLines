@@ -5,7 +5,7 @@ use super::*;
 fn v27_viewer_mode_refuses_to_import() {
     let mut desk = Desk::memory();
     desk.unlock(DesktopMode::Viewer);
-    assert!(desk.attempt(Action::Import {}).error.is_some());
+    assert!(desk.attempt(pick_transcript()).error.is_some());
 }
 #[test]
 fn v22_idle_session_is_locked_after_five_minutes() {
@@ -39,5 +39,8 @@ fn v22_changing_mode_clears_the_draft_and_closes_the_store() {
 /// La acción de importar no admite una ruta: el archivo lo elige la persona.
 #[test]
 fn v27_import_action_with_a_path_is_not_an_action() {
-    assert!(serde_json::from_str::<Action>(r#"{"type":"import","path":"forbidden"}"#).is_err());
+    assert!(
+        serde_json::from_str::<Action>(r#"{"type":"import","filter":"Filtro","path":"forbidden"}"#)
+            .is_err()
+    );
 }

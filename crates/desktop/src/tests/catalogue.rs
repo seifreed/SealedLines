@@ -14,7 +14,7 @@ pub(super) const ACTIONS: [(&str, &str); 38] = [
     ),
     ("list", r#"{"type":"list","page":0}"#),
     ("open_case", r#"{"type":"open_case","id":"x"}"#),
-    ("import", r#"{"type":"import"}"#),
+    ("import", r#"{"type":"import","filter":"Filtro"}"#),
     (
         "review_page",
         r#"{"type":"review_page","page":0,"query":""}"#,
@@ -40,7 +40,10 @@ pub(super) const ACTIONS: [(&str, &str); 38] = [
         "commit",
         r#"{"type":"commit","preview_id":"x","confirm_all":false}"#,
     ),
-    ("choose_exchange", r#"{"type":"choose_exchange"}"#),
+    (
+        "choose_exchange",
+        r#"{"type":"choose_exchange","filter":"Filtro"}"#,
+    ),
     ("codes_done", r#"{"type":"codes_done"}"#),
     ("scan_start", r#"{"type":"scan_start"}"#),
     (
@@ -99,7 +102,7 @@ pub(super) fn action_index(action: &Action) -> usize {
         Action::Unlock(_) => 5,
         Action::List(_) => 6,
         Action::OpenCase(_) => 7,
-        Action::Import {} => 8,
+        Action::Import(_) => 8,
         Action::ReviewPage(_) => 9,
         Action::MarkBarrier(_) => 10,
         Action::SetDateOrder(_) => 11,
@@ -107,7 +110,7 @@ pub(super) fn action_index(action: &Action) -> usize {
         Action::AcceptRange(_) => 13,
         Action::PreviewInitial(_) => 14,
         Action::Commit(_) => 15,
-        Action::ChooseExchange {} => 16,
+        Action::ChooseExchange(_) => 16,
         Action::CodesDone {} => 17,
         Action::ScanStart {} => 18,
         Action::ScanFrame(_) => 19,

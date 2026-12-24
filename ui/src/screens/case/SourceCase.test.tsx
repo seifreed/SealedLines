@@ -69,7 +69,7 @@ it("fuente: ve el tramo completo, lo ya autorizado como lo verá quien recibe y 
   );
   await waitFor(() =>
     expect(requested()).toEqual([
-      { type: "choose_exchange" },
+      { type: "choose_exchange", filter: "Archivo SealedLines" },
       { type: "scan_start" },
       { type: "share_again" },
     ]),

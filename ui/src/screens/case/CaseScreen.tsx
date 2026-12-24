@@ -27,7 +27,7 @@ export function CaseScreen({
   ask: (confirmation: Confirmation) => void;
   showError: ShowError;
 }) {
-  const t = useMessages().caseFile;
+  const { caseFile: t, dialogs } = useMessages();
   const c = screen.case;
   const source = mode === "source";
   const side = source ? "source" : "viewer";
@@ -42,7 +42,9 @@ export function CaseScreen({
         <div className="actions">
           <button
             disabled={paused}
-            onClick={() => send({ type: "choose_exchange" })}
+            onClick={() =>
+              send({ type: "choose_exchange", filter: dialogs.exchange })
+            }
           >
             {t.open[side]}
           </button>

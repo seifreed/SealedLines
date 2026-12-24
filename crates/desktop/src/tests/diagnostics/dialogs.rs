@@ -5,7 +5,7 @@ use super::*;
 /// lo que la prueba dejó elegido, o se cancela.
 fn approve(desk: &mut Desk, request: PathBuf) -> (View, Vec<Value>) {
     desk.offer(request);
-    let ticket = preview_id(desk.run(Action::ChooseExchange {}));
+    let ticket = preview_id(desk.run(pick_exchange()));
     capture(|| {
         desk.attempt(Action::Decide(Decide {
             preview_id: ticket,
@@ -54,4 +54,45 @@ fn diag_grant_approved_after_a_cancelled_dialog_is_decided_once() {
     assert!(view.error.is_none());
     assert_eq!(named(&events, "consent.decided").len(), 1);
     assert!(grant.is_file());
+}
+
+/// Nombre de filtro que solo estas pruebas escriben: si saliera en el
+/// registro o en la proyección se reconocería.
+const WRITTEN: &str = "Rótulo ficticio del filtro";
+
+/// La fuente pide importar con ese nombre de filtro y cancela el diálogo.
+fn import_with_a_written_filter() -> (Desk, View, Vec<Value>) {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    let (view, events) = capture(|| {
+        desk.attempt(Action::Import(Import {
+            filter: filter(WRITTEN),
+        }))
+    });
+    (desk, view, events)
+}
+
+/// El nombre del filtro lo redacta la interfaz en su idioma y llega al
+/// diálogo tal cual: el núcleo no escribe ninguno.
+#[test]
+fn diag_dialog_filter_is_the_one_the_interface_wrote() {
+    let (desk, _, _) = import_with_a_written_filter();
+    assert_eq!(*desk.dialogs.filters.borrow(), [WRITTEN]);
+}
+/// Lo mismo al elegir un archivo de intercambio.
+#[test]
+fn diag_exchange_dialog_filter_is_the_one_the_interface_wrote() {
+    let mut desk = Desk::unlocked(DesktopMode::Viewer);
+    desk.attempt(Action::ChooseExchange(ChooseExchange {
+        filter: filter(WRITTEN),
+    }));
+    assert_eq!(*desk.dialogs.filters.borrow(), [WRITTEN]);
+}
+/// Y no deja rastro: ni en el registro ni en lo que vuelve a la interfaz.
+#[test]
+fn diag_dialog_filter_is_neither_logged_nor_projected() {
+    let (_desk, view, events) = import_with_a_written_filter();
+    let logged = serde_json::to_string(&events).unwrap_or_default();
+    let projected = serde_json::to_string(&view).unwrap_or_default();
+    assert!(!events.is_empty());
+    assert!(!logged.contains(WRITTEN) && !projected.contains(WRITTEN));
 }

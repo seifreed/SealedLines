@@ -21,6 +21,36 @@ fn decision(approve: bool, confirm_all: bool) -> Decision {
     }
 }
 
+/// Nombre que un diálogo nativo de archivos da a su filtro, en el idioma de
+/// la interfaz. Lo redacta la interfaz con su catálogo, porque el núcleo no
+/// escribe textos (decisiones 0026 y 0030), y viaja con la acción que abre
+/// el diálogo. El núcleo no lo lee, no lo guarda y no lo registra: lo entrega
+/// tal cual a quien abre el diálogo. Como todo lo que cruza la frontera llega
+/// acotado: una línea con algo escrito y de 64 caracteres como mucho.
+#[derive(Deserialize)]
+#[serde(try_from = "String")]
+pub struct DialogLabel(String);
+impl DialogLabel {
+    /// Caracteres que admite el nombre de un filtro.
+    const MAX_CHARS: usize = 64;
+    /// El nombre, para el diálogo.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+impl TryFrom<String> for DialogLabel {
+    type Error = &'static str;
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        let written = !text.trim().is_empty();
+        let one_line = !text.chars().any(char::is_control);
+        if written && one_line && text.chars().count() <= Self::MAX_CHARS {
+            Ok(Self(text))
+        } else {
+            Err("dialog label must be one written line within its limit")
+        }
+    }
+}
+
 /// Elegir el modo de trabajo.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -53,6 +83,22 @@ pub struct List {
 pub struct OpenCase {
     /// Identificador de su recibo.
     pub id: String,
+}
+
+/// Elegir una conversación exportada e importarla.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Import {
+    /// Nombre del filtro del diálogo que la elige.
+    pub filter: DialogLabel,
+}
+
+/// Elegir un archivo de intercambio y abrirlo.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChooseExchange {
+    /// Nombre del filtro del diálogo que lo elige.
+    pub filter: DialogLabel,
 }
 
 /// Enseñar una página de la conversación importada.

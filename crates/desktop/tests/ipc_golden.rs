@@ -39,7 +39,10 @@ const ACTIONS: [(&str, Check); 38] = [
         r#"{"type":"open_case","id":"caso"}"#,
         |a| matches!(a, Action::OpenCase(payload::OpenCase { id }) if id == "caso"),
     ),
-    (r#"{"type":"import"}"#, |a| matches!(a, Action::Import {})),
+    (
+        r#"{"type":"import","filter":"Conversación"}"#,
+        |a| matches!(a, Action::Import(payload::Import { filter }) if filter.as_str() == "Conversación"),
+    ),
     (
         r#"{"type":"review_page","page":2,"query":"busca"}"#,
         |a| matches!(a, Action::ReviewPage(payload::ReviewPage { page: 2, query }) if query == "busca"),
@@ -86,9 +89,10 @@ const ACTIONS: [(&str, Check); 38] = [
                 if preview_id == "vista")
         },
     ),
-    (r#"{"type":"choose_exchange"}"#, |a| {
-        matches!(a, Action::ChooseExchange {})
-    }),
+    (
+        r#"{"type":"choose_exchange","filter":"Archivo"}"#,
+        |a| matches!(a, Action::ChooseExchange(payload::ChooseExchange { filter }) if filter.as_str() == "Archivo"),
+    ),
     (r#"{"type":"codes_done"}"#, |a| {
         matches!(a, Action::CodesDone {})
     }),
@@ -299,6 +303,35 @@ fn ipc_golden_action_with_a_missing_or_mistyped_field_is_rejected() {
         r#"{"type":"request","position":65536}"#,
         r#"{"type":"commit","preview_id":"x"}"#,
     ]);
+}
+
+/// Caracteres que el contrato admite en el nombre del filtro de un diálogo.
+/// Los catálogos de la interfaz se escriben contra esta cifra.
+const LABEL_MAX_CHARS: usize = 64;
+
+/// El nombre del filtro de un diálogo es una línea escrita y acotada: lo que
+/// no lo sea no es una acción.
+#[test]
+fn ipc_golden_action_with_an_unusable_dialog_label_is_rejected() {
+    let long = "x".repeat(LABEL_MAX_CHARS + 1);
+    assert_rejected(&[
+        r#"{"type":"import"}"#,
+        r#"{"type":"import","filter":""}"#,
+        r#"{"type":"import","filter":"   "}"#,
+        r#"{"type":"choose_exchange","filter":"dos\nlíneas"}"#,
+        &format!(r#"{{"type":"choose_exchange","filter":"{long}"}}"#),
+    ]);
+}
+
+/// Un nombre de filtro justo en el límite, con letras de cualquier idioma.
+#[test]
+fn ipc_golden_dialog_label_at_its_limit_is_read() {
+    let label = "ñ".repeat(LABEL_MAX_CHARS);
+    let json = format!(r#"{{"type":"import","filter":"{label}"}}"#);
+    assert!(matches!(
+        parse(&json).unwrap(),
+        Action::Import(payload::Import { filter }) if filter.as_str() == label
+    ));
 }
 
 /// Valores cerrados con otra grafía.

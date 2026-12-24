@@ -29,7 +29,8 @@
     "id": "caso"
   },
   "import": {
-    "type": "import"
+    "type": "import",
+    "filter": "Conversación"
   },
   "review_page": {
     "type": "review_page",
@@ -70,7 +71,8 @@
     "codes": true
   },
   "choose_exchange": {
-    "type": "choose_exchange"
+    "type": "choose_exchange",
+    "filter": "Archivo"
   },
   "codes_done": {
     "type": "codes_done"

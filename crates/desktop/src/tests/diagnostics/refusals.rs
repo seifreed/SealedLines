@@ -83,7 +83,7 @@ fn diag_new_store_with_a_short_phrase_records_vault_phrase() {
 #[test]
 fn diag_action_of_the_other_mode_records_ui_mode_and_the_denial() {
     let mut desk = Desk::unlocked(DesktopMode::Viewer);
-    let events = assert_failure(&mut desk, Action::Import {}, "UI_MODE", Refusal::OtherMode);
+    let events = assert_failure(&mut desk, pick_transcript(), "UI_MODE", Refusal::OtherMode);
     assert_eq!(
         named(&events, "session.guard_denied")[0]["reason"],
         "wrong_mode"
@@ -154,7 +154,7 @@ fn diag_unreadable_import_records_the_code_of_the_import_layer() {
     let broken = desk.file("roto.txt");
     std::fs::write(&broken, [0xff, 0xfe, 0x00]).unwrap();
     desk.offer(broken);
-    let (view, events) = capture(|| desk.attempt(Action::Import {}));
+    let (view, events) = capture(|| desk.attempt(pick_transcript()));
     let code = named(&events, "operation.completed")[0]["error_code"]
         .as_str()
         .unwrap()

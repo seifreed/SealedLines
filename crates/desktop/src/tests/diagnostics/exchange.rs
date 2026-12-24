@@ -27,7 +27,7 @@ fn diag_rejected_exchange_is_not_reported_as_opened() {
     let tampered = desk.file("tampered.slines");
     std::fs::write(&tampered, tamper_signature(&desk.file("initial.slines"))).unwrap();
     desk.offer(tampered);
-    let (view, events) = capture(|| desk.attempt(Action::ChooseExchange {}));
+    let (view, events) = capture(|| desk.attempt(pick_exchange()));
     assert!(view.error.is_some());
     assert!(named(&events, "exchange.opened").is_empty());
     assert!(named(&events, "exchange.kind_rejected").is_empty());
@@ -77,7 +77,7 @@ fn diag_exchange_of_the_other_mode_is_a_warning() {
     let (mut desk, _) = Desk::with_initial();
     desk.unlock(DesktopMode::Source);
     desk.offer(desk.file("initial.slines"));
-    let (view, events) = capture(|| desk.attempt(Action::ChooseExchange {}));
+    let (view, events) = capture(|| desk.attempt(pick_exchange()));
     assert_eq!(view.error, Some(Refusal::OnlyRequests));
     let kind = named(&events, "exchange.kind_rejected");
     assert_eq!(kind.len(), 1);

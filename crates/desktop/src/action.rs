@@ -81,7 +81,7 @@ pub enum Action {
     /// Abrir un expediente de la lista.
     OpenCase(payload::OpenCase),
     /// Elegir una conversación exportada e importarla.
-    Import {},
+    Import(payload::Import),
     /// Enseñar una página de la conversación importada.
     ReviewPage(payload::ReviewPage),
     /// Marcar un registro como barrera que ningún tramo cruza.
@@ -97,7 +97,7 @@ pub enum Action {
     /// Emitir la entrega inicial revisada o repetir una salida reservada.
     Commit(payload::Commit),
     /// Elegir un archivo de intercambio y abrirlo.
-    ChooseExchange {},
+    ChooseExchange(payload::ChooseExchange),
     /// Retirar los códigos de la pantalla.
     CodesDone {},
     /// Abrir el lector de códigos.
@@ -155,7 +155,7 @@ impl Action {
             Self::Unlock(_) => "unlock",
             Self::List(_) => "list",
             Self::OpenCase(_) => "open_case",
-            Self::Import {} => "import",
+            Self::Import(_) => "import",
             Self::ReviewPage(_) => "review_page",
             Self::MarkBarrier(_) => "mark_barrier",
             Self::SetDateOrder(_) => "set_date_order",
@@ -163,7 +163,7 @@ impl Action {
             Self::AcceptRange(_) => "accept_range",
             Self::PreviewInitial(_) => "preview_initial",
             Self::Commit(_) => "commit",
-            Self::ChooseExchange {} => "choose_exchange",
+            Self::ChooseExchange(_) => "choose_exchange",
             Self::CodesDone {} => "codes_done",
             Self::ScanStart {} => "scan_start",
             Self::ScanFrame(_) => "scan_frame",
