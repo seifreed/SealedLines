@@ -4,27 +4,32 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { importJWK } from "jose";
+import { cargo } from "./interop/cargo.mjs";
 import {
-  DELIVERY_TYPE,
-  RECEIPT_TYPE,
-  cargo,
-  createReader,
-  createSigner,
-  issueReceipt,
   issuerKey,
   objectAt,
-  openDelivery,
   parseDelivery,
   parseExpectation,
   parseRequest,
+} from "./interop/documents.mjs";
+import {
+  DELIVERY_TYPE,
+  RECEIPT_TYPE,
   receiptIdOf,
   slotName,
+} from "./interop/format.mjs";
+import {
+  createSigner,
+  issueReceipt,
   writeEnvelopes,
-} from "./interop/factories.mjs";
+} from "./interop/issuer.mjs";
+import { createReader, openDelivery } from "./interop/reader.mjs";
+import { rejects } from "./lib/options.mjs";
 
 /**
  * @import { Line } from "../verify/types.mjs"
- * @import { SignedDelivery, Signer } from "./interop/factories.mjs"
+ * @import { SignedDelivery } from "./interop/documents.mjs"
+ * @import { Signer } from "./interop/issuer.mjs"
  */
 
 const PRIVATE_MARKER = "PRIVADO_INTEROP_01";
@@ -264,9 +269,11 @@ async function checkDesktop(directory) {
 /**
  * Ensayo de ida y vuelta entre el núcleo Rust y la segunda implementación en los formatos 1 y 2,
  * y de lo que emite el escritorio contra el verificador independiente.
+ * @param {string[]} args Argumentos de la línea de órdenes; no admite ninguno.
  * @returns {Promise<number>} Código de salida.
  */
-export async function main() {
+export async function main(args) {
+  if (rejects(args, [], "interop.mjs")) return 2;
   const directory = await mkdtemp(join(tmpdir(), "sealedlines-interop-"));
   try {
     const signer = createSigner();
@@ -279,4 +286,4 @@ export async function main() {
   return 0;
 }
 
-if (import.meta.main) process.exitCode = await main();
+if (import.meta.main) process.exitCode = await main(process.argv.slice(2));

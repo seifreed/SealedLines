@@ -12,6 +12,7 @@ import {
   requireLists,
   requireRecord,
 } from "./lib/json.mjs";
+import { rejects } from "./lib/options.mjs";
 import { platformTag } from "./lib/platform.mjs";
 import { capture, excerpt, outcome, run } from "./lib/process.mjs";
 import { byCodeUnit, byLocale, relativePosix, walkFiles } from "./lib/walk.mjs";
@@ -258,4 +259,21 @@ test("requireRecord y requireLists rechazan un documento con otra forma", () => 
       message: "informe: falta la lista «packages»",
     },
   );
+});
+
+test("una orden rechaza los argumentos que no conoce y dice cómo se usa", () => {
+  const { error } = console;
+  /** @type {string[]} */
+  const lines = [];
+  console.error = (/** @type {unknown} */ line) =>
+    void lines.push(String(line));
+  try {
+    assert.equal(rejects([], ["--add"], "orden.mjs [--add]"), false);
+    assert.equal(rejects(["--add"], ["--add"], "orden.mjs [--add]"), false);
+    assert.equal(lines.length, 0);
+    assert.equal(rejects(["--add", "-x", "y"], ["--add"], "orden.mjs"), true);
+  } finally {
+    Object.assign(console, { error });
+  }
+  assert.deepEqual(lines, ["Opción desconocida: -x y. Uso: orden.mjs"]);
 });

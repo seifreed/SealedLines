@@ -1,50 +1,37 @@
 // Entrada de la medida: lo único de `scripts/architecture/` que lee el disco o lanza procesos.
-import { closeSync, openSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { sha256 } from "../lib/hash.mjs";
 import { field, parseJson, requireLists } from "../lib/json.mjs";
-import { capture, run } from "../lib/process.mjs";
+import { capture } from "../lib/process.mjs";
 import { byCodeUnit, relativePosix, walkFiles } from "../lib/walk.mjs";
 import { CONTRACT_DIRECTORIES, MANIFEST } from "./contracts.mjs";
 
-/** @import { ClippyRun, Contracts, Dependency, Package, TestRun, Tree } from "./types.mjs" */
+/** @import { Contracts, Dependency, Package, Target } from "./types.mjs" */
 
-// Carpetas cuyo texto leen las medidas, y archivos sueltos de la raíz. Los que pueden faltar
-// llevan `optional`: el resto son obligatorios y su ausencia detiene la medida.
-const DIRECTORIES = ["crates", "src-tauri", "scripts", ".github/workflows"];
-const FILES = ["Cargo.toml", "clippy.toml", "package.json"];
-const OPTIONAL = [".cargo/config.toml"];
-const TEXT = /\.(rs|toml|sh|mjs|yml)$/;
-const SKIPPED = ["target", "node_modules", "gen", "icons"];
-const BUFFER = 512 * 1024 * 1024;
+const NAME = "cargo metadata";
+const BUFFER = 64 * 1024 * 1024;
 
 /**
- * @param {string} root Raíz del repositorio.
- * @returns {Promise<Tree>}
+ * @param {unknown} value
+ * @returns {string[]} Los textos de una lista; lo demás se descarta.
  */
-export async function readTree(root) {
-  /** @type {Map<string, string>} */
-  const tree = new Map();
-  for (const directory of DIRECTORIES) {
-    const files = walkFiles(join(root, directory), {
-      compare: byCodeUnit,
-      skip: (name) => SKIPPED.includes(name),
-    });
-    for await (const file of files)
-      if (TEXT.test(file))
-        tree.set(relativePosix(root, file), await readFile(file, "utf8"));
-  }
-  for (const file of FILES)
-    tree.set(file, await readFile(join(root, file), "utf8"));
-  for (const file of OPTIONAL) {
-    const text = await readFile(join(root, file), "utf8").catch(
-      () => undefined,
-    );
-    if (text !== undefined) tree.set(file, text);
-  }
-  return tree;
+const strings = (value) =>
+  Array.isArray(value) ? value.filter((item) => typeof item === "string") : [];
+
+/**
+ * Ruta de cargo relativa a la raíz del área de trabajo y con `/`. cargo escribe rutas
+ * absolutas con el separador de la plataforma (`\` en Windows).
+ * @param {string} root Raíz del área de trabajo, tal como la da cargo.
+ * @param {string} path Ruta absoluta situada dentro.
+ * @returns {string}
+ */
+export function insideWorkspace(root, path) {
+  const base = `${root.replaceAll("\\", "/").replace(/\/$/, "")}/`;
+  const posix = path.replaceAll("\\", "/");
+  if (!posix.startsWith(base))
+    throw new Error(`${NAME}: una ruta queda fuera del área de trabajo`);
+  return posix.slice(base.length);
 }
 
 /**
@@ -54,36 +41,82 @@ export async function readTree(root) {
 function dependencyOf(entry) {
   const name = field(entry, "name");
   const kind = field(entry, "kind");
+  const source = field(entry, "source");
   const features = field(entry, "features");
   if (typeof name !== "string" || !Array.isArray(features))
-    throw new Error(
-      "cargo metadata: dependencia sin nombre o sin características",
-    );
+    throw new Error(`${NAME}: dependencia sin nombre o sin características`);
+  if (kind !== null && typeof kind !== "string")
+    throw new Error(`${NAME}: dependencia sin clase`);
+  if (source !== null && typeof source !== "string")
+    throw new Error(`${NAME}: dependencia sin origen`);
+  return { name, kind, source, features: strings(features) };
+}
+
+/**
+ * @param {string} root
+ * @param {unknown} entry
+ * @returns {Target}
+ */
+function targetOf(root, entry) {
+  const name = field(entry, "name");
+  const kinds = field(entry, "kind");
+  const test = field(entry, "test");
+  const source = field(entry, "src_path");
+  if (
+    typeof name !== "string" ||
+    !Array.isArray(kinds) ||
+    typeof test !== "boolean" ||
+    typeof source !== "string"
+  )
+    throw new Error(`${NAME}: objetivo sin nombre, clase, pruebas o archivo`);
   return {
     name,
-    kind: typeof kind === "string" ? kind : null,
-    features: features.filter((feature) => typeof feature === "string"),
+    kinds: strings(kinds),
+    test,
+    source: insideWorkspace(root, source),
+  };
+}
+
+/**
+ * @param {string} root
+ * @param {unknown} entry
+ * @returns {Package}
+ */
+function packageOf(root, entry) {
+  const name = field(entry, "name");
+  const manifest = field(entry, "manifest_path");
+  const dependencies = field(entry, "dependencies");
+  const targets = field(entry, "targets");
+  if (
+    typeof name !== "string" ||
+    typeof manifest !== "string" ||
+    !Array.isArray(dependencies) ||
+    !Array.isArray(targets)
+  )
+    throw new Error(
+      `${NAME}: paquete sin nombre, manifiesto, dependencias u objetivos`,
+    );
+  const file = insideWorkspace(root, manifest);
+  return {
+    name,
+    directory: file.slice(0, Math.max(0, file.lastIndexOf("/"))),
+    dependencies: dependencies.map(dependencyOf),
+    defaults: strings(field(entry, "features", "default")),
+    targets: targets.map((target) => targetOf(root, target)),
   };
 }
 
 /**
  * @param {string} text Salida de `cargo metadata --no-deps`.
- * @returns {Package[]}
+ * @returns {Package[]} Paquetes del área de trabajo.
  */
 export function parsePackages(text) {
-  const metadata = requireLists(
-    parseJson(text, "cargo metadata"),
-    "cargo metadata",
-    [["packages"]],
-  );
+  const metadata = requireLists(parseJson(text, NAME), NAME, [["packages"]]);
+  const root = metadata.workspace_root;
+  if (typeof root !== "string")
+    throw new Error(`${NAME}: falta la raíz del área de trabajo`);
   const packages = Array.isArray(metadata.packages) ? metadata.packages : [];
-  return packages.map((entry) => {
-    const name = field(entry, "name");
-    const dependencies = field(entry, "dependencies");
-    if (typeof name !== "string" || !Array.isArray(dependencies))
-      throw new Error("cargo metadata: paquete sin nombre o sin dependencias");
-    return { name, dependencies: dependencies.map(dependencyOf) };
-  });
+  return packages.map((entry) => packageOf(root, entry));
 }
 
 /**
@@ -95,73 +128,30 @@ export const readPackages = (root) =>
     capture(
       "cargo",
       ["metadata", "--format-version", "1", "--no-deps", "--locked"],
-      {
-        cwd: root,
-        maxBuffer: BUFFER,
-      },
+      { cwd: root, maxBuffer: BUFFER },
     ),
   );
 
 /**
- * Un pase de Clippy con los mismos argumentos que el control. Con los lints en `deny` un
- * incumplimiento detiene la compilación del crate: `--keep-going` deja ver también los de los
- * crates que no dependen de él.
+ * Archivos `tests/*.rs` de cada paquete: los que cargo toma por pruebas de integración si nada
+ * se lo impide. Las subcarpetas de `tests/` son módulos compartidos, no pruebas.
  * @param {string} root
- * @returns {ClippyRun}
+ * @param {Package[]} packages
+ * @returns {Promise<string[]>} Rutas relativas a la raíz, con `/`.
  */
-export function runClippy(root) {
-  const result = run(
-    "cargo",
-    [
-      "clippy",
-      "--workspace",
-      "--all-targets",
-      "--locked",
-      "--keep-going",
-      "--message-format=json",
-      "--",
-      "-D",
-      "warnings",
-    ],
-    { cwd: root, maxBuffer: BUFFER, stdio: ["ignore", "pipe", "ignore"] },
-  );
-  return { failed: result.status !== 0, output: result.stdout ?? "" };
-}
-
-/**
- * Ejecuta las pruebas con la salida estándar y la de error en un mismo archivo, para conservar
- * el orden entre el anuncio de cada objetivo (stderr) y su resultado (stdout).
- * @param {string} root
- * @returns {Promise<TestRun>}
- */
-async function runTests(root) {
-  const directory = await mkdtemp(join(tmpdir(), "sealedlines-architecture-"));
-  const path = join(directory, "tests.log");
-  const output = openSync(path, "w");
-  try {
-    const result = run("cargo", ["test", "--workspace", "--locked"], {
-      cwd: root,
-      stdio: ["ignore", output, output],
+export async function readTestFiles(root, packages) {
+  /** @type {string[]} */
+  const found = [];
+  for (const { directory } of packages) {
+    const files = walkFiles(join(root, directory, "tests"), {
+      compare: byCodeUnit,
+      descend: () => false,
+      tolerateMissing: true,
     });
-    closeSync(output);
-    return { failed: result.status !== 0, log: await readFile(path, "utf8") };
-  } finally {
-    await rm(directory, { recursive: true, force: true });
+    for await (const file of files)
+      if (file.endsWith(".rs")) found.push(relativePosix(root, file));
   }
-}
-
-/**
- * Salida de las pruebas. `reuse` es el registro de un `cargo test --workspace --locked` recién
- * hecho por quien llama; se juzga igual que una ejecución propia y, si no se puede leer, la
- * ejecución cuenta como fallida.
- * @param {string} root
- * @param {string | undefined} reuse Ruta del registro que se reutiliza, si la hay.
- * @returns {Promise<TestRun>}
- */
-export async function readTests(root, reuse) {
-  if (!reuse) return runTests(root);
-  const log = await readFile(reuse, "utf8").catch(() => undefined);
-  return { failed: log === undefined, log: log ?? "" };
+  return found;
 }
 
 /**

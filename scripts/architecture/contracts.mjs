@@ -1,6 +1,6 @@
 // C10: `examples/` y `schemas/` son contratos congelados. Se comparan con un manifiesto de
 // huellas versionado, que no depende del historial de Git ni de la profundidad del clon.
-import { measure } from "./scan.mjs";
+import { measure } from "./report.mjs";
 
 /** @import { Contracts, Measure } from "./types.mjs" */
 

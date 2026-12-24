@@ -1,4 +1,4 @@
-// Lectura del disco: el árbol de texto, los paquetes, el registro de pruebas y las huellas.
+// Lectura del disco y de cargo: los paquetes, los archivos de `tests/` y las huellas.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,7 +8,13 @@ import { sha256 } from "../lib/hash.mjs";
 import { main as architecture } from "../architecture.mjs";
 import { main as contracts } from "../contracts.mjs";
 import { MANIFEST } from "./contracts.mjs";
-import { parsePackages, readContracts, readTests, readTree } from "./disk.mjs";
+import {
+  insideWorkspace,
+  parsePackages,
+  readContracts,
+  readTestFiles,
+} from "./disk.mjs";
+import { CRATES_IO, packages } from "./fixture.mjs";
 
 /**
  * Crea un repositorio de ejemplo en un temporal y lo borra al terminar.
@@ -29,86 +35,89 @@ async function withRepository(files, check) {
 }
 
 const REPOSITORY = {
-  "Cargo.toml": "[workspace]\n",
-  "clippy.toml": "",
-  "package.json": "{}\n",
-  "crates/app/Cargo.toml": "[package]\n",
-  "crates/app/src/lib.rs": "mod cases;\n",
-  "crates/app/src/cases/mod.rs": "",
-  "crates/app/target/debug/build.rs": "",
-  "src-tauri/src/main.rs": "fn main() {}\n",
-  "src-tauri/icons/source.svg": "<svg/>",
-  "src-tauri/gen/schema.rs": "",
-  "scripts/check.sh": "true\n",
-  "scripts/notas.txt": "no es una receta\n",
-  ".github/workflows/check.yml": "on: push\n",
   "examples/interop/caso.slines": "caso",
   "schemas/receipt.schema.json": "{}",
   [MANIFEST]: `${sha256("caso")}  examples/interop/caso.slines\n${sha256("{}")}  schemas/receipt.schema.json\n`,
 };
 
-test("el árbol solo lleva texto de las carpetas medidas, con rutas POSIX", async () => {
-  await withRepository(REPOSITORY, async (root) => {
-    const tree = await readTree(root);
-    assert.deepEqual([...tree.keys()].sort(), [
-      ".github/workflows/check.yml",
-      "Cargo.toml",
-      "clippy.toml",
-      "crates/app/Cargo.toml",
-      "crates/app/src/cases/mod.rs",
-      "crates/app/src/lib.rs",
-      "package.json",
-      "scripts/check.sh",
-      "src-tauri/src/main.rs",
-    ]);
-    assert.equal(tree.get("crates/app/src/lib.rs"), "mod cases;\n");
-    await writeFile(join(root, ".cargo-config"), "");
-    await mkdir(join(root, ".cargo"));
-    await writeFile(join(root, ".cargo/config.toml"), "[build]\n");
-    assert.equal((await readTree(root)).get(".cargo/config.toml"), "[build]\n");
-  });
-});
-
-test("sin una carpeta o un archivo obligatorios la lectura falla en lugar de medir de menos", async () => {
-  const withoutClippy = Object.fromEntries(
-    Object.entries(REPOSITORY).filter(([file]) => file !== "clippy.toml"),
-  );
-  await withRepository(withoutClippy, async (root) => {
-    await assert.rejects(readTree(root), { code: "ENOENT" });
-  });
-  await withRepository(
-    { "Cargo.toml": "", "clippy.toml": "", "package.json": "" },
-    async (root) => {
-      await assert.rejects(readTree(root), { code: "ENOENT" });
-    },
-  );
-});
-
-test("los paquetes de cargo metadata se leen sin dar su forma por supuesta", () => {
-  const text = JSON.stringify({
+/**
+ * Salida de `cargo metadata` de un área de trabajo con un solo paquete.
+ * @param {string} root Raíz, con el separador de la plataforma que se imita.
+ * @param {string} separator
+ * @param {Record<string, unknown>} [overrides] Campos del paquete que cambian.
+ */
+const metadata = (root, separator, overrides = {}) =>
+  JSON.stringify({
+    workspace_root: root,
     packages: [
       {
         name: "sealedlines-app",
+        manifest_path: [root, "crates", "app", "Cargo.toml"].join(separator),
+        features: { default: ["std", 7], testing: [] },
         dependencies: [
           {
             name: "sealedlines-protocol",
             kind: null,
+            source: null,
             features: ["testing", 7],
           },
-          { name: "tempfile", kind: "dev", features: [] },
+          { name: "tempfile", kind: "dev", source: CRATES_IO, features: [] },
         ],
+        targets: [
+          {
+            name: "sealedlines_app",
+            kind: ["lib"],
+            test: true,
+            src_path: [root, "crates", "app", "src", "lib.rs"].join(separator),
+          },
+        ],
+        ...overrides,
       },
     ],
   });
-  assert.deepEqual(parsePackages(text), [
-    {
-      name: "sealedlines-app",
-      dependencies: [
-        { name: "sealedlines-protocol", kind: null, features: ["testing"] },
-        { name: "tempfile", kind: "dev", features: [] },
-      ],
-    },
-  ]);
+
+const PARSED = [
+  {
+    name: "sealedlines-app",
+    directory: "crates/app",
+    defaults: ["std"],
+    dependencies: [
+      {
+        name: "sealedlines-protocol",
+        kind: null,
+        source: null,
+        features: ["testing"],
+      },
+      { name: "tempfile", kind: "dev", source: CRATES_IO, features: [] },
+    ],
+    targets: [
+      {
+        name: "sealedlines_app",
+        kinds: ["lib"],
+        test: true,
+        source: "crates/app/src/lib.rs",
+      },
+    ],
+  },
+];
+
+test("los paquetes se leen igual con rutas de Unix y de Windows", () => {
+  assert.deepEqual(parsePackages(metadata("/repo", "/")), PARSED);
+  assert.deepEqual(parsePackages(metadata("C:\\repo", "\\")), PARSED);
+  assert.equal(insideWorkspace("C:\\repo\\", "C:\\repo\\a\\b.rs"), "a/b.rs");
+  assert.throws(() => insideWorkspace("/repo", "/repositorio/a.rs"), {
+    message: "cargo metadata: una ruta queda fuera del área de trabajo",
+  });
+});
+
+test("un paquete en la raíz del área de trabajo tiene carpeta vacía", () => {
+  const [root] = parsePackages(
+    metadata("/repo", "/", { manifest_path: "/repo/Cargo.toml" }),
+  );
+  assert.equal(root?.directory, "");
+});
+
+test("cargo metadata se lee sin dar su forma por supuesta", () => {
   assert.throws(() => parsePackages("<html>"), {
     message: "cargo metadata: JSON no válido",
   });
@@ -118,31 +127,55 @@ test("los paquetes de cargo metadata se leen sin dar su forma por supuesta", () 
   assert.throws(() => parsePackages("{}"), {
     message: "cargo metadata: falta la lista «packages»",
   });
+  assert.throws(() => parsePackages('{"packages":[]}'), {
+    message: "cargo metadata: falta la raíz del área de trabajo",
+  });
+  /** @param {Record<string, unknown>} overrides */
+  const broken = (overrides) => () =>
+    parsePackages(metadata("/repo", "/", overrides));
+  assert.throws(broken({ targets: undefined }), /paquete sin nombre/);
   assert.throws(
-    () => parsePackages('{"packages":[{"name":"x"}]}'),
-    /paquete sin nombre o sin dependencias/,
+    broken({ dependencies: [{ name: "y", kind: null, source: null }] }),
+    /dependencia sin nombre o sin características/,
   );
   assert.throws(
-    () =>
-      parsePackages(
-        '{"packages":[{"name":"x","dependencies":[{"name":"y"}]}]}',
-      ),
-    /dependencia sin nombre o sin características/,
+    broken({ dependencies: [{ name: "y", source: null, features: [] }] }),
+    /dependencia sin clase/,
+  );
+  assert.throws(
+    broken({ dependencies: [{ name: "y", kind: null, features: [] }] }),
+    /dependencia sin origen/,
+  );
+  assert.throws(
+    broken({ targets: [{ name: "x", kind: ["lib"], src_path: "/repo/x.rs" }] }),
+    /objetivo sin nombre, clase, pruebas o archivo/,
   );
 });
 
-test("un registro de pruebas reutilizado que no existe cuenta como ejecución fallida", async () => {
+test("los archivos de tests/ se listan por paquete, sin sus subcarpetas", async () => {
   await withRepository(
-    { "tests.log": "test result: ok. 1 passed; 0 failed;\n" },
+    {
+      "crates/desktop/tests/ipc_golden.rs": "",
+      "crates/desktop/tests/apoyo/mod.rs": "",
+      "crates/desktop/tests/notas.txt": "",
+      "crates/protocol/tests/contracts.rs": "",
+      "crates/app/src/lib.rs": "",
+    },
     async (root) => {
-      assert.deepEqual(await readTests(root, join(root, "tests.log")), {
-        failed: false,
-        log: "test result: ok. 1 passed; 0 failed;\n",
-      });
-      assert.deepEqual(await readTests(root, join(root, "ausente.log")), {
-        failed: true,
-        log: "",
-      });
+      const found = await readTestFiles(
+        root,
+        packages().filter((entry) =>
+          [
+            "sealedlines-app",
+            "sealedlines-desktop",
+            "sealedlines-protocol",
+          ].includes(entry.name),
+        ),
+      );
+      assert.deepEqual(found.sort(), [
+        "crates/desktop/tests/ipc_golden.rs",
+        "crates/protocol/tests/contracts.rs",
+      ]);
     },
   );
 });

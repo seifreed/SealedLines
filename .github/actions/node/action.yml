@@ -1,0 +1,27 @@
+name: Node y dependencias de npm
+description: >-
+  Node de .node-version, npm de scripts/tools.properties y los tres árboles de dependencias
+  (raíz, verify y lint) instalados con npm ci, tal como están en sus package-lock.json. Todos los
+  trabajos que usan Node pasan por aquí: ninguno construye con otro árbol.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: .node-version
+        # Una release no restaura caché: lo que se publica se instala desde el registro y se
+        # comprueba contra las huellas de los package-lock.json.
+        cache: ${{ github.ref_type != 'tag' && 'npm' || '' }}
+        cache-dependency-path: |
+          package-lock.json
+          verify/package-lock.json
+          lint/package-lock.json
+    - name: npm fijado
+      shell: bash
+      run: npm install --global "npm@$(sh scripts/version.sh npm)"
+    - shell: bash
+      run: npm ci
+    - shell: bash
+      run: npm --prefix verify ci
+    - shell: bash
+      run: npm --prefix lint ci
