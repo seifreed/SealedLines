@@ -198,3 +198,50 @@ fn key_coordinate_or_receipt_identifier_that_is_not_canonical_is_rejected() {
     delivery["receiptId"] = not_canonical(delivery["receiptId"].as_str().unwrap()).into();
     assert_not_canonical(Document::Delivery, &delivery, "delivery");
 }
+
+/// El límite de cada documento es inclusivo: uno de exactamente su tamaño
+/// máximo se lee, y aquí se rechaza por no ser JSON; con un byte más ni se
+/// lee.
+#[test]
+fn document_of_exactly_its_limit_is_read_and_one_more_byte_is_a_limit_error() {
+    use crate::limits::{DISCLOSURE_LIMIT, HEADER_LIMIT, RECEIPT_LIMIT};
+    for (document, limit) in [
+        (Document::Header, HEADER_LIMIT),
+        (Document::Disclosure, DISCLOSURE_LIMIT),
+        (Document::Receipt, RECEIPT_LIMIT),
+        (Document::Delivery, DELIVERY_LIMIT),
+    ] {
+        let at_limit = vec![b'a'; limit];
+        assert_eq!(
+            read_document(document, &at_limit).err(),
+            Some(Error::Format)
+        );
+        let over = vec![b'a'; limit + 1];
+        assert_eq!(read_document(document, &over).err(), Some(Error::Limit));
+    }
+}
+
+/// El error del protocolo se escribe como su código estable, sin más texto.
+#[test]
+fn protocol_error_is_written_as_its_stable_code() {
+    for (error, code) in [
+        (Error::Format, "PROTO_FORMAT"),
+        (Error::Version, "PROTO_VERSION"),
+        (Error::Limit, "PROTO_LIMIT"),
+        (Error::Profile, "PROTO_PROFILE"),
+        (Error::Draft, "PROTO_DRAFT"),
+        (Error::Internal, "PROTO_INTERNAL"),
+        (Error::Signature, "PROTO_SIGNATURE"),
+        (Error::UnknownReceipt, "PROTO_UNKNOWN_RECEIPT"),
+        (Error::ReceiptConflict, "PROTO_RECEIPT_CONFLICT"),
+        (Error::CompareMismatch, "PROTO_COMPARE_MISMATCH"),
+        (Error::RequestMismatch, "PROTO_REQUEST_MISMATCH"),
+        (Error::AlreadyExposed, "PROTO_ALREADY_EXPOSED"),
+        (Error::StalePreview, "PROTO_STALE_PREVIEW"),
+        (Error::ConsentRequired, "PROTO_CONSENT_REQUIRED"),
+        (Error::Filler, "PROTO_FILLER"),
+    ] {
+        assert_eq!(error.code(), code);
+        assert_eq!(error.to_string(), code);
+    }
+}
