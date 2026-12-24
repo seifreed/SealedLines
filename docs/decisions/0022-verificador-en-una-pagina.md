@@ -10,7 +10,7 @@
 
 3. **Sin criptografía propia.** Las firmas ES256 las verifica `jose` sobre WebCrypto; SD-JWT, `@sd-jwt/core`; el JSON estricto, `jsonc-parser`. Son las versiones que ya fijaba el verificador.
 
-4. **Una página que no puede conectarse.** Estilo y guion van en línea y la política `default-src 'none'; script-src 'sha256-…'; style-src 'sha256-…'; connect-src 'none'; img-src 'none'; form-action 'none'; base-uri 'none'` solo admite ese guion y ese estilo. No hay `fetch`, `XMLHttpRequest`, `WebSocket`, almacenamiento web, `eval` ni HTML interpretado: el contenido de un archivo entra por `textContent` y los caracteres de control y bidireccionales se ven como `\uXXXX`, con la misma función que usa la línea de órdenes. Alias y texto no se pintan hasta que la persona lo pide, como en el visor.
+4. **Una página que no puede conectarse.** Estilo y guion van en línea y la política `default-src 'none'; script-src 'sha256-…'; style-src 'sha256-…'; connect-src 'none'; img-src 'none'; form-action 'none'; base-uri 'none'` solo admite ese guion y ese estilo. No hay `fetch`, `XMLHttpRequest`, `WebSocket`, almacenamiento web, `eval` ni HTML interpretado: el contenido de un archivo entra por `textContent` y los caracteres de control y bidireccionales se ven como `U+XXXX`, con la misma función que usa la línea de órdenes. Alias y texto no se pintan hasta que la persona lo pide, como en el visor.
 
 5. **Construcción reproducible con lo que ya hay.** `scripts/verify-html.mjs` empaqueta con Vite (ya presente) en un único guion, lo incrusta en `verify/web/page.html` y calcula los resúmenes de la política. No añade dependencias. Dos construcciones seguidas dan los mismos bytes. El flujo de publicación adjunta el archivo y su huella entra en `SHA256SUMS`.
 

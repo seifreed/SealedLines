@@ -28,7 +28,7 @@ De ella salen el aviso `Invisible` del importador, la revisión de importación,
 `contracts/shown-text.json` lista textos con sus segmentos esperados: extremos de cada rango, sus vecinos de fuera, texto de derecha a izquierda sin controles y caracteres fuera del plano básico. Lo comprueban:
 
 - Rust: `crates/protocol/src/shown.rs`;
-- Verify: `verify/test/display.mjs` (página y línea de órdenes);
+- Verify: `verify/test/display.mjs` (línea de órdenes) y `verify/web/test/shown.mjs` (página);
 - escritorio: `ui/src/components/components.test.tsx`;
 - Android: las pruebas JUnit del informe, con `verified-marked.json` del contrato móvil, que el núcleo escribe y comprueba en `crates/mobile`.
 
