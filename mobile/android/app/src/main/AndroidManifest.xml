@@ -29,7 +29,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- «Abrir con» para archivos de intercambio .slines. -->
+            <!-- «Abrir con» para archivos de intercambio .slines. Quien entrega
+                 el documento decide su ruta y su tipo, así que hay tres filtros.
+
+                 Por nombre: la ruta acaba en `.slines`, con cualquier tipo. En
+                 un `pathPattern` cada `.*` llega solo hasta el primer punto, de
+                 modo que hace falta un patrón por cada número de puntos que
+                 haya en la ruta (carpetas incluidas): de uno a ocho. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -37,6 +43,38 @@
                 <data android:host="*" />
                 <data android:mimeType="*/*" />
                 <data android:pathPattern=".*\\.slines" />
+                <data android:pathPattern=".*\\..*\\.slines" />
+                <data android:pathPattern=".*\\..*\\..*\\.slines" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.slines" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.slines" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.slines" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.slines" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.slines" />
+            </intent-filter>
+            <!-- Por nombre, cuando el proveedor no declara ningún tipo: un
+                 filtro con tipo no casa con un documento sin él. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:pathPattern=".*\\.slines" />
+                <data android:pathPattern=".*\\..*\\.slines" />
+                <data android:pathPattern=".*\\..*\\..*\\.slines" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.slines" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.slines" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.slines" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.slines" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.slines" />
+            </intent-filter>
+            <!-- Por tipo, cuando la ruta no lleva el nombre (un número de
+                 documento, un adjunto): `.slines` no tiene tipo registrado y
+                 los proveedores lo entregan como archivo sin tipo conocido. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
     </application>
