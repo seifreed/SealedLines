@@ -87,7 +87,7 @@ fn ipc_golden_notices() {
 }
 
 /// Todos los motivos de fallo, con datos de muestra.
-const REFUSALS: [Refusal; 71] = [
+const REFUSALS: [Refusal; 73] = [
     Refusal::NoMode,
     Refusal::OtherMode,
     Refusal::UnlockFirst,
@@ -166,6 +166,8 @@ const REFUSALS: [Refusal; 71] = [
     Refusal::DuressCurrent,
     Refusal::DuressSame,
     Refusal::DuressWrite,
+    Refusal::FinishDraft,
+    Refusal::DestinationTaken,
 ];
 
 /// Cada motivo aparece aquí una vez y sin comodín: uno nuevo no compila
@@ -196,6 +198,7 @@ fn enumerated(refusal: Refusal) {
         Refusal::VaultWrite | Refusal::VaultWipe | Refusal::VaultWipeResidue => {}
         Refusal::DuressCurrent | Refusal::DuressSame | Refusal::DuressWrite => {}
         Refusal::ConfirmDelete | Refusal::MonitorUnavailable => {}
+        Refusal::FinishDraft | Refusal::DestinationTaken => {}
     }
 }
 

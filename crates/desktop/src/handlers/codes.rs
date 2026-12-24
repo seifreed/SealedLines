@@ -77,16 +77,17 @@ impl Controller {
         self.display.notice = Some(Notice::CodesWithdrawn);
         self.open_case(self.id()?)
     }
+    /// Abre el lector sobre la pantalla que haya, sin tocarla: ni lee el
+    /// almacén ni retira la vista de consentimiento que estuviera a la
+    /// espera. Cerrarlo sin completar un envío devuelve exactamente a lo
+    /// que la persona tenía delante; solo un envío completo lo sustituye,
+    /// igual que un archivo elegido en el diálogo.
     pub(super) fn scan_start(&mut self) -> Result<(), Failure> {
         self.require_exchange()?;
-        self.focus.ticket.withdraw();
         let behind = match self.scan.take() {
             // Ya estaba abierto: empieza de nuevo sobre la misma pantalla.
             Some(reader) => reader.behind,
-            None => {
-                self.show_what_the_reader_covers()?;
-                std::mem::replace(&mut self.display.screen, EMPTY_SCAN)
-            }
+            None => std::mem::replace(&mut self.display.screen, EMPTY_SCAN),
         };
         self.scan = Some(Reader {
             scan: Scan::new(),
@@ -101,17 +102,6 @@ impl Controller {
         self.display.notice = Some(Notice::ScanStarted);
         self.display.screen = EMPTY_SCAN;
         Ok(())
-    }
-    /// Deja en pantalla aquello a lo que se vuelve al cerrar el lector: el
-    /// expediente abierto o la lista. Es la única lectura del lector y ocurre
-    /// al abrirlo, cuando un fallo solo impide abrirlo; si la pantalla ya es
-    /// esa, no lee nada.
-    fn show_what_the_reader_covers(&mut self) -> Result<(), Failure> {
-        match (&self.display.screen, self.focus.current.clone()) {
-            (Screen::Case { .. }, Some(_)) | (Screen::Cases { .. }, None) => Ok(()),
-            (_, Some(id)) => self.open_case(id),
-            (_, None) => self.list(0),
-        }
     }
     pub(super) fn scan_cancel(&mut self) -> Result<(), Failure> {
         self.require_open()?;

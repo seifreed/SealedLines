@@ -127,6 +127,10 @@ const refusals: Catalog["core"]["refusals"] = {
   duress_current: "The current vault passphrase is not correct",
   duress_same: "The duress phrase must be different from the vault passphrase",
   duress_write: "The change could not be saved. Nothing has been modified",
+  finish_draft:
+    "There is a conversation or a draft in progress. Finish it or discard it before continuing",
+  destination_taken:
+    "A file with that name already exists and it is never replaced. Save it under another name or in another folder. Nothing has been saved",
 };
 
 const rejections: Catalog["core"]["rejections"] = {

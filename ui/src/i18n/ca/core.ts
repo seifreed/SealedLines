@@ -129,6 +129,10 @@ const refusals: Catalog["core"]["refusals"] = {
   duress_same:
     "La frase de coacció ha de ser diferent de la frase del magatzem",
   duress_write: "No s'ha pogut desar el canvi. No s'ha modificat res",
+  finish_draft:
+    "Hi ha una conversa o un esborrany a mitges. Acaba'l o descarta'l abans de continuar",
+  destination_taken:
+    "Ja existeix un fitxer amb aquest nom i no se substitueix. Desa'l amb un altre nom o en una altra carpeta. No s'ha desat res",
 };
 
 const rejections: Catalog["core"]["rejections"] = {

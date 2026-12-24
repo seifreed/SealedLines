@@ -135,6 +135,10 @@ const refusals: Catalog["core"]["refusals"] = {
   duress_same:
     "Era frasa de coaccion que li cau èster diferenta dera frasa d'accès deth magasèm",
   duress_write: "Non s'a pogut sauvar eth cambi. Non s'a modificat arren",
+  finish_draft:
+    "I a ua convèrsa o un borrador a mieges. Acaba-lo o descarta-lo abans de contunhar",
+  destination_taken:
+    "Ja i a un fichèr damb aguest nòm e non se substituís. Sauva-lo damb un aute nòm o en ua auta carpeta. Non s'a sauvat arren",
 };
 
 const rejections: Catalog["core"]["rejections"] = {

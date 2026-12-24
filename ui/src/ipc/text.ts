@@ -102,7 +102,9 @@ export type Refusal =
         | "vault_wipe_residue"
         | "duress_current"
         | "duress_same"
-        | "duress_write";
+        | "duress_write"
+        | "finish_draft"
+        | "destination_taken";
     }
   | {
       key: "phrase_policy";

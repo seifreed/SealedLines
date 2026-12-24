@@ -2,12 +2,14 @@
 //! que comparten los dos modos: abrir un archivo de intercambio, cerrar una
 //! exportación y dejar una vista de consentimiento.
 //!
-//! Dos reglas valen para todos: lo que se puede rechazar se rechaza antes de
-//! abrir un diálogo nativo, y ni cancelar ni un rechazo destruyen el trabajo
-//! de la persona (decisión 0034).
+//! Tres reglas valen para todos: la sesión se comprueba antes que nada
+//! ([`guard`]), lo que se puede rechazar se rechaza antes de abrir un diálogo
+//! nativo, y ni cancelar ni un rechazo destruyen el trabajo de la persona
+//! (decisiones 0034 y 0036).
 pub(super) mod codes;
 mod demo;
 mod duress;
+mod guard;
 mod import;
 mod source;
 mod vault;
@@ -17,21 +19,45 @@ use super::{
     LOG_TARGET,
     action::{Action, Medium, payload::DialogLabel},
     controller::{Controller, Dialogs, FileKind},
-    failure::Failure,
-    view::{Notice, Purpose, Screen, private_lines},
+    failure::{Failure, UI_INPUT, fail},
+    view::{Notice, Purpose, Refusal, Screen, private_lines},
 };
 use sealedlines_app::{
     self as app, ExportResult, Output, import::OpenedExchange, ports::OpenStore,
 };
 use std::path::PathBuf;
 
-/// Medio de una salida: códigos en pantalla o la ruta elegida en el diálogo.
-/// Como archivo y sin ruta, la persona canceló.
-fn output(medium: Medium, path: &Option<PathBuf>) -> Option<Output<'_>> {
-    match medium {
-        Medium::Codes => Some(Output::Codes),
-        Medium::File => path.as_deref().map(Output::File),
+/// Por dónde sale una salida, ya resuelto: códigos en pantalla o el archivo
+/// nuevo que la persona eligió.
+pub(super) enum Destination {
+    /// Códigos en pantalla, sin archivo.
+    Codes,
+    /// Archivo de intercambio en esta ruta, que no existía al elegirla.
+    File(PathBuf),
+}
+impl Destination {
+    /// El medio tal como lo piden los casos de uso.
+    pub(super) fn output(&self) -> Output<'_> {
+        match self {
+            Self::Codes => Output::Codes,
+            Self::File(path) => Output::File(path),
+        }
     }
+}
+
+/// Lo que resultó de preguntar por dónde sale una salida.
+pub(super) enum Asked {
+    /// Hay destino.
+    To(Destination),
+    /// La persona cerró el diálogo sin elegir.
+    Cancelled,
+    /// Eligió un archivo que ya existe: no se sustituye.
+    Taken,
+}
+
+/// El archivo elegido ya existe y no se sustituye.
+pub(super) fn destination_taken() -> Failure {
+    fail(UI_INPUT, Refusal::DestinationTaken)
 }
 impl Controller {
     /// Atiende una acción con el método que le corresponde. Cada acción
@@ -39,6 +65,7 @@ impl Controller {
     /// suyo.
     pub(crate) fn handle(&mut self, action: Action, dialogs: &dyn Dialogs) -> Result<(), Failure> {
         self.close_reader_before(&action);
+        self.admit(&action)?;
         match action {
             Action::Status {} => Ok(()),
             Action::Interact {} => self.interact(),
@@ -81,6 +108,42 @@ impl Controller {
             Action::ClearDuress {} => self.clear_duress(),
         }
     }
+    /// Resuelve por dónde sale una salida. Como archivo pregunta a la
+    /// persona dónde guardarlo, con `name` como nombre propuesto. El diálogo
+    /// del sistema ofrece reemplazar un archivo existente y una salida nunca
+    /// sustituye nada: se detecta aquí, antes de firmar o reservar, para
+    /// decirlo en vez de dejar una salida pendiente. Mientras el diálogo
+    /// está abierto la sesión puede revocarse: se comprueba al volver.
+    pub(super) fn ask_where(
+        &mut self,
+        medium: Medium,
+        name: &str,
+        dialogs: &dyn Dialogs,
+    ) -> Result<Asked, Failure> {
+        let path = match medium {
+            Medium::Codes => None,
+            Medium::File => dialogs.save(name),
+        };
+        self.require_open()?;
+        Ok(match (medium, path) {
+            (Medium::Codes, _) => Asked::To(Destination::Codes),
+            (Medium::File, None) => Asked::Cancelled,
+            (Medium::File, Some(path)) if app::destination_taken(&*self.adapters.files, &path) => {
+                Asked::Taken
+            }
+            (Medium::File, Some(path)) => Asked::To(Destination::File(path)),
+        })
+    }
+    /// La persona cerró el diálogo sin elegir dónde guardar: se anota y se
+    /// dice. Es lo único de una exportación que nadie más ve.
+    pub(super) fn export_cancelled(&mut self) {
+        tracing::info!(
+            target: LOG_TARGET,
+            event_name = "delivery.export_cancelled",
+            "Exportación cancelada; no se ha creado un archivo"
+        );
+        self.display.notice = Some(Notice::ExportCancelled);
+    }
     /// Cierra una exportación y enseña lo que toca. De cada una queda un
     /// solo evento, de quien sabe lo ocurrido: el archivo escrito o pendiente
     /// lo anota la aplicación; los códigos, quien los enseña; la negativa,
@@ -89,12 +152,7 @@ impl Controller {
     fn finish_export(&mut self, result: ExportResult) -> Result<(), Failure> {
         match result {
             ExportResult::Cancelled => {
-                tracing::info!(
-                    target: LOG_TARGET,
-                    event_name = "delivery.export_cancelled",
-                    "Exportación cancelada; no se ha creado un archivo"
-                );
-                self.display.notice = Some(Notice::ExportCancelled);
+                self.export_cancelled();
                 self.back_from_review()?;
             }
             ExportResult::Denied => {

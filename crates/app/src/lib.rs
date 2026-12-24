@@ -43,7 +43,7 @@ pub mod retry;
 pub mod session;
 
 pub use error::{AppError, CONFIRMATION_CODE, Confirmation, DuressError, INPUT_CODE, VaultError};
-pub use export::{ExportResult, Output};
+pub use export::{ExportResult, Output, destination_taken};
 pub use operation::{OperationId, Reservation, ReservedOutput};
 pub use ports::Mode;
 

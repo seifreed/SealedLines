@@ -136,6 +136,59 @@ Pareja probada (sistema que muestra → sistema que lee):
 - [ ] Al suspender el equipo (cerrar la tapa) y reanudar, la aplicación está bloqueada. Resultado:
 - [ ] Al quitar el foco a la ventana, el contenido de los mensajes deja de verse. Resultado:
 
+### 7.1 Linux: la sesión que se vigila (GNOME y KDE)
+
+Sin vigilancia de sesión la aplicación no abre ningún almacén (dice que no hay vigilancia de bloqueo del sistema). En Linux la sesión se busca en logind por tres vías (decisión 0036) y hay que comprobar las dos formas de lanzar la aplicación en **cada** escritorio, porque no llegan por la misma vía. Repite este bloque en GNOME (Wayland) y en KDE Plasma; anota distribución, versión de systemd (`systemctl --version`) y escritorio.
+
+Preparación, en una terminal del escritorio:
+
+```sh
+mkdir -p "$HOME/sealedlines-registro"
+loginctl show-user "$USER" -p Display     # sesión gráfica: anota su número
+echo "$XDG_SESSION_ID"                    # sesión de esta terminal
+```
+
+**A. Desde el menú de aplicaciones.** El menú no hereda variables de la terminal, así que el registro se activa para la sesión de usuario y se retira al terminar:
+
+```sh
+systemctl --user set-environment SEALEDLINES_LOG_DIR="$HOME/sealedlines-registro" SEALEDLINES_LOG_LEVEL=info
+# Cierra sesión y vuelve a entrar si el menú no lo recoge; abre SealedLines desde el menú.
+grep -h '"session\.' "$HOME"/sealedlines-registro/*.jsonl | tail -5
+cat /proc/"$(pgrep -x -i sealedlines | head -1)"/cgroup   # debe estar bajo user@UID.service, no en session-N.scope
+systemd-inhibit --list | grep -i sealedlines
+```
+
+- [ ] El registro tiene `session.found` con `route` igual a `auto` (o `named` si el escritorio exporta `XDG_SESSION_ID` a las aplicaciones; `display` solo en un logind que no resuelva `auto`) y, después, `session.monitor_ready`. No aparece `session.monitor_failed`. Vía anotada:
+- [ ] El proceso está bajo `user@UID.service` (es el caso que fallaba con `GetSessionByPID`). Resultado:
+- [ ] `systemd-inhibit --list` enseña una línea de SealedLines con `sleep` y modo `delay`, y no hay `session.sleep_delay_unavailable` en el registro. Resultado:
+- [ ] Se puede crear o abrir un almacén. Resultado:
+- [ ] Con el almacén abierto, bloquear la pantalla (Super+L en GNOME, Meta+L en KDE) y desbloquear: la aplicación pide la frase y el registro tiene `session.revoked` con `reason` `session_lock`. Resultado:
+- [ ] Con el almacén abierto, `systemctl suspend` y reanudar: la aplicación pide la frase; en el registro, `session.revoked` con `reason` `suspend` tiene una hora **anterior** a la suspensión (compárala con `journalctl -b -u systemd-logind | grep -i -E 'suspend|sleep' | tail -3`). Resultado:
+- [ ] Con el almacén abierto, cambiar a otra consola (Ctrl+Alt+F3) y volver: la aplicación pide la frase (`reason` `session_inactive`). Resultado:
+
+```sh
+systemctl --user unset-environment SEALEDLINES_LOG_DIR SEALEDLINES_LOG_LEVEL
+```
+
+**B. Desde una terminal del escritorio** (GNOME Terminal o Konsole). El ejecutable es el que instala el paquete (`dpkg -L sealedlines | grep bin/`):
+
+```sh
+SEALEDLINES_LOG_DIR="$HOME/sealedlines-registro" SEALEDLINES_LOG_LEVEL=info sealedlines
+```
+
+- [ ] `session.found` con `route` `named` si la terminal tiene `XDG_SESSION_ID`, o `auto` si no. Vía anotada:
+- [ ] Bloquear la pantalla revoca igual que en A. Resultado:
+
+**C. Entorno heredado de otra sesión.** Desde una consola de texto (Ctrl+Alt+F3, misma persona) con la sesión gráfica abierta, `XDG_SESSION_ID` nombra la consola, no el escritorio; y con un valor que no existe debe seguirse por la siguiente vía:
+
+```sh
+XDG_SESSION_ID=99999 SEALEDLINES_LOG_DIR="$HOME/sealedlines-registro" sealedlines   # desde la terminal del escritorio
+```
+
+- [ ] Arranca, `session.found` dice `auto` o `display` y bloquear la pantalla revoca. Resultado:
+
+Si algún paso falla, guarda las líneas `session.*` del registro (no contienen identificadores ni rutas de sesión) y la salida de `loginctl session-status`.
+
 ## 8. Borrado de pánico y frase de coacción
 
 Hacer esta sección al final: destruye los almacenes de la prueba.

@@ -114,7 +114,9 @@ impl Controller {
         self.focus.ticket.withdraw();
         self.list(0)
     }
-    /// Ofrece el tramo de un expediente ya emitido a otro destinatario.
+    /// Ofrece el tramo de un expediente ya emitido a otro destinatario. La
+    /// guarda de la acción ya comprobó que no hay otro trabajo a medias: el
+    /// borrador que se ofrece no sustituye a ninguno.
     pub(super) fn share_again(&mut self) -> Result<(), Failure> {
         let id = self.id()?;
         let rows = app::cases::source_lines(self.source()?, &id)?;

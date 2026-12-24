@@ -20,7 +20,7 @@ fn linux_watch_fails_closed_without_logind() {
     };
     let calls = Arc::new(AtomicUsize::new(0));
     let (on_ready, on_revoke) = (calls.clone(), calls.clone());
-    let watch = super::watch_linux(
+    let watch = super::logind::watch_linux(
         move || {
             on_ready.fetch_add(1, Ordering::SeqCst);
         },
@@ -48,7 +48,7 @@ fn linux_watch_fails_closed_without_logind() {
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn desktop_screen_lock_revokes_like_the_logind_lock_signal() {
-    use super::{SessionSignal, revoking_signal};
+    use super::logind::{SessionSignal, revoking_signal};
     use crate::ipc::reason;
     assert_eq!(
         revoking_signal(SessionSignal::LockedHint(true)),
@@ -64,7 +64,7 @@ fn desktop_screen_lock_revokes_like_the_logind_lock_signal() {
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn logind_signals_revoke_only_when_the_person_leaves() {
-    use super::{SessionSignal, revoking_signal};
+    use super::logind::{SessionSignal, revoking_signal};
     use crate::ipc::reason;
     for (signal, expected) in [
         (SessionSignal::Sleep, Some(reason::SUSPEND)),

@@ -268,6 +268,9 @@ impl ExchangeFiles for MemoryFiles {
         disk.files.insert(path.into(), bytes.into());
         Ok(())
     }
+    fn is_taken(&self, path: &Path) -> bool {
+        locked(&self.disk).files.contains_key(path)
+    }
 }
 
 /// Reloj que solo avanza cuando la prueba lo dice. Sus copias comparten la hora.

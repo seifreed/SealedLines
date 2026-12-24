@@ -76,13 +76,26 @@ impl Controller {
         self.role(DesktopMode::Source)?;
         self.drafting.mark_barrier(record)?;
         self.focus.ticket.withdraw();
-        self.review_page(0, "")
+        self.review_where_it_was()
     }
     pub(super) fn set_date_order(&mut self, order: DateOrder) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;
         self.drafting.set_date_order(order)?;
         self.focus.ticket.withdraw();
-        self.review_page(0, "")
+        self.review_where_it_was()
+    }
+    /// Vuelve a pintar la revisión tras un cambio en la conversación, en la
+    /// página y con la búsqueda que la persona tenía delante: marcar una
+    /// barrera o fijar el orden de las fechas no cambia cuántos registros
+    /// hay ni cuáles casan con la búsqueda, así que la página sigue
+    /// existiendo. Si la pantalla no era la revisión, empieza por el
+    /// principio.
+    fn review_where_it_was(&mut self) -> Result<(), Failure> {
+        let (page, query) = match &self.display.screen {
+            Screen::Import { page, query, .. } => (*page, query.clone()),
+            _ => (0, String::new()),
+        };
+        self.review_page(page, &query)
     }
     pub(super) fn prepare_range(&mut self, start: usize, end: usize) -> Result<(), Failure> {
         self.role(DesktopMode::Source)?;

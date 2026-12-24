@@ -233,6 +233,11 @@ pub enum Refusal {
     DuressSame,
     /// No se pudo guardar la frase de coacción.
     DuressWrite,
+    /// Hay trabajo a medias de la fuente: se termina o se descarta antes de
+    /// ir a otra parte.
+    FinishDraft,
+    /// El archivo elegido para guardar ya existe: no se sustituye.
+    DestinationTaken,
 }
 impl Refusal {
     /// La política de frases, con los límites que aplica el núcleo.

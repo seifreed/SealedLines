@@ -133,6 +133,10 @@ const refusals = {
   duress_current: "La frase actual del almacén no es correcta",
   duress_same: "La frase de coacción debe ser distinta de la frase del almacén",
   duress_write: "No se pudo guardar el cambio. No se ha modificado nada",
+  finish_draft:
+    "Hay una conversación o un borrador a medias. Termínalo o descártalo antes de continuar",
+  destination_taken:
+    "Ya existe un archivo con ese nombre y no se sustituye. Guárdalo con otro nombre o en otra carpeta. No se ha guardado nada",
 } as const;
 
 /** Rechazos del adaptador: la llamada no llegó al controlador. */

@@ -57,7 +57,7 @@ fn require_case(store: &dyn CaseIndex, receipt_id: &str) -> Result<(), AppError>
 /// Lo que ya se sabe que impediría aplicar la decisión sobre una petición
 /// revisada: conceder sin confirmar que todo el tramo quedará visible. No
 /// cambia nada. Quien va a preguntar a la persona dónde guardar lo comprueba
-/// antes; [`decide_request`] lo repite al firmar.
+/// antes; [`grant_request`] lo repite al firmar.
 pub fn check_decision(preview: &SourcePreview, decision: Decision) -> Result<(), AppError> {
     match decision {
         Decision::Approve { confirm_all } => Ok(preview.check_consent(confirm_all)?),
@@ -65,30 +65,36 @@ pub fn check_decision(preview: &SourcePreview, decision: Decision) -> Result<(),
     }
 }
 
-/// Decide una petición ya revisada. Denegarla solo deja constancia local;
-/// concederla compromete la ampliación y la saca por el medio elegido. Sin
-/// medio para una concesión, la persona canceló.
-pub fn decide_request(
+/// Deniega una petición ya revisada: solo deja constancia local.
+pub fn deny_request(
     ports: &mut Exchange<'_, dyn SourceStore + '_>,
     id: &str,
     preview: SourcePreview,
-    decision: Decision,
-    output: Option<Output<'_>>,
 ) -> Result<ExportResult, AppError> {
-    match (decision, output) {
-        (Decision::Deny, _) => {
-            let mut source = ports.store.load_source(id)?;
-            source.deny(preview, ports.clock.now())?;
-            ports.store.save_source(&source, None)?;
-            Ok(ExportResult::Denied)
-        }
-        (Decision::Approve { .. }, None) => Ok(ExportResult::Cancelled),
-        (Decision::Approve { confirm_all }, Some(output)) => {
-            let mut source = ports.store.load_source(id)?;
-            let issued = source.approve(preview, confirm_all, ports.clock.now())?;
-            commit(ports, &source, &issued, output)
-        }
-    }
+    let mut source = ports.store.load_source(id)?;
+    source.deny(preview, ports.clock.now())?;
+    ports.store.save_source(&source, None)?;
+    Ok(ExportResult::Denied)
+}
+
+/// Concede una petición ya revisada: compromete la ampliación y la saca por
+/// el medio elegido. `confirm_all` dice si la persona confirmó que todo el
+/// tramo quedará visible.
+///
+/// Exige el medio: la vista revisada se consume aquí y la petición no se
+/// guarda en ningún sitio, así que quien pregunta dónde guardar solo llama
+/// cuando ya tiene la respuesta. Si la persona cancela, conserva la vista
+/// (auditoría 7, hallazgo 4).
+pub fn grant_request(
+    ports: &mut Exchange<'_, dyn SourceStore + '_>,
+    id: &str,
+    preview: SourcePreview,
+    confirm_all: bool,
+    output: Output<'_>,
+) -> Result<ExportResult, AppError> {
+    let mut source = ports.store.load_source(id)?;
+    let issued = source.approve(preview, confirm_all, ports.clock.now())?;
+    commit(ports, &source, &issued, output)
 }
 
 /// Comprueba una ampliación contra su expediente sin incorporarla. Devuelve

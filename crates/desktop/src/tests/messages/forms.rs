@@ -76,16 +76,46 @@ fn import_query_is_the_one_that_produced_the_list() {
         .screen;
     assert_eq!(confirmed_query(screen), "Segundo");
 }
-/// Lo que recalcula la lista entera la devuelve sin filtro.
-#[test]
-fn import_query_is_dropped_when_the_list_is_rebuilt() {
-    let (mut desk, _) = import_with_a_leading_barrier();
-    let query = "Segundo".to_owned();
-    desk.run(Action::ReviewPage(ReviewPage { page: 0, query }));
+/// Página y búsqueda de la revisión, tal como las proyecta el núcleo.
+fn review_position(screen: Screen) -> (usize, String) {
+    let Screen::Import { page, query, .. } = screen else {
+        panic!("Revisión de la importación")
+    };
+    (page, query)
+}
+/// Fuente en la segunda página de una búsqueda sobre una conversación larga
+/// cuyas fechas no dejan deducir el orden de día y mes.
+fn reviewing_second_page() -> Desk {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    let chat: String = (0..150)
+        .map(|minute| format!("01/02/26, 9:{:02} - Iris: Mensaje {minute}\n", minute % 60))
+        .collect();
+    desk.import(".txt", chat.as_bytes());
+    let query = "mensaje".to_owned();
     let screen = desk
-        .run(Action::MarkBarrier(MarkBarrier { record: 3 }))
+        .run(Action::ReviewPage(ReviewPage { page: 1, query }))
         .screen;
-    assert_eq!(confirmed_query(screen), "");
+    assert_eq!(review_position(screen), (1, "mensaje".to_owned()));
+    desk
+}
+/// Auditoría 7: marcar una barrera vuelve a pintar la revisión donde la
+/// persona estaba, no en la primera página y sin su búsqueda.
+#[test]
+fn import_page_and_query_survive_marking_a_barrier() {
+    let mut desk = reviewing_second_page();
+    let screen = desk
+        .run(Action::MarkBarrier(MarkBarrier { record: 120 }))
+        .screen;
+    assert_eq!(review_position(screen), (1, "mensaje".to_owned()));
+}
+/// Y fijar el orden de las fechas, igual.
+#[test]
+fn import_page_and_query_survive_fixing_the_date_order() {
+    let mut desk = reviewing_second_page();
+    let screen = desk
+        .run(Action::SetDateOrder(SetDateOrder { day_first: true }))
+        .screen;
+    assert_eq!(review_position(screen), (1, "mensaje".to_owned()));
 }
 
 fn positions(lines: &[Line]) -> Vec<u16> {

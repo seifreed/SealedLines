@@ -79,6 +79,16 @@ pub(super) struct Focus {
     pub(super) ticket: Consent<Pending>,
 }
 
+/// Constancia de una vista de consentimiento que queda a la espera.
+fn ticket_issued(pending: &Pending) {
+    tracing::debug!(
+        target: LOG_TARGET,
+        event_name = "consent.ticket_issued",
+        purpose = pending.purpose().token(),
+        "Vista de consentimiento emitida"
+    );
+}
+
 /// La vista de consentimiento falta, caducó o no es la que se decide.
 fn stale_ticket() -> Failure {
     fail(UI_TICKET, Refusal::ReviewSelection)
@@ -231,16 +241,24 @@ impl Controller {
     }
     /// Enseña la vista de consentimiento y guarda lo que queda por decidir.
     pub(super) fn show_ticket(&mut self, pending: Pending, mut view: PreviewView) {
-        tracing::debug!(
-            target: LOG_TARGET,
-            event_name = "consent.ticket_issued",
-            purpose = pending.purpose().token(),
-            "Vista de consentimiento emitida"
-        );
+        ticket_issued(&pending);
         let id = ids::ticket_id();
         view.id = id.clone();
         self.focus.ticket.show(id, pending, &*self.adapters.clock);
         self.display.screen = Screen::Preview { preview: view };
+    }
+    /// Deja a la espera de la decisión la vista que sigue en pantalla, tras
+    /// canjearla una decisión que no llegó a tomarse. El identificador
+    /// anterior ya se gastó: la vista lleva uno nuevo, y la vigencia que le
+    /// quedaba. Sin vista en pantalla no hay nada que reponer.
+    pub(super) fn keep_reviewing(&mut self, pending: Pending, validity: Validity) {
+        let Screen::Preview { preview } = &mut self.display.screen else {
+            return;
+        };
+        ticket_issued(&pending);
+        let id = ids::ticket_id();
+        preview.id = id.clone();
+        self.focus.ticket.show_again(id, pending, validity);
     }
 }
 
