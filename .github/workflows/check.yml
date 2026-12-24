@@ -1,9 +1,12 @@
 name: Verificaciones nativas
+# El control completo del repositorio. Se ejecuta en cada cambio y, como flujo reutilizable, antes
+# de publicar una release: `release.yml` lo llama y no publica si algo de aquí falla.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 concurrency:
@@ -36,31 +39,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/node
+      - uses: ./.github/actions/rust
         with:
-          node-version-file: .node-version
-          cache: npm
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev librsvg2-dev patchelf libdbus-1-dev libwayland-dev
-      - run: npm install --global "npm@$(sh scripts/version.sh npm)"
-      - run: npm ci
-      - run: npm --prefix verify ci
-      - run: npm --prefix lint ci
-      - name: Perl completo para compilar OpenSSL en Windows
-        if: runner.os == 'Windows'
-        run: |
-          # El perl de Git no trae los módulos que usa OpenSSL; se indica Strawberry Perl.
-          perl="C:/Strawberry/perl/bin/perl.exe"
-          [ -x "$perl" ] || choco install strawberryperl --no-progress -y
-          "$perl" -MLocale::Maketext::Simple -e1
-          echo "OPENSSL_SRC_PERL=$perl" >> "$GITHUB_ENV"
-      - run: rustup toolchain install
-      - run: cargo install cargo-audit --version "$(sh scripts/version.sh cargo-audit)" && cargo install cargo-machete --version "$(sh scripts/version.sh cargo-machete)"
+          desktop: "true"
+          tools: cargo-audit cargo-machete
       - run: sh scripts/check.sh
+        env:
+          # Una versión de npm publicada después del commit se anota y no detiene este control;
+          # la exige `dependencies.yml`, programado, y `scripts/check.sh` en local.
+          SEALEDLINES_OUTDATED: report
       - name: Dos reconstrucciones de la revisión candidata
         if: github.event_name == 'workflow_dispatch'
         run: npm run rebuild
-      - run: npm run package -- --bundles ${{ matrix.bundle }}
+      - run: npm run package -- --bundles "$BUNDLES"
+        env:
+          BUNDLES: ${{ matrix.bundle }}
       - name: Informes locales de construcción y reconstrucción
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -80,12 +74,14 @@ jobs:
         with:
           name: interop-${{ matrix.os }}
           path: artifacts/interop/*.slines
+          if-no-files-found: error
           retention-days: 7
   android:
     # Bloqueante: una APK que no compila, no pasa Android Lint o pide otro permiso es un fallo.
     uses: ./.github/workflows/android.yml
   sbom:
-    # Valida y puntúa el inventario de cada destino que haya compilado.
+    # Valida y puntúa el inventario de cada destino. Si un destino no llegó a compilar, `native`
+    # ya ha fallado; aquí se revisan los que sí, para no perder su resultado.
     needs: native
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
@@ -98,7 +94,9 @@ jobs:
         with:
           pattern: evidence-*
           path: artifacts/evidence
-      - run: cargo install sbom-tools --version "$(sh scripts/version.sh sbom-tools)" --locked
+      - uses: ./.github/actions/rust
+        with:
+          tools: sbom-tools
       - run: sh scripts/sbom.sh artifacts/evidence/*/SBOM.cdx.json
   cross-platform:
     needs: native
@@ -119,14 +117,7 @@ jobs:
         with:
           pattern: interop-*
           path: artifacts/emitters
-      - name: Perl completo para compilar OpenSSL en Windows
-        if: runner.os == 'Windows'
-        run: |
-          # El perl de Git no trae los módulos que usa OpenSSL; se indica Strawberry Perl.
-          perl="C:/Strawberry/perl/bin/perl.exe"
-          [ -x "$perl" ] || choco install strawberryperl --no-progress -y
-          "$perl" -MLocale::Maketext::Simple -e1
-          echo "OPENSSL_SRC_PERL=$perl" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/rust
       - run: cargo test --locked -p sealedlines-protocol interop_cross_platform -- --ignored --nocapture
         env:
           SEALEDLINES_INTEROP_DIR: ${{ github.workspace }}/artifacts/emitters

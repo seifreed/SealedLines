@@ -1,8 +1,9 @@
 name: SealedLines Verify para Android
-# APK de depuración del verificador de Android: núcleo Rust para tres ABI, Android Lint con los
-# avisos como errores y comprobación de que la APK solo pide la cámara. Es bloqueante: lo llaman
-# las verificaciones de cada cambio y la release, que no publica si falla. No firma para
-# distribución ni publica nada; la APK lleva la clave de depuración efímera del ejecutor.
+# APK de depuración del verificador de Android: núcleo Rust para tres ABI, pruebas Java, las
+# pruebas en dispositivo compiladas (no se ejecutan: no hay emulador), Android Lint con los avisos
+# como errores y comprobación de que la APK solo pide la cámara. Es bloqueante: lo llama
+# `check.yml`, y con él la release, que no publica si falla. No firma para distribución ni publica
+# nada; la APK lleva la clave de depuración efímera del ejecutor.
 on:
   workflow_call:
 permissions:
@@ -20,16 +21,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install
-      - name: NDK y plataforma fijados en mobile/android/gradle.properties
+      - uses: ./.github/actions/rust
+      - name: NDK, plataforma y build-tools fijados en mobile/android/gradle.properties
         run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           # `yes` termina por SIGPIPE al cerrarse la tubería; si queda una licencia sin aceptar,
           # falla la instalación de la línea siguiente.
           yes | "$sdkmanager" --licenses >/dev/null || true
           "$sdkmanager" "ndk;$(sh scripts/version.sh android-ndk)" \
-            "platforms;android-$(sh scripts/version.sh android-compileSdk).$(sh scripts/version.sh android-compileSdkMinor)"
-      - name: Núcleo Rust, APK de depuración, Android Lint y permisos
+            "platforms;android-$(sh scripts/version.sh android-compileSdk).$(sh scripts/version.sh android-compileSdkMinor)" \
+            "build-tools;$(sh scripts/version.sh android-buildTools)"
+      - name: Núcleo Rust, pruebas, APK de depuración y de pruebas en dispositivo, Android Lint y permisos
         run: |
           java_home="JAVA_HOME_$(sh scripts/version.sh android-java)_X64"
           if [ -z "${!java_home:-}" ]; then
