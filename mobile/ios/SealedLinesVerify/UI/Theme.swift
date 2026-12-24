@@ -86,32 +86,30 @@ struct ActionButton: View {
     }
 }
 
-/// Texto de estado que cambia solo: quien no lo ve lo oye cuando cambia, una
-/// vez. `turn` distingue una respuesta nueva con el mismo texto que la
+/// Texto de estado que cambia solo: quien no lo ve lo oye cuando aparece y
+/// cuando cambia, una vez cada vez. `turn` distingue una respuesta nueva con el mismo texto que la
 /// anterior (cotejar otra vez la misma referencia), que también se anuncia.
 struct StatusText: View {
     let text: String?
     var turn = 0
     /// Idioma en el que está escrito, si no es el del sistema.
     let voice: String?
+    @Environment(\.announce) private var announce
 
     var body: some View {
-        Group {
-            if let text {
-                Text(text)
-                    .font(.body.weight(.medium))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .onChange(of: Said(text: text, turn: turn), initial: true) { _, said in
-            if let spoken = said.text {
-                Voice.announce(spoken, in: voice)
-            }
+        if let text {
+            Text(text)
+                .font(.body.weight(.medium))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // Al aparecer y cada vez que cambia lo dicho.
+                .onChange(of: Said(text: text, turn: turn), initial: true) { _, said in
+                    announce(said.text, voice)
+                }
         }
     }
 
     private struct Said: Equatable {
-        let text: String?
+        let text: String
         let turn: Int
     }
 }

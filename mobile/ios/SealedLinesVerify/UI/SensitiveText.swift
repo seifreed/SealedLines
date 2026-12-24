@@ -1,6 +1,5 @@
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
 
 extension Shown {
     /// El texto con sus códigos resaltados, para un rótulo de SwiftUI.
@@ -50,12 +49,15 @@ extension Shown {
 /// nombrado como carácter invisible, no unas letras sueltas.
 struct SensitiveText: UIViewRepresentable {
     let shown: Shown
+    /// Recibe lo que la persona copia.
+    let copy: (String) -> Void
 
     func makeUIView(context: Context) -> SensitiveTextView {
-        SensitiveTextView()
+        SensitiveTextView(copy: copy)
     }
 
     func updateUIView(_ view: SensitiveTextView, context: Context) {
+        view.copied = copy
         view.show(shown)
     }
 
@@ -68,17 +70,21 @@ struct SensitiveText: UIViewRepresentable {
     }
 }
 
-/// Vista de texto que solo deja seleccionar y copiar. Lo que se copia va al
-/// portapapeles de este dispositivo, sin pasar a los demás de la persona, y
-/// nunca lleva un carácter señalado: en la vista solo está su código.
+/// Vista de texto que solo deja seleccionar y copiar. Lo que se copia no lo
+/// escribe la vista en ningún portapapeles: se lo entrega a `copied`, que es
+/// quien sabe dejarlo solo en este dispositivo. Nunca lleva un carácter
+/// señalado: en la vista solo está su código.
 ///
 /// El menú de selección no ofrece «Buscar», «Traducir», «Compartir» ni las
 /// herramientas de escritura: llevarían el mensaje a otros servicios. Tampoco
 /// se puede arrastrar el texto a otra aplicación.
 final class SensitiveTextView: UITextView {
     private var shown: Shown?
+    /// Recibe lo que la persona copia, sin los aislantes que solo sirven para pintar.
+    var copied: (String) -> Void
 
-    init() {
+    init(copy: @escaping (String) -> Void) {
+        copied = copy
         super.init(frame: .zero, textContainer: nil)
         isEditable = false
         isSelectable = true
@@ -118,13 +124,11 @@ final class SensitiveTextView: UITextView {
     }
 
     override func copy(_ sender: Any?) {
-        let copied = selection
-        guard !copied.isEmpty else {
+        let selected = selection
+        guard !selected.isEmpty else {
             return
         }
-        UIPasteboard.general.setItems(
-            [[UTType.utf8PlainText.identifier: copied]],
-            options: [.localOnly: true])
+        copied(selected)
     }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
@@ -142,74 +146,5 @@ final class SensitiveTextView: UITextView {
     /// aquí se reduce a «Copiar» y «Seleccionar todo».
     override func editMenu(for textRange: UITextRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
         UIMenu(children: suggestedActions.filter { ($0 as? UIMenu)?.identifier == .standardEdit })
-    }
-}
-
-/// Campo donde la persona escribe la referencia que le dicta la fuente. No
-/// corrige, no completa, no sugiere y no aprende de lo que se escribe: la
-/// referencia tiene que llegar al núcleo tal como se tecleó.
-struct ReferenceField: UIViewRepresentable {
-    let text: String
-    let label: String
-    let typed: (String) -> Void
-    /// «Hecho» en el teclado.
-    let done: () -> Void
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(self)
-    }
-
-    func makeUIView(context: Context) -> UITextField {
-        let field = UITextField()
-        field.borderStyle = .roundedRect
-        field.font = UIFontMetrics(forTextStyle: .body)
-            .scaledFont(for: .monospacedSystemFont(ofSize: 16, weight: .regular))
-        field.adjustsFontForContentSizeCategory = true
-        field.autocorrectionType = .no
-        field.autocapitalizationType = .none
-        field.spellCheckingType = .no
-        field.smartQuotesType = .no
-        field.smartDashesType = .no
-        field.smartInsertDeleteType = .no
-        field.inlinePredictionType = .no
-        field.textContentType = nil
-        field.keyboardType = .asciiCapable
-        field.returnKeyType = .done
-        field.clearButtonMode = .whileEditing
-        if #available(iOS 18.0, *) {
-            field.writingToolsBehavior = .none
-        }
-        field.delegate = context.coordinator
-        field.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
-        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        field.setContentHuggingPriority(.required, for: .vertical)
-        return field
-    }
-
-    func updateUIView(_ field: UITextField, context: Context) {
-        context.coordinator.parent = self
-        field.accessibilityLabel = label
-        // Sin tocar el campo si ya trae la referencia del estado: el cursor no se mueve.
-        if field.text != text {
-            field.text = text
-        }
-    }
-
-    final class Coordinator: NSObject, UITextFieldDelegate {
-        var parent: ReferenceField
-
-        init(_ parent: ReferenceField) {
-            self.parent = parent
-        }
-
-        @objc func changed(_ field: UITextField) {
-            parent.typed(field.text ?? "")
-        }
-
-        func textFieldShouldReturn(_ field: UITextField) -> Bool {
-            parent.done()
-            field.resignFirstResponder()
-            return true
-        }
     }
 }

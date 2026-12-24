@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 
 /// El idioma con el que el lector de pantalla dice la aplicación. Con un
@@ -18,5 +19,21 @@ enum Voice {
     /// Anuncia `text` a quien usa el lector de pantalla.
     static func announce(_ text: String, in language: String?) {
         UIAccessibility.post(notification: .announcement, argument: announcement(text, in: language))
+    }
+}
+
+/// Cómo se anuncia un texto a quien usa el lector de pantalla, en un idioma.
+typealias Announce = @MainActor @Sendable (_ text: String, _ language: String?) -> Void
+
+/// Quien anuncia los textos de estado; por omisión, el lector de pantalla.
+private struct AnnounceKey: EnvironmentKey {
+    static let defaultValue: Announce = { Voice.announce($0, in: $1) }
+}
+
+extension EnvironmentValues {
+    /// Quien anuncia los textos de estado. Las pruebas ponen el suyo.
+    var announce: Announce {
+        get { self[AnnounceKey.self] }
+        set { self[AnnounceKey.self] = newValue }
     }
 }

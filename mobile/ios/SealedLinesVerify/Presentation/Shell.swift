@@ -18,12 +18,13 @@ final class Shell: PresenterView {
     /// Idiomas que se pueden elegir: los que la aplicación trae.
     let languages: [Language]
 
-    @ObservationIgnored let presenter: Presenter
+    @ObservationIgnored private let presenter: Presenter
     @ObservationIgnored private let scanRequest: ScanRequest
     @ObservationIgnored private let cameras: CameraFactory
     @ObservationIgnored private let documents: Documents
     @ObservationIgnored private let catalogs: Catalogs
     @ObservationIgnored private let memory: LanguageMemory
+    @ObservationIgnored private let clipboard: Clipboard
     @ObservationIgnored private let main: Executor
     @ObservationIgnored private var gate = CameraGate()
     @ObservationIgnored private var foreground = false
@@ -33,10 +34,11 @@ final class Shell: PresenterView {
     ///   - documents: los documentos que se abren y las copias que deja el sistema
     ///   - catalogs: los textos que trae la aplicación
     ///   - memory: dónde se recuerda el idioma elegido
+    ///   - clipboard: dónde va lo que la persona copia de un texto revelado
     ///   - main: hilo principal
     init(
         presenter: Presenter, access: CameraAccess, cameras: @escaping CameraFactory, documents: Documents,
-        catalogs: Catalogs, memory: LanguageMemory, main: @escaping Executor
+        catalogs: Catalogs, memory: LanguageMemory, clipboard: Clipboard, main: @escaping Executor
     ) {
         self.presenter = presenter
         self.scanRequest = ScanRequest(access: access, presenter: presenter)
@@ -44,6 +46,7 @@ final class Shell: PresenterView {
         self.documents = documents
         self.catalogs = catalogs
         self.memory = memory
+        self.clipboard = clipboard
         self.main = main
         self.state = presenter.state
         let offered = catalogs.languages
@@ -137,6 +140,11 @@ final class Shell: PresenterView {
     @discardableResult
     func back() -> Bool {
         presenter.back()
+    }
+
+    /// La persona copia un trozo de un texto revelado.
+    func copy(_ text: String) {
+        clipboard.copy(text)
     }
 
     /// Cambia el idioma de la aplicación; `nil` vuelve al del sistema. Como el

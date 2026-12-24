@@ -43,6 +43,7 @@ final class AppServices {
             documents: DeviceDocuments(copies: .ofTheApplication()),
             catalogs: BundleCatalogs(),
             memory: StoredLanguage(),
+            clipboard: LocalClipboard(),
             main: main)
     }
 
