@@ -48,24 +48,3 @@ final class PreviewTurn {
         }
     }
 }
-
-/// Un aviso del sistema que se atiende en el hilo principal y que se da de baja
-/// al soltar esta referencia.
-final class Subscription {
-    private let center: NotificationCenter
-    private let token: NSObjectProtocol
-
-    init(
-        center: NotificationCenter, name: Notification.Name, object: AnyObject,
-        _ received: @escaping @MainActor () -> Void
-    ) {
-        self.center = center
-        token = center.addObserver(forName: name, object: object, queue: .main) { _ in
-            MainActor.assumeIsolated(received)
-        }
-    }
-
-    deinit {
-        center.removeObserver(token)
-    }
-}

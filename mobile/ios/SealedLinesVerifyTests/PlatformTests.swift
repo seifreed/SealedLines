@@ -156,7 +156,7 @@ struct PlatformTests {
     @Test func copiedTextIsOnePlainTextItemThatStaysOnThisDevice() throws {
         let written = Written()
 
-        LocalClipboard(write: { written.calls.append(($0, $1)) }).copy("abc[U+202E]dcba")
+        LocalClipboard(put: { written.calls.append(($0, $1)) }).copy("abc[U+202E]dcba")
 
         #expect(written.calls.count == 1)
         let call = try #require(written.calls.first)

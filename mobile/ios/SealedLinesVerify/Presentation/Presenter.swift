@@ -1,8 +1,7 @@
 import Foundation
 
 /// Estado de la aplicación y sus transiciones, sin ninguna clase de la
-/// interfaz. Un resultado que llega cuando no hay pantalla enganchada se pinta
-/// al engancharse.
+/// interfaz. Tiene una sola pantalla, la que lo pinta mientras exista.
 ///
 /// Cada petición (abrir un archivo, leer con la cámara, volver al inicio)
 /// recibe un identificador nuevo y vacía la sesión del núcleo. Un resultado solo
@@ -26,7 +25,7 @@ final class Presenter {
     private let requests: Requests
     private let io: Executor
     private let core: Executor
-    private let main: Executor
+    private let main: MainExecutor
 
     private(set) var state = ViewState.home(0, .none)
     private weak var view: PresenterView?
@@ -38,7 +37,7 @@ final class Presenter {
     ///   - main: hilo principal
     init(
         engine: Engine, requests: Requests, io: @escaping Executor, core: @escaping Executor,
-        main: @escaping Executor
+        main: @escaping MainExecutor
     ) {
         self.worker = CoreWorker(engine: engine, requests: requests)
         self.requests = requests
@@ -47,14 +46,10 @@ final class Presenter {
         self.main = main
     }
 
-    /// Engancha la pantalla y le pinta el estado actual.
+    /// La pantalla de este estado: recibe cada cambio desde ahora. Parte del
+    /// estado que ya hay, que lee de `state`.
     func attach(_ attached: PresenterView) {
         view = attached
-        attached.render(state)
-    }
-
-    func detach() {
-        view = nil
     }
 
     /// La pantalla se cierra y no vuelve. Si su petición sigue vigente, olvida
@@ -80,9 +75,7 @@ final class Presenter {
                 guard let opened = worker.verify(ticket, bytes) else {
                     return
                 }
-                main {
-                    MainActor.assumeIsolated { self.verified(ticket, opened) }
-                }
+                main { self.verified(ticket, opened) }
             }
         }
     }
@@ -119,9 +112,7 @@ final class Presenter {
         guard let event = worker.frame(ticket, width: width, height: height, luma: luma) else {
             return
         }
-        main {
-            MainActor.assumeIsolated { self.scanned(ticket, event) }
-        }
+        main { self.scanned(ticket, event) }
     }
 
     /// La persona escribe o corrige la referencia que le dictan. El resultado
@@ -143,20 +134,16 @@ final class Presenter {
             guard let result = worker.compare(ticket, reference) else {
                 return
             }
-            main {
-                MainActor.assumeIsolated { self.compared(ticket, reference, result) }
-            }
+            main { self.compared(ticket, reference, result) }
         }
     }
 
-    /// «Atrás»: vuelve al inicio. `false` si ya se está en él.
-    @discardableResult
-    func back() -> Bool {
-        if state.screen == .home {
-            return false
+    /// «Atrás»: vuelve al inicio. En el inicio no hay adónde volver y no
+    /// cambia nada.
+    func back() {
+        if state.screen != .home {
+            home()
         }
-        home()
-        return true
     }
 
     /// La aplicación deja de estar delante: la lectura con la cámara termina.

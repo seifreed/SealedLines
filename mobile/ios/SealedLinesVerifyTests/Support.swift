@@ -42,6 +42,27 @@ final class FakeThread: @unchecked Sendable {
     }
 }
 
+/// Hilo principal de pega: como `FakeThread`, con tareas que el tipo aísla en
+/// el hilo principal.
+final class FakeMainThread: @unchecked Sendable {
+    private var tasks: [@MainActor @Sendable () -> Void] = []
+
+    var executor: MainExecutor {
+        { [self] task in tasks.append(task) }
+    }
+
+    var isEmpty: Bool {
+        tasks.isEmpty
+    }
+
+    @MainActor
+    func run() {
+        while !tasks.isEmpty {
+            tasks.removeFirst()()
+        }
+    }
+}
+
 /// Núcleo de pega: responde con los ejemplos del contrato y anota las llamadas.
 final class FakeEngine: Engine, @unchecked Sendable {
     struct Broken: Error {}
@@ -185,7 +206,7 @@ final class Stage {
     let requests = Requests()
     let io = FakeThread()
     let core = FakeThread()
-    let main = FakeThread()
+    let main = FakeMainThread()
     let screen = FakeScreen()
     private(set) lazy var presenter = newPresenter()
 

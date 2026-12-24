@@ -25,7 +25,7 @@ final class Shell: PresenterView {
     @ObservationIgnored private let catalogs: Catalogs
     @ObservationIgnored private let memory: LanguageMemory
     @ObservationIgnored private let clipboard: Clipboard
-    @ObservationIgnored private let main: Executor
+    @ObservationIgnored private let main: MainExecutor
     @ObservationIgnored private var gate = CameraGate()
     @ObservationIgnored private var foreground = false
 
@@ -38,7 +38,7 @@ final class Shell: PresenterView {
     ///   - main: hilo principal
     init(
         presenter: Presenter, access: CameraAccess, cameras: @escaping CameraFactory, documents: Documents,
-        catalogs: Catalogs, memory: LanguageMemory, clipboard: Clipboard, main: @escaping Executor
+        catalogs: Catalogs, memory: LanguageMemory, clipboard: Clipboard, main: @escaping MainExecutor
     ) {
         self.presenter = presenter
         self.scanRequest = ScanRequest(access: access, presenter: presenter)
@@ -82,23 +82,30 @@ final class Shell: PresenterView {
         render(presenter.state)
     }
 
-    /// La pantalla se cierra y no vuelve.
+    /// La pantalla se cierra y no vuelve: deja de estar delante, así que suelta
+    /// la cámara aunque la lectura siga en su estado. Sigue en él cuando otra
+    /// pantalla ha pedido algo después y `Presenter.close` no toca nada.
     func close() {
-        presenter.detach()
+        foreground = false
         presenter.close()
         render(presenter.state)
     }
 
     // MARK: - Lo que hace la persona
 
-    /// Archivo elegido en el selector de documentos.
-    func open(_ url: URL) {
-        presenter.open(documents.source(url))
+    /// Lo que contesta el selector de documentos: el archivo elegido, o que no
+    /// pudo entregarlo, que se dice en vez de no hacer nada.
+    func chosen(_ answer: Result<URL, any Error>) {
+        switch answer {
+        case .success(let url):
+            open(url)
+        case .failure:
+            presenter.fileUnreadable()
+        }
     }
 
-    /// El selector de documentos no pudo entregar el archivo elegido.
-    func unreadable() {
-        presenter.fileUnreadable()
+    private func open(_ url: URL) {
+        presenter.open(documents.source(url))
     }
 
     /// Lo que entrega otra aplicación con «Abrir con» o «Compartir».
@@ -137,8 +144,7 @@ final class Shell: PresenterView {
         presenter.compare()
     }
 
-    @discardableResult
-    func back() -> Bool {
+    func back() {
         presenter.back()
     }
 
@@ -163,9 +169,7 @@ final class Shell: PresenterView {
                 presenter.frame(ticket, width: width, height: height, luma: luma)
             },
             unavailable: { [presenter, main] in
-                main {
-                    MainActor.assumeIsolated { presenter.cameraUnavailable(ticket) }
-                }
+                main { presenter.cameraUnavailable(ticket) }
             })
         let opened = cameras(presenter.pixelLimit, listener)
         camera = opened

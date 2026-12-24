@@ -5,17 +5,17 @@ import UniformTypeIdentifiers
 /// plano y se marca para que el portapapeles universal no lo lleve a los demás
 /// equipos de la persona.
 struct LocalClipboard: Clipboard {
-    /// Escribe unos elementos en un portapapeles, con sus opciones.
-    typealias Write = @MainActor (_ items: [[String: Any]], _ options: [UIPasteboard.OptionsKey: Any]) -> Void
+    /// Pone unos elementos en un portapapeles, con sus opciones.
+    typealias Put = @MainActor (_ items: [[String: Any]], _ options: [UIPasteboard.OptionsKey: Any]) -> Void
 
-    private let write: Write
+    private let put: Put
 
-    /// - Parameter write: por omisión, el portapapeles general del sistema
-    init(write: @escaping Write = { UIPasteboard.general.setItems($0, options: $1) }) {
-        self.write = write
+    /// - Parameter put: por omisión, el portapapeles general del sistema
+    init(put: @escaping Put = { UIPasteboard.general.setItems($0, options: $1) }) {
+        self.put = put
     }
 
     func copy(_ text: String) {
-        write([[UTType.utf8PlainText.identifier: text]], [.localOnly: true])
+        put([[UTType.utf8PlainText.identifier: text]], [.localOnly: true])
     }
 }

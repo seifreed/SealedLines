@@ -3,21 +3,48 @@ import UIKit
 import os
 
 /// La cámara trasera del dispositivo, tal como la usa la pantalla de lectura.
-/// Recibe los avisos del sistema sobre la sesión de captura y deja el trabajo
-/// con ella a `CaptureFeed`.
+/// Es de una sola lectura: atiende los avisos del sistema sobre su sesión de
+/// captura desde que existe hasta que se suelta, y deja el trabajo con la
+/// sesión a `CaptureFeed`.
 @MainActor
 final class DeviceCamera: Camera {
     private let feed: CaptureFeed
     private let device: AVCaptureDevice?
-    /// Avisos del sistema sobre la sesión.
-    private var observers: [NSObjectProtocol] = []
+    /// Avisos del sistema sobre la sesión: un error y una interrupción.
+    private var signals: [Subscription]
 
-    init(pixelLimit: Int, coreQueue: DispatchQueue, listener: CameraListener) {
-        feed = CaptureFeed(pixelLimit: pixelLimit, coreQueue: coreQueue, listener: listener)
-        // La cámara trasera o, si no hay, la que haya.
-        device =
-            AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
+    /// - Parameters:
+    ///   - center: por dónde llegan los avisos del sistema sobre la sesión
+    ///   - device: la cámara; `nil` si el dispositivo no tiene ninguna
+    init(
+        pixelLimit: Int, coreQueue: DispatchQueue, center: NotificationCenter = .default,
+        device: AVCaptureDevice? = DeviceCamera.back(), listener: CameraListener
+    ) {
+        let feed = CaptureFeed(pixelLimit: pixelLimit, coreQueue: coreQueue, listener: listener)
+        self.feed = feed
+        self.device = device
+        signals = [
+            Subscription(center: center, name: AVCaptureSession.runtimeErrorNotification, object: feed.session) {
+                feed.fail()
+            },
+            Subscription(
+                center: center, name: AVCaptureSession.wasInterruptedNotification, object: feed.session,
+                where: CameraSignals.endsReading(interruption:)
+            ) {
+                feed.fail()
+            },
+        ]
+    }
+
+    /// La cámara trasera o, si no hay, la que haya.
+    static func back() -> AVCaptureDevice? {
+        AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
             ?? AVCaptureDevice.default(for: .video)
+    }
+
+    /// La sesión de captura de esta lectura.
+    var session: AVCaptureSession {
+        feed.session
     }
 
     /// Vista con la imagen de esta cámara; `nil` si no hay cámara que enseñar.
@@ -30,25 +57,11 @@ final class DeviceCamera: Camera {
             feed.fail()
             return
         }
-        let center = NotificationCenter.default
-        let session = feed.session
-        observers = [
-            center.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: nil) {
-                [feed] _ in feed.fail()
-            },
-            center.addObserver(forName: AVCaptureSession.wasInterruptedNotification, object: session, queue: nil) {
-                [feed] notice in
-                if CameraSignals.endsReading(interruption: notice) {
-                    feed.fail()
-                }
-            },
-        ]
         feed.start(device)
     }
 
     func stop() {
-        observers.forEach(NotificationCenter.default.removeObserver)
-        observers = []
+        signals = []
         feed.stop()
     }
 }
@@ -197,13 +210,18 @@ final class CaptureFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         }
     }
 
-    /// Copia la luminancia de la imagen y la entrega. En la cola del núcleo.
+    /// Imagen nueva de la cámara. En la cola del núcleo.
     func captureOutput(
         _ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection
     ) {
-        guard let image = CMSampleBufferGetImageBuffer(sampleBuffer),
-            CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess
-        else {
+        if let image = CMSampleBufferGetImageBuffer(sampleBuffer) {
+            deliver(image)
+        }
+    }
+
+    /// Copia la luminancia de la imagen y la entrega.
+    func deliver(_ image: CVPixelBuffer) {
+        guard CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess else {
             return
         }
         defer {

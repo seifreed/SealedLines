@@ -17,7 +17,7 @@ final class AppServices {
     private let requests = Requests()
     private let engine: Engine = CoreEngine()
 
-    let main: Executor = { DispatchQueue.main.async(execute: $0) }
+    let main: MainExecutor = { task in DispatchQueue.main.async { task() } }
 
     /// Estado nuevo de la aplicación, con el núcleo vacío.
     func newPresenter() -> Presenter {

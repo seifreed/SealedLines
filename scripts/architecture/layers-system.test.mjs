@@ -1,5 +1,6 @@
-// Las API del sistema que cada capa de la aplicación de iOS no puede usar: la red y el estado
-// guardado en ninguna, el dispositivo solo en los adaptadores.
+// Las API del sistema que cada capa de la aplicación de iOS no puede usar: la red, el estado
+// guardado, el registro, la escritura de archivos y las salidas del contenido en ninguna; el
+// dispositivo solo en los adaptadores.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
@@ -140,6 +141,158 @@ test("ninguna capa usa la red ni guarda el estado de la pantalla", () => {
       );
 });
 
+/**
+ * Exige que cada uso incumpla en cada capa, y solo esa medida. La medida lee el texto y no
+ * compila: no hace falta el `import` del módulo que trae cada nombre.
+ * @param {Iterable<string>} layers
+ * @param {[string, string][]} uses Código y el nombre que debe delatarlo.
+ */
+function forbidden(layers, uses) {
+  for (const layer of layers)
+    for (const [code, named] of uses)
+      assert.deepEqual(
+        onlyFailure(
+          adding(
+            `${layer}/Bad.swift`,
+            `import Foundation\nfunc bad(_ url: URL, _ data: Data, _ text: String) { ${code} }`,
+          ),
+          SYSTEM,
+        ),
+        [`${IOS_SOURCES}/${layer}/Bad.swift: ${named} (${layer})`],
+        `${layer}: ${code}`,
+      );
+}
+
+test("ninguna capa usa la red por otros nombres ni por una vista que carga una dirección", () => {
+  forbidden(LAYERS.keys(), [
+    ["let a = URLSessionTask.self", "URLSessionTask"],
+    ["let a = URLSessionWebSocketTask.self", "URLSessionWebSocketTask"],
+    ["let a = NSURLSession.shared", "NSURLSession"],
+    ["let a = NSURLSessionConfiguration.self", "NSURLSessionConfiguration"],
+    ["let a = NSURLConnection.self", "NSURLConnection"],
+    ['let a = NWConnection(host: "h", port: 1, using: .tcp)', "NWConnection"],
+    ["let a = AsyncImage(url: url)", "AsyncImage"],
+    ["let a = WKWebView()", "WKWebView"],
+    ["let a = SFSafariViewController(url: url)", "SFSafariViewController"],
+  ]);
+});
+
+test("ninguna capa registra nada ni escribe en la salida estándar", () => {
+  forbidden(LAYERS.keys(), [
+    ["print(text)", "print"],
+    ["Swift.print(text)", "print"],
+    ["debugPrint(text)", "debugPrint"],
+    ["dump(data)", "dump"],
+    ['NSLog("%@", text)', "NSLog"],
+    ['NSLogv("%@", getVaList([text]))', "NSLogv"],
+    ['os_log("%{public}@", text)', "os_log"],
+    ['os_signpost(.event, log: .default, name: "leer")', "os_signpost"],
+    ['let a = Logger(subsystem: "s", category: "c")', "Logger"],
+    ["let a = os.Logger()", "Logger"],
+    ['let a = OSLog(subsystem: "s", category: "c")', "OSLog"],
+    ["let a = OSSignposter()", "OSSignposter"],
+  ]);
+});
+
+test("ninguna capa escribe un archivo, tampoco un adaptador", () => {
+  forbidden(LAYERS.keys(), [
+    ["try? data.write(to: url)", "write"],
+    [
+      "try? text.write(toFile: text, atomically: true, encoding: .utf8)",
+      "write",
+    ],
+    ["let a = OutputStream(url: url, append: false)", "OutputStream"],
+    ['let a = fopen(text, "w")', "fopen"],
+    ["fwrite(text, 1, 1, stdout)", "fwrite"],
+  ]);
+  // `FileManager` ya delata a quien no es un adaptador; en un adaptador, lo delata crear.
+  assert.deepEqual(
+    onlyFailure(
+      adding(
+        "Platform/Bad.swift",
+        "import Foundation\nfunc bad(_ path: String, _ data: Data) { _ = FileManager.default.createFile(atPath: path, contents: data) }",
+      ),
+      SYSTEM,
+    ),
+    [`${IOS_SOURCES}/Platform/Bad.swift: createFile (Platform)`],
+  );
+});
+
+test("ninguna capa saca el contenido por compartir, enlaces, arrastre, impresión o selección de SwiftUI", () => {
+  forbidden(LAYERS.keys(), [
+    ["let a = ShareLink(item: text)", "ShareLink"],
+    ["let a = Link(text, destination: url)", "Link"],
+    [
+      "let a = UIActivityViewController(activityItems: [text], applicationActivities: nil)",
+      "UIActivityViewController",
+    ],
+    [
+      "let a = UIDocumentInteractionController(url: url)",
+      "UIDocumentInteractionController",
+    ],
+    ["@Environment(\\.openURL) var go", "openURL"],
+    ["let a = OpenURLAction { _ in .handled }", "OpenURLAction"],
+    ["let a = Text(text).textSelection(.enabled)", "textSelection"],
+    ["let a = Text(text).draggable(text)", "draggable"],
+    ["let a = Text(text).onDrag { NSItemProvider() }", "onDrag"],
+    [
+      "let a = UIPrintInteractionController.shared",
+      "UIPrintInteractionController",
+    ],
+    ["let a = UIPrintInfo.printInfo()", "UIPrintInfo"],
+    ['let a = Text(text).userActivity("ver") { _ in }', "userActivity"],
+  ]);
+});
+
+test("solo la raíz de composición nombra la actividad del sistema, para decir que no hay ninguna", () => {
+  forbidden(
+    ["Domain", "Presentation", "Platform", "UI"],
+    [['let a = NSUserActivity(activityType: "ver")', "NSUserActivity"]],
+  );
+  assert.deepEqual(
+    failures(
+      adding(
+        "App/Good.swift",
+        "import UIKit\nfunc none(_ scene: UIScene) -> NSUserActivity? { nil }",
+      ),
+    ),
+    {},
+  );
+});
+
+test("solo un adaptador lee una dirección por un flujo", () => {
+  forbidden(
+    ["Domain", "Presentation", "UI", "App"],
+    [
+      ["let a = InputStream(url: url)", "InputStream"],
+      ["let a = url.resourceBytes", "resourceBytes"],
+    ],
+  );
+  assert.deepEqual(
+    failures(
+      adding(
+        "Platform/Good.swift",
+        "import Foundation\nfunc good(_ url: URL) { _ = InputStream(url: url); _ = url.resourceBytes }",
+      ),
+    ),
+    {},
+  );
+});
+
+test("un nombre que solo empieza o acaba como uno prohibido no incumple", () => {
+  for (const layer of LAYERS.keys())
+    assert.deepEqual(
+      failures(
+        adding(
+          `${layer}/Good.swift`,
+          "struct Good { let printed = 1; let writer = 2; let Linked = 3; let dumped = 4; let LoggerName = 5; var rewrite: Int { 0 }; func openURLContexts() {} }",
+        ),
+      ),
+      {},
+      layer,
+    );
+});
+
 test("un nombre del sistema en un comentario, en un texto o como parte de otro no incumple", () => {
   assert.deepEqual(
     failures(
@@ -152,23 +305,34 @@ test("un nombre del sistema en un comentario, en un texto o como parte de otro n
   );
 });
 
-test("la tabla prohíbe la red en todas las capas y el dispositivo en todas menos en los adaptadores", () => {
+test("la tabla prohíbe en todas las capas la red, el registro, escribir y compartir, y el dispositivo en todas menos en los adaptadores", () => {
   for (const [name, { forbids = [] }] of LAYERS) {
     for (const network of [
-      "URLSession",
+      "URLSession*",
+      "NSURLSession*",
       "URLRequest",
       "NSUbiquitousKeyValueStore",
       "AppStorage",
       "SceneStorage",
+      "print",
+      "NSLog",
+      "Logger",
+      "write",
+      "ShareLink",
+      "Link",
+      "textSelection",
     ])
       assert.ok(forbids.includes(network), `${name}: ${network}`);
+    assert.equal(forbids.includes("NSUserActivity"), name !== "App", name);
     for (const device of [
       "FileManager",
       "FileHandle",
+      "InputStream",
       "UserDefaults",
       "Bundle",
       "UIPasteboard",
       "AVCapture*",
+      "resourceBytes",
     ])
       assert.equal(
         forbids.includes(device),
