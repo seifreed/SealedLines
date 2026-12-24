@@ -192,7 +192,7 @@ Lo que la mutación no mide: el orden entre contar y tomar el controlador en `se
 
 ## Pruebas
 
-- `sh scripts/check.sh`: termina con 0 (macOS, 24 de diciembre de 2026). Rust: 1339 pruebas pasan, 0 fallan, 4 ignoradas con motivo; `sealedlines`, 120. Interfaz: 360 en 42 archivos. Formato, Clippy con `-D warnings`, `cargo audit`, `cargo machete` y la medida de arquitectura (0 incumplimientos), dentro del mismo control.
+- `sh scripts/check.sh`: termina con 0 (macOS, 25 de diciembre de 2026). Rust: 1339 pruebas pasan, 0 fallan, 4 ignoradas con motivo; `sealedlines`, 120. Interfaz: 360 en 42 archivos. Formato, Clippy con `-D warnings`, `cargo audit`, `cargo machete` y la medida de arquitectura (0 incumplimientos), dentro del mismo control.
 - `sh scripts/windows-lint.sh`: termina con 0. No se tocó código bajo `cfg(windows)`; el análisis compila `session` para Windows.
 - Linux: no se tocó código bajo `cfg(target_os = "linux")`. Se repasaron a mano los usos de `Shared` desde `lifecycle.rs` y `lifecycle/logind.rs` (`revoke`, `set_monitor_ready`), cuyas firmas no cambian, y que nada de lo nuevo quede sin uso fuera de macOS: lo único condicional añadido es `cfg(test)`.
 - Mutación: `cargo mutants -p sealedlines -f src-tauri/src/session.rs -f src-tauri/src/session/hold.rs -f src-tauri/src/session/revoke.rs --gitignore false --jobs 4 --timeout 150 -o <carpeta fuera del repositorio>`. `--gitignore false` hace falta para que la copia lleve `ui/dist`, sin la que `src-tauri` no compila. Las pruebas de espera activa se alargan mucho con cuatro trabajos a la vez: un plazo agotado se repite a solas antes de darlo por cuelgue. No se confirma `mutants.out`.
