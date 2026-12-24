@@ -37,17 +37,17 @@ impl Controller {
         Ok(())
     }
     pub(super) fn go_home(&mut self) -> Result<(), Failure> {
-        self.lock();
+        self.start_over();
         self.session.mode = None;
         self.display.screen = Screen::Home {};
         Ok(())
     }
     pub(super) fn lock_store(&mut self) -> Result<(), Failure> {
-        self.lock();
+        self.start_over();
         Ok(())
     }
     pub(super) fn select_mode(&mut self, mode: DesktopMode) -> Result<(), Failure> {
-        self.lock();
+        self.start_over();
         self.session.mode = Some(mode);
         tracing::info!(
             target: LOG_TARGET,

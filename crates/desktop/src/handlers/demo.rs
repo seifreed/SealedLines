@@ -40,7 +40,7 @@ fn instruments(adapters: &mut Adapters) -> Instruments<'_> {
 
 impl Controller {
     pub(super) fn demo(&mut self) -> Result<(), Failure> {
-        self.lock();
+        self.start_over();
         self.session.mode = None;
         let demo = Demo::start(&mut instruments(&mut self.adapters))?;
         self.display.screen = viewer_screen(&demo);
