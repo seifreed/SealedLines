@@ -251,16 +251,15 @@ it("tramo: una inversión de dirección y un invisible se leen como su código, 
 });
 
 it("tramo: los casos comunes de texto señalado se pintan con el código de cada carácter y sin ninguno en crudo", () => {
-  const ranges: readonly (readonly [number, number])[] = [
-    [0x00, 0x08],
-    [0x0b, 0x1f],
-    [0x7f, 0x9f],
-    [0x061c, 0x061c],
-    [0x200b, 0x200f],
-    [0x2028, 0x202e],
-    [0x2060, 0x2069],
-    [0xfeff, 0xfeff],
-  ];
+  // El conjunto es el del contrato; aquí no se repite.
+  const ranges = sharedShownText.marked.map((written) => {
+    const [first = "", last = first] = written.split("-");
+    return [
+      Number.parseInt(first.slice("U+".length), 16),
+      Number.parseInt(last.slice("U+".length), 16),
+    ] as const;
+  });
+  expect(ranges.length).toBeGreaterThan(0);
   const marked = {
     test: (shown: string) =>
       Array.from(shown).some((character) =>

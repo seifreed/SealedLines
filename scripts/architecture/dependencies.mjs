@@ -9,7 +9,9 @@ const DOMAIN = "sealedlines-protocol";
 const APPLICATION = "sealedlines-app";
 const ADAPTERS = "sealedlines-store";
 const PRESENTATION = "sealedlines-desktop";
+const VERIFIER = "sealedlines-verifier";
 const MOBILE = "sealedlines-mobile";
+const IOS = "sealedlines-ios";
 const CODES = "sealedlines-qr";
 const DIAGNOSTICS = "sealedlines-diagnostics";
 const COMPOSITION = "sealedlines";
@@ -37,8 +39,12 @@ const TESTING = "testing";
  * - Los adaptadores no declaran la presentación ni el diagnóstico. El de almacén declara
  *   `getrandom`: es quien conecta el generador del sistema al puerto de azar del dominio.
  * - El adaptador de códigos QR solo declara sus dos bibliotecas.
- * - El puente JNI del verificador de Android declara el dominio, el caso de uso de lectura por
- *   códigos de la aplicación y el adaptador de códigos: los mismos que usa el escritorio.
+ * - El núcleo del verificador móvil declara el dominio, el caso de uso de lectura por códigos
+ *   de la aplicación y el adaptador de códigos: los mismos que usa el escritorio. Escribe el
+ *   JSON de cada respuesta, así que es el único de los tres crates móviles con `serde`.
+ * - El puente JNI de Android y la frontera de C de iOS solo declaran ese núcleo; el puente,
+ *   además, `jni`. Ninguno de los dos nombra al otro: Android no carga los símbolos de iOS ni
+ *   iOS compila `jni`. Decisión 0039.
  * - `sealedlines` (src-tauri) es la raíz de composición: nombra la presentación, los
  *   adaptadores que le inyecta (almacén y códigos) y el diagnóstico; nunca el dominio ni la
  *   aplicación.
@@ -91,12 +97,14 @@ export const RULES = new Map([
   ],
   [CODES, { project: [APPLICATION, DOMAIN], external: ["qrcode", "rqrr"] }],
   [
-    MOBILE,
+    VERIFIER,
     {
       project: [DOMAIN, APPLICATION, CODES],
-      external: ["jni", "serde", "serde_json"],
+      external: ["serde", "serde_json"],
     },
   ],
+  [MOBILE, { project: [VERIFIER], external: ["jni"] }],
+  [IOS, { project: [VERIFIER], external: [] }],
   [DIAGNOSTICS, { project: [], external: null }],
   [
     COMPOSITION,

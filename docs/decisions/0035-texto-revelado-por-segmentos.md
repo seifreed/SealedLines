@@ -21,6 +21,8 @@ Además había dos definiciones del conjunto: la del importador en Rust (`is_inv
 - U+2060–U+2069;
 - U+FEFF.
 
+La decisión 0038 amplía esta lista a todo lo que Unicode manda no pintar (guion opcional, rellenos de hangul, selectores de variación, el bloque de etiquetas…), fija que es una lista cerrada escrita punto a punto y dice qué pasa con las secuencias legítimas de emoji. La lista vigente es la de `contracts/shown-text.json`.
+
 De ella salen el aviso `Invisible` del importador, la revisión de importación, las líneas reveladas del escritorio y el informe del móvil. `verify/display.mjs` usa el mismo conjunto (se le añaden U+200B–U+200D, U+2060–U+2065 y los controles C0).
 
 ### 2. Casos comunes fuera de `examples/` y `schemas/`
@@ -30,7 +32,7 @@ De ella salen el aviso `Invisible` del importador, la revisión de importación,
 - Rust: `crates/protocol/src/shown.rs`;
 - Verify: `verify/test/display.mjs` (línea de órdenes) y `verify/web/test/shown.mjs` (página);
 - escritorio: `ui/src/components/components.test.tsx`;
-- Android: las pruebas JUnit del informe, con `verified-marked.json` del contrato móvil, que el núcleo escribe y comprueba en `crates/mobile`.
+- Android: las pruebas JUnit del informe, con `verified-marked.json` del contrato móvil, que el núcleo escribe y comprueba en `crates/mobile`, y `ShownTest`, que recorre el conjunto punto a punto contra el contrato.
 
 ### 3. La proyección entrega segmentos y la interfaz solo los pinta
 
@@ -68,7 +70,7 @@ Si capturar la imagen de la cámara lanza, `useFrames` deja de capturar, suelta 
 
 ### 7. Android: lectura estricta de los trozos y copia marcada como sensible
 
-- `Segment` lee cada trozo con exactamente una clave (`text` o `code`); una clave desconocida, un tipo erróneo, un código que no cumple `U+[0-9A-F]{4,6}`, un trozo `text` vacío o un trozo `text` con un carácter del conjunto señalado son fallo de contrato (`MOBILE_UNREADABLE`): no se pinta nada.
+- `Segment` lee cada trozo con exactamente una clave (`text` o `code`); una clave desconocida, un tipo erróneo, un código que no cumple `U+[0-9A-F]{4,6}`, un trozo `text` vacío o un trozo `text` con un carácter del conjunto señalado son fallo de contrato (`MOBILE_UNREADABLE`): no se pinta nada. Desde la decisión 0038 el trozo se recorre por puntos de código, porque parte del conjunto queda fuera del plano básico.
 - `Shown` compone un `SpannableString` con el código resaltado (fondo, color y monoespaciado); el alias se coloca en el hueco de `line_revealed` en los siete idiomas. Con códigos, la descripción accesible los nombra (`marked_character`).
 - El texto revelado usa `SensitiveTextView`, que sustituye la copia (`onTextContextMenuItem(android.R.id.copy)`): copia texto plano con la marca de sensible en el `ClipDescription`, `ClipDescription.EXTRA_IS_SENSITIVE` desde API 33 y la clave documentada `android.content.extra.IS_SENSITIVE` por debajo (minSdk 29), sin supresiones de lint.
 - Límites: en Android 10–12 la marca no tiene efecto visible; no cubre «Compartir» ni arrastrar la selección a otra aplicación; la referencia del recibo se copia sin marca.

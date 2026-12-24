@@ -291,11 +291,8 @@ fn granted_positions(id: &str, bytes: &[u8], check: &GrantCheck<'_>) -> Result<V
     if envelope.kind() != Operation::Grant {
         return Err(restore_failed("grant_kind", Error::Profile));
     }
-    let delivery = envelope
-        .delivery()
-        .ok_or_else(|| restore_failed("grant_envelope", Error::Format))?;
-    let (_, payload) = read_compact(delivery).map_err(|e| restore_failed("grant_compact", e))?;
-    let payload = read_document(Document::Delivery, &payload)
+    let payload = envelope
+        .delivery_payload()
         .map_err(|e| restore_failed("grant_payload", e))?;
     if DeliveryClaims(&payload).request_id() != Some(id) {
         return Err(restore_failed("grant_request", Error::RequestMismatch));

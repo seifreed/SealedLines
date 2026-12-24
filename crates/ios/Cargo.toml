@@ -1,0 +1,26 @@
+[package]
+name = "sealedlines-ios"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+# Biblioteca estática que enlaza la aplicación iOS «SealedLines Verify»
+# (`scripts/ios.sh` la empaqueta en `SealedLinesCore.xcframework`). En el
+# escritorio solo se compila para pasar Clippy y las pruebas de la frontera.
+crate-type = ["staticlib"]
+
+[dependencies]
+sealedlines-verifier = { path = "../verifier" }
+
+[dev-dependencies]
+sealedlines-protocol = { path = "../protocol", features = ["testing"] }
+sealedlines-app = { path = "../app" }
+sealedlines-qr = { path = "../qr" }
+serde_json.workspace = true

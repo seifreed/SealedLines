@@ -1,0 +1,197 @@
+//! Ejemplo ficticio: el guion que recorre, qué enseña en cada etapa y que
+//! las copias alteradas no cambian lo que el lector ve.
+use crate::{
+    demo::{Demo, DemoError, Forgery, Instruments, Script, Stage, Step, Wording},
+    policy::TICKET_LIFETIME,
+    test_support::{DemoFiles as _, FakeClock},
+};
+use sealedlines_protocol::{Decision, Error, VisibleLine, test_support::TestEntropy};
+
+const APPROVE: Decision = Decision::Approve { confirm_all: false };
+
+/// Textos sintéticos del ejemplo, con `count` mensajes.
+fn wording(count: usize) -> Wording {
+    Wording {
+        label: "Destino ficticio".into(),
+        other_label: "Otro destino ficticio".into(),
+        texts: (1..=count)
+            .map(|number| format!("Mensaje ficticio {number}"))
+            .collect(),
+    }
+}
+
+/// Ejemplo recién empezado, con su reloj.
+fn started() -> (Demo, FakeClock) {
+    let clock = FakeClock::new();
+    let demo = start(&clock, 3).unwrap();
+    (demo, clock)
+}
+
+fn start(clock: &FakeClock, texts: usize) -> Result<Demo, DemoError> {
+    let mut tools = Instruments {
+        clock,
+        entropy: &mut TestEntropy,
+    };
+    Demo::start(&mut tools, wording(texts))
+}
+
+/// Avanza un paso del ejemplo con la decisión dada.
+fn step(demo: &mut Demo, clock: &FakeClock, decision: Decision) -> Result<Step, DemoError> {
+    let mut tools = Instruments {
+        clock,
+        entropy: &mut TestEntropy,
+    };
+    demo.step(&mut tools, decision)
+}
+
+fn check(demo: &mut Demo, clock: &FakeClock, forgery: Forgery) -> Result<(), DemoError> {
+    let mut tools = Instruments {
+        clock,
+        entropy: &mut TestEntropy,
+    };
+    demo.check(&mut tools, forgery)
+}
+
+/// Posiciones a la vista.
+fn revealed(lines: &[VisibleLine]) -> Vec<u16> {
+    lines
+        .iter()
+        .filter_map(|line| match line {
+            VisibleLine::Revealed { position, .. } => Some(*position),
+            VisibleLine::Private { .. } => None,
+        })
+        .collect()
+}
+
+#[test]
+fn demo_starts_with_one_delivery_and_nothing_asked() {
+    let (demo, _) = started();
+    let Script {
+        delivered,
+        requested,
+        withheld,
+    } = demo.script();
+    assert_eq!(demo.stage(), Stage::Delivered);
+    assert_eq!(withheld.len(), 1);
+    assert!(![delivered, requested].contains(&withheld[0]));
+    assert_eq!(revealed(&demo.viewer().visible_lines()), [delivered]);
+    assert_eq!(revealed(&demo.delivered_span()), [delivered]);
+    assert_eq!(demo.delivered_span().len(), 3);
+    assert!(demo.authorized().is_empty());
+    assert!(demo.proposed().is_empty());
+    assert_eq!(demo.files().len(), 1);
+    assert_eq!(demo.recipient_files().len(), 1);
+}
+
+/// El guion tiene tres mensajes: con otro número no hay ejemplo.
+#[test]
+fn demo_with_another_number_of_texts_is_a_draft_error() {
+    let clock = FakeClock::new();
+    for count in [0, 2, 4] {
+        assert_eq!(
+            start(&clock, count).err(),
+            Some(DemoError::Protocol(Error::Draft))
+        );
+    }
+}
+
+#[test]
+fn demo_request_shows_the_source_what_would_become_visible() {
+    let (mut demo, clock) = started();
+    let script = demo.script();
+    let Ok(Step::Asked { lines }) = step(&mut demo, &clock, APPROVE) else {
+        panic!("El primer paso es la petición del lector");
+    };
+    assert_eq!(revealed(&lines), [script.requested, script.delivered]);
+    assert_eq!(demo.stage(), Stage::Requested);
+    assert_eq!(demo.authorized(), [script.delivered]);
+    assert_eq!(demo.proposed(), [script.requested]);
+    // El destinatario tiene su entrega y la petición; nada se ha concedido.
+    assert_eq!(demo.recipient_files().len(), 2);
+    assert_eq!(demo.files().len(), 1);
+    assert_eq!(revealed(&demo.viewer().visible_lines()), [script.delivered]);
+}
+
+/// Denegada, la petición queda decidida, el lector no ve nada nuevo y puede
+/// volver a pedir; concedida después, la ve.
+#[test]
+fn demo_denied_request_can_be_asked_and_granted_later() {
+    let (mut demo, clock) = started();
+    let script = demo.script();
+    step(&mut demo, &clock, APPROVE).unwrap();
+    assert!(matches!(
+        step(&mut demo, &clock, Decision::Deny),
+        Ok(Step::Denied)
+    ));
+    assert_eq!(demo.stage(), Stage::Delivered);
+    assert_eq!(demo.files().len(), 1);
+    assert_eq!(demo.recipient_files().len(), 2);
+    assert_eq!(demo.proposed(), Vec::<u16>::new());
+    assert!(matches!(
+        step(&mut demo, &clock, APPROVE),
+        Ok(Step::Asked { .. })
+    ));
+    assert!(matches!(
+        step(&mut demo, &clock, APPROVE),
+        Ok(Step::Granted)
+    ));
+    assert_eq!(demo.stage(), Stage::Granted);
+    assert_eq!(
+        revealed(&demo.viewer().visible_lines()),
+        [script.requested, script.delivered]
+    );
+    assert_eq!(demo.files().len(), 2);
+    assert_eq!(demo.recipient_files().len(), 3);
+    assert!(demo.authorized().is_empty());
+    assert_eq!(demo.proposed(), [script.requested]);
+    assert!(matches!(step(&mut demo, &clock, APPROVE), Ok(Step::Idle)));
+}
+
+/// Si la fuente tarda en decidir más de lo que vale una vista, cada paso
+/// prepara la suya: el ejemplo no caduca.
+#[test]
+fn demo_decision_taken_late_is_still_applied() {
+    let (mut demo, clock) = started();
+    step(&mut demo, &clock, APPROVE).unwrap();
+    clock.advance(TICKET_LIFETIME);
+    assert!(matches!(
+        step(&mut demo, &clock, APPROVE),
+        Ok(Step::Granted)
+    ));
+}
+
+#[test]
+fn demo_forgeries_are_only_checked_once_the_context_is_granted() {
+    let (mut demo, clock) = started();
+    for forgery in [Forgery::OtherReceipt, Forgery::Tampered] {
+        assert_eq!(
+            check(&mut demo, &clock, forgery),
+            Err(DemoError::NotGranted)
+        );
+    }
+}
+
+#[test]
+fn demo_reader_rejects_both_forgeries_and_keeps_what_it_saw() {
+    let (mut demo, clock) = started();
+    step(&mut demo, &clock, APPROVE).unwrap();
+    step(&mut demo, &clock, APPROVE).unwrap();
+    let before = revealed(&demo.viewer().visible_lines());
+    for forgery in [Forgery::OtherReceipt, Forgery::Tampered] {
+        assert_eq!(check(&mut demo, &clock, forgery), Ok(()));
+        assert_eq!(revealed(&demo.viewer().visible_lines()), before);
+    }
+    assert_eq!(demo.files().len(), 2);
+}
+
+#[test]
+fn demo_stages_and_forgeries_have_fixed_names_for_the_log() {
+    assert_eq!(
+        [Stage::Delivered, Stage::Requested, Stage::Granted].map(Stage::name),
+        ["delivered", "requested", "granted"]
+    );
+    assert_eq!(
+        [Forgery::OtherReceipt, Forgery::Tampered].map(Forgery::name),
+        ["other_receipt", "tampered"]
+    );
+}

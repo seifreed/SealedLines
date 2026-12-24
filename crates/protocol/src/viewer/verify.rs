@@ -350,3 +350,6 @@ fn signature_policy() -> Validation {
     policy.validate_aud = false;
     policy
 }
+
+#[cfg(test)]
+mod tests;

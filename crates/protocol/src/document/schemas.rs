@@ -98,6 +98,7 @@ pub(super) fn compile_all() -> Result<Validators, Defect> {
 static VALIDATORS: LazyLock<Validators> = LazyLock::new(|| {
     let validators = compile_all().expect("Contratos integrados válidos y compilables sin red");
     tracing::debug!(
+        target: super::LOG_TARGET,
         event_name = "schema.initialized",
         count = SCHEMA_COUNT,
         "Esquemas integrados compilados"

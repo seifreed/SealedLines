@@ -55,7 +55,7 @@ fn outbox_mismatch(mode: Mode, step: &'static str, error: Error) -> Error {
 /// Expediente ya cargado, del modo que sea, prestado para preguntarle por
 /// sus salidas.
 #[derive(Clone, Copy)]
-pub enum Loaded<'a> {
+pub(crate) enum Loaded<'a> {
     /// El de la fuente.
     Source(&'a SourceCase),
     /// El del lector.
@@ -138,7 +138,12 @@ pub fn retry_export(
         operation_id,
         bytes: &bytes,
     };
-    publish(ports.store.index_mut(), ports.files, &reserved, output)
+    Ok(publish(
+        ports.store.index_mut(),
+        ports.files,
+        &reserved,
+        output,
+    ))
 }
 
 /// Vuelve a leer una salida reservada antes de exportarla otra vez, con la
@@ -181,6 +186,11 @@ pub fn preview_retry(
 
 /// Bytes exactos de una salida reservada, como códigos para la cámara del
 /// otro equipo. No escribe ningún archivo ni la marca como escrita.
+///
+/// No aplica [`reissued`]: dibuja lo que consta en el almacén sin mirar el
+/// expediente. Vale para una salida recién reservada, que es para lo que se
+/// usa; para volver a sacar una antigua, quien llama pasa antes por
+/// [`preview_retry`], que sí rechaza una petición cancelada o ya satisfecha.
 pub fn reserved_codes(
     store: &dyn CaseIndex,
     drawer: &dyn CodeDrawer,

@@ -1,10 +1,34 @@
 //! Caracteres invisibles: el aviso del importador y el texto señalado.
 use super::*;
+use crate::shown::{Fragment, fragments};
 
 /// Extremos de cada rango de caracteres invisibles y sus vecinos de fuera.
-const EDGES: [char; 17] = [
-    '\u{200a}', '\u{200b}', '\u{200f}', '\u{2010}', '\u{2027}', '\u{2028}', '\u{202e}', '\u{202f}',
-    '\u{205f}', '\u{2060}', '\u{2069}', '\u{206a}', '\u{fefe}', '\u{feff}', '\u{ff00}', 'a', ' ',
+const EDGES: [char; 25] = [
+    '\u{200a}',
+    '\u{200b}',
+    '\u{200f}',
+    '\u{2010}',
+    '\u{2027}',
+    '\u{2028}',
+    '\u{202e}',
+    '\u{202f}',
+    '\u{205f}',
+    '\u{2060}',
+    '\u{2069}',
+    '\u{206a}',
+    '\u{fefe}',
+    '\u{feff}',
+    '\u{ff00}',
+    'a',
+    ' ',
+    '\u{00ad}',
+    '\u{3164}',
+    '\u{fe0d}',
+    '\u{fe0e}',
+    '\u{fe0f}',
+    '\u{e0001}',
+    '\u{e0041}',
+    '\u{e0fff}',
 ];
 
 /// Mensaje con el carácter en medio del cuerpo.

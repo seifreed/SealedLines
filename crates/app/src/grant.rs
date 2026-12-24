@@ -105,9 +105,9 @@ pub(super) fn check_grant(
     bytes: &[u8],
 ) -> Result<(String, Vec<u16>), AppError> {
     let declared = envelope.declared()?;
+    require_case(store, &declared.receipt_id)?;
     // Candidato desechable: las mismas comprobaciones que la incorporación,
     // sobre una copia que no se guarda.
-    require_case(store, &declared.receipt_id)?;
     let mut candidate = store.load_viewer(&declared.receipt_id)?;
     let result = candidate.incorporate(bytes)?;
     tracing::debug!(

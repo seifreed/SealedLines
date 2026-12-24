@@ -124,10 +124,12 @@ fn real_phrase_for_a_mode_never_created_is_refused_and_changes_nothing() {
     set_duress(&store);
     let before = std::fs::read(&store).unwrap();
     let guard = std::fs::read(guard_path(&store)).unwrap();
+    // No hay nada que abrir y, sin la frase repetida, tampoco se crea.
     assert_eq!(
-        unlock(root, Mode::Viewer, phrase(REAL)).err(),
-        Some(VaultError::Open)
+        open(root, Mode::Viewer, phrase(REAL)).err(),
+        Some(AppError::Unconfirmed(Confirmation::NewPhrase))
     );
+    assert!(!root.join(store_name(Mode::Viewer)).exists());
     assert_eq!(std::fs::read(&store).unwrap(), before);
     assert_eq!(std::fs::read(guard_path(&store)).unwrap(), guard);
 }
