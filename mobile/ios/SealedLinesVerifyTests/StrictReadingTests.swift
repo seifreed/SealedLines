@@ -1,0 +1,206 @@
+import Foundation
+import Testing
+
+@testable import SealedLinesVerify
+
+/// Lectura estricta del JSON del núcleo: lo que no se entiende entero es un
+/// rechazo, nunca una entrega comprobada.
+@Suite("Lectura estricta del núcleo")
+struct StrictReadingTests {
+    private static func verified(_ lines: String) -> String {
+        "{\"status\":\"verified\",\"receiptId\":\"r\",\"lines\":\(lines)}"
+    }
+
+    private static func revealed(_ segments: String) -> String {
+        verified("[{\"position\":1,\"alias\":[{\"text\":\"A\"}],\"text\":\(segments)}]")
+    }
+
+    private func expectUnreadable(_ report: Report, _ json: String) {
+        #expect(report.status == .rejected, "\(json)")
+        #expect(report.code == Report.unreadable, "\(json)")
+        #expect(report.lines.isEmpty && report.receiptId.isEmpty, "\(json)")
+    }
+
+    // MARK: - Informe
+
+    @Test func verifiedDeliveryKeepsItsReferenceAndEveryPosition() {
+        let report = Report.parse(Fixtures.contract("verified.json"))
+
+        #expect(report.status == .verified)
+        #expect(report.receiptId == "456Dnf6bUWrnYAxSMNzXhS75-YneQ-iTTXvSJP_k1bQ")
+        #expect(report.lines.map(\.position) == [1, 2, 3])
+        #expect(report.revealed == 1)
+        #expect(report.hidden == 2)
+        #expect(report.lines[0].content == nil)
+        #expect(report.lines[2].content?.alias == [.text("B")])
+        #expect(report.lines[2].content?.text == [.text("Si haces eso, no vuelvas mañana.")])
+    }
+
+    @Test func markedCharactersArriveAsTheirCodes() {
+        let report = Report.parse(Fixtures.contract("verified-marked.json"))
+
+        #expect(report.status == .verified)
+        #expect(report.lines[1].content?.alias == [.text("B"), .code("U+200B")])
+        #expect(report.lines[1].content?.text == [.text("abc"), .code("U+202E"), .text("dcba")])
+    }
+
+    @Test func rejectionCarriesOnlyTheCode() {
+        let report = Report.parse(Fixtures.contract("rejected.json"))
+
+        #expect(report.status == .rejected)
+        #expect(report.code == "PROTO_FORMAT")
+        #expect(report.lines.isEmpty && report.receiptId.isEmpty && report.kind.isEmpty)
+    }
+
+    @Test func unwritableProjectionIsAnInternalRejection() {
+        #expect(Report.parse(Fixtures.contract("rejected-internal.json")).code == Report.internal)
+    }
+
+    @Test(arguments: ["grant", "request"])
+    func fileThatIsNotAnInitialDeliveryKeepsItsKind(kind: String) {
+        let report = Report.parse(Fixtures.contract("unsupported-\(kind).json"))
+
+        #expect(report.status == .unsupported)
+        #expect(report.kind == kind)
+    }
+
+    @Test(arguments: [
+        "", "nada", "[]", "7", "\"verified\"", "null", "{}", "{\"status\":\"otro\"}", "{\"status\":7}",
+        "{\"status\":true}", "{\"status\":null}",
+        "{\"status\":\"rejected\"}", "{\"status\":\"rejected\",\"code\":7}",
+        "{\"status\":\"rejected\",\"code\":\"\"}", "{\"status\":\"rejected\",\"code\":null}",
+        "{\"status\":\"rejected\",\"code\":\"PROTO_FORMAT\",\"otro\":1}",
+        "{\"status\":\"unsupported\"}", "{\"status\":\"unsupported\",\"kind\":7}",
+        "{\"status\":\"unsupported\",\"kind\":\"grant\",\"otro\":1}",
+        "{\"status\":\"rejected\",\"code\":\"PROTO_FORMAT\"} sobra",
+        "{'status':'rejected','code':'PROTO_FORMAT'}",
+        "{\"status\":\"verified\"}", "{\"status\":\"verified\",\"receiptId\":\"r\"}",
+        "{\"status\":\"verified\",\"lines\":[{\"position\":1}]}",
+        "{\"status\":\"verified\",\"receiptId\":\"\",\"lines\":[{\"position\":1}]}",
+        "{\"status\":\"verified\",\"receiptId\":7,\"lines\":[{\"position\":1}]}",
+        "{\"status\":\"verified\",\"receiptId\":\"r\",\"lines\":[{\"position\":1}],\"aviso\":\"x\"}",
+        "{\"status\":\"verified\",\"receiptId\":\"r\",\"lines\":{\"position\":1}}",
+        "{\"status\":\"verified\",\"receiptId\":\"r\",\"lines\":[{\"position\":1}],\"code\":\"PROTO_FORMAT\"}",
+    ])
+    func whatIsNotUnderstoodIsARejectionOfItsOwn(json: String) {
+        expectUnreadable(Report.parse(json), json)
+    }
+
+    @Test func missingAnswerIsARejection() {
+        #expect(Report.parse(nil).code == Report.unreadable)
+    }
+
+    @Test(arguments: [
+        "[]", "[7]", "[null]", "[[]]", "[\"1\"]", "[{}]", "[{\"position\":\"1\"}]", "[{\"position\":1.0}]",
+        "[{\"position\":1.5}]", "[{\"position\":true}]", "[{\"position\":null}]", "[{\"position\":0}]",
+        "[{\"position\":2}]", "[{\"position\":1},{\"position\":3}]", "[{\"position\":1},{\"position\":1}]",
+        "[{\"position\":2},{\"position\":1}]", "[{\"position\":1,\"otro\":1}]",
+        "[{\"position\":1,\"alias\":[{\"text\":\"A\"}]}]", "[{\"position\":1,\"text\":[{\"text\":\"A\"}]}]",
+        "[{\"position\":1,\"alias\":\"A\",\"text\":\"hola\"}]",
+        "[{\"position\":1,\"alias\":null,\"text\":null}]",
+        "[{\"position\":4294967297}]", "[{\"position\":1e0}]",
+    ])
+    func verifiedReportWithAnUnreadablePositionIsRejected(lines: String) {
+        let json = Self.verified(lines)
+        expectUnreadable(Report.parse(json), json)
+    }
+
+    @Test func verifiedReportReadInFullIsStillVerified() {
+        let report = Report.parse(Self.revealed("[]"))
+
+        #expect(report.status == .verified)
+        #expect(report.lines.first?.content?.text == [])
+    }
+
+    @Test(arguments: [
+        "[7]", "[null]", "[\"hola\"]", "[{}]", "[{\"text\":\"\"}]", "[{\"text\":7}]", "[{\"code\":7}]",
+        "[{\"text\":\"a\",\"code\":\"U+202E\"}]", "[{\"text\":\"a\",\"otro\":1}]", "[{\"code\":\"202E\"}]",
+        "[{\"code\":\"U+202\"}]", "[{\"code\":\"U+202e\"}]", "[{\"code\":\"U+1234567\"}]", "[{\"code\":\"U+202E \"}]",
+        "[{\"code\":\"\"}]", "[{\"code\":\"u+202E\"}]", "[{\"code\":\"U+２０２E\"}]",
+        "[{\"text\":\"abc\\u202edcba\"}]", "[{\"text\":\"pa\\u200bgo\"}]", "[{\"text\":\"a\\u0000\"}]",
+        "[{\"text\":\"a\\rb\"}]", "[{\"text\":\"\\ufeff\"}]", "[{\"text\":\"\\u2066x\\u2069\"}]",
+        "[{\"text\":\"a\\u061cb\"}]", "[{\"text\":\"a\\u2028b\"}]", "[{\"text\":\"a\\u0085\"}]",
+    ])
+    func revealedTextWithAnUnreadableSegmentIsRejected(segments: String) {
+        for json in [
+            Self.revealed(segments), Self.verified("[{\"position\":1,\"alias\":\(segments),\"text\":[]}]"),
+        ] {
+            expectUnreadable(Report.parse(json), json)
+        }
+    }
+
+    @Test(arguments: ["U+0000", "U+202E", "U+1F600", "U+10FFFF"])
+    func codeOfFourToSixDigitsIsRead(code: String) {
+        let report = Report.parse(Self.revealed("[{\"code\":\"\(code)\"}]"))
+
+        #expect(report.lines.first?.content?.text == [.code(code)])
+    }
+
+    @Test func lineBreakAndTabAreTextNotMarks() {
+        let report = Report.parse(Self.revealed("[{\"text\":\"uno\\n\\tdos\"}]"))
+
+        #expect(report.lines.first?.content?.text == [.text("uno\n\tdos")])
+    }
+
+    // MARK: - Lectura con la cámara
+
+    @Test func scanAnswersAreRead() {
+        #expect(ScanEvent.parse(Fixtures.contract("scan-idle.json")) == .waiting)
+        let partial = ScanEvent.parse(Fixtures.contract("scan-partial.json"))
+        #expect(partial.status == .partial && partial.received <= partial.total && partial.total > 0)
+        let notice = ScanEvent.parse(Fixtures.contract("scan-notice.json"))
+        #expect(notice.status == .notice && !notice.code.isEmpty)
+        let complete = ScanEvent.parse(Fixtures.contract("scan-complete.json"))
+        #expect(complete.status == .complete && complete.report?.status == .verified)
+    }
+
+    @Test(arguments: [
+        "", "{}", "{\"status\":\"otro\"}", "{\"status\":\"idle\",\"otro\":1}",
+        "{\"status\":\"partial\"}", "{\"status\":\"partial\",\"received\":1}",
+        "{\"status\":\"partial\",\"received\":\"1\",\"total\":8}",
+        "{\"status\":\"partial\",\"received\":9,\"total\":8}",
+        "{\"status\":\"partial\",\"received\":-1,\"total\":8}",
+        "{\"status\":\"partial\",\"received\":1,\"total\":8,\"otro\":1}",
+        "{\"status\":\"notice\"}", "{\"status\":\"notice\",\"code\":\"\"}",
+        "{\"status\":\"notice\",\"code\":\"QR_FRAME\",\"otro\":1}",
+        "{\"status\":\"complete\"}", "{\"status\":\"complete\",\"report\":\"verified\"}",
+        "{\"status\":\"complete\",\"report\":{\"status\":\"verified\"}}",
+        "{\"status\":\"complete\",\"report\":{\"status\":\"rejected\",\"code\":\"PROTO_FORMAT\"},\"otro\":1}",
+    ])
+    func scanAnswerThatIsNotUnderstoodEndsTheReadingWithARejection(json: String) {
+        let event = ScanEvent.parse(json)
+
+        #expect(event.status == .complete, "\(json)")
+        #expect(event.report?.status == .rejected && event.report?.code == Report.unreadable, "\(json)")
+    }
+
+    @Test func missingScanAnswerEndsTheReading() {
+        #expect(ScanEvent.parse(nil).report?.code == Report.unreadable)
+    }
+
+    // MARK: - Cotejo
+
+    @Test func comparisonsAreRead() {
+        #expect(Comparison.parse(Fixtures.contract("compared-matched.json")).status == .matched)
+        let mismatch = Comparison.parse(Fixtures.contract("compared-mismatch.json"))
+        #expect(mismatch.status == .mismatch && mismatch.code == "PROTO_COMPARE_MISMATCH")
+        #expect(Comparison.parse(Fixtures.contract("compared-unavailable.json")).status == .unavailable)
+    }
+
+    @Test(arguments: [
+        "", "{}", "true", "{\"status\":\"otro\"}", "{\"status\":\"matched\",\"otro\":1}",
+        "{\"status\":\"matched\",\"code\":\"X\"}", "{\"status\":\"mismatch\"}",
+        "{\"status\":\"mismatch\",\"code\":\"\"}", "{\"status\":\"mismatch\",\"code\":7}",
+        "{\"status\":\"unavailable\",\"otro\":1}", "{\"status\":true}",
+    ])
+    func comparisonThatIsNotUnderstoodIsNeverAMatch(json: String) {
+        let comparison = Comparison.parse(json)
+
+        #expect(comparison.status == .failed, "\(json)")
+        #expect(comparison.code == Report.unreadable, "\(json)")
+    }
+
+    @Test func missingComparisonIsAFailure() {
+        #expect(Comparison.parse(nil).status == .failed)
+    }
+}

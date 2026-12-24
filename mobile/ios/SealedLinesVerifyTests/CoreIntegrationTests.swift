@@ -1,0 +1,236 @@
+import Foundation
+import Testing
+
+@testable import SealedLinesVerify
+
+/// El núcleo Rust de verdad, enlazado en la aplicación, con los ejemplos
+/// públicos de `examples/`. Las llamadas pasan por la cola del núcleo, como en
+/// la aplicación, y una detrás de otra: la sesión del núcleo es una sola.
+@Suite("Núcleo real", .serialized)
+struct CoreIntegrationTests {
+    private let engine = CoreEngine()
+
+    /// Lo que dice `esperado.json` de cada carpeta de ejemplos.
+    private struct Expected {
+        let receiptId: String
+        let firstVisible: [Int]
+        let positions: Int?
+
+        init(_ folder: String) throws {
+            let json = try JSONSerialization.jsonObject(with: Fixtures.data("\(folder)/esperado.json"))
+            let fields = try #require(json as? [String: Any])
+            receiptId = try #require(fields["receiptId"] as? String)
+            firstVisible = try #require(fields["firstVisible"] as? [Int])
+            positions = fields["positions"] as? Int
+        }
+    }
+
+    /// En la cola del núcleo y con la sesión vacía antes y después.
+    @MainActor
+    private func core<Answer: Sendable>(_ call: @Sendable (CoreEngine) throws -> Answer) rethrows -> Answer {
+        try AppServices.shared.coreQueue.sync {
+            engine.reset()
+            defer {
+                engine.reset()
+            }
+            return try call(engine)
+        }
+    }
+
+    private func example(_ path: String) throws -> Data {
+        let bytes = try FileSource(url: Fixtures.url(path), ownFolders: []).read(limit: engine.fileLimit())
+        try #require(!bytes.isEmpty)
+        return bytes
+    }
+
+    @Test func limitsAreTheOnesOfTheFormat() {
+        #expect(engine.fileLimit() == 12 * 1024 * 1024 + 1)
+        #expect(engine.pixelLimit() == 1_000_000)
+    }
+
+    @MainActor
+    @Test(arguments: ["interop", "interop-v2"])
+    func initialDeliveryIsVerifiedWithTheReferenceAndPositionsOfItsExample(folder: String) throws {
+        let expected = try Expected(folder)
+        let bytes = try example("\(folder)/01-inicial.slines")
+
+        let report = try core { Report.parse(try $0.openFile(bytes)) }
+
+        #expect(report.status == .verified)
+        #expect(report.receiptId == expected.receiptId)
+        #expect(report.lines.filter(\.revealed).map(\.position) == expected.firstVisible)
+        if let positions = expected.positions {
+            #expect(report.lines.count == positions)
+        }
+        #expect(report.lines.map(\.position) == Array(1...report.lines.count))
+    }
+
+    @MainActor
+    @Test func revealedMessageOfTheFirstExampleIsTheSignedOne() throws {
+        let bytes = try example("interop/01-inicial.slines")
+
+        let report = try core { Report.parse(try $0.openFile(bytes)) }
+
+        #expect(report.lines.count == 3)
+        let content = try #require(report.lines.last?.content)
+        #expect(Shown.of(content.text) { $0 }.text == "Si haces eso, no vuelvas mañana.")
+        #expect(!Shown.of(content.alias) { $0 }.text.isEmpty)
+    }
+
+    @MainActor
+    @Test(arguments: ["interop", "interop-v2"])
+    func alteredDeliveryIsRejectedWithACodeThatHasText(folder: String) throws {
+        var altered = try example("\(folder)/01-inicial.slines")
+        let signature = altered.count - 40
+        altered[signature] = altered[signature] == UInt8(ascii: "A") ? UInt8(ascii: "B") : UInt8(ascii: "A")
+
+        let report = try core { [altered] in Report.parse(try $0.openFile(altered)) }
+
+        #expect(report.status == .rejected)
+        #expect(report.code == "PROTO_SIGNATURE")
+        #expect(Texts.rejection(report.code) == .rejectProtoSignature)
+    }
+
+    @MainActor
+    @Test(arguments: [
+        ("interop/02-pedir-contexto.slines", "request"), ("interop/03-ampliacion.slines", "grant"),
+        ("interop/04-pedir-privado.slines", "request"), ("interop-v2/02-pedir-contexto.slines", "request"),
+        ("interop-v2/03-ampliacion.slines", "grant"), ("interop-v2/04-pedir-relleno.slines", "request"),
+    ])
+    func requestsAndGrantsAreNotInitialDeliveries(path: String, kind: String) throws {
+        let bytes = try example(path)
+
+        let report = try core { Report.parse(try $0.openFile(bytes)) }
+
+        #expect(report.status == .unsupported)
+        #expect(report.kind == kind)
+        #expect(Texts.unsupported(report.kind) != .unsupportedOther)
+    }
+
+    @MainActor
+    @Test func theOtherReceiptOfTheExamplesHasItsOwnReference() throws {
+        let json = try JSONSerialization.jsonObject(with: Fixtures.data("interop/esperado.json"))
+        let other = try #require((json as? [String: Any])?["otherReceiptId"] as? String)
+        let bytes = try example("interop/05-otro-recibo.slines")
+
+        let report = try core { Report.parse(try $0.openFile(bytes)) }
+
+        #expect(report.status == .verified)
+        #expect(report.receiptId == other)
+    }
+
+    @MainActor
+    @Test(arguments: [Data(), Data("no es una entrega".utf8), Data([0xFF, 0x00, 0xFE]), Data("{}".utf8)])
+    func whatIsNotADeliveryIsRejectedWithAKnownCode(bytes: Data) throws {
+        let report = try core { Report.parse(try $0.openFile(bytes)) }
+
+        #expect(report.status == .rejected)
+        #expect(Texts.rejection(report.code) != .rejectUnknown, "\(report.code)")
+    }
+
+    @MainActor
+    @Test func fileOverTheLimitIsRejectedByTheCore() throws {
+        let limit = engine.fileLimit()
+
+        let report = try core { Report.parse(try $0.openFile(Data(count: limit))) }
+
+        #expect(report.status == .rejected)
+        #expect(report.code == "PROTO_LIMIT")
+    }
+
+    @MainActor
+    @Test func dictatedReferenceIsComparedWithTheCheckedReceipt() throws {
+        let expected = try Expected("interop")
+        let bytes = try example("interop/01-inicial.slines")
+
+        let (matched, other, empty) = try core { engine in
+            _ = try engine.openFile(bytes)
+            return (
+                Comparison.parse(try engine.compare(expected.receiptId)),
+                Comparison.parse(try engine.compare("eQsGave_jq3dHWmTmV9APEwjlByY0resHxryt0dhxW4")),
+                Comparison.parse(try engine.compare(""))
+            )
+        }
+
+        #expect(matched.status == .matched)
+        #expect(other.status == .mismatch)
+        #expect(Texts.comparison(other) == .rejectProtoCompareMismatch)
+        #expect(empty.status == .mismatch)
+    }
+
+    @MainActor
+    @Test func nothingIsComparedWithoutACheckedReceiptNorAfterForgettingIt() throws {
+        let expected = try Expected("interop")
+        let bytes = try example("interop/01-inicial.slines")
+        let rejected = Data("no es una entrega".utf8)
+
+        let (before, afterRejection, afterReset) = try core { engine in
+            let before = Comparison.parse(try engine.compare(expected.receiptId))
+            _ = try engine.openFile(bytes)
+            _ = try engine.openFile(rejected)
+            let afterRejection = Comparison.parse(try engine.compare(expected.receiptId))
+            _ = try engine.openFile(bytes)
+            engine.reset()
+            return (before, afterRejection, Comparison.parse(try engine.compare(expected.receiptId)))
+        }
+
+        #expect(before.status == .unavailable)
+        #expect(afterRejection.status == .unavailable)
+        #expect(afterReset.status == .unavailable)
+    }
+
+    @MainActor
+    @Test func imageWithoutCodesIsIdleAndABadImageIsANoticeWithText() throws {
+        let (blank, short, none, huge) = try core { engine in
+            (
+                ScanEvent.parse(try engine.scanFrame(width: 64, height: 64, luma: Data(repeating: 255, count: 64 * 64))),
+                ScanEvent.parse(try engine.scanFrame(width: 64, height: 64, luma: Data(count: 10))),
+                ScanEvent.parse(try engine.scanFrame(width: 0, height: 0, luma: Data())),
+                ScanEvent.parse(try engine.scanFrame(width: 2000, height: 2000, luma: Data(count: 16)))
+            )
+        }
+
+        #expect(blank == .waiting)
+        for notice in [short, none, huge] {
+            #expect(notice.status == .notice)
+            #expect(notice.code == "QR_IMAGE")
+            #expect(Texts.notice(notice.code) == .noticeQrImage)
+        }
+    }
+
+    /// El recorrido entero, con los hilos de la aplicación y el núcleo real.
+    @MainActor
+    @Test func applicationOpensComparesAndForgetsWithTheRealCore() async throws {
+        let expected = try Expected("interop")
+        let screen = FakeScreen()
+        let presenter = AppServices.shared.newPresenter()
+        presenter.attach(screen)
+
+        presenter.open(FileSource(url: try Fixtures.url("interop/01-inicial.slines"), ownFolders: []))
+        try await wait { presenter.state.screen == .result }
+        #expect(presenter.state.report?.receiptId == expected.receiptId)
+        #expect(screen.rendered.map(\.notice).contains(.working))
+
+        presenter.reference(expected.receiptId)
+        presenter.compare()
+        try await wait { presenter.state.comparison.status != Comparison.Status.none }
+        #expect(presenter.state.comparison.status == .matched)
+
+        presenter.home()
+        presenter.reference(expected.receiptId)
+        #expect(presenter.state.screen == .home && presenter.state.report == nil)
+        let forgotten = try AppServices.shared.coreQueue.sync {
+            Comparison.parse(try engine.compare(expected.receiptId))
+        }
+        #expect(forgotten.status == .unavailable)
+        presenter.close()
+    }
+
+    @MainActor
+    private func wait(_ done: @MainActor () -> Bool) async throws {
+        for _ in 0..<500 where !done() {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(done(), "El núcleo no contestó a tiempo")
+    }
+}

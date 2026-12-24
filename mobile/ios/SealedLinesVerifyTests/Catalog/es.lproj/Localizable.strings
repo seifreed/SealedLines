@@ -1,0 +1,7 @@
+/* Catálogo de prueba, solo para las pruebas de `Catalog`: no es el de la aplicación. */
+"home_title" = "Comprobar una entrega";
+"scan_progress" = "Tramas recibidas: %1$d de %2$d";
+"error_code" = "Código: %1$s";
+"line_revealed" = "Posición %1$d · %2$s";
+"lines_summary" = "%1$s y %2$s.";
+"marked_character" = "carácter invisible %1$@";
