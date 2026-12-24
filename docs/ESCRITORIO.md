@@ -85,6 +85,7 @@ Cada acción devuelve una proyección `View`: `mode`, `locked`, `screen`, `notic
 | `case.previous[]` | «Pedir el anterior» de cada línea visible del lector: `position`, `status` (`eligible`, `start`, `visible`) y `request`, la posición que se pediría o nulo si el núcleo no aceptaría la petición. |
 | `case.cancellable`, `case.reactivable` | Posiciones de `requests` cuya petición se puede cancelar o reactivar ahora. |
 | `case.operation_kinds` | Qué es cada salida de `operations`, por su nombre: `initial`, `request` o `grant`. |
+| `case.retryable` | Salidas de `operations`, por su nombre, que se pueden exportar otra vez ahora: la misma regla que aplican `retry` y `commit` (decisión 0034). |
 | `demo.authorized`, `demo.proposed` | Lo que el ejemplo ficticio señala en cada paso: las posiciones ya entregadas mientras la fuente decide y la posición pedida desde que se pide. |
 | `demo.phase`, `demo.script` | La etapa del ejemplo por su nombre (`delivered`, `requested`, `granted`) y las posiciones que nombran sus textos: `delivered`, `requested` y `withheld`. |
 
