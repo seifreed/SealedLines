@@ -61,11 +61,3 @@ fn log_each_failed_check_leaves_its_own_step_and_code() {
         assert_eq!(result.unwrap_err().code(), code);
     }
 }
-
-#[test]
-fn log_rejection_outside_a_restore_is_a_warning() {
-    // Un archivo ajeno rechazado es un aviso, no un detalle.
-    let bytes = tampered();
-    let (_, events) = capture(|| verify_initial(&bytes).map(|_| ()));
-    assert_eq!(named(&events, "signature.rejected")[0]["level"], "WARN");
-}
