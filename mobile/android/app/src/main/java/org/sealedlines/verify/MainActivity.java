@@ -9,6 +9,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.WindowManager;
+import android.view.autofill.AutofillManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.TextView;
@@ -59,6 +60,21 @@ public final class MainActivity extends Activity implements Presenter.View {
         }
     }
 
+    /**
+     * Esta ventana no tiene servicio de autorrelleno, igual que en un
+     * dispositivo sin él. Nada de lo que enseña se rellena solo, y una sesión
+     * de autorrelleno (también la del «autorrelleno aumentado», que se abre al
+     * tocar un campo aunque esté marcado como no importante) entrega al
+     * servicio de otra aplicación la estructura de la pantalla con su texto:
+     * el recibo y los mensajes revelados. Sin gestor, ninguna vista la abre.
+     */
+    @Override
+    public Object getSystemService(String name) {
+        return name.equals(getSystemServiceName(AutofillManager.class))
+                ? null
+                : super.getSystemService(name);
+    }
+
     @Override
     public Object onRetainNonConfigurationInstance() {
         return presenter;
@@ -94,7 +110,7 @@ public final class MainActivity extends Activity implements Presenter.View {
         super.onDestroy();
         presenter.detach();
         if (!isChangingConfigurations()) {
-            presenter.home();
+            presenter.close();
         }
     }
 

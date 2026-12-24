@@ -15,6 +15,11 @@ import java.util.function.Consumer;
  * cotejar y el resultado del cotejo. La referencia y su resultado vienen
  * siempre juntos del estado, así que lo que se lee al lado del campo es de lo
  * que hay escrito en él, también después de girar la pantalla.
+ *
+ * <p>Lo que enseña solo está en sus vistas mientras el veredicto está delante:
+ * {@link #clear()} no deja en ellas ni el recibo ni la referencia escrita, y un
+ * veredicto que no es una entrega comprobada tampoco conserva el recibo del
+ * anterior.
  */
 final class ReportView {
     private final View pane;
@@ -58,6 +63,24 @@ final class ReportView {
         Labels.set(this.<TextView>find(R.id.compare_status), Texts.comparison(comparison));
     }
 
+    /**
+     * El veredicto deja de estar delante: las vistas, que solo se ocultan, no
+     * se quedan con nada de él. Llamarlo otra vez no cambia nada.
+     */
+    void clear() {
+        if (shown == null) {
+            return;
+        }
+        shown = null;
+        this.<TextView>find(R.id.verdict).setText("");
+        this.<TextView>find(R.id.verdict_body).setText("");
+        this.<TextView>find(R.id.verdict_code).setText("");
+        pane.setAccessibilityPaneTitle(null);
+        clearReceipt();
+        showReference("");
+        Labels.set(this.<TextView>find(R.id.compare_status), null);
+    }
+
     /** Deja en el campo la referencia del estado, sin mover el cursor si ya está. */
     private void showReference(String reference) {
         EditText input = find(R.id.reference_input);
@@ -74,6 +97,9 @@ final class ReportView {
         boolean verified = report.status == Report.Status.VERIFIED;
         find(R.id.verified).setVisibility(verified ? View.VISIBLE : View.GONE);
         code.setVisibility(View.GONE);
+        if (!verified) {
+            clearReceipt();
+        }
         switch (report.status) {
             case VERIFIED:
                 verdict.setText(R.string.verified_title);
@@ -93,6 +119,13 @@ final class ReportView {
         }
         pane.setAccessibilityPaneTitle(verdict.getText());
         pane.scrollTo(0, 0);
+    }
+
+    /** Sin referencia del recibo, sin posiciones y sin su recuento. */
+    private void clearReceipt() {
+        this.<TextView>find(R.id.reference).setText("");
+        this.<ViewGroup>find(R.id.lines).removeAllViews();
+        this.<TextView>find(R.id.lines_summary).setText("");
     }
 
     private void showReceipt(Report report) {
