@@ -19,6 +19,7 @@ use super::vault::{self, Mode};
 use rusqlite::{Connection, OpenFlags};
 use sealedlines_app::{phrase::Phrase, ports::GuardUnsaved};
 use std::{
+    fmt::Write as _,
     fs::OpenOptions,
     path::{Path, PathBuf},
     time::SystemTime,
@@ -40,17 +41,24 @@ fn guard_path(store: &Path) -> PathBuf {
     store.with_added_extension(GUARD_EXTENSION)
 }
 
+/// Bytes de una clave en bruto de SQLCipher.
+const RAW_KEY_BYTES: usize = 32;
+
 /// Clave en bruto para el registro sin frase: los 64 dígitos hexadecimales
 /// que SQLCipher usa sin derivación, así que crearlo no cuesta lo que una
-/// frase. Son dos UUID v4 del generador del sistema: 244 bits aleatorios (cada
-/// uno lleva 6 bits fijos de versión y variante), de sobra para una clave que
-/// nadie conoce y que se descarta al terminar.
-fn random_key() -> Zeroizing<String> {
-    Zeroizing::new(format!(
-        "x'{}{}'",
-        uuid::Uuid::new_v4().simple(),
-        uuid::Uuid::new_v4().simple()
-    ))
+/// frase. Sale del generador del sistema, nadie la conoce y se descarta al
+/// terminar.
+fn random_key() -> Result<Zeroizing<String>, GuardError> {
+    let mut bytes = Zeroizing::new([0u8; RAW_KEY_BYTES]);
+    getrandom::fill(bytes.as_mut_slice()).map_err(|_| GuardError::Entropy)?;
+    let mut key = Zeroizing::new(String::with_capacity(RAW_KEY_BYTES * 2 + 3));
+    key.push_str("x'");
+    for byte in bytes.iter() {
+        // Escribir en un `String` no falla; el error solo existe en la firma.
+        write!(key, "{byte:02x}").map_err(|_| GuardError::Entropy)?;
+    }
+    key.push('\'');
+    Ok(key)
 }
 
 /// Motivo por el que no se escribió el registro de guarda. No se registra:
@@ -62,6 +70,8 @@ enum GuardError {
     File,
     /// El motor no aceptó la clave o no escribió el registro.
     Engine,
+    /// El sistema no dio azar para la clave que nadie conoce.
+    Entropy,
 }
 impl From<std::io::Error> for GuardError {
     fn from(_: std::io::Error) -> Self {
@@ -120,6 +130,12 @@ fn write_guard(store: &Path, key: &str) -> Result<(), GuardError> {
     Ok(())
 }
 
+/// Escribe el registro de guarda cifrado con una clave que nadie conoce:
+/// ninguna frase lo abre.
+fn write_unopenable_guard(store: &Path) -> Result<(), GuardError> {
+    write_guard(store, &random_key()?)
+}
+
 /// Garantiza que el registro existe y renueva su fecha de modificación, para
 /// que esa fecha no señale cuándo se configuró algo. Es un esfuerzo razonable:
 /// si falla, el almacén funciona igual.
@@ -127,7 +143,7 @@ pub(crate) fn ensure_guard(store: &Path) {
     let name = guard_path(store);
     if !std::fs::symlink_metadata(&name).is_ok_and(|m| m.file_type().is_file()) {
         let _ = std::fs::remove_file(&name);
-        let _ = write_guard(store, &random_key());
+        let _ = write_unopenable_guard(store);
         return;
     }
     if let Ok(file) = OpenOptions::new().write(true).open(&name) {
@@ -146,7 +162,7 @@ pub(crate) fn guard_opens(store: &Path, phrase: &Phrase) -> bool {
 pub(crate) fn set_guard(store: &Path, phrase: Option<&Phrase>) -> Result<(), GuardUnsaved> {
     let written = match phrase {
         Some(phrase) => write_guard(store, phrase.as_str()),
-        None => write_guard(store, &random_key()),
+        None => write_unopenable_guard(store),
     };
     written.map_err(|_| GuardUnsaved)
 }
