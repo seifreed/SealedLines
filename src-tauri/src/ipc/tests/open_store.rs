@@ -1,28 +1,8 @@
 //! Con un almacén real abierto: la revocación que llega con el candado
 //! ocupado se aplica en cuanto queda libre, y un controlador envenenado no
 //! impide bloquear ni borrar.
-use super::super::*;
-use super::shared_over;
+use super::*;
 use crate::test_support::scratch;
-use std::path::Path;
-
-/// Frase sintética del almacén de estas pruebas.
-const PHRASE: &str = "frase sintética de pruebas ipc";
-
-/// Una acción tal como llega de la interfaz.
-fn action(json: &str) -> Action {
-    serde_json::from_str(json).unwrap()
-}
-
-/// Estado compartido con el almacén de la fuente recién creado y abierto.
-fn unlocked(root: &Path) -> Arc<Shared> {
-    let shared = Arc::new(shared_over(root.to_owned()));
-    run_action(&shared, action(r#"{"type":"select_mode","mode":"source"}"#)).unwrap();
-    let unlock = format!(r#"{{"type":"unlock","phrase":"{PHRASE}","confirmation":"{PHRASE}"}}"#);
-    let view = run_action(&shared, action(&unlock)).unwrap();
-    assert!(!view.locked);
-    shared
-}
 
 /// Deja envenenado el candado del controlador, como un fallo a media acción.
 fn poison(shared: &Arc<Shared>) {
@@ -34,12 +14,6 @@ fn poison(shared: &Arc<Shared>) {
     })
     .join();
     assert!(shared.controller.is_poisoned());
-}
-
-/// El almacén sigue abierto dentro del controlador, envenenado o no.
-fn store_is_open(shared: &Shared) -> bool {
-    let mut controller = shared.controller.lock().unwrap_or_else(|e| e.into_inner());
-    !controller.view().locked
 }
 
 /// La revocación llega con una operación en curso y ninguna acción la sigue:
@@ -97,15 +71,6 @@ fn poisoned_controller_refuses_everything_else_and_closes_the_store() {
     let refused = run_action(&shared, action(r#"{"type":"list","page":0}"#));
     assert_eq!(refused.err(), Some(Rejection::ControllerPoisoned));
     assert!(!store_is_open(&shared));
-}
-
-/// Almacén abierto con el lector de códigos en pantalla y la cámara concedida.
-fn scanning(root: &Path) -> Arc<Shared> {
-    let shared = unlocked(root);
-    let view = run_action(&shared, action(r#"{"type":"scan_start"}"#)).unwrap();
-    assert!(reader_open(&view));
-    assert!(shared.reader_is_open());
-    shared
 }
 
 /// Auditoría 6, hallazgo 6: una acción rechazada por el controlador

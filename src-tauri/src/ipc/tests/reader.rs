@@ -1,6 +1,5 @@
 //! El permiso de cámara sigue al lector del núcleo y se retira al revocar.
-use super::super::*;
-use super::shared_over;
+use super::*;
 use crate::test_support::scratch;
 
 struct NoDialogs;

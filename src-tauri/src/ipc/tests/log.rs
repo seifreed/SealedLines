@@ -1,6 +1,6 @@
 //! Lo que el adaptador deja en el registro: motivos, avisos y su componente, sin redactar
 //! porque solo son palabras fijas.
-use super::super::*;
+use super::*;
 use crate::test_support::logged_json;
 use sealedlines_diagnostics::testing::{capture, named};
 
@@ -17,9 +17,8 @@ const REASONS: [&str; 8] = [
 
 #[test]
 fn revocation_reasons_are_fixed_words() {
-    let reasons = REASONS;
     assert_eq!(
-        reasons,
+        REASONS,
         [
             "window_closed",
             "suspend",
@@ -35,9 +34,8 @@ fn revocation_reasons_are_fixed_words() {
 
 #[test]
 fn each_revocation_reason_is_logged_unredacted() {
-    let reasons = REASONS;
     let ((), events) = capture(|| {
-        for reason in reasons {
+        for reason in REASONS {
             log_revoke(reason, RevokeLock::Locked);
         }
     });
@@ -45,7 +43,7 @@ fn each_revocation_reason_is_logged_unredacted() {
         .iter()
         .map(|event| event["reason"].as_str().unwrap().to_owned())
         .collect();
-    assert_eq!(logged, reasons);
+    assert_eq!(logged, REASONS);
     let text = logged_json(&events);
     assert!(!text.contains("[redacted]"), "{text}");
 }

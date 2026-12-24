@@ -9,6 +9,8 @@ use std::{
 /// Motivos por los que se revoca la sesión. Son identificadores fijos: lo único
 /// que llega al registro sobre la causa de un bloqueo.
 pub(crate) mod reason {
+    use std::time::Duration;
+
     pub(crate) const WINDOW_CLOSED: &str = "window_closed";
     pub(crate) const SUSPEND: &str = "suspend";
     /// La sesión o la pantalla se bloquearon.
@@ -16,7 +18,7 @@ pub(crate) mod reason {
     /// La sesión dejó de ser la activa: otra persona puede usar el equipo.
     pub(crate) const SESSION_INACTIVE: &str = "session_inactive";
     pub(crate) const MONITOR_LOST: &str = "monitor_lost";
-    /// La persona cierra la sesión o apaga el equipo (macOS y Windows).
+    /// La persona cierra la sesión o apaga el equipo (aviso de Windows).
     pub(crate) const SESSION_END: &str = "session_end";
     /// Todas las pantallas se apagaron (macOS y Windows).
     #[cfg(any(target_os = "macos", target_os = "windows", test))]
@@ -26,21 +28,54 @@ pub(crate) mod reason {
     #[cfg(any(target_os = "macos", target_os = "windows", test))]
     pub(crate) const POWER_MONITOR: &str = "power_monitor";
 
-    /// El sistema espera a la aplicación antes de seguir con lo que motiva
-    /// la revocación: va a suspender o a cerrar la sesión. Solo entonces
-    /// merece la pena aguardar a que termine una acción en curso.
-    pub(crate) fn system_waits(reason: &str) -> bool {
-        matches!(reason, SUSPEND | SESSION_END)
+    /// Sistema cuyos plazos rigen la espera de una revocación.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(crate) enum Host {
+        /// Windows: el aviso de suspensión dispone de unos dos segundos, de
+        /// los que el monitor reserva segundo y medio a la respuesta, y el
+        /// cierre de sesión se retiene tres.
+        Windows,
+        /// Linux y macOS. logind concede por omisión cinco segundos a un
+        /// retraso de suspensión; macOS no espera a nadie, y aguardar ahí
+        /// solo aprovecha lo que el equipo tarde en dormirse.
+        Other,
+    }
+
+    /// El sistema para el que se compiló la aplicación.
+    pub(crate) const HOST: Host = if cfg!(target_os = "windows") {
+        Host::Windows
+    } else {
+        Host::Other
+    };
+
+    /// Espera fuera de Windows: por debajo de los cinco segundos de logind.
+    const PATIENCE: Duration = Duration::from_secs(3);
+    /// Espera en Windows antes de suspender: lo que queda del aviso deja
+    /// contestarlo a tiempo.
+    const WINDOWS_SUSPEND_PATIENCE: Duration = Duration::from_secs(1);
+    /// Espera en Windows antes de cerrar la sesión: la respuesta sale un
+    /// segundo antes de que el sistema deje de retenerla.
+    const WINDOWS_SESSION_END_PATIENCE: Duration = Duration::from_secs(2);
+
+    /// Cuánto se aguarda a que una acción en curso suelte el controlador,
+    /// si el motivo merece aguardar: solo cuando el sistema espera a la
+    /// aplicación antes de seguir, porque va a suspender o a cerrar la
+    /// sesión. Ninguna acción espera a una persona con el candado tomado:
+    /// lo más largo es derivar la clave al abrir un almacén. El plazo queda
+    /// siempre por debajo del que `host` concede; agotarlo consta como
+    /// `session.revoke_pending`.
+    pub(crate) fn patience(reason: &str, host: Host) -> Option<Duration> {
+        match (reason, host) {
+            (SUSPEND, Host::Windows) => Some(WINDOWS_SUSPEND_PATIENCE),
+            (SESSION_END, Host::Windows) => Some(WINDOWS_SESSION_END_PATIENCE),
+            (SUSPEND | SESSION_END, Host::Other) => Some(PATIENCE),
+            _ => None,
+        }
     }
 }
 
-/// Cuánto se aguarda a que una acción en curso suelte el controlador cuando
-/// el sistema espera a la aplicación para suspender o cerrar la sesión.
-/// Ninguna acción espera a una persona con el candado tomado: lo más largo
-/// es derivar la clave al abrir un almacén. Queda por debajo de los cinco
-/// segundos que logind concede por omisión a un retraso de suspensión.
-pub(super) const SLEEP_PATIENCE: Duration = Duration::from_secs(3);
-/// Cada cuánto se mira si el controlador quedó libre durante esa espera.
+/// Cada cuánto se mira si el controlador quedó libre durante la espera de
+/// una revocación.
 pub(super) const SLEEP_POLL: Duration = Duration::from_millis(20);
 
 /// Qué ocurrió con el candado del controlador al revocar la sesión.
@@ -51,8 +86,8 @@ pub(crate) enum RevokeLock {
     /// Un fallo anterior envenenó el candado; el almacén se cerró igualmente.
     Recovered,
     /// Hay una acción a medias con el controlador tomado: cerrará el almacén
-    /// al terminar, cuando vea la marca `revoked`. Ninguna espera a una
-    /// persona en ese estado.
+    /// antes de soltarlo, cuando vea la marca `revoked`, termine o vaya a
+    /// preguntar. Ninguna espera a una persona en ese estado.
     Busy,
 }
 
