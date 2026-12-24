@@ -250,6 +250,7 @@ Abrir un archivo:
 - [ ] Otra mensajería que use quien prueba (Telegram, Signal, Mensajes). Aplicación y resultado:
 - [ ] Con SealedLines Verify ya abierta y un veredicto a la vista, abrir otro archivo desde otra aplicación sustituye el veredicto. Resultado:
 - [ ] El archivo abierto así no queda copiado en la aplicación: en Archivos > En mi iPhone no aparece una carpeta de SealedLines Verify con él. Resultado:
+- [ ] Durante una grabación o duplicación de pantalla, la tapa no deja pulsar lo que hay debajo, VoiceOver solo lee el nombre de la aplicación y el teclado se retira. Resultado:
 - [ ] Al compartir varios `.slines` a la vez con la aplicación, no abre ninguno, dice que no pudo leer el archivo y no deja copias. Resultado:
 - [ ] Con VoiceOver y un idioma elegido en la aplicación distinto del del sistema, los anuncios suenan en el idioma elegido. Resultado:
 

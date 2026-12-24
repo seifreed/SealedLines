@@ -185,22 +185,39 @@ const RACES = [2, 3].flatMap((length) =>
   ),
 );
 
-it("intercambios: lleguen en el orden que lleguen, las respuestas se pintan en el orden en que se pidieron y gana la última", async () => {
+// Las carreras se reparten en tandas: son más de setecientos montajes, y en
+// una sola prueba no caben en el plazo de un equipo lento o cargado.
+const BATCH = 60;
+const BATCHES = Array.from(
+  { length: Math.ceil(RACES.length / BATCH) },
+  (_, batch) => batch,
+);
+
+it("intercambios: las carreras que se prueban cubren todas las combinaciones", () => {
   expect(RACES.length).toBeGreaterThan(700);
-  for (const { kinds, arrival, probing } of RACES) {
-    const shown = await race(kinds, arrival, probing);
-    const context = `${kinds.join(",")} · llegan ${arrival.join(",")}`;
-    const painted = shown.filter((index) => index !== null);
-    // Nunca se pinta una respuesta más antigua que la que ya está a la vista.
-    expect(painted, context).toEqual([...painted].sort((a, b) => a - b));
-    // Nada anterior a lo último que cierra (bloqueo, salir del modo) pinta.
-    const closing = kinds.findLastIndex(closes);
-    expect(Math.min(...painted), context).toBeGreaterThanOrEqual(closing);
-    // Al final queda la respuesta de lo último que se pidió.
-    expect(shown.at(-1), context).toBe(kinds.length - 1);
-    cleanup();
-  }
+  expect(BATCHES.length * BATCH).toBeGreaterThanOrEqual(RACES.length);
 });
+
+it.each(BATCHES)(
+  "intercambios: lleguen en el orden que lleguen, las respuestas se pintan en el orden en que se pidieron y gana la última (tanda %i)",
+  async (batch) => {
+    const races = RACES.slice(batch * BATCH, (batch + 1) * BATCH);
+    expect(races.length).toBeGreaterThan(0);
+    for (const { kinds, arrival, probing } of races) {
+      const shown = await race(kinds, arrival, probing);
+      const context = `${kinds.join(",")} · llegan ${arrival.join(",")}`;
+      const painted = shown.filter((index) => index !== null);
+      // Nunca se pinta una respuesta más antigua que la que ya está a la vista.
+      expect(painted, context).toEqual([...painted].sort((a, b) => a - b));
+      // Nada anterior a lo último que cierra (bloqueo, salir del modo) pinta.
+      const closing = kinds.findLastIndex(closes);
+      expect(Math.min(...painted), context).toBeGreaterThanOrEqual(closing);
+      // Al final queda la respuesta de lo último que se pidió.
+      expect(shown.at(-1), context).toBe(kinds.length - 1);
+      cleanup();
+    }
+  },
+);
 
 it("intercambios: bloquear retira la vista en el acto y, si el núcleo no responde, sigue vacía y se dice", async () => {
   const { result, answer, fail } = await mount(marked);
