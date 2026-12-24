@@ -121,6 +121,10 @@ impl Questions {
     pub(super) fn withdraw(&mut self) {
         self.open = None;
     }
+    /// La pregunta `serial` sigue abierta.
+    pub(super) fn awaits(&self, serial: u64) -> bool {
+        matches!(self.open, Some((open, _)) if open == serial)
+    }
     /// Lo que dejó a medias la pregunta `serial`, si sigue abierta.
     pub(super) fn take(&mut self, serial: u64) -> Option<Paused> {
         match self.open.take() {

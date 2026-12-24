@@ -245,6 +245,14 @@ impl Controller {
             Err(failure) => self.refused(&span, failure),
         }
     }
+    /// La pregunta de `asking` sigue esperando respuesta: ni se cerró la
+    /// sesión ni otra acción la retiró. Quien comparte el controlador lo
+    /// consulta, con él tomado, justo antes de abrir el diálogo: si ya no se
+    /// espera, [`Controller::resume`] descartaría lo que la persona eligiera
+    /// y no hay por qué preguntarle.
+    pub fn awaits(&self, asking: &Asking) -> bool {
+        self.session.vault.is_some() && self.questions.awaits(asking.serial)
+    }
     /// Comprueba la inactividad, anota la actividad de la persona y atiende
     /// la acción.
     fn start(&mut self, action: Action) -> Result<Progress, Failure> {
