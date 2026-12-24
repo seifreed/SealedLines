@@ -82,7 +82,7 @@ fn issuance_of_more_lines_than_the_largest_bucket_is_a_draft_error() {
 
 /// Una entrega que no supera la comprobación propia no sale: firmar una
 /// posición que el recibo no tiene deja el error y un único evento con el
-/// paso, y el expediente no anota nada.
+/// paso.
 #[test]
 fn delivery_that_fails_its_own_check_is_not_produced() {
     let (source, _, _) = delivered(3, &[3]);

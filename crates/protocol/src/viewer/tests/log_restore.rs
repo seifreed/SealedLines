@@ -33,6 +33,7 @@ fn log_restore_of_a_valid_snapshot_is_one_debug_event_with_counts() {
     let stored = stored.as_slice();
     let (restored, events) = capture(|| ViewerCase::restore(stored));
     assert!(restored.is_ok());
+    assert_eq!(named(&events, "case.restored").len(), 1);
     let event = named(&events, "case.restored")[0];
     assert_eq!(event["level"], "DEBUG");
     assert_eq!(event["entries"], 3);

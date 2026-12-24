@@ -70,6 +70,7 @@ fn request_written_to_a_file_is_the_reserved_one_and_is_marked() {
 fn request_shown_as_codes_is_reserved_and_writes_no_file() {
     let mut desk = Desk::new();
     let (id, position) = (desk.id.clone(), desk.position(1));
+    let files = desk.files.count();
     let result = make_request(&mut desk.viewer_ports(), &id, position, Output::Codes);
     let Ok(ExportResult::Reserved { operation_id, .. }) = result else {
         panic!("La petición debe quedar reservada: {result:?}");
@@ -77,7 +78,7 @@ fn request_shown_as_codes_is_reserved_and_writes_no_file() {
     let outputs = desk.viewer.outputs(&id).unwrap();
     assert_eq!(outputs[0].operation_id, operation_id);
     assert!(!outputs[0].written);
-    assert_eq!(desk.files.contents(Path::new(REQUEST)), None);
+    assert_eq!(desk.files.count(), files);
 }
 
 /// Pedir otra vez la misma posición es la misma petición: la misma salida

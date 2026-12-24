@@ -47,8 +47,8 @@ fn v2_delivery_declaring_another_version_than_its_receipt_is_rejected() {
 
 #[test]
 fn v2_receipt_whose_size_is_not_a_bucket_is_rejected_with_valid_signatures() {
-    // Un recibo v2 cuyo tamaño no es un cubo no cumple el perfil, aunque
-    // todas las firmas sean válidas.
+    // Un recibo v2 cuyo tamaño no es un cubo no tiene la forma del formato,
+    // aunque todas las firmas sean válidas.
     let v1 = source(3);
     let initial = v1.delivery(&[3], None).unwrap();
     let (mut delivery, mut receipt) = signed(&initial);
@@ -81,10 +81,10 @@ fn v2_request_has_no_version_two_and_future_versions_stay_out() {
 }
 
 #[test]
-fn v2_delivery_is_not_incorporated_into_a_v1_case() {
+fn initial_delivery_of_a_v2_receipt_is_not_incorporated_into_a_v1_case() {
     let initial = source(3).delivery(&[3], None).unwrap();
     let v2 = source_v2(3, Some(0));
-    // Una ampliación v2 no se incorpora a un expediente v1 ni al revés.
+    // Es otro recibo: un expediente no cambia de recibo ni de versión.
     let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap());
     let other = v2.delivery(&[3], None).unwrap();
     assert_eq!(viewer.incorporate(&other), Err(Error::ReceiptConflict));

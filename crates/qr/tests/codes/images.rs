@@ -75,13 +75,22 @@ fn qr10_buffer_that_does_not_match_its_dimensions_is_an_image_error() {
     let blank = blank();
     let read = |width, height, luma: &[u8]| Scan::new().image(&QrCodes, width, height, luma);
     assert_eq!(read(320, 240, &blank[1..]), Err(CodeError::Image));
-    assert_eq!(read(0, 0, &[]), Err(CodeError::Image));
-    assert_eq!(read(16, 16, &[0; 256]), Err(CodeError::Image));
     assert_eq!(
         read(usize::MAX, 2, &blank),
         Err(CodeError::Image),
         "desbordamiento"
     );
+}
+
+/// Una imagen cuyo búfer sí casa con sus dimensiones, pero con un lado menor
+/// que el mínimo, tampoco se lee.
+#[test]
+fn qr10_image_with_a_side_below_the_minimum_is_an_image_error() {
+    let read = |width, height, luma: &[u8]| Scan::new().image(&QrCodes, width, height, luma);
+    assert_eq!(read(0, 0, &[]), Err(CodeError::Image));
+    assert_eq!(read(16, 16, &[0; 256]), Err(CodeError::Image));
+    assert_eq!(read(31, 64, &[0; 31 * 64]), Err(CodeError::Image));
+    assert_eq!(read(64, 31, &[0; 64 * 31]), Err(CodeError::Image));
 }
 
 #[test]

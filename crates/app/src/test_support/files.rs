@@ -25,6 +25,10 @@ impl MemoryFiles {
     pub fn fail_next_write(&self, step: WriteStep, kind: std::io::ErrorKind) {
         locked(&self.disk).next_write = Some(WriteFailure { step, kind });
     }
+    /// Cuántos archivos hay escritos.
+    pub fn count(&self) -> usize {
+        locked(&self.disk).files.len()
+    }
     /// Bytes escritos en una ruta, si existe.
     pub fn contents(&self, path: &Path) -> Option<Vec<u8>> {
         locked(&self.disk).files.get(path).cloned()

@@ -51,7 +51,7 @@ fn v2_viewer_sees_the_whole_bucket_and_only_the_delivered_position() {
 
 #[test]
 fn v2_grant_without_a_pending_request_is_rejected() {
-    // Sin petición pendiente la ampliación no entra; con ella, una sola vez.
+    // Sin petición pendiente la ampliación no entra.
     let mut case = case_v2();
     assert_eq!(case.incorporate(GRANT_V2), Err(Error::RequestMismatch));
 }
@@ -70,11 +70,13 @@ fn v2_grant_of_a_pending_request_reveals_the_expected_positions() {
 #[test]
 fn v2_exact_duplicates_of_applied_deliveries_change_nothing() {
     let mut case = case_v2_after_grant();
+    let before = case.snapshot().unwrap();
     assert_eq!(case.incorporate(GRANT_V2), Ok(ImportResult::AlreadyApplied));
     assert_eq!(
         case.incorporate(INITIAL_V2),
         Ok(ImportResult::AlreadyApplied)
     );
+    assert_eq!(*case.snapshot().unwrap(), *before);
 }
 
 #[test]

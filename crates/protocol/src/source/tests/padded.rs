@@ -113,20 +113,18 @@ fn v2_viewer_sees_the_padded_receipt_and_only_the_revealed_message() {
     assert_eq!(viewer.format_version(), 2);
     let visible = viewer.visible_lines();
     assert_eq!(visible.len(), 16);
-    for line in &visible {
-        match line {
+    let revealed: Vec<_> = visible
+        .iter()
+        .filter_map(|line| match line {
             VisibleLine::Revealed {
                 position,
                 alias,
                 text,
-            } => {
-                assert_eq!(*position, first + 2);
-                assert_eq!(alias, "A");
-                assert_eq!(text, "MENSAJE_REVELADO_SINTETICO");
-            }
-            VisibleLine::Private { .. } => {}
-        }
-    }
+            } => Some((*position, alias.as_str(), text.as_str())),
+            VisibleLine::Private { .. } => None,
+        })
+        .collect();
+    assert_eq!(revealed, [(first + 2, "A", "MENSAJE_REVELADO_SINTETICO")]);
 }
 
 /// Una petición sobre relleno es válida para el visor, que no lo distingue,

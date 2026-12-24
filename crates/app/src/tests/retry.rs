@@ -4,7 +4,7 @@
 use super::desk::{Desk, INITIAL, written};
 use crate::{
     AppError, ExportResult, Mode, OperationId, Output, Reservation,
-    ports::{AnyStore, CodeDrawer, Exchange, ViewerStore as _},
+    ports::{AnyStore, CaseIndex as _, CodeDrawer, Exchange, ViewerStore as _},
     request::cancel_request,
     retry::{RetryPreview, preview_retry, reserved_codes, retry_export},
     test_support::MemoryStore,
@@ -142,6 +142,8 @@ fn retry_writes_the_reserved_bytes_again_in_either_mode() {
 #[test]
 fn retry_as_codes_leaves_the_output_reserved_and_writes_no_file() {
     let mut desk = Desk::new();
+    let outputs = desk.source.outputs(&desk.id).unwrap();
+    let files = desk.files.count();
     let result = retry(
         &mut desk,
         Mode::Source,
@@ -155,6 +157,8 @@ fn retry_as_codes_leaves_the_output_reserved_and_writes_no_file() {
             operation_id: OperationId::initial(),
         })
     );
+    assert_eq!(desk.source.outputs(&desk.id).unwrap(), outputs);
+    assert_eq!(desk.files.count(), files);
 }
 
 /// Almacén del lector con el expediente de la mesa y, reservados bajo el

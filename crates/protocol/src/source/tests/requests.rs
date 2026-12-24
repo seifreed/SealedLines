@@ -56,7 +56,9 @@ fn grant_incorporated_twice_changes_nothing_the_second_time() {
     let request = viewer.make_request(2, &mut TestEntropy).unwrap();
     let grant = grant_of(&mut source, &request, APPROVE);
     assert_eq!(viewer.incorporate(&grant), Ok(ImportResult::Applied));
+    let once = viewer.snapshot().unwrap();
     assert_eq!(viewer.incorporate(&grant), Ok(ImportResult::AlreadyApplied));
+    assert_eq!(*viewer.snapshot().unwrap(), *once);
     assert!(matches!(
         viewer.visible_lines()[0],
         VisibleLine::Private { .. }
@@ -122,8 +124,8 @@ fn v14_request_id_cannot_be_reused_after_restoring_the_source() {
 }
 
 /// Lector con el 3 entregado y las ampliaciones del 1 y del 2 concedidas en
-/// ese orden inverso. Devuelve además la entrega inicial, la ampliación del
-/// 2 y su petición.
+/// ese orden inverso. Devuelve además la entrega inicial, las ampliaciones
+/// del 1 y del 2 y la petición del 2.
 fn two_grants() -> (SourceCase, ViewerCase, [Vec<u8>; 4]) {
     let (mut source, mut viewer, initial) = delivered(3, &[3]);
     let request_one = viewer.make_request(1, &mut TestEntropy).unwrap();
@@ -152,13 +154,13 @@ fn grants_are_incorporated_in_any_order() {
 /// cambiar lo que el lector tiene.
 #[test]
 fn delivery_reusing_the_request_of_another_position_changes_nothing() {
-    let (source, mut viewer, [_, grant_one, grant_two, request_two]) = two_grants();
-    viewer.incorporate(&grant_one).unwrap();
-    viewer.incorporate(&grant_two).unwrap();
-    let before = viewer.visible_lines();
+    let (source, mut viewer, [_, _, _, request_two]) = two_grants();
+    // Las dos peticiones siguen pendientes y sus posiciones privadas: una
+    // entrega que entrase cambiaría el expediente.
+    let before = viewer.snapshot().unwrap();
     let conflict = source
         .delivery(&[1], Some(&request_id(&request_two)))
         .unwrap();
     assert_eq!(viewer.incorporate(&conflict), Err(Error::RequestMismatch));
-    assert!(viewer.visible_lines() == before);
+    assert_eq!(*viewer.snapshot().unwrap(), *before);
 }

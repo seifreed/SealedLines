@@ -2,7 +2,7 @@
 use super::*;
 
 #[test]
-fn v09_signed_selection_mismatch_rejected_without_state_change() {
+fn v09_signed_selection_mismatch_is_rejected() {
     let source = source(3);
     let initial = source.delivery(&[3], None).unwrap();
     let mut envelope: Value = serde_json::from_slice(&initial).unwrap();
@@ -46,12 +46,30 @@ fn initial_with_receipt(edit: impl Fn(&mut Value)) -> Vec<u8> {
     serde_json::to_vec(&json!({"v":1,"kind":"initial","key":source.key,"delivery":outer})).unwrap()
 }
 
+/// La verificación rechaza la entrega en ese paso, con ese error y un
+/// único aviso.
+fn assert_receipt_rejected(bytes: &[u8], step: &str, error: Error) {
+    let (result, events) = capture(|| verify_initial(bytes).map(|_| ()));
+    assert_eq!(result, Err(error), "{step}");
+    let rejected = named(&events, "signature.rejected");
+    assert_eq!(rejected.len(), 1, "{step}");
+    assert_eq!(rejected[0]["level"], "WARN");
+    assert_eq!(rejected[0]["step"], step);
+}
+
+/// El recibo sin alterar, firmado de nuevo por el mismo camino, se verifica:
+/// lo que rechaza a los demás es lo que cada prueba cambia.
+#[test]
+fn v12_receipt_signed_again_without_changes_is_verified() {
+    assert!(verify_initial(&initial_with_receipt(|_| {})).is_ok());
+}
+
 #[test]
 fn v12_receipt_with_a_missing_position_is_rejected() {
     let bytes = initial_with_receipt(|receipt| {
         receipt.as_object_mut().unwrap().remove("m002");
     });
-    assert!(verify_initial(&bytes).is_err());
+    assert_receipt_rejected(&bytes, "receipt_jws", Error::Profile);
 }
 
 #[test]
@@ -59,7 +77,7 @@ fn v12_receipt_with_a_repeated_position_is_rejected() {
     let bytes = initial_with_receipt(|receipt| {
         receipt["m002"] = receipt["m001"].clone();
     });
-    assert!(verify_initial(&bytes).is_err());
+    assert_receipt_rejected(&bytes, "receipt_jws", Error::Profile);
 }
 
 #[test]
@@ -67,7 +85,7 @@ fn v12_receipt_with_a_position_beyond_its_count_is_rejected() {
     let bytes = initial_with_receipt(|receipt| {
         receipt["m004"] = receipt["m003"].clone();
     });
-    assert!(verify_initial(&bytes).is_err());
+    assert_receipt_rejected(&bytes, "receipt_jws", Error::Profile);
 }
 
 #[test]
@@ -75,7 +93,7 @@ fn v12_receipt_with_a_count_above_the_maximum_is_rejected() {
     let bytes = initial_with_receipt(|receipt| {
         receipt["n"] = json!(257);
     });
-    assert!(verify_initial(&bytes).is_err());
+    assert_receipt_rejected(&bytes, "receipt_jws", Error::Format);
 }
 
 #[test]
@@ -86,7 +104,7 @@ fn v12_disclosure_in_a_slot_of_another_name_is_rejected() {
         receipt["m003"] = receipt["m002"].clone();
         receipt["m002"] = third;
     });
-    assert!(verify_initial(&bytes).is_err());
+    assert_receipt_rejected(&bytes, "disclosures", Error::Profile);
 }
 
 /// La comprobación propia de una emisión recién firmada solo puede fallar por

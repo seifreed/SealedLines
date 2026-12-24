@@ -39,7 +39,7 @@ fn list_of_an_empty_store_has_no_entries_and_no_next_page() {
 }
 
 #[test]
-fn list_entry_carries_the_receipt_and_the_label_without_opening_the_case() {
+fn list_entry_carries_the_receipt_and_the_label() {
     let desk = Desk::new();
     let source = list_page(&desk.source, 0).unwrap();
     assert_eq!(source.entries.len(), 1);

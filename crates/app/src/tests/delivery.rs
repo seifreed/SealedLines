@@ -113,7 +113,7 @@ fn delivery_and_request() -> (Vec<u8>, MemoryStore, Vec<u8>) {
 }
 
 /// Qué abre cada modo es una sola regla: la fuente, peticiones; el lector,
-/// entregas y ampliaciones. Lo demás se rechaza sin tocar el almacén.
+/// entregas y ampliaciones. Lo demás se rechaza.
 #[test]
 fn exchange_source_does_not_open_a_delivery() {
     let (initial, _, _) = delivery_and_request();

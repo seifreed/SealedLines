@@ -182,8 +182,13 @@ fn duress_over_overwritten_leftovers_still_opens_an_empty_store() {
     let mut store = open(&gate, Mode::Source, DURESS).unwrap();
     assert!(store.index().list_cases(0).unwrap().is_empty());
     assert!(store.source().is_some());
-    // La frase de coacción ya es la corriente del almacén nuevo.
-    assert!(!gate.guard_matches(Mode::Source, &phrase(DURESS)));
+    // La frase de coacción ya es la corriente del almacén nuevo, y su
+    // guarda se limpió: no vuelve a destruir.
+    assert!(gate.opens(Mode::Source, &phrase(DURESS)));
+    assert_eq!(
+        gate.take_journal().last(),
+        Some(&GateCall::ClearGuard(Mode::Source))
+    );
 }
 
 /// Material que aún puede abrirse sí lo impide, quede donde quede: no se
@@ -210,6 +215,11 @@ fn duress_over_leftovers_in_the_place_of_the_new_store_does_not_open() {
     assert_eq!(
         open(&gate, Mode::Source, DURESS).err(),
         Some(AppError::Vault(VaultError::Open))
+    );
+    // Lo último que se pidió, y lo que falló, fue crear el almacén nuevo.
+    assert_eq!(
+        gate.take_journal().last(),
+        Some(&GateCall::Create(Mode::Source))
     );
 }
 

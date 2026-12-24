@@ -86,7 +86,7 @@ fn projection_position_check_rejects_outside_and_exposed_positions() {
 
 #[test]
 fn projection_pending_and_cancelled_requests_decide_what_each_action_accepts() {
-    // Una pendiente, una cancelada y una satisfecha.
+    // Dos pendientes y una cancelada.
     let (_, viewer, _) = with_pending_and_cancelled();
     assert_eq!(
         viewer.request_states(),

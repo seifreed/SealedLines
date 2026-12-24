@@ -78,7 +78,17 @@ fn discarded_events_are_reported_by_another_callsite_after_the_window() {
     });
     let events = events_of(&lines);
     assert_eq!(named(&events, "storm.a").len(), 5);
-    assert_eq!(named(&events, "log.suppressed")[0]["suppressed"], 45);
+    let notice = named(&events, "log.suppressed");
+    assert_eq!(notice.len(), 1);
+    assert_eq!(notice[0]["suppressed"], 45);
+    // Lo recoge el otro punto de emisión, antes de su propio evento, y no el
+    // cierre del registro, que lo dejaría al final.
+    let names: Vec<_> = events
+        .iter()
+        .filter_map(|event| event["event_name"].as_str())
+        .filter(|name| *name != "storm.a")
+        .collect();
+    assert_eq!(names, ["log.suppressed", "otro.punto"]);
 }
 
 /// Si no llega ningún otro evento, se notifica al cerrar el registro.

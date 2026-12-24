@@ -23,7 +23,7 @@ fn imp14_review_without_every_confirmation_is_not_accepted() {
 }
 
 #[test]
-fn imp14_changing_the_source_bytes_does_not_alter_the_snapshot() {
+fn imp14_session_reviews_what_it_parsed_after_the_source_bytes_change() {
     let mut bytes = lines(3).into_bytes();
     let mut session = ImportSession::parse(&bytes).unwrap();
     bytes.fill(b'X');

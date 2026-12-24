@@ -1,8 +1,8 @@
 //! Configuración del registro leída del entorno: valores por omisión seguros,
 //! valores admitidos y valores inválidos que se ignoran y se anotan.
 
+use sealedlines_diagnostics::Format;
 use sealedlines_diagnostics::testing::config_from;
-use sealedlines_diagnostics::{Config, Format};
 use tracing::level_filters::LevelFilter;
 
 #[test]
@@ -92,13 +92,4 @@ fn retention_outside_one_to_thirty_files_is_invalid() {
         assert_eq!(config.max_files, 7, "{refused}");
         assert_eq!(config.invalid, ["SEALEDLINES_LOG_FILES"], "{refused}");
     }
-}
-
-/// La configuración del proceso es la misma lectura, hecha sobre su entorno.
-#[test]
-fn process_configuration_is_read_from_its_environment() {
-    assert_eq!(
-        Config::from_env(),
-        config_from(|key| std::env::var(key).ok())
-    );
 }

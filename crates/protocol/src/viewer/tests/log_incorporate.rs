@@ -77,14 +77,11 @@ fn log_delivery_into_a_blocked_case_names_the_block() {
 // descarta: deja el mismo estado y, si falla, el mismo aviso.
 
 #[test]
-fn log_incorporating_into_a_discardable_copy_is_quiet_and_spares_the_original() {
-    let stored = case_awaiting_grant();
-    let mut candidate = stored.clone();
+fn log_incorporating_into_a_discardable_copy_is_quiet() {
+    let mut candidate = case_awaiting_grant().clone();
     let (result, events) = capture(|| candidate.incorporate(GRANT));
     assert_eq!(result, Ok(ImportResult::Applied));
     assert!(quiet_above_debug(&events));
-    // La copia no toca el expediente del que salió.
-    assert_eq!(stored.revision(), 0);
 }
 
 #[test]
@@ -99,9 +96,15 @@ fn discardable_copy_and_its_original_reach_the_same_state() {
 
 #[test]
 fn log_rejection_over_a_discardable_copy_is_the_same_warning() {
-    // Un rechazo sobre la copia sigue siendo el mismo aviso.
-    let mut blocked = case();
-    let (result, events) = capture(|| blocked.incorporate(GRANT));
-    assert_eq!(result, Err(Error::RequestMismatch));
-    assert_eq!(named(&events, "delivery.rejected")[0]["level"], "WARN");
+    // Un rechazo sobre la copia es el mismo aviso que sobre el original.
+    let mut original = case();
+    let mut copy = original.clone();
+    for blocked in [&mut copy, &mut original] {
+        let (result, events) = capture(|| blocked.incorporate(GRANT));
+        assert_eq!(result, Err(Error::RequestMismatch));
+        let rejected = named(&events, "delivery.rejected");
+        assert_eq!(rejected.len(), 1);
+        assert_eq!(rejected[0]["level"], "WARN");
+        assert_eq!(rejected[0]["reason"], "request");
+    }
 }

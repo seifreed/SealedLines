@@ -65,8 +65,7 @@ fn v2_requests_are_the_same_v1_document_even_over_filler() {
 }
 
 /// Recibo sintético de la versión dada que declara `n` posiciones y trae
-/// `slots`. Si no se pudiera serializar, los bytes vacíos no se leen como
-/// recibo y la prueba falla.
+/// `slots`.
 fn receipt(version: u64, n: u64, slots: u64) -> Vec<u8> {
     let mut value = serde_json::Map::new();
     value.insert("v".into(), version.into());
@@ -85,7 +84,7 @@ fn receipt(version: u64, n: u64, slots: u64) -> Vec<u8> {
             serde_json::json!({"_sd":[BASE64_URL_SAFE_NO_PAD.encode(bytes)]}),
         );
     }
-    serde_json::to_vec(&value).unwrap_or_default()
+    serde_json::to_vec(&value).unwrap()
 }
 
 #[test]
@@ -118,7 +117,7 @@ fn v2_receipt_missing_positions_of_its_bucket_is_a_profile_error() {
 
 #[test]
 fn v1_receipt_of_its_real_size_is_still_read() {
-    // La v1 no cambia y las versiones desconocidas siguen fuera.
+    // La v1 no cambia.
     assert!(read_document(Document::Receipt, &receipt(1, 3, 3)).is_ok());
 }
 

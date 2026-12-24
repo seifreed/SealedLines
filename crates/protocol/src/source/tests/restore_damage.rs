@@ -1,6 +1,8 @@
-//! Restaurar un expediente de emisión cuya instantánea está dañada en lo que
-//! no son sus ampliaciones: la revisión, la clave, la emisión completa y la
-//! entrega inicial. Cada daño es un fallo de integridad con su paso.
+//! Restaurar un expediente de emisión cuya instantánea está dañada: la
+//! revisión, la clave, la emisión completa, la entrega inicial, una
+//! ampliación ilegible y el historial. Cada daño es un fallo de integridad
+//! con su paso. Las ampliaciones que no concuerdan con el recibo están en
+//! `restore_rejections`.
 use super::restore_rejections::{assert_restore_fails, damaged, granted_source};
 use super::*;
 

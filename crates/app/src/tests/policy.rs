@@ -9,10 +9,12 @@ use crate::{
     policy::{
         Activity, AutoLock, CLOCK_SLACK, Consent, IDLE_LIMIT, TICKET_LIFETIME, TicketRefusal,
     },
+    ports::WriteStep,
     session::{Access, open_or_create},
     test_support::{FakeClock, FakeWatch, GateCall, MemoryGate},
 };
 use sealedlines_diagnostics::testing::{capture, named};
+use sealedlines_protocol::Error;
 use std::{path::Path, time::Duration};
 use zeroize::Zeroizing;
 
@@ -189,6 +191,7 @@ fn ticket_refusal_is_one_warning_with_its_reason() {
     let (_, events) = capture(|| consent.redeem("otra", &clock));
     let rejected = named(&events, "consent.ticket_rejected");
     assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["level"], "WARN");
     assert_eq!(rejected[0]["reason"], "mismatch");
 }
 
@@ -235,7 +238,9 @@ fn refusal_without_a_session_watch_is_one_warning() {
     watch.set(false);
     let access = Access::over(&gate, &watch);
     let (_, events) = capture(|| open_or_create(&access, Mode::Source, phrase(), None).is_err());
-    assert_eq!(named(&events, "session.monitor_unavailable").len(), 1);
+    let refused = named(&events, "session.monitor_unavailable");
+    assert_eq!(refused.len(), 1);
+    assert_eq!(refused[0]["level"], "WARN");
 }
 
 /// Trabajo previo con un borrador de tres mensajes ofrecido.
@@ -253,6 +258,9 @@ fn draft_is_emitted_once_the_delivery_is_committed() {
     let mut drafting = drafted();
     let (source, preview) = bench.reviewed();
     let output = Output::File(Path::new("/intercambio/emitida.slines"));
+    bench
+        .files
+        .fail_next_write(WriteStep::Write, std::io::ErrorKind::StorageFull);
     let result = commit_initial(
         &mut bench.ports(),
         &mut drafting,
@@ -261,7 +269,7 @@ fn draft_is_emitted_once_the_delivery_is_committed() {
         output,
         false,
     );
-    assert!(matches!(result, Ok(ExportResult::Written { .. })));
+    assert!(matches!(result, Ok(ExportResult::Pending { .. })));
     assert!(drafting.draft().is_err());
 }
 
@@ -281,6 +289,6 @@ fn draft_survives_a_refused_delivery() {
         output,
         false,
     );
-    assert!(result.is_err());
+    assert_eq!(result, Err(AppError::Protocol(Error::StalePreview)));
     assert!(drafting.draft().is_ok());
 }

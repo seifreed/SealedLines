@@ -43,6 +43,12 @@ fn denying_a_request_issues_nothing_and_is_remembered() {
     let preview = source.preview_request_now(&request).unwrap();
     assert!(!preview.previously_denied());
     assert_eq!(source.decide_now(preview, Decision::Deny), Ok(None));
+    // Nada firmado: no hay ampliación de esa petición que volver a sacar.
+    assert!(source.grants.is_empty());
+    assert_eq!(
+        source.retry_export(Some(&request_id(&request))),
+        Err(Error::RequestMismatch)
+    );
     assert!(
         source
             .preview_request_now(&request)

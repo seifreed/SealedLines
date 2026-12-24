@@ -11,7 +11,7 @@ use crate::{
 use std::sync::{Arc, Mutex};
 use zeroize::Zeroizing;
 
-/// Un almacén creado: su frase, su contenido y su registro de guarda.
+/// Un almacén creado: su frase y su contenido.
 struct Created {
     phrase: Phrase,
     store: MemoryStore,
