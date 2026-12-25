@@ -562,6 +562,8 @@ struct MountedTests {
             mounted.stage.openAndVerify()
             let title = mounted.shell.catalog.text(.again)
             try await Mounted.painted(window) { Mounted.button(title, in: window) != nil }
+            // Con un recibo a la vista la acción principal es cotejar, no esta.
+            #expect(Mounted.button(title, in: window)?.configuration?.baseBackgroundColor == Theme.brandTextColor)
 
             try Mounted.press(Mounted.button(title, in: window))
             mounted.stage.settle()
@@ -785,6 +787,21 @@ struct MountedTests {
             #expect(!previews.asked.isEmpty && previews.asked.allSatisfy { $0 === camera })
             #expect(shown.first?.backgroundColor == .black)
             #expect(shown.first.map { $0.bounds.width > 0 && $0.bounds.height > 0 } == true)
+            // La imagen, de 16:9, va a un lado con la pantalla apaisada y encima de
+            // «Cancelar», girada, de pie; nunca ocupa más de lo que le toca.
+            let image = try #require(shown.first.map { $0.convert($0.bounds, to: nil) })
+            let cancel = try #require(Mounted.button(mounted.shell.catalog.text(.scanCancel), in: window))
+            let button = cancel.convert(cancel.bounds, to: nil)
+            if size.width > size.height {
+                #expect(abs(image.width / image.height - 16.0 / 9.0) < 0.01)
+                #expect(image.maxX <= button.minX)
+                #expect(abs(button.width - (size.width * 0.45 - 40)) < 1)
+            } else {
+                #expect(abs(image.width / image.height - 9.0 / 16.0) < 0.01)
+                #expect(image.maxY <= button.minY)
+                #expect(image.height <= size.height * 0.55 + 1)
+                #expect(button.width == 350)
+            }
 
             try Mounted.press(Mounted.button(mounted.shell.catalog.text(.scanCancel), in: window))
             try await Mounted.painted(window) { Mounted.find(MarkedPreview.self, in: window).isEmpty }
@@ -943,6 +960,9 @@ struct MountedTests {
 
             #expect(mounted.shell.state.report?.status == .rejected)
             #expect(Mounted.find(SensitiveTextView.self, in: window).isEmpty)
+            // Sin recibo, lo único que queda por hacer es comprobar otra: es la acción principal.
+            let again = Mounted.button(mounted.shell.catalog.text(.again), in: window)
+            #expect(again?.configuration?.baseBackgroundColor == Theme.brandColor)
         }
 
         /// Al salir del veredicto sus vistas se destruyen, y con ellas el recibo
