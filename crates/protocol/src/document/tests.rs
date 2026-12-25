@@ -228,12 +228,15 @@ fn log_nested_rejection_is_reported_by_the_innermost_document() {
 }
 #[test]
 fn log_compact_without_its_three_segments_is_rejected_once_naming_them() {
-    let (result, events) = capture(|| read_compact("a.b").map(|_| ()));
-    assert_eq!(result, Err(Error::Format));
-    assert_eq!(events.len(), 1);
-    assert_eq!(events[0]["kind"], "compact");
-    assert_eq!(events[0]["reason"], "segments");
-    assert_eq!(events[0]["bytes"], 3);
+    // Ningún punto, y uno solo.
+    for compact in ["a", "a.b"] {
+        let (result, events) = capture(|| read_compact(compact).map(|_| ()));
+        assert_eq!(result, Err(Error::Format), "{compact}");
+        assert_eq!(events.len(), 1, "{compact}");
+        assert_eq!(events[0]["kind"], "compact");
+        assert_eq!(events[0]["reason"], "segments");
+        assert_eq!(events[0]["bytes"], compact.len());
+    }
 }
 /// Un compacto válido con un cuarto segmento detrás tampoco tiene tres: lo
 /// que sobra no se ignora.
