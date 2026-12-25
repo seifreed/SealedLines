@@ -39,9 +39,9 @@ fn valid_values_are_read_ignoring_case_and_spaces() {
     let wanted = absolute.to_string_lossy().into_owned();
     let config = config_from(|key| match key {
         "SEALEDLINES_LOG_LEVEL" => Some(" Trace ".into()),
-        "SEALEDLINES_LOG_FORMAT" => Some("JSON".into()),
+        "SEALEDLINES_LOG_FORMAT" => Some(" JSON ".into()),
         "SEALEDLINES_LOG_DIR" => Some(wanted.clone()),
-        "SEALEDLINES_LOG_FILES" => Some("3".into()),
+        "SEALEDLINES_LOG_FILES" => Some(" 3 ".into()),
         _ => None,
     });
     assert_eq!(config.level, LevelFilter::TRACE);

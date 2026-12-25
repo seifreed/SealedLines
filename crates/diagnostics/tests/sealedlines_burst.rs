@@ -64,6 +64,31 @@ fn burst_of_events_is_limited_and_announced() {
     assert!(health().suppressed >= before + 495);
 }
 
+/// La ventana dura un segundo exacto: al cumplirse, lo descartado se anuncia
+/// y el punto de emisión vuelve a admitir eventos. No hace falta pasarse.
+#[test]
+fn window_closes_at_exactly_one_second() {
+    let config = burst_of_five();
+    let clock = TestClock::default();
+    let ((), lines) = capture_lines_at(&config, &clock, || {
+        let emit = || tracing::warn!(event_name = "storm.exact", "repetido");
+        for _ in 0..7 {
+            emit();
+        }
+        clock.advance(Duration::from_millis(999));
+        emit();
+        clock.advance(Duration::from_millis(1));
+        emit();
+    });
+    let events = events_of(&lines);
+    let names: Vec<_> = events.iter().map(|event| &event["event_name"]).collect();
+    let mut expected = vec!["storm.exact"; 5];
+    expected.extend(["log.suppressed", "storm.exact"]);
+    assert_eq!(names, expected, "{events:?}");
+    // Dos de la ráfaga y el que llegó un milisegundo antes de cerrarse.
+    assert_eq!(named(&events, "log.suppressed")[0]["suppressed"], 3);
+}
+
 /// El límite vale para cada ventana, no solo para la primera: pasadas
 /// varias, una ráfaga nueva dentro de una misma ventana se limita igual.
 #[test]
