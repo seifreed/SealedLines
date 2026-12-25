@@ -127,3 +127,16 @@ fn imp22_direction_marks_around_a_phone_do_not_create_another_alias() {
     let review = session.review_range(1, 2).unwrap();
     assert_eq!(review.rows()[1].alias, "A");
 }
+
+/// La marca de derecha a izquierda en un extremo, como la de izquierda a
+/// derecha, no forma parte del marcador ni de la marca de mensaje editado.
+#[test]
+fn imp22_right_to_left_mark_at_an_edge_does_not_hide_a_marker() {
+    for body in ["\u{200f}<Media omitted>", "<Media omitted>\u{200f}"] {
+        let session = parse(&format!("21/12/26, 9:15 - Iris: {body}"));
+        assert!(session.records()[0].is_barrier(), "{body:?}");
+    }
+    let session = parse("21/12/26, 9:15 - Iris: Texto <This message was edited>\u{200f}");
+    assert!(session.records()[0].warnings.contains(&Warning::Edited));
+    assert!(!session.records()[0].is_barrier());
+}
