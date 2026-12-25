@@ -32,8 +32,8 @@ Estado y accesos:
 
 | Dato | Vive en | Quién lo escribe | Con qué tomado | Quién lo lee |
 |---|---|---|---|---|
-| `revocations` | puerta | `enforce_lock` (suma uno; nadie resta) | la puerta | `run` al entrar; `settle_when_free` antes de probar el candado; `Hold::closed_if_revoked`, `Hold::catch_up` y `Hold::leave` |
-| `reader_open` | puerta | `enforce_lock` (lo retira); `Hold::leave` (lo que diga la vista); `close_poisoned` (lo retira) | la puerta | `reader_is_open`, para decidir el permiso de la vista web |
+| `revocations` | puerta | `enforce_lock` (suma uno; nadie resta) | la puerta | `run` al entrar; `Hold::if_free` (el vigilante) en el mismo tramo de puerta en que prueba el candado; `Hold::closed_if_revoked`, `Hold::catch_up` y `Hold::leave` |
+| `reader_open` | puerta | `enforce_lock` (lo retira); `Hold::leave` (lo que diga la vista, o retirada si el dueño sale sin vista) | la puerta | `reader_is_open`, para decidir el permiso de la vista web |
 | `seen` | cada `Hold` | `Hold::catch_up`, pegado al cierre del almacén | el controlador (es de su dueño) | `Hold::closed_if_revoked`, `Hold::leave` |
 | el almacén | `Controller` | `begin`, `resume`, `lock`, `view` | el controlador | lo mismo |
 
@@ -41,8 +41,8 @@ Reglas, en orden:
 
 - **R1. Orden de los candados**: turno, controlador, puerta. Con la puerta tomada no se espera a ningún otro: solo se prueba el controlador (`try_lock`) y se suelta el controlador. No hay ciclo de espera.
 - **R2. Quien revoca** (`enforce_lock`), con la puerta tomada: suma uno, retira la cámara y prueba el controlador. Si lo consigue, suelta la puerta, cierra el almacén y sale como cualquier dueño (R4). Si no, responde `Busy` y suelta la puerta.
-- **R3. Quien va a tomar el controlador cuenta antes las revocaciones.** Una acción las cuenta al entrar en `run`, antes de pedir turno, y usa esa cuenta en sus dos mitades y en la mirada previa al diálogo. El vigilante, antes de probar el candado. Quien revoca, en su propia anotación. Esa cuenta es el `seen` inicial.
-- **R4. El controlador solo se suelta en `Hold::leave`**, con la puerta tomada y si `revocations == seen`; en ese mismo instante se publica la cámara que corresponde a la vista. Si no coinciden, `leave` devuelve el controlador sin soltar; `catch_up` cierra el almacén y avanza `seen`, y se vuelve a intentar.
+- **R3. Quien va a tomar el controlador cuenta antes las revocaciones.** Una acción las cuenta al entrar en `run`, antes de pedir turno, y usa esa cuenta en sus dos mitades y en la mirada previa al diálogo. El vigilante, en el mismo tramo de puerta en que prueba el candado (`Hold::if_free`), como quien revoca: así no aplica a una sesión posterior una revocación que ya cerró (cruce 25). Quien revoca, en su propia anotación. Esa cuenta es el `seen` inicial.
+- **R4. El controlador solo se suelta al destruirse su `Hold`**, con la puerta tomada y `revocations == seen`. `Hold::leave` lo comprueba con la puerta tomada, publica la cámara que corresponde a la vista y deja la puerta tomada dentro del `Hold`; al destruirse este se sueltan, en ese orden, el controlador y la puerta. Si la cuenta no coincide, `leave` responde que no; `catch_up` cierra el almacén y avanza `seen`, y se vuelve a intentar. Un `Hold` que se destruye sin haber pasado por `leave` (su dueño falló, o volvió sin `release`) lo hace en su `Drop` (`Hold::abandon`): cierra el almacén, aplica las revocaciones llegadas y sale por `leave` con la cámara retirada.
 - **R5. `seen` solo avanza en `catch_up`**, que es privado del módulo, y después de avanzar no se ejecuta nada que pueda abrir un almacén: solo `view` y `leave`.
 - **R6. Antes de empezar**, la acción cierra el almacén si la cuenta ya no es la de su entrada (`closed_if_revoked`), sin dar nada por aplicado: así no trabaja sobre un almacén que debía estar cerrado, y si abre uno, R4 lo cierra.
 
@@ -51,13 +51,19 @@ Reglas, en orden:
 Sea una revocación R, con su tramo de puerta G (anotar, retirar la cámara, probar el controlador). Todas las lecturas y escrituras de la cuenta ocurren con la puerta tomada, así que cualquier otra operación de puerta es entera anterior o entera posterior a G.
 
 - **R encuentra el controlador libre.** Lo tiene ella: cierra y sale por R4.
-- **R encuentra el controlador tomado por un dueño H.** H lo tenía en un instante de G. H contó antes de tomarlo (R3), y contar es una operación de puerta: fue anterior a G, así que su `seen` no incluye a R. H solo puede soltar en `leave` (R4), que es otra operación de puerta: posterior a G, y entonces la cuenta ya incluye a R. Para soltar necesita `seen` igual a la cuenta, y `seen` solo avanza en `catch_up`, que cierra el almacén y tras el cual nada lo abre (R5). Luego **H suelta el controlador con el almacén cerrado**. `Busy` significa exactamente eso.
+- **R encuentra el controlador tomado por un dueño H.** H lo tenía en un instante de G. H contó antes de tomarlo (R3), y contar es una operación de puerta: fue anterior a G, así que su `seen` no incluye a R. H solo puede soltar tras un `leave` que diga que sí (R4), que es otra operación de puerta: posterior a G, y entonces la cuenta ya incluye a R. Para soltar necesita `seen` igual a la cuenta, y `seen` solo avanza en `catch_up`, que cierra el almacén y tras el cual nada lo abre (R5). Luego **H suelta el controlador con el almacén cerrado**. `Busy` significa exactamente eso.
 - **La cámara.** Solo se concede en `leave`, con la cuenta igual a `seen` y la vista del lector. Una revocación anterior a ese instante está en la cuenta, luego `catch_up` cerró y la vista que se publica es la del almacén cerrado. Una posterior retira la cámara después, con la misma puerta. No hacen falta dos miradas.
 - **La orden que estaba en cola.** Una acción que entró antes que R y toma el controlador después de que otro la aplicara tiene un `seen` anterior a R: cierra antes de empezar (R6) y al soltar (R4). Un desbloqueo en cola no abre una sesión que sobreviva a la revocación.
 
 No queda ninguna revocación «pendiente»: con el controlador libre, todas están aplicadas. El vigilante ya no recoge nada atrasado; sigue aplicando la inactividad, cerrando un controlador envenenado y recordando el estado a la interfaz.
 
-Lo que el compilador sostiene y lo que no: el candado del controlador es un campo privado de `Hold` y solo `leave` lo suelta; `catch_up` es privado. Que `Hold` se suelte sin pasar por `leave` solo ocurre si la acción falla con él tomado, y entonces el candado queda envenenado: el siguiente que lo tome cierra el almacén y ninguna acción que abra pasa (`controller_for`), como antes. Que tras `catch_up` no se abra nada es una regla de dos funciones (`release` y `catch_up`) de un archivo de menos de doscientas líneas, no una propiedad de todo `session.rs`.
+Lo que el compilador sostiene (auditoría 12, menor 1). El `Mutex` del controlador es un campo privado de `session::hold::Kept`: fuera de `hold.rs` no hay forma de obtener su guarda, solo un `Hold` (`Hold::waiting`, `Hold::if_free`, `Hold::revoke`). La guarda es un campo privado de `Hold` y `Hold` implementa `Drop`, así que no puede desmontarse ni soltarse por partes: deja de existir por su `Drop`, que no suelta sin un `leave` afirmativo. Por tanto soltar el controlador sin la puerta o con una revocación sin aplicar no es algo que un cambio en `session.rs` pueda escribir, ni con un `return`, un `?` o un `drop` de más. Vale igual en los tres casos que antes quedaban fuera:
+
+- **El dueño falla con el controlador tomado.** Al deshacerse la pila, el `Drop` cierra el almacén, aplica las revocaciones y retira la cámara antes de soltar. El candado queda envenenado, como antes, y ninguna acción que abra pasa después. Ya no hay un rato con el almacén abierto a la espera del vigilante.
+- **El dueño vuelve sin `release`.** Lo mismo, sin envenenar nada: sale cerrado.
+- **El candado estaba envenenado.** Se toma igual (`Hold::recovered` cierra lo que quedara abierto y anota el fallo una vez) y sale como cualquier dueño, también la acción rechazada y la vuelta del vigilante. `close_poisoned` y `controller_for` desaparecen.
+
+Lo que sigue sin poder garantizarse, y es lo único: que falle el propio cierre del almacén (`Controller::lock`) dentro del `Drop`. Si ocurre mientras ya se deshace otro fallo, Rust termina el proceso, y con él la memoria del almacén. Si ocurre en un `Hold` soltado sin fallo previo, el candado se suelta envenenado y sin puerta, y el almacén puede seguir abierto hasta que alguien tome el controlador: como mucho el vigilante en su siguiente vuelta, un segundo. Tomar la puerta no falla (se recupera envenenada). Que tras `catch_up` no se abra nada sigue siendo una regla de tres funciones (`release`, `abandon` y `catch_up`) de un solo archivo, no una propiedad de todo `session.rs`. Las pruebas `#[cfg(test)]` tienen un acceso al candado sin protocolo (`Kept::unguarded`) para mirar el almacén y envenenarlo; el producto no lo compila.
 
 ### 3. La pregunta se decide en un solo sitio
 
@@ -68,12 +74,13 @@ La decisión 0041 hacía que la primera mitad, si al ir a preguntar encontraba e
 - **El diálogo se abre sobre una sesión recién cerrada.** La revocación que llega después de la mirada previa (`still_awaits`) encuentra el controlador libre y cierra en el acto, con el diálogo en pantalla o a punto de abrirse; el núcleo descarta lo que la persona elija. Impedirlo exigiría retener el candado ante la persona, que es lo que la decisión 0037 quitó.
 - **Un desbloqueo posterior a la revocación abre una sesión nueva.** La revocación es un aviso, no un estado: quien pide abrir después de ella abre.
 - **Una acción más vieja que una revocación cierra una sesión más nueva.** Si una acción entró antes de la revocación, esperó turno, y entretanto otra posterior volvió a abrir, la vieja cierra esa sesión al llegarle el turno. Falla hacia cerrado; la persona vuelve a abrir.
+- **El vigilante no cierra por una revocación anterior a su vuelta.** Si llega una revocación, cierra, y la persona vuelve a abrir antes de que el vigilante pruebe el candado, la vuelta encuentra esa revocación ya contada y no toca la sesión nueva (cruce 25). Antes contaba primero y probaba después, y podía cerrarla con la cuenta vieja; fallaba hacia cerrado, pero no era lo que dice el punto anterior.
 - **`Busy` tras agotar el plazo** (`session.revoke_pending`) significa que la acción sigue en curso: cerrará al terminar, sin esperar al vigilante. Lo más largo con el candado tomado es derivar una clave.
 - **La acción que cruza una revocación termina su trabajo y después cierra.** Una importación cuya segunda mitad ya tenía el controlador se completa; un desbloqueo deriva la clave, abre y cierra sin que nadie llegue a usar el almacén.
 
 ### 5. Cruces y su prueba
 
-Todos en `src-tauri/src/session/tests/`, sobre el adaptador real y un almacén SQLCipher, sin ventana. Los puntos de pausa (`session/probe.rs`, solo en pruebas; el producto no compila ni el tipo ni las llamadas) dejan que la prueba intercale la revocación en el mismo hilo, en el punto exacto: no hay `sleep` ni azar. Ninguno está dentro de la puerta.
+Todos en `src-tauri/src/session/tests/`, sobre el adaptador real y un almacén SQLCipher, sin ventana. Los puntos de pausa (`session/probe.rs`, solo en pruebas; el producto no compila ni el tipo ni las llamadas) dejan que la prueba intercale la revocación en el mismo hilo, en el punto exacto: no hay `sleep` ni azar. Ninguno está dentro de la puerta, salvo `Unlatching` (auditoría 12), que avisa cuando el controlador ya se soltó y la puerta va a soltarse y solo sirve para comprobar ese orden.
 
 | # | La revocación llega… | Encuentra | Qué pasa | Prueba |
 |---|---|---|---|---|
@@ -94,13 +101,17 @@ Todos en `src-tauri/src/session/tests/`, sobre el adaptador real y un almacén S
 | 15 | con el diálogo abierto | libre | cierra en el acto; la respuesta se descarta | `asking::revocation_with_a_dialog_open_closes_the_store_at_once` |
 | 16 | con el diálogo contestado, antes de la segunda mitad (`Answered`) | libre | cierra ella; `UI_LOCKED` | `asking::revocation_after_the_answer_and_before_the_second_half_discards_it` |
 | 17 | durante la segunda mitad (`Resuming`, `Leaving`) | tomado | la segunda mitad termina y cierra; su fallo y su ayuda se conservan | `asking::revocation_during_the_second_half_is_applied_before_releasing`, `asking::refused_import_racing_a_revocation_keeps_its_help` |
-| 18 | con el vigilante a punto de tomar el controlador (`Watching`) | libre | cierra ella; el vigilante lo ve cerrado | `crossings::revocation_before_the_watchdog_takes_the_controller_closes_at_once` |
+| 18 | con el vigilante a punto de contar y probar el controlador (`Watching`) | libre | cierra ella; el vigilante lo ve cerrado | `crossings::revocation_before_the_watchdog_takes_the_controller_closes_at_once` |
 | 19 | con el vigilante a punto de soltarlo (`Leaving`) | tomado | el vigilante cierra | `crossings::revocation_during_the_watchdog_round_is_applied_by_it` |
 | 20 | — (el vigilante llega con una acción a medias) | — | no toca nada | `crossings::watchdog_does_not_touch_a_session_with_an_action_in_progress` |
 | 21 | mientras otra revocación cierra (`Leaving`) | tomado por la primera | la primera no suelta sin verla | `crossings::revocation_during_another_revocation_finds_it_closing` |
 | 22 | dos seguidas durante una acción | tomado las dos | la acción cierra | `crossings::revocations_in_a_row_during_an_action_are_both_applied` |
 | 23 | con el candado envenenado | envenenado | cierra igualmente (`Recovered`) | `revoke::revoke_locks_a_real_poisoned_controller`, `open_store::poisoned_*`, `first_half::poisoned_controller_before_asking_opens_no_dialog` |
 | 24 | antes de suspender, con una acción en curso | tomado | espera; cierra la acción, no el vigilante | `asking::revocation_before_sleep_waits_for_the_action_in_progress`, `asking::revocation_before_sleep_gives_up_after_its_patience_and_says_so` |
+| 25 | antes de la vuelta del vigilante, y otra sesión se abre también antes (`Watching`) | libre | cierra ella; el vigilante cuenta con el candado ya probado y no cierra la sesión posterior | `crossings::revocation_before_the_watchdog_round_does_not_close_a_later_session` |
+| 26 | con una acción que después falla con el controlador tomado (`Begun`) | tomado | la acción, al deshacerse, cierra y retira la cámara antes de soltar; el candado queda envenenado | `abandoned::failure_after_a_busy_revocation_closes_the_store_before_releasing`; sin revocación, `abandoned::failure_with_the_controller_taken_closes_the_store` |
+| 27 | mientras se destruye un dueño que no soltó con `release` (`Leaving`) | tomado | no suelta sin verla: lo intenta dos veces y sale cerrado | `abandoned::revocation_racing_a_hold_dropped_without_releasing_is_seen_by_it`; sin revocación, `abandoned::hold_dropped_without_releasing_closes_the_store` |
+| 28 | mientras sale quien encontró el candado envenenado: la acción rechazada o el vigilante (`Leaving`) | tomado | sale por la puerta como cualquier dueño: no suelta sin verla | `abandoned::refusal_on_a_poisoned_controller_leaves_through_the_gate`, `abandoned::watchdog_round_on_a_poisoned_controller_leaves_through_the_gate` |
 
 Con hilos de verdad siguen las pruebas de estrés de `races.rs`: la de 200 000 cruces (ahora sobre la salida del dueño, que es lo único que ningún punto de pausa puede partir; exige además que alguna revocación haya encontrado el controlador tomado), una acción entera, una acción que pregunta y, nueva, un desbloqueo contra una revocación.
 
@@ -177,7 +188,7 @@ Lo que la mutación no mide: el orden entre contar y tomar el controlador en `se
 - **Solo la cuenta, sin puerta** (un atómico que cada acción compara al terminar). Sigue habiendo dos pasos entre comparar y soltar: la revocación que cae en medio encuentra el candado ocupado y nadie la ve.
 - **Solo la puerta, con una marca que se borra.** Cierra la ventana de soltar, pero un desbloqueo en cola abre después de que otro dueño haya borrado la marca.
 - **Cerrar el almacén con la puerta tomada.** Dejaría a quien revoca, que corre en el hilo de un aviso del sistema, y a la decisión del permiso de cámara esperando a un cierre de SQLCipher. La puerta no cubre ningún trabajo.
-- **Un `Drop` en `Hold` que aplique lo pendiente.** Solo actuaría cuando una acción falla con el controlador tomado, y ejecutaría el cierre sobre un controlador a medias; el candado envenenado ya cubre ese caso.
+- **Un `Drop` en `Hold` que aplique lo pendiente.** Se descartó al principio porque solo actuaría cuando una acción falla con el controlador tomado y ejecutaría el cierre sobre un controlador a medias, que el candado envenenado ya cubría. La auditoría 12 mostró que no lo cubría del todo (el almacén seguía abierto hasta que alguien tomara el candado, un segundo como mucho) y que sin él la regla R4 la sostenían las pruebas y no los tipos. Se adopta (apartado 2 y «Auditoría 12»). El cierre sobre un controlador a medias es el mismo que ya hacía el siguiente en tomar el candado envenenado, solo que antes.
 - **Conservar el vigilante como red por si quedara algo pendiente.** Exigiría guardar «hasta dónde se ha cerrado» como segundo dato que mantener coherente con la cuenta, para un caso que la puerta hace imposible.
 
 ## Consecuencias
@@ -197,3 +208,80 @@ Lo que la mutación no mide: el orden entre contar y tomar el controlador en `se
 - Linux: no se tocó código bajo `cfg(target_os = "linux")`. Se repasaron a mano los usos de `Shared` desde `lifecycle.rs` y `lifecycle/logind.rs` (`revoke`, `set_monitor_ready`), cuyas firmas no cambian, y que nada de lo nuevo quede sin uso fuera de macOS: lo único condicional añadido es `cfg(test)`.
 - Mutación: `cargo mutants -p sealedlines -f src-tauri/src/session.rs -f src-tauri/src/session/hold.rs -f src-tauri/src/session/revoke.rs --gitignore false --jobs 4 --timeout 150 -o <carpeta fuera del repositorio>`. `--gitignore false` hace falta para que la copia lleve `ui/dist`, sin la que `src-tauri` no compila. Las pruebas de espera activa se alargan mucho con cuatro trabajos a la vez: un plazo agotado se repite a solas antes de darlo por cuelgue. No se confirma `mutants.out`.
 - **No ejecutado**: nada en un Linux ni en un Windows reales. `scripts/linux-container.sh` no se pudo ejecutar: Docker no estaba en marcha en este equipo (`docker info` falla). Tampoco la aplicación con ventana, emuladores ni simuladores.
+
+## Auditoría 12
+
+La auditoría 12 (Rust, B) no encontró ningún camino sin fallo interno en el que una revocación se pierda, y dejó tres menores. Los tres se cierran aquí.
+
+### Menor 1. La invariante se hace cierta en vez de rebajar el texto
+
+Lo que el texto decía y el código no sostenía: (a) con un fallo tras responder `Busy`, el almacén seguía abierto hasta la siguiente vuelta del vigilante; (b) el compilador no impedía soltar un `Hold` sin `leave`; (c) los dos caminos con el candado envenenado soltaban la guarda sin `leave`.
+
+Cambio (apartado 1, R4, y apartado 2):
+
+- El `Mutex<Controller>` pasa a `session::hold::Kept`, con el campo privado. `session.rs` ya no puede obtener una guarda: solo un `Hold`, por `Hold::waiting` (acciones), `Hold::if_free` (vigilante) o `Hold::revoke` (revocación).
+- `Hold` implementa `Drop`. `leave` ya no suelta: comprueba la cuenta con la puerta tomada, publica la cámara y deja la puerta dentro del `Hold` (`Latch`). El `Drop`, si no hubo un `leave` afirmativo, cierra el almacén, aplica lo pendiente y sale por `leave` con la cámara retirada (`abandon`). Después los campos se sueltan en su orden: el controlador y luego la puerta.
+- El candado envenenado se toma como cualquier otro (`Hold::recovered`), con el almacén cerrado y el fallo anotado una vez. La acción rechazada suelta su `Hold` y es el `Drop` quien sale por la puerta.
+
+Qué garantiza ahora, exactamente: **el candado del controlador solo se suelta con la puerta tomada, con todas las revocaciones anotadas aplicadas y con la cámara publicada en ese mismo tramo**, sea cual sea la forma en que el dueño deja de existir: salida ordenada, `return`, `?`, `drop`, fallo que deshace la pila o candado que ya estaba envenenado. Un `Hold` que sale sin `release` deja además el almacén cerrado.
+
+Qué no garantiza: el caso en que el propio cierre del almacén falle dentro del `Drop` (apartado 2). No hay más salvedades. `std::mem::forget` sobre un `Hold` no suelta nada: el candado queda tomado para siempre, y con él las acciones, pero ninguna revocación se da por aplicada.
+
+Sobre el fallo dentro del `Drop`: `abandon` solo llama a `Controller::lock`, a tomar la puerta (que no falla: se recupera envenenada) y a comparar dos enteros. Si `Controller::lock` falla durante un deshacer, el proceso termina (dos fallos anidados); eso cierra el almacén por la vía más dura y se prefiere a seguir con un almacén abierto que no se pudo cerrar.
+
+### Menor 2. El vigilante cuenta en el mismo tramo de puerta en que prueba el candado
+
+Se corrige en vez de documentarlo. `Hold::if_free` toma la puerta, lee la cuenta, prueba el controlador y suelta la puerta, igual que R2 hace para quien revoca; no espera a nadie con la puerta tomada, así que R1 se mantiene. La revocación anterior a ese tramo ya cerró y está en la cuenta: no se aplica a la sesión que se abriera después. La posterior encuentra el controlador tomado por el vigilante, que la ve al soltar (cruce 19). El punto `Watching` queda antes de contar. Fila 25 de la tabla.
+
+### Menor 3. Las pruebas de borrado ya no pasan en vacío
+
+Las ocho pruebas de `crates/store/src/duress/tests` que provocan el fallo quitando permisos ya no se omiten como superusuario: fallan (`require_unprivileged`). Y `scripts/linux-container.sh` crea un usuario sin privilegios, con el identificador de quien lanza el guion, y ejecuta con él Rust, las dependencias, la etapa funcional, el paquete y la evidencia; el superusuario del contenedor solo instala paquetes del sistema y Node. El volumen de cargo se monta en `/cargo` (antes `/root/.cargo`, que otro usuario no puede leer) y los dos volúmenes cambian de dueño al empezar, porque pueden venir de una ejecución anterior.
+
+### Pruebas nuevas
+
+`src-tauri/src/session/tests/abandoned.rs`, deterministas, sobre el adaptador real:
+
+- `failure_after_a_busy_revocation_closes_the_store_before_releasing` y `failure_with_the_controller_taken_closes_the_store`: fallo con el controlador tomado.
+- `hold_dropped_without_releasing_closes_the_store` y `revocation_racing_a_hold_dropped_without_releasing_is_seen_by_it`: salida sin `release`.
+- `refusal_on_a_poisoned_controller_leaves_through_the_gate` y `watchdog_round_on_a_poisoned_controller_leaves_through_the_gate`: candado envenenado.
+- `every_way_out_releases_the_controller_before_the_gate`: en las cuatro salidas (acción, vigilante, `Hold` soltado, revocación) el controlador ya está libre cuando la puerta va a soltarse.
+- `taking_a_poisoned_controller_is_noted_once`: `ipc.controller_poisoned` consta una vez entre la acción rechazada, el vigilante y la revocación.
+
+`crossings::revocation_before_the_watchdog_round_does_not_close_a_later_session`: el cruce 25.
+
+`sealedlines` pasa de 120 a 129 pruebas.
+
+### Mutación a mano
+
+Diecinueve mutantes sobre `session/hold.rs` (borrado de sentencias y condiciones del `Drop`, de `abandon`, de `leave`, de `recovered` y de `if_free`) y `Shared::hold`, cada uno contra todas las pruebas de `sealedlines` (`cargo test -p sealedlines --locked`), con un plazo de 150 s frente a los 25 s que tardan sin mutar. **19 cazados, 0 supervivientes.**
+
+| Mutante | Resultado |
+|---|---|
+| `Drop`: no llama a `abandon` | cazado |
+| `Drop`: llama a `abandon` siempre | cazado (no termina: toma dos veces la puerta) |
+| `abandon`: no cierra el almacén | cazado |
+| `abandon`: no llama a `catch_up` | cazado (no termina) |
+| `abandon`: un solo intento de `leave` | cazado |
+| `abandon`: concede la cámara | cazado |
+| `abandon`: condición de `leave` negada | cazado (no termina) |
+| `leave`: no mira la cuenta | cazado |
+| `leave`: `!=` por `==` | cazado (no termina) |
+| `leave`: no publica la cámara | cazado |
+| `leave`: no deja la puerta tomada | cazado |
+| `leave`: con la cuenta distinta responde que sí | cazado |
+| campos: la puerta se suelta antes que el controlador | cazado |
+| `if_free`: cuenta atrasada en una | cazado |
+| `recovered`: no cierra | cazado |
+| `recovered`: no marca el envenenado | cazado |
+| `recovered`: no anota el fallo | cazado |
+| `release`: no llama a `catch_up` | cazado (no termina) |
+| `Shared::hold`: el envenenado deja pasar cualquier acción | cazado |
+
+Dos sobrevivieron en la primera pasada y se cerraron. El orden de los campos no lo cazaba ni la prueba de 200 000 cruces: de ahí `Latch`, el punto `Unlatching` y `every_way_out_releases_the_controller_before_the_gate`. La anotación del candado envenenado solo se probaba llamando a la función, no desde quien toma el candado: de ahí `taking_a_poisoned_controller_is_noted_once`. Un tercero, borrar el `close` explícito de la acción rechazada, era equivalente (el `Drop` hace lo mismo): se quitó la sentencia.
+
+### Linux y Windows
+
+- **Linux, ejecutado**: `sh scripts/linux-container.sh` sobre esta rama (Ubuntu 26.04, arm64, Docker Desktop) termina con 0, con la etapa funcional entera ejecutada por el usuario sin privilegios: las ocho pruebas de borrado se ejercitan (como superusuario habrían fallado) y pasan, igual que las de `session`. La ejecución es del commit que cierra el menor 3, anterior a `Latch` y a sus dos pruebas, que no tocan código condicional.
+- **Linux, a mano**: `lifecycle.rs`, `lifecycle/logind.rs` y `watchdog.rs` usan de `Shared` solo `revoke`, `revoke_unannounced`, `enforce_lock`, `set_monitor_ready` y `settle_when_free`, cuyas firmas no cambian. Lo nuevo no añade nada bajo `cfg` salvo `cfg(test)`.
+- **Windows**: `sh scripts/windows-lint.sh` termina con 0. No se ejecutó nada en un Windows real.
+- **Registro**: sin eventos nuevos. `ipc.controller_poisoned` se anota en los mismos casos; ningún campo nuevo.

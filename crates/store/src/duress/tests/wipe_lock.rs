@@ -61,9 +61,7 @@ fn log_wipe_without_the_lock_notes_the_step_and_never_a_store_that_does_not_open
 #[test]
 fn wipe_with_a_lock_that_cannot_be_opened_destroys_the_store() {
     let _serial = TEST_LOCK.lock();
-    if skipped_as_root() {
-        return;
-    }
+    require_unprivileged();
     let temp = private_temp();
     let (store, _) = populated(temp.path());
     chmod(&store.with_added_extension("lock"), 0o000);
@@ -77,9 +75,7 @@ fn wipe_with_a_lock_that_cannot_be_opened_destroys_the_store() {
 #[test]
 fn wipe_of_a_folder_that_cannot_be_listed_still_destroys_the_known_files() {
     let _serial = TEST_LOCK.lock();
-    if skipped_as_root() {
-        return;
-    }
+    require_unprivileged();
     let temp = private_temp();
     let (store, _) = populated(temp.path());
     chmod(temp.path(), 0o300);

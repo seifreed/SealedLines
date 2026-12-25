@@ -1,6 +1,7 @@
 //! Puntos de pausa de las pruebas: los sitios del protocolo de la sesión en
 //! los que una prueba intercala otra cosa (una revocación, el vigilante) sin
-//! depender del reloj. Ninguno está dentro de la puerta. Solo existe en las
+//! depender del reloj. Solo `Unlatching` está dentro de la puerta: quien lo
+//! use no puede tomarla ni revocar. Solo existe en las
 //! pruebas; el producto no compila ni el tipo ni las llamadas.
 use super::Shared;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -15,7 +16,8 @@ pub(crate) enum Point {
     Taken,
     /// La primera mitad terminó y el controlador sigue tomado.
     Begun,
-    /// Un dueño aplicó las revocaciones que vio y va a soltar el controlador.
+    /// Un dueño aplicó las revocaciones que vio y va a soltar el controlador,
+    /// por su salida ordenada o porque se destruye sin ella.
     Leaving,
     /// La primera mitad soltó el controlador para preguntar.
     Released,
@@ -27,10 +29,12 @@ pub(crate) enum Point {
     Answered,
     /// La segunda mitad tiene el controlador y aún no ha contestado al núcleo.
     Resuming,
-    /// El vigilante contó las revocaciones y aún no tiene el controlador.
+    /// El vigilante va a contar las revocaciones y a probar el controlador.
     Watching,
     /// Una revocación encontró el controlador tomado y va a esperarlo.
     Waiting,
+    /// Un dueño ya soltó el controlador y va a soltar la puerta, aún tomada.
+    Unlatching,
 }
 
 type Hook = Arc<dyn Fn(&Shared, Point) + Send + Sync>;

@@ -13,6 +13,7 @@ use sealedlines_qr::QrCodes;
 use sealedlines_store::{DiskFiles, SystemClock, SystemEntropy, VaultGate};
 use std::sync::{Arc, atomic::AtomicUsize};
 
+mod abandoned;
 mod asking;
 mod crossings;
 mod first_half;
@@ -75,7 +76,11 @@ pub(crate) fn unlocked(root: &Path) -> Arc<Shared> {
 
 /// El almacén sigue abierto dentro del controlador, envenenado o no.
 pub(crate) fn store_is_open(shared: &Shared) -> bool {
-    let mut controller = shared.controller.lock().unwrap_or_else(|e| e.into_inner());
+    let mut controller = shared
+        .controller
+        .unguarded()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     !controller.view().locked
 }
 
@@ -131,5 +136,5 @@ where
 
 /// Deja envenenado el candado del controlador, como un fallo a media acción.
 fn poison(shared: &Arc<Shared>) {
-    poison_mutex(shared, |shared| &shared.controller);
+    poison_mutex(shared, |shared| shared.controller.unguarded());
 }

@@ -228,7 +228,7 @@ fn revocation_during_another_revocation_finds_it_closing() {
     assert!(!shared.reader_is_open());
 }
 
-/// El vigilante ya contó las revocaciones y aún no tiene el controlador: la
+/// El vigilante va a contar las revocaciones y a probar el controlador: la
 /// revocación lo encuentra libre y cierra, y el vigilante lo ve cerrado.
 #[test]
 fn revocation_before_the_watchdog_takes_the_controller_closes_at_once() {
@@ -238,6 +238,28 @@ fn revocation_before_the_watchdog_takes_the_controller_closes_at_once() {
     assert!(shared.settle_when_free());
     assert_eq!(found(&revoked), [RevokeLock::Locked]);
     assert!(!shared.reader_is_open());
+}
+
+/// La revocación llega justo antes de la vuelta del vigilante y, también
+/// antes de ella, la persona vuelve a abrir. La vuelta cuenta y prueba el
+/// candado en el mismo tramo de puerta, así que esa revocación ya está en
+/// su cuenta: no cierra la sesión que se abrió después (auditoría 12,
+/// menor 2).
+#[test]
+fn revocation_before_the_watchdog_round_does_not_close_a_later_session() {
+    let (_temp, root) = scratch();
+    let shared = unlocked(&root);
+    let revoked = Found::default();
+    let (passed, noted) = (AtomicUsize::new(0), revoked.clone());
+    shared.probe.set(move |shared, reached| {
+        if reached == Point::Watching && passed.fetch_add(1, Ordering::SeqCst) == 0 {
+            noted.lock().unwrap().push(shared.enforce_lock());
+            assert!(!run_action(shared, open_store()).unwrap().locked);
+        }
+    });
+    assert!(!shared.settle_when_free());
+    assert_eq!(found(&revoked), [RevokeLock::Locked]);
+    assert!(store_is_open(&shared));
 }
 
 /// El vigilante tiene el controlador y va a soltarlo con la cámara
