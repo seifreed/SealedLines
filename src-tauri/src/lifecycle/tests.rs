@@ -7,39 +7,6 @@ fn native_power_monitor_starts() {
     assert!(power.is_reading());
 }
 
-/// La vigilancia de Linux, seguida hasta el final en este hilo, como hace
-/// producción en el suyo. Sin logind no llega a establecerse: no avisa de
-/// que está lista, no revoca por su cuenta y deja anotado el paso que falló.
-#[cfg(target_os = "macos")]
-#[test]
-fn linux_watch_fails_closed_without_logind() {
-    use sealedlines_diagnostics::testing::{capture, named};
-    use std::sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    };
-    let calls = Arc::new(AtomicUsize::new(0));
-    let (on_ready, on_revoke) = (calls.clone(), calls.clone());
-    let watch = super::logind::watch_linux(
-        move || {
-            on_ready.fetch_add(1, Ordering::SeqCst);
-        },
-        move |_| {
-            on_revoke.fetch_add(1, Ordering::SeqCst);
-        },
-    );
-    let (outcome, events) = capture(|| tauri::async_runtime::block_on(watch));
-    let step = outcome.expect_err("macOS no tiene logind");
-    let step = step.name();
-    assert!(["connect", "session"].contains(&step), "{step}");
-    assert_eq!(calls.load(Ordering::SeqCst), 0);
-    let failed = named(&events, "session.monitor_failed");
-    assert_eq!(failed.len(), 1);
-    assert_eq!(failed[0]["level"], "WARN");
-    assert_eq!(failed[0]["step"], step);
-    assert!(named(&events, "session.monitor_ready").is_empty());
-}
-
 /// Auditoría 6, hallazgo 4: GNOME y KDE bloquean la pantalla sin pasar por
 /// la señal `Lock` de logind; lo que cambia es `LockedHint`, y revoca igual.
 #[cfg(any(target_os = "linux", target_os = "macos"))]

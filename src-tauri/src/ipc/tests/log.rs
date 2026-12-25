@@ -35,8 +35,9 @@ fn only_the_main_window_is_authorized_and_the_rejection_does_not_name_it() {
     assert!(!text.contains("otra"));
 }
 
-/// Con los tres eventos de la sesión (`session/tests/log.rs`) son los siete
-/// que el adaptador escribe con su propio destino.
+/// Los eventos de la frontera (`ui.error`, `ipc.emit_failed` e
+/// `ipc.unauthorized_window`) llevan el componente del adaptador, no el del
+/// módulo que los emite. Los de la sesión, en `session/tests/log.rs`.
 #[test]
 fn boundary_events_keep_their_component() {
     let ((), events) = capture(|| {
