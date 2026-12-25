@@ -218,6 +218,7 @@ struct StrictReadingTests {
         "", "{}", "true", "{\"status\":\"otro\"}", "{\"status\":\"matched\",\"otro\":1}",
         "{\"status\":\"matched\",\"code\":\"X\"}", "{\"status\":\"mismatch\"}",
         "{\"status\":\"mismatch\",\"code\":\"\"}", "{\"status\":\"mismatch\",\"code\":7}",
+        "{\"status\":\"mismatch\",\"code\":\"PROTO_COMPARE_MISMATCH\",\"otro\":1}",
         "{\"status\":\"unavailable\",\"otro\":1}", "{\"status\":true}",
     ])
     func comparisonThatIsNotUnderstoodIsNeverAMatch(json: String) {

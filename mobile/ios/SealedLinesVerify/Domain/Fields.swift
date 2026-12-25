@@ -38,8 +38,8 @@ struct Fields {
 
     /// Texto obligatorio; puede estar vacío.
     func text(_ key: String) throws(Unreadable) -> String {
-        // Un número o un booleano no son texto, aunque Foundation sepa convertirlos.
-        guard let value = json[key], !(value is NSNumber), let text = value as? String else {
+        // Un número o un booleano no son texto: Swift no los convierte.
+        guard let text = json[key] as? String else {
             throw Unreadable()
         }
         return text
