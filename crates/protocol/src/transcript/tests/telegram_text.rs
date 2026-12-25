@@ -71,10 +71,7 @@ fn telegram_fragment_or_author_identifier_of_another_type_is_rejected() {
         message("").replace(r#""from_id":"user1""#, r#""from_id":true"#),
         message("").replace(r#""from_id":"user1""#, r#""from_id":["user1"]"#),
     ] {
-        assert!(
-            matches!(telegram(&wrong), Err(ImportError::Json)),
-            "{wrong}"
-        );
+        assert_telegram_rejected(&wrong, ImportError::Json, "json");
     }
 }
 

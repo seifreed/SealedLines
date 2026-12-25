@@ -16,6 +16,15 @@ fn after_a_message(line: &str) -> Vec<Result<ImportSession, ImportError>> {
         .collect()
 }
 
+/// Leer `line` detrás de un primer mensaje de cada perfil se rechaza por
+/// parecer una cabecera sin serlo: la comprobación `header`, no otra.
+#[track_caller]
+fn assert_rejected_after_a_message(line: &str) {
+    for first in FIRST_LINES {
+        assert_header_rejected(&format!("{first}\n{line}"), "header");
+    }
+}
+
 /// Una línea que cita una cabecera, de Android o de iOS, a mitad de frase
 /// sigue siendo texto del mensaje anterior: no abre un mensaje de otra
 /// persona ni cambia el perfil del archivo.
@@ -59,10 +68,11 @@ fn imp13_line_starting_like_a_date_that_is_no_header_is_rejected() {
         "21/12/26,  9:15 texto",
         "21/12/26\u{a0}9:15 texto",
         "21/12/26\u{202f}9:15 texto",
+        // Con más marcas de las que admite una cabecera, tampoco se pega.
+        "\u{200e}\u{200e}\u{200e}[21/12/26 9:15 texto",
+        "\u{200f}\u{200e}\u{200f}\u{200e}21/12/26 9:15 texto",
     ] {
-        for result in after_a_message(line) {
-            assert!(matches!(result, Err(ImportError::Header)), "{line:?}");
-        }
+        assert_rejected_after_a_message(line);
     }
 }
 
@@ -81,7 +91,6 @@ fn imp13_line_that_only_resembles_a_date_continues_the_message() {
         "21/12/26 texto 9:15",
         "21_12_26 9:15 texto",
         "[[21/12/26 9:15 texto",
-        "\u{200e}\u{200e}\u{200e}[21/12/26 9:15 texto",
     ] {
         for session in after_a_message(line) {
             let session = session.unwrap();
@@ -91,9 +100,10 @@ fn imp13_line_that_only_resembles_a_date_continues_the_message() {
     }
 }
 
-/// Delante de una cabecera caben hasta dos marcas de dirección. Con tres la
-/// línea ya no es una cabecera: continúa el mensaje anterior, con su aviso
-/// de caracteres invisibles, en lugar de abrir otro.
+/// Delante de una cabecera caben hasta dos marcas de dirección. Con tres o
+/// más la línea ya no es una cabecera, pero sigue pareciéndolo: el archivo se
+/// rechaza. No abre un mensaje con una forma que la aplicación no escribe, ni
+/// deja el mensaje de otra persona como texto del anterior.
 #[test]
 fn imp20_header_admits_up_to_two_direction_marks_before_it() {
     for (first, header) in [
@@ -113,13 +123,13 @@ fn imp20_header_admits_up_to_two_direction_marks_before_it() {
             assert_eq!(session.records().len(), 2, "{marks:?}{header}");
             assert_eq!(session.records()[1].label.as_deref(), Some("Bruno"));
         }
-        let three = format!("\u{200e}\u{200f}\u{200e}{header}");
-        let session = parse(&format!("{first}\n{three}"));
-        let [record] = session.records() else {
-            panic!("un solo registro: {header}");
-        };
-        assert_eq!(record.text, format!("Uno\n{three}"));
-        assert!(record.warnings.contains(&Warning::Invisible));
+        for marks in [
+            "\u{200e}\u{200f}\u{200e}",
+            "\u{200f}\u{200f}\u{200f}\u{200f}",
+            "\u{200e}\u{200e}\u{200e}\u{200e}\u{200e}\u{200e}\u{200e}",
+        ] {
+            assert_header_rejected(&format!("{first}\n{marks}{header}"), "header");
+        }
     }
 }
 
@@ -127,9 +137,11 @@ fn imp20_header_admits_up_to_two_direction_marks_before_it() {
 /// se rechaza por su cabecera, `false` si continúa el mensaje anterior.
 fn assert_not_a_header(cases: &[(&str, bool)]) {
     for (line, rejected) in cases {
+        if *rejected {
+            assert_rejected_after_a_message(line);
+        }
         for result in after_a_message(line) {
             if *rejected {
-                assert!(matches!(result, Err(ImportError::Header)), "{line:?}");
                 continue;
             }
             let session = result.unwrap();
@@ -208,8 +220,7 @@ fn imp20_meridiem_written_with_other_characters_is_rejected_among_meridiem_heade
         "21/12/26, 9:16 px - Bruno: no",
         "21/12/26, 9:16 p. x. - Bruno: no",
     ] {
-        let result = ImportSession::parse(format!("{first}\n{line}").as_bytes());
-        assert!(matches!(result, Err(ImportError::Header)), "{line:?}");
+        assert_header_rejected(&format!("{first}\n{line}"), "header");
     }
 }
 
@@ -221,11 +232,6 @@ fn log_minutes_or_seconds_that_are_not_digits_are_rejected_as_a_header_not_as_a_
         "21/12/26, 9:xx - Bruno: no",
         "21/12/26, 9:15:xx - Bruno: no",
     ] {
-        let bytes = format!("{}\n{line}", FIRST_LINES[0]);
-        let (result, events) = capture(|| ImportSession::parse(bytes.as_bytes()));
-        assert!(matches!(result, Err(ImportError::Header)), "{line:?}");
-        assert_eq!(events.len(), 1, "{line:?}");
-        let event = named(&events, "import.rejected")[0];
-        assert_eq!(event["reason"], "header", "{line:?}");
+        assert_header_rejected(&format!("{}\n{line}", FIRST_LINES[0]), "header");
     }
 }

@@ -3,11 +3,13 @@ use super::*;
 
 #[test]
 fn imp06_invalid_bytes_nul_and_lone_carriage_return_are_encoding_errors() {
-    for bytes in [b"\xff".as_slice(), b"\0", b"Texto\r"] {
-        assert!(matches!(
-            ImportSession::parse(bytes),
-            Err(ImportError::Encoding)
-        ));
+    for (bytes, reason) in [
+        (b"\xff".as_slice(), "encoding"),
+        (b"\0", "nul"),
+        (b"Texto\r", "carriage_return"),
+    ] {
+        let read = || ImportSession::parse(bytes);
+        assert_read_rejected(read, ImportError::Encoding, reason, reason);
     }
 }
 
@@ -17,19 +19,16 @@ fn imp07_input_of_exactly_the_limit_passes_and_one_more_byte_is_a_size_error() {
     text.resize(INPUT_LIMIT, b'a');
     assert!(ImportSession::parse(&text).is_ok());
     text.push(b'a');
-    assert!(matches!(
-        ImportSession::parse(&text),
-        Err(ImportError::Size)
-    ));
+    let read = || ImportSession::parse(&text);
+    assert_read_rejected(read, ImportError::Size, "size", "un byte de más");
 }
 
 #[test]
 fn imp08_fifty_thousand_records_load_and_one_more_is_a_count_error() {
     assert_eq!(parse(&lines(50_000)).records.len(), 50_000);
-    assert!(matches!(
-        ImportSession::parse(lines(50_001).as_bytes()),
-        Err(ImportError::Count)
-    ));
+    let many = lines(50_001);
+    let read = || ImportSession::parse(many.as_bytes());
+    assert_read_rejected(read, ImportError::Count, "count", "un registro de más");
 }
 
 /// Los once códigos de rechazo del importador.

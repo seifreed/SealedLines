@@ -185,13 +185,7 @@ fn imp05_date_with_a_zero_field_is_rejected_when_read() {
         "0000/05/03, 10:00",
     ] {
         let text = format!("{header} - Ana: uno\n03/05/24, 10:01 - Luis: dos");
-        assert!(
-            matches!(
-                ImportSession::parse(text.as_bytes()),
-                Err(ImportError::Header)
-            ),
-            "{header}"
-        );
+        assert_header_rejected(&text, "date");
     }
 }
 

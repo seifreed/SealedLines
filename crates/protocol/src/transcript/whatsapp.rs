@@ -46,6 +46,8 @@ pub(super) struct Grammar {
     android: Regex,
     ios: Regex,
     /// Línea que parece una cabecera sin serlo: se rechaza en vez de adjuntarse.
+    /// Lleve las marcas de dirección que lleve delante: una cabecera admite
+    /// hasta dos, y con más la línea tampoco se pega al mensaje anterior.
     suspicious: Regex,
 }
 impl Grammar {
@@ -58,7 +60,7 @@ impl Grammar {
                 r"^[\x{{200e}}\x{{200f}}]{{0,2}}\[{DATE_TIME}\] (.*)$"
             ))?,
             suspicious: Regex::new(
-                r"^[\x{200e}\x{200f}]{0,2}\[?[0-9]{1,4}[/.-][0-9]{1,4}[/.-][0-9]{1,4}[, \x{a0}\x{202f}][ ]*[0-9]{1,4}:",
+                r"^[\x{200e}\x{200f}]*\[?[0-9]{1,4}[/.-][0-9]{1,4}[/.-][0-9]{1,4}[, \x{a0}\x{202f}][ ]*[0-9]{1,4}:",
             )?,
         })
     }
@@ -216,7 +218,7 @@ fn header_of(line: &str) -> Result<Option<Header<'_>>, Rejection> {
     let Some((shape, stamp)) = read_header(profile, &captures)? else {
         return Ok(None);
     };
-    let rest = captures.get(REST).map_or("", |rest| rest.as_str());
+    let rest = group(&captures, REST);
     let text = line.strip_suffix(rest).unwrap_or(line);
     Ok(Some(Header {
         shape,
@@ -232,10 +234,12 @@ fn read_header(
     profile: Profile,
     captures: &Captures<'_>,
 ) -> Result<Option<(Shape, Stamp)>, Rejection> {
-    if captures[FIRST_SEPARATOR] != captures[SECOND_SEPARATOR] {
+    let separator = group(captures, FIRST_SEPARATOR);
+    if separator != group(captures, SECOND_SEPARATOR) {
         return Ok(None);
     }
-    let Some(year_first) = year_position(&captures[FIRST_FIELD], &captures[THIRD_FIELD]) else {
+    let fields = (group(captures, FIRST_FIELD), group(captures, THIRD_FIELD));
+    let Some(year_first) = year_position(fields.0, fields.1) else {
         return Ok(None);
     };
     let (first, second, year) = read_date(captures, year_first)?;
@@ -246,10 +250,7 @@ fn read_header(
     Ok(Some((
         Shape {
             profile,
-            separator: captures
-                .get(FIRST_SEPARATOR)
-                .and_then(|separator| separator.as_str().bytes().next())
-                .unwrap_or_default(),
+            separator: separator.bytes().next().unwrap_or_default(),
             year_first,
             comma: captures.get(COMMA).is_some(),
             meridiem: afternoon.is_some(),
@@ -286,6 +287,12 @@ fn year_position(first: &str, third: &str) -> Option<bool> {
     admitted.then_some(year_first)
 }
 
+/// Texto de un grupo de captura; vacío si el grupo no participa en la
+/// coincidencia. Ninguna lectura de un grupo puede detener el programa.
+fn group<'a>(captures: &Captures<'a>, group: usize) -> &'a str {
+    captures.get(group).map_or("", |found| found.as_str())
+}
+
 /// Número de un grupo de captura; cero si el grupo es opcional y falta.
 fn number(captures: &Captures<'_>, group: usize) -> Result<u16, Rejection> {
     captures
@@ -305,7 +312,7 @@ fn read_date(captures: &Captures<'_>, year_first: bool) -> Result<(u16, u16, u16
         ));
     }
     let year = number(captures, THIRD_FIELD)?;
-    let year = if captures[THIRD_FIELD].len() == SHORT_YEAR {
+    let year = if group(captures, THIRD_FIELD).len() == SHORT_YEAR {
         CENTURY + year
     } else {
         year
