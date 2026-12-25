@@ -108,7 +108,9 @@ it("pánico: un borrado sin completar se dice con su motivo y sigue a la vista e
   };
   await user.click(await readyToWipe(user));
   await screen.findByText(UNFINISHED);
-  expect(screen.getByRole("alert").textContent).not.toBe("");
+  expect(screen.getByRole("alert").textContent).toContain(
+    "El almacén está abierto en otra sesión",
+  );
   // La consulta siguiente ya no trae el motivo, pero sí el aviso.
   await project(unfinished);
   expect(screen.getByRole("status").textContent).toBe(UNFINISHED);

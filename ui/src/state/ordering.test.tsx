@@ -192,16 +192,18 @@ const BATCHES = Array.from(
   { length: Math.ceil(RACES.length / BATCH) },
   (_, batch) => batch,
 );
+const racesOf = (batch: number) =>
+  RACES.slice(batch * BATCH, (batch + 1) * BATCH);
 
-it("intercambios: las carreras que se prueban cubren todas las combinaciones", () => {
+it("intercambios: entre todas las tandas se prueban todas las carreras, cada una una vez", () => {
   expect(RACES.length).toBeGreaterThan(700);
-  expect(BATCHES.length * BATCH).toBeGreaterThanOrEqual(RACES.length);
+  expect(BATCHES.flatMap(racesOf)).toEqual(RACES);
 });
 
 it.each(BATCHES)(
   "intercambios: lleguen en el orden que lleguen, las respuestas se pintan en el orden en que se pidieron y gana la última (tanda %i)",
   async (batch) => {
-    const races = RACES.slice(batch * BATCH, (batch + 1) * BATCH);
+    const races = racesOf(batch);
     expect(races.length).toBeGreaterThan(0);
     for (const { kinds, arrival, probing } of races) {
       const shown = await race(kinds, arrival, probing);
@@ -317,7 +319,9 @@ it("intercambios: en la aplicación, bloquear saca el contenido del documento an
   });
   // El núcleo no llega a bloquear: la vista sigue vacía y se dice.
   await held.fail("lock");
-  expect(screen.getByRole("alert").textContent).not.toBe("");
+  expect(screen.getByRole("alert").textContent).toContain(
+    "No se pudo completar la operación",
+  );
   emit("vault-status");
   await held.answer("status", marked);
   await settled();

@@ -26,7 +26,6 @@ shellcheck scripts/*.sh
 actions=$(mktemp)
 trap 'rm -f "$actions"' EXIT HUP INT TERM
 printf '%s\n' '#!/bin/bash' >"$actions"
-runs=0
 for action in .github/actions/*/action.yml; do
   awk -v file="$action" '
     /^[[:space:]]*(-[[:space:]]+)?run:/ {
