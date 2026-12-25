@@ -270,3 +270,64 @@ fn imp05_time_runs_up_to_the_last_second_of_the_day() {
         );
     }
 }
+
+/// Variantes menos frecuentes que la gramática admite: el día de una cifra
+/// con el año delante, el espacio duro o estrecho entre la fecha y la hora, y
+/// el indicador a. m./p. m. en mayúsculas con puntos o pegado a la hora.
+#[test]
+fn imp20_less_common_header_variants_are_read() {
+    for header in [
+        "2026-12-1, 9:15 - ",
+        "21/12/26,\u{a0}9:15 - ",
+        "21/12/26\u{202f}9:15 - ",
+        "21/12/26, 9:15 A. M. - ",
+        "12/21/26, 9:15AM - ",
+    ] {
+        let session = parse(&format!("{header}Iris: Texto ficticio"));
+        let record = &session.records()[0];
+        assert_eq!(record.header, header);
+        assert_eq!(record.label.as_deref(), Some("Iris"), "{header}");
+        assert_eq!(record.text, "Texto ficticio", "{header}");
+    }
+}
+
+/// Un mes, una hora, unos minutos o unos segundos con una cifra de más o de
+/// menos no son una cabecera, aunque el número que forman exista.
+#[test]
+fn imp20_field_with_a_digit_too_many_or_too_few_is_not_a_header() {
+    for line in [
+        "21/012/26, 9:15 - Iris: Texto",
+        "21/12/26, 009:15 - Iris: Texto",
+        "21/12/26, 9:5 - Iris: Texto",
+        "21/12/26, 9:015 - Iris: Texto",
+        "[21/12/26, 9:15:5] Iris: Texto",
+        "[21/12/26, 9:15:005] Iris: Texto",
+    ] {
+        assert!(
+            matches!(
+                ImportSession::parse(line.as_bytes()),
+                Err(ImportError::Header)
+            ),
+            "{line}"
+        );
+    }
+}
+
+/// Una cabecera sin nada detrás abre un registro vacío y sin autor, que es
+/// barrera: no se rechaza el archivo ni se pega al mensaje anterior.
+#[test]
+fn imp02_header_with_nothing_after_it_is_an_empty_record() {
+    for (first, bare) in [
+        ("21/12/26, 9:15 - Iris: Uno", "21/12/26, 9:16 - "),
+        ("[21/12/26, 9:15:00] Iris: Uno", "[21/12/26, 9:16:00] "),
+    ] {
+        let session = parse(&format!("{first}\n{bare}"));
+        let [message, empty] = session.records() else {
+            panic!("dos registros: {bare}");
+        };
+        assert_eq!(message.text, "Uno");
+        assert_eq!(empty.header, bare);
+        assert_eq!((empty.label.as_deref(), empty.text.as_str()), (None, ""));
+        assert!(empty.is_barrier());
+    }
+}
