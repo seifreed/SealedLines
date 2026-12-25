@@ -35,8 +35,7 @@ const SEPARATOR: char = '.';
 /// Los tres segmentos de un JWS compacto, tal como están escritos. Ni uno
 /// menos ni uno más: lo que sobra no se ignora.
 pub(super) fn segments(compact: &str) -> Result<[&str; SEGMENTS], Rejection> {
-    // Un segmento de más basta para saber que sobra: no se cuentan todos.
-    let parts: Vec<&str> = compact.splitn(SEGMENTS + 1, SEPARATOR).collect();
+    let parts: Vec<&str> = compact.split(SEPARATOR).collect();
     parts
         .try_into()
         .map_err(|_| because("segments", Error::Format))
