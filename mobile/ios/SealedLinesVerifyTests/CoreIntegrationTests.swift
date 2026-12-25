@@ -45,6 +45,17 @@ struct CoreIntegrationTests {
         return bytes
     }
 
+    /// Sin ningún byte que entregar, el núcleo recibe un puntero válido y una
+    /// longitud de cero, y contesta con su rechazo.
+    @MainActor
+    @Test func nothingToHandOverReachesTheCoreAsNoBytes() throws {
+        let empty = try core { Report.parse(try $0.openFile(Data())) }
+        let compared = try core { Comparison.parse(try $0.compare("")) }
+
+        #expect(empty == .rejected("PROTO_FORMAT"))
+        #expect(compared == Comparison(status: .unavailable, code: ""))
+    }
+
     @Test func limitsAreTheOnesOfTheFormat() {
         #expect(engine.fileLimit() == 12 * 1024 * 1024 + 1)
         #expect(engine.pixelLimit() == 1_000_000)

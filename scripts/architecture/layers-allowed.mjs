@@ -106,11 +106,11 @@ export const ALLOWS = {
   isVideoRotationAngleSupported min sealedlines_*
 `),
     members: words(`
-  addInput addObserver addOutput alwaysDiscardsLateVideoFrames appendingPathComponent
+  assumingMemoryBound addInput addObserver addOutput alwaysDiscardsLateVideoFrames appendingPathComponent
   assumeIsolated async authorizationStatus authorized autoFocusRangeRestriction baseAddress
   beginConfiguration bindMemory black builtInWideAngleCamera bundleIdentifier canAddInput
   canAddOutput canSetSessionPreset commitConfiguration contentsOfDirectory continuousAutoFocus
-  coordinate copyMemory default deletingPathExtension didStartRunningNotification
+  coordinate default deletingPathExtension didStartRunningNotification
   documentDirectory fileExists fileReadUnknown fileReadUnsupportedScheme focusMode general get
   identifier inputs isAutoFocusRangeRestrictionSupported isFileURL isFocusModeSupported
   isMultitaskingCameraAccessEnabled isMultitaskingCameraAccessSupported isRegularFile
@@ -122,7 +122,7 @@ export const ALLOWS = {
   stopAccessingSecurityScopedResource stopRunning string temporaryDirectory
   unlockForConfiguration urls userDomainMask userInfo utf8PlainText video
   videoDeviceNotAvailableInBackground videoGravity videoRotationAngleForHorizonLevelPreview
-  videoSettings wasInterruptedNotification withLock withUnsafeBytes withUnsafeMutableBytes
+  videoSettings wasInterruptedNotification withLock withUnsafeBytes 
   withoutChanges zero
 `),
   },
