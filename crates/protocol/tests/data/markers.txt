@@ -190,6 +190,7 @@ no-barrier | android | fr | IMG-20261221-WA0005.jpg (fichier joint) et le reste
 # Una ubicación es la palabra, al principio, seguida del enlace del mapa.
 no-barrier | android | es | ubicación: te la paso luego
 no-barrier | android | de | Standort: https://invalid.test/mapa
+no-barrier | android | es | ubicación: https://maps.google.com.invalid/?q=0.0,0.0
 no-barrier | android | es | Mi ubicación: https://maps.google.com/?q=0.0,0.0
 no-barrier | android | en | location https://maps.google.com/?q=0.0,0.0
 # Un mensaje editado conserva su texto: avisa, pero no es barrera.

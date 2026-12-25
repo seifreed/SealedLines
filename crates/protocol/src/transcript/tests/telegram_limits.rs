@@ -230,6 +230,37 @@ fn imp24_telegram_brackets_after_an_escaped_quote_are_still_inside_the_string() 
     );
 }
 
+/// Una barra invertida escapada tampoco cierra la cadena: los corchetes que
+/// la siguen siguen siendo texto.
+#[test]
+fn imp24_telegram_brackets_after_an_escaped_backslash_are_still_inside_the_string() {
+    let text = format!(r"\\{}", "[{".repeat(64));
+    let quoted = message("").replace("Texto ficticio", &text);
+    assert_eq!(
+        telegram(&quoted).unwrap().records()[0].text,
+        format!("\\{}", "[{".repeat(64))
+    );
+}
+
+/// El escape dura un carácter: la cadena que lo lleva se cierra donde se
+/// cierra, y el anidamiento que viene detrás vuelve a contar.
+#[test]
+fn imp24_telegram_nesting_after_a_string_with_an_escape_still_counts() {
+    let nested = |depth: usize| {
+        message(&format!(
+            r#","reactions":{}{}"#,
+            "[".repeat(depth),
+            "]".repeat(depth)
+        ))
+        .replace("Texto ficticio", r"Texto\\ficticio")
+    };
+    assert!(telegram(&nested(telegram::MAX_DEPTH - 3)).is_ok());
+    assert!(matches!(
+        telegram(&nested(telegram::MAX_DEPTH - 2)),
+        Err(ImportError::Json)
+    ));
+}
+
 /// Solo un TXT tiene líneas que citar: el JSON de Telegram numera mensajes.
 #[test]
 fn imp23_only_text_exports_cite_lines_of_the_file() {

@@ -109,6 +109,26 @@ fn qr04_duplicates_disorder_and_losses_are_tolerated() {
     );
 }
 
+/// La imagen que trae la última trama completa el envío y ahí acaba su
+/// lectura: un código que venga detrás, como una trama repetida del mismo
+/// envío, no empieza otro.
+#[test]
+fn qr04_image_with_the_last_frame_completes_the_transfer_whatever_follows() {
+    let bytes = sample(2 * CHUNK + 40);
+    let frames = split(&bytes).unwrap();
+    let mut assembler = Assembler::new();
+    assert_eq!(
+        assembler.read(&frames[..2]),
+        Reading::Partial {
+            received: 2,
+            total: 3,
+        }
+    );
+    let image = [frames[2].clone(), frames[0].clone()];
+    assert_eq!(assembler.read(&image), Reading::Complete(bytes));
+    assert_eq!(assembler.progress(), (0, 0));
+}
+
 /// Dos envíos del mismo tamaño que solo difieren en un byte, y un lector
 /// que ya leyó la primera trama del primero.
 struct TwoTransfers {

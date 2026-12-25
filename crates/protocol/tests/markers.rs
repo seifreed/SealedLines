@@ -15,7 +15,7 @@ const ROWS: [(&str, usize); 7] = [
     ("suffix", 8),
     ("location", 7),
     ("edited", 8),
-    ("no-barrier", 17),
+    ("no-barrier", 18),
     ("no-edited", 5),
 ];
 /// Listas cuyos marcadores impiden que el mensaje entre en un tramo.
