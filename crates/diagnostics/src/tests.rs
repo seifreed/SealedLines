@@ -1,6 +1,6 @@
 use std::os::unix::fs::PermissionsExt;
 
-use super::file_sink;
+use super::{file_sink, panic_site};
 
 fn mode(path: &std::path::Path) -> u32 {
     // Un directorio ausente da 0 y hace fallar la comparación de permisos.
@@ -28,4 +28,18 @@ fn existing_directory_keeps_its_permissions() {
 #[test]
 fn relative_directory_is_rejected() {
     assert!(file_sink(std::path::Path::new("relativo"), 2).is_err());
+}
+
+/// De la ruta del código solo queda el archivo, la escriba el sistema que
+/// la escriba: con barras, con barras invertidas o sin directorio.
+#[test]
+fn panic_site_keeps_the_file_and_the_line_whatever_the_separator() {
+    for path in [
+        "/home/alguien/proyecto/src/main.rs",
+        "C:\\Users\\alguien\\proyecto\\src\\main.rs",
+        "C:\\Users\\alguien\\proyecto/src/main.rs",
+        "main.rs",
+    ] {
+        assert_eq!(panic_site(path, 7), "main.rs:7", "{path}");
+    }
 }
