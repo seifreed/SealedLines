@@ -24,7 +24,7 @@ use crate::{
 use affinidi_sd_jwt::{JwtSigner, SdJwt, SdJwtError};
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
-use p256::{SecretKey, elliptic_curve::sec1::ToSec1Point};
+use p256::{SecretKey, elliptic_curve::point::AffineCoordinates};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -46,7 +46,9 @@ impl JwtSigner for Signer {
             .and_then(Value::as_str)
             .map(str::to_owned);
         jsonwebtoken::encode(&h, payload, &self.key)
-            .map_err(|_| SdJwtError::Verification("No se pudo firmar la entrega".into()))
+            // El fallo de la biblioteca puede llevar texto ajeno: solo sale el
+            // código estable del error que recibirá quien llama.
+            .map_err(|_| SdJwtError::Signing(Error::Internal.code().into()))
     }
 }
 
@@ -197,10 +199,12 @@ fn label_is_valid(label: &str) -> bool {
         && !label.chars().any(char::is_control)
 }
 
-/// Clave pública en formato JWK; `None` si el punto no tiene coordenadas.
-fn public_jwk(secret: &SecretKey) -> Option<Value> {
-    let public = secret.public_key().to_sec1_point(false);
-    let x = BASE64_URL_SAFE_NO_PAD.encode(public.x()?);
-    let y = BASE64_URL_SAFE_NO_PAD.encode(public.y()?);
-    Some(json!({"kty": "EC", "crv": "P-256", KEY_X: x, KEY_Y: y}))
+/// Clave pública en formato JWK. La de una clave privada es siempre un punto
+/// de la curva con sus dos coordenadas.
+fn public_jwk(secret: &SecretKey) -> Value {
+    let public = secret.public_key();
+    let point = public.as_affine();
+    let x = BASE64_URL_SAFE_NO_PAD.encode(point.x());
+    let y = BASE64_URL_SAFE_NO_PAD.encode(point.y());
+    json!({"kty": "EC", "crv": "P-256", KEY_X: x, KEY_Y: y})
 }

@@ -46,6 +46,14 @@ struct Receipt {
     full: SdJwt,
 }
 
+/// Tramo real de un recibo guardado.
+struct Span {
+    /// Posiciones de relleno que lo preceden.
+    offset: u16,
+    /// Posiciones con mensaje, en orden.
+    positions: Vec<u16>,
+}
+
 /// Lo que debe cumplir cada ampliación guardada.
 struct GrantCheck<'a> {
     /// Clave pública del expediente.
@@ -93,14 +101,10 @@ impl SourceCase {
         let snapshot = read_snapshot(bytes)?;
         let key = restore_key(&snapshot.private_der)?;
         let receipt = read_receipt(&snapshot.full)?;
-        let positions = real_positions(&receipt)?;
+        let Span { offset, positions } = real_span(&receipt)?;
         check_structure(&receipt, &positions, &snapshot.full)?;
         let lines = restore_lines(&receipt.full, &positions)?;
         let (initial, mut exposed) = restore_initial(snapshot.initial, &receipt.id)?;
-        let offset = positions
-            .first()
-            .and_then(|first| first.checked_sub(1))
-            .ok_or_else(|| restore_failed("disclosures", Error::Profile))?;
         let check = GrantCheck {
             key: &key,
             receipt_id: &receipt.id,
@@ -163,7 +167,7 @@ fn read_snapshot(bytes: &[u8]) -> Result<Snapshot, Error> {
 fn restore_key(private_der: &[u8]) -> Result<Value, Error> {
     let secret = SecretKey::from_pkcs8_der(private_der)
         .map_err(|_| restore_failed("private_key", Error::Profile))?;
-    public_jwk(&secret).ok_or_else(|| restore_failed("public_key", Error::Profile))
+    Ok(public_jwk(&secret))
 }
 
 /// Lee el recibo de la emisión completa guardada.
@@ -173,12 +177,7 @@ fn read_receipt(full: &str) -> Result<Receipt, Error> {
     let (_, payload) = read_compact(compact).map_err(|e| restore_failed("receipt_compact", e))?;
     let payload = read_document(Document::Receipt, &payload)
         .map_err(|e| restore_failed("receipt_document", e))?;
-    let total = format::receipt_total(&payload)
-        .ok_or_else(|| restore_failed("receipt_count", Error::Profile))?;
-    let version = payload
-        .get(format::VERSION)
-        .and_then(format::version)
-        .ok_or_else(|| restore_failed("receipt_version", Error::Profile))?;
+    let (total, version) = declared_shape(&payload)?;
     let id = Sha256Hasher.hash_b64(compact.as_bytes());
     let full =
         SdJwt::parse(full, &Sha256Hasher).map_err(|_| restore_failed("sd_jwt", Error::Profile))?;
@@ -190,37 +189,56 @@ fn read_receipt(full: &str) -> Result<Receipt, Error> {
     })
 }
 
+/// Posiciones y versión que declara un recibo. El esquema ya exige las dos.
+fn declared_shape(payload: &Value) -> Result<(u16, u8), Error> {
+    let total = format::receipt_total(payload)
+        .ok_or_else(|| restore_failed("receipt_count", Error::Profile))?;
+    let version = payload
+        .get(format::VERSION)
+        .and_then(format::version)
+        .ok_or_else(|| restore_failed("receipt_version", Error::Profile))?;
+    Ok((total, version))
+}
+
 /// El tramo real son las posiciones con revelación: todas en la v1 y un
-/// bloque contiguo dentro del recibo en la v2. Nunca devuelve una lista vacía.
-fn real_positions(receipt: &Receipt) -> Result<Vec<u16>, Error> {
+/// bloque contiguo dentro del recibo en la v2. Nunca está vacío ni empieza
+/// en la posición 0, que no existe.
+fn real_span(receipt: &Receipt) -> Result<Span, Error> {
+    let invalid = || restore_failed("disclosures", Error::Profile);
     let disclosures = &receipt.full.disclosures;
     let mut all: Vec<u16> = disclosures
         .iter()
         .filter_map(|d| format::claim_position(d.claim_name.as_deref()?))
         .collect();
     all.sort_unstable();
+    let offset = all
+        .first()
+        .and_then(|first| first.checked_sub(1))
+        .ok_or_else(invalid)?;
     if all.len() != disclosures.len()
-        || all.first().is_none_or(|first| *first == 0)
         || all.last().is_none_or(|last| *last > receipt.total)
         || !all.is_sorted_by(|before, after| before.checked_add(1) == Some(*after))
         || (receipt.version == FIRST_FORMAT_VERSION && all.len() != usize::from(receipt.total))
     {
-        return Err(restore_failed("disclosures", Error::Profile));
+        return Err(invalid());
     }
-    Ok(all)
+    Ok(Span {
+        offset,
+        positions: all,
+    })
 }
 
 /// La emisión completa tiene la forma de una entrega inicial válida.
 fn check_structure(receipt: &Receipt, positions: &[u16], full: &str) -> Result<(), Error> {
-    let structural = serde_json::to_vec(&delivery_claims(
+    let structural = delivery_claims(
         receipt.version,
         Operation::Initial,
         &receipt.id,
         positions,
         full,
-    ))
-    .map_err(|_| restore_failed("structure", Error::Format))?;
-    read_document(Document::Delivery, &structural)
+    )
+    .to_string();
+    read_document(Document::Delivery, structural.as_bytes())
         .map(|_| ())
         .map_err(|e| restore_failed("structure", e))
 }
@@ -317,14 +335,9 @@ fn check_history(history: &BTreeMap<String, u16>, receipt: &Receipt) -> Result<(
         if *slot > receipt.total {
             return Err(restore_failed("history", Error::RequestMismatch));
         }
-        let request = serde_json::to_vec(&request_envelope(
-            REQUEST_FORMAT_VERSION,
-            &receipt.id,
-            id,
-            *slot,
-        ))
-        .map_err(|_| restore_failed("history", Error::Format))?;
-        read_document(Document::Envelope, &request).map_err(|e| restore_failed("history", e))?;
+        let request = request_envelope(REQUEST_FORMAT_VERSION, &receipt.id, id, *slot).to_string();
+        read_document(Document::Envelope, request.as_bytes())
+            .map_err(|e| restore_failed("history", e))?;
     }
     Ok(())
 }
@@ -342,3 +355,6 @@ fn restore_failed(step: &'static str, error: Error) -> Error {
     );
     error
 }
+
+#[cfg(test)]
+mod tests;

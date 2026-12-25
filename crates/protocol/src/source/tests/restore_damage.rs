@@ -91,6 +91,16 @@ fn stored_case_without_its_initial_delivery_is_rejected() {
     assert_restore_fails(&bytes, "initial_missing", Error::UnknownReceipt);
 }
 
+/// La entrega inicial guardada se verifica de nuevo: una copia cambiada
+/// después de firmar no la supera.
+#[test]
+fn stored_initial_delivery_altered_after_signing_is_rejected() {
+    let (source, _, initial) = delivered(3, &[3]);
+    let altered = String::from_utf8(crate::altered_copy(&initial).unwrap()).unwrap();
+    let bytes = damaged(&source, |s| s["initial"] = altered.clone().into());
+    assert_restore_fails(&bytes, "initial_verify", Error::Signature);
+}
+
 #[test]
 fn stored_issuance_whose_receipt_is_not_a_signed_document_is_rejected() {
     let (source, _, _) = delivered(3, &[3]);

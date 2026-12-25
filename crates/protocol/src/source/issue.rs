@@ -153,7 +153,7 @@ fn line_is_valid(line: &FrozenLine) -> bool {
 /// Clave nueva del expediente: el firmante y su clave pública.
 fn generate_key(entropy: &mut dyn Entropy) -> Result<(Signer, Value), Error> {
     let secret = entropy::signing_key(entropy).map_err(|_| issuance_failed("key_generation"))?;
-    let key = public_jwk(&secret).ok_or_else(|| issuance_failed("public_key"))?;
+    let key = public_jwk(&secret);
     let der = secret
         .to_pkcs8_der()
         .map_err(|_| issuance_failed("key_encoding"))?;
@@ -257,3 +257,6 @@ pub(super) fn self_check_failed(step: &'static str, cause: Error) -> Error {
     );
     Error::Internal
 }
+
+#[cfg(test)]
+mod tests;
