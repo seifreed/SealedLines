@@ -281,6 +281,54 @@ struct MountedTests {
             try await Mounted.painted(window) { cover.isHidden }
         }
 
+        /// La escena de la aplicación que aloja las pruebas la conectó el
+        /// sistema: tiene su ventana con la pantalla y su tapa.
+        @Test func sceneTheSystemConnectsHasItsWindowAndItsCover() throws {
+            let delegate = try #require(try Mounted.scene().delegate as? SceneDelegate)
+
+            #expect(delegate.window?.rootViewController is UIHostingController<RootView>)
+            #expect(delegate.window?.isHidden == false)
+            #expect(delegate.cover != nil)
+        }
+
+        /// Dejar de grabar no quita el teclado: lo que se escribe entonces no
+        /// se interrumpe.
+        @Test func endOfTheRecordingDoesNotEndTheWriting() async throws {
+            let (delegate, scene) = try connected()
+            defer { delegate.sceneDidDisconnect(scene) }
+            let cover = try #require(delegate.cover)
+            let window = try #require(delegate.window)
+            delegate.sceneDidBecomeActive(scene)
+            mounted.stage.openAndVerify()
+            try await Mounted.painted(window) { !Mounted.find(UITextField.self, in: window).isEmpty }
+            let field = try #require(Mounted.find(UITextField.self, in: window).first)
+            window.traitOverrides.sceneCaptureState = .active
+            try await Mounted.painted(window) { !cover.isHidden }
+            field.becomeFirstResponder()
+            try #require(field.isFirstResponder)
+
+            window.traitOverrides.sceneCaptureState = .inactive
+            try await Mounted.painted(window) { cover.isHidden }
+
+            #expect(field.isFirstResponder)
+            field.resignFirstResponder()
+        }
+
+        /// Una escena cerrada ya no tiene pantalla: lo que le entreguen
+        /// después no se abre.
+        @Test func closedSceneOpensNothingDeliveredToIt() throws {
+            let (delegate, scene) = try connected()
+            delegate.sceneDidDisconnect(scene)
+            mounted.stage.settle()
+            let opened = mounted.documents.opened
+
+            delegate.opened([delivery])
+            mounted.stage.settle()
+
+            #expect(mounted.documents.opened == opened)
+            #expect(mounted.shell.state.screen == .home)
+        }
+
         @Test func recordingOrMirroringTheScreenCoversTheContentWhileItLasts() async throws {
             let (delegate, scene) = try connected()
             defer { delegate.sceneDidDisconnect(scene) }

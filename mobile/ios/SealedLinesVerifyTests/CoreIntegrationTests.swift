@@ -268,6 +268,18 @@ struct CoreIntegrationTests {
         }
     }
 
+    /// Cada estado nuevo de la aplicación de verdad pide el inicio: su
+    /// petición es la vigente y deja sin vigencia la del anterior.
+    @MainActor
+    @Test func everyNewStateOfTheRealApplicationTakesTheCore() {
+        let first = AppServices.shared.newPresenter()
+        let second = AppServices.shared.newPresenter()
+        defer { second.close() }
+
+        #expect(first.state.ticket > 0)
+        #expect(second.state.ticket > first.state.ticket)
+    }
+
     /// El recorrido entero, con los hilos de la aplicación y el núcleo real.
     @MainActor
     @Test func applicationOpensComparesAndForgetsWithTheRealCore() async throws {
