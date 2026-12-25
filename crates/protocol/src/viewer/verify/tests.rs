@@ -7,6 +7,7 @@ use super::*;
 use sealedlines_diagnostics::testing::{capture, named};
 
 const INITIAL: &[u8] = include_bytes!("../../../../../examples/interop/01-inicial.slines");
+const REQUEST: &[u8] = include_bytes!("../../../../../examples/interop/02-pedir-contexto.slines");
 
 /// Clave pública y contenido firmado de la entrega del ejemplo.
 fn example() -> (Value, Value) {
@@ -89,24 +90,83 @@ fn presentation_with_a_key_binding_is_rejected() {
 
 /// La verificación rechaza con un único aviso de ese paso.
 fn assert_step_rejected(result: Result<(), Error>, events: &[Value], step: &str) {
-    assert_eq!(result, Err(Error::Profile), "{step}");
+    assert_rejected_at(result, events, step, Error::Profile);
+}
+
+/// La verificación rechaza con ese error y un único aviso de ese paso.
+fn assert_rejected_at(result: Result<(), Error>, events: &[Value], step: &str, error: Error) {
+    assert_eq!(result, Err(error), "{step}");
     let found = named(events, "signature.rejected");
     assert_eq!(found.len(), 1, "{step}: {found:?}");
     assert_eq!(found[0]["level"], "WARN");
     assert_eq!(found[0]["step"], step);
-    assert_eq!(found[0]["error_code"], "PROTO_PROFILE");
+    assert_eq!(found[0]["error_code"], error.code());
+}
+
+/// El recibo declara la misma versión que la entrega que lo lleva. Aquí la
+/// entrega no pasa por su firma: se cambia lo que declara y el recibo, que
+/// sigue siendo válido, ya no concuerda.
+#[test]
+fn receipt_of_another_version_than_its_delivery_is_rejected() {
+    let (key, mut delivery) = example();
+    delivery["v"] = 2.into();
+    let (result, events) =
+        capture(|| verify_receipt(&delivery, receipt_verifier(&key)).map(|_| ()));
+    assert_rejected_at(result, &events, "version", Error::Version);
+}
+
+/// Un sobre sin entrega, como el de una petición, no tiene nada que
+/// verificar: quien llama ya lo aparta por su clase, y aquí tampoco pasa.
+#[test]
+fn envelope_without_a_delivery_is_rejected() {
+    let (key, _) = example();
+    let request = Envelope::read(REQUEST).unwrap();
+    let (result, events) =
+        capture(|| verify(&request, DeliveryKind::Grant, &key, Origin::External).map(|_| ()));
+    assert_rejected_at(result, &events, "envelope", Error::Format);
+}
+
+/// Un JWS con el tipo que toca y un contenido que no es el documento que
+/// dice ser se rechaza por su contenido, antes de mirar la firma.
+#[test]
+fn signed_content_that_is_not_its_document_is_rejected_by_its_payload() {
+    use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
+    let (key, delivery) = example();
+    let receipt = delivery["presentation"].as_str().unwrap();
+    let receipt = receipt.split('~').next().unwrap();
+    let parts: Vec<_> = receipt.split('.').collect();
+    let empty = BASE64_URL_SAFE_NO_PAD.encode("{}");
+    let compact = format!("{}.{empty}.{}", parts[0], parts[2]);
+    let verifier = receipt_verifier(&key);
+    let (result, events) = capture(|| verifier.check(&compact).map(|_| ()));
+    assert_eq!(result, Err(Error::Format));
+    let found = named(&events, "signature.rejected");
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0]["level"], "WARN");
+    assert_eq!(found[0]["step"], "receipt_jws");
+    assert_eq!(found[0]["reason"], "payload");
+    assert_eq!(found[0]["error_code"], "PROTO_FORMAT");
 }
 
 /// Una clave sin alguna de sus coordenadas, o con una que no lo es, no sirve
-/// para verificar nada.
+/// para verificar nada. Tampoco la de un sobre inicial que no trajera clave,
+/// que llega aquí como un valor nulo.
 #[test]
 fn key_without_usable_coordinates_is_rejected() {
     let (key, _) = example();
+    let mut without_x = key.clone();
+    without_x.as_object_mut().unwrap().remove("x");
     let mut without_y = key.clone();
     without_y.as_object_mut().unwrap().remove("y");
     let mut garbled = key;
     garbled["x"] = "no es base64".into();
-    for key in [without_y, garbled, serde_json::json!({})] {
+    for key in [
+        without_x,
+        without_y,
+        garbled,
+        serde_json::json!({}),
+        Value::Null,
+    ] {
         let (result, events) = capture(|| decoding_key(&key, Origin::External).map(|_| ()));
         assert_step_rejected(result, &events, "key");
     }
@@ -218,4 +278,5 @@ fn text_that_is_not_a_compact_jws_is_rejected_before_any_signature_check() {
     assert_eq!(found[0]["reason"], "compact");
     let refused = verifier.verify_jwt("no-es-un-jws").unwrap_err();
     assert!(!refused.to_string().contains("no-es-un-jws"));
+    assert_eq!(refused.to_string(), "Verification error: PROTO_FORMAT");
 }
