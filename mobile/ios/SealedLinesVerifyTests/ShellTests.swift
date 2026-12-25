@@ -493,6 +493,7 @@ struct ShellTests {
 
         shell.choose(.aranese)
 
+        #expect(shell.language == .aranese)
         #expect(shell.catalog.text(.homeTitle) == "Verificar ua entrega")
         #expect(settings.string(forKey: StoredLanguage.key) == "oc")
         #expect(self.shell().language == .aranese)
