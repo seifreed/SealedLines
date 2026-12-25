@@ -14,13 +14,15 @@ final class DeviceCamera: Camera {
     private var signals: [Subscription]
 
     /// - Parameters:
+    ///   - session: la sesión de captura de esta lectura
     ///   - center: por dónde llegan los avisos del sistema sobre la sesión
     ///   - device: la cámara; `nil` si el dispositivo no tiene ninguna
     init(
-        pixelLimit: Int, coreQueue: DispatchQueue, center: NotificationCenter = .default,
-        device: AVCaptureDevice? = DeviceCamera.back(), listener: CameraListener
+        pixelLimit: Int, coreQueue: DispatchQueue, session: AVCaptureSession = AVCaptureSession(),
+        center: NotificationCenter = .default, device: AVCaptureDevice? = DeviceCamera.back(),
+        listener: CameraListener
     ) {
-        let feed = CaptureFeed(pixelLimit: pixelLimit, coreQueue: coreQueue, listener: listener)
+        let feed = CaptureFeed(session: session, pixelLimit: pixelLimit, coreQueue: coreQueue, listener: listener)
         self.feed = feed
         self.device = device
         signals = [
@@ -104,7 +106,7 @@ extension CameraPermission {
 /// soltado antes de que se encienda la de la siguiente. Las imágenes salen por
 /// la cola del núcleo, la misma que serializa sus llamadas.
 final class CaptureFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
-    let session = AVCaptureSession()
+    let session: AVCaptureSession
     private static let sessionQueue = DispatchQueue(label: "org.sealedlines.verify.camara")
     private let coreQueue: DispatchQueue
     private let pixelLimit: Int
@@ -112,7 +114,8 @@ final class CaptureFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     /// El fallo ya se ha contado: se cuenta una sola vez.
     private let failed = OSAllocatedUnfairLock(initialState: false)
 
-    init(pixelLimit: Int, coreQueue: DispatchQueue, listener: CameraListener) {
+    init(session: AVCaptureSession, pixelLimit: Int, coreQueue: DispatchQueue, listener: CameraListener) {
+        self.session = session
         self.pixelLimit = pixelLimit
         self.coreQueue = coreQueue
         self.listener = listener
@@ -128,15 +131,13 @@ final class CaptureFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         }
     }
 
+    /// Deja de capturar y suelta la cámara: la sesión se queda sin entradas ni
+    /// salidas. Parar una sesión que no llegó a encenderse no hace nada.
     func stop() {
         Self.sessionQueue.async { [self] in
-            if session.isRunning {
-                session.stopRunning()
-            }
-            session.beginConfiguration()
+            session.stopRunning()
             session.outputs.forEach(session.removeOutput)
             session.inputs.forEach(session.removeInput)
-            session.commitConfiguration()
         }
     }
 
