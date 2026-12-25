@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Testing
 import UIKit
 
@@ -197,6 +198,35 @@ struct ShellTests {
             shell.foreground(true)
         }
         return shell
+    }
+
+    /// Lo que se observa de la pantalla, contado.
+    @MainActor
+    final class Changes {
+        var count = 0
+    }
+
+    /// Pintar otra vez el mismo estado no cambia nada de lo que se observa:
+    /// ninguna vista se vuelve a pintar ni repite un anuncio.
+    @Test func sameStateRenderedAgainChangesNothingThatIsObserved() {
+        let shell = shell()
+        let changes = Changes()
+        let same = shell.state
+        let observe = {
+            withObservationTracking {
+                _ = shell.state
+            } onChange: {
+                MainActor.assumeIsolated { changes.count += 1 }
+            }
+        }
+        observe()
+
+        shell.render(same)
+        #expect(changes.count == 0)
+
+        // El control: con otro estado sí cambia.
+        shell.render(.home(same.ticket, .cameraDenied))
+        #expect(changes.count == 1)
     }
 
     @Test func cameraIsOnOnlyDuringTheReading() throws {
