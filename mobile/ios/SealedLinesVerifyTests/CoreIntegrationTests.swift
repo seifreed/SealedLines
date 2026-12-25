@@ -45,6 +45,17 @@ struct CoreIntegrationTests {
         return bytes
     }
 
+    /// Sin ningún byte que entregar, el núcleo recibe un puntero válido y una
+    /// longitud de cero, y contesta con su rechazo.
+    @MainActor
+    @Test func nothingToHandOverReachesTheCoreAsNoBytes() throws {
+        let empty = try core { Report.parse(try $0.openFile(Data())) }
+        let compared = try core { Comparison.parse(try $0.compare("")) }
+
+        #expect(empty == .rejected("PROTO_FORMAT"))
+        #expect(compared == Comparison(status: .unavailable, code: ""))
+    }
+
     @Test func limitsAreTheOnesOfTheFormat() {
         #expect(engine.fileLimit() == 12 * 1024 * 1024 + 1)
         #expect(engine.pixelLimit() == 1_000_000)
@@ -74,6 +85,47 @@ struct CoreIntegrationTests {
         shell.copy("texto sintético copiado")
 
         #expect(UIPasteboard.general.string == "texto sintético copiado")
+    }
+
+    /// Duodécima auditoría, menor 3. La pantalla de la aplicación de verdad
+    /// conoce los buzones de entrada de la aplicación: al arrancar borra la
+    /// copia que el sistema dejó en uno al entregarle un documento.
+    @MainActor
+    @Test func screenOfTheRealApplicationSweepsTheCopiesTheSystemLeftInItsInbox() throws {
+        let identifier = try #require(Bundle.main.bundleIdentifier)
+        let inbox = FileManager.default.temporaryDirectory.appendingPathComponent("\(identifier)-Inbox")
+        try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+        let copy = inbox.appendingPathComponent("copia-\(UUID().uuidString).slines")
+        try Data("copia sintética".utf8).write(to: copy)
+        let shell = AppServices.shared.newShell()
+        defer {
+            try? FileManager.default.removeItem(at: copy)
+            shell.close()
+        }
+
+        shell.launch(delivered: [])
+
+        #expect(!FileManager.default.fileExists(atPath: copy.path))
+    }
+
+    /// Y lo que le entregan de más, que no abre, tampoco se queda.
+    @MainActor
+    @Test func screenOfTheRealApplicationDiscardsTheCopiesItRefuses() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("entrega-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let copies = ["una.slines", "otra.slines"].map(folder.appendingPathComponent)
+        for copy in copies {
+            try Data("copia sintética".utf8).write(to: copy)
+        }
+        let shell = AppServices.shared.newShell()
+        defer {
+            try? FileManager.default.removeItem(at: folder)
+            shell.close()
+        }
+
+        shell.deliver(copies)
+
+        #expect(copies.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
     }
 
     @MainActor
@@ -225,6 +277,18 @@ struct CoreIntegrationTests {
             #expect(notice.code == "QR_IMAGE")
             #expect(Texts.notice(notice.code) == .noticeQrImage)
         }
+    }
+
+    /// Cada estado nuevo de la aplicación de verdad pide el inicio: su
+    /// petición es la vigente y deja sin vigencia la del anterior.
+    @MainActor
+    @Test func everyNewStateOfTheRealApplicationTakesTheCore() {
+        let first = AppServices.shared.newPresenter()
+        let second = AppServices.shared.newPresenter()
+        defer { second.close() }
+
+        #expect(first.state.ticket > 0)
+        #expect(second.state.ticket > first.state.ticket)
     }
 
     /// El recorrido entero, con los hilos de la aplicación y el núcleo real.

@@ -84,8 +84,9 @@ struct ViewState: Equatable, Sendable {
     }
 
     /// Hay una entrega comprobada a la vista: lo único que se puede cotejar.
+    /// Solo la pantalla de veredicto lleva uno.
     var verified: Bool {
-        screen == .result && report?.status == .verified
+        report?.status == .verified
     }
 
     /// Hay una entrega comprobada y una referencia escrita que cotejar con ella.

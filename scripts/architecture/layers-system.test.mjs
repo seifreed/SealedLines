@@ -3,17 +3,38 @@
 // dispositivo solo en los adaptadores.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  application,
-  failures,
-  inputs,
-  onlyFailure,
-  swift,
-} from "./fixture.mjs";
+import { application, failures, inputs, swift } from "./fixture.mjs";
 import { IOS_SOURCES, LAYERS } from "./layers.mjs";
 
 const IMPORTS = "iOS: módulos importados fuera de la lista de su capa";
 const SYSTEM = "iOS: API del sistema que no son de la capa que las usa";
+const LISTED = "iOS: nombres del sistema que no están en la lista de su capa";
+
+/**
+ * Exige que incumpla la medida nombrada. Lo prohibido por su nombre tampoco está en la lista de
+ * lo que su capa puede nombrar, así que esa otra medida incumple a la vez; ninguna más.
+ * @param {import("./types.mjs").Inputs} given
+ * @param {string} name
+ * @returns {string[]} Sus hallazgos.
+ */
+function onlyFailure(given, name) {
+  const failed = failures(given);
+  assert.deepEqual(
+    Object.keys(failed).filter((other) => other !== LISTED),
+    [name],
+  );
+  return failed[name] ?? [];
+}
+
+/**
+ * @param {import("./types.mjs").Inputs} given
+ * @returns {Record<string, string[]>} Lo que incumple, sin la medida de la lista de permitidos.
+ */
+function failuresByName(given) {
+  return Object.fromEntries(
+    Object.entries(failures(given)).filter(([name]) => name !== LISTED),
+  );
+}
 
 /**
  * Entradas con una fuente más en la aplicación de iOS.
@@ -66,7 +87,7 @@ test("las capas que no son adaptadores no tocan el dispositivo", () => {
       [`${IOS_SOURCES}/${layer}/Bad.swift: UIPasteboard (${layer})`],
     );
   for (const layer of ["Domain", "Presentation", "UI", "App"]) {
-    const failed = failures(
+    const failed = failuresByName(
       adding(
         `${layer}/Bad.swift`,
         "import AVFoundation\nfunc bad() { _ = AVCaptureSession(); _ = AVCaptureDevice.default(for: .video) }",
@@ -85,11 +106,18 @@ test("un adaptador sí toca el dispositivo", () => {
     failures(
       adding(
         "Platform/Good.swift",
-        "import AVFoundation\nimport UIKit\nfunc good(_ url: URL) { _ = FileManager.default; _ = UserDefaults.standard; _ = Bundle.main; _ = NotificationCenter.default; _ = try? FileHandle(forReadingFrom: url); _ = try? Data(contentsOf: url); _ = UIPasteboard.general; _ = AVCaptureSession() }",
+        "import AVFoundation\nimport UIKit\nfunc good(_ url: URL) { _ = FileManager.default; _ = UserDefaults.standard; _ = Bundle.self; _ = NotificationCenter.default; _ = try? FileHandle(forReadingFrom: url); _ = UIPasteboard.general; _ = AVCaptureSession() }",
       ),
     ),
     {},
   );
+});
+
+test("ninguna capa lee una dirección que puede ser remota, tampoco un adaptador", () => {
+  forbidden(LAYERS.keys(), [
+    ["let a = try? Data(contentsOf: url)", "contentsOf"],
+    ["let a = try? String(contentsOfFile: path)", "contentsOfFile"],
+  ]);
 });
 
 test("ninguna capa usa la red ni guarda el estado de la pantalla", () => {
@@ -113,6 +141,13 @@ test("ninguna capa usa la red ni guarda el estado de la pantalla", () => {
       "NSKeyedArchiver",
     ],
     ["Foundation", "let a = NSKeyedUnarchiver.self", "NSKeyedUnarchiver"],
+    ["Foundation", "let a = SecItemAdd(query, nil)", "SecItemAdd"],
+    ["Foundation", "let a = SecItemUpdate(query, query)", "SecItemUpdate"],
+    [
+      "Foundation",
+      "CFPreferencesSetAppValue(key, value, app)",
+      "CFPreferencesSetAppValue",
+    ],
   ];
   for (const layer of LAYERS.keys())
     for (const [module, code, named] of uses)
@@ -154,7 +189,7 @@ function forbidden(layers, uses) {
         onlyFailure(
           adding(
             `${layer}/Bad.swift`,
-            `import Foundation\nfunc bad(_ url: URL, _ data: Data, _ text: String) { ${code} }`,
+            `import Foundation\nfunc bad(_ url: URL, _ data: Data, _ text: String, _ path: String, _ owner: Owner, _ provider: Provider) { ${code} }`,
           ),
           SYSTEM,
         ),
@@ -191,6 +226,8 @@ test("ninguna capa registra nada ni escribe en la salida estándar", () => {
     ["let a = os.Logger()", "Logger"],
     ['let a = OSLog(subsystem: "s", category: "c")', "OSLog"],
     ["let a = OSSignposter()", "OSSignposter"],
+    ["fputs(text, stderr)", "fputs"],
+    ["puts(text)", "puts"],
   ]);
 });
 
@@ -204,6 +241,18 @@ test("ninguna capa escribe un archivo, tampoco un adaptador", () => {
     ["let a = OutputStream(url: url, append: false)", "OutputStream"],
     ['let a = fopen(text, "w")', "fopen"],
     ["fwrite(text, 1, 1, stdout)", "fwrite"],
+    [
+      "let a = Text(text).fileExporter(isPresented: shown, item: text) { _ in }",
+      "fileExporter",
+    ],
+    [
+      "let a = Text(text).fileMover(isPresented: shown, file: url) { _ in }",
+      "fileMover",
+    ],
+    [
+      "UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)",
+      "UIImageWriteToSavedPhotosAlbum",
+    ],
   ]);
   // `FileManager` ya delata a quien no es un adaptador; en un adaptador, lo delata crear.
   assert.deepEqual(
@@ -234,7 +283,11 @@ test("ninguna capa saca el contenido por compartir, enlaces, arrastre, impresió
     ["let a = OpenURLAction { _ in .handled }", "OpenURLAction"],
     ["let a = Text(text).textSelection(.enabled)", "textSelection"],
     ["let a = Text(text).draggable(text)", "draggable"],
-    ["let a = Text(text).onDrag { NSItemProvider() }", "onDrag"],
+    ["let a = Text(text).onDrag { provider }", "onDrag"],
+    ["let a = NSItemProvider(object: text as NSString)", "NSItemProvider"],
+    ["let a = UIDragInteraction(delegate: owner)", "UIDragInteraction"],
+    ["let a = Text(text).copyable([text])", "copyable"],
+    ["let a = Text(text).cuttable(for: String.self) { [text] }", "cuttable"],
     [
       "let a = UIPrintInteractionController.shared",
       "UIPrintInteractionController",
@@ -268,15 +321,20 @@ test("solo un adaptador lee una dirección por un flujo", () => {
       ["let a = url.resourceBytes", "resourceBytes"],
     ],
   );
-  assert.deepEqual(
-    failures(
-      adding(
-        "Platform/Good.swift",
-        "import Foundation\nfunc good(_ url: URL) { _ = InputStream(url: url); _ = url.resourceBytes }",
-      ),
+  // A un adaptador no se le prohíben por su nombre, pero hoy ninguno los usa y no están en la
+  // lista de lo que `Platform` puede nombrar: quien los necesite tendrá que añadirlos.
+  const adapter = failures(
+    adding(
+      "Platform/Good.swift",
+      "import Foundation\nfunc good(_ url: URL) { _ = InputStream(url: url); _ = url.resourceBytes }",
     ),
-    {},
   );
+  assert.deepEqual(adapter, {
+    [LISTED]: [
+      `${IOS_SOURCES}/Platform/Good.swift: tipo InputStream (Platform)`,
+      `${IOS_SOURCES}/Platform/Good.swift: miembro resourceBytes (Platform)`,
+    ],
+  });
 });
 
 test("un nombre que solo empieza o acaba como uno prohibido no incumple", () => {
@@ -318,9 +376,17 @@ test("la tabla prohíbe en todas las capas la red, el registro, escribir y compa
       "NSLog",
       "Logger",
       "write",
+      "fputs",
+      "fileExporter",
+      "UIImageWriteToSavedPhotosAlbum",
+      "SecItem*",
+      "CFPreferences*",
       "ShareLink",
       "Link",
       "textSelection",
+      "copyable",
+      "NSItemProvider",
+      "contentsOf",
     ])
       assert.ok(forbids.includes(network), `${name}: ${network}`);
     assert.equal(forbids.includes("NSUserActivity"), name !== "App", name);

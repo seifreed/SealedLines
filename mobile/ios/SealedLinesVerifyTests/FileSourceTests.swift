@@ -70,6 +70,19 @@ final class FileSourceTests {
         }
     }
 
+    /// Lo que no es un archivo corriente no se abre, tampoco un enlace a uno:
+    /// lo entregado es lo que se lee, no aquello a lo que apunte.
+    @Test func linkToAFileIsNotFollowed() throws {
+        let real = try file("entrega.slines", Data("contenido sintético".utf8))
+        let link = folder.appendingPathComponent("enlace.slines")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+
+        #expect(throws: CocoaError.self) {
+            try self.source(link).read(limit: 100)
+        }
+        #expect(try source(real).read(limit: 100) == Data("contenido sintético".utf8))
+    }
+
     /// Una dirección que no es de archivo se rechaza antes de pedirle nada a
     /// nadie: el error es el de la propia comprobación, no el de un intento de
     /// lectura que habría fallado de otra manera.
@@ -139,6 +152,8 @@ final class FileSourceTests {
         // Una carpeta vecina con el mismo principio de nombre no es la de la aplicación.
         #expect(!copies.owns(container.deletingLastPathComponent().appendingPathComponent("aplicacion-otra/x")))
         #expect(!copies.owns(try #require(URL(string: "https://example.org/aplicacion/Inbox/x"))))
+        // Tampoco una dirección remota cuya ruta coincide con la de una copia.
+        #expect(!copies.owns(try #require(URL(string: "https://example.org\(own.path)/entrega.slines"))))
     }
 
     /// Varios documentos entregados a la vez no se comprueban: sus copias se

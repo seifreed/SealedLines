@@ -54,7 +54,8 @@ enum Language: String, CaseIterable, Sendable {
         if language == "ca" {
             return subtags.contains("valencia") ? .valencian : .catalan
         }
-        return allCases.first { $0 != .valencian && $0.rawValue == language }
+        // El del valenciano lleva guiones: nunca es el primer tramo de una etiqueta.
+        return allCases.first { $0.rawValue == language }
     }
 
     /// De las carpetas de idioma que trae la aplicación, la de este idioma.

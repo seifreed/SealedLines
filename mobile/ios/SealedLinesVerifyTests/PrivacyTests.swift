@@ -85,6 +85,8 @@ struct PrivacyTests {
 @Suite("Archivos de idioma de la aplicación")
 struct LocalizationTests {
     private static let catalogs = BundleCatalogs()
+    /// Claves que se resuelven por cantidad (plurales), con un número.
+    private static let plurals: Set<TextKey> = [.linesSummaryRevealed, .linesSummaryPrivate]
 
     @Test func theSevenLanguagesAreOffered() {
         #expect(Self.catalogs.languages == Language.allCases)
@@ -130,7 +132,7 @@ struct LocalizationTests {
     func everyTextExists(language: Language) throws {
         let texts = Self.catalogs.catalog(language)
         try #require(texts.language == language, "\(language.rawValue): sin carpeta de idioma")
-        for key in TextKey.allCases where !TextKey.plurals.contains(key) {
+        for key in TextKey.allCases where !Self.plurals.contains(key) {
             let text = texts.text(key)
             #expect(text != key.rawValue && !text.isEmpty, "\(language.rawValue): falta \(key.rawValue)")
         }

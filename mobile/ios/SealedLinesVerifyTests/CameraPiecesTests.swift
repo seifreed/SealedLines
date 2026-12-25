@@ -315,6 +315,21 @@ final class Received: Sendable {
     }
 }
 
+/// Sesión de captura que está capturando sin cámara: en el simulador, parar
+/// una sesión de verdad con una salida y sin entrada tarda quince segundos.
+/// Todo lo demás es la sesión del sistema.
+final class RunningSession: AVCaptureSession, @unchecked Sendable {
+    private let capturing = OSAllocatedUnfairLock(initialState: true)
+
+    override var isRunning: Bool {
+        capturing.withLock { $0 }
+    }
+
+    override func stopRunning() {
+        capturing.withLock { $0 = false }
+    }
+}
+
 /// Undécima auditoría, menor 1. La cámara del dispositivo sin dispositivo, que
 /// es lo que hay en el simulador: su sesión de captura existe igual, y los
 /// avisos del sistema sobre ella se envían a mano por un centro propio.
@@ -328,6 +343,14 @@ struct DeviceCameraTests {
         DeviceCamera(
             pixelLimit: FakeEngine.pixelLimit, coreQueue: DispatchQueue(label: "org.sealedlines.verify.prueba"),
             center: center, device: nil, listener: received.listener)
+    }
+
+    /// La sesión se suelta en su propia cola: se espera a que lo haya hecho.
+    private func eventually(_ done: () -> Bool) async throws {
+        for _ in 0..<500 where !done() {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(done(), "La sesión no se soltó a tiempo")
     }
 
     private func interrupt(_ session: AVCaptureSession, _ reason: AVCaptureSession.InterruptionReason) {
@@ -383,6 +406,38 @@ struct DeviceCameraTests {
         #expect(received.failures == 0)
     }
 
+    /// Duodécima auditoría, menor 1. Soltar la cámara la suelta: la sesión deja
+    /// de capturar y se queda sin entradas ni salidas. Sin dispositivo, la
+    /// sesión se llena a mano con una salida de vídeo y una entrada de
+    /// metadatos, que no necesita cámara.
+    @Test func releasedCameraStopsItsSessionAndEmptiesIt() async throws {
+        let session = RunningSession()
+        let camera = DeviceCamera(
+            pixelLimit: FakeEngine.pixelLimit, coreQueue: DispatchQueue(label: "org.sealedlines.verify.prueba"),
+            session: session, center: center, device: nil, listener: received.listener)
+        let output = AVCaptureVideoDataOutput()
+        try #require(session.canAddOutput(output))
+        session.addOutput(output)
+        var format: CMFormatDescription?
+        CMMetadataFormatDescriptionCreateWithMetadataSpecifications(
+            allocator: nil, metadataType: kCMMetadataFormatType_Boxed,
+            metadataSpecifications: [
+                [
+                    kCMMetadataFormatDescriptionMetadataSpecificationKey_Identifier: "mdta/org.sealedlines.prueba",
+                    kCMMetadataFormatDescriptionMetadataSpecificationKey_DataType: kCMMetadataBaseDataType_UTF8,
+                ]
+            ] as CFArray, formatDescriptionOut: &format)
+        let input = AVCaptureMetadataInput(formatDescription: try #require(format), clock: CMClockGetHostTimeClock())
+        try #require(session.canAddInput(input))
+        session.addInput(input)
+        try #require(session.isRunning)
+
+        camera.stop()
+
+        try await eventually { !session.isRunning && session.outputs.isEmpty && session.inputs.isEmpty }
+        #expect(received.failures == 0)
+    }
+
     @Test func deviceWithoutACameraSaysSoWhenTheReadingStarts() {
         let camera = camera()
         #expect(camera.makePreview() == nil)
@@ -412,7 +467,8 @@ struct CaptureFeedTests {
 
     private func feed(pixelLimit: Int) -> CaptureFeed {
         CaptureFeed(
-            pixelLimit: pixelLimit, coreQueue: DispatchQueue(label: "org.sealedlines.verify.prueba"),
+            session: AVCaptureSession(), pixelLimit: pixelLimit,
+            coreQueue: DispatchQueue(label: "org.sealedlines.verify.prueba"),
             listener: received.listener)
     }
 

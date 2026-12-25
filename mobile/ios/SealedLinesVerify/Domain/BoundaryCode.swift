@@ -12,10 +12,11 @@ enum BoundaryCode {
     /// Código del rechazo con el que la frontera del núcleo contesta, en
     /// cualquiera de sus funciones, a una entrada que no admite o a un fallo
     /// interno. Fuera de un veredicto solo se entiende con ese código: lo demás
-    /// no es una respuesta de la lectura ni del cotejo.
+    /// no es una respuesta de la lectura ni del cotejo. Quien llama ya ha
+    /// leído que es un rechazo.
     static func failure(_ fields: Fields) throws(Unreadable) -> String {
         try fields.only("status", "code")
-        guard try fields.text("status") == "rejected", try fields.name("code") == `internal` else {
+        guard try fields.name("code") == `internal` else {
             throw Unreadable()
         }
         return `internal`

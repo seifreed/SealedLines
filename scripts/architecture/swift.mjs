@@ -9,6 +9,8 @@ const WORD = /[\p{L}_][\p{L}\p{N}_]*/uy;
 const TYPE_KEYWORDS = new Set(["struct", "class", "enum", "protocol", "actor"]);
 const ALIAS_KEYWORDS = new Set(["typealias", "associatedtype"]);
 const MEMBER_KEYWORDS = new Set(["func", "var", "let", "case"]);
+// Tras una de estas y un nombre, o justo tras `init` o `subscript`, un `<` abre parámetros genéricos.
+const GENERIC_KEYWORDS = new Set([...TYPE_KEYWORDS, "func", "typealias"]);
 // Tras `import` puede ir la clase de lo importado (`import struct Foundation.Data`).
 const IMPORT_KINDS = new Set([
   ...TYPE_KEYWORDS,
@@ -245,13 +247,20 @@ const isWord = (/** @type {string | undefined} */ token) =>
  * @property {string} afterNext
  * @property {SwiftFacts} facts
  * @property {string[]} open Qué abrió cada llave abierta: un tipo, una extensión u otra cosa.
- * @property {{ pending: string }} scope Qué abrirá la próxima llave.
+ * @property {{ pending: string, generic: number }} scope Qué abrirá la próxima llave, y cuántos
+ *   `<` de una lista de parámetros genéricos siguen abiertos.
  * @property {string} module Nombre del módulo de la fuente; vacío si no se conoce.
  */
 
 /** Una declaración necesita un nombre detrás y no ser un miembro nombrado tras un punto. */
 const declares = (/** @type {Step} */ { previous, next }) =>
   previous !== "." && isWord(next);
+
+/** Un `<` tras el nombre de una declaración, o tras `init` o `subscript`, abre sus genéricos. */
+const opensGenerics = (/** @type {Step} */ { previous, qualifier }) =>
+  previous === "init" ||
+  previous === "subscript" ||
+  (isWord(previous) && GENERIC_KEYWORDS.has(qualifier));
 
 /**
  * Cada regla mira una palabra y dice si era suya. Se prueban en orden.
@@ -264,6 +273,17 @@ const RULES = [
     else open.pop();
     scope.pending = "other";
     return true;
+  },
+  // Los parámetros genéricos de una declaración (`func f<T: P, U>`): nombres propios de la
+  // fuente, no del sistema.
+  (step) => {
+    const { token, previous, scope, facts } = step;
+    if (token === "<" && (scope.generic > 0 || opensGenerics(step)))
+      scope.generic += 1;
+    else if (token === ">" && scope.generic > 0) scope.generic -= 1;
+    else if (scope.generic === 1 && isWord(token) && "<,".includes(previous))
+      facts.generics.push(token);
+    return false;
   },
   ({ token, next, afterNext, facts }) => {
     if (token !== "import" || !isWord(next)) return false;
@@ -291,17 +311,21 @@ const RULES = [
   (step) => {
     if (!MEMBER_KEYWORDS.has(step.token) || !declares(step)) return false;
     const { facts, open, token, next } = step;
+    if (token !== "case") facts.bound.push(next);
     if (open.length === 0 && token !== "case") facts.globals.push(next);
     else if (open.at(-1) === "extension") facts.extended.push(next);
     // Lo declarado dentro de una función o de un cierre es local: no es miembro de nada.
     else if (open.at(-1) === "type") facts.members.push(next);
     return true;
   },
-  ({ token, previous, qualifier, module, facts }) => {
+  ({ token, previous, qualifier, next, module, facts }) => {
     if (!isWord(token)) return false;
     // `Módulo.Nombre` nombra lo mismo que `Nombre`: el punto no lo hace miembro de nada.
     const member = previous === "." && (module === "" || qualifier !== module);
     (member ? facts.dotted : facts.names).push(token);
+    if (!member && next === "(") facts.called.push(token);
+    // Un parámetro (`nombre:`) o el de un cierre o un bucle (`nombre in`).
+    if (!member && (next === ":" || next === "in")) facts.bound.push(token);
     return true;
   },
 ];
@@ -322,10 +346,13 @@ export function factsOf(text, module = "") {
     extended: [],
     names: [],
     dotted: [],
+    generics: [],
+    called: [],
+    bound: [],
   };
   /** @type {string[]} */
   const open = [];
-  const scope = { pending: "other" };
+  const scope = { pending: "other", generic: 0 };
   list.forEach((token, index) => {
     const step = {
       token,

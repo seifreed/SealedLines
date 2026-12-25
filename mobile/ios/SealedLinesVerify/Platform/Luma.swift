@@ -15,14 +15,10 @@ enum Luma {
         guard width > 0, height > 0, stride >= width else {
             return nil
         }
-        var luma = Data(count: width * height)
-        luma.withUnsafeMutableBytes { target in
-            guard let start = target.baseAddress else {
-                return
-            }
-            for row in 0..<height {
-                (start + row * width).copyMemory(from: plane + row * stride, byteCount: width)
-            }
+        let bytes = plane.assumingMemoryBound(to: UInt8.self)
+        var luma = Data(capacity: width * height)
+        for row in 0..<height {
+            luma.append(bytes + row * stride, count: width)
         }
         return luma
     }

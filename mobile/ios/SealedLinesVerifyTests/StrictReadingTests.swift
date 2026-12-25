@@ -105,6 +105,18 @@ struct StrictReadingTests {
         expectUnreadable(Report.parse(json), json)
     }
 
+    /// Cuántas posiciones están a la vista y cuántas siguen privadas.
+    @Test func reportCountsWhatIsInSightAndWhatStaysPrivate() {
+        let report = Report.parse(
+            Self.verified(
+                "[{\"position\":1,\"alias\":[],\"text\":[]},{\"position\":2},"
+                    + "{\"position\":3,\"alias\":[],\"text\":[]},{\"position\":4},{\"position\":5}]"))
+
+        #expect(report.status == .verified)
+        #expect(report.revealed == 2 && report.hidden == 3)
+        #expect(Report.rejected("PROTO_FORMAT").revealed == 0 && Report.rejected("PROTO_FORMAT").hidden == 0)
+    }
+
     @Test func verifiedReportReadInFullIsStillVerified() {
         let report = Report.parse(Self.revealed("[]"))
 
@@ -117,6 +129,9 @@ struct StrictReadingTests {
         "[{\"text\":\"a\",\"code\":\"U+202E\"}]", "[{\"text\":\"a\",\"otro\":1}]", "[{\"code\":\"202E\"}]",
         "[{\"code\":\"U+202\"}]", "[{\"code\":\"U+202e\"}]", "[{\"code\":\"U+1234567\"}]", "[{\"code\":\"U+202E \"}]",
         "[{\"code\":\"\"}]", "[{\"code\":\"u+202E\"}]", "[{\"code\":\"U+２０２E\"}]",
+        "[{\"code\":\"U+G02E\"}]", "[{\"code\":\"UA202E\"}]", "[{\"code\":\"U+202G\"}]", "[{\"code\":\"U+/02E\"}]",
+        "[{\"code\":\"U+:02E\"}]",
+        "[{\"code\":\"U+@02E\"}]",
         "[{\"text\":\"abc\\u202edcba\"}]", "[{\"text\":\"pa\\u200bgo\"}]", "[{\"text\":\"a\\u0000\"}]",
         "[{\"text\":\"a\\rb\"}]", "[{\"text\":\"\\ufeff\"}]", "[{\"text\":\"\\u2066x\\u2069\"}]",
         "[{\"text\":\"a\\u061cb\"}]", "[{\"text\":\"a\\u2028b\"}]", "[{\"text\":\"a\\u0085\"}]",
@@ -152,6 +167,47 @@ struct StrictReadingTests {
         #expect(notice.status == .notice && !notice.code.isEmpty)
         let complete = ScanEvent.parse(Fixtures.contract("scan-complete.json"))
         #expect(complete.status == .complete && complete.report?.status == .verified)
+    }
+
+    /// Cada respuesta trae lo suyo y nada de las otras, con sus números.
+    @Test func eachScanAnswerCarriesOnlyWhatIsItsOwn() {
+        let waiting = ScanEvent.waiting
+        #expect(waiting.status == .idle && waiting.received == 0 && waiting.total == 0)
+        #expect(waiting.code.isEmpty && waiting.report == nil)
+
+        let partial = ScanEvent.parse("{\"status\":\"partial\",\"received\":3,\"total\":8}")
+        #expect(partial.status == .partial && partial.received == 3 && partial.total == 8)
+        #expect(partial.code.isEmpty && partial.report == nil)
+
+        let notice = ScanEvent.parse("{\"status\":\"notice\",\"code\":\"QR_FRAME\"}")
+        #expect(notice.status == .notice && notice.code == "QR_FRAME")
+        #expect(notice.received == 0 && notice.total == 0 && notice.report == nil)
+
+        let complete = ScanEvent.complete(.rejected("PROTO_FORMAT"))
+        #expect(complete.status == .complete && complete.report == .rejected("PROTO_FORMAT"))
+        #expect(complete.received == 0 && complete.total == 0 && complete.code.isEmpty)
+    }
+
+    /// Los bordes del progreso: ninguna trama todavía y todas las tramas.
+    @Test(arguments: [(0, 8), (8, 8), (0, 0)])
+    func progressAtItsEdgesIsRead(received: Int, total: Int) {
+        let event = ScanEvent.parse("{\"status\":\"partial\",\"received\":\(received),\"total\":\(total)}")
+
+        #expect(event.status == .partial && event.received == received && event.total == total)
+    }
+
+    /// El mismo progreso o aviso es el que no cambia en nada de lo que se pinta.
+    @Test func sameProgressIsTheOneThatDiffersInNothing() {
+        func event(_ status: ScanEvent.Status, _ received: Int, _ total: Int, _ code: String) -> ScanEvent {
+            ScanEvent(status: status, received: received, total: total, code: code, report: nil)
+        }
+        let seen = event(.partial, 3, 8, "A")
+
+        #expect(seen.sameProgress(event(.partial, 3, 8, "A")))
+        #expect(!seen.sameProgress(event(.notice, 3, 8, "A")))
+        #expect(!seen.sameProgress(event(.partial, 4, 8, "A")))
+        #expect(!seen.sameProgress(event(.partial, 3, 9, "A")))
+        #expect(!seen.sameProgress(event(.partial, 3, 8, "B")))
     }
 
     @Test(arguments: [
@@ -218,6 +274,7 @@ struct StrictReadingTests {
         "", "{}", "true", "{\"status\":\"otro\"}", "{\"status\":\"matched\",\"otro\":1}",
         "{\"status\":\"matched\",\"code\":\"X\"}", "{\"status\":\"mismatch\"}",
         "{\"status\":\"mismatch\",\"code\":\"\"}", "{\"status\":\"mismatch\",\"code\":7}",
+        "{\"status\":\"mismatch\",\"code\":\"PROTO_COMPARE_MISMATCH\",\"otro\":1}",
         "{\"status\":\"unavailable\",\"otro\":1}", "{\"status\":true}",
     ])
     func comparisonThatIsNotUnderstoodIsNeverAMatch(json: String) {

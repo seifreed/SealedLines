@@ -190,3 +190,59 @@ test("una fuente que acaba a medias no detiene la lectura", () => {
   assert.deepEqual(factsOf("}} struct C {}").types, ["C"]);
   assert.deepEqual(factsOf("").names, []);
 });
+
+test("se leen los parámetros genéricos que declara la fuente, y una comparación no abre ninguno", () => {
+  const facts = factsOf(
+    [
+      "struct Page<Content: View, Extra>: View {",
+      "  func turn<Answer>(_ make: (Content) -> Answer) -> Result<Answer, Never> { .success(make(content)) }",
+      "  init<Seed>(_ seed: Seed) {}",
+      "  subscript<Key>(key: Key) -> Int { 0 }",
+      "  func less(_ a: Int, _ b: Int) -> Bool { a < b }",
+      "  typealias Pair<Left> = (Left, Left)",
+      "}",
+    ].join("\n"),
+  );
+  assert.deepEqual(facts.generics, [
+    "Content",
+    "Extra",
+    "Answer",
+    "Seed",
+    "Key",
+    "Left",
+  ]);
+});
+
+test("se lee lo que se llama sin nada delante, y no lo que se llama tras un punto", () => {
+  const facts = factsOf(
+    "func run() { print(1); self.write(2); Swift.dump(3); let a = Thing(4); other.close() }",
+    "Swift",
+  );
+  assert.deepEqual(facts.called, ["run", "print", "dump", "Thing"]);
+});
+
+test("se leen los nombres que la fuente da a algo suyo: lo declarado, los parámetros y los de cierres y bucles", () => {
+  const facts = factsOf(
+    [
+      "struct Thing {",
+      "  func run(_ task: () -> Void, with answer: (Int) -> Void) {",
+      "    let local = { step in answer(step) }",
+      "    func inner() {}",
+      "    for item in [1] { local(item) }",
+      "    task()",
+      "  }",
+      "}",
+    ].join("\n"),
+  );
+  for (const name of [
+    "run",
+    "task",
+    "answer",
+    "local",
+    "step",
+    "inner",
+    "item",
+  ])
+    assert.ok(facts.bound.includes(name), name);
+  assert.ok(!facts.bound.includes("Thing"));
+});

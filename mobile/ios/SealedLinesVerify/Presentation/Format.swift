@@ -21,8 +21,9 @@ enum Format {
             }
             var hole = rest
             var position: Int?
-            let digits = hole.prefix(while: \.isASCIIDigit)
-            if !digits.isEmpty, hole.dropFirst(digits.count).first == "$", let number = Int(digits) {
+            // Solo las cifras ASCII son un número para `Int`: sin cifras, o con otras, no hay posición.
+            let digits = hole.prefix(while: \.isNumber)
+            if hole.dropFirst(digits.count).first == "$", let number = Int(digits) {
                 position = number - 1
                 hole = hole.dropFirst(digits.count + 1)
             }
@@ -40,11 +41,5 @@ enum Format {
             rest = hole.dropFirst()
         }
         return filled + rest
-    }
-}
-
-extension Character {
-    fileprivate var isASCIIDigit: Bool {
-        isASCII && isNumber
     }
 }

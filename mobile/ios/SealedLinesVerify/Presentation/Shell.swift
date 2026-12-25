@@ -65,9 +65,8 @@ final class Shell: PresenterView {
             camera?.stop()
             camera = nil
         }
-        if state != next {
-            state = next
-        }
+        // Un estado igual al que hay no avisa a nadie: lo decide la observación.
+        state = next
         if gate.acquire(next, foreground: foreground) {
             openCamera(next.ticket)
         }

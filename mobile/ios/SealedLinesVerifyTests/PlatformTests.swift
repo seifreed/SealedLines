@@ -66,6 +66,9 @@ struct PlatformTests {
 
         #expect(!view.isEditable && view.isSelectable && !view.isScrollEnabled)
         #expect(view.dataDetectorTypes.isEmpty)
+        if #available(iOS 18.0, *) {
+            #expect(view.writingToolsBehavior == .none)
+        }
         #expect(view.textDragInteraction?.isEnabled != true)
         view.selectAll(nil)
         #expect(view.canPerformAction(#selector(UIResponderStandardEditActions.copy(_:)), withSender: nil))
@@ -178,6 +181,40 @@ struct PlatformTests {
         #expect(UIPasteboard.general.string == "texto sintético")
     }
 
+    /// La vista no pone márgenes ni fondo propios, su letra sigue al tamaño
+    /// elegido y cede el ancho antes que desbordar la página.
+    @Test func itIsPaintedWithoutMarginsOfItsOwnAndFollowsTheChosenTextSize() throws {
+        let view = view()
+        let painted = try #require(view.attributedText)
+
+        #expect(view.backgroundColor == .clear)
+        #expect(view.textContainerInset == .zero && view.textContainer.lineFragmentPadding == 0)
+        #expect(view.adjustsFontForContentSizeCategory)
+        #expect(view.contentCompressionResistancePriority(for: .horizontal) == .defaultLow)
+        #expect(painted.attribute(.font, at: 0, effectiveRange: nil) as? UIFont == .preferredFont(forTextStyle: .body))
+        #expect(
+            painted.attribute(.font, at: 4, effectiveRange: nil) as? UIFont
+                == UIFontMetrics(forTextStyle: .body)
+                .scaledFont(for: .monospacedSystemFont(ofSize: 16, weight: .regular)))
+        // Sin estilo de párrafo: la dirección y la alineación son las del propio texto.
+        #expect(painted.attribute(.paragraphStyle, at: 0, effectiveRange: nil) == nil)
+        #expect(NSParagraphStyle.default.baseWritingDirection == .natural)
+        #expect(NSParagraphStyle.default.alignment == .natural)
+    }
+
+    /// Pintar otra vez el mismo texto no deshace lo que la persona tiene seleccionado.
+    @Test func paintingTheSameTextAgainKeepsTheSelection() {
+        let view = view()
+        view.selectedRange = NSRange(location: 1, length: 2)
+
+        view.show(shown)
+        #expect(view.selectedRange == NSRange(location: 1, length: 2))
+
+        // El control: otro texto sí se pinta.
+        view.show(Shown.of([.text("otro")]) { $0 })
+        #expect(view.attributedText.string == "otro")
+    }
+
     @Test func heightFollowsTheTextAtTheGivenWidth() {
         let view = SensitiveTextView(copy: { _ in })
         view.show(Shown.of([.text(String(repeating: "palabra ", count: 60))]) { $0 })
@@ -208,6 +245,15 @@ struct PlatformTests {
         #expect(field.inlinePredictionType == .no)
         #expect(field.textContentType == nil)
         #expect(!field.isSecureTextEntry)
+        #expect(field.keyboardType == .asciiCapable && field.returnKeyType == .done)
+        #expect(field.borderStyle == .roundedRect && field.clearButtonMode == .whileEditing)
+        #expect(
+            field.font
+                == UIFontMetrics(forTextStyle: .body)
+                .scaledFont(for: .monospacedSystemFont(ofSize: 16, weight: .regular)))
+        #expect(field.adjustsFontForContentSizeCategory)
+        #expect(field.contentCompressionResistancePriority(for: .horizontal) == .defaultLow)
+        #expect(field.contentHuggingPriority(for: .vertical) == .required)
         if #available(iOS 18.0, *) {
             #expect(field.writingToolsBehavior == .none)
         }
@@ -226,12 +272,63 @@ struct PlatformTests {
         (view as? Wanted) ?? view.subviews.lazy.compactMap { find(kind, in: $0) }.first
     }
 
+    // MARK: - Colores
+
+    /// Los tres componentes de un color en un tema, de 0 a 255.
+    private static func rgb(_ color: UIColor, _ style: UIUserInterfaceStyle) -> [Int] {
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        color.resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
+            .getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        #expect(alpha == 1)
+        return [red, green, blue].map { Int(($0 * 255).rounded()) }
+    }
+
+    /// Contraste entre dos colores según WCAG 2.
+    private static func contrast(_ one: [Int], _ other: [Int]) -> Double {
+        func luminance(_ color: [Int]) -> Double {
+            let linear = color.map { Double($0) / 255 }.map {
+                $0 <= 0.039_28 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4)
+            }
+            return 0.212_6 * linear[0] + 0.715_2 * linear[1] + 0.072_2 * linear[2]
+        }
+        let (dark, light) = (min(luminance(one), luminance(other)), max(luminance(one), luminance(other)))
+        return (light + 0.05) / (dark + 0.05)
+    }
+
+    /// Los colores propios son los decididos, en claro y en oscuro, y el texto
+    /// que va sobre cada uno se lee: contraste de 4,5 o más.
+    @Test func ownColoursAreTheDecidedOnesAndTheirTextCanBeRead() {
+        let white = [255, 255, 255]
+        let black = [0, 0, 0]
+
+        #expect(Self.rgb(Theme.brandColor, .light) == [0x15, 0x58, 0x4C])
+        #expect(Self.rgb(Theme.brandColor, .dark) == [0x1F, 0x7A, 0x6A])
+        #expect(Self.rgb(Theme.brandTextColor, .light) == [0x15, 0x58, 0x4C])
+        #expect(Self.rgb(Theme.brandTextColor, .dark) == [0x8F, 0xD9, 0xC8])
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            #expect(Self.rgb(Theme.markColor, style) == [0xFF, 0xE0, 0x8A])
+            #expect(Self.rgb(Theme.onMarkColor, style) == [0x3A, 0x2A, 0x00])
+            #expect(Self.contrast(white, Self.rgb(Theme.brandColor, style)) >= 4.5)
+            #expect(Self.contrast(Self.rgb(Theme.onMarkColor, style), Self.rgb(Theme.markColor, style)) >= 4.5)
+        }
+        #expect(Self.contrast(Self.rgb(Theme.brandTextColor, .light), white) >= 4.5)
+        #expect(Self.contrast(Self.rgb(Theme.brandTextColor, .dark), black) >= 4.5)
+        #expect(Theme.readableWidth == 640)
+    }
+
     // MARK: - Teclados y cámara
 
     @Test func onlyTheSystemKeyboardIsAllowed() {
         let delegate = AppDelegate()
 
         #expect(!delegate.application(.shared, shouldAllowExtensionPointIdentifier: .keyboard))
+        // Y solo eso: lo demás que la aplicación pueda alojar no se toca.
+        #expect(
+            delegate.application(
+                .shared, shouldAllowExtensionPointIdentifier: UIApplication.ExtensionPointIdentifier(rawValue: "otro")))
     }
 
     @Test func nothingIsSavedForRestoration() throws {
@@ -246,26 +343,16 @@ struct PlatformTests {
     }
 
     #if targetEnvironment(simulator)
-        /// El simulador no tiene cámara: la lectura lo dice una sola vez y no falla.
-        @Test func deviceWithoutACameraSaysSoOnce() async throws {
-            let failures = Failures()
+        /// El simulador no tiene cámara, y la cámara por omisión de una lectura
+        /// es la del dispositivo: no hay imagen que enseñar. Lo que la lectura
+        /// dice entonces se prueba en `CameraPiecesTests`.
+        @Test func readingOfADeviceWithoutACameraHasNoPreview() {
             let camera = DeviceCamera(
                 pixelLimit: 1_000_000, coreQueue: AppServices.shared.coreQueue,
-                listener: CameraListener(
-                    frame: { _, _, _ in failures.count += 100 }, unavailable: { failures.count += 1 }))
+                listener: CameraListener(frame: { _, _, _ in }, unavailable: {}))
 
+            #expect(DeviceCamera.back() == nil)
             #expect(camera.makePreview() == nil)
-            camera.start()
-            camera.start()
-            camera.stop()
-            camera.stop()
-            try await Task.sleep(for: .milliseconds(200))
-
-            #expect(failures.count == 1)
         }
     #endif
-
-    final class Failures: @unchecked Sendable {
-        var count = 0
-    }
 }
