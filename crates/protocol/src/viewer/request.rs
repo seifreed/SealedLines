@@ -1,9 +1,7 @@
 //! Peticiones de contexto del visor: una por posición privada, que se puede
 //! cancelar y volver a activar.
 use super::{Comparison, LOG_TARGET, ViewerCase};
-use crate::{
-    Entropy, Envelope, Error, document::request_envelope, entropy, limits::REQUEST_FORMAT_VERSION,
-};
+use crate::{Entropy, Error, document::request_envelope, entropy, limits::REQUEST_FORMAT_VERSION};
 
 /// Petición de contexto emitida por este expediente.
 #[derive(Clone)]
@@ -121,7 +119,6 @@ impl ViewerCase {
             position,
         ))
         .map_err(|_| Error::Format)?;
-        Envelope::read(&envelope)?;
         self.pending.insert(id.clone(), position);
         self.requests.insert(
             position,

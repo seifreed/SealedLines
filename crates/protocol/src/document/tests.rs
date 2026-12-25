@@ -111,6 +111,40 @@ fn assert_rejected_once(rejected: &Rejected<'_>) {
     let line = event.to_string();
     assert!(!line.contains("CENTINELA") && !line.contains("[redacted]"));
 }
+/// Variable que distingue al proceso hijo de la prueba siguiente.
+const FIRST_DOCUMENT: &str = "SEALEDLINES_TEST_READS_THE_FIRST_DOCUMENT";
+
+/// Los contratos embebidos se compilan al leer el primer documento del
+/// proceso, y lo dice un único evento con cuántos son. La prueba se relanza
+/// a sí misma para que ese primer documento sea el suyo.
+#[test]
+fn log_schemas_are_compiled_once_and_announced_with_their_count() {
+    let read = || capture(|| read_document(Document::Envelope, INITIAL).map(|_| ()));
+    if std::env::var_os(FIRST_DOCUMENT).is_some() {
+        let (first, events) = read();
+        assert_eq!(first, Ok(()));
+        let initialized = named(&events, "schema.initialized");
+        assert_eq!(initialized.len(), 1);
+        assert_eq!(initialized[0]["level"], "DEBUG");
+        assert_eq!(initialized[0]["count"], 8);
+        let (_, events) = read();
+        assert!(named(&events, "schema.initialized").is_empty());
+        return;
+    }
+    let child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "document::tests::log_schemas_are_compiled_once_and_announced_with_their_count",
+            "--exact",
+        ])
+        .env(FIRST_DOCUMENT, "1")
+        .output()
+        .unwrap();
+    let output = String::from_utf8_lossy(&child.stdout);
+    assert!(child.status.success(), "{output}");
+    // El hijo ejecutó la prueba: no se quedó sin encontrarla.
+    assert!(output.contains("1 passed"), "{output}");
+}
+
 /// Los esquemas se compilan una vez por proceso y lo anuncian con
 /// `schema.initialized`: se fuerza aquí para que ese evento no caiga dentro
 /// de una captura que cuenta eventos.
