@@ -230,3 +230,19 @@ fn imp05_two_digit_year_is_of_this_century_and_new_year_is_in_order() {
     assert_eq!(years, [2025, 2026]);
     assert!(session.records().iter().all(|r| r.warnings.is_empty()));
 }
+
+/// El día cuenta al ordenar: a la misma hora, un mensaje de un día anterior
+/// del mismo mes retrocede, y uno del día siguiente no.
+#[test]
+fn imp21_earlier_day_of_the_same_month_at_the_same_time_goes_backwards() {
+    let session = parse(
+        "22/12/26, 9:15 - Iris: Uno\n21/12/26, 9:15 - Iris: Dos\n22/12/26, 9:15 - Iris: Tres",
+    );
+    assert_eq!(session.date_order(), Some(DateOrder::DayMonth));
+    let backwards: Vec<_> = session
+        .records()
+        .iter()
+        .map(|record| record.warnings.contains(&Warning::ClockBackwards))
+        .collect();
+    assert_eq!(backwards, [false, true, false]);
+}
