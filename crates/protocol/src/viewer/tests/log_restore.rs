@@ -271,6 +271,18 @@ fn stored_request_for_the_last_position_of_the_receipt_is_restored() {
     );
 }
 
+/// La revisión guardada se restaura tal cual: es la que el almacén compara
+/// al guardar de nuevo.
+#[test]
+fn stored_revision_is_restored_as_it_was_left() {
+    let mut snapshot: Value = serde_json::from_slice(&stored_case()).unwrap();
+    snapshot["revision"] = 7.into();
+    let stored = serde_json::to_vec(&snapshot).unwrap();
+    let (restored, events) = capture(|| ViewerCase::restore(&stored));
+    assert_eq!(restored.unwrap().revision(), 7);
+    assert_eq!(named(&events, "case.restored")[0]["revision"], 7);
+}
+
 /// El cotejo guardado se restaura tal como quedó: pendiente, coincide o no
 /// coincide. Un expediente en pausa no vuelve abierto.
 #[test]

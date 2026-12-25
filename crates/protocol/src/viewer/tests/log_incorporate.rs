@@ -24,6 +24,38 @@ fn log_delivery_of_another_receipt_is_one_warning_naming_the_receipt() {
     assert_eq!(found[0]["reason"], "receipt");
 }
 
+/// Lo que no es un sobre legible, o es una petición, no es una entrega que
+/// incorporar: un único aviso con su motivo y nada de la verificación.
+#[test]
+fn log_what_is_not_a_delivery_is_one_warning_naming_why() {
+    for (bytes, reason) in [(b"{}".as_slice(), "envelope"), (REQUEST, "kind")] {
+        let mut case = case();
+        let (result, events) = capture(|| case.incorporate(bytes));
+        assert_eq!(result, Err(Error::Format), "{reason}");
+        let found = named(&events, "delivery.rejected");
+        assert_eq!(found.len(), 1, "{reason}");
+        assert_eq!(found[0]["level"], "WARN");
+        assert_eq!(found[0]["error_code"], "PROTO_FORMAT");
+        assert_eq!(found[0]["reason"], reason);
+        assert!(named(&events, "signature.rejected").is_empty(), "{reason}");
+        assert_eq!(case.revision(), 0);
+    }
+}
+
+/// Una petición no es ninguna clase de entrega.
+#[test]
+fn request_is_not_a_kind_of_delivery() {
+    assert_eq!(DeliveryKind::of(Operation::Request), None);
+    assert_eq!(
+        DeliveryKind::of(Operation::Initial),
+        Some(DeliveryKind::Initial)
+    );
+    assert_eq!(
+        DeliveryKind::of(Operation::Grant),
+        Some(DeliveryKind::Grant)
+    );
+}
+
 #[test]
 fn log_tampered_delivery_is_reported_by_the_signature_check_only() {
     let mut case = case();
