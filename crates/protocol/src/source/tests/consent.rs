@@ -121,7 +121,7 @@ fn expired_preview_is_stale_even_with_full_consent() {
 #[test]
 fn v11_empty_selection_is_not_previewed() {
     let source = source(256);
-    assert!(source.preview_initial_now(&[]).is_err());
+    assert_eq!(source.preview_initial_now(&[]).err(), Some(Error::Draft));
 }
 
 #[test]

@@ -72,25 +72,42 @@ fn log_issuance_and_delivery_leave_no_warning_or_error() {
 /// vista caducada y petición.
 fn rejection_events() -> Vec<Value> {
     let ((), events) = capture(|| {
-        assert!(issue_v1(Vec::new(), "Destino de prueba".into()).is_err());
+        let empty = issue_v1(Vec::new(), "Destino de prueba".into());
+        assert_eq!(empty.err(), Some(Error::Draft));
         let mut source = source(2);
         let stale = source.preview_initial_now(&[1]).unwrap();
-        assert!(source.preview_initial_now(&[2, 1]).is_err());
+        assert_eq!(
+            source.preview_initial_now(&[2, 1]).err(),
+            Some(Error::Draft)
+        );
         let initial = source
             .decide_now(source.preview_initial_now(&[2]).unwrap(), APPROVE)
             .unwrap()
             .unwrap();
-        assert!(source.decide_now(stale, APPROVE).is_err());
-        assert!(source.preview_request_now(&initial).is_err());
+        assert_eq!(source.decide_now(stale, APPROVE), Err(Error::StalePreview));
+        assert_eq!(
+            source.preview_request_now(&initial).err(),
+            Some(Error::Format)
+        );
         let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap());
         let request = viewer.make_request(1, &mut TestEntropy).unwrap();
         let preview = source.preview_request_now(&request).unwrap();
-        assert!(source.decide_now(preview, APPROVE).is_err());
+        assert_eq!(
+            source.decide_now(preview, APPROVE),
+            Err(Error::ConsentRequired)
+        );
         let expired = source.preview_request_now(&request).unwrap();
         let too_late = Instant::now() + crate::PREVIEW_LIFETIME;
-        assert!(source.approve(expired, true, too_late).is_err());
+        assert_eq!(
+            source.approve(expired, true, too_late),
+            Err(Error::StalePreview)
+        );
         let other = super::source(2);
-        assert!(other.preview_request_now(&request).is_err());
+        // Ese expediente aún no ha entregado nada: no hay a qué responder.
+        assert_eq!(
+            other.preview_request_now(&request).err(),
+            Some(Error::UnknownReceipt)
+        );
     });
     events
 }

@@ -216,10 +216,11 @@ fn log_nested_rejection_is_reported_by_the_innermost_document() {
     envelope["delivery"] = compact.into();
     let bytes = serde_json::to_vec(&envelope).unwrap();
     let (result, events) = capture(|| read_document(Document::Envelope, &bytes).map(|_| ()));
-    assert!(result.is_err());
+    assert_eq!(result, Err(Error::Format));
     let rejected = named(&events, "document.rejected");
     assert_eq!(rejected.len(), 1);
     assert_eq!(rejected[0]["kind"], "header");
+    assert_eq!(rejected[0]["reason"], "schema");
     assert!(
         !serde_json::to_string(&events)
             .unwrap()
