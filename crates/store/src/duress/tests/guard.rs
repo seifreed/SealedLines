@@ -152,3 +152,48 @@ fn legacy_store_without_guard_gets_one_on_unlock() {
         .lock();
     assert!(guard_path(&store).is_file());
 }
+
+/// La fecha del registro de guarda no señala cuándo se fijó la frase de
+/// coacción: cada desbloqueo la renueva, sin cambiar su contenido.
+#[test]
+fn guard_record_date_is_renewed_without_changing_its_content() {
+    use std::time::{Duration, SystemTime};
+    const LONG_AGO: Duration = Duration::from_secs(40 * 24 * 60 * 60);
+    let _serial = TEST_LOCK.lock();
+    let temp = private_temp();
+    let (store, _) = populated(temp.path());
+    set_duress(&store);
+    let guard = guard_path(&store);
+    let content = std::fs::read(&guard).unwrap();
+    let configured = SystemTime::now() - LONG_AGO;
+    let file = OpenOptions::new().write(true).open(&guard).unwrap();
+    file.set_modified(configured).unwrap();
+    drop(file);
+    let dated = || std::fs::metadata(&guard).unwrap().modified().unwrap();
+    assert!(dated() < SystemTime::now() - LONG_AGO / 2);
+    let before = SystemTime::now();
+    ensure_guard(&store);
+    // Los sistemas de archivos redondean la fecha: se deja un margen.
+    assert!(dated() + Duration::from_secs(5) >= before, "{:?}", dated());
+    assert_eq!(std::fs::read(&guard).unwrap(), content);
+    assert!(vault::phrase_opens(&guard, DURESS));
+}
+
+/// Lo que ocupa el sitio del registro de guarda sin ser un archivo regular
+/// no se sigue ni se conserva: se sustituye por un registro que nada abre.
+#[cfg(unix)]
+#[test]
+fn link_in_place_of_the_guard_record_is_replaced_and_its_target_left_untouched() {
+    let _serial = TEST_LOCK.lock();
+    let temp = private_temp();
+    let (store, _) = populated(temp.path());
+    let guard = guard_path(&store);
+    let foreign = temp.path().join("ajeno.txt");
+    std::fs::write(&foreign, b"contenido ajeno").unwrap();
+    std::fs::remove_file(&guard).unwrap();
+    std::os::unix::fs::symlink(&foreign, &guard).unwrap();
+    ensure_guard(&store);
+    assert!(std::fs::symlink_metadata(&guard).unwrap().is_file());
+    assert_eq!(std::fs::read(&guard).unwrap().len(), 8192);
+    assert_eq!(std::fs::read(&foreign).unwrap(), b"contenido ajeno");
+}
