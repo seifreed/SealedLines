@@ -52,6 +52,12 @@ fn log_restore_of_a_damaged_snapshot_is_one_error_naming_its_step() {
     };
     for (bytes, step, code) in [
         (b"{".to_vec(), "snapshot_json", "PROTO_FORMAT"),
+        // Un campo que la instantánea no tiene: lo guardado no es de fiar.
+        (
+            change(&|s| s["sobra"] = json!(1)),
+            "snapshot_json",
+            "PROTO_FORMAT",
+        ),
         (
             change(&|s| s["label"] = " ".into()),
             "label",

@@ -57,6 +57,12 @@ fn damaged_snapshots(stored: &[u8]) -> Vec<(Vec<u8>, &'static str, &'static str)
     };
     vec![
         (b"[]".to_vec(), "snapshot_json", "PROTO_FORMAT"),
+        // Un campo que la instantánea no tiene: lo guardado no es de fiar.
+        (
+            change(&|s| s["sobra"] = 1.into()),
+            "snapshot_json",
+            "PROTO_FORMAT",
+        ),
         (
             change(&|s| s["initial"] = String::from_utf8(tampered()).unwrap().into()),
             "initial_verify",
