@@ -110,8 +110,9 @@ enum Progress {
 pub struct Demo {
     /// Entrega inicial: el ejemplo empieza con ella.
     initial: Vec<u8>,
-    /// Ampliaciones que la fuente ha concedido después, en orden.
-    grants: Vec<Vec<u8>>,
+    /// Ampliación que la fuente concedió después, si ya lo hizo: el ejemplo
+    /// pide una sola vez.
+    grant: Option<Vec<u8>>,
     source: SourceCase,
     viewer: ViewerCase,
     progress: Progress,
@@ -188,7 +189,7 @@ impl Demo {
         let viewer = ViewerCase::open(verify_initial(&initial)?);
         Ok(Self {
             initial,
-            grants: Vec::new(),
+            grant: None,
             source,
             viewer,
             progress: Progress::Delivered,
@@ -207,7 +208,7 @@ impl Demo {
     /// Entregas que la fuente ha emitido, en orden: la inicial y las
     /// ampliaciones.
     fn deliveries(&self) -> impl Iterator<Item = &Vec<u8>> {
-        std::iter::once(&self.initial).chain(&self.grants)
+        std::iter::once(&self.initial).chain(&self.grant)
     }
     /// La petición del lector: la pendiente o, si no la hay, la última ya
     /// decidida.
@@ -314,7 +315,7 @@ impl Demo {
         };
         let grant = self.source.approve(preview, confirm_all, clock.now())?;
         self.viewer.incorporate(&grant.bytes)?;
-        self.grants.push(grant.bytes);
+        self.grant = Some(grant.bytes);
         self.answered = Some(request);
         self.progress = Progress::Granted;
         Ok(Step::Granted)
@@ -331,7 +332,7 @@ impl Demo {
         }
         let bytes = match forgery {
             Forgery::OtherReceipt => self.other_receipt(tools)?,
-            Forgery::Tampered => altered_copy(self.grants.last().unwrap_or(&self.initial))?,
+            Forgery::Tampered => altered_copy(self.grant.as_ref().unwrap_or(&self.initial))?,
         };
         self.present(&bytes)
     }

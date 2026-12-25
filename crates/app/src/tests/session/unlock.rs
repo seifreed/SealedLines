@@ -20,7 +20,12 @@ fn phrase_policy_is_the_published_one() {
 fn phrase_at_the_limits_of_the_policy_is_kept_as_written() {
     let just_enough = "é".repeat(PHRASE_MIN_CHARS);
     let largest = "a".repeat(PHRASE_MAX_BYTES);
-    for accepted in [just_enough.as_str(), largest.as_str()] {
+    let largest_in_bytes = "é".repeat(PHRASE_MAX_BYTES / 2);
+    for accepted in [
+        just_enough.as_str(),
+        largest.as_str(),
+        largest_in_bytes.as_str(),
+    ] {
         let phrase = Phrase::new(secret(accepted)).map_err(|_| accepted.len());
         assert_eq!(
             phrase.map(|phrase| phrase.as_str().to_owned()),
@@ -33,7 +38,15 @@ fn phrase_at_the_limits_of_the_policy_is_kept_as_written() {
 fn phrase_outside_the_policy_does_not_exist() {
     let too_short = "é".repeat(PHRASE_MIN_CHARS - 1);
     let too_large = "a".repeat(PHRASE_MAX_BYTES + 1);
-    for refused in ["", too_short.as_str(), too_large.as_str()] {
+    // El máximo cuenta bytes: 257 letras de dos bytes lo pasan, aunque sean
+    // muchos menos de 512 caracteres.
+    let too_large_in_bytes = "é".repeat(PHRASE_MAX_BYTES / 2 + 1);
+    for refused in [
+        "",
+        too_short.as_str(),
+        too_large.as_str(),
+        too_large_in_bytes.as_str(),
+    ] {
         assert_eq!(Phrase::new(secret(refused)).err(), Some(VaultError::Phrase));
     }
 }
@@ -58,6 +71,12 @@ fn log_opening_says_whether_the_store_is_created_or_unlocked() {
     assert_eq!(rejected.len(), 1);
     assert_eq!(rejected[0]["level"], "WARN");
     assert_eq!(rejected[0]["mode"], "source");
+    assert_eq!(rejected[0]["error_code"], VaultError::Phrase.code());
+    // Bien repetida, pero fuera de la política: el mismo aviso.
+    let (refused, events) = capture(|| attempt(&gate, "corta", Some("corta")));
+    assert_eq!(refused, Err(AppError::Vault(VaultError::Phrase)));
+    let rejected = named(&events, "vault.create_rejected");
+    assert_eq!(rejected.len(), 1);
     assert_eq!(rejected[0]["error_code"], VaultError::Phrase.code());
     let (created, events) = capture(|| attempt(&gate, REAL, Some(REAL)));
     assert_eq!(created, Ok(()));

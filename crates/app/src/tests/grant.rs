@@ -105,6 +105,7 @@ fn grant_opened_by_the_viewer_is_one_debug_event() {
     assert_eq!(previewed.len(), 1);
     assert_eq!(previewed[0]["level"], "DEBUG");
     assert_eq!(previewed[0]["result"], "applied");
+    assert_eq!(previewed[0]["bytes"], grant.len());
     assert!(
         events
             .iter()

@@ -62,6 +62,10 @@ fn search_looks_at_the_label() {
     let drafting = imported(12);
     assert_eq!(listed(&drafting, 0, "bruno").0, [2, 4, 6, 8, 10, 12]);
     assert_eq!(listed(&drafting, 0, "BRUNO").0, [2, 4, 6, 8, 10, 12]);
+    // Un trozo de la etiqueta, sea del principio, del medio o del final.
+    for part in ["bru", "run", "uno"] {
+        assert_eq!(listed(&drafting, 0, part).0, [2, 4, 6, 8, 10, 12], "{part}");
+    }
 }
 
 #[test]
