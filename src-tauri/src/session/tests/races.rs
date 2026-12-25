@@ -80,14 +80,14 @@ fn spin_until(counter: &AtomicUsize, value: usize) {
 fn release_racing_a_revocation_never_loses_it_nor_leaves_the_camera_granted() {
     let (_temp, root) = scratch();
     let shared = scanning(&root);
-    let reader = shared.controller.lock().unwrap().view();
+    let reader = shared.controller.unguarded().lock().unwrap().view();
     assert!(reader_open(&reader));
     let round = Round::default();
     std::thread::scope(|scope| {
         scope.spawn(|| revoke_each_round(&shared, &round));
         for current in 1..=TIGHT_ROUNDS {
             let seen = shared.revocations();
-            let hold = Hold::over(&shared, shared.controller.lock().unwrap(), seen);
+            let hold = Hold::waiting(&shared, seen);
             round.current.store(current, Ordering::SeqCst);
             spin_until(&round.started, current);
             for _ in 0..current % STAGGERS {

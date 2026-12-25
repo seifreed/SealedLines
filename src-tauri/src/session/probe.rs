@@ -15,7 +15,8 @@ pub(crate) enum Point {
     Taken,
     /// La primera mitad terminó y el controlador sigue tomado.
     Begun,
-    /// Un dueño aplicó las revocaciones que vio y va a soltar el controlador.
+    /// Un dueño aplicó las revocaciones que vio y va a soltar el controlador,
+    /// por su salida ordenada o porque se destruye sin ella.
     Leaving,
     /// La primera mitad soltó el controlador para preguntar.
     Released,
@@ -27,7 +28,7 @@ pub(crate) enum Point {
     Answered,
     /// La segunda mitad tiene el controlador y aún no ha contestado al núcleo.
     Resuming,
-    /// El vigilante contó las revocaciones y aún no tiene el controlador.
+    /// El vigilante va a contar las revocaciones y a probar el controlador.
     Watching,
     /// Una revocación encontró el controlador tomado y va a esperarlo.
     Waiting,
