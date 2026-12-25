@@ -1,6 +1,6 @@
 # 0044 · Los rechazos se miden por mutación, no por cobertura
 
-Fecha: 24 de diciembre de 2026. Corregida el 25 de diciembre de 2026, tras la undécima auditoría: ver «Corrección».
+Fecha: 24 de diciembre de 2026. Corregida el 25 de diciembre de 2026, tras la undécima auditoría, y otra vez ese mismo día, tras la duodécima: ver las dos «Corrección». El resultado vigente es el de la duodécima.
 
 ## Contexto
 
@@ -10,7 +10,139 @@ El bloqueante: comprobaciones de integridad y rechazos que se podían **borrar**
 
 Es la cuarta auditoría seguida que encuentra rechazos sin prueba, cada vez con una técnica más fina: primero por lectura, después por líneas sin ejecutar, después por regiones, ahora por cláusulas. El patrón dice que el fallo no estaba en las listas, sino en el criterio de cierre: cada ronda cerraba lo que la técnica anterior sabía ver.
 
+## Corrección (duodécima auditoría)
+
+La duodécima auditoría (A, sobre `4bffc085`) dio 10 en arquitectura y 9 en código, con cuatro bloqueantes y ocho menores. Aplicó 60 mutaciones a mano, casi todas de las formas que la medida de abajo no generaba, y 30 sobrevivieron. Corrige esta decisión en dos puntos, y en los dos tiene razón.
+
+### Qué decía de más esta decisión
+
+**Cuatro supervivientes no eran equivalentes.** `diagnostics/config.rs:77`, `:82` y `:90` y `diagnostics/lib.rs:206` constaban como «equivalentes en la compilación de desarrollo». Una regla que solo existe en el perfil de publicación y que ningún control ejecuta en ese perfil no está probada: está sin ejecutar. Una de ellas es de privacidad (en producción no se llama al aviso de pánico anterior, que imprime el mensaje). Ahora `scripts/functional.sh` ejecuta `cargo test --release --locked -p sealedlines-diagnostics` después de las pruebas del espacio de trabajo, y los cuatro mueren ahí. Se eligió la línea del control y no una reescritura con el perfil como parámetro: con el perfil como parámetro seguiría habiendo una expresión, la que lo lee, que solo se puede probar en publicación. Solo cambia de perfil ese crate, así que no se repite el resto de la batería.
+
+**«Salvo las constantes» inducía a error.** De lo que no está dentro de una función solo se mutaron los literales enteros. Las expresiones regulares, las listas de texto y los atributos de `serde` no se mutaron, y ahí estaban los cuatro bloqueantes. Tampoco se mutaban las cláusulas de un `let-else`, la expresión final de un bloque, los brazos de `match` que no son un bloque, los `let` ni los saltos.
+
+### Los cuatro bloqueantes
+
+| Bloqueante | Prueba |
+|---|---|
+| Anclas de las cabeceras de WhatsApp y línea dudosa (`transcript/whatsapp.rs`) | `transcript/tests/line_start.rs`: una cabecera de Android o de iOS citada a mitad de línea, con o sin U+200E, sigue siendo un solo registro con el texto íntegro; una línea `[fecha hora` mal formada, con y sin marcas de dirección, es `ImportError::Header`; una continuación que cita una fecha no se rechaza; hasta dos marcas de dirección delante abren mensaje. Además, cada campo que no es de cifras o falta, cada separador o letra del indicador de otra clase y un texto pegado delante no dan cabecera. |
+| Cuarto segmento de un JWS (`document/compact.rs`) | `log_compact_with_a_fourth_segment_is_rejected_naming_the_segments`, y el texto sin ningún punto en `log_compact_without_its_three_segments…`. El `let-else` desaparece: `segments()` cuenta los segmentos en un solo sitio, que comparte la copia alterada del ejemplo. |
+| Marcadores de barrera (`transcript/markers.rs`, 133 entradas) | `crates/protocol/tests/markers.rs` contra `crates/protocol/tests/data/markers.txt`: una tabla escrita a mano, independiente de las constantes, con cada marcador en una línea de ejemplo por lista, perfil e idioma, leída por `ImportSession::parse`. Afirma el número de casos por lista (101, 9, 8, 7 y 8, más 18 y 5 parecidos que no lo son) y que no hay líneas repetidas. Borradas una a una, las 133 entradas hacen fallar la prueba. |
+| `deny_unknown_fields` de las dos instantáneas | Un caso con un campo de más en `viewer/tests/log_restore.rs` y en `source/tests/log_restore.rs` (`snapshot_json`, `PROTO_FORMAT`). Son las dos únicas estructuras de producción de los cuatro crates que llevan el atributo. |
+
+### Los ocho menores
+
+1. Perfil de publicación: la línea del control, arriba.
+2. `calendar.rs`, el día en el orden: `imp21_earlier_day_of_the_same_month_at_the_same_time_goes_backwards`.
+3. `is_token` no admite barras: `piece_of_a_path_is_redacted_in_an_allowed_field`.
+4. `OWN_TARGET`: `target_that_only_resembles_the_product_never_reaches_the_log` (`sealed_other`, `sealed`, `sealedline::connection`).
+5. Rotación diaria: el archivo vigente lleva su fecha (`sealedlines_process.rs`).
+6. Claves de Telegram: cada clave compatible con el texto, sola, no es barrera; `media_type` y `file`, cada una sola, sí; cada clave de edición o reenvío, sola, avisa.
+7. U+200F en `edge`: `imp22_right_to_left_mark_at_an_edge_does_not_hide_a_marker`.
+8. `has_similar_labels`: `imp12_labels_differing_only_in_an_outer_space_are_warned_as_similar`, por los dos lados.
+
+No se discrepa de ninguno.
+
+### Cómo se amplió la medida
+
+Los mismos dos guiones, con nueve operadores más sobre el código de producción de los cuatro crates:
+
+| Operador | Qué hace |
+|---|---|
+| `regex` | En cada expresión regular (también las que se componen con `format!` y la constante que intercalan): quita cada ancla; en cada clase quita cada elemento, la niega y la cambia por `.`; en cada cuantificador lo quita, cambia `+` por `*` y al revés y mueve cada cota en uno; quita cada átomo opcional; borra cada rama de una alternativa. |
+| `list` | Borra cada entrada de cada lista o tabla literal, dentro y fuera de funciones, y cada alternativa literal de `matches!` y de un patrón `A \| B`. |
+| `str` | Cada literal de texto: vacío, sin el primer carácter y sin el último. Cada carácter: otro. |
+| `serde` | Quita cada argumento de cada atributo `#[serde(…)]`; los nombres, además, los cambia. |
+| `letelse` | Cada componente de la expresión de un `let-else`, por un valor que siempre casa; y la salida del `else`, por la alternativa (`continue` por `break`, el valor por omisión). |
+| `tail` | La expresión final de una función con sentencias antes, de cada rama de `if`/`else`, de cada bloque y de cada cierre con llaves, por el valor por omisión de su tipo. |
+| `arm` | Borra cada brazo sin bloque que tenga un comodín detrás, le pone la expresión del brazo siguiente, borra cada alternativa no literal de su patrón y fuerza sus guardas. |
+| `let` | Borra cada `let _ = …;` y sustituye los demás inicializadores por el valor por omisión. |
+| `jump` | `break` por `continue` y al revés, y borrarlos. |
+
+**Validación.** Sobre `811a2cfc`, antes de ningún arreglo: el árbol sin mutar pasa en cada copia, también `diagnostics` en publicación; 43 mutaciones de control, entre ellas todas las que la auditoría cita con su veredicto, dan el mismo veredicto que el auditor (las de los bloqueantes y los menores sobreviven; los cuatro de `diagnostics` sobreviven en desarrollo y mueren en publicación; siete de las que la auditoría da por muertas mueren); un mutante sin efecto (el mensaje de un `expect`) sale superviviente y recompilado. Los 25 mutantes de control que admiten el esquema dan lo mismo por esquema y uno a uno. Ningún resultado se aceptó sin `Compiling <crate>` en la salida: `SINRECOMPILAR` es cero. Para `diagnostics`, lo que sobrevive en desarrollo se repite con `cargo test --release` y cuenta como muerto si muere ahí, que es lo que ahora ejecuta el control.
+
+**Antes.** Los nueve operadores nuevos sobre `811a2cfc`: 3209 mutantes, 2223 muertos, 660 que no compilan, uno inviable y **325 supervivientes** (128 de `list`, 96 de `str`, 73 de `regex`, 10 de `arm`, 9 de `letelse`, 5 de `tail`, 2 de `serde`, 2 de `let`).
+
+### Resultado
+
+Sobre `a8d8575e`, con todos los operadores. Se midieron de nuevo todos los mutantes de los archivos de producción que cambiaron desde `811a2cfc` y todos los supervivientes anteriores; el resto se hereda de la medida de su archivo sin cambios, que vale porque entre esos commits las pruebas solo se añaden.
+
+| Operador | Mutantes | Muertos | Supervivientes | No compilan | Inviable | Mueren solo en publicación |
+|---|---|---|---|---|---|---|
+| Los de `cargo-mutants` | 1652 | 1374 | 8 | 270 | 0 | 0 |
+| `clause` | 142 | 136 | 2 | 4 | 0 | 0 |
+| `cond` | 394 | 391 | 1 | 2 | 0 | 4 |
+| `stmt` | 316 | 299 | 0 | 17 | 0 | 0 |
+| `const` | 343 | 332 | 4 | 7 | 0 | 0 |
+| `regex` | 178 | 174 | 4 | 0 | 0 | 0 |
+| `list` | 283 | 259 | 0 | 24 | 0 | 0 |
+| `str` | 1314 | 1288 | 3 | 23 | 0 | 2 |
+| `serde` | 4 | 4 | 0 | 0 | 0 | 0 |
+| `letelse` | 34 | 7 | 0 | 27 | 0 | 0 |
+| `tail` | 480 | 150 | 1 | 328 | 1 | 1 |
+| `arm` | 484 | 389 | 1 | 94 | 0 | 0 |
+| `let` | 386 | 228 | 0 | 158 | 0 | 0 |
+| `jump` | 4 | 4 | 0 | 0 | 0 | 0 |
+| **Total** | **6014** | **5035** | **24** | **954** | **1** | **7** |
+
+| | Mutantes | Muertos | Supervivientes | No compilan | Inviable |
+|---|---|---|---|---|---|
+| `protocol` | 4155 | 3601 | 23 | 531 | 0 |
+| `app` | 1193 | 872 | 1 | 320 | 0 |
+| `diagnostics` | 648 | 552 | 0 | 95 | 1 |
+| `qr` | 18 | 10 | 0 | 8 | 0 |
+
+Los muertos incluyen los siete que mueren solo en publicación. Ningún plazo agotado y ninguno sin recompilar. Las mutaciones de la auditoría mueren todas.
+
+### Supervivientes, uno a uno
+
+Veinticuatro, y un mutante inviable. Sustituye a la lista de diecinueve de la corrección anterior: quince siguen, los cuatro de `diagnostics` salen (mueren en publicación) y entran nueve de los operadores nuevos.
+
+| Mutante | Motivo |
+|---|---|
+| `document/strict.rs:76` y `transcript/telegram.rs:47`, `:83`, `:130`, `:158`, `:181`: el cuerpo de `expecting` (6) | Como antes: texto que `serde` añade a un mensaje que no sale del módulo; el método es obligatorio. |
+| `document/strict.rs:91`: `visit_unit` → `Ok(Default::default())` | Equivalente: el valor por omisión es `Null`. |
+| `source/delivery.rs:157`: `\|\|` por `&&`, la condición a falso y cada cláusula borrada (4) | Como antes: `verify`, justo antes y con los mismos datos, ya rechaza las dos diferencias. Defensa de lo que se firma. |
+| `entropy.rs:39`, `:44`, `:57`: `[0; N]` → `[1; N]` (3) | Equivalentes: la fuente de azar sobrescribe el búfer entero. |
+| `source/issue.rs:62`: `None => 0` → `1` | Equivalente: desplazamiento de un tramo que la emisión ya rechazó por su tamaño. |
+| `source/issue.rs:159`: el paso `"key_encoding"` vacío o recortado (3, `str`) | Sin entrada que lo alcance: es el fallo de codificar en PKCS#8 una clave recién generada, que la biblioteca no produce con una clave válida, y no hay otra vía para dar la clave al firmante. Se conserva para que, si ocurriera, el error tenga nombre (0042, sección 6). Los otros pasos de esa lista dejaron de serlo: `public_key` se retiró y `sd_jwt_issue` y `bucket` se prueban. |
+| `transcript/whatsapp.rs:14`: `{1,4}` → `{1,5}` en el primer y en el tercer campo de la fecha (2, `regex`) | Equivalentes: `year_position` solo admite campos de hasta dos cifras o de cuatro, y descarta el de cinco con el mismo resultado que si la gramática no casara. La cota de la gramática evita además que un número largo llegue a leerse. |
+| `transcript/whatsapp.rs:14`: cada uno de los dos separadores `[/.\-]` → `.`, por separado (2, `regex`) | Equivalentes uno a uno: `read_header` exige que los dos separadores sean iguales, y el que no se muta sigue exigiendo su clase. Los dos a la vez no lo serían, y `21x12x26, 9:15 - …` tiene su caso. La biblioteca de expresiones regulares no admite referencias hacia atrás para escribirlo una sola vez. |
+| `document/mod.rs:76`: `Header => Ok(())` → `envelope::validate(value)` (`arm`) | Equivalente: `envelope::validate` solo mira `key`, `delivery` y `receiptId`, y el esquema de la cabecera (`schemas/header.schema.json`) solo admite `alg` y `typ`. |
+| `app/demo.rs:338`: el final de la comprobación de las copias rechazadas → `Ok(())` (`tail`) | Solo difiere si el lector acepta una copia falsa o cambia de estado al rechazarla, es decir, con un verificador defectuoso; `refused_untouched` se prueba aparte con sus cuatro combinaciones. Es el ejemplo, no una regla del producto. |
+| `diagnostics/config.rs:76`: el valor de `impl Default` → `Default::default()` (`tail`, inviable) | El mutante se llama a sí mismo y desborda la pila. No dice nada de las pruebas. |
+
+### Lo que cambió en el código al cerrar los supervivientes
+
+Además de las pruebas de la auditoría, los 325 supervivientes de los operadores nuevos se cerraron así:
+
+- **Tablas probadas contra una fuente escrita a mano.** Los marcadores (arriba) y los 40 campos permitidos del registro: `crates/diagnostics/tests/sealedlines_fields.rs` emite cada campo, afirma que llega, el número de campos y que quince nombres parecidos se redactan. Las 21 entradas que podían borrarse se emiten en producción; no sobraba ninguna.
+- **El motivo de cada rechazo.** Unas ochenta pruebas afirmaban el error y no su `reason` o su `step`. Ahora lo afirman con el valor exacto los rechazos del lector (`envelope`, `version`, `payload`, `kind`), del emisor (`bucket`, `sd_jwt_issue`, `already_exposed`, `receipt_count`, `receipt_version`, `disclosures`, `initial_verify`), del recibo (`claim_count`, `digest`) y de la revelación (`text`, también con un retorno de carro), y en `app` el bloqueo automático (nivel y motivo, también con el reloj atrasado) y la vista que falta.
+- **Gramática de las cabeceras.** Cada clase y cada cota de las tres expresiones de `whatsapp.rs`, mutadas una a una, hacen fallar una prueba, salvo los cuatro equivalentes de la tabla. El ancla final se conserva y se prueba directamente.
+- **Ramas que ninguna entrada alcanzaba, retiradas.** `public_jwk` ya no puede fallar (usa las coordenadas afines de la clave) y desaparece el paso `public_key`; la serialización de un `Value` ya no tiene rama de error (`structure`, `history`); un sobre inicial sin clave lo rechaza la propia lectura de la clave; el desplazamiento y las posiciones de un tramo salen de una sola lectura; los dos textos centinela del JSON estricto se sustituyen por la palabra fija de su categoría; el calendario recorre solo los registros con fecha, sin un `continue` que daba igual cambiar por `break`; el texto inventado de los errores de firma («No se pudo firmar…») se sustituye por el código estable; y `location = "desconocida"` del aviso de pánico se retira: la ubicación sale de una función pura, `panic_site`, que se prueba con rutas de Unix y de Windows como texto.
+- **Casos sueltos.** La coordenada `x` que falta, el anidamiento de Telegram tras un escape, la última trama que completa una transferencia, `request_id` de una ampliación firmada, la revisión restaurada, que una petición no es una clase de entrega, la confirmación del tramo entero, el modo del almacén prestado, el guion y el separador de la línea de texto del registro, la duración de una operación y el carácter de sustitución.
+
+Ningún formato, esquema, ejemplo ni texto visible cambia. Del registro desaparecen valores que ninguna ejecución podía producir: los pasos `public_key`, `structure` e `history` por serialización, y `location="desconocida"` en `process.panic` (si faltara la ubicación, el campo no saldría).
+
+### Lo que sigue sin mutar
+
+- Los archivos de pruebas y su soporte, con los operadores propios (los de `cargo-mutants` sí se les aplican: 189 muertos y 35 que no compilan).
+- **954 mutantes no compilan** y no dicen nada de las pruebas. Pesan sobre todo en `tail` (328 de 480), `let` (158 de 386), `arm` (94 de 484) y `letelse` (27 de 34): sustituir por el valor por omisión no compila cuando el tipo no lo tiene. En esos cuatro operadores la medida es una muestra de lo que compila, no el conjunto.
+- `regex`: no cambia ni borra literales sueltos, no muta grupos enteros ni banderas, ni dos cosas a la vez (por eso los dos separadores iguales constan como equivalentes uno a uno).
+- `list`: no añade entradas ni las reordena; un array de tamaño fijo no compila.
+- `str`: solo vacía y recorta; no cambia un texto por otro ni las mayúsculas. Quedan fuera a propósito los mensajes de `expect`, `panic!` y las aserciones, el mensaje (no los campos) de un evento del registro, los textos de `Error::custom` y de `io::Error`, y el cuerpo de `expecting`.
+- `serde`: no cubre las implementaciones manuales de `Deserialize` (les llegan `arm`, `str` y `stmt`). Solo hay tres atributos en los cuatro crates.
+- `letelse`: solo patrones `None`, `Some(_)` y `Ok(_)`; seis `let-else` con otros patrones o con `else { return }` sin valor no tienen mutación viable. No cubre `if let` ni `while let` como un todo.
+- `tail`: no el cuerpo que es solo su expresión final (lo hace `cargo-mutants`), ni los cierres sin llaves, ni cambiar `Ok(x)` por un error.
+- `arm`: no borra brazos sin comodín detrás (no compila) ni cambia la expresión de un brazo con bloque.
+- `let`: no los inicializadores literales, los cierres ni los `if`/`match`.
+- Sin operador: quitar una llamada de una cadena de métodos (`.trim()`), cambiar una variante por otra (`Rotation::DAILY`), quitar un campo de una tupla que se compara, añadir entradas a una lista, cambiar el orden de los argumentos. Las de la auditoría con esas formas se aplicaron a mano y mueren; no hay medida sistemática de ellas.
+- Forzar a verdadero un `while`, y la única sentencia de un `if` sin `else` (es forzar su condición a falso).
+- Los mutantes de archivos sin cambios no se volvieron a ejecutar tras añadir pruebas.
+- Todo en macOS (aarch64). Nada en Linux ni en Windows; la ruta de Windows del aviso de pánico se prueba como texto.
+
 ## Corrección (undécima auditoría)
+
+Lo que sigue es la corrección de entonces. Su tabla, sus supervivientes y su lista de lo no mutado quedan sustituidos por los de la duodécima, arriba.
 
 La undécima auditoría (A, sobre `7acae2df`) dio 10 en arquitectura y 9 en código. Aplicó a mano 87 mutaciones del tipo que esta decisión declara como criterio, borrado de cláusulas y de sentencias, y 35 sobrevivieron. Además vio a `cargo-mutants` dar por muerto un mutante que sobrevive. Esta decisión afirmaba ocho supervivientes y «cada regla se prueba ahora donde vive». Las dos frases decían más de lo medido.
 
@@ -75,12 +207,12 @@ Diecinueve. Ninguno decide un rechazo que una entrada pueda alcanzar.
 | `source/delivery.rs:157`: `\|\|` por `&&`; la condición forzada a falso; cada una de sus dos cláusulas borrada (4) | El paso `selection` de la comprobación propia compara las posiciones y el recibo de lo recién verificado con los del expediente. `verify`, que se ejecuta justo antes con los mismos datos, ya rechaza las dos diferencias. Se intentó alcanzarlo desde dentro, con una selección desordenada y con una repetida: las dos fallan antes, en el paso `verify`. Se conserva como defensa de lo que se firma, que no se puede retirar una vez entregado (0042, sección 6). El paso siguiente, `compare`, sí se alcanza alterando el tramo del expediente, y tiene su prueba. |
 | `entropy.rs:39`, `:44` y `:57`: el valor inicial `[0; N]` de tres búferes → `[1; N]` (3) | Equivalentes: la fuente de azar sobrescribe el búfer entero antes de que nadie lo lea, y si falla el búfer se descarta. |
 | `source/issue.rs:62`: `None => 0` → `1` | Equivalente: es el desplazamiento de un tramo que no cabe en ningún cubo. La emisión lo rechaza por su número de líneas antes de usarlo (`issuance_of_more_lines_than_the_largest_bucket_is_a_draft_error`). Sortearlo de todos modos pediría azar para un tramo que no se va a emitir. |
-| `diagnostics/config.rs:77`, `:82` y `:90`, `if development` → verdadero, y `diagnostics/lib.rs:206`, `if cfg!(debug_assertions)` → verdadero (4) | Equivalentes en la compilación de desarrollo, que es donde se ejecutan las pruebas: `development` es verdadero. Las pruebas afirman el valor de cada perfil (`defaults_follow_the_build_profile` y el aviso de pánico anterior). Con `cargo test --release` los cuatro mueren: comprobado. |
+| `diagnostics/config.rs:77`, `:82` y `:90`, `if development` → verdadero, y `diagnostics/lib.rs:206`, `if cfg!(debug_assertions)` → verdadero (4) | **No son equivalentes** (duodécima auditoría): solo existen en el perfil de publicación y ningún control los ejecutaba ahí. Ahora el control prueba ese perfil. Lo que decía: equivalentes en la compilación de desarrollo, que es donde se ejecutan las pruebas: `development` es verdadero. Las pruebas afirman el valor de cada perfil (`defaults_follow_the_build_profile` y el aviso de pánico anterior). Con `cargo test --release` los cuatro mueren: comprobado. |
 
 ### Lo que no se ha mutado
 
 - Con los cuatro operadores nuevos: los archivos de pruebas y su soporte (`tests/`, `tests.rs`, `test_support*`, `testing.rs`, `probe.rs`), los módulos `#[cfg(test)]` y los ejemplos (`examples/`). A los de soporte sí se les aplicaron los operadores de `cargo-mutants`: 224 mutantes, 189 muertos y 35 que no compilan.
-- Tampoco: el código que no está dentro de una función, salvo las constantes (por ejemplo, el inicializador de las gramáticas de cabecera); las sentencias `let`, `break` y `continue`; la expresión final de un bloque; los brazos de un `match` que no son un bloque; la única sentencia de un `if` sin `else`, que es lo mismo que forzar su condición a falso; la condición de un `if let` como un todo; forzar a verdadero un `while`; y las guardas de `match`, que cubre `cargo-mutants`.
+- Tampoco: el código que no está dentro de una función, salvo los literales enteros de las constantes (por ejemplo, las expresiones regulares, las listas de texto, los atributos de `serde` y el inicializador de las gramáticas de cabecera); las sentencias `let`, `break` y `continue`; la expresión final de un bloque; los brazos de un `match` que no son un bloque; la única sentencia de un `if` sin `else`, que es lo mismo que forzar su condición a falso; la condición de un `if let` como un todo; forzar a verdadero un `while`; y las guardas de `match`, que cubre `cargo-mutants`.
 - Cinco archivos de producción no dan ningún mutante porque solo declaran: `app/src/lib.rs`, `app/src/ports.rs`, `app/src/ports/codes.rs`, `app/src/ports/gate.rs` y `protocol/src/lib.rs`.
 - Los 298 mutantes que no compilan no dicen nada de las pruebas.
 - Todo se midió en macOS. `diagnostics` tiene código `cfg(unix)`; ninguno de los cuatro crates tiene código propio de Windows o de Linux.
@@ -128,7 +260,7 @@ Diecinueve. Ninguno decide un rechazo que una entrada pueda alcanzar.
 
 Que una línea se ejecute en una prueba no dice que la prueba dependa de ella. Lo que lo dice es cambiarla y ver si algo falla. Desde esta decisión, un rechazo de los cuatro crates está cerrado cuando una mutación suya hace fallar una prueba, y no antes.
 
-Se mide con los operadores de `cargo-mutants` 27.1.0 y con los cuatro que la herramienta no tiene, entre ellos el borrado de cláusulas y de sentencias, que es lo que hacen los auditores. La forma de medir vigente está en «Corrección»; la que aquí se describía, `cargo-mutants` más 27 borrados a mano, no cubría el criterio.
+Se mide con los operadores de `cargo-mutants` 27.1.0 y con los cuatro que la herramienta no tiene, entre ellos el borrado de cláusulas y de sentencias, que es lo que hacen los auditores. La forma de medir vigente está en las dos «Corrección», con los nueve operadores que añade la de la duodécima auditoría; la que aquí se describía, `cargo-mutants` más 27 borrados a mano, no cubría el criterio.
 
 `cargo-mutants` es una herramienta de desarrollo. No es dependencia del proyecto, no está en `Cargo.toml` y no forma parte de `scripts/check.sh`: una pasada completa tarda horas. La medida se repite al cerrar una auditoría o al tocar código de validación.
 
@@ -245,6 +377,7 @@ Ninguna en los hallazgos. Dos precisiones:
 ## Pruebas
 
 - `cargo test --workspace --locked`.
+- `cargo test --release --locked -p sealedlines-diagnostics`, que forma parte de `scripts/functional.sh`.
 - Mutación, como se describe en «Corrección»: la lista de `cargo mutants -p sealedlines-protocol -p sealedlines-qr -p sealedlines-diagnostics -p sealedlines-app --list --json` más los cuatro operadores propios, cada mutante contra `cargo test -p <crate> --locked --lib --tests` en una copia con su propio `target`. Los guiones y sus resultados no se confirman en el repositorio.
 - Si se usa `cargo-mutants` para ejecutar: sin `CARGO_TARGET_DIR` y sin `build.target-dir` compartidos cuando `--jobs` es mayor que uno, y comprobando después que ningún mutante muerto se compiló como `Fresh` (`Fresh sealedlines-` antes del primer `*** result:` de su registro).
 - En la décima auditoría: 27 sustituciones de texto, una por una, con `cargo test -p <crate> --locked` detrás de cada una; todas hacían fallar al menos una prueba.
