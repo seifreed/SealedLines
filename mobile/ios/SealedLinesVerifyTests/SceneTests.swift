@@ -866,6 +866,60 @@ struct MountedTests {
             #expect(Mounted.find(UITextField.self, in: window).count == 1)
         }
 
+        /// Un texto revelado largo ocupa las líneas que necesita en el ancho
+        /// de la página: se ve entero, sin desplazarlo.
+        @Test func longRevealedTextTakesTheLinesItNeeds() async throws {
+            let window = window()
+            defer { window.isHidden = true }
+            let long = String(repeating: "palabra sintética ", count: 40)
+            mounted.stage.engine.file =
+                "{\"status\":\"verified\",\"receiptId\":\"r\",\"lines\":"
+                + "[{\"position\":1,\"alias\":[{\"text\":\"B\"}],\"text\":[{\"text\":\"\(long)\"}]}]}"
+
+            mounted.stage.openAndVerify()
+            try await Mounted.painted(window) { !Mounted.find(SensitiveTextView.self, in: window).isEmpty }
+            let text = try #require(Mounted.find(SensitiveTextView.self, in: window).first)
+            try await Mounted.painted(window) { text.bounds.height > 0 }
+            let needed = text.sizeThatFits(CGSize(width: 350, height: CGFloat.greatestFiniteMagnitude)).height
+            let line = try #require(text.font?.lineHeight)
+
+            #expect(text.bounds.width == 350)
+            #expect(needed > line * 5)
+            #expect(abs(text.bounds.height - needed) < 1)
+        }
+
+        /// Sin idiomas que ofrecer no hay selector de idioma.
+        @Test func noLanguageSelectorWhenTheApplicationBringsNoLanguages() async throws {
+            struct OnlyTheSystem: Catalogs {
+                let languages: [Language] = []
+
+                func catalog(_ language: Language?) -> Catalog {
+                    BundleCatalogs(app: Fixtures.bundle).catalog(nil)
+                }
+            }
+            let shell = Shell(
+                presenter: mounted.stage.presenter, access: mounted.access,
+                cameras: { limit, listener in FakeCamera(pixelLimit: limit, listener: listener) },
+                documents: mounted.documents, catalogs: OnlyTheSystem(),
+                memory: StoredLanguage(defaults: UserDefaults(suiteName: "pruebas-\(UUID().uuidString)") ?? .standard),
+                clipboard: mounted.clipboard, main: mounted.stage.main.executor)
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+            window.rootViewController = UIHostingController(rootView: RootView(shell: shell, previews: { _ in nil }))
+            window.isHidden = false
+            defer { window.isHidden = true }
+            let scan = shell.catalog.text(.scanCodes)
+            try await Mounted.painted(window) { Mounted.button(scan, in: window) != nil }
+            try await Mounted.settled(window, rounds: 10)
+
+            // Los dos botones de las acciones y ninguno más: el selector es otro.
+            #expect(Mounted.find(UIButton.self, in: window).count == 2)
+
+            // El control: con idiomas, el selector está.
+            let other = self.window()
+            defer { other.isHidden = true }
+            try await Mounted.painted(other) { Mounted.find(UIButton.self, in: other).count == 3 }
+        }
+
         @Test func markedCharacterOfARevealedTextIsPaintedByItsCode() async throws {
             let window = window()
             defer { window.isHidden = true }
