@@ -2,7 +2,7 @@
 use super::bench::{Bench, three_lines};
 use crate::{
     AppError, ExportResult, Output,
-    initial::{preview_chosen, preview_initial},
+    initial::{check_initial, preview_chosen, preview_initial},
     ports::CaseIndex as _,
 };
 use sealedlines_diagnostics::testing::capture;
@@ -104,6 +104,21 @@ fn initial_label_of_another_case_is_refused_when_asking_for_the_view() {
     assert_eq!(events[0]["event_name"], "issuance.label_taken");
     assert_eq!(events[0]["level"], "WARN");
     assert_only_the_first_case(&bench, &receipt_id);
+}
+
+/// Antes de preguntar dónde guardar ya se sabe si falta confirmar que todo
+/// el tramo quedará visible: sin esa confirmación no se sigue.
+#[test]
+fn initial_view_of_the_whole_range_is_refused_until_it_is_confirmed() {
+    let mut bench = Bench::new();
+    let label = "Destino ficticio".into();
+    let (source, preview) =
+        preview_initial(&mut bench.ports(), three_lines(), label, &[1, 2, 3]).unwrap();
+    assert_eq!(
+        check_initial(&bench.store, &source, &preview, false),
+        Err(Error::ConsentRequired.into())
+    );
+    assert_eq!(check_initial(&bench.store, &source, &preview, true), Ok(()));
 }
 
 /// Dos vistas pedidas con la misma etiqueta mientras ninguna se ha emitido:

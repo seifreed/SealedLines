@@ -88,7 +88,23 @@ fn auto_lock_is_one_event_with_its_reason() {
     let (_, events) = capture(|| activity.auto_lock(&clock));
     let locked = named(&events, "session.auto_lock");
     assert_eq!(locked.len(), 1);
+    assert_eq!(locked[0]["level"], "INFO");
     assert_eq!(locked[0]["reason"], "idle");
+}
+
+/// La inactividad es rutina; que el reloj retroceda no: su bloqueo es un
+/// aviso, con su propio motivo.
+#[test]
+fn auto_lock_for_a_clock_turned_back_is_one_warning_with_its_reason() {
+    let clock = FakeClock::new();
+    let activity = Activity::starting(&clock);
+    clock.turn_back(CLOCK_SLACK + SECOND);
+    let (_, events) = capture(|| activity.auto_lock(&clock));
+    assert_eq!(events.len(), 1);
+    let locked = named(&events, "session.auto_lock");
+    assert_eq!(locked.len(), 1);
+    assert_eq!(locked[0]["level"], "WARN");
+    assert_eq!(locked[0]["reason"], "clock");
 }
 
 /// Vista enseñada con el identificador «vista» y un pendiente cualquiera.
@@ -233,6 +249,18 @@ fn ticket_refusal_is_one_warning_with_its_reason() {
     assert_eq!(rejected.len(), 1);
     assert_eq!(rejected[0]["level"], "WARN");
     assert_eq!(rejected[0]["reason"], "mismatch");
+}
+
+#[test]
+fn ticket_refusal_without_a_view_names_that_it_is_missing() {
+    let clock = FakeClock::new();
+    let mut consent = Consent::<&str>::default();
+    let (outcome, events) = capture(|| consent.redeem("vista", &clock));
+    assert_eq!(outcome, Err(TicketRefusal::Missing));
+    let rejected = named(&events, "consent.ticket_rejected");
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["level"], "WARN");
+    assert_eq!(rejected[0]["reason"], "missing");
 }
 
 fn phrase() -> Zeroizing<String> {
