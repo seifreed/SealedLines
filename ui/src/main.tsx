@@ -6,18 +6,16 @@ import { detectLocale } from "./i18n/locales";
 import { installGlobalReporting, reportUiError } from "./ipc/report";
 import "./styles/index.css";
 installGlobalReporting();
-// React escribiría el error completo en la consola: aquí solo se anota el tipo.
 const root = document.getElementById("root");
 if (!root) throw new Error("Falta el elemento raíz de la interfaz");
-// Se exporta para que quien la monta pueda desmontarla; las pruebas lo hacen al terminar.
-export const mounted = createRoot(root, {
+createRoot(root, {
+  // React escribiría el error completo en la consola: aquí solo se anota el tipo.
   onCaughtError: () => undefined,
   onUncaughtError: () => {
     reportUiError("unhandled_error");
   },
   onRecoverableError: () => undefined,
-});
-mounted.render(
+}).render(
   <I18nProvider locale={detectLocale(navigator.languages)}>
     <ErrorBoundary onError={() => reportUiError("render")}>
       <App />
