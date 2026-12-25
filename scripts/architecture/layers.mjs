@@ -13,10 +13,24 @@
 // - Ninguna capa usa las API del sistema que no le tocan. Importar `Foundation` trae los
 //   archivos, los ajustes, la red y el registro, e importar UIKit o SwiftUI trae el portapapeles
 //   y el compartir: solo los adaptadores de `Platform` tocan el dispositivo, y nadie toca la red,
-//   registra, escribe un archivo ni saca el contenido por otra vía.
+//   registra, escribe un archivo ni saca el contenido por otra vía. Se mide de dos maneras:
+//   - Cada capa solo nombra del sistema lo que está en su lista: los tipos y las funciones que
+//     empiezan por mayúscula, las funciones sueltas a las que llama y los miembros que usa tras
+//     un punto. Lo que no está en la lista no se puede usar: una API nueva del SDK, o una que
+//     nadie pensó en prohibir, queda vetada hasta que alguien la añada a la vista de todos.
+//   - Además, las API que se sabe que guardan, registran o sacan el contenido están prohibidas
+//     por su nombre, aunque la aplicación declare algo que se llame igual.
+import { ALLOWS, unlistedNames, unusedNames } from "./layers-allowed.mjs";
+import {
+  ACTIVITY,
+  DEVICE,
+  NOT_AN_ADAPTER,
+  NOWHERE,
+} from "./layers-forbidden.mjs";
 import { measure } from "./report.mjs";
 import { factsOf } from "./swift.mjs";
 
+/** @import { Allowed, Read } from "./layers-allowed.mjs" */
 /** @import { Measure, SwiftFacts, SwiftSource } from "./types.mjs" */
 
 export const IOS_SOURCES = "mobile/ios/SealedLinesVerify";
@@ -30,114 +44,9 @@ export const IOS_MODULE = "SealedLinesVerify";
  * @property {string[]} imports Módulos que puede importar.
  * @property {string[]} [forbids] API del sistema que no puede usar. Un nombre acabado en `*`
  *   vale por todos los que empiezan así.
+ * @property {Allowed} [allows] Lo único del sistema que puede nombrar, además de lo común a
+ *   todas las capas. Sin esta lista no se mide.
  */
-
-// Las API del sistema no las declara ninguna fuente de la aplicación: estas listas sí están
-// escritas a mano, y son nombres del SDK de Apple, no de este proyecto.
-
-/**
- * La red y la sincronización con otros equipos, también por las vistas que cargan una dirección.
- * La aplicación no las usa en ninguna capa.
- */
-const NETWORK = [
-  "URLSession*",
-  "NSURLSession*",
-  "URLRequest",
-  "NSURLConnection",
-  "NSUbiquitousKeyValueStore",
-  "NWConnection",
-  "AsyncImage",
-  "WKWebView",
-  "SFSafariViewController",
-];
-
-/**
- * Lo que guarda el estado de la pantalla sin que nadie lo pida: ajustes y restauración desde
- * una vista de SwiftUI, y archivado de objetos. Nada del contenido se guarda, en ninguna capa.
- */
-const KEPT_STATE = [
-  "AppStorage",
-  "SceneStorage",
-  "NSKeyedArchiver",
-  "NSKeyedUnarchiver",
-];
-
-/**
- * El registro y la salida estándar. Todas las capas tienen contenido en las manos (el dominio
- * lo lee del núcleo, la presentación lo guarda en el estado, los adaptadores leen el archivo y
- * la imagen, las vistas lo pintan y la raíz recibe las direcciones de lo entregado), así que
- * un registro en cualquiera puede llevárselo: ninguna registra nada.
- */
-const LOGGING = [
-  "print",
-  "debugPrint",
-  "dump",
-  "NSLog",
-  "NSLogv",
-  "os_log",
-  "os_signpost",
-  "Logger",
-  "OSLog",
-  "OSSignposter",
-];
-
-/**
- * Escribir un archivo. La aplicación no escribe ninguno, tampoco desde un adaptador: `write` es
- * `write(to:)` y `write(toFile:)` de `Data` y `String`, y lo que escribe `FileHandle`.
- */
-const WRITING = ["write", "OutputStream", "createFile", "fopen", "fwrite"];
-
-/**
- * Por donde el contenido sale de la aplicación sin pasar por `LocalClipboard`: compartirlo,
- * abrir un enlace, arrastrarlo, imprimirlo, dejar que SwiftUI lo copie (`textSelection`) o
- * anunciar al sistema lo que se está haciendo (`userActivity`). En ninguna capa.
- */
-const LEAVING = [
-  "ShareLink",
-  "Link",
-  "UIActivityViewController",
-  "UIDocumentInteractionController",
-  "openURL",
-  "OpenURLAction",
-  "textSelection",
-  "draggable",
-  "onDrag",
-  "UIPrint*",
-  "userActivity",
-];
-
-/**
- * La actividad que el sistema guarda para restaurar o continuar en otro equipo. Solo la nombra
- * la raíz de composición, y solo porque el delegado de la escena tiene que contestar al sistema
- * que no hay ninguna (`stateRestorationActivity`).
- */
-const ACTIVITY = ["NSUserActivity"];
-
-/**
- * El dispositivo: archivos, ajustes, recursos de la aplicación, avisos del sistema, el proceso,
- * el portapapeles y la cámara. Solo lo toca un adaptador. `contentsOf` y `contentsOfFile` son
- * las etiquetas con las que `Data` y `String` leen un archivo o una dirección, y `resourceBytes`
- * la lectura asíncrona de una dirección.
- */
-const DEVICE = [
-  "FileManager",
-  "FileHandle",
-  "NSFileCoordinator",
-  "InputStream",
-  "UserDefaults",
-  "Bundle",
-  "NotificationCenter",
-  "ProcessInfo",
-  "UIPasteboard",
-  "AVCapture*",
-  "contentsOf",
-  "contentsOfFile",
-  "resourceBytes",
-];
-
-/** Lo que no hace ninguna capa. */
-const NOWHERE = [...NETWORK, ...KEPT_STATE, ...LOGGING, ...WRITING, ...LEAVING];
-const NOT_AN_ADAPTER = [...NOWHERE, ...ACTIVITY, ...DEVICE];
 
 /**
  * De dentro afuera. El dominio es lo que dice el núcleo, ya leído; la presentación es el estado,
@@ -147,13 +56,22 @@ const NOT_AN_ADAPTER = [...NOWHERE, ...ACTIVITY, ...DEVICE];
  * @type {ReadonlyMap<string, Layer>}
  */
 export const LAYERS = new Map([
-  ["Domain", { uses: [], imports: ["Foundation"], forbids: NOT_AN_ADAPTER }],
+  [
+    "Domain",
+    {
+      uses: [],
+      imports: ["Foundation"],
+      forbids: NOT_AN_ADAPTER,
+      allows: ALLOWS.Domain,
+    },
+  ],
   [
     "Presentation",
     {
       uses: ["Domain"],
       imports: ["Foundation", "Observation", "os"],
       forbids: NOT_AN_ADAPTER,
+      allows: ALLOWS.Presentation,
     },
   ],
   [
@@ -169,6 +87,7 @@ export const LAYERS = new Map([
         "os",
       ],
       forbids: [...NOWHERE, ...ACTIVITY],
+      allows: ALLOWS.Platform,
     },
   ],
   [
@@ -177,6 +96,7 @@ export const LAYERS = new Map([
       uses: ["Domain", "Presentation"],
       imports: ["Foundation", "SwiftUI", "UIKit", "UniformTypeIdentifiers"],
       forbids: NOT_AN_ADAPTER,
+      allows: ALLOWS.UI,
     },
   ],
   [
@@ -185,17 +105,10 @@ export const LAYERS = new Map([
       uses: ["Domain", "Presentation", "Platform", "UI"],
       imports: ["Foundation", "SwiftUI", "UIKit"],
       forbids: [...NOWHERE, ...DEVICE],
+      allows: ALLOWS.App,
     },
   ],
 ]);
-
-/**
- * Fuente con su capa y lo leído de ella.
- * @typedef {object} Read
- * @property {string} path
- * @property {string} layer
- * @property {SwiftFacts} facts
- */
 
 /**
  * @param {string} path Ruta relativa a la raíz del repositorio.
@@ -304,16 +217,32 @@ function systemNames(sources, layers) {
 }
 
 /**
+ * @param {SwiftSource[]} swift
+ * @returns {Read[]} Cada fuente con su capa y lo leído de ella.
+ */
+const read = (swift) =>
+  swift.map(({ path, text }) => ({
+    path,
+    layer: layerOf(path),
+    facts: factsOf(text, IOS_MODULE),
+  }));
+
+/**
+ * Permisos de las listas de `layers-allowed.mjs` que ninguna fuente usa ya.
+ * @param {SwiftSource[]} swift Fuentes de la aplicación de iOS, con rutas relativas a la raíz.
+ * @param {ReadonlyMap<string, Layer>} [layers] Tabla de capas; por omisión, la del proyecto.
+ * @returns {string[]}
+ */
+export const unusedAllowed = (swift, layers = LAYERS) =>
+  unusedNames(read(swift), layers, IOS_MODULE);
+
+/**
  * @param {SwiftSource[]} swift Fuentes de la aplicación de iOS, con rutas relativas a la raíz.
  * @param {ReadonlyMap<string, Layer>} [layers] Tabla de capas; por omisión, la del proyecto.
  * @returns {Measure[]}
  */
 export function layerMeasures(swift, layers = LAYERS) {
-  const all = swift.map(({ path, text }) => ({
-    path,
-    layer: layerOf(path),
-    facts: factsOf(text, IOS_MODULE),
-  }));
+  const all = read(swift);
   const sources = all.filter(({ layer }) => layers.has(layer));
   const types = owners(sources, (facts) => facts.types);
   return [
@@ -347,6 +276,11 @@ export function layerMeasures(swift, layers = LAYERS) {
       "C2",
       "iOS: API del sistema que no son de la capa que las usa",
       systemNames(sources, layers),
+    ),
+    measure(
+      "C2",
+      "iOS: nombres del sistema que no están en la lista de su capa",
+      unlistedNames(sources, layers, IOS_MODULE),
     ),
     measure(
       "C2",

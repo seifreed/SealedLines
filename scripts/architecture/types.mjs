@@ -60,6 +60,11 @@
  * @property {string[]} extended Miembros declarados directamente en una extensión.
  * @property {string[]} names Nombres usados sin un punto delante, o tras el nombre del módulo.
  * @property {string[]} dotted Nombres usados tras un punto.
+ * @property {string[]} generics Parámetros genéricos que declara la fuente.
+ * @property {string[]} called Nombres sin punto delante a los que sigue un paréntesis: lo que se
+ *   llama como una función o se construye.
+ * @property {string[]} bound Nombres que la fuente da a algo suyo: lo que declara con `let`, `var`
+ *   o `func` en cualquier parte, sus parámetros y los de sus cierres y bucles.
  */
 
 /**

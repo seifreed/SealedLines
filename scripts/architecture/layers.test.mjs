@@ -266,7 +266,11 @@ test("una capa sin fuentes incumple: la medida no puede quedarse sin nada que me
     onlyFailure(
       {
         ...inputs(),
-        swift: application().filter(({ path }) => !path.includes("/UI/")),
+        swift: [
+          ...application().filter(({ path }) => !/\/(UI|App)\//.test(path)),
+          // Sin vistas, la raíz de composición no tiene ninguna que nombrar.
+          swift("App/AppServices.swift", "final class AppServices {}"),
+        ],
       },
       EMPTY,
     ),
