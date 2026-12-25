@@ -258,6 +258,29 @@ struct MountedTests {
             #expect(!field.isFirstResponder)
         }
 
+        /// Duodécima auditoría, menor 3. La escena puede conectarse con la
+        /// pantalla ya grabándose o duplicándose: la tapa sigue puesta aunque
+        /// la aplicación pase a estar delante.
+        @Test func sceneConnectedWhileTheScreenIsRecordedStaysCovered() async throws {
+            let scene = try Mounted.scene()
+            scene.traitOverrides.sceneCaptureState = .active
+            defer { scene.traitOverrides.remove(UITraitSceneCaptureState.self) }
+            let delegate = mounted.delegate()
+            delegate.connect(scene, delivered: [])
+            defer { delegate.sceneDidDisconnect(scene) }
+            let cover = try #require(delegate.cover)
+            let window = try #require(delegate.window)
+
+            delegate.sceneDidBecomeActive(scene)
+
+            #expect(!cover.isHidden)
+            #expect(window.accessibilityElementsHidden)
+
+            // El control: al dejar de grabarse, la tapa se quita.
+            scene.traitOverrides.sceneCaptureState = .inactive
+            try await Mounted.painted(window) { cover.isHidden }
+        }
+
         @Test func recordingOrMirroringTheScreenCoversTheContentWhileItLasts() async throws {
             let (delegate, scene) = try connected()
             defer { delegate.sceneDidDisconnect(scene) }
@@ -547,6 +570,59 @@ struct MountedTests {
             #expect(Mounted.button("paso", in: window) === button)
             try Mounted.press(button)
             #expect(counter.pressed == [1, 2])
+        }
+
+        /// Duodécima auditoría, menor 2. El botón ocupa todo el ancho de la
+        /// página, nunca mide menos que su objetivo táctil y su letra es la del
+        /// tamaño que la persona ha elegido: al cambiarlo con la pantalla
+        /// abierta crece, y el título, que ya no cabe en una línea, se ve entero.
+        @Test func buttonFollowsTheTextSizeThePersonChoseAndIsNeverShorterThanItsTarget() async throws {
+            let title = "Título sintético bastante largo"
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+            let root = UIHostingController(rootView: ActionButton(title: title, action: {}).padding(20))
+            root.traitOverrides.preferredContentSizeCategory = .large
+            window.rootViewController = root
+            window.isHidden = false
+            defer { window.isHidden = true }
+            try await Mounted.painted(window) { Mounted.button(title, in: window).map { $0.bounds.height > 0 } == true }
+            let button = try #require(Mounted.button(title, in: window))
+            let standard = try #require(button.titleLabel?.font)
+
+            #expect(standard == Self.headline(.large))
+            #expect(button.bounds.width == 350)
+            #expect(button.bounds.height == 52)
+            #expect(try Self.titleHeight(button) < standard.lineHeight * 1.5)
+
+            root.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+            try await Mounted.painted(window) {
+                button.titleLabel?.font == Self.headline(.accessibilityExtraExtraExtraLarge)
+            }
+            let label = try #require(button.titleLabel)
+            let largest = try #require(label.font)
+            let needed = try Self.titleHeight(button)
+            try await Mounted.painted(window) { button.bounds.height > needed }
+
+            #expect(largest.pointSize > standard.pointSize * 2)
+            #expect(button.bounds.width == 350)
+            #expect(needed > largest.lineHeight * 2.5)
+            #expect(label.bounds.height >= needed - 1)
+            #expect(button.bounds.contains(label.frame))
+        }
+
+        private static func headline(_ size: UIContentSizeCategory) -> UIFont {
+            UIFont.preferredFont(
+                forTextStyle: .headline, compatibleWith: UITraitCollection(preferredContentSizeCategory: size))
+        }
+
+        /// Alto que necesita el título del botón, con su letra, en el ancho que tiene.
+        private static func titleHeight(_ button: UIButton) throws -> CGFloat {
+            let label = try #require(button.titleLabel)
+            let title = try #require(label.text)
+            return (title as NSString).boundingRect(
+                with: CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: label.font as Any],
+                context: nil
+            ).height
         }
 
         // MARK: - Lectura

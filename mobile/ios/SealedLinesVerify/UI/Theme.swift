@@ -80,6 +80,10 @@ private struct PressedButton: UIViewRepresentable {
     let title: String
     let prominent: Bool
     let action: () -> Void
+    /// El tamaño de letra que la persona ha elegido en el sistema. Leerlo aquí
+    /// hace que el botón se vuelva a pintar cuando cambia con la aplicación
+    /// abierta.
+    @Environment(\.dynamicTypeSize) private var textSize
 
     func makeCoordinator() -> Coordinator {
         Coordinator(action)
@@ -100,10 +104,12 @@ private struct PressedButton: UIViewRepresentable {
         look.buttonSize = .large
         look.baseBackgroundColor = prominent ? Theme.brandColor : Theme.brandTextColor
         look.baseForegroundColor = prominent ? .white : Theme.brandTextColor
-        // El tamaño del texto sigue al que la persona ha elegido en el sistema.
+        let font = UIFont.preferredFont(
+            forTextStyle: .headline,
+            compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(textSize)))
         look.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
-            attributes.font = UIFont.preferredFont(forTextStyle: .headline)
+            attributes.font = font
             return attributes
         }
         button.configuration = look
@@ -114,9 +120,7 @@ private struct PressedButton: UIViewRepresentable {
         guard let width = proposal.width, width.isFinite, width > 0 else {
             return nil
         }
-        let fitted = uiView.systemLayoutSizeFitting(
-            CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
-            withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
+        let fitted = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
         return CGSize(width: width, height: max(fitted.height, Theme.actionHeight))
     }
 
