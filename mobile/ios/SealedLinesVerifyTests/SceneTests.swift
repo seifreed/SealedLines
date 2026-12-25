@@ -607,6 +607,9 @@ struct MountedTests {
             #expect(needed > largest.lineHeight * 2.5)
             #expect(label.bounds.height >= needed - 1)
             #expect(button.bounds.contains(label.frame))
+            let style =
+                label.attributedText?.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
+            #expect(style?.alignment == .center)
         }
 
         private static func headline(_ size: UIContentSizeCategory) -> UIFont {

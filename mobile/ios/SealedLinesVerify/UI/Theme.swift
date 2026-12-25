@@ -110,6 +110,10 @@ private struct PressedButton: UIViewRepresentable {
         look.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
             attributes.font = font
+            // Un título de varias líneas se centra línea a línea.
+            let centered = NSMutableParagraphStyle()
+            centered.alignment = .center
+            attributes.paragraphStyle = centered
             return attributes
         }
         button.configuration = look
