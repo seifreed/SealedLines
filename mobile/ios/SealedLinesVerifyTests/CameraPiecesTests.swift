@@ -475,6 +475,7 @@ struct CaptureStartTests {
         #expect(
             output.videoSettings[kCVPixelBufferPixelFormatTypeKey as String] as? OSType
                 == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange)
+        // Por omisión: la imagen que llega mientras se analiza otra se descarta.
         #expect(output.alwaysDiscardsLateVideoFrames)
         #expect(output.sampleBufferDelegate === feed)
         #expect(output.sampleBufferCallbackQueue === coreQueue)

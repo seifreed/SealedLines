@@ -107,7 +107,7 @@ export const ALLOWS = {
   isVideoRotationAngleSupported min sealedlines_*
 `),
     members: words(`
-  addInput addObserver addOutput alwaysDiscardsLateVideoFrames appendingPathComponent
+  addInput addObserver addOutput appendingPathComponent
   assumeIsolated assumingMemoryBound async authorizationStatus authorized
   autoFocusRangeRestriction baseAddress beginConfiguration bindMemory black
   builtInWideAngleCamera bundleIdentifier canAddInput canAddOutput canSetSessionPreset

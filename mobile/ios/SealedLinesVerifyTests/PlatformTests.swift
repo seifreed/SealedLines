@@ -203,43 +203,28 @@ struct PlatformTests {
         #expect(NSParagraphStyle.default.alignment == .natural)
     }
 
-    /// Veces que se ha escrito en el texto de una vista.
-    final class Edits: NSObject, NSTextStorageDelegate, Sendable {
-        private let made = OSAllocatedUnfairLock(initialState: 0)
-
-        var count: Int {
-            made.withLock { $0 }
-        }
-
-        func textStorage(
-            _ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorage.EditActions,
-            range editedRange: NSRange, changeInLength delta: Int
-        ) {
-            made.withLock { $0 += 1 }
-        }
-    }
-
     /// Decimotercera auditoría, menor 5. Pintar otra vez el mismo texto no lo
-    /// escribe de nuevo: escribirlo deshace lo que la persona tiene
-    /// seleccionado. El control: otro texto sí se escribe, y una vez.
+    /// escribe de nuevo en la vista: escribirlo puede deshacer lo que la
+    /// persona tiene seleccionado. Cada escritura se cuenta en la propia vista.
+    /// El control: otro texto sí se escribe, y una vez.
     @Test func paintingTheSameTextAgainDoesNotWriteItAgain() {
         let view = view()
-        let edits = Edits()
-        view.textStorage.delegate = edits
+        let written = OSAllocatedUnfairLock(initialState: 0)
+        let watching = view.observe(\.attributedText) { _, _ in written.withLock { $0 += 1 } }
+        defer { watching.invalidate() }
         view.selectedRange = NSRange(location: 1, length: 2)
 
         view.show(shown)
-        #expect(edits.count == 0)
+        #expect(written.withLock { $0 } == 0)
         #expect(view.selectedRange == NSRange(location: 1, length: 2))
 
         let other = Shown.of([.text("otro")]) { $0 }
         view.show(other)
-        let written = edits.count
-        #expect(written > 0)
+        #expect(written.withLock { $0 } == 1)
         #expect(view.attributedText.string == "otro")
 
         view.show(other)
-        #expect(edits.count == written)
+        #expect(written.withLock { $0 } == 1)
     }
 
     @Test func heightFollowsTheTextAtTheGivenWidth() {

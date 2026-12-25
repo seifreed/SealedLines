@@ -164,8 +164,8 @@ final class CaptureFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         output.videoSettings = [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
         ]
-        // Solo interesa la última imagen: la que llega mientras se analiza otra se descarta.
-        output.alwaysDiscardsLateVideoFrames = true
+        // Solo interesa la última imagen: la que llega mientras se analiza otra
+        // se descarta, que es lo que la salida hace por omisión.
         output.setSampleBufferDelegate(self, queue: coreQueue)
         guard session.canAddOutput(output) else {
             return false
