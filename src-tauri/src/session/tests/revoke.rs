@@ -3,53 +3,74 @@ use super::*;
 use crate::test_support::scratch;
 use sealedlines_diagnostics::testing::{capture, named};
 
+/// Con el controlador libre, la revocación de producción cierra el almacén
+/// en el acto y deja solo su constancia.
 #[test]
 fn revoke_locks_with_the_mutex_free() {
-    let vault = Mutex::new(true);
-    let (outcome, events) = capture(|| {
-        let outcome = lock_on_revoke(&vault, |mut open| *open = false);
-        log_revoke(reason::SUSPEND, outcome);
-        outcome
-    });
+    let (_temp, root) = scratch();
+    let shared = unlocked(&root);
+    let (outcome, events) = capture(|| shared.revoke_unannounced(reason::SUSPEND));
     assert_eq!(outcome, RevokeLock::Locked);
-    assert!(!*vault.lock().unwrap());
-    assert_eq!(named(&events, "session.revoked")[0]["reason"], "suspend");
-    assert!(named(&events, "session.revoke_after_poison").is_empty());
+    assert!(!store_is_open(&shared));
+    let revoked = named(&events, "session.revoked");
+    assert_eq!(revoked.len(), 1);
+    assert_eq!(revoked[0]["reason"], "suspend");
+    for absent in [
+        "session.revoke_after_poison",
+        "session.revoke_pending",
+        "ipc.controller_poisoned",
+    ] {
+        assert!(named(&events, absent).is_empty(), "{absent}");
+    }
 }
 
+/// Con el candado envenenado cierra igualmente, y lo dice: la revocación lo
+/// toma como cualquier otro dueño, así que es ella quien deja constancia
+/// del fallo anterior si nadie lo había encontrado antes.
 #[test]
 fn revoke_locks_even_with_a_poisoned_mutex() {
-    let vault = Arc::new(Mutex::new(true));
-    poison_mutex(&vault, |vault| vault);
-    let (outcome, events) = capture(|| {
-        let outcome = lock_on_revoke(&vault, |mut open| *open = false);
-        log_revoke(reason::WINDOW_CLOSED, outcome);
-        outcome
-    });
+    let (_temp, root) = scratch();
+    let shared = unlocked(&root);
+    poison(&shared);
+    let (outcome, events) = capture(|| shared.revoke_unannounced(reason::WINDOW_CLOSED));
     assert_eq!(outcome, RevokeLock::Recovered);
-    assert!(!*vault.lock().unwrap_or_else(|e| e.into_inner()));
+    assert!(!store_is_open(&shared));
     // El candado sigue envenenado: `dispatch` continúa pidiendo reiniciar.
-    assert!(vault.is_poisoned());
+    assert!(shared.controller.unguarded().is_poisoned());
     assert_eq!(named(&events, "session.revoked").len(), 1);
     let recovered = named(&events, "session.revoke_after_poison");
     assert_eq!(recovered.len(), 1);
     assert_eq!(recovered[0]["level"], "ERROR");
     assert_eq!(recovered[0]["reason"], "window_closed");
+    let poisoned = named(&events, "ipc.controller_poisoned");
+    assert_eq!(poisoned.len(), 1, "lo anota quien lo encuentra");
+    assert_eq!(poisoned[0]["level"], "ERROR");
+    assert!(named(&events, "session.revoke_pending").is_empty());
 }
 
+/// Un bloqueo de pantalla no espera a nadie: con una acción a medias la
+/// revocación de producción responde `Busy` sin ponerse a esperarla, y deja
+/// dicho que el almacén se cerrará cuando termine. Lo cierra la acción.
 #[test]
 fn revoke_does_not_wait_for_an_operation_in_progress() {
-    let vault = Mutex::new(true);
-    let held = vault.lock().unwrap();
-    let (outcome, events) = capture(|| {
-        let outcome = lock_on_revoke(&vault, |mut open| *open = false);
-        log_revoke(reason::SESSION_LOCK, outcome);
-        outcome
+    let (_temp, root) = scratch();
+    let shared = unlocked(&root);
+    let paused = pausing(&shared, false);
+    std::thread::scope(|scope| {
+        let acting = scope.spawn(|| run_action(&shared, action(r#"{"type":"status"}"#)));
+        paused.started.recv_timeout(SOON).unwrap();
+        let (outcome, events) = capture(|| shared.revoke_unannounced(reason::SESSION_LOCK));
+        assert_eq!(outcome, RevokeLock::Busy);
+        assert_eq!(paused.waits.load(Ordering::SeqCst), 0, "sin esperar");
+        assert_eq!(named(&events, "session.revoked").len(), 1);
+        let pending = named(&events, "session.revoke_pending");
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0]["reason"], "session_lock");
+        assert!(named(&events, "session.revoke_after_poison").is_empty());
+        paused.resume.send(()).unwrap();
+        assert!(acting.join().unwrap().unwrap().locked);
     });
-    assert_eq!(outcome, RevokeLock::Busy);
-    assert!(*held);
-    assert_eq!(named(&events, "session.revoked").len(), 1);
-    assert!(named(&events, "session.revoke_after_poison").is_empty());
+    assert!(!store_is_open(&shared));
 }
 
 #[test]

@@ -48,15 +48,28 @@ fn each_revocation_reason_is_logged_unredacted() {
     assert!(!text.contains("[redacted]"), "{text}");
 }
 
-/// Con los cuatro de la frontera (`ipc/tests/log.rs`) son los siete eventos
-/// que el adaptador escribe con su propio destino.
+/// Los cuatro eventos que la sesión escribe (`session.revoked`,
+/// `session.revoke_after_poison`, `session.revoke_pending` e
+/// `ipc.controller_poisoned`) llevan el componente del adaptador, no el del
+/// módulo que los emite.
 #[test]
 fn session_events_keep_their_component() {
     let ((), events) = capture(|| {
         log_revoke(reason::SUSPEND, RevokeLock::Recovered);
+        log_revoke(reason::SUSPEND, RevokeLock::Busy);
         log_controller_poisoned(&AtomicBool::new(false));
     });
-    assert_eq!(events.len(), 3);
+    let names: Vec<_> = events.iter().map(|event| &event["event_name"]).collect();
+    assert_eq!(
+        names,
+        [
+            "session.revoked",
+            "session.revoke_after_poison",
+            "session.revoked",
+            "session.revoke_pending",
+            "ipc.controller_poisoned",
+        ]
+    );
     for event in &events {
         assert_eq!(event["component"], "sealedlines", "{event}");
     }

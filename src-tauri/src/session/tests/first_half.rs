@@ -8,7 +8,7 @@ use super::*;
 use crate::test_support::scratch;
 use sealedlines_app::ports::Clock;
 use sealedlines_desktop::{FileKind, payload::DialogLabel};
-use std::sync::{OnceLock, Weak, atomic::AtomicUsize};
+use std::sync::{OnceLock, Weak};
 
 /// Revocación preparada para llegar en mitad de una acción.
 #[derive(Default)]

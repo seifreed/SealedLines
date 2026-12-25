@@ -10,7 +10,10 @@
 //! ha soltado y quien revoca encuentra el controlador libre y cierra ella.
 //!
 //! Qué lo sostiene. El candado del controlador es privado de este archivo
-//! ([`Kept`]): fuera de él solo se obtiene dentro de un [`Hold`], y un
+//! ([`Kept`]) y ninguna función lo entrega, ni a él ni a su guarda: las
+//! tres tomas (`lock` en [`Hold::waiting`], `try_lock` en `Hold::taken_if_free`
+//! para el vigilante y para quien revoca) están escritas aquí. Fuera de este
+//! archivo el controlador solo se obtiene dentro de un [`Hold`], y un
 //! `Hold` no tiene otra forma de dejar de existir que su `Drop`, que suelta
 //! el candado con la puerta tomada y la cuenta al día. Vale para la salida
 //! ordenada ([`Hold::release`]), para un `Hold` soltado sin ella (un
@@ -26,7 +29,7 @@
 //! como mucho el vigilante, en su siguiente vuelta.
 #[cfg(test)]
 use super::probe::Point;
-use super::revoke::{RevokeLock, lock_on_revoke};
+use super::revoke::RevokeLock;
 use super::{Shared, log_controller_poisoned};
 use sealedlines_desktop::{Controller, Screen, View};
 use std::sync::{Mutex, MutexGuard, TryLockError};
@@ -130,31 +133,48 @@ impl<'shared> Hold<'shared> {
     pub(super) fn if_free(shared: &'shared Shared) -> Option<Self> {
         let gate = shared.gate();
         let seen = gate.revocations;
-        let taken = match shared.controller.controller.try_lock() {
-            Ok(controller) => Ok(controller),
-            Err(TryLockError::Poisoned(poisoned)) => Err(poisoned.into_inner()),
-            Err(TryLockError::WouldBlock) => return None,
-        };
-        // Cerrar un controlador envenenado es trabajo: sin la puerta.
-        drop(gate);
-        Some(match taken {
-            Ok(controller) => Self::over(shared, controller, seen),
-            Err(controller) => Self::recovered(shared, controller, seen),
-        })
+        Self::taken_if_free(shared, gate, seen)
     }
 
     /// Anota una revocación, retira la cámara y prueba el controlador, todo
-    /// con la puerta tomada. Si está libre, o envenenado, cierra el almacén
-    /// y lo suelta como cualquier dueño; si lo tiene otro, responde `Busy`
-    /// y es ese otro quien cierra al soltar.
+    /// con la puerta tomada. Si está libre, cierra el almacén y lo suelta
+    /// como cualquier dueño; si un fallo anterior lo envenenó, lo toma igual
+    /// que los demás ([`Hold::recovered`]) y responde `Recovered`; si lo
+    /// tiene otro, responde `Busy` y es ese otro quien cierra al soltar.
     pub(super) fn revoke(shared: &'shared Shared) -> RevokeLock {
         let mut gate = shared.gate();
         let seen = gate.revoke();
-        lock_on_revoke(&shared.controller.controller, |controller| {
-            // El cierre es trabajo: se hace sin la puerta.
-            drop(gate);
-            Self::over(shared, controller, seen).close();
-        })
+        let Some(hold) = Self::taken_if_free(shared, gate, seen) else {
+            return RevokeLock::Busy;
+        };
+        let outcome = if hold.was_poisoned() {
+            RevokeLock::Recovered
+        } else {
+            RevokeLock::Locked
+        };
+        hold.close();
+        outcome
+    }
+
+    /// Prueba el controlador con la puerta `gate` tomada y la suelta. Si
+    /// estaba libre, o envenenado, lo devuelve tomado por un dueño que
+    /// tiene vistas `seen` revocaciones. Entre probar y construir el `Hold`
+    /// solo se suelta la puerta: lo que venga después (cerrar, anotar) es
+    /// trabajo, se hace sin ella y con el `Hold` ya construido.
+    fn taken_if_free(
+        shared: &'shared Shared,
+        gate: MutexGuard<'shared, Gate>,
+        seen: u64,
+    ) -> Option<Self> {
+        let taken = shared.controller.controller.try_lock();
+        drop(gate);
+        match taken {
+            Ok(controller) => Some(Self::over(shared, controller, seen)),
+            Err(TryLockError::Poisoned(poisoned)) => {
+                Some(Self::recovered(shared, poisoned.into_inner(), seen))
+            }
+            Err(TryLockError::WouldBlock) => None,
+        }
     }
 
     fn over(
@@ -173,16 +193,18 @@ impl<'shared> Hold<'shared> {
 
     /// El controlador sacado de un candado que envenenó un fallo anterior:
     /// antes que nada se cierra lo que quedara abierto, y el fallo se anota
-    /// una vez por proceso. La cámara la retira la salida de este dueño.
+    /// una vez por proceso. La cámara la retira la salida de este dueño. El
+    /// `Hold` existe antes de cerrar y de anotar: si algo de eso fallara, la
+    /// guarda no se soltaría desnuda, sino por su `Drop`.
     fn recovered(
         shared: &'shared Shared,
         controller: MutexGuard<'shared, Controller>,
         seen: u64,
     ) -> Self {
-        log_controller_poisoned(&shared.poison_logged);
         let mut hold = Self::over(shared, controller, seen);
         hold.recovered = true;
         hold.controller.lock();
+        log_controller_poisoned(&shared.poison_logged);
         hold
     }
 
