@@ -11,7 +11,8 @@ fn scanning() -> Desk {
 #[test]
 fn qr_reader_does_not_open_while_locked() {
     let mut desk = Desk::memory();
-    assert!(desk.attempt(Action::ScanStart {}).error.is_some());
+    let refused = desk.attempt(Action::ScanStart {});
+    assert_eq!(refused.error, Some(Refusal::UnlockFirst));
     assert!(!probe::is_scanning(&desk.controller));
 }
 #[test]
@@ -34,13 +35,33 @@ fn qr_reader_cancelled_returns_to_the_list_and_closes() {
     assert!(matches!(view.screen, Screen::Cases { .. }));
     assert!(!probe::is_scanning(&desk.controller));
 }
+/// Cancelar dice que se canceló y lo anota, una vez.
+#[test]
+fn qr_reader_cancelled_says_so_once() {
+    let mut desk = scanning();
+    let (view, events) = capture(|| desk.run(Action::ScanCancel {}));
+    assert_eq!(view.notice, Some(Notice::ScanCancelled));
+    assert_eq!(named(&events, "codes.scan_cancelled").len(), 1);
+}
+/// Sin lector abierto no hay nada que cancelar: la orden, que puede llegar
+/// tarde, ni se rechaza ni anuncia una cancelación que no ha ocurrido.
+#[test]
+fn qr_cancel_without_a_reader_changes_and_says_nothing() {
+    let mut desk = Desk::unlocked(DesktopMode::Viewer);
+    let before = serde_json::to_value(desk.controller.view()).unwrap();
+    let (view, events) = capture(|| desk.run(Action::ScanCancel {}));
+    assert_eq!(view.notice, Some(Notice::VaultOpen));
+    assert_eq!(serde_json::to_value(&view).unwrap(), before);
+    assert!(named(&events, "codes.scan_cancelled").is_empty());
+}
 /// Una imagen tardía no reabre nada ni cambia de pantalla.
 #[test]
 fn qr_image_after_cancelling_reopens_nothing() {
     let mut desk = scanning();
     desk.run(Action::ScanCancel {});
     let late = desk.attempt(blank_frame());
-    assert!(late.error.is_some());
+    assert_eq!(late.error, Some(Refusal::ReopenScanner));
+    assert_eq!(late.error_code, Some("UI_STATE"));
     assert!(matches!(late.screen, Screen::Cases { .. }));
 }
 #[test]

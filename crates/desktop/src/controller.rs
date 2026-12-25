@@ -62,9 +62,10 @@ pub(super) struct Display {
 }
 
 /// Lector de códigos abierto: la lectura en curso y la pantalla que tapa,
-/// sea la que sea. Ni abrirlo ni cerrarlo leen el almacén, así que ninguna
-/// acción, y menos las que bloquean o borran, depende de que el almacén
-/// responda para salir del lector.
+/// sea la que sea. Cerrarlo no lee el almacén, así que ninguna acción, y
+/// menos las que bloquean o borran, depende de que el almacén responda para
+/// salir del lector. Abrirlo sí lo lee, para comprobar que el expediente
+/// abierto admite intercambios, y no cambia nada si esa lectura falla.
 pub(super) struct Reader {
     /// Tramas recibidas hasta ahora.
     pub(super) scan: Scan,

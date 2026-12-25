@@ -46,7 +46,10 @@ impl Controller {
         let demo = Demo::start(&mut instruments(&mut self.adapters), wording)?;
         self.display.screen = viewer_screen(&demo);
         self.demo = Some(demo);
-        self.display.notice = Some(Notice::DemoStarted);
+        // Si abrir el ejemplo cerró un almacén, el aviso que queda es el del
+        // cierre, que dice también que los borradores se han descartado: el
+        // del ejemplo no puede taparlo.
+        self.display.notice = self.display.notice.or(Some(Notice::DemoStarted));
         tracing::info!(
             target: LOG_TARGET,
             event_name = "demo.started",

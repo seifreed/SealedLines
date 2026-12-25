@@ -11,7 +11,10 @@ use super::super::{
     session::any_exchange,
     view::{PreviewView, Purpose, Refusal},
 };
-use super::{Asked, Outgoing, Unanswered, destination_taken};
+use super::{
+    Outgoing,
+    destination::{Asked, Unanswered, destination_taken},
+};
 use sealedlines_app::policy::Validity;
 use sealedlines_app::{self as app, OperationId, grant::RequestPreview};
 use sealedlines_protocol::{Decision, SourceCase, SourcePreview};
@@ -106,12 +109,8 @@ impl Controller {
         confirm_all: bool,
         asked: Asked,
     ) -> Result<(), Failure> {
-        let destination = match asked {
-            Asked::To(destination) => destination,
-            Asked::Not(Unanswered::Cancelled) => {
-                return self.cancel_export();
-            }
-            Asked::Not(Unanswered::Taken) => return Err(destination_taken()),
+        let Some(destination) = self.destination_or_back(asked)? else {
+            return Ok(());
         };
         self.in_time(validity)?;
         let output = destination.output();

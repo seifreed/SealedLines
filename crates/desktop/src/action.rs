@@ -191,8 +191,9 @@ impl Action {
             Self::ClearDuress {} => "clear_duress",
         }
     }
-    /// Acciones que no dejan ninguna constancia, ni siquiera su nombre: un
-    /// registro que dijera que se configuró una frase de coacción la delataría.
+    /// Acciones que no dejan ninguna constancia, ni siquiera su nombre ni la
+    /// denegación por bloqueo: un registro que dijera que se configuró una
+    /// frase de coacción, o que se intentó, la delataría.
     pub(super) fn is_unlogged(&self) -> bool {
         matches!(self, Self::SetDuress(_) | Self::ClearDuress {})
     }

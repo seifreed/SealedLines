@@ -10,7 +10,7 @@ use super::super::{
     session::Pending,
     view::{Notice, PreviewView, Refusal, Screen},
 };
-use super::{Asked, Outgoing, Unanswered, destination_taken};
+use super::{Outgoing, destination::Asked};
 use sealedlines_app::{
     self as app,
     import::{DeliveryKind, IncomingDelivery},
@@ -79,12 +79,8 @@ impl Controller {
         position: u16,
         asked: Asked,
     ) -> Result<(), Failure> {
-        let destination = match asked {
-            Asked::To(destination) => destination,
-            Asked::Not(Unanswered::Cancelled) => {
-                return self.cancel_export();
-            }
-            Asked::Not(Unanswered::Taken) => return Err(destination_taken()),
+        let Some(destination) = self.destination_or_back(asked)? else {
+            return Ok(());
         };
         // La petición creada la anuncia el dominio, que es quien la crea.
         let result = app::request::make_request(

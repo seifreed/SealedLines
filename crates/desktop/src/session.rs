@@ -134,16 +134,23 @@ impl Controller {
             self.lock();
         }
     }
-    /// Comprueba la inactividad y exige el almacén abierto.
+    /// Comprueba la inactividad y exige el almacén abierto. La denegación
+    /// consta en el registro.
     pub(super) fn require_open(&mut self) -> Result<(), Failure> {
-        self.check_time();
-        if self.session.vault.is_none() {
+        self.require_open_unlogged().inspect_err(|_| {
             tracing::debug!(
                 target: LOG_TARGET,
                 event_name = "session.guard_denied",
                 reason = "locked",
                 "Acción denegada: el almacén está bloqueado"
             );
+        })
+    }
+    /// Como [`Controller::require_open`], sin anotar la denegación: para las
+    /// acciones que no dejan ninguna constancia.
+    pub(super) fn require_open_unlogged(&mut self) -> Result<(), Failure> {
+        self.check_time();
+        if self.session.vault.is_none() {
             return Err(locked());
         }
         Ok(())

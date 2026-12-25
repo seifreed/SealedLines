@@ -25,8 +25,9 @@ fn decision(approve: bool, confirm_all: bool) -> Decision {
 /// la interfaz. Lo redacta la interfaz con su catálogo, porque el núcleo no
 /// escribe textos (decisiones 0026 y 0030), y viaja con la acción que abre
 /// el diálogo. El núcleo no lo lee, no lo guarda y no lo registra: lo entrega
-/// tal cual a quien abre el diálogo. Como todo lo que cruza la frontera llega
-/// acotado: una línea con algo escrito y de 64 caracteres como mucho.
+/// tal cual a quien abre el diálogo. Por eso se acota aquí, al leerlo: una
+/// línea con algo escrito y de 64 caracteres como mucho. Los demás textos de
+/// una acción no se acotan al leerlos: los interpreta su caso de uso.
 #[derive(Deserialize)]
 #[serde(try_from = "String")]
 pub struct DialogLabel(String);

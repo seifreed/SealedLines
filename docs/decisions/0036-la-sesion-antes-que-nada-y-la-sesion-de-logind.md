@@ -40,7 +40,7 @@ La primera lectura de una propiedad de la sesión se hace antes de dar la vigila
 
 La misma tabla marca las acciones que llevan a otra parte (lista, abrir expediente, elegir archivo de intercambio, lector de códigos, repetir salida, borrar, compartir de nuevo). Con trabajo a medias de la fuente (conversación importada, tramo en revisión o borrador, que solo viven en memoria) se rechazan con un motivo nuevo, `finish_draft`. Así el trabajo a medias siempre tiene delante una de sus pantallas, con su botón de descartar, y «compartir de nuevo» no puede sustituir un borrador. La interfaz ya no ofrecía esas acciones desde esas pantallas; ahora lo garantiza el núcleo.
 
-El lector de códigos tapa la pantalla que haya, sin leer el almacén ni retirar la vista de consentimiento: cancelarlo devuelve exactamente a lo que había. Solo un envío completo la sustituye, igual que un archivo elegido en el diálogo.
+El lector de códigos tapa la pantalla que haya, sin retirar la vista de consentimiento: cancelarlo devuelve exactamente a lo que había, y cerrarlo no lee el almacén, así que bloquear, volver al inicio o borrar no dependen de que responda. Abrirlo sí lo lee: comprueba antes que el expediente abierto del lector admite intercambios (`require_exchange`, la regla que proyecta `can_exchange`), y si esa lectura falla no se abre y nada cambia. (Corregido tras la auditoría 13: esta frase y dos comentarios del código decían que abrirlo tampoco leía el almacén.) Solo un envío completo la sustituye, igual que un archivo elegido en el diálogo.
 
 ### Salidas que no llegan a tener destino
 

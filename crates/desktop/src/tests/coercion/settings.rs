@@ -26,19 +26,18 @@ fn settings_round(desk: &mut Desk) -> ([View; 7], Vec<Value>) {
     })
 }
 
-/// Bloqueado solo queda la denegación genérica, sin nombre de operación.
+/// Bloqueado se rechaza y tampoco queda nada: una denegación por bloqueo
+/// sin operación al lado solo podría ser de estas dos acciones.
 #[test]
-fn duress_setting_while_locked_is_refused_and_leaves_only_the_generic_denial() {
+fn duress_setting_while_locked_is_refused_and_leaves_no_log() {
     let mut desk = Desk::disk();
     desk.run(Action::SelectMode(SelectMode {
         mode: DesktopMode::Source,
     }));
     let (view, events) = capture(|| desk.attempt(set(REAL, DURESS, DURESS)));
     assert_eq!(view.error, Some(Refusal::UnlockFirst));
-    // Solo la denegación genérica por bloqueo, sin nombre de operación.
-    assert_eq!(events.len(), 1);
-    assert_eq!(events[0]["event_name"], "session.guard_denied");
-    assert!(events[0].get("operation").is_none());
+    assert_eq!(view.error_code, Some("UI_LOCKED"));
+    assert!(events.is_empty(), "{events:?}");
 }
 
 #[test]
@@ -47,7 +46,23 @@ fn duress_clearing_while_locked_is_refused() {
     desk.run(Action::SelectMode(SelectMode {
         mode: DesktopMode::Source,
     }));
-    assert!(desk.attempt(Action::ClearDuress {}).error.is_some());
+    let (view, events) = capture(|| desk.attempt(Action::ClearDuress {}));
+    assert_eq!(view.error, Some(Refusal::UnlockFirst));
+    assert!(events.is_empty(), "{events:?}");
+}
+
+/// El contraste: cualquier otra acción rechazada por bloqueo sí deja su
+/// denegación y su operación.
+#[test]
+fn duress_denial_is_the_only_one_that_leaves_no_log() {
+    let mut desk = Desk::memory();
+    desk.run(Action::SelectMode(SelectMode {
+        mode: DesktopMode::Source,
+    }));
+    let (view, events) = capture(|| desk.attempt(Action::Discard {}));
+    assert_eq!(view.error, Some(Refusal::UnlockFirst));
+    assert_eq!(named(&events, "session.guard_denied").len(), 1);
+    assert_eq!(named(&events, "operation.completed").len(), 1);
 }
 
 /// Sobre SQLCipher real: tampoco el almacén deja constancia.

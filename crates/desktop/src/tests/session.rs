@@ -5,7 +5,10 @@ use super::*;
 fn v27_viewer_mode_refuses_to_import() {
     let mut desk = Desk::memory();
     desk.unlock(DesktopMode::Viewer);
-    assert!(desk.attempt(pick_transcript()).error.is_some());
+    let refused = desk.attempt(pick_transcript());
+    assert_eq!(refused.error, Some(Refusal::OtherMode));
+    assert_eq!(refused.error_code, Some("UI_MODE"));
+    assert!(desk.dialogs.filters.borrow().is_empty());
 }
 #[test]
 fn v22_idle_session_is_locked_after_five_minutes() {
@@ -43,4 +46,33 @@ fn v27_import_action_with_a_path_is_not_an_action() {
         serde_json::from_str::<Action>(r#"{"type":"import","filter":"Filtro","path":"forbidden"}"#)
             .is_err()
     );
+}
+/// Con un almacén abierto no se abre otro encima: hay que bloquear antes. El
+/// rechazo no toca la sesión, ni siquiera con una frase que no abriría.
+#[test]
+fn unlock_over_an_open_store_is_refused_and_keeps_the_session() {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    let drafted = desk.draft_of(&["Mensaje ficticio"]);
+    for phrase in [PHRASE, "otra frase sintética que no abre"] {
+        let refused = desk.attempt(Action::Unlock(Unlock {
+            phrase: secret(phrase),
+            confirmation: None,
+        }));
+        assert_eq!(refused.error, Some(Refusal::LockFirst));
+        assert_eq!(refused.error_code, Some("UI_STATE"));
+        assert!(!refused.locked);
+        assert_eq!(refused.notice, drafted.notice);
+        assert!(matches!(refused.screen, Screen::Draft { .. }));
+    }
+    assert!(probe::is_open(&desk.controller) && probe::has_draft(&desk.controller));
+}
+/// Cambiar de modo con un almacén abierto lo cierra y lo dice, con el aviso
+/// que cuenta también que los borradores se han descartado.
+#[test]
+fn changing_mode_over_an_open_store_says_it_was_closed() {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    desk.draft_of(&["Mensaje ficticio"]);
+    let mode = DesktopMode::Viewer;
+    let changed = desk.run(Action::SelectMode(SelectMode { mode }));
+    assert_eq!(changed.notice, Some(Notice::Locked));
 }
