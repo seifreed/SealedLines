@@ -5,6 +5,7 @@
 //! soltaba.
 use super::*;
 use crate::test_support::scratch;
+use sealedlines_diagnostics::testing::{capture, named};
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 
 fn status() -> Action {
@@ -121,4 +122,42 @@ fn watchdog_round_on_a_poisoned_controller_leaves_through_the_gate() {
     assert_eq!(leaves.load(Ordering::SeqCst), 2);
     assert!(!store_is_open(&shared));
     assert!(!shared.reader_is_open());
+}
+
+/// En todas las salidas el controlador se suelta antes que la puerta: en el
+/// instante en que la puerta va a soltarse, el candado ya está libre. Si
+/// fuera al revés, una revocación podría anotarse en ese hueco, encontrar
+/// el controlador tomado y quedarse sin nadie que la aplique.
+#[test]
+fn every_way_out_releases_the_controller_before_the_gate() {
+    let (_temp, root) = scratch();
+    let shared = scanning(&root);
+    let free = Arc::new(Mutex::new(Vec::new()));
+    let noted = free.clone();
+    shared.probe.set(move |shared, reached| {
+        if reached == Point::Unlatching {
+            let controller = shared.controller.unguarded().try_lock();
+            noted.lock().unwrap().push(controller.is_ok());
+        }
+    });
+    assert!(!run_action(&shared, status()).unwrap().locked);
+    assert!(!shared.settle_when_free());
+    drop(Hold::waiting(&shared, shared.revocations()));
+    assert_eq!(shared.enforce_lock(), RevokeLock::Locked);
+    assert_eq!(*free.lock().unwrap(), [true; 4]);
+}
+
+/// Tomar el candado envenenado lo anota, una vez aunque se tome más veces:
+/// lo hacen la acción rechazada, la vuelta del vigilante y la revocación.
+#[test]
+fn taking_a_poisoned_controller_is_noted_once() {
+    let (_temp, root) = scratch();
+    let shared = unlocked(&root);
+    poison(&shared);
+    let ((), events) = capture(|| {
+        assert!(run_action(&shared, status()).is_err());
+        assert!(shared.settle_when_free());
+        assert_eq!(shared.enforce_lock(), RevokeLock::Recovered);
+    });
+    assert_eq!(named(&events, "ipc.controller_poisoned").len(), 1);
 }

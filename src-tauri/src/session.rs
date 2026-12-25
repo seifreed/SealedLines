@@ -170,12 +170,11 @@ impl Shared {
     /// (`protective`): bloquear, volver al inicio y el borrado de pánico no
     /// pueden depender de que lo anterior terminara bien. El resto se
     /// rechaza, porque el estado de una acción que falló a medias no se da
-    /// por bueno; la rechazada sale como cualquier dueño, con la cámara
-    /// retirada.
+    /// por bueno; la rechazada suelta su `Hold` sin más, que sale cerrado y
+    /// con la cámara retirada, como cualquier dueño.
     fn hold(&self, entered: u64, protective: bool) -> Result<Hold<'_>, Rejection> {
         let hold = Hold::waiting(self, entered);
         if hold.was_poisoned() && !protective {
-            hold.close();
             return Err(Rejection::ControllerPoisoned);
         }
         Ok(hold.closed_if_revoked())

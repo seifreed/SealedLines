@@ -106,7 +106,7 @@ pub(super) struct Hold<'shared> {
     // El orden de estos dos campos es el orden en que se sueltan: primero
     // el controlador y después la puerta que `leave` dejó tomada.
     controller: MutexGuard<'shared, Controller>,
-    leaving: Option<MutexGuard<'shared, Gate>>,
+    leaving: Option<Latch<'shared>>,
     seen: u64,
     /// El candado estaba envenenado por un fallo anterior.
     recovered: bool,
@@ -281,7 +281,11 @@ impl<'shared> Hold<'shared> {
             return false;
         }
         gate.reader_open = camera;
-        self.leaving = Some(gate);
+        self.leaving = Some(Latch {
+            _gate: gate,
+            #[cfg(test)]
+            shared: self.shared,
+        });
         true
     }
 
@@ -311,6 +315,23 @@ impl Drop for Hold<'_> {
         if self.leaving.is_none() {
             self.abandon();
         }
+    }
+}
+
+/// La puerta que [`Hold::leave`] dejó tomada hasta que el controlador se
+/// suelte. Es el último campo de su `Hold` en soltarse.
+struct Latch<'shared> {
+    _gate: MutexGuard<'shared, Gate>,
+    #[cfg(test)]
+    shared: &'shared Shared,
+}
+
+/// Solo en pruebas: avisa cuando la puerta va a soltarse, para que una
+/// prueba compruebe que el controlador ya está libre en ese instante.
+#[cfg(test)]
+impl Drop for Latch<'_> {
+    fn drop(&mut self) {
+        self.shared.reached(Point::Unlatching);
     }
 }
 
