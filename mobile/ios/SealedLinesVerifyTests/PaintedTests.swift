@@ -169,6 +169,38 @@ extension MountedTests {
             #expect(lines.show("No es un certificado de autenticidad de WhatsApp"))
         }
 
+        /// Visto en las capturas de la decimotercera auditoría: con la letra de
+        /// accesibilidad mayor, el nombre del idioma elegido se partía letra a
+        /// letra junto a su rótulo. Ahora va debajo, entero; con la letra
+        /// normal, los dos siguen en la misma línea.
+        @Test(arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+        func chosenLanguageIsReadWholeBesideItsLabelOrBelowIt(size: UIContentSizeCategory) async throws {
+            let window = try window()
+            defer { window.isHidden = true }
+            window.rootViewController?.traitOverrides.preferredContentSizeCategory = size
+            let label = texts.text(.languageLabel)
+            let chosen = Language.spanish.ownName
+
+            let (_, lines) = try await read(window) { lines in
+                // El selector va al final de la página.
+                for scroll in Mounted.find(UIScrollView.self, in: window) {
+                    let end = scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
+                    scroll.contentOffset.y = max(end, -scroll.adjustedContentInset.top)
+                }
+                return lines.line(label) != nil && lines.line(chosen) != nil
+            }
+
+            let name = try #require(lines.line(chosen), "\(lines.map(\.text))")
+            let title = try #require(lines.line(label))
+            if size.isAccessibilityCategory {
+                #expect(name.frame.minY >= title.frame.maxY - 4)
+                #expect(abs(name.frame.minX - title.frame.minX) < 30)
+            } else {
+                #expect(abs(name.frame.midY - title.frame.midY) < 8)
+                #expect(name.frame.minX > title.frame.maxX)
+            }
+        }
+
         // MARK: - Lectura
 
         /// De pie y apaisada: la lectura dice qué hacer y cuenta su progreso,

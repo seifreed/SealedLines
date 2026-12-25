@@ -152,7 +152,8 @@ export const ALLOWS = {
   clearButtonMode clipShape configuration coordinator dark data defaultLow delegate disabled
   dynamicTypeSize editingChanged environment escape fileImporter firstTextBaseline fit font
   foregroundColor foregroundStyle greatestFiniteMagnitude headline horizontal identifier
-  ignoresSafeArea infinity inlinePredictionType interactively isEnabled isFinite isHeader
+  ignoresSafeArea infinity inlinePredictionType interactively isAccessibilitySize isEnabled
+  isFinite isHeader
   isImage keyboardType large leading lineFragmentPadding medium menu monospaced
   monospacedSystemFont no onChange padding paragraphStyle pickerStyle post
   preferredFont primaryActionTriggered red regular required resignFirstResponder returnKeyType
