@@ -51,6 +51,16 @@ struct Limiter {
 /// también usan `tracing` y sus mensajes pueden llevar rutas o identificadores.
 const OWN_TARGET: &str = "sealedlines";
 
+/// Un objetivo es propio si su primer componente es el del producto
+/// (`sealedlines`, el ejecutable) o el de uno de sus crates
+/// (`sealedlines_protocol::…`). Un nombre que solo empieza igual
+/// (`sealedlinesx`) o que lo lleva más adentro (`otra::sealedlines`) es ajeno.
+fn is_own(target: &str) -> bool {
+    target
+        .strip_prefix(OWN_TARGET)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with("::") || rest.starts_with('_'))
+}
+
 /// Ventana en la que se cuenta la ráfaga de cada punto de emisión.
 const BURST_WINDOW: Duration = Duration::from_secs(1);
 
@@ -251,7 +261,7 @@ where
     S: Subscriber + for<'a> LookupSpan<'a>,
 {
     fn enabled(&self, metadata: &tracing::Metadata<'_>, _ctx: Context<'_, S>) -> bool {
-        metadata.target().starts_with(OWN_TARGET)
+        is_own(metadata.target())
     }
 
     fn on_new_span(&self, attrs: &Attributes<'_>, id: &Id, ctx: Context<'_, S>) {
