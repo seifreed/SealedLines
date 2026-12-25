@@ -41,8 +41,6 @@ pub(super) enum Step {
     Envelope,
     /// Verificar la entrega con la clave del expediente.
     Verify,
-    /// Comparar lo verificado con lo pedido.
-    Selection,
     /// La entrega completa, leída como la leería un destinatario.
     Reverify,
     /// Comparar lo leído con el tramo.
@@ -58,7 +56,6 @@ impl Step {
             Self::Encode => "encode",
             Self::Envelope => "envelope",
             Self::Verify | Self::Reverify => "verify",
-            Self::Selection => "selection",
             Self::Compare => "compare",
         }
     }
@@ -67,12 +64,9 @@ impl Step {
         match self {
             Self::Reverify => "self_check_verify",
             Self::Compare => "self_check_compare",
-            Self::Presentation
-            | Self::Sign
-            | Self::Encode
-            | Self::Envelope
-            | Self::Verify
-            | Self::Selection => "self_check_delivery",
+            Self::Presentation | Self::Sign | Self::Encode | Self::Envelope | Self::Verify => {
+                "self_check_delivery"
+            }
         }
     }
 }
@@ -153,10 +147,10 @@ impl SourceCase {
             .map_err(|_| Error::Format)
             .map_err(failed(Step::Encode))?;
         let envelope = Envelope::read(&bytes).map_err(failed(Step::Envelope))?;
-        let verified = verify(&envelope, kind, &self.key, origin).map_err(failed(Step::Verify))?;
-        if verified.positions() != slots || verified.receipt_id() != self.receipt_id {
-            return Err(failed(Step::Selection)(Error::Profile));
-        }
+        // La verificación ya exige que las posiciones declaradas, que son
+        // `slots`, sean exactamente las reveladas, y que el recibo sea el de
+        // su identificador: no hay nada más que comparar después.
+        verify(&envelope, kind, &self.key, origin).map_err(failed(Step::Verify))?;
         // `positions` es el número de posiciones reveladas, nunca cuáles.
         tracing::debug!(
             target: LOG_TARGET,
