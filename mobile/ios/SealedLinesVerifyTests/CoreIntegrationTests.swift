@@ -76,6 +76,47 @@ struct CoreIntegrationTests {
         #expect(UIPasteboard.general.string == "texto sintético copiado")
     }
 
+    /// Duodécima auditoría, menor 3. La pantalla de la aplicación de verdad
+    /// conoce los buzones de entrada de la aplicación: al arrancar borra la
+    /// copia que el sistema dejó en uno al entregarle un documento.
+    @MainActor
+    @Test func screenOfTheRealApplicationSweepsTheCopiesTheSystemLeftInItsInbox() throws {
+        let identifier = try #require(Bundle.main.bundleIdentifier)
+        let inbox = FileManager.default.temporaryDirectory.appendingPathComponent("\(identifier)-Inbox")
+        try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+        let copy = inbox.appendingPathComponent("copia-\(UUID().uuidString).slines")
+        try Data("copia sintética".utf8).write(to: copy)
+        let shell = AppServices.shared.newShell()
+        defer {
+            try? FileManager.default.removeItem(at: copy)
+            shell.close()
+        }
+
+        shell.launch(delivered: [])
+
+        #expect(!FileManager.default.fileExists(atPath: copy.path))
+    }
+
+    /// Y lo que le entregan de más, que no abre, tampoco se queda.
+    @MainActor
+    @Test func screenOfTheRealApplicationDiscardsTheCopiesItRefuses() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("entrega-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let copies = ["una.slines", "otra.slines"].map(folder.appendingPathComponent)
+        for copy in copies {
+            try Data("copia sintética".utf8).write(to: copy)
+        }
+        let shell = AppServices.shared.newShell()
+        defer {
+            try? FileManager.default.removeItem(at: folder)
+            shell.close()
+        }
+
+        shell.deliver(copies)
+
+        #expect(copies.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
+    }
+
     @MainActor
     @Test(arguments: ["interop", "interop-v2"])
     func initialDeliveryIsVerifiedWithTheReferenceAndPositionsOfItsExample(folder: String) throws {
