@@ -333,8 +333,14 @@ impl Demo {
             Forgery::OtherReceipt => self.other_receipt(tools)?,
             Forgery::Tampered => altered_copy(self.grants.last().unwrap_or(&self.initial))?,
         };
+        self.present(&bytes)
+    }
+    /// Presenta `bytes` al lector ficticio como una copia que debe rechazar.
+    /// Si los incorpora, o si ya los tenía y los da por buenos, el
+    /// verificador aceptó lo que no debía.
+    pub(crate) fn present(&mut self, bytes: &[u8]) -> Result<(), DemoError> {
         let before = self.viewer.snapshot()?;
-        let refused = self.viewer.incorporate(&bytes).is_err();
+        let refused = self.viewer.incorporate(bytes).is_err();
         refused_untouched(refused, &before, &self.viewer.snapshot()?)
     }
     /// Entrega inicial del mismo tramo para otro destinatario: otro recibo.

@@ -7,7 +7,9 @@ use crate::{
     retry::retry_export,
     test_support::{FakeClock, MemoryFiles, MemoryStore},
 };
-use sealedlines_protocol::{FrozenLine, SourceCase, SourcePreview, test_support::TestEntropy};
+use sealedlines_protocol::{
+    FrozenLine, SourceCase, SourcePreview, VisibleLine, test_support::TestEntropy,
+};
 use std::path::Path;
 
 /// Almacén de la fuente, archivos y reloj, todo en memoria.
@@ -16,6 +18,16 @@ pub(super) struct Bench {
     pub(super) files: MemoryFiles,
     pub(super) clock: FakeClock,
     pub(super) entropy: TestEntropy,
+}
+/// Posiciones a la vista de un tramo.
+pub(super) fn revealed(lines: &[VisibleLine]) -> Vec<u16> {
+    lines
+        .iter()
+        .filter_map(|line| match line {
+            VisibleLine::Revealed { position, .. } => Some(*position),
+            VisibleLine::Private { .. } => None,
+        })
+        .collect()
 }
 /// Borrador ficticio de tres mensajes.
 pub(super) fn three_lines() -> Vec<FrozenLine> {
@@ -51,6 +63,20 @@ impl Bench {
     pub(super) fn try_reviewed(&mut self) -> Result<(SourceCase, SourcePreview), AppError> {
         let label = "Destino ficticio".into();
         preview_initial(&mut self.ports(), three_lines(), label, &[3])
+    }
+    /// Borrador ficticio de cuarenta mensajes con el texto más largo que se
+    /// admite, con la vista de entregarlos todos: una entrega que no cabe en
+    /// un envío por códigos.
+    pub(super) fn reviewed_beyond_codes(&mut self) -> (SourceCase, SourcePreview) {
+        let draft = (0..40)
+            .map(|_| FrozenLine {
+                alias: "A".into(),
+                text: "x".repeat(sealedlines_protocol::TEXT_LIMIT),
+            })
+            .collect();
+        let chosen: Vec<u16> = (1..=40).collect();
+        let label = "Destino ficticio".into();
+        preview_initial(&mut self.ports(), draft, label, &chosen).unwrap()
     }
     /// Emite la entrega inicial hacia `path`.
     pub(super) fn commit(&mut self, path: &Path) -> ExportResult {

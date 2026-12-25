@@ -47,10 +47,21 @@ fn search_ignores_case_and_looks_at_the_text() {
     assert_eq!(listed(&drafting, 0, "ficticio 1").0, [1, 10, 11, 12]);
 }
 
+/// La mayúscula está en el texto y no en la búsqueda: lo que se pasa a
+/// minúsculas es también el texto del registro, no solo lo que se escribe.
+#[test]
+fn search_in_lowercase_finds_text_written_with_capitals() {
+    let drafting = imported(3);
+    assert_eq!(listed(&drafting, 0, "mensaje").0, [1, 2, 3]);
+}
+
+/// Lo mismo con la etiqueta: «Bruno» se encuentra escribiendo `bruno`, y
+/// también `BRUNO`.
 #[test]
 fn search_looks_at_the_label() {
     let drafting = imported(12);
     assert_eq!(listed(&drafting, 0, "bruno").0, [2, 4, 6, 8, 10, 12]);
+    assert_eq!(listed(&drafting, 0, "BRUNO").0, [2, 4, 6, 8, 10, 12]);
 }
 
 #[test]

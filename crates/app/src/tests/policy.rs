@@ -305,7 +305,8 @@ fn refusal_without_a_session_watch_is_one_warning() {
     let (gate, watch) = (MemoryGate::default(), FakeWatch::default());
     watch.set(false);
     let access = Access::over(&gate, &watch);
-    let (_, events) = capture(|| open_or_create(&access, Mode::Source, phrase(), None).is_err());
+    let (refusal, events) = capture(|| open_or_create(&access, Mode::Source, phrase(), None).err());
+    assert_eq!(refusal, Some(AppError::Unwatched));
     let refused = named(&events, "session.monitor_unavailable");
     assert_eq!(refused.len(), 1);
     assert_eq!(refused[0]["level"], "WARN");
@@ -338,7 +339,7 @@ fn draft_is_emitted_once_the_delivery_is_committed() {
         false,
     );
     assert!(matches!(result, Ok(ExportResult::Pending { .. })));
-    assert!(drafting.draft().is_err());
+    assert_eq!(drafting.draft().err(), Some(AppError::NoDraft));
 }
 
 /// Una vista caducada no emite nada: el borrador sigue ahí para revisarlo.

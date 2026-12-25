@@ -2,7 +2,7 @@
 //! deniega; el lector comprueba la ampliación y la incorpora.
 use super::desk::Desk;
 use crate::{
-    ExportResult, Output,
+    ExportResult, Output, VaultError,
     grant::{check_decision, deny_request, grant_request},
     import::DeliveryKind,
     policy::TICKET_LIFETIME,
@@ -129,7 +129,10 @@ fn grant_with_a_stale_review_signs_and_reserves_nothing() {
         output,
     );
     assert_eq!(result, Err(Error::StalePreview.into()));
-    assert!(desk.source.reserved(&id, &operation_id).is_err());
+    assert_eq!(
+        desk.source.reserved(&id, &operation_id).err(),
+        Some(VaultError::Open)
+    );
     assert_eq!(desk.files.contents(Path::new(GRANT)), None);
 }
 
