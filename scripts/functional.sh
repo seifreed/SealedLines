@@ -31,5 +31,8 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 # `clippy.toml` les prohíbe tocar (disco, entorno, procesos, red, reloj, azar).
 cargo clippy -p sealedlines-protocol -p sealedlines-app -p sealedlines-desktop --lib --locked -- -D warnings
 cargo test --workspace --locked
+# Las reglas de producción del registro (nivel, formato, entorno y el aviso de
+# pánico sin su mensaje) solo existen en el perfil de publicación.
+cargo test --release --locked -p sealedlines-diagnostics
 cargo build --workspace --locked
 npm run interop
