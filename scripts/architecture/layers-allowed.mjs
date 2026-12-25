@@ -1,11 +1,12 @@
 // Lo que cada capa de la aplicación de iOS puede nombrar del sistema (decisión 0040). Las listas
-// de lo prohibido (`layers.mjs`) nunca terminan: cada auditoría encontraba otra API que guarda,
-// registra o saca el contenido y que nadie había pensado en prohibir. Aquí la regla va al revés:
-// una capa solo nombra del sistema lo que está en su lista, y lo que no está, no pasa.
+// de lo prohibido (`layers-forbidden.mjs`) nunca terminan: cada auditoría encontraba otra API que
+// guarda, registra o saca el contenido y que nadie había pensado en prohibir. Aquí la regla va al
+// revés: una capa solo nombra del sistema lo que está en su lista, y lo que no está, no pasa.
 //
 // Son nombres del SDK de Apple escritos a mano, y cada uno es un permiso: añadir uno es decidir,
 // a la vista de quien revise el cambio, que esa capa puede usarlo. Un permiso que ya no usa
-// ninguna fuente se retira (`unusedNames`).
+// ninguna fuente se retira (`unusedNames`). Cada lista va en orden alfabético y sin repetir, y
+// una prueba lo vigila: así un permiso nuevo se ve en su sitio y no dos veces.
 
 /** @import { SwiftFacts } from "./types.mjs" */
 
@@ -90,7 +91,7 @@ export const ALLOWS = {
   // portapapeles y cámara.
   Platform: {
     types: words(`
-  AVAuthorizationStatus AVCaptureConnection AVCaptureDevice AVCaptureDeviceInput
+  AVAuthorizationStatus AVCaptureConnection AVCaptureDevice AVCaptureDeviceInput AVCaptureInput
   AVCaptureOutput AVCaptureSession AVCaptureSessionInterruptionReasonKey
   AVCaptureVideoDataOutput AVCaptureVideoDataOutputSampleBufferDelegate
   AVCaptureVideoPreviewLayer Bundle CChar CGFloat CMSampleBuffer CMSampleBufferGetImageBuffer
@@ -98,21 +99,22 @@ export const ALLOWS = {
   CVPixelBufferGetHeightOfPlane CVPixelBufferGetWidthOfPlane CVPixelBufferLockBaseAddress
   CVPixelBufferUnlockBaseAddress CocoaError Data DispatchQueue FileHandle FileManager
   InterruptionReason Locale NSCoder NSError NSFileCoordinator NSKeyValueObservation NSObject
-  NSObjectProtocol Name Notification NotificationCenter OSAllocatedUnfairLock OptionsKey
-  Preset RotationCoordinator UIPasteboard UIView URL UTType UnsafeMutablePointer UnsafePointer
+  NSObjectProtocol Name Notification NotificationCenter OSAllocatedUnfairLock OptionsKey Preset
+  RotationCoordinator UIPasteboard UIView URL UTType UnsafeMutablePointer UnsafePointer
   UnsafeRawPointer UserDefaults
 `),
     functions: words(`
   isVideoRotationAngleSupported min sealedlines_*
 `),
     members: words(`
-  assumingMemoryBound addInput addObserver addOutput alwaysDiscardsLateVideoFrames appendingPathComponent
-  assumeIsolated async authorizationStatus authorized autoFocusRangeRestriction baseAddress
-  beginConfiguration bindMemory black builtInWideAngleCamera bundleIdentifier canAddInput
-  canAddOutput canSetSessionPreset commitConfiguration contentsOfDirectory continuousAutoFocus
-  coordinate default deletingPathExtension didStartRunningNotification
-  documentDirectory fileExists fileReadUnknown fileReadUnsupportedScheme focusMode general get
-  identifier inputs isAutoFocusRangeRestrictionSupported isFileURL isFocusModeSupported
+  addInput addObserver addOutput alwaysDiscardsLateVideoFrames appendingPathComponent
+  assumeIsolated assumingMemoryBound async authorizationStatus authorized
+  autoFocusRangeRestriction baseAddress beginConfiguration bindMemory black
+  builtInWideAngleCamera bundleIdentifier canAddInput canAddOutput canSetSessionPreset
+  commitConfiguration contentsOfDirectory continuousAutoFocus coordinate default
+  deletingPathExtension didStartRunningNotification documentDirectory fileExists fileReadUnknown
+  fileReadUnsupportedScheme focusMode general get identifier inputs
+  isAutoFocusRangeRestrictionSupported isFileURL isFocusModeSupported
   isMultitaskingCameraAccessEnabled isMultitaskingCameraAccessSupported isRegularFile
   isRegularFileKey lastPathComponent localOnly localizedString lockForConfiguration near
   notDetermined observe outputs preferredLocalizations readOnly removeInput removeItem
@@ -122,8 +124,7 @@ export const ALLOWS = {
   stopAccessingSecurityScopedResource stopRunning string temporaryDirectory
   unlockForConfiguration urls userDomainMask userInfo utf8PlainText video
   videoDeviceNotAvailableInBackground videoGravity videoRotationAngleForHorizonLevelPreview
-  videoSettings wasInterruptedNotification withLock withUnsafeBytes 
-  withoutChanges zero
+  videoSettings wasInterruptedNotification withLock withUnsafeBytes withoutChanges zero
 `),
   },
   // Las vistas: SwiftUI, las tres piezas de UIKit (botón, campo y texto revelado) y la voz del

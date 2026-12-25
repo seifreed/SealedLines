@@ -59,7 +59,7 @@ final class DeviceCamera: Camera {
             feed.fail()
             return
         }
-        feed.start(device)
+        feed.start { try? AVCaptureDeviceInput(device: device) }
     }
 
     func stop() {
@@ -121,9 +121,11 @@ final class CaptureFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         self.listener = listener
     }
 
-    func start(_ device: AVCaptureDevice) {
+    /// Enciende la sesión con la entrada que hace `input`, que se llama en la
+    /// cola de la sesión; `nil` si la cámara no se puede abrir.
+    func start(_ input: @escaping @Sendable () -> AVCaptureInput?) {
         Self.sessionQueue.async { [self] in
-            if configure(device) {
+            if configure(input()) {
                 session.startRunning()
             } else {
                 fail()
@@ -142,12 +144,12 @@ final class CaptureFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     }
 
     /// Entrada, tamaño y salida de la sesión. `false` si la cámara no sirve.
-    private func configure(_ device: AVCaptureDevice) -> Bool {
+    private func configure(_ input: AVCaptureInput?) -> Bool {
         session.beginConfiguration()
         defer {
             session.commitConfiguration()
         }
-        guard let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else {
+        guard let input, session.canAddInput(input) else {
             return false
         }
         session.addInput(input)
@@ -173,7 +175,9 @@ final class CaptureFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
             // En un iPad con dos aplicaciones a la vista la lectura sigue.
             session.isMultitaskingCameraAccessEnabled = true
         }
-        focusNear(device)
+        if let camera = (input as? AVCaptureDeviceInput)?.device {
+            focusNear(camera)
+        }
         return true
     }
 
