@@ -35,17 +35,13 @@ struct CoreEngine: Engine {
         sealedlines_reset()
     }
 
-    /// Los bytes como puntero y longitud. El puntero nunca es nulo, tampoco
-    /// cuando no hay ningún byte.
+    /// Los bytes como puntero y longitud. Sin ningún byte el puntero puede ser
+    /// nulo: la cabecera lo admite con longitud cero.
     private static func withBytes<Answer>(
-        _ bytes: Data, _ call: (UnsafePointer<UInt8>, Int) -> Answer
+        _ bytes: Data, _ call: (UnsafePointer<UInt8>?, Int) -> Answer
     ) -> Answer {
         bytes.withUnsafeBytes { buffer in
-            if let start = buffer.bindMemory(to: UInt8.self).baseAddress {
-                return call(start, buffer.count)
-            }
-            var nothing: UInt8 = 0
-            return call(&nothing, 0)
+            call(buffer.bindMemory(to: UInt8.self).baseAddress, buffer.count)
         }
     }
 

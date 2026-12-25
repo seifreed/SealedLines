@@ -45,8 +45,9 @@ struct CoreIntegrationTests {
         return bytes
     }
 
-    /// Sin ningún byte que entregar, el núcleo recibe un puntero válido y una
-    /// longitud de cero, y contesta con su rechazo.
+    /// Sin ningún byte que entregar, el núcleo recibe una longitud de cero, con
+    /// el puntero que haya o con ninguno (su cabecera lo admite), y contesta
+    /// con su rechazo.
     @MainActor
     @Test func nothingToHandOverReachesTheCoreAsNoBytes() throws {
         let empty = try core { Report.parse(try $0.openFile(Data())) }
@@ -138,11 +139,11 @@ struct CoreIntegrationTests {
 
         #expect(report.status == .verified)
         #expect(report.receiptId == expected.receiptId)
-        #expect(report.lines.filter(\.revealed).map(\.position) == expected.firstVisible)
+        #expect(report.positions.filter(\.revealed).map(\.position) == expected.firstVisible)
         if let positions = expected.positions {
-            #expect(report.lines.count == positions)
+            #expect(report.positions.count == positions)
         }
-        #expect(report.lines.map(\.position) == Array(1...report.lines.count))
+        #expect(report.positions.map(\.position) == Array(1...report.positions.count))
     }
 
     @MainActor
@@ -151,8 +152,8 @@ struct CoreIntegrationTests {
 
         let report = try core { Report.parse(try $0.openFile(bytes)) }
 
-        #expect(report.lines.count == 3)
-        let content = try #require(report.lines.last?.content)
+        #expect(report.positions.count == 3)
+        let content = try #require(report.positions.last?.content)
         #expect(Shown.of(content.text) { $0 }.text == "Si haces eso, no vuelvas mañana.")
         #expect(!Shown.of(content.alias) { $0 }.text.isEmpty)
     }
