@@ -1,6 +1,7 @@
 //! El permiso de cámara sigue al lector del núcleo y se retira al revocar.
 use super::*;
 use crate::test_support::scratch;
+use sealedlines_desktop::Refusal;
 
 /// La acción de abrir el ejemplo ficticio, tal como llega de la interfaz.
 fn demo() -> Action {
@@ -15,7 +16,10 @@ fn reader_does_not_open_with_the_store_locked() {
     let shared = shared_over(root);
     let mut controller = shared.controller.unguarded().lock().unwrap();
     let view = controller.dispatch(Action::ScanStart {}, &NoDialogs);
-    assert!(view.error.is_some());
+    assert_eq!(
+        (view.error, view.error_code),
+        (Some(Refusal::UnlockFirst), Some("UI_LOCKED"))
+    );
     assert!(!reader_open(&view));
     drop(controller);
 }

@@ -4,7 +4,7 @@
 use super::first_half::import;
 use super::*;
 use crate::test_support::scratch;
-use sealedlines_desktop::{FileKind, Help, ImportReason, payload::DialogLabel};
+use sealedlines_desktop::{FileKind, Help, ImportReason, Refusal, payload::DialogLabel};
 use sealedlines_diagnostics::testing::{capture, named};
 use std::sync::mpsc::channel;
 
@@ -152,8 +152,10 @@ fn refused_import_racing_a_revocation_keeps_its_help() {
     let view = run_with(&shared, import(), &dialog).unwrap();
     assert_eq!(found(&revoked), [RevokeLock::Busy]);
     assert!(view.locked);
-    assert!(view.error.is_some());
-    assert!(view.error_code.is_some());
+    assert_eq!(
+        (view.error, view.error_code),
+        (Some(Refusal::ImportEncoding), Some("IMP_ENCODING"))
+    );
     let reason = ImportReason::Encoding;
     assert_eq!(view.help, Some(Help::Import { reason }));
 }

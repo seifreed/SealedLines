@@ -152,7 +152,10 @@ fn every_way_out_releases_the_controller_before_the_gate() {
 /// una vez por proceso aunque después lo tomen los otros dos.
 #[test]
 fn taking_a_poisoned_controller_is_noted_once() {
-    let rejected = |shared: &Shared| assert!(run_action(shared, status()).is_err());
+    let rejected = |shared: &Shared| {
+        let refused = run_action(shared, status()).err();
+        assert_eq!(refused, Some(Rejection::ControllerPoisoned));
+    };
     let watchdog = |shared: &Shared| assert!(shared.settle_when_free());
     let revocation = |shared: &Shared| assert_eq!(shared.enforce_lock(), RevokeLock::Recovered);
     let takers: [&dyn Fn(&Shared); 3] = [&rejected, &watchdog, &revocation];

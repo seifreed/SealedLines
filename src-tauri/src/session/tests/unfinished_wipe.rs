@@ -97,8 +97,10 @@ fn refused_unlock_racing_a_revocation_keeps_its_refusal() {
     let view = run_action(&shared, action(wrong)).unwrap();
     assert_eq!(*trap.found.lock().unwrap(), [RevokeLock::Busy]);
     assert!(view.locked);
-    assert!(view.error.is_some());
-    assert!(view.error_code.is_some());
+    assert_eq!(
+        (view.error, view.error_code),
+        (Some(Refusal::VaultUnopenable), Some("VAULT_OPEN"))
+    );
     assert!(!store_is_open(&shared));
 }
 

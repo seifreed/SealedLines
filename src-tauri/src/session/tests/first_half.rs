@@ -7,7 +7,7 @@
 use super::*;
 use crate::test_support::scratch;
 use sealedlines_app::ports::Clock;
-use sealedlines_desktop::{FileKind, payload::DialogLabel};
+use sealedlines_desktop::{FileKind, Refusal, payload::DialogLabel};
 use std::sync::{OnceLock, Weak};
 
 /// Revocación preparada para llegar en mitad de una acción.
@@ -260,7 +260,10 @@ fn question_withdrawn_with_the_store_still_open_is_not_asked() {
     let dialog = CountedDialog::default();
     let (asking, entered) = asked(&shared);
     let unconfirmed = action(r#"{"type":"panic","scope":"all","confirmed":false}"#);
-    assert!(run_action(&shared, unconfirmed).unwrap().error.is_some());
+    assert_eq!(
+        run_action(&shared, unconfirmed).unwrap().error,
+        Some(Refusal::ConfirmWipe)
+    );
     assert!(store_is_open(&shared));
     assert!(!shared.still_awaits(&asking, entered));
     assert_eq!(shared.ask(&asking, entered, &dialog), None);
