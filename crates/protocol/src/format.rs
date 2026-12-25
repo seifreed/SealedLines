@@ -1,5 +1,6 @@
 //! Nombres del formato que comparten quien emite y quien verifica, definidos
-//! una sola vez: tipos JOSE y declaraciones del recibo.
+//! una sola vez: tipos JOSE, declaraciones del recibo, separadores de lo
+//! firmado y elementos de una revelación.
 use serde_json::Value;
 
 /// Tipo JOSE (`typ`) del recibo firmado.
@@ -63,3 +64,21 @@ pub(crate) fn line(value: &Value) -> Option<(&str, &str)> {
 
 /// Cabecera JOSE con el tipo del documento firmado.
 pub(crate) const TYPE_HEADER: &str = "typ";
+
+/// Separador de los segmentos de un JWS compacto: cabecera, contenido y firma.
+pub(crate) const COMPACT_SEPARATOR: char = '.';
+/// Separador entre el recibo y cada revelación de una presentación SD-JWT.
+pub(crate) const PRESENTATION_SEPARATOR: char = '~';
+
+/// Recibo firmado de una presentación SD-JWT: lo que precede a la primera
+/// revelación. Una presentación sin revelaciones es solo su recibo.
+pub(crate) fn presentation_receipt(presentation: &str) -> &str {
+    presentation
+        .split_once(PRESENTATION_SEPARATOR)
+        .map_or(presentation, |(receipt, _)| receipt)
+}
+
+/// Elementos de una revelación (RFC 9901): la sal y, tras el nombre de la
+/// declaración, el mensaje.
+pub(crate) const DISCLOSURE_SALT: usize = 0;
+pub(crate) const DISCLOSURE_LINE: usize = 2;

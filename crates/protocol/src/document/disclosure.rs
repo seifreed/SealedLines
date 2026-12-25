@@ -1,20 +1,17 @@
 //! Revelación de una línea: sal, posición y mensaje.
 use super::{Rejection, because, decode, over};
 use crate::{
-    Error, format,
+    Error,
+    format::{self, DISCLOSURE_LINE, DISCLOSURE_SALT},
     limits::{SALT_MAX_BYTES, SALT_MIN_BYTES, TEXT_LIMIT},
 };
 use serde_json::Value;
-
-/// Elementos de una revelación: la sal y el mensaje.
-const SALT: usize = 0;
-const LINE: usize = 2;
 
 /// Reglas de una revelación que el esquema no expresa.
 pub(super) fn validate(value: &Value) -> Result<(), Rejection> {
     let salt = decode(
         value
-            .get(SALT)
+            .get(DISCLOSURE_SALT)
             .and_then(Value::as_str)
             .ok_or(Error::Format)?,
         SALT_MAX_BYTES,
@@ -24,7 +21,7 @@ pub(super) fn validate(value: &Value) -> Result<(), Rejection> {
         return Err(because("salt", Error::Profile));
     }
     let (_, text) = value
-        .get(LINE)
+        .get(DISCLOSURE_LINE)
         .and_then(format::line)
         .ok_or(Error::Format)?;
     if text.len() > TEXT_LIMIT {

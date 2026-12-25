@@ -4,14 +4,14 @@ use super::{
     Document, Rejection, compact::read_compact, decode_exact, nested, over, read_document,
 };
 use crate::{
-    Error, Operation, format,
+    Error, Operation,
+    format::{self, VERSION},
     limits::{COORDINATE_BYTES, DIGEST_BYTES, REQUEST_LIMIT},
 };
 use serde_json::Value;
 
 /// Campos del sobre y de la entrega firmada que viaja dentro.
 const KIND: &str = "kind";
-use format::VERSION;
 const KEY: &str = "key";
 /// Coordenadas de la clave pública P-256 en formato JWK.
 pub(crate) const KEY_X: &str = "x";

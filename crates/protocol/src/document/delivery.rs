@@ -5,6 +5,7 @@ use super::{
 };
 use crate::{
     Error,
+    format::PRESENTATION_SEPARATOR,
     limits::{DIGEST_BYTES, DISCLOSURE_LIMIT, PRESENTATION_LIMIT, RECEIPT_LIMIT},
 };
 use serde_json::Value;
@@ -21,7 +22,7 @@ pub(super) fn validate(value: &Value) -> Result<(), Rejection> {
     if presentation.len() > PRESENTATION_LIMIT {
         return Err(over(PRESENTATION_LIMIT));
     }
-    let mut parts = presentation.split('~');
+    let mut parts = presentation.split(PRESENTATION_SEPARATOR);
     let receipt = parts.next().ok_or(Error::Format)?;
     if receipt.len() > RECEIPT_LIMIT {
         return Err(over(RECEIPT_LIMIT));

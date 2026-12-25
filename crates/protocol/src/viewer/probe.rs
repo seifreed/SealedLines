@@ -9,9 +9,6 @@ use crate::{
 };
 use serde_json::Value;
 
-/// Separador entre el recibo y las revelaciones de una presentación SD-JWT.
-const PRESENTATION_SEPARATOR: char = '~';
-
 /// Contenido firmado de un JWS compacto que ya se verificó.
 fn signed(compact: &str) -> Option<Value> {
     let (_, payload) = read_compact(compact).ok()?;
@@ -25,12 +22,7 @@ fn receipt_version(delivery: &str) -> u8 {
     let declared = signed(delivery)
         .and_then(|delivery| {
             let claims = DeliveryClaims(&delivery);
-            signed(
-                claims
-                    .presentation()?
-                    .split(PRESENTATION_SEPARATOR)
-                    .next()?,
-            )
+            signed(format::presentation_receipt(claims.presentation()?))
         })
         .and_then(|receipt| receipt.get(format::VERSION).and_then(format::version));
     if declared == Some(PADDED_FORMAT_VERSION) {

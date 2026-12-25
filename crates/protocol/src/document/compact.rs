@@ -4,6 +4,7 @@ use super::{
 };
 use crate::{
     Error,
+    format::COMPACT_SEPARATOR,
     limits::{DELIVERY_LIMIT, ENCODED_HEADER_LIMIT, HEADER_LIMIT, SIGNATURE_BYTES},
 };
 use serde_json::Value;
@@ -29,13 +30,11 @@ pub(crate) fn read_compact(compact: &str) -> Result<(Value, Vec<u8>), Error> {
 
 /// Segmentos de un JWS compacto: cabecera, contenido y firma.
 const SEGMENTS: usize = 3;
-/// Separador de los segmentos.
-const SEPARATOR: char = '.';
 
 /// Los tres segmentos de un JWS compacto, tal como están escritos. Ni uno
 /// menos ni uno más: lo que sobra no se ignora.
 pub(super) fn segments(compact: &str) -> Result<[&str; SEGMENTS], Rejection> {
-    let parts: Vec<&str> = compact.split(SEPARATOR).collect();
+    let parts: Vec<&str> = compact.split(COMPACT_SEPARATOR).collect();
     parts
         .try_into()
         .map_err(|_| because("segments", Error::Format))
