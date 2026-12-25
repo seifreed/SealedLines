@@ -22,7 +22,7 @@ fn assert_version_rejected(bytes: &[u8]) {
 
 /// Una fuente de cada versión con la versión que no es la suya.
 fn sources_with_the_other_version() -> [(SourceCase, u16); 2] {
-    [(source(3), 2), (source_v2(3, Some(0)), 1)]
+    [(source(3), 2), (source_v2(3, 0), 1)]
 }
 
 #[test]
@@ -91,7 +91,7 @@ fn v2_request_has_no_version_two_and_future_versions_stay_out() {
 #[test]
 fn initial_delivery_of_a_v2_receipt_is_not_incorporated_into_a_v1_case() {
     let initial = source(3).delivery(&[3], None).unwrap();
-    let v2 = source_v2(3, Some(0));
+    let v2 = source_v2(3, 0);
     // Es otro recibo: un expediente no cambia de recibo ni de versión.
     let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap());
     let other = v2.delivery(&[3], None).unwrap();

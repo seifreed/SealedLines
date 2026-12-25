@@ -2,7 +2,7 @@
 //! línea a línea. El orden de las fechas lo resuelve `calendar`.
 use super::{
     DateOrder, Profile, Record, Rejection, Warning,
-    calendar::{Stamp, check_calendar, fields_exist, proven_order},
+    calendar::{Stamp, check_calendar, fields_exist, mark_calendar, proven_order},
     decode, direction_mark, invisible, label_edge, markers,
 };
 use crate::limits::RECORD_LIMIT;
@@ -161,7 +161,7 @@ impl Reader {
             return Err(Rejection::Header);
         }
         let Some(record) = self.records.last_mut() else {
-            return line.is_empty().then_some(()).ok_or(Rejection::OrphanLine);
+            return line.is_empty().ok_or(Rejection::OrphanLine);
         };
         record.text.push('\n');
         record.text.push_str(line);
@@ -179,7 +179,8 @@ impl Reader {
         let shape = self.shape.ok_or(Rejection::NoHeader)?;
         let order = proven_order(shape.year_first, &self.records)?;
         if let Some(order) = order {
-            check_calendar(&mut self.records, order, false)?;
+            check_calendar(&self.records, order)?;
+            mark_calendar(&mut self.records, order, false);
         }
         Ok(Export {
             profile: shape.profile,

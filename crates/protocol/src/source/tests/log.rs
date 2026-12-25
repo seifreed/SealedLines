@@ -4,7 +4,7 @@ use crate::test_support::TestEntropy;
 
 #[test]
 fn log_filler_request_names_the_reason_and_no_position() {
-    let mut source = source_v2(3, Some(5));
+    let mut source = source_v2(3, 5);
     let initial = source
         .decide_now(source.preview_initial_now(&[8]).unwrap(), APPROVE)
         .unwrap()
@@ -96,8 +96,9 @@ fn rejection_events() -> Vec<Value> {
             source.decide_now(preview, APPROVE),
             Err(Error::ConsentRequired)
         );
-        let expired = source.preview_request_now(&request).unwrap();
-        let too_late = Instant::now() + crate::PREVIEW_LIFETIME;
+        let shown = Instant::now();
+        let expired = source.preview_request(&request, shown).unwrap();
+        let too_late = shown + crate::PREVIEW_LIFETIME;
         assert_eq!(
             source.approve(expired, true, too_late),
             Err(Error::StalePreview)

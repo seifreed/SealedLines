@@ -75,6 +75,12 @@ fn v13_request_with_mistyped_unknown_or_repeated_fields_is_rejected() {
     for (from, to, reason) in [
         ("\"v\": 1", "\"v\": 1.0", "value"),
         ("\"v\": 1", "\"v\": 1e0", "value"),
+        // Una versión que no es un número no es «otra versión»: no es una
+        // petición, y el rechazo es de forma.
+        ("\"v\": 1", "\"v\": \"1\"", "schema"),
+        ("\"v\": 1", "\"v\": \"2\"", "schema"),
+        ("\"v\": 1", "\"v\": null", "schema"),
+        ("\"v\": 1", "\"v\": -1", "schema"),
         ("\"request\"", "\"unknown\"", "schema"),
         ("\"slot\": 2", "\"slot\": 0", "schema"),
         ("\"slot\": 2", "\"slot\": 257", "schema"),

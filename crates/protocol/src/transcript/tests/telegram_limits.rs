@@ -57,6 +57,36 @@ fn imp24_telegram_message_whose_author_is_oversized_or_has_controls_is_a_barrier
     let session = telegram(&with_author(&"a".repeat(256))).unwrap();
     assert!(!session.records()[0].is_barrier());
     assert_eq!(session.records()[0].label, Some("a".repeat(256)));
+    // El límite cuenta bytes: 128 letras de dos bytes caben y 129 no,
+    // aunque sean muchos menos de 256 caracteres.
+    let session = telegram(&with_author(&"ñ".repeat(128))).unwrap();
+    assert_eq!(session.records()[0].label, Some("ñ".repeat(128)));
+    let session = telegram(&with_author(&"ñ".repeat(129))).unwrap();
+    assert_eq!(session.records()[0].label, None);
+    assert!(session.records()[0].is_barrier());
+}
+
+/// Las marcas de dirección que rodean a un autor no son parte de su nombre:
+/// con ellas delante, detrás o a los dos lados es la misma persona, y con
+/// solo ellas no es nadie.
+#[test]
+fn imp24_telegram_author_is_read_without_the_direction_marks_around_it() {
+    let with_author = |author: &str| message("").replace("Iris", author);
+    for author in [
+        "\u{200e}Iris",
+        "Iris\u{200f}",
+        "\u{200e}Iris\u{200e}",
+        "\u{2068}Iris\u{2069}",
+    ] {
+        let both = format!("{},{}", with_author(author), message(""));
+        let mut session = telegram(&both).unwrap();
+        assert_eq!(session.records()[0].label.as_deref(), Some("Iris"));
+        // Es la misma participante que la que escribe sin marcas.
+        let review = session.review_range(1, 2).unwrap();
+        assert_eq!(review.rows()[0].alias, review.rows()[1].alias, "{author:?}");
+    }
+    let session = telegram(&with_author("\u{200e}\u{200f}")).unwrap();
+    assert_eq!(session.records()[0].label, None);
 }
 
 /// Solo una fecha con la forma ISO del exportador llega a la cabecera y al

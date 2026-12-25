@@ -3,7 +3,7 @@
 //! recién generada. Se comprueban directamente: si algo de eso cambiara,
 //! seguirían siendo un error con nombre y no un pánico.
 use super::*;
-use affinidi_sd_jwt::JwtSigner;
+use affinidi_sd_jwt::{JwtSigner, error::SdJwtError};
 use sealedlines_diagnostics::testing::{capture, named};
 
 /// Identificador de emisor con la forma del formato, sin azar.
@@ -54,5 +54,10 @@ fn signing_failure_is_reported_as_its_stable_code_only() {
     let refused = broken_signer()
         .sign_jwt(&json!({"typ": RECEIPT_TYPE}), &json!({}))
         .unwrap_err();
-    assert_eq!(refused.to_string(), "Signing error: PROTO_INTERNAL");
+    // Se mira lo que este crate pone en el error, no cómo lo escribe la
+    // biblioteca: su texto puede cambiar de una versión a otra.
+    assert!(
+        matches!(&refused, SdJwtError::Signing(detail) if detail == Error::Internal.code()),
+        "{refused:?}"
+    );
 }

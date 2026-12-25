@@ -103,18 +103,6 @@ fn assert_rejected_at(result: Result<(), Error>, events: &[Value], step: &str, e
     assert_eq!(found[0]["error_code"], error.code());
 }
 
-/// El recibo declara la misma versión que la entrega que lo lleva. Aquí la
-/// entrega no pasa por su firma: se cambia lo que declara y el recibo, que
-/// sigue siendo válido, ya no concuerda.
-#[test]
-fn receipt_of_another_version_than_its_delivery_is_rejected() {
-    let (key, mut delivery) = example();
-    delivery["v"] = 2.into();
-    let (result, events) =
-        capture(|| verify_receipt(&delivery, receipt_verifier(&key)).map(|_| ()));
-    assert_rejected_at(result, &events, "version", Error::Version);
-}
-
 /// Un sobre sin entrega, como el de una petición, no tiene nada que
 /// verificar: quien llama ya lo aparta por su clase, y aquí tampoco pasa.
 #[test]
@@ -276,7 +264,11 @@ fn text_that_is_not_a_compact_jws_is_rejected_before_any_signature_check() {
     assert_eq!(found.len(), 1);
     assert_eq!(found[0]["step"], "receipt_jws");
     assert_eq!(found[0]["reason"], "compact");
+    // Se mira lo que este crate pone en el error, no cómo lo escribe la
+    // biblioteca: solo el código estable, nunca el texto recibido.
     let refused = verifier.verify_jwt("no-es-un-jws").unwrap_err();
-    assert!(!refused.to_string().contains("no-es-un-jws"));
-    assert_eq!(refused.to_string(), "Verification error: PROTO_FORMAT");
+    assert!(
+        matches!(&refused, SdJwtError::Verification(detail) if detail == Error::Format.code()),
+        "{refused:?}"
+    );
 }

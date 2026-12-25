@@ -2,8 +2,9 @@
 use super::*;
 use crate::test_support::TestEntropy;
 
-/// Un tramo de tres mensajes emitido en v2 con desplazamiento aleatorio, en
-/// el punto del intercambio que diga quien lo construye.
+/// Un tramo de tres mensajes emitido en v2, en el punto del intercambio que
+/// diga quien lo construye. El desplazamiento es fijo: en medio del cubo
+/// salvo donde la prueba mira un extremo.
 struct Padded {
     source: SourceCase,
     /// Posición del primer mensaje real en el recibo.
@@ -12,9 +13,20 @@ struct Padded {
     filler: u16,
 }
 
+/// Desplazamiento de las pruebas que no miran un extremo del cubo.
+const MIDDLE: u16 = 5;
+
 fn issued() -> Padded {
-    let source = source_v2(3, None);
+    issued_at(MIDDLE)
+}
+
+/// El tramo tras `offset` posiciones de relleno. Con el tramo al principio
+/// del cubo, el relleno que se señala es la última posición del recibo; si
+/// no, la primera.
+fn issued_at(offset: u16) -> Padded {
+    let source = source_v2(3, offset);
     let first = source.first_position();
+    assert_eq!(first, offset + 1);
     // La selección usa posiciones del recibo; el relleno no se puede elegir.
     let filler = if first > 1 { 1 } else { 16 };
     Padded {
@@ -26,7 +38,11 @@ fn issued() -> Padded {
 
 /// Entrega inicial con el último mensaje y el lector que la abre.
 fn opened() -> (Padded, ViewerCase, Vec<u8>) {
-    let mut padded = issued();
+    opened_at(MIDDLE)
+}
+
+fn opened_at(offset: u16) -> (Padded, ViewerCase, Vec<u8>) {
+    let mut padded = issued_at(offset);
     let preview = padded
         .source
         .preview_initial_now(&[padded.first + 2])
@@ -128,19 +144,23 @@ fn v2_viewer_sees_the_padded_receipt_and_only_the_revealed_message() {
 }
 
 /// Una petición sobre relleno es válida para el visor, que no lo distingue,
-/// y la fuente solo puede descartarla: ni archivo ni cambio de estado.
+/// y la fuente solo puede descartarla: ni archivo ni cambio de estado. El
+/// relleno puede ser la primera posición del recibo o la última, la que
+/// coincide con su número de posiciones.
 #[test]
 fn v2_filler_request_is_discarded_by_the_source_without_a_trace() {
-    let (Padded { source, filler, .. }, mut viewer, _) = opened();
-    let request = viewer.make_request(filler, &mut TestEntropy).unwrap();
-    let before = source.snapshot().unwrap();
-    let revision = source.revision();
-    assert!(matches!(
-        source.preview_request_now(&request),
-        Err(Error::Filler)
-    ));
-    assert_eq!(*source.snapshot().unwrap(), *before);
-    assert_eq!(source.revision(), revision);
+    for (offset, expected_filler) in [(0, 16), (MIDDLE, 1), (13, 1)] {
+        let (Padded { source, filler, .. }, mut viewer, _) = opened_at(offset);
+        assert_eq!(filler, expected_filler);
+        let request = viewer.make_request(filler, &mut TestEntropy).unwrap();
+        let before = source.snapshot().unwrap();
+        let revision = source.revision();
+        let (result, events) = capture(|| source.preview_request_now(&request).map(|_| ()));
+        assert_eq!(result, Err(Error::Filler), "{offset}");
+        assert_eq!(named(&events, "request.rejected")[0]["reason"], "filler");
+        assert_eq!(*source.snapshot().unwrap(), *before);
+        assert_eq!(source.revision(), revision);
+    }
 }
 
 /// Petición de una posición real, como en la v1.

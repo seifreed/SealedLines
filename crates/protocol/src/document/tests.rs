@@ -254,6 +254,32 @@ fn log_compact_with_a_fourth_segment_is_rejected_naming_the_segments() {
     assert_eq!(events[0]["reason"], "segments");
     assert_eq!(events[0]["bytes"], extended.len());
 }
+/// Los límites de un JWS compacto y de su cabecera, y el tamaño que queda en
+/// el registro, cuentan bytes. Lo guardado puede no ser ASCII: con letras de
+/// dos bytes, lo que pasa del límite en bytes sin pasarlo en caracteres se
+/// rechaza por su tamaño, no por lo que venga después.
+#[test]
+fn log_compact_limits_and_logged_size_count_bytes() {
+    use crate::limits::{DELIVERY_LIMIT, ENCODED_HEADER_LIMIT};
+    let signature = BASE64_URL_SAFE_NO_PAD.encode([0; 64]);
+    let whole = "é".repeat(DELIVERY_LIMIT / 2 + 1);
+    let header = format!(
+        "{}.e30.{signature}",
+        "é".repeat(ENCODED_HEADER_LIMIT / 2 + 1)
+    );
+    for (compact, limit) in [
+        (whole.as_str(), DELIVERY_LIMIT),
+        (header.as_str(), ENCODED_HEADER_LIMIT),
+    ] {
+        assert!(compact.chars().count() <= limit && compact.len() > limit);
+        let (result, events) = capture(|| read_compact(compact).map(|_| ()));
+        assert_eq!(result, Err(Error::Limit), "{limit}");
+        assert_eq!(events.len(), 1, "{limit}");
+        assert_eq!(events[0]["kind"], "compact");
+        assert_eq!(events[0]["limit"], limit);
+        assert_eq!(events[0]["bytes"], compact.len());
+    }
+}
 #[test]
 fn log_valid_documents_only_at_trace_and_never_per_disclosure() {
     // El sobre y, dentro, la entrega firmada con sus revelaciones.

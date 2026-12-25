@@ -43,10 +43,9 @@ pub fn altered_copy(bytes: &[u8]) -> Result<Vec<u8>, Error> {
 pub(super) fn altered_presentation(presentation: &str) -> Result<String, Error> {
     let mut parts = presentation.split(PRESENTATION_SEPARATOR);
     let receipt = parts.next().ok_or(Error::Format)?;
-    let first = parts
-        .next()
-        .filter(|part| !part.is_empty())
-        .ok_or(Error::Format)?;
+    // Una presentación sin revelaciones deja aquí un texto vacío, que no se
+    // descodifica como una: el rechazo es el mismo sin mirarlo aparte.
+    let first = parts.next().ok_or(Error::Format)?;
     let decoded = BASE64_URL_SAFE_NO_PAD
         .decode(first)
         .map_err(|_| Error::Format)?;

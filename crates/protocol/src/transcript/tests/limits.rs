@@ -7,6 +7,12 @@ fn imp06_invalid_bytes_nul_and_lone_carriage_return_are_encoding_errors() {
         (b"\xff".as_slice(), "encoding"),
         (b"\0", "nul"),
         (b"Texto\r", "carriage_return"),
+        // Estén donde estén: al principio, en medio o al final.
+        (b"\0Texto", "nul"),
+        (b"Tex\0to", "nul"),
+        (b"Texto\0", "nul"),
+        (b"\rTexto", "carriage_return"),
+        (b"Tex\rto", "carriage_return"),
     ] {
         let read = || ImportSession::parse(bytes);
         assert_read_rejected(read, ImportError::Encoding, reason, reason);

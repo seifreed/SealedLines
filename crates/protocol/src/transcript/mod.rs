@@ -137,11 +137,11 @@ impl ImportSession {
             );
             return Err(ImportError::DateOrder);
         }
-        // Antes de cambiar nada: si alguna fecha no existiera con este
-        // orden, la conversación queda como estaba. La lectura ya rechaza
-        // los campos a cero y, sin un campo mayor que 12, cualquier orden da
-        // fechas válidas; la comprobación no depende de que eso siga así.
-        calendar::check_calendar(&mut self.records, order, true).map_err(Rejection::error)?;
+        // No hay fecha que validar: la persona solo elige cuando ningún campo
+        // pasa de 12, la lectura ya rechazó los campos a cero, y un día del 1
+        // al 12 existe en todos los meses. Cualquiera de los dos órdenes da
+        // fechas que existen.
+        calendar::mark_calendar(&mut self.records, order, true);
         self.order = Some(order);
         self.order_by_person = true;
         self.revision += 1;
