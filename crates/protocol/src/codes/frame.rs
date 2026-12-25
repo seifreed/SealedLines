@@ -50,7 +50,7 @@ pub fn check_size(length: usize) -> Result<(), CodeError> {
 }
 
 pub(super) fn digest(bytes: &[u8]) -> Digest {
-    let mut out = [0; DIGEST_BYTES];
+    let mut out = Digest::default();
     out.copy_from_slice(&Sha256Hasher.hash(bytes));
     out
 }

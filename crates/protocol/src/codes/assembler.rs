@@ -133,7 +133,9 @@ impl Assembler {
             .flatten()
             .collect();
         *self = Self::default();
-        if bytes.len() != transfer.length || frame::digest(&bytes) != transfer.digest {
+        // El tamaño no se compara: cada trama admitida trae el trozo exacto
+        // que le toca a su envío, y la huella cubre el conjunto.
+        if frame::digest(&bytes) != transfer.digest {
             return Err(CodeError::Digest);
         }
         Ok(bytes)

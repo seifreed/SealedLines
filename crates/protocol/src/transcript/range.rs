@@ -127,7 +127,8 @@ impl ImportSession {
         if self.order.is_none() {
             return Err(ImportError::DateOrder);
         }
-        if start == 0 || end < start || end - start >= LINE_LIMIT || end > self.records.len() {
+        // Un final más allá del archivo lo rechaza la lectura del tramo.
+        if start == 0 || end < start || end - start >= LINE_LIMIT {
             return Err(ImportError::Range);
         }
         if self.last_range != Some((start, end)) {

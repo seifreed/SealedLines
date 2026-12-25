@@ -170,6 +170,20 @@ fn permissions_previous_is_the_position_just_before_in_the_receipt() {
     );
 }
 
+/// La segunda línea ya tiene anterior: la primera.
+#[test]
+fn permissions_previous_of_the_second_position_is_the_first() {
+    use crate::{Previous, PreviousStatus};
+    assert_eq!(
+        viewer_with(&[2]).permissions().previous,
+        [Previous {
+            position: 2,
+            status: PreviousStatus::Eligible,
+            request: Some(1),
+        }]
+    );
+}
+
 #[test]
 fn permissions_previous_already_visible_has_nothing_to_request() {
     use crate::PreviousStatus;

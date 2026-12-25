@@ -62,7 +62,6 @@ pub(crate) fn verify(
     let claims = DeliveryClaims(&outer.payload);
     check_declared_slots(&claims, &lines, receipt.disclosures, origin)?;
     let verified = VerifiedDelivery {
-        kind,
         receipt_id: receipt.id,
         key: key.clone(),
         total: count,
@@ -73,7 +72,7 @@ pub(crate) fn verify(
     tracing::debug!(
         target: LOG_TARGET,
         event_name = "signature.verified",
-        kind = verified.kind.operation().as_str(),
+        kind = kind.operation().as_str(),
         entries = verified.total,
         positions = verified.lines.len(),
         bytes = verified.outer.len(),

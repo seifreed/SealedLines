@@ -35,6 +35,22 @@ fn port_file_written_but_not_marked_stays_pending() {
     assert_eq!(bench.store.outputs(&id).unwrap(), [initial_output(false)]);
 }
 
+/// Escrito el archivo sin poder anotarlo, consta una vez con ese paso y el
+/// error del almacén, y no como archivo escrito.
+#[test]
+fn log_file_written_but_not_marked_is_one_warning_at_that_step() {
+    let mut bench = Bench::new();
+    bench.store.refuse_mark(true);
+    let (result, events) = capture(|| bench.commit(Path::new(FIRST)));
+    pending_id(result);
+    let pending = named(&events, "delivery.pending");
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0]["level"], "WARN");
+    assert_eq!(pending[0]["step"], "mark_written");
+    assert_eq!(pending[0]["error_code"], crate::VaultError::Write.code());
+    assert!(named(&events, "delivery.written").is_empty());
+}
+
 /// Repetir sobre el mismo archivo no lo sustituye: sigue pendiente.
 #[test]
 fn port_retry_over_the_written_file_does_not_replace_it() {

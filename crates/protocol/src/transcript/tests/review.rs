@@ -22,6 +22,44 @@ fn imp14_review_without_every_confirmation_is_not_accepted() {
     ));
 }
 
+/// Las tres confirmaciones hacen falta: sin una cualquiera, el tramo no se
+/// acepta.
+#[test]
+fn imp14_each_confirmation_is_needed_on_its_own() {
+    use crate::test_support::ALL_CONFIRMED;
+    let mut session = parse(&lines(1));
+    let review = session.review_range(1, 1).unwrap();
+    for missing in [
+        Confirmations {
+            boundaries: false,
+            ..ALL_CONFIRMED
+        },
+        Confirmations {
+            participants: false,
+            ..ALL_CONFIRMED
+        },
+        Confirmations {
+            warnings: false,
+            ..ALL_CONFIRMED
+        },
+    ] {
+        assert!(
+            matches!(session.accept(&review, missing), Err(ImportError::Review)),
+            "{missing:?}"
+        );
+    }
+    assert!(session.accept(&review, ALL_CONFIRMED).is_ok());
+}
+
+/// Un aviso que traen varios mensajes del tramo consta una vez.
+#[test]
+fn review_lists_each_warning_once_however_many_rows_carry_it() {
+    let mut session =
+        parse("21/12/26, 9:15 - Iris: Uno\nsigue\n21/12/26, 9:16 - Iris: Dos\nsigue\n");
+    let review = session.review_range(1, 2).unwrap();
+    assert_eq!(review.warnings(), [Warning::Continuation]);
+}
+
 #[test]
 fn imp14_session_reviews_what_it_parsed_after_the_source_bytes_change() {
     let mut bytes = lines(3).into_bytes();
@@ -40,6 +78,37 @@ fn imp14_reviewing_other_bounds_invalidates_the_earlier_review() {
         session.accept(&review, crate::test_support::ALL_CONFIRMED),
         Err(ImportError::Review)
     ));
+}
+
+#[test]
+fn imp14_review_of_another_conversation_is_stale_even_at_the_same_revision() {
+    let mut reviewed = parse(&lines(3));
+    let review = reviewed.review_range(1, 1).unwrap();
+    // Otro archivo, revisado las mismas veces: solo la sesión los distingue.
+    let mut other = parse("21/12/26, 9:15 - Iris: Otro texto ficticio\n");
+    let own = other.review_range(1, 1).unwrap();
+    let (result, events) = capture(|| other.accept(&review, crate::test_support::ALL_CONFIRMED));
+    assert!(matches!(result, Err(ImportError::Review)));
+    let rejected = named(&events, "import.accept_rejected");
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["reason"], "stale_review");
+    assert!(named(&events, "import.accepted").is_empty());
+    // La suya, con la misma revisión, sí se acepta.
+    let rows = other
+        .accept(&own, crate::test_support::ALL_CONFIRMED)
+        .unwrap();
+    assert_eq!(rows[0].text, "Otro texto ficticio");
+}
+
+#[test]
+fn imp14_reviewing_the_same_bounds_again_keeps_the_earlier_review() {
+    let mut session = parse(&lines(3));
+    let review = session.review_range(1, 2).unwrap();
+    session.review_range(1, 2).unwrap();
+    let rows = session
+        .accept(&review, crate::test_support::ALL_CONFIRMED)
+        .unwrap();
+    assert_eq!(rows.len(), 2);
 }
 
 #[test]
@@ -113,6 +182,14 @@ fn review_collects_every_warning_of_its_rows() {
     ] {
         assert!(review.warnings().contains(&warning));
     }
+}
+
+#[test]
+fn review_message_of_several_lines_is_a_continuation_only_once() {
+    let session = parse("21/12/26, 9:15 - Iris: Primera\nsegunda\ntercera\n");
+    let record = &session.records()[0];
+    assert_eq!(record.text, "Primera\nsegunda\ntercera");
+    assert_eq!(record.warnings, [Warning::Continuation]);
 }
 
 #[test]

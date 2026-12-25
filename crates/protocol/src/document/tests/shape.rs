@@ -41,6 +41,47 @@ fn compact_header_above_its_limit_is_a_limit_error() {
     assert!(matches!(result, Err(error) if error != Error::Limit));
 }
 
+/// La firma de un JWS compacto son 64 bytes en su única forma de
+/// escribirse: ni más corta, ni más larga, ni con otro final.
+#[test]
+fn compact_signature_that_is_not_64_canonical_bytes_is_rejected() {
+    let initial: Value = serde_json::from_slice(INITIAL).unwrap();
+    let delivery = initial["delivery"].as_str().unwrap();
+    let (signed, signature) = delivery.rsplit_once('.').unwrap();
+    assert!(read_compact(&format!("{signed}.{}", blank_signature())).is_ok());
+    for signature in [
+        BASE64_URL_SAFE_NO_PAD.encode([0; 63]),
+        not_canonical(signature),
+        String::new(),
+    ] {
+        let compact = format!("{signed}.{signature}");
+        let (result, events) = capture(|| read_compact(&compact).map(|_| ()));
+        assert_eq!(result, Err(Error::Format), "{signature}");
+        let rejected = named(&events, "document.rejected");
+        assert_eq!(rejected.len(), 1, "{signature}");
+        assert_eq!(rejected[0]["kind"], "compact");
+        assert_eq!(rejected[0]["reason"], "base64");
+    }
+    // Un byte de más ya no cabe en una firma.
+    let long = format!("{signed}.{}", BASE64_URL_SAFE_NO_PAD.encode([0; 65]));
+    assert_eq!(read_compact(&long).err(), Some(Error::Limit));
+}
+
+/// El resumen de cada línea del recibo tampoco tiene más que una forma.
+#[test]
+fn receipt_digest_that_is_not_canonical_is_rejected() {
+    let initial: Value = serde_json::from_slice(INITIAL).unwrap();
+    let (_, payload) = read_compact(initial["delivery"].as_str().unwrap()).unwrap();
+    let delivery: Value = serde_json::from_slice(&payload).unwrap();
+    let signed_receipt = delivery["presentation"].as_str().unwrap();
+    let (_, payload) = read_compact(signed_receipt.split('~').next().unwrap()).unwrap();
+    let mut receipt: Value = serde_json::from_slice(&payload).unwrap();
+    assert!(read_document(Document::Receipt, &payload).is_ok());
+    let digest = &mut receipt[crate::format::claim_name(1)]["_sd"][0];
+    *digest = not_canonical(digest.as_str().unwrap()).into();
+    assert_not_canonical(Document::Receipt, &receipt, "receipt");
+}
+
 /// Motivo y límite con los que `decode` rechaza un texto.
 fn refusal(
     text: &str,
@@ -221,6 +262,39 @@ fn document_of_exactly_its_limit_is_read_and_one_more_byte_is_a_limit_error() {
         );
         let over = vec![b'a'; limit + 1];
         assert_eq!(read_document(document, &over).err(), Some(Error::Limit));
+    }
+}
+
+/// Los límites del formato son parte de él: otra implementación los aplica
+/// con estos mismos números, y cambiarlos es cambiar el formato.
+#[test]
+fn format_limits_are_the_published_ones() {
+    use crate::limits::{
+        DISCLOSURE_LIMIT, HEADER_LIMIT, LABEL_LIMIT, LINE_LIMIT, PARTICIPANT_LIMIT,
+        PRESENTATION_LIMIT, RECEIPT_LIMIT, RECORD_LIMIT, REQUEST_LIMIT, SALT_MAX_BYTES,
+        SALT_MIN_BYTES, TEXT_LIMIT,
+    };
+    use crate::transcript::INPUT_LIMIT;
+    const MIB: usize = 1 << 20;
+    const KIB: usize = 1 << 10;
+    for (limit, published) in [
+        (DELIVERY_LIMIT, 12 * MIB),
+        (INPUT_LIMIT, 10 * MIB),
+        (PRESENTATION_LIMIT, 8 * MIB),
+        (RECEIPT_LIMIT, 256 * KIB),
+        (DISCLOSURE_LIMIT, 32 * KIB),
+        (TEXT_LIMIT, 8192),
+        (REQUEST_LIMIT, 4096),
+        (ENCODED_HEADER_LIMIT, 1366),
+        (HEADER_LIMIT, 1024),
+        (LINE_LIMIT, 256),
+        (LABEL_LIMIT, 64),
+        (SALT_MAX_BYTES, 64),
+        (SALT_MIN_BYTES, 16),
+        (RECORD_LIMIT, 50_000),
+        (PARTICIPANT_LIMIT, 26),
+    ] {
+        assert_eq!(limit, published);
     }
 }
 

@@ -82,9 +82,22 @@ fn grant_that_reveals_nothing_is_not_incorporated() {
     assert_not_incorporated(case, grant, "positions", Error::Profile);
 }
 
+/// Una petición satisfecha deja de esperar: otra ampliación que responda a
+/// la misma, aunque sea auténtica, no vuelve a entrar.
+#[test]
+fn second_grant_for_a_satisfied_request_is_not_incorporated() {
+    let (mut case, grant) = awaited_grant();
+    let (_, again) = awaited_grant();
+    assert_eq!(case.extend_with(grant, GRANT, Origin::External), Ok(()));
+    let (result, events) = capture(|| case.extend_with(again, GRANT, Origin::External));
+    assert_eq!(result, Err(Error::RequestMismatch));
+    assert_eq!(named(&events, "delivery.rejected")[0]["reason"], "request");
+    assert_eq!(case.revision(), 1);
+}
+
 /// Solo se vuelve a exportar una petición que este expediente hizo y que
 /// sigue activa: ni un identificador desconocido, ni una posición sin pedir,
-/// ni una petición cancelada.
+/// ni una petición cancelada, ni una que ya se satisfizo.
 #[test]
 fn only_an_active_request_of_this_case_is_exported_again() {
     let mut case = case();
@@ -97,4 +110,49 @@ fn only_an_active_request_of_this_case_is_exported_again() {
     case.cancel_request(2).unwrap();
     assert_eq!(case.retry_request(&id), Err(Error::RequestMismatch));
     assert_eq!(case.request_id(2), Err(Error::RequestMismatch));
+}
+
+/// Una petición satisfecha sigue activa: lo único que impide exportarla de
+/// nuevo es que su posición ya está a la vista.
+#[test]
+fn satisfied_request_is_not_exported_again() {
+    let mut case = case();
+    case.requests.insert(
+        2,
+        ContextRequest {
+            id: example_request_id(),
+            envelope: REQUEST.to_vec(),
+            active: true,
+        },
+    );
+    case.pending.insert(example_request_id(), 2);
+    assert_eq!(case.retry_request(&example_request_id()), Ok(REQUEST));
+    assert_eq!(
+        case.apply(GRANT, Origin::External),
+        Ok(ImportResult::Applied)
+    );
+    assert_eq!(case.request_states(), [(2, RequestState::Satisfied)]);
+    assert_eq!(
+        case.retry_request(&example_request_id()),
+        Err(Error::AlreadyExposed)
+    );
+    assert_eq!(case.request_id(2), Err(Error::AlreadyExposed));
+}
+
+/// Mientras el cotejo discrepe, la petición hecha antes tampoco se exporta
+/// de nuevo; cotejado bien, vuelve a poder exportarse.
+#[test]
+fn request_of_a_case_whose_comparison_differs_is_not_exported_again() {
+    let mut case = case();
+    let request = case.make_request(2, &mut TestEntropy).unwrap();
+    let id = case.request_id(2).unwrap().to_owned();
+    let receipt = case.receipt_id().to_owned();
+    assert_eq!(
+        case.compare_receipt("otra referencia"),
+        Comparison::Mismatch
+    );
+    assert_eq!(case.retry_request(&id), Err(Error::CompareMismatch));
+    assert_eq!(case.request_id(2), Err(Error::CompareMismatch));
+    assert_eq!(case.compare_receipt(&receipt), Comparison::Matched);
+    assert_eq!(case.retry_request(&id), Ok(request.as_slice()));
 }

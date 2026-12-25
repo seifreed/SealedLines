@@ -241,8 +241,7 @@ fn delivery_declaring_another_receipt_identifier_is_a_conflict() {
 #[test]
 fn disclosure_the_receipt_does_not_commit_to_is_rejected() {
     let (source, _, initial) = delivered(3, &[3]);
-    let (other, _, foreign) = delivered(3, &[2]);
-    drop(other);
+    let (_, _, foreign) = delivered(3, &[2]);
     let (foreign, _) = signed(&foreign);
     let stray = foreign["presentation"]
         .as_str()

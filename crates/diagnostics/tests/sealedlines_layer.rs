@@ -117,7 +117,65 @@ fn failed_operation_propagates_correlation_and_closes_with_a_warning_and_duratio
     assert_eq!(done[0]["outcome"], "error");
     assert_eq!(done[0]["error_code"], "VAULT_WRITE");
     assert_eq!(done[0]["level"], "WARN");
+    assert_eq!(done[0]["message"], "Operación terminada");
     assert!(done[0]["duration_ms"].is_u64());
+}
+
+/// De la operación, un evento hereda su nombre y su correlación y nada más:
+/// el resultado y el código de error son del cierre, no de cada evento.
+#[test]
+fn event_inside_an_operation_inherits_only_its_name_and_correlation() {
+    let id = new_correlation_id();
+    let ((), events) = capture(|| {
+        let span = tracing::info_span!(
+            "operation",
+            operation = "commit",
+            correlation_id = %id,
+            outcome = "error",
+            error_code = "VAULT_WRITE",
+            kind = "initial",
+        );
+        let _entered = span.enter();
+        tracing::info!(event_name = "outbox.reserve", "Reserva");
+    });
+    let reserve = named(&events, "outbox.reserve")[0];
+    assert_eq!(reserve["operation"], "commit");
+    assert_eq!(reserve["correlation_id"], id.as_str());
+    for field in ["outcome", "error_code", "kind"] {
+        assert!(reserve.get(field).is_none(), "{field}");
+    }
+    let done = named(&events, "operation.completed")[0];
+    assert_eq!(done["error_code"], "VAULT_WRITE");
+    assert_eq!(done["kind"], "initial");
+}
+
+/// El registro está completo solo si no perdió nada por ninguna de las tres
+/// vías: una escritura rechazada, un evento descartado o una línea sin sitio.
+#[test]
+fn registry_is_complete_only_when_nothing_was_lost_in_any_way() {
+    use sealedlines_diagnostics::testing::Health;
+    let whole = Health {
+        write_failures: 0,
+        suppressed: 0,
+        dropped_lines: 0,
+    };
+    assert!(whole.is_complete());
+    for lost in [
+        Health {
+            write_failures: 1,
+            ..whole
+        },
+        Health {
+            suppressed: 1,
+            ..whole
+        },
+        Health {
+            dropped_lines: 1,
+            ..whole
+        },
+    ] {
+        assert!(!lost.is_complete(), "{lost:?}");
+    }
 }
 
 #[test]
@@ -184,7 +242,8 @@ fn failing_sink_does_not_affect_the_application() {
     });
     assert_eq!(value, 7);
     assert_eq!(attempts.load(Ordering::SeqCst), 2);
-    assert!(health().write_failures >= before + 2);
+    // Ninguna otra prueba de este binario escribe en un destino roto.
+    assert_eq!(health().write_failures, before + 2);
 }
 
 /// Los campos numéricos y lógicos conservan su tipo en la línea.

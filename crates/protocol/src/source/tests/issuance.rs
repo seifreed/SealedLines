@@ -114,11 +114,12 @@ fn issuance_accepts_label_and_text_exactly_at_their_limits() {
     assert!(SourceCase::new_v2(lines, label, &mut TestEntropy).is_ok());
 }
 
-/// Una selección vacía, fuera del tramo, desordenada o repetida también.
+/// Una selección vacía, fuera del tramo en todo o en parte, desordenada o
+/// repetida también.
 #[test]
 fn issuance_unusable_selection_has_its_own_rejection() {
     let source = source(3);
-    for slots in [&[][..], &[0], &[4], &[2, 1], &[1, 1]] {
+    for slots in [&[][..], &[0], &[4], &[1, 4], &[2, 1], &[1, 1]] {
         assert_eq!(
             source.preview_initial_now(slots).err(),
             Some(Error::Draft),

@@ -90,8 +90,6 @@ struct RevealedLine {
 
 /// No ofrece cuerpos: la proyección solo existe después de incorporar la entrega.
 pub struct VerifiedDelivery {
-    /// Entrega inicial o ampliación.
-    kind: DeliveryKind,
     /// Identificador del recibo: el resumen de su JWS compacto.
     receipt_id: String,
     /// Clave pública con la que se comprobó.
@@ -272,7 +270,10 @@ impl ViewerCase {
             .keys()
             .next()
             .ok_or_else(|| delivery_rejected("positions", Error::Profile))?;
-        if self.pending.get(&request_id) != Some(&position) || self.lines.contains_key(&position) {
+        // Una petición pendiente lo es siempre de una posición privada:
+        // satisfacerla la retira de aquí, y una segunda ampliación de la
+        // misma petición ya no encuentra a qué responder.
+        if self.pending.get(&request_id) != Some(&position) {
             return Err(delivery_rejected("request", Error::RequestMismatch));
         }
         self.lines.extend(grant.lines);

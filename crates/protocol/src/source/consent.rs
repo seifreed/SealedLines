@@ -47,6 +47,14 @@ impl Proposal {
             Self::Request { slot, .. } => std::slice::from_ref(slot),
         }
     }
+    /// Posición que pide la petición a la que responde; la primera entrega
+    /// no responde a ninguna.
+    fn requested(&self) -> Option<u16> {
+        match self {
+            Self::Initial { .. } => None,
+            Self::Request { slot, .. } => Some(*slot),
+        }
+    }
     /// Petición a la que responde; la primera entrega, a ninguna.
     fn request_id(&self) -> Option<&str> {
         match self {
@@ -169,7 +177,11 @@ impl SourceCase {
             output,
             all_visible: cumulative.len() == self.lines.len(),
             cumulative: cumulative.into_iter().collect(),
-            previously_denied: slots.iter().any(|s| self.denied.contains(s)),
+            // Solo se niega una petición: la primera entrega no tiene
+            // negativa anterior.
+            previously_denied: proposal
+                .requested()
+                .is_some_and(|slot| self.denied.contains(&slot)),
             proposal,
         })
     }

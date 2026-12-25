@@ -104,6 +104,27 @@ fn delivery_that_fails_its_own_check_is_not_produced() {
     assert!(named(&events, "delivery.signed").is_empty());
 }
 
+/// Un expediente cuyos mensajes ya no son los que firmó no supera su propia
+/// comprobación: lo que leería un destinatario no es el tramo, y el paso que
+/// lo dice es la comparación.
+#[test]
+fn self_check_of_a_case_whose_lines_are_not_the_signed_ones_fails_at_compare() {
+    let mut source = source(3);
+    let positions = source.real_positions();
+    assert!(
+        source
+            .self_check(&positions, crate::viewer::Origin::External)
+            .is_ok()
+    );
+    source.lines[0].text = "OTRO_TEXTO_SINTETICO".into();
+    let failure = source
+        .self_check(&positions, crate::viewer::Origin::External)
+        .err()
+        .unwrap();
+    assert_eq!(failure.step.name(), "compare");
+    assert_eq!(failure.error, Error::Profile);
+}
+
 /// Los nombres de los pasos son parte del contrato del registro: al emitir y
 /// al restaurar, cada paso sale con el suyo.
 #[test]

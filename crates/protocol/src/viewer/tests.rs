@@ -21,10 +21,13 @@ fn case() -> ViewerCase {
 /// ampliación del ejemplo le corresponde.
 fn case_awaiting_grant() -> ViewerCase {
     let mut case = case();
-    let request = read_document(Document::Envelope, REQUEST).unwrap();
-    case.pending
-        .insert(request["requestId"].as_str().unwrap().into(), 2);
+    case.pending.insert(example_request_id(), 2);
     case
+}
+/// Identificador de la petición del ejemplo.
+fn example_request_id() -> String {
+    let request = read_document(Document::Envelope, REQUEST).unwrap();
+    request["requestId"].as_str().unwrap().into()
 }
 /// La entrega inicial con una posición cambiada después de firmar.
 fn tampered() -> Vec<u8> {

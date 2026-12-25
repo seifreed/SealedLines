@@ -38,9 +38,7 @@ const SCHEMA_COUNT: usize = 8;
 pub(super) enum Defect {
     /// El archivo no es JSON.
     Json,
-    /// No es un JSON Schema 2020-12 válido.
-    Contract,
-    /// No se puede compilar sin red.
+    /// No es un JSON Schema válido o no se puede compilar sin red.
     Compile,
 }
 
@@ -73,7 +71,6 @@ impl Validators {
 /// Compila un contrato embebido.
 fn compile(schema: Schema) -> Result<jsonschema::Validator, Defect> {
     let schema: Value = serde_json::from_str(schema.source()).map_err(|_| Defect::Json)?;
-    jsonschema::meta::validate(&schema).map_err(|_| Defect::Contract)?;
     jsonschema::validator_for(&schema).map_err(|_| Defect::Compile)
 }
 

@@ -1,6 +1,30 @@
 //! Lo firmado y lo declarado deben concordar: rechazos de perfil y defectos propios.
 use super::*;
 
+/// Las revelaciones de una entrega van por orden de posición, las guarde
+/// el expediente en el orden que las guarde.
+#[test]
+fn delivery_discloses_by_position_whatever_the_stored_order() {
+    let mut source = source(3);
+    source.full.disclosures.reverse();
+    let bytes = source.delivery(&[1, 2, 3], None).unwrap();
+    let (delivery, _) = signed(&bytes);
+    let names: Vec<String> = delivery["presentation"]
+        .as_str()
+        .unwrap()
+        .split('~')
+        .skip(1)
+        .filter(|disclosure| !disclosure.is_empty())
+        .map(|disclosure| {
+            let bytes = BASE64_URL_SAFE_NO_PAD.decode(disclosure).unwrap();
+            let disclosure: Value = serde_json::from_slice(&bytes).unwrap();
+            disclosure[1].as_str().unwrap().to_owned()
+        })
+        .collect();
+    assert_eq!(names, [1, 2, 3].map(crate::format::claim_name));
+    assert_eq!(verify_initial(&bytes).unwrap().positions(), [1, 2, 3]);
+}
+
 #[test]
 fn v09_signed_selection_mismatch_is_rejected() {
     let source = source(3);

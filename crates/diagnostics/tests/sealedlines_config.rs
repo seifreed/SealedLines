@@ -14,6 +14,23 @@ fn without_variables_there_is_no_file_log_and_seven_files_are_kept() {
     );
     assert!(default.invalid.is_empty());
     assert_eq!(default.max_files, 7);
+    assert_eq!(default.burst, 20, "eventos por punto de emisión y segundo");
+}
+
+/// Sin variables, el nivel, el formato y el entorno son los de la
+/// compilación: detalle y texto en desarrollo, información y JSON en
+/// producción.
+#[test]
+fn defaults_follow_the_build_profile() {
+    let default = config_from(|_| None);
+    let (level, format, environment) = if cfg!(debug_assertions) {
+        (LevelFilter::DEBUG, Format::Text, "development")
+    } else {
+        (LevelFilter::INFO, Format::Json, "production")
+    };
+    assert_eq!(default.level, level);
+    assert_eq!(default.format, format);
+    assert_eq!(default.environment, environment);
 }
 
 #[test]
@@ -49,6 +66,21 @@ fn invalid_values_fall_back_to_defaults_and_are_noted() {
     assert_eq!(config.directory, None);
     assert_eq!(config.max_files, 7);
     assert_eq!(config.invalid.len(), 4);
+}
+
+/// Una variable definida pero vacía, o solo con espacios, es una variable
+/// sin definir: ni cambia nada ni consta como valor inválido.
+#[test]
+fn empty_or_blank_variable_counts_as_absent() {
+    let default = config_from(|_| None);
+    for written in ["", "  "] {
+        let config = config_from(|_| Some(written.into()));
+        assert_eq!(config.level, default.level, "{written:?}");
+        assert_eq!(config.format, default.format, "{written:?}");
+        assert_eq!(config.directory, None, "{written:?}");
+        assert_eq!(config.max_files, default.max_files, "{written:?}");
+        assert!(config.invalid.is_empty(), "{written:?}");
+    }
 }
 
 #[test]

@@ -145,7 +145,6 @@ fn check_input(lines: &[FrozenLine], label: &str) -> Result<u16, Error> {
 /// Alias de una letra mayúscula y texto visible dentro del límite.
 fn line_is_valid(line: &FrozenLine) -> bool {
     matches!(line.alias.as_bytes(), [letter] if letter.is_ascii_uppercase())
-        && !line.text.is_empty()
         && line.text.len() <= TEXT_LIMIT
         && !line.text.trim().is_empty()
         && !line.text.contains(['\0', '\r'])

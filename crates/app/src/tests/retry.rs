@@ -1,9 +1,11 @@
 //! Salidas ya reservadas: qué se enseña antes de exportarlas otra vez, qué
 //! se escribe y qué se rechaza porque el expediente ya no las emitiría o
 //! porque lo guardado no concuerda con él.
+use super::bench::Bench;
 use super::desk::{Desk, INITIAL, written};
 use crate::{
     AppError, ExportResult, Mode, OperationId, Output, Reservation,
+    initial::preview_initial,
     ports::{AnyStore, CaseIndex as _, CodeDrawer, Exchange, SourceStore as _, ViewerStore as _},
     request::cancel_request,
     retry::{RetryPreview, preview_retry, reserved_codes, retry_export},
@@ -11,8 +13,8 @@ use crate::{
 };
 use sealedlines_diagnostics::testing::{capture, named};
 use sealedlines_protocol::{
-    Error, Operation, VisibleLine,
-    codes::{CodeError, Matrix},
+    Error, FrozenLine, Operation, VisibleLine,
+    codes::{CodeError, MAX_TRANSFER, Matrix},
 };
 use std::path::Path;
 
@@ -161,6 +163,46 @@ fn retry_as_codes_leaves_the_output_reserved_and_writes_no_file() {
     assert_eq!(desk.files.count(), files);
 }
 
+/// Una entrega escrita en un archivo puede no caber en códigos: repetirla
+/// así se rechaza al pedirlo, no más tarde al dibujarla.
+#[test]
+fn retry_as_codes_of_a_delivery_too_large_for_them_is_refused() {
+    let mut bench = Bench::new();
+    let draft: Vec<FrozenLine> = (0..40)
+        .map(|_| FrozenLine {
+            alias: "A".into(),
+            text: "x".repeat(sealedlines_protocol::TEXT_LIMIT),
+        })
+        .collect();
+    let chosen: Vec<u16> = (1..=40).collect();
+    let label = "Destino ficticio".into();
+    let (source, preview) = preview_initial(&mut bench.ports(), draft, label, &chosen).unwrap();
+    let issued = bench.issue(source, preview, Output::File(Path::new(INITIAL)), true);
+    let (id, operation_id) = written(issued.unwrap());
+    let size = bench.files.contents(Path::new(INITIAL)).unwrap().len();
+    assert!(size > MAX_TRANSFER);
+    let (result, events) = capture(|| {
+        let mut ports = Exchange {
+            store: &mut AnyStore::Source(&mut bench.store),
+            files: &bench.files,
+            clock: &bench.clock,
+            entropy: &mut bench.entropy,
+        };
+        retry_export(&mut ports, &id, &operation_id, Output::Codes)
+    });
+    assert_eq!(result, Err(AppError::Codes(CodeError::TooLarge)));
+    let rejected = named(&events, "codes.rejected");
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["level"], "WARN");
+    assert_eq!(rejected[0]["reason"], "size");
+    assert_eq!(rejected[0]["bytes"], size);
+    assert_eq!(rejected[0]["limit"], MAX_TRANSFER);
+    assert_eq!(rejected[0]["error_code"], "QR_TOO_LARGE");
+    // En un archivo sí se repite.
+    let again = bench.retry(&id, Path::new(COPY));
+    assert!(matches!(again, ExportResult::Written { .. }));
+}
+
 /// Almacén del lector con el expediente de la mesa y, reservados bajo el
 /// nombre de su petición, otros bytes.
 fn viewer_reserving(desk: &Desk, operation_id: &OperationId, bytes: &[u8]) -> MemoryStore {
@@ -190,15 +232,23 @@ fn retry_of_a_reserved_request_that_does_not_match_the_case_is_an_integrity_erro
         (other.as_slice(), "state", Error::RequestMismatch),
     ] {
         let store = viewer_reserving(&desk, &operation_id, bytes);
-        let (result, events) =
-            capture(|| preview_retry(&store.open().any(), &desk.id, &operation_id).map(|_| ()));
-        assert_eq!(result, Err(error.into()), "{step}");
-        let mismatch = named(&events, "delivery.retry_mismatch");
-        assert_eq!(mismatch.len(), 1, "{step}");
-        assert_eq!(mismatch[0]["level"], "ERROR");
-        assert_eq!(mismatch[0]["mode"], "viewer");
-        assert_eq!(mismatch[0]["step"], step);
-        assert_eq!(mismatch[0]["error_code"], error.code());
+        let id = desk.id.clone();
+        let preview =
+            capture(|| preview_retry(&store.open().any(), &id, &operation_id).map(|_| ()));
+        // Exportarla aplica la misma regla, con el mismo paso.
+        desk.viewer = store;
+        let output = Output::File(Path::new(COPY));
+        let export = capture(|| retry(&mut desk, Mode::Viewer, &operation_id, output).map(|_| ()));
+        for (result, events) in [preview, export] {
+            assert_eq!(result, Err(error.into()), "{step}");
+            let mismatch = named(&events, "delivery.retry_mismatch");
+            assert_eq!(mismatch.len(), 1, "{step}");
+            assert_eq!(mismatch[0]["level"], "ERROR");
+            assert_eq!(mismatch[0]["mode"], "viewer");
+            assert_eq!(mismatch[0]["step"], step);
+            assert_eq!(mismatch[0]["error_code"], error.code());
+        }
+        assert_eq!(desk.files.contents(Path::new(COPY)), None, "{step}");
     }
 }
 

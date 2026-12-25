@@ -7,7 +7,8 @@ use crate::{
 };
 use sealedlines_diagnostics::testing::{capture, named};
 use sealedlines_protocol::{
-    Decision, Envelope, Error, Operation, VisibleLine, test_support::TestEntropy,
+    Decision, Envelope, Error, Operation, VisibleLine,
+    test_support::{SystemTimed as _, TestEntropy},
 };
 
 const APPROVE: Decision = Decision::Approve { confirm_all: false };
@@ -75,8 +76,10 @@ fn demo_starts_with_one_delivery_and_nothing_asked() {
         withheld,
     } = demo.script();
     assert_eq!(demo.stage(), Stage::Delivered);
+    // Tres mensajes seguidos en el recibo: el primero no se enseña, el
+    // segundo se pide y el tercero se entrega.
     assert_eq!(withheld.len(), 1);
-    assert!(![delivered, requested].contains(&withheld[0]));
+    assert_eq!([requested, delivered], [withheld[0] + 1, withheld[0] + 2]);
     assert_eq!(revealed(&demo.viewer().visible_lines()), [delivered]);
     assert_eq!(revealed(&demo.delivered_span()), [delivered]);
     assert_eq!(demo.delivered_span().len(), 3);
@@ -130,6 +133,10 @@ fn demo_denied_request_can_be_asked_and_granted_later() {
     assert_eq!(demo.files().len(), 1);
     assert_eq!(demo.recipient_files().len(), 2);
     assert_eq!(demo.proposed(), Vec::<u16>::new());
+    // La fuente ficticia recuerda la negativa, como la de verdad.
+    let request = demo.recipient_files().remove(1);
+    let again = demo.source().preview_request_now(request.as_bytes());
+    assert!(again.unwrap().previously_denied());
     assert!(matches!(
         step(&mut demo, &clock, APPROVE),
         Ok(Step::Asked { .. })
@@ -148,6 +155,23 @@ fn demo_denied_request_can_be_asked_and_granted_later() {
     assert!(demo.authorized().is_empty());
     assert_eq!(demo.proposed(), [script.requested]);
     assert!(matches!(step(&mut demo, &clock, APPROVE), Ok(Step::Idle)));
+}
+
+/// Concedida a la primera, la petición sigue entre lo que el destinatario
+/// conoce: su entrega, la ampliación y lo que pidió.
+#[test]
+fn demo_request_granted_at_once_stays_among_the_recipient_files() {
+    let (mut demo, clock) = started();
+    step(&mut demo, &clock, APPROVE).unwrap();
+    assert!(matches!(
+        step(&mut demo, &clock, APPROVE),
+        Ok(Step::Granted)
+    ));
+    let shown = demo.recipient_files();
+    assert_eq!(shown.len(), 3);
+    assert_eq!(shown[1].as_bytes(), demo.files()[1]);
+    let request = Envelope::read(shown[2].as_bytes()).unwrap();
+    assert_eq!(request.kind(), Operation::Request);
 }
 
 /// Si la fuente tarda en decidir más de lo que vale una vista, cada paso

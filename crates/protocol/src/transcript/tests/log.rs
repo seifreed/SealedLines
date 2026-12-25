@@ -38,6 +38,9 @@ fn log_import_rejected_names_the_failing_check() {
             "IMP_HEADER",
             "header",
         ),
+        // Un primer campo de tres cifras no es ni día ni año: la línea no es
+        // una cabecera, y no una fecha que no existe.
+        (b"121/12/26, 9:15 - Iris: Texto", "IMP_HEADER", "header"),
         (b"Texto sin cabecera", "IMP_HEADER", "orphan_line"),
         (b"", "IMP_HEADER", "empty"),
     ] {
@@ -118,6 +121,8 @@ fn log_date_order_set_is_one_info_event() {
     let set = named(&events, "import.date_order_set");
     assert_eq!(set.len(), 1);
     assert_eq!(set[0]["level"], "INFO");
+    // La respuesta es el primer cambio de esa sesión.
+    assert_eq!(set[0]["revision"], 1);
 }
 
 #[test]

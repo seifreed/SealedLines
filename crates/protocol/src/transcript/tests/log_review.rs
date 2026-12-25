@@ -72,6 +72,24 @@ fn log_barrier_marks_and_their_rejection_are_reported() {
     assert_eq!(named(&events, "import.barrier_marked").len(), 2);
 }
 
+/// Cada tramo nuevo y cada barrera son una revisión más de la sesión, de una
+/// en una: la que consta en el registro es la cuenta de esos cambios.
+#[test]
+fn log_revision_counts_each_change_of_the_session_once() {
+    let events = review_events();
+    let revisions = |name: &str| -> Vec<u64> {
+        named(&events, name)
+            .iter()
+            .map(|event| event["revision"].as_u64().unwrap())
+            .collect()
+    };
+    // Primera sesión: un tramo, otro que se rechaza por sus participantes
+    // después de contarse, una barrera, otro tramo y otra barrera. Las otras
+    // dos sesiones revisan un tramo cada una.
+    assert_eq!(revisions("import.range_reviewed"), [1, 4, 1, 1]);
+    assert_eq!(revisions("import.barrier_marked"), [3, 5]);
+}
+
 #[test]
 fn log_rejected_acceptance_names_stale_review_or_missing_confirmation() {
     let events = review_events();

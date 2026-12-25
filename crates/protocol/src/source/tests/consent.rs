@@ -57,6 +57,25 @@ fn denying_a_request_issues_nothing_and_is_remembered() {
     );
 }
 
+/// La negativa es de la posición que se pidió: la petición de otra posición
+/// no la arrastra.
+#[test]
+fn denial_is_remembered_for_the_position_that_was_asked_and_no_other() {
+    let (mut source, mut viewer, _) = delivered(3, &[3]);
+    let first = viewer.make_request(1, &mut TestEntropy).unwrap();
+    let second = viewer.make_request(2, &mut TestEntropy).unwrap();
+    let preview = source.preview_request_now(&second).unwrap();
+    assert_eq!(source.decide_now(preview, Decision::Deny), Ok(None));
+    let denied_before = |request: &[u8]| {
+        source
+            .preview_request_now(request)
+            .unwrap()
+            .previously_denied()
+    };
+    assert!(denied_before(&second));
+    assert!(!denied_before(&first));
+}
+
 /// V17: dejar todo el tramo a la vista exige confirmarlo expresamente.
 #[test]
 fn revealing_the_whole_span_requires_explicit_consent() {

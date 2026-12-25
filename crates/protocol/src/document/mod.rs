@@ -186,9 +186,8 @@ fn decode(text: &str, limit: usize, exact: Option<usize>) -> Result<Vec<u8>, Rej
     if bytes.len() > limit {
         return Err(over(limit));
     }
-    if exact.is_some_and(|size| bytes.len() != size)
-        || BASE64_URL_SAFE_NO_PAD.encode(&bytes) != text
-    {
+    // La forma no canónica (relleno, bits sobrantes) ya la rechaza el motor.
+    if exact.is_some_and(|size| bytes.len() != size) {
         return Err(because("base64", Error::Format));
     }
     Ok(bytes)
