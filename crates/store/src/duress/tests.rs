@@ -173,6 +173,12 @@ mod log;
 mod timing;
 mod unlock;
 mod wipe;
+// Solo en Unix: el fallo se provoca quitando permisos a la carpeta o al
+// archivo. En Windows no hay un equivalente que valga también para quien
+// ejecuta las pruebas como administrador, así que allí `Wipe` y
+// `WipeResidue` por un fallo de E/S no se ejercen: lo que sí se prueba en
+// los tres sistemas es `WipeResidue` por contenido ajeno y `Wipe` por una
+// segunda mirada a la carpeta que falla (`wipe_lock` y `wipe::tests`).
 #[cfg(unix)]
 mod wipe_failures;
 mod wipe_lock;

@@ -11,9 +11,12 @@ fn wipe_that_cannot_overwrite_is_reported_and_leaves_the_store_intact() {
     let before = std::fs::read(&store).unwrap();
     chmod(&store, 0o400);
     chmod(temp.path(), 0o500);
-    assert_eq!(destroy_store(&store), Err(VaultError::Wipe));
+    let result = destroy_store(&store);
+    // Antes de afirmar nada: si la prueba falla, la carpeta temporal debe
+    // poder retirarse.
     chmod(temp.path(), 0o700);
     chmod(&store, 0o600);
+    assert_eq!(result, Err(VaultError::Wipe));
     assert_eq!(std::fs::read(&store).unwrap(), before);
     let vault = SourceVault::unlock(&store, phrase(REAL)).unwrap();
     assert!(vault.load_source(&id).is_ok());
@@ -27,9 +30,10 @@ fn wipe_that_cannot_remove_destroys_the_content_and_reports_the_residue() {
     let temp = private_temp();
     let (store, _) = populated(temp.path());
     let size = std::fs::metadata(&store).unwrap().len();
-    chmod(temp.path(), 0o500);
-    assert_eq!(destroy_store(&store), Err(VaultError::WipeResidue));
-    chmod(temp.path(), 0o700);
+    assert_eq!(
+        destroy_in_read_only_folder(&store),
+        Err(VaultError::WipeResidue)
+    );
     assert_eq!(
         names(temp.path()),
         ["source.db", "source.db.guard", "source.db.lock"]

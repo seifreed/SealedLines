@@ -64,8 +64,21 @@ fn wipe_with_a_lock_that_cannot_be_opened_destroys_the_store() {
     require_unprivileged();
     let temp = private_temp();
     let (store, _) = populated(temp.path());
-    chmod(&store.with_added_extension("lock"), 0o000);
-    assert_eq!(destroy_store(&store), Ok(()));
+    let lock = store.with_added_extension("lock");
+    chmod(&lock, 0o000);
+    // La premisa: ese bloqueo no se deja tomar, y no porque otra sesión lo tenga.
+    assert!(vault::take_lock(&store).is_err_and(|refusal| !refusal.is_held()));
+    let (result, events) = capture(|| destroy_store(&store));
+    assert_eq!(result, Ok(()));
+    let steps: Vec<&str> = named(&events, "vault.wipe_failed")
+        .iter()
+        .filter_map(|event| event["step"].as_str())
+        .collect();
+    assert_eq!(
+        steps.iter().filter(|step| **step == "lock").count(),
+        1,
+        "{events:?}"
+    );
     assert!(names(temp.path()).is_empty());
 }
 
