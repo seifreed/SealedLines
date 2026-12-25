@@ -49,11 +49,8 @@ struct FileSource: Source {
             try? handle.close()
         }
         var bytes = Data()
-        while bytes.count < limit {
-            guard let chunk = try handle.read(upToCount: min(chunkBytes, limit - bytes.count)), !chunk.isEmpty
-            else {
-                break
-            }
+        // Al llegar al máximo se piden cero bytes, y no llega ninguno, como al acabarse el archivo.
+        while let chunk = try handle.read(upToCount: min(chunkBytes, limit - bytes.count)), !chunk.isEmpty {
             bytes.append(chunk)
         }
         return bytes
