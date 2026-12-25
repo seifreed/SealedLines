@@ -47,7 +47,10 @@ fn list_gives_labels_without_restoring_the_cases() {
         .connection
         .execute("UPDATE cases SET state=x'00'", [])
         .unwrap();
-    assert!(vault.load_source(case.receipt_id()).is_err());
+    assert!(matches!(
+        vault.load_source(case.receipt_id()),
+        Err(VaultError::Open)
+    ));
     assert_eq!(vault.list_cases(0).unwrap(), listed);
 }
 

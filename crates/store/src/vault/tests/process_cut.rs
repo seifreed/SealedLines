@@ -46,19 +46,31 @@ fn spawn_cut_child(directory: &Path, test: &str, phase: &str) -> std::process::C
         .unwrap()
 }
 
+/// Plazo para que el hijo llegue al punto de corte: abrir el almacén y
+/// escribir una transacción. Holgado para una máquina cargada; sin él, un
+/// hijo que se quedara parado antes de anunciarlo colgaría la prueba.
+const CUT_POINT_DEADLINE: std::time::Duration = std::time::Duration::from_secs(300);
+
 /// Espera, leyendo la salida del hijo, a que anuncie el punto de corte. Si
-/// el hijo termina antes, su salida se cierra y la prueba falla.
+/// el hijo termina antes (su salida se cierra) o no lo anuncia dentro del
+/// plazo, se le mata y la prueba falla.
 fn wait_for_cut_point(child: &mut std::process::Child) {
     use std::io::BufRead as _;
     let output = std::io::BufReader::new(child.stdout.take().unwrap());
-    if !output
-        .lines()
-        .map_while(Result::ok)
-        .any(|line| line.contains(CUT_READY))
-    {
+    let (announce, announced) = std::sync::mpsc::channel();
+    // El hilo acaba cuando el hijo cierra su salida: como tarde, al matarlo.
+    std::thread::spawn(move || {
+        let reached = output
+            .lines()
+            .map_while(Result::ok)
+            .any(|line| line.contains(CUT_READY));
+        let _ = announce.send(reached);
+    });
+    let reached = announced.recv_timeout(CUT_POINT_DEADLINE);
+    if reached != Ok(true) {
         let _ = child.kill();
         let _ = child.wait();
-        panic!("El proceso de ensayo no llegó al punto de corte");
+        panic!("El proceso de ensayo no llegó al punto de corte: {reached:?}");
     }
 }
 

@@ -24,7 +24,11 @@ fn with_altered_signature(stored: &[u8]) -> Vec<u8> {
 
 /// El expediente del lector cuyo estado guardado se cambia por `alter` no se
 /// abre: un único error de restauración, con su paso y su código.
-fn assert_viewer_restore_failure_logged(alter: fn(&[u8]) -> Vec<u8>, step: &str, code: &str) {
+fn assert_viewer_restore_failure_logged(
+    alter: fn(&[u8]) -> Vec<u8>,
+    (step, code): (&str, &str),
+    rejections: usize,
+) {
     let temp = private_temp();
     let mut vault = ViewerVault::create(&temp.path().join("viewer.db"), phrase()).unwrap();
     let case = synthetic_viewer();
@@ -47,8 +51,12 @@ fn assert_viewer_restore_failure_logged(alter: fn(&[u8]) -> Vec<u8>, step: &str,
     assert_eq!(seen.len(), 1);
     assert_eq!(seen[0]["level"], "DEBUG");
     assert_eq!(seen[0]["error_code"], code);
-    for rejected in named(&events, "signature.rejected") {
-        assert_eq!(rejected["level"], "DEBUG");
+    // La firma rechazada consta aparte, sin subir de nivel: una vez si el
+    // fallo fue de firma y ninguna si el estado ni siquiera se leyó.
+    let rejected = named(&events, "signature.rejected");
+    assert_eq!(rejected.len(), rejections, "{step}: {rejected:?}");
+    for event in rejected {
+        assert_eq!(event["level"], "DEBUG");
     }
     assert!(named(&events, "case.load").is_empty());
 }
@@ -56,7 +64,7 @@ fn assert_viewer_restore_failure_logged(alter: fn(&[u8]) -> Vec<u8>, step: &str,
 #[test]
 fn log_viewer_case_with_an_illegible_state_is_one_error_at_snapshot_json() {
     let _serial = TEST_LOCK.lock();
-    assert_viewer_restore_failure_logged(|_| vec![0], "snapshot_json", "PROTO_FORMAT");
+    assert_viewer_restore_failure_logged(|_| vec![0], ("snapshot_json", "PROTO_FORMAT"), 0);
 }
 
 #[test]
@@ -64,8 +72,8 @@ fn log_viewer_case_with_an_altered_signature_is_one_error_at_initial_verify() {
     let _serial = TEST_LOCK.lock();
     assert_viewer_restore_failure_logged(
         with_altered_signature,
-        "initial_verify",
-        "PROTO_SIGNATURE",
+        ("initial_verify", "PROTO_SIGNATURE"),
+        1,
     );
 }
 
