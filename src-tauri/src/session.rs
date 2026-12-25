@@ -14,8 +14,11 @@
 //!
 //! Una revocación no se pierde ni queda pendiente de que alguien pase
 //! ([`hold`]): la que encuentra el controlador libre cierra ella, y la que
-//! lo encuentra tomado la aplica quien lo tiene antes de soltarlo, porque
-//! no puede soltarlo de otro modo. Además, una acción que entró antes de
+//! lo encuentra tomado la aplica quien lo tiene antes de soltarlo. No puede
+//! soltarlo de otro modo, tampoco si falla o vuelve antes de tiempo: el
+//! candado solo existe dentro de un [`Hold`], y es su destrucción la que
+//! cierra y suelta. La única salvedad, que falle el propio cierre, está
+//! descrita en [`hold`]. Además, una acción que entró antes de
 //! una revocación termina con el almacén cerrado aunque le llegara el turno
 //! después: tampoco lo abre una orden que estaba en cola.
 mod hold;
@@ -24,17 +27,17 @@ mod probe;
 mod revoke;
 
 pub(crate) use revoke::reason;
-use revoke::{RevokeLock, SLEEP_POLL, lock_on_revoke, log_revoke};
+use revoke::{RevokeLock, SLEEP_POLL, log_revoke};
 
 use crate::LOG_TARGET;
-use hold::{Gate, Hold};
+use hold::{Gate, Hold, Kept};
 #[cfg(test)]
 use probe::{Point, Probe};
 use sealedlines_desktop::{Action, Asking, Controller, Dialogs, Rejection, Step, View, WatchFlag};
 use std::{
     path::{Path, PathBuf},
     sync::{
-        Mutex, MutexGuard, PoisonError, TryLockError,
+        Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
@@ -42,7 +45,8 @@ use std::{
 
 /// Estado que comparten los comandos, la vigilancia de sesión y la ventana.
 pub(crate) struct Shared {
-    controller: Mutex<Controller>,
+    /// El controlador del núcleo. Solo se llega a él con un [`Hold`].
+    controller: Kept,
     /// Turno de las acciones de la persona: van de una en una, también
     /// mientras una de ellas espera la respuesta a un diálogo con el
     /// controlador libre. No lo piden las acciones que protegen, ni revocar,
@@ -69,7 +73,7 @@ impl Shared {
     /// `exports` es la carpeta de documentos del sistema, si la hay.
     pub(crate) fn over(controller: Controller, watch: WatchFlag, exports: Option<PathBuf>) -> Self {
         Self {
-            controller: Mutex::new(controller),
+            controller: Kept::new(controller),
             turn: Mutex::new(()),
             gate: Mutex::default(),
             watch,
@@ -159,35 +163,21 @@ impl Shared {
         Ok(hold.release(view))
     }
 
-    /// El controlador para ejecutar una acción. Un candado envenenado por un
-    /// fallo anterior cierra antes que nada el almacén que quedara abierto, y
-    /// solo deja pasar las acciones que protegen (`protective`): bloquear,
-    /// volver al inicio y el borrado de pánico no pueden depender de que lo
-    /// anterior terminara bien. El resto se rechaza, porque el estado de una
-    /// acción que falló a medias no se da por bueno.
-    fn controller_for(&self, protective: bool) -> Result<MutexGuard<'_, Controller>, Rejection> {
-        match self.controller.lock() {
-            Ok(controller) => Ok(controller),
-            Err(poisoned) => {
-                let mut controller = poisoned.into_inner();
-                // También retira la cámara: una acción rechazada aquí no llega
-                // a publicar el permiso que corresponde a su vista.
-                self.close_poisoned(&mut controller);
-                if protective {
-                    Ok(controller)
-                } else {
-                    Err(Rejection::ControllerPoisoned)
-                }
-            }
-        }
-    }
-
     /// El controlador tomado por una acción que contó `entered` revocaciones
     /// al entrar, con el almacén ya cerrado si ha llegado alguna desde
-    /// entonces.
+    /// entonces. Un candado envenenado por un fallo anterior llega con el
+    /// almacén cerrado y solo deja pasar las acciones que protegen
+    /// (`protective`): bloquear, volver al inicio y el borrado de pánico no
+    /// pueden depender de que lo anterior terminara bien. El resto se
+    /// rechaza, porque el estado de una acción que falló a medias no se da
+    /// por bueno; la rechazada suelta su `Hold` sin más, que sale cerrado y
+    /// con la cámara retirada, como cualquier dueño.
     fn hold(&self, entered: u64, protective: bool) -> Result<Hold<'_>, Rejection> {
-        let controller = self.controller_for(protective)?;
-        Ok(Hold::over(self, controller, entered).closed_if_revoked())
+        let hold = Hold::waiting(self, entered);
+        if hold.was_poisoned() && !protective {
+            return Err(Rejection::ControllerPoisoned);
+        }
+        Ok(hold.closed_if_revoked())
     }
 
     /// Pone al día la sesión sin que la interfaz lo pida: el núcleo aplica
@@ -200,19 +190,16 @@ impl Shared {
     /// se retira la cámara.
     ///
     /// No hay revocaciones atrasadas que recoger aquí: cada una la aplicó
-    /// quien tenía el controlador cuando llegó. La que llegue durante esta
-    /// vuelta la aplica la vuelta, como cualquier otro dueño.
+    /// quien tenía el controlador cuando llegó. La vuelta cuenta las
+    /// revocaciones en el mismo tramo de puerta en que prueba el candado:
+    /// la que llegó antes ya cerró y no vuelve a aplicarse a la sesión que
+    /// se abriera después, y la que llegue durante la vuelta la aplica la
+    /// vuelta, como cualquier otro dueño.
     pub(crate) fn settle_when_free(&self) -> bool {
-        let seen = self.revocations();
         #[cfg(test)]
         self.reached(Point::Watching);
-        let mut hold = match self.controller.try_lock() {
-            Ok(controller) => Hold::over(self, controller, seen),
-            Err(TryLockError::Poisoned(poisoned)) => {
-                self.close_poisoned(&mut poisoned.into_inner());
-                return true;
-            }
-            Err(TryLockError::WouldBlock) => return false,
+        let Some(mut hold) = Hold::if_free(self) else {
+            return false;
         };
         let view = hold.controller().view();
         hold.release(view).locked
@@ -255,31 +242,16 @@ impl Shared {
         !hold.release(view).locked && awaited
     }
 
-    /// Cierra lo que quedara abierto en un controlador cuyo candado envenenó
-    /// un fallo anterior: el almacén, y con él el lector y la cámara. El
-    /// fallo se anota una vez por proceso.
-    fn close_poisoned(&self, controller: &mut Controller) {
-        log_controller_poisoned(&self.poison_logged);
-        controller.lock();
-        self.gate().withdraw_camera();
-    }
-
     /// Revoca sin avisar ni registrar: retira la cámara y cierra el almacén.
     /// No espera: con una acción a medias responde `Busy`, y es esa acción
     /// la que lo cierra antes de soltar el controlador.
     ///
     /// Anotar la revocación, retirar la cámara y probar el controlador
-    /// ocurren con la puerta tomada. Quien lo tenga en ese instante no ha
-    /// podido soltarlo sin la puerta, así que al ir a soltarlo ve la
-    /// revocación anotada y cierra ([`hold`]).
+    /// ocurren con la puerta tomada. Quien lo tenga en ese instante no
+    /// puede soltarlo sin la puerta, así que al ir a soltarlo, por donde
+    /// sea, ve la revocación anotada y cierra ([`hold`]).
     pub(crate) fn enforce_lock(&self) -> RevokeLock {
-        let mut gate = self.gate();
-        let seen = gate.revoke();
-        lock_on_revoke(&self.controller, |controller| {
-            // El cierre es trabajo: se hace sin la puerta.
-            drop(gate);
-            Hold::over(self, controller, seen).close();
-        })
+        Hold::revoke(self)
     }
 
     /// Como [`Shared::enforce_lock`], pero si una acción tiene tomado el

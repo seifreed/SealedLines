@@ -1,6 +1,8 @@
 #!/bin/sh
 # Etapa funcional (`scripts/functional.sh`) y paquete Debian en un contenedor Linux aislado;
-# solo se monta código y evidencia sintética.
+# solo se monta código y evidencia sintética. El superusuario del contenedor solo instala
+# paquetes del sistema y Node: compilar, probar y empaquetar lo hace un usuario sin privilegios,
+# porque las pruebas que provocan fallos quitando permisos no comprueban nada como superusuario.
 set -eu
 if ! git diff --quiet || ! git diff --cached --quiet; then
   echo 'Confirma los cambios antes de probar el snapshot del commit.' >&2
@@ -14,7 +16,8 @@ trap 'rm -rf "$snapshot"' EXIT HUP INT TERM
 git archive HEAD > "$snapshot/source.tar"
 docker run -i --rm --name "sealedlines-linux-$$" --memory=6g --cpus=4 \
   -v "$snapshot:/snapshot:ro" -v "$PWD/artifacts/linux:/evidence" \
-  -v sealedlines-linux-cargo:/root/.cargo -v sealedlines-linux-target:/work/target \
+  -v sealedlines-linux-cargo:/cargo -v sealedlines-linux-target:/work/target \
+  -e SEALEDLINES_HOST_UID="$(id -u)" \
   -e SEALEDLINES_REVISION="$(git rev-parse HEAD)" -e SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)" \
   -e SEALEDLINES_SOURCE_DIRTY=false \
   -e CARGO_BUILD_JOBS=2 -e CI=true ubuntu:26.04 bash -se <<'CONTAINER'
@@ -23,6 +26,31 @@ set -o pipefail
 # El guion llega por la entrada estándar: una orden que la leyera se tragaría
 # el resto y el contenedor saldría con 0 sin haberlo ejecutado. Va entero en una
 # función que se llama con la entrada cerrada.
+#
+# Lo que hace el usuario sin privilegios: Rust, dependencias, etapa funcional, paquete y evidencia.
+unprivileged() {
+if [ "$(id -u)" -eq 0 ]; then
+  echo 'La etapa funcional no se ejecuta como superusuario.' >&2
+  exit 1
+fi
+cd /work
+"$downloads/rustup-init" -y --profile minimal --default-toolchain "$rust_version"
+rustup component add clippy rustfmt
+npm ci
+npm --prefix verify ci
+npm --prefix lint ci
+# La misma etapa funcional que `scripts/check.sh`, sin la consulta de dependencias.
+sh scripts/functional.sh
+npm run package -- --bundles deb
+mkdir -p /evidence/interop
+cargo run --locked -p sealedlines-protocol --example interop_generate -- /evidence/interop
+cp target/release/bundle/deb/*.deb /evidence/
+cp artifacts/build.json artifacts/SBOM.cdx.json artifacts/THIRD_PARTY_LICENSES.txt artifacts/license-review.json /evidence/
+(cd /evidence && sha256sum ./*.deb > SHA256SUMS)
+rustc -vV > /evidence/rustc.txt
+node --version > /evidence/node.txt
+cat /etc/os-release > /evidence/os-release.txt
+}
 main() {
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
@@ -48,29 +76,24 @@ downloads=$(mktemp -d)
 curl --proto '=https' --tlsv1.2 -fsSL -o "$downloads/rustup-init" "https://static.rust-lang.org/rustup/archive/$rustup_version/$rust_target/rustup-init"
 echo "$rustup_sum  $downloads/rustup-init" | sha256sum --check --strict
 chmod +x "$downloads/rustup-init"
-"$downloads/rustup-init" -y --profile minimal --default-toolchain "$rust_version"
-export PATH="/root/.cargo/bin:$PATH"
-rustup component add clippy rustfmt
 node_archive="node-v$node_version-linux-$node_arch.tar.xz"
 curl --proto '=https' --tlsv1.2 -fsSL -o "$downloads/$node_archive" "https://nodejs.org/dist/v$node_version/$node_archive"
 echo "$node_sum  $downloads/$node_archive" | sha256sum --check --strict
 tar -xJf "$downloads/$node_archive" -C /usr/local --strip-components=1
-rm -rf "$downloads"
 npm install --global "npm@$npm_version"
-npm ci
-npm --prefix verify ci
-npm --prefix lint ci
-# La misma etapa funcional que `scripts/check.sh`, sin la consulta de dependencias.
-sh scripts/functional.sh
-npm run package -- --bundles deb
-mkdir -p /evidence/interop
-cargo run --locked -p sealedlines-protocol --example interop_generate -- /evidence/interop
-cp target/release/bundle/deb/*.deb /evidence/
-cp artifacts/build.json artifacts/SBOM.cdx.json artifacts/THIRD_PARTY_LICENSES.txt artifacts/license-review.json /evidence/
-(cd /evidence && sha256sum ./*.deb > SHA256SUMS)
-rustc -vV > /evidence/rustc.txt
-node --version > /evidence/node.txt
-cat /etc/os-release > /evidence/os-release.txt
+# El usuario sin privilegios lleva el identificador de quien lanza el guion, para que la
+# evidencia que deja en la carpeta montada sea suya; si lo lanza el superusuario, uno cualquiera.
+builder_uid=$SEALEDLINES_HOST_UID
+if [ "$builder_uid" -eq 0 ]; then builder_uid=1000; fi
+useradd --non-unique --uid "$builder_uid" --create-home --shell /bin/bash builder
+# Los volúmenes de cargo y de `target` pueden venir de una ejecución anterior con otro dueño.
+chown -R builder: /work /cargo "$downloads"
+chown builder: /evidence
+export downloads rust_version
+export HOME=/home/builder CARGO_HOME=/cargo RUSTUP_HOME=/home/builder/.rustup
+export PATH="/cargo/bin:$PATH"
+runuser -u builder -- bash -c "$(declare -f unprivileged); set -euo pipefail; unprivileged"
+rm -rf "$downloads"
 }
 main </dev/null
 exit

@@ -33,9 +33,7 @@ fn log_wipe_refused_by_another_session_is_one_lock_contention() {
 #[test]
 fn log_wipe_residue_is_one_warning_per_file_with_step_and_kind() {
     let _serial = TEST_LOCK.lock();
-    if skipped_as_root() {
-        return;
-    }
+    require_unprivileged();
     let temp = private_temp();
     let (store, _) = populated(temp.path());
     let (result, events) = capture(|| destroy_in_read_only_folder(&store));
@@ -56,9 +54,7 @@ fn log_wipe_residue_is_one_warning_per_file_with_step_and_kind() {
 #[test]
 fn log_wipe_that_clears_an_earlier_residue_is_silent() {
     let _serial = TEST_LOCK.lock();
-    if skipped_as_root() {
-        return;
-    }
+    require_unprivileged();
     let temp = private_temp();
     let (store, _) = populated(temp.path());
     destroy_in_read_only_folder(&store).unwrap_err();

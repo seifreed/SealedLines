@@ -13,7 +13,7 @@ fn demo() -> Action {
 fn reader_does_not_open_with_the_store_locked() {
     let (_temp, root) = scratch();
     let shared = shared_over(root);
-    let mut controller = shared.controller.lock().unwrap();
+    let mut controller = shared.controller.unguarded().lock().unwrap();
     let view = controller.dispatch(Action::ScanStart {}, &NoDialogs);
     assert!(view.error.is_some());
     assert!(!reader_open(&view));
@@ -25,7 +25,7 @@ fn reader_does_not_open_with_the_store_locked() {
 fn screens_other_than_the_reader_do_not_ask_for_the_camera() {
     let (_temp, root) = scratch();
     let shared = shared_over(root);
-    let mut controller = shared.controller.lock().unwrap();
+    let mut controller = shared.controller.unguarded().lock().unwrap();
     assert!(!reader_open(
         &controller.dispatch(Action::Home {}, &NoDialogs)
     ));

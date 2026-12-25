@@ -86,9 +86,9 @@ pub(crate) enum RevokeLock {
     /// Un fallo anterior envenenó el candado; el almacén se cerró igualmente.
     Recovered,
     /// Hay una acción a medias con el controlador tomado. No puede soltarlo
-    /// sin ver esta revocación, así que cierra el almacén antes de hacerlo,
-    /// termine o vaya a preguntar. Ninguna espera a una persona en ese
-    /// estado.
+    /// sin ver esta revocación, así que cierra el almacén antes de hacerlo:
+    /// termine, vaya a preguntar o falle (`session::hold`, que dice también
+    /// la única salvedad). Ninguna espera a una persona en ese estado.
     Busy,
 }
 

@@ -139,16 +139,18 @@ fn empty_viewer(root: &Path) -> PathBuf {
 fn set_duress(store: &Path) {
     configure(store, &secret(REAL), &secret(DURESS), &secret(DURESS)).unwrap();
 }
-/// Como superusuario los permisos no impiden la escritura: la prueba que
-/// depende de ellos se omite y lo dice.
+/// Las pruebas que provocan el fallo de borrado quitando permisos no
+/// comprueban nada como superusuario, que escribe igual: ahí fallan en vez
+/// de pasar en vacío. Quien las lance lo hace con un usuario sin
+/// privilegios, también dentro de un contenedor.
 #[cfg(unix)]
-fn skipped_as_root() -> bool {
+fn require_unprivileged() {
     // SAFETY: `geteuid` no recibe argumentos, no falla y no toca memoria.
-    let root = unsafe { libc::geteuid() } == 0;
-    if root {
-        eprintln!("Como superusuario los permisos no impiden la escritura: prueba omitida");
-    }
-    root
+    let user = unsafe { libc::geteuid() };
+    assert_ne!(
+        user, 0,
+        "como superusuario los permisos no impiden la escritura: ejecuta las pruebas sin privilegios"
+    );
 }
 #[cfg(unix)]
 fn chmod(path: &Path, mode: u32) {

@@ -5,9 +5,7 @@ use sealedlines_diagnostics::testing::{capture, named};
 #[test]
 fn wipe_that_cannot_overwrite_is_reported_and_leaves_the_store_intact() {
     let _serial = TEST_LOCK.lock();
-    if skipped_as_root() {
-        return;
-    }
+    require_unprivileged();
     let temp = private_temp();
     let (store, id) = populated(temp.path());
     let before = std::fs::read(&store).unwrap();
@@ -25,9 +23,7 @@ fn wipe_that_cannot_overwrite_is_reported_and_leaves_the_store_intact() {
 #[test]
 fn wipe_that_cannot_remove_destroys_the_content_and_reports_the_residue() {
     let _serial = TEST_LOCK.lock();
-    if skipped_as_root() {
-        return;
-    }
+    require_unprivileged();
     let temp = private_temp();
     let (store, _) = populated(temp.path());
     let size = std::fs::metadata(&store).unwrap().len();
@@ -52,9 +48,7 @@ fn wipe_that_cannot_remove_destroys_the_content_and_reports_the_residue() {
 #[test]
 fn wipe_repeated_once_the_folder_is_accessible_leaves_no_residue() {
     let _serial = TEST_LOCK.lock();
-    if skipped_as_root() {
-        return;
-    }
+    require_unprivileged();
     let temp = private_temp();
     let (store, _) = populated(temp.path());
     destroy_in_read_only_folder(&store).unwrap_err();
@@ -69,9 +63,7 @@ fn wipe_repeated_once_the_folder_is_accessible_leaves_no_residue() {
 #[test]
 fn wipe_that_cannot_look_into_the_folder_is_not_a_success() {
     let _serial = TEST_LOCK.lock();
-    if skipped_as_root() {
-        return;
-    }
+    require_unprivileged();
     let temp = private_temp();
     let (store, id) = populated(temp.path());
     chmod(temp.path(), 0o000);

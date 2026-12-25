@@ -4,16 +4,53 @@
 //! La puerta es un candado que solo se toma un instante y nunca durante un
 //! trabajo: guarda cuántas revocaciones han llegado y el permiso de cámara.
 //! Quien revoca anota la suya y prueba a tomar el controlador **con la
-//! puerta tomada**; quien tiene el controlador solo puede soltarlo **con la
+//! puerta tomada**; quien tiene el controlador solo lo suelta **con la
 //! puerta tomada** y habiendo aplicado todas las anotadas. Las dos cosas no
 //! se cruzan: o el dueño ve la revocación antes de soltar y cierra él, o ya
 //! ha soltado y quien revoca encuentra el controlador libre y cierra ella.
-//! No hay revocación que se quede sin dueño.
-use super::Shared;
+//!
+//! Qué lo sostiene. El candado del controlador es privado de este archivo
+//! ([`Kept`]): fuera de él solo se obtiene dentro de un [`Hold`], y un
+//! `Hold` no tiene otra forma de dejar de existir que su `Drop`, que suelta
+//! el candado con la puerta tomada y la cuenta al día. Vale para la salida
+//! ordenada ([`Hold::release`]), para un `Hold` soltado sin ella (un
+//! `return`, un `?`, un `drop`) y para el que se deshace porque su dueño
+//! falló: en esos dos casos el `Drop` cierra antes el almacén y retira la
+//! cámara. Vale también con el candado envenenado, que se toma igual.
+//!
+//! Lo único que queda fuera es que falle el propio cierre del almacén
+//! dentro del `Drop`. Si ocurre mientras ya se deshace otro fallo, el
+//! proceso termina, y con él la memoria del almacén. Si ocurre en un `Hold`
+//! soltado sin fallo previo, el candado se suelta envenenado y sin puerta, y
+//! el almacén puede seguir abierto hasta que alguien tome el controlador:
+//! como mucho el vigilante, en su siguiente vuelta.
 #[cfg(test)]
 use super::probe::Point;
+use super::revoke::{RevokeLock, lock_on_revoke};
+use super::{Shared, log_controller_poisoned};
 use sealedlines_desktop::{Controller, Screen, View};
-use std::sync::MutexGuard;
+use std::sync::{Mutex, MutexGuard, TryLockError};
+
+/// El controlador del núcleo tras su candado. El candado no sale de este
+/// archivo: quien quiera el controlador lo recibe en un [`Hold`].
+pub(super) struct Kept {
+    controller: Mutex<Controller>,
+}
+
+impl Kept {
+    pub(super) fn new(controller: Controller) -> Self {
+        Self {
+            controller: Mutex::new(controller),
+        }
+    }
+
+    /// El candado sin protocolo, para que una prueba mire el almacén o
+    /// envenene el candado. El producto no lo compila.
+    #[cfg(test)]
+    pub(super) fn unguarded(&self) -> &Mutex<Controller> {
+        &self.controller
+    }
+}
 
 /// Lo que guarda la puerta.
 #[derive(Default)]
@@ -46,7 +83,9 @@ impl Gate {
         self.revocations
     }
 
-    /// Retira la cámara sin anotar ninguna revocación.
+    /// Retira la cámara sin anotar ninguna revocación, para que una prueba
+    /// vea que la vuelve a conceder quien suelta. El producto no lo compila.
+    #[cfg(test)]
     pub(super) fn withdraw_camera(&mut self) {
         self.reader_open = false;
     }
@@ -56,21 +95,69 @@ impl Gate {
 /// revocación que lo encontró libre.
 ///
 /// `seen` es la cuenta de revocaciones que este dueño tiene por aplicadas.
-/// Se lee **antes** de tomar el controlador, y solo avanza dentro de este
-/// módulo, pegada al cierre del almacén y sin que después se ejecute nada
-/// más que proyectar la vista y soltar. El candado del controlador solo se
-/// suelta en [`Hold::leave`], con la puerta tomada y `seen` al día.
+/// Se lee **antes** de tomar el controlador, o en el mismo tramo de puerta
+/// en que se prueba, y solo avanza dentro de este módulo, pegada al cierre
+/// del almacén y sin que después se ejecute nada más que proyectar la vista
+/// y soltar. El candado del controlador solo se suelta al destruirse el
+/// `Hold`, con la puerta tomada y `seen` al día.
 #[must_use]
 pub(super) struct Hold<'shared> {
     shared: &'shared Shared,
+    // El orden de estos dos campos es el orden en que se sueltan: primero
+    // el controlador y después la puerta que `leave` dejó tomada.
     controller: MutexGuard<'shared, Controller>,
+    leaving: Option<Latch<'shared>>,
     seen: u64,
+    /// El candado estaba envenenado por un fallo anterior.
+    recovered: bool,
 }
 
 impl<'shared> Hold<'shared> {
-    /// El controlador recién tomado por quien, antes de tomarlo, contó
-    /// `seen` revocaciones.
-    pub(super) fn over(
+    /// Espera el controlador para quien, antes de pedirlo, contó `seen`
+    /// revocaciones. Un candado envenenado se toma igual, con el almacén
+    /// ya cerrado ([`Hold::was_poisoned`]).
+    pub(super) fn waiting(shared: &'shared Shared, seen: u64) -> Self {
+        match shared.controller.controller.lock() {
+            Ok(controller) => Self::over(shared, controller, seen),
+            Err(poisoned) => Self::recovered(shared, poisoned.into_inner(), seen),
+        }
+    }
+
+    /// El controlador, si está libre, con la cuenta de revocaciones de este
+    /// instante: contar y probar ocurren en el mismo tramo de puerta, así
+    /// que ninguna revocación cae entre las dos cosas. Es como lo toma el
+    /// vigilante, que no tiene nada anterior que aplicar.
+    pub(super) fn if_free(shared: &'shared Shared) -> Option<Self> {
+        let gate = shared.gate();
+        let seen = gate.revocations;
+        let taken = match shared.controller.controller.try_lock() {
+            Ok(controller) => Ok(controller),
+            Err(TryLockError::Poisoned(poisoned)) => Err(poisoned.into_inner()),
+            Err(TryLockError::WouldBlock) => return None,
+        };
+        // Cerrar un controlador envenenado es trabajo: sin la puerta.
+        drop(gate);
+        Some(match taken {
+            Ok(controller) => Self::over(shared, controller, seen),
+            Err(controller) => Self::recovered(shared, controller, seen),
+        })
+    }
+
+    /// Anota una revocación, retira la cámara y prueba el controlador, todo
+    /// con la puerta tomada. Si está libre, o envenenado, cierra el almacén
+    /// y lo suelta como cualquier dueño; si lo tiene otro, responde `Busy`
+    /// y es ese otro quien cierra al soltar.
+    pub(super) fn revoke(shared: &'shared Shared) -> RevokeLock {
+        let mut gate = shared.gate();
+        let seen = gate.revoke();
+        lock_on_revoke(&shared.controller.controller, |controller| {
+            // El cierre es trabajo: se hace sin la puerta.
+            drop(gate);
+            Self::over(shared, controller, seen).close();
+        })
+    }
+
+    fn over(
         shared: &'shared Shared,
         controller: MutexGuard<'shared, Controller>,
         seen: u64,
@@ -78,8 +165,31 @@ impl<'shared> Hold<'shared> {
         Self {
             shared,
             controller,
+            leaving: None,
             seen,
+            recovered: false,
         }
+    }
+
+    /// El controlador sacado de un candado que envenenó un fallo anterior:
+    /// antes que nada se cierra lo que quedara abierto, y el fallo se anota
+    /// una vez por proceso. La cámara la retira la salida de este dueño.
+    fn recovered(
+        shared: &'shared Shared,
+        controller: MutexGuard<'shared, Controller>,
+        seen: u64,
+    ) -> Self {
+        log_controller_poisoned(&shared.poison_logged);
+        let mut hold = Self::over(shared, controller, seen);
+        hold.recovered = true;
+        hold.controller.lock();
+        hold
+    }
+
+    /// El candado estaba envenenado: el almacén ya está cerrado, y el
+    /// estado de la acción que falló a medias no se da por bueno.
+    pub(super) fn was_poisoned(&self) -> bool {
+        self.recovered
     }
 
     /// Cierra el almacén si ha llegado alguna revocación desde que este
@@ -108,9 +218,8 @@ impl<'shared> Hold<'shared> {
             }
             #[cfg(test)]
             self.shared.reached(Point::Leaving);
-            match self.leave(reader_open(&view)) {
-                Ok(()) => return view,
-                Err(still_held) => self = still_held,
+            if self.leave(reader_open(&view)) {
+                return view;
             }
         }
     }
@@ -158,20 +267,71 @@ impl<'shared> Hold<'shared> {
         }
     }
 
-    /// Suelta el controlador si no queda ninguna revocación por aplicar, y
-    /// deja la cámara como diga `camera`. Mirar, publicar y soltar ocurren
-    /// con la puerta tomada: una revocación o llegó antes, y se devuelve el
-    /// controlador sin soltar para aplicarla, o llega después y lo encuentra
-    /// libre, con su retirada de la cámara posterior a esta publicación.
-    fn leave(self, camera: bool) -> Result<(), Self> {
+    /// Deja el controlador listo para soltarse si no queda ninguna
+    /// revocación por aplicar, con la cámara como diga `camera`. Mirar y
+    /// publicar ocurren con la puerta tomada, y la puerta se queda tomada
+    /// hasta que el `Hold` se destruye y suelta el controlador: una
+    /// revocación o llegó antes, y aquí se responde que no para aplicarla, o
+    /// llega después y lo encuentra libre, con su retirada de la cámara
+    /// posterior a esta publicación. Tras un sí no se hace nada más con este
+    /// `Hold`: la puerta sigue tomada.
+    fn leave(&mut self, camera: bool) -> bool {
         let mut gate = self.shared.gate();
         if gate.revocations != self.seen {
-            drop(gate);
-            return Err(self);
+            return false;
         }
         gate.reader_open = camera;
-        drop(self.controller);
-        Ok(())
+        self.leaving = Some(Latch {
+            _gate: gate,
+            #[cfg(test)]
+            shared: self.shared,
+        });
+        true
+    }
+
+    /// La salida de un `Hold` que nadie soltó con [`Hold::release`]: su
+    /// dueño falló o volvió sin hacerlo. No hay vista que publicar, así que
+    /// se cierra el almacén, se aplican las revocaciones llegadas y la
+    /// cámara queda retirada.
+    fn abandon(&mut self) {
+        self.controller.lock();
+        loop {
+            self.catch_up();
+            #[cfg(test)]
+            self.shared.reached(Point::Leaving);
+            if self.leave(false) {
+                return;
+            }
+        }
+    }
+}
+
+/// El único sitio donde se suelta el candado del controlador. Si
+/// [`Hold::leave`] no dejó la puerta tomada, lo hace aquí
+/// [`Hold::abandon`]; después se sueltan los campos en su orden, el
+/// controlador antes que la puerta.
+impl Drop for Hold<'_> {
+    fn drop(&mut self) {
+        if self.leaving.is_none() {
+            self.abandon();
+        }
+    }
+}
+
+/// La puerta que [`Hold::leave`] dejó tomada hasta que el controlador se
+/// suelte. Es el último campo de su `Hold` en soltarse.
+struct Latch<'shared> {
+    _gate: MutexGuard<'shared, Gate>,
+    #[cfg(test)]
+    shared: &'shared Shared,
+}
+
+/// Solo en pruebas: avisa cuando la puerta va a soltarse, para que una
+/// prueba compruebe que el controlador ya está libre en ese instante.
+#[cfg(test)]
+impl Drop for Latch<'_> {
+    fn drop(&mut self) {
+        self.shared.reached(Point::Unlatching);
     }
 }
 
