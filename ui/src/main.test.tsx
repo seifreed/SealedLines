@@ -1,7 +1,17 @@
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
+// Sin desmontar, el trabajo que React deja programado corre cuando ya no hay ventana.
+async function start(): Promise<void> {
+  const { mounted } = await import("./main");
+  unmount = () => act(() => mounted.unmount());
+}
+
+let unmount: (() => void) | undefined;
+
 afterEach(() => {
+  unmount?.();
+  unmount = undefined;
   document.body.replaceChildren();
   vi.resetModules();
 });
@@ -10,7 +20,7 @@ it("el arranque monta la aplicación en el elemento raíz", async () => {
   const root = document.createElement("div");
   root.id = "root";
   document.body.append(root);
-  await import("./main");
+  await start();
   await screen.findByRole("heading", { level: 1 });
   expect(root.childElementCount).toBeGreaterThan(0);
 });
@@ -26,7 +36,7 @@ it("el arranque elige el idioma del sistema si la interfaz lo tiene", async () =
   const root = document.createElement("div");
   root.id = "root";
   document.body.append(root);
-  await import("./main");
+  await start();
   await screen.findByRole("combobox", { name: "Lingua" });
   expect(document.documentElement.lang).toBe("gl");
   vi.restoreAllMocks();

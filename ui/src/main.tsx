@@ -9,13 +9,15 @@ installGlobalReporting();
 // React escribiría el error completo en la consola: aquí solo se anota el tipo.
 const root = document.getElementById("root");
 if (!root) throw new Error("Falta el elemento raíz de la interfaz");
-createRoot(root, {
+// Se exporta para que quien la monta pueda desmontarla; las pruebas lo hacen al terminar.
+export const mounted = createRoot(root, {
   onCaughtError: () => undefined,
   onUncaughtError: () => {
     reportUiError("unhandled_error");
   },
   onRecoverableError: () => undefined,
-}).render(
+});
+mounted.render(
   <I18nProvider locale={detectLocale(navigator.languages)}>
     <ErrorBoundary onError={() => reportUiError("render")}>
       <App />
