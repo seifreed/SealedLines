@@ -140,6 +140,21 @@ struct ScanRequestTests {
 
         #expect(stage.state.screen == .scan)
     }
+
+    /// Contestada una pregunta, se puede volver a preguntar: si el sistema
+    /// sigue sin tener respuesta, la persona no se queda sin poder leer.
+    @Test func onceAnsweredTheQuestionCanBeAskedAgain() {
+        let request = request()
+        request.start()
+        stage.openAndVerify()
+        // La respuesta llega atrasada y el sistema sigue diciendo que no la hay.
+        access.pending.removeFirst()(false)
+        #expect(access.pending.isEmpty)
+
+        request.start()
+
+        #expect(access.pending.count == 1)
+    }
 }
 
 @MainActor

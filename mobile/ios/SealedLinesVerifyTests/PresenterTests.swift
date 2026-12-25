@@ -5,6 +5,29 @@ import Testing
 
 /// El estado de la aplicación con hilos de pega: cada orden de llegada de los
 /// resultados, sin interfaz y sin núcleo.
+/// El contador de peticiones de la sesión del núcleo.
+@Suite("Peticiones")
+struct RequestsTests {
+    @Test func requestsAreCountedOneByOneFromNone() {
+        let requests = Requests()
+
+        #expect(requests.current() == 0)
+        #expect(requests.next() == 1)
+        #expect(requests.next() == 2)
+        #expect(requests.current() == 2)
+    }
+
+    /// Un estado recién creado, sin pedir nada, es el de la sesión todavía sin
+    /// peticiones: es el vigente.
+    @MainActor
+    @Test func stateThatHasAskedNothingIsTheOneInForce() {
+        let stage = Stage()
+
+        #expect(stage.presenter.state.ticket == stage.requests.current())
+        #expect(stage.presenter.state == .home(0, .none))
+    }
+}
+
 @MainActor
 @Suite("Estado de la aplicación")
 struct PresenterTests {

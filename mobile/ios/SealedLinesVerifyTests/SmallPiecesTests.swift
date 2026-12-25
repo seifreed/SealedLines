@@ -73,6 +73,19 @@ struct CameraGateTests {
 
 @Suite("Tamaño de imagen de la cámara")
 struct CaptureSizeTests {
+    /// Los tamaños son los de los ajustes de la cámara que llevan su nombre.
+    @Test func sizesAreTheOnesOfTheirCameraPresets() {
+        #expect(CaptureSize.allCases.map(\.width) == [1920, 1280, 640, 352])
+        #expect(CaptureSize.allCases.map(\.height) == [1080, 720, 480, 288])
+        #expect(CaptureSize.allCases.map(\.pixels) == [2_073_600, 921_600, 307_200, 101_376])
+    }
+
+    @Test func imageOfOnePixelFitsAndOneWithoutASideDoesNot() {
+        #expect(CaptureSize.fits(width: 1, height: 1, pixelLimit: 1))
+        #expect(!CaptureSize.fits(width: 0, height: 1, pixelLimit: 1))
+        #expect(!CaptureSize.fits(width: 1, height: 0, pixelLimit: 1))
+    }
+
     @Test func theLargestSizeTheCoreAdmitsIsChosen() {
         #expect(CaptureSize.pick(pixelLimit: 1_000_000) { _ in true } == .hd1280x720)
         #expect(CaptureSize.pick(pixelLimit: 1920 * 1080) { _ in true } == .hd1920x1080)
@@ -109,6 +122,8 @@ struct FormatTests {
         #expect(Format.fill("%@ y %@.", ["uno", "dos"]) == "uno y dos.")
         #expect(Format.fill("%lld de %ld", ["1", "8"]) == "1 de 8")
         #expect(Format.fill("%2$s antes que %1$s", ["a", "b"]) == "b antes que a")
+        // Un hueco con posición no gasta el turno de los que no la llevan.
+        #expect(Format.fill("%2$s y %s", ["a", "b"]) == "b y a")
     }
 
     @Test func percentIsWrittenAsIs() {
@@ -119,6 +134,8 @@ struct FormatTests {
 
     @Test func holeThatCannotBeFilledIsLeftWrittenAndNothingFails() {
         #expect(Format.fill("%3$s", ["a"]) == "%3$s")
+        // Un número sin `$` no es una posición: el hueco no se entiende.
+        #expect(Format.fill("%1ds", ["a"]) == "%1ds")
         #expect(Format.fill("%s y %s", ["a"]) == "a y %s")
         #expect(Format.fill("%0$s", ["a"]) == "%0$s")
         #expect(Format.fill("%q", ["a"]) == "%q")
@@ -216,6 +233,14 @@ struct CatalogTests {
         #expect(texts.text(.scanProgress, "3", "8") == "Tramas recibidas: 3 de 8")
         #expect(texts.text(.errorCode, "PROTO_FORMAT") == "Código: PROTO_FORMAT")
         #expect(texts.marked("U+202E") == "carácter invisible U+202E")
+    }
+
+    /// Un plural escrito sin reglas de la plataforma se rellena como cualquier
+    /// otro texto: un hueco para el que no hay valor se queda escrito.
+    @Test func pluralWithoutRulesOfThePlatformIsFilledLikeAnyOtherText() {
+        let texts = catalog([.linesSummaryRevealed: "%1$d de %2$d a la vista"])
+
+        #expect(texts.plural(.linesSummaryRevealed, 3) == "3 de %2$d a la vista")
     }
 
     @Test func pluralsFollowTheRulesOfTheLanguage() {
