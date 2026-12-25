@@ -283,6 +283,7 @@ VoiceOver (Ajustes > Accesibilidad > VoiceOver):
 - [ ] Un carácter señalado se lee como «carácter invisible» con su código. Resultado:
 - [ ] El resultado del cotejo se anuncia al pulsar **Cotejar**. Resultado:
 - [ ] Con el texto al tamaño máximo (Ajustes > Accesibilidad > Pantalla y tamaño del texto), nada se corta ni se solapa. Pantalla y texto afectados:
+- [ ] Con la aplicación abierta, al cambiar el tamaño del texto (Centro de control o Ajustes) los botones crecen sin relanzarla; al tamaño máximo, **Leer códigos con la cámara** se ve entero, en varias líneas centradas dentro del botón, y **Cotejar** se ve apagado mientras no hay nada escrito, en claro y en oscuro. Resultado:
 
 Idiomas:
 
