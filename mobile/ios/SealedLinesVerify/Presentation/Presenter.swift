@@ -192,7 +192,8 @@ final class Presenter {
         guard current(ticket), state.screen == .scan else {
             return
         }
-        if let report = event.report, event.status == .complete {
+        // Solo el envío completo trae veredicto.
+        if let report = event.report {
             show(state.result(report))
         } else if !event.sameProgress(state.progress) {
             // La misma trama vista otra vez no trae nada nuevo que pintar ni que anunciar.
@@ -200,9 +201,10 @@ final class Presenter {
         }
     }
 
-    /// El resultado solo vale para la referencia que sigue escrita.
+    /// El resultado solo vale para la referencia que sigue escrita, que solo
+    /// hay con una entrega comprobada a la vista.
     private func compared(_ ticket: Int64, _ reference: String, _ result: Comparison) {
-        if current(ticket), state.verified, state.reference == reference {
+        if current(ticket), state.reference == reference {
             show(state.compared(result))
         }
     }
@@ -221,8 +223,8 @@ final class CoreWorker: @unchecked Sendable {
 
     private let engine: Engine
     private let requests: Requests
-    /// Lectura que ya dio su veredicto. Solo en el hilo del núcleo.
-    private var finishedScan: Int64 = -1
+    /// Lectura que ya dio su veredicto; `nil` si ninguna. Solo en el hilo del núcleo.
+    private var finishedScan: Int64?
 
     init(engine: Engine, requests: Requests) {
         self.engine = engine

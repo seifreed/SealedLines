@@ -284,6 +284,19 @@ struct PresenterTests {
         #expect(presenter.pixelLimit == FakeEngine.pixelLimit)
     }
 
+    /// El progreso de una lectura que llega cuando ya se ha empezado otra no
+    /// es de la que está en pantalla.
+    @Test func progressOfAReadingAlreadyReplacedByAnotherIsNotPainted() {
+        let first = stage.scanning()
+        presenter.frame(first, width: 1, height: 1, luma: Data([0]))
+
+        presenter.scan()
+        stage.settle()
+
+        #expect(stage.state.screen == .scan && stage.state.ticket != first)
+        #expect(stage.state.progress == .waiting)
+    }
+
     @Test func sameProgressSeenAgainIsNotPaintedAgain() {
         presenter.attach(stage.screen)
         let ticket = stage.scanning()
