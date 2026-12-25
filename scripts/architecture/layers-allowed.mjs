@@ -44,7 +44,7 @@ const STANDARD_TYPES = words(`
 /** Miembros de esos tipos: recorrer, buscar y transformar colecciones y textos. */
 const STANDARD_MEMBERS = words(`
   allSatisfy append contains count drop dropFirst enumerated filter first firstIndex flatMap
-  forEach hasPrefix index indices init isEmpty keys lowerBound lowercased map prefix range
+  forEach hasPrefix index indices init isEmpty isNumber keys lowerBound lowercased map prefix range
   rawValue self sorted split success unicodeScalars upperBound utf16 utf8
 `);
 
