@@ -246,26 +246,16 @@ struct PlatformTests {
     }
 
     #if targetEnvironment(simulator)
-        /// El simulador no tiene cámara: la lectura lo dice una sola vez y no falla.
-        @Test func deviceWithoutACameraSaysSoOnce() async throws {
-            let failures = Failures()
+        /// El simulador no tiene cámara, y la cámara por omisión de una lectura
+        /// es la del dispositivo: no hay imagen que enseñar. Lo que la lectura
+        /// dice entonces se prueba en `CameraPiecesTests`.
+        @Test func readingOfADeviceWithoutACameraHasNoPreview() {
             let camera = DeviceCamera(
                 pixelLimit: 1_000_000, coreQueue: AppServices.shared.coreQueue,
-                listener: CameraListener(
-                    frame: { _, _, _ in failures.count += 100 }, unavailable: { failures.count += 1 }))
+                listener: CameraListener(frame: { _, _, _ in }, unavailable: {}))
 
+            #expect(DeviceCamera.back() == nil)
             #expect(camera.makePreview() == nil)
-            camera.start()
-            camera.start()
-            camera.stop()
-            camera.stop()
-            try await Task.sleep(for: .milliseconds(200))
-
-            #expect(failures.count == 1)
         }
     #endif
-
-    final class Failures: @unchecked Sendable {
-        var count = 0
-    }
 }

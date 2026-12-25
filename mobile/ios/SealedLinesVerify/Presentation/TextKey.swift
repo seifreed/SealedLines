@@ -82,7 +82,4 @@ enum TextKey: String, CaseIterable, Sendable {
     case noticeQrDigest = "notice_qr_digest"
     case noticeQrImage = "notice_qr_image"
     case noticeUnknown = "notice_unknown"
-
-    /// Claves que se resuelven por cantidad (plurales), con un número.
-    static let plurals: Set<TextKey> = [.linesSummaryRevealed, .linesSummaryPrivate]
 }
