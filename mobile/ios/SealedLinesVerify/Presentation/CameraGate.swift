@@ -2,8 +2,8 @@
 /// pantalla de lectura delante, y cada lectura tiene la suya. Sin clases de la
 /// plataforma; quien la usa abre y cierra el dispositivo.
 struct CameraGate {
-    private var on = false
-    private var ticket: Int64 = 0
+    /// Identificador de la lectura que tiene la cámara encendida; `nil` si está apagada.
+    private var lit: Int64?
 
     /// La lectura de `state` necesita cámara ahora.
     private static func reading(_ state: ViewState, _ foreground: Bool) -> Bool {
@@ -13,20 +13,19 @@ struct CameraGate {
     /// `true` si hay que soltar la cámara encendida: ya no se lee, la
     /// aplicación no está delante o la lectura es otra.
     mutating func release(_ state: ViewState, foreground: Bool) -> Bool {
-        if !on || (Self.reading(state, foreground) && ticket == state.ticket) {
+        if lit == nil || (Self.reading(state, foreground) && lit == state.ticket) {
             return false
         }
-        on = false
+        lit = nil
         return true
     }
 
     /// `true` si hay que encender una cámara para la lectura de `state`.
     mutating func acquire(_ state: ViewState, foreground: Bool) -> Bool {
-        if on || !Self.reading(state, foreground) {
+        if lit != nil || !Self.reading(state, foreground) {
             return false
         }
-        on = true
-        ticket = state.ticket
+        lit = state.ticket
         return true
     }
 }
