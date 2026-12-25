@@ -100,7 +100,6 @@ private struct PressedButton: UIViewRepresentable {
         context.coordinator.action = action
         var look = prominent ? UIButton.Configuration.borderedProminent() : .tinted()
         look.title = title
-        look.titleAlignment = .center
         look.buttonSize = .large
         look.baseBackgroundColor = prominent ? Theme.brandColor : Theme.brandTextColor
         look.baseForegroundColor = prominent ? .white : Theme.brandTextColor

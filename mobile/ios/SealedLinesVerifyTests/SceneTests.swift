@@ -527,6 +527,18 @@ struct MountedTests {
             return window
         }
 
+        /// La misma pantalla en una ventana de la escena: solo en una así un
+        /// campo puede tener el teclado.
+        private func scenic() throws -> UIWindow {
+            let window = UIWindow(windowScene: try Mounted.scene())
+            window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+            window.rootViewController = UIHostingController(
+                rootView: RootView(shell: mounted.shell, previews: { _ in nil }))
+            window.isHidden = false
+            window.makeKey()
+            return window
+        }
+
         // MARK: - Botones
 
         /// Undécima auditoría, menor 4: cada botón se pulsa en la pantalla
@@ -580,6 +592,47 @@ struct MountedTests {
             #expect(mounted.shell.state.comparison.status == .matched)
         }
 
+        /// El botón principal lleva el color de la marca con el texto en
+        /// blanco, y el secundario el color de la marca en el texto; los dos,
+        /// con el tamaño grande del sistema, ocupan el ancho de la página.
+        @Test func buttonsOfTheHomeScreenCarryTheColoursOfTheBrand() async throws {
+            let window = window()
+            defer { window.isHidden = true }
+            let open = mounted.shell.catalog.text(.openFile)
+            let scan = mounted.shell.catalog.text(.scanCodes)
+            try await Mounted.painted(window) { Mounted.button(scan, in: window).map { $0.bounds.width > 0 } == true }
+            let main = try #require(Mounted.button(open, in: window)?.configuration)
+            let other = try #require(Mounted.button(scan, in: window)?.configuration)
+
+            #expect(main.baseBackgroundColor == Theme.brandColor && main.baseForegroundColor == .white)
+            #expect(
+                other.baseBackgroundColor == Theme.brandTextColor && other.baseForegroundColor == Theme.brandTextColor)
+            #expect(main.buttonSize == .large && other.buttonSize == .large)
+            #expect(main.background.backgroundColor != other.background.backgroundColor)
+            for title in [open, scan] {
+                let button = try #require(Mounted.button(title, in: window))
+                #expect(button.bounds.width == 350 && button.bounds.height == 52)
+                #expect(button.contentCompressionResistancePriority(for: .horizontal) == .defaultLow)
+            }
+        }
+
+        /// El inicio enseña que trabaja mientras lee un archivo, y solo entonces;
+        /// y ofrece elegir idioma cuando la aplicación trae alguno.
+        @Test func homeShowsItIsWorkingOnlyWhileItIsAndOffersTheLanguages() async throws {
+            let window = window()
+            defer { window.isHidden = true }
+            let system = mounted.shell.catalog.text(.languageSystem)
+            try await Mounted.painted(window) { Mounted.button(system, in: window) != nil }
+            #expect(Mounted.find(UIActivityIndicatorView.self, in: window).isEmpty)
+
+            mounted.stage.presenter.open(FakeSource())
+            #expect(mounted.shell.state.notice == .working)
+            try await Mounted.painted(window) { !Mounted.find(UIActivityIndicatorView.self, in: window).isEmpty }
+
+            mounted.shell.home()
+            try await Mounted.painted(window) { Mounted.find(UIActivityIndicatorView.self, in: window).isEmpty }
+        }
+
         /// Lo que cuenta la prueba del botón que cambia de acción.
         @MainActor
         @Observable
@@ -597,6 +650,40 @@ struct MountedTests {
                     .id("fijo")
                 Text(verbatim: String(counter.step))
             }
+        }
+
+        /// Un campo cuyo destino depende de un valor que cambia.
+        struct Retyping: View {
+            let counter: Counter
+
+            var body: some View {
+                ReferenceField(
+                    text: "", label: "campo",
+                    typed: { [counter, step = counter.step] _ in counter.pressed.append(step) },
+                    done: { [counter, step = counter.step] in counter.pressed.append(-step) })
+                Text(verbatim: String(counter.step))
+            }
+        }
+
+        /// El campo entrega lo escrito, y «Hecho», a quien la vista le dice
+        /// ahora, no a quien le dijo al crearlo.
+        @Test func fieldHandsWhatIsTypedToWhoeverItsViewSaysNow() async throws {
+            let counter = Counter()
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+            window.rootViewController = UIHostingController(rootView: Retyping(counter: counter))
+            window.isHidden = false
+            defer { window.isHidden = true }
+            try await Mounted.painted(window) { !Mounted.find(UITextField.self, in: window).isEmpty }
+            let field = try #require(Mounted.find(UITextField.self, in: window).first)
+            field.sendActions(for: .editingChanged)
+            #expect(counter.pressed == [1])
+
+            counter.step = 2
+            try await Mounted.settled(window, rounds: 20)
+
+            field.sendActions(for: .editingChanged)
+            _ = field.delegate?.textFieldShouldReturn?(field)
+            #expect(counter.pressed == [1, 2, -2])
         }
 
         /// El botón es el mismo al repintar la vista, y ejecuta la acción que
@@ -773,6 +860,9 @@ struct MountedTests {
 
             #expect(
                 Mounted.find(SensitiveTextView.self, in: window).map(\.text) == ["Si haces eso, no vuelvas mañana."])
+            // El texto ocupa el ancho de la página y el alto que necesita.
+            let text = try #require(Mounted.find(SensitiveTextView.self, in: window).first)
+            #expect(text.bounds.width == 350 && text.bounds.height >= text.font.map(\.lineHeight) ?? 1000)
             #expect(Mounted.find(UITextField.self, in: window).count == 1)
         }
 
@@ -828,17 +918,41 @@ struct MountedTests {
             #expect(mounted.shell.state.reference == "abc" && mounted.shell.state.canCompare)
         }
 
-        /// «Hecho» en el teclado coteja lo escrito, como el botón.
-        @Test func doneOnTheKeyboardComparesWhatIsWritten() async throws {
-            let window = window()
+        /// Lo escrito vuelve del estado al campo sin tocarlo: el cursor se
+        /// queda donde la persona lo tiene.
+        @Test func whatIsTypedComesBackToTheFieldWithoutMovingTheCursor() async throws {
+            let window = try scenic()
             defer { window.isHidden = true }
             mounted.stage.openAndVerify()
             try await Mounted.painted(window) { !Mounted.find(UITextField.self, in: window).isEmpty }
             let field = try #require(Mounted.find(UITextField.self, in: window).first)
+            try #require(field.becomeFirstResponder())
+            defer { field.resignFirstResponder() }
+            field.text = "abcd"
+            let middle = try #require(field.position(from: field.beginningOfDocument, offset: 1))
+            field.selectedTextRange = field.textRange(from: middle, to: middle)
+
+            field.sendActions(for: .editingChanged)
+            try await Mounted.settled(window, rounds: 20)
+
+            #expect(mounted.shell.state.reference == "abcd")
+            let cursor = try #require(field.selectedTextRange)
+            #expect(field.offset(from: field.beginningOfDocument, to: cursor.start) == 1)
+        }
+
+        /// «Hecho» en el teclado coteja lo escrito, como el botón, y lo guarda.
+        @Test func doneOnTheKeyboardComparesWhatIsWritten() async throws {
+            let window = try scenic()
+            defer { window.isHidden = true }
+            mounted.stage.openAndVerify()
+            try await Mounted.painted(window) { !Mounted.find(UITextField.self, in: window).isEmpty }
+            let field = try #require(Mounted.find(UITextField.self, in: window).first)
+            try #require(field.becomeFirstResponder())
             field.text = "abc"
             field.sendActions(for: .editingChanged)
 
             #expect(field.delegate?.textFieldShouldReturn?(field) == true)
+            #expect(!field.isFirstResponder)
             mounted.stage.settle()
 
             #expect(mounted.stage.engine.calls.last == "compare abc")

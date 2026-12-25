@@ -147,19 +147,19 @@ export const ALLOWS = {
   accessibilityLabel accessibilityLanguage accessibilitySpeechLanguage addAttributes addTarget
   adjustsFontForContentSizeCategory alignment asciiCapable aspectRatio autocapitalizationType
   autocorrectionType background backgroundColor baseBackgroundColor baseForegroundColor
-  baseWritingDirection black bold borderStyle borderedProminent buttonSize callout clear
+  black bold borderStyle borderedProminent buttonSize callout clear
   clearButtonMode clipShape configuration coordinator dark data defaultLow delegate disabled
   dynamicTypeSize editingChanged environment escape fileImporter firstTextBaseline fit font
   foregroundColor foregroundStyle greatestFiniteMagnitude headline horizontal identifier
   ignoresSafeArea infinity inlinePredictionType interactively isEnabled isFinite isHeader
   isImage keyboardType large leading lineFragmentPadding medium menu monospaced
-  monospacedSystemFont natural no onChange padding paragraphStyle pickerStyle post
+  monospacedSystemFont no onChange padding paragraphStyle pickerStyle post
   preferredFont primaryActionTriggered red regular required resignFirstResponder returnKeyType
   roundedRect scaledFont scrollDismissesKeyboard secondary semibold
   setContentCompressionResistancePriority setContentHuggingPriority size smartDashesType
   smartInsertDeleteType smartQuotesType some speechSpellsOutCharacters spellCheckingType
-  standardEdit subheadline substring systemBackground tag textContentType tinted title2 title3
-  titleAlignment titleTextAttributesTransformer top userInterfaceStyle vertical weight
+  standardEdit subheadline substring systemBackground tag tinted title2 title3
+  titleTextAttributesTransformer top userInterfaceStyle vertical weight
   whileEditing white writingToolsBehavior zero
 `),
   },

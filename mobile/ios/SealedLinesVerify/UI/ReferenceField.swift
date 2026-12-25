@@ -28,7 +28,6 @@ struct ReferenceField: UIViewRepresentable {
         field.smartDashesType = .no
         field.smartInsertDeleteType = .no
         field.inlinePredictionType = .no
-        field.textContentType = nil
         field.keyboardType = .asciiCapable
         field.returnKeyType = .done
         field.clearButtonMode = .whileEditing

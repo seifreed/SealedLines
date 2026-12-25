@@ -22,18 +22,12 @@ extension Shown {
     }
 
     /// El texto con sus códigos resaltados, para una vista de texto de UIKit.
-    /// La dirección de cada párrafo la decide su propio texto.
+    /// La dirección de cada párrafo la decide su propio texto: no se le da
+    /// estilo de párrafo, y el de la plataforma es el natural.
     func attributedText() -> NSAttributedString {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.baseWritingDirection = .natural
-        paragraph.alignment = .natural
         let result = NSMutableAttributedString(
             string: painted,
-            attributes: [
-                .font: UIFont.preferredFont(forTextStyle: .body),
-                .foregroundColor: UIColor.label,
-                .paragraphStyle: paragraph,
-            ])
+            attributes: [.font: UIFont.preferredFont(forTextStyle: .body), .foregroundColor: UIColor.label])
         let code = UIFontMetrics(forTextStyle: .body)
             .scaledFont(for: .monospacedSystemFont(ofSize: 16, weight: .regular))
         for mark in marks {
@@ -57,7 +51,6 @@ struct SensitiveText: UIViewRepresentable {
     }
 
     func updateUIView(_ view: SensitiveTextView, context: Context) {
-        view.copied = copy
         view.show(shown)
     }
 
@@ -81,19 +74,17 @@ struct SensitiveText: UIViewRepresentable {
 final class SensitiveTextView: UITextView {
     private var shown: Shown?
     /// Recibe lo que la persona copia, sin los aislantes que solo sirven para pintar.
-    var copied: (String) -> Void
+    private let copied: (String) -> Void
 
     init(copy: @escaping (String) -> Void) {
         copied = copy
         super.init(frame: .zero, textContainer: nil)
         isEditable = false
-        isSelectable = true
         isScrollEnabled = false
         backgroundColor = .clear
         textContainerInset = .zero
         textContainer.lineFragmentPadding = 0
         adjustsFontForContentSizeCategory = true
-        dataDetectorTypes = []
         textDragInteraction?.isEnabled = false
         if #available(iOS 18.0, *) {
             writingToolsBehavior = .none
@@ -106,6 +97,8 @@ final class SensitiveTextView: UITextView {
         nil
     }
 
+    /// Pinta el texto. Si ya es el que está pintado no lo toca: volver a
+    /// escribirlo deshace lo que la persona tenga seleccionado.
     func show(_ next: Shown) {
         guard next != shown else {
             return

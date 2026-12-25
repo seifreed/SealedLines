@@ -66,6 +66,9 @@ struct PlatformTests {
 
         #expect(!view.isEditable && view.isSelectable && !view.isScrollEnabled)
         #expect(view.dataDetectorTypes.isEmpty)
+        if #available(iOS 18.0, *) {
+            #expect(view.writingToolsBehavior == .none)
+        }
         #expect(view.textDragInteraction?.isEnabled != true)
         view.selectAll(nil)
         #expect(view.canPerformAction(#selector(UIResponderStandardEditActions.copy(_:)), withSender: nil))
@@ -178,6 +181,40 @@ struct PlatformTests {
         #expect(UIPasteboard.general.string == "texto sintético")
     }
 
+    /// La vista no pone márgenes ni fondo propios, su letra sigue al tamaño
+    /// elegido y cede el ancho antes que desbordar la página.
+    @Test func itIsPaintedWithoutMarginsOfItsOwnAndFollowsTheChosenTextSize() throws {
+        let view = view()
+        let painted = try #require(view.attributedText)
+
+        #expect(view.backgroundColor == .clear)
+        #expect(view.textContainerInset == .zero && view.textContainer.lineFragmentPadding == 0)
+        #expect(view.adjustsFontForContentSizeCategory)
+        #expect(view.contentCompressionResistancePriority(for: .horizontal) == .defaultLow)
+        #expect(painted.attribute(.font, at: 0, effectiveRange: nil) as? UIFont == .preferredFont(forTextStyle: .body))
+        #expect(
+            painted.attribute(.font, at: 4, effectiveRange: nil) as? UIFont
+                == UIFontMetrics(forTextStyle: .body)
+                .scaledFont(for: .monospacedSystemFont(ofSize: 16, weight: .regular)))
+        // Sin estilo de párrafo: la dirección y la alineación son las del propio texto.
+        #expect(painted.attribute(.paragraphStyle, at: 0, effectiveRange: nil) == nil)
+        #expect(NSParagraphStyle.default.baseWritingDirection == .natural)
+        #expect(NSParagraphStyle.default.alignment == .natural)
+    }
+
+    /// Pintar otra vez el mismo texto no deshace lo que la persona tiene seleccionado.
+    @Test func paintingTheSameTextAgainKeepsTheSelection() {
+        let view = view()
+        view.selectedRange = NSRange(location: 1, length: 2)
+
+        view.show(shown)
+        #expect(view.selectedRange == NSRange(location: 1, length: 2))
+
+        // El control: otro texto sí se pinta.
+        view.show(Shown.of([.text("otro")]) { $0 })
+        #expect(view.attributedText.string == "otro")
+    }
+
     @Test func heightFollowsTheTextAtTheGivenWidth() {
         let view = SensitiveTextView(copy: { _ in })
         view.show(Shown.of([.text(String(repeating: "palabra ", count: 60))]) { $0 })
@@ -208,6 +245,15 @@ struct PlatformTests {
         #expect(field.inlinePredictionType == .no)
         #expect(field.textContentType == nil)
         #expect(!field.isSecureTextEntry)
+        #expect(field.keyboardType == .asciiCapable && field.returnKeyType == .done)
+        #expect(field.borderStyle == .roundedRect && field.clearButtonMode == .whileEditing)
+        #expect(
+            field.font
+                == UIFontMetrics(forTextStyle: .body)
+                .scaledFont(for: .monospacedSystemFont(ofSize: 16, weight: .regular)))
+        #expect(field.adjustsFontForContentSizeCategory)
+        #expect(field.contentCompressionResistancePriority(for: .horizontal) == .defaultLow)
+        #expect(field.contentHuggingPriority(for: .vertical) == .required)
         if #available(iOS 18.0, *) {
             #expect(field.writingToolsBehavior == .none)
         }
