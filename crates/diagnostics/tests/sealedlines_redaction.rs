@@ -86,6 +86,19 @@ fn lines_and_terminal_sequences_cannot_be_injected() {
     }
 }
 
+/// Cada carácter peligroso del mensaje se cambia por el de sustitución de
+/// Unicode, uno por uno: lo que había alrededor conserva su sitio.
+#[test]
+fn unsafe_character_in_the_message_becomes_the_replacement_character() {
+    let ((), events) = capture(|| {
+        tracing::warn!(event_name = "x.y", "uno\ndos\u{1b}tres\u{202e}fin");
+    });
+    assert_eq!(
+        events[0]["message"],
+        "uno\u{fffd}dos\u{fffd}tres\u{fffd}fin"
+    );
+}
+
 #[test]
 fn long_message_is_cut_at_two_hundred_characters() {
     // El límite cuenta caracteres, no bytes: con letras de dos bytes se ve.
