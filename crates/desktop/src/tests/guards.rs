@@ -167,7 +167,9 @@ fn viewer_is_never_told_to_finish_a_draft() {
     desk.unlock(DesktopMode::Viewer);
     desk.offer(issued.file.clone());
     desk.run(pick_exchange());
-    for action in [Action::ScanStart {}, Action::List(List { page: 0 })] {
-        assert_ne!(desk.attempt(action).error, Some(Refusal::FinishDraft));
-    }
+    // Las dos se aceptan, no solo «no piden terminar un borrador».
+    let scanning = desk.run(Action::ScanStart {});
+    assert!(matches!(scanning.screen, Screen::Scan { .. }));
+    let listed = desk.run(Action::List(List { page: 0 }));
+    assert!(matches!(listed.screen, Screen::Cases { .. }));
 }

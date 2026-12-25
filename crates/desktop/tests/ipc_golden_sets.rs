@@ -28,6 +28,22 @@ const SHARED: [&str; 13] = [
     "wipe_scope",
 ];
 
+/// Todos los valores de un conjunto cerrado, escritos una sola vez: la lista
+/// que se compara con la dorada sale del mismo sitio que un `match` sin
+/// comodín sobre el tipo. Si el núcleo gana un valor que aquí no se nombra,
+/// esta prueba deja de compilar; no puede quedar en verde con uno de menos.
+macro_rules! closed_set {
+    ($type:ident: $($variant:ident),+ $(,)?) => {{
+        let all = [$($type::$variant),+];
+        for value in &all {
+            match value {
+                $($type::$variant)|+ => {}
+            }
+        }
+        all
+    }};
+}
+
 /// Lo que el núcleo escribe es el conjunto `name` de la dorada compartida,
 /// que es la única copia de sus grafías.
 fn assert_shared<T: serde::Serialize>(name: &str, said: T) {
@@ -48,11 +64,7 @@ fn ipc_golden_shared_sets_are_the_ones_asserted_here() {
 fn ipc_golden_closed_set_of_comparisons() {
     assert_shared(
         "comparison",
-        [
-            Comparison::Pending,
-            Comparison::Matched,
-            Comparison::Mismatch,
-        ],
+        closed_set!(Comparison: Pending, Matched, Mismatch),
     );
 }
 
@@ -60,11 +72,7 @@ fn ipc_golden_closed_set_of_comparisons() {
 fn ipc_golden_closed_set_of_request_states() {
     assert_shared(
         "request_state",
-        [
-            RequestState::Satisfied,
-            RequestState::Pending,
-            RequestState::Cancelled,
-        ],
+        closed_set!(RequestState: Satisfied, Pending, Cancelled),
     );
 }
 
@@ -72,12 +80,7 @@ fn ipc_golden_closed_set_of_request_states() {
 fn ipc_golden_closed_set_of_purposes() {
     assert_shared(
         "preview_purpose",
-        [
-            Purpose::Initial,
-            Purpose::Grant,
-            Purpose::Delivery,
-            Purpose::Retry,
-        ],
+        closed_set!(Purpose: Initial, Grant, Delivery, Retry),
     );
 }
 
@@ -85,11 +88,7 @@ fn ipc_golden_closed_set_of_purposes() {
 fn ipc_golden_closed_set_of_operation_kinds() {
     assert_shared(
         "operation_kind",
-        [
-            OperationKind::Initial,
-            OperationKind::Request,
-            OperationKind::Grant,
-        ],
+        closed_set!(OperationKind: Initial, Request, Grant),
     );
 }
 
@@ -97,11 +96,7 @@ fn ipc_golden_closed_set_of_operation_kinds() {
 fn ipc_golden_closed_set_of_previous_statuses() {
     assert_shared(
         "previous_status",
-        [
-            PreviousStatus::Eligible,
-            PreviousStatus::Start,
-            PreviousStatus::Visible,
-        ],
+        closed_set!(PreviousStatus: Eligible, Start, Visible),
     );
 }
 
@@ -111,7 +106,7 @@ fn ipc_golden_closed_set_of_previous_statuses() {
 fn ipc_golden_closed_set_of_profiles() {
     assert_shared(
         "import_profile",
-        [Profile::Android, Profile::Ios, Profile::Telegram],
+        closed_set!(Profile: Android, Ios, Telegram),
     );
 }
 
@@ -119,11 +114,7 @@ fn ipc_golden_closed_set_of_profiles() {
 fn ipc_golden_closed_set_of_date_orders() {
     assert_shared(
         "date_order",
-        [
-            DateOrder::DayMonth,
-            DateOrder::MonthDay,
-            DateOrder::YearFirst,
-        ],
+        closed_set!(DateOrder: DayMonth, MonthDay, YearFirst),
     );
 }
 
@@ -131,68 +122,44 @@ fn ipc_golden_closed_set_of_date_orders() {
 fn ipc_golden_closed_set_of_import_reasons() {
     assert_shared(
         "import_reason",
-        [
-            ImportReason::Input,
-            ImportReason::Encoding,
-            ImportReason::Header,
-            ImportReason::Json,
-            ImportReason::Size,
-            ImportReason::Count,
-        ],
+        closed_set!(ImportReason: Input, Encoding, Header, Json, Size, Count),
     );
 }
 
 /// Lee como lo haría el núcleo el conjunto `name` de la dorada compartida:
-/// los valores que la interfaz envía. Si alguno no se leyera, queda vacío.
+/// los valores que la interfaz envía. Si alguno no se lee, la prueba falla.
 fn read<T: serde::de::DeserializeOwned>(name: &str) -> Vec<T> {
     let shared = shared::read(include_str!("golden/sets.json"));
-    serde_json::from_value(shared.entry(name).clone()).unwrap_or_default()
+    let values = serde_json::from_value(shared.entry(name).clone());
+    assert!(values.is_ok(), "{name}: el núcleo no lee algún valor");
+    values.unwrap_or_default()
 }
 
 // Los conjuntos cerrados que la interfaz envía: modo, alcance del pánico y
-// clase de un fallo propio. Cada `match` sin comodín deja de compilar si el
-// núcleo gana un valor que esta prueba no enumera.
+// clase de un fallo propio.
 
 #[test]
 fn ipc_golden_closed_set_of_modes_the_interface_sends() {
-    let modes = [DesktopMode::Source, DesktopMode::Viewer];
+    let modes = closed_set!(DesktopMode: Source, Viewer);
     assert!(read::<DesktopMode>("mode") == modes);
     assert_shared("mode", modes);
-    for mode in modes {
-        match mode {
-            DesktopMode::Source | DesktopMode::Viewer => {}
-        }
-    }
 }
 
 #[test]
 fn ipc_golden_closed_set_of_wipe_scopes_the_interface_sends() {
-    let scopes = [WipeScope::Current, WipeScope::All];
+    let scopes = closed_set!(WipeScope: Current, All);
     assert!(read::<WipeScope>("wipe_scope") == scopes);
-    for scope in scopes {
-        match scope {
-            WipeScope::Current | WipeScope::All => {}
-        }
-    }
 }
 
 #[test]
 fn ipc_golden_closed_set_of_ui_error_kinds_the_interface_sends() {
-    let kinds = [
-        UiErrorKind::Render,
-        UiErrorKind::UnhandledError,
-        UiErrorKind::UnhandledRejection,
-        UiErrorKind::IpcRejected,
-    ];
+    let kinds = closed_set!(
+        UiErrorKind: Render,
+        UnhandledError,
+        UnhandledRejection,
+        IpcRejected
+    );
     assert_eq!(read::<UiErrorKind>("ui_error_kind"), kinds);
-    for kind in kinds {
-        match kind {
-            UiErrorKind::Render
-            | UiErrorKind::UnhandledError
-            | UiErrorKind::UnhandledRejection
-            | UiErrorKind::IpcRejected => {}
-        }
-    }
 }
 
 // Los avisos que el adaptador emite por su cuenta y las etapas del ejemplo,
@@ -200,30 +167,17 @@ fn ipc_golden_closed_set_of_ui_error_kinds_the_interface_sends() {
 
 #[test]
 fn ipc_golden_closed_set_of_events_the_adapter_emits() {
-    let events = [
-        UiEvent::PrivacyLock,
-        UiEvent::PrivacyCover,
-        UiEvent::PrivacyFocus,
-        UiEvent::VaultStatus,
-    ];
+    let events = closed_set!(
+        UiEvent: PrivacyLock,
+        PrivacyCover,
+        PrivacyFocus,
+        VaultStatus
+    );
     assert_shared("core_event", events.map(UiEvent::name));
-    for event in events {
-        match event {
-            UiEvent::PrivacyLock
-            | UiEvent::PrivacyCover
-            | UiEvent::PrivacyFocus
-            | UiEvent::VaultStatus => {}
-        }
-    }
 }
 
 #[test]
 fn ipc_golden_closed_set_of_demo_stages() {
-    let stages = [Stage::Delivered, Stage::Requested, Stage::Granted];
+    let stages = closed_set!(Stage: Delivered, Requested, Granted);
     assert_shared("demo_phase", stages.map(DemoPhase::from));
-    for stage in stages {
-        match stage {
-            Stage::Delivered | Stage::Requested | Stage::Granted => {}
-        }
-    }
 }

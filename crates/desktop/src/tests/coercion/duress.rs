@@ -19,9 +19,18 @@ fn fresh_install_unlock(fresh: &mut Desk) -> (View, View, Vec<Value>) {
     assert!(normal.error.is_none());
     (created, normal, normal_events)
 }
+/// Sal de la cabecera de un archivo SQLCipher y tamaño de un bloque AES.
+const SALT: usize = 16;
+const BLOCK: usize = 16;
+
 /// Desbloqueo con la frase de coacción de una instalación con expediente.
 fn coerced_unlock(desk: &mut Desk) -> (View, Vec<Value>) {
     coercible(desk);
+    unlock_with_the_duress_phrase(desk)
+}
+/// Con la instalación ya preparada y bloqueada, la fuente entra con la
+/// frase de coacción.
+fn unlock_with_the_duress_phrase(desk: &mut Desk) -> (View, Vec<Value>) {
     let screen = desk.run(Action::SelectMode(SelectMode {
         mode: DesktopMode::Source,
     }));
@@ -80,16 +89,24 @@ fn duress_unlock_leaves_the_disk_of_a_new_install() {
     let mut fresh = desk.another_install();
     fresh_install_unlock(&mut fresh);
     let (root, fresh_root) = (desk.vaults(), fresh.vaults());
-    coerced_unlock(&mut desk);
+    coercible(&mut desk);
+    let before = listing(&root);
+    let real = std::fs::read(root.join("source.db")).unwrap();
+    assert!(before.iter().any(|(name, _)| name == "viewer.db"));
+    unlock_with_the_duress_phrase(&mut desk);
 
     // Mismo disco: nombres y tamaños. El lector ha desaparecido.
+    assert_ne!(listing(&root), before);
     assert_eq!(listing(&root), listing(&fresh_root));
-    let bytes = std::fs::read(root.join("source.db")).unwrap();
-    assert!(
-        !bytes
-            .windows(b"MARCADOR_PRIVADO".len())
-            .any(|window| window == b"MARCADOR_PRIVADO")
-    );
+    // El almacén de la fuente es otro: ningún bloque cifrado del anterior
+    // sigue en su archivo, empezando por la sal de su cabecera. El texto no
+    // se busca: en un archivo SQLCipher nunca estuvo en claro.
+    let coerced = std::fs::read(root.join("source.db")).unwrap();
+    assert_ne!(coerced.first_chunk::<SALT>(), real.first_chunk::<SALT>());
+    let (old_blocks, _) = real.as_chunks::<BLOCK>();
+    let (blocks, _) = coerced.as_chunks::<BLOCK>();
+    let kept = blocks.iter().filter(|block| old_blocks.contains(block));
+    assert_eq!(kept.count(), 0);
 }
 
 #[test]
@@ -161,6 +178,7 @@ fn unfinished_duress() -> Unfinished {
 
     // Otra sesión mantiene abierto el lector: su destrucción no puede completarse.
     let other = other_session(&root, sealedlines_app::Mode::Viewer);
+    assert!(root.join("source.db").exists() && root.join("viewer.db").exists());
     desk.run(Action::SelectMode(SelectMode {
         mode: DesktopMode::Source,
     }));
@@ -201,4 +219,6 @@ fn duress_that_cannot_finish_still_destroys_the_current_store() {
     let unfinished = unfinished_duress();
     let root = &unfinished.root;
     assert!(!root.join("source.db").exists());
+    // Y solo ese: el del lector, que la otra sesión ocupa, sigue en su sitio.
+    assert!(root.join("viewer.db").exists());
 }

@@ -56,11 +56,8 @@ fn retry_of_a_satisfied_request_is_refused_before_the_consent_view() {
 fn retry_with_a_mismatched_comparison_is_refused_before_the_consent_view() {
     let (mut desk, operation, _) = viewer_with_request();
     let wrong = "0".repeat(64);
-    assert!(
-        desk.attempt(Action::Compare(Compare { id: wrong }))
-            .error
-            .is_some()
-    );
+    let compared = desk.attempt(Action::Compare(Compare { id: wrong }));
+    assert_eq!(compared.error, Some(Refusal::CompareMismatch));
     let view = retry_refused(&mut desk, operation);
     assert_eq!(view.error, Some(Refusal::CompareMismatch));
 }

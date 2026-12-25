@@ -216,6 +216,57 @@ fn port_ticket_of_another_kind_is_refused_before_the_save_dialog_opens() {
     assert_eq!(commit(&mut desk, id).error_code, Some("UI_TICKET"));
 }
 
+/// El cruce inverso: la vista de una petición no sirve para emitir. Se
+/// rechaza sin abrir el diálogo de guardar, queda gastada y la persona
+/// vuelve a su expediente, sin que la fuente haya emitido nada.
+#[test]
+fn port_ticket_of_a_request_is_refused_for_emitting_before_the_save_dialog_opens() {
+    let (mut desk, requested) = Desk::with_request();
+    desk.unlock(DesktopMode::Source);
+    desk.offer(requested.file.clone());
+    let id = preview_id(desk.run(pick_exchange()));
+    desk.save_to(PathBuf::from("/intercambio/otra.slines"));
+    let view = desk.attempt(Action::Commit(Commit {
+        preview_id: id.clone(),
+        confirm_all: true,
+        codes: false,
+        file: None,
+    }));
+    assert_eq!(view.error, Some(Refusal::WrongPreview));
+    assert_eq!(view.error_code, Some("UI_TICKET"));
+    assert_eq!(desk.dialogs.save.borrow().len(), 1);
+    assert_eq!(case_of(view).operations.len(), 1);
+    let again = desk.attempt(Action::Decide(Decide {
+        preview_id: id,
+        approve: true,
+        confirm_all: false,
+        codes: true,
+        file: None,
+    }));
+    assert_eq!(again.error, Some(Refusal::ReviewSelection));
+}
+
+/// Y en el lector: la vista de una salida que se repite no sirve para
+/// incorporar una entrega. Se rechaza, queda gastada y el expediente sigue
+/// como estaba.
+#[test]
+fn port_ticket_of_an_export_is_refused_for_accepting_a_delivery() {
+    let (mut desk, requested) = Desk::with_request();
+    let case = desk.open(DesktopMode::Viewer, &requested);
+    let operation = case.operations[0].name.clone();
+    let id = preview_id(desk.run(Action::Retry(Retry { operation })));
+    let accept = |preview_id: String| Action::AcceptDelivery(AcceptDelivery { preview_id });
+    let view = desk.attempt(accept(id.clone()));
+    assert_eq!(view.error, Some(Refusal::ReviewDelivery));
+    assert_eq!(view.error_code, Some("UI_TICKET"));
+    let back = case_of(view);
+    assert_eq!(back.receipt_id, requested.receipt_id);
+    assert!(back.new_positions.is_empty());
+    assert_eq!(request_states(&back), request_states(&case));
+    let again = desk.attempt(accept(id));
+    assert_eq!(again.error, Some(Refusal::ReviewSelection));
+}
+
 /// Cancelar el diálogo de guardar la entrega inicial devuelve al borrador,
 /// que sigue en memoria: se puede revisar y emitir sin rehacer el tramo.
 #[test]

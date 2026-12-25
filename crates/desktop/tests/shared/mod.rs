@@ -8,10 +8,12 @@ use serde_json::{Map, Value};
 /// Una dorada compartida: un objeto JSON con una entrada por nombre.
 pub(crate) struct Golden(Map<String, Value>);
 
-/// Lee el texto de una dorada. Si no fuera un objeto JSON queda vacía y
-/// toda comparación con ella falla.
+/// Lee el texto de una dorada, que debe ser un objeto JSON: si no lo es, la
+/// prueba falla aquí y no en una comparación posterior.
 pub(crate) fn read(text: &str) -> Golden {
-    Golden(serde_json::from_str(text).unwrap_or_default())
+    let parsed = serde_json::from_str(text);
+    assert!(parsed.is_ok(), "la dorada no es un objeto JSON");
+    Golden(parsed.unwrap_or_default())
 }
 
 impl Golden {

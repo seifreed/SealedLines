@@ -13,10 +13,33 @@ fn assert_failure(desk: &mut Desk, action: Action, code: &str, refusal: Refusal)
     assert_eq!(done[0]["outcome"], "error", "{name}");
     assert_eq!(done[0]["error_code"], code, "{name}");
     assert_eq!(done[0]["level"], "WARN", "{name}");
-    // El motivo es para la persona: al registro solo llega el código.
-    let key = serde_json::to_string(&refusal).unwrap();
-    assert!(!serde_json::to_string(&events).unwrap().contains(&key));
+    assert_unsaid(&events, refusal);
     events
+}
+/// El motivo es para la persona: al registro solo llega el código. Se busca
+/// como podría filtrarse, que no es el objeto que recibe la interfaz: su
+/// clave suelta en un campo que el diagnóstico admite (`reason =
+/// "unlock_first"`) y el nombre de la variante, en un campo (`reason =
+/// ?refusal`, que escribiría `UnlockFirst`) o dentro del mensaje. Un campo
+/// que el diagnóstico no admite sale redactado, y eso lo prueba él.
+fn assert_unsaid(events: &[Value], refusal: Refusal) {
+    let key = serde_json::to_value(refusal).unwrap()["key"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let debug = format!("{refusal:?}");
+    let variant: String = debug
+        .chars()
+        .take_while(char::is_ascii_alphanumeric)
+        .collect();
+    // Las dos formas son palabras propias del motivo: ningún evento las usa
+    // para otra cosa (las denegaciones dicen `locked` y `wrong_mode`).
+    assert!(key.contains('_') && variant.len() > 3, "{key} {variant}");
+    let logged = serde_json::to_string(events).unwrap();
+    assert!(!events.is_empty());
+    for leaked in [key, variant] {
+        assert!(!logged.contains(&leaked), "{leaked}");
+    }
 }
 /// Bloqueado, con el modo lector elegido y sin almacén creado.
 fn viewer_chosen() -> Desk {
@@ -161,4 +184,5 @@ fn diag_unreadable_import_records_the_code_of_the_import_layer() {
     );
     assert_eq!(view.error_code, Some("IMP_ENCODING"));
     assert_eq!(view.error, Some(Refusal::ImportEncoding));
+    assert_unsaid(&events, Refusal::ImportEncoding);
 }

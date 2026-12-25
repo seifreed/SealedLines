@@ -124,7 +124,17 @@ fn viewer_scans_tampered_grant(desk: &mut Desk, grant_bytes: &[u8], id: &str) ->
 /// La copia alterada se rechaza en la verificación de siempre, sin tocar el
 /// expediente.
 fn assert_tampered_grant_is_rejected(desk: &Desk, rejected: View) {
-    assert!(rejected.error.is_some());
+    // La rechaza el dominio al comprobarla: según dónde caiga el carácter
+    // cambiado, deja de ser un documento del formato o deja de valer su firma.
+    assert!(
+        matches!(
+            (rejected.error, rejected.error_code),
+            (Some(Refusal::Format), Some("PROTO_FORMAT"))
+                | (Some(Refusal::Signature), Some("PROTO_SIGNATURE"))
+        ),
+        "{:?}",
+        rejected.error_code
+    );
     assert!(!probe::is_scanning(&desk.controller));
     let json = serde_json::to_string(&rejected).unwrap();
     assert!(matches!(rejected.screen, Screen::Case { .. }));
@@ -156,7 +166,7 @@ fn assert_noise_is_refused_and_progress_kept(
     grant: &[Matrix],
 ) {
     assert_eq!(foreign.error, Some(Refusal::CodesForeign));
-    assert!(repeated.error.is_some());
+    assert_eq!(repeated.error, Some(Refusal::CodesForeign));
     // El mismo motivo se anota una sola vez.
     let warned = named(events, "codes.frame_rejected");
     assert_eq!(warned.len(), 1);

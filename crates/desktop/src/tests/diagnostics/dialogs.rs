@@ -93,8 +93,8 @@ fn diag_exchange_dialog_filter_is_the_one_the_interface_wrote() {
 #[test]
 fn diag_dialog_filter_is_neither_logged_nor_projected() {
     let (_desk, view, events) = import_with_a_written_filter();
-    let logged = serde_json::to_string(&events).unwrap_or_default();
-    let projected = serde_json::to_string(&view).unwrap_or_default();
+    let logged = serde_json::to_string(&events).unwrap();
+    let projected = serde_json::to_string(&view).unwrap();
     assert!(!events.is_empty());
     assert!(!logged.contains(WRITTEN) && !projected.contains(WRITTEN));
 }

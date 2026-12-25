@@ -133,7 +133,12 @@ fn demo_left_behind_is_neither_in_memory_nor_on_disk() {
     desk.run(Action::DemoRecipient {});
     desk.run(Action::Home {});
     assert!(!probe::has_demo(&desk.controller) && !root.exists());
-    assert!(!probe::has_demo(&disk_controller(root.clone())));
+    // Otra sesión sobre la misma carpeta no encuentra almacén de ningún modo.
+    let mut other = disk_controller(root.clone());
+    for mode in [DesktopMode::Source, DesktopMode::Viewer] {
+        let view = other.dispatch(Action::SelectMode(SelectMode { mode }), &desk.dialogs);
+        assert!(matches!(view.screen, Screen::Unlock { exists: false }));
+    }
     assert!(!root.exists());
 }
 
