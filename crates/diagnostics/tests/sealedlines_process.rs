@@ -40,7 +40,24 @@ fn retained_current_file(directory: &Path) -> Checked<String> {
         !current.contains("2020-01"),
         "el archivo vigente es el de hoy: {files:?}"
     );
+    assert!(
+        is_dated(current),
+        "el archivo vigente lleva su fecha: {current}"
+    );
     Ok(current.clone())
+}
+
+/// `sealedlines.AAAA-MM-DD.jsonl`: el nombre de un archivo diario.
+fn is_dated(name: &str) -> bool {
+    name.strip_prefix("sealedlines.")
+        .and_then(|rest| rest.strip_suffix(".jsonl"))
+        .is_some_and(|date| {
+            date.len() == 10
+                && date.bytes().enumerate().all(|(index, byte)| match index {
+                    4 | 7 => byte == b'-',
+                    _ => byte.is_ascii_digit(),
+                })
+        })
 }
 
 fn assert_events_without_panic_message(content: &str) -> Checked {

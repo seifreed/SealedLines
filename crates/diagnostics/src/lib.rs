@@ -193,20 +193,28 @@ pub fn init(config: &Config) -> Guard {
 pub fn install_panic_hook() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        let location = info.location().map(|location| {
-            let file = location.file().rsplit(['/', '\\']).next().unwrap_or("");
-            format!("{file}:{}", location.line())
-        });
+        // Sin ubicación, el evento sale sin ese campo: no se inventa una.
+        let location = info
+            .location()
+            .map(|location| panic_site(location.file(), location.line()));
         tracing::error!(
             target: LOG_TARGET,
             event_name = "process.panic",
-            location = location.as_deref().unwrap_or("desconocida"),
+            location = location.as_deref(),
             "Fallo no controlado"
         );
         if cfg!(debug_assertions) {
             previous(info);
         }
     }));
+}
+
+/// Archivo y línea del código en que ocurrió un fallo, sin el resto de la
+/// ruta: los directorios pueden llevar el nombre de quien compiló. La ruta
+/// llega con los separadores del sistema en que se compiló, sea el que sea.
+fn panic_site(path: &str, line: u32) -> String {
+    let file = path.rsplit_once(['/', '\\']).map_or(path, |(_, file)| file);
+    format!("{file}:{line}")
 }
 
 pub(crate) fn count_write_failure() {

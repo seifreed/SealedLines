@@ -57,6 +57,12 @@ fn damaged_snapshots(stored: &[u8]) -> Vec<(Vec<u8>, &'static str, &'static str)
     };
     vec![
         (b"[]".to_vec(), "snapshot_json", "PROTO_FORMAT"),
+        // Un campo que la instantánea no tiene: lo guardado no es de fiar.
+        (
+            change(&|s| s["sobra"] = 1.into()),
+            "snapshot_json",
+            "PROTO_FORMAT",
+        ),
         (
             change(&|s| s["initial"] = String::from_utf8(tampered()).unwrap().into()),
             "initial_verify",
@@ -263,6 +269,18 @@ fn stored_request_for_the_last_position_of_the_receipt_is_restored() {
         restored.pending.values().copied().collect::<Vec<_>>(),
         [last]
     );
+}
+
+/// La revisión guardada se restaura tal cual: es la que el almacén compara
+/// al guardar de nuevo.
+#[test]
+fn stored_revision_is_restored_as_it_was_left() {
+    let mut snapshot: Value = serde_json::from_slice(&stored_case()).unwrap();
+    snapshot["revision"] = 7.into();
+    let stored = serde_json::to_vec(&snapshot).unwrap();
+    let (restored, events) = capture(|| ViewerCase::restore(&stored));
+    assert_eq!(restored.unwrap().revision(), 7);
+    assert_eq!(named(&events, "case.restored")[0]["revision"], 7);
 }
 
 /// El cotejo guardado se restaura tal como quedó: pendiente, coincide o no

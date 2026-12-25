@@ -29,9 +29,9 @@ pub(crate) fn verify_initial_from(bytes: &[u8], origin: Origin) -> Result<Verifi
     let envelope = Envelope::read(bytes).map_err(|e| origin.rejected("envelope", e))?;
     match envelope.kind() {
         Operation::Initial => {
-            let key = envelope
-                .key()
-                .ok_or_else(|| origin.rejected("key", Error::Profile))?;
+            // El esquema exige la clave en un sobre inicial. Sin ella no hay
+            // coordenadas, y eso lo rechaza la propia verificación.
+            let key = envelope.key().unwrap_or(&Value::Null);
             let delivery = verify(&envelope, DeliveryKind::Initial, key, origin)?;
             Ok(VerifiedInitial {
                 delivery,
@@ -332,8 +332,10 @@ impl JoseVerifier {
 }
 impl JwtVerifier for JoseVerifier {
     fn verify_jwt(&self, jws: &str) -> Result<Value, SdJwtError> {
+        // El rechazo ya consta en el registro: a la biblioteca solo le llega
+        // su código estable, nunca el texto recibido.
         self.check(jws)
-            .map_err(|_| SdJwtError::Verification("No se pudo comprobar el recibo".into()))
+            .map_err(|error| SdJwtError::Verification(error.code().into()))
     }
 }
 

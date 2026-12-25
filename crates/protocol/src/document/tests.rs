@@ -228,12 +228,30 @@ fn log_nested_rejection_is_reported_by_the_innermost_document() {
 }
 #[test]
 fn log_compact_without_its_three_segments_is_rejected_once_naming_them() {
-    let (result, events) = capture(|| read_compact("a.b").map(|_| ()));
+    // Ningún punto, y uno solo.
+    for compact in ["a", "a.b"] {
+        let (result, events) = capture(|| read_compact(compact).map(|_| ()));
+        assert_eq!(result, Err(Error::Format), "{compact}");
+        assert_eq!(events.len(), 1, "{compact}");
+        assert_eq!(events[0]["kind"], "compact");
+        assert_eq!(events[0]["reason"], "segments");
+        assert_eq!(events[0]["bytes"], compact.len());
+    }
+}
+/// Un compacto válido con un cuarto segmento detrás tampoco tiene tres: lo
+/// que sobra no se ignora.
+#[test]
+fn log_compact_with_a_fourth_segment_is_rejected_naming_the_segments() {
+    let envelope: Value = serde_json::from_slice(INITIAL).unwrap();
+    let valid = envelope["delivery"].as_str().unwrap();
+    assert!(read_compact(valid).is_ok());
+    let extended = format!("{valid}.x");
+    let (result, events) = capture(|| read_compact(&extended).map(|_| ()));
     assert_eq!(result, Err(Error::Format));
     assert_eq!(events.len(), 1);
     assert_eq!(events[0]["kind"], "compact");
     assert_eq!(events[0]["reason"], "segments");
-    assert_eq!(events[0]["bytes"], 3);
+    assert_eq!(events[0]["bytes"], extended.len());
 }
 #[test]
 fn log_valid_documents_only_at_trace_and_never_per_disclosure() {

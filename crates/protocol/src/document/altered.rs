@@ -2,7 +2,7 @@
 //! verificador rechaza lo que se cambia después de firmar. No firma nada.
 use super::{
     DeliveryClaims, Document, Envelope,
-    compact::read_compact,
+    compact::{read_compact, segments},
     envelope::{replace_delivery, replace_presentation},
     read_document,
 };
@@ -33,11 +33,7 @@ pub fn altered_copy(bytes: &[u8]) -> Result<Vec<u8>, Error> {
         .ok_or(Error::Format)
         .and_then(altered_presentation)?;
     replace_presentation(&mut claims, altered);
-    let mut parts = delivery.split(COMPACT_SEPARATOR);
-    let (Some(header), Some(_), Some(signature)) = (parts.next(), parts.next(), parts.next())
-    else {
-        return Err(Error::Format);
-    };
+    let [header, _, signature] = segments(delivery).map_err(|rejection| rejection.error)?;
     let payload = encode(&claims)?;
     let compact = [header, payload.as_str(), signature].join(&COMPACT_SEPARATOR.to_string());
     serde_json::to_vec(&replace_delivery(envelope.value(), compact)).map_err(|_| Error::Format)

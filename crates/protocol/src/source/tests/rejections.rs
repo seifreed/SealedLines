@@ -71,6 +71,21 @@ fn request_of_another_receipt_is_a_conflict() {
     );
 }
 
+/// Lo que ya está a la vista no se concede otra vez.
+#[test]
+fn request_of_a_position_already_delivered_is_rejected_as_exposed() {
+    let (source, _, _) = delivered(3, &[3]);
+    let request = request_for(&source, REQUEST_ID, 3);
+    let (result, events) = capture(|| source.preview_request_now(&request).map(|_| ()));
+    assert_eq!(result, Err(Error::AlreadyExposed));
+    assert_warned_once(
+        &events,
+        "request.rejected",
+        "already_exposed",
+        "PROTO_ALREADY_EXPOSED",
+    );
+}
+
 #[test]
 fn request_beyond_the_receipt_is_rejected_by_its_slot() {
     let (source, _, _) = delivered(3, &[3]);

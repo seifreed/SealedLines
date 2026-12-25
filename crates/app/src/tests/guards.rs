@@ -7,7 +7,7 @@ use crate::{
     AppError, Confirmation, DuressError, Mode, OperationId, Reservation, VaultError,
     demo::{DemoError, refused_untouched},
     import::{classify, open_exchange, read_exchange},
-    ports::{ExchangeFiles as _, ReadStep, SourceStore as _, WriteStep},
+    ports::{AnyStore, ExchangeFiles as _, ReadStep, SourceStore as _, WriteStep},
     retry::preview_retry,
     test_support::{MemoryFiles, MemoryStore, internals},
 };
@@ -234,6 +234,16 @@ fn open_store_is_lent_only_as_the_store_of_its_mode() {
     let mut viewer = MemoryStore::new(Mode::Viewer).open();
     assert!(viewer.viewer().is_some());
     assert!(viewer.source().is_none());
+}
+
+/// Un almacén prestado a un caso de uso que vale en los dos modos dice de
+/// cuál de los dos es.
+#[test]
+fn lent_store_says_which_mode_it_belongs_to() {
+    let mut source = MemoryStore::new(Mode::Source);
+    assert_eq!(AnyStore::Source(&mut source).mode(), Mode::Source);
+    let mut viewer = MemoryStore::new(Mode::Viewer);
+    assert_eq!(AnyStore::Viewer(&mut viewer).mode(), Mode::Viewer);
 }
 
 /// El ejemplo solo da por rechazada una copia si el lector la rechazó y su

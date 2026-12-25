@@ -4,7 +4,9 @@ use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use sealedlines_diagnostics::testing::{capture, capture_lines, health, named, new_correlation_id};
+use sealedlines_diagnostics::testing::{
+    TestClock, capture, capture_lines, capture_lines_at, health, named, new_correlation_id,
+};
 use sealedlines_diagnostics::{Config, DiagnosticsLayer, Format, Sink};
 use serde_json::Value;
 use tracing::level_filters::LevelFilter;
@@ -293,6 +295,63 @@ fn text_line_is_the_head_followed_by_the_fields_of_the_event_only() {
     let mut fields: Vec<_> = fields.split_whitespace().collect();
     fields.sort_unstable();
     assert_eq!(fields, ["count=3", "reason=limit"]);
+}
+
+/// En texto, lo que falta en la cabecera deja un guion en su sitio, y cada
+/// campo va separado del anterior por un espacio, sea texto o número.
+#[test]
+fn text_line_marks_what_is_missing_and_separates_every_field() {
+    let config = Config {
+        level: LevelFilter::TRACE,
+        format: Format::Text,
+        ..Config::default()
+    };
+    let ((), lines) = capture_lines(&config, || {
+        tracing::warn!(target: "sealedlines::prueba", bytes = 7, count = 3, "Sin nombre");
+        tracing::warn!(target: "sealedlines::prueba", event_name = "x.y", kind = "initial");
+    });
+    let without_timestamp: Vec<_> = lines
+        .lines()
+        .map(|line| line.split_once(' ').unwrap().1)
+        .collect();
+    assert_eq!(
+        without_timestamp,
+        [
+            "WARN  prueba - Sin nombre bytes=7 count=3",
+            "WARN  prueba x.y - kind=initial"
+        ]
+    );
+}
+
+/// El componente es lo que sigue al último `::` del objetivo: dos puntos
+/// sueltos no separan nada.
+#[test]
+fn component_is_what_follows_the_last_double_colon_of_the_target() {
+    let ((), events) = capture(|| {
+        tracing::info!(target: "sealedlines::prueba:uno", event_name = "x.y", "x");
+        tracing::info!(target: "sealedlines", event_name = "x.z", "x");
+    });
+    assert_eq!(events[0]["component"], "prueba:uno");
+    assert_eq!(events[1]["component"], "sealedlines");
+}
+
+/// La duración de una operación es el tiempo del reloj entre que se abre y
+/// se cierra, en milisegundos enteros.
+#[test]
+fn operation_closes_with_the_time_it_took_in_milliseconds() {
+    let config = Config {
+        level: LevelFilter::TRACE,
+        format: Format::Json,
+        ..Config::default()
+    };
+    let clock = TestClock::default();
+    let ((), lines) = capture_lines_at(&config, &clock, || {
+        let _open = tracing::info_span!("operation", operation = "status").entered();
+        clock.advance(std::time::Duration::from_micros(1_500_900));
+    });
+    let done: Value = serde_json::from_str(lines.trim_end()).unwrap();
+    assert_eq!(done["event_name"], "operation.completed");
+    assert_eq!(done["duration_ms"], 1500);
 }
 
 /// La captura de las pruebas ve hasta el detalle más fino, sea cual sea el

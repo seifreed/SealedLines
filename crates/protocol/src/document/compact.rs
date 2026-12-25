@@ -27,16 +27,25 @@ pub(crate) fn read_compact(compact: &str) -> Result<(Value, Vec<u8>), Error> {
     })
 }
 
+/// Segmentos de un JWS compacto: cabecera, contenido y firma.
+const SEGMENTS: usize = 3;
+/// Separador de los segmentos.
+const SEPARATOR: char = '.';
+
+/// Los tres segmentos de un JWS compacto, tal como están escritos. Ni uno
+/// menos ni uno más: lo que sobra no se ignora.
+pub(super) fn segments(compact: &str) -> Result<[&str; SEGMENTS], Rejection> {
+    let parts: Vec<&str> = compact.split(SEPARATOR).collect();
+    parts
+        .try_into()
+        .map_err(|_| because("segments", Error::Format))
+}
+
 fn compact_inner(compact: &str) -> Result<(Value, Vec<u8>), Rejection> {
     if compact.len() > DELIVERY_LIMIT {
         return Err(over(DELIVERY_LIMIT));
     }
-    let mut parts = compact.split('.');
-    let (Some(header), Some(payload), Some(signature), None) =
-        (parts.next(), parts.next(), parts.next(), parts.next())
-    else {
-        return Err(because("segments", Error::Format));
-    };
+    let [header, payload, signature] = segments(compact)?;
     if header.len() > ENCODED_HEADER_LIMIT {
         return Err(over(ENCODED_HEADER_LIMIT));
     }

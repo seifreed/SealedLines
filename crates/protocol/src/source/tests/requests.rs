@@ -10,6 +10,22 @@ fn request_repeated_is_the_same_request() {
     assert_eq!(viewer.make_request(2, &mut TestEntropy).unwrap(), request);
 }
 
+/// Una ampliación recién firmada dice a qué petición responde; la entrega
+/// inicial no responde a ninguna.
+#[test]
+fn signed_grant_names_its_request_and_the_initial_delivery_names_none() {
+    let mut source = source(3);
+    let preview = source.preview_initial_now(&[3]).unwrap();
+    let initial = source.approve(preview, false, Instant::now()).unwrap();
+    assert_eq!(initial.request_id, None);
+    let mut viewer = ViewerCase::open(verify_initial(&initial.bytes).unwrap());
+    let request = viewer.make_request(2, &mut TestEntropy).unwrap();
+    let preview = source.preview_request_now(&request).unwrap();
+    let grant = source.approve(preview, false, Instant::now()).unwrap();
+    assert_eq!(grant.request_id, Some(request_id(&request)));
+    assert_eq!(viewer.incorporate(&grant.bytes), Ok(ImportResult::Applied));
+}
+
 /// V17: la fuente ve lo que quedaría a la vista en total.
 #[test]
 fn request_preview_shows_the_cumulative_positions() {

@@ -95,8 +95,10 @@ pub(super) fn check_calendar(
         return Err(Rejection::Date);
     }
     let mut last = None;
-    for record in records {
-        let Some(stamp) = record.stamp else { continue };
+    let stamped = records
+        .iter_mut()
+        .filter_map(|record| record.stamp.map(|stamp| (record, stamp)));
+    for (record, stamp) in stamped {
         let (day, month) = day_and_month(stamp, order);
         let time = (stamp.year, month, day, stamp.clock);
         record

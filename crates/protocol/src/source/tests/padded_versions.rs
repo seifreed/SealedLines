@@ -9,6 +9,17 @@ fn resign(source: &SourceCase, typ: &str, payload: &Value) -> String {
         .unwrap()
 }
 
+/// La entrega se rechaza por su versión con un único aviso de ese paso.
+fn assert_version_rejected(bytes: &[u8]) {
+    let (result, events) = capture(|| verify_initial(bytes).map(|_| ()));
+    assert_eq!(result, Err(Error::Version));
+    let found = named(&events, "signature.rejected");
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0]["level"], "WARN");
+    assert_eq!(found[0]["step"], "version");
+    assert_eq!(found[0]["error_code"], "PROTO_VERSION");
+}
+
 /// Una fuente de cada versión con la versión que no es la suya.
 fn sources_with_the_other_version() -> [(SourceCase, u16); 2] {
     [(source(3), 2), (source_v2(3, Some(0)), 1)]
@@ -21,10 +32,7 @@ fn v2_envelope_declaring_another_version_than_its_delivery_is_rejected() {
         // El sobre declara otra versión que la entrega firmada.
         let mut envelope: Value = serde_json::from_slice(&initial).unwrap();
         envelope["v"] = other.into();
-        assert!(matches!(
-            verify_initial(&serde_json::to_vec(&envelope).unwrap()),
-            Err(Error::Version)
-        ));
+        assert_version_rejected(&serde_json::to_vec(&envelope).unwrap());
     }
 }
 
@@ -41,7 +49,7 @@ fn v2_delivery_declaring_another_version_than_its_receipt_is_rejected() {
             &json!({"v":other,"kind":"initial","key":source.key,"delivery":outer}),
         )
         .unwrap();
-        assert!(matches!(verify_initial(&bytes), Err(Error::Version)));
+        assert_version_rejected(&bytes);
     }
 }
 

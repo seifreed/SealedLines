@@ -1,0 +1,204 @@
+# Marcadores que WhatsApp escribe en «Exportar chat» en lugar de un contenido
+# que no es texto, tal como aparecen en el cuerpo de un mensaje. Material
+# sintético, escrito a mano a partir de los formatos de exportación: es la
+# fuente independiente con la que `tests/markers.rs` comprueba el importador.
+# No se genera desde las listas de `src/transcript/markers.rs`.
+#
+# Cada línea: lista | perfil | idioma | cuerpo
+#
+#   lista   whole       marcador que ocupa todo el cuerpo (multimedia omitido
+#                       o mensaje eliminado): es barrera
+#           attached    adjunto incluido en una exportación de iOS: es barrera
+#           suffix      adjunto incluido en una exportación de Android: es barrera
+#           location    ubicación compartida: es barrera
+#           edited      marca de mensaje editado: avisa, no es barrera
+#           no-barrier  texto corriente parecido a un marcador: no es barrera
+#           no-edited   texto que menciona una edición: no avisa
+#   perfil  android     «21/12/26, 9:15 - Iris: cuerpo»
+#           ios         «[21/12/26, 9:15:00] Iris: cuerpo»
+#   cuerpo  se escriben como escape los caracteres que no se ven:
+#           \u200e (marca de izquierda a derecha) y \u00a0 (espacio duro).
+#
+# En iOS la aplicación antepone U+200E a lo que escribe ella. La prueba lee
+# cada cuerpo de iOS como está y también sin esa marca, que es cuando decide
+# la lista: un archivo que pasó por una herramienta que la quita.
+
+# --- Android: un único marcador para cualquier adjunto no exportado ---
+whole | android | es | <Multimedia omitido>
+whole | android | es | <Archivo omitido>
+whole | android | en | <Media omitted>
+whole | android | ca | <Fitxers multimèdia omesos>
+whole | android | ca | <Mitjans omesos>
+whole | android | de | <Medien ausgeschlossen>
+whole | android | de | <Medien weggelassen>
+whole | android | fr | <Médias omis>
+whole | android | fr | <Fichier omis>
+whole | android | it | <Media omessi>
+whole | android | it | <Media omesso>
+whole | android | pt | <Ficheiro não revelado>
+whole | android | pt | <Mídia oculta>
+whole | android | pt | <Mídia omitida>
+
+# --- Android: mensaje de voz de una sola escucha y nota de vídeo ---
+whole | android | es | <Se omitió el mensaje de voz de reproducción única.>
+whole | android | en | <View once voice message omitted>
+whole | android | ca | <S'ha omès el missatge de veu d'una reproducció.>
+whole | android | de | <Sprachnachricht zum einmaligen Anhören vom Export ausgeschlossen>
+whole | android | fr | <Message vocal à écoute unique omis>
+whole | android | it | <Il messaggio vocale visualizzabile una volta è stato omesso.>
+whole | android | pt | <Mensagem de voz de reprodução única omitida>
+whole | android | en | <Video note omitted>
+whole | android | ca | <Nota de vídeo omesa>
+
+# --- iOS: un marcador por tipo de adjunto ---
+whole | ios | es | \u200eimagen omitida
+whole | ios | es | \u200evídeo omitido
+whole | ios | es | \u200eVideo omitido
+whole | ios | es | \u200eaudio omitido
+whole | ios | es | \u200esticker omitido
+whole | ios | es | \u200eGIF omitido
+whole | ios | es | \u200edocumento omitido
+whole | ios | es | \u200eTarjeta de contacto omitida
+whole | ios | es | \u200eSe omitió la nota de video
+whole | ios | en | \u200eimage omitted
+whole | ios | en | \u200evideo omitted
+whole | ios | en | \u200eaudio omitted
+whole | ios | en | \u200esticker omitted
+whole | ios | en | \u200eGIF omitted
+whole | ios | en | \u200edocument omitted
+whole | ios | en | \u200eContact card omitted
+whole | ios | en | \u200evideo note omitted
+whole | ios | ca | \u200eImatge omesa
+whole | ios | ca | \u200evídeo omès
+whole | ios | ca | \u200eàudio omès
+whole | ios | ca | \u200eadhesiu omès
+whole | ios | ca | \u200eGIF omès
+whole | ios | ca | \u200edocument omès
+whole | ios | ca | \u200etargeta de contacte omesa
+whole | ios | ca | \u200enota de vídeo omesa
+whole | ios | de | \u200eBild weggelassen
+whole | ios | de | \u200eVideo weggelassen
+whole | ios | de | \u200eAudio weggelassen
+whole | ios | de | \u200eSticker weggelassen
+whole | ios | de | \u200eGIF weggelassen
+whole | ios | de | \u200eDokument weggelassen
+whole | ios | de | \u200eKontaktkarte ausgelassen
+whole | ios | de | \u200eVideonotiz weggelassen
+whole | ios | fr | \u200eimage absente
+whole | ios | fr | \u200evidéo absente
+whole | ios | fr | \u200eaudio omis
+whole | ios | fr | \u200esticker omis
+whole | ios | fr | \u200eGIF retiré
+whole | ios | fr | \u200edocument manquant
+whole | ios | fr | \u200eFiche contact manquante
+whole | ios | fr | \u200enote vidéo omise
+whole | ios | it | \u200eimmagine omessa
+whole | ios | it | \u200evideo omesso
+whole | ios | it | \u200eaudio omesso
+whole | ios | it | \u200esticker non incluso
+whole | ios | it | \u200eGIF esclusa
+whole | ios | it | \u200edocumento omesso
+whole | ios | it | \u200eScheda contatto omessa
+whole | ios | it | \u200enota video omessa
+whole | ios | pt | \u200eimagem não revelada
+whole | ios | pt | \u200evídeo não revelado
+whole | ios | pt | \u200eficheiro de áudio não revelado
+whole | ios | pt | \u200esticker não revelado
+whole | ios | pt | \u200edocumento não revelado
+whole | ios | pt | \u200eCartão de contacto omitido
+whole | ios | pt | \u200enota de vídeo omitida
+whole | ios | pt | \u200eimagem ocultada
+whole | ios | pt | \u200eáudio ocultado
+whole | ios | pt | \u200efigurinha omitida
+whole | ios | pt | \u200eCartão do contato omitido
+whole | ios | pt | \u200erecado de vídeo omitido
+
+# --- Mensajes eliminados, por otra persona y por quien exporta ---
+whole | android | es | Se eliminó este mensaje.
+whole | android | es | Eliminaste este mensaje.
+whole | ios | en | \u200eThis message was deleted.
+whole | android | en | You deleted this message
+whole | android | ca | Aquest missatge s'ha eliminat
+whole | ios | ca | \u200eHas eliminat aquest missatge.
+whole | android | ca | Aquest missatge s'ha suprimit.
+whole | android | ca | Has suprimit aquest missatge.
+whole | android | de | Diese Nachricht wurde gelöscht.
+whole | ios | de | \u200eDu hast diese Nachricht gelöscht.
+whole | android | fr | Ce message a été supprimé
+whole | ios | fr | \u200eVous avez supprimé ce message.
+whole | android | it | Questo messaggio è stato eliminato
+whole | ios | it | \u200eHai eliminato questo messaggio.
+whole | android | pt | Esta mensagem foi eliminada
+whole | ios | pt | \u200eEliminou esta mensagem.
+whole | android | pt | Mensagem apagada
+
+# --- iOS: adjunto incluido, con el nombre que le da la exportación ---
+attached | ios | es | \u200e<adjunto: 00000001-PHOTO-2026-12-21-09-15-00.jpg>
+attached | ios | en | \u200e<attached: 00000002-AUDIO-2026-12-21-09-15-00.opus>
+attached | ios | ca | \u200e<adjunt: 00000003-PHOTO-2026-12-21-09-15-00.jpg>
+attached | ios | de | \u200e<Anhang: 00000004-VIDEO-2026-12-21-09-15-00.mp4>
+attached | ios | fr | \u200e< pièce jointe : 00000005-PHOTO-2026-12-21-09-15-00.jpg >
+attached | ios | fr | \u200e<pièce jointe : 00000006-PHOTO-2026-12-21-09-15-00.jpg>
+attached | ios | it | \u200e<allegato: 00000007-STICKER-2026-12-21-09-15-00.webp>
+attached | ios | pt | \u200e<anexo: 00000008-PHOTO-2026-12-21-09-15-00.jpg>
+attached | ios | pt | \u200e<anexado: 00000009-PTT-2026-12-21-09-15-00.opus>
+
+# --- Android: adjunto incluido, con el nombre del archivo delante ---
+suffix | android | es | IMG-20261221-WA0001.jpg (archivo adjunto)
+suffix | android | en | \u200eIMG-20261221-WA0002.jpg (file attached)
+suffix | android | ca | PTT-20261221-WA0003.opus (fitxer adjunt)
+suffix | android | de | \u200eVID-20261221-WA0004.mp4 (Datei angehängt)
+suffix | android | fr | IMG-20261221-WA0005.jpg (fichier joint)
+suffix | android | it | STK-20261221-WA0006.webp (file allegato)
+suffix | android | pt | DOC-20261221-WA0007.pdf (ficheiro anexado)
+suffix | android | pt | \u200eIMG-20261221-WA0008.jpg (arquivo anexado)
+
+# --- Ubicación compartida: la palabra y el enlace del mapa ---
+location | android | es | ubicación: https://maps.google.com/?q=0.0,0.0
+location | ios | en | \u200eLocation: https://maps.google.com/?q=0.0,0.0
+location | android | ca | ubicació: https://maps.google.com/?q=0.0,0.0
+location | android | de | Standort: https://maps.google.com/?q=0.0,0.0
+location | android | fr | localisation\u00a0: https://maps.google.com/?q=0.0,0.0
+location | ios | it | \u200ePosizione: https://maps.google.com/?q=0.0,0.0
+location | android | pt | localização: https://maps.google.com/?q=0.0,0.0
+
+# --- Mensaje editado: la marca cierra el cuerpo ---
+edited | android | es | Texto ficticio <Se editó este mensaje.>
+edited | ios | en | Texto ficticio \u200e<This message was edited>
+edited | android | ca | Texto ficticio <Aquest missatge s'ha editat>
+edited | android | de | Texto ficticio <Diese Nachricht wurde bearbeitet.>
+edited | ios | fr | Texto ficticio \u200e<Ce message a été modifié>
+edited | android | it | Texto ficticio <Questo messaggio è stato modificato>
+edited | android | pt | Texto ficticio <Esta mensagem foi editada>
+edited | ios | pt | Texto ficticio \u200e<Mensagem editada>
+
+# --- Texto corriente que se parece a un marcador ---
+# La palabra dentro de una frase, o el marcador con algo delante o detrás.
+no-barrier | android | es | La imagen omitida era la del cartel.
+no-barrier | ios | es | Te mando luego la imagen omitida
+no-barrier | android | es | <Multimedia omitido> y algo más
+no-barrier | android | es | Dijo: <Multimedia omitido>
+no-barrier | android | en | The sticker omitted the best part
+no-barrier | android | es | Se eliminó este mensaje. Y otro.
+no-barrier | android | en | I think this message was deleted by mistake
+no-barrier | android | pt | A mensagem apagada era minha
+# Un adjunto de iOS empieza el cuerpo; uno de Android lo termina.
+no-barrier | android | es | Mira <adjunto: foto.jpg>
+no-barrier | ios | pt | O <anexo: foto.jpg> não abre
+no-barrier | android | es | (archivo adjunto) va después
+no-barrier | android | fr | IMG-20261221-WA0005.jpg (fichier joint) et le reste
+# Una ubicación es la palabra, al principio, seguida del enlace del mapa.
+no-barrier | android | es | ubicación: te la paso luego
+no-barrier | android | de | Standort: https://invalid.test/mapa
+no-barrier | android | es | ubicación: https://maps.google.com.invalid/?q=0.0,0.0
+no-barrier | android | es | Mi ubicación: https://maps.google.com/?q=0.0,0.0
+no-barrier | android | en | location https://maps.google.com/?q=0.0,0.0
+# Un mensaje editado conserva su texto: avisa, pero no es barrera.
+no-barrier | android | es | Texto ficticio <Se editó este mensaje.>
+
+# --- Texto que menciona una edición sin llevar la marca al final ---
+no-edited | android | es | Se editó este mensaje ayer
+no-edited | android | es | Texto ficticio <Se editó este mensaje>.
+no-edited | android | es | <Se editó este mensaje.> y sigo
+no-edited | ios | en | She said this message was edited
+no-edited | android | pt | <Mensagem editada> não é o fim

@@ -86,6 +86,19 @@ fn lines_and_terminal_sequences_cannot_be_injected() {
     }
 }
 
+/// Cada carácter peligroso del mensaje se cambia por el de sustitución de
+/// Unicode, uno por uno: lo que había alrededor conserva su sitio.
+#[test]
+fn unsafe_character_in_the_message_becomes_the_replacement_character() {
+    let ((), events) = capture(|| {
+        tracing::warn!(event_name = "x.y", "uno\ndos\u{1b}tres\u{202e}fin");
+    });
+    assert_eq!(
+        events[0]["message"],
+        "uno\u{fffd}dos\u{fffd}tres\u{fffd}fin"
+    );
+}
+
 #[test]
 fn long_message_is_cut_at_two_hundred_characters() {
     // El límite cuenta caracteres, no bytes: con letras de dos bytes se ve.
@@ -214,4 +227,37 @@ fn value_as_long_as_an_identifier_but_not_shaped_like_one_is_kept() {
     assert_eq!(events[0]["kind"], lettered);
     assert_eq!(events[0]["reason"], ungrouped);
     assert_eq!(events[0]["result"], plain);
+}
+
+/// Un identificador corto no lleva separadores de ruta: un trozo de ruta no
+/// pasa en un campo permitido, por corto que sea.
+#[test]
+fn piece_of_a_path_is_redacted_in_an_allowed_field() {
+    let ((), events) = capture(|| {
+        tracing::info!(
+            event_name = "x.y",
+            error_type = "tmp/x",
+            reason = "tmp\\x",
+            kind = "a.b:c-d_e",
+            "x"
+        );
+    });
+    assert_eq!(events[0]["error_type"], "[redacted]");
+    assert_eq!(events[0]["reason"], "[redacted]");
+    // Los únicos signos de un identificador llegan como están.
+    assert_eq!(events[0]["kind"], "a.b:c-d_e");
+}
+
+/// Solo es propio lo que emite un módulo del producto: un objetivo que
+/// empieza de forma parecida sin serlo no llega al registro.
+#[test]
+fn target_that_only_resembles_the_product_never_reaches_the_log() {
+    let ((), events) = capture(|| {
+        tracing::warn!(target: "sealed_other", event_name = "ajeno.uno", "x");
+        tracing::warn!(target: "sealed", event_name = "ajeno.dos", "x");
+        tracing::warn!(target: "sealedline::connection", event_name = "ajeno.tres", "x");
+        tracing::info!(target: "sealedlines::prueba", event_name = "propio", "sí llega");
+    });
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(events[0]["event_name"], "propio");
 }

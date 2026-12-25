@@ -39,8 +39,8 @@ fn rejection_category_is_a_fixed_token() {
         (b"[\"a\"", "syntax"),
         (b"[\"\xff\"]", "syntax"),
         // El texto de la entrada no puede hacerse pasar por una categoría.
-        (b"{\"Profundidad excesiva\":", "syntax"),
-        (b"[\"Clave repetida\", 1.5]", "value"),
+        (b"{\"depth\":", "syntax"),
+        (b"[\"duplicate_key\", 1.5]", "value"),
         (b"{}{}", "trailing"),
     ] {
         assert_eq!(parse_classified(bytes).unwrap_err().reason(), reason);

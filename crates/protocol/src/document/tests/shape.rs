@@ -82,6 +82,46 @@ fn receipt_digest_that_is_not_canonical_is_rejected() {
     assert_not_canonical(Document::Receipt, &receipt, "receipt");
 }
 
+/// Contenido firmado del recibo del ejemplo, sin comprobar su firma.
+fn example_receipt() -> Value {
+    let initial: Value = serde_json::from_slice(INITIAL).unwrap();
+    let (_, payload) = read_compact(initial["delivery"].as_str().unwrap()).unwrap();
+    let delivery: Value = serde_json::from_slice(&payload).unwrap();
+    let signed_receipt = delivery["presentation"].as_str().unwrap();
+    let (_, payload) = read_compact(signed_receipt.split('~').next().unwrap()).unwrap();
+    serde_json::from_slice(&payload).unwrap()
+}
+
+/// Error y motivo con los que la regla propia rechaza el recibo del ejemplo
+/// tras `edit`.
+fn receipt_refusal(edit: impl Fn(&mut Value)) -> (Error, Option<&'static str>) {
+    let mut receipt = example_receipt();
+    edit(&mut receipt);
+    let rejection = receipt::validate(&receipt).err().unwrap();
+    (rejection.error, rejection.reason)
+}
+
+/// El recibo tiene una posición por cada una que declara, ni una más, y cada
+/// posición lleva su resumen, distinto del de las demás.
+#[test]
+fn receipt_whose_positions_are_not_the_declared_ones_each_with_its_digest_is_rejected() {
+    assert!(receipt::validate(&example_receipt()).is_ok());
+    let first = crate::format::claim_name(1);
+    let second = crate::format::claim_name(2);
+    assert_eq!(
+        receipt_refusal(|receipt| receipt["m004"] = receipt["m001"].clone()),
+        (Error::Profile, Some("claim_count"))
+    );
+    assert_eq!(
+        receipt_refusal(|receipt| receipt[&first] = json!({})),
+        (Error::Profile, Some("digest"))
+    );
+    assert_eq!(
+        receipt_refusal(|receipt| receipt[&second] = receipt[&first].clone()),
+        (Error::Profile, Some("digest"))
+    );
+}
+
 /// Motivo y límite con los que `decode` rechaza un texto.
 fn refusal(
     text: &str,
@@ -131,6 +171,20 @@ fn disclosure_salt_shorter_than_sixteen_bytes_is_a_profile_error() {
     let rejection = disclosure::validate(&disclosure_salted(&short)).unwrap_err();
     assert_eq!(rejection.error, Error::Profile);
     assert_eq!(rejection.reason, Some("salt"));
+}
+
+/// El mensaje de una revelación tiene algo visible y ni un carácter nulo ni
+/// un retorno de carro; un salto de línea sí cabe.
+#[test]
+fn disclosure_text_that_is_blank_or_carries_a_nul_or_a_carriage_return_is_rejected() {
+    let salt = BASE64_URL_SAFE_NO_PAD.encode([0; 16]);
+    let with_text = |text: &str| json!([salt, "m001", {"alias": "A", "text": text}]);
+    assert!(disclosure::validate(&with_text("Texto\nficticio")).is_ok());
+    for text in [" ", "Texto\0ficticio", "Texto\rficticio"] {
+        let rejection = disclosure::validate(&with_text(text)).err().unwrap();
+        assert_eq!(rejection.error, Error::Profile, "{text:?}");
+        assert_eq!(rejection.reason, Some("text"), "{text:?}");
+    }
 }
 
 /// Veintidós caracteres del alfabeto que no son la forma canónica de ningún

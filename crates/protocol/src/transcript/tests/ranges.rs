@@ -125,3 +125,27 @@ fn range_bounds_skip_leading_and_trailing_barriers() {
     }
     assert_eq!(session.range_bounds(), None);
 }
+
+/// Dos etiquetas que solo se distinguen por un espacio en un extremo se leen
+/// igual, esté el espacio en la que se ordena primero o en la otra: son dos
+/// participantes y la revisión lo avisa.
+#[test]
+fn imp12_labels_differing_only_in_an_outer_space_are_warned_as_similar() {
+    for padded in [" Iris", "Iris "] {
+        let mut session = parse(&format!(
+            "21/12/26, 9:15 - {padded}: Uno\n21/12/26, 9:16 - Iris: Dos"
+        ));
+        let labels: Vec<_> = session.records().iter().map(|r| r.label.clone()).collect();
+        assert_eq!(labels, [Some(padded.to_owned()), Some("Iris".to_owned())]);
+        let review = session.review_range(1, 2).unwrap();
+        assert_eq!(review.rows()[1].alias, "B", "{padded:?}");
+        assert!(
+            review.warnings().contains(&Warning::SimilarLabels),
+            "{padded:?}"
+        );
+    }
+    // Dos etiquetas distintas no se avisan.
+    let mut session = parse("21/12/26, 9:15 - Iris: Uno\n21/12/26, 9:16 - Bruno: Dos");
+    let review = session.review_range(1, 2).unwrap();
+    assert!(!review.warnings().contains(&Warning::SimilarLabels));
+}

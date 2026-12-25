@@ -339,3 +339,6 @@ fn read_time(
     }
     Ok((hour, minute, seconds))
 }
+
+#[cfg(test)]
+mod tests;

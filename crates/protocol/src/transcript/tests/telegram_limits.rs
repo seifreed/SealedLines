@@ -7,6 +7,9 @@ fn imp24_telegram_non_text_content_is_a_barrier() {
     for extra in [
         r#","photo":"(File not included. Change data exporting settings to download.)""#,
         r#","file":"f","media_type":"voice_message""#,
+        // El tipo de multimedia sin su archivo también lo es.
+        r#","media_type":"sticker""#,
+        r#","file":"f""#,
         r#","poll":{"question":"q","closed":false,"total_voters":0,"answers":[]}"#,
         r#","location_information":{"latitude":0.0,"longitude":0.0}"#,
         r#","contact_information":{"first_name":"x","last_name":"","phone_number":""}"#,
@@ -100,6 +103,45 @@ fn imp24_telegram_keys_compatible_with_text_are_not_a_barrier() {
     assert!(!telegram(&plain).unwrap().records()[0].is_barrier());
 }
 
+/// Cada clave que acompaña a un mensaje de solo texto, ella sola, lo deja
+/// como estaba: ni barrera ni aviso.
+#[test]
+fn imp24_telegram_each_key_compatible_with_text_alone_is_not_a_barrier() {
+    for extra in [
+        r#","date_unixtime":"1797844500""#,
+        r#","text_entities":[{"type":"plain","text":"Texto ficticio"}]"#,
+        r#","reply_to_message_id":1"#,
+        r#","reply_to_peer_id":"channel1""#,
+        r#","saved_from":"Canal ficticio""#,
+        r#","author":"Firma ficticia""#,
+        r#","via_bot":"bot_ficticio""#,
+        r#","reactions":[]"#,
+    ] {
+        let session = telegram(&message(extra)).unwrap();
+        assert!(!session.records()[0].is_barrier(), "{extra}");
+        assert!(session.records()[0].warnings.is_empty(), "{extra}");
+    }
+    // El identificador del mensaje, que la muestra ya lleva, tampoco.
+    assert!(message("").contains(r#""id":1"#));
+    assert!(!telegram(&message("")).unwrap().records()[0].is_barrier());
+}
+
+/// Cada clave de edición o de reenvío, ella sola, avisa de lo suyo y el
+/// mensaje sigue siendo de solo texto.
+#[test]
+fn imp24_telegram_each_edit_or_forward_key_alone_warns_without_a_barrier() {
+    for (extra, warning) in [
+        (r#","edited":"2026-12-21T09:16:00""#, Warning::Edited),
+        (r#","edited_unixtime":"1797844560""#, Warning::Edited),
+        (r#","forwarded_from":"Canal ficticio""#, Warning::Forwarded),
+        (r#","forwarded_from_id":"channel1""#, Warning::Forwarded),
+    ] {
+        let session = telegram(&message(extra)).unwrap();
+        assert_eq!(session.records()[0].warnings, [warning], "{extra}");
+        assert!(!session.records()[0].is_barrier(), "{extra}");
+    }
+}
+
 #[test]
 fn imp24_telegram_invalid_json_is_rejected() {
     // JSON inválido, repetido, truncado o con otra forma.
@@ -186,6 +228,37 @@ fn imp24_telegram_brackets_after_an_escaped_quote_are_still_inside_the_string() 
         telegram(&quoted).unwrap().records()[0].text,
         format!("\"{}", "[{".repeat(64))
     );
+}
+
+/// Una barra invertida escapada tampoco cierra la cadena: los corchetes que
+/// la siguen siguen siendo texto.
+#[test]
+fn imp24_telegram_brackets_after_an_escaped_backslash_are_still_inside_the_string() {
+    let text = format!(r"\\{}", "[{".repeat(64));
+    let quoted = message("").replace("Texto ficticio", &text);
+    assert_eq!(
+        telegram(&quoted).unwrap().records()[0].text,
+        format!("\\{}", "[{".repeat(64))
+    );
+}
+
+/// El escape dura un carácter: la cadena que lo lleva se cierra donde se
+/// cierra, y el anidamiento que viene detrás vuelve a contar.
+#[test]
+fn imp24_telegram_nesting_after_a_string_with_an_escape_still_counts() {
+    let nested = |depth: usize| {
+        message(&format!(
+            r#","reactions":{}{}"#,
+            "[".repeat(depth),
+            "]".repeat(depth)
+        ))
+        .replace("Texto ficticio", r"Texto\\ficticio")
+    };
+    assert!(telegram(&nested(telegram::MAX_DEPTH - 3)).is_ok());
+    assert!(matches!(
+        telegram(&nested(telegram::MAX_DEPTH - 2)),
+        Err(ImportError::Json)
+    ));
 }
 
 /// Solo un TXT tiene líneas que citar: el JSON de Telegram numera mensajes.
