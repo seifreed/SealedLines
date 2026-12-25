@@ -4,8 +4,6 @@ use serde::de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value};
 use std::fmt;
 
-const DEPTH: &str = "Profundidad excesiva";
-const DUPLICATE: &str = "Clave repetida";
 /// Niveles de listas y objetos anidados que se admiten.
 const MAX_DEPTH: usize = 12;
 
@@ -45,20 +43,23 @@ pub(crate) fn parse_classified(bytes: &[u8]) -> Result<Value, Flaw> {
     Ok(value)
 }
 
-/// Categoría fija del rechazo. El texto del error de serde solo se compara con
-/// las dos constantes propias; nunca se registra, porque puede citar la entrada.
+/// Categoría fija del rechazo. El lector señala sus dos rechazos propios con
+/// la palabra fija de su categoría, y el texto del error de serde solo se
+/// compara con ellas; nunca se registra, porque puede citar la entrada.
 fn classify(error: serde_json::Error) -> Flaw {
     if !error.is_data() {
         return Flaw::Syntax;
     }
     let text = error.to_string();
-    if text.starts_with(DEPTH) {
-        Flaw::Depth
-    } else if text.starts_with(DUPLICATE) {
-        Flaw::DuplicateKey
-    } else {
-        Flaw::Value
-    }
+    [Flaw::Depth, Flaw::DuplicateKey]
+        .into_iter()
+        .find(|flaw| text.starts_with(flaw.reason()))
+        .unwrap_or(Flaw::Value)
+}
+
+/// Error con el que el lector señala un rechazo propio a [`classify`].
+fn flagged<E: de::Error>(flaw: Flaw) -> E {
+    E::custom(flaw.reason())
 }
 
 /// Lector de un valor a la profundidad dada.
@@ -91,7 +92,7 @@ impl<'de> Visitor<'de> for Seed {
     }
     fn visit_seq<A: SeqAccess<'de>>(self, mut a: A) -> Result<Value, A::Error> {
         if self.0 >= MAX_DEPTH {
-            return Err(de::Error::custom(DEPTH));
+            return Err(flagged(Flaw::Depth));
         }
         let mut values = Vec::new();
         while let Some(value) = a.next_element_seed(Seed(self.0 + 1))? {
@@ -101,12 +102,12 @@ impl<'de> Visitor<'de> for Seed {
     }
     fn visit_map<A: MapAccess<'de>>(self, mut a: A) -> Result<Value, A::Error> {
         if self.0 >= MAX_DEPTH {
-            return Err(de::Error::custom(DEPTH));
+            return Err(flagged(Flaw::Depth));
         }
         let mut values = Map::new();
         while let Some(key) = a.next_key::<String>()? {
             if values.contains_key(&key) {
-                return Err(de::Error::custom(DUPLICATE));
+                return Err(flagged(Flaw::DuplicateKey));
             }
             values.insert(key, a.next_value_seed(Seed(self.0 + 1))?);
         }
