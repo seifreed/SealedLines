@@ -71,6 +71,9 @@ export interface Controller {
   showLocked: () => void;
 }
 
+/** Cambia lo que la interfaz dice por su cuenta, a partir de lo que decía. */
+type Note = (change: (current: LocalNotes) => LocalNotes) => void;
+
 /** Intervalo del sondeo de estado, en milisegundos. */
 const POLL_MS = 1000;
 
@@ -104,15 +107,42 @@ function useExchanges() {
   const [flights] = useState(createFlights);
   /** La proyección a la vista, para saber qué cambia la siguiente. */
   const shown = useRef<View>(BLANK_VIEW);
+  /** Las notas y la ocupación a la vista, para lo mismo. */
+  const said = useRef<LocalNotes>(NO_NOTES);
+  const occupied = useRef(false);
   /** La vista se ha retirado y nada la ha devuelto todavía. */
   const withdrawn = useRef(false);
 
-  const withdraw = useCallback((blank: View, notes: LocalNotes) => {
-    withdrawn.current = true;
-    shown.current = blank;
-    setView(blank);
-    setNotes(notes);
+  // Los tres estados se escriben solo por aquí, y solo si cambian. Pedir a
+  // React que guarde lo que ya tiene no es gratis: tras un cambio real, la
+  // siguiente petición idéntica vuelve a ejecutar el árbol una vez, y el
+  // sondeo haría una cada segundo.
+  const project = useCallback((next: View) => {
+    if (next === shown.current) return;
+    shown.current = next;
+    setView(next);
   }, []);
+  const note = useCallback<Note>((change) => {
+    const next = change(said.current);
+    if (next === said.current) return;
+    said.current = next;
+    setNotes(next);
+  }, []);
+  const occupy = useCallback(() => {
+    const next = flights.busy();
+    if (next === occupied.current) return;
+    occupied.current = next;
+    setBusy(next);
+  }, [flights]);
+
+  const withdraw = useCallback(
+    (blank: View, notes: LocalNotes) => {
+      withdrawn.current = true;
+      project(blank);
+      note(() => notes);
+    },
+    [project, note],
+  );
 
   const exchange = useCallback(
     async (action: Action, origin: Origin): Promise<Outcome> => {
@@ -124,29 +154,28 @@ function useExchanges() {
         flushSync(() => {
           withdraw(WITHDRAWN_VIEW, NO_NOTES);
         });
-      setBusy(flights.busy());
+      occupy();
       try {
         const next = await dispatch(action);
         if (!flights.claim(flight)) return "stale";
         if (withdrawn.current && !restores(next, origin)) return "withheld";
         withdrawn.current = false;
         const left = leaves(shown.current, next);
-        shown.current = afterAnswer(shown.current, next, origin);
-        setView(shown.current);
-        setNotes((current) => afterResponse(current, origin, left));
+        project(afterAnswer(shown.current, next, origin));
+        note((current) => afterResponse(current, origin, left));
         return "applied";
       } catch (error) {
         if (!flights.claim(flight)) return "stale";
         reportUiError("ipc_rejected");
         const rejection = rejectionOf(error);
-        setNotes((current) => afterRejection(current, rejection));
+        note((current) => afterRejection(current, rejection));
         return "failed";
       } finally {
         flights.land(flight);
-        setBusy(flights.busy());
+        occupy();
       }
     },
-    [flights, withdraw],
+    [flights, withdraw, project, note, occupy],
   );
 
   const refresh = useCallback<Refresh>(async () => {
@@ -168,7 +197,7 @@ function useExchanges() {
     withdraw(BLANK_VIEW, { error: null, locked: !shown.current.locked });
   }, [flights, withdraw]);
 
-  return { view, notes, busy, setNotes, exchange, refresh, blank };
+  return { view, notes, busy, note, exchange, refresh, blank };
 }
 
 /**
@@ -177,8 +206,7 @@ function useExchanges() {
  * cuenta.
  */
 export function useController(): Controller {
-  const { view, notes, busy, setNotes, exchange, refresh, blank } =
-    useExchanges();
+  const { view, notes, busy, note, exchange, refresh, blank } = useExchanges();
 
   const act = useCallback<Act>(
     async (action, origin = "person") =>
@@ -190,9 +218,9 @@ export function useController(): Controller {
 
   const showError = useCallback<ShowError>(
     (gesture) => {
-      setNotes((current) => withGesture(current, gesture));
+      note((current) => withGesture(current, gesture));
     },
-    [setNotes],
+    [note],
   );
 
   useEffect(() => {

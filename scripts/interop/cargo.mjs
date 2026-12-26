@@ -1,5 +1,6 @@
 // Lanza cargo desde el ensayo de interoperabilidad.
 import assert from "node:assert/strict";
+import { withCargoJobs } from "../lib/cargo-jobs.mjs";
 import { outcome, run } from "../lib/process.mjs";
 
 /**
@@ -10,7 +11,7 @@ import { outcome, run } from "../lib/process.mjs";
  * @param {NodeJS.ProcessEnv} [env] Entorno del proceso; por omisión, el heredado.
  */
 export function cargo(args, expectation, env) {
-  const result = run("cargo", args, env ? { env } : {});
+  const result = run("cargo", args, { env: withCargoJobs(env) });
   if (result.status !== 0) {
     process.stderr.write(result.stdout ?? "");
     process.stderr.write(result.stderr ?? "");

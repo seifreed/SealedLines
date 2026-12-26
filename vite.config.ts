@@ -13,8 +13,11 @@ export default defineConfig({
     // Holgado para los runners lentos; `asyncUtilTimeout` va en consonancia.
     testTimeout: 20_000,
     hookTimeout: 20_000,
+    // La cobertura y sus umbrales los exige `npm test`, que es lo que ejecuta
+    // el control. Una ejecución suelta de un archivo no la mide: con un solo
+    // archivo los umbrales fallarían siempre.
     coverage: {
-      enabled: true,
+      enabled: false,
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],
       exclude: ["src/**/*.test.{ts,tsx}", "src/test/**"],
