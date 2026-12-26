@@ -107,7 +107,7 @@ take_turn() {
   [ -f "$lock" ] && [ -r "$lock" ] || fail "No se puede leer el cerrojo $lock."
   exec 9<"$lock"
   if ! lockf -s -t 0 9; then
-    holder=$(sed -n '1s/[^0-9]//gp' "$lock" 2>/dev/null || true)
+    holder=$(sed -n '1{s/[^0-9]//g;p;}' "$lock" 2>/dev/null || true)
     [ "$wait" -gt 0 ] ||
       fail "Otra ejecución de scripts/ios.sh está usando el simulador (proceso ${holder:-desconocido}). Espera a que termine."
     printf '%s\n' "Otra ejecución de scripts/ios.sh está usando el simulador (proceso ${holder:-desconocido}): se espera su final, hasta $wait s"
@@ -272,11 +272,32 @@ diagnose() {
     fi
   } >&2
 }
-xcodebuild test \
+# Compilar, instalar y probar, por separado. Un simulador recién creado da su
+# arranque por terminado antes de poder instalar nada: durante unos segundos
+# rechaza la instalación («Failed to locate promise»), y `xcodebuild test`,
+# que instala en cuanto ha compilado, falla sin haber ejecutado una prueba si
+# la compilación fue corta. Aquí se espera a que el sistema instale la
+# aplicación, que es la condición, y después se prueba lo ya compilado.
+xcodebuild build-for-testing \
   -project "$project" -scheme "$scheme" \
   -destination "platform=iOS Simulator,id=$simulator" \
   -derivedDataPath "$output/DerivedData" \
-  CODE_SIGNING_ALLOWED=NO || {
+  CODE_SIGNING_ALLOWED=NO ||
+  fail "La aplicación o sus pruebas no compilan."
+waited=0
+until xcrun simctl install "$simulator" "$output/DerivedData/Build/Products/Debug-iphonesimulator/$scheme.app" >/dev/null 2>&1; do
+  [ "$waited" -lt 180 ] || {
+    diagnose
+    fail "El simulador $simulator no instala la aplicación tras $waited s."
+  }
+  sleep 5
+  waited=$((waited + 5))
+done
+[ "$waited" -eq 0 ] || printf '%s\n' "El simulador tardó $waited s en poder instalar la aplicación"
+xcodebuild test-without-building \
+  -project "$project" -scheme "$scheme" \
+  -destination "platform=iOS Simulator,id=$simulator" \
+  -derivedDataPath "$output/DerivedData" || {
   diagnose
   fail "Las pruebas de la aplicación no han pasado en el simulador $simulator."
 }
