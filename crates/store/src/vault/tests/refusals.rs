@@ -2,7 +2,9 @@
 //! que consta y el archivo tal como estaba.
 use super::*;
 
-/// Almacén de la fuente creado y cerrado, con sus bytes.
+/// Almacén de la fuente creado y cerrado, con sus bytes. Lo usan las pruebas
+/// de enlaces y de modos de archivo, que son de Unix.
+#[cfg(unix)]
 fn closed_store() -> (tempfile::TempDir, std::path::PathBuf, Vec<u8>) {
     let (temp, path, vault) = source_vault();
     vault.lock();

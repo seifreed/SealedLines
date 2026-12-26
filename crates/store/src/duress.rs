@@ -108,14 +108,13 @@ fn temporary_beside(name: &Path) -> Result<tempfile::NamedTempFile, GuardUnsaved
 /// Escribe el registro de guarda cifrado con `key` y sustituye el anterior de
 /// forma atómica.
 fn write_guard(store: &Path, key: &str) -> Result<(), GuardUnsaved> {
-    let parent = store.parent().ok_or(GuardUnsaved)?;
     let name = guard_path(store);
     let temporary = temporary_beside(&name)?;
     write_guard_record(temporary.path(), key)?;
     temporary.as_file().sync_all().map_err(unsaved)?;
     temporary.persist(&name).map_err(unsaved)?;
     #[cfg(unix)]
-    std::fs::File::open(parent)
+    std::fs::File::open(name.parent().ok_or(GuardUnsaved)?)
         .and_then(|directory| directory.sync_all())
         .map_err(unsaved)?;
     Ok(())
