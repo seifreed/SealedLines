@@ -1,31 +1,12 @@
 // La página enseña el texto de un recibo como los demás verificadores: los casos de
 // `contracts/shown-text.json` son los mismos que comprueban el núcleo Rust, el escritorio y Android.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { MARKED_CODE, builder, shownParts } from "../dom.mjs";
+import { SHOWN_TEXT as shared, expected } from "../../test/shown-text.mjs";
 import { openWithoutScript } from "./page.mjs";
 
-/** @typedef {{ text: string } | { code: string }} Segment */
-/** @typedef {{ name: string, text: string, segments: Segment[] }} Case */
-
-/** @type {{ cases: Case[] }} */
-const shared = JSON.parse(
-  readFileSync(
-    new URL("../../../contracts/shown-text.json", import.meta.url),
-    "utf8",
-  ),
-);
-assert.ok(shared.cases.length > 0, "El contrato no trae ningún caso");
-/**
- * Texto que debe verse: cada trozo tal cual y cada carácter señalado por su código, tal cual.
- * @param {Segment[]} segments
- * @returns {string}
- */
-const expected = (segments) =>
-  segments
-    .map((segment) => ("code" in segment ? segment.code : segment.text))
-    .join("");
+/** @import { Segment } from "../../test/shown-text.mjs" */
 
 /**
  * Pinta un texto en un párrafo de un documento vacío y lee lo que quedó en él: los textos

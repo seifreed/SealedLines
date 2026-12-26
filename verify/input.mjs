@@ -36,29 +36,30 @@ async function openRegular(path) {
   }
 }
 
+/** Tamaño de cada lectura: la memoria que se reserva crece con el archivo, no con el límite. */
+const CHUNK_BYTES = 64 * 1024;
+
 /**
- * Lee un archivo regular hasta el límite; un byte de más demuestra que lo supera.
+ * Lee un archivo regular a trozos hasta su final o hasta pasar del límite: el primer byte de más
+ * demuestra que lo supera, y no se lee ninguno después. El tamaño se cuenta al leer, no se le
+ * pregunta al sistema: vale lo mismo si el archivo cambia mientras tanto.
  * @param {FileHandle} file
  * @returns {Promise<Buffer>}
  */
 async function readBounded(file) {
-  const stat = await file.stat();
-  if (!stat.isFile()) throw new VerifyError("E_READ");
-  checkFileSize(stat.size);
-  const buffer = Buffer.alloc(MAX_FILE + 1);
+  if (!(await file.stat()).isFile()) throw new VerifyError("E_READ");
+  /** @type {Buffer[]} */
+  const chunks = [];
   let used = 0;
-  while (used < buffer.length) {
-    const { bytesRead } = await file.read(
-      buffer,
-      used,
-      buffer.length - used,
-      used,
-    );
-    if (!bytesRead) break;
+  while (used <= MAX_FILE) {
+    const chunk = Buffer.alloc(CHUNK_BYTES);
+    const { bytesRead } = await file.read(chunk, 0, CHUNK_BYTES, used);
+    if (bytesRead === 0) break;
+    chunks.push(chunk.subarray(0, bytesRead));
     used += bytesRead;
   }
   checkFileSize(used);
-  return buffer.subarray(0, used);
+  return Buffer.concat(chunks);
 }
 
 /**

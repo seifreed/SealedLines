@@ -11,7 +11,7 @@ import {
   copyFile,
   symlink,
 } from "node:fs/promises";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -23,6 +23,7 @@ import {
   VERIFY_DIR,
   withFlippedSignature,
 } from "./support.mjs";
+import { isMarked, written } from "./shown-text.mjs";
 
 /**
  * @import { SpawnSyncReturns } from "node:child_process"
@@ -84,7 +85,7 @@ async function withFiles(action) {
   }
 }
 test("CLI: resumen sin cuerpos ni alias por defecto, texto explícito, stderr vacío", () =>
-  withFiles(async ({ initial, request, grant }) => {
+  withFiles(async ({ initial, request, grant }, dir) => {
     const summary = runCli([initial]);
     assert.equal(summary.status, 0);
     assert.equal(summary.stderr, "");
@@ -124,6 +125,23 @@ test("CLI: resumen sin cuerpos ni alias por defecto, texto explícito, stderr va
       JSON.parse(matched.stdout).comparison,
       "identificador coincidente",
     );
+    // La referencia se coteja sin los blancos que la rodean, como en la página.
+    const pasted = runCli([initial, "--receipt-id", ` ${parsed.receipt_id}\n`]);
+    assert.equal(pasted.status, 0);
+    assert.equal(
+      JSON.parse(pasted.stdout).comparison,
+      "identificador coincidente",
+    );
+    // Un archivo que no cabe en una sola lectura llega entero: los blancos iniciales son JSON
+    // válido, y el recibo queda detrás de ellos.
+    const padded = join(dir, "con-blancos.slines");
+    await writeFile(
+      padded,
+      Buffer.concat([Buffer.alloc(200_000, 32), newCase.initial]),
+    );
+    const read = runCli([padded]);
+    assert.equal(read.status, 0);
+    assert.deepEqual(JSON.parse(read.stdout), parsed);
     const help = runCli(["--help"]);
     assert.equal(help.status, 0);
     assert.equal(help.stdout, USAGE);
@@ -148,8 +166,13 @@ test("CLI: cada fallo sale con código, índice de archivo y nada más", () =>
     const big = join(dir, "grande.slines");
     await writeFile(big, Buffer.alloc(12 * 1024 * 1024 + 1, 32));
     rejected(runCli([big]), "E_SIZE", 1);
+    // Justo en el límite se lee entero: lo que falla ya no es el tamaño.
+    await writeFile(big, Buffer.alloc(12 * 1024 * 1024, 32));
+    rejected(runCli([big]), "E_JSON", 1);
     await writeFile(big, "");
     rejected(runCli([big]), "E_SIZE", 1);
+    // Solo blancos alrededor de la referencia no son una referencia: no coincide con ninguna.
+    rejected(runCli([initial, "--receipt-id", " "]), "E_RECEIPT_MISMATCH", 1);
     // Un anidamiento que desbordaría la pila es un archivo no válido, no un fallo interno.
     const deep = join(dir, "anidado.slines");
     await writeFile(deep, "[".repeat(100_000));
@@ -221,23 +244,10 @@ test("CLI: los errores de uso muestran la línea de uso y salen con 2", () =>
     usage(runCli([join(dir, "no-existe.slines"), "--SECRETO_EN_ARGV"]));
   }));
 // Lo que alteraría un terminal es lo que señalan los cuatro verificadores: la lista cerrada de
-// `contracts/shown-text.json`, que `test/display.mjs` compara punto a punto con el producto. Aquí
-// se lee del contrato, sin otra copia. El tabulador no está en ella porque compone el texto, pero
-// en la salida va como escape de JSON: suelto tampoco debe aparecer.
-/** @type {{ marked: string[] }} */
-const SHOWN_TEXT = JSON.parse(
-  readFileSync(new URL("../contracts/shown-text.json", VERIFY_DIR), "utf8"),
-);
-const HEXADECIMAL = 16;
+// `contracts/shown-text.json`, que `test/display.mjs` compara punto a punto con el producto. El
+// tabulador no está en ella porque compone el texto, pero en la salida va como escape de JSON:
+// suelto tampoco debe aparecer.
 const TAB = 0x09;
-/** @type {[first: number, last: number][]} */
-const MARKED_RANGES = SHOWN_TEXT.marked.map((written) => {
-  const [first = "", last = first] = written.split("-");
-  return [
-    Number.parseInt(first.slice("U+".length), HEXADECIMAL),
-    Number.parseInt(last.slice("U+".length), HEXADECIMAL),
-  ];
-});
 /**
  * Caracteres de una salida que alterarían un terminal, escritos como `U+XXXX`.
  * @param {string} output
@@ -246,12 +256,8 @@ const MARKED_RANGES = SHOWN_TEXT.marked.map((written) => {
 const terminalUnsafe = (output) =>
   [...output]
     .map((character) => character.codePointAt(0) ?? 0)
-    .filter(
-      (point) =>
-        point === TAB ||
-        MARKED_RANGES.some(([first, last]) => point >= first && point <= last),
-    )
-    .map((point) => `U+${point.toString(HEXADECIMAL).toUpperCase()}`);
+    .filter((point) => point === TAB || isMarked(point))
+    .map(written);
 test("CLI: --show-text nombra lo que alteraría un terminal y conserva el resto del texto", async () => {
   const text =
     "a\u001b[31mb\u009b2Jc\u202ed\u2028e\u007ff\u2029g\u0085h\u2066i\u2069j\ufeffk\u200fl\u200bm\u2060n\to\np";

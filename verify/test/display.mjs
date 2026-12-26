@@ -1,37 +1,23 @@
 // Texto de un recibo tal como se enseña: los casos de `contracts/shown-text.json` son los mismos
 // que comprueban el núcleo Rust, la página (`web/test/shown.mjs`), el escritorio y Android.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { segments, shown } from "../display.mjs";
 import { report } from "../report.mjs";
+import {
+  SHOWN_TEXT as shared,
+  codePoint,
+  expected,
+  isMarked,
+  written,
+} from "./shown-text.mjs";
 
 /**
  * @import { ChainResult } from "../types.mjs"
+ * @import { Segment } from "./shown-text.mjs"
  */
-/** @typedef {{ text: string } | { code: string }} Segment */
-/** @typedef {{ name: string, text: string, segments: Segment[] }} Case */
 
-/** @type {{ marked: string[], unmarked: { codes: string[] }, cases: Case[] }} */
-const shared = JSON.parse(
-  readFileSync(
-    new URL("../../contracts/shown-text.json", import.meta.url),
-    "utf8",
-  ),
-);
-assert.ok(shared.cases.length > 0, "El contrato no trae ningún caso");
-const HEXADECIMAL = 16;
 const RECEIPT_ID = "referencia-sintetica";
-
-/**
- * Texto que debe verse: cada trozo tal cual y cada carácter señalado por su código, tal cual.
- * @param {Segment[]} segments
- * @returns {string}
- */
-const expected = (segments) =>
-  segments
-    .map((segment) => ("code" in segment ? segment.code : segment.text))
-    .join("");
 
 /**
  * Caracteres que el caso señala.
@@ -40,13 +26,7 @@ const expected = (segments) =>
  */
 const marked = (segments) =>
   segments.flatMap((segment) =>
-    "code" in segment
-      ? [
-          String.fromCodePoint(
-            Number.parseInt(segment.code.slice("U+".length), HEXADECIMAL),
-          ),
-        ]
-      : [],
+    "code" in segment ? [String.fromCodePoint(codePoint(segment.code))] : [],
   );
 
 /**
@@ -57,7 +37,7 @@ const marked = (segments) =>
 const revealed = (text) => ({
   format: 1,
   receipt_id: RECEIPT_ID,
-  comparison: "pendiente",
+  comparison: "pending",
   lines: [
     { kind: "private", position: 1 },
     { kind: "revealed", position: 2, alias: text, text },
@@ -69,18 +49,6 @@ test("display: cada caso común se enseña con el código de cada carácter señ
     assert.equal(shown(text), expected(segments), name);
 });
 
-/**
- * Extremos de un rango `U+0000-U+0008` o de un solo código `U+061C` del contrato.
- * @param {string} written
- * @returns {[first: number, last: number]}
- */
-const range = (written) => {
-  const [first = "", last = first] = written.split("-");
-  return [
-    Number.parseInt(first.slice("U+".length), HEXADECIMAL),
-    Number.parseInt(last.slice("U+".length), HEXADECIMAL),
-  ];
-};
 const LAST_CODE_POINT = 0x10ffff;
 const FIRST_SURROGATE = 0xd800;
 const LAST_SURROGATE = 0xdfff;
@@ -96,8 +64,7 @@ const differing = (differs) => {
   for (let point = 0; point <= LAST_CODE_POINT; point++) {
     if (point >= FIRST_SURROGATE && point <= LAST_SURROGATE) continue;
     const character = String.fromCodePoint(point);
-    if (differs(point, character))
-      found.push(`U+${point.toString(HEXADECIMAL).toUpperCase()}`);
+    if (differs(point, character)) found.push(written(point));
   }
   return found;
 };
@@ -113,13 +80,10 @@ test("display: cada caso común se parte en los mismos trozos que el contrato", 
 });
 
 test("display: el conjunto señalado es exactamente el del contrato común, punto a punto", () => {
-  const ranges = shared.marked.map(range);
-  assert.ok(ranges.length > 0);
   assert.deepEqual(
     differing(
       (point, character) =>
-        ranges.some(([first, last]) => point >= first && point <= last) !==
-        (shown(character) !== character),
+        isMarked(point) !== (shown(character) !== character),
     ),
     [],
   );
