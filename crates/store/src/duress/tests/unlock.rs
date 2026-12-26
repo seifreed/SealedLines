@@ -42,6 +42,32 @@ fn duress_phrase_opens_an_empty_store_of_the_same_mode() {
     ));
 }
 
+/// Abrir bajo coacción deja la misma constancia que abrir un almacén con
+/// el esquema vigente, y ninguna otra.
+#[test]
+fn log_duress_unlock_reads_as_a_plain_unlock() {
+    let _serial = TEST_LOCK.lock();
+    let temp = private_temp();
+    let root = temp.path();
+    both_modes_with_duress(root);
+    let (opened, events) = sealedlines_diagnostics::testing::capture(|| {
+        unlock(root, Mode::Source, phrase(DURESS)).map(|store| store.lock())
+    });
+    assert_eq!(opened, Ok(()));
+    let names: Vec<&str> = events
+        .iter()
+        .filter_map(|event| event["event_name"].as_str())
+        .collect();
+    assert_eq!(
+        names,
+        ["vault.unlock_requested", "vault.open", "vault.close"],
+        "{events:?}"
+    );
+    assert_eq!(events[1]["mode"], "source");
+    assert_eq!(events[1]["level"], "INFO");
+    assert_eq!(events[1]["version"], 3);
+}
+
 #[test]
 fn duress_phrase_leaves_the_other_mode_as_never_created() {
     let _serial = TEST_LOCK.lock();

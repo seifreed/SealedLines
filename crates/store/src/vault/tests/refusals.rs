@@ -199,3 +199,53 @@ fn v21_store_without_its_identity_is_refused_and_left_untouched() {
     assert_eq!(rejected["error_type"], "Unknown");
     assert_eq!(std::fs::read(&path).unwrap(), before);
 }
+
+/// La comprobación silenciosa de una frase tampoco sigue un enlace, aunque
+/// lleve a un almacén que esa frase abre.
+#[cfg(unix)]
+#[test]
+fn phrase_check_does_not_follow_a_link_to_a_store_it_would_open() {
+    let _serial = TEST_LOCK.lock();
+    let (temp, path, _bytes) = closed_store();
+    let link = temp.path().join("enlace.db");
+    std::os::unix::fs::symlink(&path, &link).unwrap();
+    let frase = phrase();
+    assert!(phrase_opens(&path, frase.as_str()));
+    assert!(!phrase_opens(&link, frase.as_str()));
+}
+
+/// Un archivo que el motor no puede abrir no lo abre ninguna frase, y
+/// tampoco se abre como almacén: consta el fallo del motor, con su paso.
+#[cfg(unix)]
+#[test]
+fn store_file_the_engine_cannot_open_is_opened_by_no_phrase_and_noted() {
+    use std::os::unix::fs::PermissionsExt;
+    let _serial = TEST_LOCK.lock();
+    let (_temp, path, _bytes) = closed_store();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+    // La premisa: quien ejecuta la prueba no puede leerlo (no es superusuario).
+    assert!(std::fs::read(&path).is_err());
+    let opens = phrase_opens(&path, phrase().as_str());
+    let (result, events) = unlock_refused(&path);
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    assert!(!opens);
+    assert_eq!(result, Err(VaultError::Open));
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(events[0]["event_name"], "vault.engine");
+    assert_eq!(events[0]["step"], "open");
+    assert_eq!(events[0]["level"], "ERROR");
+    assert_eq!(events[0]["error_code"], "VAULT_OPEN");
+}
+
+/// Que el almacén ya existe se dice aunque otra sesión lo tenga abierto: no
+/// se contesta «ocupado» a quien intenta crear encima.
+#[test]
+fn create_over_a_store_open_in_another_session_says_it_exists() {
+    let _serial = TEST_LOCK.lock();
+    let (_temp, path, open) = source_vault();
+    let (result, events) = capture(|| SourceVault::create(&path, phrase()).map(|_| ()));
+    assert_eq!(result, Err(VaultError::Exists));
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(events[0]["event_name"], "vault.create_rejected");
+    open.lock();
+}

@@ -105,6 +105,7 @@ mod create;
 mod list;
 mod migration;
 
+mod log_engine;
 mod log_migration;
 mod log_open;
 mod log_outbox;
