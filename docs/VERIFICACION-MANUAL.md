@@ -240,6 +240,7 @@ Abrir un archivo:
 - [ ] Un archivo manipulado da **Entrega no válida** con su motivo y su código. Archivo y código:
 - [ ] Una ampliación y una petición se identifican como tales y no enseñan ningún mensaje. Resultado:
 - [ ] Un archivo que no es de SealedLines (una foto, un PDF) se rechaza con un mensaje y la aplicación sigue funcionando. Resultado:
+- [ ] Desde **Abrir un archivo**, un `.slines` que sirve otro proveedor (iCloud Drive u otra aplicación de archivos) se abre, y abrirlo otra vez a continuación también: el permiso temporal del sistema se pide y se devuelve en cada lectura. En el simulador ese permiso no existe. Proveedor y resultado:
 
 «Abrir con» y «Compartir» desde otra aplicación (anotar en cada una cómo aparece SealedLines Verify: al tocar el archivo, en la hoja de compartir o no aparece):
 
@@ -262,6 +263,8 @@ Cámara:
 - [ ] El punto verde de la cámara se apaga al cancelar, al terminar la lectura y al pasar a otra aplicación. Resultado:
 - [ ] Al girar el iPhone a mitad de lectura la imagen queda derecha y las tramas recibidas se conservan. Resultado:
 - [ ] Al abrir la lectura con el iPhone ya en apaisado, la imagen sale derecha desde el primer momento. Resultado:
+- [ ] Los códigos de una pantalla a un palmo o dos (20 a 40 cm) se ven enfocados en la imagen y se leen; el enfoque se pide continuo y de cerca. Distancia y resultado:
+- [ ] Tras cancelar una lectura y empezar otra, la cámara se abre de nuevo y la imagen vuelve a verse. Resultado:
 - [ ] Un código QR que no es de SealedLines se ignora con un aviso y la lectura continúa. Resultado:
 - [ ] Con el permiso denegado, la aplicación lo explica y ofrece abrir un archivo; tras concederlo en Ajustes, la lectura funciona. Resultado:
 
@@ -282,9 +285,12 @@ VoiceOver (Ajustes > Accesibilidad > VoiceOver):
 - [ ] El veredicto se anuncia al aparecer, y cada posición se lee con su número y su texto o «Mensaje privado». Resultado:
 - [ ] Un carácter señalado se lee como «carácter invisible» con su código. Resultado:
 - [ ] El resultado del cotejo se anuncia al pulsar **Cotejar**. Resultado:
+- [ ] Al pasar del inicio a la lectura o al veredicto, y al volver, VoiceOver lleva el foco a la pantalla nueva. Resultado:
+- [ ] En la lectura y en el veredicto, el gesto de «atrás» de VoiceOver (dos dedos en zeta) vuelve al inicio. Resultado:
 - [ ] Con el texto al tamaño máximo (Ajustes > Accesibilidad > Pantalla y tamaño del texto), nada se corta ni se solapa. Pantalla y texto afectados:
 - [ ] Con el texto al tamaño máximo, el selector **Idioma** del inicio queda debajo de su rótulo y el nombre del idioma elegido se lee entero, en una línea. Resultado:
-- [ ] Con el texto al tamaño máximo, en la lectura con la cámara la imagen queda debajo de las instrucciones y del contador, y se llega a ella desplazando la página. Si así no se pueden leer los códigos, anótalo:
+- [ ] Con el texto al tamaño máximo, en la lectura con la cámara de pie la imagen queda arriba, fija, y las instrucciones, el contador y **Cancelar** se desplazan debajo de ella; apaisada, la imagen queda a un lado. Si así cuesta apuntar a los códigos o leer el contador, anótalo:
+- [ ] El campo de la referencia responde al toque en toda su altura (44 puntos). El selector **Idioma** es el control del sistema, de unos 34 puntos de alto en una fila de 44: si cuesta acertar al tocarlo, anótalo:
 - [ ] Con la aplicación abierta, al cambiar el tamaño del texto (Centro de control o Ajustes) los botones crecen sin relanzarla; al tamaño máximo, **Leer códigos con la cámara** se ve entero, en varias líneas centradas dentro del botón, y **Cotejar** se ve apagado mientras no hay nada escrito, en claro y en oscuro. Resultado:
 
 Idiomas:

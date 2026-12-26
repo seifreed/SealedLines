@@ -77,149 +77,145 @@ func eventually(
     try #require(done(), what)
 }
 
-extension CaptureTests {
-    /// Tras la decimotercera auditoría. El enfoque es de la cámara, que el simulador no
-    /// tiene, pero lo que la lectura le pide no: se le pide a un enfoque de pega,
-    /// con una entrada de metadatos para que la sesión se configure.
-    @Suite("Enfoque de la cámara")
-    struct FocusTests {
-        private let received = Received()
-        private let session = ScriptedSession()
-        private let lens = FakeLens()
+/// Tras la decimotercera auditoría. El enfoque es de la cámara, que el simulador no
+/// tiene, pero lo que la lectura le pide no: se le pide a un enfoque de pega,
+/// con una entrada de metadatos para que la sesión se configure.
+@Suite("Enfoque de la cámara")
+struct FocusTests {
+    private let received = Received()
+    private let session = ScriptedSession()
+    private let lens = FakeLens()
 
-        private func start() async throws {
-            let feed = CaptureFeed(
-                session: session, pixelLimit: FakeEngine.pixelLimit,
-                coreQueue: DispatchQueue(label: "org.sealedlines.verify.prueba"), listener: received.listener)
-            feed.start(opening(try MetadataInput.make(), lens: lens))
-            try await eventually("La sesión no terminó de configurarse a tiempo") { session.isRunning }
+    private func start() async throws {
+        let feed = CaptureFeed(
+            session: session, pixelLimit: FakeEngine.pixelLimit,
+            coreQueue: DispatchQueue(label: "org.sealedlines.verify.prueba"), listener: received.listener)
+        feed.start(opening(try MetadataInput.make(), lens: lens))
+        try await eventually("La sesión no terminó de configurarse a tiempo") { session.isRunning }
+    }
+
+    /// Los códigos están en una pantalla cercana: enfoque continuo y de cerca,
+    /// con la configuración de la cámara tomada antes y devuelta después.
+    @Test func cameraThatAdmitsItFocusesContinuouslyAndNear() async throws {
+        try await start()
+
+        #expect(lens.steps == [.lock, .focus(.continuousAutoFocus), .restriction(.near), .unlock])
+        #expect(lens.script.withLock { $0.asked } == [.continuousAutoFocus])
+        #expect(received.failures == 0)
+    }
+
+    /// Lo que una cámara admite de las dos cosas que se le piden.
+    struct Admits: Sendable, CustomTestStringConvertible {
+        let focus: Bool
+        let restriction: Bool
+
+        var testDescription: String {
+            "enfoque continuo: \(focus), de cerca: \(restriction)"
         }
 
-        /// Los códigos están en una pantalla cercana: enfoque continuo y de cerca,
-        /// con la configuración de la cámara tomada antes y devuelta después.
-        @Test func cameraThatAdmitsItFocusesContinuouslyAndNear() async throws {
-            try await start()
+        static let all = [
+            Admits(focus: true, restriction: false), Admits(focus: false, restriction: true),
+            Admits(focus: false, restriction: false),
+        ]
+    }
 
-            #expect(lens.steps == [.lock, .focus(.continuousAutoFocus), .restriction(.near), .unlock])
-            #expect(lens.script.withLock { $0.asked } == [.continuousAutoFocus])
-            #expect(received.failures == 0)
+    /// Pedirle a una cámara un enfoque que no admite es un error del sistema:
+    /// solo se le pide lo que admite, y la lectura sigue con lo que tenga.
+    @Test(arguments: Admits.all)
+    func cameraIsOnlyAskedForTheFocusItAdmits(admits: Admits) async throws {
+        lens.script.withLock {
+            $0.focuses = admits.focus
+            $0.restricts = admits.restriction
         }
 
-        /// Lo que una cámara admite de las dos cosas que se le piden.
-        struct Admits: Sendable, CustomTestStringConvertible {
-            let focus: Bool
-            let restriction: Bool
+        try await start()
 
-            var testDescription: String {
-                "enfoque continuo: \(focus), de cerca: \(restriction)"
-            }
+        let asked: [FakeLens.Step] =
+            (admits.focus ? [.focus(.continuousAutoFocus)] : []) + (admits.restriction ? [.restriction(.near)] : [])
+        #expect(lens.steps == [.lock] + asked + [.unlock])
+        #expect(received.failures == 0)
+    }
 
-            static let all = [
-                Admits(focus: true, restriction: false), Admits(focus: false, restriction: true),
-                Admits(focus: false, restriction: false),
-            ]
-        }
+    /// Sin su configuración no se le toca nada, ni se devuelve lo que no se
+    /// tomó; la lectura sigue con el enfoque que tenga.
+    @Test func cameraWhoseConfigurationCannotBeTakenIsLeftAsItIs() async throws {
+        lens.script.withLock { $0.locks = false }
 
-        /// Pedirle a una cámara un enfoque que no admite es un error del sistema:
-        /// solo se le pide lo que admite, y la lectura sigue con lo que tenga.
-        @Test(arguments: Admits.all)
-        func cameraIsOnlyAskedForTheFocusItAdmits(admits: Admits) async throws {
-            lens.script.withLock {
-                $0.focuses = admits.focus
-                $0.restricts = admits.restriction
-            }
+        try await start()
 
-            try await start()
-
-            let asked: [FakeLens.Step] =
-                (admits.focus ? [.focus(.continuousAutoFocus)] : []) + (admits.restriction ? [.restriction(.near)] : [])
-            #expect(lens.steps == [.lock] + asked + [.unlock])
-            #expect(received.failures == 0)
-        }
-
-        /// Sin su configuración no se le toca nada, ni se devuelve lo que no se
-        /// tomó; la lectura sigue con el enfoque que tenga.
-        @Test func cameraWhoseConfigurationCannotBeTakenIsLeftAsItIs() async throws {
-            lens.script.withLock { $0.locks = false }
-
-            try await start()
-
-            #expect(lens.steps.isEmpty)
-            #expect(session.steps == [.begin, .input, .output, .commit, .start])
-            #expect(received.failures == 0)
-        }
+        #expect(lens.steps.isEmpty)
+        #expect(session.steps == [.begin, .input, .output, .commit, .start])
+        #expect(received.failures == 0)
     }
 }
 
-extension CaptureTests {
-    /// Tras la decimotercera auditoría. La cámara del dispositivo con un dispositivo de
-    /// pega: lo que hace con él al empezar la lectura y al enseñar su imagen. Sin
-    /// dispositivo está en `DeviceCameraTests`.
-    @MainActor
-    @Suite("Cámara del dispositivo, con dispositivo")
-    struct DeviceCameraWithADeviceTests {
-        /// Lo que se le ha pedido al dispositivo.
-        final class Asked: Sendable {
-            let opened = OSAllocatedUnfairLock(initialState: 0)
-            let previewed = OSAllocatedUnfairLock(initialState: [ObjectIdentifier]())
-        }
+/// Tras la decimotercera auditoría. La cámara del dispositivo con un dispositivo de
+/// pega: lo que hace con él al empezar la lectura y al enseñar su imagen. Sin
+/// dispositivo está en `DeviceCameraTests`.
+@MainActor
+@Suite("Cámara del dispositivo, con dispositivo")
+struct DeviceCameraWithADeviceTests {
+    /// Lo que se le ha pedido al dispositivo.
+    final class Asked: Sendable {
+        let opened = OSAllocatedUnfairLock(initialState: 0)
+        let previewed = OSAllocatedUnfairLock(initialState: [ObjectIdentifier]())
+    }
 
-        private let received = Received()
-        private let session = ScriptedSession()
-        private let asked = Asked()
-        private let image = UIView()
+    private let received = Received()
+    private let session = ScriptedSession()
+    private let asked = Asked()
+    private let image = UIView()
 
-        private func camera(input: AVCaptureInput?) -> DeviceCamera {
-            let open = opening(input)
-            let device = DeviceCamera.Device(
-                open: { [asked] in
-                    asked.opened.withLock { $0 += 1 }
-                    return open()
-                },
-                preview: { [asked, image] session in
-                    asked.previewed.withLock { $0.append(ObjectIdentifier(session)) }
-                    return image
-                })
-            return DeviceCamera(
-                pixelLimit: FakeEngine.pixelLimit, coreQueue: DispatchQueue(label: "org.sealedlines.verify.prueba"),
-                session: session, center: NotificationCenter(), device: device, listener: received.listener)
-        }
+    private func camera(input: AVCaptureInput?) -> DeviceCamera {
+        let open = opening(input)
+        let device = DeviceCamera.Device(
+            open: { [asked] in
+                asked.opened.withLock { $0 += 1 }
+                return open()
+            },
+            preview: { [asked, image] session in
+                asked.previewed.withLock { $0.append(ObjectIdentifier(session)) }
+                return image
+            })
+        return DeviceCamera(
+            pixelLimit: FakeEngine.pixelLimit, coreQueue: DispatchQueue(label: "org.sealedlines.verify.prueba"),
+            session: session, center: NotificationCenter(), device: device, listener: received.listener)
+    }
 
-        @Test func readingThatStartsOpensTheCameraOnceForItsSessionAndStartsIt() async throws {
-            let input = try MetadataInput.make()
-            let camera = camera(input: input)
-            #expect(asked.opened.withLock { $0 } == 0)
+    @Test func readingThatStartsOpensTheCameraOnceForItsSessionAndStartsIt() async throws {
+        let input = try MetadataInput.make()
+        let camera = camera(input: input)
+        #expect(asked.opened.withLock { $0 } == 0)
 
-            camera.start()
-            try await eventually("La sesión no terminó de configurarse a tiempo") { session.isRunning }
+        camera.start()
+        try await eventually("La sesión no terminó de configurarse a tiempo") { session.isRunning }
 
-            #expect(asked.opened.withLock { $0 } == 1)
-            #expect(session.inputs == [input])
-            #expect(session.steps == [.begin, .input, .output, .commit, .start])
-            #expect(received.failures == 0)
-        }
+        #expect(asked.opened.withLock { $0 } == 1)
+        #expect(session.inputs == [input])
+        #expect(session.steps == [.begin, .input, .output, .commit, .start])
+        #expect(received.failures == 0)
+    }
 
-        @Test func cameraThatCannotBeOpenedSaysSoAndIsNeverStarted() async throws {
-            let camera = camera(input: nil)
+    @Test func cameraThatCannotBeOpenedSaysSoAndIsNeverStarted() async throws {
+        let camera = camera(input: nil)
 
-            camera.start()
-            try await eventually("La cámara no dijo a tiempo que no se puede usar") { received.failures > 0 }
+        camera.start()
+        try await eventually("La cámara no dijo a tiempo que no se puede usar") { received.failures > 0 }
 
-            #expect(asked.opened.withLock { $0 } == 1)
-            #expect(received.failures == 1)
-            #expect(!session.isRunning)
-        }
+        #expect(asked.opened.withLock { $0 } == 1)
+        #expect(received.failures == 1)
+        #expect(!session.isRunning)
+    }
 
-        /// La imagen en pantalla es la del dispositivo, para la sesión de esta lectura.
-        @Test func imageOnScreenIsTheOneOfTheDeviceForTheSessionOfTheReading() throws {
-            let camera = camera(input: nil)
+    /// La imagen en pantalla es la del dispositivo, para la sesión de esta lectura.
+    @Test func imageOnScreenIsTheOneOfTheDeviceForTheSessionOfTheReading() throws {
+        let camera = camera(input: nil)
 
-            let preview = try #require(camera.makePreview())
+        let preview = try #require(camera.makePreview())
 
-            #expect(preview === image)
-            #expect(asked.previewed.withLock { $0 } == [ObjectIdentifier(camera.session)])
-            #expect(camera.session === session)
-        }
+        #expect(preview === image)
+        #expect(asked.previewed.withLock { $0 } == [ObjectIdentifier(camera.session)])
+        #expect(camera.session === session)
     }
 }
 
@@ -239,87 +235,85 @@ final class FakeRotation: NSObject {
     }
 }
 
-extension CaptureTests {
-    /// Tras la decimotercera auditoría. La vista con la imagen de la cámara, con una sesión
-    /// sin cámara: su capa es la de vista previa del sistema, y lo que hace con
-    /// ella y con el giro se ve sin que haya imagen.
-    @MainActor
-    @Suite("Imagen de la cámara en pantalla")
-    struct CameraPreviewViewTests {
-        private let session = AVCaptureSession()
-        private let rotation = FakeRotation()
+/// Tras la decimotercera auditoría. La vista con la imagen de la cámara, con una sesión
+/// sin cámara: su capa es la de vista previa del sistema, y lo que hace con
+/// ella y con el giro se ve sin que haya imagen.
+@MainActor
+@Suite("Imagen de la cámara en pantalla")
+struct CameraPreviewViewTests {
+    private let session = AVCaptureSession()
+    private let rotation = FakeRotation()
 
-        /// La vista y la capa que se le dio a quien sabe el giro.
-        private func view() -> (view: CameraPreviewView, layer: AVCaptureVideoPreviewLayer?) {
-            var given: AVCaptureVideoPreviewLayer?
-            let view = CameraPreviewView(session: session, angle: \FakeRotation.angle) { [rotation] layer in
-                given = layer
-                return rotation
-            }
-            return (view, given)
+    /// La vista y la capa que se le dio a quien sabe el giro.
+    private func view() -> (view: CameraPreviewView, layer: AVCaptureVideoPreviewLayer?) {
+        var given: AVCaptureVideoPreviewLayer?
+        let view = CameraPreviewView(session: session, angle: \FakeRotation.angle) { [rotation] layer in
+            given = layer
+            return rotation
         }
+        return (view, given)
+    }
 
-        /// Fondo negro mientras no llega la imagen, que se ve entera, sin
-        /// recortar, y es la de la sesión de la lectura.
-        @Test func itShowsTheWholeImageOfTheSessionOverBlack() throws {
-            let (view, given) = view()
+    /// Fondo negro mientras no llega la imagen, que se ve entera, sin
+    /// recortar, y es la de la sesión de la lectura.
+    @Test func itShowsTheWholeImageOfTheSessionOverBlack() throws {
+        let (view, given) = view()
 
-            let layer = try #require(view.layer as? AVCaptureVideoPreviewLayer)
-            #expect(view.backgroundColor == .black)
-            #expect(layer.videoGravity == .resizeAspect)
-            #expect(layer.session === session)
-            // El giro se calcula para esta misma capa.
-            #expect(given === layer)
-        }
+        let layer = try #require(view.layer as? AVCaptureVideoPreviewLayer)
+        #expect(view.backgroundColor == .black)
+        #expect(layer.videoGravity == .resizeAspect)
+        #expect(layer.session === session)
+        // El giro se calcula para esta misma capa.
+        #expect(given === layer)
+    }
 
-        /// La imagen se gira al montar la vista, cada vez que el dispositivo
-        /// cambia de posición y cada vez que la vista se recoloca.
-        @Test func imageIsTurnedWhenMountedWhenTheAngleChangesAndWhenLaidOut() async throws {
-            let (view, _) = view()
-            let mounted = rotation.asked
-            #expect(mounted > 0)
+    /// La imagen se gira al montar la vista, cada vez que el dispositivo
+    /// cambia de posición y cada vez que la vista se recoloca.
+    @Test func imageIsTurnedWhenMountedWhenTheAngleChangesAndWhenLaidOut() async throws {
+        let (view, _) = view()
+        let mounted = rotation.asked
+        #expect(mounted > 0)
 
-            rotation.angle = 90
-            try await eventually("El cambio de ángulo no giró la imagen") { rotation.asked > mounted }
-            let turned = rotation.asked
+        rotation.angle = 90
+        try await eventually("El cambio de ángulo no giró la imagen") { rotation.asked > mounted }
+        let turned = rotation.asked
 
-            view.setNeedsLayout()
-            view.layoutIfNeeded()
-            #expect(rotation.asked > turned)
-        }
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        #expect(rotation.asked > turned)
+    }
 
-        /// Soltada la vista, un cambio de ángulo ya no gira nada.
-        @Test func viewAlreadyReleasedNoLongerFollowsTheAngle() async throws {
-            var view: CameraPreviewView? = view().view
-            try #require(view != nil)
-            view = nil
-            let before = rotation.asked
+    /// Soltada la vista, un cambio de ángulo ya no gira nada.
+    @Test func viewAlreadyReleasedNoLongerFollowsTheAngle() async throws {
+        var view: CameraPreviewView? = view().view
+        try #require(view != nil)
+        view = nil
+        let before = rotation.asked
 
-            rotation.angle = 180
-            try await Task.sleep(for: .milliseconds(100))
+        rotation.angle = 180
+        try await Task.sleep(for: .milliseconds(100))
 
-            #expect(rotation.asked == before)
-        }
+        #expect(rotation.asked == before)
+    }
 
-        /// Recolocarse sigue colocando lo que tenga dentro.
-        @Test func layingItOutStillLaysOutWhatItHolds() {
-            let (view, _) = view()
-            view.frame = CGRect(x: 0, y: 0, width: 120, height: 80)
-            let inside = UIView()
-            inside.translatesAutoresizingMaskIntoConstraints = false
-            view.addSubview(inside)
-            NSLayoutConstraint.activate([
-                inside.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-                inside.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-                inside.topAnchor.constraint(equalTo: view.topAnchor),
-                inside.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            ])
+    /// Recolocarse sigue colocando lo que tenga dentro.
+    @Test func layingItOutStillLaysOutWhatItHolds() {
+        let (view, _) = view()
+        view.frame = CGRect(x: 0, y: 0, width: 120, height: 80)
+        let inside = UIView()
+        inside.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(inside)
+        NSLayoutConstraint.activate([
+            inside.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            inside.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            inside.topAnchor.constraint(equalTo: view.topAnchor),
+            inside.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
 
-            view.setNeedsLayout()
-            view.layoutIfNeeded()
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
 
-            #expect(inside.frame == view.bounds)
-        }
+        #expect(inside.frame == view.bounds)
     }
 }
 
