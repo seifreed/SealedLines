@@ -29,9 +29,7 @@ class ShownTest {
             if (input == null) {
                 throw new IllegalStateException("Falta contracts/shown-text.json");
             }
-            return new JSONObject(
-                    new String(
-                            BoundedInput.read(input, Integer.MAX_VALUE), StandardCharsets.UTF_8));
+            return new JSONObject(new String(input.readAllBytes(), StandardCharsets.UTF_8));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         } catch (JSONException e) {
@@ -43,8 +41,27 @@ class ShownTest {
         return Shown.of(segments, code -> "<" + code + ">");
     }
 
+    /**
+     * El texto trae algún carácter señalado: la aplicación no lo lee como un
+     * trozo de texto. Es la única entrada que tiene la regla, y por ella se
+     * prueba.
+     */
     private static boolean hasMarked(String text) {
-        return Segment.hasMarked(text);
+        if (text.isEmpty()) {
+            return false;
+        }
+        try {
+            Segment.read(new JSONArray().put(new JSONObject().put("text", text)));
+            return false;
+        } catch (Fields.Unreadable e) {
+            return true;
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static boolean mustBeMarked(int code) {
+        return hasMarked(new String(Character.toChars(code)));
     }
 
     /** Rango «U+0000-U+0008» o un solo código «U+061C» del contrato. */
@@ -68,9 +85,9 @@ class ShownTest {
 
         assertTrue(marked.length() > 0);
         for (int code = 0; code <= Character.MAX_CODE_POINT; code++) {
-            if (expected[code] != Segment.mustBeMarked(code)) {
-                assertEquals(
-                        expected[code], Segment.mustBeMarked(code), String.format("U+%04X", code));
+            boolean refused = mustBeMarked(code);
+            if (expected[code] != refused) {
+                assertEquals(expected[code], refused, String.format("U+%04X", code));
             }
         }
     }
@@ -82,10 +99,10 @@ class ShownTest {
 
         assertEquals(2, unmarked.length());
         for (int i = 0; i < unmarked.length(); i++) {
-            assertFalse(Segment.mustBeMarked(range(unmarked.getString(i))[0]));
+            assertFalse(mustBeMarked(range(unmarked.getString(i))[0]));
         }
-        assertFalse(Segment.mustBeMarked(0xfe0e));
-        assertFalse(Segment.mustBeMarked(0xfe0f));
+        assertFalse(mustBeMarked(0xfe0e));
+        assertFalse(mustBeMarked(0xfe0f));
     }
 
     /** Un carácter de fuera del plano básico se señala entero, no por mitades. */
@@ -94,7 +111,7 @@ class ShownTest {
         String hidden = "ok" + new String(Character.toChars(0xe0068));
         JSONArray raw = new JSONArray().put(new JSONObject().put("text", hidden));
 
-        assertTrue(Segment.hasMarked(hidden));
+        assertTrue(hasMarked(hidden));
         assertThrows(Fields.Unreadable.class, () -> Segment.read(raw));
     }
 

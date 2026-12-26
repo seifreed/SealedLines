@@ -3,16 +3,25 @@ package org.sealedlines.verify;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ScanEventTest {
     @Test
     void imageWithoutCodesIsIdle() {
-        assertEquals(ScanEvent.Status.IDLE, ScanEvent.parse(Contract.read("scan-idle.json")).status);
+        ScanEvent event = ScanEvent.parse(Contract.read("scan-idle.json"));
+
+        assertSame(ScanEvent.WAITING, event);
+        assertEquals(ScanEvent.Status.IDLE, event.status);
+        assertEquals(0, event.received);
+        assertEquals(0, event.total);
+        assertEquals("", event.code);
+        assertNull(event.report);
     }
 
     @Test
@@ -31,6 +40,8 @@ class ScanEventTest {
         assertEquals(ScanEvent.Status.NOTICE, event.status);
         assertEquals("QR_IMAGE", event.code);
         assertNull(event.report);
+        assertEquals(0, event.received);
+        assertEquals(0, event.total);
     }
 
     @Test
@@ -40,6 +51,9 @@ class ScanEventTest {
         assertEquals(ScanEvent.Status.COMPLETE, event.status);
         assertEquals(Report.Status.VERIFIED, event.report.status);
         assertEquals(3, event.report.lines.size());
+        assertEquals(0, event.received);
+        assertEquals(0, event.total);
+        assertEquals("", event.code);
     }
 
     /** La que no se entiende no deja la lectura esperando para siempre. */
@@ -57,6 +71,15 @@ class ScanEventTest {
                 "{\"status\":\"partial\",\"received\":\"1\",\"total\":8}",
                 "{\"status\":\"partial\",\"received\":9,\"total\":8}",
                 "{\"status\":\"partial\",\"received\":-1,\"total\":8}",
+                "{\"status\":\"partial\",\"received\":0,\"total\":0}",
+                "{\"status\":\"partial\",\"received\":-1,\"total\":-1}",
+                "{\"status\":\"partial\",\"received\":1}",
+                "{\"status\":\"partial\",\"total\":8}",
+                "{\"status\":\"partial\",\"received\":1,\"total\":8,\"otro\":1}",
+                "{\"status\":\"notice\",\"code\":\"\"}",
+                "{\"status\":\"notice\",\"code\":\"QR_IMAGE\",\"otro\":1}",
+                "{\"status\":\"complete\",\"report\":{\"status\":\"rejected\","
+                        + "\"code\":\"PROTO_FORMAT\"},\"otro\":1}",
                 "{\"status\":\"notice\"}",
                 "{\"status\":\"notice\",\"code\":7}"
             })
@@ -66,6 +89,25 @@ class ScanEventTest {
         assertEquals(ScanEvent.Status.COMPLETE, event.status);
         assertEquals(Report.Status.REJECTED, event.report.status);
         assertEquals(Report.UNREADABLE, event.report.code);
+    }
+
+    /** Menor 8 de la auditoría 14: los bordes del progreso que sí es de un envío. */
+    @ParameterizedTest
+    @CsvSource({"0, 1", "1, 1", "0, 8", "8, 8"})
+    void progressOfATransferWithFramesIsRead(int received, int total) {
+        ScanEvent event =
+                ScanEvent.parse(
+                        "{\"status\":\"partial\",\"received\":"
+                                + received
+                                + ",\"total\":"
+                                + total
+                                + "}");
+
+        assertEquals(ScanEvent.Status.PARTIAL, event.status);
+        assertEquals(received, event.received);
+        assertEquals(total, event.total);
+        assertEquals("", event.code);
+        assertNull(event.report);
     }
 
     @Test

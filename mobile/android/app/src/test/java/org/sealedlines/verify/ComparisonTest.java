@@ -12,6 +12,13 @@ class ComparisonTest {
         Comparison result = Comparison.parse(Contract.read("compared-matched.json"));
 
         assertEquals(Comparison.Status.MATCHED, result.status);
+        assertEquals("", result.code);
+    }
+
+    @Test
+    void nothingComparedYetHasNoCode() {
+        assertEquals(Comparison.Status.NONE, Comparison.NONE.status);
+        assertEquals("", Comparison.NONE.code);
     }
 
     @Test
@@ -27,6 +34,7 @@ class ComparisonTest {
         Comparison result = Comparison.parse(Contract.read("compared-unavailable.json"));
 
         assertEquals(Comparison.Status.UNAVAILABLE, result.status);
+        assertEquals("", result.code);
     }
 
     @ParameterizedTest
@@ -38,7 +46,14 @@ class ComparisonTest {
                 "{\"status\":\"otro\"}",
                 "{\"status\":\"matched\",\"otro\":1}",
                 "{\"status\":\"mismatch\"}",
-                "{\"status\":\"mismatch\",\"code\":7}"
+                "{\"status\":\"mismatch\",\"code\":7}",
+                "{\"status\":\"mismatch\",\"code\":\"\"}",
+                "{\"status\":\"mismatch\",\"code\":\"PROTO_COMPARE_MISMATCH\",\"otro\":1}",
+                "{\"status\":\"unavailable\",\"otro\":1}",
+                "{\"status\":\"unavailable\",\"code\":\"PROTO_COMPARE_MISMATCH\"}",
+                "{\"status\":\"matched\",\"code\":\"PROTO_COMPARE_MISMATCH\"}",
+                "{\"status\":7}",
+                "[]"
             })
     void whatIsNotUnderstoodIsNeverAMatch(String json) {
         Comparison result = Comparison.parse(json);

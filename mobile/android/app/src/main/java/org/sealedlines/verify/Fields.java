@@ -15,10 +15,6 @@ final class Fields {
     /** La respuesta del núcleo no es la que esta aplicación sabe leer. */
     static final class Unreadable extends Exception {
         private static final long serialVersionUID = 1L;
-
-        Unreadable() {
-            super(null, null, false, false);
-        }
     }
 
     private final JSONObject json;
