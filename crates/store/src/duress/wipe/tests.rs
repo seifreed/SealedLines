@@ -136,7 +136,7 @@ fn entry_of_unknown_kind_is_taken_for_a_file_and_noted() {
 #[test]
 fn store_is_destroyed_before_its_companions() {
     let store = PathBuf::from("source.db");
-    let mut found = Found {
+    let found = Found {
         files: vec![
             PathBuf::from("source.db-wal"),
             PathBuf::from("source.db.guard"),
@@ -144,13 +144,12 @@ fn store_is_destroyed_before_its_companions() {
         ],
         ..seen()
     };
-    found.store_first(&store);
     assert_eq!(
-        found.files,
+        found.files_store_first(&store),
         [
-            store,
-            PathBuf::from("source.db-wal"),
-            PathBuf::from("source.db.guard")
+            &store,
+            &PathBuf::from("source.db-wal"),
+            &PathBuf::from("source.db.guard")
         ]
     );
 }

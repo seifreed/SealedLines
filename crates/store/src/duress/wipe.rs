@@ -90,11 +90,10 @@ fn destroy_found(
         return listed.nothing_found();
     }
     let lock = session_lock(family.store)?;
-    let mut found = listed.looked_again(again());
+    let found = listed.looked_again(again());
     found.report_unread();
-    found.store_first(family.store);
     let mut left = Left::default();
-    for file in &found.files {
+    for file in found.files_store_first(family.store) {
         left.note(destroy_file(file));
     }
     for folder in &found.folders {
@@ -170,10 +169,13 @@ impl Found {
     fn is_empty(&self) -> bool {
         self.files.is_empty() && self.folders.is_empty()
     }
-    /// Pone el almacén el primero de los archivos: su cabecera contiene la
-    /// sal, y es lo primero que debe quedar destruido si el borrado se corta.
-    fn store_first(&mut self, store: &Path) {
-        self.files.sort_by_key(|path| path != store);
+    /// Los archivos en el orden en que se destruyen, el almacén el primero:
+    /// su cabecera contiene la sal, y es lo primero que debe quedar
+    /// destruido si el borrado se corta.
+    fn files_store_first(&self, store: &Path) -> Vec<&PathBuf> {
+        let mut files: Vec<&PathBuf> = self.files.iter().collect();
+        files.sort_by_key(|path| path.as_path() != store);
+        files
     }
     /// Resultado de no haber encontrado nada: un éxito solo si la carpeta
     /// se recorrió entera. Si no, no se sabe qué no se vio.

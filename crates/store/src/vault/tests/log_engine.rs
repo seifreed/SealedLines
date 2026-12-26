@@ -134,6 +134,36 @@ fn log_case_with_a_negative_revision_is_one_integrity_error() {
     );
 }
 
+/// Una fila de la lista que no se deja leer (la etiqueta no es texto) es
+/// un fallo de lectura de la lista, no una lista más corta.
+#[test]
+fn log_list_with_a_row_that_cannot_be_read_names_its_step() {
+    let _serial = TEST_LOCK.lock();
+    let (_temp, vault, _viewer) = stored_viewer();
+    vault
+        .connection
+        .execute_batch("UPDATE cases SET label=x'00ff';")
+        .unwrap();
+    let (result, events) = capture(|| vault.list_cases(0).map(|_| ()));
+    assert_eq!(result, Err(VaultError::Open));
+    assert_eq!(only(&events, "vault.read_failed"), ("list_cases", "ERROR"));
+}
+
+/// Preguntar si una etiqueta está en uso sin la tabla de expedientes es un
+/// fallo de lectura con su paso.
+#[test]
+fn log_label_query_that_the_engine_refuses_names_its_step() {
+    let _serial = TEST_LOCK.lock();
+    let (_temp, _path, vault) = source_vault();
+    vault.connection.execute_batch("DROP TABLE cases;").unwrap();
+    let (result, events) = capture(|| vault.label_in_use("Destino ficticio"));
+    assert_eq!(result, Err(VaultError::Open));
+    assert_eq!(
+        only(&events, "vault.read_failed"),
+        ("label_in_use", "ERROR")
+    );
+}
+
 /// Los fallos del motor en las consultas del índice dicen cuál era.
 #[test]
 fn log_index_queries_that_the_engine_refuses_name_their_step() {

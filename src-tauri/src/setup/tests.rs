@@ -60,7 +60,17 @@ fn start_notes_version_and_platform_unredacted() {
     let ((), events) = capture(log_started);
     let started = named(&events, "app.started");
     assert_eq!(started.len(), 1);
-    assert_eq!(started[0]["platform"], platform().as_str());
+    // Sistema y arquitectura de los seis destinos para los que se compila.
+    let platform = started[0]["platform"].as_str().unwrap();
+    let known = [
+        "macos-aarch64",
+        "macos-x86_64",
+        "linux-x86_64",
+        "linux-aarch64",
+        "windows-x86_64",
+        "windows-aarch64",
+    ];
+    assert!(known.contains(&platform), "{platform}");
     assert_eq!(started[0]["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(started[0]["component"], "sealedlines");
     assert!(!logged_json(&events).contains("[redacted]"));

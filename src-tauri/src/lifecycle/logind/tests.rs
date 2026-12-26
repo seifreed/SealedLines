@@ -143,6 +143,14 @@ fn display_session_of_the_user_is_the_last_resort() {
     assert_eq!(found, Some((Route::Display, DESKTOP.to_owned())));
 }
 
+/// La vía por la que se encontró la sesión consta con una palabra fija.
+#[test]
+fn route_to_the_session_has_a_fixed_word() {
+    assert_eq!(Route::Named.name(), "named");
+    assert_eq!(Route::Auto.name(), "auto");
+    assert_eq!(Route::Display.name(), "display");
+}
+
 /// Un entorno heredado nombra una sesión que ya no existe, o la de otra
 /// persona: no se vigila; se sigue con la siguiente vía.
 #[test]
@@ -205,7 +213,9 @@ async fn serve(
                 }
             }
             "GetUser" => connection.reply(&header, &path(USER_PATH)).await,
-            "Inhibit" if table.refuses_delay => {
+            // Como el de verdad, solo concede lo que entiende: un retraso
+            // («delay») de la suspensión («sleep»).
+            "Inhibit" if table.refuses_delay || !asks_to_delay_sleep(&call) => {
                 told.send(Told::Refused).unwrap();
                 refuse(&connection, &header).await
             }
@@ -231,6 +241,13 @@ async fn serve(
         };
         answered.unwrap();
     }
+}
+/// La llamada pide retrasar la suspensión, y no otra cosa.
+fn asks_to_delay_sleep(call: &zbus::Message) -> bool {
+    let asked = call
+        .body()
+        .deserialize::<(String, String, String, String)>();
+    asked.is_ok_and(|(what, _who, _why, mode)| what == "sleep" && mode == "delay")
 }
 async fn refuse(
     connection: &zbus::Connection,
@@ -550,7 +567,8 @@ fn losing_the_signal_stream_ends_the_watch_and_revokes() {
     let events = watched.log();
     let failed = named_events(&events, "session.monitor_failed");
     assert_eq!(failed.len(), 1, "{events:?}");
-    assert_eq!(failed[0]["step"], MonitorStep::StreamEnded.name());
+    assert_eq!(failed[0]["step"], "stream_ended");
+    assert!(named_events(&events, "session.sleep_delay_unavailable").is_empty());
     assert_eq!(failed[0]["level"], "WARN");
     let revoked = named_events(&events, "session.revoked");
     assert_eq!(revoked.len(), 1);
@@ -571,7 +589,7 @@ fn watch_that_is_never_established_revokes_as_lost() {
     let events = watched.log();
     let failed = named_events(&events, "session.monitor_failed");
     assert_eq!(failed.len(), 1, "{events:?}");
-    assert_eq!(failed[0]["step"], MonitorStep::Session.name());
+    assert_eq!(failed[0]["step"], "session");
     assert!(named_events(&events, "session.monitor_ready").is_empty());
 }
 
@@ -610,7 +628,7 @@ fn watch_that_cannot_subscribe_is_not_established() {
     let events = watched.log();
     let failed = named_events(&events, "session.monitor_failed");
     assert_eq!(failed.len(), 1, "{events:?}");
-    assert_eq!(failed[0]["step"], MonitorStep::Subscribe.name());
+    assert_eq!(failed[0]["step"], "subscribe");
     assert!(named_events(&events, "session.found").is_empty());
 }
 
@@ -618,7 +636,7 @@ fn watch_that_cannot_subscribe_is_not_established() {
 /// paso en que se quedó, una vez, sin avisar de que está lista ni revocar
 /// por su cuenta (eso lo hace quien la lanzó, `watch_session`).
 fn fails_closed_at(
-    step: MonitorStep,
+    (step, word): (MonitorStep, &str),
     connecting: impl Future<Output = zbus::Result<zbus::Connection>> + Send + 'static,
 ) {
     let (called, calls) = channel();
@@ -638,7 +656,7 @@ fn fails_closed_at(
     let failed = named_events(&events, "session.monitor_failed");
     assert_eq!(failed.len(), 1, "{events:?}");
     assert_eq!(failed[0]["level"], "WARN");
-    assert_eq!(failed[0]["step"], step.name());
+    assert_eq!(failed[0]["step"], word);
     assert_eq!(events.len(), 1, "{events:?}");
 }
 
@@ -646,7 +664,7 @@ fn fails_closed_at(
 #[test]
 fn watch_without_a_bus_fails_closed_at_the_connection() {
     let no_bus = async { Err(zbus::Error::Unsupported) };
-    fails_closed_at(MonitorStep::Connect, no_bus);
+    fails_closed_at((MonitorStep::Connect, "connect"), no_bus);
 }
 
 /// Un bus que no dice con qué usuario conoce a la conexión (aquí, una
@@ -654,5 +672,5 @@ fn watch_without_a_bus_fails_closed_at_the_connection() {
 #[test]
 fn watch_on_a_bus_that_does_not_know_the_caller_fails_closed_at_the_session() {
     let (_logind, connection) = connected();
-    fails_closed_at(MonitorStep::Session, async { Ok(connection) });
+    fails_closed_at((MonitorStep::Session, "session"), async { Ok(connection) });
 }
