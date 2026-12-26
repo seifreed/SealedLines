@@ -2,6 +2,7 @@ package org.sealedlines.verify;
 
 import java.io.IOException;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -21,17 +22,18 @@ import java.util.concurrent.atomic.AtomicLong;
  * tienen cada una su estado, la petición de una deja sin vigencia las de la
  * otra, y la que se cierra no vacía un núcleo que ya atiende a su sucesora.
  *
- * <p>Una llamada al núcleo que falla o una respuesta que no se entiende es un
- * rechazo con su código, nunca una entrega comprobada ni un cierre del proceso.
+ * <p>Una llamada al núcleo que falla es un rechazo con su código, nunca una
+ * entrega comprobada ni un cierre del proceso.
  *
  * <p>Salvo {@link #frame}, que se llama en el hilo del núcleo, todo se llama
  * en el hilo principal.
  */
 final class Presenter {
     /**
-     * El verificador. Cada respuesta es una proyección JSON. Los dos límites
-     * son constantes del núcleo: no tocan su sesión y se pueden pedir en
-     * cualquier hilo.
+     * El verificador. Cada respuesta llega ya leída: cómo viaja desde el
+     * núcleo es cosa de quien lo implementa ({@link NativeEngine}), no de este
+     * estado. Ninguna respuesta es `null`. Los dos límites son constantes del
+     * núcleo: no tocan su sesión y se pueden pedir en cualquier hilo.
      */
     interface Engine {
         /** Bytes que se leen de un archivo como máximo. */
@@ -40,12 +42,16 @@ final class Presenter {
         /** Píxeles que el lector admite en una imagen de cámara. */
         int pixelLimit();
 
-        String openFile(byte[] bytes);
+        /** Veredicto de un archivo de intercambio. */
+        Report openFile(byte[] bytes);
 
-        String scanFrame(int width, int height, byte[] luma);
+        /** Progreso o veredicto tras analizar una imagen de luminancia. */
+        ScanEvent scanFrame(int width, int height, byte[] luma);
 
-        String compare(String reference);
+        /** Coteja la referencia dictada con la del recibo comprobado. */
+        Comparison compare(String reference);
 
+        /** Olvida el recibo comprobado y la lectura en curso. */
         void reset();
     }
 
@@ -74,7 +80,9 @@ final class Presenter {
     /**
      * @param requests contador de peticiones de la sesión de `engine`; lo
      *     comparten todos los estados que usan esa sesión
-     * @param io lecturas de archivos, que pueden tardar
+     * @param io lecturas de archivos, que pueden tardar; si no admite una
+     *     más ({@link RejectedExecutionException}), ese archivo no se pudo
+     *     abrir
      * @param core único hilo que llama al núcleo, en orden
      * @param main hilo principal
      */
@@ -116,20 +124,35 @@ final class Presenter {
         begin(ViewState.Notice.NONE);
     }
 
-    /** Lee y comprueba un archivo; mientras, el inicio avisa de que trabaja. */
+    /**
+     * Lee y comprueba un archivo; mientras, el inicio avisa de que trabaja.
+     * Una lectura que al llegarle el turno ya no es la de la petición vigente
+     * no empieza: su archivo no lo espera nadie.
+     */
     void open(Source source) {
         long ticket = begin(ViewState.Notice.WORKING);
-        io.execute(
-                () -> {
-                    byte[] bytes;
-                    try {
-                        bytes = source.read(engine.fileLimit());
-                    } catch (IOException e) {
-                        bytes = null;
-                    }
-                    byte[] read = bytes;
-                    core.execute(() -> verify(ticket, read));
-                });
+        try {
+            io.execute(() -> read(ticket, source));
+        } catch (RejectedExecutionException e) {
+            // Todas las lecturas admitidas siguen ocupadas con proveedores que
+            // no contestan: este archivo no se pudo abrir.
+            verified(ticket, null);
+        }
+    }
+
+    /** En un hilo de lectura: los bytes del archivo, o `null` si no se dejan leer. */
+    private void read(long ticket, Source source) {
+        if (!current(ticket)) {
+            return;
+        }
+        byte[] bytes;
+        try {
+            bytes = source.read(engine.fileLimit());
+        } catch (IOException e) {
+            bytes = null;
+        }
+        byte[] read = bytes;
+        core.execute(() -> verify(ticket, read));
     }
 
     /** Píxeles que el núcleo admite en una imagen de la cámara. */
@@ -160,7 +183,7 @@ final class Presenter {
         }
         ScanEvent event;
         try {
-            event = ScanEvent.parse(engine.scanFrame(width, height, luma));
+            event = engine.scanFrame(width, height, luma);
         } catch (RuntimeException e) {
             event = ScanEvent.complete(Report.rejected(Report.INTERNAL));
         }
@@ -184,9 +207,13 @@ final class Presenter {
         }
     }
 
-    /** Coteja la referencia escrita con la del recibo a la vista. */
+    /**
+     * Coteja la referencia escrita con la del recibo a la vista. Solo hay
+     * referencia escrita con una entrega comprobada delante
+     * ({@link ViewState#reference}).
+     */
     void compare() {
-        if (!state.verified() || state.reference.trim().isEmpty()) {
+        if (state.reference.trim().isEmpty()) {
             return;
         }
         long ticket = state.ticket;
@@ -198,7 +225,7 @@ final class Presenter {
                     }
                     Comparison result;
                     try {
-                        result = Comparison.parse(engine.compare(reference));
+                        result = engine.compare(reference);
                     } catch (RuntimeException e) {
                         result = Comparison.failed(Report.INTERNAL);
                     }
@@ -254,7 +281,7 @@ final class Presenter {
         }
         Report report;
         try {
-            report = bytes == null ? null : Report.parse(engine.openFile(bytes));
+            report = bytes == null ? null : engine.openFile(bytes);
         } catch (RuntimeException e) {
             report = Report.rejected(Report.INTERNAL);
         }
@@ -272,12 +299,17 @@ final class Presenter {
                         : state.result(report));
     }
 
+    /**
+     * El identificador vigente no basta: también lo tienen el inicio y el
+     * veredicto, y solo una lectura abierta pinta progreso.
+     */
     private void scanned(long ticket, ScanEvent event) {
         if (!current(ticket) || state.screen != ViewState.Screen.SCAN) {
             return;
         }
-        if (event.status != ScanEvent.Status.COMPLETE && event.sameProgress(state.progress)) {
-            // La misma trama vista otra vez: nada nuevo que pintar ni que anunciar.
+        if (event.sameProgress(state.progress)) {
+            // La misma trama vista otra vez: nada nuevo que pintar ni que anunciar. Un
+            // veredicto nunca es el progreso que hay pintado.
             return;
         }
         show(
@@ -286,9 +318,12 @@ final class Presenter {
                         : state.scanning(event));
     }
 
-    /** El resultado solo vale para la referencia que sigue escrita. */
+    /**
+     * El resultado solo vale para la referencia que sigue escrita, que no es
+     * vacía: sigue habiendo, por tanto, una entrega comprobada delante.
+     */
     private void compared(long ticket, String reference, Comparison result) {
-        if (current(ticket) && state.verified() && state.reference.equals(reference)) {
+        if (current(ticket) && state.reference.equals(reference)) {
             show(state.compared(result));
         }
     }

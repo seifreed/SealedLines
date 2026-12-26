@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
@@ -41,7 +42,10 @@ class PresenterTest {
         }
     }
 
-    /** Núcleo de pega: responde con los ejemplos del contrato y anota las llamadas. */
+    /**
+     * Núcleo de pega: responde con los ejemplos del contrato, leídos como los
+     * lee el verificador de verdad, y anota las llamadas.
+     */
     private static final class Engine implements Presenter.Engine {
         final List<String> calls = new ArrayList<>();
         String file = Contract.read("verified.json");
@@ -65,33 +69,33 @@ class PresenterTest {
         }
 
         @Override
-        public String openFile(byte[] bytes) {
+        public Report openFile(byte[] bytes) {
             calls.add("openFile");
             if (broken) {
                 throw new IllegalStateException("el núcleo falla");
             }
             frames = 0;
             holdsReceipt = true;
-            return file;
+            return Report.parse(file);
         }
 
         @Override
-        public String scanFrame(int width, int height, byte[] luma) {
+        public ScanEvent scanFrame(int width, int height, byte[] luma) {
             calls.add("scanFrame");
             if (broken) {
                 throw new IllegalStateException("el núcleo falla");
             }
             frames++;
-            return frame;
+            return ScanEvent.parse(frame);
         }
 
         @Override
-        public String compare(String reference) {
+        public Comparison compare(String reference) {
             calls.add("compare " + reference);
             if (broken) {
                 throw new IllegalStateException("el núcleo falla");
             }
-            return comparison;
+            return Comparison.parse(comparison);
         }
 
         @Override
@@ -231,6 +235,7 @@ class PresenterTest {
     @Test
     void fileStillBeingReadWhenThePersonLeavesIsNeverGivenToTheCore() {
         presenter.open(limit -> FILE);
+        io.run();
 
         presenter.home();
         settle();
@@ -303,6 +308,13 @@ class PresenterTest {
         assertEquals(ViewState.Screen.SCAN, shown());
         assertEquals(ScanEvent.Status.PARTIAL, presenter.state().progress.status);
         assertEquals(1, presenter.state().progress.received);
+
+        engine.frame = "{\"status\":\"partial\",\"received\":2,\"total\":8}";
+        presenter.frame(ticket, 1, 1, LUMA);
+        settle();
+
+        assertEquals(2, presenter.state().progress.received);
+        assertEquals(2, engine.frames);
     }
 
     @Test
@@ -374,6 +386,22 @@ class PresenterTest {
         assertEquals(0, engine.frames);
     }
 
+    /** Cancelar y volver a leer: el progreso de la lectura anterior no es de la nueva. */
+    @Test
+    void progressOfAnEarlierReadingIsNotPaintedInTheNextOne() {
+        presenter.scan();
+        long earlier = presenter.state().ticket;
+        settle();
+        presenter.frame(earlier, 1, 1, LUMA);
+
+        presenter.scan();
+        ViewState next = presenter.state();
+        settle();
+
+        assertSame(next, presenter.state());
+        assertSame(ScanEvent.WAITING, presenter.state().progress);
+    }
+
     @Test
     void rotatingDuringAReadingKeepsItsRequestAndItsProgress() {
         presenter.attach(screen);
@@ -401,6 +429,23 @@ class PresenterTest {
 
         assertEquals(ViewState.Screen.HOME, shown());
         assertEquals(ViewState.Notice.CAMERA_UNAVAILABLE, presenter.state().notice);
+    }
+
+    /** La lectura terminó con su veredicto: un fallo tardío de su cámara no lo borra. */
+    @Test
+    void cameraFailureAfterTheVerdictOfItsReadingKeepsTheVerdict() {
+        presenter.scan();
+        long ticket = presenter.state().ticket;
+        engine.frame = Contract.read("scan-complete.json");
+        presenter.frame(ticket, 1, 1, LUMA);
+        settle();
+        ViewState verdict = presenter.state();
+
+        presenter.cameraUnavailable(ticket);
+        settle();
+
+        assertSame(verdict, presenter.state());
+        assertEquals(ViewState.Screen.RESULT, shown());
     }
 
     @Test
@@ -812,6 +857,16 @@ class PresenterTest {
         assertFalse(engine.holdsReceipt);
     }
 
+    /** Antes de pedir nada, el estado es el de la sesión recién creada: también se cierra. */
+    @Test
+    void closingAScreenThatNeverAskedAnythingEmptiesTheCoreToo() {
+        presenter.close();
+        settle();
+
+        assertEquals(List.of("reset"), engine.calls);
+        assertEquals(ViewState.Screen.HOME, shown());
+    }
+
     @Test
     void closingAScreenAlreadyReplacedLeavesTheCoreToItsSuccessor() {
         openAndVerify();
@@ -848,5 +903,90 @@ class PresenterTest {
         settle();
 
         assertFalse(engine.calls.contains("compare ref"));
+    }
+    // --- Auditoría 14: lecturas de archivo que nadie espera -----------------
+
+    /** Menor 3: un «Abrir con» tras otro no deja una lectura por intento. */
+    @Test
+    void fileOfARequestAlreadyReplacedIsNotEvenRead() {
+        int[] reads = new int[1];
+
+        presenter.open(
+                limit -> {
+                    reads[0]++;
+                    return FILE;
+                });
+        presenter.home();
+        settle();
+
+        assertEquals(0, reads[0]);
+        assertFalse(engine.calls.contains("openFile"));
+        assertEquals(ViewState.Notice.NONE, presenter.state().notice);
+    }
+
+    /** Menor 3: con todas las lecturas ocupadas, el archivo no se pudo abrir. */
+    @Test
+    void fileThatNoReaderCanTakeIsAFileThatCouldNotBeOpened() {
+        Presenter busy =
+                new Presenter(
+                        engine,
+                        requests,
+                        task -> {
+                            throw new RejectedExecutionException("todas ocupadas");
+                        },
+                        core,
+                        main);
+        busy.attach(screen);
+
+        busy.open(limit -> FILE);
+        settle();
+
+        assertEquals(ViewState.Screen.HOME, busy.state().screen);
+        assertSame(busy.state(), screen.last());
+        assertEquals(ViewState.Notice.FILE_UNREADABLE, busy.state().notice);
+        assertFalse(engine.calls.contains("openFile"));
+        assertEquals(requests.get(), busy.state().ticket);
+    }
+
+    /**
+     * Menor 5: el identificador vigente también lo tienen el inicio y el
+     * veredicto, y una imagen que llegue con él no abre el lector.
+     */
+    @Test
+    void imageWithTheTicketOfARequestThatIsNotAReadingDoesNotOpenTheReader() {
+        presenter.home();
+        settle();
+
+        presenter.frame(requests.get(), 1, 1, LUMA);
+        settle();
+
+        assertEquals(ViewState.Screen.HOME, shown());
+
+        openAndVerify();
+        ViewState verdict = presenter.state();
+        presenter.frame(requests.get(), 1, 1, LUMA);
+        settle();
+
+        assertSame(verdict, presenter.state());
+    }
+
+    /**
+     * El cotejo es del recibo con el que se pidió: uno atrasado no se pinta
+     * junto a otro recibo aunque la referencia escrita sea la misma.
+     */
+    @Test
+    void lateComparisonIsNotShownNextToAnotherReceiptWithTheSameReference() {
+        openAndVerify();
+        presenter.reference("referencia");
+        presenter.compare();
+        core.run();
+        Runnable late = main.tasks.remove();
+
+        openAndVerify();
+        presenter.reference("referencia");
+        late.run();
+
+        assertTrue(presenter.state().verified());
+        assertEquals(Comparison.Status.NONE, presenter.state().comparison.status);
     }
 }
