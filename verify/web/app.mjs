@@ -69,8 +69,9 @@ async function bytesOf(file) {
   checkFileSize(file.size);
   try {
     return new Uint8Array(await file.arrayBuffer());
-  } catch (cause) {
-    throw new VerifyError("E_READ", { cause });
+  } catch {
+    // El motivo que da el navegador puede nombrar rutas, y la página no tiene dónde guardarlo.
+    throw new VerifyError("E_READ");
   }
 }
 
@@ -82,7 +83,7 @@ async function bytesOf(file) {
 const supported = () =>
   typeof crypto === "object" &&
   typeof crypto.subtle === "object" &&
-  typeof "".isWellFormed === "function" &&
+  typeof String.prototype.isWellFormed === "function" &&
   typeof Blob.prototype.arrayBuffer === "function";
 
 /**
@@ -209,7 +210,7 @@ function paintTexts(language, texts) {
   document.documentElement.lang = language;
   document.title = texts.title;
   for (const element of document.querySelectorAll("[data-text]")) {
-    const text = Reflect.get(texts, element.getAttribute("data-text") ?? "");
+    const text = Reflect.get(texts, String(element.getAttribute("data-text")));
     if (typeof text === "string") setText(element, text);
   }
 }
@@ -278,7 +279,6 @@ function listen(page, state, repaint) {
     // Una casilla de archivo no se puede pintar desde el estado: solo admite que la vacíen.
     for (const input of page.files) input.value = "";
     state.files.fill(null);
-    state.several = false;
     state.expected = "";
     changed();
   });
@@ -299,36 +299,39 @@ function main() {
   const state = {
     // Cada vez que se abre la página se parte del idioma que prefiere el navegador.
     language: preferredLanguage(navigator.languages),
-    files: [null, null, null],
+    files: SLOTS.map(() => null),
     several: false,
     expected: "",
     session: createSession(),
     ready: supported(),
   };
+  const repaint = () => paint(page, make, state, toggleText);
   /**
-   * Repinta y deja el foco en un elemento del resultado, que acaba de sustituirse entero.
-   * @param {string} [focused] Selector, dentro del resultado, de lo que recibe el foco.
+   * Deja el foco en un elemento del resultado, que al repintar se sustituye entero.
+   * @param {string} selector
    */
-  const repaint = (focused) => {
-    paint(page, make, state, toggleText);
-    const target = focused ? page.result.querySelector(focused) : null;
+  const focusOn = (selector) => {
+    const target = page.result.querySelector(selector);
     if (target instanceof HTMLElement) target.focus();
   };
   const toggleText = () => {
     state.session.toggleText();
+    repaint();
     // El botón pulsado ya no existe: el foco pasa al que lo sustituye.
-    repaint(TEXT_TOGGLE);
+    focusOn(TEXT_TOGGLE);
   };
   const run = async () => {
     const settle = state.session.begin();
     repaint();
     const verdict = await verdictFor([...state.files], state.expected);
     // Un veredicto de una entrada que ya no es la actual se descarta sin pintarlo.
-    if (settle(verdict)) repaint(VERDICT_TITLE);
+    if (!settle(verdict)) return;
+    repaint();
+    focusOn(VERDICT_TITLE);
   };
 
   listLanguages(page.language, make);
-  listen(page, state, () => repaint());
+  listen(page, state, repaint);
   page.check.addEventListener("click", () => void run());
   // Al salir de la página, el navegador puede guardarla tal como está y devolverla con «atrás»:
   // los mensajes se ocultan antes, y verlos de nuevo vuelve a pedirse.

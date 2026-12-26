@@ -2,7 +2,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { example, html } from "./built.mjs";
-import { choose, drop, one, press, withPage } from "./page.mjs";
+import {
+  check,
+  choose,
+  drop,
+  one,
+  openPage,
+  press,
+  verdict,
+  withPage,
+} from "./page.mjs";
 
 /** @param {(window: Window & typeof globalThis) => Promise<void>} scenario */
 const onPage = (scenario) => withPage(html, scenario);
@@ -94,4 +103,26 @@ test("página: al soltar varios archivos toma el primero y dice que los demás n
     choose(window, "request", initial);
     assert.equal(chosen(window), several);
   });
+});
+
+test("página: soltar en la zona algo que no trae archivos no cambia la entrada ni su veredicto", async () => {
+  const initial = await example("interop/01-inicial");
+  /** @type {unknown[]} */
+  const errors = [];
+  const window = openPage(html, { errors });
+  try {
+    const zone = one(window.document, "#drop", window.HTMLElement);
+    assert.equal((await check(window, [initial])).verdict, "valid");
+    // Texto arrastrado: el suceso trae una lista de archivos vacía, o no trae ninguna.
+    drop(window, initial);
+    zone.dispatchEvent(new window.Event("drop", { bubbles: true }));
+    assert.deepEqual(errors, []);
+    assert.equal(verdict(window)?.getAttribute("data-verdict"), "valid");
+    assert.equal(
+      window.document.querySelector("#chosen")?.textContent,
+      "Archivo elegido: archivo-1.slines",
+    );
+  } finally {
+    window.close();
+  }
 });

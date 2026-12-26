@@ -87,11 +87,15 @@ test("idiomas: el inicial es el primero de la página entre los que prefiere el 
     [["gl-ES"], "gl"],
     [["oc"], "oc-aranes"],
     [["oc-ES-aranes"], "oc-aranes"],
-    [["fr", "de-DE"], DEFAULT_LANGUAGE],
-    [[], DEFAULT_LANGUAGE],
+    [["fr", "de-DE"], "es"],
+    [[], "es"],
+    // «valencia» solo hace valenciano al catalán.
+    [["es-valencia"], "es"],
+    [["en-valencia", "gl"], "en"],
   ];
   for (const [preferred, language] of cases)
     assert.equal(preferredLanguage(preferred), language, preferred.join());
+  assert.equal(DEFAULT_LANGUAGE, "es");
 });
 
 test("idiomas: un código que no es de la página no es un idioma", () => {

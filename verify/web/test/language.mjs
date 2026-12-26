@@ -47,6 +47,10 @@ test("página: se abre en el idioma del navegador y lo declara en `lang`", async
         [...selector.options].map((option) => option.textContent),
         Object.values(LANGUAGE_NAMES),
       );
+      assert.equal(
+        selector.options[0]?.outerHTML,
+        '<option value="es" lang="es">Castellano</option>',
+      );
       const result = await check(window, [initial]);
       assert.equal(result.verdict, "valid");
       assert.ok(result.text.includes(texts.validTitle), language);

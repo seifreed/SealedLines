@@ -26,6 +26,9 @@ const onPage = (scenario) => withPage(html, scenario);
 const text = (window) =>
   one(window.document, "#result", window.HTMLElement).textContent;
 /** @param {Window & typeof globalThis} window */
+const markup = (window) =>
+  one(window.document, "#result", window.HTMLElement).innerHTML;
+/** @param {Window & typeof globalThis} window */
 const checkButton = (window) =>
   one(window.document, "#check", window.HTMLButtonElement);
 
@@ -136,10 +139,14 @@ test("página: «Empezar de nuevo» durante una comprobación impide que llegue 
     press(window, "check");
     assert.equal(checkButton(window).disabled, true);
     assert.equal(checkButton(window).textContent, "Comprobando…");
+    assert.equal(markup(window), "<p>Comprobando…</p>");
     press(window, "reset");
     await idle(window);
     assert.equal(verdict(window), null);
-    assert.match(text(window), /Todavía no has comprobado/);
+    assert.equal(
+      markup(window),
+      "<p>Todavía no has comprobado ningún archivo.</p>",
+    );
     assert.equal(checkButton(window).disabled, true);
     assert.equal(checkButton(window).textContent, "Comprobar");
     assert.equal(window.document.querySelector("#chosen")?.textContent, "");

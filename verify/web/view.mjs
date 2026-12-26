@@ -211,7 +211,8 @@ export function failureView(make, texts, code, file) {
   box.setAttribute("role", "alert");
   box.dataset.code = code;
   box.append(make("p", "", texts.errors[code]));
-  const name = file === null ? undefined : texts.files[file - 1];
+  // Sin archivo responsable no hay posición que nombrar: ninguna es la anterior a la primera.
+  const name = texts.files[Number(file) - 1];
   const where = name ? ` · ${fill(texts.errorFile, { file: name })}` : "";
   box.append(
     make("p", "code", `${fill(texts.errorCode, { code })}${where}`),

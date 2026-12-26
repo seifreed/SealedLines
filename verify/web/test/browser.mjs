@@ -36,6 +36,11 @@ test("página: sin algo de lo que necesita del navegador avisa y no ofrece compr
         TEXTS.es.unsupported,
         lacks,
       );
+      assert.equal(
+        document.querySelector("#result")?.innerHTML,
+        `<p>${TEXTS.es.unsupported}</p>`,
+        lacks,
+      );
       assert.equal(button.disabled, true, lacks);
       // Tampoco con un archivo elegido: no hay con qué comprobarlo.
       choose(window, "initial", initial);
