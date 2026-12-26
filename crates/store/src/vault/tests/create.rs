@@ -88,7 +88,44 @@ fn lock_io_failure_is_not_reported_as_another_session() {
     ] {
         let failed = lock_refused(&TryLockError::Error(kind.into()));
         assert_eq!(failed.error(), VaultError::Open, "{kind:?}");
+        let (_, events) = capture(|| failed.reported());
+        assert_eq!(events.len(), 1, "{events:?}");
+        assert_eq!(events[0]["event_name"], "vault.lock_contention");
+        assert_eq!(events[0]["reason"], "lock");
+        assert_eq!(events[0]["error_type"], format!("{kind:?}"));
     }
+}
+
+/// Lo que ocupa el sitio del archivo de bloqueo sin ser un archivo, o un
+/// archivo de bloqueo que no se deja abrir, impiden abrir el almacén, y
+/// consta cuál de las dos cosas fue.
+#[test]
+fn lock_that_is_not_a_file_or_cannot_be_opened_says_which() {
+    let _serial = TEST_LOCK.lock();
+    let temp = private_temp();
+    let path = temp.path().join("source.db");
+    SourceVault::create(&path, phrase()).unwrap();
+    let lock = path.with_added_extension("lock");
+    let refused = |reason: &str| {
+        let (result, events) = capture(|| SourceVault::unlock(&path, phrase()).map(|_| ()));
+        assert_eq!(result, Err(VaultError::Open), "{reason}");
+        let noted = named(&events, "vault.lock_contention");
+        assert_eq!(noted.len(), 1, "{events:?}");
+        assert_eq!(noted[0]["reason"], reason);
+        noted[0].clone()
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // La premisa: quien ejecuta la prueba no puede abrirlo.
+        assert!(std::fs::File::open(&lock).is_err());
+        assert_eq!(refused("open")["error_type"], "PermissionDenied");
+        std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    std::fs::remove_file(&lock).unwrap();
+    std::fs::create_dir(&lock).unwrap();
+    assert!(refused("not_regular").get("error_type").is_none());
 }
 
 /// Lo que deja un proceso que muere mientras crea el almacén: la marca de

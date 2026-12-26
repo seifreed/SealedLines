@@ -123,3 +123,14 @@ fn activity_postpones_the_idle_lock() {
     elapse(IDLE_LIMIT);
     assert!(desk.controller.view().locked);
 }
+
+/// Cada mensaje de un borrador lleva su número de orden, desde 1.
+#[test]
+fn draft_lines_are_numbered_in_order() {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    let view = desk.draft_of(&["uno", "dos", "tres"]);
+    let Screen::Draft { lines } = view.screen else {
+        panic!("Borrador")
+    };
+    assert_eq!(revealed(&lines), [1, 2, 3]);
+}

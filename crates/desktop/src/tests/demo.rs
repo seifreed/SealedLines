@@ -172,3 +172,65 @@ fn demo_without_the_three_messages_of_the_script_is_refused() {
     assert_eq!(view.error, Some(Refusal::ReviewDraft));
     assert!(!probe::has_demo(&desk.controller));
 }
+
+/// Comprobar una copia alterada antes de que haya nada concedido se
+/// rechaza: no se da por rechazada una copia que no se llegó a ensayar.
+#[test]
+fn demo_check_before_anything_is_granted_is_refused() {
+    let mut desk = Desk::memory();
+    desk.run(open_demo());
+    let refused = desk.attempt(Action::DemoCheck(DemoCheck {
+        different_receipt: false,
+    }));
+    assert_eq!(refused.error, Some(Refusal::DemoNotGranted));
+    assert_eq!(refused.error_code, Some("UI_STATE"));
+    assert_eq!(refused.notice, Some(Notice::DemoStarted));
+}
+
+/// Ensayar una copia retira de la pantalla los archivos del destinatario.
+#[test]
+fn demo_check_takes_the_recipient_files_off_the_screen() {
+    let mut desk = Desk::memory();
+    granted_demo(&mut desk);
+    desk.run(Action::DemoRecipient {});
+    let view = desk.run(Action::DemoCheck(DemoCheck {
+        different_receipt: true,
+    }));
+    assert!(matches!(view.screen, Screen::Demo { files: None, .. }));
+}
+
+/// Cada paso del ejemplo consta una vez, con palabras fijas y cuentas.
+#[test]
+fn diag_demo_steps_are_noted_with_fixed_words() {
+    let mut desk = Desk::memory();
+    let only = |events: &[Value], name: &str| {
+        let found = named(events, name);
+        assert_eq!(found.len(), 1, "{name}: {events:?}");
+        found[0].clone()
+    };
+    let (_, events) = capture(|| desk.run(open_demo()));
+    assert_eq!(only(&events, "demo.started")["level"], "INFO");
+    let (_, events) = capture(|| step(&mut desk, true));
+    let asked = only(&events, "demo.step");
+    assert_eq!(
+        (&asked["stage"], &asked["approve"]),
+        (&Value::from("requested"), &Value::from(true))
+    );
+    let (_, events) = capture(|| step(&mut desk, false));
+    let denied = only(&events, "demo.step");
+    assert_eq!(denied["approve"], false);
+    let mut desk = Desk::memory();
+    granted_demo(&mut desk);
+    let (_, events) = capture(|| desk.run(Action::DemoRecipient {}));
+    assert_eq!(only(&events, "demo.recipient")["count"], 3);
+    let (_, events) = capture(|| {
+        desk.run(Action::DemoCheck(DemoCheck {
+            different_receipt: false,
+        }))
+    });
+    let checked = only(&events, "demo.check");
+    assert_eq!(
+        (&checked["kind"], &checked["result"]),
+        (&Value::from("tampered"), &Value::from("rejected"))
+    );
+}
