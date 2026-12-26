@@ -14,6 +14,9 @@ fn draft_under_review() -> (Desk, String) {
     })));
     (desk, ticket)
 }
+/// Algo que la persona hace con la entrega a la vista.
+type Step = fn(&mut Desk) -> View;
+
 /// Emitir como códigos la vista `preview_id`.
 fn emit(desk: &mut Desk, preview_id: String) -> View {
     desk.attempt(Action::Commit(Commit {
@@ -24,17 +27,12 @@ fn emit(desk: &mut Desk, preview_id: String) -> View {
     }))
 }
 
-/// Volver sobre la conversación con una entrega a la vista la retira: la
-/// vista enseñaba un borrador que puede dejar de ser el que hay.
+/// Preparar otro tramo o pedir otra vista con una entrega a la vista la
+/// retira, aunque lo pedido se rechace: lo que se revisó ya no es lo último
+/// que la persona pidió ver.
 #[test]
-fn working_on_the_conversation_withdraws_the_view_of_the_initial_delivery() {
-    let steps: [(&str, fn(&mut Desk) -> View); 4] = [
-        ("barrera", |desk| {
-            desk.attempt(Action::MarkBarrier(MarkBarrier { record: 2 }))
-        }),
-        ("orden de fechas", |desk| {
-            desk.attempt(Action::SetDateOrder(SetDateOrder { day_first: true }))
-        }),
+fn asking_for_another_range_or_view_withdraws_the_view_of_the_initial_delivery() {
+    let steps: [(&str, Step); 2] = [
         ("otro tramo", |desk| {
             desk.attempt(Action::PrepareRange(PrepareRange { start: 1, end: 1 }))
         }),
@@ -47,11 +45,33 @@ fn working_on_the_conversation_withdraws_the_view_of_the_initial_delivery() {
     ];
     for (name, step) in steps {
         let (mut desk, ticket) = draft_under_review();
-        step(&mut desk);
+        assert!(step(&mut desk).error.is_some(), "{name}");
         let late = emit(&mut desk, ticket);
         assert_eq!(late.error, Some(Refusal::ReviewSelection), "{name}");
         assert_eq!(late.error_code, Some("UI_TICKET"), "{name}");
         assert!(!matches!(late.screen, Screen::Codes { .. }), "{name}");
+    }
+}
+
+/// Con el borrador ya aceptado la conversación importada no está: marcar
+/// una barrera o fijar el orden de las fechas se rechaza sin tocar la vista
+/// que espera, que sigue decidiéndose.
+#[test]
+fn conversation_steps_refused_after_accepting_leave_the_view_decidable() {
+    let steps: [(&str, Step); 2] = [
+        ("barrera", |desk| {
+            desk.attempt(Action::MarkBarrier(MarkBarrier { record: 2 }))
+        }),
+        ("orden de fechas", |desk| {
+            desk.attempt(Action::SetDateOrder(SetDateOrder { day_first: true }))
+        }),
+    ];
+    for (name, step) in steps {
+        let (mut desk, ticket) = draft_under_review();
+        assert_eq!(step(&mut desk).error, Some(Refusal::NoImport), "{name}");
+        let shown = emit(&mut desk, ticket);
+        assert_eq!(shown.error, None, "{name}");
+        assert!(matches!(shown.screen, Screen::Codes { .. }), "{name}");
     }
 }
 
@@ -103,7 +123,8 @@ fn barrier_marked_from_the_range_review_returns_to_the_first_page() {
     let mut desk = Desk::unlocked(DesktopMode::Source);
     desk.import(
         ".txt",
-        "21/12/26, 9:15 - Persona ficticia: uno\n21/12/26, 9:16 - Persona ficticia: dos\n".as_bytes(),
+        "21/12/26, 9:15 - Persona ficticia: uno\n21/12/26, 9:16 - Persona ficticia: dos\n"
+            .as_bytes(),
     );
     desk.run(Action::PrepareRange(PrepareRange { start: 1, end: 1 }));
     let view = desk.run(Action::MarkBarrier(MarkBarrier { record: 2 }));

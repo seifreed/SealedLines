@@ -82,15 +82,16 @@ impl Controller {
     }
     pub(super) fn mark_barrier(&mut self, record: usize) -> Result<(), Failure> {
         self.drafting.mark_barrier(record)?;
-        self.focus.ticket.withdraw();
         self.review_where_it_was()
     }
     pub(super) fn set_date_order(&mut self, order: DateOrder) -> Result<(), Failure> {
         self.drafting.set_date_order(order)?;
-        self.focus.ticket.withdraw();
         self.review_where_it_was()
     }
-    /// Vuelve a pintar la revisión tras un cambio en la conversación, en la
+    /// Vuelve a pintar la revisión tras un cambio en la conversación. Con la
+    /// conversación aún en revisión no hay ninguna vista de consentimiento a
+    /// la espera que retirar: la de una entrega exige el borrador ya
+    /// aceptado, y aceptar consume la conversación. Se repinta en la
     /// página y con la búsqueda que la persona tenía delante: marcar una
     /// barrera o fijar el orden de las fechas no cambia cuántos registros
     /// hay ni cuáles casan con la búsqueda, así que la página sigue
