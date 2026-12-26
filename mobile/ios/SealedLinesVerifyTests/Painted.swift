@@ -132,6 +132,17 @@ struct Painted {
         return all.isEmpty ? 0 : Double(all.count { $0.distance(to: colour) <= tolerance }) / Double(all.count)
     }
 
+    /// Lo pintado de oscuro en una zona, en puntos cuadrados. Cada píxel
+    /// cuenta por lo oscuro que es, de 0 (blanco) a 1 (negro): un borde que
+    /// cae a medio píxel cuenta por la mitad, y así una medida sale con más
+    /// finura que un píxel. En una franja de un punto de alto es un largo.
+    func darkness(in zone: CGRect) -> CGFloat {
+        let dark = pixels(in: zone).reduce(0.0) { sum, pixel in
+            sum + 1 - (Double(pixel.red) + Double(pixel.green) + Double(pixel.blue)) / (3 * 255)
+        }
+        return dark / CGFloat(Self.scale * Self.scale)
+    }
+
     /// Las líneas de texto que se leen en la imagen, de arriba abajo.
     func lines() throws -> [Line] {
         let request = VNRecognizeTextRequest()

@@ -3,17 +3,29 @@ import UIKit
 
 /// Lectura con la cámara: la imagen, el progreso que cuenta el núcleo y cómo
 /// cancelar. Con la pantalla apaisada la imagen va a un lado y el texto al otro.
+/// Con la letra de accesibilidad las instrucciones llenan la pantalla y la
+/// imagen, que es con lo que se apunta a los códigos, quedaba debajo: de pie
+/// va entonces arriba y fija, y el texto se desplaza debajo de ella.
 struct ScanView: View {
     let shell: Shell
     let previews: CameraPreviews
+    /// El tamaño de letra que la persona ha elegido en el sistema.
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         GeometryReader { space in
-            let wide = space.size.width > space.size.height
-            if wide {
+            if space.size.width > space.size.height {
                 HStack(spacing: 0) {
                     preview(wide: true).padding(12)
                     Page { texts(wide: true) }.frame(width: min(space.size.width * 0.45, Theme.readableWidth))
+                }
+            } else if textSize.isAccessibilitySize {
+                VStack {
+                    preview(wide: false).frame(height: space.size.height * 0.45)
+                    Page {
+                        texts(wide: false)
+                        cancel
+                    }
                 }
             } else {
                 Page {

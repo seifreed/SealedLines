@@ -27,7 +27,7 @@ typealias Announce = @MainActor @Sendable (_ text: String, _ language: String?) 
 
 /// Quien anuncia los textos de estado; por omisión, el lector de pantalla.
 private struct AnnounceKey: EnvironmentKey {
-    static let defaultValue: Announce = { Voice.announce($0, in: $1) }
+    static let defaultValue: Announce = Voice.announce(_:in:)
 }
 
 extension EnvironmentValues {
