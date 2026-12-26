@@ -171,3 +171,21 @@ fn imp12_labels_differing_only_in_case_or_composition_are_warned_as_similar() {
         assert_similar_labels_are_warned(first, second);
     }
 }
+
+/// Las etiquetas se comparan ordenadas, así que cuál de las dos lleva la
+/// diferencia no lo decide el orden del archivo. Aquí la lleva la que no la
+/// llevaba en los casos anteriores: el espacio final en la que se ordena
+/// antes, el inicial en la que se ordena después y la forma descompuesta en
+/// la segunda. Cada lado se normaliza entero, no solo por donde suele hacer
+/// falta.
+#[test]
+fn imp12_labels_are_normalized_on_both_sides_of_the_comparison() {
+    for (first, second) in [
+        ("Iris ", "iris"),
+        (" IRIS", " iris"),
+        ("JOS\u{c9}", "Jose\u{301}"),
+    ] {
+        assert_similar_labels_are_warned(first, second);
+        assert_similar_labels_are_warned(second, first);
+    }
+}
