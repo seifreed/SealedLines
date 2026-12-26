@@ -51,7 +51,7 @@ pub mod internals {
         id: &str,
         bytes: &[u8],
     ) -> Result<ImportResult, AppError> {
-        grant::accept_grant(store, id, bytes)
+        grant::accept_grant(store, id, bytes).map(|accepted| accepted.result)
     }
     /// Lee una conversación exportada, como hace el trabajo previo a emitir.
     pub fn read_transcript(

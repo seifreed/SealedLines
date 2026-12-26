@@ -86,8 +86,8 @@ impl Desk {
     pub(super) fn ask(&mut self, ordinal: u16, path: &str) -> (OperationId, Vec<u8>) {
         let (id, position) = (self.id.clone(), self.position(ordinal));
         let output = Output::File(Path::new(path));
-        let result = make_request(&mut self.viewer_ports(), &id, position, output).unwrap();
-        let (_, operation_id) = written(result);
+        let made = make_request(&mut self.viewer_ports(), &id, position, output).unwrap();
+        let (_, operation_id) = written(made.result);
         let bytes = self.viewer.reserved(&id, &operation_id).unwrap();
         (operation_id, bytes)
     }
@@ -113,7 +113,7 @@ impl Desk {
             confirm_all,
             output,
         );
-        written(result.unwrap());
+        written(result.unwrap().result);
         self.files.contents(Path::new(path)).unwrap()
     }
     /// El lector abre una entrega o una ampliación.

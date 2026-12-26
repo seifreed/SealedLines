@@ -9,7 +9,7 @@ use super::{
 };
 pub use sealedlines_protocol::DeliveryKind;
 use sealedlines_protocol::{
-    DELIVERY_LIMIT, Envelope, Error, ImportResult, Operation,
+    DELIVERY_LIMIT, Envelope, Error, ImportResult, Operation, ViewerCase,
     transcript::{INPUT_LIMIT, ImportError, ImportSession},
     verify_initial,
 };
@@ -72,6 +72,8 @@ pub struct Accepted {
     pub result: ImportResult,
     /// Posiciones que añade la entrega si se acaba de aplicar.
     pub added: Vec<u16>,
+    /// El expediente del lector, con la entrega ya incorporada.
+    pub case: ViewerCase,
 }
 
 /// Lee un archivo de intercambio elegido por la persona, acotado al tamaño
@@ -221,13 +223,17 @@ pub fn accept_delivery(
     store: &mut dyn ViewerStore,
     delivery: &IncomingDelivery,
 ) -> Result<Accepted, AppError> {
-    let result = match delivery.kind {
+    let accepted = match delivery.kind {
         DeliveryKind::Initial => accept_initial(store, &delivery.bytes)?,
         DeliveryKind::Grant => accept_grant(store, &delivery.receipt_id, &delivery.bytes)?,
     };
-    let added = match result {
+    let added = match accepted.result {
         ImportResult::Applied => delivery.positions.clone(),
         ImportResult::AlreadyApplied => Vec::new(),
     };
-    Ok(Accepted { result, added })
+    Ok(Accepted {
+        result: accepted.result,
+        added,
+        case: accepted.case,
+    })
 }

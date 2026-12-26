@@ -1,6 +1,6 @@
 //! Ampliación sobre almacenes en memoria: la fuente revisa, concede o
 //! deniega; el lector comprueba la ampliación y la incorpora.
-use super::desk::Desk;
+use super::{bench::Resolved as _, desk::Desk};
 use crate::{
     ExportResult, Output, VaultError,
     grant::{check_decision, deny_request, grant_request},
@@ -60,7 +60,7 @@ fn grant_denied_reserves_nothing_and_is_remembered() {
     let reviewed = desk.review(&request);
     assert!(!reviewed.preview.previously_denied());
     let id = desk.id.clone();
-    let result = deny_request(&mut desk.source_ports(), &id, reviewed.preview);
+    let result = deny_request(&mut desk.source_ports(), &id, reviewed.preview).resolved();
     assert_eq!(result, Ok(ExportResult::Denied));
     // Solo consta la entrega inicial: denegar no produce ninguna salida.
     assert_eq!(desk.source.outputs(&id).unwrap().len(), 1);
@@ -128,7 +128,8 @@ fn grant_with_a_stale_review_signs_and_reserves_nothing() {
         reviewed.preview,
         false,
         output,
-    );
+    )
+    .resolved();
     assert_eq!(result, Err(Error::StalePreview.into()));
     assert_eq!(
         desk.source.reserved(&id, &operation_id).err(),
@@ -150,7 +151,8 @@ fn grant_shown_as_codes_is_reserved_and_writes_no_file() {
         reviewed.preview,
         false,
         Output::Codes,
-    );
+    )
+    .resolved();
     assert_eq!(
         result,
         Ok(ExportResult::Reserved {

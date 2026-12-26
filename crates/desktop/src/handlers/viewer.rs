@@ -2,7 +2,7 @@
 //! recibo con la fuente.
 use super::super::{
     LOG_TARGET,
-    action::payload::Request,
+    action::{Medium, payload::Request},
     controller::Controller,
     failure::{Failure, UI_TICKET, fail},
     ids,
@@ -54,7 +54,7 @@ impl Controller {
             count = accepted.added.len(),
             "Entrega incorporada al expediente"
         );
-        self.open_case(delivery.receipt_id().to_owned())?;
+        self.show_case(accepted.case)?;
         if let Screen::Case { case } = &mut self.display.screen {
             case.new_positions = accepted.added;
         }
@@ -66,8 +66,12 @@ impl Controller {
         let (id, position) = (self.id()?, request.position);
         // Antes de preguntar dónde guardar: la petición debe ser de las que
         // el expediente acepta ahora, la misma regla que proyecta
-        // `requestable`.
-        app::request::check_request(self.viewer()?, &id, position)?;
+        // `requestable`. Como códigos no se pregunta nada: la petición se
+        // crea en esta misma acción, que aplica esa regla al crearla, y el
+        // expediente no se restaura dos veces para decir lo mismo.
+        if request.medium() == Medium::File {
+            app::request::check_request(self.viewer()?, &id, position)?;
+        }
         let outgoing = Outgoing::Request { id, position };
         self.ask_where(request.medium(), request.file.as_ref(), outgoing)
     }
@@ -87,19 +91,19 @@ impl Controller {
             Asked::Not(Unanswered::Taken) => return Err(destination_taken()),
         };
         // La petición creada la anuncia el dominio, que es quien la crea.
-        let result = app::request::make_request(
+        let made = app::request::make_request(
             &mut self.viewer_exchange()?,
             id,
             position,
             destination.output(),
         )?;
-        self.finish_export(result)
+        self.finish_export(made.result, made.case)
     }
     pub(super) fn compare(&mut self, id: &str) -> Result<(), Failure> {
         let case_id = self.id()?;
-        let comparison = app::request::compare_receipt(self.viewer()?, &case_id, id)?;
-        self.open_case(case_id)?;
-        if comparison == Comparison::Matched {
+        let compared = app::request::compare_receipt(self.viewer()?, &case_id, id)?;
+        self.show_case(compared.case)?;
+        if compared.result == Comparison::Matched {
             tracing::info!(
                 target: LOG_TARGET,
                 event_name = "receipt.compared",
@@ -119,22 +123,22 @@ impl Controller {
     }
     pub(super) fn cancel_request(&mut self, position: u16) -> Result<(), Failure> {
         let id = self.id()?;
-        app::request::cancel_request(self.viewer()?, &id, position)?;
+        let case = app::request::cancel_request(self.viewer()?, &id, position)?;
         tracing::info!(
             target: LOG_TARGET,
             event_name = "request.cancelled",
             "Petición pendiente cancelada"
         );
-        self.open_case(id)
+        self.show_case(case)
     }
     pub(super) fn reactivate_request(&mut self, position: u16) -> Result<(), Failure> {
         let id = self.id()?;
-        app::request::reactivate_request(self.viewer()?, &id, position)?;
+        let case = app::request::reactivate_request(self.viewer()?, &id, position)?;
         tracing::info!(
             target: LOG_TARGET,
             event_name = "request.reactivated",
             "Petición cancelada reactivada"
         );
-        self.open_case(id)
+        self.show_case(case)
     }
 }

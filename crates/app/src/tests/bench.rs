@@ -1,6 +1,7 @@
 //! Banco de los casos de uso de la fuente: almacén, archivos y reloj, todo en memoria.
 use crate::{
     AppError, ExportResult, Mode, OperationId, Output, ReservedOutput,
+    cases::Outcome,
     drafting::Drafting,
     initial::{commit_initial, preview_initial},
     ports::{AnyStore, Exchange, SourceStore},
@@ -102,6 +103,7 @@ impl Bench {
             output,
             confirm_all,
         )
+        .resolved()
     }
     pub(super) fn retry(&mut self, id: &str, path: &Path) -> ExportResult {
         let mut ports = Exchange {
@@ -110,7 +112,20 @@ impl Bench {
             clock: &self.clock,
             entropy: &mut self.entropy,
         };
-        retry_export(&mut ports, id, &OperationId::initial(), Output::File(path)).unwrap()
+        retry_export(&mut ports, id, &OperationId::initial(), Output::File(path))
+            .resolved()
+            .unwrap()
+    }
+}
+/// Lo que resuelve un caso de uso, sin el expediente que devuelve con ello:
+/// la mayoría de las pruebas solo miran el resultado.
+pub(super) trait Resolved<R> {
+    /// El resultado, o el rechazo.
+    fn resolved(self) -> Result<R, AppError>;
+}
+impl<C, R> Resolved<R> for Result<Outcome<C, R>, AppError> {
+    fn resolved(self) -> Result<R, AppError> {
+        self.map(|outcome| outcome.result)
     }
 }
 pub(super) fn pending_id(result: ExportResult) -> String {

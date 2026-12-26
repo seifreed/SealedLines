@@ -2,7 +2,9 @@
 //! mostrarlas como códigos. Nunca se firma de nuevo. Qué salidas se pueden
 //! exportar otra vez lo dice una sola regla, [`reissued`].
 use super::{
-    LOG_TARGET, codes,
+    LOG_TARGET,
+    cases::{AnyCase, Outcome},
+    codes,
     error::AppError,
     export::{ExportResult, Output, Reserved, fits, publish},
     operation::OperationId,
@@ -119,37 +121,36 @@ fn reserved_position(bytes: &[u8]) -> Result<u16, Error> {
 }
 
 /// Exporta otra vez una salida reservada, solo si es exactamente la que el
-/// expediente volvería a emitir.
+/// expediente volvería a emitir. Devuelve el expediente con el que lo
+/// comprobó: exportar otra vez no lo cambia.
 pub fn retry_export(
     ports: &mut Exchange<'_, AnyStore<'_>>,
     id: &str,
     operation_id: &OperationId,
     output: Output<'_>,
-) -> Result<ExportResult, AppError> {
+) -> Result<Outcome<AnyCase, ExportResult>, AppError> {
     let bytes = ports.store.index().reserved(id, operation_id)?;
     fits(output, bytes.len())?;
-    match &*ports.store {
+    let case: AnyCase = match &*ports.store {
         AnyStore::Viewer(store) => {
             let case = store.load_viewer(id)?;
             reserved_position(&bytes)?;
             check_reissue(Loaded::Viewer(&case), operation_id, &bytes)?;
+            case.into()
         }
         AnyStore::Source(store) => {
             let case = store.load_source(id)?;
             check_reissue(Loaded::Source(&case), operation_id, &bytes)?;
+            case.into()
         }
-    }
+    };
     let reserved = Reserved {
         receipt_id: id,
         operation_id,
         bytes: &bytes,
     };
-    Ok(publish(
-        ports.store.index_mut(),
-        ports.files,
-        &reserved,
-        output,
-    ))
+    let result = publish(ports.store.index_mut(), ports.files, &reserved, output);
+    Ok(Outcome { case, result })
 }
 
 /// Vuelve a leer una salida reservada antes de exportarla otra vez, con la

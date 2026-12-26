@@ -2,6 +2,7 @@
 //! escribirla y dejarla pendiente si el archivo no llega a constar.
 use super::{
     LOG_TARGET,
+    cases::Outcome,
     error::AppError,
     operation::{OperationId, Reservation},
     ports::{CaseIndex, Exchange, ExchangeFiles, Mode, SourceStore, WriteStep},
@@ -88,17 +89,18 @@ pub(super) fn fits(output: Output<'_>, length: usize) -> Result<(), AppError> {
 /// Compromete una entrega recién firmada: guarda el expediente con la salida
 /// reservada en la misma transacción y después la saca por el medio elegido.
 /// La salida se llama como la operación: la entrega inicial lleva su propio
-/// nombre y una ampliación el de la petición a la que responde.
+/// nombre y una ampliación el de la petición a la que responde. Devuelve el
+/// expediente que guardó junto a cómo terminó la salida.
 pub(super) fn commit(
     ports: &mut Exchange<'_, dyn SourceStore + '_>,
-    source: &SourceCase,
+    source: SourceCase,
     issued: &Issued,
     output: Output<'_>,
-) -> Result<ExportResult, AppError> {
+) -> Result<Outcome<SourceCase, ExportResult>, AppError> {
     fits(output, issued.bytes.len())?;
     let operation_id = OperationId::of_issued(issued);
     ports.store.save_source(
-        source,
+        &source,
         Some(Reservation {
             operation_id: &operation_id,
             kind: operation_id.kind(Mode::Source),
@@ -110,7 +112,11 @@ pub(super) fn commit(
         operation_id: &operation_id,
         bytes: &issued.bytes,
     };
-    Ok(publish(ports.store, ports.files, &reserved, output))
+    let result = publish(ports.store, ports.files, &reserved, output);
+    Ok(Outcome {
+        case: source,
+        result,
+    })
 }
 
 /// Salida que ya consta en el almacén, con los bytes exactos que guarda:
