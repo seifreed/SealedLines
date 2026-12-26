@@ -70,6 +70,16 @@ for tool in xcodebuild xcrun lipo nm rustup cargo lockf; do
   command -v "$tool" >/dev/null 2>&1 ||
     fail "Falta $tool. Hacen falta Xcode (con sus herramientas de línea de órdenes) y rustup."
 done
+# Tope de tamaño por archivo para todo lo que se lanza desde aquí. El de los
+# demás controles (4 GiB) no sirve: con un tope de 32 GiB o menos el sistema de
+# compilación de Xcode se cae al empezar («The Xcode build system has
+# crashed»; medido con Xcode 27.3: falla con 4, 16, 24 y 32 GiB, compila con
+# 48 y 64). Aquí es de 64 GiB si el entorno no dice otro.
+SEALEDLINES_FILE_LIMIT_KB=${SEALEDLINES_FILE_LIMIT_KB:-67108864}
+. scripts/file-limit.sh
+file_limit=$(ulimit -f)
+[ -n "$core_only" ] || [ "$file_limit" = unlimited ] || [ "$file_limit" -ge 50331648 ] ||
+  fail "Con un tope de tamaño por archivo menor de 48 GiB (hay $file_limit KiB) Xcode no compila. Quita SEALEDLINES_FILE_LIMIT_KB o súbelo."
 xcode_minimum=$(sh scripts/version.sh xcode)
 # `xcodebuild -version` falla si solo están las herramientas de línea de
 # órdenes, sin Xcode: no hay SDK de iOS con el que compilar.
