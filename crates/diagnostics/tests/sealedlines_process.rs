@@ -15,12 +15,17 @@ type Checked<T = ()> = Result<T, Box<dyn std::error::Error>>;
 const SECRET: &str = "CONTENIDO_PRIVADO_DEL_FALLO";
 
 /// Archivos de días pasados, para que la retención tenga algo que borrar.
+///
+/// La retención ordena por instante de creación, no por nombre, y en Linux
+/// ese instante avanza a saltos de hasta 10 ms: sin la pausa, varios archivos
+/// nacen en el mismo y cuáles sobreviven queda al azar.
 fn seed_old_files(directory: &Path) -> Checked {
     for day in 1..=6 {
         fs::write(
             directory.join(format!("sealedlines.2020-01-0{day}.jsonl")),
             "{}\n",
         )?;
+        std::thread::sleep(std::time::Duration::from_millis(20));
     }
     Ok(())
 }
