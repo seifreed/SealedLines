@@ -234,13 +234,14 @@ impl JoseVerifier {
     /// Rechazo de la firma, con la clase de fallo de la biblioteca.
     fn signature_rejected(&self, kind: &ErrorKind) -> Error {
         // Varias variantes llevan texto ajeno: solo sale un nombre fijo. De
-        // un JWS ya leído, con ES256 en su cabecera, la biblioteca solo
-        // distingue la clave que no es un punto de la curva y la firma que
-        // no corresponde.
-        let error_type = match kind {
-            ErrorKind::InvalidSignature => "invalid_signature",
-            ErrorKind::InvalidEcdsaKey => "invalid_key",
-            _ => "other",
+        // un JWS ya leído, con ES256 en su cabecera, la biblioteca distingue
+        // la clave que no es un punto de la curva de la firma que no
+        // corresponde; cualquier otro fallo suyo es también una firma que
+        // no se ha podido comprobar.
+        let error_type = if matches!(kind, ErrorKind::InvalidEcdsaKey) {
+            "invalid_key"
+        } else {
+            "invalid_signature"
         };
         let evidence = Evidence {
             step: Some(self.part.step()),
