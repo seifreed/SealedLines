@@ -88,6 +88,8 @@ test("núcleo: los adaptadores de Node sí se detectan, y la página no importa 
 
 test("núcleo: el verificador usa los contratos que se le inyectan", async () => {
   const initial = await fixed("01-inicial");
+  // Los contratos se compilan una vez: cada llamada recibe los mismos.
+  assert.equal(loadValidators(), loadValidators());
   const real = createVerifier(loadValidators());
   assert.equal((await real.verifyChain(initial)).format, 1);
   assert.equal(real.readDocument("envelope", initial).kind, "initial");

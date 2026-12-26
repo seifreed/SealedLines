@@ -24,9 +24,7 @@ const JSON_INDENT = 2;
  * @param {boolean} show
  */
 const visible = (line, show) =>
-  line.kind === "revealed" && !show
-    ? { kind: line.kind, position: line.position }
-    : line;
+  show ? line : { kind: line.kind, position: line.position };
 
 /**
  * Valor que se escribe: en todo valor de texto, los caracteres señalados van por su nombre

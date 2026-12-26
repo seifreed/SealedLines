@@ -132,6 +132,36 @@ test("display: el informe de la línea de órdenes escribe los casos comunes con
   }
 });
 
+test("display: el informe lleva la herramienta, el alcance y el cotejo, escrito con dos espacios de sangría", () => {
+  const output = report(revealed("Hola"), false);
+  const summary = JSON.parse(output);
+  assert.deepEqual(Object.keys(summary), [
+    "herramienta",
+    "format",
+    "receipt_id",
+    "comparison",
+    "lines",
+    "alcance",
+  ]);
+  assert.equal(summary.herramienta, "SealedLines Verify");
+  assert.equal(
+    summary.alcance,
+    "Coherencia con el tramo firmado. No acredita autoría, identidad humana, origen ni chat completo. El par petición/respuesta se audita sin importarlo como estado local del visor.",
+  );
+  assert.equal(summary.comparison, "pendiente");
+  assert.equal(output, JSON.stringify(summary, null, 2));
+  // En el formato 2, además, el aviso de relleno; con la referencia cotejada, lo dice.
+  const padded = JSON.parse(
+    report({ ...revealed("Hola"), format: 2, comparison: "matched" }, false),
+  );
+  assert.equal(
+    padded.relleno,
+    "Formato 2: el número de posiciones es un cubo fijo y una posición privada puede ser relleno sin mensaje. No indica cuántos mensajes tiene el tramo.",
+  );
+  assert.equal(padded.comparison, "identificador coincidente");
+  assert.deepEqual(Object.keys(padded).slice(-2), ["alcance", "relleno"]);
+});
+
 test("display: sin autorización el informe no lleva alias ni texto, ni sus códigos", () => {
   for (const { name, text } of shared.cases)
     assert.deepEqual(
