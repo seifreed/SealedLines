@@ -15,6 +15,7 @@ set -eu
   exit 2
 }
 cd "$(dirname "$0")/.."
+. scripts/cargo-jobs.sh
 target=x86_64-pc-windows-gnu
 tools=x86_64-w64-mingw32
 command -v "$tools-gcc" >/dev/null 2>&1 || {
