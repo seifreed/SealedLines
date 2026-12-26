@@ -207,6 +207,8 @@ fn issuance_of_a_text_that_overflows_its_disclosure_is_a_rejected_draft() {
     for (text, case) in [
         (laden(2730, 5), "un byte más"),
         (laden(2731, 0), "un carácter de control más"),
+        // La revelación se mide en bytes: tres letras de dos bytes son seis.
+        (format!("{}ééé", laden(2730, 0)), "letras de dos bytes"),
         (laden(TEXT_LIMIT, 0), "todo caracteres de control"),
     ] {
         assert_issuance_refused(vec![line("Hola"), line(&text)], LABEL, "line", case);
