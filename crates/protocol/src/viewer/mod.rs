@@ -9,13 +9,12 @@ mod request;
 mod snapshot;
 mod verify;
 
-use crate::{Envelope, Error, Operation, VisibleLine};
+use crate::{DeliveryKind, Envelope, Error, VisibleLine, document::PublicKey};
 pub(crate) use origin::Origin;
 use origin::{Evidence, Rejected};
 pub use permissions::{Permissions, Previous, PreviousStatus};
 use request::ContextRequest;
 pub use request::RequestState;
-use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 
 pub use verify::verify_initial;
@@ -53,32 +52,6 @@ impl ImportResult {
     }
 }
 
-/// Clase de entrega: la inicial abre el expediente, una ampliación lo extiende.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DeliveryKind {
-    /// Primera entrega de un recibo.
-    Initial,
-    /// Ampliación concedida a una petición.
-    Grant,
-}
-impl DeliveryKind {
-    /// Clase de entrega de una operación; una petición no es una entrega.
-    pub fn of(operation: Operation) -> Option<Self> {
-        match operation {
-            Operation::Initial => Some(Self::Initial),
-            Operation::Grant => Some(Self::Grant),
-            Operation::Request => None,
-        }
-    }
-    /// Operación del protocolo a la que corresponde.
-    pub fn operation(self) -> Operation {
-        match self {
-            Self::Initial => Operation::Initial,
-            Self::Grant => Operation::Grant,
-        }
-    }
-}
-
 /// Línea que una entrega ha revelado.
 #[derive(Clone)]
 struct RevealedLine {
@@ -93,7 +66,7 @@ pub struct VerifiedDelivery {
     /// Identificador del recibo: el resumen de su JWS compacto.
     receipt_id: String,
     /// Clave pública con la que se comprobó.
-    key: Value,
+    key: PublicKey,
     /// Número de posiciones del recibo.
     total: u16,
     /// JWS compacto de la entrega exterior.
@@ -142,7 +115,7 @@ pub struct ViewerCase {
     /// Identificador del recibo: el resumen de su JWS compacto.
     receipt_id: String,
     /// Clave pública de la fuente, fijada por la entrega inicial.
-    key: Value,
+    key: PublicKey,
     /// Número de posiciones del recibo.
     total: u16,
     /// JWS compacto de la entrega inicial: clave de su sobre en `applied`.
@@ -229,11 +202,14 @@ impl ViewerCase {
     fn apply(&mut self, bytes: &[u8], origin: Origin) -> Result<ImportResult, Error> {
         let delivery_rejected = |reason, error| delivery_rejected(origin, reason, error);
         let envelope = Envelope::read(bytes).map_err(|e| delivery_rejected("envelope", e))?;
-        let kind = DeliveryKind::of(envelope.kind())
+        // Una petición no es una entrega.
+        let signed = envelope
+            .signed()
             .ok_or_else(|| delivery_rejected("kind", Error::Format))?;
+        let kind = signed.kind;
         let verified = match kind {
             DeliveryKind::Initial => verify_initial_from(bytes, origin)?.delivery,
-            DeliveryKind::Grant => verify(&envelope, kind, &self.key, origin)?,
+            DeliveryKind::Grant => verify(signed, &self.key, origin)?,
         };
         // El identificador es el resumen del recibo firmado, que la
         // verificación ya cotejó: el mismo identificador es el mismo recibo,

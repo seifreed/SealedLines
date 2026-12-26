@@ -82,7 +82,7 @@ fn first_disclosed_text(envelope: &Value) -> String {
     let delivery: Value = serde_json::from_slice(&payload).unwrap();
     let presentation = delivery["presentation"].as_str().unwrap();
     let first = presentation.split('~').nth(1).unwrap();
-    let bytes = decode(first, DELIVERY_LIMIT, None).ok().unwrap();
+    let bytes = decode(first, DELIVERY_LIMIT).ok().unwrap();
     let disclosure: Value = serde_json::from_slice(&bytes).unwrap();
     disclosure[2]["text"].as_str().unwrap().to_owned()
 }

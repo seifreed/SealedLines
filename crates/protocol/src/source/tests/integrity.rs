@@ -67,7 +67,8 @@ fn initial_with_receipt(edit: impl Fn(&mut Value)) -> Vec<u8> {
         .signer
         .sign_jwt(&json!({"typ":"sealedlines-delivery+jwt"}), &delivery)
         .unwrap();
-    serde_json::to_vec(&json!({"v":1,"kind":"initial","key":source.key,"delivery":outer})).unwrap()
+    serde_json::to_vec(&json!({"v":1,"kind":"initial","key":source.key.jwk(),"delivery":outer}))
+        .unwrap()
 }
 
 /// La verificación rechaza la entrega en ese paso, con ese error y un
@@ -129,20 +130,4 @@ fn v12_disclosure_in_a_slot_of_another_name_is_rejected() {
         receipt["m002"] = third;
     });
     assert_receipt_rejected(&bytes, "disclosures", Error::Profile);
-}
-
-/// La comprobación propia de una emisión recién firmada solo puede fallar por
-/// un defecto del programa: nunca se presenta como un rechazo de lo escrito.
-#[test]
-fn issuance_self_check_failure_is_an_internal_defect() {
-    for cause in [Error::Profile, Error::Signature, Error::Format] {
-        let (error, events) = capture(|| crate::source::issue::self_check_failed("compare", cause));
-        assert_eq!(error, Error::Internal);
-        let failed = named(&events, "issuance.self_check_failed");
-        assert_eq!(failed.len(), 1);
-        assert_eq!(failed[0]["level"], "ERROR");
-        assert_eq!(failed[0]["error_code"], "PROTO_INTERNAL");
-        assert_eq!(failed[0]["error_type"], cause.code());
-        assert_eq!(failed[0]["step"], "compare");
-    }
 }

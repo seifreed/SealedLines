@@ -5,6 +5,7 @@ mod compact;
 mod delivery;
 mod disclosure;
 mod envelope;
+mod key;
 mod receipt;
 mod schemas;
 mod strict;
@@ -13,14 +14,16 @@ mod tests;
 
 pub use altered::altered_copy;
 pub(crate) use compact::read_compact;
+pub(crate) use delivery::Delivery;
 pub use envelope::{Declared, Envelope, Requested};
 pub(crate) use envelope::{
-    DeliveryClaims, KEY_X, KEY_Y, answer_request, delivery_claims, delivery_envelope,
-    request_envelope,
+    Sealed, Signed, answer_request, delivery_claims, delivery_envelope, request_envelope,
 };
+pub(crate) use key::PublicKey;
+pub(crate) use receipt::ReceiptShape;
 
 use crate::{
-    Error,
+    Error, FrozenLine,
     limits::{DELIVERY_LIMIT, DISCLOSURE_LIMIT, HEADER_LIMIT, RECEIPT_LIMIT},
 };
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
@@ -66,13 +69,15 @@ impl Document {
             Self::Disclosure => DISCLOSURE_LIMIT,
         }
     }
-    /// Reglas que el esquema no expresa.
+    /// Reglas que el esquema no expresa. Las aplica el lector de cada
+    /// documento, que además lo devuelve con su tipo; aquí solo cuenta si
+    /// las cumple.
     fn validate(self, value: &Value) -> Result<(), Rejection> {
         match self {
-            Self::Envelope => envelope::validate(value),
-            Self::Delivery => delivery::validate(value),
-            Self::Receipt => receipt::validate(value),
-            Self::Disclosure => disclosure::validate(value),
+            Self::Envelope => envelope::read(value).map(|_| ()),
+            Self::Delivery => delivery::read(value).map(|_| ()),
+            Self::Receipt => receipt::read(value).map(|_| ()),
+            Self::Disclosure => disclosure::read(value).map(|_| ()),
             Self::Header => Ok(()),
         }
     }
@@ -124,8 +129,38 @@ pub(crate) fn stored_text(document: &[u8]) -> Result<String, Error> {
 
 /// Devuelve JSON no verificado. No debe proyectarse a una vista de mensajes.
 pub(crate) fn read_document(document: Document, bytes: &[u8]) -> Result<Value, Error> {
-    match read_inner(document, bytes) {
-        Ok(value) => {
+    read_as(document, bytes, |value| {
+        document.validate(&value).map(|()| value)
+    })
+}
+
+/// Contenido de una entrega con estructura válida. No comprueba su firma.
+pub(crate) fn read_delivery(bytes: &[u8]) -> Result<Delivery, Error> {
+    read_as(Document::Delivery, bytes, |value| delivery::read(&value))
+}
+
+/// Lo que declara un recibo con estructura válida. No comprueba su firma.
+pub(crate) fn read_receipt(bytes: &[u8]) -> Result<ReceiptShape, Error> {
+    read_as(Document::Receipt, bytes, |value| receipt::read(&value))
+}
+
+/// Posición y mensaje de una revelación con estructura válida.
+fn read_disclosure(bytes: &[u8]) -> Result<(u16, FrozenLine), Error> {
+    read_as(Document::Disclosure, bytes, |value| {
+        disclosure::read(&value)
+    })
+}
+
+/// Lee un documento: tamaño, JSON estricto y esquema, y después `rules`, que
+/// aplica lo que el esquema no expresa y lo devuelve con su tipo. Es el único
+/// sitio que deja constancia de la lectura, una sola vez.
+fn read_as<T>(
+    document: Document,
+    bytes: &[u8],
+    rules: impl FnOnce(Value) -> Result<T, Rejection>,
+) -> Result<T, Error> {
+    match structure(document, bytes).and_then(rules) {
+        Ok(read) => {
             // Las revelaciones se leen una vez por línea: no dejan evento propio,
             // ni siquiera en TRACE, para no describir la longitud de cada mensaje.
             if !matches!(document, Document::Disclosure) {
@@ -137,7 +172,7 @@ pub(crate) fn read_document(document: Document, bytes: &[u8]) -> Result<Value, E
                     "Documento con estructura válida"
                 );
             }
-            Ok(value)
+            Ok(read)
         }
         Err(rejection) => {
             if !rejection.logged {
@@ -160,7 +195,8 @@ pub(crate) fn read_document(document: Document, bytes: &[u8]) -> Result<Value, E
     }
 }
 
-fn read_inner(document: Document, bytes: &[u8]) -> Result<Value, Rejection> {
+/// Tamaño, JSON estricto y esquema de un documento.
+fn structure(document: Document, bytes: &[u8]) -> Result<Value, Rejection> {
     let limit = document.limit();
     if bytes.len() > limit {
         return Err(over(limit));
@@ -174,26 +210,25 @@ fn read_inner(document: Document, bytes: &[u8]) -> Result<Value, Rejection> {
     if !schema.is_valid(&value) {
         return Err(because("schema", Error::Format));
     }
-    document.validate(&value)?;
     Ok(value)
 }
 
-/// Decodifica base64url canónico, sin relleno, con tamaño máximo o exacto.
-fn decode(text: &str, limit: usize, exact: Option<usize>) -> Result<Vec<u8>, Rejection> {
+/// Decodifica base64url canónico, sin relleno, hasta un tamaño máximo. La
+/// forma no canónica (relleno, bits sobrantes) ya la rechaza el motor.
+fn decode(text: &str, limit: usize) -> Result<Vec<u8>, Rejection> {
     let bytes = BASE64_URL_SAFE_NO_PAD
         .decode(text)
         .map_err(|_| because("base64", Error::Format))?;
     if bytes.len() > limit {
         return Err(over(limit));
     }
-    // La forma no canónica (relleno, bits sobrantes) ya la rechaza el motor.
-    if exact.is_some_and(|size| bytes.len() != size) {
-        return Err(because("base64", Error::Format));
-    }
     Ok(bytes)
 }
 
-/// Decodifica un valor de tamaño fijo: resumen, coordenada o firma.
-fn decode_exact(text: &str, size: usize) -> Result<Vec<u8>, Rejection> {
-    decode(text, size, Some(size))
+/// Decodifica un valor de tamaño fijo: resumen, coordenada o firma. Lo que
+/// no mide exactamente eso no lo es.
+fn decode_exact<const N: usize>(text: &str) -> Result<[u8; N], Rejection> {
+    decode(text, N)?
+        .try_into()
+        .map_err(|_| because("base64", Error::Format))
 }

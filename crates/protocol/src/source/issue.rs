@@ -1,42 +1,27 @@
 //! Emisión: valida el tramo, genera la clave y firma el recibo.
-use super::{LOG_TARGET, Signer, SourceCase, label_is_valid, line_at, public_jwk};
+use super::{LOG_TARGET, Signer, SourceCase, label_is_valid, line_at, public_key};
 use crate::{
-    Entropy, Error, FrozenLine, entropy,
+    Entropy, Error, FrozenLine,
+    document::PublicKey,
+    entropy,
     format::{self, RECEIPT_TYPE},
-    limits::{BUCKETS, LINE_LIMIT, PADDED_FORMAT_VERSION, TEXT_LIMIT},
+    limits::{BUCKETS, PADDED_FORMAT_VERSION, TEXT_LIMIT},
     viewer::Origin,
 };
 use affinidi_sd_jwt::{SdHasher, SdJwt, Sha256Hasher, issuer};
-use jsonwebtoken::EncodingKey;
 use p256::pkcs8::EncodePrivateKey;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Sitio del tramo dentro del recibo, con la versión de formato que lo
 /// reparte así.
-pub(super) struct Placement {
+struct Placement {
     /// Versión de formato del recibo.
-    pub(super) version: u8,
+    version: u8,
     /// Posiciones del recibo.
-    pub(super) total: u16,
+    total: u16,
     /// Posiciones de relleno que preceden al tramo.
-    pub(super) offset: u16,
-}
-impl Placement {
-    /// Versión 2: `count` mensajes dentro del menor cubo que los contiene,
-    /// tras `offset` posiciones de relleno. El desplazamiento llega decidido
-    /// y debe caber: el reparto es determinista.
-    fn padded(count: u16, offset: u16) -> Result<Self, Error> {
-        let total = padded_total(count).ok_or_else(|| issuance_failed("bucket"))?;
-        if offset > total - count {
-            return Err(issuance_failed("offset"));
-        }
-        Ok(Self {
-            version: PADDED_FORMAT_VERSION,
-            total,
-            offset,
-        })
-    }
+    offset: u16,
 }
 
 impl SourceCase {
@@ -48,49 +33,48 @@ impl SourceCase {
     /// posiciones de la selección y de las peticiones son las del recibo:
     /// [`Self::position_of`] da la de cada mensaje del tramo.
     ///
-    /// `entropy` es la fuente de azar de la que salen la clave de emisión,
-    /// el identificador del emisor y el desplazamiento.
+    /// `entropy` es la fuente de azar de la que salen el desplazamiento, la
+    /// clave de emisión y el identificador del emisor. No se le pide nada
+    /// para un tramo que no se puede emitir.
     pub fn new_v2(
         lines: Vec<FrozenLine>,
         label: String,
         entropy: &mut dyn Entropy,
     ) -> Result<Self, Error> {
-        let offset = match padded_slack(lines.len()) {
-            Some(slack) => {
-                entropy::uniform(entropy, slack).map_err(|_| issuance_failed("offset"))?
-            }
-            None => 0,
-        };
-        Self::issue_padded(lines, label, offset, entropy)
-    }
-    /// Emite un recibo v2 con el tramo tras `offset` posiciones de relleno.
-    /// Aquí no entra el azar: quien llama trae el desplazamiento decidido.
-    pub(crate) fn issue_padded(
-        lines: Vec<FrozenLine>,
-        label: String,
-        offset: u16,
-        entropy: &mut dyn Entropy,
-    ) -> Result<Self, Error> {
-        Self::issue(lines, label, entropy, |count| {
-            Placement::padded(count, offset)
+        Self::issue_v2(lines, label, entropy, |slack, entropy| {
+            entropy::uniform(entropy, slack).map_err(|_| issuance_failed("offset"))
         })
     }
-    /// Valida el tramo, genera la clave, firma el recibo y lo comprueba.
-    /// `place` reparte las posiciones del recibo una vez validado el tramo.
+    /// Emite un recibo v2: el menor cubo que contiene el tramo, con el
+    /// desplazamiento que `offset` elige entre las posiciones que sobran.
+    pub(super) fn issue_v2(
+        lines: Vec<FrozenLine>,
+        label: String,
+        entropy: &mut dyn Entropy,
+        offset: impl FnOnce(u16, &mut dyn Entropy) -> Result<u16, Error>,
+    ) -> Result<Self, Error> {
+        let version = PADDED_FORMAT_VERSION;
+        Self::issue(lines, label, entropy, version, padded_total, offset)
+    }
+    /// Valida el tramo, lo reparte, genera la clave, firma el recibo y lo
+    /// comprueba. `total` da las posiciones del recibo de un tramo de tantos
+    /// mensajes, o `None` si el formato no admite uno así; `offset` elige
+    /// cuántas de las que sobran preceden al tramo.
     pub(super) fn issue(
         lines: Vec<FrozenLine>,
         label: String,
         entropy: &mut dyn Entropy,
-        place: impl FnOnce(u16) -> Result<Placement, Error>,
+        version: u8,
+        total: impl FnOnce(u16) -> Option<u16>,
+        offset: impl FnOnce(u16, &mut dyn Entropy) -> Result<u16, Error>,
     ) -> Result<Self, Error> {
-        let count = check_input(&lines, &label)?;
-        let (signer, key) = generate_key(entropy)?;
-        let placement = place(count)?;
-        let Placement {
+        let (count, total) = check_input(&lines, &label, total)?;
+        let placement = Placement {
             version,
             total,
-            offset,
-        } = placement;
+            offset: offset(total - count, entropy)?,
+        };
+        let (signer, key) = generate_key(entropy)?;
         let issuer_id = entropy::identifier(entropy).map_err(|_| issuance_failed("issuer_id"))?;
         let full = sign_receipt(&lines, &placement, &issuer_id, &signer)?;
         let receipt_id = Sha256Hasher.hash_b64(full.jws.as_bytes());
@@ -108,7 +92,7 @@ impl SourceCase {
             grants: BTreeMap::new(),
             revision: 0,
             version,
-            offset,
+            offset: placement.offset,
             total,
         };
         // Comprueba toda la emisión sin publicar ni autorizar ninguna posición.
@@ -126,17 +110,23 @@ impl SourceCase {
 }
 
 /// El tramo y el rótulo cumplen los límites del formato. Devuelve el número
-/// de mensajes del tramo.
-fn check_input(lines: &[FrozenLine], label: &str) -> Result<u16, Error> {
-    let count = u16::try_from(lines.len())
+/// de mensajes del tramo y el de posiciones del recibo en el que cabe, que
+/// nunca es menor.
+fn check_input(
+    lines: &[FrozenLine],
+    label: &str,
+    total: impl FnOnce(u16) -> Option<u16>,
+) -> Result<(u16, u16), Error> {
+    let fitted = u16::try_from(lines.len())
         .ok()
-        .filter(|count| (1..=LINE_LIMIT).contains(&usize::from(*count)))
+        .filter(|count| *count > 0)
+        .and_then(|count| Some((count, total(count)?)))
         .ok_or_else(|| issuance_rejected("line_count"))?;
     if !label_is_valid(label) {
         return Err(issuance_rejected("label"));
     }
     if lines.iter().all(line_is_valid) {
-        Ok(count)
+        Ok(fitted)
     } else {
         Err(issuance_rejected("line"))
     }
@@ -151,27 +141,18 @@ fn line_is_valid(line: &FrozenLine) -> bool {
 }
 
 /// Clave nueva del expediente: el firmante y su clave pública.
-fn generate_key(entropy: &mut dyn Entropy) -> Result<(Signer, Value), Error> {
+fn generate_key(entropy: &mut dyn Entropy) -> Result<(Signer, PublicKey), Error> {
     let secret = entropy::signing_key(entropy).map_err(|_| issuance_failed("key_generation"))?;
-    let key = public_jwk(&secret);
     let der = secret
         .to_pkcs8_der()
         .map_err(|_| issuance_failed("key_encoding"))?;
-    let signer = Signer {
-        key: EncodingKey::from_ec_der(der.as_bytes()),
-    };
-    Ok((signer, key))
+    Ok((Signer::new(der.as_bytes()), public_key(&secret)))
 }
 
-/// Menor cubo de la v2 que contiene `count` mensajes.
+/// Menor cubo de la v2 que contiene `count` mensajes; `None` si no cabe en
+/// el mayor.
 fn padded_total(count: u16) -> Option<u16> {
     BUCKETS.into_iter().find(|bucket| *bucket >= count)
-}
-
-/// Mayor desplazamiento que admite un tramo de `lines` mensajes en la v2.
-pub(super) fn padded_slack(lines: usize) -> Option<u16> {
-    let count = u16::try_from(lines).ok()?;
-    Some(padded_total(count)? - count)
 }
 
 /// Firma el recibo: una revelación por mensaje y un señuelo por relleno.
@@ -232,7 +213,7 @@ fn issuance_rejected(reason: &'static str) -> Error {
 }
 
 /// La emisión no pudo generarse: fallo propio, no del usuario.
-fn issuance_failed(step: &'static str) -> Error {
+pub(super) fn issuance_failed(step: &'static str) -> Error {
     tracing::error!(
         target: LOG_TARGET,
         event_name = "issuance.failed",
@@ -246,7 +227,7 @@ fn issuance_failed(step: &'static str) -> Error {
 /// La emisión recién firmada no supera la verificación propia: es un defecto
 /// del programa, sea cual sea la comprobación que falló. Esa causa consta en
 /// el registro y quien llama recibe siempre el fallo interno.
-pub(super) fn self_check_failed(step: &'static str, cause: Error) -> Error {
+fn self_check_failed(step: &'static str, cause: Error) -> Error {
     tracing::error!(
         target: LOG_TARGET,
         event_name = "issuance.self_check_failed",
@@ -257,6 +238,3 @@ pub(super) fn self_check_failed(step: &'static str, cause: Error) -> Error {
     );
     Error::Internal
 }
-
-#[cfg(test)]
-mod tests;

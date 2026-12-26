@@ -60,3 +60,29 @@ impl Operation {
             .find(|operation| operation.as_str() == name)
     }
 }
+
+/// Clase de entrega: la inicial abre el expediente, una ampliación lo extiende.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeliveryKind {
+    /// Primera entrega de un recibo.
+    Initial,
+    /// Ampliación concedida a una petición.
+    Grant,
+}
+impl DeliveryKind {
+    /// Clase de entrega de una operación; una petición no es una entrega.
+    pub fn of(operation: Operation) -> Option<Self> {
+        match operation {
+            Operation::Initial => Some(Self::Initial),
+            Operation::Grant => Some(Self::Grant),
+            Operation::Request => None,
+        }
+    }
+    /// Operación del protocolo a la que corresponde.
+    pub fn operation(self) -> Operation {
+        match self {
+            Self::Initial => Operation::Initial,
+            Self::Grant => Operation::Grant,
+        }
+    }
+}

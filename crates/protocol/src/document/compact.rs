@@ -48,9 +48,9 @@ fn compact_inner(compact: &str) -> Result<(Value, Vec<u8>), Rejection> {
     if header.len() > ENCODED_HEADER_LIMIT {
         return Err(over(ENCODED_HEADER_LIMIT));
     }
-    let header = decode(header, HEADER_LIMIT, None)?;
+    let header = decode(header, HEADER_LIMIT)?;
     let header = read_document(Document::Header, &header).map_err(nested)?;
-    let payload = decode(payload, DELIVERY_LIMIT, None)?;
-    decode_exact(signature, SIGNATURE_BYTES)?;
+    let payload = decode(payload, DELIVERY_LIMIT)?;
+    decode_exact::<SIGNATURE_BYTES>(signature)?;
     Ok((header, payload))
 }

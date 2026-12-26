@@ -103,7 +103,7 @@ fn delivery_with_a_presentation_above_its_limit_is_rejected_twice_over() {
     });
     assert_delivery_rejected(&bytes, "PROTO_FORMAT", None, Some("schema"));
     let value: Value = serde_json::from_slice(&bytes).unwrap();
-    let rejection = super::super::delivery::validate(&value).err().unwrap();
+    let rejection = super::super::delivery::read(&value).err().unwrap();
     assert_eq!(rejection.error, Error::Limit);
     assert_eq!(rejection.limit, Some(PRESENTATION_LIMIT));
 }
@@ -113,7 +113,7 @@ fn delivery_with_a_presentation_above_its_limit_is_rejected_twice_over() {
 fn own_refusal(edit: impl Fn(&mut Value)) -> (Error, Option<usize>, Option<&'static str>) {
     let mut delivery = example();
     edit(&mut delivery);
-    let rejection = super::super::delivery::validate(&delivery).err().unwrap();
+    let rejection = super::super::delivery::read(&delivery).err().unwrap();
     (rejection.error, rejection.limit, rejection.reason)
 }
 

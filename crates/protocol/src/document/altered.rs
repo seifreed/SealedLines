@@ -1,9 +1,10 @@
 //! Copia alterada de una entrega: material de ensayo para enseñar que el
 //! verificador rechaza lo que se cambia después de firmar. No firma nada.
 use super::{
-    DeliveryClaims, Document, Envelope,
+    Document, Envelope,
     compact::{read_compact, segments},
-    envelope::{replace_delivery, replace_presentation},
+    delivery_envelope,
+    envelope::{presentation_of, replace_presentation},
     read_document,
 };
 use crate::{
@@ -25,18 +26,25 @@ const ALTERATION: char = '!';
 /// JWS sin firmarlo exige las piezas del formato, que no se publican.
 pub fn altered_copy(bytes: &[u8]) -> Result<Vec<u8>, Error> {
     let envelope = Envelope::read(bytes)?;
-    let delivery = envelope.delivery().ok_or(Error::Format)?;
-    let (_, payload) = read_compact(delivery)?;
+    // Una petición no lleva entrega que alterar.
+    let signed = envelope.signed().ok_or(Error::Format)?;
+    let (_, payload) = read_compact(signed.compact)?;
     let mut claims = read_document(Document::Delivery, &payload)?;
-    let altered = DeliveryClaims(&claims)
-        .presentation()
+    let altered = presentation_of(&claims)
         .ok_or(Error::Format)
         .and_then(altered_presentation)?;
     replace_presentation(&mut claims, altered);
-    let [header, _, signature] = segments(delivery).map_err(|rejection| rejection.error)?;
+    let [header, _, signature] = segments(signed.compact).map_err(|rejection| rejection.error)?;
     let payload = encode(&claims)?;
     let compact = [header, payload.as_str(), signature].join(&COMPACT_SEPARATOR.to_string());
-    serde_json::to_vec(&replace_delivery(envelope.value(), compact)).map_err(|_| Error::Format)
+    // El mismo sobre, con su versión, su clase y su clave, y la otra entrega.
+    let copy = delivery_envelope(
+        signed.version,
+        signed.kind.operation(),
+        &compact,
+        envelope.key(),
+    );
+    serde_json::to_vec(&copy).map_err(|_| Error::Format)
 }
 
 /// La presentación con el texto de su primera revelación cambiado.

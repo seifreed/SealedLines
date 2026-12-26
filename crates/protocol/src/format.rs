@@ -49,6 +49,11 @@ pub(crate) const RECEIPT_ISSUER: &str = "iss";
 pub(crate) const LINE_ALIAS: &str = "alias";
 pub(crate) const LINE_TEXT: &str = "text";
 
+/// Versión de formato que declara un sobre, una entrega o un recibo.
+pub(crate) fn declared_version(document: &Value) -> Option<u8> {
+    document.get(VERSION).and_then(version)
+}
+
 /// Número de posiciones que declara un recibo.
 pub(crate) fn receipt_total(receipt: &Value) -> Option<u16> {
     receipt.get(RECEIPT_TOTAL).and_then(position)
@@ -78,7 +83,8 @@ pub(crate) fn presentation_receipt(presentation: &str) -> &str {
         .map_or(presentation, |(receipt, _)| receipt)
 }
 
-/// Elementos de una revelación (RFC 9901): la sal y, tras el nombre de la
-/// declaración, el mensaje.
+/// Elementos de una revelación (RFC 9901): la sal, el nombre de la
+/// declaración y el mensaje.
 pub(crate) const DISCLOSURE_SALT: usize = 0;
+pub(crate) const DISCLOSURE_NAME: usize = 1;
 pub(crate) const DISCLOSURE_LINE: usize = 2;
