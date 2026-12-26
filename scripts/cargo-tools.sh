@@ -11,6 +11,7 @@ set -eu
   exit 2
 }
 cd "$(dirname "$0")/.."
+. scripts/cargo-jobs.sh
 for tool in $1; do
   version=$(sh scripts/version.sh "$tool")
   # --locked: cada herramienta se compila con las dependencias de su propio Cargo.lock.
