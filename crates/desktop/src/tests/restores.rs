@@ -246,3 +246,72 @@ fn committing_the_initial_delivery_restores_nothing() {
     let (view, _) = done(&mut desk, Action::CodesDone {});
     assert_shown_as_stored(&mut desk, view);
 }
+
+/// Una salida comprometida cuyo archivo no llega a constar deja en pantalla
+/// el expediente tal como quedó guardado, con la salida pendiente de
+/// escribir: no lo que había antes de pedirla.
+#[test]
+fn pending_export_shows_the_case_as_it_was_saved() {
+    let (mut desk, issued) = Desk::with_initial();
+    desk.unlock(DesktopMode::Viewer);
+    let (ticket, _) = opened(&mut desk, issued.file.clone());
+    desk.run(Action::AcceptDelivery(AcceptDelivery {
+        preview_id: ticket,
+    }));
+    // La carpeta elegida no existe: el archivo no se puede escribir.
+    let asks = request(issued.requested, false);
+    let (view, restores) = saved(&mut desk, asks, "no-existe/peticion.slines");
+    assert_eq!(restores, (1, 1));
+    assert_eq!(view.notice, Some(Notice::FilePending));
+    let case = case_of(view.clone());
+    assert_eq!(
+        request_states(&case),
+        [(issued.requested, RequestState::Pending)]
+    );
+    assert_eq!(case.operations.len(), 1);
+    assert!(!case.operations[0].written);
+    assert_shown_as_stored(&mut desk, view);
+}
+
+/// Adaptador de códigos que no dibuja nada.
+struct NoCodes;
+impl sealedlines_app::ports::CodeDrawer for NoCodes {
+    fn draw(&self, _: &[u8]) -> Result<Matrix, codes::CodeError> {
+        Err(codes::CodeError::TooLarge)
+    }
+}
+impl sealedlines_app::ports::CodeReader for NoCodes {
+    fn read(&self, _: usize, _: usize, _: &[u8]) -> Result<Vec<Vec<u8>>, codes::CodeError> {
+        Ok(Vec::new())
+    }
+}
+
+/// Si la salida reservada no se puede dibujar como códigos, ya está
+/// comprometida: en pantalla queda el expediente que la guarda, desde el
+/// que se puede sacar otra vez, con el motivo del fallo.
+#[test]
+fn reserved_output_that_cannot_be_drawn_stays_in_the_case_on_screen() {
+    let mut desk = Desk::memory();
+    desk.controller = Controller::new(Adapters {
+        vaults: Box::new(MemoryGate::default()),
+        watch: Box::new(watch()),
+        files: Box::new(DiskFiles),
+        clock: Box::new(clock()),
+        entropy: Box::new(TestEntropy),
+        codes: Box::new(NoCodes),
+    });
+    desk.unlock(DesktopMode::Source);
+    desk.draft_of(&["Mensaje ficticio"]);
+    let ticket = preview_id(desk.run(Action::PreviewInitial(PreviewInitial {
+        label: "Destino ficticio".into(),
+        slots: vec![1],
+    })));
+    let view = desk.attempt(commit(ticket, true));
+    assert_eq!(view.error_code, Some("QR_TOO_LARGE"));
+    let Screen::Case { case } = &view.screen else {
+        panic!("El expediente con la salida reservada")
+    };
+    assert_eq!(case.operations.len(), 1);
+    assert!(!case.operations[0].written);
+    assert_eq!(retryable(case).len(), 1);
+}
