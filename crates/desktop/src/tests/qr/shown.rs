@@ -93,3 +93,15 @@ fn qr_output_too_large_for_codes_reserves_nothing() {
             .is_empty()
     );
 }
+
+/// Enseñar una salida como códigos lo dice, y retirarlos también, de vuelta
+/// en el expediente de esa salida.
+#[test]
+fn qr_codes_shown_and_withdrawn_are_said() {
+    let mut desk = Desk::memory();
+    let (shown, _) = show_initial_as_codes(&mut desk);
+    assert_eq!(shown.notice, Some(Notice::CodesShown));
+    let back = desk.run(Action::CodesDone {});
+    assert_eq!(back.notice, Some(Notice::CodesWithdrawn));
+    assert_eq!(case_of(back).operations.len(), 1);
+}

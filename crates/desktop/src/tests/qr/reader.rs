@@ -157,3 +157,39 @@ fn qr_reader_over_a_view_closes_when_the_view_is_decided() {
     assert!(!probe::is_scanning(&desk.controller));
     assert_eq!(case_of(accepted).receipt_id, issued.receipt_id);
 }
+
+/// Volver a abrir el lector ya abierto empieza de nuevo sobre la misma
+/// pantalla; si entonces el almacén no deja comprobar el expediente, el
+/// lector que había sigue abierto.
+#[test]
+fn qr_reader_reopened_over_a_store_that_fails_stays_as_it_was() {
+    use sealedlines_app::Mode as StoreMode;
+    let gate = MemoryGate::default();
+    let mut desk = Desk::over(Box::new(gate.clone()));
+    desk.unlock(DesktopMode::Source);
+    desk.draft_of(&["Mensaje ficticio uno", "Mensaje ficticio dos"]);
+    let ticket = preview_id(desk.run(Action::PreviewInitial(PreviewInitial {
+        label: "Destino ficticio".into(),
+        slots: vec![1],
+    })));
+    let initial = desk.file("inicial.slines");
+    desk.save_to(initial.clone());
+    desk.run(Action::Commit(Commit {
+        preview_id: ticket,
+        confirm_all: false,
+        codes: false,
+        file: None,
+    }));
+    desk.unlock(DesktopMode::Viewer);
+    desk.offer(initial);
+    let ticket = preview_id(desk.run(pick_exchange()));
+    desk.run(Action::AcceptDelivery(AcceptDelivery {
+        preview_id: ticket,
+    }));
+    desk.run(Action::ScanStart {});
+    gate.store(StoreMode::Viewer).unwrap().refuse_reads(true);
+    let refused = desk.attempt(Action::ScanStart {});
+    assert_eq!(refused.error, Some(Refusal::VaultUnopenable));
+    assert!(probe::is_scanning(&desk.controller));
+    assert!(matches!(refused.screen, Screen::Scan { .. }));
+}

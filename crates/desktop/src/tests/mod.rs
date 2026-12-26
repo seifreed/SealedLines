@@ -41,6 +41,7 @@ mod desk;
 mod probe;
 mod recorder;
 mod refusal_table;
+mod said;
 mod screens;
 use {camera::*, catalogue::*, desk::*, recorder::*, screens::*};
 

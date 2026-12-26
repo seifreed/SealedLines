@@ -21,6 +21,7 @@ fn assert_scan_ends_in_the_verified_summary(
     stored: &[u8],
 ) -> Vec<u16> {
     assert!(!probe::is_scanning(&desk.controller));
+    assert_eq!(view.notice, Some(Notice::ScanDone));
     let json = serde_json::to_string(&view).unwrap();
     assert!(!json.contains("Si haces"));
     assert_eq!(named(events, "codes.scan_started").len(), 1);

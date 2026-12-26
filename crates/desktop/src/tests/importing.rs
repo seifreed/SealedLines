@@ -37,6 +37,20 @@ fn imp_desktop_ambiguous_date_unanswered_refuses_the_range() {
     assert_eq!(view.error, Some(Refusal::ImportDateOrder));
     assert!(matches!(view.screen, Screen::Import { .. }));
 }
+/// La respuesta es la que la persona dio: el día primero.
+#[test]
+fn imp_desktop_ambiguous_date_answered_day_first_is_recorded_so() {
+    let (mut desk, _) = ambiguous_import();
+    let view = desk.run(Action::SetDateOrder(SetDateOrder { day_first: true }));
+    assert!(matches!(
+        view.screen,
+        Screen::Import {
+            date_order: Some(DateOrder::DayMonth),
+            date_by_person: true,
+            ..
+        }
+    ));
+}
 #[test]
 fn imp_desktop_ambiguous_date_answer_is_recorded_as_the_persons() {
     let (mut desk, _) = ambiguous_import();
