@@ -27,7 +27,7 @@ struct HomeView: View {
             Paragraph(text: texts.text(.disclaimer))
             Paragraph(text: texts.text(.scope))
             if !shell.languages.isEmpty {
-                languages(texts)
+                languages(texts).padding(.top, 16)
             }
         }
         // Cualquier archivo: quien lo envía decide su nombre y su tipo. El
@@ -42,19 +42,17 @@ struct HomeView: View {
     private func languages(_ texts: Catalog) -> some View {
         let label = Text(texts.text(.languageLabel)).font(.body.weight(.semibold))
         if textSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading) {
                 label
                 picker(texts)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 16)
         } else {
             LabeledContent {
                 picker(texts)
             } label: {
                 label
             }
-            .padding(.top, 16)
         }
     }
 
@@ -70,6 +68,7 @@ struct HomeView: View {
         }
         .pickerStyle(.menu)
         .tint(Theme.brandText)
-        .frame(minHeight: 44)
+        // El selector es el del sistema, con su tamaño; su fila mide un objetivo táctil.
+        .frame(minHeight: Theme.targetHeight)
     }
 }

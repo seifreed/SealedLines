@@ -28,7 +28,7 @@ struct ResultView: View {
 
     @ViewBuilder
     private func heading(_ verdict: Verdict, _ texts: Catalog) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline) {
             // El icono acompaña al título; el veredicto no depende del color.
             Image(systemName: verdict.symbol)
                 .font(.title.bold())
@@ -74,7 +74,6 @@ struct ResultView: View {
             typed: shell.typed,
             done: shell.compare
         )
-        .frame(minHeight: 44)
         // Sin nada escrito no hay qué cotejar: la acción se ve apagada.
         ActionButton(title: texts.text(.compare), prominent: true, enabled: shell.state.canCompare) {
             shell.compare()

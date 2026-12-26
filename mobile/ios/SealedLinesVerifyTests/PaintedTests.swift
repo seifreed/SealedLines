@@ -144,7 +144,7 @@ extension MountedTests {
 
             #expect(lines.show(texts.text(.referenceTitle)), "\(lines.map(\.text))")
             #expect(lines.show("referencia-sintetica-para-pruebas"))
-            #expect(lines.show(texts.text(.referenceHelp)))
+            #expect(lines.show(texts.text(.referenceHelp)), "\(lines.map(\.text))")
             #expect(lines.show(texts.text(.referenceLabel)))
             #expect(lines.show(texts.text(.linesTitle)))
             #expect(lines.show("1 mensaje a la vista y 1 posición privada."))
@@ -218,7 +218,7 @@ extension MountedTests {
             let (_, before) = try await read(window) { $0.show(waiting) }
 
             #expect(before.show(texts.text(.scanTitle)), "\(before.map(\.text))")
-            #expect(before.show(texts.text(.scanHint)))
+            #expect(before.show(texts.text(.scanHint)), "\(before.map(\.text))")
             #expect(before.show(waiting))
             #expect(heard.said == [waiting])
 

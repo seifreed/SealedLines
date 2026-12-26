@@ -15,6 +15,21 @@
 # IOS_SIMULATOR_UDID=<identificador> usa ese simulador y no lo borra; si lo
 # encuentra apagado lo arranca y lo vuelve a apagar al acabar.
 #
+# Un simulador arrancado ocupa mucha memoria (unos 19 GB medidos con Xcode 27),
+# y varios a la vez dejan la máquina sin ella. Por eso, sin `--core`:
+#
+# - Solo hay una ejecución a la vez en la máquina. La segunda espera a que la
+#   primera termine, hasta IOS_LOCK_WAIT segundos (3600 si no se dice; con 0
+#   no espera), y si no le llega el turno termina con error sin haber creado
+#   nada. Espera en vez de fallar porque quien la lanza quiere el resultado,
+#   y repetirla a mano es lo que acaba con dos a la vez. El cerrojo es del
+#   sistema (`lockf`) sobre `/tmp/sealedlines-ios.lock`: se suelta solo cuando
+#   el guion termina, también si lo matan, y nunca queda uno viejo que retirar.
+# - Al empezar borra los simuladores que dejó una ejecución que murió sin
+#   poder borrar el suyo: los que se llaman exactamente `SealedLinesVerify-<pid>`
+#   y cuyo proceso `<pid>` ya no existe. Ningún otro: ni los que tienen su
+#   proceso vivo ni los de otro nombre.
+#
 # La versión mayor mínima de Xcode se lee de `scripts/tools.properties` y la de
 # Rust de `rust-toolchain.toml`. El núcleo se compila con el destino de
 # despliegue por omisión de Rust, el más bajo que admite: así sirve para
@@ -51,10 +66,20 @@ fail() {
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
-for tool in xcodebuild xcrun lipo nm rustup cargo; do
+for tool in xcodebuild xcrun lipo nm rustup cargo lockf; do
   command -v "$tool" >/dev/null 2>&1 ||
     fail "Falta $tool. Hacen falta Xcode (con sus herramientas de línea de órdenes) y rustup."
 done
+# Tope de tamaño por archivo para todo lo que se lanza desde aquí. El de los
+# demás controles (4 GiB) no sirve: con un tope de 32 GiB o menos el sistema de
+# compilación de Xcode se cae al empezar («The Xcode build system has
+# crashed»; medido con Xcode 27.3: falla con 4, 16, 24 y 32 GiB, compila con
+# 48 y 64). Aquí es de 64 GiB si el entorno no dice otro.
+SEALEDLINES_FILE_LIMIT_KB=${SEALEDLINES_FILE_LIMIT_KB:-67108864}
+. scripts/file-limit.sh
+file_limit=$(ulimit -f)
+[ -n "$core_only" ] || [ "$file_limit" = unlimited ] || [ "$file_limit" -ge 50331648 ] ||
+  fail "Con un tope de tamaño por archivo menor de 48 GiB (hay $file_limit KiB) Xcode no compila. Quita SEALEDLINES_FILE_LIMIT_KB o súbelo."
 xcode_minimum=$(sh scripts/version.sh xcode)
 # `xcodebuild -version` falla si solo están las herramientas de línea de
 # órdenes, sin Xcode: no hay SDK de iOS con el que compilar.
@@ -67,7 +92,48 @@ project=mobile/ios/$scheme.xcodeproj
 [ -n "$core_only" ] || [ -d "$project" ] ||
   fail "No existe $project. Para compilar solo el núcleo: sh scripts/ios.sh --core"
 
+# Turno único en la máquina. El cerrojo va con el descriptor 9 de este
+# proceso: el sistema lo suelta cuando termina, sea como sea.
+take_turn() {
+  lock=/tmp/sealedlines-ios.lock
+  wait=${IOS_LOCK_WAIT:-3600}
+  case "$wait" in
+    '' | *[!0-9]*) fail "IOS_LOCK_WAIT debe ser un número de segundos (es «${wait}»)." ;;
+  esac
+  # Lo crea quien llega primero, y lo puede leer y escribir cualquier cuenta
+  # de la máquina: el turno es de todas. Dentro solo va el proceso que lo
+  # tiene, para decirlo en el aviso.
+  [ -e "$lock" ] || (umask 000 && : >>"$lock") 2>/dev/null || true
+  [ -f "$lock" ] && [ -r "$lock" ] || fail "No se puede leer el cerrojo $lock."
+  exec 9<"$lock"
+  if ! lockf -s -t 0 9; then
+    holder=$(sed -n '1{s/[^0-9]//g;p;}' "$lock" 2>/dev/null || true)
+    [ "$wait" -gt 0 ] ||
+      fail "Otra ejecución de scripts/ios.sh está usando el simulador (proceso ${holder:-desconocido}). Espera a que termine."
+    printf '%s\n' "Otra ejecución de scripts/ios.sh está usando el simulador (proceso ${holder:-desconocido}): se espera su final, hasta $wait s"
+    lockf -s -t "$wait" 9 ||
+      fail "La otra ejecución de scripts/ios.sh no ha terminado en $wait s. No se ha creado ningún simulador."
+  fi
+  printf '%s\n' "$$" 2>/dev/null >"$lock" || true
+}
+
+# Borra los simuladores `SealedLinesVerify-<pid>` cuyo proceso ya no existe:
+# los dejó una ejecución que murió antes de borrar el suyo.
+sweep_orphans() {
+  xcrun simctl list devices |
+    sed -n 's/^ *SealedLinesVerify-\([0-9][0-9]*\) (\([0-9A-Fa-f-]*\)) (.*$/\1 \2/p' |
+    while read -r owner orphan; do
+      if ! ps -p "$owner" >/dev/null 2>&1; then
+        xcrun simctl shutdown "$orphan" >/dev/null 2>&1 || true
+        xcrun simctl delete "$orphan" >/dev/null 2>&1 || true
+        printf '%s\n' "Simulador huérfano borrado: SealedLinesVerify-$owner ($orphan)"
+      fi
+    done
+}
+
 if [ -z "$core_only" ]; then
+  take_turn
+  sweep_orphans
   # Lo primero, porque es lo más rápido: sin Rust ni simulador.
   xcrun swift-format lint --strict --recursive mobile/ios ||
     fail "Las fuentes Swift no pasan el control de formato y estilo. Para formatearlas: xcrun swift-format format --in-place --recursive mobile/ios"
@@ -206,11 +272,32 @@ diagnose() {
     fi
   } >&2
 }
-xcodebuild test \
+# Compilar, instalar y probar, por separado. Un simulador recién creado da su
+# arranque por terminado antes de poder instalar nada: durante unos segundos
+# rechaza la instalación («Failed to locate promise»), y `xcodebuild test`,
+# que instala en cuanto ha compilado, falla sin haber ejecutado una prueba si
+# la compilación fue corta. Aquí se espera a que el sistema instale la
+# aplicación, que es la condición, y después se prueba lo ya compilado.
+xcodebuild build-for-testing \
   -project "$project" -scheme "$scheme" \
   -destination "platform=iOS Simulator,id=$simulator" \
   -derivedDataPath "$output/DerivedData" \
-  CODE_SIGNING_ALLOWED=NO || {
+  CODE_SIGNING_ALLOWED=NO ||
+  fail "La aplicación o sus pruebas no compilan."
+waited=0
+until xcrun simctl install "$simulator" "$output/DerivedData/Build/Products/Debug-iphonesimulator/$scheme.app" >/dev/null 2>&1; do
+  [ "$waited" -lt 180 ] || {
+    diagnose
+    fail "El simulador $simulator no instala la aplicación tras $waited s."
+  }
+  sleep 5
+  waited=$((waited + 5))
+done
+[ "$waited" -eq 0 ] || printf '%s\n' "El simulador tardó $waited s en poder instalar la aplicación"
+xcodebuild test-without-building \
+  -project "$project" -scheme "$scheme" \
+  -destination "platform=iOS Simulator,id=$simulator" \
+  -derivedDataPath "$output/DerivedData" || {
   diagnose
   fail "Las pruebas de la aplicación no han pasado en el simulador $simulator."
 }

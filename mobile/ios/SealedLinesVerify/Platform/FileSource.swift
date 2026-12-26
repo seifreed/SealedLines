@@ -9,52 +9,50 @@ import Foundation
 /// la propia aplicación (lo hace con algunos «Abrir con» y «Compartir»), la
 /// copia se borra en cuanto se ha leído.
 struct FileSource: Source {
-    /// Tamaño de cada lectura parcial.
-    private static let chunkBytes = 64 * 1024
-
     let url: URL
     let copies: Copies
+    var scope = Scope()
 
     func read(limit: Int) throws -> Data {
         // Solo se lee un archivo local: nunca una dirección de red.
         guard url.isFileURL else {
             throw CocoaError(.fileReadUnsupportedScheme)
         }
-        let scoped = url.startAccessingSecurityScopedResource()
+        let scoped = scope.enter(url)
         defer {
             if scoped {
-                url.stopAccessingSecurityScopedResource()
+                scope.leave(url)
             }
             copies.forget(url)
         }
+        // Si el coordinador no llega a dar el archivo, no se ha leído nada: es
+        // el mismo fallo, y no hace falta saber cuál fue el suyo.
         var result: Result<Data, Error> = .failure(CocoaError(.fileReadUnknown))
-        var failure: NSError?
-        NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &failure) { actual in
+        NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: nil) { actual in
             result = Result { try Self.bounded(actual, limit) }
-        }
-        if let failure {
-            throw failure
         }
         return try result.get()
     }
 
     /// Los primeros `limit` bytes del archivo, o todos si son menos: nunca más
-    /// de los que el núcleo va a aceptar.
+    /// de los que el núcleo va a aceptar. El archivo se cierra al terminar de
+    /// leerlo: nadie más conserva su descriptor.
     private static func bounded(_ file: URL, _ limit: Int) throws -> Data {
         guard try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
             throw CocoaError(.fileReadUnknown)
         }
-        let handle = try FileHandle(forReadingFrom: file)
-        defer {
-            try? handle.close()
-        }
-        var bytes = Data()
-        // Al llegar al máximo se piden cero bytes, y no llega ninguno, como al acabarse el archivo.
-        while let chunk = try handle.read(upToCount: min(chunkBytes, limit - bytes.count)), !chunk.isEmpty {
-            bytes.append(chunk)
-        }
-        return bytes
+        return try FileHandle(forReadingFrom: file).read(upToCount: limit) ?? Data()
     }
+}
+
+/// El permiso temporal que el sistema da sobre un documento que sirve otro
+/// proveedor (Archivos, iCloud). Se pide antes de leerlo y, solo si se dio, se
+/// devuelve después: devolver uno que no se dio quitaría el de otro.
+struct Scope: Sendable {
+    /// Pide el permiso; `false` si no hacía falta o no se dio.
+    var enter: @Sendable (URL) -> Bool = { $0.startAccessingSecurityScopedResource() }
+    /// Lo devuelve.
+    var leave: @Sendable (URL) -> Void = { $0.stopAccessingSecurityScopedResource() }
 }
 
 /// Las copias que el sistema deja dentro de la aplicación al entregarle un

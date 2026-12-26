@@ -50,6 +50,15 @@ struct ReferenceField: UIViewRepresentable {
         }
     }
 
+    /// Todo el ancho que le dan y, de alto, el de un objetivo táctil o el de
+    /// su letra si es mayor: lo que se toca para escribir es el campo entero.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView field: UITextField, context: Context) -> CGSize? {
+        guard let width = proposal.measurableWidth else {
+            return nil
+        }
+        return CGSize(width: width, height: max(field.intrinsicContentSize.height, Theme.targetHeight))
+    }
+
     final class Coordinator: NSObject, UITextFieldDelegate {
         var parent: ReferenceField
 

@@ -2,10 +2,10 @@
 import Foundation
 
 /// La conexión de vídeo de la vista previa, por lo que aquí se le pide: girar
-/// la imagen. La de verdad es `AVCaptureConnection`.
+/// la imagen. La de verdad es `AVCaptureConnection`, que ya lo tiene todo.
 @MainActor
 protocol PreviewConnection: AnyObject {
-    func supports(rotation angle: CGFloat) -> Bool
+    func isVideoRotationAngleSupported(_ videoRotationAngle: CGFloat) -> Bool
 
     var videoRotationAngle: CGFloat { get set }
 }
@@ -43,7 +43,7 @@ final class PreviewTurn {
 
     /// Gira la imagen al ángulo de ahora, si ya hay conexión y lo admite.
     func apply() {
-        if let angle = angle(), let connection = connection(), connection.supports(rotation: angle) {
+        if let angle = angle(), let connection = connection(), connection.isVideoRotationAngleSupported(angle) {
             connection.videoRotationAngle = angle
         }
     }

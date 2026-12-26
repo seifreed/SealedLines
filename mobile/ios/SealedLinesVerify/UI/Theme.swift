@@ -8,28 +8,34 @@ enum Theme {
     /// Fondo de las acciones principales y de la tapa; el texto encima es blanco.
     static let brand = Color(uiColor: brandColor)
     static let brandColor = UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0x1F / 255, green: 0x7A / 255, blue: 0x6A / 255, alpha: 1)
-            : UIColor(red: 0x15 / 255, green: 0x58 / 255, blue: 0x4C / 255, alpha: 1)
+        traits.userInterfaceStyle == .dark ? opaque(0x1F7A6A) : opaque(0x15584C)
     }
 
     /// Texto e iconos con el color de la marca sobre el fondo de la pantalla.
     static let brandText = Color(uiColor: brandTextColor)
 
     static let brandTextColor = UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0x8F / 255, green: 0xD9 / 255, blue: 0xC8 / 255, alpha: 1)
-            : UIColor(red: 0x15 / 255, green: 0x58 / 255, blue: 0x4C / 255, alpha: 1)
+        traits.userInterfaceStyle == .dark ? opaque(0x8FD9C8) : opaque(0x15584C)
     }
 
     /// Código de un carácter señalado: mismo par en tema claro y oscuro.
-    static let markColor = UIColor(red: 0xFF / 255, green: 0xE0 / 255, blue: 0x8A / 255, alpha: 1)
-    static let onMarkColor = UIColor(red: 0x3A / 255, green: 0x2A / 255, blue: 0x00 / 255, alpha: 1)
+    static let markColor = opaque(0xFFE08A)
+    static let onMarkColor = opaque(0x3A2A00)
+
+    /// El color opaco que se escribe `0xRRGGBB`.
+    private static func opaque(_ rgb: Int) -> UIColor {
+        func channel(_ shift: Int) -> CGFloat {
+            CGFloat((rgb >> shift) & 0xFF) / 255
+        }
+        return UIColor(red: channel(16), green: channel(8), blue: channel(0), alpha: 1)
+    }
 
     /// Ancho máximo de lectura en pantallas grandes.
     static let readableWidth: CGFloat = 640
     /// Alto mínimo de una acción: por encima del objetivo táctil recomendado.
     static let actionHeight: CGFloat = 52
+    /// Alto mínimo de lo que se toca: el objetivo táctil recomendado.
+    static let targetHeight: CGFloat = 44
 }
 
 /// Título de pantalla o de sección, que el lector de pantalla trata como encabezado.
@@ -120,7 +126,7 @@ private struct PressedButton: UIViewRepresentable {
 
     /// Todo el ancho que le dan y el alto de su título, que puede ocupar varias líneas.
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIButton, context: Context) -> CGSize? {
-        guard let width = proposal.width, width.isFinite, width > 0 else {
+        guard let width = proposal.measurableWidth else {
             return nil
         }
         let fitted = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
@@ -145,7 +151,7 @@ private struct PressedButton: UIViewRepresentable {
 /// anterior (cotejar otra vez la misma referencia), que también se anuncia.
 struct StatusText: View {
     let text: String?
-    var turn = 0
+    var turn: Int?
     /// Idioma en el que está escrito, si no es el del sistema.
     let voice: String?
     @Environment(\.announce) private var announce
@@ -164,7 +170,19 @@ struct StatusText: View {
 
     private struct Said: Equatable {
         let text: String
-        let turn: Int
+        let turn: Int?
+    }
+}
+
+extension ProposedViewSize {
+    /// El ancho que proponen a una pieza de UIKit, si con él puede medir su
+    /// alto: uno concreto, finito y mayor que cero. SwiftUI también pregunta
+    /// sin ancho, con ancho infinito y con cero; ahí la pieza da su tamaño propio.
+    var measurableWidth: CGFloat? {
+        guard let width, width.isFinite, width > 0 else {
+            return nil
+        }
+        return width
     }
 }
 

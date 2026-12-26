@@ -98,6 +98,17 @@ final class Mounted {
         return rounds
     }
 
+    /// Desplaza la página hasta que esa pieza quede a la vista.
+    static func reveal(_ view: UIView, in window: UIWindow) async throws {
+        var parent = view.superview
+        while let above = parent, !(above is UIScrollView) {
+            parent = above.superview
+        }
+        let scroll = try #require(parent as? UIScrollView, "La pieza no está en una página")
+        scroll.scrollRectToVisible(view.convert(view.bounds, to: scroll), animated: false)
+        try await settled(window, rounds: 5)
+    }
+
     /// Deja que SwiftUI pinte un número de vueltas, para afirmar después que
     /// algo no ha aparecido.
     static func settled(_ window: UIWindow?, rounds: Int) async throws {
@@ -199,7 +210,11 @@ struct MountedTests {
             let again = mounted.shell.catalog.text(.again)
             try await Mounted.painted(window) { Mounted.button(again, in: window).map { $0.bounds.width > 0 } == true }
             let button = try #require(Mounted.button(again, in: window))
+            // El botón va al final de la página: en una pantalla baja queda
+            // fuera de la vista, donde no hay toque que le llegue.
+            try await Mounted.reveal(button, in: window)
             let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+            try #require(scene.coordinateSpace.bounds.contains(point), "\(point)")
             #expect(Mounted.touched(point, in: scene) === button)
 
             window.traitOverrides.sceneCaptureState = .active

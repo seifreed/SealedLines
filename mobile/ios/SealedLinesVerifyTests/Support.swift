@@ -1,5 +1,7 @@
 import Foundation
 import Testing
+import UIKit
+import UniformTypeIdentifiers
 
 @testable import SealedLinesVerify
 
@@ -179,6 +181,27 @@ final class FakeDocuments: Documents {
     func sweep(keeping: [URL]) {
         swept.append(keeping)
         log.append("sweep")
+    }
+}
+
+/// Lo que el portapapeles del sistema dice que tiene, sin pedirle el contenido.
+///
+/// El contenido de un elemento no está en el proceso: el sistema lo pide a su
+/// servicio de portapapeles y espera la respuesta. En el simulador de iOS 26.5,
+/// pedirlo justo después de escribir, con la aplicación recién arrancada, se
+/// queda a veces sin respuesta para siempre: la prueba que leía
+/// `UIPasteboard.general.string` no volvía en una de cada cinco ejecuciones,
+/// tampoco leyendo fuera del hilo principal (decisión 0046). Cuántos elementos
+/// hay y de qué tipo son se contesta sin cargar ninguno. Qué texto se escribe
+/// lo afirma `copiedTextIsOnePlainTextItemThatStaysOnThisDevice` sobre la
+/// llamada misma.
+@MainActor
+enum SystemPasteboard {
+    /// El portapapeles general tiene un solo elemento, de texto plano.
+    static var holdsOnePlainText: Bool {
+        let general = UIPasteboard.general
+        return general.numberOfItems == 1 && general.hasStrings
+            && general.types == [UTType.utf8PlainText.identifier]
     }
 }
 
