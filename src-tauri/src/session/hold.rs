@@ -144,16 +144,14 @@ impl<'shared> Hold<'shared> {
     pub(super) fn revoke(shared: &'shared Shared) -> RevokeLock {
         let mut gate = shared.gate();
         let seen = gate.revoke();
-        let Some(hold) = Self::taken_if_free(shared, gate, seen) else {
-            return RevokeLock::Busy;
-        };
-        let outcome = if hold.was_poisoned() {
-            RevokeLock::Recovered
-        } else {
-            RevokeLock::Locked
-        };
-        hold.close();
-        outcome
+        // Quien toma el controlador para revocar no hace nada más con él:
+        // al soltarlo sin `release`, su `Drop` cierra el almacén, aplica lo
+        // que haya llegado y sale por la puerta con la cámara retirada.
+        match Self::taken_if_free(shared, gate, seen) {
+            Some(hold) if hold.was_poisoned() => RevokeLock::Recovered,
+            Some(_) => RevokeLock::Locked,
+            None => RevokeLock::Busy,
+        }
     }
 
     /// Prueba el controlador con la puerta `gate` tomada y la suelta. Si
@@ -254,13 +252,6 @@ impl<'shared> Hold<'shared> {
     pub(super) fn release_to_ask(mut self) {
         let current = self.controller.view();
         let _shown = self.release(current);
-    }
-
-    /// Cierra el almacén y suelta el controlador.
-    pub(super) fn close(mut self) {
-        self.controller.lock();
-        let closed = self.controller.view();
-        let _closed = self.release(closed);
     }
 
     /// Aplica las revocaciones llegadas desde `seen`: cierra el almacén y
