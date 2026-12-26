@@ -166,13 +166,23 @@ struct Painted {
             .sorted { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
     }
 
+    /// Letras cirílicas que se pintan igual que una latina. El lector de
+    /// imágenes las da a veces por la latina aunque se le pida castellano:
+    /// una «y» suelta al final de una línea la lee como «у» (U+0443) en unos
+    /// modelos de iPhone y no en otros. Quien mira la pantalla lee lo mismo.
+    private nonisolated static let lookalikes: [Character: Character] = [
+        "а": "a", "в": "b", "е": "e", "к": "k", "м": "m", "н": "h", "о": "o", "р": "p", "с": "c", "т": "t",
+        "у": "y", "х": "x", "і": "i", "ј": "j", "ѕ": "s",
+    ]
+
     /// Lo que queda de un texto para compararlo con lo leído en una imagen:
-    /// sus letras y cifras, sin acentos ni mayúsculas. La puntuación y los
-    /// espacios son lo que un lector de imágenes confunde.
+    /// sus letras y cifras, sin acentos ni mayúsculas, y cada letra por la
+    /// latina que se pinta igual. La puntuación y los espacios son lo que un
+    /// lector de imágenes confunde.
     nonisolated static func letters(_ text: String) -> String {
-        String(
-            text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es"))
-                .unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
+        let plain = text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es"))
+            .unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init)
+        return String(plain.map { lookalikes[$0] ?? $0 })
     }
 
     /// La imagen en PNG.
