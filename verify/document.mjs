@@ -206,7 +206,9 @@ const fulfils = (validators, name, value, version) =>
  */
 
 /**
- * Lee un documento: tamaño, codificación, JSON estricto y contrato, en ese orden.
+ * Lee un documento: tamaño, codificación, JSON estricto y contrato, en ese orden. El tope propio
+ * de una petición, menor que el de un archivo, se comprueba al final: hasta que el contrato no
+ * dice que el sobre es una petición no se sabe que le corresponde.
  *
  * `version` elige el contrato del contenido firmado (entrega y recibo) y la fija el sobre que lo
  * transporta. El sobre declara la suya: con `v` = 2 se valida contra el contrato v2, que solo

@@ -69,7 +69,7 @@ test("direcci√≥n: un texto de derecha a izquierda se pinta entero y sin direcci√
     const result = {
       format: 1,
       receipt_id: "referencia",
-      comparison: "pendiente",
+      comparison: "pending",
       lines: [{ kind: "revealed", position: 1, alias, text: message }],
     };
     const text = { shown: true, toggle() {} };

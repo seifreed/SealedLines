@@ -73,7 +73,7 @@ function verdict(make, kind, title, text) {
  * @param {ChainResult} result
  */
 function details(make, texts, result) {
-  const match = result.comparison === "identificador coincidente";
+  const match = result.comparison === "matched";
   /** @type {[name: string, value: (HTMLElement | string)[]][]} */
   const rows = [
     [texts.format, [String(result.format)]],

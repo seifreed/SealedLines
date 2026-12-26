@@ -12,7 +12,7 @@ test("sesión: ocultar los mensajes conserva el resultado y no los muestra si no
     result: {
       format: 1,
       receipt_id: "referencia",
-      comparison: "pendiente",
+      comparison: "pending",
       lines: [{ kind: "revealed", position: 1, alias: "A", text: "Hola" }],
     },
   };

@@ -91,7 +91,8 @@ const supported = () =>
 async function verdictFor(files, expected) {
   try {
     const { initial, request, grant } = await readChainFiles(files, bytesOf);
-    const reference = expected.trim() || null;
+    // Un campo en blanco es no haber escrito referencia; la que haya la coteja el núcleo.
+    const reference = expected.trim() === "" ? null : expected;
     return {
       kind: "valid",
       result: await verifier.verifyChain(initial, request, grant, reference),

@@ -50,6 +50,15 @@ const INERT_ADDRESSES = [
   "https://json-schema.org/draft/2020-12/schema",
 ];
 
+/** Cómo escribe cada adaptador el cotejo que el núcleo da como código. */
+const COMPARISONS = new Map([
+  ["pending", { cli: "pendiente", page: TEXTS.es.comparisonPending }],
+  [
+    "matched",
+    { cli: "identificador coincidente", page: TEXTS.es.comparisonMatch },
+  ],
+]);
+
 /** @type {string} */
 let directory;
 before(async () => {
@@ -93,7 +102,7 @@ async function cli(files, expected) {
  * La página y la línea de órdenes coinciden para una misma entrada.
  * @param {Uint8Array<ArrayBuffer>[]} files
  * @param {string | null} [expected]
- * @returns {Promise<string>} `valid` o el código del rechazo.
+ * @returns {Promise<string>} `valid`, o el código del rechazo y su archivo: `E_KIND, 2`.
  */
 async function sameVerdict(files, expected = null) {
   const window = openPage(html);
@@ -105,7 +114,9 @@ async function sameVerdict(files, expected = null) {
       assert.equal(hidden.code, reference.code);
       assert.equal(hidden.file, reference.file);
       assert.deepEqual(hidden.lines, []);
-      return hidden.code ?? "";
+      return [hidden.code, hidden.file]
+        .filter((part) => part !== null)
+        .join(", ");
     }
     const { report } = reference;
     assert.equal(hidden.verdict, "valid");
@@ -113,7 +124,11 @@ async function sameVerdict(files, expected = null) {
       String(report.format),
       report.receipt_id,
     ]);
-    assert.equal(hidden.comparison, report.comparison);
+    // El núcleo da el cotejo como código; cada adaptador lo escribe a su manera.
+    const compared = COMPARISONS.get(hidden.comparison ?? "");
+    assert.ok(compared, "la página marca el cotejo con su código");
+    assert.equal(report.comparison, compared.cli);
+    assert.equal(hidden.details[2], compared.page);
     assert.match(
       hidden.text,
       /No es un certificado de autenticidad de WhatsApp/,
@@ -173,6 +188,11 @@ test("página: los ejemplos válidos dan el mismo resultado que la línea de ór
     assert.equal(await sameVerdict([initial]), "valid");
     assert.equal(await sameVerdict([initial, request, grant]), "valid");
     assert.equal(await sameVerdict([initial], expected.receiptId), "valid");
+    // Copiada con blancos alrededor, los dos entornos la cotejan igual: es regla del núcleo.
+    assert.equal(
+      await sameVerdict([initial], `  ${expected.receiptId} `),
+      "valid",
+    );
   }
   assert.equal(
     await sameVerdict([await example("interop/05-otro-recibo")]),
@@ -190,37 +210,51 @@ test("página: los ejemplos manipulados o mal combinados se rechazan con el mism
   );
   const v2 = await example("interop-v2/01-inicial");
   const text = (/** @type {string} */ value) => new TextEncoder().encode(value);
-  /** @type {[files: Uint8Array<ArrayBuffer>[], expected?: string][]} */
+  /**
+   * Cada caso con el rechazo que le corresponde: que la página y la línea de órdenes coincidan
+   * no basta, porque comparten núcleo y un fallo suyo pasaría en las dos.
+   * @type {[verdict: string, files: Uint8Array<ArrayBuffer>[], expected?: string][]}
+   */
   const rejected = [
-    [[altered(initial, 20)]],
-    [[altered(initial, 400)]],
-    [[initial.slice(0, initial.length / 2)]],
-    [[new Uint8Array()]],
-    [[text("hola")]],
-    [[Uint8Array.of(0xef, 0xbb, 0xbf, ...initial)]],
-    [[Uint8Array.of(0xff, 0xfe)]],
-    [[new Uint8Array(MAX_FILE + 1)]],
-    [[request]],
-    [[grant]],
-    [[initial, grant, request]],
-    [[initial, await example("interop/04-pedir-privado"), grant]],
-    [[other, request, grant]],
-    [[initial, request, altered(grant, 20)]],
-    [[initial, request, await example("interop-v2/03-ampliacion")]],
-    [[v2, await example("interop-v2/04-pedir-relleno"), grant]],
-    [[altered(v2, 20)]],
-    [[initial], otherReceiptId],
+    // Un carácter cambiado en una coordenada de la clave, y otro en la entrega firmada.
+    ["E_KEY, 1", [altered(initial, 20)]],
+    ["E_OUTER_SIGNATURE, 1", [altered(initial, 400)]],
+    ["E_JSON, 1", [initial.slice(0, initial.length / 2)]],
+    ["E_SIZE, 1", [new Uint8Array()]],
+    ["E_JSON, 1", [text("hola")]],
+    ["E_ENCODING, 1", [Uint8Array.of(0xef, 0xbb, 0xbf, ...initial)]],
+    ["E_ENCODING, 1", [Uint8Array.of(0xff, 0xfe)]],
+    ["E_SIZE, 1", [new Uint8Array(MAX_FILE + 1)]],
+    ["E_KIND, 1", [request]],
+    ["E_KIND, 1", [grant]],
+    ["E_KIND, 2", [initial, grant, request]],
+    [
+      "E_REQUEST_MISMATCH, 3",
+      [initial, await example("interop/04-pedir-privado"), grant],
+    ],
+    // Otro recibo, de otra clave: la ampliación no lleva una firma suya.
+    ["E_OUTER_SIGNATURE, 3", [other, request, grant]],
+    ["E_OUTER_SIGNATURE, 3", [initial, request, altered(grant, 20)]],
+    [
+      "E_OUTER_SIGNATURE, 3",
+      [initial, request, await example("interop-v2/03-ampliacion")],
+    ],
+    [
+      "E_OUTER_SIGNATURE, 3",
+      [v2, await example("interop-v2/04-pedir-relleno"), grant],
+    ],
+    // En el ejemplo v2, un carácter cambiado en el tipo del sobre y otro en la firma.
+    ["E_SCHEMA, 1", [altered(v2, 20)]],
+    ["E_OUTER_SIGNATURE, 1", [altered(v2, 190)]],
+    ["E_RECEIPT_MISMATCH, 1", [initial], otherReceiptId],
   ];
-  const codes = new Set();
-  for (const [files, expected] of rejected)
-    codes.add(await sameVerdict(files, expected));
-  assert.ok(!codes.has("valid"));
-  assert.ok(codes.size >= 8, "los casos cubren clases de fallo distintas");
+  for (const [verdict, files, expected] of rejected)
+    assert.equal(await sameVerdict(files, expected), verdict);
 });
 
 test("página: un anidamiento que desbordaría la pila es «No válido», no un fallo inesperado", async () => {
   const deep = new TextEncoder().encode("[".repeat(100_000));
-  assert.equal(await sameVerdict([deep]), "E_JSON");
+  assert.equal(await sameVerdict([deep]), "E_JSON, 1");
   const window = openPage(html);
   try {
     const seen = await check(window, [deep]);
@@ -258,7 +292,7 @@ test("vista: el contenido de un recibo se pinta como texto y con los controles a
     const result = {
       format: 1,
       receipt_id: "<b>referencia</b>",
-      comparison: "pendiente",
+      comparison: "pending",
       lines: [
         { kind: "private", position: 1 },
         { kind: "revealed", position: 2, alias: "<i>A</i>", text: hostile },
@@ -291,7 +325,7 @@ test("vista: la vista pinta lo que recibe; mostrar u ocultar no es estado suyo",
     const result = {
       format: 1,
       receipt_id: "referencia",
-      comparison: "pendiente",
+      comparison: "pending",
       lines: [{ kind: "revealed", position: 1, alias: "A", text: "Hola" }],
     };
     let asked = 0;

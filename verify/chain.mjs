@@ -11,7 +11,7 @@ import { COORDINATE_BASE64URL, COORDINATE_BYTES } from "./limits.mjs";
  * @import { Validators } from "./contracts.mjs"
  * @import { DocumentName, ReadOptions } from "./document.mjs"
  * @import { Trust, VerificationKey } from "./jws.mjs"
- * @import { ChainResult, Delivery, Documents, Envelope, Line, PublicJwk, RequestEnvelope, VerifiedDelivery } from "./types.mjs"
+ * @import { ChainResult, Comparison, Delivery, Documents, Envelope, Line, PublicJwk, RequestEnvelope, VerifiedDelivery } from "./types.mjs"
  */
 
 /**
@@ -70,6 +70,8 @@ function asRequest(envelope) {
 
 /**
  * Comprueba la ampliación y que transporta, literalmente, el mismo recibo que la entrega inicial.
+ * Con el mismo recibo la referencia también coincide: `verifyDelivery` ya ha exigido en las dos
+ * entregas que sea el resumen del recibo que llevan.
  * @param {Envelope} grant
  * @param {VerifiedDelivery} first
  * @param {Trust} trust
@@ -78,10 +80,7 @@ function asRequest(envelope) {
 async function verifyGrant(grant, first, trust) {
   check(grant.kind === "grant", "E_KIND");
   const second = await verifyDelivery(grant, trust);
-  check(
-    second.receipt === first.receipt && second.receiptId === first.receiptId,
-    "E_CHAIN",
-  );
+  check(second.receipt === first.receipt, "E_CHAIN");
   return second;
 }
 
@@ -130,6 +129,19 @@ async function verifyExtension(trust, first, requestBytes, grantBytes) {
 }
 
 /**
+ * Coteja la referencia del recibo con la recibida por otro canal, si se aportó. Se compara sin los
+ * blancos que la rodean, que suele traer al copiarla; es la misma regla para todos los entornos.
+ * @param {string} receiptId Referencia del recibo comprobado.
+ * @param {string | null} expected Referencia recibida por otro canal.
+ * @returns {Comparison}
+ */
+function compare(receiptId, expected) {
+  if (expected === null) return "pending";
+  check(receiptId === expected.trim(), "E_RECEIPT_MISMATCH");
+  return "matched";
+}
+
+/**
  * Comprueba la cadena con unos contratos dados.
  * @param {Validators} validators
  * @param {ChainInput} input
@@ -140,10 +152,7 @@ async function verifyWith(validators, input) {
   const { trust, first } = await inFileAsync(1, () =>
     verifyInitial(validators, initialBytes),
   );
-  if (expectedReceipt !== null)
-    inFile(1, () =>
-      check(first.receiptId === expectedReceipt, "E_RECEIPT_MISMATCH"),
-    );
+  const comparison = inFile(1, () => compare(first.receiptId, expectedReceipt));
   let lines = first.lines;
   if (requestBytes !== null || grantBytes !== null) {
     check(requestBytes !== null && grantBytes !== null, "E_USAGE");
@@ -152,8 +161,7 @@ async function verifyWith(validators, input) {
   return {
     format: first.version,
     receipt_id: first.receiptId,
-    comparison:
-      expectedReceipt === null ? "pendiente" : "identificador coincidente",
+    comparison,
     lines,
   };
 }
@@ -174,7 +182,8 @@ export function createVerifier(validators) {
      * @param {Uint8Array} initialBytes Archivo inicial.
      * @param {Uint8Array | null} [requestBytes] Petición; exige también `grantBytes`.
      * @param {Uint8Array | null} [grantBytes] Ampliación; exige también `requestBytes`.
-     * @param {string | null} [expectedReceipt] Referencia del recibo recibida por otro canal.
+     * @param {string | null} [expectedReceipt] Referencia del recibo recibida por otro canal; se
+     *   coteja sin los blancos que la rodean.
      * @returns {Promise<ChainResult>}
      * @throws {VerifyError} `code` es uno de `CODES` y `file` (1..3) indica el archivo, si procede.
      */

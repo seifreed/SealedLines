@@ -22,11 +22,49 @@ import { JSDOM } from "jsdom";
 
 const POLL_MS = 5;
 const POLL_LIMIT = 2000;
+/** Vueltas del bucle de eventos que se espera, como mucho, a que una página quede en reposo. */
+const IDLE_LIMIT = 100_000;
+
 /**
- * Espera tras la que una comprobación ya habría pintado su veredicto: en jsdom tarda decenas de
- * milisegundos. Sirve para afirmar que una comprobación descartada no llega a pintarse.
+ * Trabajo que cada página abierta tiene en curso fuera de su propio guion: operaciones de
+ * WebCrypto y lecturas de archivo. Es todo aquello por lo que espera una comprobación; lo demás
+ * son continuaciones suyas, que se agotan antes de la siguiente vuelta del bucle de eventos.
+ * @type {WeakMap<object, { pending: number }>}
  */
-const QUIET_MS = 400;
+const work = new WeakMap();
+
+/**
+ * Anota que la página espera por esa operación hasta que termine, bien o mal.
+ * @template T
+ * @param {object} window
+ * @param {Promise<T>} operation
+ * @returns {Promise<T>}
+ */
+function tracked(window, operation) {
+  const own = work.get(window);
+  assert.ok(own, "La página no se abrió con este arnés");
+  const finished = () => {
+    own.pending -= 1;
+  };
+  own.pending += 1;
+  operation.then(finished, finished);
+  return operation;
+}
+
+/**
+ * El WebCrypto de Node, anotando cada operación que la página le pide.
+ * @param {object} window
+ * @returns {typeof webcrypto.subtle}
+ */
+const trackedCrypto = (window) =>
+  new Proxy(webcrypto.subtle, {
+    get(subtle, name) {
+      const member = Reflect.get(subtle, name);
+      if (typeof member !== "function") return member;
+      return (/** @type {unknown[]} */ ...args) =>
+        tracked(window, Reflect.apply(member, subtle, args));
+    },
+  });
 export const SLOTS = /** @type {const} */ (["initial", "request", "grant"]);
 
 /**
@@ -46,10 +84,11 @@ export function openPage(html, { crypto = true, languages = ["es-ES"] } = {}) {
   const { window } = new JSDOM(html, {
     runScripts: "dangerously",
     beforeParse(page) {
+      work.set(page, { pending: 0 });
       Object.defineProperty(page.navigator, "languages", { value: languages });
       if (!crypto) return;
       Object.defineProperty(page.crypto, "subtle", {
-        value: webcrypto.subtle,
+        value: trackedCrypto(page),
       });
     },
   });
@@ -63,8 +102,37 @@ export function openPage(html, { crypto = true, languages = ["es-ES"] } = {}) {
  */
 export const openWithoutScript = (html) => new JSDOM(html).window;
 
-/** Deja pasar el tiempo en el que una comprobación en curso habría terminado. */
-export const quiet = () => sleep(QUIET_MS);
+/**
+ * Espera a que la página quede en reposo: sin ninguna operación de WebCrypto ni lectura de
+ * archivo en curso al empezar una vuelta del bucle de eventos. Una comprobación pedida antes ha
+ * terminado entonces del todo, se haya pintado su veredicto o se haya descartado. No depende del
+ * reloj: sirve para afirmar que una comprobación descartada no llega a pintarse.
+ * @param {Window & typeof globalThis} window
+ */
+export async function idle(window) {
+  const own = work.get(window);
+  assert.ok(own, "La página no se abrió con este arnés");
+  for (let turns = 0; turns < IDLE_LIMIT; turns++) {
+    await new Promise((resolve) => setImmediate(resolve));
+    if (own.pending === 0) return;
+  }
+  throw new Error("La página no llegó a quedar en reposo");
+}
+
+/**
+ * Archivo que la página puede leer, con su lectura anotada como trabajo en curso.
+ * @param {Window & typeof globalThis} window
+ * @param {Uint8Array<ArrayBuffer>} bytes
+ * @param {string} name
+ */
+function fileOf(window, bytes, name) {
+  const file = new window.File([bytes], name);
+  const read = file.arrayBuffer.bind(file);
+  Object.defineProperty(file, "arrayBuffer", {
+    value: () => tracked(window, read()),
+  });
+  return file;
+}
 
 /**
  * @template {Element} T
@@ -139,7 +207,7 @@ export function shown(window) {
 export function choose(window, slot, bytes, name = `${slot}.slines`) {
   const input = one(window.document, `#${slot}`, window.HTMLInputElement);
   Object.defineProperty(input, "files", {
-    value: [new window.File([bytes], name)],
+    value: [fileOf(window, bytes, name)],
     configurable: true,
   });
   input.dispatchEvent(new window.Event("change"));
@@ -154,7 +222,7 @@ export function choose(window, slot, bytes, name = `${slot}.slines`) {
 export function drop(window, bytes, ...names) {
   const event = new window.Event("drop", { bubbles: true, cancelable: true });
   Object.defineProperty(event, "dataTransfer", {
-    value: { files: names.map((name) => new window.File([bytes], name)) },
+    value: { files: names.map((name) => fileOf(window, bytes, name)) },
   });
   one(window.document, "#drop", window.HTMLElement).dispatchEvent(event);
 }

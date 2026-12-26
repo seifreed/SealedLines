@@ -8,9 +8,9 @@ import {
   check,
   choose,
   drop,
+  idle,
   one,
   press,
-  quiet,
   settled,
   showMessages,
   textToggle,
@@ -68,7 +68,7 @@ test("sesión: ver los mensajes se pide para cada resultado válido", () => {
   const result = {
     format: 1,
     receipt_id: "referencia",
-    comparison: "pendiente",
+    comparison: "pending",
     lines: [{ kind: "revealed", position: 1, alias: "A", text: "Hola" }],
   };
   /** @type {Verdict} */
@@ -150,7 +150,25 @@ test("página: «Empezar de nuevo» vacía la referencia escrita y el campo la r
     // La referencia borrada no se coteja: la misma entrada, sin ella, es válida.
     const again = await check(window, [initial]);
     assert.equal(again.verdict, "valid");
-    assert.equal(again.comparison, "pendiente");
+    assert.equal(again.comparison, "pending");
+  });
+});
+
+test("página: un campo de referencia en blanco no es una referencia; con blancos alrededor, se coteja", async () => {
+  const initial = await example("interop/01-inicial");
+  await onPage(async (window) => {
+    const blank = await check(window, [initial], "   ");
+    assert.equal(blank.verdict, "valid");
+    assert.equal(blank.comparison, "pending");
+    const padded = await check(window, [initial], `  ${blank.details[1]}  `);
+    assert.equal(padded.verdict, "valid");
+    assert.equal(padded.comparison, "matched");
+    // Lo escrito sigue en el campo tal como se escribió.
+    const field = one(window.document, "#expected", window.HTMLInputElement);
+    assert.equal(field.value, `  ${blank.details[1]}  `);
+    const other = await check(window, [initial], "  REFERENCIA_AJENA  ");
+    assert.equal(other.code, "E_RECEIPT_MISMATCH");
+    assert.equal(other.file, 1);
   });
 });
 
@@ -194,7 +212,7 @@ test("página: «Empezar de nuevo» durante una comprobación impide que llegue 
     assert.equal(checkButton(window).disabled, true);
     assert.equal(checkButton(window).textContent, "Comprobando…");
     press(window, "reset");
-    await quiet();
+    await idle(window);
     assert.equal(verdict(window), null);
     assert.match(text(window), /Todavía no has comprobado/);
     assert.equal(checkButton(window).disabled, true);
@@ -209,7 +227,7 @@ test("página: elegir otro archivo durante una comprobación no cruza los veredi
     choose(window, "initial", initial);
     press(window, "check");
     choose(window, "initial", NOT_A_RECEIPT, "otro.slines");
-    await quiet();
+    await idle(window);
     assert.equal(verdict(window), null, "el veredicto del primero no aparece");
   });
   await onPage(async (window) => {
@@ -220,11 +238,28 @@ test("página: elegir otro archivo durante una comprobación no cruza los veredi
     choose(window, "initial", NOT_A_RECEIPT, "otro.slines");
     press(window, "check");
     assert.equal((await settled(window)).code, "E_JSON");
-    await quiet();
+    await idle(window);
     const final = await settled(window);
     assert.equal(final.verdict, "invalid");
     assert.equal(final.code, "E_JSON");
     assert.equal(checkButton(window).disabled, false);
+  });
+});
+
+test("página: en reposo, una comprobación que sigue vigente ya ha pintado su veredicto", async () => {
+  // Es lo que da valor a esperar el reposo para afirmar una ausencia: si la comprobación de un
+  // recibo válido, con todas sus firmas, aún estuviera en curso, no habría veredicto que mirar.
+  const initial = await example("interop/01-inicial");
+  const request = await example("interop/02-pedir-contexto");
+  const grant = await example("interop/03-ampliacion");
+  await onPage(async (window) => {
+    choose(window, "initial", initial);
+    choose(window, "request", request);
+    choose(window, "grant", grant);
+    press(window, "check");
+    assert.equal(verdict(window), null);
+    await idle(window);
+    assert.equal(verdict(window)?.getAttribute("data-verdict"), "valid");
   });
 });
 
