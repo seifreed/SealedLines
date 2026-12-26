@@ -54,10 +54,7 @@ fn satisfied_request_is_not_exported_again() {
     let request = request_as_in(&mut case, REQUEST);
     let id = case.request_id(2).unwrap().to_owned();
     assert_eq!(case.retry_request(&id), Ok(request.as_slice()));
-    assert_eq!(
-        case.apply(GRANT, Origin::External),
-        Ok(ImportResult::Applied)
-    );
+    assert_eq!(case.incorporate(GRANT), Ok(ImportResult::Applied));
     assert_eq!(case.request_states(), [(2, RequestState::Satisfied)]);
     assert_eq!(case.retry_request(&id), Err(Error::AlreadyExposed));
     assert_eq!(case.request_id(2), Err(Error::AlreadyExposed));
