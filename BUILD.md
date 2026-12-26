@@ -30,6 +30,8 @@ Las herramientas de auditoría se instalan con su resolución compatible actual 
 
 ## Disco y memoria de las compilaciones
 
+Cada control incluye `scripts/file-limit.sh`, que pone un tope de 4 GiB por archivo (`ulimit -f`) a todo lo que lanza: una prueba o una herramienta que escriba sin fin se detiene al alcanzarlo en vez de llenar el disco. El mayor producto de compilación no llega a 500 MiB. `SEALEDLINES_FILE_LIMIT_KB` cambia el tope y `unlimited` lo quita; en Windows no existe y el guion lo dice.
+
 `sh scripts/disk-budget.sh` mide la carpeta del proyecto con un solo recorrido (`du -k`) y la compara con su presupuesto. `sh scripts/functional.sh` (y con él `sh scripts/check.sh`) y `sh scripts/android.sh` lo llaman antes de compilar nada: si algo pasa de su tope, la etapa no empieza.
 
 | Qué se mide | Tope | Al pasarlo |

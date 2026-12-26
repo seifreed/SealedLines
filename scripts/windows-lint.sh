@@ -16,6 +16,7 @@ set -eu
 }
 cd "$(dirname "$0")/.."
 . scripts/cargo-jobs.sh
+. scripts/file-limit.sh
 target=x86_64-pc-windows-gnu
 tools=x86_64-w64-mingw32
 command -v "$tools-gcc" >/dev/null 2>&1 || {

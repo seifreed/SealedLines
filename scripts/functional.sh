@@ -8,6 +8,7 @@ set -eu
 # compilación caben en su presupuesto, o la etapa no empieza.
 sh scripts/disk-budget.sh
 . scripts/cargo-jobs.sh
+. scripts/file-limit.sh
 npm run versions
 npm run format
 npm run lint

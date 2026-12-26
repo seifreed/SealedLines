@@ -45,6 +45,7 @@ cd "$root"
 # El núcleo se compila para tres ABI y Gradle deja su caché en `target/android`.
 sh scripts/disk-budget.sh
 . scripts/cargo-jobs.sh
+. scripts/file-limit.sh
 ndk_version=$(sh scripts/version.sh android-ndk)
 api=$(sh scripts/version.sh android-minSdk)
 build_tools_version=$(sh scripts/version.sh android-buildTools)
