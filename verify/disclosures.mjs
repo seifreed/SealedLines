@@ -72,13 +72,14 @@ export function readDisclosures(encodedDisclosures, validators) {
 }
 
 /**
- * Verificador SD-JWT de la biblioteca, limitado a SHA-256 y a la firma del recibo.
+ * Verificador SD-JWT de la biblioteca, limitado a SHA-256 y a la firma del recibo. La firma la
+ * verifica el mismo paso que el resto de la cadena; si falla, la biblioteca rechaza la
+ * presentación.
  * @param {JwsProfile<"receipt">} receiptProfile
  * @returns {SdJwtInstance<Record<string, unknown>>}
  */
 const sdJwtVerifier = (receiptProfile) =>
   new SdJwtInstance({
-    hashAlg: SD_HASH_ALGORITHM,
     hasher: async (data, algorithm) => {
       check(algorithm === SD_HASH_ALGORITHM, "E_SD_JWT");
       return sha256(
@@ -86,12 +87,8 @@ const sdJwtVerifier = (receiptProfile) =>
       );
     },
     verifier: async (data, signature) => {
-      try {
-        await verifyJws(`${data}.${signature}`, receiptProfile);
-        return true;
-      } catch {
-        return false;
-      }
+      await verifyJws(`${data}.${signature}`, receiptProfile);
+      return true;
     },
   });
 

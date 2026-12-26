@@ -240,6 +240,9 @@ test("CLI: los errores de uso muestran la línea de uso y salen con 2", () =>
     usage(runCli([initial, "--receipt-id", "--help"]));
     usage(runCli([initial, "--receipt-id", "--receipt-id"]));
     usage(runCli(["--receipt-id", "--show-text", initial]));
+    // Una opción desconocida no se toma por un archivo, tampoco si con ella salen tres.
+    usage(runCli([initial, request, "--opcion-desconocida"]));
+    usage(runCli(["--opcion-desconocida"]));
     // Un uso incorrecto no llega a abrir archivos ni menciona el argumento.
     usage(runCli([join(dir, "no-existe.slines"), "--SECRETO_EN_ARGV"]));
   }));
@@ -284,28 +287,36 @@ test("CLI: --show-text nombra lo que alteraría un terminal y conserva el resto 
     await rm(dir, { recursive: true });
   }
 });
+/**
+ * Copia temporal de los módulos del verificador, sin `schemas/` al lado; el repositorio no se toca.
+ * @param {string} target Carpeta de la copia.
+ * @param {boolean} dependencies Enlazar las bibliotecas instaladas.
+ */
+async function copyOfVerifier(target, dependencies) {
+  const productionModules = (await readdir(VERIFY_DIR)).filter(
+    (name) => name.endsWith(".mjs") && !name.endsWith(".test.mjs"),
+  );
+  await mkdir(target, { recursive: true });
+  for (const name of productionModules)
+    await copyFile(new URL(name, VERIFY_DIR), join(target, name));
+  if (!dependencies) return;
+  const local = fileURLToPath(new URL("node_modules", VERIFY_DIR));
+  await symlink(
+    existsSync(join(local, "ajv"))
+      ? local
+      : fileURLToPath(new URL("../node_modules", VERIFY_DIR)),
+    join(target, "node_modules"),
+    "junction",
+  );
+}
+
 test("CLI: sin schemas/ o sin dependencias informa con código, sin traza ni rutas", async () => {
   const dir = await mkdtemp(join(tmpdir(), "sealedlines-verify-test-"));
   try {
-    // Copia temporal del verificador sin `schemas/` al lado; el repositorio no se toca.
-    const productionModules = (await readdir(VERIFY_DIR)).filter(
-      (name) => name.endsWith(".mjs") && !name.endsWith(".test.mjs"),
-    );
     const copy = join(dir, "sin-esquemas", "verify");
     const bare = join(dir, "sin-dependencias", "verify");
-    for (const target of [copy, bare]) {
-      await mkdir(target, { recursive: true });
-      for (const name of productionModules)
-        await copyFile(new URL(name, VERIFY_DIR), join(target, name));
-    }
-    const local = fileURLToPath(new URL("node_modules", VERIFY_DIR));
-    await symlink(
-      existsSync(join(local, "ajv"))
-        ? local
-        : fileURLToPath(new URL("../node_modules", VERIFY_DIR)),
-      join(copy, "node_modules"),
-      "junction",
-    );
+    await copyOfVerifier(copy, true);
+    await copyOfVerifier(bare, false);
     const input = join(dir, "initial.slines");
     await writeFile(input, newCase.initial);
     /** @type {[target: string, code: ErrorCode][]} */
@@ -319,6 +330,28 @@ test("CLI: sin schemas/ o sin dependencias informa con código, sin traza ni rut
       // Los errores de uso y la ayuda no dependen de esquemas ni de bibliotecas.
       usage(runCli([], join(target, "cli.mjs")));
       assert.equal(runCli(["--help"], join(target, "cli.mjs")).status, 0);
+    }
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+});
+test("CLI: un verificador que no carga por otro motivo es un fallo interno, no dependencias que falten", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "sealedlines-verify-test-"));
+  try {
+    const input = join(dir, "initial.slines");
+    await writeFile(input, newCase.initial);
+    // Lo que puede fallar al cargar un módulo: un error con otro código, uno sin código y un
+    // texto que no es JavaScript.
+    const broken = [
+      'throw Object.assign(new Error("RUTA_PRIVADA"), { code: "ERR_OTRO" });',
+      'throw new Error("RUTA_PRIVADA");',
+      "esto no es JavaScript",
+    ];
+    for (const [i, source] of broken.entries()) {
+      const target = join(dir, `roto-${i}`, "verify");
+      await copyOfVerifier(target, true);
+      await writeFile(join(target, "verify.mjs"), source);
+      rejected(runCli([input], join(target, "cli.mjs")), "E_INTERNAL");
     }
   } finally {
     await rm(dir, { recursive: true });
