@@ -1,4 +1,4 @@
-# 0047 · Una restauración por paso de acción y el recibo comprobado una vez
+# 0049 · Una restauración por paso de acción y el recibo comprobado una vez
 
 Fecha: 26 de diciembre de 2026
 

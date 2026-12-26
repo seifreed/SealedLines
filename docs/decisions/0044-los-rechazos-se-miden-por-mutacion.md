@@ -1,6 +1,6 @@
 # 0044 · Los rechazos se miden por mutación, no por cobertura
 
-Fecha: 24 de diciembre de 2026. Corregida el 25 de diciembre de 2026, tras la undécima auditoría; otra vez ese mismo día, tras la duodécima; y el 26, tras la decimotercera: ver las tres «Corrección». Ese mismo día se cerró lo que la decimotercera dejaba abierto: ver «Cierre de la decimotercera auditoría», que tiene el resultado vigente. Después se corrigió el mensaje cuya revelación no cabe, con una medida parcial: ver la sección de ese nombre. Y después, la restauración repetida de un expediente (decisión 0047), con otra medida parcial: ver «Una restauración por paso y el recibo comprobado una vez».
+Fecha: 24 de diciembre de 2026. Corregida el 25 de diciembre de 2026, tras la undécima auditoría; otra vez ese mismo día, tras la duodécima; y el 26, tras la decimotercera: ver las tres «Corrección». Ese mismo día se cerró lo que la decimotercera dejaba abierto: ver «Cierre de la decimotercera auditoría», que tiene el resultado vigente. Después se corrigió el mensaje cuya revelación no cabe, con una medida parcial: ver la sección de ese nombre. Y después, la restauración repetida de un expediente (decisión 0049), con otra medida parcial: ver «Una restauración por paso y el recibo comprobado una vez».
 
 ## Contexto
 
@@ -188,7 +188,7 @@ Todas las mutaciones de la regla nueva mueren: cada operando de `text_fits`, sus
 
 ### Una restauración por paso y el recibo comprobado una vez
 
-Fecha: 26 de diciembre de 2026. La corrección es la [decisión 0047](0047-una-restauracion-por-paso-y-el-recibo-comprobado-una-vez.md); aquí queda su medida.
+Fecha: 26 de diciembre de 2026. La corrección es la [decisión 0049](0049-una-restauracion-por-paso-y-el-recibo-comprobado-una-vez.md); aquí queda su medida.
 
 **Medida parcial.** Sobre `b8d63768` se midieron, con los dieciocho operadores, los catorce archivos de producción del dominio que cambian; el resto vale por la medida entera de arriba, sobre `70715990`, con la parcial de `87875c72`, y no se ha repetido. Guiones y resultados en `planning/mutacion/rustA16/`.
 
