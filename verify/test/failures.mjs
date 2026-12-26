@@ -4,11 +4,14 @@ import { test } from "node:test";
 import { readDocument, verifyChain, VerifyError } from "../verify.mjs";
 import {
   bytes,
+  ephemeralIssuer,
   fails,
   fresh,
+  grantWith,
   newCase,
   parsed,
   request,
+  textAt,
   withFlippedSignature,
 } from "./support.mjs";
 
@@ -23,6 +26,11 @@ test("JSON estricto: duplicados, enteros, Unicode, profundidad, BOM y límites",
     [Buffer.from('{"v":1e0}'), "E_JSON"],
     [Buffer.from('{"v":1.0}'), "E_JSON"],
     [Buffer.from('{"v":1,}'), "E_JSON"],
+    // Un entero que no se representa sin pérdida no es un número del formato; el mayor que sí
+    // se representa se lee, y lo que falla entonces es el contrato.
+    [Buffer.from('{"v":9007199254740992}'), "E_JSON"],
+    [Buffer.from('{"v":9007199254740993}'), "E_JSON"],
+    [Buffer.from('{"v":9007199254740991}'), "E_SCHEMA"],
     [Buffer.from("/*x*/{}"), "E_JSON"],
     [Buffer.from('{"x":"\\ud800"}'), "E_JSON"],
     [Buffer.from("[".repeat(13) + "0" + "]".repeat(13)), "E_JSON"],
@@ -119,12 +127,14 @@ test("fallos de firma exterior y de clave: código y archivo", async () => {
     verifyChain(bytes({ ...parsed(initial), delivery: swapped.join(".") })),
     fails("E_OUTER_SIGNATURE", 1),
   );
-  // Coordenada con codificación no canónica y punto fuera de la curva.
-  for (const x of ["A".repeat(42) + "B", "A".repeat(43)])
-    await assert.rejects(
-      verifyChain(bytes({ ...parsed(initial), key: { ...key, x } })),
-      fails("E_KEY", 1),
-    );
+  // Coordenada canónica de un punto que no está en la curva: la rechaza la biblioteca al
+  // importar la clave. La forma no canónica de un punto válido se prueba en `disclosures.mjs`.
+  await assert.rejects(
+    verifyChain(
+      bytes({ ...parsed(initial), key: { ...key, x: "A".repeat(43) } }),
+    ),
+    fails("E_KEY", 1),
+  );
 });
 test("fallos de tipo de sobre, lectura estricta y esquema: código y archivo", async () => {
   const { initial, request, grant } = newCase;
@@ -180,7 +190,8 @@ test("fallos de tipo de sobre, lectura estricta y esquema: código y archivo", a
 test("fallos de cadena, de posición e inesperados: código y archivo", async () => {
   const { initial, request, grant } = newCase;
   const other = await fresh();
-  // Par petición/ampliación de otro recibo, con firmas válidas de la misma clave.
+  // Petición de otro recibo junto a la ampliación propia: la petición no va firmada, y es ella
+  // la que no pertenece al recibo del archivo inicial.
   await assert.rejects(
     verifyChain(initial, other.request, grant),
     fails("E_CHAIN", 2),
@@ -204,6 +215,34 @@ test("fallos de cadena, de posición e inesperados: código y archivo", async ()
     Reflect.apply(verifyChain, undefined, [null]),
     fails("E_INTERNAL", 1),
   );
+});
+test("la ampliación transporta el mismo recibo que la entrega inicial", async () => {
+  // Dos recibos del mismo emisor: la clave del archivo inicial verifica las firmas de los dos.
+  const emitter = ephemeralIssuer();
+  const sealed = await fresh("Mensaje sellado", emitter);
+  const other = await fresh("Mensaje de otro recibo", emitter);
+  // Ampliación del otro recibo que responde a la petición del primero: mismo identificador de
+  // petición y misma posición. Solo el recibo que transporta la separa de la ampliación legítima.
+  const foreign = await grantWith(emitter, {
+    ...other.second,
+    requestId: sealed.requestId,
+  });
+  await assert.rejects(
+    verifyChain(sealed.initial, sealed.request, foreign),
+    fails("E_CHAIN", 3),
+  );
+  // La misma ampliación es válida sobre su propio recibo: no se rechazaba por otro motivo.
+  const own = await verifyChain(
+    other.initial,
+    bytes({ ...parsed(other.request), requestId: sealed.requestId }),
+    foreign,
+  );
+  assert.equal(own.receipt_id, other.receiptId);
+  assert.equal(textAt(own, 2), "Contexto nuevo");
+  // Y la cadena del primer recibo con su propia ampliación sigue leyéndose.
+  const chain = await verifyChain(sealed.initial, sealed.request, sealed.grant);
+  assert.equal(chain.receipt_id, sealed.receiptId);
+  assert.notEqual(sealed.receiptId, other.receiptId);
 });
 test("el error no transporta contenido y la causa de biblioteca queda aparte", async () => {
   const error = await verifyChain(

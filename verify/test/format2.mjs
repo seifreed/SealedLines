@@ -3,10 +3,10 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
-import { declaredVersion } from "../jws.mjs";
 import { readDocument, verifyChain } from "../verify.mjs";
 import {
   bytes,
+  DELIVERY_TYP,
   EXAMPLES_DIR,
   fails,
   grant,
@@ -16,6 +16,7 @@ import {
   request,
   textAt,
   VERIFY_DIR,
+  withSpareBit,
 } from "./support.mjs";
 import {
   fixedV2,
@@ -165,27 +166,64 @@ test("formato 2: mezcla de versiones, cubos y tipos fuera del contrato", async (
   // Nada de lo anterior impide leer el caso correcto.
   assert.equal((await verifyChain(made.initial)).format, 2);
 });
-test("formato 2: la versión que declara una entrega se lee con las reglas de cualquier documento", () => {
-  /** @param {string} payload Contenido de la JWS, tal cual. */
-  const compact = (payload) =>
-    `cabecera.${Buffer.from(payload).toString("base64url")}.firma`;
-  assert.equal(declaredVersion(compact('{"v":2}')), 2);
-  assert.equal(declaredVersion(compact('{"v":1,"kind":"initial"}')), 1);
-  assert.equal(declaredVersion(compact('{"v":"2"}')), "2");
-  // Lo que no es un documento estricto no declara nada: lo rechaza después el paso de la firma.
-  const unreadable = [
-    compact('{"v":1,"v":2}'),
-    compact('\ufeff{"v":1}'),
-    compact('{"v":1,}'),
-    compact("[1]"),
-    compact("1"),
-    compact('{"v":1}').replace(".firma", "A.firma"),
-    `cabecera.${Buffer.from('{"v":1}').toString("base64")}=.firma`,
-    "cabecera..firma",
-    "sin-partes",
+test("formato 2: la versión que declara la entrega se lee, antes de la firma, con las reglas de cualquier documento", async () => {
+  const made = await freshV2();
+  const header = bytes({ alg: "ES256", typ: DELIVERY_TYP }).toString(
+    "base64url",
+  );
+  /**
+   * Sobre v2 cuya entrega tiene ese contenido, tal cual, con una firma exterior válida para él.
+   * @param {string} encoded Contenido ya codificado en base64url.
+   */
+  const carrying = (encoded) =>
+    bytes({
+      v: 2,
+      kind: "initial",
+      key: made.key,
+      delivery: made.signEncoded(header, encoded),
+    });
+  /** @param {string} payload Contenido de la entrega, como texto. */
+  const enveloped = (payload) =>
+    carrying(Buffer.from(payload).toString("base64url"));
+  const delivery = JSON.stringify(made.first);
+  // Hecho a mano con el contenido correcto es una entrega válida: lo demás cambia solo eso.
+  assert.equal((await verifyChain(enveloped(delivery))).format, 2);
+  // Un contenido legible que declara otra versión: el sobre no cumple su contrato.
+  const otherVersions = [
+    delivery.replace('"v":2', '"v":1'),
+    '{"v":1}',
+    '{"v":"2"}',
+    '{"v":3}',
+    '{"v":null}',
   ];
-  for (const jws of unreadable)
-    assert.equal(declaredVersion(jws), undefined, jws);
+  for (const payload of otherVersions)
+    await assert.rejects(
+      verifyChain(enveloped(payload)),
+      fails("E_SCHEMA", 1),
+      payload,
+    );
+  // Lo que no es un documento estricto, o no es un objeto con versión, no declara nada: no se
+  // toma por otra versión, y lo rechaza el paso de la firma con su propio código.
+  const undeclared = [
+    '{"v":1,"v":2}',
+    '\ufeff{"v":1}',
+    '{"v":1,}',
+    "[1]",
+    "1",
+    "{}",
+  ];
+  for (const payload of undeclared)
+    await assert.rejects(
+      verifyChain(enveloped(payload)),
+      fails("E_PROFILE", 1),
+      payload,
+    );
+  // Tampoco declara nada un contenido en base64url no canónico, aunque descodificado diga «1».
+  const loose = withSpareBit(Buffer.from('{"v":1} ').toString("base64url"));
+  await assert.rejects(
+    verifyChain(carrying(loose)),
+    fails("E_OUTER_SIGNATURE", 1),
+  );
 });
 test("formato 2: el CLI avisa del relleno y solo en ese formato", () => {
   /** @param {string[]} files */

@@ -22,6 +22,10 @@ import { VerifyError, CODES } from "../verify.mjs";
  * @typedef {SdJwtInstance<Record<string, unknown>>} Issuer
  */
 
+/** Tipos que declara la cabecera de cada firma. Van escritos aquí: son parte del formato. */
+export const DELIVERY_TYP = "sealedlines-delivery+jwt";
+export const RECEIPT_TYP = "sealedlines+sd-jwt";
+
 /** Carpeta del verificador y de los ejemplos, vistas desde las pruebas. */
 export const VERIFY_DIR = new URL("../", import.meta.url);
 export const EXAMPLES_DIR = new URL("../../examples/", import.meta.url);
@@ -108,39 +112,61 @@ export function textAt(result, position) {
   return line?.kind === "revealed" ? line.text : undefined;
 }
 
-/** Clave P-256 efímera con su firmante JWS y su emisor SD-JWT. */
-export function ephemeralIssuer() {
+/**
+ * Clave P-256 efímera con su firmante JWS y su emisor SD-JWT.
+ * @param {() => string} [salt] Sal de cada revelación; por defecto, 32 bytes aleatorios.
+ */
+export function ephemeralIssuer(
+  salt = () => randomBytes(32).toString("base64url"),
+) {
   const { privateKey, publicKey } = generateKeyPairSync("ec", {
     namedCurve: "P-256",
   });
   /**
+   * Firma ES256 de un texto, en base64url.
+   * @param {string} data
+   */
+  const signature = (data) =>
+    sign("sha256", Buffer.from(data), {
+      key: privateKey,
+      dsaEncoding: "ieee-p1363",
+    }).toString("base64url");
+  /**
    * @param {unknown} value
    * @param {string} [typ]
    */
-  const signJws = (value, typ = "sealedlines-delivery+jwt") =>
+  const signJws = (value, typ = DELIVERY_TYP) =>
     new CompactSign(bytes(value))
       .setProtectedHeader({ alg: "ES256", typ })
       .sign(privateKey);
+  /**
+   * JWS compacta con la cabecera y el contenido ya codificados, tal cual: la firma es válida
+   * para esos dos textos, sean o no lo que escribiría la biblioteca.
+   * @param {string} header
+   * @param {string} payload
+   */
+  const signEncoded = (header, payload) =>
+    `${header}.${payload}.${signature(`${header}.${payload}`)}`;
   /** @type {Issuer} */
   const issuer = new SdJwtInstance({
     signAlg: "ES256",
     hashAlg: "sha-256",
-    saltGenerator: async () => randomBytes(32).toString("base64url"),
+    saltGenerator: async () => salt(),
     hasher: async (data) =>
       new Uint8Array(
         createHash("sha256")
           .update(typeof data === "string" ? data : new Uint8Array(data))
           .digest(),
       ),
-    signer: async (data) =>
-      sign("sha256", Buffer.from(data), {
-        key: privateKey,
-        dsaEncoding: "ieee-p1363",
-      }).toString("base64url"),
+    signer: async (data) => signature(data),
   });
   const { kty, crv, x, y } = publicKey.export({ format: "jwk" });
-  return { privateKey, signJws, issuer, key: { kty, crv, x, y } };
+  assert.ok(x && y, "la clave pública tiene sus dos coordenadas");
+  return { privateKey, signJws, signEncoded, issuer, key: { kty, crv, x, y } };
 }
+
+/** Emisor efímero: su clave, su firmante y su emisor SD-JWT. */
+/** @typedef {ReturnType<typeof ephemeralIssuer>} Emitter */
 
 /**
  * @param {Issuer} issuer
@@ -162,17 +188,20 @@ function issueV1(issuer, text) {
     m002: { _sd: ["m002"] },
     m003: { _sd: ["m003"] },
   };
-  return issuer.issue(claims, frame, {
-    header: { typ: "sealedlines+sd-jwt" },
-  });
+  return issuer.issue(claims, frame, { header: { typ: RECEIPT_TYP } });
 }
 
 /**
  * Emisión v1 nueva: tres mensajes, el tercero revelado y el segundo como ampliación.
  * @param {string} [text] Texto del mensaje revelado.
+ * @param {Emitter} [emitter] Quien la firma; por defecto, una clave nueva. Dos emisiones del
+ *   mismo emisor son dos recibos distintos que verifica la misma clave.
  */
-export async function fresh(text = "Mensaje nuevo") {
-  const { privateKey, signJws, issuer, key } = ephemeralIssuer();
+export async function fresh(
+  text = "Mensaje nuevo",
+  emitter = ephemeralIssuer(),
+) {
+  const { privateKey, signJws, signEncoded, issuer, key } = emitter;
   const full = await issueV1(issuer, text);
   const receiptId = receiptIdOf(full);
   const requestId = randomUUID();
@@ -196,6 +225,9 @@ export async function fresh(text = "Mensaje nuevo") {
     key,
     privateKey,
     signJws,
+    signEncoded,
+    receiptId,
+    requestId,
     first,
     second,
     initial: bytes({
@@ -209,3 +241,49 @@ export async function fresh(text = "Mensaje nuevo") {
   };
 }
 export const newCase = await fresh();
+
+/** Emisión nueva del formato 1, con sus tres archivos. */
+/** @typedef {Awaited<ReturnType<typeof fresh>>} Emission */
+
+/**
+ * Archivo inicial de una emisión con otra entrega, firmada por su misma clave: la firma exterior
+ * es válida y lo que se prueba es el contenido.
+ * @param {Pick<Emission, "key" | "signJws">} emission
+ * @param {object} delivery
+ */
+export const initialWith = async ({ key, signJws }, delivery) =>
+  bytes({ v: 1, kind: "initial", key, delivery: await signJws(delivery) });
+
+/**
+ * Archivo de ampliación con una entrega firmada por la clave de una emisión.
+ * @param {Pick<Emission, "signJws">} emission
+ * @param {object} delivery
+ */
+export const grantWith = async ({ signJws }, delivery) =>
+  bytes({ v: 1, kind: "grant", delivery: await signJws(delivery) });
+
+const BASE64URL =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const BITS_PER_CHARACTER = 6;
+const BITS_PER_BYTE = 8;
+
+/**
+ * El mismo base64url con un bit sobrante del último carácter a 1: descodifica a los mismos
+ * bytes, pero no es la forma canónica de escribirlos.
+ * @param {string} encoded Texto canónico cuyo tamaño deja bits sobrantes.
+ */
+export function withSpareBit(encoded) {
+  assert.notEqual(
+    (encoded.length * BITS_PER_CHARACTER) % BITS_PER_BYTE,
+    0,
+    "el último carácter no tiene bits sobrantes",
+  );
+  const last = BASE64URL.indexOf(encoded.slice(-1));
+  assert.equal(last % 2, 0, "el texto de partida debe ser canónico");
+  const loose = encoded.slice(0, -1) + BASE64URL[last + 1];
+  assert.deepEqual(
+    Buffer.from(loose, "base64url"),
+    Buffer.from(encoded, "base64url"),
+  );
+  return loose;
+}
