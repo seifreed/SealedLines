@@ -1,6 +1,6 @@
 # 0044 · Los rechazos se miden por mutación, no por cobertura
 
-Fecha: 24 de diciembre de 2026. Corregida el 25 de diciembre de 2026, tras la undécima auditoría; otra vez ese mismo día, tras la duodécima; y el 26, tras la decimotercera: ver las tres «Corrección». Ese mismo día se cerró lo que la decimotercera dejaba abierto: ver «Cierre de la decimotercera auditoría», que tiene el resultado vigente.
+Fecha: 24 de diciembre de 2026. Corregida el 25 de diciembre de 2026, tras la undécima auditoría; otra vez ese mismo día, tras la duodécima; y el 26, tras la decimotercera: ver las tres «Corrección». Ese mismo día se cerró lo que la decimotercera dejaba abierto: ver «Cierre de la decimotercera auditoría», que tiene el resultado vigente. Después se corrigió el mensaje cuya revelación no cabe, con una medida parcial: ver la sección de ese nombre.
 
 ## Contexto
 
@@ -49,7 +49,7 @@ Se borran `source/snapshot/tests.rs`, `source/issue/tests.rs` y `viewer/verify/t
 
 - `viewer/tests/forged.rs`: entregas de un emisor ajeno, con su propia clave y todas sus firmas válidas, que es como llegaría cada una. Una revelación bajo el nombre de otra posición, dos con el mismo nombre, posiciones declaradas que no son las reveladas (cinco combinaciones), una revelación que el recibo no reconoce, el identificador de otro recibo, cada JWS con el tipo del otro, un recibo que no es un recibo, caducidad o audiencia en la entrega y en el recibo, un vínculo de clave, una entrega de otra clase que su sobre y una clave que no es un punto de la curva. Y una segunda ampliación auténtica, distinta de la primera, para una petición ya satisfecha.
 - `source/tests/self_check.rs`: el cubo y el desplazamiento de cada tamaño de tramo, en el borde y uno más allá; el borrador que no sirve no pide azar; quien recibe todo el tramo lee los mensajes del expediente, cada uno en su posición; y un expediente restaurado tiene los mensajes de su recibo en orden, se guarden como se guarden.
-- **La emisión que no supera su propia comprobación sí se alcanza.** Se daba por inalcanzable y se probaba llamando a la función que la anota. Un mensaje de 8192 caracteres de control cabe en su límite, pero su revelación, con cada carácter escrito como escape, no cabe en el suyo: la emisión falla con `PROTO_INTERNAL` y `issuance.self_check_failed` (`step` `verify`, `error_type` `PROTO_LIMIT`). La prueba lo afirma por `SourceCase::new_v2`. Que ese mensaje acabe en un fallo interno y no en un rechazo del borrador es un defecto que ya existía y que no se corrige aquí. Hacen falta más de cuatro mil caracteres de control en un solo mensaje, que una conversación real no trae, pero el importador solo rechaza el nulo y el retorno de carro suelto: no lo impide.
+- **La emisión que no supera su propia comprobación sí se alcanza.** Se daba por inalcanzable y se probaba llamando a la función que la anota. Un mensaje de 8192 caracteres de control cabe en su límite, pero su revelación, con cada carácter escrito como escape, no cabe en el suyo: la emisión falla con `PROTO_INTERNAL` y `issuance.self_check_failed` (`step` `verify`, `error_type` `PROTO_LIMIT`). La prueba lo afirma por `SourceCase::new_v2`. Que ese mensaje acabe en un fallo interno y no en un rechazo del borrador es un defecto que ya existía y que no se corregía aquí. Hacen falta más de cuatro mil caracteres de control en un solo mensaje, que una conversación real no trae, pero el importador solo rechaza el nulo y el retorno de carro suelto: no lo impedía. **Corregido después:** ver «El mensaje cuya revelación no cabe», más abajo; esa prueba ya no existe.
 
 ### El menor 14
 
@@ -140,17 +140,51 @@ Treinta y dos, y un mutante inviable. Ninguno decide un rechazo que una entrada 
 | `viewer/verify.rs:88`: `outer.len()` por `chars().count()` en el campo `bytes` de `signature.verified` (`unit`) | Equivalente: es un JWS compacto ya verificado, que el esquema del sobre limita a ASCII. |
 | `diagnostics/sanitize.rs:77` y `:88`: `value.len()` por `chars().count()` (2, `unit`) | Equivalentes: un identificador corto y la forma de un UUID exigen después que todos los bytes sean ASCII. |
 | `transcript/markers.rs:175` y `:196`: `trim_end_matches` por `trim_matches` (2, `affix`) | Equivalentes: en la primera el texto ya llega recortado por delante; en la segunda solo se mira cómo termina. |
-| `line.rs:60`: `find` por `rfind` al leer el nombre de una operación (`affix`) | Equivalente: los tres nombres son distintos, y solo uno puede coincidir. |
+| `line.rs:77` (antes `:60`): `find` por `rfind` al leer el nombre de una operación (`affix`) | Equivalente: los tres nombres son distintos, y solo uno puede coincidir. |
 | `diagnostics/lib.rs:137`: sin `.lossy(true)` (`chain`) | Equivalente con la biblioteca fijada, y **comprobado en su código**, no de memoria: en `tracing-appender` 0.2.6, `src/non_blocking.rs:232`, `NonBlockingBuilder::default()` pone `is_lossy: true`. Se conserva porque descartar en lugar de detener es la decisión, y no debe depender del valor por omisión de una versión; el descarte tiene su prueba (`sealedlines_dropped.rs`). |
 | `diagnostics/config.rs:76`: el valor de `impl Default` por `Default::default()` (`tail`, inviable) | El mutante se llama a sí mismo y desborda la pila. No dice nada de las pruebas. |
 
 ### Lo que sigue abierto
 
 - **Reglas propias de un documento que su esquema también impone.** `document/tests/shape.rs` y `document/tests/delivery.rs` las prueban llamando al lector del documento (`receipt::read`, `disclosure::read`, `delivery::read`, `decode`) con un valor que no ha pasado el esquema: la sal de menos de dieciséis bytes, la presentación por encima de su tamaño, la posición repetida. No son funciones privadas del módulo que las prueba, pero es la misma idea que el menor 10 señalaba, y no estaban en su lista. `transcript/whatsapp/tests.rs` hace lo mismo con una cabecera de varias líneas. No se han tocado.
-- **Los cinco pasos sin ejecutar** de «Lo que un tipo no puede quitar». La tabla fija su nombre; nada los ejecuta.
+- **Los cinco pasos sin ejecutar** de «Lo que un tipo no puede quitar». La tabla fija su nombre; nada los ejecuta. Desde la corrección de abajo, tampoco nada ejecuta el fallo de la comprobación propia de una emisión.
 - **La copia alterada de ensayo** (`document/altered.rs`) sigue leyendo JSON y conserva ramas que una entrega ya leída no alcanza, con sus pruebas sobre `altered_presentation`.
-- **El mensaje que cabe en su límite y no en el de su revelación**, arriba. Corregirlo es rechazar ese borrador al emitir (`PROTO_DRAFT`), y entonces la comprobación propia de la emisión volvería a no tener entrada que la alcance.
+- ~~El mensaje que cabe en su límite y no en el de su revelación.~~ Corregido: ver la sección siguiente.
 - Vale lo que dice «Lo que sigue sin mutar» de la corrección de abajo, salvo la herencia: ya no se hereda nada.
+
+### El mensaje cuya revelación no cabe
+
+Fecha: 26 de diciembre de 2026, después del cierre. Corrige el defecto que «Las pruebas» y «Lo que sigue abierto» dejaban dicho.
+
+**El defecto.** Un mensaje cabía en su límite (8192 bytes) y no en el de su revelación. La revelación lleva el texto escrito como cadena JSON, y ahí un carácter de control que no sea salto de línea, tabulador, retroceso o salto de página ocupa seis bytes (`\u0001`). Con más de unos cuatro mil, la revelación pasaba de los 32 768 caracteres que admite quien la lee, y la emisión fallaba en su propia comprobación con `PROTO_INTERNAL`, como si el programa tuviera un defecto, cuando lo que no servía era el borrador.
+
+**La regla.** Una sola, `line::text_fits`, que usan la emisión (`source/issue.rs`) y el importador (`transcript/record.rs`): el texto cabe en `TEXT_LIMIT` y, escrito como cadena JSON, en `ESCAPED_TEXT_LIMIT`, que es el doble (16 384 bytes sin contar las comillas). Lo mide el mismo codificador que escribe la revelación (`serde_json`), no una tabla de escapes copiada que pudiera separarse de él. El doble es justo lo que ocupa un texto de 8192 comillas, barras inversas o saltos de línea: ningún texto sin caracteres de control de seis bytes cambia de suerte. Quien lee no cambia: sigue admitiendo todo lo que cabe en una revelación.
+
+**La aritmética, comprobada emitiendo.** La revelación es `["<sal>","mNNN",{"alias":"A","text":"…"}]`: 57 bytes más el texto escrito, con la sal de 22 caracteres que genera la biblioteca. Con 16 384 son 16 441 bytes de JSON y 21 922 caracteres en base64url, de 32 768. `source/tests/issuance.rs` lo afirma por la API pública: el texto que más llena su revelación (2730 caracteres U+0001 y cuatro letras) se emite, viaja en una revelación de 21 922 caracteres y quien la recibe lee el mismo texto; con un byte más, un carácter de control más o tres letras de dos bytes más, se rechaza como borrador (`issuance.rejected`, motivo `line`) sin `issuance.self_check_failed`. El tramo de 256 mensajes así, el mayor que se puede emitir, cabe en la presentación y en el archivo, y se lee entero. Y todos los caracteres de Unicode menos el nulo y el retorno de carro, repartidos en mensajes que caben, se emiten y se leen igual: ningún carácter por sí solo hace ilegible una emisión.
+
+**La comprobación propia de la emisión vuelve a no tener entrada.** Se queda, como defensa: una emisión que no se pudiera leer no debe existir, falle lo que falle. La prueba que la alcanzaba con ese mensaje se retira, porque ahora afirmaría algo falso, y no se sustituye por una que llame a la función que anota el fallo ni por una puerta en el código de producción: eso es lo que el menor 10 señalaba. El soporte de pruebas que existe (`source/fixed.rs`, `source/legacy.rs`) tampoco la alcanza: valida el desplazamiento antes de firmar. El nombre del paso (`verify`) sigue en la tabla de pasos; el del evento, `issuance.self_check_failed`, no lo fija ninguna prueba.
+
+**Cambios de comportamiento.**
+
+- Al emitir, un mensaje de hasta 8192 bytes cuya forma escrita pasa de 16 384 se rechaza con `PROTO_DRAFT` antes de pedir azar; si pasaba de 24 519, que es donde la revelación deja de caber (por aritmética: 24 576 bytes de JSON menos los 57 fijos; no se ha medido ese borde en el código anterior), antes fallaba con `PROTO_INTERNAL` después de firmar. **Entre 16 385 y 24 519 antes se emitía y ahora se rechaza:** es el precio de un límite que se puede decir en una frase y que deja margen. Solo le ocurre a un mensaje con caracteres de control de seis bytes: entre letras corrientes hacen falta 1639; uno solo basta si el resto son 8191 comillas, barras o saltos.
+- Al importar, ese mensaje es una barrera: no se puede elegir ni cruzar, como el que pasa de 8192 bytes (`IMP_BARRIER`).
+- Formatos, esquemas, ejemplos y lectores no cambian. Un recibo emitido antes con un mensaje de entre 16 385 y 24 519 bytes escritos se sigue verificando, y el expediente que lo guarda no pasa por la regla al abrirse ni al ampliarse: `text_fits` solo se llama al emitir y al importar. Esto último se afirma por lectura del código; no hay un expediente así guardado con el que probarlo.
+
+**Medida parcial.** No es una medida entera: sobre `87875c72` se midieron, con los dieciocho operadores, solo los cuatro archivos de producción que cambian (`limits.rs`, `line.rs`, `source/issue.rs`, `transcript/record.rs`); el resto vale por la medida entera de arriba, sobre `70715990`, y no se ha repetido. Guiones y resultados en `planning/mutacion/rustA15/`.
+
+| | Mutantes | Muertos | Supervivientes | No compilan |
+|---|---|---|---|---|
+| Los cuatro archivos en la medida entera | 356 | 262 | 1 | 93 |
+| Los cuatro archivos ahora | 372 | 272 | 5 | 95 |
+| Total, con el resto heredado de la medida entera | 7600 | 5149 | 36 | 2414 |
+
+284 por esquema y 88 uno a uno; ningún plazo agotado, ninguno sin recompilar, y el control negativo pasa. El total incluye el mutante inviable de `diagnostics`. Los supervivientes son el que ya constaba (`line.rs:77`, antes `:60`) y cuatro nuevos, que no son equivalentes sino **código sin ejecutar**:
+
+| Mutante | Motivo |
+|---|---|
+| `source/issue.rs:263`: sin la anotación de `issuance.self_check_failed` (`stmt`) y `:265`: el nombre del evento vacío, sin su primera letra y sin la última (3, `str`) | La comprobación propia de una emisión no falla con ninguna entrada. Antes los mataba la prueba del mensaje que no cabía, que era un defecto. Sobreviven porque nada ejecuta esas líneas, no porque dé igual lo que digan: si un defecto futuro las alcanzara, el nombre del evento no tiene prueba. |
+
+Todas las mutaciones de la regla nueva mueren: cada operando de `text_fits`, sus dos comparaciones, las dos constantes y la suma de las comillas, y `len()` por `chars().count()` en las dos medidas.
 
 ## Corrección (decimotercera auditoría)
 

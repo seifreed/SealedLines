@@ -5,7 +5,8 @@ use crate::{
     document::PublicKey,
     entropy,
     format::{self, RECEIPT_TYPE},
-    limits::{BUCKETS, PADDED_FORMAT_VERSION, TEXT_LIMIT},
+    limits::{BUCKETS, PADDED_FORMAT_VERSION},
+    line::text_fits,
     viewer::Origin,
 };
 use affinidi_sd_jwt::{SdHasher, SdJwt, Sha256Hasher, issuer};
@@ -133,10 +134,10 @@ fn check_input(
     }
 }
 
-/// Alias de una letra mayúscula y texto visible dentro del límite.
+/// Alias de una letra mayúscula y texto visible que cabe en su revelación.
 fn line_is_valid(line: &FrozenLine) -> bool {
     matches!(line.alias.as_bytes(), [letter] if letter.is_ascii_uppercase())
-        && line.text.len() <= TEXT_LIMIT
+        && text_fits(&line.text)
         && !line.text.trim().is_empty()
         && !line.text.contains(['\0', '\r'])
 }

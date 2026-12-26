@@ -43,6 +43,19 @@ fn imp10_body_of_8193_utf8_bytes_is_a_barrier() {
     ));
 }
 
+/// El límite del importador es el de la emisión: un cuerpo que cabe en bytes
+/// pero cuya revelación no cabría, por sus caracteres de control, no se
+/// puede elegir. Con 2730 de ellos y cuatro letras ocupa justo lo que cabe.
+#[test]
+fn imp10_body_whose_disclosure_would_not_fit_is_a_barrier() {
+    let body = |plain: usize| {
+        let text = format!("{}{}", "\u{1}".repeat(2730), "x".repeat(plain));
+        parse(&format!("21/12/26, 9:15 - Iris: {text}")).review_range(1, 1)
+    };
+    assert!(body(4).is_ok());
+    assert!(matches!(body(5), Err(ImportError::Barrier)));
+}
+
 /// La muestra con una barrera en medio.
 fn sample_with_a_barrier() -> ImportSession {
     ImportSession::parse(include_bytes!(

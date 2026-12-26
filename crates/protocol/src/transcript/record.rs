@@ -1,7 +1,7 @@
 //! Registros de una conversación importada: de dónde viene, en qué orden
 //! están sus fechas y qué hay que avisar de cada mensaje.
 use super::{calendar, markers};
-use crate::limits::TEXT_LIMIT;
+use crate::line::text_fits;
 
 /// Aplicación y plataforma que exportó la conversación.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,7 +101,7 @@ impl Record {
         self.barred
             || self.label.is_none()
             || self.text.trim().is_empty()
-            || self.text.len() > TEXT_LIMIT
+            || !text_fits(&self.text)
             || markers::is_barrier(&self.text)
     }
 }

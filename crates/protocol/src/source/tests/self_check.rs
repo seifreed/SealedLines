@@ -129,35 +129,15 @@ fn delivery_that_fails_its_own_check_is_not_produced() {
     assert!(named(&events, "delivery.signed").is_empty());
 }
 
-/// Una emisión que no supera su propia comprobación no existe, y nunca se
-/// presenta como un rechazo de lo escrito: es un fallo interno, con el paso
-/// y la causa en el registro. Aquí la alcanza un mensaje que cabe en su
-/// límite pero cuya revelación, con cada carácter de control escrito como
-/// escape, no cabe en el suyo.
-#[test]
-fn issuance_that_fails_its_own_check_is_an_internal_failure_naming_the_step() {
-    let unfit = vec![FrozenLine {
-        alias: "A".into(),
-        text: "\u{1}".repeat(crate::TEXT_LIMIT),
-    }];
-    let (result, events) = capture(|| {
-        SourceCase::new_v2(unfit, "Destino de prueba".into(), &mut TestEntropy).map(|_| ())
-    });
-    assert_eq!(result, Err(Error::Internal));
-    let failed = named(&events, "issuance.self_check_failed");
-    assert_eq!(failed.len(), 1);
-    assert_eq!(failed[0]["level"], "ERROR");
-    assert_eq!(failed[0]["error_code"], "PROTO_INTERNAL");
-    assert_eq!(failed[0]["error_type"], "PROTO_LIMIT");
-    assert_eq!(failed[0]["step"], "verify");
-    assert!(named(&events, "issuance.created").is_empty());
-}
-
 /// Los nombres de los pasos son parte del contrato del registro: los de la
 /// emisión que no pudo darse y los de la comprobación de lo recién firmado.
 /// Los que ninguna entrada alcanza (codificar la clave recién generada,
 /// firmar con ella, reunir las revelaciones, leer el sobre propio) solo
-/// tienen aquí su nombre.
+/// tienen aquí su nombre. Tampoco la alcanza ninguna la comprobación propia
+/// de una emisión, que anota `verify` en `issuance.self_check_failed`: un
+/// tramo que no se podría leer se rechaza antes como borrador, y las pruebas
+/// de la emisión afirman ese rechazo en el borde. La comprobación se queda
+/// como defensa, sin prueba que la ejecute fallando.
 #[test]
 fn issuance_and_self_check_steps_have_fixed_names() {
     use crate::source::issue::IssueStep;

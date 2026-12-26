@@ -61,6 +61,52 @@ fn assert_issuance_refused(lines: Vec<FrozenLine>, label: &str, reason: &str, ca
     assert_eq!(rejected[0]["level"], "WARN", "{case}");
     assert_eq!(rejected[0]["reason"], reason, "{case}");
     assert!(named(&events, "issuance.failed").is_empty(), "{case}");
+    assert!(
+        named(&events, "issuance.self_check_failed").is_empty(),
+        "{case}"
+    );
+}
+
+/// Texto con `controls` caracteres de control sin escape corto, que en una
+/// revelación ocupan seis bytes cada uno, y `plain` letras.
+fn laden(controls: usize, plain: usize) -> String {
+    format!("{}{}", "\u{1}".repeat(controls), "x".repeat(plain))
+}
+
+/// El texto que más ocupa en su revelación de los que se emiten: 16 384
+/// bytes escrito como cadena JSON, con 2730 caracteres de control.
+fn fullest() -> String {
+    laden(2730, 4)
+}
+
+/// Emite el tramo, entrega todas sus posiciones y devuelve lo que lee quien
+/// las recibe junto al tamaño de cada revelación tal como viaja.
+fn issued_and_read(lines: Vec<FrozenLine>) -> (Vec<FrozenLine>, Vec<usize>) {
+    let count = u16::try_from(lines.len()).unwrap();
+    let mut source = SourceCase::new_v2(lines, LABEL.into(), &mut TestEntropy).unwrap();
+    let all: Vec<u16> = (1..=count).map(|n| source.position_of(n)).collect();
+    let preview = source.preview_initial_now(&all).unwrap();
+    let initial = source.decide_now(preview, APPROVE_ALL).unwrap().unwrap();
+    let envelope = read_document(Document::Envelope, &initial).unwrap();
+    let (_, payload) = read_compact(envelope["delivery"].as_str().unwrap()).unwrap();
+    let delivery = read_document(Document::Delivery, &payload).unwrap();
+    let sizes = delivery["presentation"]
+        .as_str()
+        .unwrap()
+        .trim_end_matches('~')
+        .split('~')
+        .skip(1)
+        .map(str::len)
+        .collect();
+    let read = ViewerCase::open(verify_initial(&initial).unwrap())
+        .visible_lines()
+        .into_iter()
+        .filter_map(|line| match line {
+            VisibleLine::Revealed { alias, text, .. } => Some(FrozenLine { alias, text }),
+            VisibleLine::Private { .. } => None,
+        })
+        .collect();
+    (read, sizes)
 }
 
 const LABEL: &str = "Destino de prueba";
@@ -127,6 +173,80 @@ fn issuance_accepts_label_and_text_exactly_at_their_limits() {
         let lines = vec![line(&letter.repeat(text_letters))];
         let issued = SourceCase::new_v2(lines, label.clone(), &mut TestEntropy).unwrap();
         assert_eq!(issued.recipient_label(), label, "{letter}");
+    }
+}
+
+/// Un mensaje se emite si su revelación cabe. El que más la llena, con 2730
+/// caracteres de control de seis bytes cada uno, ocupa 16 384 bytes escrito
+/// como cadena JSON: su revelación mide 21 922 de los 32 768 caracteres que
+/// admite quien la lee, y este lee el mismo texto. El límite no cambia la
+/// suerte de un texto corriente: 8192 comillas, barras, saltos o tabuladores
+/// ocupan lo mismo y se siguen emitiendo.
+#[test]
+fn issuance_accepts_the_text_that_fills_its_disclosure_most_and_its_reader_reads_it() {
+    for (text, size) in [
+        (fullest(), 21_922),
+        ("\"".repeat(TEXT_LIMIT), 21_922),
+        ("\\".repeat(TEXT_LIMIT), 21_922),
+        (format!("x{}", "\n".repeat(TEXT_LIMIT - 1)), 21_920),
+        (format!("x{}", "\t".repeat(TEXT_LIMIT - 1)), 21_920),
+    ] {
+        let lines = vec![line(&text)];
+        let (read, sizes) = issued_and_read(lines.clone());
+        assert!(read == lines);
+        assert_eq!(sizes, [size]);
+    }
+}
+
+/// Con un byte más en su revelación, el mensaje se rechaza como borrador
+/// antes de pedir azar y de firmar nada: no llega a ser una emisión que
+/// falla en su propia comprobación. Un mensaje entero de caracteres de
+/// control, que cabe de sobra en el límite del texto, tampoco.
+#[test]
+fn issuance_of_a_text_that_overflows_its_disclosure_is_a_rejected_draft() {
+    for (text, case) in [
+        (laden(2730, 5), "un byte más"),
+        (laden(2731, 0), "un carácter de control más"),
+        // La revelación se mide en bytes: tres letras de dos bytes son seis.
+        (format!("{}ééé", laden(2730, 0)), "letras de dos bytes"),
+        (laden(TEXT_LIMIT, 0), "todo caracteres de control"),
+    ] {
+        assert_issuance_refused(vec![line("Hola"), line(&text)], LABEL, "line", case);
+    }
+}
+
+/// El tramo que más ocupa de los que se emiten, 256 mensajes que llenan su
+/// revelación, cabe en la presentación y en el archivo de la entrega: quien
+/// lo recibe lo lee entero.
+#[test]
+fn issuance_of_the_fullest_span_is_delivered_and_read() {
+    let lines = vec![line(&fullest()); 256];
+    let (read, sizes) = issued_and_read(lines.clone());
+    assert!(read == lines);
+    assert_eq!(sizes, [21_922; 256]);
+}
+
+/// Ningún carácter hace que un mensaje emitido no se pueda leer: todos los
+/// de Unicode menos los dos que la emisión rechaza, repartidos en mensajes
+/// que caben, se emiten y quien los recibe lee los mismos.
+#[test]
+fn issuance_of_every_character_it_admits_is_read_back() {
+    let mut texts = vec![String::new()];
+    for letter in ('\u{1}'..=char::MAX).filter(|letter| *letter != '\r') {
+        // Seis bytes es lo que más ocupa un carácter en su revelación, y
+        // cuatro lo que más ocupa en el texto.
+        if texts.last().is_some_and(|text| text.len() > 2700) {
+            texts.push(String::new());
+        }
+        if let Some(text) = texts.last_mut() {
+            text.push('x');
+            text.push(letter);
+        }
+    }
+    for chunk in texts.chunks(256) {
+        let lines: Vec<_> = chunk.iter().map(|text| line(text)).collect();
+        let (read, _) = issued_and_read(lines.clone());
+        assert!(read == lines);
     }
 }
 
