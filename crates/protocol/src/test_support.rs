@@ -61,7 +61,7 @@ pub fn issue_v2_at(
     label: String,
     offset: u16,
 ) -> Result<SourceCase, Error> {
-    SourceCase::issue_padded(lines, label, offset, &mut TestEntropy)
+    source::fixed::issue(lines, label, offset, &mut TestEntropy)
 }
 
 /// Versión de formato del recibo de un expediente o de una entrega. En la 2

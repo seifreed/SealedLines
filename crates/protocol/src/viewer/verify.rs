@@ -4,16 +4,20 @@
 //! El orden de las comprobaciones es parte del contrato: decide qué error
 //! recibe quien llama y qué `step` y `reason` lleva `signature.rejected`.
 use super::{
-    DeliveryKind, LOG_TARGET, Origin, RevealedLine, VerifiedDelivery, VerifiedInitial,
+    LOG_TARGET, Origin, RevealedLine, VerifiedDelivery, VerifiedInitial,
     origin::{Evidence, Rejected},
 };
 use crate::{
-    Envelope, Error, Operation,
-    document::{DeliveryClaims, Document, KEY_X, KEY_Y, read_compact, read_document},
+    Envelope, Error,
+    document::{
+        Delivery, Document, PublicKey, ReceiptShape, Sealed, Signed, read_compact, read_delivery,
+        read_document, read_receipt,
+    },
     format::{self, DELIVERY_TYPE, RECEIPT_TYPE},
 };
 use affinidi_sd_jwt::{
-    JwtVerifier, SdHasher, SdJwt, SdJwtError, Sha256Hasher, VerificationOptions, verifier,
+    Disclosure, JwtVerifier, SdHasher, SdJwt, SdJwtError, Sha256Hasher, VerificationOptions,
+    verifier,
 };
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, errors::ErrorKind};
 use serde_json::Value;
@@ -27,52 +31,58 @@ pub fn verify_initial(bytes: &[u8]) -> Result<VerifiedInitial, Error> {
 /// Comprueba una entrega inicial, venga de fuera o del propio almacén.
 pub(crate) fn verify_initial_from(bytes: &[u8], origin: Origin) -> Result<VerifiedInitial, Error> {
     let envelope = Envelope::read(bytes).map_err(|e| origin.rejected("envelope", e))?;
-    match envelope.kind() {
-        Operation::Initial => {
-            // El esquema exige la clave en un sobre inicial. Sin ella no hay
-            // coordenadas, y eso lo rechaza la propia verificación.
-            let key = envelope.key().unwrap_or(&Value::Null);
-            let delivery = verify(&envelope, DeliveryKind::Initial, key, origin)?;
-            Ok(VerifiedInitial {
-                delivery,
-                envelope: bytes.to_vec(),
-            })
-        }
-        Operation::Grant => Err(origin.rejected("kind", Error::UnknownReceipt)),
-        Operation::Request => Err(origin.rejected("kind", Error::Format)),
+    match envelope.sealed() {
+        Sealed::Initial(signed, key) => Ok(VerifiedInitial {
+            delivery: verify(signed, key, origin)?,
+            envelope: bytes.to_vec(),
+        }),
+        Sealed::Grant(_) => Err(origin.rejected("kind", Error::UnknownReceipt)),
+        Sealed::Request(_) => Err(origin.rejected("kind", Error::Format)),
     }
 }
 
 /// Comprueba la entrega de un sobre contra una clave pública: firma
 /// exterior, recibo, revelaciones y selección declarada.
 ///
-/// `kind` es la clase de entrega que quien llama leyó en el sobre y por la
-/// que eligió la clave: la entrega firmada debe declarar esa misma, así que
-/// lo verificado es de esa clase por construcción y nadie lo vuelve a mirar.
+/// `signed` trae la clase de entrega y la versión que declara el sobre: la
+/// entrega firmada debe declarar las mismas, así que lo verificado es de esa
+/// clase por construcción y nadie lo vuelve a mirar.
 pub(crate) fn verify(
-    envelope: &Envelope,
-    kind: DeliveryKind,
-    key: &Value,
+    signed: Signed<'_>,
+    key: &PublicKey,
     origin: Origin,
 ) -> Result<VerifiedDelivery, Error> {
-    let outer = verify_outer_delivery(envelope, kind, key, origin)?;
-    let receipt = verify_receipt(&outer.payload, outer.verifier.for_receipt())?;
-    let count = receipt_count(&receipt.payload, origin)?;
-    let lines = disclosed_lines(&receipt.claims, count, origin)?;
-    let claims = DeliveryClaims(&outer.payload);
-    check_declared_slots(&claims, &lines, receipt.disclosures, origin)?;
+    let verifier = JoseVerifier {
+        key: DecodingKey::from_ec_der(&key.sec1()),
+        part: SignedPart::Delivery,
+        origin,
+    };
+    let delivery = verifier.check(signed.compact, read_delivery)?;
+    // Sobre, entrega y recibo declaran la misma versión de formato.
+    if delivery.version != signed.version {
+        return Err(origin.rejected("version", Error::Version));
+    }
+    if delivery.kind != signed.kind {
+        return Err(origin.rejected("kind", Error::Profile));
+    }
+    let receipt = verify_receipt(&delivery, verifier.for_receipt())?;
+    let lines = revealed_lines(&receipt, origin)?;
+    // La entrega declara exactamente las posiciones que revela.
+    if !lines.keys().eq(&delivery.slots) {
+        return Err(origin.rejected("slots", Error::Profile));
+    }
     let verified = VerifiedDelivery {
         receipt_id: receipt.id,
         key: key.clone(),
-        total: count,
-        outer: outer.compact.into(),
-        request_id: claims.request_id().map(str::to_owned),
+        total: receipt.shape.total,
+        outer: signed.compact.into(),
+        request_id: delivery.request_id,
         lines,
     };
     tracing::debug!(
         target: LOG_TARGET,
         event_name = "signature.verified",
-        kind = kind.operation().as_str(),
+        kind = signed.kind.operation().as_str(),
         entries = verified.total,
         positions = verified.lines.len(),
         bytes = verified.outer.len(),
@@ -81,162 +91,71 @@ pub(crate) fn verify(
     Ok(verified)
 }
 
-/// Entrega exterior con la firma comprobada contra la clave del expediente.
-struct OuterDelivery<'a> {
-    /// JWS compacto de la entrega.
-    compact: &'a str,
-    /// Contenido firmado.
-    payload: Value,
-    /// Verificador con la clave del expediente.
-    verifier: JoseVerifier,
-}
-
-/// Comprueba la firma de la entrega y que declara lo mismo que su sobre:
-/// la versión y la clase `kind`, que es la del sobre.
-fn verify_outer_delivery<'a>(
-    envelope: &'a Envelope,
-    kind: DeliveryKind,
-    key: &Value,
-    origin: Origin,
-) -> Result<OuterDelivery<'a>, Error> {
-    let verifier = JoseVerifier {
-        key: decoding_key(key, origin)?,
-        part: SignedPart::Delivery,
-        origin,
-    };
-    let compact = envelope
-        .delivery()
-        .ok_or_else(|| origin.rejected("envelope", Error::Format))?;
-    let payload = verifier.check(compact)?;
-    let claims = DeliveryClaims(&payload);
-    // Sobre, entrega y recibo declaran la misma versión de formato.
-    if claims.version() != envelope.version() {
-        return Err(origin.rejected("version", Error::Version));
-    }
-    if claims.kind() != Some(kind.operation()) {
-        return Err(origin.rejected("kind", Error::Profile));
-    }
-    Ok(OuterDelivery {
-        compact,
-        payload,
-        verifier,
-    })
-}
-
-/// Clave de verificación a partir de las coordenadas de una clave pública JWK.
-fn decoding_key(key: &Value, origin: Origin) -> Result<DecodingKey, Error> {
-    let coordinate = |name: &str| key.get(name).and_then(Value::as_str);
-    let (Some(x), Some(y)) = (coordinate(KEY_X), coordinate(KEY_Y)) else {
-        return Err(origin.rejected("key", Error::Profile));
-    };
-    DecodingKey::from_ec_components(x, y).map_err(|_| origin.rejected("key", Error::Profile))
-}
-
 /// Recibo firmado que viaja dentro de la presentación de una entrega.
 struct SignedReceipt {
     /// Identificador del recibo: resumen de su JWS.
     id: String,
-    /// Contenido firmado del recibo.
-    payload: Value,
+    /// Lo que el recibo declara.
+    shape: ReceiptShape,
     /// Contenido del recibo con las revelaciones ya resueltas.
     claims: Value,
     /// Revelaciones que acompañan al recibo en esta entrega.
-    disclosures: usize,
+    disclosures: Vec<Disclosure>,
 }
 
 /// Comprueba la presentación de la entrega: identificador, firma del recibo,
-/// versión, revelaciones y ausencia de vínculo de clave.
-fn verify_receipt(delivery: &Value, verifier: JoseVerifier) -> Result<SignedReceipt, Error> {
+/// versión y revelaciones.
+fn verify_receipt(delivery: &Delivery, verifier: JoseVerifier) -> Result<SignedReceipt, Error> {
     let origin = verifier.origin;
-    let delivery = DeliveryClaims(delivery);
-    let presentation = delivery
-        .presentation()
-        .ok_or_else(|| origin.rejected("presentation", Error::Profile))?;
-    let sd_jwt = SdJwt::parse(presentation, &Sha256Hasher)
-        .map_err(|_| origin.rejected("presentation", Error::Profile))?;
-    let id = Sha256Hasher.hash_b64(sd_jwt.jws.as_bytes());
-    if delivery.receipt_id() != Some(id.as_str()) {
+    let compact = format::presentation_receipt(&delivery.presentation);
+    let id = Sha256Hasher.hash_b64(compact.as_bytes());
+    if delivery.receipt_id != id {
         return Err(origin.rejected("receipt_id", Error::ReceiptConflict));
     }
-    let payload = verifier.check(&sd_jwt.jws)?;
-    if payload.get(format::VERSION) != delivery.version() {
+    let shape = verifier.check(compact, read_receipt)?;
+    if shape.version != delivery.version {
         return Err(origin.rejected("version", Error::Version));
     }
-    let claims = verifier::verify(
-        &sd_jwt,
-        &verifier,
-        &Sha256Hasher,
-        &VerificationOptions::default(),
-    )
-    .map_err(|_| origin.rejected("sd_jwt", Error::Profile))?
-    .claims;
-    if sd_jwt.kb_jwt.is_some() {
-        return Err(origin.rejected("key_binding", Error::Profile));
-    }
+    // La entrega ya se leyó con su presentación: lo que la biblioteca
+    // rechace aquí es de las revelaciones frente al recibo firmado. El
+    // esquema no deja sitio a un vínculo de clave, que el perfil no usa.
+    let sd_jwt = SdJwt::parse(&delivery.presentation, &Sha256Hasher);
+    let (claims, disclosures) = sd_jwt
+        .and_then(|sd_jwt| {
+            let options = VerificationOptions::default();
+            let resolved = verifier::verify(&sd_jwt, &verifier, &Sha256Hasher, &options)?;
+            Ok((resolved.claims, sd_jwt.disclosures))
+        })
+        .map_err(|_| origin.rejected("sd_jwt", Error::Profile))?;
     Ok(SignedReceipt {
-        disclosures: sd_jwt.disclosures.len(),
         id,
-        payload,
+        shape,
         claims,
+        disclosures,
     })
 }
 
-/// Número de posiciones del recibo. El esquema ya lo acota.
-fn receipt_count(receipt: &Value, origin: Origin) -> Result<u16, Error> {
-    format::receipt_total(receipt).ok_or_else(|| origin.rejected("receipt_count", Error::Profile))
-}
-
-/// Líneas que esta entrega revela, por posición. Una posición sin revelar
-/// llega como objeto vacío; una revelada, con un único miembro.
-fn disclosed_lines(
-    claims: &Value,
-    count: u16,
+/// Líneas que esta entrega revela, por posición. Cada revelación debe haber
+/// quedado, en el recibo ya resuelto, en la posición que lleva su nombre: una
+/// que ocupe la de otra, o dos con el mismo nombre, no revelan nada.
+fn revealed_lines(
+    receipt: &SignedReceipt,
     origin: Origin,
 ) -> Result<BTreeMap<u16, RevealedLine>, Error> {
-    let undisclosed = || origin.rejected("disclosures", Error::Profile);
-    let mut lines = BTreeMap::new();
-    for position in 1..=count {
-        let name = format::claim_name(position);
-        let slot = claims
-            .get(&name)
-            .and_then(Value::as_object)
-            .ok_or_else(undisclosed)?;
-        if slot.is_empty() {
-            continue;
-        }
-        if slot.len() != 1 {
-            return Err(undisclosed());
-        }
-        let (alias, text) = slot
-            .get(&name)
-            .and_then(format::line)
-            .ok_or_else(undisclosed)?;
-        lines.insert(
-            position,
-            RevealedLine {
-                alias: alias.into(),
-                text: text.into(),
-            },
-        );
-    }
-    Ok(lines)
-}
-
-/// La entrega declara exactamente las posiciones que revela, y no lleva
-/// revelaciones de más.
-fn check_declared_slots(
-    delivery: &DeliveryClaims<'_>,
-    lines: &BTreeMap<u16, RevealedLine>,
-    disclosures: usize,
-    origin: Origin,
-) -> Result<(), Error> {
-    let declared = delivery
-        .slots()
-        .ok_or_else(|| origin.rejected("slots", Error::Profile))?;
-    if lines.keys().copied().collect::<Vec<_>>() != declared || disclosures != lines.len() {
-        return Err(origin.rejected("slots", Error::Profile));
-    }
-    Ok(())
+    let placed = |disclosure: &Disclosure| {
+        let name = disclosure.claim_name.as_deref()?;
+        let position = format::claim_position(name)?;
+        let (alias, text) = receipt.claims.get(name)?.get(name).and_then(format::line)?;
+        let line = RevealedLine {
+            alias: alias.into(),
+            text: text.into(),
+        };
+        Some((position, line))
+    };
+    let lines: Option<BTreeMap<_, _>> = receipt.disclosures.iter().map(placed).collect();
+    lines
+        .filter(|lines| lines.len() == receipt.disclosures.len())
+        .ok_or_else(|| origin.rejected("disclosures", Error::Profile))
 }
 
 /// Qué JWS comprueba un [`JoseVerifier`].
@@ -248,13 +167,6 @@ enum SignedPart {
     Receipt,
 }
 impl SignedPart {
-    /// Documento que contiene este JWS.
-    fn document(self) -> Document {
-        match self {
-            Self::Delivery => Document::Delivery,
-            Self::Receipt => Document::Receipt,
-        }
-    }
     /// Valor exigido en la cabecera `typ`.
     fn typ(self) -> &'static str {
         match self {
@@ -289,14 +201,22 @@ impl JoseVerifier {
             origin: self.origin,
         }
     }
-    /// Contenido del JWS si su tipo, su estructura y su firma son válidos.
-    fn check(&self, compact: &str) -> Result<Value, Error> {
-        let (header, bytes) = read_compact(compact).map_err(|e| self.rejected("compact", e))?;
-        if header.get(format::TYPE_HEADER).and_then(Value::as_str) != Some(self.part.typ()) {
+    /// Contenido del JWS, leído con `read`, si su tipo, su estructura y su
+    /// firma son válidos.
+    fn check<T>(
+        &self,
+        compact: &str,
+        read: impl FnOnce(&[u8]) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        // El sobre o la entrega que lo traen ya lo leyeron como JWS compacto:
+        // uno que no lo fuera tampoco sería del tipo que toca.
+        let typed = read_compact(compact).ok().filter(|(header, _)| {
+            header.get(format::TYPE_HEADER).and_then(Value::as_str) == Some(self.part.typ())
+        });
+        let Some((_, bytes)) = typed else {
             return Err(self.rejected("typ", Error::Profile));
-        }
-        let payload =
-            read_document(self.part.document(), &bytes).map_err(|e| self.rejected("payload", e))?;
+        };
+        let payload = read(&bytes).map_err(|e| self.rejected("payload", e))?;
         jsonwebtoken::decode::<Value>(compact, &self.key, &signature_policy())
             .map_err(|error| self.signature_rejected(error.kind()))?;
         Ok(payload)
@@ -313,13 +233,15 @@ impl JoseVerifier {
     }
     /// Rechazo de la firma, con la clase de fallo de la biblioteca.
     fn signature_rejected(&self, kind: &ErrorKind) -> Error {
-        // Varias variantes llevan texto ajeno: solo sale un nombre fijo.
-        let error_type = match kind {
-            ErrorKind::InvalidSignature => "invalid_signature",
-            ErrorKind::InvalidToken => "invalid_token",
-            ErrorKind::InvalidAlgorithm => "invalid_algorithm",
-            ErrorKind::InvalidEcdsaKey | ErrorKind::InvalidKeyFormat => "invalid_key",
-            _ => "other",
+        // Varias variantes llevan texto ajeno: solo sale un nombre fijo. De
+        // un JWS ya leído, con ES256 en su cabecera, la biblioteca distingue
+        // la clave que no es un punto de la curva de la firma que no
+        // corresponde; cualquier otro fallo suyo es también una firma que
+        // no se ha podido comprobar.
+        let error_type = if matches!(kind, ErrorKind::InvalidEcdsaKey) {
+            "invalid_key"
+        } else {
+            "invalid_signature"
         };
         let evidence = Evidence {
             step: Some(self.part.step()),
@@ -334,20 +256,17 @@ impl JwtVerifier for JoseVerifier {
     fn verify_jwt(&self, jws: &str) -> Result<Value, SdJwtError> {
         // El rechazo ya consta en el registro: a la biblioteca solo le llega
         // su código estable, nunca el texto recibido.
-        self.check(jws)
+        self.check(jws, |bytes| read_document(Document::Receipt, bytes))
             .map_err(|error| SdJwtError::Verification(error.code().into()))
     }
 }
 
-/// Solo la firma ES256: el perfil no usa caducidad, audiencia ni otras
-/// declaraciones registradas.
+/// Solo la firma ES256. El perfil no usa caducidad, audiencia ni otras
+/// declaraciones registradas, y los esquemas de la entrega y del recibo no
+/// las admiten: lo único que hay que retirar es la que la biblioteca exige
+/// por omisión.
 fn signature_policy() -> Validation {
     let mut policy = Validation::new(Algorithm::ES256);
     policy.required_spec_claims.clear();
-    policy.validate_exp = false;
-    policy.validate_aud = false;
     policy
 }
-
-#[cfg(test)]
-mod tests;

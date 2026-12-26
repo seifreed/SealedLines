@@ -9,9 +9,19 @@ const FIXED_CLAIMS: usize = 4;
 /// Lista de resúmenes de una posición (RFC 9901).
 const DIGESTS: &str = "_sd";
 
-/// Reglas del recibo que el esquema no expresa.
-pub(super) fn validate(value: &Value) -> Result<(), Rejection> {
+/// Lo que un recibo con estructura válida declara de sí mismo. Quien lo
+/// recibe ya no pregunta si lo declara: sin las dos cosas no es un recibo.
+pub(crate) struct ReceiptShape {
+    /// Versión de formato.
+    pub(crate) version: u8,
+    /// Número de posiciones.
+    pub(crate) total: u16,
+}
+
+/// Lee de un recibo lo que declara, con las reglas que el esquema no expresa.
+pub(super) fn read(value: &Value) -> Result<ReceiptShape, Rejection> {
     let total = format::receipt_total(value).ok_or(Error::Format)?;
+    let version = format::declared_version(value).ok_or(Error::Format)?;
     let expected = usize::from(total).checked_add(FIXED_CLAIMS);
     if Some(value.as_object().ok_or(Error::Format)?.len()) != expected {
         return Err(because("claim_count", Error::Profile));
@@ -22,10 +32,10 @@ pub(super) fn validate(value: &Value) -> Result<(), Rejection> {
             .get(format::claim_name(position))
             .and_then(|claim| claim.get(DIGESTS)?.get(0)?.as_str())
             .ok_or(because("digest", Error::Profile))?;
-        decode_exact(digest, DIGEST_BYTES)?;
+        decode_exact::<DIGEST_BYTES>(digest)?;
         if !digests.insert(digest) {
             return Err(because("digest", Error::Profile));
         }
     }
-    Ok(())
+    Ok(ReceiptShape { version, total })
 }

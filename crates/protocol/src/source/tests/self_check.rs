@@ -61,17 +61,40 @@ fn issuance_without_entropy_fails_naming_the_step_that_needed_it() {
     assert_eq!(steps, ["offset", "key_generation", "issuer_id"]);
 }
 
-/// Un desplazamiento que no cabe en el cubo no se recorta ni se ajusta.
+/// El recibo es el menor cubo que contiene el tramo, y el desplazamiento va
+/// de cero a lo que sobra en él: en el borde se emite, y uno más allá no se
+/// recorta ni se ajusta. Un tramo que llena su cubo no tiene dónde moverse.
 #[test]
-fn issuance_at_an_offset_beyond_the_bucket_fails() {
-    let slack = padded_slack(3);
-    assert!(issue_v2_at(lines(3), "Destino de prueba".into(), slack).is_ok());
-    let (result, events) =
-        capture(|| issue_v2_at(lines(3), "Destino de prueba".into(), slack + 1).map(|_| ()));
-    assert_eq!(result, Err(Error::Internal));
-    let failed = named(&events, "issuance.failed");
-    assert_eq!(failed.len(), 1);
-    assert_eq!(failed[0]["step"], "offset");
+fn issuance_places_the_span_within_the_smallest_bucket_that_holds_it() {
+    for (count, bucket) in [(1, 16), (3, 16), (16, 16), (17, 32), (256, 256)] {
+        let slack = bucket - count;
+        let issued = issue_v2_at(lines(count), "Destino de prueba".into(), slack).unwrap();
+        assert_eq!(issued.receipt_positions(), bucket, "{count}");
+        assert_eq!(issued.first_position(), slack + 1, "{count}");
+        let (result, events) = capture(|| {
+            issue_v2_at(lines(count), "Destino de prueba".into(), slack + 1).map(|_| ())
+        });
+        assert_eq!(result, Err(Error::Internal), "{count}");
+        let failed = named(&events, "issuance.failed");
+        assert_eq!(failed.len(), 1, "{count}");
+        assert_eq!(failed[0]["step"], "offset");
+    }
+}
+
+/// Un borrador que no se puede emitir se rechaza antes de pedir azar: ni
+/// para colocarlo ni para su clave.
+#[test]
+fn issuance_of_an_unusable_draft_asks_for_no_entropy() {
+    for (count, label, reason) in [(0, "Destino de prueba", "line_count"), (3, " ", "label")] {
+        let mut entropy = Exhausted { budget: 0 };
+        let (result, events) =
+            capture(|| SourceCase::new_v2(lines(count), label.into(), &mut entropy).map(|_| ()));
+        assert_eq!(result, Err(Error::Draft), "{reason}");
+        let rejected = named(&events, "issuance.rejected");
+        assert_eq!(rejected.len(), 1, "{reason}");
+        assert_eq!(rejected[0]["reason"], reason);
+        assert!(named(&events, "issuance.failed").is_empty(), "{reason}");
+    }
 }
 
 /// Más mensajes de los que admite el mayor cubo: es un borrador que no
@@ -106,111 +129,97 @@ fn delivery_that_fails_its_own_check_is_not_produced() {
     assert!(named(&events, "delivery.signed").is_empty());
 }
 
-/// Un expediente cuyos mensajes ya no son los que firmó no supera su propia
-/// comprobación: lo que leería un destinatario no es el tramo, y el paso que
-/// lo dice es la comparación.
+/// Una emisión que no supera su propia comprobación no existe, y nunca se
+/// presenta como un rechazo de lo escrito: es un fallo interno, con el paso
+/// y la causa en el registro. Aquí la alcanza un mensaje que cabe en su
+/// límite pero cuya revelación, con cada carácter de control escrito como
+/// escape, no cabe en el suyo.
 #[test]
-fn self_check_of_a_case_whose_lines_are_not_the_signed_ones_fails_at_compare() {
-    let mut source = source(3);
-    let positions = source.real_positions();
-    assert!(
-        source
-            .self_check(&positions, crate::viewer::Origin::External)
-            .is_ok()
-    );
-    source.lines[0].text = "OTRO_TEXTO_SINTETICO".into();
-    let failure = source
-        .self_check(&positions, crate::viewer::Origin::External)
-        .err()
-        .unwrap();
-    assert_eq!(failure.step.name(), "compare");
-    assert_eq!(failure.error, Error::Profile);
+fn issuance_that_fails_its_own_check_is_an_internal_failure_naming_the_step() {
+    let unfit = vec![FrozenLine {
+        alias: "A".into(),
+        text: "\u{1}".repeat(crate::TEXT_LIMIT),
+    }];
+    let (result, events) = capture(|| {
+        SourceCase::new_v2(unfit, "Destino de prueba".into(), &mut TestEntropy).map(|_| ())
+    });
+    assert_eq!(result, Err(Error::Internal));
+    let failed = named(&events, "issuance.self_check_failed");
+    assert_eq!(failed.len(), 1);
+    assert_eq!(failed[0]["level"], "ERROR");
+    assert_eq!(failed[0]["error_code"], "PROTO_INTERNAL");
+    assert_eq!(failed[0]["error_type"], "PROTO_LIMIT");
+    assert_eq!(failed[0]["step"], "verify");
+    assert!(named(&events, "issuance.created").is_empty());
 }
 
-/// Los nombres de los pasos son parte del contrato del registro: al emitir y
-/// al restaurar, cada paso sale con el suyo.
+/// Los nombres de los pasos son parte del contrato del registro: los de la
+/// emisión que no pudo darse y los de la comprobación de lo recién firmado.
+/// Los que ninguna entrada alcanza (codificar la clave recién generada,
+/// firmar con ella, reunir las revelaciones, leer el sobre propio) solo
+/// tienen aquí su nombre.
 #[test]
-fn self_check_steps_have_fixed_names_when_issuing_and_when_restoring() {
-    let named: Vec<_> = [
-        Step::Presentation,
-        Step::Sign,
-        Step::Encode,
-        Step::Envelope,
-        Step::Verify,
-        Step::Reverify,
-        Step::Compare,
-    ]
-    .into_iter()
-    .map(|step| (step.name(), step.restore_name()))
-    .collect();
+fn issuance_and_self_check_steps_have_fixed_names() {
+    use crate::source::issue::IssueStep;
     assert_eq!(
-        named,
         [
-            ("presentation", "self_check_delivery"),
-            ("sign", "self_check_delivery"),
-            ("encode", "self_check_delivery"),
-            ("envelope", "self_check_delivery"),
-            ("verify", "self_check_delivery"),
-            ("verify", "self_check_verify"),
-            ("compare", "self_check_compare"),
+            IssueStep::Offset,
+            IssueStep::KeyGeneration,
+            IssueStep::KeyEncoding,
+            IssueStep::IssuerId,
+            IssueStep::Receipt,
+        ]
+        .map(IssueStep::name),
+        [
+            "offset",
+            "key_generation",
+            "key_encoding",
+            "issuer_id",
+            "sd_jwt_issue"
         ]
     );
+    assert_eq!(
+        [Step::Presentation, Step::Sign, Step::Envelope, Step::Verify].map(Step::name),
+        ["presentation", "sign", "envelope", "verify"]
+    );
 }
 
-/// Lector que abrió la entrega de todo el tramo de una fuente con esos
-/// mensajes.
-fn reader_of_everything(lines: Vec<FrozenLine>) -> ViewerCase {
-    let mut source = issue_v1(lines, "Destino de prueba".into()).unwrap();
-    let all: Vec<u16> = (1..=source.total).collect();
-    let preview = source.preview_initial_now(&all).unwrap();
-    let initial = source.decide_now(preview, APPROVE_ALL).unwrap().unwrap();
-    ViewerCase::open(verify_initial(&initial).unwrap())
-}
-
-/// La comprobación propia compara lo que leería un destinatario con el
-/// tramo: solo coincide si ve todas las posiciones, cada una con su alias y
-/// su texto.
+/// Lo que el expediente tiene por su tramo es lo que firmó: quien recibe la
+/// entrega de todo el tramo lee esos mensajes, cada uno en su posición, y
+/// el relleno queda privado.
 #[test]
-fn self_check_matches_only_a_reader_that_sees_exactly_the_span() {
-    let source = source(3);
-    assert!(source.matches_viewer(&reader_of_everything(lines(3))));
-    // Menos posiciones, aunque las que hay coincidan.
-    assert!(!source.matches_viewer(&reader_of_everything(lines(2))));
-    // Una posición que debía verse y queda privada.
-    let (_, partial, _) = delivered(3, &[3]);
-    assert!(!source.matches_viewer(&partial));
-    // El mismo texto con otro alias, y el mismo alias con otro texto.
-    for (alias, text) in [
-        ("B", "MARCADOR_SINTETICO_003"),
-        ("A", "OTRO_TEXTO_SINTETICO"),
-    ] {
-        let mut changed = lines(3);
-        changed[2] = FrozenLine {
-            alias: alias.into(),
-            text: text.into(),
-        };
-        assert!(
-            !source.matches_viewer(&reader_of_everything(changed)),
-            "{alias} {text}"
-        );
+fn reader_of_the_whole_span_reads_the_lines_the_case_holds() {
+    for mut source in [source(3), source_v2(3, 5)] {
+        let all: Vec<u16> = (1..=3).map(|ordinal| source.position_of(ordinal)).collect();
+        let preview = source.preview_initial_now(&all).unwrap();
+        let initial = source.decide_now(preview, APPROVE_ALL).unwrap().unwrap();
+        let reader = ViewerCase::open(verify_initial(&initial).unwrap());
+        assert!(reader.visible_lines() == source.receipt_with(&all));
+        let read: Vec<_> = reader
+            .visible_lines()
+            .into_iter()
+            .filter_map(|line| match line {
+                VisibleLine::Revealed { alias, text, .. } => Some(FrozenLine { alias, text }),
+                VisibleLine::Private { .. } => None,
+            })
+            .collect();
+        assert!(read == source.private_lines());
     }
 }
 
-/// El desplazamiento se sortea entre cero y lo que sobra en el cubo: un
-/// tramo que llena su cubo no tiene dónde moverse, y uno que no cabe en el
-/// mayor no tiene cubo.
+/// Un expediente restaurado tiene por su tramo lo que dicen las
+/// revelaciones del recibo guardado, en el orden de sus posiciones, las
+/// guarde en el orden que las guarde.
 #[test]
-fn padded_slack_is_what_is_left_of_the_smallest_bucket_that_holds_the_span() {
-    use crate::source::issue::padded_slack;
-    for (lines, slack) in [
-        (1, Some(15)),
-        (3, Some(13)),
-        (16, Some(0)),
-        (17, Some(15)),
-        (256, Some(0)),
-        (257, None),
-        (usize::from(u16::MAX) + 1, None),
-    ] {
-        assert_eq!(padded_slack(lines), slack, "{lines}");
-    }
+fn restored_case_holds_the_lines_its_receipt_discloses_in_position_order() {
+    let (source, _, _) = delivered(3, &[3]);
+    let stored: Value = serde_json::from_slice(&source.snapshot().unwrap()).unwrap();
+    let full = stored["full"].as_str().unwrap();
+    let mut parts: Vec<&str> = full.trim_end_matches('~').split('~').collect();
+    parts[1..].reverse();
+    let mut reordered = stored.clone();
+    reordered["full"] = format!("{}~", parts.join("~")).into();
+    let restored = SourceCase::restore(&serde_json::to_vec(&reordered).unwrap()).unwrap();
+    assert!(restored.private_lines() == source.private_lines());
+    assert!(restored.own_lines() == source.own_lines());
 }

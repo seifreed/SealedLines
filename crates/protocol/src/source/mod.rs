@@ -1,6 +1,10 @@
 //! Emisor: firma el recibo de un tramo y entrega solo lo que su dueño autoriza.
 mod consent;
 mod delivery;
+/// Emisión v2 con el desplazamiento fijado, solo con la característica
+/// `testing`.
+#[cfg(feature = "testing")]
+pub(crate) mod fixed;
 mod issue;
 /// Emisión v1, solo con la característica `testing`.
 #[cfg(feature = "testing")]
@@ -15,17 +19,16 @@ mod tests;
 pub use consent::{Decision, Issued, SourcePreview};
 
 use crate::{
-    Envelope, Error, FrozenLine, VerifiedDelivery, ViewerCase, VisibleLine,
-    document::{KEY_X, KEY_Y},
+    Envelope, Error, FrozenLine, VerifiedDelivery, VisibleLine,
+    document::PublicKey,
     format::TYPE_HEADER,
     limits::LABEL_LIMIT,
-    viewer::{DeliveryKind, Origin, verify},
+    viewer::{Origin, verify},
 };
 use affinidi_sd_jwt::{JwtSigner, SdJwt, SdJwtError};
-use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use p256::{SecretKey, elliptic_curve::point::AffineCoordinates};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Componente de todos los eventos del emisor, sea cual sea el archivo que
@@ -34,6 +37,14 @@ pub(crate) const LOG_TARGET: &str = module_path!();
 /// Firmante ES256 con la clave privada del expediente.
 struct Signer {
     key: EncodingKey,
+}
+impl Signer {
+    /// Firmante con una clave privada P-256 en PKCS#8.
+    fn new(private_der: &[u8]) -> Self {
+        Self {
+            key: EncodingKey::from_ec_der(private_der),
+        }
+    }
 }
 impl JwtSigner for Signer {
     fn algorithm(&self) -> &str {
@@ -56,9 +67,11 @@ impl JwtSigner for Signer {
 /// Contiene la clave privada; solo sale de la memoria cifrado por el almacén.
 pub struct SourceCase {
     label: String,
+    /// Mensajes del tramo: los que se firmaron al emitir y, en un expediente
+    /// restaurado, los que se leen de las revelaciones de ese recibo.
     lines: Vec<FrozenLine>,
     signer: Signer,
-    key: Value,
+    key: PublicKey,
     full: SdJwt,
     receipt_id: String,
     exposed: BTreeSet<u16>,
@@ -153,8 +166,12 @@ impl SourceCase {
     /// propio, no un rechazo de un archivo ajeno: quien la pide deja el
     /// único evento. Una petición no es una entrega que la fuente reserve.
     pub fn verify_reserved(&self, envelope: &Envelope) -> Result<VerifiedDelivery, Error> {
-        let kind = DeliveryKind::of(envelope.kind()).ok_or(Error::Format)?;
-        verify(envelope, kind, &self.key, Origin::Stored)
+        self.verify_own(envelope, Origin::Stored)
+    }
+    /// Comprueba con la clave de este expediente la entrega de un sobre.
+    fn verify_own(&self, envelope: &Envelope, origin: Origin) -> Result<VerifiedDelivery, Error> {
+        let signed = envelope.signed().ok_or(Error::Format)?;
+        verify(signed, &self.key, origin)
     }
     /// Posiciones del recibo que ocupan los mensajes reales, en orden.
     fn real_positions(&self) -> Vec<u16> {
@@ -165,22 +182,6 @@ impl SourceCase {
     /// Mensaje de una posición del recibo; `None` si es relleno o no existe.
     fn line(&self, position: u16) -> Option<&FrozenLine> {
         line_at(&self.lines, self.offset, position)
-    }
-    /// La emisión completa, vista por un visor, coincide con el tramo y deja
-    /// privadas todas las posiciones de relleno.
-    fn matches_viewer(&self, viewer: &ViewerCase) -> bool {
-        let visible = viewer.visible_lines();
-        visible.len() == usize::from(self.total)
-            && visible.iter().all(|line| match line {
-                VisibleLine::Revealed {
-                    position,
-                    alias,
-                    text,
-                } => self
-                    .line(*position)
-                    .is_some_and(|l| l.alias == *alias && l.text == *text),
-                VisibleLine::Private { position } => self.line(*position).is_none(),
-            })
     }
 }
 
@@ -199,12 +200,10 @@ fn label_is_valid(label: &str) -> bool {
         && !label.chars().any(char::is_control)
 }
 
-/// Clave pública en formato JWK. La de una clave privada es siempre un punto
-/// de la curva con sus dos coordenadas.
-fn public_jwk(secret: &SecretKey) -> Value {
+/// Clave pública de una clave privada: siempre un punto de la curva, con
+/// sus dos coordenadas.
+fn public_key(secret: &SecretKey) -> PublicKey {
     let public = secret.public_key();
     let point = public.as_affine();
-    let x = BASE64_URL_SAFE_NO_PAD.encode(point.x());
-    let y = BASE64_URL_SAFE_NO_PAD.encode(point.y());
-    json!({"kty": "EC", "crv": "P-256", KEY_X: x, KEY_Y: y})
+    PublicKey::new(point.x().into(), point.y().into())
 }

@@ -1,27 +1,25 @@
 //! Sobre: lo que viaja en un archivo `.slines` o en una serie de códigos. Es
 //! el único lector de sus campos: los demás módulos y capas reciben tipos.
 use super::{
-    Document, Rejection, compact::read_compact, decode_exact, nested, over, read_document,
+    Delivery, Document, PublicKey, Rejection, compact::read_compact, decode_exact, key, nested,
+    over, read_as, read_delivery,
 };
 use crate::{
-    Error, Operation,
+    DeliveryKind, Error, Operation,
     format::{self, VERSION},
-    limits::{COORDINATE_BYTES, DIGEST_BYTES, REQUEST_LIMIT},
+    limits::{DIGEST_BYTES, REQUEST_LIMIT},
 };
 use serde_json::Value;
 
 /// Campos del sobre y de la entrega firmada que viaja dentro.
 const KIND: &str = "kind";
 const KEY: &str = "key";
-/// Coordenadas de la clave pública P-256 en formato JWK.
-pub(crate) const KEY_X: &str = "x";
-pub(crate) const KEY_Y: &str = "y";
 const DELIVERY: &str = "delivery";
-const RECEIPT_ID: &str = "receiptId";
-const REQUEST_ID: &str = "requestId";
+pub(super) const RECEIPT_ID: &str = "receiptId";
+pub(super) const REQUEST_ID: &str = "requestId";
 const SLOT: &str = "slot";
-const SLOTS: &str = "slots";
-const PRESENTATION: &str = "presentation";
+pub(super) const SLOTS: &str = "slots";
+pub(super) const PRESENTATION: &str = "presentation";
 
 /// Una petición tiene un límite propio, menor que el del sobre.
 pub(super) fn check_request_size(value: &Value, size: usize) -> Result<(), Rejection> {
@@ -39,20 +37,53 @@ pub(super) fn kind_of(value: &Value) -> Option<Operation> {
         .and_then(Operation::parse)
 }
 
-pub(super) fn validate(value: &Value) -> Result<(), Rejection> {
-    if let Some(key) = value.get(KEY) {
-        for coordinate in [KEY_X, KEY_Y] {
-            let encoded = key.get(coordinate).and_then(Value::as_str);
-            decode_exact(encoded.ok_or(Error::Format)?, COORDINATE_BYTES)?;
+/// Lo que lleva un sobre según su operación. El esquema exige a cada una sus
+/// campos, así que un sobre leído los trae siempre: una entrega inicial, su
+/// clave; una petición, ninguna entrega.
+pub(super) enum Content {
+    /// Entrega inicial y la clave pública que la acompaña.
+    Initial { delivery: String, key: PublicKey },
+    /// Ampliación.
+    Grant { delivery: String },
+    /// Petición.
+    Request(Requested),
+}
+
+/// Lee de un sobre su versión y lo que lleva, con las reglas que el esquema
+/// no expresa.
+pub(super) fn read(value: &Value) -> Result<(u8, Content), Rejection> {
+    let text = |name: &str| value.get(name).and_then(Value::as_str).ok_or(Error::Format);
+    let delivery = || {
+        let compact = text(DELIVERY)?;
+        read_compact(compact).map_err(nested)?;
+        Ok::<_, Rejection>(compact.to_owned())
+    };
+    let version = format::declared_version(value).ok_or(Error::Format)?;
+    let content = match kind_of(value).ok_or(Error::Format)? {
+        Operation::Initial => {
+            let key = key::read(value.get(KEY).ok_or(Error::Format)?)?;
+            Content::Initial {
+                delivery: delivery()?,
+                key,
+            }
         }
-    }
-    if let Some(delivery) = value.get(DELIVERY) {
-        read_compact(delivery.as_str().ok_or(Error::Format)?).map_err(nested)?;
-    }
-    if let Some(id) = value.get(RECEIPT_ID) {
-        decode_exact(id.as_str().ok_or(Error::Format)?, DIGEST_BYTES)?;
-    }
-    Ok(())
+        Operation::Grant => Content::Grant {
+            delivery: delivery()?,
+        },
+        Operation::Request => {
+            let receipt_id = text(RECEIPT_ID)?;
+            decode_exact::<DIGEST_BYTES>(receipt_id)?;
+            Content::Request(Requested {
+                receipt_id: receipt_id.to_owned(),
+                request_id: text(REQUEST_ID)?.to_owned(),
+                position: value
+                    .get(SLOT)
+                    .and_then(format::position)
+                    .ok_or(Error::Format)?,
+            })
+        }
+    };
+    Ok((version, content))
 }
 
 /// Lo que un sobre declara de sí mismo: de qué recibo es, a qué petición
@@ -69,8 +100,7 @@ pub struct Declared {
 }
 
 /// Lo que pide una petición de contexto: una posición de un recibo, con el
-/// identificador que la ampliación debe repetir. El esquema exige los tres
-/// campos, así que una petición leída los trae siempre.
+/// identificador que la ampliación debe repetir.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Requested {
     /// Identificador del recibo.
@@ -81,119 +111,124 @@ pub struct Requested {
     pub position: u16,
 }
 
+/// Entrega firmada tal como viaja en su sobre, con lo que el sobre dice de
+/// ella. No acredita ninguna firma.
+#[derive(Clone, Copy)]
+pub(crate) struct Signed<'a> {
+    /// Clase de entrega del sobre.
+    pub(crate) kind: DeliveryKind,
+    /// Versión de formato que declara el sobre.
+    pub(crate) version: u8,
+    /// JWS compacto de la entrega.
+    pub(crate) compact: &'a str,
+}
+impl Signed<'_> {
+    /// Contenido de la entrega, con estructura válida y sin firma comprobada.
+    pub(crate) fn payload(&self) -> Result<Delivery, Error> {
+        let (_, payload) = read_compact(self.compact)?;
+        read_delivery(&payload)
+    }
+}
+
+/// Lo que lleva un sobre, visto por quien va a comprobarlo.
+pub(crate) enum Sealed<'a> {
+    /// Entrega inicial, con la clave pública que la acompaña.
+    Initial(Signed<'a>, &'a PublicKey),
+    /// Ampliación: se comprueba con la clave del expediente que la espera.
+    Grant(Signed<'a>),
+    /// Petición: no lleva ninguna entrega.
+    Request(&'a Requested),
+}
+
 /// Sobre de intercambio con estructura válida. No acredita ninguna firma.
 pub struct Envelope {
-    kind: Operation,
-    value: Value,
+    version: u8,
+    content: Content,
 }
 
 impl Envelope {
     /// Lee un sobre: tamaño, JSON estricto, esquema y reglas propias.
     pub fn read(bytes: &[u8]) -> Result<Self, Error> {
-        let value = read_document(Document::Envelope, bytes)?;
-        // El esquema solo admite las tres operaciones.
-        let kind = kind_of(&value).ok_or(Error::Format)?;
-        Ok(Self { kind, value })
+        read_as(Document::Envelope, bytes, |value| {
+            let (version, content) = read(&value)?;
+            Ok(Self { version, content })
+        })
     }
     /// Operación del sobre: entrega inicial, petición o ampliación.
     pub fn kind(&self) -> Operation {
-        self.kind
+        match self.content {
+            Content::Initial { .. } => Operation::Initial,
+            Content::Grant { .. } => Operation::Grant,
+            Content::Request(_) => Operation::Request,
+        }
     }
     /// Posición que pide una petición; `None` si el sobre es una entrega.
     pub fn slot(&self) -> Option<u16> {
-        self.value.get(SLOT).and_then(format::position)
+        self.request().map(|request| request.position)
     }
     /// Lo que pide el sobre de una petición; `None` si el sobre es una
     /// entrega. Sale del propio documento: sirve para buscar el expediente y
     /// la posición, no para creer nada.
     pub fn request(&self) -> Option<Requested> {
-        // El esquema solo deja estos tres campos en el sobre de una petición.
-        let text = |name: &str| self.value.get(name).and_then(Value::as_str);
-        Some(Requested {
-            receipt_id: text(RECEIPT_ID)?.to_owned(),
-            request_id: text(REQUEST_ID)?.to_owned(),
-            position: self.slot()?,
-        })
+        match self.sealed() {
+            Sealed::Request(request) => Some(request.clone()),
+            Sealed::Initial(..) | Sealed::Grant(_) => None,
+        }
     }
     /// Lo que el sobre declara. El de una petición lo lleva escrito; el de
     /// una entrega está en su contenido firmado, que aquí se lee sin
     /// comprobar la firma.
     pub fn declared(&self) -> Result<Declared, Error> {
-        if self.kind == Operation::Request {
-            return declared_in(&self.value, self.slot().map(|slot| vec![slot]));
+        match self.sealed() {
+            Sealed::Request(request) => Ok(Declared {
+                receipt_id: request.receipt_id.clone(),
+                request_id: Some(request.request_id.clone()),
+                positions: vec![request.position],
+            }),
+            Sealed::Initial(signed, _) | Sealed::Grant(signed) => {
+                let delivery = signed.payload()?;
+                Ok(Declared {
+                    receipt_id: delivery.receipt_id,
+                    request_id: delivery.request_id,
+                    positions: delivery.slots,
+                })
+            }
         }
-        let payload = self.delivery_payload()?;
-        declared_in(&payload, DeliveryClaims(&payload).slots())
     }
-    /// JWS compacto de la entrega firmada que viaja en el sobre.
-    pub(crate) fn delivery(&self) -> Option<&str> {
-        self.value.get(DELIVERY).and_then(Value::as_str)
+    /// Lo que lleva el sobre, para comprobarlo.
+    pub(crate) fn sealed(&self) -> Sealed<'_> {
+        let signed = |kind, compact| Signed {
+            kind,
+            version: self.version,
+            compact,
+        };
+        match &self.content {
+            Content::Initial { delivery, key } => {
+                Sealed::Initial(signed(DeliveryKind::Initial, delivery), key)
+            }
+            Content::Grant { delivery } => Sealed::Grant(signed(DeliveryKind::Grant, delivery)),
+            Content::Request(request) => Sealed::Request(request),
+        }
+    }
+    /// Entrega firmada del sobre; `None` si es una petición, que no lleva.
+    pub(crate) fn signed(&self) -> Option<Signed<'_>> {
+        match self.sealed() {
+            Sealed::Initial(signed, _) | Sealed::Grant(signed) => Some(signed),
+            Sealed::Request(_) => None,
+        }
     }
     /// Clave pública que acompaña a una entrega inicial; las demás no llevan.
-    pub(crate) fn key(&self) -> Option<&Value> {
-        self.value.get(KEY)
-    }
-    /// Versión de formato que declara el sobre.
-    pub(crate) fn version(&self) -> Option<&Value> {
-        self.value.get(VERSION)
-    }
-    /// El sobre tal como se leyó, para serializarlo de nuevo.
-    pub(crate) fn value(&self) -> &Value {
-        &self.value
-    }
-    /// Contenido de la entrega firmada, con estructura válida y sin firma
-    /// comprobada.
-    pub(crate) fn delivery_payload(&self) -> Result<Value, Error> {
-        let (_, payload) = read_compact(self.delivery().ok_or(Error::Format)?)?;
-        read_document(Document::Delivery, &payload)
+    pub(crate) fn key(&self) -> Option<&PublicKey> {
+        match self.sealed() {
+            Sealed::Initial(_, key) => Some(key),
+            Sealed::Grant(_) | Sealed::Request(_) => None,
+        }
     }
 }
 
-/// Recibo, petición y posiciones de un documento que los lleva escritos.
-fn declared_in(value: &Value, positions: Option<Vec<u16>>) -> Result<Declared, Error> {
-    Ok(Declared {
-        receipt_id: value
-            .get(RECEIPT_ID)
-            .and_then(Value::as_str)
-            .ok_or(Error::Format)?
-            .to_owned(),
-        request_id: value
-            .get(REQUEST_ID)
-            .and_then(Value::as_str)
-            .map(str::to_owned),
-        positions: positions.ok_or(Error::Format)?,
-    })
-}
-
-/// Contenido firmado de una entrega, ya con estructura válida: los campos
-/// que comprueba el verificador.
-pub(crate) struct DeliveryClaims<'a>(pub(crate) &'a Value);
-
-impl DeliveryClaims<'_> {
-    /// Operación que declara la entrega.
-    pub(crate) fn kind(&self) -> Option<Operation> {
-        kind_of(self.0)
-    }
-    /// Versión de formato que declara la entrega.
-    pub(crate) fn version(&self) -> Option<&Value> {
-        self.0.get(VERSION)
-    }
-    /// Identificador del recibo que declara la entrega.
-    pub(crate) fn receipt_id(&self) -> Option<&str> {
-        self.0.get(RECEIPT_ID).and_then(Value::as_str)
-    }
-    /// Petición a la que responde una ampliación.
-    pub(crate) fn request_id(&self) -> Option<&str> {
-        self.0.get(REQUEST_ID).and_then(Value::as_str)
-    }
-    /// Posiciones que la entrega dice revelar.
-    pub(crate) fn slots(&self) -> Option<Vec<u16>> {
-        self.0.get(SLOTS).and_then(format::positions)
-    }
-    /// Presentación SD-JWT: recibo y revelaciones.
-    pub(crate) fn presentation(&self) -> Option<&str> {
-        self.0.get(PRESENTATION).and_then(Value::as_str)
-    }
+/// La presentación que lleva escrita el contenido de una entrega.
+pub(super) fn presentation_of(claims: &Value) -> Option<&str> {
+    claims.get(PRESENTATION).and_then(Value::as_str)
 }
 
 /// Sobre de una petición de la posición `slot` de un recibo.
@@ -236,15 +271,6 @@ pub(crate) fn answer_request(claims: &mut Value, request_id: &str) {
     }
 }
 
-/// Copia de un sobre con otra entrega firmada en su interior.
-pub(super) fn replace_delivery(envelope: &Value, delivery: String) -> Value {
-    let mut copy = envelope.clone();
-    if let Some(fields) = copy.as_object_mut() {
-        fields.insert(DELIVERY.into(), delivery.into());
-    }
-    copy
-}
-
 /// Sustituye la presentación de una entrega.
 pub(super) fn replace_presentation(claims: &mut Value, presentation: String) {
     if let Some(fields) = claims.as_object_mut() {
@@ -257,14 +283,14 @@ pub(crate) fn delivery_envelope(
     version: u8,
     kind: Operation,
     delivery: &str,
-    key: Option<&Value>,
+    key: Option<&PublicKey>,
 ) -> Value {
     match key {
         Some(key) => serde_json::json!({
             VERSION: version,
             KIND: kind.as_str(),
             DELIVERY: delivery,
-            KEY: key,
+            KEY: key.jwk(),
         }),
         None => serde_json::json!({VERSION: version, KIND: kind.as_str(), DELIVERY: delivery}),
     }

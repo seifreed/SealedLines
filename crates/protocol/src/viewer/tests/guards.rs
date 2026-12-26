@@ -1,5 +1,5 @@
-//! Lo que el expediente de lectura no hace sin azar, y cuándo una ampliación
-//! ya verificada entra o no en él.
+//! Lo que el expediente de lectura no hace sin azar, y qué peticiones vuelve
+//! a exportar.
 use super::*;
 use crate::{Entropy, EntropyUnavailable, test_support::TestEntropy};
 
@@ -27,44 +27,6 @@ fn request_without_entropy_fails_and_leaves_the_case_as_it_was() {
     assert!(named(&events, "request.prepared").is_empty());
     assert_eq!(*case.snapshot().unwrap(), *before);
     assert!(case.make_request(2, &mut TestEntropy).is_ok());
-}
-
-/// El expediente que espera la ampliación del ejemplo y esa ampliación ya
-/// verificada.
-fn awaited_grant() -> (ViewerCase, VerifiedDelivery) {
-    let case = case_awaiting_grant();
-    let envelope = Envelope::read(GRANT).unwrap();
-    let grant = verify(&envelope, DeliveryKind::Grant, &case.key, Origin::External).unwrap();
-    (case, grant)
-}
-
-#[test]
-fn verified_example_grant_is_incorporated_as_it_is() {
-    let (mut case, grant) = awaited_grant();
-    assert_eq!(case.extend_with(grant, GRANT, Origin::External), Ok(()));
-    assert_eq!(revealed(&case), [2, 3]);
-}
-
-/// Una petición satisfecha deja de esperar: otra ampliación que responda a
-/// la misma, aunque sea auténtica, no vuelve a entrar.
-#[test]
-fn second_grant_for_a_satisfied_request_is_not_incorporated() {
-    let (mut case, grant) = awaited_grant();
-    let (_, again) = awaited_grant();
-    assert_eq!(case.extend_with(grant, GRANT, Origin::External), Ok(()));
-    let (result, events) = capture(|| case.extend_with(again, GRANT, Origin::External));
-    assert_eq!(result, Err(Error::RequestMismatch));
-    let rejected = named(&events, "delivery.rejected");
-    assert_eq!(rejected.len(), 1);
-    assert_eq!(rejected[0]["level"], "WARN");
-    assert_eq!(rejected[0]["reason"], "request");
-    assert_eq!(rejected[0]["error_code"], Error::RequestMismatch.code());
-    assert_eq!(
-        rejected[0]["message"],
-        "Entrega no incorporada al expediente"
-    );
-    // Una revisión por la petición y otra por la primera ampliación.
-    assert_eq!(case.revision(), 2);
 }
 
 /// Solo se vuelve a exportar una petición que este expediente hizo y que

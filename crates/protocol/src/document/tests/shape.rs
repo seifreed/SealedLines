@@ -97,7 +97,7 @@ fn example_receipt() -> Value {
 fn receipt_refusal(edit: impl Fn(&mut Value)) -> (Error, Option<&'static str>) {
     let mut receipt = example_receipt();
     edit(&mut receipt);
-    let rejection = receipt::validate(&receipt).err().unwrap();
+    let rejection = receipt::read(&receipt).err().unwrap();
     (rejection.error, rejection.reason)
 }
 
@@ -105,7 +105,7 @@ fn receipt_refusal(edit: impl Fn(&mut Value)) -> (Error, Option<&'static str>) {
 /// posición lleva su resumen, distinto del de las demás.
 #[test]
 fn receipt_whose_positions_are_not_the_declared_ones_each_with_its_digest_is_rejected() {
-    assert!(receipt::validate(&example_receipt()).is_ok());
+    assert!(receipt::read(&example_receipt()).is_ok());
     let first = crate::format::claim_name(1);
     let second = crate::format::claim_name(2);
     assert_eq!(
@@ -122,37 +122,36 @@ fn receipt_whose_positions_are_not_the_declared_ones_each_with_its_digest_is_rej
     );
 }
 
-/// Motivo y límite con los que `decode` rechaza un texto.
-fn refusal(
-    text: &str,
-    limit: usize,
-    exact: Option<usize>,
-) -> (Error, Option<usize>, Option<&'static str>) {
-    let rejection = decode(text, limit, exact).unwrap_err();
+/// Error, límite y motivo de un rechazo de `decode` o de `decode_exact`.
+fn refusal<T>(decoded: Result<T, Rejection>) -> (Error, Option<usize>, Option<&'static str>) {
+    let rejection = decoded.err().unwrap();
     assert!(!rejection.logged);
     (rejection.error, rejection.limit, rejection.reason)
 }
 
 #[test]
 fn base64url_is_read_only_in_its_canonical_form_and_within_its_size() {
-    assert_eq!(decode("AAAA", 3, None).ok(), Some(vec![0, 0, 0]));
-    assert_eq!(decode_exact("AAAA", 3).ok(), Some(vec![0, 0, 0]));
-    // Más bytes que el límite.
-    assert_eq!(refusal("AAAA", 2, None), (Error::Limit, Some(2), None));
-    for (text, exact) in [
-        // Otro alfabeto, relleno y bits sobrantes que no son cero.
-        ("AA+/", None),
-        ("AA==", None),
-        ("AB", None),
-        // Tamaño distinto del exigido.
-        ("AAAA", Some(2)),
-    ] {
+    assert_eq!(decode("AAAA", 3).ok(), Some(vec![0, 0, 0]));
+    assert_eq!(decode_exact::<3>("AAAA").ok(), Some([0, 0, 0]));
+    // Más bytes que el límite, sea un máximo o el tamaño exigido.
+    assert_eq!(refusal(decode("AAAA", 2)), (Error::Limit, Some(2), None));
+    assert_eq!(
+        refusal(decode_exact::<2>("AAAA")),
+        (Error::Limit, Some(2), None)
+    );
+    // Otro alfabeto, relleno y bits sobrantes que no son cero.
+    for text in ["AA+/", "AA==", "AB"] {
         assert_eq!(
-            refusal(text, 8, exact),
+            refusal(decode(text, 8)),
             (Error::Format, None, Some("base64")),
             "{text}"
         );
     }
+    // Menos bytes de los exigidos.
+    assert_eq!(
+        refusal(decode_exact::<4>("AAAA")),
+        (Error::Format, None, Some("base64"))
+    );
 }
 
 /// Revelación sintética con esa sal.
@@ -166,9 +165,9 @@ fn disclosure_salted(salt: &str) -> Value {
 #[test]
 fn disclosure_salt_shorter_than_sixteen_bytes_is_a_profile_error() {
     let enough = BASE64_URL_SAFE_NO_PAD.encode([0; 16]);
-    assert!(disclosure::validate(&disclosure_salted(&enough)).is_ok());
+    assert!(disclosure::read(&disclosure_salted(&enough)).is_ok());
     let short = BASE64_URL_SAFE_NO_PAD.encode([0; 15]);
-    let rejection = disclosure::validate(&disclosure_salted(&short)).unwrap_err();
+    let rejection = disclosure::read(&disclosure_salted(&short)).err().unwrap();
     assert_eq!(rejection.error, Error::Profile);
     assert_eq!(rejection.reason, Some("salt"));
 }
@@ -179,9 +178,9 @@ fn disclosure_salt_shorter_than_sixteen_bytes_is_a_profile_error() {
 fn disclosure_text_that_is_blank_or_carries_a_nul_or_a_carriage_return_is_rejected() {
     let salt = BASE64_URL_SAFE_NO_PAD.encode([0; 16]);
     let with_text = |text: &str| json!([salt, "m001", {"alias": "A", "text": text}]);
-    assert!(disclosure::validate(&with_text("Texto\nficticio")).is_ok());
+    assert!(disclosure::read(&with_text("Texto\nficticio")).is_ok());
     for text in [" ", "Texto\0ficticio", "Texto\rficticio"] {
-        let rejection = disclosure::validate(&with_text(text)).err().unwrap();
+        let rejection = disclosure::read(&with_text(text)).err().unwrap();
         assert_eq!(rejection.error, Error::Profile, "{text:?}");
         assert_eq!(rejection.reason, Some("text"), "{text:?}");
     }
