@@ -143,22 +143,57 @@ export function leaves(previous: View, next: View): boolean {
   );
 }
 
+const sameList = (a: readonly unknown[], b: readonly unknown[]): boolean =>
+  a.length === b.length && a.every((item, index) => sameData(item, b[index]));
+
+function sameFields(a: object, b: object): boolean {
+  const fields = Object.entries(a);
+  const other = new Map(Object.entries(b));
+  return (
+    fields.length === other.size &&
+    fields.every(
+      ([name, value]) => other.has(name) && sameData(value, other.get(name)),
+    )
+  );
+}
+
+/**
+ * Dos datos de los que cruzan el puente dicen lo mismo: los mismos valores en
+ * los mismos campos y posiciones, sean o no el mismo objeto. Solo compara lo
+ * que el puente transporta (JSON); no decide nada sobre su contenido.
+ */
+export function sameData(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object") return false;
+  if (a === null || b === null) return false;
+  if (Array.isArray(a) || Array.isArray(b))
+    return Array.isArray(a) && Array.isArray(b) && sameList(a, b);
+  return sameFields(a, b);
+}
+
 /**
  * La proyección que queda a la vista cuando llega `next`. El fallo de una
  * acción y su ayuda son su resultado: los sustituye el resultado de la
  * siguiente, no una consulta. Si una consulta calla y la persona sigue donde
  * estaba, lo que dijo la última acción continúa a la vista; si la saca de
  * ahí (otra pantalla, el bloqueo), ya no se refiere a lo que tiene delante.
+ *
+ * Si lo que queda dice lo mismo que lo que ya había, devuelve `shown`, el
+ * mismo objeto: el puente entrega uno nuevo en cada respuesta y el sondeo
+ * pregunta cada segundo, y React solo deja de pintar ante el mismo objeto.
  */
 export function afterAnswer(shown: View, next: View, origin: Origin): View {
   const silent =
     origin === "probe" && next.error === null && next.help === null;
   const said = shown.error !== null || shown.help !== null;
-  if (!silent || !said || leaves(shown, next)) return next;
-  return {
-    ...next,
-    error: shown.error,
-    error_code: shown.error_code,
-    help: shown.help,
-  };
+  const answer: View =
+    !silent || !said || leaves(shown, next)
+      ? next
+      : {
+          ...next,
+          error: shown.error,
+          error_code: shown.error_code,
+          help: shown.help,
+        };
+  return sameData(shown, answer) ? shown : answer;
 }

@@ -1,5 +1,5 @@
 import type { Rejection } from "../ipc/text";
-import type { Origin } from "./exchanges";
+import { sameData, type Origin } from "./exchanges";
 
 /** Gesto local que puede fallar sin que el núcleo intervenga. */
 export type Gesture = "zoom" | "copy";
@@ -50,12 +50,17 @@ export function afterResponse(
     : { error: kept, locked: false };
 }
 
-/** Un intercambio no se completó: su motivo sustituye a lo que hubiera. */
+/**
+ * Un intercambio no se completó: su motivo sustituye a lo que hubiera. Si ya
+ * se decía ese mismo motivo, las notas son las mismas: mientras el núcleo no
+ * responde, el sondeo falla cada segundo y no hay nada nuevo que pintar.
+ */
 export function afterRejection(
   notes: LocalNotes,
   rejection: Rejection | null,
 ): LocalNotes {
-  return { ...notes, error: { kind: "exchange", rejection } };
+  const error: LocalError = { kind: "exchange", rejection };
+  return sameData(notes.error, error) ? notes : { ...notes, error };
 }
 
 /**
