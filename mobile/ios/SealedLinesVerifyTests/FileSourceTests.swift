@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import os
 
 @testable import SealedLinesVerify
 
@@ -55,6 +56,68 @@ final class FileSourceTests {
         #expect(try source(url).read(limit: 150_001) == bytes.prefix(150_001))
         #expect(try source(url).read(limit: 1) == Data([0]))
         #expect(try source(url).read(limit: 0).isEmpty)
+    }
+
+    /// Un archivo de varios megabytes se lee entero, de una vez.
+    @Test func largeFileIsReadWhole() throws {
+        let bytes = Data((0..<5_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        let url = try file("muy-grande.slines", bytes)
+
+        #expect(try source(url).read(limit: 12 * 1024 * 1024 + 1) == bytes)
+        #expect(try source(url).read(limit: 4_999_999) == bytes.prefix(4_999_999))
+    }
+
+    /// Lo que se le pide al sistema sobre el permiso temporal de un documento.
+    final class Asked: Sendable {
+        let log = OSAllocatedUnfairLock(initialState: [String]())
+
+        func scope(grants: Bool) -> Scope {
+            Scope(
+                enter: { [log] url in
+                    log.withLock { $0.append("pide \(url.lastPathComponent)") }
+                    return grants
+                },
+                leave: { [log] url in log.withLock { $0.append("devuelve \(url.lastPathComponent)") } })
+        }
+    }
+
+    /// Tras la decimotercera auditoría. Un documento de otro proveedor (Archivos,
+    /// iCloud) se lee con un permiso temporal del sistema: se pide antes de
+    /// leer y se devuelve después, también si la lectura falla.
+    @Test func temporaryPermissionOfADocumentIsGivenBackOnceRead() throws {
+        let asked = Asked()
+        let url = try file("entrega.slines", Data([1, 2, 3]))
+        let missing = folder.appendingPathComponent("no-existe.slines")
+
+        #expect(try FileSource(url: url, copies: copies, scope: asked.scope(grants: true)).read(limit: 10).count == 3)
+        #expect(asked.log.withLock { $0 } == ["pide entrega.slines", "devuelve entrega.slines"])
+
+        #expect(throws: (any Error).self) {
+            try FileSource(url: missing, copies: self.copies, scope: asked.scope(grants: true)).read(limit: 10)
+        }
+        #expect(asked.log.withLock { $0 }.suffix(2) == ["pide no-existe.slines", "devuelve no-existe.slines"])
+    }
+
+    /// El permiso que el sistema no dio no se devuelve: devolverlo quitaría
+    /// el de otro. Es lo que pasa con un archivo de la propia aplicación.
+    @Test func permissionThatWasNotGivenIsNotGivenBack() throws {
+        let asked = Asked()
+        let url = try file("entrega.slines", Data([1, 2, 3]))
+
+        #expect(try FileSource(url: url, copies: copies, scope: asked.scope(grants: false)).read(limit: 10).count == 3)
+
+        #expect(asked.log.withLock { $0 } == ["pide entrega.slines"])
+    }
+
+    /// Una dirección de red no llega a pedir ningún permiso.
+    @Test func remoteAddressAsksForNoPermission() throws {
+        let asked = Asked()
+        let remote = try #require(URL(string: "https://ejemplo.invalid/entrega.slines"))
+
+        #expect(throws: CocoaError.self) {
+            try FileSource(url: remote, copies: self.copies, scope: asked.scope(grants: true)).read(limit: 10)
+        }
+        #expect(asked.log.withLock { $0 }.isEmpty)
     }
 
     @Test func emptyFileIsReadAsNoBytes() throws {
