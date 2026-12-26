@@ -115,4 +115,10 @@ test("núcleo: un solo diagnóstico para la línea de órdenes y la página", ()
   });
   for (const other of [new Error("x"), "texto", null, { code: "E_CHAIN" }])
     assert.deepEqual(diagnosis(other), { code: "E_INTERNAL", file: null });
+  // Un código que alguien haya escrito después en el error no llega a la salida.
+  const forged = Object.assign(new VerifyError("E_CHAIN"), {
+    code: "TEXTO_AJENO",
+    file: 3,
+  });
+  assert.deepEqual(diagnosis(forged), { code: "E_INTERNAL", file: null });
 });

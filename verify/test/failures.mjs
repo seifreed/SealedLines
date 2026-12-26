@@ -8,6 +8,7 @@ import {
   fails,
   fresh,
   grantWith,
+  initialWith,
   newCase,
   parsed,
   request,
@@ -37,6 +38,27 @@ test("JSON estricto: duplicados, enteros, Unicode, profundidad, BOM y límites",
     [Buffer.from([0xff]), "E_ENCODING"],
     [Buffer.alloc(0), "E_SIZE"],
     [Buffer.from("{}"), "E_SCHEMA"],
+    // Lo que no es un objeto es JSON, pero no un sobre.
+    [Buffer.from("null"), "E_SCHEMA"],
+    [Buffer.from("[]"), "E_SCHEMA"],
+    [Buffer.from('"texto"'), "E_SCHEMA"],
+    [Buffer.from("0"), "E_SCHEMA"],
+    // Números: solo enteros sin signo y sin ceros a la izquierda.
+    [Buffer.from('{"v":-1}'), "E_JSON"],
+    [Buffer.from('{"v":-0}'), "E_JSON"],
+    [Buffer.from('{"v":01}'), "E_JSON"],
+    [Buffer.from('{"v":0}'), "E_SCHEMA"],
+    // Claves repetidas o mal formadas, a cualquier profundidad y también dentro de una lista.
+    [Buffer.from('{"a":{"b":1,"b":2}}'), "E_JSON"],
+    [Buffer.from('{"a":[{"b":1,"b":2}]}'), "E_JSON"],
+    [Buffer.from('{"a":1,"\\u0061":2}'), "E_JSON"],
+    [Buffer.from('{"\\ud800":1}'), "E_JSON"],
+    [Buffer.from('{"a":["\\ud800"]}'), "E_JSON"],
+    [Buffer.from('{"a":[1.5]}'), "E_JSON"],
+    // Un blanco que JSON no admite, aunque otros analizadores lo toleren.
+    [Buffer.from('{"v":1}\u00a0'), "E_JSON"],
+    // Justo en el límite de tamaño se lee: lo que falla ya no es el tamaño.
+    [Buffer.alloc(12 * 1024 * 1024, 32), "E_JSON"],
   ];
   for (const [bad, code] of malformed)
     assert.throws(() => readDocument("envelope", bad), fails(code));
@@ -90,6 +112,56 @@ test("JSON estricto: el anidamiento se limita antes de analizar, a 12 niveles de
         Buffer.from(JSON.stringify({ x: "[{".repeat(100) + '"[[' })),
       ),
     fails("E_SCHEMA"),
+  );
+  // Una comilla escapada no cierra el texto: los corchetes que la siguen son texto.
+  assert.throws(
+    () => readDocument("envelope", Buffer.from(`{"x":"\\"${"[".repeat(13)}"}`)),
+    fails("E_SCHEMA"),
+  );
+  // Una barra inversa escapada sí deja cerrarlo: los corchetes que siguen son niveles.
+  assert.throws(
+    () =>
+      readDocument(
+        "envelope",
+        Buffer.from(`{"x":"\\\\","y":${nested(12).toString()}}`),
+      ),
+    fails("E_JSON"),
+  );
+  assert.throws(
+    () =>
+      readDocument(
+        "envelope",
+        Buffer.from(`{"x":"\\\\","y":${nested(11).toString()}}`),
+      ),
+    fails("E_SCHEMA"),
+  );
+});
+test("lectura: los blancos que JSON admite alrededor no cambian el documento, y cabecera y revelación son comunes a las dos versiones", () => {
+  const read = readDocument("envelope", request);
+  assert.deepEqual(
+    readDocument(
+      "envelope",
+      Buffer.concat([Buffer.from(" \n\t"), request, Buffer.from("\r\n")]),
+    ),
+    read,
+  );
+  const header = Buffer.from('{"alg":"ES256","typ":"sealedlines+sd-jwt"}');
+  const disclosure = bytes(["A".repeat(22), "m001", { alias: "A", text: "x" }]);
+  for (const version of /** @type {const} */ ([1, 2])) {
+    assert.equal(readDocument("header", header, { version }).alg, "ES256");
+    assert.equal(
+      readDocument("disclosure", disclosure, { version })[1],
+      "m001",
+    );
+  }
+  // El tope de tamaño que se pide es el que se aplica.
+  assert.throws(
+    () => readDocument("header", header, { limit: header.length - 1 }),
+    fails("E_SIZE"),
+  );
+  assert.equal(
+    readDocument("header", header, { limit: header.length }).typ,
+    "sealedlines+sd-jwt",
   );
 });
 // Cada clase de fallo conserva su código y el archivo al que corresponde.
@@ -243,6 +315,51 @@ test("la ampliación transporta el mismo recibo que la entrega inicial", async (
   const chain = await verifyChain(sealed.initial, sealed.request, sealed.grant);
   assert.equal(chain.receipt_id, sealed.receiptId);
   assert.notEqual(sealed.receiptId, other.receiptId);
+});
+test("la causa de cada rechazo de una biblioteca o de un documento anidado queda en `cause`", async () => {
+  const { initial, key, first } = newCase;
+  const envelope = parsed(initial);
+  /** @param {Promise<unknown>} rejected */
+  const causeOf = async (rejected) => {
+    const error = await rejected.catch((e) => e);
+    assert.ok(error instanceof VerifyError);
+    return { code: error.code, cause: error.cause };
+  };
+  // Biblioteca JOSE: clave que no es un punto de la curva y firma que la clave no verifica.
+  const offCurve = await causeOf(
+    verifyChain(bytes({ ...envelope, key: { ...key, x: "A".repeat(43) } })),
+  );
+  assert.equal(offCurve.code, "E_KEY");
+  assert.ok(offCurve.cause instanceof Error);
+  assert.ok(!(offCurve.cause instanceof VerifyError));
+  const unsigned = await causeOf(verifyChain(flip(initial)));
+  assert.equal(unsigned.code, "E_OUTER_SIGNATURE");
+  assert.ok(unsigned.cause instanceof Error);
+  assert.ok(!(unsigned.cause instanceof VerifyError));
+  // Analizador de JSON.
+  const json = await causeOf(verifyChain(Buffer.from('{"v":1}\u00a0')));
+  assert.equal(json.code, "E_JSON");
+  assert.ok(json.cause instanceof SyntaxError);
+  // Documento anidado: el contenido firmado no cumple su contrato, y la causa dice cuál fue.
+  const profile = await causeOf(
+    verifyChain(await initialWith(newCase, { ...first, contacto: "extra" })),
+  );
+  assert.equal(profile.code, "E_PROFILE");
+  assert.ok(fails("E_SCHEMA")(profile.cause));
+  // Biblioteca SD-JWT: una revelación que el recibo no selló.
+  const [receipt, , ...rest] = first.presentation.split("~");
+  const stray = bytes(["A".repeat(22), "m003", { alias: "B", text: "x" }]);
+  const sdJwt = await causeOf(
+    verifyChain(
+      await initialWith(newCase, {
+        ...first,
+        presentation: [receipt, stray.toString("base64url"), ...rest].join("~"),
+      }),
+    ),
+  );
+  assert.equal(sdJwt.code, "E_SD_JWT");
+  assert.ok(sdJwt.cause instanceof Error);
+  assert.ok(!(sdJwt.cause instanceof VerifyError));
 });
 test("el error no transporta contenido y la causa de biblioteca queda aparte", async () => {
   const error = await verifyChain(
