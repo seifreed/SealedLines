@@ -49,6 +49,11 @@ class ViewStateTest {
         assertEquals(7, progress.ticket);
         assertNull(progress.report);
         assertFalse(progress.verified());
+        assertEquals("", reading.reference);
+        assertEquals("", progress.reference);
+        assertSame(Comparison.NONE, reading.comparison);
+        assertSame(Comparison.NONE, progress.comparison);
+        assertNull(reading.report);
     }
 
     @Test

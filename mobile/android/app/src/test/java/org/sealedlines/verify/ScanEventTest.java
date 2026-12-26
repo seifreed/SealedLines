@@ -139,4 +139,17 @@ class ScanEventTest {
         assertFalse(first.sameProgress(notice));
         assertFalse(first.sameProgress(ScanEvent.WAITING));
     }
+
+    /** Otro envío con las mismas tramas leídas, u otro aviso, es otra cosa que pintar. */
+    @Test
+    void progressOfAnotherTransferAndAnotherNoticeAreNotTheSame() {
+        ScanEvent first = ScanEvent.parse(Contract.read("scan-partial.json"));
+        ScanEvent longer = ScanEvent.parse("{\"status\":\"partial\",\"received\":1,\"total\":9}");
+        ScanEvent notice = ScanEvent.parse(Contract.read("scan-notice.json"));
+        ScanEvent other = ScanEvent.parse("{\"status\":\"notice\",\"code\":\"QR_FRAME\"}");
+
+        assertFalse(first.sameProgress(longer));
+        assertFalse(notice.sameProgress(other));
+        assertTrue(notice.sameProgress(ScanEvent.parse(Contract.read("scan-notice.json"))));
+    }
 }

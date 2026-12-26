@@ -339,6 +339,8 @@ public class MainActivityTest {
         assertEquals(
                 device.string(R.string.error_code, "PROTO_SIGNATURE"),
                 device.text(R.id.verdict_code));
+        // El código está escrito y además a la vista: es lo que la persona dicta a quien le ayuda.
+        assertTrue(device.visible(R.id.verdict_code));
         assertFalse(device.visible(R.id.verified));
     }
 

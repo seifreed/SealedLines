@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -29,7 +28,7 @@ class ShownTest {
             if (input == null) {
                 throw new IllegalStateException("Falta contracts/shown-text.json");
             }
-            return new JSONObject(new String(input.readAllBytes(), StandardCharsets.UTF_8));
+            return new JSONObject(Contract.text(input));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         } catch (JSONException e) {
