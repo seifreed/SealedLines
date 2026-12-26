@@ -268,11 +268,12 @@ impl ViewerCase {
         // de la misma petición ya no encuentra a qué responder. Lo que no
         // nombrara ninguna petición o no revelara nada tampoco respondería a
         // ninguna: es el mismo rechazo, sin casos aparte.
-        let revealed = grant.lines.keys().next();
+        let revealed = grant.lines.keys().next().copied();
         let answered = grant
             .request_id
-            .filter(|id| revealed.is_some() && self.pending.get(id) == revealed);
-        let Some(request_id) = answered else {
+            .zip(revealed)
+            .filter(|(id, position)| self.pending.get(id) == Some(position));
+        let Some((request_id, _)) = answered else {
             return Err(delivery_rejected("request", Error::RequestMismatch));
         };
         self.lines.extend(grant.lines);
