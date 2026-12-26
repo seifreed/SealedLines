@@ -76,3 +76,17 @@ fn changing_mode_over_an_open_store_says_it_was_closed() {
     let changed = desk.run(Action::SelectMode(SelectMode { mode }));
     assert_eq!(changed.notice, Some(Notice::Locked));
 }
+
+/// El testigo de la vigilancia de sesión empieza apagado, y lo que anota
+/// una copia lo ven las demás: es el mismo que consulta el núcleo.
+#[test]
+fn watch_flag_starts_unset_and_is_shared_by_its_copies() {
+    use sealedlines_app::ports::SessionWatch as _;
+    let flag = WatchFlag::default();
+    let copy = flag.clone();
+    assert!(!flag.is_set() && !copy.watching());
+    flag.set(true);
+    assert!(flag.is_set() && copy.is_set() && copy.watching());
+    copy.set(false);
+    assert!(!flag.is_set() && !flag.watching());
+}

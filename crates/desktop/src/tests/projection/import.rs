@@ -254,3 +254,22 @@ fn projection_review_text_is_bounded_in_bytes_at_a_character_boundary() {
     assert_eq!(shown.len(), limit - limit % 2);
     assert!(long.starts_with(&shown));
 }
+
+/// Cada fila de la revisión lleva el número de su registro, desde 1, y solo
+/// dice que su texto está cortado cuando lo está.
+#[test]
+fn review_rows_are_numbered_from_one_and_say_when_their_text_is_cut() {
+    let long = "a".repeat(sealedlines_protocol::TEXT_LIMIT + 1);
+    let exact = "b".repeat(sealedlines_protocol::TEXT_LIMIT);
+    let transcript = format!(
+        "21/12/26, 9:15 - Persona ficticia: corto\n\
+         21/12/26, 9:16 - Persona ficticia: {exact}\n\
+         21/12/26, 9:17 - Persona ficticia: {long}\n"
+    );
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    let Screen::Import { rows, .. } = desk.import(".txt", transcript.as_bytes()).screen else {
+        panic!("Revisión de la importación")
+    };
+    let shown: Vec<(usize, bool)> = rows.iter().map(|row| (row.record, row.truncated)).collect();
+    assert_eq!(shown, [(1, false), (2, false), (3, true)]);
+}

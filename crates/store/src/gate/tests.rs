@@ -111,3 +111,97 @@ fn lock_recreated_on_unlock_is_a_private_file() {
     drop(gate.unlock(Mode::Source, phrase()).unwrap());
     assert_eq!(mode_of(&lock), 0o600);
 }
+
+/// La puerta entrega el almacén del modo que se le pide, al crearlo y al
+/// abrirlo: el del lector no es el de la fuente con otro nombre.
+#[cfg(unix)]
+#[test]
+fn gate_hands_out_the_store_of_the_mode_asked_for() {
+    let _serial = crate::test_support::TEST_LOCK.lock();
+    let temp = crate::tests::shared::private_temp();
+    let gate = VaultGate::new(temp.path().to_path_buf());
+    for mode in Mode::ALL {
+        let mut created = gate.create(mode, phrase()).unwrap();
+        assert_eq!(created.mode(), mode);
+        assert_eq!(created.viewer().is_some(), mode == Mode::Viewer);
+        assert_eq!(created.source().is_some(), mode == Mode::Source);
+        drop(created);
+        let mut opened = gate.unlock(mode, phrase()).unwrap();
+        assert_eq!(opened.mode(), mode);
+        assert_eq!(opened.viewer().is_some(), mode == Mode::Viewer);
+        assert_eq!(opened.source().is_some(), mode == Mode::Source);
+    }
+}
+
+/// Olvidar la carpeta de datos la retira si quedó vacía, y no la toca si
+/// contiene algo, que no es de la puerta.
+#[test]
+fn forgotten_folder_goes_away_only_when_it_is_empty() {
+    let temp = tempfile::tempdir().unwrap();
+    let empty = temp.path().join("vacia");
+    let used = temp.path().join("ocupada");
+    for root in [&empty, &used] {
+        std::fs::create_dir(root).unwrap();
+    }
+    std::fs::write(used.join("ajeno.txt"), b"contenido ajeno").unwrap();
+    VaultGate::new(empty.clone()).forget_directory();
+    VaultGate::new(used.clone()).forget_directory();
+    assert!(!empty.exists());
+    assert_eq!(
+        std::fs::read(used.join("ajeno.txt")).unwrap(),
+        b"contenido ajeno"
+    );
+}
+
+/// Los pasos de `privacy.directory_failed` que constan al preparar `root`.
+#[cfg(unix)]
+fn steps_of_preparing(root: &std::path::Path) -> Vec<(String, String)> {
+    use sealedlines_diagnostics::testing::{capture, named};
+    let (result, events) = capture(|| VaultGate::new(root.to_path_buf()).prepare());
+    assert!(result.is_err());
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert!(!format!("{events:?}").contains(&root.display().to_string()));
+    named(&events, "privacy.directory_failed")
+        .iter()
+        .map(|event| {
+            let field = |name: &str| event[name].as_str().unwrap().to_owned();
+            (field("step"), field("error_type"))
+        })
+        .collect()
+}
+
+/// Una carpeta de datos que no se puede crear consta con ese paso y el tipo
+/// del fallo, nunca con la ruta.
+#[cfg(unix)]
+#[test]
+fn folder_that_cannot_be_created_is_noted_with_its_step() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("archivo");
+    std::fs::write(&file, b"sintetico").unwrap();
+    assert_eq!(
+        steps_of_preparing(&file.join("datos")),
+        [("create".to_owned(), "NotADirectory".to_owned())]
+    );
+}
+
+/// Una carpeta que existe pero no es de quien ejecuta la aplicación no se
+/// puede reservar: consta el paso de los permisos.
+#[cfg(unix)]
+#[test]
+fn folder_whose_permissions_cannot_be_changed_is_noted_with_its_step() {
+    use std::os::unix::fs::MetadataExt;
+    let temp = tempfile::tempdir().unwrap();
+    let foreign = std::path::Path::new("/");
+    // La premisa: la raíz del sistema no es de quien ejecuta la prueba. Como
+    // superusuario la prueba cambiaría sus permisos: falla antes de tocarla.
+    let mine = std::fs::metadata(temp.path()).unwrap().uid();
+    assert_ne!(
+        std::fs::metadata(foreign).unwrap().uid(),
+        mine,
+        "ejecuta las pruebas sin privilegios"
+    );
+    assert_eq!(
+        steps_of_preparing(foreign),
+        [("permissions".to_owned(), "PermissionDenied".to_owned())]
+    );
+}

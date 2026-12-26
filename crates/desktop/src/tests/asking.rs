@@ -251,3 +251,23 @@ fn both_halves_of_an_action_belong_to_one_operation() {
     assert_eq!(ids.len(), 1, "{events:?}");
     assert_eq!(named(&events, "exchange.opened").len(), 1);
 }
+
+/// La respuesta a una pregunta que otra acción ya retiró no vale para la
+/// pregunta nueva: se descarta, y la nueva sigue esperando la suya.
+#[test]
+fn late_answer_to_a_withdrawn_question_is_not_taken_for_the_new_one() {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    let first = ask(&mut desk, pick_transcript());
+    let second = ask(&mut desk, pick_exchange());
+    assert!(!desk.controller.awaits(&first));
+    assert!(desk.controller.awaits(&second));
+    let transcript = "21/12/26, 9:15 - Persona ficticia: uno\n";
+    let chosen = desk.write("conversacion.txt", transcript.as_bytes());
+    let late = desk.controller.resume(first, Some(chosen));
+    assert_eq!(late.error, None);
+    assert!(matches!(late.screen, Screen::Cases { .. }));
+    assert!(desk.controller.awaits(&second));
+    let (answered, events) = capture(|| desk.controller.resume(second, None));
+    assert_eq!(answered.error, None);
+    assert_eq!(named(&events, "exchange.dialog_cancelled").len(), 1);
+}
