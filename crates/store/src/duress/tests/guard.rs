@@ -197,3 +197,35 @@ fn link_in_place_of_the_guard_record_is_replaced_and_its_target_left_untouched()
     assert_eq!(std::fs::read(&guard).unwrap().len(), 8192);
     assert_eq!(std::fs::read(&foreign).unwrap(), b"contenido ajeno");
 }
+
+/// La clave del registro sin frase tiene la forma que SQLCipher toma sin
+/// derivar (`x'` y 64 dígitos hexadecimales), y cada una es distinta.
+#[test]
+fn key_of_an_unset_guard_is_a_raw_cipher_key_and_never_the_same() {
+    let key = random_key().unwrap();
+    let digits = key
+        .strip_prefix("x'")
+        .and_then(|rest| rest.strip_suffix('\''))
+        .unwrap();
+    assert_eq!(digits.len(), 64);
+    assert!(
+        digits
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    );
+    assert_ne!(*key, *random_key().unwrap());
+    assert_ne!(digits, "0".repeat(64));
+}
+
+/// El temporal del registro lleva su nombre por delante y está en su
+/// carpeta: lo que quedara de una escritura cortada es del almacén.
+#[test]
+fn temporary_of_the_guard_record_carries_its_name() {
+    let temp = private_temp();
+    let name = guard_path(&temp.path().join("source.db"));
+    let temporary = temporary_beside(&name).unwrap();
+    assert_eq!(temporary.path().parent(), Some(temp.path()));
+    let file = temporary.path().file_name().unwrap().to_str().unwrap();
+    assert!(file.starts_with("source.db.guard."), "{file}");
+    assert!(file.len() > "source.db.guard.".len());
+}

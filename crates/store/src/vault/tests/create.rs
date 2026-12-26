@@ -8,7 +8,7 @@ use crate::{
 use std::{fs::TryLockError, io::ErrorKind, path::PathBuf};
 
 /// Una carpeta donde debe ir el archivo de bloqueo hace fallar la creación
-/// después de haber creado el archivo del almacén.
+/// antes de crear el archivo del almacén.
 fn obstructed() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let temp = private_temp();
     let path = temp.path().join("source.db");
@@ -25,8 +25,9 @@ fn create_that_fails_halfway_leaves_no_file_that_looks_like_a_store() {
         SourceVault::create(&path, phrase()),
         Err(VaultError::Open)
     ));
-    // No queda un archivo vacío que parezca un almacén.
+    // No queda nada con el nombre del almacén: ni archivo ni marca.
     assert!(!path.exists());
+    assert!(!path.with_added_extension("unfinished").exists());
 }
 
 #[test]

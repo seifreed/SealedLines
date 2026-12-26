@@ -88,22 +88,29 @@ fn write_guard_record(file: &Path, key: &str) -> Result<(), GuardUnsaved> {
     connection.close().map_err(unsaved)
 }
 
-/// Escribe el registro de guarda cifrado con `key` y sustituye el anterior de
-/// forma atómica.
-fn write_guard(store: &Path, key: &str) -> Result<(), GuardUnsaved> {
-    let parent = store.parent().ok_or(GuardUnsaved)?;
-    let name = guard_path(store);
+/// Un archivo temporal junto a `name` cuyo nombre empieza por el suyo y un
+/// punto: si el proceso muere antes de renombrarlo, el resto queda al alcance
+/// del borrado de pánico, que retira todo lo que lleva el nombre del almacén.
+fn temporary_beside(name: &Path) -> Result<tempfile::NamedTempFile, GuardUnsaved> {
+    let parent = name.parent().ok_or(GuardUnsaved)?;
     let prefix = format!(
         "{}.",
         name.file_name()
             .and_then(|n| n.to_str())
             .ok_or(GuardUnsaved)?
     );
-    // El prefijo deja cualquier resto al alcance del borrado de pánico.
-    let temporary = tempfile::Builder::new()
+    tempfile::Builder::new()
         .prefix(&prefix)
         .tempfile_in(parent)
-        .map_err(unsaved)?;
+        .map_err(unsaved)
+}
+
+/// Escribe el registro de guarda cifrado con `key` y sustituye el anterior de
+/// forma atómica.
+fn write_guard(store: &Path, key: &str) -> Result<(), GuardUnsaved> {
+    let parent = store.parent().ok_or(GuardUnsaved)?;
+    let name = guard_path(store);
+    let temporary = temporary_beside(&name)?;
     write_guard_record(temporary.path(), key)?;
     temporary.as_file().sync_all().map_err(unsaved)?;
     temporary.persist(&name).map_err(unsaved)?;
@@ -126,11 +133,10 @@ fn write_unopenable_guard(store: &Path) -> Result<(), GuardUnsaved> {
 pub(crate) fn ensure_guard(store: &Path) {
     let name = guard_path(store);
     if !std::fs::symlink_metadata(&name).is_ok_and(|m| m.file_type().is_file()) {
-        let _ = std::fs::remove_file(&name);
+        // Lo que haya en su sitio que no sea un archivo (un enlace, nada) lo
+        // sustituye el registro nuevo al renombrarse encima.
         let _ = write_unopenable_guard(store);
-        return;
-    }
-    if let Ok(file) = OpenOptions::new().write(true).open(&name) {
+    } else if let Ok(file) = OpenOptions::new().write(true).open(&name) {
         let _ = file.set_modified(SystemTime::now());
     }
 }
