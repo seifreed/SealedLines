@@ -155,3 +155,18 @@ fn draft_lines_are_numbered_in_order() {
     };
     assert_eq!(revealed(&lines), [1, 2, 3]);
 }
+
+/// Volver a la lista cierra el expediente que estaba abierto: borrar desde
+/// ahí no encuentra ninguno, y lo guardado sigue en la lista.
+#[test]
+fn returning_to_the_list_closes_the_open_case() {
+    let (mut desk, issued) = Desk::with_initial();
+    desk.open(DesktopMode::Source, &issued);
+    desk.run(Action::List(List { page: 0 }));
+    let refused = desk.attempt(Action::Delete(Delete { confirmed: true }));
+    assert_eq!(refused.error, Some(Refusal::NoCase));
+    let Screen::Cases { cases, .. } = desk.run(Action::List(List { page: 0 })).screen else {
+        panic!("Lista de expedientes")
+    };
+    assert_eq!(cases.len(), 1);
+}
