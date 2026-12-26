@@ -39,7 +39,7 @@ fn with_disclosures(source: &SourceCase, edit: impl Fn(&mut Vec<String>)) -> Vec
 /// Fuente v2 de tres mensajes tras `offset` posiciones de relleno, con la
 /// entrega inicial de su último mensaje.
 fn delivered_v2(offset: u16) -> SourceCase {
-    let mut source = source_v2(3, Some(offset));
+    let mut source = source_v2(3, offset);
     let last = source.position_of(3);
     let preview = source.preview_initial_now(&[last]).unwrap();
     source.decide_now(preview, APPROVE).unwrap();
@@ -158,6 +158,22 @@ fn stored_issuance_with_a_disclosure_outside_the_receipt_is_rejected() {
         let source = delivered_v2(offset);
         let bytes = with_disclosures(&source, |all| {
             all.push(disclosure(outside, "Texto ficticio"));
+        });
+        assert_restore_fails(&bytes, "disclosures", Error::Profile);
+    }
+}
+
+/// Una posición tiene una sola revelación. Con una segunda para la misma,
+/// esté antes o después de la auténtica, lo guardado no se restaura: da igual
+/// cuál de las dos se leyera, porque no se llega a usar ninguna.
+#[test]
+fn stored_issuance_with_two_disclosures_for_one_position_is_rejected() {
+    let (source, _, _) = delivered(3, &[3]);
+    for forged_first in [false, true] {
+        let bytes = with_disclosures(&source, |disclosures| {
+            let forged = disclosure(&claim_of(&disclosures[0]), "OTRO_TEXTO_SINTETICO");
+            let at = if forged_first { 0 } else { disclosures.len() };
+            disclosures.insert(at, forged);
         });
         assert_restore_fails(&bytes, "disclosures", Error::Profile);
     }

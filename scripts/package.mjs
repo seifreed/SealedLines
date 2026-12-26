@@ -1,6 +1,7 @@
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { withCargoJobs } from "./lib/cargo-jobs.mjs";
 import { sha256 } from "./lib/hash.mjs";
 import { formatJson } from "./lib/json.mjs";
 import { platformTag } from "./lib/platform.mjs";
@@ -44,7 +45,7 @@ const isDirty = (status) => status !== "" && status !== "false";
 function buildEnvironment(root, revision) {
   const cargoHome = process.env.CARGO_HOME ?? join(homedir(), ".cargo");
   return {
-    ...process.env,
+    ...withCargoJobs(),
     SEALEDLINES_REVISION: revision,
     SOURCE_DATE_EPOCH:
       process.env.SOURCE_DATE_EPOCH ??

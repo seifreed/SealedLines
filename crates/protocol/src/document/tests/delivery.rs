@@ -69,6 +69,29 @@ fn delivery_with_a_disclosure_above_its_limit_is_a_limit_error() {
     assert_delivery_rejected(&bytes, "PROTO_LIMIT", Some(DISCLOSURE_LIMIT), None);
 }
 
+/// Lo que rechaza un documento de dentro (el recibo, una revelación) consta
+/// una vez y lo dice ese documento: la entrega que lo lleva no lo repite.
+#[test]
+fn log_delivery_with_a_bad_receipt_or_disclosure_is_reported_once_by_the_inner_document() {
+    compile_schemas_outside_any_capture();
+    let encoded = |json: &str| BASE64_URL_SAFE_NO_PAD.encode(json);
+    let bad_receipt = with_presentation(|receipt, disclosures| {
+        let (_, rest) = receipt.split_once('.').unwrap();
+        format!("{}.{rest}~{disclosures}", encoded(r#"{"alg":"none"}"#))
+    });
+    let bad_disclosure = with_presentation(|receipt, disclosures| {
+        format!("{receipt}~{disclosures}{}~", encoded("[1]"))
+    });
+    for (bytes, kind) in [(bad_receipt, "header"), (bad_disclosure, "disclosure")] {
+        let (result, events) = capture(|| read_document(Document::Delivery, &bytes).map(|_| ()));
+        assert_eq!(result, Err(Error::Format), "{kind}");
+        let rejected = named(&events, "document.rejected");
+        assert_eq!(rejected.len(), 1, "{kind}: {rejected:?}");
+        assert_eq!(rejected[0]["kind"], kind);
+        assert_eq!(rejected[0]["reason"], "schema", "{kind}");
+    }
+}
+
 /// El esquema ya acota la presentación al mismo tamaño, así que por el camino
 /// normal el rechazo es de formato; la regla propia sigue ahí por si el
 /// esquema cambiara, y se comprueba directamente.
@@ -80,7 +103,7 @@ fn delivery_with_a_presentation_above_its_limit_is_rejected_twice_over() {
     });
     assert_delivery_rejected(&bytes, "PROTO_FORMAT", None, Some("schema"));
     let value: Value = serde_json::from_slice(&bytes).unwrap();
-    let rejection = super::super::delivery::validate(&value).err().unwrap();
+    let rejection = super::super::delivery::read(&value).err().unwrap();
     assert_eq!(rejection.error, Error::Limit);
     assert_eq!(rejection.limit, Some(PRESENTATION_LIMIT));
 }
@@ -90,7 +113,7 @@ fn delivery_with_a_presentation_above_its_limit_is_rejected_twice_over() {
 fn own_refusal(edit: impl Fn(&mut Value)) -> (Error, Option<usize>, Option<&'static str>) {
     let mut delivery = example();
     edit(&mut delivery);
-    let rejection = super::super::delivery::validate(&delivery).err().unwrap();
+    let rejection = super::super::delivery::read(&delivery).err().unwrap();
     (rejection.error, rejection.limit, rejection.reason)
 }
 

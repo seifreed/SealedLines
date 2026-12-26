@@ -52,7 +52,8 @@ impl OperationId {
 }
 
 /// Salida que una operación dejará fuera del almacén, para reservarla en la
-/// misma transacción que guarda el expediente.
+/// misma transacción que guarda el expediente. Si su identificador ya consta,
+/// el almacén conserva la que tenía (ver `SourceStore::save_source`).
 #[derive(Clone, Copy)]
 pub struct Reservation<'a> {
     /// Identificador de la salida dentro del expediente.

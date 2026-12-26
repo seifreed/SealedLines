@@ -66,12 +66,27 @@ fn imp04_identical_and_earlier_messages_stay_in_physical_order_with_a_warning() 
     let session = parse(
         "21/12/26, 9:15 - Iris: Igual\n21/12/26, 9:15 - Iris: Igual\n21/12/26, 8:00 - Álex: Antes\n",
     );
-    assert_eq!(session.records.len(), 3);
-    assert!(
-        session.records[2]
-            .warnings
-            .contains(&Warning::ClockBackwards)
+    // El orden es el del archivo: ni se agrupan los iguales ni se adelanta
+    // el que lleva una hora anterior.
+    let read: Vec<_> = session
+        .records
+        .iter()
+        .map(|record| (record.label.as_deref(), record.text.as_str()))
+        .collect();
+    assert_eq!(
+        read,
+        [
+            (Some("Iris"), "Igual"),
+            (Some("Iris"), "Igual"),
+            (Some("Álex"), "Antes")
+        ]
     );
+    let backwards: Vec<_> = session
+        .records
+        .iter()
+        .map(|record| record.warnings.contains(&Warning::ClockBackwards))
+        .collect();
+    assert_eq!(backwards, [false, false, true]);
 }
 
 #[test]

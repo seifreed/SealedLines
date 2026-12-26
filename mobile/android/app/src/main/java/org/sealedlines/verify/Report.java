@@ -72,27 +72,14 @@ final class Report {
 
     /** Respuesta del núcleo ya leída; lo que no se entiende entero es un rechazo. */
     static Report parse(String json) {
-        if (json == null) {
-            return rejected(UNREADABLE);
-        }
-        JSONObject parsed;
         try {
-            parsed = new JSONObject(json);
-        } catch (JSONException e) {
-            return rejected(UNREADABLE);
-        }
-        return from(parsed);
-    }
-
-    /** Veredicto ya separado de su JSON; `null` es un resultado ilegible. */
-    static Report from(JSONObject json) {
-        try {
-            return read(Fields.of(json));
-        } catch (Fields.Unreadable e) {
+            return read(Fields.of(json == null ? null : new JSONObject(json)));
+        } catch (JSONException | Fields.Unreadable e) {
             return rejected(UNREADABLE);
         }
     }
 
+    /** Veredicto dentro de otra respuesta del núcleo: el de una lectura completa. */
     static Report read(Fields fields) throws Fields.Unreadable {
         switch (fields.text("status")) {
             case "verified":

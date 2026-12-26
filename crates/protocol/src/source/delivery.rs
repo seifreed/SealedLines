@@ -1,10 +1,10 @@
 //! Entregas: presentación de las posiciones elegidas, firma y comprobación.
 use super::{LOG_TARGET, SourceCase};
 use crate::{
-    Envelope, Error, Operation, ViewerCase,
+    DeliveryKind, Envelope, Error, Operation,
     document::{answer_request, delivery_claims, delivery_envelope},
     format::{DELIVERY_TYPE, TYPE_HEADER, claim_name},
-    viewer::{DeliveryKind, Origin, verify, verify_initial_from},
+    viewer::Origin,
 };
 use affinidi_sd_jwt::{JwtSigner, Sha256Hasher, holder};
 use serde_json::{Value, json};
@@ -35,18 +35,10 @@ pub(super) enum Step {
     Presentation,
     /// Firmar la entrega.
     Sign,
-    /// Serializar el sobre.
-    Encode,
     /// Leer el sobre recién serializado.
     Envelope,
     /// Verificar la entrega con la clave del expediente.
     Verify,
-    /// Comparar lo verificado con lo pedido.
-    Selection,
-    /// La entrega completa, leída como la leería un destinatario.
-    Reverify,
-    /// Comparar lo leído con el tramo.
-    Compare,
 }
 
 impl Step {
@@ -55,24 +47,8 @@ impl Step {
         match self {
             Self::Presentation => "presentation",
             Self::Sign => "sign",
-            Self::Encode => "encode",
             Self::Envelope => "envelope",
-            Self::Verify | Self::Reverify => "verify",
-            Self::Selection => "selection",
-            Self::Compare => "compare",
-        }
-    }
-    /// Nombre del paso al restaurar un expediente guardado.
-    pub(super) fn restore_name(self) -> &'static str {
-        match self {
-            Self::Reverify => "self_check_verify",
-            Self::Compare => "self_check_compare",
-            Self::Presentation
-            | Self::Sign
-            | Self::Encode
-            | Self::Envelope
-            | Self::Verify
-            | Self::Selection => "self_check_delivery",
+            Self::Verify => "verify",
         }
     }
 }
@@ -121,18 +97,14 @@ impl SourceCase {
                 error
             })
     }
-    /// Firma la emisión completa y la lee como un destinatario: debe coincidir
-    /// con el tramo. No publica ni autoriza ninguna posición.
+    /// Firma la emisión completa y la comprueba como la comprobaría quien
+    /// la recibe. No publica ni autoriza ninguna posición. Lo que así se
+    /// lee es el tramo: los mensajes del expediente son los que se firmaron
+    /// o, en uno restaurado, los que se leyeron de ese mismo recibo.
     /// `origin` dice si lo que se comprueba se acaba de emitir o se guardó.
     pub(super) fn self_check(&self, positions: &[u16], origin: Origin) -> Result<(), Failure> {
-        let bytes = self.build_delivery(positions, None, Purpose::SelfCheck, origin)?;
-        let verified = verify_initial_from(&bytes, origin).map_err(failed(Step::Reverify))?;
-        let viewer = ViewerCase::open(verified);
-        if self.matches_viewer(&viewer) {
-            Ok(())
-        } else {
-            Err(failed(Step::Compare)(Error::Profile))
-        }
+        self.build_delivery(positions, None, Purpose::SelfCheck, origin)
+            .map(|_| ())
     }
     /// Firma y comprueba una entrega.
     fn build_delivery(
@@ -149,14 +121,13 @@ impl SourceCase {
             DeliveryKind::Initial
         };
         let envelope = self.sign_envelope(slots, request_id, kind.operation(), &presentation)?;
-        let bytes = serde_json::to_vec(&envelope)
-            .map_err(|_| Error::Format)
-            .map_err(failed(Step::Encode))?;
+        let bytes = envelope.to_string().into_bytes();
         let envelope = Envelope::read(&bytes).map_err(failed(Step::Envelope))?;
-        let verified = verify(&envelope, kind, &self.key, origin).map_err(failed(Step::Verify))?;
-        if verified.positions() != slots || verified.receipt_id() != self.receipt_id {
-            return Err(failed(Step::Selection)(Error::Profile));
-        }
+        // La verificación ya exige que las posiciones declaradas, que son
+        // `slots`, sean exactamente las reveladas, y que el recibo sea el de
+        // su identificador: no hay nada más que comparar después.
+        self.verify_own(&envelope, origin)
+            .map_err(failed(Step::Verify))?;
         // `positions` es el número de posiciones reveladas, nunca cuáles.
         tracing::debug!(
             target: LOG_TARGET,

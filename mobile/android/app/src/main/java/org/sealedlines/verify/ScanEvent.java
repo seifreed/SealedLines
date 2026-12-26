@@ -60,7 +60,8 @@ final class ScanEvent {
                 scan.only("status", "received", "total");
                 int received = scan.integer("received");
                 int total = scan.integer("total");
-                if (received < 0 || received > total) {
+                // Un envío tiene al menos una trama: «0 de 0» no es progreso de nada.
+                if (total < 1 || received < 0 || received > total) {
                     throw new Fields.Unreadable();
                 }
                 return new ScanEvent(Status.PARTIAL, received, total, "", null);

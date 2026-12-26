@@ -10,13 +10,13 @@ const DIRECTION_MARK: char = '\u{200e}';
 
 /// Líneas que la tabla debe traer de cada lista. Vaciarla o recortarla falla.
 const ROWS: [(&str, usize); 7] = [
-    ("whole", 101),
+    ("whole", 102),
     ("attached", 9),
     ("suffix", 8),
     ("location", 7),
     ("edited", 8),
-    ("no-barrier", 18),
-    ("no-edited", 5),
+    ("no-barrier", 19),
+    ("no-edited", 6),
 ];
 /// Listas cuyos marcadores impiden que el mensaje entre en un tramo.
 const BARRIERS: [&str; 4] = ["whole", "attached", "suffix", "location"];

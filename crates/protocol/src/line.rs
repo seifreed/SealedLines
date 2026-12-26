@@ -1,4 +1,21 @@
 //! Líneas de una conversación tal como viajan entre los módulos.
+use crate::limits::{ESCAPED_TEXT_LIMIT, TEXT_LIMIT};
+
+/// Comillas que encierran una cadena JSON.
+const JSON_QUOTES: usize = 2;
+
+/// Si un texto cabe en un mensaje emitido: en el límite del texto y, escrito
+/// como cadena JSON, en el de su revelación. Lo aplican por igual el
+/// importador, que no deja elegir el mensaje que no cabe, y la emisión, que
+/// lo rechaza como borrador: un texto que pasara lo primero y no lo segundo
+/// se firmaría en una revelación que nadie, ni quien la emite, puede leer.
+/// Lo escribe el mismo codificador que escribe la revelación, para medir lo
+/// que de verdad ocupa.
+pub(crate) fn text_fits(text: &str) -> bool {
+    text.len() <= TEXT_LIMIT
+        && serde_json::to_string(text)
+            .is_ok_and(|written| written.len() <= ESCAPED_TEXT_LIMIT + JSON_QUOTES)
+}
 
 /// Mensaje fijado por la fuente: alias del participante y texto. No conserva
 /// nada de la cabecera del archivo original: ni la fecha ni el nombre, que el
@@ -58,5 +75,31 @@ impl Operation {
         Self::ALL
             .into_iter()
             .find(|operation| operation.as_str() == name)
+    }
+}
+
+/// Clase de entrega: la inicial abre el expediente, una ampliación lo extiende.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeliveryKind {
+    /// Primera entrega de un recibo.
+    Initial,
+    /// Ampliación concedida a una petición.
+    Grant,
+}
+impl DeliveryKind {
+    /// Clase de entrega de una operación; una petición no es una entrega.
+    pub fn of(operation: Operation) -> Option<Self> {
+        match operation {
+            Operation::Initial => Some(Self::Initial),
+            Operation::Grant => Some(Self::Grant),
+            Operation::Request => None,
+        }
+    }
+    /// Operación del protocolo a la que corresponde.
+    pub fn operation(self) -> Operation {
+        match self {
+            Self::Initial => Operation::Initial,
+            Self::Grant => Operation::Grant,
+        }
     }
 }

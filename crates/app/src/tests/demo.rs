@@ -1,5 +1,6 @@
 //! Ejemplo ficticio: el guion que recorre, qué enseña en cada etapa y que
 //! las copias alteradas no cambian lo que el lector ve.
+use super::bench::revealed;
 use crate::{
     demo::{Demo, DemoError, Forgery, Instruments, Script, Stage, Step, Wording},
     policy::TICKET_LIFETIME,
@@ -7,7 +8,7 @@ use crate::{
 };
 use sealedlines_diagnostics::testing::{capture, named};
 use sealedlines_protocol::{
-    Decision, Envelope, Error, Operation, VisibleLine,
+    Decision, Envelope, Error, Operation,
     test_support::{SystemTimed as _, TestEntropy},
 };
 
@@ -54,17 +55,6 @@ fn check(demo: &mut Demo, clock: &FakeClock, forgery: Forgery) -> Result<(), Dem
         entropy: &mut TestEntropy,
     };
     demo.check(&mut tools, forgery)
-}
-
-/// Posiciones a la vista.
-fn revealed(lines: &[VisibleLine]) -> Vec<u16> {
-    lines
-        .iter()
-        .filter_map(|line| match line {
-            VisibleLine::Revealed { position, .. } => Some(*position),
-            VisibleLine::Private { .. } => None,
-        })
-        .collect()
 }
 
 #[test]
@@ -209,6 +199,25 @@ fn demo_reader_rejects_both_forgeries_and_keeps_what_it_saw() {
         assert_eq!(revealed(&demo.viewer().visible_lines()), before);
     }
     assert_eq!(demo.files().len(), 2);
+}
+
+/// Una entrega que el lector ya tiene no es una copia rechazada: la da por
+/// buena sin cambiar nada (`AlreadyApplied`). Presentada como falsificación,
+/// el ejemplo dice que el verificador la aceptó, aunque la lectura no cambie.
+#[test]
+fn demo_delivery_the_reader_already_holds_is_not_a_refused_copy() {
+    let (mut demo, clock) = started();
+    step(&mut demo, &clock, APPROVE).unwrap();
+    step(&mut demo, &clock, APPROVE).unwrap();
+    let before = revealed(&demo.viewer().visible_lines());
+    let held: Vec<Vec<u8>> = demo.files().into_iter().map(<[u8]>::to_vec).collect();
+    assert_eq!(held.len(), 2);
+    for delivery in held {
+        assert_eq!(demo.present(&delivery), Err(DemoError::VerifierAccepted));
+        assert_eq!(revealed(&demo.viewer().visible_lines()), before);
+    }
+    // Lo que no es ni un documento sí se rechaza, y nada cambia.
+    assert_eq!(demo.present(b"no es una entrega"), Ok(()));
 }
 
 /// Cada copia se rechaza por lo que es: la de otro recibo es una entrega

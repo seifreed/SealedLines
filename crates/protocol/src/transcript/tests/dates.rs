@@ -185,36 +185,22 @@ fn imp05_date_with_a_zero_field_is_rejected_when_read() {
         "0000/05/03, 10:00",
     ] {
         let text = format!("{header} - Ana: uno\n03/05/24, 10:01 - Luis: dos");
-        assert!(
-            matches!(
-                ImportSession::parse(text.as_bytes()),
-                Err(ImportError::Header)
-            ),
-            "{header}"
-        );
+        assert_header_rejected(&text, "date");
     }
 }
 
-/// Si el orden indicado diera una fecha imposible, la respuesta se rechaza
-/// entera: ni orden, ni revisión nueva, ni avisos a medias.
+/// La persona solo elige el orden cuando ningún campo del archivo pasa de
+/// 12, así que con cualquiera de los dos todas las fechas existen: las dos
+/// respuestas se aceptan, también en los días que no tienen todos los meses.
 #[test]
-fn imp21_answer_that_gives_an_impossible_date_changes_nothing() {
-    let mut session = parse(UNPROVEN);
-    // La lectura ya no deja pasar un campo a cero: se fuerza desde dentro.
-    session.records[1].stamp.as_mut().unwrap().first = 0;
-    let revision = session.revision;
-    assert!(matches!(
-        session.set_date_order(DateOrder::MonthDay),
-        Err(ImportError::Header)
-    ));
-    assert_eq!(session.date_order(), None);
-    assert!(!session.date_order_by_person());
-    assert_eq!(session.revision, revision);
-    assert!(session.records().iter().all(|r| r.warnings.is_empty()));
-    assert!(matches!(
-        session.review_range(1, 2),
-        Err(ImportError::DateOrder)
-    ));
+fn imp21_either_answer_gives_dates_that_exist() {
+    for order in [DateOrder::DayMonth, DateOrder::MonthDay] {
+        let mut session = parse("12/2/26, 9:15 - Iris: Uno\n2/12/26, 9:15 - Iris: Dos");
+        assert_eq!(session.date_order(), None);
+        assert_eq!(session.set_date_order(order), Ok(()));
+        assert_eq!(session.date_order(), Some(order));
+        assert!(session.review_range(1, 2).is_ok(), "{order:?}");
+    }
 }
 
 /// Un año de dos cifras es de este siglo: el cambio de año no es un reloj

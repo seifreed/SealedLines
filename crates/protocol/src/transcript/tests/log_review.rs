@@ -9,20 +9,27 @@ fn review_events() -> Vec<serde_json::Value> {
     let ((), events) = capture(|| {
         let mut session = parse(&text);
         session.review_range(2, 4).unwrap();
-        assert!(session.review_range(0, 0).is_err());
-        assert!(session.review_range(1, 27).is_err());
-        assert!(session.mark_barrier(0).is_err());
+        assert_eq!(session.review_range(0, 0).err(), Some(ImportError::Range));
+        assert_eq!(
+            session.review_range(1, 27).err(),
+            Some(ImportError::Participants)
+        );
+        assert_eq!(session.mark_barrier(0), Err(ImportError::Range));
         session.mark_barrier(27).unwrap();
         let stale = session.review_range(1, 2).unwrap();
         session.mark_barrier(26).unwrap();
-        assert!(
+        assert_eq!(
             session
                 .accept(&stale, crate::test_support::ALL_CONFIRMED)
-                .is_err()
+                .err(),
+            Some(ImportError::Review)
         );
         let mut session = parse(&text);
         let review = session.review_range(1, 2).unwrap();
-        assert!(session.accept(&review, WITHOUT_PARTICIPANTS,).is_err());
+        assert_eq!(
+            session.accept(&review, WITHOUT_PARTICIPANTS).err(),
+            Some(ImportError::Review)
+        );
         let mut session = parse(&text);
         let review = session.review_range(1, 5).unwrap();
         session

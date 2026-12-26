@@ -16,7 +16,7 @@ use super::{
     destination::{Asked, Unanswered, destination_taken},
 };
 use sealedlines_app::policy::Validity;
-use sealedlines_app::{self as app, OperationId, grant::RequestPreview};
+use sealedlines_app::{self as app, OperationId, cases::AnyCase, grant::RequestPreview};
 use sealedlines_protocol::{Decision, SourceCase, SourcePreview};
 
 /// Lo que emite `commit`: una entrega inicial revisada o una salida ya
@@ -114,25 +114,27 @@ impl Controller {
         };
         self.in_time(validity)?;
         let output = destination.output();
-        let result = match emission {
+        let (result, case): (_, AnyCase) = match emission {
             Emission::Initial { source, preview } => {
                 let (mut ports, drafting) = self.issuing()?;
-                app::initial::commit_initial(
+                let committed = app::initial::commit_initial(
                     &mut ports,
                     drafting,
                     *source,
                     preview,
                     output,
                     confirm_all,
-                )?
+                )?;
+                (committed.result, committed.case.into())
             }
             Emission::Retry { id, operation_id } => {
                 let (mut store, adapters) = self.any_store()?;
                 let mut ports = any_exchange(&mut store, adapters);
-                app::retry::retry_export(&mut ports, &id, &operation_id, output)?
+                let retried = app::retry::retry_export(&mut ports, &id, &operation_id, output)?;
+                (retried.result, retried.case)
             }
         };
-        self.finish_export(result)
+        self.finish_export(result, case)
     }
     /// Aplica la decisión de la fuente sobre la petición que enseñaba la
     /// vista que cita `decide`. Solo una concesión tiene salida, y solo
@@ -159,9 +161,9 @@ impl Controller {
             Decision::Deny => {
                 // La vista se acaba de canjear a tiempo y nada se pregunta
                 // entre medias: no hay vigencia que confirmar otra vez.
-                let result = app::grant::deny_request(&mut self.source_exchange()?, &id, preview)?;
+                let denied = app::grant::deny_request(&mut self.source_exchange()?, &id, preview)?;
                 decided(decision);
-                self.finish_export(result)?;
+                self.finish_export(denied.result, denied.case)?;
                 Ok(None)
             }
             Decision::Approve { confirm_all } => Ok(Some(Outgoing::Grant {
@@ -189,10 +191,10 @@ impl Controller {
         };
         self.in_time(validity)?;
         let ports = &mut self.source_exchange()?;
-        let result =
+        let granted =
             app::grant::grant_request(ports, &id, preview, confirm_all, destination.output())?;
         decided(Decision::Approve { confirm_all });
-        self.finish_export(result)
+        self.finish_export(granted.result, granted.case)
     }
     /// La concesión no llegó a tener destino: no se ha decidido nada. La
     /// petición revisada no está guardada en ningún sitio (solo en el

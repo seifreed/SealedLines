@@ -216,10 +216,11 @@ fn log_nested_rejection_is_reported_by_the_innermost_document() {
     envelope["delivery"] = compact.into();
     let bytes = serde_json::to_vec(&envelope).unwrap();
     let (result, events) = capture(|| read_document(Document::Envelope, &bytes).map(|_| ()));
-    assert!(result.is_err());
+    assert_eq!(result, Err(Error::Format));
     let rejected = named(&events, "document.rejected");
     assert_eq!(rejected.len(), 1);
     assert_eq!(rejected[0]["kind"], "header");
+    assert_eq!(rejected[0]["reason"], "schema");
     assert!(
         !serde_json::to_string(&events)
             .unwrap()
@@ -252,6 +253,52 @@ fn log_compact_with_a_fourth_segment_is_rejected_naming_the_segments() {
     assert_eq!(events[0]["kind"], "compact");
     assert_eq!(events[0]["reason"], "segments");
     assert_eq!(events[0]["bytes"], extended.len());
+}
+/// El borde está en el tercer separador: con dos hay tres segmentos, aunque
+/// estén vacíos, y lo que se rechaza es lo que traen; con tres ya sobra uno.
+/// Da igual cuántos más vengan detrás: un texto hecho solo de separadores se
+/// rechaza por lo mismo que el que trae uno de más.
+#[test]
+fn log_compact_made_of_separators_is_rejected_for_its_segments_from_the_third() {
+    let (result, events) = capture(|| read_compact("..").map(|_| ()));
+    assert_eq!(result, Err(Error::Format));
+    assert_eq!(events.len(), 1);
+    assert_ne!(events[0]["reason"], "segments");
+    for separators in [3, 4, 1 << 16] {
+        let compact = ".".repeat(separators);
+        let (result, events) = capture(|| read_compact(&compact).map(|_| ()));
+        assert_eq!(result, Err(Error::Format), "{separators}");
+        assert_eq!(events.len(), 1, "{separators}");
+        assert_eq!(events[0]["kind"], "compact");
+        assert_eq!(events[0]["reason"], "segments", "{separators}");
+        assert_eq!(events[0]["bytes"], separators);
+    }
+}
+/// Los límites de un JWS compacto y de su cabecera, y el tamaño que queda en
+/// el registro, cuentan bytes. Lo guardado puede no ser ASCII: con letras de
+/// dos bytes, lo que pasa del límite en bytes sin pasarlo en caracteres se
+/// rechaza por su tamaño, no por lo que venga después.
+#[test]
+fn log_compact_limits_and_logged_size_count_bytes() {
+    use crate::limits::{DELIVERY_LIMIT, ENCODED_HEADER_LIMIT};
+    let signature = BASE64_URL_SAFE_NO_PAD.encode([0; 64]);
+    let whole = "é".repeat(DELIVERY_LIMIT / 2 + 1);
+    let header = format!(
+        "{}.e30.{signature}",
+        "é".repeat(ENCODED_HEADER_LIMIT / 2 + 1)
+    );
+    for (compact, limit) in [
+        (whole.as_str(), DELIVERY_LIMIT),
+        (header.as_str(), ENCODED_HEADER_LIMIT),
+    ] {
+        assert!(compact.chars().count() <= limit && compact.len() > limit);
+        let (result, events) = capture(|| read_compact(compact).map(|_| ()));
+        assert_eq!(result, Err(Error::Limit), "{limit}");
+        assert_eq!(events.len(), 1, "{limit}");
+        assert_eq!(events[0]["kind"], "compact");
+        assert_eq!(events[0]["limit"], limit);
+        assert_eq!(events[0]["bytes"], compact.len());
+    }
 }
 #[test]
 fn log_valid_documents_only_at_trace_and_never_per_disclosure() {

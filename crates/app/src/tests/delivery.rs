@@ -122,7 +122,7 @@ fn delivery_initial_reopened_after_comparing_keeps_the_comparison() {
     let (_, _) = open_and_accept(&mut store, &bytes);
     let id = open_delivery(&store, &bytes).receipt_id().to_owned();
     assert_eq!(
-        compare_receipt(&mut store, &id, &id).unwrap(),
+        compare_receipt(&mut store, &id, &id).unwrap().result,
         Comparison::Matched
     );
     let (again, _) = open_and_accept(&mut store, &bytes);

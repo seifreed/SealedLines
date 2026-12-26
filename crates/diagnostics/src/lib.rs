@@ -94,7 +94,8 @@ impl Drop for Guard {
 }
 
 fn stderr_sink(format: Format) -> Sink {
-    Sink::new(format, |line| io::stderr().lock().write_all(line))
+    // `write_all` toma el candado de stderr para la línea entera.
+    Sink::new(format, |line| io::stderr().write_all(line))
 }
 
 fn file_sink(directory: &Path, max_files: usize) -> io::Result<(Sink, WorkerGuard)> {

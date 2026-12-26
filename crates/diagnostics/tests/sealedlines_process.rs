@@ -15,17 +15,26 @@ type Checked<T = ()> = Result<T, Box<dyn std::error::Error>>;
 const SECRET: &str = "CONTENIDO_PRIVADO_DEL_FALLO";
 
 /// Archivos de días pasados, para que la retención tenga algo que borrar.
+///
+/// La retención ordena por instante de creación, no por nombre, y en Linux
+/// ese instante avanza a saltos de hasta 10 ms: sin la pausa, varios archivos
+/// nacen en el mismo y cuáles sobreviven queda al azar.
 fn seed_old_files(directory: &Path) -> Checked {
     for day in 1..=6 {
         fs::write(
             directory.join(format!("sealedlines.2020-01-0{day}.jsonl")),
             "{}\n",
         )?;
+        std::thread::sleep(std::time::Duration::from_millis(20));
     }
     Ok(())
 }
 
 /// Comprueba la retención y devuelve el nombre del archivo vigente.
+///
+/// De los seis archivos sembrados quedan los dos más recientes, y con ellos el
+/// de hoy: tres en total, ni uno más (no se retiene de más) ni uno menos (no
+/// se borra lo que la retención permite conservar).
 fn retained_current_file(directory: &Path) -> Checked<String> {
     let mut files = Vec::new();
     for entry in fs::read_dir(directory)? {
@@ -33,13 +42,11 @@ fn retained_current_file(directory: &Path) -> Checked<String> {
         files.push(name.map_err(|_| "nombre de archivo no UTF-8")?);
     }
     files.sort();
-    assert!(files.len() <= 3, "retención de 3 archivos: {files:?}");
-    let current = files.last().ok_or("no queda ningún archivo")?;
-    assert!(current.starts_with("sealedlines.") && current.ends_with(".jsonl"));
-    assert!(
-        !current.contains("2020-01"),
-        "el archivo vigente es el de hoy: {files:?}"
-    );
+    let [older, newer, current] = files.as_slice() else {
+        return Err(format!("retención de 3 archivos: {files:?}").into());
+    };
+    assert_eq!(older, "sealedlines.2020-01-05.jsonl");
+    assert_eq!(newer, "sealedlines.2020-01-06.jsonl");
     assert!(
         is_dated(current),
         "el archivo vigente lleva su fecha: {current}"

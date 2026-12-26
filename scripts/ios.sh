@@ -151,11 +151,20 @@ release_simulator() {
 trap release_simulator EXIT
 trap 'exit 1' HUP INT TERM
 if [ -z "$simulator" ]; then
-  # El modelo de iPhone más reciente que conoce este Xcode, con el sistema más
-  # reciente instalado que admita (lo elige `simctl`).
-  model=$(xcrun simctl list devicetypes | sed -n 's/^iPhone.*(\(com\.apple\.CoreSimulator\.SimDeviceType\.[^)]*\))$/\1/p' | head -n 1)
-  [ -n "$model" ] || fail "Este Xcode no ofrece ningún modelo de iPhone para el simulador."
-  created=$(xcrun simctl create "SealedLinesVerify-$$" "$model") ||
+  # El sistema de iOS más reciente que deje crear un simulador, con el modelo
+  # de iPhone más reciente que ese sistema admita. Un sistema puede figurar
+  # instalado y no dejar crear ninguno (su imagen no está montada), y un
+  # modelo nuevo no existe en un sistema anterior: se prueban en orden.
+  models=$(xcrun simctl list devicetypes | sed -n 's/^iPhone.*(\(com\.apple\.CoreSimulator\.SimDeviceType\.[^)]*\))$/\1/p')
+  [ -n "$models" ] || fail "Este Xcode no ofrece ningún modelo de iPhone para el simulador."
+  runtimes=$(xcrun simctl list runtimes | sed -n 's/^iOS .* - \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-[^ ]*\).*$/\1/p' | sort -r)
+  for runtime in $runtimes; do
+    for model in $models; do
+      created=$(xcrun simctl create "SealedLinesVerify-$$" "$model" "$runtime" 2>/dev/null) && break 2
+      created=
+    done
+  done
+  [ -n "$created" ] ||
     fail "No se pudo crear el simulador. Instala un sistema de iOS en Xcode > Settings > Components."
   simulator=$created
 fi

@@ -1,8 +1,8 @@
 //! Ampliación sobre almacenes en memoria: la fuente revisa, concede o
 //! deniega; el lector comprueba la ampliación y la incorpora.
-use super::desk::Desk;
+use super::{bench::Resolved as _, desk::Desk};
 use crate::{
-    ExportResult, Output,
+    ExportResult, Output, VaultError,
     grant::{check_decision, deny_request, grant_request},
     import::DeliveryKind,
     policy::TICKET_LIFETIME,
@@ -60,7 +60,7 @@ fn grant_denied_reserves_nothing_and_is_remembered() {
     let reviewed = desk.review(&request);
     assert!(!reviewed.preview.previously_denied());
     let id = desk.id.clone();
-    let result = deny_request(&mut desk.source_ports(), &id, reviewed.preview);
+    let result = deny_request(&mut desk.source_ports(), &id, reviewed.preview).resolved();
     assert_eq!(result, Ok(ExportResult::Denied));
     // Solo consta la entrega inicial: denegar no produce ninguna salida.
     assert_eq!(desk.source.outputs(&id).unwrap().len(), 1);
@@ -105,6 +105,7 @@ fn grant_opened_by_the_viewer_is_one_debug_event() {
     assert_eq!(previewed.len(), 1);
     assert_eq!(previewed[0]["level"], "DEBUG");
     assert_eq!(previewed[0]["result"], "applied");
+    assert_eq!(previewed[0]["bytes"], grant.len());
     assert!(
         events
             .iter()
@@ -127,9 +128,13 @@ fn grant_with_a_stale_review_signs_and_reserves_nothing() {
         reviewed.preview,
         false,
         output,
-    );
+    )
+    .resolved();
     assert_eq!(result, Err(Error::StalePreview.into()));
-    assert!(desk.source.reserved(&id, &operation_id).is_err());
+    assert_eq!(
+        desk.source.reserved(&id, &operation_id).err(),
+        Some(VaultError::Open)
+    );
     assert_eq!(desk.files.contents(Path::new(GRANT)), None);
 }
 
@@ -146,7 +151,8 @@ fn grant_shown_as_codes_is_reserved_and_writes_no_file() {
         reviewed.preview,
         false,
         Output::Codes,
-    );
+    )
+    .resolved();
     assert_eq!(
         result,
         Ok(ExportResult::Reserved {

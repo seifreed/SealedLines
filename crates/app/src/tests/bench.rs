@@ -1,13 +1,16 @@
 //! Banco de los casos de uso de la fuente: almacén, archivos y reloj, todo en memoria.
 use crate::{
     AppError, ExportResult, Mode, OperationId, Output, ReservedOutput,
+    cases::Outcome,
     drafting::Drafting,
     initial::{commit_initial, preview_initial},
     ports::{AnyStore, Exchange, SourceStore},
     retry::retry_export,
     test_support::{FakeClock, MemoryFiles, MemoryStore},
 };
-use sealedlines_protocol::{FrozenLine, SourceCase, SourcePreview, test_support::TestEntropy};
+use sealedlines_protocol::{
+    FrozenLine, SourceCase, SourcePreview, VisibleLine, test_support::TestEntropy,
+};
 use std::path::Path;
 
 /// Almacén de la fuente, archivos y reloj, todo en memoria.
@@ -16,6 +19,16 @@ pub(super) struct Bench {
     pub(super) files: MemoryFiles,
     pub(super) clock: FakeClock,
     pub(super) entropy: TestEntropy,
+}
+/// Posiciones a la vista de un tramo.
+pub(super) fn revealed(lines: &[VisibleLine]) -> Vec<u16> {
+    lines
+        .iter()
+        .filter_map(|line| match line {
+            VisibleLine::Revealed { position, .. } => Some(*position),
+            VisibleLine::Private { .. } => None,
+        })
+        .collect()
 }
 /// Borrador ficticio de tres mensajes.
 pub(super) fn three_lines() -> Vec<FrozenLine> {
@@ -52,6 +65,20 @@ impl Bench {
         let label = "Destino ficticio".into();
         preview_initial(&mut self.ports(), three_lines(), label, &[3])
     }
+    /// Borrador ficticio de cuarenta mensajes con el texto más largo que se
+    /// admite, con la vista de entregarlos todos: una entrega que no cabe en
+    /// un envío por códigos.
+    pub(super) fn reviewed_beyond_codes(&mut self) -> (SourceCase, SourcePreview) {
+        let draft = (0..40)
+            .map(|_| FrozenLine {
+                alias: "A".into(),
+                text: "x".repeat(sealedlines_protocol::TEXT_LIMIT),
+            })
+            .collect();
+        let chosen: Vec<u16> = (1..=40).collect();
+        let label = "Destino ficticio".into();
+        preview_initial(&mut self.ports(), draft, label, &chosen).unwrap()
+    }
     /// Emite la entrega inicial hacia `path`.
     pub(super) fn commit(&mut self, path: &Path) -> ExportResult {
         let (source, preview) = self.reviewed();
@@ -76,6 +103,7 @@ impl Bench {
             output,
             confirm_all,
         )
+        .resolved()
     }
     pub(super) fn retry(&mut self, id: &str, path: &Path) -> ExportResult {
         let mut ports = Exchange {
@@ -84,7 +112,20 @@ impl Bench {
             clock: &self.clock,
             entropy: &mut self.entropy,
         };
-        retry_export(&mut ports, id, &OperationId::initial(), Output::File(path)).unwrap()
+        retry_export(&mut ports, id, &OperationId::initial(), Output::File(path))
+            .resolved()
+            .unwrap()
+    }
+}
+/// Lo que resuelve un caso de uso, sin el expediente que devuelve con ello:
+/// la mayoría de las pruebas solo miran el resultado.
+pub(super) trait Resolved<R> {
+    /// El resultado, o el rechazo.
+    fn resolved(self) -> Result<R, AppError>;
+}
+impl<C, R> Resolved<R> for Result<Outcome<C, R>, AppError> {
+    fn resolved(self) -> Result<R, AppError> {
+        self.map(|outcome| outcome.result)
     }
 }
 pub(super) fn pending_id(result: ExportResult) -> String {

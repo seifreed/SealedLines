@@ -22,7 +22,7 @@ fn assert_version_rejected(bytes: &[u8]) {
 
 /// Una fuente de cada versión con la versión que no es la suya.
 fn sources_with_the_other_version() -> [(SourceCase, u16); 2] {
-    [(source(3), 2), (source_v2(3, Some(0)), 1)]
+    [(source(3), 2), (source_v2(3, 0), 1)]
 }
 
 #[test]
@@ -46,7 +46,7 @@ fn v2_delivery_declaring_another_version_than_its_receipt_is_rejected() {
         delivery["v"] = other.into();
         let outer = resign(source, "sealedlines-delivery+jwt", &delivery);
         let bytes = serde_json::to_vec(
-            &json!({"v":other,"kind":"initial","key":source.key,"delivery":outer}),
+            &json!({"v":other,"kind":"initial","key":source.key.jwk(),"delivery":outer}),
         )
         .unwrap();
         assert_version_rejected(&bytes);
@@ -69,7 +69,8 @@ fn v2_receipt_whose_size_is_not_a_bucket_is_rejected_with_valid_signatures() {
     delivery["presentation"] = format!("{receipt}~{disclosures}").into();
     let outer = resign(&v1, "sealedlines-delivery+jwt", &delivery);
     let bytes =
-        serde_json::to_vec(&json!({"v":2,"kind":"initial","key":v1.key,"delivery":outer})).unwrap();
+        serde_json::to_vec(&json!({"v":2,"kind":"initial","key":v1.key.jwk(),"delivery":outer}))
+            .unwrap();
     assert!(matches!(verify_initial(&bytes), Err(Error::Format)));
 }
 
@@ -91,7 +92,7 @@ fn v2_request_has_no_version_two_and_future_versions_stay_out() {
 #[test]
 fn initial_delivery_of_a_v2_receipt_is_not_incorporated_into_a_v1_case() {
     let initial = source(3).delivery(&[3], None).unwrap();
-    let v2 = source_v2(3, Some(0));
+    let v2 = source_v2(3, 0);
     // Es otro recibo: un expediente no cambia de recibo ni de versión.
     let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap());
     let other = v2.delivery(&[3], None).unwrap();

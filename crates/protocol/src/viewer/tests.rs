@@ -1,7 +1,9 @@
 //! Pruebas del visor. Aquí queda lo que comparten; cada tema tiene su archivo.
 use super::*;
+use crate::Operation;
 use crate::test_support::{Document, FormatVersion as _, read_compact, read_document};
 use sealedlines_diagnostics::testing::{capture, named};
+use serde_json::Value;
 
 const INITIAL: &[u8] = include_bytes!("../../../../examples/interop/01-inicial.slines");
 const GRANT: &[u8] = include_bytes!("../../../../examples/interop/03-ampliacion.slines");
@@ -21,13 +23,36 @@ fn case() -> ViewerCase {
 /// ampliación del ejemplo le corresponde.
 fn case_awaiting_grant() -> ViewerCase {
     let mut case = case();
-    case.pending.insert(example_request_id(), 2);
+    request_as_in(&mut case, REQUEST);
     case
 }
-/// Identificador de la petición del ejemplo.
-fn example_request_id() -> String {
-    let request = read_document(Document::Envelope, REQUEST).unwrap();
-    request["requestId"].as_str().unwrap().into()
+/// Fuente de azar que entrega unos bytes ya escritos y después falla: con
+/// ella una operación repite, paso a paso, lo que hizo con ese mismo azar.
+struct Replayed(Vec<u8>);
+impl crate::Entropy for Replayed {
+    fn fill(&mut self, bytes: &mut [u8]) -> Result<(), crate::EntropyUnavailable> {
+        if self.0.len() < bytes.len() {
+            return Err(crate::EntropyUnavailable);
+        }
+        let rest = self.0.split_off(bytes.len());
+        bytes.copy_from_slice(&self.0);
+        self.0 = rest;
+        Ok(())
+    }
+}
+/// Hace en `case` la petición de un ejemplo como la hace la aplicación, con
+/// [`ViewerCase::make_request`] y el azar del que salió su identificador, y
+/// devuelve sus bytes. El expediente queda en un estado que la API produce,
+/// y la petición creada es, campo a campo, la del ejemplo.
+fn request_as_in(case: &mut ViewerCase, example: &[u8]) -> Vec<u8> {
+    let example = read_document(Document::Envelope, example).unwrap();
+    let id = uuid::Uuid::parse_str(example["requestId"].as_str().unwrap()).unwrap();
+    let mut entropy = Replayed(id.as_bytes().to_vec());
+    let made = case
+        .make_request(position(&example["slot"]), &mut entropy)
+        .unwrap();
+    assert_eq!(read_document(Document::Envelope, &made).unwrap(), example);
+    made
 }
 /// La entrega inicial con una posición cambiada después de firmar.
 fn tampered() -> Vec<u8> {
@@ -69,6 +94,7 @@ fn quiet_above_debug(events: &[Value]) -> bool {
 }
 
 mod deliveries;
+mod forged;
 mod guards;
 mod interop;
 mod log_incorporate;

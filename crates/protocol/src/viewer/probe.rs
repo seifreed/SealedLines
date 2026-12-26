@@ -2,42 +2,24 @@
 //! necesita. Solo existe con la característica `testing`.
 use super::{VerifiedDelivery, VerifiedInitial, ViewerCase};
 use crate::{
-    document::{DeliveryClaims, read_compact},
+    document::{read_compact, read_delivery, read_receipt},
     format,
-    limits::{FIRST_FORMAT_VERSION, PADDED_FORMAT_VERSION},
     test_support::FormatVersion,
 };
-use serde_json::Value;
 
-/// Separador entre el recibo y las revelaciones de una presentación SD-JWT.
-const PRESENTATION_SEPARATOR: char = '~';
-
-/// Contenido firmado de un JWS compacto que ya se verificó.
-fn signed(compact: &str) -> Option<Value> {
-    let (_, payload) = read_compact(compact).ok()?;
-    serde_json::from_slice(&payload).ok()
-}
-
-/// Versión de formato que declara el recibo de una entrega ya verificada:
-/// la segunda si lo dice, la primera en cualquier otro caso. `delivery` es
-/// el JWS compacto de la entrega; el recibo viaja en su presentación.
+/// Versión de formato que declara el recibo de una entrega ya verificada.
+/// `delivery` es el JWS compacto de la entrega; el recibo viaja en su
+/// presentación. Lo verificado se lee siempre: si no se leyera, la versión
+/// sería cero, que no es ninguna.
 fn receipt_version(delivery: &str) -> u8 {
-    let declared = signed(delivery)
-        .and_then(|delivery| {
-            let claims = DeliveryClaims(&delivery);
-            signed(
-                claims
-                    .presentation()?
-                    .split(PRESENTATION_SEPARATOR)
-                    .next()?,
-            )
-        })
-        .and_then(|receipt| receipt.get(format::VERSION).and_then(format::version));
-    if declared == Some(PADDED_FORMAT_VERSION) {
-        PADDED_FORMAT_VERSION
-    } else {
-        FIRST_FORMAT_VERSION
-    }
+    let declared = || {
+        let (_, payload) = read_compact(delivery).ok()?;
+        let delivery = read_delivery(&payload).ok()?;
+        let (_, payload) =
+            read_compact(format::presentation_receipt(&delivery.presentation)).ok()?;
+        Some(read_receipt(&payload).ok()?.version)
+    };
+    declared().unwrap_or_default()
 }
 
 impl FormatVersion for VerifiedDelivery {

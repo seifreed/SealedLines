@@ -1,21 +1,19 @@
 //! Instantánea del expediente: lo que guarda el almacén cifrado y la
 //! verificación completa con la que se recupera.
-use super::{LOG_TARGET, Signer, SourceCase, label_is_valid, public_jwk};
+use super::{LOG_TARGET, Signer, SourceCase, label_is_valid, public_key};
 use crate::{
-    Envelope, Error, FrozenLine, Operation,
+    DeliveryKind, Envelope, Error, FrozenLine, Operation,
     document::{
-        DeliveryClaims, Document, delivery_claims, read_compact, read_document, request_envelope,
-        stored_text,
+        Document, PublicKey, delivery_claims, read_compact, read_delivery, read_document,
+        read_receipt, request_envelope, stored_text,
     },
     format,
     limits::{FIRST_FORMAT_VERSION, REQUEST_FORMAT_VERSION},
-    viewer::{DeliveryKind, Origin, verify, verify_initial_from},
+    viewer::{Origin, Receipts, verify, verify_initial_from},
 };
 use affinidi_sd_jwt::{SdHasher, SdJwt, Sha256Hasher};
-use jsonwebtoken::EncodingKey;
 use p256::{SecretKey, pkcs8::DecodePrivateKey};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
@@ -54,10 +52,18 @@ struct Span {
     positions: Vec<u16>,
 }
 
+/// Lo que la restauración lleva visto de las entregas guardadas.
+struct Seen {
+    /// Posiciones que ya expuso alguna.
+    exposed: BTreeSet<u16>,
+    /// Recibo que ya se comprobó.
+    receipts: Receipts,
+}
+
 /// Lo que debe cumplir cada ampliación guardada.
 struct GrantCheck<'a> {
     /// Clave pública del expediente.
-    key: &'a Value,
+    key: &'a PublicKey,
     /// Recibo del expediente.
     receipt_id: &'a str,
     /// Posición que pidió cada petición.
@@ -100,25 +106,27 @@ impl SourceCase {
     pub fn restore(bytes: &[u8]) -> Result<Self, Error> {
         let snapshot = read_snapshot(bytes)?;
         let key = restore_key(&snapshot.private_der)?;
-        let receipt = read_receipt(&snapshot.full)?;
+        let receipt = stored_receipt(&snapshot.full)?;
         let Span { offset, positions } = real_span(&receipt)?;
-        check_structure(&receipt, &positions, &snapshot.full)?;
-        let lines = restore_lines(&receipt.full, &positions)?;
-        let (initial, mut exposed) = restore_initial(snapshot.initial, &receipt.id)?;
+        let lines = signed_lines(&receipt, &positions, &snapshot.full)?;
+        // El recibo, que llevan todas las entregas guardadas, se comprueba
+        // una vez con cada clave mientras sea el mismo byte a byte.
+        let mut receipts = Receipts::default();
+        let (initial, exposed) = restore_initial(snapshot.initial, &receipt.id, &mut receipts)?;
         let check = GrantCheck {
             key: &key,
             receipt_id: &receipt.id,
             history: &snapshot.request_history,
         };
-        let grants = restore_grants(snapshot.grants, &check, &mut exposed)?;
+        let mut seen = Seen { exposed, receipts };
+        let grants = restore_grants(snapshot.grants, &check, &mut seen)?;
+        let exposed = seen.exposed;
         check_denied(&snapshot.denied, receipt.total)?;
         check_history(&snapshot.request_history, &receipt)?;
         let result = Self {
             label: snapshot.label.to_string(),
             lines,
-            signer: Signer {
-                key: EncodingKey::from_ec_der(&snapshot.private_der),
-            },
+            signer: Signer::new(&snapshot.private_der),
             key,
             full: receipt.full,
             receipt_id: receipt.id,
@@ -134,7 +142,7 @@ impl SourceCase {
         };
         result
             .self_check(&positions, Origin::Stored)
-            .map_err(|failure| restore_failed(failure.step.restore_name(), failure.error))?;
+            .map_err(|failure| restore_failed("self_check_delivery", failure.error))?;
         tracing::debug!(
             target: LOG_TARGET,
             event_name = "case.restored",
@@ -164,40 +172,27 @@ fn read_snapshot(bytes: &[u8]) -> Result<Snapshot, Error> {
 }
 
 /// Clave pública que corresponde a la clave privada guardada.
-fn restore_key(private_der: &[u8]) -> Result<Value, Error> {
+fn restore_key(private_der: &[u8]) -> Result<PublicKey, Error> {
     let secret = SecretKey::from_pkcs8_der(private_der)
         .map_err(|_| restore_failed("private_key", Error::Profile))?;
-    Ok(public_jwk(&secret))
+    Ok(public_key(&secret))
 }
 
 /// Lee el recibo de la emisión completa guardada.
-fn read_receipt(full: &str) -> Result<Receipt, Error> {
+fn stored_receipt(full: &str) -> Result<Receipt, Error> {
     // El recibo es lo que precede a la primera revelación.
-    let compact = full.split_once('~').map_or(full, |(receipt, _)| receipt);
+    let compact = format::presentation_receipt(full);
     let (_, payload) = read_compact(compact).map_err(|e| restore_failed("receipt_compact", e))?;
-    let payload = read_document(Document::Receipt, &payload)
-        .map_err(|e| restore_failed("receipt_document", e))?;
-    let (total, version) = declared_shape(&payload)?;
+    let shape = read_receipt(&payload).map_err(|e| restore_failed("receipt_document", e))?;
     let id = Sha256Hasher.hash_b64(compact.as_bytes());
     let full =
         SdJwt::parse(full, &Sha256Hasher).map_err(|_| restore_failed("sd_jwt", Error::Profile))?;
     Ok(Receipt {
-        total,
-        version,
+        total: shape.total,
+        version: shape.version,
         id,
         full,
     })
-}
-
-/// Posiciones y versión que declara un recibo. El esquema ya exige las dos.
-fn declared_shape(payload: &Value) -> Result<(u16, u8), Error> {
-    let total = format::receipt_total(payload)
-        .ok_or_else(|| restore_failed("receipt_count", Error::Profile))?;
-    let version = payload
-        .get(format::VERSION)
-        .and_then(format::version)
-        .ok_or_else(|| restore_failed("receipt_version", Error::Profile))?;
-    Ok((total, version))
 }
 
 /// El tramo real son las posiciones con revelación: todas en la v1 y un
@@ -228,8 +223,14 @@ fn real_span(receipt: &Receipt) -> Result<Span, Error> {
     })
 }
 
-/// La emisión completa tiene la forma de una entrega inicial válida.
-fn check_structure(receipt: &Receipt, positions: &[u16], full: &str) -> Result<(), Error> {
+/// Mensajes del tramo, en el orden de sus posiciones. La emisión completa
+/// debe tener la forma de una entrega inicial válida de todo el tramo, y de
+/// esa misma lectura salen los mensajes: cada revelación ya trae el suyo.
+fn signed_lines(
+    receipt: &Receipt,
+    positions: &[u16],
+    full: &str,
+) -> Result<Vec<FrozenLine>, Error> {
     let structural = delivery_claims(
         receipt.version,
         Operation::Initial,
@@ -238,40 +239,23 @@ fn check_structure(receipt: &Receipt, positions: &[u16], full: &str) -> Result<(
         full,
     )
     .to_string();
-    read_document(Document::Delivery, structural.as_bytes())
-        .map(|_| ())
-        .map_err(|e| restore_failed("structure", e))
-}
-
-/// Mensajes del tramo, tomados de las revelaciones del recibo.
-fn restore_lines(full: &SdJwt, positions: &[u16]) -> Result<Vec<FrozenLine>, Error> {
-    let missing = || restore_failed("disclosures", Error::Profile);
-    let mut lines = Vec::new();
-    for &position in positions {
-        let name = format::claim_name(position);
-        let disclosure = full
-            .disclosures
-            .iter()
-            .find(|d| d.claim_name.as_deref() == Some(&name))
-            .ok_or_else(missing)?;
-        let (alias, text) = format::line(&disclosure.claim_value).ok_or_else(missing)?;
-        lines.push(FrozenLine {
-            alias: alias.into(),
-            text: text.into(),
-        });
-    }
-    Ok(lines)
+    let mut disclosed = read_delivery(structural.as_bytes())
+        .map_err(|e| restore_failed("structure", e))?
+        .disclosed;
+    disclosed.sort_by_key(|(position, _)| *position);
+    Ok(disclosed.into_iter().map(|(_, line)| line).collect())
 }
 
 /// Entrega inicial guardada y las posiciones que expuso.
 fn restore_initial(
     stored: Option<String>,
     receipt_id: &str,
+    receipts: &mut Receipts,
 ) -> Result<(Vec<u8>, BTreeSet<u16>), Error> {
     let initial = stored
         .ok_or_else(|| restore_failed("initial_missing", Error::UnknownReceipt))?
         .into_bytes();
-    let first = verify_initial_from(&initial, Origin::Stored)
+    let first = verify_initial_from(&initial, Origin::Stored, receipts)
         .map_err(|e| restore_failed("initial_verify", e))?;
     if first.receipt_id() != receipt_id {
         return Err(restore_failed("initial_receipt", Error::ReceiptConflict));
@@ -279,20 +263,21 @@ fn restore_initial(
     Ok((initial, first.positions().into_iter().collect()))
 }
 
-/// Ampliaciones guardadas: cada una se verifica y suma su posición a `exposed`.
+/// Ampliaciones guardadas: cada una se verifica y suma su posición a las
+/// expuestas.
 fn restore_grants(
     stored: BTreeMap<String, String>,
     check: &GrantCheck<'_>,
-    exposed: &mut BTreeSet<u16>,
+    seen: &mut Seen,
 ) -> Result<BTreeMap<String, Vec<u8>>, Error> {
     let mut grants = BTreeMap::new();
     for (id, text) in stored {
         let bytes = text.into_bytes();
-        for position in granted_positions(&id, &bytes, check)? {
+        for position in granted_positions(&id, &bytes, check, &mut seen.receipts)? {
             if check.history.get(&id) != Some(&position) {
                 return Err(restore_failed("grant_history", Error::RequestMismatch));
             }
-            if !exposed.insert(position) {
+            if !seen.exposed.insert(position) {
                 return Err(restore_failed("grant_duplicate", Error::AlreadyExposed));
             }
         }
@@ -302,18 +287,24 @@ fn restore_grants(
 }
 
 /// Posiciones de una ampliación firmada por este expediente para la petición `id`.
-fn granted_positions(id: &str, bytes: &[u8], check: &GrantCheck<'_>) -> Result<Vec<u16>, Error> {
+fn granted_positions(
+    id: &str,
+    bytes: &[u8],
+    check: &GrantCheck<'_>,
+    receipts: &mut Receipts,
+) -> Result<Vec<u16>, Error> {
     let envelope = Envelope::read(bytes).map_err(|e| restore_failed("grant_envelope", e))?;
-    if envelope.kind() != Operation::Grant {
-        return Err(restore_failed("grant_kind", Error::Profile));
-    }
-    let payload = envelope
-        .delivery_payload()
+    let signed = envelope
+        .signed()
+        .filter(|signed| signed.kind == DeliveryKind::Grant)
+        .ok_or_else(|| restore_failed("grant_kind", Error::Profile))?;
+    let payload = signed
+        .payload()
         .map_err(|e| restore_failed("grant_payload", e))?;
-    if DeliveryClaims(&payload).request_id() != Some(id) {
+    if payload.request_id.as_deref() != Some(id) {
         return Err(restore_failed("grant_request", Error::RequestMismatch));
     }
-    let verified = verify(&envelope, DeliveryKind::Grant, check.key, Origin::Stored)
+    let verified = verify(signed, check.key, Origin::Stored, receipts)
         .map_err(|e| restore_failed("grant_verify", e))?;
     if verified.receipt_id() != check.receipt_id {
         return Err(restore_failed("grant_receipt", Error::ReceiptConflict));
@@ -355,6 +346,3 @@ fn restore_failed(step: &'static str, error: Error) -> Error {
     );
     error
 }
-
-#[cfg(test)]
-mod tests;

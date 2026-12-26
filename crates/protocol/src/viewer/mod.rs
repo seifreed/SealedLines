@@ -9,17 +9,16 @@ mod request;
 mod snapshot;
 mod verify;
 
-use crate::{Envelope, Error, Operation, VisibleLine};
+use crate::{DeliveryKind, Envelope, Error, VisibleLine, document::PublicKey};
 pub(crate) use origin::Origin;
 use origin::{Evidence, Rejected};
 pub use permissions::{Permissions, Previous, PreviousStatus};
 use request::ContextRequest;
 pub use request::RequestState;
-use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 
 pub use verify::verify_initial;
-pub(crate) use verify::{verify, verify_initial_from};
+pub(crate) use verify::{Receipts, verify, verify_initial_from};
 
 /// Destino de registro de todo el visor: el componente del diagnóstico es el
 /// módulo, no el archivo que emite el evento.
@@ -53,32 +52,6 @@ impl ImportResult {
     }
 }
 
-/// Clase de entrega: la inicial abre el expediente, una ampliación lo extiende.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DeliveryKind {
-    /// Primera entrega de un recibo.
-    Initial,
-    /// Ampliación concedida a una petición.
-    Grant,
-}
-impl DeliveryKind {
-    /// Clase de entrega de una operación; una petición no es una entrega.
-    pub fn of(operation: Operation) -> Option<Self> {
-        match operation {
-            Operation::Initial => Some(Self::Initial),
-            Operation::Grant => Some(Self::Grant),
-            Operation::Request => None,
-        }
-    }
-    /// Operación del protocolo a la que corresponde.
-    pub fn operation(self) -> Operation {
-        match self {
-            Self::Initial => Operation::Initial,
-            Self::Grant => Operation::Grant,
-        }
-    }
-}
-
 /// Línea que una entrega ha revelado.
 #[derive(Clone)]
 struct RevealedLine {
@@ -93,7 +66,7 @@ pub struct VerifiedDelivery {
     /// Identificador del recibo: el resumen de su JWS compacto.
     receipt_id: String,
     /// Clave pública con la que se comprobó.
-    key: Value,
+    key: PublicKey,
     /// Número de posiciones del recibo.
     total: u16,
     /// JWS compacto de la entrega exterior.
@@ -142,7 +115,7 @@ pub struct ViewerCase {
     /// Identificador del recibo: el resumen de su JWS compacto.
     receipt_id: String,
     /// Clave pública de la fuente, fijada por la entrega inicial.
-    key: Value,
+    key: PublicKey,
     /// Número de posiciones del recibo.
     total: u16,
     /// JWS compacto de la entrega inicial: clave de su sobre en `applied`.
@@ -221,19 +194,28 @@ impl ViewerCase {
     /// previa que descartará o una incorporación que va a guardar, y lo
     /// registra. Los rechazos sí constan aquí, una sola vez.
     pub fn incorporate(&mut self, bytes: &[u8]) -> Result<ImportResult, Error> {
-        self.apply(bytes, Origin::External)
+        self.apply(bytes, Origin::External, &mut Receipts::default())
     }
     /// Incorpora una entrega que llega de fuera o que ya estaba guardada: la
-    /// restauración repite este paso por cada una. Los rechazos se registran
-    /// aquí, una sola vez; los de firma ya constan en la verificación.
-    fn apply(&mut self, bytes: &[u8], origin: Origin) -> Result<ImportResult, Error> {
+    /// restauración repite este paso por cada una, con lo que lleva
+    /// comprobado en `receipts`. Los rechazos se registran aquí, una sola
+    /// vez; los de firma ya constan en la verificación.
+    fn apply(
+        &mut self,
+        bytes: &[u8],
+        origin: Origin,
+        receipts: &mut Receipts,
+    ) -> Result<ImportResult, Error> {
         let delivery_rejected = |reason, error| delivery_rejected(origin, reason, error);
         let envelope = Envelope::read(bytes).map_err(|e| delivery_rejected("envelope", e))?;
-        let kind = DeliveryKind::of(envelope.kind())
+        // Una petición no es una entrega.
+        let signed = envelope
+            .signed()
             .ok_or_else(|| delivery_rejected("kind", Error::Format))?;
+        let kind = signed.kind;
         let verified = match kind {
-            DeliveryKind::Initial => verify_initial_from(bytes, origin)?.delivery,
-            DeliveryKind::Grant => verify(&envelope, kind, &self.key, origin)?,
+            DeliveryKind::Initial => verify_initial_from(bytes, origin, receipts)?.delivery,
+            DeliveryKind::Grant => verify(signed, &self.key, origin, receipts)?,
         };
         // El identificador es el resumen del recibo firmado, que la
         // verificación ya cotejó: el mismo identificador es el mismo recibo,
@@ -262,20 +244,20 @@ impl ViewerCase {
         if !self.can_exchange() {
             return Err(delivery_rejected("blocked", Error::CompareMismatch));
         }
-        let request_id = grant
+        // Una ampliación responde a una petición pendiente y revela su
+        // posición. Una petición pendiente lo es siempre de una posición
+        // privada: satisfacerla la retira de aquí, y una segunda ampliación
+        // de la misma petición ya no encuentra a qué responder. Lo que no
+        // nombrara ninguna petición o no revelara nada tampoco respondería a
+        // ninguna: es el mismo rechazo, sin casos aparte.
+        let revealed = grant.lines.keys().next().copied();
+        let answered = grant
             .request_id
-            .ok_or_else(|| delivery_rejected("request_id", Error::RequestMismatch))?;
-        let position = *grant
-            .lines
-            .keys()
-            .next()
-            .ok_or_else(|| delivery_rejected("positions", Error::Profile))?;
-        // Una petición pendiente lo es siempre de una posición privada:
-        // satisfacerla la retira de aquí, y una segunda ampliación de la
-        // misma petición ya no encuentra a qué responder.
-        if self.pending.get(&request_id) != Some(&position) {
+            .zip(revealed)
+            .filter(|(id, position)| self.pending.get(id) == Some(position));
+        let Some((request_id, _)) = answered else {
             return Err(delivery_rejected("request", Error::RequestMismatch));
-        }
+        };
         self.lines.extend(grant.lines);
         self.pending.remove(&request_id);
         self.applied.insert(grant.outer, envelope.to_vec());

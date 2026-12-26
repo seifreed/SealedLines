@@ -122,6 +122,40 @@ fn message(extra: &str) -> String {
 use sealedlines_diagnostics::testing::{capture, capture_lines, named};
 use sealedlines_diagnostics::{Config, Format};
 
+/// Comprueba que una lectura se rechaza con ese error y por esa comprobación.
+///
+/// El error público agrupa varias comprobaciones bajo un mismo código (seis
+/// bajo `Header`, cuatro bajo `Encoding`, cinco bajo `Json`) porque la persona
+/// recibe la misma indicación en todas, y el motivo no forma parte del tipo
+/// para que la interfaz no dependa de cada regla. Cuál falló consta solo en
+/// el campo `reason` de `import.rejected`, un nombre fijo: es lo más preciso
+/// que se puede observar, y lo que distingue una regla de la de al lado.
+#[track_caller]
+fn assert_read_rejected<T>(
+    read: impl FnOnce() -> Result<T, ImportError>,
+    error: ImportError,
+    reason: &str,
+    case: &str,
+) {
+    let (result, events) = capture(|| read().map(|_| ()));
+    assert_eq!(result, Err(error), "{case:?}");
+    let rejected = named(&events, "import.rejected");
+    assert_eq!(rejected.len(), 1, "un único rechazo: {case:?}");
+    assert_eq!(rejected[0]["reason"], reason, "{case:?}");
+    assert_eq!(rejected[0]["error_code"], error.code(), "{case:?}");
+}
+/// Un TXT de WhatsApp rechazado por su cabecera, con la comprobación que falló.
+#[track_caller]
+fn assert_header_rejected(text: &str, reason: &str) {
+    let read = || ImportSession::parse(text.as_bytes());
+    assert_read_rejected(read, ImportError::Header, reason, text);
+}
+/// Mensajes de un chat de Telegram rechazados, con la comprobación que falló.
+#[track_caller]
+fn assert_telegram_rejected(messages: &str, error: ImportError, reason: &str) {
+    assert_read_rejected(|| telegram(messages), error, reason, messages);
+}
+
 mod dates;
 mod delivery;
 mod exports;

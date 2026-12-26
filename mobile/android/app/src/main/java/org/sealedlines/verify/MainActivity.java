@@ -158,18 +158,12 @@ public final class MainActivity extends Activity implements Presenter.View {
         }
     }
 
-    /**
-     * Solo se lee un documento que otra aplicación entrega (`content:`). La
-     * actividad está exportada y cualquiera puede nombrarle otra cosa, como
-     * una ruta `file:`, que se leería con los permisos de esta aplicación: eso
-     * es un archivo que no se pudo abrir.
-     */
+    /** Qué direcciones se leen lo decide {@link DocumentReader}, por su esquema. */
     private void open(Uri uri) {
         if (uri != null) {
             ContentResolver resolver = getApplicationContext().getContentResolver();
-            boolean handedOver = ContentResolver.SCHEME_CONTENT.equals(uri.getScheme());
             presenter.open(
-                    new DocumentReader(() -> handedOver ? resolver.openInputStream(uri) : null));
+                    new DocumentReader(uri.getScheme(), () -> resolver.openInputStream(uri)));
         }
     }
 

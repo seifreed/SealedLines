@@ -48,6 +48,7 @@ pub(crate) fn commit_initial(
         output,
         confirm_all,
     )
+    .map(|committed| committed.result)
 }
 /// [`grant::deny_request`] sobre almacén, disco y reloj reales.
 pub(crate) fn deny_request(
@@ -57,7 +58,7 @@ pub(crate) fn deny_request(
 ) -> Result<ExportResult, AppError> {
     let store: &mut dyn SourceStore = vault;
     let mut entropy = SystemEntropy;
-    grant::deny_request(&mut exchange(store, &mut entropy), id, preview)
+    grant::deny_request(&mut exchange(store, &mut entropy), id, preview).map(|denied| denied.result)
 }
 /// [`grant::deny_request`] o [`grant::grant_request`], según la decisión,
 /// sobre almacén, disco y reloj reales, con el medio por el que saldría una
@@ -78,6 +79,7 @@ pub(crate) fn decide_request(
             grant::grant_request(ports, id, preview, confirm_all, output)
         }
     }
+    .map(|decided| decided.result)
 }
 /// [`initial::accept_initial`] sobre el almacén real.
 pub(crate) fn accept_initial(vault: &mut ViewerVault, bytes: &[u8]) -> Result<String, AppError> {
@@ -105,6 +107,7 @@ pub(crate) fn make_request(
         position,
         output,
     )
+    .map(|made| made.result)
 }
 /// Nombre de una salida tal como lo escribe una prueba: el texto guardado o
 /// el identificador que devolvió un caso de uso.
@@ -159,6 +162,7 @@ pub(crate) fn retry_export(
         &operation.operation_id(),
         output,
     )
+    .map(|retried| retried.result)
 }
 
 /// Lo que las pruebas del almacén piden con la forma que tenía antes de

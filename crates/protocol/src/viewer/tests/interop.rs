@@ -24,11 +24,12 @@ fn interop_cross_platform() {
         let request = std::fs::read(directory.join("request.slines")).unwrap();
         let grant = std::fs::read(directory.join("grant.slines")).unwrap();
         let mut case = ViewerCase::open(verify_initial(&initial).unwrap());
+        // La petición se hace de verdad, con el azar de la que vino: el
+        // expediente queda como lo deja la aplicación, no a medias.
+        request_as_in(&mut case, &request);
         let request = read_document(Document::Envelope, &request).unwrap();
         assert_eq!(request["receiptId"], case.receipt_id);
         assert_eq!(request["slot"], 2);
-        case.pending
-            .insert(request["requestId"].as_str().unwrap().into(), 2);
         assert_eq!(case.incorporate(&grant), Ok(ImportResult::Applied));
         assert!(matches!(
             case.visible_lines()[0],
@@ -56,12 +57,11 @@ fn interop_v2_cross_platform() {
     assert_eq!(case.visible_lines().len(), 16);
     let before = revealed(&case);
     assert_eq!(before.len(), 1);
+    request_as_in(&mut case, &request);
     let request = read_document(Document::Envelope, &request).unwrap();
     assert_eq!(request["receiptId"], case.receipt_id);
     let slot = position(&request["slot"]);
     assert_eq!(slot + 1, before[0]);
-    case.pending
-        .insert(request["requestId"].as_str().unwrap().into(), slot);
     assert_eq!(case.incorporate(&grant), Ok(ImportResult::Applied));
     assert_eq!(revealed(&case), [slot, slot + 1]);
     assert_eq!(case.incorporate(&grant), Ok(ImportResult::AlreadyApplied));

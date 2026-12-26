@@ -78,22 +78,24 @@ pub(super) fn fields_exist(stamp: Stamp) -> bool {
     stamp.first > 0 && stamp.second > 0 && stamp.year > 0
 }
 
-/// Valida el calendario y marca los retrocesos con el orden ya fijado.
-/// `by_person` indica que el orden lo eligió la persona y no el archivo.
-/// Primero valida todas las fechas y solo después anota: si una no existe,
-/// ningún registro queda marcado a medias.
-pub(super) fn check_calendar(
-    records: &mut [Record],
-    order: DateOrder,
-    by_person: bool,
-) -> Result<(), Rejection> {
+/// Todas las fechas existen con el orden que demuestra el archivo. Se
+/// comprueba antes de anotar nada: si una no existe, ningún registro queda
+/// marcado a medias.
+pub(super) fn check_calendar(records: &[Record], order: DateOrder) -> Result<(), Rejection> {
     let dated = |stamp: Stamp| {
         let (day, month) = day_and_month(stamp, order);
         valid_date(day, month, stamp.year)
     };
-    if !records.iter().filter_map(|record| record.stamp).all(dated) {
-        return Err(Rejection::Date);
+    if records.iter().filter_map(|record| record.stamp).all(dated) {
+        Ok(())
+    } else {
+        Err(Rejection::Date)
     }
+}
+
+/// Marca los retrocesos con el orden ya fijado, y las fechas cuya lectura
+/// depende de él si lo eligió la persona (`by_person`) y no el archivo.
+pub(super) fn mark_calendar(records: &mut [Record], order: DateOrder, by_person: bool) {
     let mut last = None;
     let stamped = records
         .iter_mut()
@@ -112,5 +114,4 @@ pub(super) fn check_calendar(
         }
         last = Some(time);
     }
-    Ok(())
 }

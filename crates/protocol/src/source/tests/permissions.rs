@@ -214,7 +214,7 @@ fn permissions_follow_the_checks_of_each_action() {
         let listed = |positions: &[u16]| positions.contains(&position);
         assert_eq!(
             listed(&permissions.requestable),
-            viewer.check_request(position).is_ok() && position != 3
+            viewer.check_request(position).is_ok()
         );
         assert_eq!(
             listed(&permissions.cancellable),

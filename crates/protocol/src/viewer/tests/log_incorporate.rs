@@ -75,7 +75,8 @@ fn log_applied_delivery_announces_nothing_above_debug() {
     let mut case = case_awaiting_grant();
     let (result, events) = capture(|| case.incorporate(GRANT));
     assert_eq!(result, Ok(ImportResult::Applied));
-    assert_eq!(case.revision(), 1);
+    // Una revisión por la petición y otra por la ampliación.
+    assert_eq!(case.revision(), 2);
     assert!(named(&events, "delivery.rejected").is_empty());
     assert!(quiet_above_debug(&events));
 }
@@ -86,7 +87,7 @@ fn log_already_applied_delivery_announces_nothing_and_keeps_the_revision() {
     case.incorporate(GRANT).unwrap();
     let (result, events) = capture(|| case.incorporate(GRANT));
     assert_eq!(result, Ok(ImportResult::AlreadyApplied));
-    assert_eq!(case.revision(), 1);
+    assert_eq!(case.revision(), 2);
     assert!(quiet_above_debug(&events));
 }
 

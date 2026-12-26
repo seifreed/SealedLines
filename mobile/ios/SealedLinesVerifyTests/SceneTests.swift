@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import Testing
 import UIKit
+import os
 
 @testable import SealedLinesVerify
 
@@ -14,6 +15,7 @@ final class Mounted {
     let documents = FakeDocuments()
     let clipboard = FakeClipboard()
     var cameras: [FakeCamera] = []
+    private let catalogs: Catalogs
     private(set) lazy var shell = Shell(
         presenter: stage.presenter,
         access: access,
@@ -23,12 +25,14 @@ final class Mounted {
             return camera
         },
         documents: documents,
-        catalogs: BundleCatalogs(app: Fixtures.bundle),
+        catalogs: catalogs,
         memory: StoredLanguage(defaults: UserDefaults(suiteName: "pruebas-\(UUID().uuidString)") ?? .standard),
         clipboard: clipboard,
         main: stage.main.executor)
 
-    init() {
+    /// - Parameter catalogs: los textos; por omisión, los del catálogo de prueba
+    init(catalogs: Catalogs = BundleCatalogs(app: Fixtures.bundle)) {
+        self.catalogs = catalogs
         access.permission = .granted
     }
 
@@ -618,9 +622,8 @@ struct MountedTests {
             }
         }
 
-        /// El inicio enseña que trabaja mientras lee un archivo, y solo entonces;
-        /// y ofrece elegir idioma cuando la aplicación trae alguno.
-        @Test func homeShowsItIsWorkingOnlyWhileItIsAndOffersTheLanguages() async throws {
+        /// El inicio enseña que trabaja mientras lee un archivo, y solo entonces.
+        @Test func homeShowsItIsWorkingOnlyWhileItIs() async throws {
             let window = window()
             defer { window.isHidden = true }
             let system = mounted.shell.catalog.text(.languageSystem)
@@ -635,11 +638,36 @@ struct MountedTests {
             try await Mounted.painted(window) { Mounted.find(UIActivityIndicatorView.self, in: window).isEmpty }
         }
 
+        /// Decimotercera auditoría, menor 5. El selector ofrece el idioma del
+        /// sistema y cada idioma que trae la aplicación, con su nombre en ese
+        /// idioma y marcado el que está elegido; el que se elige en él es el
+        /// que la pantalla pasa a usar.
+        @Test func languageSelectorOffersEachLanguageInItsOwnNameAndChoosesTheOnePicked() async throws {
+            let window = window()
+            defer { window.isHidden = true }
+            let system = mounted.shell.catalog.text(.languageSystem)
+            try await Mounted.painted(window) { Mounted.button(system, in: window)?.menu != nil }
+            let selector = try #require(Mounted.button(system, in: window))
+            let offered = try #require(selector.menu).children.compactMap { $0 as? UIAction }
+
+            #expect(mounted.shell.languages == [.spanish, .catalan, .valencian, .aranese])
+            #expect(offered.map(\.title) == [system, "Castellano", "Català", "Valencià", "Aranés"])
+            #expect(offered.map(\.state) == [.on, .off, .off, .off, .off])
+
+            selector.sendAction(try #require(offered.first { $0.title == "Valencià" }))
+            try await Mounted.painted(window) { Mounted.button("Valencià", in: window)?.menu != nil }
+
+            #expect(mounted.shell.language == .valencian)
+            let chosen = try #require(Mounted.button("Valencià", in: window)?.menu)
+            #expect(chosen.children.compactMap { ($0 as? UIAction)?.state } == [.off, .off, .off, .on, .off])
+        }
+
         /// Lo que cuenta la prueba del botón que cambia de acción.
         @MainActor
         @Observable
         final class Counter {
             var step = 1
+            var text = ""
             @ObservationIgnored var pressed: [Int] = []
         }
 
@@ -665,6 +693,43 @@ struct MountedTests {
                     done: { [counter, step = counter.step] in counter.pressed.append(-step) })
                 Text(verbatim: String(counter.step))
             }
+        }
+
+        /// Un campo cuya referencia viene de fuera, en una vista que se repinta
+        /// también cuando la referencia no cambia.
+        struct Rewritten: View {
+            let counter: Counter
+
+            var body: some View {
+                ReferenceField(text: counter.text, label: "campo \(counter.step)", typed: { _ in }, done: {})
+            }
+        }
+
+        /// Decimotercera auditoría, menor 5. El campo solo se escribe cuando
+        /// la referencia del estado es otra: repintarlo con la misma no lo
+        /// toca, y así el cursor se queda donde la persona lo tiene. Cada
+        /// escritura se cuenta en el propio campo.
+        @Test func fieldIsWrittenOnlyWhenItsReferenceIsAnotherOne() async throws {
+            let counter = Counter()
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+            window.rootViewController = UIHostingController(rootView: Rewritten(counter: counter))
+            window.isHidden = false
+            defer { window.isHidden = true }
+            try await Mounted.painted(window) { !Mounted.find(UITextField.self, in: window).isEmpty }
+            let field = try #require(Mounted.find(UITextField.self, in: window).first)
+            try await Mounted.painted(window) { field.accessibilityLabel == "campo 1" }
+            let written = OSAllocatedUnfairLock(initialState: 0)
+            let watching = field.observe(\.text) { _, _ in written.withLock { $0 += 1 } }
+            defer { watching.invalidate() }
+
+            counter.text = "abc"
+            try await Mounted.painted(window) { field.text == "abc" }
+            #expect(written.withLock { $0 } == 1)
+
+            counter.step = 2
+            try await Mounted.painted(window) { field.accessibilityLabel == "campo 2" }
+            #expect(field.text == "abc")
+            #expect(written.withLock { $0 } == 1)
         }
 
         /// El campo entrega lo escrito, y «Hecho», a quien la vista le dice
@@ -990,28 +1055,6 @@ struct MountedTests {
             field.sendActions(for: .editingChanged)
 
             #expect(mounted.shell.state.reference == "abc" && mounted.shell.state.canCompare)
-        }
-
-        /// Lo escrito vuelve del estado al campo sin tocarlo: el cursor se
-        /// queda donde la persona lo tiene.
-        @Test func whatIsTypedComesBackToTheFieldWithoutMovingTheCursor() async throws {
-            let window = try scenic()
-            defer { window.isHidden = true }
-            mounted.stage.openAndVerify()
-            try await Mounted.painted(window) { !Mounted.find(UITextField.self, in: window).isEmpty }
-            let field = try #require(Mounted.find(UITextField.self, in: window).first)
-            try #require(field.becomeFirstResponder())
-            defer { field.resignFirstResponder() }
-            field.text = "abcd"
-            let middle = try #require(field.position(from: field.beginningOfDocument, offset: 1))
-            field.selectedTextRange = field.textRange(from: middle, to: middle)
-
-            field.sendActions(for: .editingChanged)
-            try await Mounted.settled(window, rounds: 20)
-
-            #expect(mounted.shell.state.reference == "abcd")
-            let cursor = try #require(field.selectedTextRange)
-            #expect(field.offset(from: field.beginningOfDocument, to: cursor.start) == 1)
         }
 
         /// «Hecho» en el teclado coteja lo escrito, como el botón, y lo guarda.

@@ -62,6 +62,7 @@ mod output_names;
 mod ports;
 mod projection;
 mod qr;
+mod restores;
 mod session;
 mod stage;
 mod undecided;

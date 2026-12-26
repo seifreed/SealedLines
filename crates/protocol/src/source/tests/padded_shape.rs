@@ -10,7 +10,7 @@ fn buckets() -> [(u16, std::ops::RangeInclusive<u16>); 2] {
 /// la última posición: mismo mensaje revelado en la misma posición para
 /// todos los tamaños del cubo.
 fn last_position_delivered(bucket: u16, size: u16) -> Vec<u8> {
-    let mut source = source_v2(size, Some(bucket - size));
+    let mut source = source_v2(size, bucket - size);
     source
         .decide_now(
             source.preview_initial_now(&[bucket]).unwrap(),
@@ -26,7 +26,7 @@ fn last_position_delivered(bucket: u16, size: u16) -> Vec<u8> {
 fn v2_every_size_of_a_bucket_issues_a_receipt_of_the_bucket() {
     for (bucket, sizes) in buckets() {
         for size in sizes {
-            let source = source_v2(size, Some(bucket - size));
+            let source = source_v2(size, bucket - size);
             assert_eq!(source.receipt_positions(), bucket);
         }
     }
@@ -126,17 +126,22 @@ const SIZES_AND_BUCKETS: [(u16, u16); 7] = [
 
 #[test]
 fn v2_span_gets_the_smallest_bucket_and_stays_inside_it() {
+    // En los dos extremos de lo que el sorteo puede dar: pegado al
+    // principio del cubo y pegado al final.
     for (size, bucket) in SIZES_AND_BUCKETS {
-        let source = source_v2(size, None);
-        assert_eq!(source.receipt_positions(), bucket, "{size}");
-        assert!(source.first_position() + size - 1 <= bucket, "{size}");
+        for offset in [0, bucket - size] {
+            let source = source_v2(size, offset);
+            assert_eq!(source.receipt_positions(), bucket, "{size}");
+            assert_eq!(source.first_position(), offset + 1, "{size}");
+            assert!(source.first_position() + size - 1 <= bucket, "{size}");
+        }
     }
 }
 
 #[test]
 fn v2_restored_source_keeps_the_bucket_and_only_the_real_lines() {
     for (size, bucket) in SIZES_AND_BUCKETS {
-        let source = source_v2(size, None);
+        let source = source_v2(size, bucket - size);
         let restored = {
             let mut source = source;
             let last = source.first_position() + size - 1;
@@ -153,23 +158,6 @@ fn v2_restored_source_keeps_the_bucket_and_only_the_real_lines() {
         assert_eq!(restored.receipt_positions(), bucket);
         assert_eq!(restored.private_lines().len(), usize::from(size));
     }
-}
-
-#[test]
-fn v2_offset_that_takes_the_span_out_of_the_bucket_is_not_issued() {
-    // Un desplazamiento que saque el tramo del cubo no se emite.
-    assert!(
-        SourceCase::issue_padded(
-            vec![FrozenLine {
-                alias: "A".into(),
-                text: "Texto sintético".into()
-            }],
-            "Destino de prueba".into(),
-            16,
-            &mut TestEntropy,
-        )
-        .is_err()
-    );
 }
 
 #[test]
@@ -190,10 +178,22 @@ fn uniform_sampling_covers_its_whole_range_without_gross_bias() {
 
 #[test]
 fn v2_offset_changes_between_issuances_and_stays_in_range() {
-    // Emisiones reales: el desplazamiento cambia de una a otra.
-    let firsts: BTreeSet<_> = (0..24)
-        .map(|_| source_v2(3, None).first_position())
-        .collect();
+    // Emisiones reales, por la vía pública, que es la que sortea: el
+    // desplazamiento cambia de una a otra. Es la única prueba que depende
+    // del azar, y lo que afirma vale para cualquier sorteo.
+    let issue = || {
+        let lines = (1..=3).map(|_| FrozenLine {
+            alias: "A".into(),
+            text: "Texto sintético".into(),
+        });
+        SourceCase::new_v2(
+            lines.collect(),
+            "Destino de prueba".into(),
+            &mut TestEntropy,
+        )
+        .unwrap()
+    };
+    let firsts: BTreeSet<_> = (0..24).map(|_| issue().first_position()).collect();
     assert!(firsts.len() > 1);
     assert!(firsts.iter().all(|first| (1..=14).contains(first)));
 }

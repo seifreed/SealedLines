@@ -41,7 +41,7 @@ struct VerdictTests {
         ("grant", TextKey.unsupportedGrant), ("request", .unsupportedRequest), ("otro", .unsupportedOther),
     ])
     func fileThatIsNotAnInitialDeliveryIsNeitherCheckedNorRejected(kind: String, explanation: TextKey) {
-        let verdict = Verdict(Report(status: .unsupported, receiptId: "", lines: [], code: "", kind: kind))
+        let verdict = Verdict(Report(status: .unsupported, receiptId: "", positions: [], code: "", kind: kind))
 
         #expect(verdict.title == .unsupportedTitle)
         #expect(verdict.explanation == explanation)

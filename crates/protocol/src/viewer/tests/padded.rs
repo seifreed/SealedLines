@@ -14,10 +14,7 @@ fn case_v2() -> ViewerCase {
 /// Expediente v2 con la petición del ejemplo ya pendiente.
 fn case_v2_awaiting_grant() -> ViewerCase {
     let mut case = case_v2();
-    let request = read_document(Document::Envelope, REQUEST_V2).unwrap();
-    let slot = position(&request["slot"]);
-    case.pending
-        .insert(request["requestId"].as_str().unwrap().into(), slot);
+    request_as_in(&mut case, REQUEST_V2);
     case
 }
 /// Expediente v2 con la ampliación del ejemplo ya incorporada.

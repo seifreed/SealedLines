@@ -33,17 +33,11 @@ fn source(n: u16) -> SourceCase {
 use sealedlines_diagnostics::testing::{capture, capture_lines, named};
 use sealedlines_diagnostics::{Config, Format};
 
-/// Mayor desplazamiento de un tramo de `count` mensajes en su cubo.
-fn padded_slack(count: u16) -> u16 {
-    let bucket = [16, 32, 64, 128, 256]
-        .into_iter()
-        .find(|bucket| *bucket >= count)
-        .unwrap();
-    bucket - count
-}
-/// Tramo sintético v2 con el desplazamiento fijado o aleatorio.
-fn source_v2(n: u16, offset: Option<u16>) -> SourceCase {
-    SourceCase::issue_padded(
+/// Tramo sintético v2 tras `offset` posiciones de relleno. El desplazamiento
+/// se fija siempre: una prueba que falla lo hace igual cada vez. Solo sortea
+/// la prueba que mira el sorteo, y lo hace con `SourceCase::new_v2`.
+fn source_v2(n: u16, offset: u16) -> SourceCase {
+    super::fixed::issue(
         (1..=n)
             .map(|p| FrozenLine {
                 alias: "A".into(),
@@ -55,7 +49,7 @@ fn source_v2(n: u16, offset: Option<u16>) -> SourceCase {
             })
             .collect(),
         "Destino de prueba".into(),
-        offset.unwrap_or_else(|| uniform(&mut TestEntropy, padded_slack(n)).unwrap()),
+        offset,
         &mut TestEntropy,
     )
     .unwrap()
@@ -107,6 +101,7 @@ mod padded;
 mod padded_shape;
 mod padded_versions;
 mod permissions;
+mod receipt_once;
 mod rejections;
 mod requests;
 mod restore_damage;

@@ -12,7 +12,7 @@ El adaptador de TXT admite las dos formas de cabecera de «Exportar chat» de Wh
 | Tamaño | Hasta 10 MiB inclusive, es decir, 10 485 760 bytes, incluidos BOM y saltos de línea. Detener la lectura en el byte adicional. |
 | Registros | Hasta 50 000 cabeceras inclusive. Contar también eventos y marcadores. Las continuaciones pertenecen al registro anterior. |
 | Tramo | De 1 a 256 entradas de texto consecutivas inclusive. Ningún hueco interno, selección salteada ni cruce de barreras. |
-| Cuerpo seleccionado | Hasta 8 192 bytes en UTF-8 tras la conversión de saltos de línea. Contar los saltos internos. El cuerpo debe contener al menos un carácter distinto de espacio en blanco. |
+| Cuerpo seleccionado | Hasta 8 192 bytes en UTF-8 tras la conversión de saltos de línea. Contar los saltos internos. El cuerpo debe contener al menos un carácter distinto de espacio en blanco. Además, escrito como cadena JSON, que es como viaja en su revelación, no puede pasar de 16 384 bytes sin contar las comillas: solo puede incumplirlo un cuerpo con caracteres de control distintos del salto de línea y el tabulador, que ocupan ahí seis bytes cada uno. |
 | Participantes | Hasta 26 etiquetas distintas en el tramo. Cada una recibe un alias de una sola letra, de A a Z. |
 | Resultado lógico | Secuencia de triples en memoria con posición local entera, alias y texto literal. No establece el esquema de intercambio. |
 
@@ -85,7 +85,7 @@ No se usan indicios como «la fecha no debería retroceder»: un historial puede
 
 ### Barreras
 
-Marcar como no seleccionables los registros sin remitente interpretable, los cuerpos vacíos o demasiado largos y los marcadores reconocidos de multimedia, adjunto o mensaje eliminado. Para clasificar marcadores únicamente, trabajar sobre una copia de la primera línea del cuerpo, ignorando espacios y U+200E en los extremos y diferencias entre mayúsculas y minúsculas.
+Marcar como no seleccionables los registros sin remitente interpretable, los cuerpos vacíos, demasiado largos o cuya revelación no cabría y los marcadores reconocidos de multimedia, adjunto o mensaje eliminado. Para clasificar marcadores únicamente, trabajar sobre una copia de la primera línea del cuerpo, ignorando espacios y U+200E en los extremos y diferencias entre mayúsculas y minúsculas.
 
 Los marcadores se comparan con la primera línea del cuerpo sin espacios ni U+200E/U+200F en los extremos, sin distinguir mayúsculas y sin el punto final. La lista está en `crates/protocol/src/transcript/markers.rs` y cubre castellano, inglés, catalán, alemán, francés, italiano y portugués:
 
@@ -152,7 +152,7 @@ Implementar pruebas automatizadas a partir de los dos textos de referencia. Los 
 | IMP-07 | Exactamente 10 485 760 bytes y luego un byte más | El primer caso pasa el control de tamaño. El segundo produce `IMP_SIZE`. |
 | IMP-08 | 50 000 y 50 001 cabeceras válidas | El primero carga. El segundo produce `IMP_COUNT` sin aceptación parcial. |
 | IMP-09 | 0, 1, 256 y 257 entradas seleccionadas. También una selección salteada | Solo pasan 1 y 256. El resto produce `IMP_RANGE`. |
-| IMP-10 | Cuerpo con `é` precompuesta 4 096 veces y luego un byte ASCII más | 8 192 bytes se admiten. 8 193 producen `IMP_BARRIER` al seleccionar la entrada. |
+| IMP-10 | Cuerpo con `é` precompuesta 4 096 veces y luego un byte ASCII más | 8 192 bytes se admiten. 8 193 producen `IMP_BARRIER` al seleccionar la entrada. Un cuerpo de 2 730 caracteres U+0001 y cuatro letras se admite; con una letra más produce `IMP_BARRIER`. |
 | IMP-11 | Intercalar `<Multimedia omitido>` o un evento sin remitente | Prohibido cruzarlo. Los dos lados por separado pueden seleccionarse. |
 | IMP-12 | 26 y 27 etiquetas distintas | A a Z en el primero. `IMP_PARTICIPANTS` en el segundo. |
 | IMP-13 | Mezclar los dos perfiles o introducir una fecha de formato dudoso al inicio de línea | `IMP_HEADER`. No se concatena la línea sospechosa al cuerpo anterior. |

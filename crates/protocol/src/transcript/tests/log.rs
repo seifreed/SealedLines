@@ -62,10 +62,16 @@ const SENTINELS: [&str; 3] = ["ALIAS_CENTINELA", "CUERPO_CENTINELA", "user987654
 fn read_new_sources_and_rejections(json: &str) {
     ImportSession::parse_telegram(json.as_bytes()).unwrap();
     let mut session = parse("3/4/26, 9:15 - ALIAS_CENTINELA: CUERPO_CENTINELA");
-    assert!(session.review_range(1, 1).is_err());
+    assert_eq!(
+        session.review_range(1, 1).err(),
+        Some(ImportError::DateOrder)
+    );
     session.set_date_order(DateOrder::DayMonth).unwrap();
     let mut proven = parse("21/12/26, 9:15 - ALIAS_CENTINELA: CUERPO_CENTINELA");
-    assert!(proven.set_date_order(DateOrder::MonthDay).is_err());
+    assert_eq!(
+        proven.set_date_order(DateOrder::MonthDay),
+        Err(ImportError::DateOrder)
+    );
     for (bytes, reason) in [
         (json.replace("\"messages\"", "\"chats\""), "account_export"),
         (json.replace("\"messages\"", "\"otros\""), "not_chat"),
@@ -78,17 +84,17 @@ fn read_new_sources_and_rejections(json: &str) {
             "json",
         ),
     ] {
-        assert!(
-            ImportSession::parse_telegram(bytes.as_bytes()).is_err(),
+        assert_eq!(
+            ImportSession::parse_telegram(bytes.as_bytes()).err(),
+            Some(ImportError::Json),
             "{reason}"
         );
     }
-    assert!(
-            ImportSession::parse(
-                b"13/1/26, 9:15 - ALIAS_CENTINELA: CUERPO_CENTINELA\n1/13/26, 9:15 - ALIAS_CENTINELA: CUERPO_CENTINELA"
-            )
-            .is_err()
-        );
+    let both_orders = b"13/1/26, 9:15 - ALIAS_CENTINELA: CUERPO_CENTINELA\n1/13/26, 9:15 - ALIAS_CENTINELA: CUERPO_CENTINELA";
+    assert_eq!(
+        ImportSession::parse(both_orders).err(),
+        Some(ImportError::Header)
+    );
 }
 
 /// Eventos de leer las fuentes nuevas, elegir orden de fecha y varios rechazos.

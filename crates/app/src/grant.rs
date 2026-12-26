@@ -2,12 +2,15 @@
 //! lector comprueba la ampliación y la incorpora.
 use super::{
     LOG_TARGET,
+    cases::Outcome,
     error::AppError,
     export::{ExportResult, Output, commit},
     import::Incoming,
     ports::{CaseIndex, Clock, Exchange, SourceStore, ViewerStore},
 };
-use sealedlines_protocol::{Decision, Envelope, Error, ImportResult, SourceCase, SourcePreview};
+use sealedlines_protocol::{
+    Decision, Envelope, Error, ImportResult, SourceCase, SourcePreview, ViewerCase,
+};
 
 /// Petición abierta en el modo fuente, a la espera de la decisión.
 pub struct RequestPreview {
@@ -65,16 +68,20 @@ pub fn check_decision(preview: &SourcePreview, decision: Decision) -> Result<(),
     }
 }
 
-/// Deniega una petición ya revisada: solo deja constancia local.
+/// Deniega una petición ya revisada: solo deja constancia local. Devuelve
+/// el expediente con la negativa anotada.
 pub fn deny_request(
     ports: &mut Exchange<'_, dyn SourceStore + '_>,
     id: &str,
     preview: SourcePreview,
-) -> Result<ExportResult, AppError> {
+) -> Result<Outcome<SourceCase, ExportResult>, AppError> {
     let mut source = ports.store.load_source(id)?;
     source.deny(preview, ports.clock.now())?;
     ports.store.save_source(&source, None)?;
-    Ok(ExportResult::Denied)
+    Ok(Outcome {
+        case: source,
+        result: ExportResult::Denied,
+    })
 }
 
 /// Concede una petición ya revisada: compromete la ampliación y la saca por
@@ -90,10 +97,10 @@ pub fn grant_request(
     preview: SourcePreview,
     confirm_all: bool,
     output: Output<'_>,
-) -> Result<ExportResult, AppError> {
+) -> Result<Outcome<SourceCase, ExportResult>, AppError> {
     let mut source = ports.store.load_source(id)?;
     let issued = source.approve(preview, confirm_all, ports.clock.now())?;
-    commit(ports, &source, &issued, output)
+    commit(ports, source, &issued, output)
 }
 
 /// Comprueba una ampliación contra su expediente sin incorporarla. Devuelve
@@ -121,12 +128,13 @@ pub(super) fn check_grant(
 
 /// Incorpora al expediente del lector una ampliación ya revisada y lo guarda.
 /// Que es una ampliación lo decidió quien la abrió; aquí el dominio vuelve a
-/// comprobarla entera contra el expediente guardado.
+/// comprobarla entera contra el expediente guardado. Devuelve el expediente
+/// como queda.
 pub(crate) fn accept_grant(
     store: &mut dyn ViewerStore,
     id: &str,
     bytes: &[u8],
-) -> Result<ImportResult, AppError> {
+) -> Result<Outcome<ViewerCase, ImportResult>, AppError> {
     let mut case = store.load_viewer(id)?;
     let result = case.incorporate(bytes)?;
     store.save_viewer(&case, None)?;
@@ -137,5 +145,5 @@ pub(crate) fn accept_grant(
         bytes = bytes.len(),
         "Ampliación incorporada y guardada"
     );
-    Ok(result)
+    Ok(Outcome { case, result })
 }

@@ -182,7 +182,7 @@ fn qr05_transfer_completes_after_rejecting_foreign_frames() {
         second_frames: b,
         ..
     } = two_transfers();
-    assembler.push(&b[1]).unwrap_err();
+    assert_eq!(assembler.push(&b[1]), Err(CodeError::Foreign));
     assembler.push(&a[2]).unwrap();
     assert_eq!(
         assembler.push(&a[1]).unwrap(),
@@ -308,7 +308,7 @@ fn qr06_reader_stays_clean_and_usable_after_malformed_frames() {
     let frames = split(&sample(2 * CHUNK + 5)).unwrap();
     let mut assembler = Assembler::new();
     for frame in &malformed_frames(&frames) {
-        assembler.push(frame).unwrap_err();
+        assert_eq!(assembler.push(frame), Err(CodeError::Frame), "{frame:?}");
     }
     assert_eq!(assembler.progress(), (0, 0));
     assert_eq!(

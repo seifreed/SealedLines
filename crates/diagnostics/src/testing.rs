@@ -53,7 +53,11 @@ pub fn capture_lines_at<T>(
     ANCHOR.get_or_init(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()));
     let buffer = Arc::new(Mutex::new(Vec::new()));
     let target = buffer.clone();
+    // El destino vive mientras viva el registro: cuando se suelta, este
+    // extremo del canal se cierra y ya no puede llegar ninguna línea más.
+    let (open, closed) = std::sync::mpsc::channel::<()>();
     let sink = Sink::new(config.format, move |line| {
+        let _alive = &open;
         target
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -68,6 +72,11 @@ pub fn capture_lines_at<T>(
                 Arc::new(move || clock.now())
             }));
     let result = tracing::subscriber::with_default(subscriber, run);
+    // El registro escribe al cerrarse lo que aún tuviera descartado, y
+    // `tracing` puede retenerlo un instante en otro hilo, mientras revisa qué
+    // puntos de emisión interesan: sin esperar a que se suelte, esa última
+    // línea llegaría a veces después de leer.
+    let _ = closed.recv();
     let bytes = buffer.lock().unwrap_or_else(|e| e.into_inner()).clone();
     (result, String::from_utf8_lossy(&bytes).into_owned())
 }

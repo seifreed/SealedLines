@@ -1,13 +1,12 @@
 //! Escritura de la entrega inicial sobre dobles en memoria: fallos entre pasos que el
 //! almacén y el disco reales no dejan provocar, y caducidades con un reloj falso.
 use super::bench::{Bench, initial_output, pending_id, written};
-use crate::initial::preview_initial;
 use crate::{
     AppError, ExportResult, OperationId, Output,
     ports::{CaseIndex as _, WriteStep},
 };
 use sealedlines_diagnostics::testing::{capture, named};
-use sealedlines_protocol::{Error, FrozenLine};
+use sealedlines_protocol::Error;
 use std::{path::Path, time::Duration};
 
 const FIRST: &str = "/intercambio/inicial.slines";
@@ -155,15 +154,7 @@ fn destination_that_already_exists_is_refused_with_one_warning() {
 #[test]
 fn delivery_too_large_for_codes_is_refused_before_committing_anything() {
     let mut bench = Bench::new();
-    let draft: Vec<FrozenLine> = (0..40)
-        .map(|_| FrozenLine {
-            alias: "A".into(),
-            text: "x".repeat(sealedlines_protocol::TEXT_LIMIT),
-        })
-        .collect();
-    let chosen: Vec<u16> = (1..=40).collect();
-    let label = "Destino ficticio".into();
-    let (source, preview) = preview_initial(&mut bench.ports(), draft, label, &chosen).unwrap();
+    let (source, preview) = bench.reviewed_beyond_codes();
     let (result, events) = capture(|| bench.issue(source, preview, Output::Codes, true));
     assert_eq!(
         result,

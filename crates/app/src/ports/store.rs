@@ -70,6 +70,11 @@ pub trait SourceStore: CaseIndex {
     fn load_source(&self, id: &str) -> Result<SourceCase, VaultError>;
     /// Guarda el estado completo de un expediente y, en la misma
     /// transacción, reserva la salida si la hay.
+    ///
+    /// Una salida ya reservada con ese identificador **no se sustituye**:
+    /// conserva sus bytes y su anotación de escrita, y la llamada no falla.
+    /// Quien repite una operación reserva otra vez sin consultar antes, y lo
+    /// que ya salió del almacén sigue siendo lo que consta en él.
     fn save_source(
         &mut self,
         case: &SourceCase,
@@ -83,6 +88,11 @@ pub trait ViewerStore: CaseIndex {
     fn load_viewer(&self, id: &str) -> Result<ViewerCase, VaultError>;
     /// Guarda el estado completo de un expediente y, en la misma
     /// transacción, reserva la salida si la hay.
+    ///
+    /// Una salida ya reservada con ese identificador **no se sustituye**:
+    /// conserva sus bytes y su anotación de escrita, y la llamada no falla.
+    /// Quien repite una operación reserva otra vez sin consultar antes, y lo
+    /// que ya salió del almacén sigue siendo lo que consta en él.
     fn save_viewer(
         &mut self,
         case: &ViewerCase,

@@ -15,7 +15,7 @@ struct ResultView: View {
             heading(verdict, texts)
             if verdict.showsReceipt {
                 reference(texts)
-                lines(texts)
+                positions(texts)
             }
             ActionButton(title: texts.text(.again), prominent: !verdict.showsReceipt) {
                 shell.home()
@@ -87,10 +87,10 @@ struct ResultView: View {
     // MARK: - Posiciones
 
     @ViewBuilder
-    private func lines(_ texts: Catalog) -> some View {
+    private func positions(_ texts: Catalog) -> some View {
         Heading(text: texts.text(.linesTitle), section: true)
         Paragraph(text: texts.summary(report))
-        ForEach(report.lines, id: \.position) { line in
+        ForEach(report.positions, id: \.position) { line in
             LineView(line: line, texts: texts, copy: shell.copy)
             Divider()
         }

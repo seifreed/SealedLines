@@ -52,6 +52,7 @@ whole | android | ca | <Nota de vídeo omesa>
 
 # --- iOS: un marcador por tipo de adjunto ---
 whole | ios | es | \u200eimagen omitida
+whole | ios | es | \u200eimagen omitida\u200e.
 whole | ios | es | \u200evídeo omitido
 whole | ios | es | \u200eVideo omitido
 whole | ios | es | \u200eaudio omitido
@@ -184,6 +185,7 @@ no-barrier | android | en | I think this message was deleted by mistake
 no-barrier | android | pt | A mensagem apagada era minha
 # Un adjunto de iOS empieza el cuerpo; uno de Android lo termina.
 no-barrier | android | es | Mira <adjunto: foto.jpg>
+no-barrier | android | es | Ubicación: la tienes en https://maps.google.com/?q=0.0,0.0
 no-barrier | ios | pt | O <anexo: foto.jpg> não abre
 no-barrier | android | es | (archivo adjunto) va después
 no-barrier | android | fr | IMG-20261221-WA0005.jpg (fichier joint) et le reste
@@ -200,5 +202,6 @@ no-barrier | android | es | Texto ficticio <Se editó este mensaje.>
 no-edited | android | es | Se editó este mensaje ayer
 no-edited | android | es | Texto ficticio <Se editó este mensaje>.
 no-edited | android | es | <Se editó este mensaje.> y sigo
+no-edited | android | es | Puso <Se editó este mensaje> entre <comillas>
 no-edited | ios | en | She said this message was edited
 no-edited | android | pt | <Mensagem editada> não é o fim

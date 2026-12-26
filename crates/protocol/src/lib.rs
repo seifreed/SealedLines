@@ -37,9 +37,9 @@ pub use document::{Declared, Envelope, Requested, altered_copy};
 pub use entropy::{Entropy, EntropyUnavailable};
 pub use error::Error;
 pub use limits::{DELIVERY_LIMIT, LABEL_LIMIT, PREVIEW_LIFETIME, TEXT_LIMIT};
-pub use line::{FrozenLine, Operation, VisibleLine};
+pub use line::{DeliveryKind, FrozenLine, Operation, VisibleLine};
 pub use source::{Decision, Issued, SourceCase, SourcePreview};
 pub use viewer::{
-    Comparison, DeliveryKind, ImportResult, Permissions, Previous, PreviousStatus, RequestState,
+    Comparison, ImportResult, Permissions, Previous, PreviousStatus, RequestState,
     VerifiedDelivery, VerifiedInitial, ViewerCase, verify_initial,
 };

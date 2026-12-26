@@ -1,6 +1,6 @@
 //! Registro del recorrido completo: ni contenido, ni identificadores, ni material firmado.
 use super::*;
-use crate::test_support::TestEntropy;
+use crate::{Error, test_support::TestEntropy};
 
 /// Etiquetas, cuerpos y destino que el registro no puede citar.
 const SENTINELS: [&str; 6] = [
@@ -45,6 +45,22 @@ fn segments(file: &[u8], into: &mut Vec<String>) {
     );
 }
 
+/// La misma entrega con el primer carácter de su firma cambiado: sigue siendo
+/// un documento bien formado, y lo que falla es la firma.
+fn with_another_signature(delivery: &[u8]) -> Vec<u8> {
+    let mut envelope: serde_json::Value = serde_json::from_slice(delivery).unwrap();
+    let signed = envelope["delivery"].as_str().unwrap();
+    let (content, signature) = signed.rsplit_once('.').unwrap();
+    let mut signature = signature.chars();
+    let first = if signature.next() == Some('A') {
+        'B'
+    } else {
+        'A'
+    };
+    envelope["delivery"] = format!("{content}.{first}{}", signature.as_str()).into();
+    serde_json::to_vec(&envelope).unwrap()
+}
+
 /// Un cotejo con una referencia ajena y después con la del recibo.
 fn compare_wrong_then_right(viewer: &mut ViewerCase, receipt_id: &str) {
     use crate::Comparison::{Matched, Mismatch};
@@ -56,12 +72,13 @@ fn compare_wrong_then_right(viewer: &mut ViewerCase, receipt_id: &str) {
 fn full_flow_with_rejections(text: &str) -> Vec<String> {
     let mut secrets = Vec::new();
     // Rechazos con el mismo contenido: tampoco pueden citarlo.
-    assert!(
-        ImportSession::parse(format!("{text}21-12-26 9:15 CUERPO_CENTINELA_UNO").as_bytes())
-            .is_err()
+    let dubious = format!("{text}21-12-26 9:15 CUERPO_CENTINELA_UNO");
+    assert_eq!(
+        ImportSession::parse(dubious.as_bytes()).err(),
+        Some(ImportError::Header)
     );
     let mut session = parse(text);
-    assert!(session.review_range(1, 9).is_err());
+    assert_eq!(session.review_range(1, 9).err(), Some(ImportError::Range));
     let review = session.review_range(1, 3).unwrap();
     let mut source = issue_v1(
         session
@@ -92,23 +109,25 @@ fn full_flow_with_rejections(text: &str) -> Vec<String> {
         .decide_now(source.preview_request_now(&request).unwrap(), APPROVE)
         .unwrap()
         .unwrap();
-    assert!(source.preview_request_now(&request).is_err());
+    assert_eq!(
+        source.preview_request_now(&request).err(),
+        Some(Error::AlreadyExposed)
+    );
     // Una entrega manipulada pasa por los rechazos de verificación.
-    let mut tampered = grant.clone();
-    let at = tampered.len() - 12;
-    tampered[at] = if tampered[at] == b'A' { b'B' } else { b'A' };
-    assert!(viewer.incorporate(&tampered).is_err());
+    let tampered = with_another_signature(&grant);
+    assert_eq!(viewer.incorporate(&tampered), Err(Error::Signature));
     viewer.incorporate(&grant).unwrap();
     viewer.incorporate(&grant).unwrap();
-    assert!(viewer.incorporate(&request).is_err());
+    // Una petición no es una entrega: no tiene la forma de ninguna.
+    assert_eq!(viewer.incorporate(&request), Err(Error::Format));
     // Guardar y restaurar repite toda la verificación.
     let stored = source.snapshot().unwrap();
     SourceCase::restore(&stored).unwrap();
     ViewerCase::restore(&viewer.snapshot().unwrap()).unwrap();
-    let mut damaged = stored.to_vec();
-    let at = damaged.len() / 2;
-    damaged[at] ^= 1;
-    let _ = SourceCase::restore(&damaged);
+    // Un daño que no depende de dónde caiga el material aleatorio: a lo
+    // guardado le falta el final, y eso siempre es el mismo rechazo.
+    let damaged = &stored[..stored.len() - 1];
+    assert_eq!(SourceCase::restore(damaged).err(), Some(Error::Format));
     for file in [&initial, &request, &denied, &grant] {
         segments(file, &mut secrets);
     }

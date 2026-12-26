@@ -1,6 +1,6 @@
 # 0044 · Los rechazos se miden por mutación, no por cobertura
 
-Fecha: 24 de diciembre de 2026. Corregida el 25 de diciembre de 2026, tras la undécima auditoría, y otra vez ese mismo día, tras la duodécima: ver las dos «Corrección». El resultado vigente es el de la duodécima.
+Fecha: 24 de diciembre de 2026. Corregida el 25 de diciembre de 2026, tras la undécima auditoría; otra vez ese mismo día, tras la duodécima; y el 26, tras la decimotercera: ver las tres «Corrección». Ese mismo día se cerró lo que la decimotercera dejaba abierto: ver «Cierre de la decimotercera auditoría», que tiene el resultado vigente. Después se corrigió el mensaje cuya revelación no cabe, con una medida parcial: ver la sección de ese nombre. Y después, la restauración repetida de un expediente (decisión 0049), con otra medida parcial: ver «Una restauración por paso y el recibo comprobado una vez».
 
 ## Contexto
 
@@ -9,6 +9,397 @@ La décima auditoría de Rust (A: `protocol`, `qr`, `diagnostics` y `app`; solo 
 El bloqueante: comprobaciones de integridad y rechazos que se podían **borrar** sin que fallara ninguna prueba. El auditor quitó veintitrés; diecinueve sobrevivieron. La decisión 0042 había afirmado que cada rechazo alcanzable tenía su prueba, y lo respaldaba con cobertura por regiones.
 
 Es la cuarta auditoría seguida que encuentra rechazos sin prueba, cada vez con una técnica más fina: primero por lectura, después por líneas sin ejecutar, después por regiones, ahora por cláusulas. El patrón dice que el fallo no estaba en las listas, sino en el criterio de cierre: cada ronda cerraba lo que la técnica anterior sabía ver.
+
+## Cierre de la decimotercera auditoría
+
+Fecha: 26 de diciembre de 2026. La corrección de abajo dejó tres cosas abiertas: el menor 10 a medias, las dos pruebas del menor 14 sin comprobar con mutación y una medida que heredaba 2679 mutantes de la ronda anterior. Aquí se cierran. El resultado vigente es el de esta sección.
+
+### El menor 10: la verificación recibe documentos con tipo
+
+Las ramas que quedaban se probaban llamando a una función privada o forzando un campo porque ninguna entrada las alcanzaba. Todas tenían la misma causa. Un documento se leía, pasaba su esquema y seguía siendo JSON: quien lo recibía volvía a preguntar, campo a campo, si traía lo que el esquema ya exige. Cada pregunta era una rama con su nombre en el registro, y ninguna podía ejecutarse.
+
+Ahora cada documento se lee una vez a un tipo, en el módulo `document`, y lo que el esquema exige deja de ser opcional para quien lo recibe:
+
+| Tipo | Qué trae siempre | Qué deja de poder ocurrir |
+|---|---|---|
+| `Sealed`, lo que lleva un sobre | Una entrega inicial, su entrega firmada y su clave; una ampliación, su entrega; una petición, lo que pide | Verificar un sobre sin entrega, y la clave nula de un sobre inicial |
+| `Signed`, la entrega de un sobre | El JWS, con la clase y la versión que declara el sobre | Verificar una entrega con una clase que no es la de su sobre |
+| `PublicKey` | Las dos coordenadas, de 32 bytes cada una | La clave sin una coordenada o con una que no se decodifica (paso `key`) |
+| `Delivery`, el contenido de una entrega | Versión, clase, recibo, posiciones, presentación y el mensaje de cada revelación con la posición que nombra | La presentación o las posiciones que faltan |
+| `ReceiptShape`, lo que declara un recibo | Versión y número de posiciones | `receipt_count` y `receipt_version` |
+
+La conversión de JSON a tipo ocurre en un solo sitio por documento, el lector que aplica las reglas que el esquema no expresa. Con los tipos:
+
+- **Restaurar un expediente de emisión.** `declared_shape` desaparece: el recibo llega con su versión y sus posiciones. `restore_lines` también: los mensajes del tramo salen de la misma lectura que comprueba que la emisión guardada tiene la forma de una entrega, ordenados por posición. Ya no se busca la revelación de cada posición, así que no hay posición sin revelación que rechazar.
+- **Emitir.** Cada formato dice en qué recibo cabe un tramo, y el que no cabe en ninguno es el mismo rechazo que el tramo vacío (`line_count`). Desaparecen `Placement::padded`, el paso `bucket` y el desplazamiento de un tramo sin cubo, que constaba como superviviente (`None => 0`). El borrador se valida antes de pedir azar. La emisión con el desplazamiento decidido, que producción no usa, pasa al soporte de pruebas (`source/fixed.rs`).
+- **La comprobación propia.** Comparaba lo que leería un destinatario con los mensajes del expediente, y solo podía fallar cambiando esos mensajes desde dentro. Los mensajes de un expediente son los que firmó al emitir o, en uno restaurado, los que se leen de ese mismo recibo: no hay dos copias que puedan discrepar. Se retiran el paso `compare`, la segunda verificación que solo servía para comparar (`self_check_verify`) y `matches_viewer`. Queda lo que sí decide: firmar la entrega de todo el tramo y verificarla como quien la recibe.
+- **La verificación.** Las líneas reveladas se leen por revelación y no por posición: cada revelación debe haber quedado, en el recibo que la biblioteca resuelve, en la posición que lleva su nombre, y no puede haber dos con el mismo. Es la misma regla, sin las formas que el esquema del recibo ya impide (una posición que falta, que no es un objeto o que lleva dos miembros). Las posiciones declaradas se comparan con las reveladas, sin contar aparte las revelaciones.
+
+### Lo que un tipo no puede quitar
+
+Una biblioteca que devuelve un resultado puede fallar aunque ninguna entrada lo consiga. No se ha inventado una prueba para esos fallos. Lo que se ha hecho con cada uno:
+
+- **Se unen a un rechazo que sí se alcanza.** Leer la presentación con la biblioteca de SD-JWT y resolver sus revelaciones son un solo paso, `sd_jwt`: la presentación ya se leyó al leer la entrega. Un JWS que no se leyera como compacto no tendría el tipo que toca, y se rechaza como tal (`typ`): el sobre o la entrega que lo traen ya lo leyeron.
+- **Se retiran porque el esquema ya lo decide.** El vínculo de clave: el esquema de la entrega exige que la presentación termine tras su última revelación, y una prueba lo afirma por la entrada pública. Desactivar la caducidad y la audiencia en la biblioteca de firma: los esquemas de la entrega y del recibo no admiten esas declaraciones, y otra prueba lo afirma. Los nombres de fallos de firma que la biblioteca no produce con un JWS ya leído (`invalid_token`, `invalid_algorithm`, `other`): quedan los dos que sí produce, la clave que no es un punto de la curva y la firma que no corresponde.
+- **Se quedan, con su nombre fijado y sin ejecutarse.** Codificar la clave recién generada (`key_encoding`), firmar el recibo con ella (`sd_jwt_issue`), reunir las revelaciones de una entrega (`presentation`), firmarla (`sign`) y leer el sobre propio (`envelope`). Los pasos de la emisión son ahora un tipo, como ya lo eran los de la entrega, y una tabla afirma el nombre de todos. La prueba que alcanzaba `sd_jwt_issue` con un firmante de clave inválida forzaba un campo, y se retira. Serializar el sobre propio ya no puede fallar.
+
+### Las pruebas
+
+Se borran `source/snapshot/tests.rs`, `source/issue/tests.rs` y `viewer/verify/tests.rs`, que llamaban a funciones privadas, y las pruebas del expediente de lectura que llamaban a `extend_with` con una entrega verificada aparte. Lo que protegían y sigue existiendo se prueba por la entrada pública:
+
+- `viewer/tests/forged.rs`: entregas de un emisor ajeno, con su propia clave y todas sus firmas válidas, que es como llegaría cada una. Una revelación bajo el nombre de otra posición, dos con el mismo nombre, posiciones declaradas que no son las reveladas (cinco combinaciones), una revelación que el recibo no reconoce, el identificador de otro recibo, cada JWS con el tipo del otro, un recibo que no es un recibo, caducidad o audiencia en la entrega y en el recibo, un vínculo de clave, una entrega de otra clase que su sobre y una clave que no es un punto de la curva. Y una segunda ampliación auténtica, distinta de la primera, para una petición ya satisfecha.
+- `source/tests/self_check.rs`: el cubo y el desplazamiento de cada tamaño de tramo, en el borde y uno más allá; el borrador que no sirve no pide azar; quien recibe todo el tramo lee los mensajes del expediente, cada uno en su posición; y un expediente restaurado tiene los mensajes de su recibo en orden, se guarden como se guarden.
+- **La emisión que no supera su propia comprobación sí se alcanza.** Se daba por inalcanzable y se probaba llamando a la función que la anota. Un mensaje de 8192 caracteres de control cabe en su límite, pero su revelación, con cada carácter escrito como escape, no cabe en el suyo: la emisión falla con `PROTO_INTERNAL` y `issuance.self_check_failed` (`step` `verify`, `error_type` `PROTO_LIMIT`). La prueba lo afirma por `SourceCase::new_v2`. Que ese mensaje acabe en un fallo interno y no en un rechazo del borrador es un defecto que ya existía y que no se corregía aquí. Hacen falta más de cuatro mil caracteres de control en un solo mensaje, que una conversación real no trae, pero el importador solo rechaza el nulo y el retorno de carro suelto: no lo impedía. **Corregido después:** ver «El mensaje cuya revelación no cabe», más abajo; esa prueba ya no existe.
+
+### El menor 14
+
+Las dos pruebas se comprobaron con mutación a mano. La regla es que guardar con una salida ya reservada no la sustituye. Se cambió en el almacén en memoria (`or_insert` por una inserción que sustituye, en `crates/app/src/test_support/store.rs`), se recompiló y fallaron las dos, y solo ellas: `port_memory_store_keeps_an_output_that_is_already_reserved` y `request_repeated_as_codes_keeps_the_output_as_it_was_written`. El archivo se restauró.
+
+### Una prueba que fallaba a veces, y lo que eso dice de la medida anterior
+
+Al pasar el control, `sealedlines_burst` falló una vez. Repetido, el binario fallaba 11 de 200 veces sobre el código de la decimotercera, sin ningún cambio. La causa estaba en el soporte de pruebas: el aviso de lo descartado se escribe al soltar el registro, y `tracing` puede retenerlo un instante en otro hilo mientras revisa qué puntos de emisión interesan. La captura leía las líneas sin esperar. Ahora espera a que el registro se suelte (0 fallos de 600).
+
+Esto afecta a la medida de abajo: un fallo intermitente cuenta como un mutante muerto. En los resultados de la decimotercera, tres mutantes de `diagnostics` constan como muertos por una de esas pruebas y nada tienen que ver con ella (`layer.rs:315`, `layer.rs:205` y `lib.rs:183`). Con la captura corregida mueren por las pruebas que les corresponden. La cifra de entonces no cambia, pero tres de sus muertos no estaban respaldados.
+
+Antes de medir, cada binario de pruebas de los cuatro crates se ejecutó cuarenta veces sin mutar: ningún fallo.
+
+### Cambios de comportamiento
+
+- **Un borrador que no se puede emitir se rechaza antes de pedir azar.** Antes se sorteaba el desplazamiento y después se validaba. Solo se nota si la fuente de azar falla y además el borrador no sirve: el resultado es ahora el rechazo del borrador (`PROTO_DRAFT`) y no un fallo interno.
+- **Del registro desaparecen valores que ninguna ejecución podía producir.** En `signature.rejected`, los pasos `key`, `presentation`, `key_binding` y `receipt_count`, el motivo `compact` y las clases `invalid_token`, `invalid_algorithm` y `other`. En `case.restore_failed`, los pasos `receipt_count`, `receipt_version`, `self_check_verify` y `self_check_compare`. En `issuance.failed`, el paso `bucket`. En `issuance.self_check_failed` y `delivery.self_check_failed`, los pasos `encode` y `compare`.
+- Nada más cambia para quien usa la aplicación: ni formatos, ni esquemas, ni ejemplos, ni textos, ni la API IPC. `examples/interop/` no se ha tocado. La API pública del crate conserva sus nombres; `DeliveryKind` se define ahora junto a `Operation` y se exporta desde el mismo sitio.
+
+### Resultado
+
+Sobre `70715990`, con los dieciocho operadores y los cuatro crates enteros. **No se hereda nada:** los 7584 mutantes se midieron en esta pasada, 6916 por esquema y 668 uno a uno, con una sola copia del árbol.
+
+| Operador | Mutantes | Muertos | Supervivientes | No compilan | Inviable | Mueren solo en publicación |
+|---|---|---|---|---|---|---|
+| Los de `cargo-mutants` | 1657 | 1364 | 7 | 286 | 0 | 0 |
+| `clause` | 137 | 133 | 0 | 4 | 0 | 0 |
+| `cond` | 374 | 372 | 0 | 2 | 0 | 4 |
+| `stmt` | 312 | 294 | 0 | 18 | 0 | 0 |
+| `const` | 335 | 323 | 3 | 9 | 0 | 0 |
+| `regex` | 176 | 172 | 4 | 0 | 0 | 0 |
+| `list` | 279 | 255 | 0 | 24 | 0 | 0 |
+| `str` | 1243 | 1220 | 0 | 23 | 0 | 3 |
+| `serde` | 4 | 4 | 0 | 0 | 0 | 0 |
+| `letelse` | 36 | 8 | 0 | 28 | 0 | 0 |
+| `tail` | 498 | 150 | 0 | 347 | 1 | 1 |
+| `arm` | 452 | 351 | 0 | 101 | 0 | 0 |
+| `let` | 377 | 215 | 1 | 161 | 0 | 0 |
+| `jump` | 2 | 2 | 0 | 0 | 0 | 0 |
+| `chain` | 1473 | 171 | 1 | 1301 | 0 | 0 |
+| `unit` | 96 | 10 | 13 | 73 | 0 | 0 |
+| `bound` | 23 | 22 | 0 | 1 | 0 | 0 |
+| `affix` | 110 | 73 | 3 | 34 | 0 | 0 |
+| **Total** | **7584** | **5139** | **32** | **2412** | **1** | **8** |
+
+| | Mutantes | Muertos | Supervivientes | No compilan | Inviable |
+|---|---|---|---|---|---|
+| `protocol` | 5139 | 3581 | 29 | 1529 | 0 |
+| `app` | 1545 | 924 | 0 | 621 | 0 |
+| `diagnostics` | 863 | 623 | 3 | 236 | 1 |
+| `qr` | 37 | 11 | 0 | 26 | 0 |
+
+Los muertos incluyen los ocho que mueren solo en publicación. Ningún plazo agotado y ninguno sin recompilar. Un mutante idéntico de `cargo-mutants` y de un operador propio cuenta una vez, como de `cargo-mutants`: por eso `arm` y `bound` constan con menos mutantes que en la tabla de abajo, que repartía los repetidos según la medida de la que heredaba.
+
+Frente a la decimotercera: de 7773 mutantes a 7584, porque hay menos código, y de 38 supervivientes a 32. Los cuatro operadores de la decimotercera no cambian (18 supervivientes entonces, 17 ahora). Las nueve mutaciones de su auditor siguen muriendo. `app` y `qr` dan exactamente las mismas cifras que con herencia, y `diagnostics` también, ahora con sus muertos respaldados.
+
+| Operador | Supervivientes en la decimotercera | Ahora |
+|---|---|---|
+| Los de `cargo-mutants` | 7 | 7 |
+| `const` | 4 | 3 |
+| `regex` | 4 | 4 |
+| `str` | 3 | 0 |
+| `arm` | 1 | 0 |
+| `let` | 1 | 1 |
+| `chain` | 1 | 1 |
+| `unit` | 13 | 13 |
+| `affix` | 4 | 3 |
+| Los demás | 0 | 0 |
+| **Total** | **38** | **32** |
+
+**Un incidente de la medida.** A las 18:51, con 380 de los 668 mutantes uno a uno medidos, el disco se quedó sin espacio por el trabajo de otra sesión y el guion se detuvo al restaurar un archivo. Se restauró la copia desde el árbol de referencia, se descartaron ese resultado y los veinte anteriores y se midieron de nuevo. Ningún resultado guardado contiene un error de disco, y todos los que constan como «no compila» son errores del compilador.
+
+### Supervivientes, uno a uno
+
+Treinta y dos, y un mutante inviable. Ninguno decide un rechazo que una entrada pueda alcanzar: todos son equivalentes. De los 38 de la decimotercera salen seis: el desplazamiento de un tramo sin cubo (`source/issue.rs:62`) y la búsqueda de la revelación de una posición (`source/snapshot.rs:255`), que ya no existen; los tres del nombre `key_encoding`, que ahora fija la tabla de pasos; y `Header => Ok(())` (`document/mod.rs:76`), que muere porque el brazo vecino es ya un lector que rechaza una cabecera. No entra ninguno nuevo.
+
+| Mutante | Motivo |
+|---|---|
+| `document/strict.rs:94` y `transcript/telegram.rs:47`, `:83`, `:130`, `:158`, `:181`: el cuerpo de `expecting` (6, `cargo-mutants`) | Texto que `serde` añade a un mensaje que no sale del módulo: se reduce a un motivo fijo o a `ImportError::Json`. El método es obligatorio en el rasgo `Visitor`. |
+| `document/strict.rs:109`: `visit_unit` por `Ok(Default::default())` (`cargo-mutants`) | Equivalente: el valor por omisión de `serde_json::Value` es `Null`. |
+| `entropy.rs:39`, `:44` y `:57`: `[0; N]` por `[1; N]` (3, `const`) | Equivalentes: la fuente de azar sobrescribe el búfer entero antes de que nadie lo lea. |
+| `transcript/whatsapp.rs:14`: `{1,4}` por `{1,5}` en el primer y en el tercer campo de la fecha (2, `regex`) | Equivalentes: `year_position` solo admite campos de hasta dos cifras o de cuatro y descarta el de cinco con el mismo resultado que si la gramática no casara. |
+| `transcript/whatsapp.rs:14`: cada uno de los dos separadores `[/.\-]` por `.`, por separado (2, `regex`) | Equivalentes uno a uno: `read_header` exige que los dos separadores sean iguales, y el que no se muta sigue exigiendo su clase. Los dos a la vez no lo serían, y tienen su caso. |
+| `document/strict.rs:40`: `Cell::new(None)` por `Default::default()` (`let`) | Equivalente: es el mismo valor. |
+| `transcript/whatsapp.rs:282`, `:284`, `:286` (3) y `:316`: `len()` por `chars().count()` en los campos de una fecha (6, `unit`) | Equivalentes: los campos son grupos `[0-9]` de la gramática, que solo casan cifras ASCII. Un byte por carácter. |
+| `document/delivery.rs:54`, `:59` y `:65`: `len()` por `chars().count()` en la presentación, el recibo y cada revelación (3, `unit`) | Equivalentes: el esquema de la entrega, que se aplica antes, solo admite en la presentación letras ASCII, cifras, `_`, `-`, `.` y `~`. El límite en bytes sí se prueba donde el texto puede no ser ASCII. |
+| `transcript/telegram.rs:237`: `date.len()` por `chars().count()` (`unit`) | Equivalente: la cláusula siguiente exige que cada byte sea una cifra o un separador ASCII. |
+| `viewer/verify.rs:88`: `outer.len()` por `chars().count()` en el campo `bytes` de `signature.verified` (`unit`) | Equivalente: es un JWS compacto ya verificado, que el esquema del sobre limita a ASCII. |
+| `diagnostics/sanitize.rs:77` y `:88`: `value.len()` por `chars().count()` (2, `unit`) | Equivalentes: un identificador corto y la forma de un UUID exigen después que todos los bytes sean ASCII. |
+| `transcript/markers.rs:175` y `:196`: `trim_end_matches` por `trim_matches` (2, `affix`) | Equivalentes: en la primera el texto ya llega recortado por delante; en la segunda solo se mira cómo termina. |
+| `line.rs:77` (antes `:60`): `find` por `rfind` al leer el nombre de una operación (`affix`) | Equivalente: los tres nombres son distintos, y solo uno puede coincidir. |
+| `diagnostics/lib.rs:137`: sin `.lossy(true)` (`chain`) | Equivalente con la biblioteca fijada, y **comprobado en su código**, no de memoria: en `tracing-appender` 0.2.6, `src/non_blocking.rs:232`, `NonBlockingBuilder::default()` pone `is_lossy: true`. Se conserva porque descartar en lugar de detener es la decisión, y no debe depender del valor por omisión de una versión; el descarte tiene su prueba (`sealedlines_dropped.rs`). |
+| `diagnostics/config.rs:76`: el valor de `impl Default` por `Default::default()` (`tail`, inviable) | El mutante se llama a sí mismo y desborda la pila. No dice nada de las pruebas. |
+
+### Lo que sigue abierto
+
+- **Reglas propias de un documento que su esquema también impone.** `document/tests/shape.rs` y `document/tests/delivery.rs` las prueban llamando al lector del documento (`receipt::read`, `disclosure::read`, `delivery::read`, `decode`) con un valor que no ha pasado el esquema: la sal de menos de dieciséis bytes, la presentación por encima de su tamaño, la posición repetida. No son funciones privadas del módulo que las prueba, pero es la misma idea que el menor 10 señalaba, y no estaban en su lista. `transcript/whatsapp/tests.rs` hace lo mismo con una cabecera de varias líneas. No se han tocado.
+- **Los cinco pasos sin ejecutar** de «Lo que un tipo no puede quitar». La tabla fija su nombre; nada los ejecuta. Desde la corrección de abajo, tampoco nada ejecuta el fallo de la comprobación propia de una emisión.
+- **La copia alterada de ensayo** (`document/altered.rs`) sigue leyendo JSON y conserva ramas que una entrega ya leída no alcanza, con sus pruebas sobre `altered_presentation`.
+- ~~El mensaje que cabe en su límite y no en el de su revelación.~~ Corregido: ver la sección siguiente.
+- Vale lo que dice «Lo que sigue sin mutar» de la corrección de abajo, salvo la herencia: ya no se hereda nada.
+
+### El mensaje cuya revelación no cabe
+
+Fecha: 26 de diciembre de 2026, después del cierre. Corrige el defecto que «Las pruebas» y «Lo que sigue abierto» dejaban dicho.
+
+**El defecto.** Un mensaje cabía en su límite (8192 bytes) y no en el de su revelación. La revelación lleva el texto escrito como cadena JSON, y ahí un carácter de control que no sea salto de línea, tabulador, retroceso o salto de página ocupa seis bytes (`\u0001`). Con más de unos cuatro mil, la revelación pasaba de los 32 768 caracteres que admite quien la lee, y la emisión fallaba en su propia comprobación con `PROTO_INTERNAL`, como si el programa tuviera un defecto, cuando lo que no servía era el borrador.
+
+**La regla.** Una sola, `line::text_fits`, que usan la emisión (`source/issue.rs`) y el importador (`transcript/record.rs`): el texto cabe en `TEXT_LIMIT` y, escrito como cadena JSON, en `ESCAPED_TEXT_LIMIT`, que es el doble (16 384 bytes sin contar las comillas). Lo mide el mismo codificador que escribe la revelación (`serde_json`), no una tabla de escapes copiada que pudiera separarse de él. El doble es justo lo que ocupa un texto de 8192 comillas, barras inversas o saltos de línea: ningún texto sin caracteres de control de seis bytes cambia de suerte. Quien lee no cambia: sigue admitiendo todo lo que cabe en una revelación.
+
+**La aritmética, comprobada emitiendo.** La revelación es `["<sal>","mNNN",{"alias":"A","text":"…"}]`: 57 bytes más el texto escrito, con la sal de 22 caracteres que genera la biblioteca. Con 16 384 son 16 441 bytes de JSON y 21 922 caracteres en base64url, de 32 768. `source/tests/issuance.rs` lo afirma por la API pública: el texto que más llena su revelación (2730 caracteres U+0001 y cuatro letras) se emite, viaja en una revelación de 21 922 caracteres y quien la recibe lee el mismo texto; con un byte más, un carácter de control más o tres letras de dos bytes más, se rechaza como borrador (`issuance.rejected`, motivo `line`) sin `issuance.self_check_failed`. El tramo de 256 mensajes así, el mayor que se puede emitir, cabe en la presentación y en el archivo, y se lee entero. Y todos los caracteres de Unicode menos el nulo y el retorno de carro, repartidos en mensajes que caben, se emiten y se leen igual: ningún carácter por sí solo hace ilegible una emisión.
+
+**La comprobación propia de la emisión vuelve a no tener entrada.** Se queda, como defensa: una emisión que no se pudiera leer no debe existir, falle lo que falle. La prueba que la alcanzaba con ese mensaje se retira, porque ahora afirmaría algo falso, y no se sustituye por una que llame a la función que anota el fallo ni por una puerta en el código de producción: eso es lo que el menor 10 señalaba. El soporte de pruebas que existe (`source/fixed.rs`, `source/legacy.rs`) tampoco la alcanza: valida el desplazamiento antes de firmar. El nombre del paso (`verify`) sigue en la tabla de pasos; el del evento, `issuance.self_check_failed`, no lo fija ninguna prueba.
+
+**Cambios de comportamiento.**
+
+- Al emitir, un mensaje de hasta 8192 bytes cuya forma escrita pasa de 16 384 se rechaza con `PROTO_DRAFT` antes de pedir azar; si pasaba de 24 519, que es donde la revelación deja de caber (por aritmética: 24 576 bytes de JSON menos los 57 fijos; no se ha medido ese borde en el código anterior), antes fallaba con `PROTO_INTERNAL` después de firmar. **Entre 16 385 y 24 519 antes se emitía y ahora se rechaza:** es el precio de un límite que se puede decir en una frase y que deja margen. Solo le ocurre a un mensaje con caracteres de control de seis bytes: entre letras corrientes hacen falta 1639; uno solo basta si el resto son 8191 comillas, barras o saltos.
+- Al importar, ese mensaje es una barrera: no se puede elegir ni cruzar, como el que pasa de 8192 bytes (`IMP_BARRIER`).
+- Formatos, esquemas, ejemplos y lectores no cambian. Un recibo emitido antes con un mensaje de entre 16 385 y 24 519 bytes escritos se sigue verificando, y el expediente que lo guarda no pasa por la regla al abrirse ni al ampliarse: `text_fits` solo se llama al emitir y al importar. Esto último se afirma por lectura del código; no hay un expediente así guardado con el que probarlo.
+
+**Medida parcial.** No es una medida entera: sobre `87875c72` se midieron, con los dieciocho operadores, solo los cuatro archivos de producción que cambian (`limits.rs`, `line.rs`, `source/issue.rs`, `transcript/record.rs`); el resto vale por la medida entera de arriba, sobre `70715990`, y no se ha repetido. Guiones y resultados en `planning/mutacion/rustA15/`.
+
+| | Mutantes | Muertos | Supervivientes | No compilan |
+|---|---|---|---|---|
+| Los cuatro archivos en la medida entera | 356 | 262 | 1 | 93 |
+| Los cuatro archivos ahora | 372 | 272 | 5 | 95 |
+| Total, con el resto heredado de la medida entera | 7600 | 5149 | 36 | 2414 |
+
+284 por esquema y 88 uno a uno; ningún plazo agotado, ninguno sin recompilar, y el control negativo pasa. El total incluye el mutante inviable de `diagnostics`. Los supervivientes son el que ya constaba (`line.rs:77`, antes `:60`) y cuatro nuevos, que no son equivalentes sino **código sin ejecutar**:
+
+| Mutante | Motivo |
+|---|---|
+| `source/issue.rs:263`: sin la anotación de `issuance.self_check_failed` (`stmt`) y `:265`: el nombre del evento vacío, sin su primera letra y sin la última (3, `str`) | La comprobación propia de una emisión no falla con ninguna entrada. Antes los mataba la prueba del mensaje que no cabía, que era un defecto. Sobreviven porque nada ejecuta esas líneas, no porque dé igual lo que digan: si un defecto futuro las alcanzara, el nombre del evento no tiene prueba. |
+
+Todas las mutaciones de la regla nueva mueren: cada operando de `text_fits`, sus dos comparaciones, las dos constantes y la suma de las comillas, y `len()` por `chars().count()` en las dos medidas.
+
+### Una restauración por paso y el recibo comprobado una vez
+
+Fecha: 26 de diciembre de 2026. La corrección es la [decisión 0049](0049-una-restauracion-por-paso-y-el-recibo-comprobado-una-vez.md); aquí queda su medida.
+
+**Medida parcial.** Sobre `b8d63768` se midieron, con los dieciocho operadores, los catorce archivos de producción del dominio que cambian; el resto vale por la medida entera de arriba, sobre `70715990`, con la parcial de `87875c72`, y no se ha repetido. Guiones y resultados en `planning/mutacion/rustA16/`.
+
+| Archivo | Mutantes | Muertos | Supervivientes | No compilan | En la medida entera (mutantes / muertos / supervivientes) |
+|---|---|---|---|---|---|
+| `app/cases.rs` | 62 | 26 | 0 | 36 | 52 / 25 / 0 |
+| `app/export.rs` | 83 | 55 | 0 | 28 | 82 / 55 / 0 |
+| `app/grant.rs` | 80 | 33 | 0 | 47 | 80 / 33 / 0 |
+| `app/import.rs` | 132 | 70 | 0 | 62 | 132 / 70 / 0 |
+| `app/initial.rs` | 63 | 25 | 0 | 38 | 63 / 25 / 0 |
+| `app/request.rs` | 39 | 8 | 0 | 31 | 36 / 10 / 0 |
+| `app/retry.rs` | 107 | 54 | 0 | 53 | 102 / 54 / 0 |
+| `protocol/document/compact.rs` | 60 | 46 | 1 | 13 | 56 / 43 / 0 |
+| `protocol/document/mod.rs` | 144 | 94 | 0 | 50 | 139 / 94 / 0 |
+| `protocol/source/mod.rs` | 130 | 62 | 0 | 68 | 130 / 62 / 0 |
+| `protocol/source/snapshot.rs` | 310 | 212 | 0 | 98 | 308 / 211 / 0 |
+| `protocol/viewer/mod.rs` | 137 | 91 | 0 | 46 | 137 / 91 / 0 |
+| `protocol/viewer/snapshot.rs` | 163 | 109 | 0 | 54 | 162 / 108 / 0 |
+| `protocol/viewer/verify.rs` | 229 | 127 | 2 | 100 | 209 / 116 / 1 |
+| **Total** | **1739** | **1012** | **3** | **724** | 1688 / 997 / 1 |
+
+1730 por esquema y 9 uno a uno; ningún plazo agotado y el control negativo pasa. En `app/request.rs` hay dos muertos menos porque dos mutantes que antes compilaban ya no lo hacen: los casos de uso devuelven el expediente, y un cuerpo sustituido por `Ok(())` no tiene ese tipo.
+
+Tres supervivientes. Uno ya constaba; los otros dos son nuevos:
+
+| Mutante | Motivo |
+|---|---|
+| `viewer/verify.rs:152` (antes `:88`): `outer.len()` por `chars().count()` (`unit`) | El que ya constaba: es un JWS compacto ya verificado, limitado a ASCII. |
+| `document/compact.rs:41`: `SEGMENTS + 1` por `SEGMENTS + 2` (`const`) | Equivalente: con cualquier número de trozos mayor que tres el veredicto es el mismo, y lo que se reserva sigue sin depender del texto. Lo que se fija es que no se pidan tres (un cuarto segmento se pegaría al tercero y se rechazaría por otra razón, y esa mutación muere) ni todos (la prueba de memoria). |
+| `viewer/verify.rs:336`: `jws != self.compact` forzado a `false` (`cond`) | **Código sin ejecutar**, no equivalente. Es la negativa a entregar a la biblioteca de SD-JWT el contenido de un JWS que no sea el recibo comprobado. La biblioteca pide siempre el JWS de la presentación que acaba de leer, que es ese recibo: ninguna entrada llega a la rama. Se queda como defensa ante una versión de la biblioteca que pidiera otra cosa, y no se le inventa una prueba que llame al método por dentro. Si un día se alcanzara, lo que la biblioteca recibe no tiene prueba. |
+
+Todas las mutaciones de la regla nueva mueren: cada operando de «misma clave y mismos bytes», la conjunción por una disyunción, las dos igualdades negadas y el filtro entero. Las matan las pruebas que cuentan lecturas del recibo (un registro que nunca recuerda) y las dos que alcanzan lo que no se debe recordar (un recibo distinto con la misma clave, y el mismo con otra).
+
+**`desktop`, fuera de esta decisión.** El cambio toca también cuatro archivos de `crates/desktop/src/handlers`, que no son del dominio ni de esta medida. Se midieron aparte solo los mutantes de las líneas que cambian: 71 de los 838 de esos archivos, con las pruebas de `sealedlines-desktop`. 24 muertos, 45 que no compilan y 2 supervivientes, los dos en `handlers/mod.rs` y los dos por la misma falta, que ya existía: ninguna prueba miraba qué queda en pantalla cuando una salida comprometida no llega a escribirse (`:281`) ni cuando no se puede dibujar como códigos (`:288`). Tienen ahora cada uno su prueba (`pending_export_shows_the_case_as_it_was_saved` y `reserved_output_that_cannot_be_drawn_stays_in_the_case_on_screen`, en `crates/desktop/src/tests/restores.rs`), y con cada una de las dos sentencias borrada a mano falla la suya y solo ella. Esa comprobación es a mano: la copia de medida ya no existía y los dos mutantes no se han vuelto a pasar por el guion. `store` no cambia en producción.
+
+## Corrección (decimotercera auditoría)
+
+La decimotercera auditoría (A, sobre `a763a8b0`, idéntico en este alcance a `a8d8575e`) dio 10 en arquitectura y 9 en código, con tres bloqueantes, los tres de pruebas, y dieciséis menores. No encontró defectos funcionales. Aplicó 37 mutaciones a mano, casi todas de las formas que esta decisión listaba como «sin operador», y nueve sobrevivieron. Corrige esta decisión en tres puntos, y en los tres tiene razón.
+
+### Qué decía de más esta decisión
+
+**El criterio de la sección 1 no estaba cumplido para las formas sin operador.** La decisión decía que las mutaciones de la auditoría anterior con esas formas morían y que no había medida sistemática de ellas. Las dos frases eran ciertas, y juntas dejaban creer que los rechazos estaban cerrados. No lo estaban: quitar una llamada de una cadena, cambiar la unidad de una medida y mover el borde de una comparación seguían sin medirse, y ahí estaban las nueve. Es la quinta auditoría seguida que encuentra reglas sin prueba donde la técnica anterior no miraba.
+
+**`source/delivery.rs:157` no era un superviviente equivalente: era código que sobraba.** El paso `selection` comparaba las posiciones y el recibo de lo recién verificado con los del expediente, y `verify` ya decide las dos cosas justo antes. Esta decisión retiró por ese motivo la cláusula gemela del lector y conservó esta. Se retira, con su paso `selection`.
+
+**`app/demo.rs:338` tampoco era equivalente: faltaba una costura.** Una entrega que el lector ya tiene no es un rechazo, y no había forma de presentársela desde una prueba. Ahora la hay, `Demo::present`, y la prueba que la usa hace fallar esa mutación.
+
+### Cuatro operadores más
+
+Los mismos guiones, con cuatro operadores para las formas que el auditor usó:
+
+| Operador | Qué hace |
+|---|---|
+| `chain` | Quita cada llamada a método de una cadena (`x.trim().len()` → `x.len()`). Además, por sentencia, quita a la vez todas las llamadas al mismo método (los dos lados de `a.f().eq(b.f())`). Donde quitar la llamada cambia el tipo, pone en su sitio la conversión sin efecto: `to_lowercase`, `to_uppercase` y sus variantes ASCII pasan a `to_owned`, y `nfc`, `nfd`, `nfkc` y `nfkd` a `chars`. |
+| `unit` | Cambia la unidad de una medida de texto: `.len()` por `.chars().count()` y al revés, una a una y todas las `.len()` de una sentencia. |
+| `bound` | Mueve el borde de una comparación: `>=` por `>`, `>` por `>=`, `<=` por `<` y `<` por `<=`. `cargo-mutants` ya daba `>` por `>=` y `<` por `<=`, no los otros dos; un mutante idéntico cuenta una vez. |
+| `affix` | Cambia el extremo que mira un método de texto: `starts_with`, `ends_with` y `contains` entre sí; `strip_prefix` por `strip_suffix`; `trim`, `trim_start` y `trim_end` entre sí, y lo mismo sus `_matches`; `find` por `rfind`; `split_once` por `rsplit_once`; `first` por `last`. Uno a uno y todos los del mismo nombre de una sentencia. |
+
+Lo que estos operadores no generan, a propósito:
+
+- `chain` no quita las conversiones que, cuando el código compila sin ellas, dan el mismo valor: `clone`, `to_owned`, `to_string`, `into`, `as_ref`, `as_mut`, `as_str`, `as_slice`, `as_bytes`, `as_deref`, `borrow`, `iter`, `into_iter`, `copied`, `cloned`, `by_ref`, `to_vec`, `into_owned`, `to_path_buf`, `as_path`, `into_bytes`, `to_str`, `unwrap` y `expect`.
+- `affix` no cambia `x.trim().is_empty()` por un solo lado, ni con `trim_matches`: un texto que queda vacío recortando un extremo es todo él recortable, y vale lo mismo.
+
+**Validación.** Sobre `a763a8b0`, antes de ningún arreglo: el árbol sin mutar pasa en la copia de medida, también `diagnostics` en publicación. Las nueve mutaciones que el auditor da por supervivientes salen de los operadores y sobreviven las nueve; la de `.nfc()`, con la conversión sin efecto en su sitio, porque quitada sin más no compila. Ningún resultado se aceptó sin `Compiling <crate>` en la salida: `SINRECOMPILAR` es cero.
+
+**Antes.** Los cuatro operadores nuevos sobre `a763a8b0`:
+
+| Operador | Mutantes | Muertos | Supervivientes | No compilan |
+|---|---|---|---|---|
+| `chain` | 1529 | 150 | 21 | 1358 |
+| `unit` | 100 | 3 | 20 | 77 |
+| `bound` | 71 | 66 | 4 | 1 |
+| `affix` | 112 | 51 | 25 | 36 |
+| **Total** | **1812** | **270** | **70** | **1472** |
+
+Por crate: `protocol` 47 supervivientes de 1240, `app` 9 de 356, `diagnostics` 14 de 197 y `qr` ninguno de 19. De los 340 mutantes que compilan sobrevivía uno de cada cinco.
+
+### Los tres bloqueantes
+
+**1. Reglas que se podían cambiar sin que fallara una prueba.** Las nueve del auditor y las demás que dio la medida: 70 supervivientes de los operadores nuevos. Lo que se añadió, por lo que era:
+
+- *La unidad de cada límite.* El rótulo cuenta caracteres: 64 letras de dos bytes se emiten y 65 no. El texto de un mensaje, el autor de Telegram, la frase de un almacén, un JWS compacto y su cabecera cuentan bytes: lo que pasa del límite en bytes sin pasarlo en caracteres se rechaza, y lo que cabe justo en bytes se admite. El tamaño que deja en el registro un compacto rechazado son sus bytes.
+- *El borde.* Una vista de consentimiento vence en el instante exacto en que se cumple su plazo y se firma un nanosegundo antes; las dos pruebas usan una sola lectura del reloj, y no dos como antes. La ventana de ráfaga del registro se cierra al segundo exacto. El relleno puede ser la última posición del recibo, la que coincide con su número de posiciones.
+- *El extremo.* Un NUL o un retorno de carro se rechazan estén al principio, en medio o al final, en un archivo y en el texto de un mensaje. La búsqueda encuentra un trozo de la etiqueta. Una ubicación es su palabra al principio y el enlace justo detrás; una marca de edición, el final del mensaje.
+- *Lo que se normaliza.* Dos etiquetas que solo cambian en un espacio de un extremo, en las mayúsculas o en la forma de composición se avisan como parecidas, lleve la diferencia la primera o la segunda. Un autor de Telegram se lee sin las marcas de dirección que lo rodean. Un marcador seguido de una marca de dirección y un punto sigue siendo barrera. Los valores de configuración del registro se leen sin sus espacios. La búsqueda encuentra con minúsculas lo escrito con mayúsculas.
+- *Registro.* Un documento rechazado por otro que lleva dentro consta una vez y lo dice el de dentro, también el recibo y cada revelación de una entrega. Con una operación dentro de otra, el evento es de la de dentro. Crear un almacén con una frase bien repetida que no cumple la política deja su aviso. La vista de una ampliación dice sus bytes.
+- *Forma.* Una versión que no es un número no es «otra versión»: es un rechazo de forma.
+
+**2. Pruebas de contrato sobre un estado que la API no produce.** Las pruebas del lector insertaban la petición pendiente a mano, sin crearla. Ahora la hace `ViewerCase::make_request` con una fuente de azar que repite los bytes del identificador del ejemplo, y se comprueba que la petición creada es, campo a campo, la del ejemplo. Vale para el ejemplo v1, el v2 y los vectores de otras plataformas. `examples/interop/` no cambia. La revisión que afirman V05, V10 y las pruebas de registro cuenta ahora la petición: es una más que antes, que es lo que ocurre de verdad.
+
+**3. Rechazos afirmados sin decir cuál.** El error público agrupa comprobaciones: seis bajo `ImportError::Header`, cuatro bajo `Encoding`, cinco bajo `Json`, y las de cada documento bajo `Format`, `Profile` o `Limit`. Se valoró llevar el motivo al tipo y se descartó: la persona recibe la misma indicación en todas las de un grupo, la interfaz traduce el código y no debe depender de cada regla, y el contrato IPC tiene prueba dorada. El motivo ya es observable como nombre fijo en el registro (`reason` de `import.rejected`, `kind` y `reason` de `document.rejected`, `step` de los demás), sin texto de terceros ni datos. Cada prueba afirma ahora ese motivo junto al error: las del importador, con una tabla de línea y motivo; las de contrato, con el documento y la regla. Los `is_err()` de las pruebas de los cuatro crates sobre un error que distingue reglas afirman ahora el error exacto.
+
+Al hacerlo aparecieron dos pruebas que no probaban lo que decían. Una entrega «manipulada» del recorrido completo se rechazaba por su forma y no por su firma: el byte cambiado caía donde el base64 deja de ser canónico. Y un daño en lo guardado caía en material aleatorio y su resultado se descartaba. Las dos son ahora deterministas y afirman su error.
+
+### Los dieciséis menores
+
+1. **Marcas de dirección ante una cabecera.** Cambio de comportamiento, abajo.
+2. **`OWN_TARGET` sin delimitador.** Un objetivo es propio si es `sealedlines` o sigue con `::` o con `_`, que es lo que emiten el ejecutable y los crates. Una tabla prueba los que llegan y otra los que no (`sealedlinesx::y`, `otra::sealedlines`, `sealedlines-app`…).
+3. **0042, sección 6.** Corregidas las tres líneas.
+4. **`source/delivery.rs:157`.** Retirado, arriba.
+5. **`app/demo.rs`.** `Demo::present` y su prueba, arriba.
+6. **Separadores repetidos.** `format.rs` define una vez el separador de un JWS, el de una presentación, cómo se toma su recibo y los elementos de una revelación; los seis sitios los usan.
+7. **`captures[GRUPO]`.** Todos los grupos se leen con `.get()`.
+8. **Un `use` entre constantes.** Movido.
+9. **Texto `Display` de la biblioteca de SD-JWT.** Las dos pruebas afirman la variante y el código estable que este crate pone en ella.
+10. **Ramas inalcanzables probadas forzando campos o llamando a funciones privadas.** Cerrado en parte; ver «Lo que no se cierra».
+11. **Privacidad del registro sin caso.** Un campo fuera de lista puesto en una operación, al abrirla o después, sale tachado en `operation.completed`. La redacción se prueba también en formato de texto. Y `sealedlines_messages.rs` lee el código de producción del espacio de trabajo y falla si el mensaje de un evento se compone con datos; los dos mensajes que se elegían con `"{}"` se dan ahora como campo, desde el único archivo que la prueba admite.
+12. **Retención.** La prueba afirma los tres archivos que quedan, no «tres o menos».
+13. **Nombre real en un dato de prueba.** Sustituido por uno ficticio.
+14. **Una salida reservada no se sustituye.** Lo dice el puerto, y lo prueban el doble en memoria y el caso de uso.
+15. **Duplicación y nombres en pruebas.** Se borran las dos pruebas repetidas, `revealed()` y el borrador de 40 líneas viven una vez, el orden que prometía `exports.rs` se afirma y la cláusula muerta de `permissions.rs` se quita.
+16. **Pruebas que dependían del azar.** Arriba el daño en lo guardado. Las fuentes v2 de las pruebas se emiten con el desplazamiento fijado; solo sortea la prueba que mira el sorteo, por la vía pública.
+
+No se discrepa de ninguno.
+
+### Cambios de comportamiento
+
+- **Una línea que parece cabecera se rechaza lleve las marcas de dirección que lleve.** La línea dudosa admitía hasta dos marcas, las mismas que una cabecera. Con tres, una cabecera válida quedaba como texto del mensaje anterior, con los avisos `Continuation` e `Invisible`, y una mal formada se adjuntaba en vez de rechazarse. Ahora admite cualquier número: con más de dos, el archivo se rechaza con `IMP_HEADER` (`reason` `header`). La prueba que consagraba lo contrario (`imp20_header_admits_up_to_two_direction_marks_before_it`) afirma el rechazo con tres, cuatro y siete marcas. Una cabecera sigue admitiendo hasta dos.
+- **El registro deja de admitir objetivos que solo empiezan por `sealedlines`.** Ningún crate propio ni dependencia se llama así; no cambia ningún evento que se emita hoy.
+- **Del registro desaparecen valores que ninguna ejecución podía producir:** el paso `selection` de `delivery.self_check_failed` y los motivos `request_id` y `positions` de `delivery.rejected`, que serían `request` si un defecto los alcanzara.
+- Nada más cambia para quien usa la aplicación: ni formatos, ni esquemas, ni ejemplos, ni textos, ni la API IPC.
+
+### Lo que cambió en el código al cerrar los supervivientes
+
+- **Código que no decidía nada, retirado.** El filtro de la primera revelación vacía en la copia alterada (el texto vacío no se descodifica como una revelación); `then_some(())` antes de `ok_or`; convertir a texto la extensión de un archivo antes de compararla; el candado de `stderr`, que `write_all` ya toma; y la validación del calendario al elegir el orden de fecha, que no puede fallar: la persona solo elige cuando ningún campo pasa de 12.
+- **El lector de JSON estricto anota su rechazo.** Buscaba sus dos rechazos propios al principio del texto del error de serde. Ahora los anota al producirse y del error solo mira la clase.
+- **El ejemplo guarda una ampliación, no una lista.** Concede una sola vez.
+- **Una ampliación que no responde a una petición pendiente es un solo rechazo.** Que no nombrara petición o no revelara nada eran dos casos aparte que ninguna entrega verificada trae, y se probaban forzando los campos.
+
+### Resultado
+
+Sobre `c57fb1c4`, con los dieciocho operadores. Los cuatro nuevos se midieron enteros sobre los cuatro crates. De los catorce anteriores se midieron de nuevo todos los mutantes de los archivos de producción que cambiaron desde `a763a8b0`, todos los de `protocol/src/viewer` y `protocol/src/source` y todos los supervivientes anteriores: 5097 mutantes sobre `20d65187` y, tras el último arreglo, los 187 de `viewer/mod.rs` y de los supervivientes sobre `c57fb1c4`. El resto, 2679, se hereda de la medida de la duodécima.
+
+| Operador | Mutantes | Muertos | Supervivientes | No compilan | Inviable | Mueren solo en publicación |
+|---|---|---|---|---|---|---|
+| Los de `cargo-mutants` | 1637 | 1359 | 7 | 271 | 0 | 0 |
+| `clause` | 143 | 139 | 0 | 4 | 0 | 0 |
+| `cond` | 388 | 386 | 0 | 2 | 0 | 4 |
+| `stmt` | 320 | 302 | 0 | 18 | 0 | 0 |
+| `const` | 339 | 328 | 4 | 7 | 0 | 0 |
+| `regex` | 176 | 172 | 4 | 0 | 0 | 0 |
+| `list` | 281 | 257 | 0 | 24 | 0 | 0 |
+| `str` | 1306 | 1280 | 3 | 23 | 0 | 2 |
+| `serde` | 4 | 4 | 0 | 0 | 0 | 0 |
+| `letelse` | 37 | 9 | 0 | 28 | 0 | 0 |
+| `tail` | 485 | 154 | 0 | 330 | 1 | 1 |
+| `arm` | 486 | 391 | 1 | 94 | 0 | 0 |
+| `let` | 388 | 229 | 1 | 158 | 0 | 0 |
+| `jump` | 4 | 4 | 0 | 0 | 0 | 0 |
+| `chain` | 1525 | 170 | 1 | 1354 | 0 | 0 |
+| `unit` | 100 | 10 | 13 | 77 | 0 | 0 |
+| `bound` | 41 | 40 | 0 | 1 | 0 | 0 |
+| `affix` | 113 | 73 | 4 | 36 | 0 | 0 |
+| **Total** | **7773** | **5307** | **38** | **2427** | **1** | **7** |
+
+| | Mutantes | Muertos | Supervivientes | No compilan | Inviable |
+|---|---|---|---|---|---|
+| `protocol` | 5328 | 3749 | 35 | 1544 | 0 |
+| `app` | 1545 | 924 | 0 | 621 | 0 |
+| `diagnostics` | 863 | 623 | 3 | 236 | 1 |
+| `qr` | 37 | 11 | 0 | 26 | 0 |
+
+`bound` consta con 41 y no con 71 porque treinta de sus mutantes son idénticos a otros de `cargo-mutants` y cuentan allí; los 71 mueren salvo el que no compila. Los muertos incluyen los siete que mueren solo en publicación. Ningún plazo agotado y ninguno sin recompilar.
+
+De los cuatro operadores nuevos: de 70 supervivientes a 18, y los 18 son equivalentes (abajo). Las nueve mutaciones de la auditoría mueren.
+
+### Supervivientes, uno a uno
+
+Treinta y ocho, y un mutante inviable. Diecinueve vienen de la lista de la duodécima; salen de ella los cuatro de `source/delivery.rs:157` y el de `app/demo.rs:338`, que ya no existen o mueren. Entran dieciocho de los operadores nuevos y uno de un cambio de esta corrección.
+
+**Los que siguen de la duodécima (19), con el mismo motivo que allí:** el cuerpo de `expecting` (6: `document/strict.rs:94` y `transcript/telegram.rs:47`, `:83`, `:130`, `:158`, `:181`); `visit_unit` en `document/strict.rs:109`; los tres búferes de `entropy.rs:39`, `:44` y `:57`; `None => 0` en `source/issue.rs:62`; el paso `"key_encoding"` de `source/issue.rs:159` (3); los cuatro de la gramática en `transcript/whatsapp.rs:14`; y `Header => Ok(())` en `document/mod.rs:76`. El inviable es el mismo: `diagnostics/config.rs:76`.
+
+**Los nuevos (19):**
+
+| Mutante | Motivo |
+|---|---|
+| `transcript/whatsapp.rs:282`, `:284`, `:286` (3) y `:316`: `len()` por `chars().count()` en los campos de una fecha (6, `unit`) | Equivalentes: los campos son grupos `[0-9]` de la gramática, que solo casan cifras ASCII. Un byte por carácter. |
+| `document/delivery.rs:22`, `:27` y `:32`: `len()` por `chars().count()` en la presentación, el recibo y cada revelación (3, `unit`) | Equivalentes: el esquema de la entrega, que se aplica antes, solo admite en la presentación letras ASCII, cifras, `_`, `-`, `.` y `~`. El límite en bytes sí se prueba donde el texto puede no ser ASCII: el JWS compacto y su cabecera. |
+| `transcript/telegram.rs:237`: `date.len()` por `chars().count()` (`unit`) | Equivalente: la cláusula siguiente exige que cada byte sea una cifra o un separador ASCII; con un carácter de más de un byte falla igual. |
+| `viewer/verify.rs:78`: `outer.len()` por `chars().count()` en el campo `bytes` de `signature.verified` (`unit`) | Equivalente: es un JWS compacto ya verificado, que el esquema del sobre limita a ASCII. |
+| `diagnostics/sanitize.rs:77` y `:88`: `value.len()` por `chars().count()` (2, `unit`) | Equivalentes: un identificador corto y la forma de un UUID exigen después que todos los bytes sean ASCII; un valor con otros caracteres se redacta con cualquiera de las dos medidas. |
+| `transcript/markers.rs:175` y `:196`: `trim_end_matches` por `trim_matches` (2, `affix`) | Equivalentes: en la primera el texto ya llega recortado por delante; en la segunda solo se mira cómo termina. |
+| `line.rs:60`: `find` por `rfind` al leer el nombre de una operación (`affix`) | Equivalente: los tres nombres son distintos, y solo uno puede coincidir. |
+| `source/snapshot.rs:255`: `find` por `rfind` al buscar la revelación de una posición (`affix`) | Equivalente: una instantánea con dos revelaciones para una posición se rechaza antes (`stored_issuance_with_two_disclosures_for_one_position_is_rejected`, con la falsa delante y detrás). |
+| `diagnostics/lib.rs:137`: sin `.lossy(true)` (`chain`) | Equivalente con la biblioteca fijada (`tracing-appender` 0.2.6), cuyo escritor ya descarta por omisión. Se conserva porque descartar en lugar de detener es la decisión, y no debe depender del valor por omisión de una versión; el descarte tiene su prueba (`sealedlines_dropped.rs`). |
+| `document/strict.rs:40`: `Cell::new(None)` por `Default::default()` (`let`) | Equivalente: es el mismo valor. Viene del cambio del lector estricto de esta corrección. |
+
+### Lo que no se cierra
+
+Esto era así al escribir esta corrección. Se cerró después: ver «Cierre de la decimotercera auditoría», arriba.
+
+**El menor 10, en parte.** Se retiran dos de sus casos: la validación del calendario al elegir el orden, que se probaba forzando un campo a cero, y los dos motivos de una ampliación que se probaban forzando campos de la entrega verificada. Siguen probándose por una función privada o forzando un campo, con su comentario que lo dice:
+
+- `declared_shape` y `restore_lines` al restaurar (`receipt_count`, `receipt_version` y la revelación que falta), detrás del esquema del recibo.
+- `Placement::padded` con un tramo mayor que el mayor cubo (`bucket`), detrás del límite de mensajes.
+- El paso `compare` de la comprobación propia, que se alcanza cambiando un mensaje del expediente desde dentro.
+- Las comprobaciones del recibo en `viewer/verify/tests.rs` que el esquema de la entrega ya garantiza.
+
+Quitarlas pide que la verificación reciba un recibo y una entrega tipados en lugar de JSON ya validado, como sugiere la auditoría. Es un cambio del núcleo de la verificación, mayor que el resto de esta corrección, y no se hace aquí.
+
+### Lo que sigue sin mutar
+
+Vale lo que dice la corrección de la duodécima, con estos cambios:
+
+- **Tienen operador desde ahora:** quitar una llamada de una cadena de métodos, cambiar la unidad de una medida, mover el borde de una comparación y cambiar el extremo que mira un método de texto.
+- **`chain` es una muestra, no el conjunto.** De sus 1525 mutantes compilan 171, y de los 1354 que no compilan no se sabe nada. Quitar una llamada casi siempre cambia el tipo. No quita llamadas que no son de método (`f(x)` → `x`), ni las conversiones de la lista de arriba, ni llamadas de sentencias distintas a la vez, y solo sustituye por una conversión sin efecto las ocho de su tabla.
+- **`unit`** solo conoce `len()` y `chars().count()`: no `bytes().count()`, ni anchuras, ni duraciones. **`bound`** no cambia `==` ni `!=`, que ya muta `cargo-mutants`. **`affix`** solo conoce los pares de su tabla.
+- **Siguen sin operador:** cambiar una variante por otra (`Rotation::DAILY`), quitar un campo de una tupla que se compara, añadir entradas a una lista y cambiar el orden de los argumentos. No hay medida de ellas.
+- Los mutantes de los catorce operadores anteriores en archivos sin cambios se heredan de la medida de la duodécima (2679), salvo los de `protocol/src/viewer` y `protocol/src/source`, que se midieron de nuevo enteros porque en sus pruebas se retiró o se rehízo alguna. En los demás archivos las pruebas solo se añaden o se endurecen. La medida se hizo con una sola copia del árbol.
+- Los archivos de pruebas y su soporte siguen sin mutarse con los operadores propios.
+- Todo en macOS (aarch64). Nada en Linux ni en Windows.
 
 ## Corrección (duodécima auditoría)
 

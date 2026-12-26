@@ -37,7 +37,7 @@ fn log_panic_wipe_is_announced_only_when_it_finishes() {
     assert_eq!(wiped[0]["level"], "INFO");
     let gate = coercible();
     let (result, events) = capture(|| wipe_all_with_the_source_held(&gate));
-    assert!(result.is_err());
+    assert_eq!(result, Err(AppError::Vault(VaultError::Locked)));
     assert!(named(&events, "vault.wiped").is_empty());
 }
 
@@ -75,7 +75,10 @@ fn panic_wipe_forgets_the_directory_only_when_it_wipes_every_store() {
 #[test]
 fn panic_wipe_that_does_not_finish_keeps_the_directory() {
     let gate = coercible();
-    assert!(wipe_all_with_the_source_held(&gate).is_err());
+    assert_eq!(
+        wipe_all_with_the_source_held(&gate),
+        Err(AppError::Vault(VaultError::Locked))
+    );
     assert!(!gate.take_journal().contains(&GateCall::ForgetDirectory));
 }
 
@@ -93,7 +96,10 @@ fn panic_wipe_goes_on_after_a_failure_and_reports_it() {
 #[test]
 fn panic_wipe_can_be_repeated_once_the_store_is_free() {
     let gate = coercible();
-    assert!(wipe_all_with_the_source_held(&gate).is_err());
+    assert_eq!(
+        wipe_all_with_the_source_held(&gate),
+        Err(AppError::Vault(VaultError::Locked))
+    );
     gate.hold(Mode::Source, false);
     let wipe = Wipe::confirm(WipeScope::Current, Some(Mode::Source), true).unwrap();
     assert_eq!(wipe.run(&gate), Ok(()));

@@ -34,7 +34,10 @@ fn imp23_telegram_dates_are_year_first_and_never_asked_or_changed() {
     let mut session = sample_chat();
     assert_eq!(session.date_order(), Some(DateOrder::YearFirst));
     assert_eq!(session.date_question(), None);
-    assert!(session.set_date_order(DateOrder::DayMonth).is_err());
+    assert_eq!(
+        session.set_date_order(DateOrder::DayMonth),
+        Err(ImportError::DateOrder)
+    );
     assert_eq!(session.date_order(), Some(DateOrder::YearFirst));
 }
 

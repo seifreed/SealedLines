@@ -205,6 +205,33 @@ test("las listas no guardan permisos que ninguna fuente de la aplicación usa", 
   assert.deepEqual(unusedAllowed(sources), []);
 });
 
+test("cada lista de permisos va en orden alfabético y sin repetir", () => {
+  for (const [layer, { allows }] of LAYERS)
+    for (const [kind, names] of Object.entries(allows ?? {}))
+      assert.deepEqual(names, [...new Set(names)].sort(), `${layer}: ${kind}`);
+});
+
+// Decimotercera auditoría, menor 4. `Report.lines` hacía de `lines` un nombre de la aplicación,
+// y con él leer una dirección línea a línea desde cualquier capa pasaba la medida de verdad.
+test("con las fuentes de verdad, leer una dirección línea a línea incumple en todas las capas", async () => {
+  const sources = await readSwiftSources(ROOT);
+  for (const layer of LAYERS.keys()) {
+    const probe = swift(
+      `${layer}/Probe.swift`,
+      "func probe(_ address: URL) async throws { for try await line in address.lines { _ = line } }",
+    );
+    const found =
+      layerMeasures([...sources, probe]).find(({ name }) => name === LISTED)
+        ?.findings ?? [];
+    assert.ok(
+      found.includes(
+        `${IOS_SOURCES}/${layer}/Probe.swift: miembro lines (${layer})`,
+      ),
+      `${layer}: ${found.join(", ")}`,
+    );
+  }
+});
+
 test("un permiso que nadie usa se delata, también el de un prefijo", () => {
   const layers = new Map([
     [

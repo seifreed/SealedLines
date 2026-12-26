@@ -40,6 +40,37 @@ pub struct OfferedOutput {
     pub retryable: bool,
 }
 
+/// Expediente ya restaurado, del modo que sea. Lo entrega el almacén al
+/// cargarlo o el caso de uso que lo acaba de guardar: quien lo enseña
+/// después no lo carga otra vez.
+pub enum AnyCase {
+    /// El de la fuente, con la clave de emisión.
+    Source(Box<SourceCase>),
+    /// El del lector.
+    Viewer(Box<ViewerCase>),
+}
+impl From<SourceCase> for AnyCase {
+    fn from(case: SourceCase) -> Self {
+        Self::Source(Box::new(case))
+    }
+}
+impl From<ViewerCase> for AnyCase {
+    fn from(case: ViewerCase) -> Self {
+        Self::Viewer(Box::new(case))
+    }
+}
+
+/// Lo que deja un caso de uso que guarda un expediente: su resultado y el
+/// expediente tal como quedó guardado. Cada acción restaura el expediente
+/// una sola vez, con toda su verificación, y trabaja con esa copia hasta
+/// enseñarla.
+pub struct Outcome<C, R> {
+    /// El expediente, con el cambio ya guardado.
+    pub case: C,
+    /// Lo que el caso de uso resuelve.
+    pub result: R,
+}
+
 /// Expediente cargado, con sus salidas reservadas.
 pub enum OpenedCase {
     /// El de la fuente, con la clave de emisión.
@@ -72,18 +103,37 @@ fn offered(case: Loaded<'_>, outputs: Vec<ReservedOutput>) -> Vec<OfferedOutput>
 /// Carga el expediente `id` del almacén, del modo que este sea.
 pub fn open_case(store: &AnyStore<'_>, id: &str) -> Result<OpenedCase, AppError> {
     let outputs = store.index().outputs(id)?;
-    Ok(match store {
-        AnyStore::Source(store) => {
-            let case = Box::new(store.load_source(id)?);
+    let case = match store {
+        AnyStore::Source(store) => store.load_source(id)?.into(),
+        AnyStore::Viewer(store) => store.load_viewer(id)?.into(),
+    };
+    Ok(with_outputs(case, outputs))
+}
+
+/// Un expediente que esta misma acción ya restauró, o acaba de guardar, con
+/// las salidas que el almacén le tiene reservadas ahora. Es lo mismo que
+/// entrega [`open_case`], sin cargarlo ni verificarlo otra vez.
+pub fn opened(index: &dyn CaseIndex, case: AnyCase) -> Result<OpenedCase, AppError> {
+    let id = match &case {
+        AnyCase::Source(case) => case.receipt_id(),
+        AnyCase::Viewer(case) => case.receipt_id(),
+    };
+    let outputs = index.outputs(id)?;
+    Ok(with_outputs(case, outputs))
+}
+
+/// El expediente con lo que se puede hacer con cada una de sus salidas.
+fn with_outputs(case: AnyCase, outputs: Vec<ReservedOutput>) -> OpenedCase {
+    match case {
+        AnyCase::Source(case) => {
             let outputs = offered(Loaded::Source(&case), outputs);
             OpenedCase::Source { case, outputs }
         }
-        AnyStore::Viewer(store) => {
-            let case = Box::new(store.load_viewer(id)?);
+        AnyCase::Viewer(case) => {
             let outputs = offered(Loaded::Viewer(&case), outputs);
             OpenedCase::Viewer { case, outputs }
         }
-    })
+    }
 }
 
 /// Borra el expediente `id` solo de este almacén. Sin la confirmación

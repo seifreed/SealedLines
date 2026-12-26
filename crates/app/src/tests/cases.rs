@@ -97,7 +97,10 @@ fn opened_source_case_offers_its_initial_delivery_again() {
     // La misma lista la ve el caso de uso del tramo completo.
     assert!(source_lines(&desk.source, &desk.id).unwrap() == three_lines());
     desk.source.refuse_reads(true);
-    assert!(open_case(&desk.source.open().any(), &desk.id).is_err());
+    assert_eq!(
+        open_case(&desk.source.open().any(), &desk.id).err(),
+        Some(AppError::Vault(VaultError::Open))
+    );
 }
 
 /// La petición reservada del lector solo se ofrece otra vez mientras sigue

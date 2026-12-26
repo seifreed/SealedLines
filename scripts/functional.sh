@@ -4,6 +4,11 @@
 # y medida de arquitectura. Se ejecuta desde la raíz del repositorio; cada paso
 # que falla detiene la etapa.
 set -eu
+# Antes de llenar más el disco: la carpeta del proyecto y sus carpetas de
+# compilación caben en su presupuesto, o la etapa no empieza.
+sh scripts/disk-budget.sh
+. scripts/cargo-jobs.sh
+. scripts/file-limit.sh
 npm run versions
 npm run format
 npm run lint

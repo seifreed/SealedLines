@@ -75,8 +75,7 @@ impl Origin {
                 step,
                 reason,
                 error_type,
-                "{}",
-                rejected.message(self)
+                message = rejected.message(self)
             ),
             Self::External => tracing::warn!(
                 target: LOG_TARGET,
@@ -85,8 +84,7 @@ impl Origin {
                 step,
                 reason,
                 error_type,
-                "{}",
-                rejected.message(self)
+                message = rejected.message(self)
             ),
         }
         error
