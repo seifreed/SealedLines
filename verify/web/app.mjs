@@ -74,12 +74,15 @@ async function bytesOf(file) {
   }
 }
 
-/** El navegador tiene lo que usa el verificador. */
+/**
+ * El navegador tiene lo que usa el verificador y puede faltar con el guion ya en marcha. Lo que
+ * las bibliotecas necesitan nada más cargarse (`TextDecoder`) no se mira aquí: sin ello el guion
+ * no llega a arrancar.
+ */
 const supported = () =>
   typeof crypto === "object" &&
   typeof crypto.subtle === "object" &&
   typeof "".isWellFormed === "function" &&
-  typeof TextDecoder === "function" &&
   typeof Blob.prototype.arrayBuffer === "function";
 
 /**

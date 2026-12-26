@@ -75,8 +75,11 @@ export const toLanguage = (code) =>
  * @returns {Language | undefined}
  */
 function matchLanguage(tag) {
-  const subtags = tag.toLowerCase().split("-");
-  const [language = ""] = subtags;
+  // Partir una etiqueta da siempre al menos un trozo: el primero es el idioma.
+  const subtags = /** @type {[string, ...string[]]} */ (
+    tag.toLowerCase().split("-")
+  );
+  const [language] = subtags;
   // «ca-ES-valencia» y «ca-valencia» son valenciano; cualquier occitano, aranés.
   if (language === "ca" && subtags.includes("valencia")) return "ca-valencia";
   if (language === "oc") return "oc-aranes";
