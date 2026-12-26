@@ -5,7 +5,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { test } from "node:test";
 import { createVerifier } from "../chain.mjs";
 import { SCHEMAS } from "../contracts.mjs";
-import { VerifyError, diagnosis } from "../errors.mjs";
+import { VerifyError, diagnosis, inFile } from "../errors.mjs";
 import { loadValidators } from "../schemas.mjs";
 import { VERIFY_DIR, fails, fixed } from "./support.mjs";
 
@@ -103,6 +103,23 @@ test("núcleo: el verificador usa los contratos que se le inyectan", async () =>
   );
   await assert.rejects(strict.verifyChain(initial), fails("E_SCHEMA", 1));
   assert.deepEqual(asked, ["envelope", "envelope"]);
+});
+
+test("núcleo: un fallo se atribuye al archivo del paso más interno que lo anotó", () => {
+  const failing = () => {
+    throw new VerifyError("E_JSON");
+  };
+  assert.throws(
+    () => inFile(3, () => inFile(1, failing)),
+    (error) => {
+      assert.deepEqual(diagnosis(error), { code: "E_JSON", file: 1 });
+      return true;
+    },
+  );
+  assert.equal(
+    inFile(2, () => "sin fallo"),
+    "sin fallo",
+  );
 });
 
 test("núcleo: un solo diagnóstico para la línea de órdenes y la página", () => {

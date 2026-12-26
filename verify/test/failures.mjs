@@ -370,8 +370,15 @@ test("el error no transporta contenido y la causa de biblioteca queda aparte", a
   assert.equal(decoding.code, "E_ENCODING");
   assert.ok(decoding.cause instanceof TypeError);
   assert.equal(String(decoding), "VerifyError: Formato o contexto no válido");
-  assert.throws(
-    () => Reflect.construct(VerifyError, ["E_INVENTADO"]),
-    TypeError,
+  assert.throws(() => Reflect.construct(VerifyError, ["E_INVENTADO"]), {
+    name: "TypeError",
+    message: "Código desconocido",
+  });
+  // Un fallo inesperado conserva su causa, también fuera de la vista.
+  const unexpected = await Reflect.apply(verifyChain, undefined, [null]).catch(
+    (/** @type {unknown} */ e) => e,
   );
+  assert.ok(unexpected instanceof VerifyError);
+  assert.ok(unexpected.cause instanceof TypeError);
+  assert.equal(String(unexpected), "VerifyError: Formato o contexto no válido");
 });

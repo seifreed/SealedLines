@@ -25,7 +25,8 @@ const CODE_DIGITS = 4;
  * @returns {string}
  */
 const code = (character) =>
-  `U+${(character.codePointAt(0) ?? 0).toString(HEXADECIMAL).toUpperCase().padStart(CODE_DIGITS, "0")}`;
+  // Lo que encuentra la expresión de arriba nunca es un texto vacío: tiene un primer punto.
+  `U+${/** @type {number} */ (character.codePointAt(0)).toString(HEXADECIMAL).toUpperCase().padStart(CODE_DIGITS, "0")}`;
 
 /**
  * Trozo de un texto tal como se enseña: texto corriente, o el nombre de un carácter señalado.
