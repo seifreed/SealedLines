@@ -170,7 +170,11 @@ test("página: elegir otro archivo durante una comprobación no cruza los veredi
     choose(window, "initial", NOT_A_RECEIPT, "otro.slines");
     press(window, "check");
     assert.equal((await settled(window)).code, "E_JSON");
+    // La persona sigue con otra cosa: el veredicto atrasado tampoco le quita el foco.
+    const field = one(window.document, "#expected", window.HTMLInputElement);
+    field.focus();
     await idle(window);
+    assert.equal(window.document.activeElement, field);
     const final = await settled(window);
     assert.equal(final.verdict, "invalid");
     assert.equal(final.code, "E_JSON");
