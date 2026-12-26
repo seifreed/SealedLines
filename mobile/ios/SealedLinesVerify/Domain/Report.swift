@@ -29,14 +29,14 @@ struct Report: Equatable, Sendable {
     /// Referencia del recibo; vacía si no está comprobado.
     let receiptId: String
     /// Todas las posiciones del recibo comprobado, en orden.
-    let lines: [Line]
+    let positions: [Line]
     /// Código del rechazo; vacío en otro caso.
     let code: String
     /// Clase del archivo que no es una entrega inicial; vacía en otro caso.
     let kind: String
 
     static func rejected(_ code: String) -> Report {
-        Report(status: .rejected, receiptId: "", lines: [], code: code, kind: "")
+        Report(status: .rejected, receiptId: "", positions: [], code: code, kind: "")
     }
 
     /// Respuesta del núcleo ya leída; lo que no se entiende entero es un rechazo.
@@ -55,13 +55,13 @@ struct Report: Equatable, Sendable {
             return Report(
                 status: .verified,
                 receiptId: try fields.name("receiptId"),
-                lines: try lines(fields.list("lines")),
+                positions: try positions(fields.list("lines")),
                 code: "",
                 kind: "")
         case "unsupported":
             try fields.only("status", "kind")
             return Report(
-                status: .unsupported, receiptId: "", lines: [], code: "", kind: try fields.name("kind"))
+                status: .unsupported, receiptId: "", positions: [], code: "", kind: try fields.name("kind"))
         case "rejected":
             try fields.only("status", "code")
             return rejected(try fields.name("code"))
@@ -73,11 +73,11 @@ struct Report: Equatable, Sendable {
     /// Todas las posiciones del recibo, de la 1 en adelante y sin saltos, como
     /// las escribe el núcleo. Una sola que no se entienda invalida el informe:
     /// saltársela enseñaría como comprobado un recibo distinto del firmado.
-    private static func lines(_ array: [Any]) throws(Unreadable) -> [Line] {
+    private static func positions(_ array: [Any]) throws(Unreadable) -> [Line] {
         guard !array.isEmpty else {
             throw Unreadable()
         }
-        var lines: [Line] = []
+        var positions: [Line] = []
         for (index, item) in array.enumerated() {
             let line = try Fields(item)
             try line.only("position", "alias", "text")
@@ -92,18 +92,18 @@ struct Report: Equatable, Sendable {
                     alias: try Segment.read(line.list("alias")),
                     text: try Segment.read(line.list("text")))
                 : nil
-            lines.append(Line(position: index + 1, content: content))
+            positions.append(Line(position: index + 1, content: content))
         }
-        return lines
+        return positions
     }
 
     /// Posiciones con el mensaje a la vista.
     var revealed: Int {
-        lines.count(where: \.revealed)
+        positions.count(where: \.revealed)
     }
 
     /// Posiciones que siguen privadas.
     var hidden: Int {
-        lines.count - revealed
+        positions.count - revealed
     }
 }

@@ -1,4 +1,4 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 import Foundation
 import Testing
 import os
@@ -330,6 +330,240 @@ final class RunningSession: AVCaptureSession, @unchecked Sendable {
     }
 }
 
+/// Una entrada de captura que no necesita cámara: la de metadatos. Es lo que
+/// el simulador deja añadir a una sesión.
+enum MetadataInput {
+    static func make() throws -> AVCaptureMetadataInput {
+        var format: CMFormatDescription?
+        CMMetadataFormatDescriptionCreateWithMetadataSpecifications(
+            allocator: nil, metadataType: kCMMetadataFormatType_Boxed,
+            metadataSpecifications: [
+                [
+                    kCMMetadataFormatDescriptionMetadataSpecificationKey_Identifier: "mdta/org.sealedlines.prueba",
+                    kCMMetadataFormatDescriptionMetadataSpecificationKey_DataType: kCMMetadataBaseDataType_UTF8,
+                ]
+            ] as CFArray, formatDescriptionOut: &format)
+        return AVCaptureMetadataInput(formatDescription: try #require(format), clock: CMClockGetHostTimeClock())
+    }
+}
+
+/// Sesión de captura del sistema que anota, en orden, lo que se le pide al
+/// configurarla y encenderla, y que no llega a capturar: en el simulador no hay
+/// de qué. Lo que admite (una entrada, una salida, un tamaño, la cámara en
+/// multitarea) se le puede negar, que es lo que hace un dispositivo cuya cámara
+/// no sirve.
+final class ScriptedSession: AVCaptureSession, @unchecked Sendable {
+    enum Step: Equatable, Sendable {
+        case begin, input, output, commit, start, stop
+    }
+
+    struct Script: Sendable {
+        var steps: [Step] = []
+        var running = false
+        var refusesInput = false
+        var refusesOutput = false
+        /// Tamaños que ofrece; `nil` para lo que diga la sesión del sistema.
+        var offered: [AVCaptureSession.Preset]?
+        var multitasking = false
+        /// Veces que se ha escrito si la cámara sigue en multitarea, con qué valor.
+        var multitaskingSet: [Bool] = []
+    }
+
+    let script = OSAllocatedUnfairLock(initialState: Script())
+
+    var steps: [Step] {
+        script.withLock { $0.steps }
+    }
+
+    override var isRunning: Bool {
+        script.withLock { $0.running }
+    }
+
+    override func startRunning() {
+        script.withLock {
+            $0.steps.append(.start)
+            $0.running = true
+        }
+    }
+
+    override func stopRunning() {
+        script.withLock {
+            $0.steps.append(.stop)
+            $0.running = false
+        }
+    }
+
+    override func beginConfiguration() {
+        script.withLock { $0.steps.append(.begin) }
+        super.beginConfiguration()
+    }
+
+    override func commitConfiguration() {
+        script.withLock { $0.steps.append(.commit) }
+        super.commitConfiguration()
+    }
+
+    override func canAddInput(_ input: AVCaptureInput) -> Bool {
+        !script.withLock { $0.refusesInput } && super.canAddInput(input)
+    }
+
+    override func addInput(_ input: AVCaptureInput) {
+        script.withLock { $0.steps.append(.input) }
+        super.addInput(input)
+    }
+
+    override func canAddOutput(_ output: AVCaptureOutput) -> Bool {
+        !script.withLock { $0.refusesOutput } && super.canAddOutput(output)
+    }
+
+    override func addOutput(_ output: AVCaptureOutput) {
+        script.withLock { $0.steps.append(.output) }
+        super.addOutput(output)
+    }
+
+    override func canSetSessionPreset(_ preset: AVCaptureSession.Preset) -> Bool {
+        script.withLock { $0.offered }.map { $0.contains(preset) } ?? super.canSetSessionPreset(preset)
+    }
+
+    override var isMultitaskingCameraAccessSupported: Bool {
+        script.withLock { $0.multitasking }
+    }
+
+    override var isMultitaskingCameraAccessEnabled: Bool {
+        get { script.withLock { $0.multitaskingSet.last ?? false } }
+        set { script.withLock { $0.multitaskingSet.append(newValue) } }
+    }
+}
+
+/// Decimotercera auditoría, menor 1. Configurar y encender la sesión no pide
+/// una cámara, sino una entrada: con la de metadatos se ejecuta en el simulador
+/// todo lo que `CaptureFeed` hace con la sesión, salvo el enfoque, que es del
+/// dispositivo.
+@Suite("Encendido de la sesión de captura")
+struct CaptureStartTests {
+    private let received = Received()
+    private let session = ScriptedSession()
+    private let coreQueue = DispatchQueue(label: "org.sealedlines.verify.prueba")
+
+    private func feed(pixelLimit: Int = FakeEngine.pixelLimit) -> CaptureFeed {
+        CaptureFeed(session: session, pixelLimit: pixelLimit, coreQueue: coreQueue, listener: received.listener)
+    }
+
+    /// La sesión se configura en su propia cola: se espera a que lo haya hecho.
+    private func eventually(_ done: () -> Bool) async throws {
+        for _ in 0..<500 where !done() {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(done(), "La sesión no terminó de configurarse a tiempo")
+    }
+
+    /// Configurada entera y en orden, dentro de una sola configuración, y
+    /// encendida después. Las imágenes salen por la cola del núcleo: de eso
+    /// depende que lo que el núcleo guarda de la lectura solo se toque ahí.
+    @Test func sessionWithAnInputIsConfiguredInOneGoAndThenStarted() async throws {
+        let input = try MetadataInput.make()
+        let feed = feed()
+
+        feed.start { input }
+        try await eventually { session.isRunning }
+
+        #expect(session.steps == [.begin, .input, .output, .commit, .start])
+        #expect(session.inputs == [input])
+        #expect(session.sessionPreset == .vga640x480)
+        #expect(session.outputs.count == 1)
+        let output = try #require(session.outputs.first as? AVCaptureVideoDataOutput)
+        #expect(
+            output.videoSettings[kCVPixelBufferPixelFormatTypeKey as String] as? OSType
+                == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange)
+        // Por omisión: la imagen que llega mientras se analiza otra se descarta.
+        #expect(output.alwaysDiscardsLateVideoFrames)
+        #expect(output.sampleBufferDelegate === feed)
+        #expect(output.sampleBufferCallbackQueue === coreQueue)
+        #expect(received.failures == 0)
+    }
+
+    /// Píxeles que admite el núcleo y el tamaño que se le pide a la cámara.
+    struct Wanted: Sendable {
+        let pixelLimit: Int
+        let preset: AVCaptureSession.Preset
+
+        static let all = [
+            Wanted(pixelLimit: 2_073_600, preset: .hd1920x1080), Wanted(pixelLimit: 2_073_599, preset: .hd1280x720),
+            Wanted(pixelLimit: 307_199, preset: .cif352x288),
+        ]
+    }
+
+    /// El mayor tamaño que el núcleo admite, entre los que la sesión ofrece.
+    @Test(arguments: Wanted.all)
+    func sizeAskedForIsTheLargestTheCoreAdmits(wanted: Wanted) async throws {
+        let input = try MetadataInput.make()
+
+        feed(pixelLimit: wanted.pixelLimit).start { input }
+        try await eventually { session.isRunning }
+
+        #expect(session.sessionPreset == wanted.preset)
+    }
+
+    @Test func sizeAskedForIsOneTheSessionOffers() async throws {
+        let input = try MetadataInput.make()
+        session.script.withLock { $0.offered = [.hd1920x1080, .cif352x288] }
+
+        feed().start { input }
+        try await eventually { session.isRunning }
+
+        #expect(session.sessionPreset == .cif352x288)
+    }
+
+    /// En un iPad con dos aplicaciones a la vista la lectura sigue; donde el
+    /// sistema no lo admite, no se le pide.
+    @Test(arguments: [true, false])
+    func cameraStaysOnWhileMultitaskingOnlyWhereTheSystemAdmitsIt(supported: Bool) async throws {
+        let input = try MetadataInput.make()
+        session.script.withLock { $0.multitasking = supported }
+
+        feed().start { input }
+        try await eventually { session.isRunning }
+
+        #expect(session.script.withLock { $0.multitaskingSet } == (supported ? [true] : []))
+    }
+
+    /// Lo que puede faltar para encender la cámara.
+    enum Missing: CaseIterable, Sendable {
+        case input, inputRefused, size, sizeNotOffered, outputRefused
+    }
+
+    /// Decimotercera auditoría, menor 1. Una cámara que no se puede
+    /// configurar lo dice, una vez, en lugar de dejar la lectura esperando; la
+    /// sesión no se enciende y la configuración empezada se cierra.
+    @Test(arguments: Missing.allCases)
+    func cameraThatCannotBeConfiguredSaysSoAndIsNeverStarted(missing: Missing) async throws {
+        let made = try MetadataInput.make()
+        let input: AVCaptureInput? = missing == .input ? nil : made
+        session.script.withLock {
+            $0.refusesInput = missing == .inputRefused
+            $0.refusesOutput = missing == .outputRefused
+            $0.offered = missing == .sizeNotOffered ? [] : nil
+        }
+        let feed = feed(pixelLimit: missing == .size ? 352 * 288 - 1 : FakeEngine.pixelLimit)
+
+        feed.start { input }
+        try await eventually { received.failures > 0 }
+        // Soltarla va detrás en la cola de la sesión: lo anterior ya ha pasado.
+        feed.stop()
+        try await eventually { session.steps.last == .stop }
+
+        let expected: [ScriptedSession.Step] =
+            switch missing {
+            case .input, .inputRefused: [.begin, .commit]
+            case .size, .sizeNotOffered: [.begin, .input, .commit]
+            case .outputRefused: [.begin, .input, .commit]
+            }
+        #expect(session.steps == expected + [.stop])
+        #expect(!session.isRunning)
+        #expect(received.failures == 1)
+    }
+}
+
 /// Undécima auditoría, menor 1. La cámara del dispositivo sin dispositivo, que
 /// es lo que hay en el simulador: su sesión de captura existe igual, y los
 /// avisos del sistema sobre ella se envían a mano por un centro propio.
@@ -409,7 +643,7 @@ struct DeviceCameraTests {
     /// Duodécima auditoría, menor 1. Soltar la cámara la suelta: la sesión deja
     /// de capturar y se queda sin entradas ni salidas. Sin dispositivo, la
     /// sesión se llena a mano con una salida de vídeo y una entrada de
-    /// metadatos, que no necesita cámara.
+    /// metadatos (`MetadataInput`).
     @Test func releasedCameraStopsItsSessionAndEmptiesIt() async throws {
         let session = RunningSession()
         let camera = DeviceCamera(
@@ -418,16 +652,7 @@ struct DeviceCameraTests {
         let output = AVCaptureVideoDataOutput()
         try #require(session.canAddOutput(output))
         session.addOutput(output)
-        var format: CMFormatDescription?
-        CMMetadataFormatDescriptionCreateWithMetadataSpecifications(
-            allocator: nil, metadataType: kCMMetadataFormatType_Boxed,
-            metadataSpecifications: [
-                [
-                    kCMMetadataFormatDescriptionMetadataSpecificationKey_Identifier: "mdta/org.sealedlines.prueba",
-                    kCMMetadataFormatDescriptionMetadataSpecificationKey_DataType: kCMMetadataBaseDataType_UTF8,
-                ]
-            ] as CFArray, formatDescriptionOut: &format)
-        let input = AVCaptureMetadataInput(formatDescription: try #require(format), clock: CMClockGetHostTimeClock())
+        let input = try MetadataInput.make()
         try #require(session.canAddInput(input))
         session.addInput(input)
         try #require(session.isRunning)

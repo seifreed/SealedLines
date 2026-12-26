@@ -5,6 +5,8 @@ import UniformTypeIdentifiers
 struct HomeView: View {
     let shell: Shell
     @State private var choosing = false
+    /// El tamaño de letra que la persona ha elegido en el sistema.
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let texts = shell.catalog
@@ -33,24 +35,41 @@ struct HomeView: View {
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.data], onCompletion: shell.chosen)
     }
 
-    /// Selector de idioma. Cada idioma se nombra en ese mismo idioma.
+    /// Selector de idioma. Cada idioma se nombra en ese mismo idioma. Con la
+    /// letra de accesibilidad el rótulo y el selector no caben en una línea, y
+    /// el nombre del idioma se partía letra a letra: van uno debajo del otro.
+    @ViewBuilder
     private func languages(_ texts: Catalog) -> some View {
-        LabeledContent {
-            Picker(
-                texts.text(.languageLabel),
-                selection: Binding(get: { shell.language }, set: { shell.choose($0) })
-            ) {
-                Text(texts.text(.languageSystem)).tag(Language?.none)
-                ForEach(shell.languages, id: \.self) { language in
-                    Text(verbatim: language.ownName).tag(Language?.some(language))
-                }
+        let label = Text(texts.text(.languageLabel)).font(.body.weight(.semibold))
+        if textSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+                label
+                picker(texts)
             }
-            .pickerStyle(.menu)
-            .tint(Theme.brandText)
-            .frame(minHeight: 44)
-        } label: {
-            Text(texts.text(.languageLabel)).font(.body.weight(.semibold))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 16)
+        } else {
+            LabeledContent {
+                picker(texts)
+            } label: {
+                label
+            }
+            .padding(.top, 16)
         }
-        .padding(.top, 16)
+    }
+
+    private func picker(_ texts: Catalog) -> some View {
+        Picker(
+            texts.text(.languageLabel),
+            selection: Binding(get: { shell.language }, set: { shell.choose($0) })
+        ) {
+            Text(texts.text(.languageSystem)).tag(Language?.none)
+            ForEach(shell.languages, id: \.self) { language in
+                Text(verbatim: language.ownName).tag(Language?.some(language))
+            }
+        }
+        .pickerStyle(.menu)
+        .tint(Theme.brandText)
+        .frame(minHeight: 44)
     }
 }

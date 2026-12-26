@@ -645,6 +645,25 @@ struct PresenterTests {
 
         #expect(!engine.calls.contains { $0.hasPrefix("compare") })
     }
+
+    /// Decimotercera auditoría, menor 3. El cotejo ya ha pasado por el núcleo
+    /// cuando la pantalla que la sustituye pide algo: su resultado llega con
+    /// una petición que ya no es la vigente y no se pinta, aunque la referencia
+    /// siga escrita.
+    @Test func comparisonAnsweredAfterTheSuccessorAskedIsNotShownOnTheReplacedScreen() {
+        stage.openAndVerify()
+        presenter.reference("abc")
+        presenter.compare()
+        stage.core.run()
+        #expect(engine.calls.last == "compare abc")
+        let successor = stage.newPresenter()
+        successor.home()
+
+        stage.settle()
+
+        #expect(presenter.state.reference == "abc")
+        #expect(presenter.state.comparison.status == .none)
+    }
 }
 
 /// Lo que se le pidió a un archivo de pega.

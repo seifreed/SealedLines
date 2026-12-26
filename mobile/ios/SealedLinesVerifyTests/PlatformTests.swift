@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 import UIKit
 import UniformTypeIdentifiers
+import os
 
 @testable import SealedLinesVerify
 
@@ -202,17 +203,28 @@ struct PlatformTests {
         #expect(NSParagraphStyle.default.alignment == .natural)
     }
 
-    /// Pintar otra vez el mismo texto no deshace lo que la persona tiene seleccionado.
-    @Test func paintingTheSameTextAgainKeepsTheSelection() {
+    /// Decimotercera auditoría, menor 5. Pintar otra vez el mismo texto no lo
+    /// escribe de nuevo en la vista: escribirlo puede deshacer lo que la
+    /// persona tiene seleccionado. Cada escritura se cuenta en la propia vista.
+    /// El control: otro texto sí se escribe, y una vez.
+    @Test func paintingTheSameTextAgainDoesNotWriteItAgain() {
         let view = view()
+        let written = OSAllocatedUnfairLock(initialState: 0)
+        let watching = view.observe(\.attributedText) { _, _ in written.withLock { $0 += 1 } }
+        defer { watching.invalidate() }
         view.selectedRange = NSRange(location: 1, length: 2)
 
         view.show(shown)
+        #expect(written.withLock { $0 } == 0)
         #expect(view.selectedRange == NSRange(location: 1, length: 2))
 
-        // El control: otro texto sí se pinta.
-        view.show(Shown.of([.text("otro")]) { $0 })
+        let other = Shown.of([.text("otro")]) { $0 }
+        view.show(other)
+        #expect(written.withLock { $0 } == 1)
         #expect(view.attributedText.string == "otro")
+
+        view.show(other)
+        #expect(written.withLock { $0 } == 1)
     }
 
     @Test func heightFollowsTheTextAtTheGivenWidth() {

@@ -18,7 +18,7 @@ struct StrictReadingTests {
     private func expectUnreadable(_ report: Report, _ json: String) {
         #expect(report.status == .rejected, "\(json)")
         #expect(report.code == BoundaryCode.unreadable, "\(json)")
-        #expect(report.lines.isEmpty && report.receiptId.isEmpty, "\(json)")
+        #expect(report.positions.isEmpty && report.receiptId.isEmpty, "\(json)")
     }
 
     // MARK: - Informe
@@ -28,20 +28,20 @@ struct StrictReadingTests {
 
         #expect(report.status == .verified)
         #expect(report.receiptId == "456Dnf6bUWrnYAxSMNzXhS75-YneQ-iTTXvSJP_k1bQ")
-        #expect(report.lines.map(\.position) == [1, 2, 3])
+        #expect(report.positions.map(\.position) == [1, 2, 3])
         #expect(report.revealed == 1)
         #expect(report.hidden == 2)
-        #expect(report.lines[0].content == nil)
-        #expect(report.lines[2].content?.alias == [.text("B")])
-        #expect(report.lines[2].content?.text == [.text("Si haces eso, no vuelvas mañana.")])
+        #expect(report.positions[0].content == nil)
+        #expect(report.positions[2].content?.alias == [.text("B")])
+        #expect(report.positions[2].content?.text == [.text("Si haces eso, no vuelvas mañana.")])
     }
 
     @Test func markedCharactersArriveAsTheirCodes() {
         let report = Report.parse(Fixtures.contract("verified-marked.json"))
 
         #expect(report.status == .verified)
-        #expect(report.lines[1].content?.alias == [.text("B"), .code("U+200B")])
-        #expect(report.lines[1].content?.text == [.text("abc"), .code("U+202E"), .text("dcba")])
+        #expect(report.positions[1].content?.alias == [.text("B"), .code("U+200B")])
+        #expect(report.positions[1].content?.text == [.text("abc"), .code("U+202E"), .text("dcba")])
     }
 
     @Test func rejectionCarriesOnlyTheCode() {
@@ -49,7 +49,7 @@ struct StrictReadingTests {
 
         #expect(report.status == .rejected)
         #expect(report.code == "PROTO_FORMAT")
-        #expect(report.lines.isEmpty && report.receiptId.isEmpty && report.kind.isEmpty)
+        #expect(report.positions.isEmpty && report.receiptId.isEmpty && report.kind.isEmpty)
     }
 
     @Test func unwritableProjectionIsAnInternalRejection() {
@@ -121,7 +121,7 @@ struct StrictReadingTests {
         let report = Report.parse(Self.revealed("[]"))
 
         #expect(report.status == .verified)
-        #expect(report.lines.first?.content?.text == [])
+        #expect(report.positions.first?.content?.text == [])
     }
 
     @Test(arguments: [
@@ -148,13 +148,13 @@ struct StrictReadingTests {
     func codeOfFourToSixDigitsIsRead(code: String) {
         let report = Report.parse(Self.revealed("[{\"code\":\"\(code)\"}]"))
 
-        #expect(report.lines.first?.content?.text == [.code(code)])
+        #expect(report.positions.first?.content?.text == [.code(code)])
     }
 
     @Test func lineBreakAndTabAreTextNotMarks() {
         let report = Report.parse(Self.revealed("[{\"text\":\"uno\\n\\tdos\"}]"))
 
-        #expect(report.lines.first?.content?.text == [.text("uno\n\tdos")])
+        #expect(report.positions.first?.content?.text == [.text("uno\n\tdos")])
     }
 
     // MARK: - Lectura con la cámara

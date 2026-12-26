@@ -82,7 +82,7 @@ La aplicación es un solo módulo de Swift, así que el compilador no impide que
   - **`NSUserActivity`, solo en `App`**, y solo porque el delegado de la escena tiene que contestar al sistema que no hay actividad con la que restaurar (`stateRestorationActivity` devuelve `nil`). Ponerle una actividad a una vista (`userActivity`) está prohibido también ahí.
   - **Leer una dirección por un flujo** (`InputStream`, `resourceBytes`) es tocar el dispositivo: solo un adaptador.
 
-  **Límite:** la medida ve nombres, no tipos. `url.lines` (leer una dirección línea a línea) y `UIApplication.open(_:)` no se pueden prohibir por el nombre, porque `lines` y `open` son nombres propios de la aplicación (`Report.lines`, `Presenter.open`). El primero necesita una dirección, que fuera de `Platform` solo se pasa de mano en mano; el segundo, `UIApplication`, que solo nombran `AppDelegate` y `Voice`. La medida se verificó por mutación: quitar de la tabla cualquiera de los 36 nombres nuevos o ampliados, o cualquiera de los grupos de una capa, hace fallar `layers-system.test.mjs`.
+  **Límite:** la medida ve nombres, no tipos. `UIApplication.open(_:)` no se puede prohibir por el nombre, porque `open` es un nombre propio de la aplicación (`Presenter.open`); necesita `UIApplication`, que solo nombran `AppDelegate` y `Voice`. Cuando se escribió esto pasaba lo mismo con `url.lines` por `Report.lines`; desde la decimotercera auditoría ya no (abajo). La medida se verificó por mutación: quitar de la tabla cualquiera de los 36 nombres nuevos o ampliados, o cualquiera de los grupos de una capa, hace fallar `layers-system.test.mjs`.
 
 ### Duodécima auditoría: la lista de lo permitido
 
@@ -98,7 +98,9 @@ Qué es «del sistema»: lo que no declara ninguna fuente de la aplicación (en 
 | Función | Lo que se llama sin nada delante y la fuente no ha declarado ni recibido como parámetro                                  | `syslog`, `vprintf`, `system`                                                                   |
 | Miembro | Lo que va tras un punto: propiedades, métodos, casos y modificadores de una vista                                        | `.onOpenURL`, `.exportsItemProviders`, `.pasteDestination`, `.base64EncodedString`, `url.lines` |
 
-Hay una lista común a todas las capas con los tipos y los miembros del lenguaje y de su biblioteca estándar que no tocan nada fuera de la memoria (`String`, `Set`, `map`, `filter`…), y una por capa con lo demás. Hoy son, además de lo común: 6 tipos y 3 miembros en `Domain`; 6 y 3 en `Presentation`; 50 tipos, 3 funciones y 90 miembros en `Platform`; 55, 5 y 109 en `UI`; 18 y 14 en `App`.
+La decimotercera auditoría señaló que el último ejemplo era falso con las fuentes de verdad: `Report.lines` hacía de `lines` un nombre de la aplicación, y leer una dirección línea a línea pasaba la medida en cualquier capa. Las posiciones de un informe se llaman ahora `Report.positions`, ninguna fuente declara `lines`, y una prueba lo afirma sobre las fuentes reales, no sobre la aplicación sintética (`layers-allowed.test.mjs`, «con las fuentes de verdad…»). Otra prueba vigila que cada lista vaya en orden alfabético y sin repetir.
+
+Hay una lista común a todas las capas con los tipos y los miembros del lenguaje y de su biblioteca estándar que no tocan nada fuera de la memoria (`String`, `Set`, `map`, `filter`…), y una por capa con lo demás. Hoy son, además de lo común: 6 tipos y 3 miembros en `Domain`; 6 y 3 en `Presentation`; 51 tipos, 3 funciones y 90 miembros en `Platform`; 55, 5 y 110 en `UI`; 18 y 14 en `App`.
 
 Decisiones:
 
@@ -109,7 +111,7 @@ Decisiones:
 
 La lectura de Swift (`swift.mjs`) distingue para esto los parámetros genéricos que declara la fuente (`func ask<Answer>`), lo que se llama sin nada delante, y los nombres que la fuente da a algo suyo (`let`, `var`, `func`, parámetros y los de cierres y bucles), que no son funciones del sistema aunque se llamen.
 
-**Límite, que no cambia:** la medida ve nombres, no tipos. Un miembro del sistema que se llame igual que uno que la aplicación declara (`open`, `lines`, `copy`) no es «del sistema» para ella. Un parámetro llamado como una función global la excusa en esa fuente; `print`, `puts` y las demás del registro están además en la lista de prohibidos, que no admite excusa.
+**Límite, que no cambia:** la medida ve nombres, no tipos. Un miembro del sistema que se llame igual que uno que la aplicación declara (`open`, `copy`) no es «del sistema» para ella. Un parámetro llamado como una función global la excusa en esa fuente; `print`, `puts` y las demás del registro están además en la lista de prohibidos, que no admite excusa.
 
 ## El portapapeles
 
