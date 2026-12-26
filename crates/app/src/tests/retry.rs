@@ -1,11 +1,10 @@
 //! Salidas ya reservadas: qué se enseña antes de exportarlas otra vez, qué
 //! se escribe y qué se rechaza porque el expediente ya no las emitiría o
 //! porque lo guardado no concuerda con él.
-use super::bench::Bench;
+use super::bench::{Bench, revealed};
 use super::desk::{Desk, INITIAL, written};
 use crate::{
-    AppError, ExportResult, Mode, OperationId, Output, Reservation,
-    initial::preview_initial,
+    AppError, ExportResult, Mode, OperationId, Output, Reservation, VaultError,
     ports::{AnyStore, CaseIndex as _, CodeDrawer, Exchange, SourceStore as _, ViewerStore as _},
     request::cancel_request,
     retry::{RetryPreview, preview_retry, reserved_codes, retry_export},
@@ -13,7 +12,7 @@ use crate::{
 };
 use sealedlines_diagnostics::testing::{capture, named};
 use sealedlines_protocol::{
-    Error, FrozenLine, Operation, VisibleLine,
+    Error, Operation,
     codes::{CodeError, MAX_TRANSFER, Matrix},
 };
 use std::path::Path;
@@ -21,17 +20,6 @@ use std::path::Path;
 const REQUEST: &str = "/intercambio/peticion.slines";
 const GRANT: &str = "/intercambio/ampliacion.slines";
 const COPY: &str = "/intercambio/copia.slines";
-
-/// Posiciones a la vista de un tramo.
-fn revealed(lines: &[VisibleLine]) -> Vec<u16> {
-    lines
-        .iter()
-        .filter_map(|line| match line {
-            VisibleLine::Revealed { position, .. } => Some(*position),
-            VisibleLine::Private { .. } => None,
-        })
-        .collect()
-}
 
 /// [`retry_export`] sobre el almacén dado, hacia `output`.
 fn retry(
@@ -168,15 +156,7 @@ fn retry_as_codes_leaves_the_output_reserved_and_writes_no_file() {
 #[test]
 fn retry_as_codes_of_a_delivery_too_large_for_them_is_refused() {
     let mut bench = Bench::new();
-    let draft: Vec<FrozenLine> = (0..40)
-        .map(|_| FrozenLine {
-            alias: "A".into(),
-            text: "x".repeat(sealedlines_protocol::TEXT_LIMIT),
-        })
-        .collect();
-    let chosen: Vec<u16> = (1..=40).collect();
-    let label = "Destino ficticio".into();
-    let (source, preview) = preview_initial(&mut bench.ports(), draft, label, &chosen).unwrap();
+    let (source, preview) = bench.reviewed_beyond_codes();
     let issued = bench.issue(source, preview, Output::File(Path::new(INITIAL)), true);
     let (id, operation_id) = written(issued.unwrap());
     let size = bench.files.contents(Path::new(INITIAL)).unwrap().len();
@@ -311,5 +291,8 @@ fn reserved_output_is_drawn_as_codes_with_its_kind_and_size() {
     assert_eq!(codes.kind, Operation::Initial);
     assert_eq!(codes.size, initial.len());
     let unknown = OperationId::from_stored("salida-que-no-consta".into());
-    assert!(reserved_codes(&desk.source, &OneModule, &desk.id, &unknown).is_err());
+    assert_eq!(
+        reserved_codes(&desk.source, &OneModule, &desk.id, &unknown).err(),
+        Some(AppError::Vault(VaultError::Open))
+    );
 }

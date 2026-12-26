@@ -109,7 +109,7 @@ fn long_message_is_cut_at_two_hundred_characters() {
 
 #[test]
 fn third_party_library_events_never_reach_the_log() {
-    const FOREIGN: &str = "uid=501 /run/user/501/bus Marc";
+    const FOREIGN: &str = "uid=501 /run/user/501/bus Iris";
     let ((), events) = capture(|| {
         // Misma forma que un aviso real de una biblioteca de D-Bus.
         tracing::warn!(target: "zbus::connection", "Failed to remove match rule: {FOREIGN}");
@@ -124,7 +124,7 @@ fn third_party_library_events_never_reach_the_log() {
     // Trozos que solo están en el texto ajeno. No se busca «501» a secas:
     // la marca de tiempo del evento propio puede traerlo en sus milisegundos.
     let written = serde_json::to_string(&events).unwrap();
-    for fragment in ["uid=", "/run/user", "bus Marc"] {
+    for fragment in ["uid=", "/run/user", "bus Iris"] {
         assert!(!written.contains(fragment), "{fragment}");
     }
 }
@@ -248,16 +248,119 @@ fn piece_of_a_path_is_redacted_in_an_allowed_field() {
     assert_eq!(events[0]["kind"], "a.b:c-d_e");
 }
 
-/// Solo es propio lo que emite un módulo del producto: un objetivo que
-/// empieza de forma parecida sin serlo no llega al registro.
+/// Emite un evento con cada objetivo de la lista. El objetivo de un evento es
+/// parte de sus metadatos estáticos: tiene que ser un literal, y por eso la
+/// tabla se escribe con una macro y no con un bucle.
+macro_rules! emit_with_targets {
+    ($($target:literal),+ $(,)?) => {
+        $( tracing::warn!(target: $target, event_name = "objetivo", key = $target, "x"); )+
+    };
+}
+
+/// Lo que de verdad emite el producto: el ejecutable (`sealedlines`), sus
+/// crates (`sealedlines_<crate>::módulo`) y los objetivos con nombre propio.
+#[test]
+fn target_of_the_product_or_of_one_of_its_crates_reaches_the_log() {
+    let ((), events) = capture(|| {
+        emit_with_targets!(
+            "sealedlines",
+            "sealedlines::measure",
+            "sealedlines_protocol::source",
+            "sealedlines_app::app",
+            "sealedlines_diagnostics::diagnostics",
+        );
+    });
+    let reached: Vec<_> = events.iter().map(|event| &event["component"]).collect();
+    assert_eq!(
+        reached,
+        ["sealedlines", "measure", "source", "app", "diagnostics"],
+        "{events:?}"
+    );
+}
+
+/// Solo es propio lo que emite un módulo del producto. Un objetivo que empieza
+/// parecido, que empieza igual y sigue con otra cosa, o que lleva el nombre
+/// más adentro, no llega al registro: el texto de terceros no pasa el filtro.
 #[test]
 fn target_that_only_resembles_the_product_never_reaches_the_log() {
     let ((), events) = capture(|| {
-        tracing::warn!(target: "sealed_other", event_name = "ajeno.uno", "x");
-        tracing::warn!(target: "sealed", event_name = "ajeno.dos", "x");
-        tracing::warn!(target: "sealedline::connection", event_name = "ajeno.tres", "x");
+        emit_with_targets!(
+            // Empieza parecido.
+            "sealed_other",
+            "sealed",
+            "sealedline::connection",
+            "Sealedlines",
+            // Empieza igual, pero el primer componente es otro nombre.
+            "sealedlinesx",
+            "sealedlinesx::y",
+            "sealedlinesx_y",
+            "sealedlines-app",
+            "sealedlines.app",
+            "sealedlines:app",
+            "sealedlines ",
+            // Lo lleva dentro o al final.
+            "otra::sealedlines",
+            "otra::sealedlines::app",
+            "otra_sealedlines_app",
+            "x::sealedlines_app",
+        );
         tracing::info!(target: "sealedlines::prueba", event_name = "propio", "sí llega");
     });
     assert_eq!(events.len(), 1, "{events:?}");
     assert_eq!(events[0]["event_name"], "propio");
+}
+
+/// La redacción no depende del formato: en texto, un campo fuera de la lista y
+/// un valor libre en un campo permitido salen igual de tachados que en JSON.
+#[test]
+fn text_format_redacts_like_json() {
+    let config = Config {
+        level: LevelFilter::TRACE,
+        format: Format::Text,
+        ..Config::default()
+    };
+    let ((), line) = capture_lines(&config, || {
+        tracing::info!(
+            event_name = "delivery.export",
+            phrase = SECRET,
+            reason = SECRET,
+            kind = UUID,
+            count = 3_u64,
+            "Entrega"
+        );
+    });
+    assert!(!line.contains(SECRET) && !line.contains(UUID), "{line}");
+    for field in ["phrase", "reason", "kind"] {
+        assert!(line.contains(&format!(" {field}=[redacted]")), "{line}");
+    }
+    assert!(line.contains(" count=3"), "{line}");
+}
+
+/// Los campos de una operación pasan por el mismo filtro que los de un evento,
+/// se pongan al abrirla o después: el cierre no enseña lo que un evento no
+/// enseñaría.
+#[test]
+fn operation_fields_are_redacted_in_its_closing_event() {
+    let ((), events) = capture(|| {
+        let span = tracing::info_span!(
+            "operation",
+            operation = "export",
+            phrase = SECRET,
+            reason = tracing::field::Empty,
+            path = tracing::field::Empty,
+        );
+        span.record("reason", SECRET);
+        span.record("path", "/Users/alguien/Documentos/chat.txt");
+    });
+    assert_eq!(events.len(), 1, "{events:?}");
+    let done = &events[0];
+    assert_eq!(done["event_name"], "operation.completed");
+    for field in ["phrase", "reason", "path"] {
+        assert_eq!(done[field], "[redacted]", "{field}");
+    }
+    let line = done.to_string();
+    assert!(
+        !line.contains(SECRET) && !line.contains("alguien"),
+        "{line}"
+    );
 }

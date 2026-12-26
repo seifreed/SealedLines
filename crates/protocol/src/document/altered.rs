@@ -6,16 +6,16 @@ use super::{
     envelope::{replace_delivery, replace_presentation},
     read_document,
 };
-use crate::{Error, format};
+use crate::{
+    Error,
+    format::{self, COMPACT_SEPARATOR, DISCLOSURE_LINE, PRESENTATION_SEPARATOR},
+};
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
 use serde_json::Value;
 
 /// Signo que se añade al mensaje divulgado. No es una frase: el dominio no
 /// redacta nada, y cualquier cambio, por pequeño que sea, basta.
 const ALTERATION: char = '!';
-/// Separador de las partes de un JWS compacto y de una presentación SD-JWT.
-const COMPACT_SEPARATOR: char = '.';
-const PRESENTATION_SEPARATOR: char = '~';
 
 /// Devuelve la entrega de `bytes` con un signo añadido al texto de su
 /// primera revelación y la firma original intacta: una copia que ningún
@@ -43,16 +43,15 @@ pub fn altered_copy(bytes: &[u8]) -> Result<Vec<u8>, Error> {
 pub(super) fn altered_presentation(presentation: &str) -> Result<String, Error> {
     let mut parts = presentation.split(PRESENTATION_SEPARATOR);
     let receipt = parts.next().ok_or(Error::Format)?;
-    let first = parts
-        .next()
-        .filter(|part| !part.is_empty())
-        .ok_or(Error::Format)?;
+    // Una presentación sin revelaciones deja aquí un texto vacío, que no se
+    // descodifica como una: el rechazo es el mismo sin mirarlo aparte.
+    let first = parts.next().ok_or(Error::Format)?;
     let decoded = BASE64_URL_SAFE_NO_PAD
         .decode(first)
         .map_err(|_| Error::Format)?;
     let mut disclosure: Value = serde_json::from_slice(&decoded).map_err(|_| Error::Format)?;
     let text = disclosure
-        .get_mut(DISCLOSED_LINE)
+        .get_mut(DISCLOSURE_LINE)
         .and_then(|line| line.get_mut(format::LINE_TEXT))
         .ok_or(Error::Format)?;
     let mut changed = text.as_str().ok_or(Error::Format)?.to_owned();
@@ -62,9 +61,6 @@ pub(super) fn altered_presentation(presentation: &str) -> Result<String, Error> 
     altered.extend(parts.map(str::to_owned));
     Ok(altered.join(&PRESENTATION_SEPARATOR.to_string()))
 }
-
-/// Elemento de una revelación que lleva el mensaje.
-const DISCLOSED_LINE: usize = 2;
 
 /// JSON en base64url sin relleno, como viaja dentro de un JWS.
 fn encode(value: &Value) -> Result<String, Error> {

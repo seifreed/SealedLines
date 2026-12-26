@@ -173,7 +173,7 @@ fn restore_key(private_der: &[u8]) -> Result<Value, Error> {
 /// Lee el recibo de la emisión completa guardada.
 fn read_receipt(full: &str) -> Result<Receipt, Error> {
     // El recibo es lo que precede a la primera revelación.
-    let compact = full.split_once('~').map_or(full, |(receipt, _)| receipt);
+    let compact = format::presentation_receipt(full);
     let (_, payload) = read_compact(compact).map_err(|e| restore_failed("receipt_compact", e))?;
     let payload = read_document(Document::Receipt, &payload)
         .map_err(|e| restore_failed("receipt_document", e))?;

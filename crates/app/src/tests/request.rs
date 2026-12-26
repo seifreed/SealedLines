@@ -93,6 +93,27 @@ fn request_repeated_is_the_same_reserved_output() {
     assert_eq!(desk.viewer.outputs(&desk.id).unwrap().len(), 1);
 }
 
+/// Repetida como códigos después de escrita, la salida sigue constando como
+/// escrita y con sus bytes: reservar otra vez no sustituye la que había.
+#[test]
+fn request_repeated_as_codes_keeps_the_output_as_it_was_written() {
+    let mut desk = Desk::new();
+    let (first, reserved) = desk.ask(1, REQUEST);
+    let (id, position) = (desk.id.clone(), desk.position(1));
+    let result = make_request(&mut desk.viewer_ports(), &id, position, Output::Codes);
+    assert_eq!(
+        result,
+        Ok(ExportResult::Reserved {
+            receipt_id: id.clone(),
+            operation_id: first.clone(),
+        })
+    );
+    assert_eq!(desk.viewer.reserved(&id, &first), Ok(reserved));
+    let outputs = desk.viewer.outputs(&id).unwrap();
+    assert_eq!(outputs.len(), 1);
+    assert!(outputs[0].written);
+}
+
 #[test]
 fn request_refused_reserves_and_saves_nothing() {
     let mut desk = Desk::new();

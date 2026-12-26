@@ -3,12 +3,15 @@
 //! el límite de lectura, y la puerta olvida la guarda del almacén destruido.
 use super::bench::Bench;
 use crate::{
-    AppError, Mode,
+    AppError, Mode, OperationId, Reservation, ReservedOutput,
     phrase::Phrase,
-    ports::{Clock as _, DuressGuard as _, ExchangeFiles as _, SourceStore as _, StoreGate as _},
+    ports::{
+        CaseIndex as _, Clock as _, DuressGuard as _, ExchangeFiles as _, SourceStore as _,
+        StoreGate as _,
+    },
     test_support::{MemoryFiles, MemoryGate, internals},
 };
-use sealedlines_protocol::{Error, SourceCase};
+use sealedlines_protocol::{Error, Operation, SourceCase};
 use std::path::Path;
 use zeroize::Zeroizing;
 
@@ -46,6 +49,40 @@ fn port_memory_store_refuses_a_repeated_label_like_the_real_one() {
         bench.store.save_source(&second, None),
         Err(crate::VaultError::Write)
     );
+}
+
+/// El contrato del puerto: una salida ya reservada no se sustituye. Guardar
+/// otra vez con el mismo identificador conserva sus bytes y su anotación de
+/// escrita, y no falla.
+#[test]
+fn port_memory_store_keeps_an_output_that_is_already_reserved() {
+    let mut bench = Bench::new();
+    let case = issued(&mut bench);
+    let operation_id = OperationId::initial();
+    let reserve = |bytes| Reservation {
+        operation_id: &operation_id,
+        kind: Operation::Initial,
+        bytes,
+    };
+    let id = case.receipt_id();
+    assert_eq!(
+        bench.store.save_source(&case, Some(reserve(b"primera"))),
+        Ok(())
+    );
+    bench.store.mark_written(id, &operation_id).unwrap();
+    assert_eq!(
+        bench.store.save_source(&case, Some(reserve(b"segunda"))),
+        Ok(())
+    );
+    assert_eq!(
+        bench.store.reserved(id, &operation_id),
+        Ok(b"primera".to_vec())
+    );
+    let kept = ReservedOutput {
+        operation_id: operation_id.clone(),
+        written: true,
+    };
+    assert_eq!(bench.store.outputs(id), Ok(vec![kept]));
 }
 
 /// Los archivos en memoria cuentan lo escrito y leen hasta el límite, este

@@ -1,6 +1,5 @@
-//! Lo que el expediente de lectura no hace sin azar, y las comprobaciones
-//! que repite aunque el esquema de la entrega ya las garantice: si el esquema
-//! se relajara, una ampliación sin petición o sin líneas seguiría sin entrar.
+//! Lo que el expediente de lectura no hace sin azar, y cuándo una ampliación
+//! ya verificada entra o no en él.
 use super::*;
 use crate::{Entropy, EntropyUnavailable, test_support::TestEntropy};
 
@@ -39,47 +38,11 @@ fn awaited_grant() -> (ViewerCase, VerifiedDelivery) {
     (case, grant)
 }
 
-/// La ampliación no entra: un único aviso con ese motivo y nada cambia.
-fn assert_not_incorporated(
-    mut case: ViewerCase,
-    grant: VerifiedDelivery,
-    reason: &str,
-    error: Error,
-) {
-    let (result, events) = capture(|| case.extend_with(grant, GRANT, Origin::External));
-    assert_eq!(result, Err(error));
-    let rejected = named(&events, "delivery.rejected");
-    assert_eq!(rejected.len(), 1, "{reason}");
-    assert_eq!(rejected[0]["level"], "WARN");
-    assert_eq!(rejected[0]["reason"], reason);
-    assert_eq!(rejected[0]["error_code"], error.code());
-    assert_eq!(
-        rejected[0]["message"],
-        "Entrega no incorporada al expediente"
-    );
-    assert_eq!(revealed(&case), [3]);
-    assert_eq!(case.revision(), 0);
-}
-
 #[test]
 fn verified_example_grant_is_incorporated_as_it_is() {
     let (mut case, grant) = awaited_grant();
     assert_eq!(case.extend_with(grant, GRANT, Origin::External), Ok(()));
     assert_eq!(revealed(&case), [2, 3]);
-}
-
-#[test]
-fn grant_that_answers_no_request_is_not_incorporated() {
-    let (case, mut grant) = awaited_grant();
-    grant.request_id = None;
-    assert_not_incorporated(case, grant, "request_id", Error::RequestMismatch);
-}
-
-#[test]
-fn grant_that_reveals_nothing_is_not_incorporated() {
-    let (case, mut grant) = awaited_grant();
-    grant.lines.clear();
-    assert_not_incorporated(case, grant, "positions", Error::Profile);
 }
 
 /// Una petición satisfecha deja de esperar: otra ampliación que responda a
@@ -91,8 +54,17 @@ fn second_grant_for_a_satisfied_request_is_not_incorporated() {
     assert_eq!(case.extend_with(grant, GRANT, Origin::External), Ok(()));
     let (result, events) = capture(|| case.extend_with(again, GRANT, Origin::External));
     assert_eq!(result, Err(Error::RequestMismatch));
-    assert_eq!(named(&events, "delivery.rejected")[0]["reason"], "request");
-    assert_eq!(case.revision(), 1);
+    let rejected = named(&events, "delivery.rejected");
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["level"], "WARN");
+    assert_eq!(rejected[0]["reason"], "request");
+    assert_eq!(rejected[0]["error_code"], Error::RequestMismatch.code());
+    assert_eq!(
+        rejected[0]["message"],
+        "Entrega no incorporada al expediente"
+    );
+    // Una revisión por la petición y otra por la primera ampliación.
+    assert_eq!(case.revision(), 2);
 }
 
 /// Solo se vuelve a exportar una petición que este expediente hizo y que
@@ -117,25 +89,15 @@ fn only_an_active_request_of_this_case_is_exported_again() {
 #[test]
 fn satisfied_request_is_not_exported_again() {
     let mut case = case();
-    case.requests.insert(
-        2,
-        ContextRequest {
-            id: example_request_id(),
-            envelope: REQUEST.to_vec(),
-            active: true,
-        },
-    );
-    case.pending.insert(example_request_id(), 2);
-    assert_eq!(case.retry_request(&example_request_id()), Ok(REQUEST));
+    let request = request_as_in(&mut case, REQUEST);
+    let id = case.request_id(2).unwrap().to_owned();
+    assert_eq!(case.retry_request(&id), Ok(request.as_slice()));
     assert_eq!(
         case.apply(GRANT, Origin::External),
         Ok(ImportResult::Applied)
     );
     assert_eq!(case.request_states(), [(2, RequestState::Satisfied)]);
-    assert_eq!(
-        case.retry_request(&example_request_id()),
-        Err(Error::AlreadyExposed)
-    );
+    assert_eq!(case.retry_request(&id), Err(Error::AlreadyExposed));
     assert_eq!(case.request_id(2), Err(Error::AlreadyExposed));
 }
 

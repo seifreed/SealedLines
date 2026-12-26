@@ -26,7 +26,9 @@ pub fn make_request(
 ) -> Result<ExportResult, AppError> {
     let mut case = ports.store.load_viewer(id)?;
     let bytes = case.make_request(position, ports.entropy)?;
-    // La petición se reserva con su propio identificador.
+    // La petición se reserva con su propio identificador. Repetirla es
+    // reservar otra vez la misma salida, y el almacén conserva la que ya
+    // tenía, con su anotación de escrita: por eso no se consulta antes.
     let operation_id = OperationId::of_request(case.request_id(position)?);
     ports.store.save_viewer(
         &case,

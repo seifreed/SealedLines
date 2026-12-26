@@ -85,7 +85,7 @@ pub(crate) fn read_transcript(
     files: &dyn ExchangeFiles,
     path: &Path,
 ) -> Result<ImportSession, AppError> {
-    let extension = path.extension().and_then(|e| e.to_str());
+    let extension = path.extension();
     let telegram = extension.is_some_and(|e| e.eq_ignore_ascii_case("json"));
     if !telegram && !extension.is_some_and(|e| e.eq_ignore_ascii_case("txt")) {
         tracing::warn!(

@@ -74,6 +74,9 @@ fn issuance_unusable_lines_or_label_have_their_own_rejection() {
         (String::new(), "rótulo vacío"),
         ("  ".into(), "rótulo en blanco"),
         ("x".repeat(LABEL_LIMIT + 1), "rótulo largo"),
+        // El límite del rótulo cuenta caracteres, no bytes.
+        ("ñ".repeat(LABEL_LIMIT + 1), "rótulo largo de dos bytes"),
+        ("\na".into(), "rótulo que empieza con un salto"),
         ("a\n".into(), "rótulo con salto"),
         ("a\u{7}b".into(), "rótulo con control"),
     ] {
@@ -98,20 +101,33 @@ fn issuance_line_with_unusable_alias_or_text_is_a_rejected_draft() {
         (line(""), "texto vacío"),
         (line("  "), "texto en blanco"),
         (line(&"x".repeat(TEXT_LIMIT + 1)), "texto largo"),
+        // El límite del texto cuenta bytes: 4097 letras de dos bytes lo pasan
+        // aunque sean menos de 8192 caracteres.
+        (
+            line(&"é".repeat(TEXT_LIMIT / 2 + 1)),
+            "texto largo en bytes",
+        ),
         (line("a\0"), "texto con NUL"),
         (line("a\r"), "texto con retorno"),
+        (line("\0a"), "texto que empieza con NUL"),
+        (line("a\0b"), "texto con NUL en medio"),
+        (line("a\rb"), "texto con retorno en medio"),
     ] {
         assert_issuance_refused(vec![line("Hola"), unusable], LABEL, "line", case);
     }
 }
 
 /// Los límites son inclusivos: el rótulo y el texto más largos que caben se
-/// emiten.
+/// emiten. El del rótulo son caracteres y el del texto, bytes: con letras de
+/// dos bytes, 64 caracteres de rótulo y 8192 bytes de texto siguen cabiendo.
 #[test]
 fn issuance_accepts_label_and_text_exactly_at_their_limits() {
-    let label = "x".repeat(LABEL_LIMIT);
-    let lines = vec![line(&"x".repeat(TEXT_LIMIT))];
-    assert!(SourceCase::new_v2(lines, label, &mut TestEntropy).is_ok());
+    for (letter, text_letters) in [("x", TEXT_LIMIT), ("é", TEXT_LIMIT / 2)] {
+        let label = letter.repeat(LABEL_LIMIT);
+        let lines = vec![line(&letter.repeat(text_letters))];
+        let issued = SourceCase::new_v2(lines, label.clone(), &mut TestEntropy).unwrap();
+        assert_eq!(issued.recipient_label(), label, "{letter}");
+    }
 }
 
 /// Una selección vacía, fuera del tramo en todo o en parte, desordenada o

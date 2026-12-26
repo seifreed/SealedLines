@@ -96,7 +96,9 @@ fn issuance_of_more_lines_than_the_largest_bucket_is_a_draft_error() {
 fn delivery_that_fails_its_own_check_is_not_produced() {
     let (source, _, _) = delivered(3, &[3]);
     let (result, events) = capture(|| source.delivery(&[9], None).map(|_| ()));
-    assert!(result.is_err());
+    // El error es el de la verificación: una posición fuera del recibo no
+    // tiene la forma de una entrega.
+    assert_eq!(result, Err(Error::Format));
     let failed = named(&events, "delivery.self_check_failed");
     assert_eq!(failed.len(), 1);
     assert_eq!(failed[0]["level"], "ERROR");
@@ -135,7 +137,6 @@ fn self_check_steps_have_fixed_names_when_issuing_and_when_restoring() {
         Step::Encode,
         Step::Envelope,
         Step::Verify,
-        Step::Selection,
         Step::Reverify,
         Step::Compare,
     ]
@@ -150,7 +151,6 @@ fn self_check_steps_have_fixed_names_when_issuing_and_when_restoring() {
             ("encode", "self_check_delivery"),
             ("envelope", "self_check_delivery"),
             ("verify", "self_check_delivery"),
-            ("selection", "self_check_delivery"),
             ("verify", "self_check_verify"),
             ("compare", "self_check_compare"),
         ]

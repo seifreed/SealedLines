@@ -151,6 +151,22 @@ fn event_inside_an_operation_inherits_only_its_name_and_correlation() {
     assert_eq!(done["kind"], "initial");
 }
 
+/// Con una operación dentro de otra, el evento es de la de dentro: hereda su
+/// nombre y su correlación, no los de la que la envuelve.
+#[test]
+fn event_inside_nested_operations_belongs_to_the_innermost() {
+    let ((), events) = capture(|| {
+        let outer = tracing::info_span!("operation", operation = "outer", correlation_id = "aaa");
+        let _outer = outer.enter();
+        let inner = tracing::info_span!("operation", operation = "inner", correlation_id = "bbb");
+        let _inner = inner.enter();
+        tracing::info!(event_name = "outbox.reserve", "Reserva");
+    });
+    let reserve = named(&events, "outbox.reserve")[0];
+    assert_eq!(reserve["operation"], "inner");
+    assert_eq!(reserve["correlation_id"], "bbb");
+}
+
 /// El registro está completo solo si no perdió nada por ninguna de las tres
 /// vías: una escritura rechazada, un evento descartado o una línea sin sitio.
 #[test]

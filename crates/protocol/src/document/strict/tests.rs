@@ -1,32 +1,34 @@
 //! JSON estricto: lo que no se admite y con qué categoría se rechaza.
 use super::*;
-use crate::Error;
-fn parse(bytes: &[u8]) -> Result<Value, Error> {
-    parse_classified(bytes).map_err(|_| Error::Format)
-}
 #[test]
 fn v13_duplicate_keys_non_integers_trailing_data_bom_and_bad_utf8_are_rejected() {
-    for bytes in [
-        b"{\"a\":1,\"\\u0061\":2}".as_slice(),
-        b"[1.0]",
-        b"[1e0]",
-        b"{}{}",
-        b"\xef\xbb\xbf{}",
-        b"[\"\xff\"]",
+    // La clave repetida lo es también escrita con un escape.
+    for (bytes, flaw) in [
+        (b"{\"a\":1,\"\\u0061\":2}".as_slice(), Flaw::DuplicateKey),
+        (b"[1.0]", Flaw::Value),
+        (b"[1e0]", Flaw::Value),
+        (b"{}{}", Flaw::Trailing),
+        (b"\xef\xbb\xbf{}", Flaw::Syntax),
+        (b"[\"\xff\"]", Flaw::Syntax),
     ] {
-        assert!(parse(bytes).is_err());
+        assert_eq!(parse_classified(bytes), Err(flaw), "{bytes:?}");
     }
 }
 
 #[test]
 fn v13_depth_of_twelve_is_read_and_thirteen_is_rejected() {
-    assert!(parse(format!("{}0{}", "[".repeat(12), "]".repeat(12)).as_bytes()).is_ok());
-    assert!(parse(format!("{}0{}", "[".repeat(13), "]".repeat(13)).as_bytes()).is_err());
+    let nested = |depth: usize| format!("{}0{}", "[".repeat(depth), "]".repeat(depth));
+    assert!(parse_classified(nested(12).as_bytes()).is_ok());
+    assert_eq!(parse_classified(nested(13).as_bytes()), Err(Flaw::Depth));
 }
 
 #[test]
 fn v13_plain_object_with_text_and_integer_is_read() {
-    assert!(parse(r#"{"texto":"Texto sintético\nsegunda línea","n":256}"#.as_bytes()).is_ok());
+    let plain = r#"{"texto":"Texto sintético\nsegunda línea","n":256}"#;
+    assert_eq!(
+        parse_classified(plain.as_bytes()),
+        Ok(serde_json::json!({"texto": "Texto sintético\nsegunda línea", "n": 256}))
+    );
 }
 
 #[test]
@@ -67,7 +69,7 @@ fn admitted_scalars_are_read_as_they_are() {
 #[test]
 fn depth_of_objects_is_bounded_like_that_of_lists() {
     let nested = |depth: usize| format!("{}0{}", r#"{"a":"#.repeat(depth), "}".repeat(depth));
-    assert!(parse(nested(12).as_bytes()).is_ok());
+    assert!(parse_classified(nested(12).as_bytes()).is_ok());
     assert_eq!(
         parse_classified(nested(13).as_bytes())
             .unwrap_err()

@@ -126,26 +126,66 @@ fn range_bounds_skip_leading_and_trailing_barriers() {
     assert_eq!(session.range_bounds(), None);
 }
 
+/// Dos etiquetas distintas que se leen igual son dos participantes, y la
+/// revisión lo avisa: da igual cuál de las dos lleve la diferencia.
+fn assert_similar_labels_are_warned(first: &str, second: &str) {
+    let mut session = parse(&format!(
+        "21/12/26, 9:15 - {first}: Uno\n21/12/26, 9:16 - {second}: Dos"
+    ));
+    let labels: Vec<_> = session.records().iter().map(|r| r.label.clone()).collect();
+    assert_eq!(labels, [Some(first.to_owned()), Some(second.to_owned())]);
+    let review = session.review_range(1, 2).unwrap();
+    assert_eq!(review.rows()[1].alias, "B", "{first:?} {second:?}");
+    assert!(
+        review.warnings().contains(&Warning::SimilarLabels),
+        "{first:?} {second:?}"
+    );
+}
+
 /// Dos etiquetas que solo se distinguen por un espacio en un extremo se leen
-/// igual, esté el espacio en la que se ordena primero o en la otra: son dos
-/// participantes y la revisión lo avisa.
+/// igual, esté el espacio delante o detrás, y en la que se ordena primero o
+/// en la otra.
 #[test]
 fn imp12_labels_differing_only_in_an_outer_space_are_warned_as_similar() {
     for padded in [" Iris", "Iris "] {
-        let mut session = parse(&format!(
-            "21/12/26, 9:15 - {padded}: Uno\n21/12/26, 9:16 - Iris: Dos"
-        ));
-        let labels: Vec<_> = session.records().iter().map(|r| r.label.clone()).collect();
-        assert_eq!(labels, [Some(padded.to_owned()), Some("Iris".to_owned())]);
-        let review = session.review_range(1, 2).unwrap();
-        assert_eq!(review.rows()[1].alias, "B", "{padded:?}");
-        assert!(
-            review.warnings().contains(&Warning::SimilarLabels),
-            "{padded:?}"
-        );
+        assert_similar_labels_are_warned(padded, "Iris");
+        assert_similar_labels_are_warned("Iris", padded);
     }
     // Dos etiquetas distintas no se avisan.
     let mut session = parse("21/12/26, 9:15 - Iris: Uno\n21/12/26, 9:16 - Bruno: Dos");
     let review = session.review_range(1, 2).unwrap();
     assert!(!review.warnings().contains(&Warning::SimilarLabels));
+}
+
+/// Lo mismo si solo cambian las mayúsculas o la forma de composición: una
+/// «é» escrita con un carácter y la misma escrita con la letra y su acento
+/// se ven iguales y son textos distintos.
+#[test]
+fn imp12_labels_differing_only_in_case_or_composition_are_warned_as_similar() {
+    for (first, second) in [
+        ("IRIS", "Iris"),
+        ("Iris", "IRIS"),
+        ("Jos\u{e9}", "Jose\u{301}"),
+        ("Jose\u{301}", "Jos\u{e9}"),
+    ] {
+        assert_similar_labels_are_warned(first, second);
+    }
+}
+
+/// Las etiquetas se comparan ordenadas, así que cuál de las dos lleva la
+/// diferencia no lo decide el orden del archivo. Aquí la lleva la que no la
+/// llevaba en los casos anteriores: el espacio final en la que se ordena
+/// antes, el inicial en la que se ordena después y la forma descompuesta en
+/// la segunda. Cada lado se normaliza entero, no solo por donde suele hacer
+/// falta.
+#[test]
+fn imp12_labels_are_normalized_on_both_sides_of_the_comparison() {
+    for (first, second) in [
+        ("Iris ", "iris"),
+        (" IRIS", " iris"),
+        ("JOS\u{c9}", "Jose\u{301}"),
+    ] {
+        assert_similar_labels_are_warned(first, second);
+        assert_similar_labels_are_warned(second, first);
+    }
 }

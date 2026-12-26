@@ -84,11 +84,11 @@ No son rechazos de entrada: ninguna entrada los alcanza, y probarlos exigiría r
 
 - Serializar a JSON un valor propio o leer como UTF-8 un documento propio (`map_err(|_| Error::Format)` en `snapshot`, `request`, `delivery`, `altered`).
 - Fallos de la biblioteca de firma o de SD-JWT con una clave válida (`sign`, `key_encoding`, `sd_jwt_issue`, `public_key`). Tras la duodécima auditoría (0044) `public_key` ya no puede fallar y se retiró, `sd_jwt_issue` se prueba con un firmante de clave inválida y `key_encoding` sigue sin ejecutarse, con su motivo allí.
-- Pasos de la comprobación propia que repiten uno anterior con los mismos datos (`self_check_verify`, `self_check_compare`, `selection`) y `issuance.self_check_failed`. Sus nombres sí están fijados por una prueba.
+- Pasos de la comprobación propia que repiten uno anterior con los mismos datos (`self_check_verify`, `self_check_compare`) y `issuance.self_check_failed`. Sus nombres sí están fijados por una prueba. El paso `selection`, que estaba en esta lista, se retiró tras la decimotercera auditoría (0044): no decidía nada que la verificación no hubiera decidido ya.
 - Lo que el esquema del sobre garantiza antes de llegar a la verificación: la clave de un sobre inicial y la entrega de un sobre que no es petición.
-- `receipt_count` y `receipt_version` al restaurar, detrás del esquema del recibo; el desplazamiento de un tramo cuyas posiciones ya se comprobaron no vacías, y la revelación que falta para una posición que salió de las propias revelaciones.
-- El cubo de un tramo que ya pasó el límite de mensajes (`bucket`).
-- La copia de ensayo de un sobre cuya entrega no tuviera tres partes, que la lectura del sobre ya rechaza.
+- `receipt_count` y `receipt_version` al restaurar, detrás del esquema del recibo, y la revelación que falta para una posición que salió de las propias revelaciones. Ninguna entrada los alcanza por la vía pública; desde la duodécima auditoría sí se ejecutan, llamando a la función que los decide (`declared_shape` y `restore_lines`, en `source/snapshot/tests.rs`).
+- El cubo de un tramo que ya pasó el límite de mensajes (`bucket`). Tampoco lo alcanza ninguna entrada, y también se ejecuta desde la duodécima: `Placement::padded` con un tramo mayor que el mayor cubo (`source/issue/tests.rs`).
+- La copia de ensayo de un sobre cuya entrega no tuviera tres partes dejó de ser un caso aparte en la duodécima: los segmentos de un JWS se cuentan en un solo sitio, `segments()`, que comparten la lectura y la copia alterada, y que tiene sus pruebas.
 - Conversiones que solo fallan en plataformas de 16 o 32 bits (`u32` a `usize` en una trama).
 - En `diagnostics`, los valores por omisión de una compilación de producción, que las pruebas no compilan.
 

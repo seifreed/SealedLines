@@ -109,19 +109,33 @@ fn whole_span_granted_with_explicit_consent_is_all_revealed() {
 fn expired_preview_is_stale_even_with_full_consent() {
     let (mut source, mut viewer, _) = delivered(2, &[2]);
     let request = viewer.make_request(1, &mut TestEntropy).unwrap();
-    let preview = source.preview_request_now(&request).unwrap();
-    // La hora llega por parámetro: decidir cuando la vista ya ha vencido.
-    let too_late = Instant::now() + crate::PREVIEW_LIFETIME;
-    assert!(matches!(
-        source.approve(preview, true, too_late),
+    // La hora llega por parámetro, la misma al enseñar y al decidir: la
+    // vista vence en el instante exacto en que se cumple su plazo.
+    let shown = Instant::now();
+    let preview = source.preview_request(&request, shown).unwrap();
+    let expiry = shown + crate::PREVIEW_LIFETIME;
+    assert_eq!(
+        source.approve(preview, true, expiry),
         Err(Error::StalePreview)
-    ));
+    );
+}
+
+/// Un instante antes de vencer, la vista todavía se firma.
+#[test]
+fn preview_is_still_signed_just_before_it_expires() {
+    let (mut source, mut viewer, _) = delivered(2, &[2]);
+    let request = viewer.make_request(1, &mut TestEntropy).unwrap();
+    let shown = Instant::now();
+    let preview = source.preview_request(&request, shown).unwrap();
+    let last_moment = shown + crate::PREVIEW_LIFETIME - std::time::Duration::from_nanos(1);
+    let grant = source.approve(preview, true, last_moment).unwrap();
+    assert_eq!(viewer.incorporate(&grant.bytes), Ok(ImportResult::Applied));
 }
 
 #[test]
 fn v11_empty_selection_is_not_previewed() {
     let source = source(256);
-    assert!(source.preview_initial_now(&[]).is_err());
+    assert_eq!(source.preview_initial_now(&[]).err(), Some(Error::Draft));
 }
 
 #[test]

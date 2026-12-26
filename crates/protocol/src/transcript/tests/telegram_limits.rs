@@ -57,6 +57,36 @@ fn imp24_telegram_message_whose_author_is_oversized_or_has_controls_is_a_barrier
     let session = telegram(&with_author(&"a".repeat(256))).unwrap();
     assert!(!session.records()[0].is_barrier());
     assert_eq!(session.records()[0].label, Some("a".repeat(256)));
+    // El límite cuenta bytes: 128 letras de dos bytes caben y 129 no,
+    // aunque sean muchos menos de 256 caracteres.
+    let session = telegram(&with_author(&"ñ".repeat(128))).unwrap();
+    assert_eq!(session.records()[0].label, Some("ñ".repeat(128)));
+    let session = telegram(&with_author(&"ñ".repeat(129))).unwrap();
+    assert_eq!(session.records()[0].label, None);
+    assert!(session.records()[0].is_barrier());
+}
+
+/// Las marcas de dirección que rodean a un autor no son parte de su nombre:
+/// con ellas delante, detrás o a los dos lados es la misma persona, y con
+/// solo ellas no es nadie.
+#[test]
+fn imp24_telegram_author_is_read_without_the_direction_marks_around_it() {
+    let with_author = |author: &str| message("").replace("Iris", author);
+    for author in [
+        "\u{200e}Iris",
+        "Iris\u{200f}",
+        "\u{200e}Iris\u{200e}",
+        "\u{2068}Iris\u{2069}",
+    ] {
+        let both = format!("{},{}", with_author(author), message(""));
+        let mut session = telegram(&both).unwrap();
+        assert_eq!(session.records()[0].label.as_deref(), Some("Iris"));
+        // Es la misma participante que la que escribe sin marcas.
+        let review = session.review_range(1, 2).unwrap();
+        assert_eq!(review.rows()[0].alias, review.rows()[1].alias, "{author:?}");
+    }
+    let session = telegram(&with_author("\u{200e}\u{200f}")).unwrap();
+    assert_eq!(session.records()[0].label, None);
 }
 
 /// Solo una fecha con la forma ISO del exportador llega a la cabecera y al
@@ -144,29 +174,35 @@ fn imp24_telegram_each_edit_or_forward_key_alone_warns_without_a_barrier() {
 
 #[test]
 fn imp24_telegram_invalid_json_is_rejected() {
-    // JSON inválido, repetido, truncado o con otra forma.
-    for bytes in [
-        "".to_owned(),
-        "[]".to_owned(),
-        "{}".to_owned(),
-        r#"{"messages":{}}"#.to_owned(),
-        r#"{"messages":[]}"#.to_owned(),
-        r#"{"messages":[1]}"#.to_owned(),
-        r#"{"messages":[{"type":"message","text":5}]}"#.to_owned(),
-        r#"{"messages":[{"type":"message","text":[{"type":"bold"}]}]}"#.to_owned(),
-        r#"{"messages":[{"type":"message","type":"service"}]}"#.to_owned(),
-        r#"{"messages":[],"messages":[]}"#.to_owned(),
-        r#"{"messages":[{"type":"message","text":"a"}]"#.to_owned(),
-        r#"{"messages":[{"type":"message","text":"a"}]} sobra"#.to_owned(),
-        "21/12/26, 9:15 - Iris: Texto".to_owned(),
+    // JSON inválido, repetido, truncado o con otra forma: no se lee (`json`).
+    // Un objeto sin mensajes no es un chat (`not_chat`) y un chat con la
+    // lista vacía no tiene nada que importar (`empty`).
+    for (bytes, reason) in [
+        ("", "json"),
+        ("[]", "json"),
+        ("{}", "not_chat"),
+        (r#"{"messages":{}}"#, "json"),
+        (r#"{"messages":[]}"#, "empty"),
+        (r#"{"messages":[1]}"#, "json"),
+        (r#"{"messages":[{"type":"message","text":5}]}"#, "json"),
+        (
+            r#"{"messages":[{"type":"message","text":[{"type":"bold"}]}]}"#,
+            "json",
+        ),
+        (
+            r#"{"messages":[{"type":"message","type":"service"}]}"#,
+            "json",
+        ),
+        (r#"{"messages":[],"messages":[]}"#, "json"),
+        (r#"{"messages":[{"type":"message","text":"a"}]"#, "json"),
+        (
+            r#"{"messages":[{"type":"message","text":"a"}]} sobra"#,
+            "json",
+        ),
+        ("21/12/26, 9:15 - Iris: Texto", "json"),
     ] {
-        assert!(
-            matches!(
-                ImportSession::parse_telegram(bytes.as_bytes()),
-                Err(ImportError::Json)
-            ),
-            "{bytes}"
-        );
+        let read = || ImportSession::parse_telegram(bytes.as_bytes());
+        assert_read_rejected(read, ImportError::Json, reason, bytes);
     }
 }
 
@@ -183,10 +219,8 @@ fn imp24_telegram_depth_is_bounded_before_parsing() {
     assert_eq!(telegram::MAX_DEPTH, 12);
     // Raíz, lista de mensajes y mensaje ya suman tres niveles.
     assert!(telegram(&nested(telegram::MAX_DEPTH - 3)).is_ok());
-    assert!(matches!(
-        telegram(&nested(telegram::MAX_DEPTH - 2)),
-        Err(ImportError::Json)
-    ));
+    let deep = nested(telegram::MAX_DEPTH - 2);
+    assert_telegram_rejected(&deep, ImportError::Json, "depth");
 }
 
 /// Cada cierre baja un nivel y solo uno: lo que se abre después de cerrar
@@ -202,10 +236,8 @@ fn imp24_telegram_depth_counts_one_level_for_each_closing_bracket() {
     };
     // El mayor anidamiento es `depth`, alcanzado después de un cierre.
     assert!(telegram(&reopened(telegram::MAX_DEPTH - 3)).is_ok());
-    assert!(matches!(
-        telegram(&reopened(telegram::MAX_DEPTH - 2)),
-        Err(ImportError::Json)
-    ));
+    let deep = reopened(telegram::MAX_DEPTH - 2);
+    assert_telegram_rejected(&deep, ImportError::Json, "depth");
 }
 
 #[test]
@@ -255,10 +287,8 @@ fn imp24_telegram_nesting_after_a_string_with_an_escape_still_counts() {
         .replace("Texto ficticio", r"Texto\\ficticio")
     };
     assert!(telegram(&nested(telegram::MAX_DEPTH - 3)).is_ok());
-    assert!(matches!(
-        telegram(&nested(telegram::MAX_DEPTH - 2)),
-        Err(ImportError::Json)
-    ));
+    let deep = nested(telegram::MAX_DEPTH - 2);
+    assert_telegram_rejected(&deep, ImportError::Json, "depth");
 }
 
 /// Solo un TXT tiene líneas que citar: el JSON de Telegram numera mensajes.
@@ -277,17 +307,15 @@ fn imp23_only_text_exports_cite_lines_of_the_file() {
 
 #[test]
 fn imp24_telegram_invalid_utf8_is_an_encoding_error() {
-    assert!(matches!(
-        ImportSession::parse_telegram(b"\xff"),
-        Err(ImportError::Encoding)
-    ));
+    let read = || ImportSession::parse_telegram(b"\xff");
+    assert_read_rejected(read, ImportError::Encoding, "encoding", "byte suelto");
 }
 
 #[test]
 fn imp24_telegram_control_characters_in_text_are_encoding_errors() {
     for escape in ["\\u0000", "\\r"] {
         let control = message("").replace("Texto ficticio", &format!("a{escape}b"));
-        assert!(matches!(telegram(&control), Err(ImportError::Encoding)));
+        assert_telegram_rejected(&control, ImportError::Encoding, "control");
     }
 }
 
@@ -340,5 +368,5 @@ fn imp24_telegram_repeated_key_far_from_the_first_is_rejected() {
         .map(|key| format!(r#","clave_{key}":1"#))
         .collect();
     let repeated = message(&format!(r#"{keys},"clave_0":2"#));
-    assert!(matches!(telegram(&repeated), Err(ImportError::Json)));
+    assert_telegram_rejected(&repeated, ImportError::Json, "json");
 }

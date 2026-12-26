@@ -262,20 +262,20 @@ impl ViewerCase {
         if !self.can_exchange() {
             return Err(delivery_rejected("blocked", Error::CompareMismatch));
         }
-        let request_id = grant
+        // Una ampliación responde a una petición pendiente y revela su
+        // posición. Una petición pendiente lo es siempre de una posición
+        // privada: satisfacerla la retira de aquí, y una segunda ampliación
+        // de la misma petición ya no encuentra a qué responder. Lo que no
+        // nombrara ninguna petición o no revelara nada tampoco respondería a
+        // ninguna: es el mismo rechazo, sin casos aparte.
+        let revealed = grant.lines.keys().next().copied();
+        let answered = grant
             .request_id
-            .ok_or_else(|| delivery_rejected("request_id", Error::RequestMismatch))?;
-        let position = *grant
-            .lines
-            .keys()
-            .next()
-            .ok_or_else(|| delivery_rejected("positions", Error::Profile))?;
-        // Una petición pendiente lo es siempre de una posición privada:
-        // satisfacerla la retira de aquí, y una segunda ampliación de la
-        // misma petición ya no encuentra a qué responder.
-        if self.pending.get(&request_id) != Some(&position) {
+            .zip(revealed)
+            .filter(|(id, position)| self.pending.get(id) == Some(position));
+        let Some((request_id, _)) = answered else {
             return Err(delivery_rejected("request", Error::RequestMismatch));
-        }
+        };
         self.lines.extend(grant.lines);
         self.pending.remove(&request_id);
         self.applied.insert(grant.outer, envelope.to_vec());

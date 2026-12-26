@@ -52,7 +52,7 @@ fn source_shows_its_span_and_its_receipt_with_only_what_is_asked() {
 /// enseña aunque se pida.
 #[test]
 fn padded_source_keeps_filler_out_of_its_span_and_private_in_its_receipt() {
-    let mut source = source_v2(3, Some(2));
+    let mut source = source_v2(3, 2);
     assert_eq!(
         seen(&source.own_lines()),
         [

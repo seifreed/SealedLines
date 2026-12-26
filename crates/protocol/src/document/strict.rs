@@ -2,7 +2,7 @@
 //! detrás del valor y con profundidad acotada.
 use serde::de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value};
-use std::fmt;
+use std::{cell::Cell, fmt};
 
 /// Niveles de listas y objetos anidados que se admiten.
 const MAX_DEPTH: usize = 12;
@@ -37,40 +37,58 @@ impl Flaw {
 /// Lee JSON estricto sin registrar nada: devuelve la categoría del rechazo
 /// para que quien conoce el tipo de documento lo registre una sola vez.
 pub(crate) fn parse_classified(bytes: &[u8]) -> Result<Value, Flaw> {
+    let refused = Cell::new(None);
+    let seed = Seed {
+        depth: 0,
+        refused: &refused,
+    };
     let mut deserializer = serde_json::Deserializer::from_slice(bytes);
-    let value = Seed(0).deserialize(&mut deserializer).map_err(classify)?;
+    let value = seed
+        .deserialize(&mut deserializer)
+        .map_err(|error| classify(&error, refused.get()))?;
     deserializer.end().map_err(|_| Flaw::Trailing)?;
     Ok(value)
 }
 
-/// Categoría fija del rechazo. El lector señala sus dos rechazos propios con
-/// la palabra fija de su categoría, y el texto del error de serde solo se
-/// compara con ellas; nunca se registra, porque puede citar la entrada.
-fn classify(error: serde_json::Error) -> Flaw {
-    if !error.is_data() {
-        return Flaw::Syntax;
+/// Categoría fija del rechazo. Los dos rechazos propios del lector quedan
+/// anotados al producirse; del error de serde solo se mira su clase, nunca su
+/// texto, que puede citar la entrada.
+fn classify(error: &serde_json::Error, refused: Option<Flaw>) -> Flaw {
+    match refused {
+        Some(flaw) => flaw,
+        None if error.is_data() => Flaw::Value,
+        None => Flaw::Syntax,
     }
-    let text = error.to_string();
-    [Flaw::Depth, Flaw::DuplicateKey]
-        .into_iter()
-        .find(|flaw| text.starts_with(flaw.reason()))
-        .unwrap_or(Flaw::Value)
 }
 
-/// Error con el que el lector señala un rechazo propio a [`classify`].
-fn flagged<E: de::Error>(flaw: Flaw) -> E {
-    E::custom(flaw.reason())
+/// Lector de un valor a la profundidad dada. `refused` es donde anota el
+/// rechazo propio que detiene la lectura.
+#[derive(Clone, Copy)]
+struct Seed<'a> {
+    depth: usize,
+    refused: &'a Cell<Option<Flaw>>,
 }
-
-/// Lector de un valor a la profundidad dada.
-struct Seed(usize);
-impl<'de> DeserializeSeed<'de> for Seed {
+impl Seed<'_> {
+    /// El lector de un valor anidado en este.
+    fn deeper(self) -> Self {
+        Self {
+            depth: self.depth + 1,
+            ..self
+        }
+    }
+    /// Detiene la lectura con un rechazo propio y lo deja anotado.
+    fn refuse<E: de::Error>(self, flaw: Flaw) -> E {
+        self.refused.set(Some(flaw));
+        E::custom(flaw.reason())
+    }
+}
+impl<'de> DeserializeSeed<'de> for Seed<'_> {
     type Value = Value;
     fn deserialize<D: de::Deserializer<'de>>(self, d: D) -> Result<Value, D::Error> {
         d.deserialize_any(self)
     }
 }
-impl<'de> Visitor<'de> for Seed {
+impl<'de> Visitor<'de> for Seed<'_> {
     type Value = Value;
     fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("JSON v1 estricto")
@@ -91,25 +109,25 @@ impl<'de> Visitor<'de> for Seed {
         Ok(Value::Null)
     }
     fn visit_seq<A: SeqAccess<'de>>(self, mut a: A) -> Result<Value, A::Error> {
-        if self.0 >= MAX_DEPTH {
-            return Err(flagged(Flaw::Depth));
+        if self.depth >= MAX_DEPTH {
+            return Err(self.refuse(Flaw::Depth));
         }
         let mut values = Vec::new();
-        while let Some(value) = a.next_element_seed(Seed(self.0 + 1))? {
+        while let Some(value) = a.next_element_seed(self.deeper())? {
             values.push(value);
         }
         Ok(Value::Array(values))
     }
     fn visit_map<A: MapAccess<'de>>(self, mut a: A) -> Result<Value, A::Error> {
-        if self.0 >= MAX_DEPTH {
-            return Err(flagged(Flaw::Depth));
+        if self.depth >= MAX_DEPTH {
+            return Err(self.refuse(Flaw::Depth));
         }
         let mut values = Map::new();
         while let Some(key) = a.next_key::<String>()? {
             if values.contains_key(&key) {
-                return Err(flagged(Flaw::DuplicateKey));
+                return Err(self.refuse(Flaw::DuplicateKey));
             }
-            values.insert(key, a.next_value_seed(Seed(self.0 + 1))?);
+            values.insert(key, a.next_value_seed(self.deeper())?);
         }
         Ok(Value::Object(values))
     }

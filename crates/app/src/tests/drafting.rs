@@ -174,7 +174,7 @@ fn drafting_range_offered_to_another_recipient_becomes_the_draft() {
     let mut drafting = accepted();
     let lines = drafting.draft().unwrap().to_vec();
     drafting.emitted();
-    assert!(drafting.draft().is_err());
+    assert_eq!(drafting.draft().err(), Some(AppError::NoDraft));
     drafting.offer(lines);
     assert_eq!(drafting.draft().unwrap().len(), 3);
 }
@@ -208,7 +208,10 @@ fn drafting_new_import_discards_the_previous_draft() {
 fn drafting_rejected_range_discards_the_one_in_review() {
     let mut drafting = imported(4);
     drafting.review_range(1, 2).unwrap();
-    assert!(drafting.review_range(3, 99).is_err());
+    assert_eq!(
+        drafting.review_range(3, 99).err(),
+        Some(AppError::Import(ImportError::Range))
+    );
     assert_eq!(
         drafting
             .accept(sealedlines_protocol::test_support::ALL_CONFIRMED)
@@ -226,7 +229,8 @@ fn drafting_reviewing_a_range_discards_the_previous_draft() {
         let mut drafting = imported(6);
         drafting.offer(offered.clone());
         assert_eq!(drafting.draft().unwrap().len(), 3);
-        assert_eq!(drafting.review_range(2, end).is_ok(), reviewed);
+        let refusal = (!reviewed).then_some(AppError::Import(ImportError::Range));
+        assert_eq!(drafting.review_range(2, end).err(), refusal, "{end}");
         assert_eq!(drafting.draft().err(), Some(AppError::NoDraft), "{end}");
     }
 }
