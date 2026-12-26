@@ -39,6 +39,16 @@ test("idiomas: los siete de la aplicación, con las mismas claves y los mismos m
   assert.deepEqual([...LANGUAGES], APPLICATION);
   assert.deepEqual(Object.keys(TEXTS), APPLICATION);
   assert.deepEqual(Object.keys(LANGUAGE_NAMES), APPLICATION);
+  // Cada idioma se nombra a sí mismo: así se reconoce sin entender el que esté activo.
+  assert.deepEqual(Object.values(LANGUAGE_NAMES), [
+    "Castellano",
+    "English",
+    "Català",
+    "Valencià",
+    "Euskara",
+    "Galego",
+    "Aranés",
+  ]);
   const reference = entries(TEXTS.es);
   assert.deepEqual(Object.keys(TEXTS.es.errors), [...CODES]);
   assert.equal(TEXTS.es.files.length, 3);

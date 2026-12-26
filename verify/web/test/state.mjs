@@ -14,6 +14,7 @@ import {
   showMessages,
   textToggle,
   typeReference,
+  unchoose,
   verdict,
   withPage,
 } from "./page.mjs";
@@ -201,5 +202,76 @@ test("página: mientras comprueba no admite otra comprobación de la misma entra
       window.document.querySelector("#result h3"),
       "el veredicto recibe el foco",
     );
+  });
+});
+
+test("página: quitar el archivo de su casilla lo quita de la entrada", async () => {
+  const initial = await example("interop/01-inicial");
+  await onPage(async (window) => {
+    assert.equal((await check(window, [initial])).verdict, "valid");
+    unchoose(window, "initial");
+    assert.equal(verdict(window), null);
+    assert.equal(window.document.querySelector("#chosen")?.textContent, "");
+    assert.equal(checkButton(window).disabled, true);
+  });
+});
+
+/**
+ * Anota cada valor que la página escribe en un control, sin dejar de guardarlo.
+ * @param {HTMLInputElement} input
+ * @returns {string[]} Valores escritos, en orden.
+ */
+function writesTo(input) {
+  /** @type {string[]} */
+  const written = [];
+  let value = input.value;
+  Object.defineProperty(input, "value", {
+    get: () => value,
+    set(next) {
+      written.push(next);
+      value = next;
+    },
+  });
+  return written;
+}
+
+test("página: «Empezar de nuevo» vacía las tres casillas, y soltar un archivo, la del inicial", async () => {
+  const initial = await example("interop/01-inicial");
+  await onPage(async (window) => {
+    const inputs = ["initial", "request", "grant"].map((slot) =>
+      one(window.document, `#${slot}`, window.HTMLInputElement),
+    );
+    const written = inputs.map(writesTo);
+    // La casilla nombraría un archivo anterior: manda el que se ha soltado.
+    drop(window, initial, "soltado.slines");
+    assert.deepEqual(written, [[""], [], []]);
+    press(window, "reset");
+    assert.deepEqual(written, [["", ""], [""], [""]]);
+  });
+});
+
+test("página: repintar no reescribe lo que no cambia", async () => {
+  const initial = await example("interop/01-inicial");
+  await onPage(async (window) => {
+    const { document } = window;
+    const expected = one(document, "#expected", window.HTMLInputElement);
+    choose(window, "initial", initial, "recibo.slines");
+    // El nombre elegido está en una región viva: escribirlo otra vez haría repetirlo en voz alta.
+    const announced = new window.MutationObserver(() => {});
+    announced.observe(one(document, "#chosen", window.HTMLElement), {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    typeReference(window, "abc");
+    const written = writesTo(expected);
+    typeReference(window, "abcd");
+    choose(window, "request", initial);
+    assert.deepEqual(announced.takeRecords(), []);
+    // El campo ya decía lo que la persona tecleó: la página no se lo vuelve a escribir.
+    assert.deepEqual(written, ["abcd"]);
+    press(window, "reset");
+    assert.deepEqual(written, ["abcd", ""]);
+    assert.equal(announced.takeRecords().length, 1);
   });
 });

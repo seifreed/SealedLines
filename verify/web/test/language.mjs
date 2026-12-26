@@ -2,7 +2,7 @@
 // selector y no guarda nada. Los catálogos y la elección del idioma se prueban en `texts.mjs`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LANGUAGES, TEXTS } from "../texts.mjs";
+import { LANGUAGES, LANGUAGE_NAMES, TEXTS } from "../texts.mjs";
 import { NOT_A_RECEIPT, example, html } from "./built.mjs";
 import {
   check,
@@ -42,6 +42,10 @@ test("página: se abre en el idioma del navegador y lo declara en `lang`", async
       assert.deepEqual(
         [...selector.options].map((option) => [option.value, option.lang]),
         LANGUAGES.map((code) => [code, code]),
+      );
+      assert.deepEqual(
+        [...selector.options].map((option) => option.textContent),
+        Object.values(LANGUAGE_NAMES),
       );
       const result = await check(window, [initial]);
       assert.equal(result.verdict, "valid");
@@ -86,6 +90,22 @@ test("página: cambiar de idioma traduce también el veredicto, sin volver a com
     select(window, "gl");
     assert.ok(result.textContent.includes(TEXTS.gl.errors.E_JSON));
     assert.ok(result.textContent.includes(TEXTS.gl.files[0] ?? ""));
+  } finally {
+    window.close();
+  }
+});
+
+test("página: un selector que no nombra un idioma de la página deja el que había", () => {
+  const window = openPage(html, { languages: ["gl"] });
+  try {
+    const { document } = window;
+    const selector = one(document, "#language", window.HTMLSelectElement);
+    // Sin opción con ese valor, el selector se queda sin ninguna elegida.
+    selector.value = "fr";
+    selector.dispatchEvent(new window.Event("change"));
+    assert.equal(document.documentElement.lang, "gl");
+    assert.equal(document.title, TEXTS.gl.title);
+    assert.equal(selector.value, "gl");
   } finally {
     window.close();
   }

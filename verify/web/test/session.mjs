@@ -91,3 +91,19 @@ test("sesión: ocultar los mensajes conserva el resultado y no los muestra si no
   assert.equal(session.textShown(), false);
   assert.deepEqual(session.outcome(), valid);
 });
+
+test("sesión: un veredicto de antes de un cambio de entrada no vale para la comprobación siguiente", () => {
+  /** @type {Verdict} */
+  const rejected = { kind: "rejected", code: "E_JSON", file: 1 };
+  const session = createSession();
+  const before = session.begin();
+  session.invalidate();
+  const after = session.begin();
+  assert.equal(before(rejected), false);
+  assert.deepEqual(session.outcome(), { kind: "checking" });
+  assert.equal(after(valid), true);
+  assert.deepEqual(session.outcome(), valid);
+  // Entregado ya el suyo, el anterior sigue sin contar.
+  assert.equal(before(rejected), false);
+  assert.deepEqual(session.outcome(), valid);
+});
