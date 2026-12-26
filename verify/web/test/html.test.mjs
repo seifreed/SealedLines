@@ -17,6 +17,7 @@ import "./shown.mjs";
 import "./state.mjs";
 import "./texts.mjs";
 import "./view.mjs";
+import "./view-rules.mjs";
 import {
   contentPolicy,
   inlineContent,
