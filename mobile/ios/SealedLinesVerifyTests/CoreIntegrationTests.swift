@@ -57,6 +57,34 @@ struct CoreIntegrationTests {
         #expect(compared == Comparison(status: .unavailable, code: ""))
     }
 
+    /// Cada respuesta del núcleo se libera en su lado en cuanto se ha copiado:
+    /// la aplicación no acumula las proyecciones, que llevan el texto de los
+    /// mensajes. Sin liberarlas, cada llamada deja un bloque de memoria más.
+    /// Otras pruebas reservan memoria a la vez, así que se mide varias veces
+    /// y vale la vez que menos crece.
+    @MainActor
+    @Test func answersOfTheCoreAreFreedOnceTheyHaveBeenCopied() throws {
+        let calls = 2000
+        let growth = (0..<5).map { _ in
+            let before = Self.blocksInUse()
+            core { engine in
+                for _ in 0..<calls {
+                    _ = try? engine.openFile(Data())
+                }
+            }
+            return Self.blocksInUse() - before
+        }
+
+        #expect(try #require(growth.min()) < calls / 2, "\(growth)")
+    }
+
+    /// Bloques de memoria que el proceso tiene reservados ahora.
+    private static func blocksInUse() -> Int {
+        var statistics = malloc_statistics_t()
+        malloc_zone_statistics(nil, &statistics)
+        return Int(statistics.blocks_in_use)
+    }
+
     @Test func limitsAreTheOnesOfTheFormat() {
         #expect(engine.fileLimit() == 12 * 1024 * 1024 + 1)
         #expect(engine.pixelLimit() == 1_000_000)
@@ -72,8 +100,9 @@ struct CoreIntegrationTests {
     }
 
     /// La pantalla que compone la aplicación de verdad copia en el
-    /// portapapeles del sistema. Que lo copiado no sale del dispositivo lo
-    /// prueba `copiedTextIsOnePlainTextItemThatStaysOnThisDevice`.
+    /// portapapeles del sistema: vacío antes, tiene después un elemento de
+    /// texto. Qué texto es y que no sale del dispositivo lo prueba
+    /// `copiedTextIsOnePlainTextItemThatStaysOnThisDevice`.
     @MainActor
     @Test func screenOfTheRealApplicationCopiesToThePasteboardOfTheSystem() {
         let shell = AppServices.shared.newShell()
@@ -82,10 +111,13 @@ struct CoreIntegrationTests {
             UIPasteboard.general.items = []
             shell.close()
         }
+        #expect(UIPasteboard.general.numberOfItems == 0)
+        let written = UIPasteboard.general.changeCount
 
         shell.copy("texto sintético copiado")
 
-        #expect(UIPasteboard.general.string == "texto sintético copiado")
+        #expect(SystemPasteboard.holdsOnePlainText)
+        #expect(UIPasteboard.general.changeCount != written)
     }
 
     /// Duodécima auditoría, menor 3. La pantalla de la aplicación de verdad

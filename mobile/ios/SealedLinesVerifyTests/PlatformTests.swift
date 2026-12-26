@@ -175,11 +175,11 @@ struct PlatformTests {
     @Test func byDefaultItWritesToTheGeneralPasteboardOfTheSystem() {
         UIPasteboard.general.items = []
         defer { UIPasteboard.general.items = [] }
+        #expect(UIPasteboard.general.numberOfItems == 0)
 
         LocalClipboard().copy("texto sintético")
 
-        #expect(UIPasteboard.general.numberOfItems == 1)
-        #expect(UIPasteboard.general.string == "texto sintético")
+        #expect(SystemPasteboard.holdsOnePlainText)
     }
 
     /// La vista no pone márgenes ni fondo propios, su letra sigue al tamaño
