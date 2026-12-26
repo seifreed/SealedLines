@@ -1,5 +1,7 @@
 package org.sealedlines.verify;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -54,14 +56,11 @@ final class Languages {
 
     /** Los idiomas que se pueden elegir, separados por comas. */
     static String offered() {
-        StringBuilder tags = new StringBuilder();
+        List<String> tags = new ArrayList<>();
         for (int position = 1; position < OFFERED.length; position++) {
-            if (position > 1) {
-                tags.append(',');
-            }
-            tags.append(OFFERED[position].tag);
+            tags.add(OFFERED[position].tag);
         }
-        return tags.toString();
+        return String.join(",", tags);
     }
 
     /**

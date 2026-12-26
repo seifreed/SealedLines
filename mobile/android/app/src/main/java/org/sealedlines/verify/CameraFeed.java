@@ -13,7 +13,6 @@ import android.media.ImageReader;
 import android.os.Handler;
 import android.util.Size;
 import android.view.Surface;
-import java.nio.ByteBuffer;
 import java.util.List;
 
 /**
@@ -109,50 +108,20 @@ final class CameraFeed {
             }
             width = image.getWidth();
             height = image.getHeight();
-            fits = frame.take(new Luminance(image));
+            Image.Plane luminance = image.getPlanes()[0];
+            fits = frame.take(width, height, luminance.getBuffer(), luminance.getRowStride());
         } catch (IllegalStateException | IllegalArgumentException e) {
             // La cámara se cerró mientras llegaba la imagen: no hay nada que analizar.
             return;
         }
         if (!fits) {
-            // La cámara entrega otro tamaño que el pedido: ninguna imagen servirá. Se dice,
-            // en vez de dejar la lectura buscando códigos para siempre.
+            // La cámara entrega otro tamaño que el pedido, o un plano sin todas sus filas:
+            // ninguna imagen servirá. Se dice, en vez de dejar la lectura buscando códigos
+            // para siempre.
             fail();
             return;
         }
         listener.onFrame(width, height, frame.luma());
-    }
-
-    /** Plano de luminancia de una imagen de la cámara, fila a fila. */
-    private static final class Luminance implements LumaFrame.Source {
-        private final int width;
-        private final int height;
-        private final ByteBuffer buffer;
-        private final int stride;
-
-        Luminance(Image image) {
-            Image.Plane plane = image.getPlanes()[0];
-            this.width = image.getWidth();
-            this.height = image.getHeight();
-            this.buffer = plane.getBuffer();
-            this.stride = plane.getRowStride();
-        }
-
-        @Override
-        public int width() {
-            return width;
-        }
-
-        @Override
-        public int height() {
-            return height;
-        }
-
-        @Override
-        public void row(int row, byte[] into, int offset) {
-            buffer.position(row * stride);
-            buffer.get(into, offset, width);
-        }
     }
 
     /** Apertura del dispositivo. */

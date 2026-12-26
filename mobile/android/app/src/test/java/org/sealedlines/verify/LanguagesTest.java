@@ -56,6 +56,19 @@ class LanguagesTest {
         assertEquals(expected, Languages.tag(Languages.position(chosen)));
     }
 
+    /**
+     * «valencia» es una variante del catalán: en otro idioma no elige el
+     * valenciano, y suelta no es ningún idioma.
+     */
+    @Test
+    void valenciaOnlyCountsAsAVariantOfCatalan() {
+        assertEquals("es", Languages.tag(Languages.position("es-valencia")));
+        assertEquals("oc", Languages.tag(Languages.position("oc-ES-valencia")));
+        assertEquals(0, Languages.position("valencia"));
+        assertEquals(0, Languages.position("fr-valencia"));
+        assertEquals("ca", Languages.tag(Languages.position("ca-ES-valenciana")));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "fr-FR", "de", "und"})
     void languageWeDoNotHaveIsTheSystemOne(String chosen) {

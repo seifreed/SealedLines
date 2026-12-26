@@ -21,6 +21,7 @@ import android.view.KeyEvent;
 import android.view.Surface;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -89,6 +90,49 @@ public class MainActivityTest {
         assertFalse(device.visible(R.id.home_status));
         assertFalse(device.visible(R.id.scan));
         assertFalse(device.visible(R.id.result));
+    }
+
+    // --- Bloqueante A-B1 de la auditoría 14: la ventana no sale en capturas --
+
+    /** La ventana de la actividad que está delante lleva `FLAG_SECURE`. */
+    private boolean secure() {
+        return device.onMain(
+                () ->
+                        (device.activity().getWindow().getAttributes().flags
+                                        & WindowManager.LayoutParams.FLAG_SECURE)
+                                != 0);
+    }
+
+    /**
+     * Es lo único que deja el recibo y los mensajes revelados fuera de las
+     * capturas, de las grabaciones y de la lista de recientes: vale desde el
+     * inicio, antes de que haya nada que enseñar.
+     */
+    @Test
+    public void windowIsKeptOutOfScreenshotsAndRecentsFromTheStart() {
+        device.launch();
+
+        assertTrue(secure());
+    }
+
+    @Test
+    public void windowIsKeptOutOfScreenshotsAndRecentsWithTheVerdictInFront() {
+        openInitial();
+
+        assertTrue(secure());
+    }
+
+    /** El giro crea otra actividad, con otra ventana: también la lleva. */
+    @Test
+    public void windowIsStillKeptOutOfScreenshotsAndRecentsAfterRotating() {
+        openInitial();
+        MainActivity before = device.activity();
+
+        device.rotate(Surface.ROTATION_90);
+
+        assertNotSame(before, device.activity());
+        device.awaitText(R.id.verdict, device.string(R.string.verified_title));
+        assertTrue(secure());
     }
 
     // --- Archivo servido por otra aplicación ------------------------------
@@ -295,6 +339,8 @@ public class MainActivityTest {
         assertEquals(
                 device.string(R.string.error_code, "PROTO_SIGNATURE"),
                 device.text(R.id.verdict_code));
+        // El código está escrito y además a la vista: es lo que la persona dicta a quien le ayuda.
+        assertTrue(device.visible(R.id.verdict_code));
         assertFalse(device.visible(R.id.verified));
     }
 

@@ -21,6 +21,8 @@ class ReportTest {
         assertEquals(3, report.lines.size());
         assertEquals(1, report.revealed());
         assertEquals(2, report.hidden());
+        assertEquals("", report.code);
+        assertEquals("", report.kind);
     }
 
     @Test
@@ -89,6 +91,9 @@ class ReportTest {
         assertEquals("PROTO_FORMAT", report.code);
         assertTrue(report.lines.isEmpty());
         assertEquals("", report.receiptId);
+        assertEquals("", report.kind);
+        assertEquals(0, report.revealed());
+        assertEquals(0, report.hidden());
     }
 
     @Test
@@ -106,6 +111,9 @@ class ReportTest {
 
         assertEquals(Report.Status.UNSUPPORTED, report.status);
         assertEquals(kind, report.kind);
+        assertEquals("", report.receiptId);
+        assertEquals("", report.code);
+        assertTrue(report.lines.isEmpty());
     }
 
     @ParameterizedTest
@@ -135,7 +143,6 @@ class ReportTest {
     @Test
     void missingAnswerIsARejection() {
         assertEquals(Report.UNREADABLE, Report.parse(null).code);
-        assertEquals(Report.UNREADABLE, Report.from(null).code);
     }
 
     /** Un informe «verified» con esas posiciones en `lines`. */

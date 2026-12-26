@@ -6,7 +6,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Verificador de pega para las pruebas en dispositivo: responde lo que la
- * prueba le dice, también lo que el núcleo real nunca respondería.
+ * prueba le dice, también lo que el núcleo real nunca respondería. Las
+ * respuestas se escriben como las escribe el núcleo y se leen como las lee
+ * {@link NativeEngine}.
  */
 final class ScriptedEngine implements Presenter.Engine {
     private static final long HELD_SECONDS = 30;
@@ -36,7 +38,7 @@ final class ScriptedEngine implements Presenter.Engine {
     }
 
     @Override
-    public String openFile(byte[] bytes) {
+    public Report openFile(byte[] bytes) {
         CountDownLatch gate = held;
         if (gate != null) {
             await(gate);
@@ -44,7 +46,7 @@ final class ScriptedEngine implements Presenter.Engine {
         if (file == null) {
             throw new IllegalStateException("el núcleo falla");
         }
-        return file;
+        return Report.parse(file);
     }
 
     private static void await(CountDownLatch gate) {
@@ -59,14 +61,14 @@ final class ScriptedEngine implements Presenter.Engine {
     }
 
     @Override
-    public String scanFrame(int width, int height, byte[] luma) {
+    public ScanEvent scanFrame(int width, int height, byte[] luma) {
         frames.incrementAndGet();
-        return frame;
+        return ScanEvent.parse(frame);
     }
 
     @Override
-    public String compare(String reference) {
-        return comparison;
+    public Comparison compare(String reference) {
+        return Comparison.parse(comparison);
     }
 
     @Override

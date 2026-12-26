@@ -8,7 +8,6 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.LocaleList;
 import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -30,7 +29,7 @@ public final class VerifyApplication extends Application {
         HandlerThread thread = new HandlerThread("nucleo");
         thread.start();
         core = new Handler(thread.getLooper());
-        io = Executors.newCachedThreadPool();
+        io = ReadPool.create();
         offerLanguages();
     }
 

@@ -88,6 +88,37 @@ class PreviewGeometryTest {
         }
     }
 
+    /** Auditoría 14: cada medida que falta, sola, basta para no ocupar nada. */
+    @ParameterizedTest
+    @CsvSource({
+        "0, 1600, 1280, 720",
+        "1080, 0, 1280, 720",
+        "1080, 1600, 0, 720",
+        "1080, 1600, 1280, 0",
+        "-1, 1600, 1280, 720",
+        "1080, -1, 1280, 720",
+        "1080, 1600, -1, 720",
+        "1080, 1600, 1280, -1",
+        "-1080, -1600, 1280, 720",
+        "1080, 1600, -1280, -720"
+    })
+    void anySizeThatIsMissingTakesNoRoom(int width, int height, int imageWidth, int imageHeight) {
+        for (int rotation : new int[] {0, 90}) {
+            assertArrayEquals(
+                    new int[] {0, 0},
+                    PreviewGeometry.fit(width, height, imageWidth, imageHeight, rotation));
+        }
+    }
+
+    /** La medida más pequeña que existe ya se ajusta. */
+    @Test
+    void smallestSizesAreFitted() {
+        assertArrayEquals(new int[] {1, 1}, PreviewGeometry.fit(1, 1, 1, 1, 0));
+        assertArrayEquals(new int[] {1, 1}, PreviewGeometry.fit(1, 5, 1, 1, 90));
+        assertArrayEquals(new int[] {1, 1}, PreviewGeometry.fit(5, 1, 1, 1, 0));
+        assertArrayEquals(new int[] {5, 5}, PreviewGeometry.fit(5, 5, 1, 1, 0));
+    }
+
     @Test
     void gapWithoutSizeTakesNoRoom() {
         assertArrayEquals(new int[] {0, 0}, PreviewGeometry.fit(0, 0, 1280, 720, 90));

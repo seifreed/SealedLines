@@ -71,7 +71,7 @@ final class Segment {
     }
 
     /** El texto trae algún carácter que el núcleo señala. */
-    static boolean hasMarked(String text) {
+    private static boolean hasMarked(String text) {
         return text.codePoints().anyMatch(Segment::mustBeMarked);
     }
 
@@ -87,9 +87,13 @@ final class Segment {
      * marca de orden de bytes, controles de taquigrafía y de notación musical
      * y el bloque de etiquetas). Quedan fuera a sabiendas U+FE0E y U+FE0F. Los
      * rangos van escritos uno a uno para no depender de las tablas de Unicode
-     * del dispositivo. Un sustituto suelto no es un carácter y no se señala.
+     * del dispositivo, con una excepción: los controles se preguntan a
+     * `Character.getType`, porque la categoría Cc (U+0000 a U+001F y U+007F a
+     * U+009F) está cerrada por la política de estabilidad de Unicode y es la
+     * misma en toda versión de Android (decisión 0038). Un sustituto suelto no
+     * es un carácter y no se señala.
      */
-    static boolean mustBeMarked(int point) {
+    private static boolean mustBeMarked(int point) {
         if (point == '\n' || point == '\t') {
             return false;
         }

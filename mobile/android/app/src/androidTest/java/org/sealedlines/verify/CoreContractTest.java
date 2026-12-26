@@ -28,7 +28,7 @@ public class CoreContractTest {
     }
 
     private Report open(String path) throws IOException {
-        return Report.parse(engine.openFile(example(path)));
+        return engine.openFile(example(path));
     }
 
     @After
@@ -63,7 +63,7 @@ public class CoreContractTest {
         int signature = altered.length - 40;
         altered[signature] = (byte) (altered[signature] == 'A' ? 'B' : 'A');
 
-        Report report = Report.parse(engine.openFile(altered));
+        Report report = engine.openFile(altered);
 
         assertEquals(Report.Status.REJECTED, report.status);
         assertEquals("PROTO_SIGNATURE", report.code);
@@ -80,9 +80,8 @@ public class CoreContractTest {
     public void dictatedReferenceIsComparedWithTheCheckedReceipt() throws IOException {
         open("interop/01-inicial.slines");
 
-        assertEquals(
-                Comparison.Status.MATCHED, Comparison.parse(engine.compare(RECEIPT_ID)).status);
-        Comparison other = Comparison.parse(engine.compare("otra-referencia"));
+        assertEquals(Comparison.Status.MATCHED, engine.compare(RECEIPT_ID).status);
+        Comparison other = engine.compare("otra-referencia");
         assertEquals(Comparison.Status.MISMATCH, other.status);
         assertEquals(R.string.reject_proto_compare_mismatch, Texts.rejection(other.code));
     }
@@ -93,9 +92,7 @@ public class CoreContractTest {
 
         engine.reset();
 
-        assertEquals(
-                Comparison.Status.UNAVAILABLE,
-                Comparison.parse(engine.compare(RECEIPT_ID)).status);
+        assertEquals(Comparison.Status.UNAVAILABLE, engine.compare(RECEIPT_ID).status);
     }
 
     @Test
@@ -103,7 +100,7 @@ public class CoreContractTest {
         byte[] white = new byte[64 * 64];
         java.util.Arrays.fill(white, (byte) 235);
 
-        ScanEvent event = ScanEvent.parse(engine.scanFrame(64, 64, white));
+        ScanEvent event = engine.scanFrame(64, 64, white);
 
         assertEquals(ScanEvent.Status.IDLE, event.status);
         assertTrue(Core.pixelLimit() >= 64 * 64);

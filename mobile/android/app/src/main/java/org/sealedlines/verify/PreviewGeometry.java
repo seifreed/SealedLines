@@ -42,7 +42,8 @@ final class PreviewGeometry {
         boolean swapped = swapsSides(rotation);
         long shownWidth = swapped ? imageHeight : imageWidth;
         long shownHeight = swapped ? imageWidth : imageHeight;
-        if (width <= 0 || height <= 0 || shownWidth <= 0 || shownHeight <= 0) {
+        // Sin alguna de las cuatro medidas no hay nada que ajustar.
+        if (Math.min(Math.min(width, height), Math.min(shownWidth, shownHeight)) <= 0) {
             return new int[] {0, 0};
         }
         if (width * shownHeight > height * shownWidth) {

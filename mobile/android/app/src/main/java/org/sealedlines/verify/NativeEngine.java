@@ -1,6 +1,10 @@
 package org.sealedlines.verify;
 
-/** El verificador del núcleo Rust, tal como lo usa el estado de la aplicación. */
+/**
+ * El verificador del núcleo Rust, tal como lo usa el estado de la aplicación.
+ * El núcleo contesta con proyecciones JSON; aquí se leen, y lo que no se
+ * entiende entero sale ya como rechazo o como cotejo fallido.
+ */
 final class NativeEngine implements Presenter.Engine {
     @Override
     public int fileLimit() {
@@ -13,18 +17,18 @@ final class NativeEngine implements Presenter.Engine {
     }
 
     @Override
-    public String openFile(byte[] bytes) {
-        return Core.openFile(bytes);
+    public Report openFile(byte[] bytes) {
+        return Report.parse(Core.openFile(bytes));
     }
 
     @Override
-    public String scanFrame(int width, int height, byte[] luma) {
-        return Core.scanFrame(width, height, luma);
+    public ScanEvent scanFrame(int width, int height, byte[] luma) {
+        return ScanEvent.parse(Core.scanFrame(width, height, luma));
     }
 
     @Override
-    public String compare(String reference) {
-        return Core.compare(reference);
+    public Comparison compare(String reference) {
+        return Comparison.parse(Core.compare(reference));
     }
 
     @Override

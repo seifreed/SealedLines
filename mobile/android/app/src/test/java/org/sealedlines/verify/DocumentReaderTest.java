@@ -1,6 +1,8 @@
 package org.sealedlines.verify;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -11,6 +13,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Hallazgo 23 de la cuarta auditoría: el documento lo sirve otra aplicación y
@@ -31,11 +36,16 @@ class DocumentReaderTest {
         }
     }
 
+    /** Lector de un documento entregado por otra aplicación (`content:`). */
+    private static DocumentReader handedOver(DocumentReader.Document document) {
+        return new DocumentReader("content", document);
+    }
+
     @Test
     void documentIsReadAndClosed() throws IOException {
         Tracked content = new Tracked(new byte[] {1, 2, 3});
 
-        byte[] read = new DocumentReader(() -> content).read(10);
+        byte[] read = handedOver(() -> content).read(10);
 
         assertArrayEquals(new byte[] {1, 2, 3}, read);
         assertTrue(content.closed);
@@ -45,18 +55,22 @@ class DocumentReaderTest {
     void documentIsReadOnlyUpToTheLimit() throws IOException {
         Tracked content = new Tracked(new byte[] {1, 2, 3});
 
-        assertArrayEquals(new byte[] {1, 2}, new DocumentReader(() -> content).read(2));
+        assertArrayEquals(new byte[] {1, 2}, handedOver(() -> content).read(2));
     }
 
+    /** Es un fallo de lectura dicho como tal, no un fallo interno envuelto. */
     @Test
     void providerThatGivesNothingIsAReadFailure() {
-        assertThrows(IOException.class, () -> new DocumentReader(() -> null).read(10));
+        IOException failure =
+                assertThrows(IOException.class, () -> handedOver(() -> null).read(10));
+
+        assertNull(failure.getCause());
     }
 
     @Test
     void providerThatCannotFindTheDocumentIsAReadFailure() {
         DocumentReader reader =
-                new DocumentReader(
+                handedOver(
                         () -> {
                             throw new FileNotFoundException("no existe");
                         });
@@ -68,7 +82,7 @@ class DocumentReaderTest {
     void permissionWithdrawnIsAReadFailure() {
         SecurityException denied = new SecurityException("sin permiso");
         DocumentReader reader =
-                new DocumentReader(
+                handedOver(
                         () -> {
                             throw denied;
                         });
@@ -86,7 +100,7 @@ class DocumentReaderTest {
                     new IllegalStateException("proveedor cerrado")
                 }) {
             DocumentReader reader =
-                    new DocumentReader(
+                    handedOver(
                             () -> {
                                 throw failure;
                             });
@@ -111,7 +125,7 @@ class DocumentReaderTest {
                     }
                 };
 
-        assertThrows(IOException.class, () -> new DocumentReader(() -> broken).read(10));
+        assertThrows(IOException.class, () -> handedOver(() -> broken).read(10));
         assertTrue(closed[0]);
     }
 
@@ -125,7 +139,42 @@ class DocumentReaderTest {
                     }
                 };
 
-        assertThrows(IOException.class, () -> new DocumentReader(() -> stubborn).read(10));
+        assertThrows(IOException.class, () -> handedOver(() -> stubborn).read(10));
+    }
+
+    /**
+     * Menor 7 de la auditoría 14: la actividad está exportada y cualquiera
+     * puede nombrarle algo que no es un documento entregado, como una ruta
+     * `file:` que se leería con los permisos de esta aplicación. Ni se abre.
+     */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(
+            strings = {
+                "file",
+                "",
+                "CONTENT",
+                "Content",
+                "content ",
+                " content",
+                "contents",
+                "conten",
+                "android.resource",
+                "http",
+                "https"
+            })
+    void whatIsNotADocumentHandedOverByAnotherAppIsNotEvenOpened(String scheme) {
+        boolean[] opened = new boolean[1];
+        DocumentReader reader =
+                new DocumentReader(
+                        scheme,
+                        () -> {
+                            opened[0] = true;
+                            return new ByteArrayInputStream(new byte[] {1});
+                        });
+
+        assertThrows(IOException.class, () -> reader.read(10));
+        assertFalse(opened[0]);
     }
 
     /** De punta a punta: la aplicación vuelve al inicio con su aviso. */
@@ -145,17 +194,17 @@ class DocumentReaderTest {
                             }
 
                             @Override
-                            public String openFile(byte[] bytes) {
+                            public Report openFile(byte[] bytes) {
                                 throw new AssertionError("no hay nada que comprobar");
                             }
 
                             @Override
-                            public String scanFrame(int width, int height, byte[] luma) {
+                            public ScanEvent scanFrame(int width, int height, byte[] luma) {
                                 throw new AssertionError("no se lee con la cámara");
                             }
 
                             @Override
-                            public String compare(String reference) {
+                            public Comparison compare(String reference) {
                                 throw new AssertionError("no se coteja");
                             }
 
@@ -168,7 +217,7 @@ class DocumentReaderTest {
                         Runnable::run);
 
         presenter.open(
-                new DocumentReader(
+                handedOver(
                         () -> {
                             throw new IllegalArgumentException("proveedor ajeno");
                         }));
