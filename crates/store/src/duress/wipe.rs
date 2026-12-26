@@ -75,15 +75,24 @@ pub(crate) fn destroy_store(store: &Path) -> Result<(), VaultError> {
         }
         Ok(listed) => listed,
     };
+    destroy_found(&family, listed, || family.list())
+}
+
+/// Destruye lo que `listed` dice que hay del almacén. `again` vuelve a mirar
+/// la carpeta una vez tomado el bloqueo, que puede haber creado su archivo.
+fn destroy_found(
+    family: &StoreFiles<'_>,
+    listed: Found,
+    again: impl FnOnce() -> std::io::Result<Found>,
+) -> Result<(), VaultError> {
     if listed.is_empty() {
         listed.report_unread();
         return listed.nothing_found();
     }
-    let lock = session_lock(store)?;
-    // El bloqueo recién tomado puede haber creado su archivo.
-    let mut found = listed.looked_again(family.list());
+    let lock = session_lock(family.store)?;
+    let mut found = listed.looked_again(again());
     found.report_unread();
-    found.files.sort_by_key(|path| path != store);
+    found.store_first(family.store);
     let mut left = Left::default();
     for file in &found.files {
         left.note(destroy_file(file));
@@ -161,6 +170,11 @@ impl Found {
     fn is_empty(&self) -> bool {
         self.files.is_empty() && self.folders.is_empty()
     }
+    /// Pone el almacén el primero de los archivos: su cabecera contiene la
+    /// sal, y es lo primero que debe quedar destruido si el borrado se corta.
+    fn store_first(&mut self, store: &Path) {
+        self.files.sort_by_key(|path| path != store);
+    }
     /// Resultado de no haber encontrado nada: un éxito solo si la carpeta
     /// se recorrió entera. Si no, no se sabe qué no se vio.
     fn nothing_found(&self) -> Result<(), VaultError> {
@@ -170,6 +184,14 @@ impl Found {
             Err(VaultError::Wipe)
         }
     }
+}
+
+/// Una entrada de la carpeta de datos tal como la da el sistema.
+struct Listed {
+    name: std::ffi::OsString,
+    path: PathBuf,
+    /// Es una carpeta, o por qué no se pudo saber.
+    is_folder: std::io::Result<bool>,
 }
 
 /// El almacén y los archivos que lo acompañan: todos empiezan por su nombre.
@@ -190,13 +212,25 @@ impl<'a> StoreFiles<'a> {
     /// Lo que la carpeta tiene con el nombre del almacén. Una entrada que no
     /// se deja leer no detiene el recorrido: lo deja incompleto.
     fn list(&self) -> std::io::Result<Found> {
+        let entries = std::fs::read_dir(self.parent)?;
+        Ok(self.gather(entries.map(|entry| {
+            entry.map(|entry| Listed {
+                name: entry.file_name(),
+                path: entry.path(),
+                is_folder: entry.file_type().map(|kind| kind.is_dir()),
+            })
+        })))
+    }
+
+    /// Reparte las entradas de la carpeta que llevan el nombre del almacén.
+    fn gather(&self, entries: impl Iterator<Item = std::io::Result<Listed>>) -> Found {
         let mut found = Found {
             files: Vec::new(),
             folders: Vec::new(),
             complete: true,
             unread: Vec::new(),
         };
-        for entry in std::fs::read_dir(self.parent)? {
+        for entry in entries {
             let entry = match entry {
                 Ok(entry) => entry,
                 Err(error) => {
@@ -206,25 +240,25 @@ impl<'a> StoreFiles<'a> {
                 }
             };
             if !entry
-                .file_name()
+                .name
                 .to_str()
                 .is_some_and(|n| n.starts_with(self.name))
             {
                 continue;
             }
-            match entry.file_type() {
-                Ok(kind) if kind.is_dir() => found.folders.push(entry.path()),
-                Ok(_) => found.files.push(entry.path()),
+            match entry.is_folder {
+                Ok(true) => found.folders.push(entry.path),
+                Ok(false) => found.files.push(entry.path),
                 // Sin saber qué es, se trata como archivo: si no lo es, su
                 // eliminación falla y queda anotada.
                 Err(error) => {
                     found.complete = false;
                     found.unread.push(error.kind());
-                    found.files.push(entry.path());
+                    found.files.push(entry.path);
                 }
             }
         }
-        Ok(found)
+        found
     }
 
     /// Los archivos del almacén que se conocen por su nombre, para cuando la
@@ -274,7 +308,7 @@ enum Remnant {
 /// Lo que va quedando en la carpeta mientras se destruye.
 #[derive(Default)]
 struct Left {
-    /// Queda algo, aunque ya no se abra.
+    /// Queda algo que ya no se abre.
     residue: bool,
     /// Queda contenido que puede abrirse.
     live: bool,
@@ -284,10 +318,8 @@ impl Left {
         match remnant {
             Remnant::Gone => {}
             Remnant::Overwritten => self.residue = true,
-            Remnant::Live => {
-                self.residue = true;
-                self.live = true;
-            }
+            // Con contenido que se abre ya no importa si además hay restos.
+            Remnant::Live => self.live = true,
         }
     }
     /// Resultado del borrado. Un recorrido incompleto cuenta como material

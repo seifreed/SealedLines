@@ -31,7 +31,11 @@ fn wipe_with_a_foreign_folder_in_place_of_the_lock_reports_the_residue() {
     let (store, _) = populated(temp.path());
     let lock = lock_as_a_folder(&store);
     std::fs::write(lock.join("ajeno.txt"), "contenido ajeno sintético").unwrap();
-    assert_eq!(destroy_store(&store), Err(VaultError::WipeResidue));
+    let (result, events) = capture(|| destroy_store(&store));
+    assert_eq!(result, Err(VaultError::WipeResidue));
+    // El bloqueo no se pudo tomar y la carpeta ajena no se dejó retirar.
+    assert_eq!(wipe_steps(&events), ["lock", "remove"]);
+    assert_eq!(events.len(), 2, "{events:?}");
     assert_eq!(names(temp.path()), ["source.db.lock"]);
     assert_eq!(
         std::fs::read_to_string(lock.join("ajeno.txt")).unwrap(),
@@ -92,8 +96,53 @@ fn wipe_of_a_folder_that_cannot_be_listed_still_destroys_the_known_files() {
     let temp = private_temp();
     let (store, _) = populated(temp.path());
     chmod(temp.path(), 0o300);
-    let result = destroy_store(&store);
+    let (result, events) = capture(|| destroy_store(&store));
     chmod(temp.path(), 0o700);
     assert_eq!(result, Err(VaultError::Wipe));
     assert!(names(temp.path()).is_empty());
+    // Ninguna de las dos miradas listó y la carpeta no se pudo sincronizar;
+    // por los nombres que faltan sí se pudo preguntar, y no consta nada.
+    assert_eq!(wipe_steps(&events), ["enumerate", "enumerate", "dir_sync"]);
+    assert_eq!(events.len(), 3, "{events:?}");
+}
+
+/// Con la carpeta sin listar, una carpeta vacía en el sitio del bloqueo se
+/// reconoce como carpeta y se retira igual que al listar.
+#[cfg(unix)]
+#[test]
+fn wipe_of_a_folder_that_cannot_be_listed_removes_an_empty_folder_by_its_name() {
+    let _serial = TEST_LOCK.lock();
+    require_unprivileged();
+    let temp = private_temp();
+    let (store, _) = populated(temp.path());
+    lock_as_a_folder(&store);
+    chmod(temp.path(), 0o300);
+    let (result, events) = capture(|| destroy_store(&store));
+    chmod(temp.path(), 0o700);
+    assert_eq!(result, Err(VaultError::Wipe));
+    assert!(names(temp.path()).is_empty());
+    assert_eq!(
+        wipe_steps(&events),
+        ["enumerate", "lock", "enumerate", "dir_sync"]
+    );
+}
+
+/// Una carpeta vacía con un nombre del almacén es lo único que hay: también
+/// es algo que retirar.
+#[test]
+fn wipe_removes_an_empty_folder_left_alone_under_a_store_name() {
+    let _serial = TEST_LOCK.lock();
+    let temp = private_temp();
+    let store = temp.path().join("source.db");
+    std::fs::create_dir(store.with_added_extension("guard")).unwrap();
+    assert_eq!(destroy_store(&store), Ok(()));
+    assert!(names(temp.path()).is_empty());
+}
+
+/// Pasos de `vault.wipe_failed`, en el orden en que constan.
+fn wipe_steps(events: &[serde_json::Value]) -> Vec<&str> {
+    named(events, "vault.wipe_failed")
+        .iter()
+        .filter_map(|event| event["step"].as_str())
+        .collect()
 }
