@@ -95,6 +95,6 @@ export async function verifyDelivery(envelope, trust) {
   const disclosed = readDisclosures(disclosures, trust.validators);
   const payload = await resolvePresentation(outer.presentation, profile);
   const lines = linesOf(names, payload, disclosed);
-  checkRevealedSlots(lines, disclosed, outer.slots);
+  checkRevealedSlots(lines, outer.slots);
   return { receiptId, receipt, lines, outer, version };
 }

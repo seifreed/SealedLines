@@ -48,10 +48,31 @@ test("sin el contrato de la entrega: la ampliación revela una sola posición, l
     verifyChain(initial, asking, wide),
     fails("E_PROFILE", 3),
   );
-  // Presentación de más de 8 MiB: una revelación enorme tras el recibo.
-  const huge = `${newCase.first.presentation}${"A".repeat(8 * 1024 * 1024)}~`;
+  // Presentación de 8 MiB justos, con una revelación enorme tras el recibo: cabe, y lo que se
+  // rechaza es la revelación. Con un byte más ya no se llega a mirarla.
+  const LIMIT = 8 * 1024 * 1024;
+  /** @param {number} size */
+  const sized = (size) => {
+    const start = `${newCase.first.presentation}`;
+    return `${start}${"A".repeat(size - start.length - 1)}~`;
+  };
+  assert.equal(sized(LIMIT).length, LIMIT);
   await assert.rejects(
-    lax(await initialWith(newCase, { ...newCase.first, presentation: huge })),
+    lax(
+      await initialWith(newCase, {
+        ...newCase.first,
+        presentation: sized(LIMIT),
+      }),
+    ),
+    fails("E_DISCLOSURE", 1),
+  );
+  await assert.rejects(
+    lax(
+      await initialWith(newCase, {
+        ...newCase.first,
+        presentation: sized(LIMIT + 1),
+      }),
+    ),
     fails("E_SIZE", 1),
   );
   // Presentación que no acaba en separador. Lo que queda tras el último no es una revelación:
@@ -118,6 +139,18 @@ test("sin el contrato de la revelación: la sal tiene de 16 a 64 bytes", async (
       fails("E_DISCLOSURE", 1),
       `${size}`,
     );
+  // Una sal con un carácter de fuera del alfabeto no es base64url.
+  const disclosure = disclosureOf("m001", MESSAGE, `${"A".repeat(21)}*`);
+  await assert.rejects(
+    lax(
+      await handmadeInitial(newCase, {
+        positions: { m001: sealed(disclosure) },
+        disclosures: [disclosure],
+        slots: [1],
+      }),
+    ),
+    fails("E_DISCLOSURE", 1),
+  );
 });
 
 test("sin el contrato del recibo: resumen de 32 bytes, SHA-256 y posiciones sin nada más que su revelación", async () => {

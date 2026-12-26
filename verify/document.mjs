@@ -223,8 +223,8 @@ const fulfils = (validators, name, value, version) =>
 export function readDocument(validators, name, bytes, options = {}) {
   const { limit = MAX_FILE, version = 1 } = options;
   const value = parseDocument(bytes, limit);
-  const isRequest =
-    name === "envelope" && isRecord(value) && value.kind === "request";
+  // Solo un sobre puede ser una petición: ningún otro contrato admite ese tipo.
+  const isRequest = isRecord(value) && value.kind === "request";
   check(fulfils(validators, name, value, version), "E_SCHEMA");
   if (isRequest) check(bytes.length <= MAX_REQUEST_BYTES, "E_SIZE");
   return value;

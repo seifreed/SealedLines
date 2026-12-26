@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { createVerifier } from "../chain.mjs";
 import { SCHEMAS } from "../contracts.mjs";
 import { VerifyError, diagnosis, inFile } from "../errors.mjs";
+import { isRecord } from "../guards.mjs";
 import { loadValidators } from "../schemas.mjs";
 import { VERIFY_DIR, fails, fixed } from "./support.mjs";
 
@@ -122,6 +123,13 @@ test("núcleo: un fallo se atribuye al archivo del paso más interno que lo anot
     inFile(2, () => "sin fallo"),
     "sin fallo",
   );
+});
+
+test("núcleo: un objeto JSON no es `null`, ni una lista, ni un valor suelto", () => {
+  assert.equal(isRecord({}), true);
+  assert.equal(isRecord({ v: 1 }), true);
+  for (const other of [null, undefined, [], [{}], "texto", 0, true])
+    assert.equal(isRecord(other), false, JSON.stringify(other));
 });
 
 test("núcleo: un solo diagnóstico para la línea de órdenes y la página", () => {

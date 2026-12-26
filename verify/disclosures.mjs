@@ -81,7 +81,8 @@ export function readDisclosures(encodedDisclosures, validators) {
 const sdJwtVerifier = (receiptProfile) =>
   new SdJwtInstance({
     hasher: async (data, algorithm) => {
-      check(algorithm === SD_HASH_ALGORITHM, "E_SD_JWT");
+      // Lo que se lance aquí lo recoge la biblioteca y acaba en el rechazo de la presentación.
+      if (algorithm !== SD_HASH_ALGORITHM) throw new TypeError();
       return sha256(
         typeof data === "string" ? utf8(data) : new Uint8Array(data),
       );
@@ -141,20 +142,19 @@ export function linesOf(names, payload, disclosed) {
 }
 
 /**
- * Lo revelado es, posición por posición y en su orden, lo que declara la entrega, y no hay más
- * revelaciones que esas. Como las posiciones reveladas son del recibo y van en orden creciente,
- * las declaradas también: fuera de rango, repetidas o desordenadas se rechazan aquí.
+ * Lo revelado es, posición por posición y en su orden, lo que declara la entrega. Como las
+ * posiciones reveladas son del recibo y van en orden creciente, las declaradas también: fuera de
+ * rango, repetidas o desordenadas se rechazan aquí. Y no hay revelación que quede fuera: cada
+ * una está en la posición de su nombre o `linesOf` ya ha rechazado la entrega.
  * @param {Line[]} lines
- * @param {Map<string, Message>} disclosed
  * @param {number[]} slots Posiciones que declara la entrega.
  */
-export function checkRevealedSlots(lines, disclosed, slots) {
+export function checkRevealedSlots(lines, slots) {
   const revealed = lines
     .filter((line) => line.kind === "revealed")
     .map((line) => line.position);
   check(
-    disclosed.size === slots.length &&
-      revealed.length === slots.length &&
+    revealed.length === slots.length &&
       revealed.every((position, i) => position === slots[i]),
     "E_POSITION",
   );

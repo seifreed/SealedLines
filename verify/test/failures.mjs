@@ -36,6 +36,9 @@ test("JSON estricto: duplicados, enteros, Unicode, profundidad, BOM y límites",
     [Buffer.from('{"x":"\\ud800"}'), "E_JSON"],
     [Buffer.from("[".repeat(13) + "0" + "]".repeat(13)), "E_JSON"],
     [Buffer.from([0xff]), "E_ENCODING"],
+    // Los dos primeros bytes de la marca BOM seguidos de otro son otro carácter: se lee como
+    // texto, y lo que falla es que no es JSON.
+    [Buffer.from([0xef, 0xbb, 0xbe, 0x7b, 0x7d]), "E_JSON"],
     [Buffer.alloc(0), "E_SIZE"],
     [Buffer.from("{}"), "E_SCHEMA"],
     // Lo que no es un objeto es JSON, pero no un sobre.
@@ -154,6 +157,18 @@ test("lectura: los blancos que JSON admite alrededor no cambian el documento, y 
       "m001",
     );
   }
+  // Sin decir la versión, el contenido firmado se lee con el contrato de la primera.
+  const second = { ...newCase.first, v: 2 };
+  assert.equal(readDocument("delivery", bytes(newCase.first)).v, 1);
+  assert.throws(
+    () => readDocument("delivery", bytes(second)),
+    fails("E_SCHEMA"),
+  );
+  assert.equal(readDocument("delivery", bytes(second), { version: 2 }).v, 2);
+  assert.throws(
+    () => readDocument("delivery", bytes(newCase.first), { version: 2 }),
+    fails("E_SCHEMA"),
+  );
   // El tope de tamaño que se pide es el que se aplica.
   assert.throws(
     () => readDocument("header", header, { limit: header.length - 1 }),

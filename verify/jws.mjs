@@ -43,6 +43,8 @@ import { MAX_HEADER_BYTES } from "./limits.mjs";
  */
 
 const ALGORITHMS = ["ES256"];
+/** Lo que se lee de un contenido que no es base64url canónico: nada, que no es un documento. */
+const NO_CONTENT = new Uint8Array();
 export const DELIVERY_TYP = "sealedlines-delivery+jwt";
 export const RECEIPT_TYP = "sealedlines+sd-jwt";
 
@@ -116,12 +118,11 @@ export async function verifyJws(compact, profile) {
  */
 export function declaredVersion(compact) {
   const [, encodedPayload] = compact.split(".");
-  const payload = canonicalBytes(encodedPayload);
-  if (payload === null) return undefined;
+  let value;
   try {
-    const value = parseDocument(payload);
-    return isRecord(value) ? value.v : undefined;
+    value = parseDocument(canonicalBytes(encodedPayload) ?? NO_CONTENT);
   } catch {
-    return undefined;
+    // No es un documento: no declara nada.
   }
+  return isRecord(value) ? value.v : undefined;
 }

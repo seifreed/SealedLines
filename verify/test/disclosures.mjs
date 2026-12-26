@@ -182,6 +182,18 @@ test("revelación: codificada no pasa de 32 KiB, aunque su texto quepa en el suy
   );
 });
 
+test("recibo: una declaración por posición, con los nombres que corresponden a su número", async () => {
+  const disclosure = disclosureOf("m002", MESSAGE);
+  // Dos posiciones declaradas con nombres que no son los de un recibo de dos: la cuenta
+  // cuadra, pero falta la primera.
+  const misnamed = await handmadeInitial(newCase, {
+    positions: { m002: sealed(disclosure), m003: sealed() },
+    disclosures: [disclosure],
+    slots: [2],
+  });
+  await assert.rejects(verifyChain(misnamed), fails("E_PROFILE", 1));
+});
+
 test("revelación: la que el recibo selló en otra posición no se enseña en la suya", async () => {
   // La revelación dice ser de la posición 1, pero su resumen está sellado en la 2.
   const moved = disclosureOf("m001", MESSAGE);
