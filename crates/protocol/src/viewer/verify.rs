@@ -10,8 +10,8 @@ use super::{
 use crate::{
     Envelope, Error,
     document::{
-        Delivery, Document, PublicKey, ReceiptShape, Sealed, Signed, read_compact, read_delivery,
-        read_document, read_receipt,
+        Delivery, PublicKey, ReceiptShape, Sealed, Signed, read_compact, read_delivery,
+        read_receipt_claims,
     },
     format::{self, DELIVERY_TYPE, RECEIPT_TYPE},
 };
@@ -23,17 +23,77 @@ use jsonwebtoken::{Algorithm, DecodingKey, Validation, errors::ErrorKind};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+/// Recibo cuya firma ya se comprobó con una clave: sus bytes exactos, lo
+/// que declara y su contenido.
+struct CheckedReceipt {
+    /// Clave con la que se comprobó.
+    key: PublicKey,
+    /// JWS compacto del recibo, tal como venía.
+    compact: String,
+    /// Lo que el recibo declara.
+    shape: ReceiptShape,
+    /// Contenido firmado, contra el que se resuelven las revelaciones.
+    claims: Value,
+}
+
+/// El recibo que ya se comprobó en lo que va de una restauración.
+///
+/// Todas las entregas de un expediente llevan el mismo recibo, firmado con
+/// la misma clave, y comprobar su firma es lo más caro de verificar una
+/// entrega. Que una firma valga depende solo de la clave y de los bytes
+/// firmados: con la misma clave y los mismos bytes, byte a byte, la
+/// respuesta es la que ya se tiene, y no se calcula otra vez. Un recibo
+/// distinto, o el mismo con otra clave, se comprueba entero. Fuera de una
+/// restauración no se recuerda nada: cada entrega que llega se verifica con
+/// un registro vacío.
+#[derive(Default)]
+pub(crate) struct Receipts(Option<CheckedReceipt>);
+
+impl Receipts {
+    /// El recibo `compact` comprobado con `key`: el que ya consta, si es ese
+    /// mismo con esa misma clave, o el que `check` compruebe ahora.
+    fn checked(
+        &mut self,
+        key: &PublicKey,
+        compact: &str,
+        check: impl FnOnce() -> Result<(ReceiptShape, Value), Error>,
+    ) -> Result<&CheckedReceipt, Error> {
+        let known = self
+            .0
+            .take()
+            .filter(|known| known.key == *key && known.compact == compact);
+        let receipt = match known {
+            Some(known) => known,
+            None => {
+                let (shape, claims) = check()?;
+                CheckedReceipt {
+                    key: key.clone(),
+                    compact: compact.into(),
+                    shape,
+                    claims,
+                }
+            }
+        };
+        Ok(self.0.insert(receipt))
+    }
+}
+
 /// Comprueba una entrega inicial que llega de fuera.
 pub fn verify_initial(bytes: &[u8]) -> Result<VerifiedInitial, Error> {
-    verify_initial_from(bytes, Origin::External)
+    verify_initial_from(bytes, Origin::External, &mut Receipts::default())
 }
 
 /// Comprueba una entrega inicial, venga de fuera o del propio almacén.
-pub(crate) fn verify_initial_from(bytes: &[u8], origin: Origin) -> Result<VerifiedInitial, Error> {
+/// `receipts` es lo ya comprobado en la restauración en curso.
+pub(crate) fn verify_initial_from(
+    bytes: &[u8],
+    origin: Origin,
+    receipts: &mut Receipts,
+) -> Result<VerifiedInitial, Error> {
     let envelope = Envelope::read(bytes).map_err(|e| origin.rejected("envelope", e))?;
     match envelope.sealed() {
         Sealed::Initial(signed, key) => Ok(VerifiedInitial {
-            delivery: verify(signed, key, origin)?,
+            delivery: verify(signed, key, origin, receipts)?,
             envelope: bytes.to_vec(),
         }),
         Sealed::Grant(_) => Err(origin.rejected("kind", Error::UnknownReceipt)),
@@ -47,10 +107,14 @@ pub(crate) fn verify_initial_from(bytes: &[u8], origin: Origin) -> Result<Verifi
 /// `signed` trae la clase de entrega y la versión que declara el sobre: la
 /// entrega firmada debe declarar las mismas, así que lo verificado es de esa
 /// clase por construcción y nadie lo vuelve a mirar.
+///
+/// `receipts` es lo ya comprobado en la restauración en curso; quien
+/// verifica una sola entrega lo trae vacío.
 pub(crate) fn verify(
     signed: Signed<'_>,
     key: &PublicKey,
     origin: Origin,
+    receipts: &mut Receipts,
 ) -> Result<VerifiedDelivery, Error> {
     let verifier = JoseVerifier {
         key: DecodingKey::from_ec_der(&key.sec1()),
@@ -65,7 +129,7 @@ pub(crate) fn verify(
     if delivery.kind != signed.kind {
         return Err(origin.rejected("kind", Error::Profile));
     }
-    let receipt = verify_receipt(&delivery, verifier.for_receipt())?;
+    let receipt = verify_receipt(&delivery, key, &verifier.for_receipt(), receipts)?;
     let lines = revealed_lines(&receipt, origin)?;
     // La entrega declara exactamente las posiciones que revela.
     if !lines.keys().eq(&delivery.slots) {
@@ -74,7 +138,7 @@ pub(crate) fn verify(
     let verified = VerifiedDelivery {
         receipt_id: receipt.id,
         key: key.clone(),
-        total: receipt.shape.total,
+        total: receipt.total,
         outer: signed.compact.into(),
         request_id: delivery.request_id,
         lines,
@@ -95,8 +159,8 @@ pub(crate) fn verify(
 struct SignedReceipt {
     /// Identificador del recibo: resumen de su JWS.
     id: String,
-    /// Lo que el recibo declara.
-    shape: ReceiptShape,
+    /// Número de posiciones que el recibo declara.
+    total: u16,
     /// Contenido del recibo con las revelaciones ya resueltas.
     claims: Value,
     /// Revelaciones que acompañan al recibo en esta entrega.
@@ -104,16 +168,26 @@ struct SignedReceipt {
 }
 
 /// Comprueba la presentación de la entrega: identificador, firma del recibo,
-/// versión y revelaciones.
-fn verify_receipt(delivery: &Delivery, verifier: JoseVerifier) -> Result<SignedReceipt, Error> {
+/// versión y revelaciones. La firma del recibo se comprueba una vez: la
+/// biblioteca resuelve las revelaciones contra ese mismo recibo, y el de una
+/// entrega anterior de la misma restauración, si es el mismo, tampoco se
+/// comprueba de nuevo ([`Receipts`]).
+fn verify_receipt(
+    delivery: &Delivery,
+    key: &PublicKey,
+    verifier: &JoseVerifier,
+    receipts: &mut Receipts,
+) -> Result<SignedReceipt, Error> {
     let origin = verifier.origin;
     let compact = format::presentation_receipt(&delivery.presentation);
     let id = Sha256Hasher.hash_b64(compact.as_bytes());
     if delivery.receipt_id != id {
         return Err(origin.rejected("receipt_id", Error::ReceiptConflict));
     }
-    let shape = verifier.check(compact, read_receipt)?;
-    if shape.version != delivery.version {
+    let receipt = receipts.checked(key, compact, || {
+        verifier.check(compact, read_receipt_claims)
+    })?;
+    if receipt.shape.version != delivery.version {
         return Err(origin.rejected("version", Error::Version));
     }
     // La entrega ya se leyó con su presentación: lo que la biblioteca
@@ -123,13 +197,13 @@ fn verify_receipt(delivery: &Delivery, verifier: JoseVerifier) -> Result<SignedR
     let (claims, disclosures) = sd_jwt
         .and_then(|sd_jwt| {
             let options = VerificationOptions::default();
-            let resolved = verifier::verify(&sd_jwt, &verifier, &Sha256Hasher, &options)?;
+            let resolved = verifier::verify(&sd_jwt, receipt, &Sha256Hasher, &options)?;
             Ok((resolved.claims, sd_jwt.disclosures))
         })
         .map_err(|_| origin.rejected("sd_jwt", Error::Profile))?;
     Ok(SignedReceipt {
         id,
-        shape,
+        total: receipt.shape.total,
         claims,
         disclosures,
     })
@@ -189,7 +263,7 @@ struct JoseVerifier {
     key: DecodingKey,
     /// Qué JWS se comprueba.
     part: SignedPart,
-    /// Viaja con el verificador porque la biblioteca de SD-JWT también lo usa.
+    /// De dónde viene lo que se comprueba: decide el nivel de sus rechazos.
     origin: Origin,
 }
 impl JoseVerifier {
@@ -252,12 +326,17 @@ impl JoseVerifier {
             .log_rejected(Rejected::Verification, evidence, Error::Signature)
     }
 }
-impl JwtVerifier for JoseVerifier {
+impl JwtVerifier for CheckedReceipt {
+    /// La biblioteca pide el contenido firmado del JWS de la presentación
+    /// que resuelve, que es el recibo ya comprobado: se le entrega sin
+    /// comprobar la firma otra vez. Cualquier otro JWS no se ha comprobado
+    /// y no se da por bueno; a la biblioteca solo le llega un código
+    /// estable, nunca el texto recibido.
     fn verify_jwt(&self, jws: &str) -> Result<Value, SdJwtError> {
-        // El rechazo ya consta en el registro: a la biblioteca solo le llega
-        // su código estable, nunca el texto recibido.
-        self.check(jws, |bytes| read_document(Document::Receipt, bytes))
-            .map_err(|error| SdJwtError::Verification(error.code().into()))
+        if jws != self.compact {
+            return Err(SdJwtError::Verification(Error::Signature.code().into()));
+        }
+        Ok(self.claims.clone())
     }
 }
 

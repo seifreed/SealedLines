@@ -141,7 +141,16 @@ pub(crate) fn read_delivery(bytes: &[u8]) -> Result<Delivery, Error> {
 
 /// Lo que declara un recibo con estructura válida. No comprueba su firma.
 pub(crate) fn read_receipt(bytes: &[u8]) -> Result<ReceiptShape, Error> {
-    read_as(Document::Receipt, bytes, |value| receipt::read(&value))
+    read_receipt_claims(bytes).map(|(shape, _)| shape)
+}
+
+/// Un recibo con estructura válida: lo que declara y su contenido, que es
+/// contra lo que se resuelven las revelaciones. Una sola lectura da las dos
+/// cosas. No comprueba su firma.
+pub(crate) fn read_receipt_claims(bytes: &[u8]) -> Result<(ReceiptShape, Value), Error> {
+    read_as(Document::Receipt, bytes, |value| {
+        receipt::read(&value).map(|shape| (shape, value))
+    })
 }
 
 /// Posición y mensaje de una revelación con estructura válida.

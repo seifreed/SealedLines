@@ -9,7 +9,7 @@ use crate::{
     },
     format,
     limits::{FIRST_FORMAT_VERSION, REQUEST_FORMAT_VERSION},
-    viewer::{Origin, verify, verify_initial_from},
+    viewer::{Origin, Receipts, verify, verify_initial_from},
 };
 use affinidi_sd_jwt::{SdHasher, SdJwt, Sha256Hasher};
 use p256::{SecretKey, pkcs8::DecodePrivateKey};
@@ -50,6 +50,14 @@ struct Span {
     offset: u16,
     /// Posiciones con mensaje, en orden.
     positions: Vec<u16>,
+}
+
+/// Lo que la restauración lleva visto de las entregas guardadas.
+struct Seen {
+    /// Posiciones que ya expuso alguna.
+    exposed: BTreeSet<u16>,
+    /// Recibo que ya se comprobó.
+    receipts: Receipts,
 }
 
 /// Lo que debe cumplir cada ampliación guardada.
@@ -101,13 +109,18 @@ impl SourceCase {
         let receipt = stored_receipt(&snapshot.full)?;
         let Span { offset, positions } = real_span(&receipt)?;
         let lines = signed_lines(&receipt, &positions, &snapshot.full)?;
-        let (initial, mut exposed) = restore_initial(snapshot.initial, &receipt.id)?;
+        // El recibo, que llevan todas las entregas guardadas, se comprueba
+        // una vez con cada clave mientras sea el mismo byte a byte.
+        let mut receipts = Receipts::default();
+        let (initial, exposed) = restore_initial(snapshot.initial, &receipt.id, &mut receipts)?;
         let check = GrantCheck {
             key: &key,
             receipt_id: &receipt.id,
             history: &snapshot.request_history,
         };
-        let grants = restore_grants(snapshot.grants, &check, &mut exposed)?;
+        let mut seen = Seen { exposed, receipts };
+        let grants = restore_grants(snapshot.grants, &check, &mut seen)?;
+        let exposed = seen.exposed;
         check_denied(&snapshot.denied, receipt.total)?;
         check_history(&snapshot.request_history, &receipt)?;
         let result = Self {
@@ -237,11 +250,12 @@ fn signed_lines(
 fn restore_initial(
     stored: Option<String>,
     receipt_id: &str,
+    receipts: &mut Receipts,
 ) -> Result<(Vec<u8>, BTreeSet<u16>), Error> {
     let initial = stored
         .ok_or_else(|| restore_failed("initial_missing", Error::UnknownReceipt))?
         .into_bytes();
-    let first = verify_initial_from(&initial, Origin::Stored)
+    let first = verify_initial_from(&initial, Origin::Stored, receipts)
         .map_err(|e| restore_failed("initial_verify", e))?;
     if first.receipt_id() != receipt_id {
         return Err(restore_failed("initial_receipt", Error::ReceiptConflict));
@@ -249,20 +263,21 @@ fn restore_initial(
     Ok((initial, first.positions().into_iter().collect()))
 }
 
-/// Ampliaciones guardadas: cada una se verifica y suma su posición a `exposed`.
+/// Ampliaciones guardadas: cada una se verifica y suma su posición a las
+/// expuestas.
 fn restore_grants(
     stored: BTreeMap<String, String>,
     check: &GrantCheck<'_>,
-    exposed: &mut BTreeSet<u16>,
+    seen: &mut Seen,
 ) -> Result<BTreeMap<String, Vec<u8>>, Error> {
     let mut grants = BTreeMap::new();
     for (id, text) in stored {
         let bytes = text.into_bytes();
-        for position in granted_positions(&id, &bytes, check)? {
+        for position in granted_positions(&id, &bytes, check, &mut seen.receipts)? {
             if check.history.get(&id) != Some(&position) {
                 return Err(restore_failed("grant_history", Error::RequestMismatch));
             }
-            if !exposed.insert(position) {
+            if !seen.exposed.insert(position) {
                 return Err(restore_failed("grant_duplicate", Error::AlreadyExposed));
             }
         }
@@ -272,7 +287,12 @@ fn restore_grants(
 }
 
 /// Posiciones de una ampliación firmada por este expediente para la petición `id`.
-fn granted_positions(id: &str, bytes: &[u8], check: &GrantCheck<'_>) -> Result<Vec<u16>, Error> {
+fn granted_positions(
+    id: &str,
+    bytes: &[u8],
+    check: &GrantCheck<'_>,
+    receipts: &mut Receipts,
+) -> Result<Vec<u16>, Error> {
     let envelope = Envelope::read(bytes).map_err(|e| restore_failed("grant_envelope", e))?;
     let signed = envelope
         .signed()
@@ -284,8 +304,8 @@ fn granted_positions(id: &str, bytes: &[u8], check: &GrantCheck<'_>) -> Result<V
     if payload.request_id.as_deref() != Some(id) {
         return Err(restore_failed("grant_request", Error::RequestMismatch));
     }
-    let verified =
-        verify(signed, check.key, Origin::Stored).map_err(|e| restore_failed("grant_verify", e))?;
+    let verified = verify(signed, check.key, Origin::Stored, receipts)
+        .map_err(|e| restore_failed("grant_verify", e))?;
     if verified.receipt_id() != check.receipt_id {
         return Err(restore_failed("grant_receipt", Error::ReceiptConflict));
     }

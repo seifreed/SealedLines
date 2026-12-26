@@ -18,7 +18,7 @@ pub use request::RequestState;
 use std::collections::{BTreeMap, HashMap};
 
 pub use verify::verify_initial;
-pub(crate) use verify::{verify, verify_initial_from};
+pub(crate) use verify::{Receipts, verify, verify_initial_from};
 
 /// Destino de registro de todo el visor: el componente del diagnóstico es el
 /// módulo, no el archivo que emite el evento.
@@ -194,12 +194,18 @@ impl ViewerCase {
     /// previa que descartará o una incorporación que va a guardar, y lo
     /// registra. Los rechazos sí constan aquí, una sola vez.
     pub fn incorporate(&mut self, bytes: &[u8]) -> Result<ImportResult, Error> {
-        self.apply(bytes, Origin::External)
+        self.apply(bytes, Origin::External, &mut Receipts::default())
     }
     /// Incorpora una entrega que llega de fuera o que ya estaba guardada: la
-    /// restauración repite este paso por cada una. Los rechazos se registran
-    /// aquí, una sola vez; los de firma ya constan en la verificación.
-    fn apply(&mut self, bytes: &[u8], origin: Origin) -> Result<ImportResult, Error> {
+    /// restauración repite este paso por cada una, con lo que lleva
+    /// comprobado en `receipts`. Los rechazos se registran aquí, una sola
+    /// vez; los de firma ya constan en la verificación.
+    fn apply(
+        &mut self,
+        bytes: &[u8],
+        origin: Origin,
+        receipts: &mut Receipts,
+    ) -> Result<ImportResult, Error> {
         let delivery_rejected = |reason, error| delivery_rejected(origin, reason, error);
         let envelope = Envelope::read(bytes).map_err(|e| delivery_rejected("envelope", e))?;
         // Una petición no es una entrega.
@@ -208,8 +214,8 @@ impl ViewerCase {
             .ok_or_else(|| delivery_rejected("kind", Error::Format))?;
         let kind = signed.kind;
         let verified = match kind {
-            DeliveryKind::Initial => verify_initial_from(bytes, origin)?.delivery,
-            DeliveryKind::Grant => verify(signed, &self.key, origin)?,
+            DeliveryKind::Initial => verify_initial_from(bytes, origin, receipts)?.delivery,
+            DeliveryKind::Grant => verify(signed, &self.key, origin, receipts)?,
         };
         // El identificador es el resumen del recibo firmado, que la
         // verificación ya cotejó: el mismo identificador es el mismo recibo,

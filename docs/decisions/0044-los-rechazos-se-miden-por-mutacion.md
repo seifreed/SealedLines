@@ -1,6 +1,6 @@
 # 0044 · Los rechazos se miden por mutación, no por cobertura
 
-Fecha: 24 de diciembre de 2026. Corregida el 25 de diciembre de 2026, tras la undécima auditoría; otra vez ese mismo día, tras la duodécima; y el 26, tras la decimotercera: ver las tres «Corrección». Ese mismo día se cerró lo que la decimotercera dejaba abierto: ver «Cierre de la decimotercera auditoría», que tiene el resultado vigente. Después se corrigió el mensaje cuya revelación no cabe, con una medida parcial: ver la sección de ese nombre.
+Fecha: 24 de diciembre de 2026. Corregida el 25 de diciembre de 2026, tras la undécima auditoría; otra vez ese mismo día, tras la duodécima; y el 26, tras la decimotercera: ver las tres «Corrección». Ese mismo día se cerró lo que la decimotercera dejaba abierto: ver «Cierre de la decimotercera auditoría», que tiene el resultado vigente. Después se corrigió el mensaje cuya revelación no cabe, con una medida parcial: ver la sección de ese nombre. Y después, la restauración repetida de un expediente (decisión 0047), con otra medida parcial: ver «Una restauración por paso y el recibo comprobado una vez».
 
 ## Contexto
 
@@ -185,6 +185,44 @@ Fecha: 26 de diciembre de 2026, después del cierre. Corrige el defecto que «La
 | `source/issue.rs:263`: sin la anotación de `issuance.self_check_failed` (`stmt`) y `:265`: el nombre del evento vacío, sin su primera letra y sin la última (3, `str`) | La comprobación propia de una emisión no falla con ninguna entrada. Antes los mataba la prueba del mensaje que no cabía, que era un defecto. Sobreviven porque nada ejecuta esas líneas, no porque dé igual lo que digan: si un defecto futuro las alcanzara, el nombre del evento no tiene prueba. |
 
 Todas las mutaciones de la regla nueva mueren: cada operando de `text_fits`, sus dos comparaciones, las dos constantes y la suma de las comillas, y `len()` por `chars().count()` en las dos medidas.
+
+### Una restauración por paso y el recibo comprobado una vez
+
+Fecha: 26 de diciembre de 2026. La corrección es la [decisión 0047](0047-una-restauracion-por-paso-y-el-recibo-comprobado-una-vez.md); aquí queda su medida.
+
+**Medida parcial.** Sobre `b8d63768` se midieron, con los dieciocho operadores, los catorce archivos de producción del dominio que cambian; el resto vale por la medida entera de arriba, sobre `70715990`, con la parcial de `87875c72`, y no se ha repetido. Guiones y resultados en `planning/mutacion/rustA16/`.
+
+| Archivo | Mutantes | Muertos | Supervivientes | No compilan | En la medida entera (mutantes / muertos / supervivientes) |
+|---|---|---|---|---|---|
+| `app/cases.rs` | 62 | 26 | 0 | 36 | 52 / 25 / 0 |
+| `app/export.rs` | 83 | 55 | 0 | 28 | 82 / 55 / 0 |
+| `app/grant.rs` | 80 | 33 | 0 | 47 | 80 / 33 / 0 |
+| `app/import.rs` | 132 | 70 | 0 | 62 | 132 / 70 / 0 |
+| `app/initial.rs` | 63 | 25 | 0 | 38 | 63 / 25 / 0 |
+| `app/request.rs` | 39 | 8 | 0 | 31 | 36 / 10 / 0 |
+| `app/retry.rs` | 107 | 54 | 0 | 53 | 102 / 54 / 0 |
+| `protocol/document/compact.rs` | 60 | 46 | 1 | 13 | 56 / 43 / 0 |
+| `protocol/document/mod.rs` | 144 | 94 | 0 | 50 | 139 / 94 / 0 |
+| `protocol/source/mod.rs` | 130 | 62 | 0 | 68 | 130 / 62 / 0 |
+| `protocol/source/snapshot.rs` | 310 | 212 | 0 | 98 | 308 / 211 / 0 |
+| `protocol/viewer/mod.rs` | 137 | 91 | 0 | 46 | 137 / 91 / 0 |
+| `protocol/viewer/snapshot.rs` | 163 | 109 | 0 | 54 | 162 / 108 / 0 |
+| `protocol/viewer/verify.rs` | 229 | 127 | 2 | 100 | 209 / 116 / 1 |
+| **Total** | **1739** | **1012** | **3** | **724** | 1688 / 997 / 1 |
+
+1730 por esquema y 9 uno a uno; ningún plazo agotado y el control negativo pasa. En `app/request.rs` hay dos muertos menos porque dos mutantes que antes compilaban ya no lo hacen: los casos de uso devuelven el expediente, y un cuerpo sustituido por `Ok(())` no tiene ese tipo.
+
+Tres supervivientes. Uno ya constaba; los otros dos son nuevos:
+
+| Mutante | Motivo |
+|---|---|
+| `viewer/verify.rs:152` (antes `:88`): `outer.len()` por `chars().count()` (`unit`) | El que ya constaba: es un JWS compacto ya verificado, limitado a ASCII. |
+| `document/compact.rs:41`: `SEGMENTS + 1` por `SEGMENTS + 2` (`const`) | Equivalente: con cualquier número de trozos mayor que tres el veredicto es el mismo, y lo que se reserva sigue sin depender del texto. Lo que se fija es que no se pidan tres (un cuarto segmento se pegaría al tercero y se rechazaría por otra razón, y esa mutación muere) ni todos (la prueba de memoria). |
+| `viewer/verify.rs:336`: `jws != self.compact` forzado a `false` (`cond`) | **Código sin ejecutar**, no equivalente. Es la negativa a entregar a la biblioteca de SD-JWT el contenido de un JWS que no sea el recibo comprobado. La biblioteca pide siempre el JWS de la presentación que acaba de leer, que es ese recibo: ninguna entrada llega a la rama. Se queda como defensa ante una versión de la biblioteca que pidiera otra cosa, y no se le inventa una prueba que llame al método por dentro. Si un día se alcanzara, lo que la biblioteca recibe no tiene prueba. |
+
+Todas las mutaciones de la regla nueva mueren: cada operando de «misma clave y mismos bytes», la conjunción por una disyunción, las dos igualdades negadas y el filtro entero. Las matan las pruebas que cuentan lecturas del recibo (un registro que nunca recuerda) y las dos que alcanzan lo que no se debe recordar (un recibo distinto con la misma clave, y el mismo con otra).
+
+**`desktop`, fuera de esta decisión.** El cambio toca también cuatro archivos de `crates/desktop/src/handlers`, que no son del dominio ni de esta medida. Se midieron aparte solo los mutantes de las líneas que cambian: 71 de los 838 de esos archivos, con las pruebas de `sealedlines-desktop`. 24 muertos, 45 que no compilan y 2 supervivientes, los dos en `handlers/mod.rs` y los dos por la misma falta, que ya existía: ninguna prueba miraba qué queda en pantalla cuando una salida comprometida no llega a escribirse (`:281`) ni cuando no se puede dibujar como códigos (`:288`). Tienen ahora cada uno su prueba (`pending_export_shows_the_case_as_it_was_saved` y `reserved_output_that_cannot_be_drawn_stays_in_the_case_on_screen`, en `crates/desktop/src/tests/restores.rs`), y con cada una de las dos sentencias borrada a mano falla la suya y solo ella. Esa comprobación es a mano: la copia de medida ya no existía y los dos mutantes no se han vuelto a pasar por el guion. `store` no cambia en producción.
 
 ## Corrección (decimotercera auditoría)
 

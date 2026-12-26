@@ -254,6 +254,26 @@ fn log_compact_with_a_fourth_segment_is_rejected_naming_the_segments() {
     assert_eq!(events[0]["reason"], "segments");
     assert_eq!(events[0]["bytes"], extended.len());
 }
+/// El borde está en el tercer separador: con dos hay tres segmentos, aunque
+/// estén vacíos, y lo que se rechaza es lo que traen; con tres ya sobra uno.
+/// Da igual cuántos más vengan detrás: un texto hecho solo de separadores se
+/// rechaza por lo mismo que el que trae uno de más.
+#[test]
+fn log_compact_made_of_separators_is_rejected_for_its_segments_from_the_third() {
+    let (result, events) = capture(|| read_compact("..").map(|_| ()));
+    assert_eq!(result, Err(Error::Format));
+    assert_eq!(events.len(), 1);
+    assert_ne!(events[0]["reason"], "segments");
+    for separators in [3, 4, 1 << 16] {
+        let compact = ".".repeat(separators);
+        let (result, events) = capture(|| read_compact(&compact).map(|_| ()));
+        assert_eq!(result, Err(Error::Format), "{separators}");
+        assert_eq!(events.len(), 1, "{separators}");
+        assert_eq!(events[0]["kind"], "compact");
+        assert_eq!(events[0]["reason"], "segments", "{separators}");
+        assert_eq!(events[0]["bytes"], separators);
+    }
+}
 /// Los límites de un JWS compacto y de su cabecera, y el tamaño que queda en
 /// el registro, cuentan bytes. Lo guardado puede no ser ASCII: con letras de
 /// dos bytes, lo que pasa del límite en bytes sin pasarlo en caracteres se

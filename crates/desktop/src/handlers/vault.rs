@@ -12,7 +12,7 @@ use super::super::{
 };
 use sealedlines_app::{
     self as app, OperationId,
-    cases::{CaseEntry, OpenedCase},
+    cases::{AnyCase, CaseEntry, OpenedCase},
     drafting::Drafting,
     retry::RetryPreview,
     session::Access,
@@ -90,19 +90,33 @@ impl Controller {
         self.focus.current = None;
         self.display.screen = cases;
     }
+    /// Carga el expediente `id` del almacén y lo enseña.
     pub(super) fn open_case(&mut self, id: String) -> Result<(), Failure> {
-        let case = match app::cases::open_case(&self.store()?.any(), &id)? {
+        let opened = app::cases::open_case(&self.store()?.any(), &id)?;
+        self.show_opened(opened);
+        Ok(())
+    }
+    /// Enseña un expediente que esta acción ya restauró, o acaba de guardar,
+    /// sin cargarlo otra vez: del almacén solo se leen sus salidas. Cada
+    /// acción restaura el expediente, con toda su verificación, una vez.
+    pub(super) fn show_case(&mut self, case: impl Into<AnyCase>) -> Result<(), Failure> {
+        let opened = app::cases::opened(self.index()?, case.into())?;
+        self.show_opened(opened);
+        Ok(())
+    }
+    /// Deja en pantalla un expediente ya restaurado, como el abierto.
+    fn show_opened(&mut self, opened: OpenedCase) {
+        let case = match opened {
             OpenedCase::Source { case, outputs } => {
-                CaseView::of_source(id.clone(), &case, &outputs)
+                CaseView::of_source(case.receipt_id().to_owned(), &case, &outputs)
             }
             OpenedCase::Viewer { case, outputs } => {
-                CaseView::of_viewer(id.clone(), &case, &outputs)
+                CaseView::of_viewer(case.receipt_id().to_owned(), &case, &outputs)
             }
         };
-        self.focus.current = Some(id);
+        self.focus.current = Some(case.receipt_id.clone());
         self.focus.ticket.withdraw();
         self.display.screen = Screen::Case { case };
-        Ok(())
     }
     pub(super) fn delete(&mut self, confirmed: bool) -> Result<(), Failure> {
         let id = self.id()?;

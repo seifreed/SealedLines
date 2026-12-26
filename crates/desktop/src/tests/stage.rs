@@ -131,7 +131,7 @@ impl Stores {
         )
         .unwrap();
         Staged {
-            receipt_id: written(result, &file),
+            receipt_id: written(result.result, &file),
             file,
             first,
             requested,
@@ -151,7 +151,7 @@ impl Stores {
             Output::File(&file),
         )
         .unwrap();
-        written(result, &file);
+        written(result.result, &file);
         issued.then(file)
     }
     /// La fuente concede la petición.
@@ -173,7 +173,7 @@ impl Stores {
             Output::File(&file),
         )
         .unwrap();
-        assert_eq!(written(result, &file), requested.receipt_id);
+        assert_eq!(written(result.result, &file), requested.receipt_id);
         requested.then(file)
     }
 }

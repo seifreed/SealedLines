@@ -1,7 +1,7 @@
 //! Política de sesión con un reloj que solo avanza cuando la prueba lo dice:
 //! inactividad, vigencia de la vista de consentimiento, vigilancia de sesión
 //! y cuándo queda emitido un borrador.
-use super::bench::Bench;
+use super::bench::{Bench, Resolved as _};
 use crate::{
     AppError, ExportResult, Mode, Output,
     drafting::Drafting,
@@ -337,7 +337,8 @@ fn draft_is_emitted_once_the_delivery_is_committed() {
         preview,
         output,
         false,
-    );
+    )
+    .resolved();
     assert!(matches!(result, Ok(ExportResult::Pending { .. })));
     assert_eq!(drafting.draft().err(), Some(AppError::NoDraft));
 }
@@ -357,7 +358,8 @@ fn draft_survives_a_refused_delivery() {
         preview,
         output,
         false,
-    );
+    )
+    .resolved();
     assert_eq!(result, Err(AppError::Protocol(Error::StalePreview)));
     assert!(drafting.draft().is_ok());
 }

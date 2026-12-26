@@ -1,7 +1,7 @@
 //! Salidas ya reservadas: qué se enseña antes de exportarlas otra vez, qué
 //! se escribe y qué se rechaza porque el expediente ya no las emitiría o
 //! porque lo guardado no concuerda con él.
-use super::bench::{Bench, revealed};
+use super::bench::{Bench, Resolved as _, revealed};
 use super::desk::{Desk, INITIAL, written};
 use crate::{
     AppError, ExportResult, Mode, OperationId, Output, Reservation, VaultError,
@@ -39,7 +39,7 @@ fn retry(
         clock: &desk.clock,
         entropy: &mut desk.entropy,
     };
-    retry_export(&mut ports, &id, operation_id, output)
+    retry_export(&mut ports, &id, operation_id, output).resolved()
 }
 
 #[test]
@@ -168,7 +168,7 @@ fn retry_as_codes_of_a_delivery_too_large_for_them_is_refused() {
             clock: &bench.clock,
             entropy: &mut bench.entropy,
         };
-        retry_export(&mut ports, &id, &operation_id, Output::Codes)
+        retry_export(&mut ports, &id, &operation_id, Output::Codes).resolved()
     });
     assert_eq!(result, Err(AppError::Codes(CodeError::TooLarge)));
     let rejected = named(&events, "codes.rejected");

@@ -1,12 +1,12 @@
 //! Peticiones del lector sobre almacén y archivos en memoria: qué se
 //! comprueba antes de preguntar, qué queda reservado y qué se guarda.
-use super::desk::Desk;
+use super::{bench::Resolved as _, desk::Desk};
 use crate::{
     AppError, ExportResult, Output, VaultError,
     ports::{CaseIndex as _, ViewerStore as _},
     request::{cancel_request, check_request, compare_receipt, make_request, reactivate_request},
 };
-use sealedlines_protocol::{Comparison, Error, RequestState};
+use sealedlines_protocol::{Comparison, Error, RequestState, ViewerCase};
 use std::path::Path;
 
 const REQUEST: &str = "/intercambio/peticion.slines";
@@ -71,7 +71,7 @@ fn request_shown_as_codes_is_reserved_and_writes_no_file() {
     let mut desk = Desk::new();
     let (id, position) = (desk.id.clone(), desk.position(1));
     let files = desk.files.count();
-    let result = make_request(&mut desk.viewer_ports(), &id, position, Output::Codes);
+    let result = make_request(&mut desk.viewer_ports(), &id, position, Output::Codes).resolved();
     let Ok(ExportResult::Reserved { operation_id, .. }) = result else {
         panic!("La petición debe quedar reservada: {result:?}");
     };
@@ -100,7 +100,7 @@ fn request_repeated_as_codes_keeps_the_output_as_it_was_written() {
     let mut desk = Desk::new();
     let (first, reserved) = desk.ask(1, REQUEST);
     let (id, position) = (desk.id.clone(), desk.position(1));
-    let result = make_request(&mut desk.viewer_ports(), &id, position, Output::Codes);
+    let result = make_request(&mut desk.viewer_ports(), &id, position, Output::Codes).resolved();
     assert_eq!(
         result,
         Ok(ExportResult::Reserved {
@@ -120,7 +120,7 @@ fn request_refused_reserves_and_saves_nothing() {
     let (id, exposed) = (desk.id.clone(), desk.position(3));
     let before = desk.viewer.load_viewer(&id).unwrap().revision();
     let output = Output::File(Path::new(REQUEST));
-    let result = make_request(&mut desk.viewer_ports(), &id, exposed, output);
+    let result = make_request(&mut desk.viewer_ports(), &id, exposed, output).resolved();
     assert_eq!(result, Err(Error::AlreadyExposed.into()));
     assert!(desk.viewer.outputs(&id).unwrap().is_empty());
     assert_eq!(desk.files.contents(Path::new(REQUEST)), None);
@@ -138,7 +138,7 @@ fn request_whose_file_cannot_be_written_stays_pending() {
         std::io::ErrorKind::StorageFull,
     );
     let output = Output::File(Path::new(REQUEST));
-    let result = make_request(&mut desk.viewer_ports(), &id, position, output);
+    let result = make_request(&mut desk.viewer_ports(), &id, position, output).resolved();
     assert!(matches!(result, Ok(ExportResult::Pending { .. })));
     let outputs = desk.viewer.outputs(&id).unwrap();
     assert_eq!(outputs.len(), 1);
@@ -151,16 +151,23 @@ fn request_cancelled_and_reactivated_is_saved_each_time() {
     desk.ask(1, REQUEST);
     let (id, position) = (desk.id.clone(), desk.position(1));
     let state = |desk: &Desk| desk.viewer.load_viewer(&desk.id).unwrap().request_states();
-    assert_eq!(cancel_request(&mut desk.viewer, &id, position), Ok(()));
+    let done = |result: Result<ViewerCase, AppError>| result.map(drop);
+    assert_eq!(
+        done(cancel_request(&mut desk.viewer, &id, position)),
+        Ok(())
+    );
     assert_eq!(state(&desk), [(position, RequestState::Cancelled)]);
     assert_eq!(
-        cancel_request(&mut desk.viewer, &id, position),
+        done(cancel_request(&mut desk.viewer, &id, position)),
         Err(Error::RequestMismatch.into())
     );
-    assert_eq!(reactivate_request(&mut desk.viewer, &id, position), Ok(()));
+    assert_eq!(
+        done(reactivate_request(&mut desk.viewer, &id, position)),
+        Ok(())
+    );
     assert_eq!(state(&desk), [(position, RequestState::Pending)]);
     assert_eq!(
-        reactivate_request(&mut desk.viewer, &id, position),
+        done(reactivate_request(&mut desk.viewer, &id, position)),
         Err(Error::RequestMismatch.into())
     );
 }
@@ -173,12 +180,12 @@ fn comparison_is_saved_whether_it_matches_or_not() {
     let saved = |desk: &Desk| desk.viewer.load_viewer(&desk.id).unwrap().comparison();
     assert_eq!(saved(&desk), Comparison::Pending);
     assert_eq!(
-        compare_receipt(&mut desk.viewer, &id, "otra referencia"),
+        compare_receipt(&mut desk.viewer, &id, "otra referencia").resolved(),
         Ok(Comparison::Mismatch)
     );
     assert_eq!(saved(&desk), Comparison::Mismatch);
     assert_eq!(
-        compare_receipt(&mut desk.viewer, &id, &id),
+        compare_receipt(&mut desk.viewer, &id, &id).resolved(),
         Ok(Comparison::Matched)
     );
     assert_eq!(saved(&desk), Comparison::Matched);
@@ -190,7 +197,7 @@ fn request_file_that_already_exists_is_not_replaced() {
     let (id, position) = (desk.id.clone(), desk.position(1));
     let taken = Output::File(Path::new(super::desk::INITIAL));
     let before = desk.files.contents(Path::new(super::desk::INITIAL));
-    let result = make_request(&mut desk.viewer_ports(), &id, position, taken);
+    let result = make_request(&mut desk.viewer_ports(), &id, position, taken).resolved();
     assert!(matches!(result, Ok(ExportResult::Pending { .. })));
     assert_eq!(desk.files.contents(Path::new(super::desk::INITIAL)), before);
     assert!(!desk.viewer.outputs(&id).unwrap()[0].written);

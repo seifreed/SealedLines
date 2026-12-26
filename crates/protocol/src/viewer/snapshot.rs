@@ -1,7 +1,7 @@
 //! Instantánea del expediente de lectura para el almacén cifrado, y su
 //! restauración: nada de lo guardado se da por bueno sin comprobarlo de nuevo.
 use super::{
-    Comparison, ImportResult, LOG_TARGET, Origin, ViewerCase, request::ContextRequest,
+    Comparison, ImportResult, LOG_TARGET, Origin, Receipts, ViewerCase, request::ContextRequest,
     verify_initial_from,
 };
 use crate::{Envelope, Error, document::stored_text};
@@ -59,19 +59,23 @@ impl ViewerCase {
     }
 
     /// Recupera un expediente guardado repitiendo toda la verificación: nada
-    /// de la instantánea se da por bueno.
+    /// de la instantánea se da por bueno. Cada entrega guardada se verifica
+    /// entera; el recibo, que todas llevan, se comprueba una vez mientras
+    /// sea el mismo byte a byte ([`Receipts`]).
     pub fn restore(bytes: &[u8]) -> Result<Self, Error> {
         // Estado propio (`Origin::Stored`): un fallo es de integridad
         // (`case.restore_failed`), no un rechazo de un archivo ajeno.
         let snapshot: Snapshot = serde_json::from_slice(bytes)
             .map_err(|_| restore_failed("snapshot_json", Error::Format))?;
-        let initial = verify_initial_from(snapshot.initial.as_bytes(), Origin::Stored)
+        let mut receipts = Receipts::default();
+        let stored = snapshot.initial.as_bytes();
+        let initial = verify_initial_from(stored, Origin::Stored, &mut receipts)
             .map_err(|e| restore_failed("initial_verify", e))?;
         let mut case = Self::open(initial);
         for (position, envelope, active) in snapshot.requests {
             case.restore_request(position, envelope, active)?;
         }
-        case.reapply_deliveries(&snapshot.deliveries)?;
+        case.reapply_deliveries(&snapshot.deliveries, &mut receipts)?;
         case.revision = restored_revision(snapshot.revision)?;
         case.comparison = restored_comparison(snapshot.comparison)?;
         tracing::debug!(
@@ -130,10 +134,14 @@ impl ViewerCase {
 
     /// Incorpora de nuevo cada ampliación guardada, con todas sus
     /// comprobaciones. Ninguna puede estar repetida.
-    fn reapply_deliveries(&mut self, deliveries: &[String]) -> Result<(), Error> {
+    fn reapply_deliveries(
+        &mut self,
+        deliveries: &[String],
+        receipts: &mut Receipts,
+    ) -> Result<(), Error> {
         for delivery in deliveries {
             let result = self
-                .apply(delivery.as_bytes(), Origin::Stored)
+                .apply(delivery.as_bytes(), Origin::Stored, receipts)
                 .map_err(|e| restore_failed("delivery", e))?;
             if result != ImportResult::Applied {
                 return Err(restore_failed("delivery_duplicate", Error::Profile));

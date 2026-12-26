@@ -1,6 +1,7 @@
 //! Entrega inicial: la fuente la revisa y la emite; el lector la acepta.
 use super::{
     LOG_TARGET,
+    cases::Outcome,
     drafting::Drafting,
     error::AppError,
     export::{ExportResult, Output, commit},
@@ -70,7 +71,7 @@ pub fn check_initial(
 /// `confirm_all` dice si confirmó que todo el tramo quedará visible.
 /// Comprometida la entrega, el borrador del que salió queda emitido: aunque
 /// el archivo no llegue a constar, el expediente ya existe y la salida se
-/// repite desde él.
+/// repite desde él. Devuelve ese expediente, ya guardado.
 pub fn commit_initial(
     ports: &mut Exchange<'_, dyn SourceStore + '_>,
     drafting: &mut Drafting,
@@ -78,12 +79,12 @@ pub fn commit_initial(
     preview: SourcePreview,
     output: Output<'_>,
     confirm_all: bool,
-) -> Result<ExportResult, AppError> {
+) -> Result<Outcome<SourceCase, ExportResult>, AppError> {
     check_initial(&*ports.store, &source, &preview, confirm_all)?;
     let issued = source.approve(preview, confirm_all, ports.clock.now())?;
-    let result = commit(ports, &source, &issued, output)?;
+    let committed = commit(ports, source, &issued, output)?;
     drafting.emitted();
-    Ok(result)
+    Ok(committed)
 }
 
 /// Cada destinatario lleva una etiqueta distinta en el almacén de la fuente:
@@ -104,11 +105,11 @@ fn require_free_label(store: &dyn SourceStore, label: &str) -> Result<(), AppErr
 
 /// Incorpora una entrega inicial al almacén del lector: abre el expediente
 /// o, si ya existe, comprueba que es la misma entrega. Dice si lo abrió o ya
-/// estaba incorporada.
+/// estaba incorporada, y devuelve el expediente como queda.
 pub(crate) fn accept_initial(
     store: &mut dyn ViewerStore,
     bytes: &[u8],
-) -> Result<ImportResult, AppError> {
+) -> Result<Outcome<ViewerCase, ImportResult>, AppError> {
     let verified = verify_initial(bytes)?;
     let (case, result) = if store.contains_case(verified.receipt_id())? {
         let mut case = store.load_viewer(verified.receipt_id())?;
@@ -126,5 +127,5 @@ pub(crate) fn accept_initial(
         bytes = bytes.len(),
         "Entrega inicial incorporada y guardada"
     );
-    Ok(result)
+    Ok(Outcome { case, result })
 }

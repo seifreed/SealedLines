@@ -29,7 +29,8 @@ use super::{
 };
 pub(super) use duress::Unwiped;
 use sealedlines_app::{
-    self as app, ExportResult, Output, import::OpenedExchange, policy::Validity, ports::OpenStore,
+    self as app, ExportResult, Output, cases::AnyCase, import::OpenedExchange, policy::Validity,
+    ports::OpenStore,
 };
 use sealedlines_protocol::SourcePreview;
 pub(super) use source::Emission;
@@ -258,26 +259,33 @@ impl Controller {
     /// lo anota la aplicación; los códigos, quien los enseña; la negativa,
     /// la decisión. Aquí solo consta lo que nadie más ve: que la persona
     /// cerró el diálogo sin elegir dónde guardar.
-    pub(super) fn finish_export(&mut self, result: ExportResult) -> Result<(), Failure> {
+    ///
+    /// `case` es el expediente del que salió, tal como lo dejó el caso de
+    /// uso: se enseña sin cargarlo otra vez.
+    pub(super) fn finish_export(
+        &mut self,
+        result: ExportResult,
+        case: impl Into<AnyCase>,
+    ) -> Result<(), Failure> {
         match result {
             ExportResult::Denied => {
                 self.display.notice = Some(Notice::RequestDenied);
-                self.open_case(self.id()?)?;
+                self.show_case(case)?;
             }
-            ExportResult::Written { receipt_id, .. } => {
+            ExportResult::Written { .. } => {
                 self.display.notice = Some(Notice::FileWritten);
-                self.open_case(receipt_id)?;
+                self.show_case(case)?;
             }
-            ExportResult::Pending { receipt_id, .. } => {
+            ExportResult::Pending { .. } => {
                 self.display.notice = Some(Notice::FilePending);
-                self.open_case(receipt_id)?;
+                self.show_case(case)?;
             }
             ExportResult::Reserved {
                 receipt_id,
                 operation_id,
             } => {
                 // Si algo impide dibujarla, la salida sigue en el expediente.
-                self.open_case(receipt_id.clone())?;
+                self.show_case(case)?;
                 self.show_codes(receipt_id, &operation_id)?;
             }
         }

@@ -23,7 +23,7 @@ use crate::{
     document::PublicKey,
     format::TYPE_HEADER,
     limits::LABEL_LIMIT,
-    viewer::{Origin, verify},
+    viewer::{Origin, Receipts, verify},
 };
 use affinidi_sd_jwt::{JwtSigner, SdJwt, SdJwtError};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
@@ -171,7 +171,7 @@ impl SourceCase {
     /// Comprueba con la clave de este expediente la entrega de un sobre.
     fn verify_own(&self, envelope: &Envelope, origin: Origin) -> Result<VerifiedDelivery, Error> {
         let signed = envelope.signed().ok_or(Error::Format)?;
-        verify(signed, &self.key, origin)
+        verify(signed, &self.key, origin, &mut Receipts::default())
     }
     /// Posiciones del recibo que ocupan los mensajes reales, en orden.
     fn real_positions(&self) -> Vec<u16> {
