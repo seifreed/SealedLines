@@ -1,6 +1,7 @@
 //! Lo que un sobre declara sin que nadie compruebe aún su firma, y la copia
 //! alterada de ensayo: el mismo sobre con una sola cosa cambiada.
 use super::*;
+use crate::Operation;
 
 const REQUEST: &[u8] = include_bytes!("../../../../../examples/interop/02-pedir-contexto.slines");
 const GRANT: &[u8] = include_bytes!("../../../../../examples/interop/03-ampliacion.slines");
@@ -53,6 +54,19 @@ fn only_the_envelope_of_a_request_asks_for_a_position() {
     );
     assert_eq!(request(INITIAL), None);
     assert_eq!(request(GRANT), None);
+    let slot = |bytes: &[u8]| Envelope::read(bytes).unwrap().slot();
+    assert_eq!(slot(REQUEST), Some(2));
+    assert_eq!(slot(INITIAL), None);
+    assert_eq!(slot(GRANT), None);
+}
+
+/// Un sobre es de la operación que declara, y de ninguna otra.
+#[test]
+fn envelope_is_of_the_operation_it_declares() {
+    let kind = |bytes: &[u8]| Envelope::read(bytes).unwrap().kind();
+    assert_eq!(kind(INITIAL), Operation::Initial);
+    assert_eq!(kind(REQUEST), Operation::Request);
+    assert_eq!(kind(GRANT), Operation::Grant);
 }
 
 /// El límite propio de una petición es del sobre: otro documento que diga
