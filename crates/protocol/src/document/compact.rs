@@ -33,8 +33,12 @@ const SEGMENTS: usize = 3;
 
 /// Los tres segmentos de un JWS compacto, tal como están escritos. Ni uno
 /// menos ni uno más: lo que sobra no se ignora.
+///
+/// Se pide un trozo más de los que caben y ninguno más: con cuatro ya se
+/// sabe que sobra, y lo que se reserva para decidirlo no crece con el
+/// número de separadores que traiga el texto.
 pub(super) fn segments(compact: &str) -> Result<[&str; SEGMENTS], Rejection> {
-    let parts: Vec<&str> = compact.split(COMPACT_SEPARATOR).collect();
+    let parts: Vec<&str> = compact.splitn(SEGMENTS + 1, COMPACT_SEPARATOR).collect();
     parts
         .try_into()
         .map_err(|_| because("segments", Error::Format))
