@@ -67,8 +67,8 @@ final class FakeConnection: PreviewConnection {
     var supported: Set<CGFloat> = [0, 90, 180, 270]
     var videoRotationAngle: CGFloat = 0
 
-    func supports(rotation angle: CGFloat) -> Bool {
-        supported.contains(angle)
+    func isVideoRotationAngleSupported(_ videoRotationAngle: CGFloat) -> Bool {
+        supported.contains(videoRotationAngle)
     }
 }
 
@@ -347,6 +347,21 @@ enum MetadataInput {
     }
 }
 
+/// Todo lo que configura, enciende o suelta una sesión de captura del sistema,
+/// o le pone una capa de vista previa: de una en una. La captura del sistema
+/// es una sola en el proceso, y en el simulador, con varias sesiones
+/// montándose y soltándose a la vez en hilos distintos, la aplicación que aloja
+/// las pruebas se cerraba de vez en cuando con un acceso a memoria no válido
+/// dentro de AVFoundation (una de cada veinte ejecuciones, decisión 0046).
+@Suite("Captura del sistema", .serialized)
+struct CaptureTests {}
+
+/// Lo que abre una cámara en las pruebas: una entrada que no necesita cámara
+/// y, si se quiere, un enfoque de pega. Sin entrada, la cámara no se abre.
+func opening(_ input: AVCaptureInput?, lens: FakeLens? = nil) -> @Sendable () -> CaptureFeed.OpenCamera? {
+    { input.map { CaptureFeed.OpenCamera(input: $0, lens: lens) } }
+}
+
 /// Sesión de captura del sistema que anota, en orden, lo que se le pide al
 /// configurarla y encenderla, y que no llega a capturar: en el simulador no hay
 /// de qué. Lo que admite (una entrada, una salida, un tamaño, la cámara en
@@ -435,308 +450,407 @@ final class ScriptedSession: AVCaptureSession, @unchecked Sendable {
     }
 }
 
-/// Decimotercera auditoría, menor 1. Configurar y encender la sesión no pide
-/// una cámara, sino una entrada: con la de metadatos se ejecuta en el simulador
-/// todo lo que `CaptureFeed` hace con la sesión, salvo el enfoque, que es del
-/// dispositivo.
-@Suite("Encendido de la sesión de captura")
-struct CaptureStartTests {
-    private let received = Received()
-    private let session = ScriptedSession()
-    private let coreQueue = DispatchQueue(label: "org.sealedlines.verify.prueba")
+extension CaptureTests {
+    /// Decimotercera auditoría, menor 1. Configurar y encender la sesión no pide
+    /// una cámara, sino una entrada: con la de metadatos se ejecuta en el simulador
+    /// todo lo que `CaptureFeed` hace con la sesión. El enfoque, que es del
+    /// dispositivo, está en `FocusTests`.
+    @Suite("Encendido de la sesión de captura")
+    struct CaptureStartTests {
+        private let received = Received()
+        private let session = ScriptedSession()
+        private let coreQueue = DispatchQueue(label: "org.sealedlines.verify.prueba")
 
-    private func feed(pixelLimit: Int = FakeEngine.pixelLimit) -> CaptureFeed {
-        CaptureFeed(session: session, pixelLimit: pixelLimit, coreQueue: coreQueue, listener: received.listener)
-    }
-
-    /// La sesión se configura en su propia cola: se espera a que lo haya hecho.
-    private func eventually(_ done: () -> Bool) async throws {
-        for _ in 0..<500 where !done() {
-            try await Task.sleep(for: .milliseconds(10))
+        private func feed(pixelLimit: Int = FakeEngine.pixelLimit) -> CaptureFeed {
+            CaptureFeed(session: session, pixelLimit: pixelLimit, coreQueue: coreQueue, listener: received.listener)
         }
-        try #require(done(), "La sesión no terminó de configurarse a tiempo")
-    }
 
-    /// Configurada entera y en orden, dentro de una sola configuración, y
-    /// encendida después. Las imágenes salen por la cola del núcleo: de eso
-    /// depende que lo que el núcleo guarda de la lectura solo se toque ahí.
-    @Test func sessionWithAnInputIsConfiguredInOneGoAndThenStarted() async throws {
-        let input = try MetadataInput.make()
-        let feed = feed()
-
-        feed.start { input }
-        try await eventually { session.isRunning }
-
-        #expect(session.steps == [.begin, .input, .output, .commit, .start])
-        #expect(session.inputs == [input])
-        #expect(session.sessionPreset == .vga640x480)
-        #expect(session.outputs.count == 1)
-        let output = try #require(session.outputs.first as? AVCaptureVideoDataOutput)
-        #expect(
-            output.videoSettings[kCVPixelBufferPixelFormatTypeKey as String] as? OSType
-                == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange)
-        // Por omisión: la imagen que llega mientras se analiza otra se descarta.
-        #expect(output.alwaysDiscardsLateVideoFrames)
-        #expect(output.sampleBufferDelegate === feed)
-        #expect(output.sampleBufferCallbackQueue === coreQueue)
-        #expect(received.failures == 0)
-    }
-
-    /// Píxeles que admite el núcleo y el tamaño que se le pide a la cámara.
-    struct Wanted: Sendable {
-        let pixelLimit: Int
-        let preset: AVCaptureSession.Preset
-
-        static let all = [
-            Wanted(pixelLimit: 2_073_600, preset: .hd1920x1080), Wanted(pixelLimit: 2_073_599, preset: .hd1280x720),
-            Wanted(pixelLimit: 307_199, preset: .cif352x288),
-        ]
-    }
-
-    /// El mayor tamaño que el núcleo admite, entre los que la sesión ofrece.
-    @Test(arguments: Wanted.all)
-    func sizeAskedForIsTheLargestTheCoreAdmits(wanted: Wanted) async throws {
-        let input = try MetadataInput.make()
-
-        feed(pixelLimit: wanted.pixelLimit).start { input }
-        try await eventually { session.isRunning }
-
-        #expect(session.sessionPreset == wanted.preset)
-    }
-
-    @Test func sizeAskedForIsOneTheSessionOffers() async throws {
-        let input = try MetadataInput.make()
-        session.script.withLock { $0.offered = [.hd1920x1080, .cif352x288] }
-
-        feed().start { input }
-        try await eventually { session.isRunning }
-
-        #expect(session.sessionPreset == .cif352x288)
-    }
-
-    /// En un iPad con dos aplicaciones a la vista la lectura sigue; donde el
-    /// sistema no lo admite, no se le pide.
-    @Test(arguments: [true, false])
-    func cameraStaysOnWhileMultitaskingOnlyWhereTheSystemAdmitsIt(supported: Bool) async throws {
-        let input = try MetadataInput.make()
-        session.script.withLock { $0.multitasking = supported }
-
-        feed().start { input }
-        try await eventually { session.isRunning }
-
-        #expect(session.script.withLock { $0.multitaskingSet } == (supported ? [true] : []))
-    }
-
-    /// Lo que puede faltar para encender la cámara.
-    enum Missing: CaseIterable, Sendable {
-        case input, inputRefused, size, sizeNotOffered, outputRefused
-    }
-
-    /// Decimotercera auditoría, menor 1. Una cámara que no se puede
-    /// configurar lo dice, una vez, en lugar de dejar la lectura esperando; la
-    /// sesión no se enciende y la configuración empezada se cierra.
-    @Test(arguments: Missing.allCases)
-    func cameraThatCannotBeConfiguredSaysSoAndIsNeverStarted(missing: Missing) async throws {
-        let made = try MetadataInput.make()
-        let input: AVCaptureInput? = missing == .input ? nil : made
-        session.script.withLock {
-            $0.refusesInput = missing == .inputRefused
-            $0.refusesOutput = missing == .outputRefused
-            $0.offered = missing == .sizeNotOffered ? [] : nil
-        }
-        let feed = feed(pixelLimit: missing == .size ? 352 * 288 - 1 : FakeEngine.pixelLimit)
-
-        feed.start { input }
-        try await eventually { received.failures > 0 }
-        // Soltarla va detrás en la cola de la sesión: lo anterior ya ha pasado.
-        feed.stop()
-        try await eventually { session.steps.last == .stop }
-
-        let expected: [ScriptedSession.Step] =
-            switch missing {
-            case .input, .inputRefused: [.begin, .commit]
-            case .size, .sizeNotOffered: [.begin, .input, .commit]
-            case .outputRefused: [.begin, .input, .commit]
+        /// La sesión se configura en su propia cola: se espera a que lo haya hecho.
+        private func eventually(_ done: () -> Bool) async throws {
+            for _ in 0..<500 where !done() {
+                try await Task.sleep(for: .milliseconds(10))
             }
-        #expect(session.steps == expected + [.stop])
-        #expect(!session.isRunning)
-        #expect(received.failures == 1)
+            try #require(done(), "La sesión no terminó de configurarse a tiempo")
+        }
+
+        /// Configurada entera y en orden, dentro de una sola configuración, y
+        /// encendida después. Las imágenes salen por la cola del núcleo: de eso
+        /// depende que lo que el núcleo guarda de la lectura solo se toque ahí.
+        @Test func sessionWithAnInputIsConfiguredInOneGoAndThenStarted() async throws {
+            let input = try MetadataInput.make()
+            let feed = feed()
+
+            feed.start(opening(input))
+            try await eventually { session.isRunning }
+
+            #expect(session.steps == [.begin, .input, .output, .commit, .start])
+            #expect(session.inputs == [input])
+            #expect(session.sessionPreset == .vga640x480)
+            #expect(session.outputs.count == 1)
+            let output = try #require(session.outputs.first as? AVCaptureVideoDataOutput)
+            #expect(
+                output.videoSettings[kCVPixelBufferPixelFormatTypeKey as String] as? OSType
+                    == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange)
+            // Por omisión: la imagen que llega mientras se analiza otra se descarta.
+            #expect(output.alwaysDiscardsLateVideoFrames)
+            #expect(output.sampleBufferDelegate === feed)
+            #expect(output.sampleBufferCallbackQueue === coreQueue)
+            #expect(received.failures == 0)
+        }
+
+        /// Píxeles que admite el núcleo y el tamaño que se le pide a la cámara.
+        struct Wanted: Sendable {
+            let pixelLimit: Int
+            let preset: AVCaptureSession.Preset
+
+            static let all = [
+                Wanted(pixelLimit: 2_073_600, preset: .hd1920x1080), Wanted(pixelLimit: 2_073_599, preset: .hd1280x720),
+                Wanted(pixelLimit: 307_199, preset: .cif352x288),
+            ]
+        }
+
+        /// El mayor tamaño que el núcleo admite, entre los que la sesión ofrece.
+        @Test(arguments: Wanted.all)
+        func sizeAskedForIsTheLargestTheCoreAdmits(wanted: Wanted) async throws {
+            let input = try MetadataInput.make()
+
+            feed(pixelLimit: wanted.pixelLimit).start(opening(input))
+            try await eventually { session.isRunning }
+
+            #expect(session.sessionPreset == wanted.preset)
+        }
+
+        @Test func sizeAskedForIsOneTheSessionOffers() async throws {
+            let input = try MetadataInput.make()
+            session.script.withLock { $0.offered = [.hd1920x1080, .cif352x288] }
+
+            feed().start(opening(input))
+            try await eventually { session.isRunning }
+
+            #expect(session.sessionPreset == .cif352x288)
+        }
+
+        /// En un iPad con dos aplicaciones a la vista la lectura sigue; donde el
+        /// sistema no lo admite, no se le pide.
+        @Test(arguments: [true, false])
+        func cameraStaysOnWhileMultitaskingOnlyWhereTheSystemAdmitsIt(supported: Bool) async throws {
+            let input = try MetadataInput.make()
+            session.script.withLock { $0.multitasking = supported }
+
+            feed().start(opening(input))
+            try await eventually { session.isRunning }
+
+            #expect(session.script.withLock { $0.multitaskingSet } == (supported ? [true] : []))
+        }
+
+        /// Lo que puede faltar para encender la cámara.
+        enum Missing: CaseIterable, Sendable {
+            case input, inputRefused, size, sizeNotOffered, outputRefused
+        }
+
+        /// Decimotercera auditoría, menor 1. Una cámara que no se puede
+        /// configurar lo dice, una vez, en lugar de dejar la lectura esperando; la
+        /// sesión no se enciende y la configuración empezada se cierra.
+        @Test(arguments: Missing.allCases)
+        func cameraThatCannotBeConfiguredSaysSoAndIsNeverStarted(missing: Missing) async throws {
+            let made = try MetadataInput.make()
+            let input: AVCaptureInput? = missing == .input ? nil : made
+            session.script.withLock {
+                $0.refusesInput = missing == .inputRefused
+                $0.refusesOutput = missing == .outputRefused
+                $0.offered = missing == .sizeNotOffered ? [] : nil
+            }
+            let feed = feed(pixelLimit: missing == .size ? 352 * 288 - 1 : FakeEngine.pixelLimit)
+
+            feed.start(opening(input))
+            try await eventually { received.failures > 0 }
+            // Soltarla va detrás en la cola de la sesión: lo anterior ya ha pasado.
+            feed.stop()
+            try await eventually { session.steps.last == .stop }
+
+            let expected: [ScriptedSession.Step] =
+                switch missing {
+                case .input, .inputRefused: [.begin, .commit]
+                case .size, .sizeNotOffered: [.begin, .input, .commit]
+                case .outputRefused: [.begin, .input, .commit]
+                }
+            #expect(session.steps == expected + [.stop])
+            #expect(!session.isRunning)
+            #expect(received.failures == 1)
+        }
     }
 }
 
-/// Undécima auditoría, menor 1. La cámara del dispositivo sin dispositivo, que
-/// es lo que hay en el simulador: su sesión de captura existe igual, y los
-/// avisos del sistema sobre ella se envían a mano por un centro propio.
-@MainActor
-@Suite("Avisos de la sesión de la cámara")
-struct DeviceCameraTests {
-    private let center = NotificationCenter()
-    private let received = Received()
+extension CaptureTests {
+    /// Undécima auditoría, menor 1. La cámara del dispositivo sin dispositivo, que
+    /// es lo que hay en el simulador: su sesión de captura existe igual, y los
+    /// avisos del sistema sobre ella se envían a mano por un centro propio.
+    @MainActor
+    @Suite("Avisos de la sesión de la cámara")
+    struct DeviceCameraTests {
+        private let center = NotificationCenter()
+        private let received = Received()
 
-    private func camera() -> DeviceCamera {
-        DeviceCamera(
-            pixelLimit: FakeEngine.pixelLimit, coreQueue: DispatchQueue(label: "org.sealedlines.verify.prueba"),
-            center: center, device: nil, listener: received.listener)
-    }
-
-    /// La sesión se suelta en su propia cola: se espera a que lo haya hecho.
-    private func eventually(_ done: () -> Bool) async throws {
-        for _ in 0..<500 where !done() {
-            try await Task.sleep(for: .milliseconds(10))
+        private func camera() -> DeviceCamera {
+            DeviceCamera(
+                pixelLimit: FakeEngine.pixelLimit, coreQueue: DispatchQueue(label: "org.sealedlines.verify.prueba"),
+                center: center, device: nil, listener: received.listener)
         }
-        try #require(done(), "La sesión no se soltó a tiempo")
-    }
 
-    private func interrupt(_ session: AVCaptureSession, _ reason: AVCaptureSession.InterruptionReason) {
-        center.post(
-            name: AVCaptureSession.wasInterruptedNotification, object: session,
-            userInfo: [AVCaptureSessionInterruptionReasonKey: reason.rawValue])
-    }
+        /// La sesión se suelta en su propia cola: se espera a que lo haya hecho.
+        private func eventually(_ done: () -> Bool) async throws {
+            for _ in 0..<500 where !done() {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            try #require(done(), "La sesión no se soltó a tiempo")
+        }
 
-    @Test func errorOfItsSessionSaysTheCameraCannotBeUsed() {
-        let camera = camera()
-        #expect(received.failures == 0)
+        private func interrupt(_ session: AVCaptureSession, _ reason: AVCaptureSession.InterruptionReason) {
+            center.post(
+                name: AVCaptureSession.wasInterruptedNotification, object: session,
+                userInfo: [AVCaptureSessionInterruptionReasonKey: reason.rawValue])
+        }
 
-        center.post(name: AVCaptureSession.runtimeErrorNotification, object: camera.session)
+        @Test func errorOfItsSessionSaysTheCameraCannotBeUsed() {
+            let camera = camera()
+            #expect(received.failures == 0)
 
-        #expect(received.failures == 1)
-    }
+            center.post(name: AVCaptureSession.runtimeErrorNotification, object: camera.session)
 
-    @Test func interruptionOfItsSessionSaysTheCameraCannotBeUsed() {
-        let camera = camera()
+            #expect(received.failures == 1)
+        }
 
-        interrupt(camera.session, .videoDeviceInUseByAnotherClient)
+        @Test func interruptionOfItsSessionSaysTheCameraCannotBeUsed() {
+            let camera = camera()
 
-        #expect(received.failures == 1)
-    }
+            interrupt(camera.session, .videoDeviceInUseByAnotherClient)
 
-    /// Pasar a segundo plano ya termina la lectura por su cuenta, sin aviso.
-    @Test func interruptionByGoingToTheBackgroundSaysNothing() {
-        let camera = camera()
+            #expect(received.failures == 1)
+        }
 
-        interrupt(camera.session, .videoDeviceNotAvailableInBackground)
+        /// Pasar a segundo plano ya termina la lectura por su cuenta, sin aviso.
+        @Test func interruptionByGoingToTheBackgroundSaysNothing() {
+            let camera = camera()
 
-        #expect(received.failures == 0)
-    }
+            interrupt(camera.session, .videoDeviceNotAvailableInBackground)
 
-    @Test func noticesAboutAnotherSessionSayNothing() {
-        let camera = camera()
-        let other = AVCaptureSession()
+            #expect(received.failures == 0)
+        }
 
-        center.post(name: AVCaptureSession.runtimeErrorNotification, object: other)
-        interrupt(other, .videoDeviceInUseByAnotherClient)
+        @Test func noticesAboutAnotherSessionSayNothing() {
+            let camera = camera()
+            let other = AVCaptureSession()
 
-        #expect(received.failures == 0)
-        withExtendedLifetime(camera) {}
-    }
+            center.post(name: AVCaptureSession.runtimeErrorNotification, object: other)
+            interrupt(other, .videoDeviceInUseByAnotherClient)
 
-    @Test func cameraAlreadyReleasedNoLongerListensToItsSession() {
-        let camera = camera()
+            #expect(received.failures == 0)
+            withExtendedLifetime(camera) {}
+        }
 
-        camera.stop()
-        center.post(name: AVCaptureSession.runtimeErrorNotification, object: camera.session)
-        interrupt(camera.session, .videoDeviceInUseByAnotherClient)
+        @Test func cameraAlreadyReleasedNoLongerListensToItsSession() {
+            let camera = camera()
 
-        #expect(received.failures == 0)
-    }
+            camera.stop()
+            center.post(name: AVCaptureSession.runtimeErrorNotification, object: camera.session)
+            interrupt(camera.session, .videoDeviceInUseByAnotherClient)
 
-    /// Duodécima auditoría, menor 1. Soltar la cámara la suelta: la sesión deja
-    /// de capturar y se queda sin entradas ni salidas. Sin dispositivo, la
-    /// sesión se llena a mano con una salida de vídeo y una entrada de
-    /// metadatos (`MetadataInput`).
-    @Test func releasedCameraStopsItsSessionAndEmptiesIt() async throws {
-        let session = RunningSession()
-        let camera = DeviceCamera(
-            pixelLimit: FakeEngine.pixelLimit, coreQueue: DispatchQueue(label: "org.sealedlines.verify.prueba"),
-            session: session, center: center, device: nil, listener: received.listener)
-        let output = AVCaptureVideoDataOutput()
-        try #require(session.canAddOutput(output))
-        session.addOutput(output)
-        let input = try MetadataInput.make()
-        try #require(session.canAddInput(input))
-        session.addInput(input)
-        try #require(session.isRunning)
+            #expect(received.failures == 0)
+        }
 
-        camera.stop()
+        /// Duodécima auditoría, menor 1. Soltar la cámara la suelta: la sesión deja
+        /// de capturar y se queda sin entradas ni salidas. Sin dispositivo, la
+        /// sesión se llena a mano con una salida de vídeo y una entrada de
+        /// metadatos (`MetadataInput`).
+        @Test func releasedCameraStopsItsSessionAndEmptiesIt() async throws {
+            let session = RunningSession()
+            let camera = DeviceCamera(
+                pixelLimit: FakeEngine.pixelLimit, coreQueue: DispatchQueue(label: "org.sealedlines.verify.prueba"),
+                session: session, center: center, device: nil, listener: received.listener)
+            let output = AVCaptureVideoDataOutput()
+            try #require(session.canAddOutput(output))
+            session.addOutput(output)
+            let input = try MetadataInput.make()
+            try #require(session.canAddInput(input))
+            session.addInput(input)
+            try #require(session.isRunning)
 
-        try await eventually { !session.isRunning && session.outputs.isEmpty && session.inputs.isEmpty }
-        #expect(received.failures == 0)
-    }
+            camera.stop()
 
-    @Test func deviceWithoutACameraSaysSoWhenTheReadingStarts() {
-        let camera = camera()
-        #expect(camera.makePreview() == nil)
+            try await eventually { !session.isRunning && session.outputs.isEmpty && session.inputs.isEmpty }
+            #expect(received.failures == 0)
+        }
 
-        camera.start()
+        @Test func deviceWithoutACameraSaysSoWhenTheReadingStarts() {
+            let camera = camera()
+            #expect(camera.makePreview() == nil)
 
-        #expect(received.failures == 1)
-    }
+            camera.start()
 
-    /// Un fallo detrás de otro es el mismo final de la lectura: se dice una vez.
-    @Test func severalFailuresAreSaidOnce() {
-        let camera = camera()
+            #expect(received.failures == 1)
+        }
 
-        camera.start()
-        center.post(name: AVCaptureSession.runtimeErrorNotification, object: camera.session)
-        interrupt(camera.session, .videoDeviceInUseByAnotherClient)
+        /// Un fallo detrás de otro es el mismo final de la lectura: se dice una vez.
+        @Test func severalFailuresAreSaidOnce() {
+            let camera = camera()
 
-        #expect(received.failures == 1)
+            camera.start()
+            center.post(name: AVCaptureSession.runtimeErrorNotification, object: camera.session)
+            interrupt(camera.session, .videoDeviceInUseByAnotherClient)
+
+            #expect(received.failures == 1)
+        }
     }
 }
 
-/// Undécima auditoría, menor 1. Lo que la sesión hace con cada imagen, con
-/// imágenes escritas a mano en el formato que se le pide a la cámara.
-@Suite("Imagen de la cámara")
-struct CaptureFeedTests {
-    private let received = Received()
+extension CaptureTests {
+    /// Undécima auditoría, menor 1. Lo que la sesión hace con cada imagen, con
+    /// imágenes escritas a mano en el formato que se le pide a la cámara.
+    @Suite("Imagen de la cámara")
+    struct CaptureFeedTests {
+        private let received = Received()
 
-    private func feed(pixelLimit: Int) -> CaptureFeed {
-        CaptureFeed(
-            session: AVCaptureSession(), pixelLimit: pixelLimit,
-            coreQueue: DispatchQueue(label: "org.sealedlines.verify.prueba"),
-            listener: received.listener)
-    }
-
-    /// Una imagen con la luminancia de cada punto escrita con su fila y su columna.
-    private func image(width: Int, height: Int) throws -> CVPixelBuffer {
-        var made: CVPixelBuffer?
-        let status = CVPixelBufferCreate(
-            kCFAllocatorDefault, width, height, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, nil, &made)
-        try #require(status == kCVReturnSuccess)
-        let image = try #require(made)
-        try #require(CVPixelBufferLockBaseAddress(image, []) == kCVReturnSuccess)
-        defer { CVPixelBufferUnlockBaseAddress(image, []) }
-        let plane = try #require(CVPixelBufferGetBaseAddressOfPlane(image, 0))
-        let stride = CVPixelBufferGetBytesPerRowOfPlane(image, 0)
-        for row in 0..<height {
-            for column in 0..<width {
-                plane.storeBytes(of: UInt8(row * 16 + column), toByteOffset: row * stride + column, as: UInt8.self)
-            }
+        private func feed(pixelLimit: Int) -> CaptureFeed {
+            CaptureFeed(
+                session: AVCaptureSession(), pixelLimit: pixelLimit,
+                coreQueue: DispatchQueue(label: "org.sealedlines.verify.prueba"),
+                listener: received.listener)
         }
-        return image
-    }
 
-    @Test func imageTheCoreAdmitsIsDeliveredAsItsLuminance() throws {
-        let feed = feed(pixelLimit: 8)
+        /// Una imagen con la luminancia de cada punto escrita con su fila y su columna.
+        private func image(width: Int, height: Int) throws -> CVPixelBuffer {
+            var made: CVPixelBuffer?
+            let status = CVPixelBufferCreate(
+                kCFAllocatorDefault, width, height, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, nil, &made)
+            try #require(status == kCVReturnSuccess)
+            let image = try #require(made)
+            try #require(CVPixelBufferLockBaseAddress(image, []) == kCVReturnSuccess)
+            defer { CVPixelBufferUnlockBaseAddress(image, []) }
+            let plane = try #require(CVPixelBufferGetBaseAddressOfPlane(image, 0))
+            let stride = CVPixelBufferGetBytesPerRowOfPlane(image, 0)
+            for row in 0..<height {
+                for column in 0..<width {
+                    plane.storeBytes(of: UInt8(row * 16 + column), toByteOffset: row * stride + column, as: UInt8.self)
+                }
+            }
+            return image
+        }
 
-        feed.deliver(try image(width: 4, height: 2))
+        /// Lo que el sistema entrega con cada imagen: una muestra que la lleva
+        /// dentro. Sin imagen, una muestra vacía, que también las hay.
+        private func sample(_ image: CVPixelBuffer?) throws -> CMSampleBuffer {
+            var made: CMSampleBuffer?
+            if let image {
+                var format: CMVideoFormatDescription?
+                try #require(
+                    CMVideoFormatDescriptionCreateForImageBuffer(
+                        allocator: kCFAllocatorDefault, imageBuffer: image, formatDescriptionOut: &format) == noErr)
+                var timing = CMSampleTimingInfo(
+                    duration: .invalid, presentationTimeStamp: .zero, decodeTimeStamp: .invalid)
+                try #require(
+                    CMSampleBufferCreateReadyWithImageBuffer(
+                        allocator: kCFAllocatorDefault, imageBuffer: image, formatDescription: try #require(format),
+                        sampleTiming: &timing, sampleBufferOut: &made) == noErr)
+            } else {
+                try #require(
+                    CMSampleBufferCreate(
+                        allocator: kCFAllocatorDefault, dataBuffer: nil, dataReady: true, makeDataReadyCallback: nil,
+                        refcon: nil, formatDescription: nil, sampleCount: 0, sampleTimingEntryCount: 0,
+                        sampleTimingArray: nil, sampleSizeEntryCount: 0, sampleSizeArray: nil, sampleBufferOut: &made)
+                        == noErr)
+            }
+            return try #require(made)
+        }
 
-        #expect(received.frames == [.init(width: 4, height: 2, luma: Data([0, 1, 2, 3, 16, 17, 18, 19]))])
-        #expect(received.failures == 0)
-    }
+        /// Tras la decimotercera auditoría. La llamada con la que el sistema entrega cada
+        /// imagen, hecha a mano: la imagen que trae la muestra se entrega, y una
+        /// muestra sin imagen no es una imagen ni un fallo.
+        @Test func whatTheSystemHandsOverIsDeliveredOnlyIfItCarriesAnImage() throws {
+            let feed = feed(pixelLimit: 8)
+            let output = AVCaptureVideoDataOutput()
+            let connection = AVCaptureConnection(inputPorts: try MetadataInput.make().ports, output: output)
 
-    /// La cámara entrega un tamaño que el núcleo no admite: ninguna imagen
-    /// servirá, y la lectura no se queda buscando para siempre.
-    @Test func imageLargerThanTheCoreAdmitsEndsTheReadingInsteadOfBeingDelivered() throws {
-        let feed = feed(pixelLimit: 7)
+            feed.captureOutput(output, didOutput: try sample(nil), from: connection)
+            #expect(received.frames.isEmpty)
+            #expect(received.failures == 0)
 
-        feed.deliver(try image(width: 4, height: 2))
+            feed.captureOutput(output, didOutput: try sample(image(width: 4, height: 2)), from: connection)
+            #expect(received.frames == [.init(width: 4, height: 2, luma: Data([0, 1, 2, 3, 16, 17, 18, 19]))])
+            #expect(received.failures == 0)
+        }
 
-        #expect(received.frames.isEmpty)
-        #expect(received.failures == 1)
+        /// La imagen se toma para leerla y se suelta después, se entregue o no.
+        /// Soltar una imagen que nadie tiene tomada es un error para el sistema:
+        /// por eso se sabe que ya estaba suelta. El control: tomada, se suelta bien.
+        @Test(arguments: [8, 7])
+        func imageIsLeftUnlockedOnceItHasBeenRead(pixelLimit: Int) throws {
+            let image = try image(width: 4, height: 2)
+            try #require(CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess)
+            try #require(CVPixelBufferUnlockBaseAddress(image, .readOnly) == kCVReturnSuccess)
 
-        feed.deliver(try image(width: 4, height: 2))
-        #expect(received.frames.isEmpty)
-        #expect(received.failures == 1)
+            feed(pixelLimit: pixelLimit).deliver(image)
+
+            #expect(CVPixelBufferUnlockBaseAddress(image, .readOnly) != kCVReturnSuccess)
+        }
+
+        /// Cada plano de la imagen tiene su ancho de fila. Con el formato que se
+        /// pide a la cámara suelen coincidir; aquí el de la crominancia es otro, y
+        /// la luminancia se lee con el suyo.
+        @Test func luminanceIsReadWithTheRowWidthOfItsOwnPlane() throws {
+            let luma = UnsafeMutableRawPointer.allocate(byteCount: 16, alignment: 1)
+            let chroma = UnsafeMutableRawPointer.allocate(byteCount: 4, alignment: 1)
+            defer {
+                luma.deallocate()
+                chroma.deallocate()
+            }
+            // Dos filas de cuatro puntos, cada una con cuatro bytes de relleno detrás.
+            for row in 0..<2 {
+                for column in 0..<8 {
+                    luma.storeBytes(
+                        of: column < 4 ? UInt8(row * 16 + column) : 0xEE, toByteOffset: row * 8 + column, as: UInt8.self
+                    )
+                }
+            }
+            chroma.initializeMemory(as: UInt8.self, repeating: 0x80, count: 4)
+            var planes: [UnsafeMutableRawPointer?] = [luma, chroma]
+            var widths = [4, 2]
+            var heights = [2, 1]
+            var strides = [8, 4]
+            var made: CVPixelBuffer?
+            try #require(
+                CVPixelBufferCreateWithPlanarBytes(
+                    kCFAllocatorDefault, 4, 2, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, nil, 0, 2, &planes,
+                    &widths, &heights, &strides, nil, nil, nil, &made) == kCVReturnSuccess)
+            let image = try #require(made)
+            try #require(CVPixelBufferGetBytesPerRowOfPlane(image, 0) != CVPixelBufferGetBytesPerRowOfPlane(image, 1))
+
+            feed(pixelLimit: 8).deliver(image)
+
+            #expect(received.frames == [.init(width: 4, height: 2, luma: Data([0, 1, 2, 3, 16, 17, 18, 19]))])
+        }
+
+        @Test func imageTheCoreAdmitsIsDeliveredAsItsLuminance() throws {
+            let feed = feed(pixelLimit: 8)
+
+            feed.deliver(try image(width: 4, height: 2))
+
+            #expect(received.frames == [.init(width: 4, height: 2, luma: Data([0, 1, 2, 3, 16, 17, 18, 19]))])
+            #expect(received.failures == 0)
+        }
+
+        /// La cámara entrega un tamaño que el núcleo no admite: ninguna imagen
+        /// servirá, y la lectura no se queda buscando para siempre.
+        @Test func imageLargerThanTheCoreAdmitsEndsTheReadingInsteadOfBeingDelivered() throws {
+            let feed = feed(pixelLimit: 7)
+
+            feed.deliver(try image(width: 4, height: 2))
+
+            #expect(received.frames.isEmpty)
+            #expect(received.failures == 1)
+
+            feed.deliver(try image(width: 4, height: 2))
+            #expect(received.frames.isEmpty)
+            #expect(received.failures == 1)
+        }
     }
 }
