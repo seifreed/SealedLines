@@ -9,9 +9,10 @@
 //! segunda regla. Uno es la respuesta a una pregunta
 //! ([`Controller::answer`]): mientras la persona elegía un archivo la sesión
 //! pudo revocarse o caducar. El otro son los accesos al almacén (`store`,
-//! `source`, `viewer` y los puertos de intercambio), que comprueban la
-//! inactividad y el modo porque sin ellos no hay almacén que devolver; los
-//! usan también métodos a los que se llega por dentro, desde otra acción.
+//! `source` y `viewer`), que comprueban la inactividad y el modo porque sin
+//! ellos no hay almacén que devolver; los usan también métodos a los que se
+//! llega por dentro, desde otra acción. Los puertos de intercambio solo
+//! exigen que haya almacén y que sea del modo que toca.
 use super::super::{
     action::{Action, DesktopMode},
     controller::Controller,

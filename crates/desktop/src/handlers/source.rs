@@ -157,7 +157,8 @@ impl Controller {
         app::grant::check_decision(&preview, decision)?;
         match decision {
             Decision::Deny => {
-                self.in_time(validity)?;
+                // La vista se acaba de canjear a tiempo y nada se pregunta
+                // entre medias: no hay vigencia que confirmar otra vez.
                 let result = app::grant::deny_request(&mut self.source_exchange()?, &id, preview)?;
                 decided(decision);
                 self.finish_export(result)?;

@@ -39,18 +39,17 @@ impl Controller {
             self.leave_scan();
         }
     }
-    /// Muestra como códigos los bytes exactos de una salida ya reservada.
+    /// Muestra como códigos los bytes exactos de una salida ya reservada del
+    /// expediente abierto: quien llama lo abrió antes, y a él se vuelve al
+    /// retirarlos.
     pub(super) fn show_codes(
         &mut self,
-        id: String,
+        id: &str,
         operation_id: &OperationId,
     ) -> Result<(), Failure> {
-        // Se llega aquí desde una exportación y desde la respuesta a un
-        // diálogo: obtener el almacén vuelve a mirar la sesión.
-        self.require_open()?;
         let vault = self.session.vault.as_ref().ok_or_else(locked)?;
         let reserved =
-            app::retry::reserved_codes(vault.index(), &*self.adapters.codes, &id, operation_id)?;
+            app::retry::reserved_codes(vault.index(), &*self.adapters.codes, id, operation_id)?;
         let kind = reserved.kind.as_str();
         tracing::info!(
             target: LOG_TARGET,
@@ -60,8 +59,6 @@ impl Controller {
             bytes = reserved.size,
             "Salida mostrada como códigos; no se ha escrito un archivo"
         );
-        self.focus.current = Some(id);
-        self.focus.ticket.withdraw();
         self.display.notice = Some(Notice::CodesShown);
         self.display.screen = Screen::Codes {
             kind: reserved.kind.into(),

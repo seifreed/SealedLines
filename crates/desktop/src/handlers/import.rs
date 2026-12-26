@@ -15,9 +15,10 @@ use std::path::PathBuf;
 impl Controller {
     /// El almacén abierto admite importar una conversación: es el de la
     /// fuente. La misma regla que la guarda de `Import`, para proyectar
-    /// `can_import` en la lista de expedientes.
+    /// `can_import` en la lista de expedientes, que solo se enseña con un
+    /// almacén abierto.
     pub(super) fn can_import(&self) -> bool {
-        self.session.vault.is_some() && self.session.mode == Some(DesktopMode::Source)
+        self.session.mode == Some(DesktopMode::Source)
     }
     /// Importar empieza por preguntar qué conversación: la guarda de la
     /// acción ya exigió el almacén de la fuente.

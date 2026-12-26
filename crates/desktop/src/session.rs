@@ -179,11 +179,13 @@ impl Controller {
         Ok(self.issuing()?.0)
     }
     /// Lo que hace falta para emitir: los puertos de la fuente y el trabajo
-    /// previo del que sale el borrador.
+    /// previo del que sale el borrador. Como los demás puertos de
+    /// intercambio, no vuelve a mirar la inactividad: a ellos solo se llega
+    /// desde una acción o desde la respuesta a un diálogo, que ya la miraron;
+    /// sin almacén abierto contestan que está bloqueado.
     pub(super) fn issuing(
         &mut self,
     ) -> Result<(Exchange<'_, dyn SourceStore + '_>, &mut Drafting), Failure> {
-        self.require_open()?;
         let vault = self.session.vault.as_mut().ok_or_else(locked)?;
         let store = vault.source().ok_or_else(other_mode)?;
         Ok((ports(store, &mut self.adapters), &mut self.drafting))
@@ -192,7 +194,6 @@ impl Controller {
     pub(super) fn viewer_exchange(
         &mut self,
     ) -> Result<Exchange<'_, dyn ViewerStore + '_>, Failure> {
-        self.require_open()?;
         let vault = self.session.vault.as_mut().ok_or_else(locked)?;
         let store = vault.viewer().ok_or_else(other_mode)?;
         Ok(ports(store, &mut self.adapters))
@@ -200,7 +201,6 @@ impl Controller {
     /// El almacén abierto y los adaptadores, para un caso de uso de
     /// intercambio que vale en los dos modos.
     pub(super) fn any_store(&mut self) -> Result<(AnyStore<'_>, &mut Adapters), Failure> {
-        self.require_open()?;
         let vault = self.session.vault.as_mut().ok_or_else(locked)?;
         Ok((vault.any(), &mut self.adapters))
     }

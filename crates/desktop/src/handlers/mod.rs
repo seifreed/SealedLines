@@ -211,7 +211,7 @@ impl Controller {
             } => {
                 // Si algo impide dibujarla, la salida sigue en el expediente.
                 self.open_case(receipt_id.clone())?;
-                self.show_codes(receipt_id, &operation_id)?;
+                self.show_codes(&receipt_id, &operation_id)?;
             }
         }
         Ok(())
