@@ -11,8 +11,11 @@ import "./direction.mjs";
 import "./drops.mjs";
 import "./language.mjs";
 import "./leaving.mjs";
+import "./session.mjs";
 import "./shown.mjs";
 import "./state.mjs";
+import "./texts.mjs";
+import "./view.mjs";
 import {
   contentPolicy,
   inlineContent,

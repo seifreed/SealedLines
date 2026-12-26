@@ -112,7 +112,7 @@ function entry(make, texts, group, show) {
   }
   const position = fill(texts.position, { n: group.position });
   const label = show ? texts.revealed : texts.hiddenUntilShown;
-  const item = make("li", "revealed", "", [
+  const item = make("li", "", "", [
     make("span", "position", `${position} · ${label}`),
   ]);
   item.dataset.position = String(group.position);

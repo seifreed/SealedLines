@@ -2,7 +2,6 @@
 // comprobación que ya no corresponde a la entrada actual no llega a pintarse.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createSession } from "../session.mjs";
 import { NOT_A_RECEIPT, example, html } from "./built.mjs";
 import {
   check,
@@ -19,11 +18,6 @@ import {
   withPage,
 } from "./page.mjs";
 
-/**
- * @import { Verdict } from "../session.mjs"
- * @import { ChainResult } from "../../types.mjs"
- */
-
 /** @param {(window: Window & typeof globalThis) => Promise<void>} scenario */
 const onPage = (scenario) => withPage(html, scenario);
 
@@ -33,76 +27,6 @@ const text = (window) =>
 /** @param {Window & typeof globalThis} window */
 const checkButton = (window) =>
   one(window.document, "#check", window.HTMLButtonElement);
-
-test("sesión: el veredicto de una entrada anterior se descarta", () => {
-  /** @type {Verdict} */
-  const rejected = { kind: "rejected", code: "E_JSON", file: 1 };
-  const session = createSession();
-  assert.deepEqual(session.outcome(), { kind: "idle" });
-
-  const first = session.begin();
-  assert.deepEqual(session.outcome(), { kind: "checking" });
-  assert.equal(first(rejected), true);
-  assert.deepEqual(session.outcome(), rejected);
-  session.invalidate();
-  assert.deepEqual(session.outcome(), { kind: "idle" });
-
-  // La entrada cambia durante la comprobación: su veredicto llega tarde y no cuenta.
-  const stale = session.begin();
-  session.invalidate();
-  assert.equal(stale(rejected), false);
-  assert.deepEqual(session.outcome(), { kind: "idle" });
-
-  // Dos comprobaciones cruzadas: solo cuenta la última pedida, termine cuando termine.
-  const older = session.begin();
-  const newer = session.begin();
-  assert.equal(older(rejected), false);
-  assert.deepEqual(session.outcome(), { kind: "checking" });
-  assert.equal(newer(rejected), true);
-  assert.equal(older(rejected), false);
-  assert.deepEqual(session.outcome(), rejected);
-});
-
-test("sesión: ver los mensajes se pide para cada resultado válido", () => {
-  /** @type {ChainResult} */
-  const result = {
-    format: 1,
-    receipt_id: "referencia",
-    comparison: "pending",
-    lines: [{ kind: "revealed", position: 1, alias: "A", text: "Hola" }],
-  };
-  /** @type {Verdict} */
-  const valid = { kind: "valid", result };
-  const session = createSession();
-  // Sin un resultado válido no hay nada que mostrar.
-  session.toggleText();
-  assert.equal(session.textShown(), false);
-  const rejecting = session.begin();
-  session.toggleText();
-  assert.equal(session.textShown(), false);
-  rejecting({ kind: "rejected", code: "E_JSON", file: 1 });
-  session.toggleText();
-  assert.equal(session.textShown(), false);
-
-  session.begin()(valid);
-  assert.equal(session.textShown(), false);
-  session.toggleText();
-  assert.equal(session.textShown(), true);
-  session.toggleText();
-  assert.equal(session.textShown(), false);
-
-  // Otra comprobación, su veredicto o un cambio de entrada los vuelven a ocultar.
-  session.toggleText();
-  const again = session.begin();
-  assert.equal(session.textShown(), false);
-  again(valid);
-  session.toggleText();
-  session.begin()(valid);
-  assert.equal(session.textShown(), false);
-  session.toggleText();
-  session.invalidate();
-  assert.equal(session.textShown(), false);
-});
 
 test("página: mostrar y ocultar los mensajes repinta desde el estado y conserva el foco", async () => {
   const initial = await example("interop/01-inicial");
