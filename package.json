@@ -10,7 +10,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "lint": "node lint/node_modules/eslint/bin/eslint.js ui/src vite.config.ts verify scripts lint",
-    "test": "vitest run",
+    "test": "vitest run --coverage",
     "typecheck:scripts": "tsc --project scripts/tsconfig.json",
     "test:scripts": "node --test \"scripts/**/*.test.mjs\"",
     "tauri": "tauri",
