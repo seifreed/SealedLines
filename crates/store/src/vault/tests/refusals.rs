@@ -200,6 +200,18 @@ fn v21_store_without_its_identity_is_refused_and_left_untouched() {
     assert_eq!(std::fs::read(&path).unwrap(), before);
 }
 
+/// Con la tabla de identidad vacía tampoco: consta que no había fila.
+#[test]
+fn v21_store_with_an_empty_identity_is_refused_and_left_untouched() {
+    let _serial = TEST_LOCK.lock();
+    let (_temp, path, before) = altered_store("DELETE FROM meta;");
+    let (result, events) = unlock_refused(&path);
+    assert_eq!(result, Err(VaultError::Open));
+    let rejected = only_rejection(&events, "vault.open_rejected", "marker");
+    assert_eq!(rejected["error_type"], "NoRows");
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+}
+
 /// La comprobación silenciosa de una frase tampoco sigue un enlace, aunque
 /// lleve a un almacén que esa frase abre.
 #[cfg(unix)]
