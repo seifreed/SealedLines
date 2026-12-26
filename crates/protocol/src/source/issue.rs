@@ -42,7 +42,7 @@ impl SourceCase {
         entropy: &mut dyn Entropy,
     ) -> Result<Self, Error> {
         Self::issue_v2(lines, label, entropy, |slack, entropy| {
-            entropy::uniform(entropy, slack).map_err(|_| issuance_failed("offset"))
+            entropy::uniform(entropy, slack).map_err(|_| issuance_failed(IssueStep::Offset))
         })
     }
     /// Emite un recibo v2: el menor cubo que contiene el tramo, con el
@@ -75,7 +75,8 @@ impl SourceCase {
             offset: offset(total - count, entropy)?,
         };
         let (signer, key) = generate_key(entropy)?;
-        let issuer_id = entropy::identifier(entropy).map_err(|_| issuance_failed("issuer_id"))?;
+        let issuer_id =
+            entropy::identifier(entropy).map_err(|_| issuance_failed(IssueStep::IssuerId))?;
         let full = sign_receipt(&lines, &placement, &issuer_id, &signer)?;
         let receipt_id = Sha256Hasher.hash_b64(full.jws.as_bytes());
         let result = Self {
@@ -142,10 +143,11 @@ fn line_is_valid(line: &FrozenLine) -> bool {
 
 /// Clave nueva del expediente: el firmante y su clave pública.
 fn generate_key(entropy: &mut dyn Entropy) -> Result<(Signer, PublicKey), Error> {
-    let secret = entropy::signing_key(entropy).map_err(|_| issuance_failed("key_generation"))?;
+    let secret =
+        entropy::signing_key(entropy).map_err(|_| issuance_failed(IssueStep::KeyGeneration))?;
     let der = secret
         .to_pkcs8_der()
-        .map_err(|_| issuance_failed("key_encoding"))?;
+        .map_err(|_| issuance_failed(IssueStep::KeyEncoding))?;
     Ok((Signer::new(der.as_bytes()), public_key(&secret)))
 }
 
@@ -197,7 +199,7 @@ fn sign_receipt(
         None,
         RECEIPT_TYPE,
     )
-    .map_err(|_| issuance_failed("sd_jwt_issue"))
+    .map_err(|_| issuance_failed(IssueStep::Receipt))
 }
 
 /// Lo que la persona preparó no puede emitirse.
@@ -212,13 +214,42 @@ fn issuance_rejected(reason: &'static str) -> Error {
     Error::Draft
 }
 
+/// Paso de la emisión que no pudo darse. Ninguno depende de lo que la
+/// persona preparó: falta el azar o falla una biblioteca.
+#[derive(Clone, Copy)]
+pub(super) enum IssueStep {
+    /// Decidir el desplazamiento del tramo.
+    Offset,
+    /// Generar la clave de emisión.
+    KeyGeneration,
+    /// Codificar la clave recién generada para el firmante.
+    KeyEncoding,
+    /// Generar el identificador del emisor.
+    IssuerId,
+    /// Firmar el recibo.
+    Receipt,
+}
+
+impl IssueStep {
+    /// Nombre del paso en `issuance.failed`.
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Offset => "offset",
+            Self::KeyGeneration => "key_generation",
+            Self::KeyEncoding => "key_encoding",
+            Self::IssuerId => "issuer_id",
+            Self::Receipt => "sd_jwt_issue",
+        }
+    }
+}
+
 /// La emisión no pudo generarse: fallo propio, no del usuario.
-pub(super) fn issuance_failed(step: &'static str) -> Error {
+pub(super) fn issuance_failed(step: IssueStep) -> Error {
     tracing::error!(
         target: LOG_TARGET,
         event_name = "issuance.failed",
         error_code = Error::Internal.code(),
-        step,
+        step = step.name(),
         "No se pudo generar la emisión"
     );
     Error::Internal

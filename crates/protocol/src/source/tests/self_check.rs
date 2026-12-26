@@ -153,9 +153,31 @@ fn issuance_that_fails_its_own_check_is_an_internal_failure_naming_the_step() {
     assert!(named(&events, "issuance.created").is_empty());
 }
 
-/// Los nombres de los pasos son parte del contrato del registro.
+/// Los nombres de los pasos son parte del contrato del registro: los de la
+/// emisión que no pudo darse y los de la comprobación de lo recién firmado.
+/// Los que ninguna entrada alcanza (codificar la clave recién generada,
+/// firmar con ella, reunir las revelaciones, leer el sobre propio) solo
+/// tienen aquí su nombre.
 #[test]
-fn self_check_steps_have_fixed_names() {
+fn issuance_and_self_check_steps_have_fixed_names() {
+    use crate::source::issue::IssueStep;
+    assert_eq!(
+        [
+            IssueStep::Offset,
+            IssueStep::KeyGeneration,
+            IssueStep::KeyEncoding,
+            IssueStep::IssuerId,
+            IssueStep::Receipt,
+        ]
+        .map(IssueStep::name),
+        [
+            "offset",
+            "key_generation",
+            "key_encoding",
+            "issuer_id",
+            "sd_jwt_issue"
+        ]
+    );
     assert_eq!(
         [Step::Presentation, Step::Sign, Step::Envelope, Step::Verify].map(Step::name),
         ["presentation", "sign", "envelope", "verify"]

@@ -2,7 +2,10 @@
 //! siempre se sortea. Solo existe con la característica `testing`: de aquí
 //! salen los ejemplos congelados de la v2 y las pruebas que comprueban el
 //! reparto en un desplazamiento concreto.
-use super::{SourceCase, issue::issuance_failed};
+use super::{
+    SourceCase,
+    issue::{IssueStep, issuance_failed},
+};
 use crate::{Entropy, Error, FrozenLine};
 
 /// Emite un recibo v2 con el tramo tras `offset` posiciones de relleno, que
@@ -15,7 +18,7 @@ pub(crate) fn issue(
 ) -> Result<SourceCase, Error> {
     SourceCase::issue_v2(lines, label, entropy, |slack, _| {
         if offset > slack {
-            return Err(issuance_failed("offset"));
+            return Err(issuance_failed(IssueStep::Offset));
         }
         Ok(offset)
     })
