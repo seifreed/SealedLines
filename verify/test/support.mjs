@@ -206,17 +206,21 @@ export async function fresh(
   const receiptId = receiptIdOf(full);
   const requestId = randomUUID();
   /**
+   * Entrega que revela esas posiciones del recibo.
    * @param {"initial" | "grant"} kind
-   * @param {number} slot
+   * @param {...number} slots
    */
-  const make = async (kind, slot) => ({
+  const make = async (kind, ...slots) => ({
     v: 1,
     kind,
     receiptId,
-    slots: [slot],
-    presentation: await issuer.present(full, {
-      [`m00${slot}`]: { [`m00${slot}`]: true },
-    }),
+    slots,
+    presentation: await issuer.present(
+      full,
+      Object.fromEntries(
+        slots.map((slot) => [`m00${slot}`, { [`m00${slot}`]: true }]),
+      ),
+    ),
     ...(kind === "grant" ? { requestId } : {}),
   });
   const first = await make("initial", 3);
@@ -226,6 +230,7 @@ export async function fresh(
     privateKey,
     signJws,
     signEncoded,
+    make,
     receiptId,
     requestId,
     first,
@@ -287,3 +292,64 @@ export function withSpareBit(encoded) {
   );
   return loose;
 }
+
+/**
+ * Resumen SHA-256 de un texto en base64url: el de una revelación o el de un recibo.
+ * @param {string} text
+ */
+export const digestOf = (text) =>
+  createHash("sha256").update(text).digest("base64url");
+
+/**
+ * Recibo hecho a mano.
+ * @typedef {object} Handmade
+ * @property {Record<string, unknown>} positions Declaraciones de posición, tal cual.
+ * @property {string[]} disclosures Revelaciones ya codificadas, tal cual.
+ * @property {unknown[]} slots Posiciones que declara la entrega.
+ * @property {Record<string, unknown>} [claims] Declaraciones fijas que se cambian o añaden.
+ */
+
+/**
+ * Archivo inicial con un recibo hecho a mano y sus dos firmas válidas: lo que se prueba es lo
+ * que el recibo, las revelaciones o la entrega llevan escrito, no cómo lo escribe la biblioteca.
+ * @param {Pick<Emission, "key" | "signJws">} emission
+ * @param {Handmade} handmade
+ */
+export async function handmadeInitial(emission, handmade) {
+  const { positions, disclosures, slots, claims = {} } = handmade;
+  const receipt = await emission.signJws(
+    {
+      v: 1,
+      iss: `urn:uuid:${randomUUID()}`,
+      n: Object.keys(positions).length,
+      _sd_alg: "sha-256",
+      ...positions,
+      ...claims,
+    },
+    RECEIPT_TYP,
+  );
+  return initialWith(emission, {
+    v: 1,
+    kind: "initial",
+    receiptId: digestOf(receipt),
+    slots,
+    presentation: [receipt, ...disclosures, ""].join("~"),
+  });
+}
+
+/**
+ * Revelación codificada de un mensaje, con una sal nueva de 32 bytes salvo que se indique otra.
+ * @param {string} name Nombre de la posición que dice revelar.
+ * @param {object} message
+ * @param {string} [salt]
+ */
+export const disclosureOf = (
+  name,
+  message,
+  salt = randomBytes(32).toString("base64url"),
+) => bytes([salt, name, message]).toString("base64url");
+
+/** Declaración de una posición del recibo con el resumen de esa revelación, o de ninguna. */
+export const sealed = (disclosure = randomBytes(32).toString("base64url")) => ({
+  _sd: [digestOf(disclosure)],
+});

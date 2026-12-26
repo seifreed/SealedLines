@@ -116,7 +116,15 @@ test("sobres y contexto incompatibles no producen una nueva lectura", async () =
     verifyChain(initial, request, newCase.grant),
     fails("E_OUTER_SIGNATURE", 3),
   );
-  await assert.rejects(verifyChain(initial, request, null), fails("E_USAGE"));
+  // La petición y la ampliación van juntas: una sola de las dos no se comprueba ni se ignora.
+  for (const pair of [
+    [request, null],
+    [null, grant],
+  ]) {
+    const error = await verifyChain(initial, ...pair).catch((e) => e);
+    assert.ok(fails("E_USAGE")(error));
+    assert.equal(error.file, null);
+  }
   await assert.rejects(verifyChain(grant), fails("E_KIND", 1));
   assert.deepEqual(await verifyChain(initial), before);
 });

@@ -4,8 +4,7 @@ import { importJWK } from "jose";
 import { readEnvelopeForDelivery, verifyDelivery } from "./delivery.mjs";
 import { readDocument } from "./document.mjs";
 import { decodeBase64Url } from "./encoding.mjs";
-import { VerifyError, check, inFile, inFileAsync, wrap } from "./errors.mjs";
-import { COORDINATE_BASE64URL, COORDINATE_BYTES } from "./limits.mjs";
+import { VerifyError, check, inFile, inFileAsync } from "./errors.mjs";
 
 /**
  * @import { Validators } from "./contracts.mjs"
@@ -31,14 +30,10 @@ const COORDINATES = /** @type {const} */ (["x", "y"]);
  * @returns {Promise<VerificationKey>}
  */
 async function importKey(jwk) {
-  for (const coordinate of COORDINATES) {
-    const bytes = decodeBase64Url(
-      jwk[coordinate],
-      COORDINATE_BASE64URL,
-      "E_KEY",
-    );
-    check(bytes.length === COORDINATE_BYTES, "E_KEY");
-  }
+  // Que las coordenadas sean un punto de la curva lo decide la biblioteca; que estén escritas
+  // en su forma canónica, que ella no mira, se exige aquí.
+  for (const coordinate of COORDINATES)
+    decodeBase64Url(jwk[coordinate], "E_KEY");
   try {
     return await importJWK(jwk, "ES256");
   } catch (error) {
@@ -186,24 +181,21 @@ export function createVerifier(validators) {
      *   coteja sin los blancos que la rodean.
      * @returns {Promise<ChainResult>}
      * @throws {VerifyError} `code` es uno de `CODES` y `file` (1..3) indica el archivo, si procede.
+     *   Cada paso se ejecuta atribuido a su archivo, y ahí un fallo inesperado pasa a ser
+     *   `E_INTERNAL`: ninguno sale sin código.
      */
-    async verifyChain(
+    verifyChain: (
       initialBytes,
       requestBytes = null,
       grantBytes = null,
       expectedReceipt = null,
-    ) {
-      try {
-        return await verifyWith(validators, {
-          initialBytes,
-          requestBytes,
-          grantBytes,
-          expectedReceipt,
-        });
-      } catch (error) {
-        throw wrap("E_INTERNAL", error);
-      }
-    },
+    ) =>
+      verifyWith(validators, {
+        initialBytes,
+        requestBytes,
+        grantBytes,
+        expectedReceipt,
+      }),
     /**
      * Lee un documento con esos contratos: tamaño, codificación, JSON estricto y contrato.
      * @template {DocumentName} N

@@ -1,15 +1,9 @@
 import { compactVerify } from "jose";
 import { parseDocument, readDocument } from "./document.mjs";
-import { decodeBase64Url, sameBytes } from "./encoding.mjs";
+import { canonicalBytes, decodeBase64Url } from "./encoding.mjs";
 import { VerifyError, check, regroup } from "./errors.mjs";
 import { isRecord } from "./guards.mjs";
-import {
-  MAX_FILE,
-  MAX_HEADER_BASE64URL,
-  MAX_HEADER_BYTES,
-  SIGNATURE_BASE64URL,
-  SIGNATURE_BYTES,
-} from "./limits.mjs";
+import { MAX_HEADER_BYTES } from "./limits.mjs";
 
 /**
  * @import { importJWK } from "jose"
@@ -43,7 +37,8 @@ import {
  * @property {Validators} validators Contratos de la cabecera y del contenido.
  * @property {string} typ Tipo que debe declarar la cabecera protegida.
  * @property {K} kind Contrato del contenido firmado.
- * @property {ErrorCode} signatureCode Código de la JWS malformada, el tipo inesperado y la firma inválida.
+ * @property {ErrorCode} signatureCode Código de la JWS malformada, el tipo inesperado, la parte
+ *   que no es base64url canónico y la firma inválida.
  * @property {FormatVersion} version Versión del sobre, que elige el contrato del contenido.
  */
 
@@ -53,69 +48,57 @@ export const RECEIPT_TYP = "sealedlines+sd-jwt";
 
 /**
  * Cabecera protegida: cualquier fallo al leerla es un fallo de la firma.
- * @param {string} encoded
+ * @param {string | undefined} encoded
  * @param {JwsProfile} profile
  * @returns {ProtectedHeader}
  */
 function protectedHeader(encoded, { validators, signatureCode }) {
+  const bytes = decodeBase64Url(encoded, signatureCode);
   try {
-    return readDocument(
-      validators,
-      "header",
-      decodeBase64Url(encoded, MAX_HEADER_BASE64URL, signatureCode),
-      { limit: MAX_HEADER_BYTES },
-    );
+    return readDocument(validators, "header", bytes, {
+      limit: MAX_HEADER_BYTES,
+    });
   } catch (error) {
     throw regroup(signatureCode, error);
   }
 }
 
 /**
- * Verifica la firma con la biblioteca y exige que el contenido verificado sea el leído.
+ * Hace que la biblioteca verifique la firma y devuelve el contenido que ha verificado: lo que
+ * se lee después es eso mismo, no otra descodificación del texto.
  * @param {string} compact
- * @param {Uint8Array} payload
  * @param {JwsProfile} profile
+ * @returns {Promise<Uint8Array>}
  */
-async function checkSignature(compact, payload, { key, signatureCode }) {
-  let result;
+async function verifiedPayload(compact, { key, signatureCode }) {
   try {
-    result = await compactVerify(compact, key, { algorithms: ALGORITHMS });
+    const { payload } = await compactVerify(compact, key, {
+      algorithms: ALGORITHMS,
+    });
+    return payload;
   } catch (error) {
     throw new VerifyError(signatureCode, { cause: error });
   }
-  check(sameBytes(result.payload, payload), signatureCode);
 }
 
 /**
  * Verifica una JWS compacta y devuelve su contenido. `signatureCode` cubre la JWS malformada,
- * el tipo inesperado y la firma inválida; el contenido firmado que no cumple su esquema se
- * comunica como `E_PROFILE`.
+ * el tipo inesperado, la parte que no es base64url canónico y la firma inválida; el contenido
+ * firmado que no cumple su esquema se comunica como `E_PROFILE`. Que las partes sean tres y que
+ * la firma tenga su tamaño lo decide la biblioteca al verificar.
  * @template {SignedKind} K
- * @param {unknown} compact
+ * @param {string} compact
  * @param {JwsProfile<K>} profile
  * @returns {Promise<Documents[K]>} Contenido que cumple el contrato de `profile.kind`.
  */
 export async function verifyJws(compact, profile) {
   const { validators, typ, kind, signatureCode, version } = profile;
-  check(typeof compact === "string", signatureCode);
-  const [encodedHeader, encodedPayload, encodedSignature, ...rest] =
-    compact.split(".");
-  check(
-    encodedHeader !== undefined &&
-      encodedPayload !== undefined &&
-      encodedSignature !== undefined &&
-      rest.length === 0,
-    signatureCode,
-  );
+  const [encodedHeader, encodedPayload, encodedSignature] = compact.split(".");
   check(protectedHeader(encodedHeader, profile).typ === typ, signatureCode);
-  const payload = decodeBase64Url(encodedPayload, MAX_FILE, signatureCode);
-  const signature = decodeBase64Url(
-    encodedSignature,
-    SIGNATURE_BASE64URL,
-    signatureCode,
-  );
-  check(signature.length === SIGNATURE_BYTES, signatureCode);
-  await checkSignature(compact, payload, profile);
+  // La biblioteca verificaría también un contenido o una firma en base64url no canónico.
+  decodeBase64Url(encodedPayload, signatureCode);
+  decodeBase64Url(encodedSignature, signatureCode);
+  const payload = await verifiedPayload(compact, profile);
   try {
     return readDocument(validators, kind, payload, { version });
   } catch (error) {
@@ -132,10 +115,10 @@ export async function verifyJws(compact, profile) {
  * @returns {unknown} `undefined` si el contenido no se puede leer o no es un objeto.
  */
 export function declaredVersion(compact) {
+  const [, encodedPayload] = compact.split(".");
+  const payload = canonicalBytes(encodedPayload);
+  if (payload === null) return undefined;
   try {
-    const [, encodedPayload] = compact.split(".");
-    // El código de este rechazo no se comunica: lo ilegible se deja al paso de la firma.
-    const payload = decodeBase64Url(encodedPayload, MAX_FILE, "E_SCHEMA");
     const value = parseDocument(payload);
     return isRecord(value) ? value.v : undefined;
   } catch {

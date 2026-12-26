@@ -1,7 +1,6 @@
 import { decodeBase64Url, utf8Length } from "./encoding.mjs";
 import { check } from "./errors.mjs";
 import {
-  DIGEST_BASE64URL,
   DIGEST_BYTES,
   MAX_PRESENTATION_BYTES,
   MAX_RECEIPT_BYTES,
@@ -20,11 +19,11 @@ const SEPARATOR = "~";
  */
 export function splitPresentation(presentation) {
   check(utf8Length(presentation) <= MAX_PRESENTATION_BYTES, "E_SIZE");
-  const [receipt, ...disclosures] = presentation.split(SEPARATOR);
-  check(
-    receipt !== undefined && utf8Length(receipt) <= MAX_RECEIPT_BYTES,
-    "E_SIZE",
+  // Partir un texto da siempre al menos un trozo: el primero es el recibo.
+  const [receipt, ...disclosures] = /** @type {[string, ...string[]]} */ (
+    presentation.split(SEPARATOR)
   );
+  check(utf8Length(receipt) <= MAX_RECEIPT_BYTES, "E_SIZE");
   // La presentación termina en separador: tras la última revelación no queda nada.
   check(disclosures.pop() === "", "E_SD_JWT");
   return { receipt, disclosures };
@@ -50,8 +49,7 @@ export const positionNames = (count) =>
  */
 export function checkReceiptProfile(claims, names) {
   check(
-    Object.keys(claims).length === claims.n + RECEIPT_FIXED_CLAIMS &&
-      names.every((name) => Object.hasOwn(claims, name)),
+    Object.keys(claims).length === names.length + RECEIPT_FIXED_CLAIMS,
     "E_PROFILE",
   );
   const digests = new Set();
@@ -60,23 +58,10 @@ export function checkReceiptProfile(claims, names) {
     check(slot !== undefined, "E_PROFILE");
     const [digest] = slot._sd;
     check(
-      decodeBase64Url(digest, DIGEST_BASE64URL, "E_PROFILE").length ===
-        DIGEST_BYTES && !digests.has(digest),
+      decodeBase64Url(digest, "E_PROFILE").length === DIGEST_BYTES &&
+        !digests.has(digest),
       "E_PROFILE",
     );
     digests.add(digest);
   }
-}
-
-/**
- * Las posiciones que declara la entrega están dentro del recibo y en orden creciente.
- * @param {number[]} slots
- * @param {number} count Número de posiciones del recibo.
- */
-export function checkDeclaredSlots(slots, count) {
-  const inOrder = slots.every((slot, i) => {
-    const previous = slots[i - 1];
-    return slot <= count && (previous === undefined || slot > previous);
-  });
-  check(inOrder, "E_POSITION");
 }

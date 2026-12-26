@@ -2,11 +2,9 @@ import { SdJwtInstance } from "@sd-jwt/core";
 import { readDocument } from "./document.mjs";
 import { decodeBase64Url, sha256, utf8, utf8Length } from "./encoding.mjs";
 import { VerifyError, check, regroup } from "./errors.mjs";
-import { isRecord } from "./guards.mjs";
 import { verifyJws } from "./jws.mjs";
 import {
   MAX_DISCLOSURE_BASE64URL,
-  MAX_SALT_BASE64URL,
   MAX_SALT_BYTES,
   MAX_TEXT_BYTES,
   MIN_SALT_BYTES,
@@ -29,20 +27,30 @@ const FORBIDDEN_CHARACTER = /[\r\0]/;
  * @returns {Disclosure}
  */
 function readDisclosure(encoded, validators) {
+  check(encoded.length <= MAX_DISCLOSURE_BASE64URL, "E_DISCLOSURE");
+  const bytes = decodeBase64Url(encoded, "E_DISCLOSURE");
   try {
-    return readDocument(
-      validators,
-      "disclosure",
-      decodeBase64Url(encoded, MAX_DISCLOSURE_BASE64URL, "E_DISCLOSURE"),
-    );
+    return readDocument(validators, "disclosure", bytes);
   } catch (error) {
     throw regroup("E_DISCLOSURE", error);
   }
 }
 
 /**
- * Lee las revelaciones de la presentación: sal canónica de tamaño admitido, texto visible sin
- * caracteres prohibidos y una sola revelación por posición.
+ * Texto que puede llevar un mensaje revelado: cabe en su límite medido en bytes, tiene algo
+ * visible y no lleva retorno de carro ni carácter nulo. Son las reglas del núcleo Rust
+ * (`crates/protocol/src/document/disclosure.rs`), que el contrato no expresa.
+ * @param {string} text
+ * @returns {boolean}
+ */
+const isAdmittedText = (text) =>
+  utf8Length(text) <= MAX_TEXT_BYTES &&
+  VISIBLE_CHARACTER.test(text) &&
+  !FORBIDDEN_CHARACTER.test(text);
+
+/**
+ * Lee las revelaciones de la presentación: sal canónica de tamaño admitido, texto admitido y
+ * una sola revelación por posición.
  * @param {string[]} encodedDisclosures
  * @param {Validators} validators
  * @returns {Map<string, Message>} Mensaje revelado por nombre de posición.
@@ -52,18 +60,12 @@ export function readDisclosures(encodedDisclosures, validators) {
   const disclosed = new Map();
   for (const encoded of encodedDisclosures) {
     const [salt, name, message] = readDisclosure(encoded, validators);
-    const saltBytes = decodeBase64Url(salt, MAX_SALT_BASE64URL, "E_DISCLOSURE");
+    const saltBytes = decodeBase64Url(salt, "E_DISCLOSURE").length;
     check(
-      saltBytes.length >= MIN_SALT_BYTES && saltBytes.length <= MAX_SALT_BYTES,
+      saltBytes >= MIN_SALT_BYTES && saltBytes <= MAX_SALT_BYTES,
       "E_DISCLOSURE",
     );
-    check(
-      utf8Length(message.text) <= MAX_TEXT_BYTES &&
-        VISIBLE_CHARACTER.test(message.text) &&
-        !FORBIDDEN_CHARACTER.test(message.text) &&
-        !disclosed.has(name),
-      "E_DISCLOSURE",
-    );
+    check(isAdmittedText(message.text) && !disclosed.has(name), "E_DISCLOSURE");
     disclosed.set(name, message);
   }
   return disclosed;
@@ -109,37 +111,14 @@ export async function resolvePresentation(presentation, receiptProfile) {
   }
 }
 
-/**
- * Línea de una posición revelada: lo que reconstruye la biblioteca es exactamente la revelación leída.
- * @param {Record<string, unknown>} resolved Declaración de la posición ya resuelta.
- * @param {string} name
- * @param {Message} message Revelación leída para esa posición.
- * @param {number} position
- * @returns {Line}
- */
-function revealedLine(resolved, name, message, position) {
-  check(
-    Object.keys(resolved).length === 1 && Object.hasOwn(resolved, name),
-    "E_DISCLOSURE",
-  );
-  const rebuilt = resolved[name];
-  check(
-    isRecord(rebuilt) &&
-      rebuilt.alias === message.alias &&
-      rebuilt.text === message.text &&
-      Object.keys(rebuilt).length === 2,
-    "E_DISCLOSURE",
-  );
-  return {
-    kind: "revealed",
-    position,
-    alias: message.alias,
-    text: message.text,
-  };
-}
+/** Cómo se escribe una posición del recibo en la que la biblioteca no ha reconstruido nada. */
+const NOTHING = "{}";
 
 /**
- * Una línea por posición del recibo: revelada con su mensaje, o privada y sin contenido.
+ * Una línea por posición del recibo: revelada con su mensaje, o privada y sin contenido. Lo que
+ * la biblioteca reconstruye en cada posición, escrito como JSON, es exactamente lo leído: la
+ * revelación de esa posición bajo su nombre, o nada. Una revelación cuyo resumen el recibo selló
+ * en otra posición no llega así a enseñarse en la suya.
  * @param {string[]} names Nombres de posición, en orden.
  * @param {Record<string, unknown>} payload Recibo resuelto por la biblioteca.
  * @param {Map<string, Message>} disclosed Revelaciones leídas, por nombre de posición.
@@ -147,19 +126,27 @@ function revealedLine(resolved, name, message, position) {
  */
 export function linesOf(names, payload, disclosed) {
   return names.map((name, i) => {
-    const resolved = payload[name];
-    check(isRecord(resolved), "E_SD_JWT");
+    const position = i + 1;
+    const rebuilt = JSON.stringify(payload[name]);
     const message = disclosed.get(name);
-    if (!message) {
-      check(Object.keys(resolved).length === 0, "E_DISCLOSURE");
-      return { kind: "private", position: i + 1 };
+    if (message === undefined) {
+      check(rebuilt === NOTHING, "E_DISCLOSURE");
+      return { kind: "private", position };
     }
-    return revealedLine(resolved, name, message, i + 1);
+    check(rebuilt === JSON.stringify({ [name]: message }), "E_DISCLOSURE");
+    return {
+      kind: "revealed",
+      position,
+      alias: message.alias,
+      text: message.text,
+    };
   });
 }
 
 /**
- * Lo revelado coincide, posición por posición, con lo que declara la entrega.
+ * Lo revelado es, posición por posición y en su orden, lo que declara la entrega, y no hay más
+ * revelaciones que esas. Como las posiciones reveladas son del recibo y van en orden creciente,
+ * las declaradas también: fuera de rango, repetidas o desordenadas se rechazan aquí.
  * @param {Line[]} lines
  * @param {Map<string, Message>} disclosed
  * @param {number[]} slots Posiciones que declara la entrega.
@@ -169,7 +156,9 @@ export function checkRevealedSlots(lines, disclosed, slots) {
     .filter((line) => line.kind === "revealed")
     .map((line) => line.position);
   check(
-    disclosed.size === slots.length && revealed.join(",") === slots.join(","),
+    disclosed.size === slots.length &&
+      revealed.length === slots.length &&
+      revealed.every((position, i) => position === slots[i]),
     "E_POSITION",
   );
 }

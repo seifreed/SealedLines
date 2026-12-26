@@ -1,26 +1,28 @@
 // Reglas de una revelación y codificación canónica, siempre con firmas válidas: lo único que
 // separa cada caso de una entrega correcta es la regla que se prueba.
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { test } from "node:test";
 import { verifyChain } from "../verify.mjs";
 import {
   bytes,
   DELIVERY_TYP,
+  digestOf,
+  disclosureOf,
   ephemeralIssuer,
   fails,
   fresh,
+  handmadeInitial,
   initialWith,
   newCase,
   parsed,
   receiptClaims,
   RECEIPT_TYP,
+  sealed,
   signedReceipt,
   textAt,
   withSpareBit,
 } from "./support.mjs";
-
-/** @import { ErrorCode } from "../errors.mjs" */
 
 const TEXT_LIMIT_BYTES = 8192;
 /** «é» ocupa dos bytes en UTF-8 y un solo carácter: separa el límite en bytes del de caracteres. */
@@ -42,9 +44,6 @@ function looselyEncoded(value) {
   const padded = text.length % 3 === 0 ? `${text} ` : text;
   return withSpareBit(Buffer.from(padded).toString("base64url"));
 }
-
-/** @param {string} text */
-const digest = (text) => createHash("sha256").update(text).digest("base64url");
 
 test("revelación: un texto con retorno de carro o carácter nulo se rechaza", async () => {
   for (const text of ["línea\rfalsa", "antes\0después", "\r", "a\0"])
@@ -113,82 +112,103 @@ test("revelación: la sal es base64url canónico de 16 a 64 bytes", async () => 
   );
 });
 
-/**
- * Archivo inicial cuya entrega lleva un recibo propio con una sola posición, revelada por la
- * revelación que se indica, escrita tal cual.
- * @param {string} disclosure Revelación ya codificada.
- * @param {string} [name] Declaración del recibo que lleva su resumen.
- */
-async function initialRevealing(disclosure, name = "m001") {
-  const claims = {
-    v: 1,
-    iss: receiptClaims(newCase.first.presentation).iss,
-    n: 1,
-    _sd_alg: "sha-256",
-    [name]: { _sd: [digest(disclosure)] },
-  };
-  const receipt = await newCase.signJws(claims, RECEIPT_TYP);
-  return initialWith(newCase, {
-    v: 1,
-    kind: "initial",
-    receiptId: digest(receipt),
-    slots: [1],
-    presentation: `${receipt}~${disclosure}~`,
-  });
-}
-
-const SALT = randomBytes(32).toString("base64url");
 const MESSAGE = { alias: "A", text: "Mensaje a mano" };
+
+/**
+ * Archivo inicial con un recibo de una sola posición, revelada por esa revelación tal cual.
+ * @param {string} disclosure Revelación ya codificada.
+ */
+const initialRevealing = (disclosure) =>
+  handmadeInitial(newCase, {
+    positions: { m001: sealed(disclosure) },
+    disclosures: [disclosure],
+    slots: [1],
+  });
 
 test("revelación: escrita a mano con su resumen firmado se lee, y la que no cumple su forma se rechaza", async () => {
   // El caso correcto, para que los rechazos de abajo solo se deban a lo que cambian.
-  const good = encoded([SALT, "m001", MESSAGE]);
-  assert.equal(
-    textAt(await verifyChain(await initialRevealing(good)), 1),
-    MESSAGE.text,
-  );
-  /** @type {[name: string, disclosure: string, code: ErrorCode][]} */
+  const good = disclosureOf("m001", MESSAGE);
+  assert.deepEqual((await verifyChain(await initialRevealing(good))).lines, [
+    { kind: "revealed", position: 1, ...MESSAGE },
+  ]);
+  const salt = randomBytes(32).toString("base64url");
+  /** @type {[name: string, disclosure: string][]} */
   const rejected = [
-    [
-      "base64url no canónico",
-      looselyEncoded([SALT, "m001", MESSAGE]),
-      "E_DISCLOSURE",
-    ],
-    ["cuatro elementos", encoded([SALT, "m001", MESSAGE, 1]), "E_DISCLOSURE"],
-    [
-      "campo sobrante",
-      encoded([SALT, "m001", { ...MESSAGE, fecha: "hoy" }]),
-      "E_DISCLOSURE",
-    ],
+    ["base64url no canónico", looselyEncoded([salt, "m001", MESSAGE])],
+    ["cuatro elementos", encoded([salt, "m001", MESSAGE, 1])],
+    ["campo sobrante", disclosureOf("m001", { ...MESSAGE, fecha: "hoy" })],
     [
       "alias que no es una letra",
-      encoded([SALT, "m001", { ...MESSAGE, alias: "Ana" }]),
-      "E_DISCLOSURE",
+      disclosureOf("m001", { ...MESSAGE, alias: "Ana" }),
     ],
     [
       "no es JSON estricto",
-      Buffer.from(`["${SALT}","m001",{"alias":"A","text":"x",}]`).toString(
+      Buffer.from(`["${salt}","m001",{"alias":"A","text":"x",}]`).toString(
         "base64url",
       ),
-      "E_DISCLOSURE",
-    ],
-    [
-      "sal de 15 bytes",
-      encoded([randomBytes(15).toString("base64url"), "m001", MESSAGE]),
-      "E_DISCLOSURE",
-    ],
-    [
-      "sal de 65 bytes",
-      encoded([randomBytes(65).toString("base64url"), "m001", MESSAGE]),
-      "E_DISCLOSURE",
     ],
   ];
-  for (const [name, disclosure, code] of rejected)
+  for (const [name, disclosure] of rejected)
     await assert.rejects(
       verifyChain(await initialRevealing(disclosure)),
-      fails(code, 1),
+      fails("E_DISCLOSURE", 1),
       name,
     );
+});
+
+test("revelación: codificada no pasa de 32 KiB, aunque su texto quepa en el suyo", async () => {
+  const LIMIT = 32 * 1024;
+  const CONTROLS = 4079;
+  /**
+   * Revelación cuyo texto lleva caracteres de control, que escritos como JSON ocupan seis bytes
+   * cada uno: el texto cabe de sobra en su límite y es la revelación la que crece.
+   * @param {number} letters Letras que preceden a los caracteres de control.
+   */
+  const escaped = (letters) =>
+    disclosureOf("m001", {
+      alias: "A",
+      text: "x".repeat(letters) + "\u0001".repeat(CONTROLS),
+    });
+  // Con 24 letras la revelación codificada mide justo el límite; con una más, lo pasa.
+  const atLimit = escaped(24);
+  const over = escaped(25);
+  assert.equal(atLimit.length, LIMIT);
+  assert.equal(over.length, LIMIT + 2);
+  const result = await verifyChain(await initialRevealing(atLimit));
+  assert.equal(textAt(result, 1)?.length, 24 + CONTROLS);
+  await assert.rejects(
+    verifyChain(await initialRevealing(over)),
+    fails("E_DISCLOSURE", 1),
+  );
+});
+
+test("revelación: la que el recibo selló en otra posición no se enseña en la suya", async () => {
+  // La revelación dice ser de la posición 1, pero su resumen está sellado en la 2.
+  const moved = disclosureOf("m001", MESSAGE);
+  const swapped = await handmadeInitial(newCase, {
+    positions: { m001: sealed(), m002: sealed(moved) },
+    disclosures: [moved],
+    slots: [1],
+  });
+  await assert.rejects(verifyChain(swapped), fails("E_DISCLOSURE", 1));
+  // En la posición que la selló y con su nombre, se lee.
+  const own = disclosureOf("m002", MESSAGE);
+  const placed = await handmadeInitial(newCase, {
+    positions: { m001: sealed(), m002: sealed(own) },
+    disclosures: [own],
+    slots: [2],
+  });
+  assert.deepEqual((await verifyChain(placed)).lines, [
+    { kind: "private", position: 1 },
+    { kind: "revealed", position: 2, ...MESSAGE },
+  ]);
+  // Y una revelación cuyo resumen no está en el recibo la rechaza la biblioteca.
+  const unsealed = await handmadeInitial(newCase, {
+    positions: { m001: sealed(), m002: sealed(own) },
+    disclosures: [own, disclosureOf("m001", MESSAGE)],
+    slots: [1, 2],
+  });
+  await assert.rejects(verifyChain(unsealed), fails("E_SD_JWT", 1));
 });
 
 test("codificación: la firma exterior, su contenido y su cabecera se exigen en base64url canónico", async () => {
@@ -248,7 +268,7 @@ test("codificación: la firma del recibo y el resumen de cada posición se exige
   const sealing = (receipt) =>
     initialWith(newCase, {
       ...first,
-      receiptId: digest(receipt),
+      receiptId: digestOf(receipt),
       presentation: [receipt, ...disclosures].join("~"),
     });
   // Firma interior: el recibo cambia de texto, y la entrega declara el resumen del que lleva.

@@ -14,7 +14,6 @@ import {
   verifyJws,
 } from "./jws.mjs";
 import {
-  checkDeclaredSlots,
   checkReceiptProfile,
   positionNames,
   splitPresentation,
@@ -37,7 +36,7 @@ import {
  */
 export function readEnvelopeForDelivery(validators, bytes) {
   const envelope = readDocument(validators, "envelope", bytes);
-  if (envelope.v === 2 && typeof envelope.delivery === "string") {
+  if (envelope.v === 2) {
     const declared = declaredVersion(envelope.delivery);
     check(declared === undefined || declared === 2, "E_SCHEMA");
   }
@@ -78,7 +77,7 @@ const receiptProfile = (trust, version) => ({
 
 /**
  * Comprueba una entrega completa, en este orden: firma exterior, firma interior, referencia
- * del recibo, perfil, posiciones declaradas, revelaciones, SD-JWT y posiciones reveladas.
+ * del recibo, perfil, revelaciones, SD-JWT y posiciones, que han de ser las declaradas.
  * @param {DeliveryEnvelope} envelope
  * @param {Trust} trust Clave del sobre inicial de la cadena y contratos.
  * @returns {Promise<VerifiedDelivery>}
@@ -93,7 +92,6 @@ export async function verifyDelivery(envelope, trust) {
   check(receiptId === outer.receiptId, "E_RECEIPT_ID");
   const names = positionNames(claims.n);
   checkReceiptProfile(claims, names);
-  checkDeclaredSlots(outer.slots, claims.n);
   const disclosed = readDisclosures(disclosures, trust.validators);
   const payload = await resolvePresentation(outer.presentation, profile);
   const lines = linesOf(names, payload, disclosed);
