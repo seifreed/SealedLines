@@ -27,7 +27,12 @@ fn existing_directory_keeps_its_permissions() {
 
 #[test]
 fn relative_directory_is_rejected() {
-    assert!(file_sink(std::path::Path::new("relativo"), 2).is_err());
+    let refused = file_sink(std::path::Path::new("relativo"), 2).map(|_| ());
+    // Se rechaza por la ruta, antes de tocar el disco: no es un fallo de este.
+    assert_eq!(
+        refused.map_err(|error| error.kind()),
+        Err(std::io::ErrorKind::InvalidInput)
+    );
 }
 
 /// De la ruta del código solo queda el archivo, la escriba el sistema que
