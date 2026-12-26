@@ -26,6 +26,16 @@ pub(crate) const RECEIPT_LIMIT: usize = 256 * 1024;
 pub(crate) const DISCLOSURE_LIMIT: usize = 32 * 1024;
 /// Texto de un mensaje, en bytes.
 pub const TEXT_LIMIT: usize = 8192;
+/// El mismo texto escrito como cadena JSON, que es como viaja en su
+/// revelación, sin contar las comillas que lo encierran: una comilla, una
+/// barra inversa o un salto de línea ocupan ahí dos bytes, y cualquier otro
+/// carácter de control, seis. El doble del límite del texto es justo lo que
+/// ocupa uno de [`TEXT_LIMIT`] bytes hecho solo de comillas, barras o saltos:
+/// este límite solo descarta mensajes cargados de otros caracteres de
+/// control, y lo que admite cabe con margen en [`DISCLOSURE_LIMIT`]. Es una
+/// regla de quien emite; quien lee sigue admitiendo todo lo que cabe en una
+/// revelación.
+pub(crate) const ESCAPED_TEXT_LIMIT: usize = 2 * TEXT_LIMIT;
 /// Mensajes de un tramo o de un recibo.
 pub const LINE_LIMIT: usize = 256;
 
