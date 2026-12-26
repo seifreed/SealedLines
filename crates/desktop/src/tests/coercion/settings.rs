@@ -139,3 +139,40 @@ fn duress_setting_that_cannot_be_saved_is_a_write_failure() {
     assert_eq!(view.error, Some(Refusal::DuressWrite));
     assert_eq!(view.error_code, Some("DURESS_WRITE"));
 }
+
+/// Guardar la frase de coacción y quitarla se dicen, cada cosa con su aviso.
+#[test]
+fn duress_saved_and_cleared_are_said() {
+    let mut desk = Desk::disk();
+    assert!(
+        enter(&mut desk, DesktopMode::Source, REAL, true)
+            .error
+            .is_none()
+    );
+    let saved = desk.run(set(REAL, DURESS, DURESS));
+    assert_eq!(saved.notice, Some(Notice::DuressSaved));
+    let cleared = desk.run(Action::ClearDuress {});
+    assert_eq!(cleared.notice, Some(Notice::DuressCleared));
+}
+
+/// Quitada la frase de coacción deja de serlo: ya no abre nada, y no
+/// destruye el almacén, que sigue abriéndose con su frase.
+#[test]
+fn cleared_duress_phrase_no_longer_opens_or_destroys_anything() {
+    let mut desk = Desk::disk();
+    assert!(
+        enter(&mut desk, DesktopMode::Source, REAL, true)
+            .error
+            .is_none()
+    );
+    desk.run(set(REAL, DURESS, DURESS));
+    desk.run(Action::ClearDuress {});
+    desk.run(Action::Lock {});
+    let refused = enter(&mut desk, DesktopMode::Source, DURESS, false);
+    assert_eq!(refused.error, Some(Refusal::VaultUnopenable));
+    assert!(refused.locked);
+    assert_eq!(
+        enter(&mut desk, DesktopMode::Source, REAL, false).error,
+        None
+    );
+}
