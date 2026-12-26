@@ -47,6 +47,11 @@ fn cancelled_save_of_a_grant_keeps_the_request_under_review() {
     assert_eq!(issued[0]["purpose"], "grant");
     let (before, after) = (preview_of(&shown), preview_of(&cancelled));
     assert_ne!(after.id, ticket, "el identificador anterior ya se gastó");
+    assert_eq!(
+        after.id.len(),
+        ticket.len(),
+        "un identificador como el anterior"
+    );
     assert_eq!(after.purpose, Purpose::Grant);
     assert_eq!(after.receipt_id, before.receipt_id);
     assert_eq!(after.positions, before.positions);

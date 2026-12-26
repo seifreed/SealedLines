@@ -11,6 +11,28 @@ pub(super) fn frame_action(matrix: &Matrix) -> Action {
         luma: BASE64_STANDARD.encode(luma),
     })
 }
+/// Imagen de cámara sintética con los códigos de dos tramas, uno al lado
+/// del otro, como cuando la cámara ve dos pantallas a la vez.
+pub(super) fn two_codes(left: &Matrix, right: &Matrix) -> Action {
+    use base64::{Engine, prelude::BASE64_STANDARD};
+    let render = |matrix| sealedlines_protocol::test_support::render(matrix, 4, 24).unwrap();
+    let ((left_width, left_height, left), (right_width, right_height, right)) =
+        (render(left), render(right));
+    let (width, height) = (left_width + right_width, left_height.max(right_height));
+    let mut luma = vec![u8::MAX; width * height];
+    for (row, line) in left.chunks(left_width).enumerate() {
+        luma[row * width..row * width + left_width].copy_from_slice(line);
+    }
+    for (row, line) in right.chunks(right_width).enumerate() {
+        let start = row * width + left_width;
+        luma[start..start + right_width].copy_from_slice(line);
+    }
+    Action::ScanFrame(ScanFrame {
+        width,
+        height,
+        luma: BASE64_STANDARD.encode(luma),
+    })
+}
 pub(super) fn blank_frame() -> Action {
     use base64::{Engine, prelude::BASE64_STANDARD};
     Action::ScanFrame(ScanFrame {

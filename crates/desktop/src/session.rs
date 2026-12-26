@@ -155,9 +155,10 @@ impl Controller {
         }
         Ok(())
     }
-    /// El almacén abierto, tras comprobar la inactividad.
+    /// El almacén abierto. Sin almacén contesta que está bloqueado; la
+    /// inactividad ya la miró la acción al empezar, o la respuesta a su
+    /// diálogo ([`Controller::require_open`]).
     pub(super) fn store(&mut self) -> Result<&mut OpenStore, Failure> {
-        self.require_open()?;
         self.session.vault.as_mut().ok_or_else(locked)
     }
     /// El índice del almacén abierto, del modo que sea.
@@ -179,10 +180,7 @@ impl Controller {
         Ok(self.issuing()?.0)
     }
     /// Lo que hace falta para emitir: los puertos de la fuente y el trabajo
-    /// previo del que sale el borrador. Como los demás puertos de
-    /// intercambio, no vuelve a mirar la inactividad: a ellos solo se llega
-    /// desde una acción o desde la respuesta a un diálogo, que ya la miraron;
-    /// sin almacén abierto contestan que está bloqueado.
+    /// previo del que sale el borrador.
     pub(super) fn issuing(
         &mut self,
     ) -> Result<(Exchange<'_, dyn SourceStore + '_>, &mut Drafting), Failure> {

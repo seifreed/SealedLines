@@ -47,6 +47,36 @@ fn diag_opened_request_issues_a_grant_ticket() {
     assert_eq!(issued[0]["level"], "DEBUG");
     let _ = preview_id(view);
 }
+/// Cada clase de vista consta con su palabra: la entrega inicial, la que se
+/// recibe y la salida que se repite.
+#[test]
+fn diag_each_kind_of_view_is_issued_with_its_own_purpose() {
+    let purpose_of = |events: &[Value]| {
+        let issued = named(events, "consent.ticket_issued");
+        assert_eq!(issued.len(), 1, "{events:?}");
+        issued[0]["purpose"].as_str().unwrap().to_owned()
+    };
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    desk.draft_of(&["Mensaje ficticio uno", "Mensaje ficticio dos"]);
+    let (_, events) = capture(|| {
+        desk.run(Action::PreviewInitial(PreviewInitial {
+            label: "Destino ficticio".into(),
+            slots: vec![1],
+        }))
+    });
+    assert_eq!(purpose_of(&events), "initial");
+    let (mut desk, requested) = Desk::with_request();
+    let case = desk.open(DesktopMode::Viewer, &requested);
+    let operation = case.operations[0].name.clone();
+    let (_, events) = capture(|| desk.run(Action::Retry(Retry { operation })));
+    assert_eq!(purpose_of(&events), "retry");
+    let (mut desk, granted) = Desk::with_grant();
+    desk.open(DesktopMode::Viewer, &granted);
+    desk.offer(granted.file.clone());
+    let (_, events) = capture(|| desk.run(pick_exchange()));
+    assert_eq!(purpose_of(&events), "delivery");
+}
+
 #[test]
 fn diag_decision_on_another_preview_is_rejected_as_mismatch() {
     let (mut desk, request) = source_with_request();

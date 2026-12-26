@@ -198,6 +198,20 @@ fn idle_lock_applies_while_the_dialog_is_open() {
     assert!(!file.exists());
 }
 
+/// Y también sin sondeo: si el plazo de inactividad vence con el diálogo
+/// abierto y nadie mira entretanto, es la propia respuesta la que encuentra
+/// la sesión vencida, la cierra y no escribe nada.
+#[test]
+fn answer_that_arrives_after_the_idle_limit_finds_the_session_closed() {
+    let (mut desk, ticket) = reviewed_draft();
+    let asking = ask(&mut desk, commit_to_file(ticket, None));
+    elapse(sealedlines_app::policy::IDLE_LIMIT + Duration::from_secs(1));
+    let file = desk.file("tarde.slines");
+    let view = desk.controller.resume(asking, Some(file.clone()));
+    assert_answered_locked(&desk, &view);
+    assert!(!file.exists());
+}
+
 /// El sondeo no retira la pregunta: la respuesta que llega después se
 /// aplica como si el controlador hubiera estado tomado.
 #[test]
