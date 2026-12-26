@@ -28,6 +28,31 @@ Cada versión de herramienta tiene una sola fuente, y las recetas la leen con `s
 
 Las herramientas de auditoría se instalan con su resolución compatible actual para evitar los paquetes retirados presentes en sus bloqueos de publicación. Las compilaciones y pruebas del **producto** siempre usan `--locked`. Consulta el soporte con `eol-cli products release rust latest --json` y `eol-cli products release nodejs latest --json`; las versiones de EOL no sustituyen las pruebas de compatibilidad.
 
+## Disco y memoria de las compilaciones
+
+`sh scripts/disk-budget.sh` mide la carpeta del proyecto con un solo recorrido (`du -k`) y la compara con su presupuesto. `sh scripts/functional.sh` (y con él `sh scripts/check.sh`) y `sh scripts/android.sh` lo llaman antes de compilar nada: si algo pasa de su tope, la etapa no empieza.
+
+| Qué se mide | Tope | Al pasarlo |
+| --- | ---: | --- |
+| La carpeta del proyecto entera, con `target`, `node_modules` y los worktrees de `.claude/worktrees` | 80 GiB | Falla (1) y lista las carpetas de compilación con su tamaño y su orden de limpieza |
+| Cada carpeta de compilación: `target`, `target/ios/DerivedData`, `node_modules`, `verify/node_modules`, `lint/node_modules`, `mobile/android/app/build`, `mobile/android/build` y `mobile/android/.gradle`, en la raíz y en cada worktree | 50 GiB | Falla (1) y dice cuál es, cuánto ocupa y qué orden la limpia |
+| Cada `target` | 15 GiB | Avisa y sigue (0) |
+
+Los tamaños son los de `du -sh`. El aviso está en 15 GiB porque una compilación limpia del espacio de trabajo ocupa unos 3 GiB y todos los destinos juntos (publicación, iOS, Android, Windows) no llegan a 8: el doble de eso ya es acumulación, y queda lejos del tope para limpiar sin prisa. Lanzado desde un worktree, el guion mide el proyecto que lo contiene, porque el tope de 80 GiB es de la carpeta entera. Una carpeta llamada `target` o `node_modules` en otro sitio solo cuenta en el total. En un runner de GitHub las carpetas son pequeñas y el guion solo imprime lo que ocupan. Los topes se pueden cambiar, en KiB, con `SEALEDLINES_DISK_PROJECT_KB`, `SEALEDLINES_DISK_BUILD_KB` y `SEALEDLINES_DISK_TARGET_WARN_KB`, y la carpeta medida con `SEALEDLINES_DISK_ROOT`; así lo prueban las pruebas de `scripts/disk-budget.test.mjs`, con carpetas de tamaño conocido.
+
+`target` crece sin techo porque Cargo crea unidades nuevas de los crates propios con cada combinación de perfil, características y paquetes pedidos (`-p x` frente a `--workspace`) y nunca borra las anteriores. Para recortarlo:
+
+```sh
+sh scripts/target-clean.sh --dry-run   # dice qué borraría
+sh scripts/target-clean.sh             # lo borra
+```
+
+Ejecuta `cargo clean --workspace`, que borra solo las unidades de los crates del espacio de trabajo y conserva las dependencias de terceros ya compiladas, y borra `target/llvm-cov-target`, que solo crean las medidas manuales con `cargo llvm-cov` y ningún guion lee. Después solo hay que recompilar los crates propios. Actúa sobre el `target` del árbol desde el que se lanza; no lo lances mientras otra compilación use esa carpeta.
+
+El perfil de desarrollo (`[profile.dev]` en `Cargo.toml`) compila con `debug = "line-tables-only"` y sin información de depuración en las dependencias: una compilación limpia ocupa un 29 % menos. Las trazas de un pánico conservan archivo y línea del código propio; para depurar con variables, `CARGO_PROFILE_DEV_DEBUG=true`. El perfil de publicación no cambia.
+
+Los guiones que llaman a `cargo` (`functional.sh`, `android.sh`, `windows-lint.sh`, `cargo-tools.sh`, `npm run package` y `npm run interop`) acotan los trabajos de compilación: si `CARGO_BUILD_JOBS` no viene dada, la fijan en 4 en un equipo de desarrollo y no la fijan en CI (`CI` con valor), donde Cargo usa los núcleos del runner. Un `rustc` o un enlazador de este proyecto llega a 0,9 GB y Cargo lanza por omisión uno por núcleo: con cuatro el máximo ronda 3,6 GB. El valor tiene una sola definición, `scripts/lib/cargo-jobs.mjs`; los guiones de shell la leen incluyendo `scripts/cargo-jobs.sh`. Una orden `cargo` escrita a mano no pasa por ahí: fija tú la variable.
+
 ## Escritorio
 
 ```sh
