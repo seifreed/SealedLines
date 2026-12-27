@@ -198,3 +198,20 @@ test("dos pares distintos no se confunden por cómo se escriben juntos sus selec
   ];
   assert.deepEqual(pairsOf(rules, contexts), [["p", "p"], ...contexts]);
 });
+
+test("una exención sin motivo hace fallar la superficie, sea de un selector o de una condición", () => {
+  assert.throws(
+    () => measureSurface(SHEET, { ...SURFACE, bare: [["video", ""]] }),
+    /Página: video consta sin motivo/,
+  );
+  const forced = "@media (forced-colors: active)";
+  assert.throws(
+    () => measureSurface(SHEET, { ...SURFACE, unmeasured: [[forced, ""]] }),
+    /Página: @media \(forced-colors: active\) consta sin motivo/,
+  );
+  assert.equal(
+    measureSurface(SHEET, { ...SURFACE, unmeasured: [[forced, "sin color"]] })
+      .length,
+    4,
+  );
+});

@@ -114,6 +114,9 @@ export function contrasts(rules, pairs) {
  * @returns {Result[]}
  */
 export function measureSurface(sheet, surface) {
+  // Una exención vale por su motivo: sin él no se sabe si sigue siendo cierta.
+  for (const [exempt, reason] of [...surface.bare, ...surface.unmeasured])
+    assert.ok(reason, `${surface.name}: ${exempt} consta sin motivo`);
   const bare = surface.bare.map(([selector]) => selector);
   const themed = surface.themes.flatMap((theme) => theme.conditions);
   const skipped = surface.unmeasured.map(([condition]) => condition);
