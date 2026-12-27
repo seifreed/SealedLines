@@ -24,8 +24,9 @@ export const builder =
    */
   (tag, className = "", text = "", children = []) => {
     const element = doc.createElement(tag);
+    // Una clase vacía dejaría escrito el atributo; un texto vacío no escribe nada.
     if (className) element.className = className;
-    if (text) element.textContent = text;
+    element.textContent = text;
     element.append(...children);
     return element;
   };

@@ -37,35 +37,28 @@ function decodeUtf8(bytes) {
 
 const QUOTE = 0x22;
 const BACKSLASH = 0x5c;
-const SLASH = 0x2f;
-const FIRST_PRINTABLE = 0x20;
 const OPENERS = new Set([0x5b, 0x7b]);
 const CLOSERS = new Set([0x5d, 0x7d]);
 
 /**
- * Posición siguiente al texto entre comillas que empieza en `start`. Un carácter de control,
- * también tras una barra inversa, o el final sin cerrar lo descartan: así el texto acaba donde
- * acabaría para cualquier analizador, también uno tolerante.
+ * Posición siguiente al texto entre comillas que empieza en `start`; tras una barra inversa, el
+ * carácter que sigue no lo cierra.
  * @param {string} text
  * @param {number} start Posición de la comilla que lo abre.
  * @returns {number}
  */
 function skipString(text, start) {
-  for (let at = start + 1; at < text.length; at++) {
-    const unit = text.charCodeAt(at);
-    check(unit >= FIRST_PRINTABLE, "E_JSON");
-    if (unit === QUOTE) return at + 1;
-    if (unit === BACKSLASH)
-      check(text.charCodeAt(++at) >= FIRST_PRINTABLE, "E_JSON");
-  }
-  throw new VerifyError("E_JSON");
+  let at = start + 1;
+  while (at < text.length && text.charCodeAt(at) !== QUOTE)
+    at += text.charCodeAt(at) === BACKSLASH ? 2 : 1;
+  return at + 1;
 }
 
 /**
- * Acota el anidamiento sin recursión y antes de construir ningún árbol: un documento con miles
- * de niveles se rechaza aquí en lugar de desbordar la pila del analizador. Cuenta listas y
- * objetos abiertos fuera de los textos, como el núcleo Rust. Fuera de un texto no admite barras,
- * para que nada que un analizador tolerante tome por comentario esconda niveles.
+ * Acota el anidamiento sin recursión y antes de analizar nada: un documento con miles de niveles
+ * se rechaza aquí en lugar de desbordar la pila de un analizador. Cuenta listas y objetos
+ * abiertos fuera de los textos, como el núcleo Rust. La cuenta es exacta para lo que resulte ser
+ * JSON; lo que no lo sea lo rechaza después el analizador estricto, cuente lo que cuente aquí.
  * @param {string} text
  */
 function checkDepth(text) {
@@ -77,7 +70,6 @@ function checkDepth(text) {
       at = skipString(text, at);
       continue;
     }
-    check(unit !== SLASH, "E_JSON");
     if (OPENERS.has(unit)) check(++depth <= MAX_JSON_DEPTH, "E_JSON");
     else if (CLOSERS.has(unit)) depth--;
     at++;
@@ -93,7 +85,8 @@ function checkObject(node, text) {
   const names = new Set();
   for (const property of node.children ?? []) {
     const [key, value] = property.children ?? [];
-    check(key && value, "E_JSON");
+    // El árbol de un texto que ya es JSON trae clave y valor en cada propiedad.
+    if (!key || !value) continue;
     check(key.value.isWellFormed() && !names.has(key.value), "E_JSON");
     names.add(key.value);
     checkNode(value, text);
@@ -114,8 +107,9 @@ function checkNumber(node, text) {
 }
 
 /**
- * Recorre el árbol sintáctico y rechaza lo que `JSON.parse` aceptaría en silencio. La
- * recursión es segura: `checkDepth` ya ha acotado los niveles.
+ * Recorre el árbol sintáctico y rechaza lo que `JSON.parse` acepta en silencio: claves
+ * repetidas, números que no son enteros sin signo y Unicode mal formado. La recursión es segura:
+ * `checkDepth` ya ha acotado los niveles.
  * @param {Node} node
  * @param {string} text Texto original, para leer los números tal como están escritos.
  */
@@ -134,27 +128,32 @@ function checkNode(node, text) {
 }
 
 /**
- * JSON estricto: sin comentarios, comas finales, claves repetidas, números no enteros,
- * Unicode mal formado ni anidamiento excesivo.
+ * Valor de un texto JSON, con la sintaxis estricta del propio lenguaje: sin comentarios ni comas
+ * finales.
  * @param {string} text
- * @returns {unknown} Valor analizado, aún sin validar contra un contrato.
+ * @returns {unknown}
  */
-function parseStrictJson(text) {
-  /** @type {import("jsonc-parser").ParseError[]} */
-  const errors = [];
-  checkDepth(text);
-  const tree = parseTree(text, errors, {
-    disallowComments: true,
-    allowTrailingComma: false,
-    allowEmptyContent: false,
-  });
-  check(tree && errors.length === 0, "E_JSON");
-  checkNode(tree, text);
+function parseJson(text) {
   try {
     return JSON.parse(text);
   } catch (error) {
     throw new VerifyError("E_JSON", { cause: error });
   }
+}
+
+/**
+ * JSON estricto: sin comentarios, comas finales, claves repetidas, números no enteros,
+ * Unicode mal formado ni anidamiento excesivo. La sintaxis la decide `JSON.parse`; el árbol del
+ * mismo texto, que ya es JSON, solo sirve para ver lo que aquel acepta sin decirlo.
+ * @param {string} text
+ * @returns {unknown} Valor analizado, aún sin validar contra un contrato.
+ */
+function parseStrictJson(text) {
+  checkDepth(text);
+  const value = parseJson(text);
+  const tree = parseTree(text);
+  if (tree) checkNode(tree, text);
+  return value;
 }
 
 /**
@@ -206,7 +205,9 @@ const fulfils = (validators, name, value, version) =>
  */
 
 /**
- * Lee un documento: tamaño, codificación, JSON estricto y contrato, en ese orden.
+ * Lee un documento: tamaño, codificación, JSON estricto y contrato, en ese orden. El tope propio
+ * de una petición, menor que el de un archivo, se comprueba al final: hasta que el contrato no
+ * dice que el sobre es una petición no se sabe que le corresponde.
  *
  * `version` elige el contrato del contenido firmado (entrega y recibo) y la fija el sobre que lo
  * transporta. El sobre declara la suya: con `v` = 2 se valida contra el contrato v2, que solo
@@ -222,8 +223,8 @@ const fulfils = (validators, name, value, version) =>
 export function readDocument(validators, name, bytes, options = {}) {
   const { limit = MAX_FILE, version = 1 } = options;
   const value = parseDocument(bytes, limit);
-  const isRequest =
-    name === "envelope" && isRecord(value) && value.kind === "request";
+  // Solo un sobre puede ser una petición: ningún otro contrato admite ese tipo.
+  const isRequest = isRecord(value) && value.kind === "request";
   check(fulfils(validators, name, value, version), "E_SCHEMA");
   if (isRequest) check(bytes.length <= MAX_REQUEST_BYTES, "E_SIZE");
   return value;

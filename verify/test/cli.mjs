@@ -11,7 +11,7 @@ import {
   copyFile,
   symlink,
 } from "node:fs/promises";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -23,6 +23,7 @@ import {
   VERIFY_DIR,
   withFlippedSignature,
 } from "./support.mjs";
+import { isMarked, written } from "./shown-text.mjs";
 
 /**
  * @import { SpawnSyncReturns } from "node:child_process"
@@ -84,7 +85,7 @@ async function withFiles(action) {
   }
 }
 test("CLI: resumen sin cuerpos ni alias por defecto, texto explícito, stderr vacío", () =>
-  withFiles(async ({ initial, request, grant }) => {
+  withFiles(async ({ initial, request, grant }, dir) => {
     const summary = runCli([initial]);
     assert.equal(summary.status, 0);
     assert.equal(summary.stderr, "");
@@ -124,6 +125,23 @@ test("CLI: resumen sin cuerpos ni alias por defecto, texto explícito, stderr va
       JSON.parse(matched.stdout).comparison,
       "identificador coincidente",
     );
+    // La referencia se coteja sin los blancos que la rodean, como en la página.
+    const pasted = runCli([initial, "--receipt-id", ` ${parsed.receipt_id}\n`]);
+    assert.equal(pasted.status, 0);
+    assert.equal(
+      JSON.parse(pasted.stdout).comparison,
+      "identificador coincidente",
+    );
+    // Un archivo que no cabe en una sola lectura llega entero: los blancos iniciales son JSON
+    // válido, y el recibo queda detrás de ellos.
+    const padded = join(dir, "con-blancos.slines");
+    await writeFile(
+      padded,
+      Buffer.concat([Buffer.alloc(200_000, 32), newCase.initial]),
+    );
+    const read = runCli([padded]);
+    assert.equal(read.status, 0);
+    assert.deepEqual(JSON.parse(read.stdout), parsed);
     const help = runCli(["--help"]);
     assert.equal(help.status, 0);
     assert.equal(help.stdout, USAGE);
@@ -148,8 +166,13 @@ test("CLI: cada fallo sale con código, índice de archivo y nada más", () =>
     const big = join(dir, "grande.slines");
     await writeFile(big, Buffer.alloc(12 * 1024 * 1024 + 1, 32));
     rejected(runCli([big]), "E_SIZE", 1);
+    // Justo en el límite se lee entero: lo que falla ya no es el tamaño.
+    await writeFile(big, Buffer.alloc(12 * 1024 * 1024, 32));
+    rejected(runCli([big]), "E_JSON", 1);
     await writeFile(big, "");
     rejected(runCli([big]), "E_SIZE", 1);
+    // Solo blancos alrededor de la referencia no son una referencia: no coincide con ninguna.
+    rejected(runCli([initial, "--receipt-id", " "]), "E_RECEIPT_MISMATCH", 1);
     // Un anidamiento que desbordaría la pila es un archivo no válido, no un fallo interno.
     const deep = join(dir, "anidado.slines");
     await writeFile(deep, "[".repeat(100_000));
@@ -217,27 +240,17 @@ test("CLI: los errores de uso muestran la línea de uso y salen con 2", () =>
     usage(runCli([initial, "--receipt-id", "--help"]));
     usage(runCli([initial, "--receipt-id", "--receipt-id"]));
     usage(runCli(["--receipt-id", "--show-text", initial]));
+    // Una opción desconocida no se toma por un archivo, tampoco si con ella salen tres.
+    usage(runCli([initial, request, "--opcion-desconocida"]));
+    usage(runCli(["--opcion-desconocida"]));
     // Un uso incorrecto no llega a abrir archivos ni menciona el argumento.
     usage(runCli([join(dir, "no-existe.slines"), "--SECRETO_EN_ARGV"]));
   }));
 // Lo que alteraría un terminal es lo que señalan los cuatro verificadores: la lista cerrada de
-// `contracts/shown-text.json`, que `test/display.mjs` compara punto a punto con el producto. Aquí
-// se lee del contrato, sin otra copia. El tabulador no está en ella porque compone el texto, pero
-// en la salida va como escape de JSON: suelto tampoco debe aparecer.
-/** @type {{ marked: string[] }} */
-const SHOWN_TEXT = JSON.parse(
-  readFileSync(new URL("../contracts/shown-text.json", VERIFY_DIR), "utf8"),
-);
-const HEXADECIMAL = 16;
+// `contracts/shown-text.json`, que `test/display.mjs` compara punto a punto con el producto. El
+// tabulador no está en ella porque compone el texto, pero en la salida va como escape de JSON:
+// suelto tampoco debe aparecer.
 const TAB = 0x09;
-/** @type {[first: number, last: number][]} */
-const MARKED_RANGES = SHOWN_TEXT.marked.map((written) => {
-  const [first = "", last = first] = written.split("-");
-  return [
-    Number.parseInt(first.slice("U+".length), HEXADECIMAL),
-    Number.parseInt(last.slice("U+".length), HEXADECIMAL),
-  ];
-});
 /**
  * Caracteres de una salida que alterarían un terminal, escritos como `U+XXXX`.
  * @param {string} output
@@ -246,12 +259,8 @@ const MARKED_RANGES = SHOWN_TEXT.marked.map((written) => {
 const terminalUnsafe = (output) =>
   [...output]
     .map((character) => character.codePointAt(0) ?? 0)
-    .filter(
-      (point) =>
-        point === TAB ||
-        MARKED_RANGES.some(([first, last]) => point >= first && point <= last),
-    )
-    .map((point) => `U+${point.toString(HEXADECIMAL).toUpperCase()}`);
+    .filter((point) => point === TAB || isMarked(point))
+    .map(written);
 test("CLI: --show-text nombra lo que alteraría un terminal y conserva el resto del texto", async () => {
   const text =
     "a\u001b[31mb\u009b2Jc\u202ed\u2028e\u007ff\u2029g\u0085h\u2066i\u2069j\ufeffk\u200fl\u200bm\u2060n\to\np";
@@ -278,28 +287,36 @@ test("CLI: --show-text nombra lo que alteraría un terminal y conserva el resto 
     await rm(dir, { recursive: true });
   }
 });
+/**
+ * Copia temporal de los módulos del verificador, sin `schemas/` al lado; el repositorio no se toca.
+ * @param {string} target Carpeta de la copia.
+ * @param {boolean} dependencies Enlazar las bibliotecas instaladas.
+ */
+async function copyOfVerifier(target, dependencies) {
+  const productionModules = (await readdir(VERIFY_DIR)).filter(
+    (name) => name.endsWith(".mjs") && !name.endsWith(".test.mjs"),
+  );
+  await mkdir(target, { recursive: true });
+  for (const name of productionModules)
+    await copyFile(new URL(name, VERIFY_DIR), join(target, name));
+  if (!dependencies) return;
+  const local = fileURLToPath(new URL("node_modules", VERIFY_DIR));
+  await symlink(
+    existsSync(join(local, "ajv"))
+      ? local
+      : fileURLToPath(new URL("../node_modules", VERIFY_DIR)),
+    join(target, "node_modules"),
+    "junction",
+  );
+}
+
 test("CLI: sin schemas/ o sin dependencias informa con código, sin traza ni rutas", async () => {
   const dir = await mkdtemp(join(tmpdir(), "sealedlines-verify-test-"));
   try {
-    // Copia temporal del verificador sin `schemas/` al lado; el repositorio no se toca.
-    const productionModules = (await readdir(VERIFY_DIR)).filter(
-      (name) => name.endsWith(".mjs") && !name.endsWith(".test.mjs"),
-    );
     const copy = join(dir, "sin-esquemas", "verify");
     const bare = join(dir, "sin-dependencias", "verify");
-    for (const target of [copy, bare]) {
-      await mkdir(target, { recursive: true });
-      for (const name of productionModules)
-        await copyFile(new URL(name, VERIFY_DIR), join(target, name));
-    }
-    const local = fileURLToPath(new URL("node_modules", VERIFY_DIR));
-    await symlink(
-      existsSync(join(local, "ajv"))
-        ? local
-        : fileURLToPath(new URL("../node_modules", VERIFY_DIR)),
-      join(copy, "node_modules"),
-      "junction",
-    );
+    await copyOfVerifier(copy, true);
+    await copyOfVerifier(bare, false);
     const input = join(dir, "initial.slines");
     await writeFile(input, newCase.initial);
     /** @type {[target: string, code: ErrorCode][]} */
@@ -313,6 +330,28 @@ test("CLI: sin schemas/ o sin dependencias informa con código, sin traza ni rut
       // Los errores de uso y la ayuda no dependen de esquemas ni de bibliotecas.
       usage(runCli([], join(target, "cli.mjs")));
       assert.equal(runCli(["--help"], join(target, "cli.mjs")).status, 0);
+    }
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+});
+test("CLI: un verificador que no carga por otro motivo es un fallo interno, no dependencias que falten", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "sealedlines-verify-test-"));
+  try {
+    const input = join(dir, "initial.slines");
+    await writeFile(input, newCase.initial);
+    // Lo que puede fallar al cargar un módulo: un error con otro código, uno sin código y un
+    // texto que no es JavaScript.
+    const broken = [
+      'throw Object.assign(new Error("RUTA_PRIVADA"), { code: "ERR_OTRO" });',
+      'throw new Error("RUTA_PRIVADA");',
+      "esto no es JavaScript",
+    ];
+    for (const [i, source] of broken.entries()) {
+      const target = join(dir, `roto-${i}`, "verify");
+      await copyOfVerifier(target, true);
+      await writeFile(join(target, "verify.mjs"), source);
+      rejected(runCli([input], join(target, "cli.mjs")), "E_INTERNAL");
     }
   } finally {
     await rm(dir, { recursive: true });

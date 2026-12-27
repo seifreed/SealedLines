@@ -73,7 +73,7 @@ function verdict(make, kind, title, text) {
  * @param {ChainResult} result
  */
 function details(make, texts, result) {
-  const match = result.comparison === "identificador coincidente";
+  const match = result.comparison === "matched";
   /** @type {[name: string, value: (HTMLElement | string)[]][]} */
   const rows = [
     [texts.format, [String(result.format)]],
@@ -112,7 +112,7 @@ function entry(make, texts, group, show) {
   }
   const position = fill(texts.position, { n: group.position });
   const label = show ? texts.revealed : texts.hiddenUntilShown;
-  const item = make("li", "revealed", "", [
+  const item = make("li", "", "", [
     make("span", "position", `${position} · ${label}`),
   ]);
   item.dataset.position = String(group.position);
@@ -211,7 +211,8 @@ export function failureView(make, texts, code, file) {
   box.setAttribute("role", "alert");
   box.dataset.code = code;
   box.append(make("p", "", texts.errors[code]));
-  const name = file === null ? undefined : texts.files[file - 1];
+  // Sin archivo responsable no hay posición que nombrar: ninguna es la anterior a la primera.
+  const name = texts.files[Number(file) - 1];
   const where = name ? ` · ${fill(texts.errorFile, { file: name })}` : "";
   box.append(
     make("p", "code", `${fill(texts.errorCode, { code })}${where}`),

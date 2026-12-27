@@ -133,11 +133,17 @@
  */
 
 /**
+ * Cotejo de la referencia del recibo con la recibida por otro canal: `pending` si no se aportó
+ * ninguna, `matched` si se aportó y coincide. Una que no coincide no da resultado: es un rechazo.
+ * @typedef {"pending" | "matched"} Comparison
+ */
+
+/**
  * Resultado de `verifyChain`.
  * @typedef {object} ChainResult
  * @property {FormatVersion} format
  * @property {string} receipt_id
- * @property {"pendiente" | "identificador coincidente"} comparison
+ * @property {Comparison} comparison
  * @property {Line[]} lines
  */
 

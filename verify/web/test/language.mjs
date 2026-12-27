@@ -1,15 +1,8 @@
-// Idiomas de la página: los siete de la aplicación, con las mismas claves, elegidos por lo que
-// prefiere el navegador o con el selector, y sin guardar nada.
+// Idiomas en la página construida: se abre en el que prefiere el navegador, se cambia con el
+// selector y no guarda nada. Los catálogos y la elección del idioma se prueban en `texts.mjs`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CODES } from "../../errors.mjs";
-import {
-  DEFAULT_LANGUAGE,
-  LANGUAGES,
-  LANGUAGE_NAMES,
-  TEXTS,
-  preferredLanguage,
-} from "../texts.mjs";
+import { LANGUAGES, LANGUAGE_NAMES, TEXTS } from "../texts.mjs";
 import { NOT_A_RECEIPT, example, html } from "./built.mjs";
 import {
   check,
@@ -22,26 +15,6 @@ import {
 
 /** @import { Language } from "../texts.mjs" */
 
-const MARKER = /\{\w+\}/g;
-/** Idiomas de la aplicación (`ui/src/i18n/locales.ts`), en su orden. */
-const APPLICATION = ["es", "en", "ca", "ca-valencia", "eu", "gl", "oc-aranes"];
-
-/**
- * Cada texto de un catálogo con su ruta: `errors.E_JSON`, `files.0`, `title`…
- * @param {object} catalog
- * @param {string} [prefix]
- * @returns {[path: string, text: string][]}
- */
-const entries = (catalog, prefix = "") =>
-  Object.entries(catalog).flatMap(([key, value]) =>
-    typeof value === "string"
-      ? [[`${prefix}${key}`, value]]
-      : entries(value, `${prefix}${key}.`),
-  );
-
-/** @param {string} text */
-const markers = (text) => (text.match(MARKER) ?? []).sort();
-
 /**
  * Elige un idioma en el selector de la página.
  * @param {Window & typeof globalThis} window
@@ -52,55 +25,6 @@ function select(window, language) {
   selector.value = language;
   selector.dispatchEvent(new window.Event("change"));
 }
-
-test("idiomas: los siete de la aplicación, con las mismas claves y los mismos marcadores", () => {
-  assert.deepEqual([...LANGUAGES], APPLICATION);
-  assert.deepEqual(Object.keys(TEXTS), APPLICATION);
-  assert.deepEqual(Object.keys(LANGUAGE_NAMES), APPLICATION);
-  const reference = entries(TEXTS.es);
-  assert.deepEqual(Object.keys(TEXTS.es.errors), [...CODES]);
-  assert.equal(TEXTS.es.files.length, 3);
-  for (const language of LANGUAGES) {
-    const catalog = entries(TEXTS[language]);
-    assert.deepEqual(
-      catalog.map(([path]) => path),
-      reference.map(([path]) => path),
-      language,
-    );
-    for (const [i, [path, text]] of catalog.entries()) {
-      assert.notEqual(text.trim(), "", `${language}: ${path}`);
-      assert.deepEqual(
-        markers(text),
-        markers(reference[i]?.[1] ?? ""),
-        `${language}: ${path}`,
-      );
-    }
-  }
-  // Ningún catálogo es una copia de otro: cada idioma tiene su texto de alcance.
-  const scopes = new Set(LANGUAGES.map((language) => TEXTS[language].scope));
-  assert.equal(scopes.size, LANGUAGES.length);
-  for (const language of LANGUAGES)
-    assert.match(TEXTS[language].scope, /WhatsApp/, language);
-});
-
-test("idiomas: el inicial es el primero de la página entre los que prefiere el navegador", () => {
-  /** @type {[preferred: string[], language: Language][]} */
-  const cases = [
-    [["es-ES", "en"], "es"],
-    [["en-GB"], "en"],
-    [["fr-FR", "ca"], "ca"],
-    [["ca-ES-valencia", "ca"], "ca-valencia"],
-    [["ca-valencia"], "ca-valencia"],
-    [["eu"], "eu"],
-    [["gl-ES"], "gl"],
-    [["oc"], "oc-aranes"],
-    [["oc-ES-aranes"], "oc-aranes"],
-    [["fr", "de-DE"], DEFAULT_LANGUAGE],
-    [[], DEFAULT_LANGUAGE],
-  ];
-  for (const [preferred, language] of cases)
-    assert.equal(preferredLanguage(preferred), language, preferred.join());
-});
 
 test("página: se abre en el idioma del navegador y lo declara en `lang`", async () => {
   const initial = await example("interop-v2/01-inicial");
@@ -118,6 +42,14 @@ test("página: se abre en el idioma del navegador y lo declara en `lang`", async
       assert.deepEqual(
         [...selector.options].map((option) => [option.value, option.lang]),
         LANGUAGES.map((code) => [code, code]),
+      );
+      assert.deepEqual(
+        [...selector.options].map((option) => option.textContent),
+        Object.values(LANGUAGE_NAMES),
+      );
+      assert.equal(
+        selector.options[0]?.outerHTML,
+        '<option value="es" lang="es">Castellano</option>',
       );
       const result = await check(window, [initial]);
       assert.equal(result.verdict, "valid");
@@ -162,6 +94,22 @@ test("página: cambiar de idioma traduce también el veredicto, sin volver a com
     select(window, "gl");
     assert.ok(result.textContent.includes(TEXTS.gl.errors.E_JSON));
     assert.ok(result.textContent.includes(TEXTS.gl.files[0] ?? ""));
+  } finally {
+    window.close();
+  }
+});
+
+test("página: un selector que no nombra un idioma de la página deja el que había", () => {
+  const window = openPage(html, { languages: ["gl"] });
+  try {
+    const { document } = window;
+    const selector = one(document, "#language", window.HTMLSelectElement);
+    // Sin opción con ese valor, el selector se queda sin ninguna elegida.
+    selector.value = "fr";
+    selector.dispatchEvent(new window.Event("change"));
+    assert.equal(document.documentElement.lang, "gl");
+    assert.equal(document.title, TEXTS.gl.title);
+    assert.equal(selector.value, "gl");
   } finally {
     window.close();
   }

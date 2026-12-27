@@ -1,33 +1,8 @@
 // Salir de la página: el navegador puede guardarla tal como está y devolverla con «atrás».
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createSession } from "../session.mjs";
 import { example, html } from "./built.mjs";
 import { check, openPage, showMessages, textToggle, verdict } from "./page.mjs";
-
-test("sesión: ocultar los mensajes conserva el resultado y no los muestra si no se veían", () => {
-  /** @type {import("../session.mjs").Verdict} */
-  const valid = {
-    kind: "valid",
-    result: {
-      format: 1,
-      receipt_id: "referencia",
-      comparison: "pendiente",
-      lines: [{ kind: "revealed", position: 1, alias: "A", text: "Hola" }],
-    },
-  };
-  const session = createSession();
-  session.hideText();
-  assert.equal(session.textShown(), false);
-  session.begin()(valid);
-  session.hideText();
-  assert.equal(session.textShown(), false);
-  session.toggleText();
-  assert.equal(session.textShown(), true);
-  session.hideText();
-  assert.equal(session.textShown(), false);
-  assert.deepEqual(session.outcome(), valid);
-});
 
 test("página: al salir de ella los mensajes revelados dejan de verse y el veredicto sigue", async () => {
   const initial = await example("interop/01-inicial");

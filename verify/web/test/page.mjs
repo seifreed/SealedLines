@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { JSDOM } from "jsdom";
+import { JSDOM, VirtualConsole } from "jsdom";
 
 /** @import { Line } from "../../types.mjs" */
 
@@ -22,19 +22,83 @@ import { JSDOM } from "jsdom";
 
 const POLL_MS = 5;
 const POLL_LIMIT = 2000;
+/** Vueltas del bucle de eventos que se espera, como mucho, a que una página quede en reposo. */
+const IDLE_LIMIT = 100_000;
+
 /**
- * Espera tras la que una comprobación ya habría pintado su veredicto: en jsdom tarda decenas de
- * milisegundos. Sirve para afirmar que una comprobación descartada no llega a pintarse.
+ * Trabajo que cada página abierta tiene en curso fuera de su propio guion: operaciones de
+ * WebCrypto y lecturas de archivo. Es todo aquello por lo que espera una comprobación; lo demás
+ * son continuaciones suyas, que se agotan antes de la siguiente vuelta del bucle de eventos.
+ * También cuántos archivos ha llegado a leer.
+ * @type {WeakMap<object, { pending: number, reads: number }>}
  */
-const QUIET_MS = 400;
+const work = new WeakMap();
+
+/**
+ * Anota que la página espera por esa operación hasta que termine, bien o mal.
+ * @template T
+ * @param {object} window
+ * @param {Promise<T>} operation
+ * @returns {Promise<T>}
+ */
+function tracked(window, operation) {
+  const own = work.get(window);
+  assert.ok(own, "La página no se abrió con este arnés");
+  const finished = () => {
+    own.pending -= 1;
+  };
+  own.pending += 1;
+  operation.then(finished, finished);
+  return operation;
+}
+
+/**
+ * El WebCrypto de Node, anotando cada operación que la página le pide.
+ * @param {object} window
+ * @returns {typeof webcrypto.subtle}
+ */
+const trackedCrypto = (window) =>
+  new Proxy(webcrypto.subtle, {
+    get(subtle, name) {
+      const member = Reflect.get(subtle, name);
+      if (typeof member !== "function") return member;
+      return (/** @type {unknown[]} */ ...args) =>
+        tracked(window, Reflect.apply(member, subtle, args));
+    },
+  });
 export const SLOTS = /** @type {const} */ (["initial", "request", "grant"]);
+
+/**
+ * Lo que la página necesita del navegador y un navegador antiguo puede no traer.
+ * @typedef {"crypto" | "subtle" | "isWellFormed" | "arrayBuffer"} Capability
+ */
 
 /**
  * Cómo se abre la página.
  * @typedef {object} Browser
- * @property {boolean} [crypto] `false` la deja sin WebCrypto, como un navegador antiguo.
+ * @property {Capability} [lacks] Lo que al navegador le falta. jsdom no trae `crypto.subtle`:
+ *   se le presta el de Node salvo que sea eso lo que falta.
  * @property {string[]} [languages] Idiomas que prefiere el navegador, en orden.
+ * @property {unknown[]} [errors] Donde anotar los errores del guion en lugar de imprimirlos.
  */
+
+/**
+ * Deja la página sin una de las cosas que necesita.
+ * @param {Window & typeof globalThis} page
+ * @param {Capability | undefined} lacks
+ */
+function withhold(page, lacks) {
+  if (lacks !== "subtle")
+    Object.defineProperty(page.crypto, "subtle", {
+      value: trackedCrypto(page),
+    });
+  if (lacks === "crypto")
+    Object.defineProperty(page, "crypto", { value: undefined });
+  if (lacks === "isWellFormed")
+    Reflect.deleteProperty(page.String.prototype, "isWellFormed");
+  if (lacks === "arrayBuffer")
+    Reflect.deleteProperty(page.Blob.prototype, "arrayBuffer");
+}
 
 /**
  * Abre la página y ejecuta su guion. Por defecto, en un navegador en castellano.
@@ -42,19 +106,27 @@ export const SLOTS = /** @type {const} */ (["initial", "request", "grant"]);
  * @param {Browser} [browser]
  * @returns {Window & typeof globalThis}
  */
-export function openPage(html, { crypto = true, languages = ["es-ES"] } = {}) {
+export function openPage(html, { lacks, languages = ["es-ES"], errors } = {}) {
+  const virtualConsole = new VirtualConsole();
+  if (errors) virtualConsole.on("jsdomError", (error) => errors.push(error));
+  else virtualConsole.forwardTo(console);
   const { window } = new JSDOM(html, {
     runScripts: "dangerously",
+    virtualConsole,
     beforeParse(page) {
+      work.set(page, { pending: 0, reads: 0 });
       Object.defineProperty(page.navigator, "languages", { value: languages });
-      if (!crypto) return;
-      Object.defineProperty(page.crypto, "subtle", {
-        value: webcrypto.subtle,
-      });
+      withhold(page, lacks);
     },
   });
   return window;
 }
+
+/**
+ * Archivos que la página ha llegado a leer desde que se abrió.
+ * @param {Window & typeof globalThis} window
+ */
+export const reads = (window) => work.get(window)?.reads;
 
 /**
  * Abre la página como un navegador sin JavaScript: no ejecuta el guion y `noscript` se ve.
@@ -63,8 +135,86 @@ export function openPage(html, { crypto = true, languages = ["es-ES"] } = {}) {
  */
 export const openWithoutScript = (html) => new JSDOM(html).window;
 
-/** Deja pasar el tiempo en el que una comprobación en curso habría terminado. */
-export const quiet = () => sleep(QUIET_MS);
+/**
+ * Espera a que la página quede en reposo: sin ninguna operación de WebCrypto ni lectura de
+ * archivo en curso al empezar una vuelta del bucle de eventos. Una comprobación pedida antes ha
+ * terminado entonces del todo, se haya pintado su veredicto o se haya descartado. No depende del
+ * reloj: sirve para afirmar que una comprobación descartada no llega a pintarse.
+ * @param {Window & typeof globalThis} window
+ */
+export async function idle(window) {
+  const own = work.get(window);
+  assert.ok(own, "La página no se abrió con este arnés");
+  for (let turns = 0; turns < IDLE_LIMIT; turns++) {
+    await new Promise((resolve) => setImmediate(resolve));
+    if (own.pending === 0) return;
+  }
+  throw new Error("La página no llegó a quedar en reposo");
+}
+
+/**
+ * Archivo que la página puede leer, con su lectura anotada como trabajo en curso.
+ * @param {Window & typeof globalThis} window
+ * @param {Uint8Array<ArrayBuffer>} bytes
+ * @param {string} name
+ * @param {() => Promise<ArrayBuffer>} [read] Lectura, si no es la del propio archivo.
+ */
+function fileOf(window, bytes, name, read) {
+  const file = new window.File([bytes], name);
+  const own = work.get(window);
+  assert.ok(own, "La página no se abrió con este arnés");
+  const content = read ?? (() => window.Blob.prototype.arrayBuffer.call(file));
+  Object.defineProperty(file, "arrayBuffer", {
+    value() {
+      own.reads += 1;
+      return tracked(window, content());
+    },
+  });
+  return file;
+}
+
+/**
+ * Pone un archivo en una casilla y avisa a la página, como al elegirlo.
+ * @param {Window & typeof globalThis} window
+ * @param {(typeof SLOTS)[number]} slot
+ * @param {File[]} files
+ */
+function place(window, slot, files) {
+  const input = one(window.document, `#${slot}`, window.HTMLInputElement);
+  Object.defineProperty(input, "files", { value: files, configurable: true });
+  input.dispatchEvent(new window.Event("change"));
+}
+
+/**
+ * Elige en una casilla un archivo que el navegador no consigue leer.
+ * @param {Window & typeof globalThis} window
+ * @param {(typeof SLOTS)[number]} slot
+ */
+export const chooseUnreadable = (window, slot) =>
+  place(window, slot, [
+    fileOf(window, new Uint8Array(), `${slot}.slines`, () =>
+      Promise.reject(new Error("RUTA_PRIVADA")),
+    ),
+  ]);
+
+/**
+ * Elige en una casilla un archivo que dice tener ese tamaño, sin su contenido.
+ * @param {Window & typeof globalThis} window
+ * @param {(typeof SLOTS)[number]} slot
+ * @param {number} size
+ */
+export function chooseSized(window, slot, size) {
+  const file = fileOf(window, new Uint8Array(), `${slot}.slines`);
+  Object.defineProperty(file, "size", { value: size });
+  place(window, slot, [file]);
+}
+
+/**
+ * Deja una casilla sin archivo, como al cancelar el selector tras haber elegido uno.
+ * @param {Window & typeof globalThis} window
+ * @param {(typeof SLOTS)[number]} slot
+ */
+export const unchoose = (window, slot) => place(window, slot, []);
 
 /**
  * @template {Element} T
@@ -136,14 +286,8 @@ export function shown(window) {
  * @param {Uint8Array<ArrayBuffer>} bytes
  * @param {string} [name]
  */
-export function choose(window, slot, bytes, name = `${slot}.slines`) {
-  const input = one(window.document, `#${slot}`, window.HTMLInputElement);
-  Object.defineProperty(input, "files", {
-    value: [new window.File([bytes], name)],
-    configurable: true,
-  });
-  input.dispatchEvent(new window.Event("change"));
-}
+export const choose = (window, slot, bytes, name = `${slot}.slines`) =>
+  place(window, slot, [fileOf(window, bytes, name)]);
 
 /**
  * Suelta uno o varios archivos, con el mismo contenido, en la zona de la página.
@@ -154,7 +298,7 @@ export function choose(window, slot, bytes, name = `${slot}.slines`) {
 export function drop(window, bytes, ...names) {
   const event = new window.Event("drop", { bubbles: true, cancelable: true });
   Object.defineProperty(event, "dataTransfer", {
-    value: { files: names.map((name) => new window.File([bytes], name)) },
+    value: { files: names.map((name) => fileOf(window, bytes, name)) },
   });
   one(window.document, "#drop", window.HTMLElement).dispatchEvent(event);
 }
