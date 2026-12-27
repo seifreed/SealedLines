@@ -39,6 +39,16 @@ struct Rooms {
 /// Operación que un caso de uso pidió a la puerta en memoria.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GateCall {
+    /// Preguntar si hay un almacén del modo.
+    Exists(Mode),
+    /// Preparar la carpeta de los almacenes.
+    Prepare,
+    /// Probar una frase contra el almacén de un modo, sin abrirlo.
+    Opens(Mode),
+    /// Comparar una frase con la de coacción del modo.
+    GuardMatches(Mode),
+    /// Guardar una frase de coacción para el modo.
+    SetGuard(Mode),
     /// Crear el almacén de un modo.
     Create(Mode),
     /// Abrir el almacén de un modo.
@@ -56,7 +66,11 @@ pub enum GateCall {
 }
 
 /// Puerta de almacenes en memoria, uno por modo, con sus registros de guarda.
-/// Sus copias comparten el contenido.
+/// Sus copias comparten el contenido. Anota en su diario cada operación de
+/// sus puertos, también las que solo preguntan y las que fallan: «no pidió
+/// nada a la puerta» es un diario vacío, sin excepciones. Lo que la prueba
+/// mira por su cuenta va por [`Self::store`] y [`Self::guards`], que no son
+/// del puerto y no se anotan.
 #[derive(Clone, Default)]
 pub struct MemoryGate {
     rooms: Arc<Mutex<Rooms>>,
@@ -69,6 +83,14 @@ impl MemoryGate {
             .iter()
             .find(|(owner, _)| *owner == mode)
             .map(|(_, created)| created.store.clone())
+    }
+    /// La frase es la de coacción guardada para el modo, mirada por la
+    /// prueba: no es una operación del caso de uso y no consta en el diario.
+    pub fn guards(&self, mode: Mode, phrase: &str) -> bool {
+        locked(&self.rooms)
+            .guards
+            .iter()
+            .any(|(owner, guard)| *owner == mode && guard.as_str() == phrase)
     }
     /// Otra sesión abre, o suelta, el almacén de un modo: mientras lo tiene
     /// no se puede destruir.
@@ -102,9 +124,11 @@ impl MemoryGate {
 }
 impl StoreGate for MemoryGate {
     fn exists(&self, mode: Mode) -> bool {
+        self.note(GateCall::Exists(mode));
         self.store(mode).is_some()
     }
     fn prepare(&self) -> Result<(), DirectoryUnavailable> {
+        self.note(GateCall::Prepare);
         if locked(&self.rooms).refuse_prepare {
             return Err(DirectoryUnavailable);
         }
@@ -112,7 +136,7 @@ impl StoreGate for MemoryGate {
     }
     fn create(&self, mode: Mode, phrase: Phrase) -> Result<OpenStore, VaultError> {
         self.note(GateCall::Create(mode));
-        if self.exists(mode) {
+        if self.store(mode).is_some() {
             return Err(VaultError::Exists);
         }
         let store = MemoryStore::new(mode);
@@ -135,6 +159,7 @@ impl StoreGate for MemoryGate {
             .ok_or(VaultError::Open)
     }
     fn opens(&self, mode: Mode, phrase: &Phrase) -> bool {
+        self.note(GateCall::Opens(mode));
         locked(&self.rooms)
             .stores
             .iter()
@@ -159,22 +184,24 @@ impl StoreGate for MemoryGate {
 }
 impl DuressGuard for MemoryGate {
     fn guard_matches(&self, mode: Mode, phrase: &Phrase) -> bool {
-        locked(&self.rooms)
-            .guards
-            .iter()
-            .any(|(owner, guard)| *owner == mode && guard.as_str() == phrase.as_str())
+        self.note(GateCall::GuardMatches(mode));
+        self.guards(mode, phrase.as_str())
     }
     fn set_guard(&self, mode: Mode, phrase: Option<&Phrase>) -> Result<(), GuardUnsaved> {
         let mut rooms = locked(&self.rooms);
+        // El intento consta aunque la escritura falle.
+        rooms.journal.push(match phrase {
+            Some(_) => GateCall::SetGuard(mode),
+            None => GateCall::ClearGuard(mode),
+        });
         if rooms.refuse_guard {
             return Err(GuardUnsaved);
         }
         rooms.guards.retain(|(owner, _)| *owner != mode);
-        match phrase {
-            Some(phrase) => rooms
+        if let Some(phrase) = phrase {
+            rooms
                 .guards
-                .push((mode, Zeroizing::new(phrase.as_str().to_owned()))),
-            None => rooms.journal.push(GateCall::ClearGuard(mode)),
+                .push((mode, Zeroizing::new(phrase.as_str().to_owned())));
         }
         Ok(())
     }

@@ -214,8 +214,7 @@ struct DeviceCameraWithADeviceTests {
         let preview = try #require(camera.makePreview())
 
         #expect(preview === image)
-        #expect(asked.previewed.withLock { $0 } == [ObjectIdentifier(camera.session)])
-        #expect(camera.session === session)
+        #expect(asked.previewed.withLock { $0 } == [ObjectIdentifier(session)])
     }
 }
 

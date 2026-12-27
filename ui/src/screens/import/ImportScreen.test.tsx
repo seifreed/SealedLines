@@ -114,6 +114,31 @@ it("F01: la pregunta de fechas dice lo que hay en el archivo, marca lo elegido y
   expect(
     screen.queryByText("Hasta que elijas no se puede revisar ningún tramo."),
   ).toBeNull();
+  // Y al revés: cada botón dice si el orden vigente es el suyo.
+  await project(
+    openView(
+      importOf({ date_order: "day_month", date_question: [3, 4] }),
+      "source",
+    ),
+  );
+  await waitFor(() =>
+    expect(
+      screen
+        .getByRole("button", { name: "Día 3 del mes 4" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true"),
+  );
+  expect(
+    screen
+      .getByRole("button", { name: "Día 4 del mes 3" })
+      .getAttribute("aria-pressed"),
+  ).toBe("false");
+  await project(
+    openView(
+      importOf({ date_order: "month_day", date_question: [3, 4] }),
+      "source",
+    ),
+  );
   screen.getByText(
     "Las fechas se leen como mes/día/año: el propio archivo lo demuestra.",
   );

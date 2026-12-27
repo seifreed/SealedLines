@@ -5,16 +5,38 @@ use crate::limits::{ESCAPED_TEXT_LIMIT, TEXT_LIMIT};
 const JSON_QUOTES: usize = 2;
 
 /// Si un texto cabe en un mensaje emitido: en el límite del texto y, escrito
-/// como cadena JSON, en el de su revelación. Lo aplican por igual el
-/// importador, que no deja elegir el mensaje que no cabe, y la emisión, que
-/// lo rechaza como borrador: un texto que pasara lo primero y no lo segundo
-/// se firmaría en una revelación que nadie, ni quien la emite, puede leer.
-/// Lo escribe el mismo codificador que escribe la revelación, para medir lo
-/// que de verdad ocupa.
-pub(crate) fn text_fits(text: &str) -> bool {
+/// como cadena JSON, en el de su revelación. Un texto que pasara lo primero
+/// y no lo segundo se firmaría en una revelación que nadie, ni quien la
+/// emite, puede leer. Lo escribe el mismo codificador que escribe la
+/// revelación, para medir lo que de verdad ocupa.
+fn text_fits(text: &str) -> bool {
     text.len() <= TEXT_LIMIT
         && serde_json::to_string(text)
             .is_ok_and(|written| written.len() <= ESCAPED_TEXT_LIMIT + JSON_QUOTES)
+}
+
+/// Caracteres que ningún mensaje lleva: el nulo y el retorno de carro. El
+/// importador unifica antes los saltos de línea, así que un retorno de carro
+/// que quede no es un salto.
+const UNSHOWABLE: [char; 2] = ['\0', '\r'];
+
+/// Si un texto lleva un carácter que ningún mensaje puede llevar.
+pub(crate) fn has_unshowable(text: &str) -> bool {
+    text.contains(UNSHOWABLE)
+}
+
+/// Si un texto es un mensaje que se puede enseñar: tiene algo que ver y
+/// ningún carácter de los que un mensaje no lleva. Es la regla de quien lee
+/// una revelación, y la mitad de la de quien emite ([`text_is_message`]).
+pub(crate) fn text_shows(text: &str) -> bool {
+    !text.trim().is_empty() && !has_unshowable(text)
+}
+
+/// Si un texto puede emitirse como mensaje: se puede enseñar y cabe. La
+/// aplican por igual el importador, que no deja elegir el que no lo cumple,
+/// y la emisión, que lo rechaza como borrador.
+pub(crate) fn text_is_message(text: &str) -> bool {
+    text_shows(text) && text_fits(text)
 }
 
 /// Mensaje fijado por la fuente: alias del participante y texto. No conserva

@@ -53,11 +53,6 @@ final class DeviceCamera: Camera {
             ?? AVCaptureDevice.default(for: .video)).map { Device($0) }
     }
 
-    /// La sesión de captura de esta lectura.
-    var session: AVCaptureSession {
-        feed.session
-    }
-
     /// Vista con la imagen de esta cámara; `nil` si no hay cámara que enseñar.
     func makePreview() -> UIView? {
         device.map { $0.preview(feed.session) }

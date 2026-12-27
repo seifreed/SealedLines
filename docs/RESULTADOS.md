@@ -1,6 +1,6 @@
 # Resultados de evaluación
 
-Revisado el 23 de diciembre de 2026. Todos los datos de prueba son sintéticos.
+Revisado el 27 de diciembre de 2026. Todos los datos de prueba son sintéticos.
 
 Cómo leer este documento:
 
@@ -23,6 +23,14 @@ Cómo leer este documento:
 | Prueba con personas no técnicas                                | **Pendiente**: ninguna sesión de [PRUEBA-USUARIOS](PRUEBA-USUARIOS.md)                                                                                                                                    |
 | Importación de exportaciones de teléfonos reales               | **Pendiente**: solo muestras sintéticas                                                                                                                                                                   |
 | Lector de pantalla, suspensión física del equipo               | **Pendiente**                                                                                                                                                                                             |
+
+## Compilación de Verify para iOS
+
+El 27 de diciembre de 2026, `PATH="$HOME/.cargo/bin:$PATH" sh scripts/ios.sh --core` compiló el núcleo para iPhone ARM64 y simulador ARM64/x86_64; comprobó siete funciones exportadas por cada segmento. `xcrun swift-format lint --strict --recursive mobile/ios` no informó problemas y `xcodebuild build-for-testing -project mobile/ios/SealedLinesVerify.xcodeproj -scheme SealedLinesVerify -destination 'generic/platform=iOS Simulator' -derivedDataPath target/ios/DerivedData CODE_SIGNING_ALLOWED=NO` terminó con `TEST BUILD SUCCEEDED`. Este último comando compiló la aplicación y sus pruebas, pero no las ejecutó en un simulador. La ejecución con simulador sigue pendiente.
+
+## Android en emulador
+
+El 27 de diciembre de 2026, `PATH="$HOME/.cargo/bin:$PATH" ANDROID_SERIAL=emulator-5554 sh scripts/android.sh --lint --device` terminó con código 0 en un emulador Android API 35. Android Lint y las pruebas instrumentadas pasaron; se ejecutaron 89 pruebas y se omitió una prueba de selector de idioma porque el dispositivo no conserva la preferencia del sistema. Esto no comprueba un teléfono físico, cámara real, TalkBack ni firma de distribución.
 
 ## Control completo en macOS ARM64
 
@@ -52,6 +60,8 @@ Terminó con código 0. Resultado de esa ejecución, por etapa. No se copian aqu
 | `cargo machete`                                              | Sin dependencias sin uso                                                                                         |
 | `npm audit` (raíz, Verify y lint)                            | 0 vulnerabilidades en los tres                                                                                   |
 | Versiones npm                                                | Al día, salvo tres paquetes retenidos con motivo en la [decisión 0016](decisions/0016-lint-y-tipos-estrictos.md) |
+
+La auditoría de mutación 15 de la interfaz generó 5.504 cambios sobre sus módulos de producción. Tras repetir los plazos y medir `main.tsx` con la prueba de raíz aislada, quedaron 223 supervivientes justificados y ninguno pendiente. El alcance y las limitaciones están en la [decisión 0051](decisions/0051-la-interfaz-se-cierra-por-mutacion.md).
 
 Las pruebas Rust ignoradas son las que necesitan algo que el control no tiene, y `cargo test` las lista con su motivo: los dos ensayos cruzados (v1 y v2), que necesitan archivos emitidos en otras plataformas; la medición de tiempos de desbloqueo, que es manual; y la escritura de un archivo de intercambio en un volumen exFAT real.
 

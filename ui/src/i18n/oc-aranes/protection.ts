@@ -6,7 +6,7 @@ export const panic: Catalog["panic"] = {
   scope:
     "Que vas a destrusir es magasèms chifrats d'aguest dispositiu: expedients, claus de signatura, peticions e gessudes pendentes. Non cau cap era frasa d'accès.",
   warning:
-    "Non se pòt cap des.hèr e non i a cap de còpia. Que perderàs era possibilitat d'ampliar es liuraments que ja as hèt. Es fichèrs que ja an d'autes persones non s'esfacen cap.",
+    "Non se pòt cap des·hèr e non i a cap de còpia. Que perderàs era possibilitat d'ampliar es liuraments que ja as hèt. Es fichèrs que ja an d'autes persones non s'esfacen cap.",
   aftermath:
     "En acabar, era aplicacion que torne ara pantalha iniciau sense cap de messatge, coma acabada d'installar. Qu'ei un esfaçament rasonable, non cap forense: que pòden demorar còpies de seguretat, instantanèes deth sistèma o rèstes en disc.",
   understood: "Que compreni que s'esfaçarà entà tostemp.",
@@ -21,7 +21,7 @@ export const panic: Catalog["panic"] = {
 export const duress: Catalog["duress"] = {
   title: "Frasa de coaccion",
   purpose:
-    "Qu'ei ua dusau frasa entà quan quauquarrés t'obligue a daurir era aplicacion. Se l'escriues en desblocar aguest mòde en lòc dera tua, que se destrusissen es magasèms des dus mòdes e que se'n daurís un de uet, coma en ua installacion naua.",
+    "Qu'ei ua dusau frasa entà quan quauqu'un t'obligue a daurir era aplicacion. Se l'escriues en desblocar aguest mòde en lòc dera tua, que se destrusissen es magasèms des dus mòdes e que se'n daurís un de uet, coma en ua installacion naua.",
   warning:
     "Non i a cap d'avís ne de marcha endarrèr: qui l'escrigue, tanben tu per error, qu'ac esface tot. Non protegís cap dauant de qui ja a copiat eth magasèm o coneish era tua frasa reau.",
   secrecy:

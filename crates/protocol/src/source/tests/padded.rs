@@ -82,7 +82,8 @@ fn v2_issuance_pads_the_receipt_to_its_bucket() {
     let Padded { source, first, .. } = issued();
     assert_eq!(source.format_version(), 2);
     assert_eq!(source.receipt_positions(), 16);
-    assert!((1..=14).contains(&first));
+    // El desplazamiento de estas pruebas es fijo: cinco de relleno delante.
+    assert_eq!(first, 6);
 }
 
 #[test]

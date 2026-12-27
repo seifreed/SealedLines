@@ -128,38 +128,39 @@ export const ALLOWS = {
   // lector de pantalla.
   UI: {
     types: words(`
-  AccessibilityNotification AttributedString Binding CGFloat CGSize Color Configuration
+  AccessibilityNotification AttributedString CGFloat CGSize Color Configuration
   Context Divider Environment EnvironmentKey EnvironmentValues ForEach GeometryReader Group
   HStack Image LabeledContent NSAttributedString NSCoder NSMutableAttributedString
-  NSMutableParagraphStyle NSObject NSRange NSString Picker ProgressView ProposedViewSize
-  RoundedRectangle ScreenChanged ScrollView Selector State Text UIAccessibility UIApplication
-  UIButton UIColor UIConfigurationTextAttributesTransformer UIContentSizeCategory UIFont
-  UIFontMetrics UIMenu UIMenuElement UITextField UITextFieldDelegate UITextRange UITextView
-  UITraitCollection UIView UIViewRepresentable VStack View ViewBuilder ZStack
+  NSMutableParagraphStyle NSObject NSRange NSString ProgressView ProposedViewSize
+  RoundedRectangle ScreenChanged ScrollView Selector State SymbolConfiguration Text
+  UIAccessibility UIAction UIApplication UIButton UIColor UIConfigurationTextAttributesTransformer
+  UIContentSizeCategory UIFont UIFontMetrics UIImage UIMenu UIMenuElement UITextField
+  UITextFieldDelegate UITextRange UITextView UITraitCollection UIView UIViewRepresentable UTType
+  VStack View ViewBuilder ZStack
 `),
     functions: words(`
   max min select selectAll setContentCompressionResistancePriority
 `),
     members: words(`
   accessibilityAction accessibilityAddTraits accessibilityElement accessibilityHidden
-  accessibilityLabel accessibilityLanguage accessibilitySpeechLanguage addAttributes addTarget
+  accessibilityLabel accessibilityLanguage accessibilitySpeechLanguage accessibilityValue addAttributes addTarget
   adjustsFontForContentSizeCategory alignment asciiCapable aspectRatio autocapitalizationType
   autocorrectionType background backgroundColor baseBackgroundColor baseForegroundColor
   black bold borderStyle borderedProminent buttonSize callout clear
   clearButtonMode clipShape configuration coordinator dark data defaultLow delegate disabled
   dynamicTypeSize editingChanged environment escape fileImporter firstTextBaseline fit font
   foregroundColor foregroundStyle greatestFiniteMagnitude headline horizontal identifier
-  ignoresSafeArea infinity inlinePredictionType interactively intrinsicContentSize
-  isAccessibilitySize isEnabled
-  isFinite isHeader
+  ignoresSafeArea image imagePadding imagePlacement infinity inlinePredictionType interactively intrinsicContentSize
+  isAccessibilitySize isEnabled isFinite isHeader
   isImage keyboardType large leading lineFragmentPadding medium menu monospaced
-  monospacedSystemFont no onChange padding paragraphStyle pickerStyle post
-  preferredFont primaryActionTriggered red regular required resignFirstResponder returnKeyType
+  monospacedSystemFont no off on onChange padding paragraphStyle plain post
+  preferredFont preferredSymbolConfigurationForImage primaryActionTriggered red regular required resignFirstResponder returnKeyType
   roundedRect scaledFont scrollDismissesKeyboard secondary semibold
-  setContentCompressionResistancePriority setContentHuggingPriority size smartDashesType
-  smartInsertDeleteType smartQuotesType some speechSpellsOutCharacters spellCheckingType
-  standardEdit subheadline substring systemBackground tag tinted title2 title3
-  titleTextAttributesTransformer top userInterfaceStyle vertical weight
+  setContentCompressionResistancePriority setContentHuggingPriority showsMenuAsPrimaryAction size
+  small smartDashesType
+  smartInsertDeleteType smartQuotesType speechSpellsOutCharacters spellCheckingType
+  standardEdit subheadline substring systemBackground tinted title2 title3
+  titleTextAttributesTransformer top trailing userInterfaceStyle vertical weight
   whileEditing white writingToolsBehavior zero
 `),
   },

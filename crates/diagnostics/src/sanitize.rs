@@ -5,6 +5,7 @@ use serde_json::Value;
 pub(crate) const SAFE_FIELDS: &[&str] = &[
     "approve",
     "bytes",
+    "capped_lines",
     "command",
     "confirmed",
     "correlation_id",

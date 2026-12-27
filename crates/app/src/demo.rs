@@ -3,8 +3,8 @@
 //! No usa almacén ni archivos.
 use super::ports::Clock;
 use sealedlines_protocol::{
-    Decision, Entropy, Error, FrozenLine, SourceCase, ViewerCase, VisibleLine, altered_copy,
-    verify_initial,
+    Decision, Entropy, Error, FrozenLine, Requested, SourceCase, ViewerCase, VisibleLine,
+    altered_copy, verify_initial,
 };
 
 /// Mensaje del tramo que se entrega al principio y mensaje que el lector pide
@@ -101,18 +101,26 @@ enum Progress {
     /// Entrega inicial hecha; el lector aún puede pedir.
     Delivered,
     /// El lector pidió: esta petición espera la decisión de la fuente.
-    Requested(Vec<u8>),
-    /// Ampliación incorporada.
-    Granted,
+    Requested(Asked),
+    /// Ampliación incorporada: la que la fuente concedió. El ejemplo pide
+    /// una sola vez.
+    Granted(Vec<u8>),
+}
+
+/// Petición del lector ficticio: el sobre que el destinatario conserva y lo
+/// que pide, que es lo que la fuente revisa.
+#[derive(Clone)]
+struct Asked {
+    /// Bytes del sobre de la petición.
+    envelope: Vec<u8>,
+    /// Lo que pide.
+    request: Requested,
 }
 
 /// Estado del ejemplo ficticio: una fuente y un lector sintéticos en memoria.
 pub struct Demo {
     /// Entrega inicial: el ejemplo empieza con ella.
     initial: Vec<u8>,
-    /// Ampliación que la fuente concedió después, si ya lo hizo: el ejemplo
-    /// pide una sola vez.
-    grant: Option<Vec<u8>>,
     source: SourceCase,
     viewer: ViewerCase,
     progress: Progress,
@@ -189,7 +197,6 @@ impl Demo {
         let viewer = ViewerCase::open(verify_initial(&initial)?);
         Ok(Self {
             initial,
-            grant: None,
             source,
             viewer,
             progress: Progress::Delivered,
@@ -202,20 +209,24 @@ impl Demo {
         match self.progress {
             Progress::Delivered => Stage::Delivered,
             Progress::Requested(_) => Stage::Requested,
-            Progress::Granted => Stage::Granted,
+            Progress::Granted(_) => Stage::Granted,
         }
     }
     /// Entregas que la fuente ha emitido, en orden: la inicial y las
     /// ampliaciones.
     fn deliveries(&self) -> impl Iterator<Item = &Vec<u8>> {
-        std::iter::once(&self.initial).chain(&self.grant)
+        let grant = match &self.progress {
+            Progress::Granted(grant) => Some(grant),
+            Progress::Delivered | Progress::Requested(_) => None,
+        };
+        std::iter::once(&self.initial).chain(grant)
     }
     /// La petición del lector: la pendiente o, si no la hay, la última ya
     /// decidida.
     fn request(&self) -> Option<&Vec<u8>> {
         match &self.progress {
-            Progress::Requested(request) => Some(request),
-            Progress::Delivered | Progress::Granted => self.answered.as_ref(),
+            Progress::Requested(asked) => Some(&asked.envelope),
+            Progress::Delivered | Progress::Granted(_) => self.answered.as_ref(),
         }
     }
     /// Posiciones ya entregadas que la fuente ficticia tiene delante mientras
@@ -277,19 +288,20 @@ impl Demo {
     ) -> Result<Step, DemoError> {
         match &self.progress {
             Progress::Delivered => self.ask(tools),
-            Progress::Requested(request) => {
-                let request = request.clone();
-                self.answer(tools.clock, request, decision)
+            Progress::Requested(asked) => {
+                let asked = asked.clone();
+                self.answer(tools.clock, asked, decision)
             }
-            Progress::Granted => Ok(Step::Idle),
+            Progress::Granted(_) => Ok(Step::Idle),
         }
     }
     /// El lector pide el mensaje privado y la fuente ve lo que quedaría a la vista.
     fn ask(&mut self, tools: &mut Instruments<'_>) -> Result<Step, DemoError> {
         let requested = self.source.position_of(REQUESTED_MESSAGE);
-        let request = self.viewer.make_request(requested, tools.entropy)?;
+        let envelope = self.viewer.make_request(requested, tools.entropy)?;
+        let request = self.viewer.requested(requested)?;
         let preview = self.source.preview_request(&request, tools.clock.now())?;
-        self.progress = Progress::Requested(request);
+        self.progress = Progress::Requested(Asked { envelope, request });
         Ok(Step::Asked {
             lines: self.source.span_with(preview.cumulative()),
         })
@@ -303,21 +315,20 @@ impl Demo {
     fn answer(
         &mut self,
         clock: &dyn Clock,
-        request: Vec<u8>,
+        asked: Asked,
         decision: Decision,
     ) -> Result<Step, DemoError> {
-        let preview = self.source.preview_request(&request, clock.now())?;
+        let preview = self.source.preview_request(&asked.request, clock.now())?;
         let Decision::Approve { confirm_all } = decision else {
             self.source.deny(preview, clock.now())?;
-            self.answered = Some(request);
+            self.answered = Some(asked.envelope);
             self.progress = Progress::Delivered;
             return Ok(Step::Denied);
         };
         let grant = self.source.approve(preview, confirm_all, clock.now())?;
         self.viewer.incorporate(&grant.bytes)?;
-        self.grant = Some(grant.bytes);
-        self.answered = Some(request);
-        self.progress = Progress::Granted;
+        self.answered = Some(asked.envelope);
+        self.progress = Progress::Granted(grant.bytes);
         Ok(Step::Granted)
     }
     /// Presenta al lector ficticio una copia que debe rechazar. Su lectura
@@ -327,12 +338,12 @@ impl Demo {
         tools: &mut Instruments<'_>,
         forgery: Forgery,
     ) -> Result<(), DemoError> {
-        if self.stage() != Stage::Granted {
+        let Progress::Granted(grant) = &self.progress else {
             return Err(DemoError::NotGranted);
-        }
+        };
         let bytes = match forgery {
             Forgery::OtherReceipt => self.other_receipt(tools)?,
-            Forgery::Tampered => altered_copy(self.grant.as_ref().unwrap_or(&self.initial))?,
+            Forgery::Tampered => altered_copy(grant)?,
         };
         self.present(&bytes)
     }

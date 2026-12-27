@@ -86,8 +86,17 @@ fn padded_source_keeps_filler_out_of_its_span_and_private_in_its_receipt() {
     );
 }
 
-/// La biblioteca de SD-JWT pregunta al firmante su algoritmo: el del perfil.
+/// Lo que la fuente firma lleva en su cabecera el algoritmo del perfil,
+/// tanto la entrega como el recibo que viaja dentro.
 #[test]
-fn signer_declares_the_algorithm_of_the_profile() {
-    assert_eq!(source(1).signer.algorithm(), "ES256");
+fn signed_documents_declare_the_algorithm_of_the_profile() {
+    let initial = issue_initial(&mut source(1), &[1]);
+    let envelope: Value = serde_json::from_slice(&initial).unwrap();
+    let outer = envelope["delivery"].as_str().unwrap();
+    let (header, payload) = read_compact(outer).unwrap();
+    assert_eq!(header["alg"], "ES256");
+    let delivery: Value = serde_json::from_slice(&payload).unwrap();
+    let presentation = delivery["presentation"].as_str().unwrap();
+    let (header, _) = read_compact(presentation.split('~').next().unwrap()).unwrap();
+    assert_eq!(header["alg"], "ES256");
 }

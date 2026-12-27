@@ -11,8 +11,10 @@ import {
   requested,
   revealed,
   rowOf,
+  settled,
   show,
 } from "../test/harness";
+import { heldCore } from "../test/held";
 
 const cases = openView(casesOf({ can_import: true }), "source");
 const range = openView(
@@ -32,6 +34,8 @@ it("foco: al cambiar de pantalla va al título de la pantalla nueva, que no entr
   await waitFor(() => expect(document.activeElement).toBe(title()));
   expect(title().textContent).toBe("Confirma la interpretación");
   expect(title().tabIndex).toBe(-1);
+  // El titular de una pantalla no lleva el aspecto de un título menor.
+  expect(title().hasAttribute("class")).toBe(false);
   // También cuando el cambio lo trae el núcleo por su cuenta.
   await project(cases);
   expect(title().textContent).toBe("Tus expedientes");
@@ -45,9 +49,12 @@ it("foco: una actualización de la misma pantalla no lo mueve", async () => {
   await user.click(first);
   expect(document.activeElement).toBe(first);
   await project({ ...range, notice: { key: "vault_open" } });
-  await screen.findByText(
+  const notice = await screen.findByText(
     "Almacén abierto. La frase no tiene recuperación remota",
   );
+  // El aviso se anuncia sin interrumpir ni quitar el foco.
+  expect(notice.getAttribute("role")).toBe("status");
+  expect(notice.getAttribute("aria-live")).toBe("polite");
   expect(document.activeElement).toBe(first);
   // Una acción que deja la misma pantalla tampoco: el control la conserva.
   const change = screen.getByRole("button", { name: "Cambiar tramo" });
@@ -128,4 +135,67 @@ it("foco: al descubrir la vista va al título de la pantalla, que es la misma de
   fireEvent.focus(window);
   await waitFor(() => expect(document.activeElement).toBe(title()));
   expect(title().textContent).toBe("Confirma la interpretación");
+});
+
+it("foco: al arrancar no se le quita a nadie, y una actualización con el foco en el documento no lo lleva al título", async () => {
+  await show(cases);
+  // Llegar a la primera pantalla sí lo lleva al título; se suelta a mano.
+  title().blur();
+  expect(document.activeElement).toBe(document.body);
+  await project({ ...cases, notice: { key: "vault_open" } });
+  await screen.findByText(
+    "Almacén abierto. La frase no tiene recuperación remota",
+  );
+  expect(document.activeElement).toBe(document.body);
+});
+
+it("foco: si durante la acción la persona lo lleva a otro sitio, al terminar se queda donde lo puso", async () => {
+  await show(range);
+  const held = heldCore(range);
+  const change = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Cambiar tramo",
+  });
+  change.focus();
+  fireEvent.click(change);
+  await settled();
+  expect(held.inFlight()).toEqual(["review_page"]);
+  const elsewhere = screen.getByRole("combobox", { name: "Idioma" });
+  elsewhere.focus();
+  await held.answer("review_page", range);
+  expect(document.activeElement).toBe(elsewhere);
+});
+
+it("foco: si la pantalla se vuelve a pintar durante la acción, sigue sabiendo a quién devolvérselo", async () => {
+  await show(range);
+  const held = heldCore(range);
+  const change = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Cambiar tramo",
+  });
+  change.focus();
+  fireEvent.click(change);
+  await settled();
+  // El navegador se lo quita al deshabilitarlo, y después cambia el idioma.
+  change.blur();
+  fireEvent.change(screen.getByRole("combobox", { name: "Idioma" }), {
+    target: { value: "en" },
+  });
+  await held.answer("review_page", range);
+  expect(document.activeElement).toBe(change);
+});
+
+it("foco: tras descubrir la vista, la siguiente acción en la misma pantalla lo devuelve a su control y no al título", async () => {
+  await show(range);
+  fireEvent.blur(window);
+  fireEvent.focus(window);
+  await waitFor(() => expect(document.activeElement).toBe(title()));
+  const held = heldCore(range);
+  const change = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Cambiar tramo",
+  });
+  change.focus();
+  fireEvent.click(change);
+  await settled();
+  change.blur();
+  await held.answer("review_page", range);
+  expect(document.activeElement).toBe(change);
 });

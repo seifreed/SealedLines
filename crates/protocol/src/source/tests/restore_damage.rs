@@ -10,7 +10,7 @@ use super::*;
 const SALT: &str = "AAAAAAAAAAAAAAAAAAAAAA";
 
 /// Revelación escrita a mano de la declaración `name` con ese texto.
-fn disclosure(name: &str, text: &str) -> String {
+pub(super) fn disclosure(name: &str, text: &str) -> String {
     let content = json!([SALT, name, {"alias": "A", "text": text}]);
     BASE64_URL_SAFE_NO_PAD.encode(serde_json::to_vec(&content).unwrap())
 }
@@ -26,14 +26,20 @@ fn claim_of(disclosure: &str) -> String {
 /// cambiadas por `edit`; el recibo firmado queda como estaba.
 fn with_disclosures(source: &SourceCase, edit: impl Fn(&mut Vec<String>)) -> Vec<u8> {
     damaged(source, |snapshot| {
-        let full = snapshot["full"].as_str().unwrap().to_owned();
-        let mut parts = full.trim_end_matches('~').split('~').map(str::to_owned);
-        let receipt = parts.next().unwrap();
-        let mut disclosures: Vec<String> = parts.collect();
-        edit(&mut disclosures);
-        let tail: String = disclosures.iter().map(|d| format!("{d}~")).collect();
-        snapshot["full"] = format!("{receipt}~{tail}").into();
+        edit_issuance(snapshot, |_, disclosures| edit(disclosures));
     })
+}
+
+/// Cambia, en una instantánea, el recibo y las revelaciones de su emisión
+/// completa.
+pub(super) fn edit_issuance(snapshot: &mut Value, edit: impl Fn(&mut String, &mut Vec<String>)) {
+    let full = snapshot["full"].as_str().unwrap().to_owned();
+    let mut parts = full.trim_end_matches('~').split('~').map(str::to_owned);
+    let mut receipt = parts.next().unwrap();
+    let mut disclosures: Vec<String> = parts.collect();
+    edit(&mut receipt, &mut disclosures);
+    let tail: String = disclosures.iter().map(|d| format!("{d}~")).collect();
+    snapshot["full"] = format!("{receipt}~{tail}").into();
 }
 
 /// Fuente v2 de tres mensajes tras `offset` posiciones de relleno, con la

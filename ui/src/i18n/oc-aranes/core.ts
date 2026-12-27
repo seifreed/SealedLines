@@ -29,7 +29,7 @@ const notices: Catalog["core"]["notices"] = {
   scan_cancelled: "Lectura anullada. Era camèra que s'a barrat",
   scan_done: "Còdis liejuts. Era camèra que s'a barrat",
   duress_saved:
-    "Frasa de coaccion sauvada. Se quauquarrés t'obligue a daurir aguest mòde, escriu-la en lòc dera tua",
+    "Frasa de coaccion sauvada. Se quauqu'un t'obligue a daurir aguest mòde, escriu-la en lòc dera tua",
   duress_cleared: "Aguest mòde ja non a cap de frasa de coaccion",
   wipe_unfinished:
     "Que i a un esfaçament de panic sense completar: çò que demanères de destrusir que pòt seguir en aguest aparelh. Repetís er esfaçament",
@@ -138,9 +138,9 @@ const refusals: Catalog["core"]["refusals"] = {
     "Era frasa de coaccion que li cau èster diferenta dera frasa d'accès deth magasèm",
   duress_write: "Non s'a pogut sauvar eth cambi. Non s'a modificat arren",
   finish_draft:
-    "I a ua convèrsa o un borrador a mieges. Acaba-lo o descarta-lo abans de contunhar",
+    "I a ua convèrsa o un esbòs a mieges. Acaba-lo o descarta-lo abans de contunhar",
   destination_taken:
-    "Ja i a un fichèr damb aguest nòm e non se substituís. Sauva-lo damb un aute nòm o en ua auta carpeta. Non s'a sauvat arren",
+    "Ja i a un fichèr damb aguest nòm e non se substituís. Sauva-lo damb un aute nòm o en un aute dossièr. Non s'a sauvat arren",
 };
 
 const rejections: Catalog["core"]["rejections"] = {

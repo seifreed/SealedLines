@@ -36,6 +36,26 @@ it("núcleo: en castellano cada dato se escribe en su sitio y con su forma", () 
   expect(
     core.refusal({ key: "import_range", args: { max_messages: 256 } }),
   ).toBe("Elige un tramo continuo de 1 a 256 mensajes dentro del archivo");
+  // Una cantidad no es una posición: ni se rellena a dos cifras ni pierde los
+  // millares.
+  expect(
+    core.refusal({
+      key: "phrase_policy",
+      args: { min_chars: 8, max_bytes: 4096 },
+    }),
+  ).toBe("Revisa la frase y su confirmación (8 caracteres a 4 096 bytes)");
+  expect(
+    core.refusal({ key: "import_size", args: { max_mebibytes: 5 } }),
+  ).toContain("máximo de 5 MiB");
+  expect(core.refusal({ key: "import_range", args: { max_messages: 9 } })).toBe(
+    "Elige un tramo continuo de 1 a 9 mensajes dentro del archivo",
+  );
+  expect(
+    core.refusal({ key: "import_participants", args: { max_participants: 6 } }),
+  ).toContain("más de 6 participantes");
+  expect(core.refusal({ key: "import_count", args: { max_records: 9 } })).toBe(
+    "El archivo tiene más de 9 registros",
+  );
   expect(core.refusal({ key: "no_mode" })).toBe("Elige un modo");
   expect(core.rejection({ key: "controller_poisoned" })).toBe(
     "Reinicia la aplicación",

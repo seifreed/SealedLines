@@ -140,3 +140,13 @@ fn imp22_right_to_left_mark_at_an_edge_does_not_hide_a_marker() {
     assert!(session.records()[0].warnings.contains(&Warning::Edited));
     assert!(!session.records()[0].is_barrier());
 }
+
+/// El marcador se busca en la primera línea del cuerpo, tenga las que tenga
+/// detrás.
+#[test]
+fn imp22_marker_on_the_first_line_is_a_barrier_however_many_follow() {
+    let text = "21/12/26, 9:15 - Iris: <Multimedia omitido>\nsegunda\ntercera";
+    assert!(parse(text).records()[0].is_barrier());
+    let text = "21/12/26, 9:15 - Iris: primera\nsegunda\n<Multimedia omitido>";
+    assert!(!parse(text).records()[0].is_barrier());
+}

@@ -22,6 +22,9 @@ pub struct Config {
     pub directory: Option<PathBuf>,
     /// Archivos diarios que se conservan.
     pub max_files: usize,
+    /// Bytes que admite el archivo de un día: al alcanzarlos deja de
+    /// escribirse hasta el día siguiente, y lo que no entra se cuenta.
+    pub max_file_bytes: u64,
     /// Eventos por segundo admitidos desde un mismo punto del código.
     pub burst: u32,
     /// Entorno que acompaña a cada evento.
@@ -41,6 +44,11 @@ const DEFAULT_MAX_FILES: usize = 7;
 const MAX_FILES_LIMIT: usize = 30;
 /// Eventos por segundo que se admiten desde un mismo punto del código.
 const DEFAULT_BURST: u32 = 20;
+/// Tamaño máximo del archivo de un día: 64 MiB. Un evento ocupa unos
+/// trescientos bytes, así que caben unos doscientos mil al día, muy por
+/// encima de lo que una persona puede provocar usando la aplicación; con la
+/// retención máxima de treinta archivos, el registro entero no pasa de 2 GiB.
+const DEFAULT_MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 
 fn parse_level(value: &str) -> Option<LevelFilter> {
     match value.trim().to_ascii_lowercase().as_str() {
@@ -86,6 +94,7 @@ impl Default for Config {
             },
             directory: None,
             max_files: DEFAULT_MAX_FILES,
+            max_file_bytes: DEFAULT_MAX_FILE_BYTES,
             burst: DEFAULT_BURST,
             environment: if development {
                 "development"

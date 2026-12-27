@@ -83,6 +83,15 @@ pub(crate) fn presentation_receipt(presentation: &str) -> &str {
         .map_or(presentation, |(receipt, _)| receipt)
 }
 
+/// Revelaciones de una presentación SD-JWT, tal como viajan y en su orden:
+/// lo que sigue al recibo, cada una cerrada por su separador.
+pub(crate) fn presentation_disclosures(presentation: &str) -> impl Iterator<Item = &str> {
+    presentation
+        .split(PRESENTATION_SEPARATOR)
+        .skip(1)
+        .filter(|disclosure| !disclosure.is_empty())
+}
+
 /// Elementos de una revelación (RFC 9901): la sal, el nombre de la
 /// declaración y el mensaje.
 pub(crate) const DISCLOSURE_SALT: usize = 0;

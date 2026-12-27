@@ -86,3 +86,37 @@ fn image_of_an_unsupported_shape_never_reaches_the_reader() {
     assert_eq!(image(&mut Scan::new(), &reader), Ok(Reading::Nothing));
     assert_eq!(reader.images.get(), 1);
 }
+
+/// Cada motivo de rechazo consta una vez: el segundo, distinto del primero,
+/// también deja su aviso, y ninguno de los dos se repite después.
+#[test]
+fn second_reason_for_rejection_in_the_same_reading_is_noted_as_well() {
+    let file = vec![b'A'; 300];
+    let other_file = vec![b'B'; 300];
+    let frames = sealedlines_protocol::test_support::split(&file).unwrap();
+    let other_frames = sealedlines_protocol::test_support::split(&other_file).unwrap();
+    let own = Fixed::finding(&[&frames[0]]);
+    let garbage = Fixed::finding(&[b"CONTENIDO_AJENO_SINTETICO"]);
+    let foreign = Fixed::finding(&[&other_frames[0]]);
+    let mut scan = Scan::new();
+    let (reading, events) = capture(|| image(&mut scan, &own));
+    assert_eq!(
+        reading,
+        Ok(Reading::Partial {
+            received: 1,
+            total: 2
+        })
+    );
+    assert!(events.is_empty());
+    let codes_noted = |scan: &mut Scan, reader: &Fixed| {
+        let (_, events) = capture(|| image(scan, reader));
+        named(&events, "codes.frame_rejected")
+            .iter()
+            .map(|event| event["error_code"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(codes_noted(&mut scan, &garbage), ["QR_FRAME"]);
+    assert_eq!(codes_noted(&mut scan, &foreign), ["QR_FOREIGN"]);
+    assert!(codes_noted(&mut scan, &garbage).is_empty());
+    assert!(codes_noted(&mut scan, &foreign).is_empty());
+}
