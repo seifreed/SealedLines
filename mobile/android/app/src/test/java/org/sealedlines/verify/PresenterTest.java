@@ -386,6 +386,35 @@ class PresenterTest {
         assertEquals(0, engine.frames);
     }
 
+    /**
+     * Auditoría 15, A-N1: la petición nueva invalida la lectura antes de
+     * encolar el vaciado. El hilo del núcleo de esta prueba ejecuta cada tarea
+     * en cuanto la recibe y, nada más terminarla, entrega una imagen de la
+     * lectura abierta, como haría una que la cámara ya había encolado detrás.
+     * Si el vaciado se encolara antes de invalidar, esa imagen aún sería de la
+     * petición vigente: el núcleo la analizaría después de vaciarse y dejaría
+     * una trama en la sesión de la petición siguiente.
+     */
+    @Test
+    void requestIsInvalidatedBeforeTheCoreIsEmptiedForTheNextOne() {
+        Presenter[] reader = new Presenter[1];
+        long[] reading = {-1};
+        Executor eager =
+                task -> {
+                    task.run();
+                    reader[0].frame(reading[0], 1, 1, LUMA);
+                };
+        reader[0] = new Presenter(engine, requests, io, eager, main);
+        reader[0].scan();
+        reading[0] = reader[0].state().ticket;
+        engine.calls.clear();
+
+        reader[0].home();
+
+        assertEquals(List.of("reset"), engine.calls);
+        assertEquals(0, engine.frames);
+    }
+
     /** Cancelar y volver a leer: el progreso de la lectura anterior no es de la nueva. */
     @Test
     void progressOfAnEarlierReadingIsNotPaintedInTheNextOne() {
@@ -638,6 +667,37 @@ class PresenterTest {
         openAndVerify();
 
         assertEquals("", presenter.state().reference);
+    }
+
+    /**
+     * El estado cambia antes de pintarse. El campo de la referencia avisa de
+     * cada texto que se le escribe, también del que le escribe la pantalla al
+     * pintar: al volver al inicio se vacía, y ese aviso llega con el inicio ya
+     * vigente. Si se pintara antes de cambiar el estado, el aviso llegaría con
+     * el veredicto aún vigente y lo volvería a pintar encima del inicio.
+     */
+    @Test
+    void stateChangesBeforeItIsPaintedSoTheViewWritingBackCannotBringTheVerdictBack() {
+        List<ViewState> painted = new ArrayList<>();
+        String[] input = {""};
+        presenter.attach(
+                state -> {
+                    painted.add(state);
+                    assertSame(state, presenter.state());
+                    if (!input[0].equals(state.reference)) {
+                        input[0] = state.reference;
+                        presenter.reference(state.reference);
+                    }
+                });
+        openAndVerify();
+        presenter.reference("una");
+        assertEquals("una", input[0]);
+
+        presenter.home();
+
+        assertEquals(ViewState.Screen.HOME, painted.get(painted.size() - 1).screen);
+        assertEquals(ViewState.Screen.HOME, shown());
+        assertEquals("", input[0]);
     }
 
     @Test
