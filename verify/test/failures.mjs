@@ -361,6 +361,19 @@ test("la causa de cada rechazo de una biblioteca o de un documento anidado queda
   );
   assert.equal(profile.code, "E_PROFILE");
   assert.ok(fails("E_SCHEMA")(profile.cause));
+  // Documento anidado: una revelación que no cumple su contrato, con su causa.
+  const [signed] = first.presentation.split("~");
+  const shapeless = bytes(["A".repeat(22)]).toString("base64url");
+  const disclosure = await causeOf(
+    verifyChain(
+      await initialWith(newCase, {
+        ...first,
+        presentation: `${signed}~${shapeless}~`,
+      }),
+    ),
+  );
+  assert.equal(disclosure.code, "E_DISCLOSURE");
+  assert.ok(fails("E_SCHEMA")(disclosure.cause));
   // Biblioteca SD-JWT: una revelación que el recibo no selló.
   const [receipt, , ...rest] = first.presentation.split("~");
   const stray = bytes(["A".repeat(22), "m003", { alias: "B", text: "x" }]);
