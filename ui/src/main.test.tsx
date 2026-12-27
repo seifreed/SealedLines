@@ -56,6 +56,7 @@ it("el arranque monta la aplicación en el elemento raíz", async () => {
 });
 
 it("el arranque falla con un mensaje claro si falta el elemento raíz", async () => {
+  vi.resetModules();
   await expect(import("./main")).rejects.toThrow(
     "Falta el elemento raíz de la interfaz",
   );
