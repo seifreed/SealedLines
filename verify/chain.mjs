@@ -197,7 +197,8 @@ export function createVerifier(validators) {
         expectedReceipt,
       }),
     /**
-     * Lee un documento con esos contratos: tamaño, codificación, JSON estricto y contrato.
+     * Lee un documento con esos contratos: tamaño, codificación, JSON estricto y contrato, en
+     * ese orden; el tope propio de una petición se comprueba después del contrato.
      * @template {DocumentName} N
      * @param {N} name
      * @param {Uint8Array} bytes
