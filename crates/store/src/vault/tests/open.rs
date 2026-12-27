@@ -143,28 +143,27 @@ fn v27_viewer_store_reports_its_mode() {
     assert_eq!(vault.mode(), Mode::Viewer);
 }
 
+/// V20: el expediente y su salida reservada se guardan en una transacción.
+/// Si la reserva se rechaza, tampoco queda la revisión nueva del expediente.
 #[test]
-fn v20_transaction_dropped_after_a_failed_write_leaves_nothing_of_what_it_wrote() {
+fn v20_case_whose_reservation_is_refused_is_not_saved_either() {
+    use sealedlines_protocol::test_support::TestEntropy;
     let _serial = TEST_LOCK.lock();
     let temp = private_temp();
-    let viewer = temp.path().join("viewer.db");
-    let mut vault = ViewerVault::create(&viewer, phrase()).unwrap();
-    let tx = vault.connection.transaction().unwrap();
-    tx.execute_batch(
-        "CREATE TABLE rollback_test (id INTEGER PRIMARY KEY); INSERT INTO rollback_test VALUES(1);",
-    )
-    .unwrap();
-    assert!(
-        tx.execute("INSERT INTO rollback_test VALUES(1)", [])
-            .is_err()
+    let (mut vault, viewer) = viewer_vault(&temp.path().join("viewer.db"));
+    let id = viewer.receipt_id();
+    save_raw_output(&mut vault, &viewer, "op", b"uno").unwrap();
+    let mut next = vault.load_viewer(id).unwrap();
+    next.make_request(1, &mut TestEntropy).unwrap();
+    assert_eq!(next.revision(), viewer.revision() + 1);
+    assert_eq!(
+        save_raw_output(&mut vault, &next, "op", b"dos"),
+        Err(VaultError::Write)
     );
-    drop(tx);
-    assert!(
-        vault
-            .connection
-            .prepare("SELECT * FROM rollback_test")
-            .is_err()
-    );
+    assert_eq!(vault.load_viewer(id).unwrap().revision(), viewer.revision());
+    // Sin la reserva en conflicto, la misma revisión sí se guarda.
+    vault.save_viewer(&next, None).unwrap();
+    assert_eq!(vault.load_viewer(id).unwrap().revision(), next.revision());
 }
 
 #[test]
@@ -177,20 +176,4 @@ fn v21_missing_store_is_neither_opened_nor_created() {
         Err(VaultError::Open)
     ));
     assert!(!path.exists());
-}
-
-#[cfg(unix)]
-#[test]
-fn v21_symlink_in_place_of_the_store_is_refused_and_its_target_left_untouched() {
-    let _serial = TEST_LOCK.lock();
-    let temp = private_temp();
-    let path = temp.path().join("absent.db");
-    let actual = temp.path().join("actual.db");
-    std::fs::write(&actual, b"no modificar").unwrap();
-    std::os::unix::fs::symlink(&actual, &path).unwrap();
-    assert!(matches!(
-        SourceVault::unlock(&path, phrase()),
-        Err(VaultError::Open)
-    ));
-    assert_eq!(std::fs::read(actual).unwrap(), b"no modificar");
 }

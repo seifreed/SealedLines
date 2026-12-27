@@ -9,6 +9,7 @@
 //! 0037).
 pub(super) mod codes;
 mod demo;
+mod destination;
 mod duress;
 mod guard;
 mod import;
@@ -23,52 +24,19 @@ use super::{
         payload::{DialogLabel, OutputName},
     },
     controller::Controller,
-    failure::{Failure, UI_INPUT, fail},
+    failure::Failure,
     question::{FileKind, Paused, Progress, Question},
-    view::{Notice, Purpose, Refusal, Screen, private_lines},
+    view::{Notice, Purpose, Screen, private_lines},
 };
+use destination::{Asked, Destination};
 pub(super) use duress::Unwiped;
 use sealedlines_app::{
-    self as app, ExportResult, Output, cases::AnyCase, import::OpenedExchange, policy::Validity,
+    self as app, ExportResult, cases::AnyCase, import::OpenedExchange, policy::Validity,
     ports::OpenStore,
 };
 use sealedlines_protocol::SourcePreview;
 pub(super) use source::Emission;
 use std::path::PathBuf;
-
-/// Por dónde sale una salida, ya resuelto: códigos en pantalla o el archivo
-/// nuevo que la persona eligió.
-pub(super) enum Destination {
-    /// Códigos en pantalla, sin archivo.
-    Codes,
-    /// Archivo de intercambio en esta ruta, que no existía al elegirla.
-    File(PathBuf),
-}
-impl Destination {
-    /// El medio tal como lo piden los casos de uso.
-    pub(super) fn output(&self) -> Output<'_> {
-        match self {
-            Self::Codes => Output::Codes,
-            Self::File(path) => Output::File(path),
-        }
-    }
-}
-
-/// Lo que resultó de preguntar por dónde sale una salida.
-pub(super) enum Asked {
-    /// Hay destino.
-    To(Destination),
-    /// No lo hay.
-    Not(Unanswered),
-}
-
-/// Por qué una salida se quedó sin destino.
-pub(super) enum Unanswered {
-    /// La persona cerró el diálogo sin elegir.
-    Cancelled,
-    /// Eligió un archivo que ya existe: no se sustituye.
-    Taken,
-}
 
 /// Una salida ya comprobada, a falta de saber por dónde sale.
 pub(crate) enum Outgoing {
@@ -101,10 +69,6 @@ pub(crate) enum Outgoing {
     },
 }
 
-/// El archivo elegido ya existe y no se sustituye.
-pub(super) fn destination_taken() -> Failure {
-    fail(UI_INPUT, Refusal::DestinationTaken)
-}
 impl Controller {
     /// Atiende una acción con el método que le corresponde. Cada acción
     /// aparece una vez y sin comodín: una nueva no compila hasta tener el
@@ -199,19 +163,6 @@ impl Controller {
             )),
         }
     }
-    /// Lo que la persona contestó al diálogo de guardar. El diálogo del
-    /// sistema ofrece reemplazar un archivo existente y una salida nunca
-    /// sustituye nada: se detecta aquí, antes de firmar o reservar, para
-    /// decirlo en vez de dejar una salida pendiente.
-    fn asked(&self, chosen: Option<PathBuf>) -> Asked {
-        match chosen {
-            None => Asked::Not(Unanswered::Cancelled),
-            Some(path) if app::destination_taken(&*self.adapters.files, &path) => {
-                Asked::Not(Unanswered::Taken)
-            }
-            Some(path) => Asked::To(Destination::File(path)),
-        }
-    }
     /// Saca una salida por donde se resolvió, o la deja como corresponde si
     /// se quedó sin destino.
     fn send(&mut self, outgoing: Outgoing, asked: Asked) -> Result<(), Failure> {
@@ -236,29 +187,11 @@ impl Controller {
             Outgoing::Request { id, position } => self.ask_source(&id, position, asked),
         }
     }
-    /// La persona cerró el diálogo sin elegir dónde guardar: se anota y se
-    /// dice. Es lo único de una exportación que nadie más ve.
-    pub(super) fn export_cancelled(&mut self) {
-        tracing::info!(
-            target: LOG_TARGET,
-            event_name = "delivery.export_cancelled",
-            "Exportación cancelada; no se ha creado un archivo"
-        );
-        self.display.notice = Some(Notice::ExportCancelled);
-    }
-    /// La persona cerró el diálogo de guardar una salida que no se pierde
-    /// por ello (la entrega inicial, una repetición o una petición): se dice
-    /// y se vuelve a aquello de lo que salió, sin comprometer nada. La
-    /// cancelación no llega a los casos de uso: solo la conoce quien pregunta.
-    pub(super) fn cancel_export(&mut self) -> Result<(), Failure> {
-        self.export_cancelled();
-        self.back_from_review()
-    }
-    /// Cierra una exportación y enseña lo que toca. De cada una queda un
-    /// solo evento, de quien sabe lo ocurrido: el archivo escrito o pendiente
-    /// lo anota la aplicación; los códigos, quien los enseña; la negativa,
-    /// la decisión. Aquí solo consta lo que nadie más ve: que la persona
-    /// cerró el diálogo sin elegir dónde guardar.
+    /// Cierra una exportación y enseña lo que toca. No anota nada: de cada
+    /// exportación queda un solo evento, de quien sabe lo ocurrido. El
+    /// archivo escrito o pendiente lo anota la aplicación; los códigos,
+    /// quien los enseña; la negativa, la decisión; y la cancelación del
+    /// diálogo, que no llega aquí, [`Controller::export_cancelled`].
     ///
     /// `case` es el expediente del que salió, tal como lo dejó el caso de
     /// uso: se enseña sin cargarlo otra vez.
@@ -286,7 +219,7 @@ impl Controller {
             } => {
                 // Si algo impide dibujarla, la salida sigue en el expediente.
                 self.show_case(case)?;
-                self.show_codes(receipt_id, &operation_id)?;
+                self.show_codes(&receipt_id, &operation_id)?;
             }
         }
         Ok(())
@@ -330,8 +263,10 @@ impl Controller {
     /// vista y no salió adelante, la vista ya no sirve para decidir nada:
     /// en lugar de dejarla en pantalla se vuelve a aquello de lo que salió,
     /// con el motivo del rechazo, para que un fallo nunca cueste a la persona
-    /// su borrador. Una vista que sigue vigente (el rechazo llegó antes de
-    /// canjearla) se queda donde está.
+    /// su borrador. Las tres decisiones canjean la vista antes que nada,
+    /// así que un rechazo la encuentra gastada; la única que sigue a la
+    /// espera es la que la propia decisión repuso (la concesión que se
+    /// quedó sin destino), y esa se queda donde está.
     pub(super) fn or_leave_review<T>(&mut self, outcome: Result<T, Failure>) -> Result<T, Failure> {
         let spent =
             matches!(self.display.screen, Screen::Preview { .. }) && !self.focus.ticket.is_shown();

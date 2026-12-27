@@ -1,6 +1,6 @@
 //! La sesión del proceso: lo que responden las funciones que enlazan las dos
 //! plataformas y lo que queda de ella cuando una operación falla a medias.
-use super::{Answers, INTERNAL, answered, compare, open_file, reset};
+use super::{Answers, INTERNAL, answered, compare, open_file, reset, scan_frame};
 use std::{
     panic::resume_unwind,
     sync::{Mutex, MutexGuard, PoisonError},
@@ -55,4 +55,22 @@ fn failed_operation_forgets_the_session() {
     // La sesión siguiente funciona como una nueva.
     assert_eq!(open_file(INITIAL), Answers::default().open_file(INITIAL));
     assert_ne!(compare(RECEIPT_ID), unavailable());
+}
+
+/// Lo que la interfaz recibe de una imagen sin códigos, tal como está en
+/// su contrato.
+const IDLE: &str =
+    include_str!("../../../mobile/android/app/src/test/resources/contract/scan-idle.json");
+
+/// Una imagen de la cámara se contesta con el JSON del contrato, también
+/// por la sesión del proceso.
+#[test]
+fn camera_image_is_answered_with_the_contract_json() {
+    let _turn = process();
+    let blank = [235_u8; 64 * 64];
+    assert_eq!(
+        Answers::default().scan_frame(64, 64, &blank),
+        IDLE.trim_end()
+    );
+    assert_eq!(scan_frame(64, 64, &blank), IDLE.trim_end());
 }

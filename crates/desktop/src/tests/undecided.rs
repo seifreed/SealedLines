@@ -39,10 +39,19 @@ fn preview_of(view: &View) -> &PreviewView {
 fn cancelled_save_of_a_grant_keeps_the_request_under_review() {
     let (mut desk, requested, ticket) = request_under_review();
     let shown = desk.controller.view();
-    let cancelled = desk.run(approve(ticket.clone()));
+    let (cancelled, events) = capture(|| desk.run(approve(ticket.clone())));
     assert_eq!(cancelled.notice, Some(Notice::ExportCancelled));
+    // La vista que vuelve a esperar consta como emitida, con su clase.
+    let issued = named(&events, "consent.ticket_issued");
+    assert_eq!(issued.len(), 1, "{events:?}");
+    assert_eq!(issued[0]["purpose"], "grant");
     let (before, after) = (preview_of(&shown), preview_of(&cancelled));
     assert_ne!(after.id, ticket, "el identificador anterior ya se gastó");
+    assert_eq!(
+        after.id.len(),
+        ticket.len(),
+        "un identificador como el anterior"
+    );
     assert_eq!(after.purpose, Purpose::Grant);
     assert_eq!(after.receipt_id, before.receipt_id);
     assert_eq!(after.positions, before.positions);
@@ -203,4 +212,71 @@ fn retry_over_an_existing_file_returns_to_the_case() {
     assert_eq!(refused.error, Some(Refusal::DestinationTaken));
     let case = case_of(refused);
     assert_eq!(retryable(&case), ["initial"]);
+}
+
+/// Algo que la persona hace con la petición a la vista.
+type Step = fn(&mut Desk, &Staged) -> View;
+
+/// Hace `step` con la petición a la vista y después intenta concederla con
+/// el identificador que tenía, eligiendo un archivo. Devuelve la respuesta y
+/// si el archivo llegó a escribirse.
+fn granted_after(step: Step) -> (View, bool) {
+    let (mut desk, requested, ticket) = request_under_review();
+    step(&mut desk, &requested);
+    let file = desk.file("tras-el-paso.slines");
+    desk.save_to(file.clone());
+    let decided = desk.attempt(approve(ticket));
+    (decided, file.is_file())
+}
+
+/// Salir de la vista de una petición la retira: lo que se revisó ya no está
+/// en pantalla, y su identificador no concede nada después.
+#[test]
+fn leaving_the_view_of_a_request_withdraws_it() {
+    const TRANSCRIPT: &str = "21/12/26, 9:15 - Persona ficticia: uno\n";
+    let steps: [(&str, Step); 5] = [
+        ("lista", |desk, _| desk.run(Action::List(List { page: 0 }))),
+        ("expediente", |desk, staged| {
+            let id = staged.receipt_id.clone();
+            desk.run(Action::OpenCase(OpenCase { id }))
+        }),
+        ("otro destinatario", |desk, _| {
+            desk.run(Action::ShareAgain {})
+        }),
+        ("descartar", |desk, _| desk.run(Action::Discard {})),
+        ("importar", |desk, _| {
+            desk.offer(desk.write("conversacion.txt", TRANSCRIPT.as_bytes()));
+            desk.run(pick_transcript())
+        }),
+    ];
+    for (name, step) in steps {
+        let (decided, written) = granted_after(step);
+        assert_eq!(decided.error, Some(Refusal::ReviewSelection), "{name}");
+        assert_eq!(decided.error_code, Some("UI_TICKET"), "{name}");
+        assert!(!written, "{name}");
+    }
+}
+
+/// Lo que no cambia de pantalla no retira la vista: un diálogo cancelado,
+/// el lector abierto y cerrado, o una acción rechazada.
+#[test]
+fn staying_on_the_view_of_a_request_keeps_it_decidable() {
+    let steps: [(&str, Step); 5] = [
+        ("importar, cancelado", |desk, _| desk.run(pick_transcript())),
+        ("archivo, cancelado", |desk, _| desk.run(pick_exchange())),
+        ("lector abierto y cerrado", |desk, _| {
+            desk.run(Action::ScanStart {});
+            desk.run(Action::ScanCancel {})
+        }),
+        ("actividad", |desk, _| desk.run(Action::Interact {})),
+        ("retirar códigos que no hay", |desk, _| {
+            desk.attempt(Action::CodesDone {})
+        }),
+    ];
+    for (name, step) in steps {
+        let (decided, written) = granted_after(step);
+        assert_eq!(decided.error, None, "{name}");
+        assert_eq!(decided.notice, Some(Notice::FileWritten), "{name}");
+        assert!(written, "{name}");
+    }
 }

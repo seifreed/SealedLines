@@ -7,10 +7,13 @@ import { test } from "node:test";
 
 const ROOT = new URL("../../", import.meta.url);
 const INNER = ["protocol", "app", "desktop"];
-// El dominio y los casos de uso no tocan el sistema por ningún camino: tampoco por los métodos
-// de `Path` que consultan el disco, ni por los que leen el reloj a partir de un instante
-// recibido, ni esperando. El escritorio adapta rutas y diálogos y no entra en esta lista.
-const WITHOUT_SYSTEM = ["protocol", "app"];
+// Ninguna de las tres toca el sistema por ningún camino: tampoco por los métodos de `Path`
+// que consultan el disco, ni por los que leen el reloj a partir de un instante recibido, ni
+// esperando, ni por los tipos que abren el disco o la red. El escritorio lleva rutas de un
+// diálogo a un puerto sin mirarlas, así que no se le exime de nada de esto. Lo único que se
+// le permite y a las otras dos no es el azar de sus identificadores (`uuid`, que declara):
+// por eso `uuid::Uuid::new_v4` solo se exige prohibido en el dominio.
+const WITHOUT_SYSTEM = INNER;
 const PATH_ON_DISK = [
   "exists",
   "try_exists",

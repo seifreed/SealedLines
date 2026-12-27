@@ -33,7 +33,7 @@ fn list_that_cannot_be_read_keeps_the_open_case() {
     let store = gate.store(StoreMode::Source).unwrap();
     store.refuse_reads(true);
     let refused = desk.attempt(Action::List(List { page: 0 }));
-    assert!(refused.error.is_some());
+    assert_eq!(refused.error, Some(Refusal::VaultUnopenable));
     assert!(matches!(refused.screen, Screen::Case { .. }));
     store.refuse_reads(false);
     let shared = desk.run(Action::ShareAgain {});
@@ -51,7 +51,7 @@ fn discard_that_cannot_show_the_list_keeps_the_draft() {
     let store = gate.store(StoreMode::Source).unwrap();
     store.refuse_reads(true);
     let refused = desk.attempt(Action::Discard {});
-    assert!(refused.error.is_some());
+    assert_eq!(refused.error, Some(Refusal::VaultUnopenable));
     assert!(matches!(refused.screen, Screen::Draft { .. }));
     assert!(probe::has_draft(&desk.controller));
     store.refuse_reads(false);

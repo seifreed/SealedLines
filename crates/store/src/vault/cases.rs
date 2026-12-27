@@ -327,3 +327,6 @@ impl ViewerStore for ViewerVault {
         self.save(&row, reservation)
     }
 }
+
+#[cfg(test)]
+mod tests;

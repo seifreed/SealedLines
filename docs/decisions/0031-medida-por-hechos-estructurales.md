@@ -141,3 +141,25 @@ Sin hacer: `npm run outdated` no vigila la versión de Strawberry Perl. Ese guio
 Alternativas: forzar con Chocolatey la versión fijada aunque la imagen traiga otra (descartado: sustituye una herramienta de la imagen del ejecutor en cada trabajo de Windows y no se puede probar fuera de ellos); leer los `action.yml` con un analizador de YAML para extraer bloques de varias líneas (descartado: obliga a `npm ci` en el trabajo `recipes`, que no usa npm; una orden por línea se lee con `awk`); comprobar Node contra la firma GPG de `SHASUMS256.txt.asc` (descartado: añade un llavero que mantener; la huella fijada dice lo mismo con menos piezas).
 
 Pruebas: `npm run test:scripts` (`scripts/lib.test.mjs`); `sh scripts/shellcheck.sh` y `actionlint` en macOS ARM64 con las versiones fijadas, y el primero rechaza una acción de prueba con un `run` de varias líneas, con `${{ }}` o con un aviso de ShellCheck; la descarga y comprobación de rustup-init y Node de `linux-container.sh` en un contenedor `ubuntu:26.04` ARM64. Sin ejecutar: los guiones nuevos en un ejecutor de GitHub (`windows-perl.sh` en Windows, `recipe-tools.sh` y `android-sdk.sh` en Linux x64), la rama de Chocolatey de `windows-perl.sh`, las huellas de x86_64 en un contenedor de esa arquitectura (se calcularon de los archivos descargados y coinciden con las publicadas) y `linux-container.sh` completo.
+
+## Revisión del 2026-12-25 (auditoría 13): lo que la propuesta 1 dejó dicho y la medida no sostenía
+
+La propuesta 1 del apartado 3 se aplicó con la [decisión 0032](0032-politica-de-sesion-puertos-por-modo-y-dominio-sin-sistema.md), pero no como estaba escrita, y la auditoría 13 (B8) encontró tres diferencias entre el texto y lo que Clippy comprueba en `crates/desktop`:
+
+1. **`disallowed_types` se negaba sobre una lista vacía.** `crates/desktop/src/lib.rs` niega los tres lints, pero su `clippy.toml` no tenía `disallowed-types`: `File::options()` o `TcpStream::connect_timeout` habrían pasado. Ahora lleva la misma lista que `app` y `protocol` (`std::fs::File`, `OpenOptions`, `DirBuilder`, `std::net::TcpStream`, `TcpListener`, `UdpSocket`) y prohíbe además `std::thread::sleep`.
+2. **La prueba de la configuración dejaba fuera a `desktop`.** `scripts/architecture/clippy-config.test.mjs` solo exigía a `protocol` y `app` las consultas al disco por `Path`, el tiempo transcurrido, la espera y los tipos, con el motivo de que el escritorio «adapta rutas y diálogos». El motivo era falso: lleva una ruta del diálogo a un puerto sin mirarla, y su `clippy.toml` ya prohibía todo eso desde la decisión 0037. Las tres capas pasan ahora por las mismas comprobaciones; a `desktop` no se le exime de nada del sistema.
+3. **El `#[expect]` de `ids.rs` no existe, y no va a existir.** La propuesta daba por hecho que `uuid::Uuid::new_v4` estaría prohibido en `desktop` con una excepción escrita en `ids.rs`. No se hizo así: solo el dominio lo prohíbe. `desktop` genera con `uuid` el identificador de cada operación del diagnóstico y el de cada vista de consentimiento, que no deciden nada y que la [decisión 0033](0033-proteger-no-depende-de-leer.md) dejó fuera del puerto de azar a propósito (pasarlos por `Entropy` pondría un fallo posible delante de cualquier acción). Prohibirlo ahora solo para exceptuarlo en las dos funciones que lo usan sería añadir una exclusión para aparentar una medida.
+
+Lo que sí se sostiene sobre el azar de `desktop`, y quién lo sostiene:
+
+| Afirmación | Quién la sostiene |
+| --- | --- |
+| `desktop` no puede abrir otro azar que `uuid` | La lista exacta de dependencias (C2): no declara `rand` ni `getrandom` |
+| `uuid` solo se llama desde `crates/desktop/src/ids.rs` | Nadie de forma automática: es una convención, y se revisa. Hoy se cumple (dos llamadas, las dos en ese archivo) |
+| El dominio y la aplicación no generan identificadores | El dominio prohíbe `Uuid::new_v4` y `rand` en su `clippy.toml`; la aplicación no declara ninguno de los dos |
+
+El comentario de `ids.rs`, que decía ser «el único azar del controlador» sin que nada lo impusiera, dice ahora estas dos cosas por separado.
+
+Alternativa descartada: sacar los identificadores por el puerto `Entropy` de `Adapters` y retirar `uuid` de `desktop`. Haría falible `ids::ticket_id`, y con ella reponer una vista (`keep_reviewing`) y abrir la operación de cada acción, incluidas las que protegen; es lo que la 0033 retiró.
+
+Pruebas: `npm run test:scripts` (las tres capas en `clippy-config.test.mjs`) y `cargo clippy -p sealedlines-desktop --lib --locked -- -D warnings`, que es donde la negación está activa.

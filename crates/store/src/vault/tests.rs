@@ -105,6 +105,7 @@ mod create;
 mod list;
 mod migration;
 
+mod log_engine;
 mod log_migration;
 mod log_open;
 mod log_outbox;
@@ -112,6 +113,8 @@ mod log_refusals;
 mod log_stored;
 mod log_writes;
 mod open;
+mod order;
 mod persistence;
 mod process_cut;
 mod process_restart;
+mod refusals;

@@ -18,8 +18,7 @@ fn wipe_everything() -> Action {
 fn viewer_held_open(root: &Path) -> Shared {
     let other = shared_over(root.to_owned());
     run_action(&other, action(r#"{"type":"select_mode","mode":"viewer"}"#)).unwrap();
-    let unlock = format!(r#"{{"type":"unlock","phrase":"{PHRASE}","confirmation":"{PHRASE}"}}"#);
-    assert!(!run_action(&other, action(&unlock)).unwrap().locked);
+    assert!(!run_action(&other, unlock_action()).unwrap().locked);
     other
 }
 
@@ -54,6 +53,7 @@ fn failed_wipe_is_still_said_by_the_next_status_poll() {
     let other = viewer_held_open(&root);
     trap.armed.store(true, Ordering::SeqCst);
     run_action(&shared, wipe_everything()).unwrap();
+    assert_eq!(*trap.found.lock().unwrap(), [RevokeLock::Busy]);
     assert!(shared.settle_when_free());
     for _ in 0..3 {
         let status = run_action(&shared, action(r#"{"type":"status"}"#)).unwrap();
@@ -72,6 +72,7 @@ fn failed_wipe_repeated_until_it_finishes_withdraws_the_notice() {
     let other = viewer_held_open(&root);
     trap.armed.store(true, Ordering::SeqCst);
     run_action(&shared, wipe_everything()).unwrap();
+    assert_eq!(*trap.found.lock().unwrap(), [RevokeLock::Busy]);
     drop(other);
     let view = run_action(&shared, wipe_everything()).unwrap();
     assert!(view.error.is_none());
@@ -94,10 +95,12 @@ fn refused_unlock_racing_a_revocation_keeps_its_refusal() {
         r#"{"type":"unlock","phrase":"otra frase sintética que no abre","confirmation":null}"#;
     trap.armed.store(true, Ordering::SeqCst);
     let view = run_action(&shared, action(wrong)).unwrap();
-    assert_eq!(trap.found.lock().unwrap().len(), 1);
+    assert_eq!(*trap.found.lock().unwrap(), [RevokeLock::Busy]);
     assert!(view.locked);
-    assert!(view.error.is_some());
-    assert!(view.error_code.is_some());
+    assert_eq!(
+        (view.error, view.error_code),
+        (Some(Refusal::VaultUnopenable), Some("VAULT_OPEN"))
+    );
     assert!(!store_is_open(&shared));
 }
 

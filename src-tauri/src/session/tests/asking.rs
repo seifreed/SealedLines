@@ -1,19 +1,12 @@
 //! Auditoría 8, B1: mientras un diálogo nativo está abierto el candado del
 //! controlador está suelto. Revocar cierra el almacén en el acto, las
 //! acciones que protegen no esperan a la persona y las demás guardan turno.
+use super::first_half::import;
 use super::*;
 use crate::test_support::scratch;
-use sealedlines_desktop::{FileKind, Help, ImportReason, payload::DialogLabel};
+use sealedlines_desktop::{FileKind, Help, ImportReason, Refusal, payload::DialogLabel};
 use sealedlines_diagnostics::testing::{capture, named};
-use std::sync::mpsc::{Receiver, Sender, channel};
-
-/// Margen para que otro hilo termine lo que no debe esperar a nadie.
-const SOON: Duration = Duration::from_secs(10);
-
-/// La acción que abre el diálogo de elegir una conversación.
-fn import() -> Action {
-    action(r#"{"type":"import","filter":"Filtro ficticio"}"#)
-}
+use std::sync::mpsc::channel;
 
 /// Diálogo de pega: mientras está «abierto» ocurre lo que la prueba diga, y
 /// después la persona elige `chosen`.
@@ -88,11 +81,16 @@ fn revocation_just_before_the_dialog_opens_discards_the_answer() {
     let (temp, root) = scratch();
     let shared = unlocked(&root);
     let revoked = revoking_at(&shared, Point::Asking, 1);
+    let opened = AtomicUsize::new(0);
     let dialog = OpenDialog {
-        meanwhile: || assert!(!store_is_open(&shared)),
+        meanwhile: || {
+            opened.fetch_add(1, Ordering::SeqCst);
+            assert!(!store_is_open(&shared));
+        },
         chosen: Some(transcript(&temp)),
     };
     let view = run_with(&shared, import(), &dialog).unwrap();
+    assert_eq!(opened.load(Ordering::SeqCst), 1, "el diálogo se abrió");
     assert_eq!(found(&revoked), [RevokeLock::Locked]);
     assert!(view.locked);
     assert_eq!(view.error_code, Some("UI_LOCKED"));
@@ -154,8 +152,10 @@ fn refused_import_racing_a_revocation_keeps_its_help() {
     let view = run_with(&shared, import(), &dialog).unwrap();
     assert_eq!(found(&revoked), [RevokeLock::Busy]);
     assert!(view.locked);
-    assert!(view.error.is_some());
-    assert!(view.error_code.is_some());
+    assert_eq!(
+        (view.error, view.error_code),
+        (Some(Refusal::ImportEncoding), Some("IMP_ENCODING"))
+    );
     let reason = ImportReason::Encoding;
     assert_eq!(view.help, Some(Help::Import { reason }));
 }
@@ -209,79 +209,64 @@ fn other_actions_wait_their_turn_while_the_dialog_is_open() {
     thread.join().unwrap();
 }
 
-/// Acción detenida con el controlador tomado, en otro hilo, hasta que la
-/// prueba la deja seguir.
-struct Paused {
-    /// La acción ya tiene el controlador.
-    started: Receiver<()>,
-    /// Deja seguir a la acción.
-    resume: Sender<()>,
-}
-
-/// Deja preparado que la siguiente acción se detenga con el controlador
-/// tomado, recién terminada su primera mitad. Si `resumed_by_waiting`, la
-/// deja seguir la propia revocación en cuanto empieza a esperarla.
-fn pausing(shared: &Shared, resumed_by_waiting: bool) -> Paused {
-    let (start, started) = channel();
-    let (resume, resumed) = channel();
-    let (start, resumed, go) = (
-        Mutex::new(start),
-        Mutex::new(resumed),
-        Mutex::new(resume.clone()),
-    );
-    shared.probe.set(move |_, point| match point {
-        Point::Begun => {
-            start.lock().unwrap().send(()).unwrap();
-            resumed.lock().unwrap().recv_timeout(SOON).unwrap();
-        }
-        Point::Waiting if resumed_by_waiting => go.lock().unwrap().send(()).unwrap(),
-        _ => {}
-    });
-    Paused { started, resume }
+/// Una acción corriente, detenida a media ejecución en otro hilo, mientras
+/// `meanwhile` hace lo suyo con `paused`. Devuelve si la acción salió con el
+/// almacén cerrado.
+fn with_an_action_in_progress(shared: &Shared, paused: &Paused, meanwhile: impl FnOnce()) -> bool {
+    std::thread::scope(|scope| {
+        let acting = scope.spawn(|| run_action(shared, action(r#"{"type":"status"}"#)));
+        paused.started.recv_timeout(SOON).unwrap();
+        meanwhile();
+        acting.join().unwrap().unwrap().locked
+    })
 }
 
 /// Sin diálogo de por medio el candado solo está ocupado lo que dura una
-/// acción. Cuando el sistema espera para suspender, la revocación aguarda a
-/// que termine: es la acción la que cierra el almacén antes de soltar el
-/// controlador, y la revocación vuelve con él cerrado.
+/// acción. Cuando el sistema espera para suspender o para cerrar la sesión,
+/// la revocación de producción aguarda a que termine: es la acción la que
+/// cierra el almacén antes de soltar el controlador, y la revocación vuelve
+/// con él cerrado, sin dejar nada pendiente en el registro.
 #[test]
 fn revocation_before_sleep_waits_for_the_action_in_progress() {
-    let (_temp, root) = scratch();
-    let shared = unlocked(&root);
-    let paused = pausing(&shared, true);
-    std::thread::scope(|scope| {
-        let acting = scope.spawn(|| run_action(&shared, action(r#"{"type":"status"}"#)));
-        paused.started.recv_timeout(SOON).unwrap();
-        assert_eq!(shared.enforce_lock_within(SOON), RevokeLock::Locked);
+    for waited in [reason::SUSPEND, reason::SESSION_END] {
+        let (_temp, root) = scratch();
+        let shared = unlocked(&root);
+        let paused = pausing(&shared, true);
+        let locked = with_an_action_in_progress(&shared, &paused, || {
+            let (outcome, events) = capture(|| shared.revoke_unannounced(waited));
+            assert_eq!(outcome, RevokeLock::Locked, "{waited}");
+            assert!(named(&events, "session.revoke_pending").is_empty());
+            assert_eq!(named(&events, "session.revoked").len(), 1);
+        });
+        assert_eq!(paused.waits.load(Ordering::SeqCst), 1, "{waited}");
+        assert!(locked, "la acción salió cerrada: {waited}");
         assert!(!store_is_open(&shared));
-        assert!(acting.join().unwrap().unwrap().locked);
-    });
+    }
 }
 
-/// Si la acción no termina dentro del plazo, la revocación no se queda
-/// esperando, y lo dice. La acción cierra el almacén igualmente en cuanto
-/// termina, sin que nadie más tenga que pasar.
+/// Si la acción no termina dentro del plazo de la plataforma, la revocación
+/// de producción no se queda esperando, y es ella quien lo dice. La acción
+/// cierra el almacén igualmente en cuanto termina, sin que nadie más tenga
+/// que pasar.
 #[test]
 fn revocation_before_sleep_gives_up_after_its_patience_and_says_so() {
     let (_temp, root) = scratch();
     let shared = unlocked(&root);
     let paused = pausing(&shared, false);
-    std::thread::scope(|scope| {
-        let acting = scope.spawn(|| run_action(&shared, action(r#"{"type":"status"}"#)));
-        paused.started.recv_timeout(SOON).unwrap();
-        let (outcome, events) = capture(|| {
-            let outcome = shared.enforce_lock_within(Duration::from_millis(60));
-            log_revoke(reason::SUSPEND, outcome);
-            outcome
-        });
+    let patience = reason::patience(reason::SUSPEND, reason::HOST).unwrap();
+    let locked = with_an_action_in_progress(&shared, &paused, || {
+        let asked = Instant::now();
+        let (outcome, events) = capture(|| shared.revoke_unannounced(reason::SUSPEND));
+        assert!(asked.elapsed() >= patience, "esperó su plazo entero");
         assert_eq!(outcome, RevokeLock::Busy);
         let pending = named(&events, "session.revoke_pending");
         assert_eq!(pending.len(), 1);
         assert_eq!(pending[0]["level"], "WARN");
         assert_eq!(pending[0]["reason"], "suspend");
         paused.resume.send(()).unwrap();
-        assert!(acting.join().unwrap().unwrap().locked);
     });
+    assert_eq!(paused.waits.load(Ordering::SeqCst), 1);
+    assert!(locked);
     assert!(!store_is_open(&shared));
 }
 
@@ -319,6 +304,13 @@ fn patience_fits_in_what_each_system_grants() {
     assert!(within(SESSION_END, Host::Windows, 3));
     assert!(within(SUSPEND, Host::Other, 5));
     assert!(within(SESSION_END, Host::Other, 5));
+    // Y es el escrito: un segundo menos deja sin terminar una acción que
+    // habría cabido, y uno más apura el margen del sistema.
+    let secs = |reason, host| patience(reason, host).map(|wait| wait.as_millis());
+    assert_eq!(secs(SUSPEND, Host::Windows), Some(1000));
+    assert_eq!(secs(SESSION_END, Host::Windows), Some(2000));
+    assert_eq!(secs(SUSPEND, Host::Other), Some(3000));
+    assert_eq!(secs(SESSION_END, Host::Other), Some(3000));
     let host = if cfg!(target_os = "windows") {
         Host::Windows
     } else {

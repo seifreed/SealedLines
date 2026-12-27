@@ -33,3 +33,31 @@ pub(crate) fn assert_clean(events: &[Value]) {
         assert!(!event.to_string().contains("[redacted]"), "{event}");
     }
 }
+
+/// Permisos de `path`, sin el tipo de archivo.
+#[cfg(unix)]
+pub(crate) fn mode_of(path: &std::path::Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::symlink_metadata(path)
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o7777
+}
+
+/// Las pruebas de permisos comprueban que un archivo nace reservado a su
+/// usuario porque el almacén lo pide. Con una máscara del proceso que ya
+/// retira los permisos de los demás no comprobarían nada: ahí fallan en vez
+/// de pasar en vacío. `directory` es una carpeta donde crear el testigo.
+#[cfg(unix)]
+pub(crate) fn require_permissive_umask(directory: &std::path::Path) {
+    let witness = directory.join("testigo-de-la-mascara");
+    std::fs::write(&witness, b"").unwrap();
+    let mode = mode_of(&witness);
+    std::fs::remove_file(&witness).unwrap();
+    assert_ne!(
+        mode & 0o077,
+        0,
+        "la máscara del proceso ya crea archivos privados: ejecuta las pruebas con umask 022"
+    );
+}

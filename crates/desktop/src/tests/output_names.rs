@@ -202,8 +202,8 @@ fn output_name_is_neither_logged_nor_projected() {
             file: output_name(WRITTEN),
         }))
     });
-    let logged = serde_json::to_string(&events).unwrap_or_default();
-    let projected = serde_json::to_string(&view).unwrap_or_default();
+    let logged = serde_json::to_string(&events).unwrap();
+    let projected = serde_json::to_string(&view).unwrap();
     assert!(!events.is_empty());
     assert!(!logged.contains(WRITTEN) && !projected.contains(WRITTEN));
 }

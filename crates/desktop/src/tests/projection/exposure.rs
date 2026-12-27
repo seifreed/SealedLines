@@ -102,6 +102,9 @@ fn exposure_counts_cumulative_positions_without_anonymity_score() {
     for (total, shared, expected) in [
         (256, 3, 9883),
         (3, 1, 6667),
+        // El redondeo es al más cercano: 14,2857… % sube a 14,29 %.
+        (7, 6, 1429),
+        (8, 7, 1250),
         (1, 1, 0),
         (1, 0, 10_000),
         (0, 0, 0),

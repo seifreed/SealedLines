@@ -49,16 +49,14 @@ fn source_issues_initial(desk: &mut Desk) -> Issued {
 }
 /// El tique de una entrega ya emitida no vale una segunda vez.
 fn assert_ticket_is_spent(desk: &mut Desk, ticket: String) {
-    assert!(
-        desk.attempt(Action::Commit(Commit {
-            preview_id: ticket,
-            confirm_all: false,
-            codes: false,
-            file: None,
-        }))
-        .error
-        .is_some()
-    );
+    let refused = desk.attempt(Action::Commit(Commit {
+        preview_id: ticket,
+        confirm_all: false,
+        codes: false,
+        file: None,
+    }));
+    assert_eq!(refused.error, Some(Refusal::ReviewSelection));
+    assert_eq!(refused.error_code, Some("UI_TICKET"));
 }
 /// El lector abre la entrega: tiene delante el resumen verificado.
 fn viewer_opens(desk: &mut Desk, initial: PathBuf) -> View {
@@ -84,7 +82,18 @@ fn assert_only_the_delivery_is_read(view: &View) {
     let json = serde_json::to_string(&view).unwrap();
     assert!(json.contains("Si haces"));
     assert!(!json.contains("La cita"));
-    assert!(!json.contains("Iris"));
+    // Los participantes viajan con alias, nunca con su nombre: del 03, que
+    // escribió Álex, se lee «B», y el alias de Iris no acompaña a nada.
+    assert!(!json.contains("Iris") && !json.contains("Álex"));
+    let lines = &serde_json::to_value(view).unwrap()["screen"]["case"]["lines"];
+    let aliases: Vec<&Value> = lines
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|line| line["kind"] == "revealed")
+        .map(|line| &line["alias"])
+        .collect();
+    assert_eq!(aliases, [&serde_json::json!([{ "text": "B" }])]);
 }
 /// El lector pide el mensaje anterior, cancela la petición y la reactiva.
 /// Devuelve el archivo de la petición.

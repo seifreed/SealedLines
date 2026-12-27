@@ -134,23 +134,31 @@ impl Controller {
             self.lock();
         }
     }
-    /// Comprueba la inactividad y exige el almacén abierto.
+    /// Comprueba la inactividad y exige el almacén abierto. La denegación
+    /// consta en el registro.
     pub(super) fn require_open(&mut self) -> Result<(), Failure> {
-        self.check_time();
-        if self.session.vault.is_none() {
+        self.require_open_unlogged().inspect_err(|_| {
             tracing::debug!(
                 target: LOG_TARGET,
                 event_name = "session.guard_denied",
                 reason = "locked",
                 "Acción denegada: el almacén está bloqueado"
             );
+        })
+    }
+    /// Como [`Controller::require_open`], sin anotar la denegación: para las
+    /// acciones que no dejan ninguna constancia.
+    pub(super) fn require_open_unlogged(&mut self) -> Result<(), Failure> {
+        self.check_time();
+        if self.session.vault.is_none() {
             return Err(locked());
         }
         Ok(())
     }
-    /// El almacén abierto, tras comprobar la inactividad.
+    /// El almacén abierto. Sin almacén contesta que está bloqueado; la
+    /// inactividad ya la miró la acción al empezar, o la respuesta a su
+    /// diálogo ([`Controller::require_open`]).
     pub(super) fn store(&mut self) -> Result<&mut OpenStore, Failure> {
-        self.require_open()?;
         self.session.vault.as_mut().ok_or_else(locked)
     }
     /// El índice del almacén abierto, del modo que sea.
@@ -176,7 +184,6 @@ impl Controller {
     pub(super) fn issuing(
         &mut self,
     ) -> Result<(Exchange<'_, dyn SourceStore + '_>, &mut Drafting), Failure> {
-        self.require_open()?;
         let vault = self.session.vault.as_mut().ok_or_else(locked)?;
         let store = vault.source().ok_or_else(other_mode)?;
         Ok((ports(store, &mut self.adapters), &mut self.drafting))
@@ -185,7 +192,6 @@ impl Controller {
     pub(super) fn viewer_exchange(
         &mut self,
     ) -> Result<Exchange<'_, dyn ViewerStore + '_>, Failure> {
-        self.require_open()?;
         let vault = self.session.vault.as_mut().ok_or_else(locked)?;
         let store = vault.viewer().ok_or_else(other_mode)?;
         Ok(ports(store, &mut self.adapters))
@@ -193,7 +199,6 @@ impl Controller {
     /// El almacén abierto y los adaptadores, para un caso de uso de
     /// intercambio que vale en los dos modos.
     pub(super) fn any_store(&mut self) -> Result<(AnyStore<'_>, &mut Adapters), Failure> {
-        self.require_open()?;
         let vault = self.session.vault.as_mut().ok_or_else(locked)?;
         Ok((vault.any(), &mut self.adapters))
     }

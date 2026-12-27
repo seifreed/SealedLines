@@ -11,6 +11,10 @@ pub(super) fn has_draft(controller: &Controller) -> bool {
     controller.drafting.draft().is_ok()
 }
 /// Hay un almacén abierto.
+/// Queda una vista de consentimiento a la espera de decisión.
+pub(super) fn holds_view(controller: &Controller) -> bool {
+    controller.focus.ticket.is_shown()
+}
 pub(super) fn is_open(controller: &Controller) -> bool {
     controller.session.vault.is_some()
 }

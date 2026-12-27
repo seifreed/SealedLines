@@ -197,6 +197,48 @@ fn port_ticket_that_expires_while_the_save_dialog_is_open_saves_nothing() {
     assert!(probe::has_draft(&desk.controller));
 }
 
+/// Diálogo de guardar que la persona cierra sin elegir cuando la vista ya
+/// no vale.
+struct LateCancel;
+impl Dialogs for LateCancel {
+    fn open(&self, _: FileKind, _: &DialogLabel) -> Option<PathBuf> {
+        None
+    }
+    fn save(&self, _: Option<&str>) -> Option<PathBuf> {
+        elapse(Duration::from_secs(120));
+        None
+    }
+}
+
+/// Cerrar el diálogo sin elegir es una cancelación aunque la vista haya
+/// caducado entre tanto: se dice eso, no que haya que revisarla.
+#[test]
+fn port_cancelled_save_dialog_is_a_cancellation_even_after_the_view_expires() {
+    let (mut desk, _gate) = drafted();
+    let id = review(&mut desk);
+    let commit = Action::Commit(Commit {
+        preview_id: id,
+        confirm_all: true,
+        codes: false,
+        file: None,
+    });
+    let view = desk.controller.dispatch(commit, &LateCancel);
+    assert_eq!(view.error, None);
+    assert_eq!(view.notice, Some(Notice::ExportCancelled));
+    assert!(probe::has_draft(&desk.controller));
+}
+
+/// Un nombre de archivo propuesto puede llevar puntos dentro y letras de
+/// varios bytes hasta su límite de letras; no puede empezar por punto.
+#[test]
+fn port_output_name_counts_letters_and_only_refuses_a_leading_dot() {
+    let named = |text: &str| OutputName::try_from(text.to_owned()).is_ok();
+    assert!(named("recibo.de.marzo.slines"));
+    assert!(!named(".oculto"));
+    assert!(named(&"ñ".repeat(64)));
+    assert!(!named(&"ñ".repeat(65)));
+}
+
 /// La vista de una petición no sirve para emitir: se rechaza sin abrir el
 /// diálogo de guardar y queda gastada.
 #[test]
@@ -214,6 +256,57 @@ fn port_ticket_of_another_kind_is_refused_before_the_save_dialog_opens() {
     assert_eq!(view.error, Some(Refusal::ReviewRequest));
     assert_eq!(desk.dialogs.save.borrow().len(), 1);
     assert_eq!(commit(&mut desk, id).error_code, Some("UI_TICKET"));
+}
+
+/// El cruce inverso: la vista de una petición no sirve para emitir. Se
+/// rechaza sin abrir el diálogo de guardar, queda gastada y la persona
+/// vuelve a su expediente, sin que la fuente haya emitido nada.
+#[test]
+fn port_ticket_of_a_request_is_refused_for_emitting_before_the_save_dialog_opens() {
+    let (mut desk, requested) = Desk::with_request();
+    desk.unlock(DesktopMode::Source);
+    desk.offer(requested.file.clone());
+    let id = preview_id(desk.run(pick_exchange()));
+    desk.save_to(PathBuf::from("/intercambio/otra.slines"));
+    let view = desk.attempt(Action::Commit(Commit {
+        preview_id: id.clone(),
+        confirm_all: true,
+        codes: false,
+        file: None,
+    }));
+    assert_eq!(view.error, Some(Refusal::WrongPreview));
+    assert_eq!(view.error_code, Some("UI_TICKET"));
+    assert_eq!(desk.dialogs.save.borrow().len(), 1);
+    assert_eq!(case_of(view).operations.len(), 1);
+    let again = desk.attempt(Action::Decide(Decide {
+        preview_id: id,
+        approve: true,
+        confirm_all: false,
+        codes: true,
+        file: None,
+    }));
+    assert_eq!(again.error, Some(Refusal::ReviewSelection));
+}
+
+/// Y en el lector: la vista de una salida que se repite no sirve para
+/// incorporar una entrega. Se rechaza, queda gastada y el expediente sigue
+/// como estaba.
+#[test]
+fn port_ticket_of_an_export_is_refused_for_accepting_a_delivery() {
+    let (mut desk, requested) = Desk::with_request();
+    let case = desk.open(DesktopMode::Viewer, &requested);
+    let operation = case.operations[0].name.clone();
+    let id = preview_id(desk.run(Action::Retry(Retry { operation })));
+    let accept = |preview_id: String| Action::AcceptDelivery(AcceptDelivery { preview_id });
+    let view = desk.attempt(accept(id.clone()));
+    assert_eq!(view.error, Some(Refusal::ReviewDelivery));
+    assert_eq!(view.error_code, Some("UI_TICKET"));
+    let back = case_of(view);
+    assert_eq!(back.receipt_id, requested.receipt_id);
+    assert!(back.new_positions.is_empty());
+    assert_eq!(request_states(&back), request_states(&case));
+    let again = desk.attempt(accept(id));
+    assert_eq!(again.error, Some(Refusal::ReviewSelection));
 }
 
 /// Cancelar el diálogo de guardar la entrega inicial devuelve al borrador,

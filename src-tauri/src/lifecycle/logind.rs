@@ -14,6 +14,7 @@ const MANAGER: &str = "org.freedesktop.login1.Manager";
 const SESSION: &str = "org.freedesktop.login1.Session";
 const USER: &str = "org.freedesktop.login1.User";
 /// Variable con la que `pam_systemd` nombra la sesión de un proceso.
+#[cfg(target_os = "linux")]
 const SESSION_VARIABLE: &str = "XDG_SESSION_ID";
 /// Nombre con el que logind resuelve la sesión de quien llama o, si su
 /// proceso no pertenece a ninguna, la sesión gráfica de su usuario.
@@ -261,17 +262,30 @@ impl Heard {
 /// el motivo de cada señal que revoca ([`revoking_signal`]). Solo vuelve con
 /// el paso que falló: que cualquiera de las fuentes deje de enviar es perder
 /// la vigilancia.
+#[cfg(target_os = "linux")]
 pub(crate) async fn watch_linux(
     ready: impl Fn(),
     revoke: impl Fn(&'static str),
 ) -> Result<(), MonitorStep> {
-    let connection = zbus::Connection::system()
+    let named = std::env::var(SESSION_VARIABLE).ok();
+    watch_bus(zbus::Connection::system(), named, ready, revoke).await
+}
+
+/// La vigilancia sobre el bus que `connecting` abra, para la sesión que el
+/// entorno nombre (`named`). Sin bus, o si el bus no dice con qué usuario
+/// conoce a esta conexión, no llega a establecerse.
+async fn watch_bus(
+    connecting: impl Future<Output = zbus::Result<zbus::Connection>>,
+    named: Option<String>,
+    ready: impl Fn(),
+    revoke: impl Fn(&'static str),
+) -> Result<(), MonitorStep> {
+    let connection = connecting
         .await
         .map_err(|_| monitor_failed(MonitorStep::Connect))?;
     let uid = own_uid(&connection)
         .await
         .ok_or_else(|| monitor_failed(MonitorStep::Session))?;
-    let named = std::env::var(SESSION_VARIABLE).ok();
     watch_on(&connection, Identity { uid, named }, ready, revoke).await
 }
 

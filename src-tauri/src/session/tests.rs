@@ -4,14 +4,18 @@
 use super::{
     hold::reader_open,
     probe::Point,
-    revoke::{RevokeLock, lock_on_revoke, log_revoke},
+    revoke::{RevokeLock, log_revoke},
     *,
 };
 use crate::setup::compose;
 use sealedlines_desktop::{Adapters, FileKind, Screen, payload::DialogLabel};
 use sealedlines_qr::QrCodes;
 use sealedlines_store::{DiskFiles, SystemClock, SystemEntropy, VaultGate};
-use std::sync::{Arc, atomic::AtomicUsize};
+use std::sync::{
+    Arc,
+    atomic::AtomicUsize,
+    mpsc::{Receiver, Sender, channel},
+};
 
 mod abandoned;
 mod asking;
@@ -34,8 +38,11 @@ fn shared_over(root: PathBuf) -> Shared {
     shared
 }
 
+/// Margen para que otro hilo termine lo que no debe esperar a nadie.
+const SOON: Duration = Duration::from_secs(10);
+
 /// Una acción tal como llega de la interfaz.
-fn action(json: &str) -> Action {
+pub(crate) fn action(json: &str) -> Action {
     serde_json::from_str(json).unwrap()
 }
 
@@ -51,7 +58,7 @@ impl Dialogs for NoDialogs {
 }
 
 /// Ejecuta una acción que no pregunta nada a la persona.
-fn run_action(shared: &Shared, action: Action) -> Result<View, Rejection> {
+pub(crate) fn run_action(shared: &Shared, action: Action) -> Result<View, Rejection> {
     shared.run(action, &NoDialogs)
 }
 
@@ -60,11 +67,16 @@ fn run_with(shared: &Shared, action: Action, dialogs: &dyn Dialogs) -> Result<Vi
     shared.run(action, dialogs)
 }
 
+/// La orden de crear, o abrir si ya existe, el almacén del modo elegido.
+pub(crate) fn unlock_action() -> Action {
+    let unlock = format!(r#"{{"type":"unlock","phrase":"{PHRASE}","confirmation":"{PHRASE}"}}"#);
+    action(&unlock)
+}
+
 /// Crea, o abre si ya existe, el almacén de la fuente con las acciones de la interfaz.
 fn unlock(shared: &Shared) {
     run_action(shared, action(r#"{"type":"select_mode","mode":"source"}"#)).unwrap();
-    let unlock = format!(r#"{{"type":"unlock","phrase":"{PHRASE}","confirmation":"{PHRASE}"}}"#);
-    assert!(!run_action(shared, action(&unlock)).unwrap().locked);
+    assert!(!run_action(shared, unlock_action()).unwrap().locked);
 }
 
 /// Estado compartido con el almacén de la fuente recién creado y abierto.
@@ -109,6 +121,50 @@ fn revoking_at(shared: &Shared, point: Point, nth: usize) -> Found {
         }
     });
     found
+}
+
+/// Acción detenida con el controlador tomado, en otro hilo, hasta que la
+/// prueba la deja seguir.
+struct Paused {
+    /// La acción ya tiene el controlador.
+    started: Receiver<()>,
+    /// Deja seguir a la acción.
+    resume: Sender<()>,
+    /// Veces que una revocación se puso a esperar a la acción.
+    waits: Arc<AtomicUsize>,
+}
+
+/// Deja preparado que la siguiente acción se detenga con el controlador
+/// tomado, recién terminada su primera mitad. Si `resumed_by_waiting`, la
+/// deja seguir la propia revocación en cuanto empieza a esperarla.
+fn pausing(shared: &Shared, resumed_by_waiting: bool) -> Paused {
+    let (start, started) = channel();
+    let (resume, resumed) = channel();
+    let (start, resumed, go) = (
+        Mutex::new(start),
+        Mutex::new(resumed),
+        Mutex::new(resume.clone()),
+    );
+    let waits = Arc::new(AtomicUsize::new(0));
+    let waited = waits.clone();
+    shared.probe.set(move |_, point| match point {
+        Point::Begun => {
+            start.lock().unwrap().send(()).unwrap();
+            resumed.lock().unwrap().recv_timeout(SOON).unwrap();
+        }
+        Point::Waiting => {
+            waited.fetch_add(1, Ordering::SeqCst);
+            if resumed_by_waiting {
+                go.lock().unwrap().send(()).unwrap();
+            }
+        }
+        _ => {}
+    });
+    Paused {
+        started,
+        resume,
+        waits,
+    }
 }
 
 /// Las revocaciones que una prueba intercaló, tal como encontraron el

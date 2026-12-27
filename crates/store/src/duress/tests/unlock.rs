@@ -36,7 +36,36 @@ fn duress_phrase_opens_an_empty_store_of_the_same_mode() {
     let mut vault = unlock(root, Mode::Source, phrase(DURESS)).unwrap();
     assert_eq!(vault.mode(), Mode::Source);
     assert!(source(&mut vault).list_cases(0).unwrap().is_empty());
-    assert!(source(&mut vault).load_source(&id).is_err());
+    assert!(matches!(
+        source(&mut vault).load_source(&id),
+        Err(VaultError::Open)
+    ));
+}
+
+/// Abrir bajo coacción deja la misma constancia que abrir un almacén con
+/// el esquema vigente, y ninguna otra.
+#[test]
+fn log_duress_unlock_reads_as_a_plain_unlock() {
+    let _serial = TEST_LOCK.lock();
+    let temp = private_temp();
+    let root = temp.path();
+    both_modes_with_duress(root);
+    let (opened, events) = sealedlines_diagnostics::testing::capture(|| {
+        unlock(root, Mode::Source, phrase(DURESS)).map(|store| store.lock())
+    });
+    assert_eq!(opened, Ok(()));
+    let names: Vec<&str> = events
+        .iter()
+        .filter_map(|event| event["event_name"].as_str())
+        .collect();
+    assert_eq!(
+        names,
+        ["vault.unlock_requested", "vault.open", "vault.close"],
+        "{events:?}"
+    );
+    assert_eq!(events[1]["mode"], "source");
+    assert_eq!(events[1]["level"], "INFO");
+    assert_eq!(events[1]["version"], 3);
 }
 
 #[test]
@@ -53,19 +82,29 @@ fn duress_phrase_leaves_the_other_mode_as_never_created() {
     );
 }
 
+/// Bytes de la sal de SQLCipher, al principio del archivo.
+const SALT_BYTES: usize = 16;
+/// Página de SQLCipher.
+const PAGE_BYTES: usize = 4096;
+
+/// El archivo que queda tras la coacción es otro almacén: otra sal, y ni
+/// una página del anterior. Con la sal vieja destruida, lo que se hubiera
+/// copiado del archivo anterior tampoco se descifra.
 #[test]
-fn duress_phrase_leaves_no_stored_text_in_the_new_store() {
+fn duress_phrase_leaves_a_store_file_that_shares_nothing_with_the_old_one() {
     let _serial = TEST_LOCK.lock();
     let temp = private_temp();
     let root = temp.path();
     let (store, _) = both_modes_with_duress(root);
+    let old = std::fs::read(&store).unwrap();
+    assert!(old.len() >= 2 * PAGE_BYTES && old.len().is_multiple_of(PAGE_BYTES));
     unlock_under_duress(root);
-    let bytes = std::fs::read(&store).unwrap();
-    assert!(
-        !bytes
-            .windows(b"MARCADOR_PRIVADO_BORRADO".len())
-            .any(|w| w == b"MARCADOR_PRIVADO_BORRADO")
-    );
+    let new = std::fs::read(&store).unwrap();
+    assert!(new.len() >= PAGE_BYTES);
+    assert_ne!(new[..SALT_BYTES], old[..SALT_BYTES]);
+    for page in old.chunks(PAGE_BYTES) {
+        assert!(new.chunks(PAGE_BYTES).all(|kept| kept != page));
+    }
 }
 
 #[test]

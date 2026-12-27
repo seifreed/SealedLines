@@ -1,10 +1,7 @@
 //! Revocación de la sesión: por qué se revoca, qué ocurre con el candado
 //! del controlador y qué queda anotado.
 use crate::LOG_TARGET;
-use std::{
-    sync::{Mutex, MutexGuard, TryLockError},
-    time::Duration,
-};
+use std::time::Duration;
 
 /// Motivos por los que se revoca la sesión. Son identificadores fijos: lo único
 /// que llega al registro sobre la causa de un bloqueo.
@@ -83,33 +80,14 @@ pub(super) const SLEEP_POLL: Duration = Duration::from_millis(20);
 pub(crate) enum RevokeLock {
     /// El almacén quedó cerrado en el acto.
     Locked,
-    /// Un fallo anterior envenenó el candado; el almacén se cerró igualmente.
+    /// Un fallo anterior envenenó el candado; el almacén se cerró igualmente,
+    /// porque si se omitiera seguiría abierto en memoria.
     Recovered,
     /// Hay una acción a medias con el controlador tomado. No puede soltarlo
     /// sin ver esta revocación, así que cierra el almacén antes de hacerlo:
     /// termine, vaya a preguntar o falle (`session::hold`, que dice también
     /// la única salvedad). Ninguna espera a una persona en ese estado.
     Busy,
-}
-
-/// Toma `mutex` sin esperar y se lo entrega a `lock`, que cierra lo que
-/// protege y lo suelta. Un candado envenenado no impide el cierre: si se
-/// omitiera, el almacén abierto seguiría en memoria.
-pub(super) fn lock_on_revoke<'mutex, T>(
-    mutex: &'mutex Mutex<T>,
-    lock: impl FnOnce(MutexGuard<'mutex, T>),
-) -> RevokeLock {
-    match mutex.try_lock() {
-        Ok(guard) => {
-            lock(guard);
-            RevokeLock::Locked
-        }
-        Err(TryLockError::Poisoned(poisoned)) => {
-            lock(poisoned.into_inner());
-            RevokeLock::Recovered
-        }
-        Err(TryLockError::WouldBlock) => RevokeLock::Busy,
-    }
 }
 
 pub(super) fn log_revoke(reason: &'static str, outcome: RevokeLock) {

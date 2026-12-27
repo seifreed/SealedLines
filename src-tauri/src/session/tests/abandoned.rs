@@ -147,17 +147,27 @@ fn every_way_out_releases_the_controller_before_the_gate() {
     assert_eq!(*free.lock().unwrap(), [true; 4]);
 }
 
-/// Tomar el candado envenenado lo anota, una vez aunque se tome más veces:
-/// lo hacen la acción rechazada, la vuelta del vigilante y la revocación.
+/// Tomar el candado envenenado lo anota quien lo encuentra primero, sea
+/// la acción rechazada, la vuelta del vigilante o la revocación, y solo él:
+/// una vez por proceso aunque después lo tomen los otros dos.
 #[test]
 fn taking_a_poisoned_controller_is_noted_once() {
-    let (_temp, root) = scratch();
-    let shared = unlocked(&root);
-    poison(&shared);
-    let ((), events) = capture(|| {
-        assert!(run_action(&shared, status()).is_err());
-        assert!(shared.settle_when_free());
-        assert_eq!(shared.enforce_lock(), RevokeLock::Recovered);
-    });
-    assert_eq!(named(&events, "ipc.controller_poisoned").len(), 1);
+    let rejected = |shared: &Shared| {
+        let refused = run_action(shared, status()).err();
+        assert_eq!(refused, Some(Rejection::ControllerPoisoned));
+    };
+    let watchdog = |shared: &Shared| assert!(shared.settle_when_free());
+    let revocation = |shared: &Shared| assert_eq!(shared.enforce_lock(), RevokeLock::Recovered);
+    let takers: [&dyn Fn(&Shared); 3] = [&rejected, &watchdog, &revocation];
+    for first in 0..takers.len() {
+        let (_temp, root) = scratch();
+        let shared = unlocked(&root);
+        poison(&shared);
+        let ((), events) = capture(|| takers[first](&shared));
+        let noted = named(&events, "ipc.controller_poisoned");
+        assert_eq!(noted.len(), 1, "lo anota el primero ({first})");
+        let ((), events) = capture(|| takers.iter().for_each(|take| take(&shared)));
+        let again = named(&events, "ipc.controller_poisoned");
+        assert!(again.is_empty(), "y nadie más ({first})");
+    }
 }

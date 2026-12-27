@@ -9,9 +9,10 @@
 //! segunda regla. Uno es la respuesta a una pregunta
 //! ([`Controller::answer`]): mientras la persona elegía un archivo la sesión
 //! pudo revocarse o caducar. El otro son los accesos al almacén (`store`,
-//! `source`, `viewer` y los puertos de intercambio), que comprueban la
-//! inactividad y el modo porque sin ellos no hay almacén que devolver; los
-//! usan también métodos a los que se llega por dentro, desde otra acción.
+//! `source`, `viewer` y los puertos de intercambio), que no repiten la
+//! inactividad: solo exigen que haya almacén y que sea del modo que toca,
+//! porque sin eso no hay nada que devolver. Los usan también métodos a los
+//! que se llega por dentro, desde otra acción.
 use super::super::{
     action::{Action, DesktopMode},
     controller::Controller,
@@ -37,7 +38,9 @@ enum Session {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Work {
     /// Lo deja como está, trabaja con él o lo descarta porque la persona lo
-    /// pide.
+    /// pide: con «descartar», con el borrado de pánico, o cerrando el
+    /// almacén (bloquear, volver al inicio, cambiar de modo o abrir el
+    /// ejemplo), que lo dice con el aviso de cierre.
     Keeps,
     /// Lleva a otra parte: con trabajo a medias lo dejaría en memoria sin
     /// pantalla desde la que seguir, o lo sustituiría sin decirlo. Se
@@ -137,6 +140,9 @@ impl Controller {
         let guard = Guard::of(action);
         match guard.session {
             Session::Free => {}
+            // Las acciones sin constancia tampoco dejan la de su rechazo:
+            // una denegación sin operación al lado solo podría ser suya.
+            Session::Open if action.is_unlogged() => self.require_open_unlogged()?,
             Session::Open => self.require_open()?,
             Session::Role(mode) => self.role(mode)?,
         }

@@ -21,6 +21,7 @@ fn assert_scan_ends_in_the_verified_summary(
     stored: &[u8],
 ) -> Vec<u16> {
     assert!(!probe::is_scanning(&desk.controller));
+    assert_eq!(view.notice, Some(Notice::ScanDone));
     let json = serde_json::to_string(&view).unwrap();
     assert!(!json.contains("Si haces"));
     assert_eq!(named(events, "codes.scan_started").len(), 1);
@@ -129,8 +130,13 @@ fn assert_tampered_grant_is_rejected(desk: &Desk, rejected: View) {
         "La lectura de la ampliación alterada debe completarse antes de comprobar el rechazo"
     );
     assert!(
-        rejected.error.is_some(),
-        "La ampliación alterada completada debe rechazarse"
+        matches!(
+            (rejected.error, rejected.error_code),
+            (Some(Refusal::Format), Some("PROTO_FORMAT"))
+                | (Some(Refusal::Signature), Some("PROTO_SIGNATURE"))
+        ),
+        "{:?}",
+        rejected.error_code
     );
     assert!(!probe::is_scanning(&desk.controller));
     let json = serde_json::to_string(&rejected).unwrap();
@@ -162,7 +168,7 @@ fn assert_noise_is_refused_and_progress_kept(
     grant: &[Matrix],
 ) {
     assert_eq!(foreign.error, Some(Refusal::CodesForeign));
-    assert!(repeated.error.is_some());
+    assert_eq!(repeated.error, Some(Refusal::CodesForeign));
     // El mismo motivo se anota una sola vez.
     let warned = named(events, "codes.frame_rejected");
     assert_eq!(warned.len(), 1);
@@ -194,6 +200,48 @@ fn viewer_before_the_grant(desk: &mut Desk, granted: &Staged) -> (Vec<Matrix>, V
         codes_of(&granted.file),
         codes_of(&desk.file("initial.slines")),
     )
+}
+
+/// Una imagen con una trama del envío y otra de un envío distinto: la
+/// primera cuenta, la otra se rechaza, y la pantalla enseña ya ese progreso
+/// junto al rechazo.
+#[test]
+fn qr_image_with_a_good_and_a_foreign_code_shows_the_progress_with_the_refusal() {
+    let (mut desk, granted) = Desk::with_grant();
+    let (grant, initial) = viewer_before_the_grant(&mut desk, &granted);
+    assert!(grant.len() > 1 && initial.len() > 1);
+    desk.run(Action::ScanStart {});
+    let view = desk.attempt(two_codes(&grant[0], &initial[0]));
+    assert_eq!(view.error, Some(Refusal::CodesForeign));
+    assert!(
+        matches!(view.screen, Screen::Scan { received: 1, total } if total > 1),
+        "{}",
+        serde_json::to_string(&view.screen).unwrap()
+    );
+}
+
+/// Abrir el lector lo dice, y volver a abrirlo con tramas ya leídas empieza
+/// de cero sobre la pantalla que había antes: cerrarlo vuelve a ella.
+#[test]
+fn qr_reader_says_it_opened_and_reopening_starts_again_over_the_same_screen() {
+    let (mut desk, granted) = Desk::with_grant();
+    let (grant, _) = viewer_before_the_grant(&mut desk, &granted);
+    assert!(grant.len() > 1);
+    let opened = desk.run(Action::ScanStart {});
+    assert_eq!(opened.notice, Some(Notice::ScanStarted));
+    let partial = desk.run(frame_action(&grant[0]));
+    assert!(matches!(partial.screen, Screen::Scan { received: 1, .. }));
+    let again = desk.run(Action::ScanStart {});
+    assert_eq!(again.notice, Some(Notice::ScanStarted));
+    assert!(matches!(
+        again.screen,
+        Screen::Scan {
+            received: 0,
+            total: 0
+        }
+    ));
+    let back = desk.run(Action::ScanCancel {});
+    assert_eq!(case_of(back).receipt_id, granted.receipt_id);
 }
 
 #[test]

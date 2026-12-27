@@ -61,3 +61,38 @@ fn log_migration_that_fails_is_one_error_with_step_versions_and_kind() {
     assert_eq!(failed[0]["schema_to"], 3);
     assert_eq!(failed[0]["error_type"], "Unknown");
 }
+
+/// La tabla de salidas ya existe: la migración falla en su paso, venga del
+/// primer esquema (que antes crea la de expedientes) o del segundo.
+#[test]
+fn log_migration_that_fails_at_the_outbox_says_so_from_either_schema() {
+    let _serial = TEST_LOCK.lock();
+    let from = [
+        (1, "DROP TABLE cases; PRAGMA user_version=1;"),
+        (2, "PRAGMA user_version=2;"),
+    ];
+    for (schema, undo) in from {
+        let temp = private_temp();
+        let mut vault = ViewerVault::create(&temp.path().join("viewer.db"), phrase()).unwrap();
+        vault.connection.execute_batch(undo).unwrap();
+        let (result, events) = capture(|| vault.migrate(vault.stored_schema().unwrap()));
+        assert_eq!(result, Err(VaultError::Write), "{schema}");
+        let failed = named(&events, "vault.migrate_failed");
+        assert_eq!(failed.len(), 1, "{schema}");
+        assert_eq!(failed[0]["step"], "outbox", "{schema}");
+        assert_eq!(failed[0]["schema_from"], schema, "{schema}");
+    }
+}
+
+/// Un almacén recién creado lleva la marca de SealedLines, escrita: es parte
+/// del formato del archivo.
+#[test]
+fn created_store_carries_the_written_marker() {
+    let temp = private_temp();
+    let vault = ViewerVault::create(&temp.path().join("viewer.db"), phrase()).unwrap();
+    let marker: String = vault
+        .connection
+        .query_row("SELECT marker FROM meta", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(marker, "sealedlines-vault");
+}

@@ -11,7 +11,10 @@ use super::super::{
     session::any_exchange,
     view::{PreviewView, Purpose, Refusal},
 };
-use super::{Asked, Outgoing, Unanswered, destination_taken};
+use super::{
+    Outgoing,
+    destination::{Asked, Unanswered, destination_taken},
+};
 use sealedlines_app::policy::Validity;
 use sealedlines_app::{self as app, OperationId, cases::AnyCase, grant::RequestPreview};
 use sealedlines_protocol::{Decision, SourceCase, SourcePreview};
@@ -106,12 +109,8 @@ impl Controller {
         confirm_all: bool,
         asked: Asked,
     ) -> Result<(), Failure> {
-        let destination = match asked {
-            Asked::To(destination) => destination,
-            Asked::Not(Unanswered::Cancelled) => {
-                return self.cancel_export();
-            }
-            Asked::Not(Unanswered::Taken) => return Err(destination_taken()),
+        let Some(destination) = self.destination_or_back(asked)? else {
+            return Ok(());
         };
         self.in_time(validity)?;
         let output = destination.output();
@@ -160,7 +159,8 @@ impl Controller {
         app::grant::check_decision(&preview, decision)?;
         match decision {
             Decision::Deny => {
-                self.in_time(validity)?;
+                // La vista se acaba de canjear a tiempo y nada se pregunta
+                // entre medias: no hay vigencia que confirmar otra vez.
                 let denied = app::grant::deny_request(&mut self.source_exchange()?, &id, preview)?;
                 decided(decision);
                 self.finish_export(denied.result, denied.case)?;

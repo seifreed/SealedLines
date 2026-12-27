@@ -1,20 +1,35 @@
 //! Revisión de la importación: ayuda, líneas citadas y texto señalado.
 use super::*;
 
-/// Fallos de la importación, en el orden en que el núcleo los declara.
-const IMPORT_ERRORS: [ImportError; 11] = [
-    ImportError::Input,
-    ImportError::Size,
-    ImportError::Encoding,
-    ImportError::Header,
-    ImportError::Count,
-    ImportError::Range,
-    ImportError::Barrier,
-    ImportError::Participants,
-    ImportError::Review,
-    ImportError::DateOrder,
-    ImportError::Json,
-];
+/// Fallos de la importación, en el orden en que el núcleo los declara. Cada
+/// uno se escribe una vez y de ahí salen la lista y un `match` sin comodín:
+/// un fallo nuevo no compila hasta estar aquí, y entonces ya está en la lista.
+fn import_errors() -> [ImportError; 11] {
+    macro_rules! every {
+        ($($variant:ident),+) => {{
+            let all = [$(ImportError::$variant),+];
+            for error in &all {
+                match error {
+                    $(ImportError::$variant)|+ => {}
+                }
+            }
+            all
+        }};
+    }
+    every!(
+        Input,
+        Size,
+        Encoding,
+        Header,
+        Count,
+        Range,
+        Barrier,
+        Participants,
+        Review,
+        DateOrder,
+        Json
+    )
+}
 fn import(reason: ImportReason) -> Help {
     Help::Import { reason }
 }
@@ -22,7 +37,7 @@ fn import(reason: ImportReason) -> Help {
 /// La ayuda no cambia si el fallo llega envuelto por un caso de uso.
 #[test]
 fn projection_help_is_the_same_when_a_use_case_wraps_the_failure() {
-    for error in IMPORT_ERRORS {
+    for error in import_errors() {
         let wrapped = Failure::from(sealedlines_app::AppError::Import(error));
         let direct = Failure::from(error);
         assert_eq!((wrapped.help, wrapped.code), (direct.help, direct.code));
@@ -32,7 +47,7 @@ fn projection_help_is_the_same_when_a_use_case_wraps_the_failure() {
 /// Tienen ayuda los fallos de leer el archivo, no los de revisar el tramo.
 #[test]
 fn projection_help_follows_the_import_read_failures() {
-    let helped: Vec<_> = IMPORT_ERRORS
+    let helped: Vec<_> = import_errors()
         .into_iter()
         .filter_map(|error| {
             let direct = Failure::from(error);
@@ -238,4 +253,23 @@ fn projection_review_text_is_bounded_in_bytes_at_a_character_boundary() {
     let shown = visible(&rows[0].text);
     assert_eq!(shown.len(), limit - limit % 2);
     assert!(long.starts_with(&shown));
+}
+
+/// Cada fila de la revisión lleva el número de su registro, desde 1, y solo
+/// dice que su texto está cortado cuando lo está.
+#[test]
+fn review_rows_are_numbered_from_one_and_say_when_their_text_is_cut() {
+    let long = "a".repeat(sealedlines_protocol::TEXT_LIMIT + 1);
+    let exact = "b".repeat(sealedlines_protocol::TEXT_LIMIT);
+    let transcript = format!(
+        "21/12/26, 9:15 - Persona ficticia: corto\n\
+         21/12/26, 9:16 - Persona ficticia: {exact}\n\
+         21/12/26, 9:17 - Persona ficticia: {long}\n"
+    );
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    let Screen::Import { rows, .. } = desk.import(".txt", transcript.as_bytes()).screen else {
+        panic!("Revisión de la importación")
+    };
+    let shown: Vec<(usize, bool)> = rows.iter().map(|row| (row.record, row.truncated)).collect();
+    assert_eq!(shown, [(1, false), (2, false), (3, true)]);
 }

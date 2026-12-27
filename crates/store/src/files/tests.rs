@@ -208,9 +208,21 @@ fn exchange_file_is_read_but_a_link_in_its_place_is_not_followed() {
     let link = directory.path().join("enlace.slines");
     match std::os::windows::fs::symlink_file(&target, &link) {
         Ok(()) => {}
-        // Sin el privilegio no hay enlace con el que probar; la lectura del
-        // archivo regular ya quedó comprobada arriba.
-        Err(error) if error.raw_os_error() == Some(ERROR_PRIVILEGE_NOT_HELD) => return,
+        // Sin el privilegio no hay enlace con el que probar, y la mitad de
+        // la prueba que da nombre a esta función queda sin ejecutar. En la
+        // integración continua, cuyos ejecutores sí lo tienen, eso es un
+        // fallo; en un equipo sin modo de desarrollador se dice y se sigue,
+        // con la lectura del archivo regular ya comprobada arriba.
+        Err(error) if error.raw_os_error() == Some(ERROR_PRIVILEGE_NOT_HELD) => {
+            assert!(
+                std::env::var_os("CI").is_none(),
+                "el ejecutor no puede crear enlaces simbólicos: la prueba del enlace no se ejecutó"
+            );
+            eprintln!(
+                "OMITIDO: sin privilegio para crear enlaces simbólicos, no se comprobó el enlace"
+            );
+            return;
+        }
         Err(error) => panic!("No se pudo crear el enlace: {:?}", error.kind()),
     }
     let refused = DiskFiles.read(&link, BYTES.len()).unwrap_err();
@@ -291,4 +303,50 @@ fn exchange_file_is_written_once_under_a_path_longer_than_the_classic_limit() {
     );
     assert_eq!(std::fs::read(&path).unwrap(), BYTES);
     assert_eq!(names(&deep), ["entrega.slines"]);
+}
+
+/// Un nombre está ocupado por lo que sea que lo tenga: un archivo, una
+/// carpeta o un enlace roto, que no se sigue. Libre es solo el que no existe.
+#[test]
+fn name_is_taken_by_a_file_or_a_folder_and_free_when_nothing_has_it() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("entrega.slines");
+    std::fs::write(&file, BYTES).unwrap();
+    assert!(DiskFiles.is_taken(&file));
+    assert!(DiskFiles.is_taken(directory.path()));
+    assert!(!DiskFiles.is_taken(&directory.path().join("libre.slines")));
+    assert!(!DiskFiles.is_taken(&file.join("debajo.slines")));
+}
+
+#[cfg(unix)]
+#[test]
+fn name_is_taken_by_a_broken_link() {
+    let directory = tempfile::tempdir().unwrap();
+    let link = directory.path().join("enlace.slines");
+    std::os::unix::fs::symlink(directory.path().join("ausente"), &link).unwrap();
+    assert!(!link.exists());
+    assert!(DiskFiles.is_taken(&link));
+}
+
+/// El archivo de intercambio nace reservado a su usuario por los dos
+/// caminos: renombrando el temporario y creándolo en su sitio.
+#[cfg(unix)]
+#[test]
+fn exchange_file_is_published_private_by_rename_and_in_place() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o7777;
+    let directory = tempfile::tempdir().unwrap();
+    let witness = directory.path().join("testigo");
+    std::fs::write(&witness, b"").unwrap();
+    assert_ne!(
+        mode(&witness) & 0o077,
+        0,
+        "la máscara del proceso ya crea archivos privados: ejecuta las pruebas con umask 022"
+    );
+    let renamed = directory.path().join("renombrada.slines");
+    assert_eq!(DiskFiles.write_new(&renamed, BYTES), Ok(()));
+    assert_eq!(mode(&renamed), 0o600);
+    let in_place = directory.path().join("en-su-sitio.slines");
+    assert_eq!(publish_without_exclusive_rename(&in_place), Ok(()));
+    assert_eq!(mode(&in_place), 0o600);
 }

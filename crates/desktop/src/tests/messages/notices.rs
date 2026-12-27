@@ -49,6 +49,17 @@ fn notice_of_the_demo_follows_its_start() {
     let mut desk = Desk::memory();
     assert_eq!(desk.run(open_demo()).notice, Some(Notice::DemoStarted));
 }
+/// Abrir el ejemplo con un almacén abierto lo cierra y descarta el trabajo a
+/// medias: el aviso que queda es el del cierre, que es el que lo dice.
+#[test]
+fn notice_of_a_lock_is_not_hidden_by_the_demo_that_closed_the_store() {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    desk.draft_of(&["Mensaje ficticio"]);
+    let started = desk.run(open_demo());
+    assert!(started.locked && matches!(started.screen, Screen::Demo { .. }));
+    assert!(!probe::has_draft(&desk.controller));
+    assert_eq!(started.notice, Some(Notice::Locked));
+}
 /// Salir del ejemplo ficticio, que no usa almacén, no anuncia un bloqueo.
 #[test]
 fn notice_of_a_lock_does_not_follow_the_demo() {

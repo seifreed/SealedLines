@@ -56,11 +56,8 @@ fn retry_of_a_satisfied_request_is_refused_before_the_consent_view() {
 fn retry_with_a_mismatched_comparison_is_refused_before_the_consent_view() {
     let (mut desk, operation, _) = viewer_with_request();
     let wrong = "0".repeat(64);
-    assert!(
-        desk.attempt(Action::Compare(Compare { id: wrong }))
-            .error
-            .is_some()
-    );
+    let compared = desk.attempt(Action::Compare(Compare { id: wrong }));
+    assert_eq!(compared.error, Some(Refusal::CompareMismatch));
     let view = retry_refused(&mut desk, operation);
     assert_eq!(view.error, Some(Refusal::CompareMismatch));
 }
@@ -270,4 +267,98 @@ fn cancel_preview_without_a_view_changes_nothing() {
     let view = desk.run(Action::CancelPreview {});
     assert!(matches!(view.screen, Screen::Draft { .. }));
     assert!(probe::has_draft(&desk.controller));
+}
+
+/// Fuente con la petición del lector a la vista, cuya concesión dejaría todo
+/// el tramo visible: dos mensajes, uno entregado y el otro pedido. Todo por
+/// el camino de la persona, con los dos almacenes en la misma instalación.
+fn request_for_the_rest_of_the_range() -> (Desk, String) {
+    let mut desk = Desk::unlocked(DesktopMode::Source);
+    desk.draft_of(&["Mensaje ficticio uno", "Mensaje ficticio dos"]);
+    let ticket = preview_id(desk.run(Action::PreviewInitial(PreviewInitial {
+        label: "Destino ficticio".into(),
+        slots: vec![2],
+    })));
+    let initial = desk.file("inicial.slines");
+    desk.save_to(initial.clone());
+    desk.run(Action::Commit(Commit {
+        preview_id: ticket,
+        confirm_all: false,
+        codes: false,
+        file: None,
+    }));
+    desk.unlock(DesktopMode::Viewer);
+    desk.offer(initial);
+    let ticket = preview_id(desk.run(pick_exchange()));
+    let case = case_of(desk.run(Action::AcceptDelivery(AcceptDelivery {
+        preview_id: ticket,
+    })));
+    let [before] = &case.previous[..] else {
+        panic!("Un mensaje anterior por pedir")
+    };
+    let position = before.request.unwrap();
+    let request = desk.file("peticion.slines");
+    desk.save_to(request.clone());
+    desk.run(Action::Request(Request {
+        position,
+        codes: false,
+        file: None,
+    }));
+    desk.unlock(DesktopMode::Source);
+    desk.offer(request);
+    let ticket = preview_id(desk.run(pick_exchange()));
+    (desk, ticket)
+}
+
+/// Conceder lo que dejaría todo el tramo visible sin confirmarlo se rechaza
+/// antes de preguntar dónde guardar: el diálogo no llega a abrirse.
+#[test]
+fn grant_missing_its_confirmation_never_opens_the_save_dialog() {
+    let (mut desk, ticket) = request_for_the_rest_of_the_range();
+    let view = desk.controller.dispatch(
+        Action::Decide(Decide {
+            preview_id: ticket,
+            approve: true,
+            confirm_all: false,
+            codes: false,
+            file: None,
+        }),
+        &NoDialogs,
+    );
+    assert_eq!(view.error, Some(Refusal::ConsentRequired));
+    assert!(matches!(view.screen, Screen::Case { .. }));
+}
+
+/// Diálogo de guardar que la persona tarda en contestar más de lo que vale
+/// la vista de consentimiento.
+struct LateAnswer(PathBuf);
+impl Dialogs for LateAnswer {
+    fn open(&self, _: FileKind, _: &DialogLabel) -> Option<PathBuf> {
+        None
+    }
+    fn save(&self, _: Option<&str>) -> Option<PathBuf> {
+        elapse(sealedlines_app::policy::TICKET_LIFETIME + Duration::from_secs(60));
+        Some(self.0.clone())
+    }
+}
+
+/// La vista de una petición valía al abrir el diálogo y caducó mientras la
+/// persona elegía dónde guardar: no se concede nada.
+#[test]
+fn grant_whose_view_expires_while_the_save_dialog_is_open_grants_nothing() {
+    let (mut desk, ticket) = request_for_the_rest_of_the_range();
+    let file = desk.file("tarde.slines");
+    let view = desk.controller.dispatch(
+        Action::Decide(Decide {
+            preview_id: ticket,
+            approve: true,
+            confirm_all: true,
+            codes: false,
+            file: None,
+        }),
+        &LateAnswer(file.clone()),
+    );
+    assert_eq!(view.error, Some(Refusal::ReviewSelection));
+    assert_eq!(view.error_code, Some("UI_TICKET"));
+    assert!(!file.exists());
 }

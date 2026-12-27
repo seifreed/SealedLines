@@ -40,6 +40,8 @@ mod catalogue;
 mod desk;
 mod probe;
 mod recorder;
+mod refusal_table;
+mod said;
 mod screens;
 use {camera::*, catalogue::*, desk::*, recorder::*, screens::*};
 
@@ -54,6 +56,7 @@ mod format;
 mod guards;
 mod importing;
 mod kept_state;
+mod left_behind;
 mod messages;
 mod output_names;
 mod ports;

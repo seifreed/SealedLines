@@ -125,3 +125,44 @@ fn wipe_refused_before_it_starts_leaves_no_unfinished_wipe() {
     assert_eq!(modeless.error, Some(Refusal::NoMode));
     assert_eq!(desk.controller.view().notice, None);
 }
+
+/// Que el mismo borrado falle dos veces no lo convierte en el de todo: lo
+/// salda el de ese modo cuando por fin termina.
+#[test]
+fn unfinished_wipe_of_one_mode_that_fails_again_is_still_of_that_mode() {
+    let (mut desk, other) = with_the_viewer_busy();
+    select(&mut desk, DesktopMode::Viewer);
+    for _ in 0..2 {
+        let failed = desk.attempt(wipe(WipeScope::Current));
+        assert_eq!(failed.error, Some(Refusal::VaultBusy));
+        select(&mut desk, DesktopMode::Viewer);
+    }
+    drop(other);
+    assert_eq!(desk.run(wipe(WipeScope::Current)).notice, None);
+}
+
+/// Con los de los dos modos sin terminar, borrar bien el último que falló
+/// tampoco lo salda: queda el del otro.
+#[test]
+fn unfinished_wipes_of_both_modes_are_not_settled_by_the_last_one_that_failed() {
+    let (mut desk, viewer) = with_the_viewer_busy();
+    let source = other_session(&desk.vaults(), Mode::Source);
+    for mode in [DesktopMode::Viewer, DesktopMode::Source] {
+        select(&mut desk, mode);
+        assert_eq!(desk.attempt(wipe(WipeScope::Current)).notice, UNFINISHED);
+    }
+    drop((viewer, source));
+    select(&mut desk, DesktopMode::Source);
+    assert_eq!(desk.run(wipe(WipeScope::Current)).notice, UNFINISHED);
+}
+
+/// El borrado de todo que termina bien salda también el de un solo modo.
+#[test]
+fn unfinished_wipe_of_one_mode_is_settled_by_wiping_everything() {
+    let (mut desk, other) = with_the_viewer_busy();
+    select(&mut desk, DesktopMode::Viewer);
+    assert_eq!(desk.attempt(wipe(WipeScope::Current)).notice, UNFINISHED);
+    drop(other);
+    assert_eq!(desk.run(wipe(WipeScope::All)).notice, None);
+    assert_eq!(desk.controller.view().notice, None);
+}

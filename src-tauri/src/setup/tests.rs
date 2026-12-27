@@ -4,35 +4,42 @@ use super::*;
 use crate::test_support::logged_json;
 use sealedlines_diagnostics::testing::{capture, named};
 
-#[test]
-fn start_failure_leaves_only_a_fixed_word() {
+/// Cada causa de un arranque fallido, con un texto privado dentro donde
+/// cabe uno, y la palabra fija que le corresponde. `Runtime` no está: su
+/// contenido es de `tauri-runtime`, que este paquete no declara, y sin una
+/// ventana no hay forma de obtener uno.
+fn start_failures() -> Vec<(tauri::Error, &'static str)> {
+    use tauri::Error;
     let private = "/Users/CENTINELA/secreto";
-    let cases = [
+    let io = || std::io::Error::other(private.to_owned());
+    let boxed: Box<dyn std::error::Error> = private.into();
+    let json = serde_json::from_str::<u8>(private).unwrap_err();
+    vec![
+        (Error::Setup(boxed.into()), "setup"),
+        (Error::Json(json), "json"),
+        (Error::Io(io()), "io"),
+        (Error::CurrentDir(io()), "io"),
+        (Error::AssetNotFound(private.into()), "asset"),
+        (Error::WindowLabelAlreadyExists(private.into()), "window"),
+        (Error::WindowNotFound, "window"),
+        (Error::InvalidWindowHandle, "window"),
+        (Error::WebviewLabelAlreadyExists(private.into()), "webview"),
+        (Error::WebviewNotFound, "webview"),
+        (Error::InvalidWebviewUrl("CENTINELA"), "webview"),
         (
-            tauri::Error::Io(std::io::Error::other(private.to_owned())),
-            "io",
-        ),
-        (
-            tauri::Error::CurrentDir(std::io::Error::other(private.to_owned())),
-            "io",
-        ),
-        (tauri::Error::AssetNotFound(private.into()), "asset"),
-        (
-            tauri::Error::WindowLabelAlreadyExists(private.into()),
-            "window",
-        ),
-        (
-            tauri::Error::WebviewLabelAlreadyExists(private.into()),
-            "webview",
-        ),
-        (
-            tauri::Error::PluginInitialization(private.into(), private.into()),
+            Error::PluginInitialization(private.into(), private.into()),
             "plugin",
         ),
-        (tauri::Error::NonUtf8Path(private.into()), "path"),
-        (tauri::Error::FailedToReceiveMessage, "other"),
-    ];
-    for (error, token) in cases {
+        (Error::NonUtf8Path(private.into()), "path"),
+        (Error::UnknownPath, "path"),
+        (Error::NoParent, "path"),
+        (Error::FailedToReceiveMessage, "other"),
+    ]
+}
+
+#[test]
+fn start_failure_leaves_only_a_fixed_word() {
+    for (error, token) in start_failures() {
         assert_eq!(start_error_token(&error), token);
         let ((), events) = capture(|| log_start_failed(&error));
         let failed = named(&events, "app.start_failed");
@@ -53,7 +60,17 @@ fn start_notes_version_and_platform_unredacted() {
     let ((), events) = capture(log_started);
     let started = named(&events, "app.started");
     assert_eq!(started.len(), 1);
-    assert_eq!(started[0]["platform"], platform().as_str());
+    // Sistema y arquitectura de los seis destinos para los que se compila.
+    let platform = started[0]["platform"].as_str().unwrap();
+    let known = [
+        "macos-aarch64",
+        "macos-x86_64",
+        "linux-x86_64",
+        "linux-aarch64",
+        "windows-x86_64",
+        "windows-aarch64",
+    ];
+    assert!(known.contains(&platform), "{platform}");
     assert_eq!(started[0]["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(started[0]["component"], "sealedlines");
     assert!(!logged_json(&events).contains("[redacted]"));
@@ -166,26 +183,14 @@ fn composed_session_starts_locked_and_unwatched() {
 /// testigo que consulta es el mismo que la sesión enciende.
 #[test]
 fn composed_session_opens_no_store_until_the_watch_is_confirmed() {
-    use sealedlines_desktop::{Action, Dialogs, FileKind, payload::DialogLabel};
-    struct Unasked;
-    impl Dialogs for Unasked {
-        fn open(&self, _: FileKind, _: &DialogLabel) -> Option<std::path::PathBuf> {
-            None
-        }
-        fn save(&self, _: Option<&str>) -> Option<std::path::PathBuf> {
-            None
-        }
-    }
+    use crate::session::tests::{action, run_action, unlock_action};
     let (_temp, root) = crate::test_support::scratch();
     let shared = compose(root, None);
-    let action = |json: &str| serde_json::from_str::<Action>(json).unwrap();
-    let phrase = "frase sintética de la composición";
-    let unlock = format!(r#"{{"type":"unlock","phrase":"{phrase}","confirmation":"{phrase}"}}"#);
-    let run = |json: &str| shared.run(action(json), &Unasked).unwrap();
-    run(r#"{"type":"select_mode","mode":"source"}"#);
-    let refused = run(&unlock);
+    let source = action(r#"{"type":"select_mode","mode":"source"}"#);
+    run_action(&shared, source).unwrap();
+    let refused = run_action(&shared, unlock_action()).unwrap();
     assert!(refused.locked);
     assert_eq!(refused.error_code, Some("UI_MONITOR"));
     shared.set_monitor_ready(true);
-    assert!(!run(&unlock).locked);
+    assert!(!run_action(&shared, unlock_action()).unwrap().locked);
 }

@@ -4,7 +4,7 @@
 use super::*;
 use crate::session::{Shared, reason};
 use futures_util::StreamExt;
-use sealedlines_diagnostics::testing::{capture, named};
+use sealedlines_diagnostics::testing::{capture, named as named_events};
 use serde_json::Value;
 use std::{
     collections::HashMap,
@@ -24,8 +24,18 @@ const TERMINAL: &str = "/org/freedesktop/login1/session/_37";
 const DESKTOP: &str = "/org/freedesktop/login1/session/_32";
 const FOREIGN: &str = "/org/freedesktop/login1/session/c9";
 const USER_PATH: &str = "/org/freedesktop/login1/user/_1000";
+// Los nombres de logind, escritos aquí otra vez: el logind de pega contesta a
+// los de verdad, no a los que la vigilancia tenga anotados.
+const LOGIND: &str = "org.freedesktop.login1";
+const MANAGER_PATH: &str = "/org/freedesktop/login1";
+const MANAGER: &str = "org.freedesktop.login1.Manager";
+const SESSION: &str = "org.freedesktop.login1.Session";
+const USER: &str = "org.freedesktop.login1.User";
 /// Margen para que una señal cruce la conexión.
 const SOON: Duration = Duration::from_secs(10);
+/// Margen en el que una señal ya enviada habría cruzado la conexión: lo que
+/// se espera antes de dar por bueno que algo no ocurre.
+const QUIET: Duration = Duration::from_millis(500);
 
 /// Ejecuta `work` hasta el final sin que la prueba pueda quedarse esperando:
 /// corre en otro hilo y, si no termina dentro del margen, la prueba falla
@@ -72,6 +82,9 @@ struct Table {
     /// Niega el retraso de la suspensión, como un logind sin permiso para
     /// concederlo (el de un contenedor).
     refuses_delay: bool,
+    /// Las sesiones no tienen la propiedad `LockedHint`: la suscripción a
+    /// sus cambios no puede hacerse.
+    hides_locked_hint: bool,
 }
 impl Table {
     fn session(&self, id: &str) -> Option<&'static str> {
@@ -105,7 +118,7 @@ fn desktop() -> Table {
         named: vec![("37", TERMINAL), ("32", DESKTOP), ("c9", FOREIGN)],
         display: Some(DESKTOP),
         owners: vec![(TERMINAL, ME), (DESKTOP, ME), (FOREIGN, OTHER)],
-        refuses_delay: false,
+        ..Table::default()
     }
 }
 
@@ -137,6 +150,35 @@ fn display_session_of_the_user_is_the_last_resort() {
     assert_eq!(found, Some((Route::Display, DESKTOP.to_owned())));
 }
 
+/// La vía por la que se encontró la sesión consta con una palabra fija.
+#[test]
+fn route_to_the_session_has_a_fixed_word() {
+    assert_eq!(Route::Named.name(), "named");
+    assert_eq!(Route::Auto.name(), "auto");
+    assert_eq!(Route::Display.name(), "display");
+}
+
+/// Con las tres vías dando sesiones propias y distintas gana la del
+/// entorno; sin ella, la de quien llama; y esta no necesita que haya una
+/// sesión gráfica.
+#[test]
+fn routes_are_tried_in_their_order_and_each_stands_alone() {
+    let mut logind = desktop();
+    logind.named.push(("auto", DESKTOP));
+    logind.display = Some(TERMINAL);
+    let named = chosen(&logind, Some("37"));
+    assert_eq!(named, Some((Route::Named, TERMINAL.to_owned())));
+    assert_eq!(
+        chosen(&logind, None),
+        Some((Route::Auto, DESKTOP.to_owned()))
+    );
+    logind.display = None;
+    assert_eq!(
+        chosen(&logind, None),
+        Some((Route::Auto, DESKTOP.to_owned()))
+    );
+}
+
 /// Un entorno heredado nombra una sesión que ya no existe, o la de otra
 /// persona: no se vigila; se sigue con la siguiente vía.
 #[test]
@@ -163,6 +205,8 @@ enum Told {
     /// Entregó un retraso de la suspensión; la prueba se queda el otro
     /// extremo para saber cuándo se suelta.
     Delay(UnixStream),
+    /// Le pidieron un retraso de la suspensión y lo negó.
+    Refused,
 }
 
 /// Lo que llega al logind de pega por su conexión. Hay que empezar a
@@ -189,6 +233,7 @@ async fn serve(
         let member = header.member().map(|member| member.as_str().to_owned());
         let object = header.path().map(|path| path.as_str().to_owned());
         let answered = match member.as_deref().unwrap_or_default() {
+            _ if !addressed(&call) => refuse(&connection, &header).await,
             "GetSession" => {
                 let (id,): (String,) = call.body().deserialize().unwrap();
                 match table.session(&id) {
@@ -197,7 +242,12 @@ async fn serve(
                 }
             }
             "GetUser" => connection.reply(&header, &path(USER_PATH)).await,
-            "Inhibit" if table.refuses_delay => refuse(&connection, &header).await,
+            // Como el de verdad, solo concede lo que entiende: un retraso
+            // («delay») de la suspensión («sleep»).
+            "Inhibit" if table.refuses_delay || !asks_to_delay_sleep(&call) => {
+                told.send(Told::Refused).unwrap();
+                refuse(&connection, &header).await
+            }
             "Inhibit" => {
                 let (ours, theirs) = UnixStream::pair().unwrap();
                 told.send(Told::Delay(ours)).unwrap();
@@ -221,6 +271,43 @@ async fn serve(
         answered.unwrap();
     }
 }
+/// La llamada va a logind y al objeto que la atiende: el gestor por su
+/// interfaz, o las propiedades del usuario o de una sesión por la suya.
+fn addressed(call: &zbus::Message) -> bool {
+    let header = call.header();
+    let to_logind = header
+        .destination()
+        .is_some_and(|name| name.as_str() == LOGIND);
+    let interface = header.interface().map(|name| name.as_str().to_owned());
+    let object = header.path().map(|path| path.as_str().to_owned());
+    let fits = if interface.as_deref() == Some("org.freedesktop.DBus.Properties") {
+        let of = if object.as_deref() == Some(USER_PATH) {
+            USER
+        } else {
+            SESSION
+        };
+        let body = call.body();
+        let one = body.deserialize::<(String,)>().map(|(of,)| of);
+        let asked = one.or_else(|_| body.deserialize::<(String, String)>().map(|(of, _)| of));
+        asked.is_ok_and(|asked| asked == of)
+    } else {
+        interface.as_deref() == Some(MANAGER) && object.as_deref() == Some(MANAGER_PATH)
+    };
+    to_logind && fits
+}
+/// La llamada pide retrasar la suspensión, y no otra cosa, y dice quién la
+/// pide y para qué tal como lo enseña `systemd-inhibit --list`.
+fn asks_to_delay_sleep(call: &zbus::Message) -> bool {
+    let asked = call
+        .body()
+        .deserialize::<(String, String, String, String)>();
+    asked.is_ok_and(|(what, who, why, mode)| {
+        what == "sleep"
+            && mode == "delay"
+            && who == "SealedLines"
+            && why == "Cerrar el almacén antes de suspender"
+    })
+}
 async fn refuse(
     connection: &zbus::Connection,
     header: &zbus::message::Header<'_>,
@@ -241,7 +328,9 @@ fn properties(table: &Table, object: &str) -> HashMap<&'static str, Variant<'sta
         let user = (uid, path(USER_PATH));
         all.insert("User", Variant::from(Structure::from(user)));
         all.insert("Active", Variant::from(true));
-        all.insert("LockedHint", Variant::from(false));
+        if !table.hides_locked_hint {
+            all.insert("LockedHint", Variant::from(false));
+        }
     }
     all
 }
@@ -256,8 +345,11 @@ struct Watched {
     shared: Arc<Shared>,
     /// Aviso de que la vigilancia quedó establecida.
     is_ready: Receiver<()>,
-    /// Motivos de revocación, en orden.
+    /// Motivos de revocación, en orden. Cada uno llega con la vigilancia
+    /// detenida dentro de `revoke`, hasta que la prueba la deja seguir.
     revoked: Receiver<&'static str>,
+    /// Deja volver de `revoke` a la vigilancia.
+    permit: Sender<()>,
     told: Receiver<Told>,
     /// Lo que la vigilancia dejó en el registro, cuando termina.
     ended: Receiver<Vec<Value>>,
@@ -281,6 +373,7 @@ impl Watched {
         });
         let (ready, is_ready) = channel();
         let (revoke, revoked) = channel();
+        let (permit, permitted) = channel();
         let (end, ended) = channel();
         let identity = Identity {
             uid: ME,
@@ -295,9 +388,13 @@ impl Watched {
                 watching.set_monitor_ready(true);
                 ready.send(()).ok();
             };
+            // Tras revocar avisa a la prueba y no vuelve hasta que esta lo
+            // permite (o hasta que la prueba termina): así la prueba mira
+            // qué estaba hecho y qué no en el instante de la revocación.
             let revoke = |reason| {
                 watching.revoke_unannounced(reason);
                 revoke.send(reason).ok();
+                permitted.recv_timeout(SOON).ok();
             };
             let watch = watch_on(&connection, identity, ready, &revoke);
             let session = crate::lifecycle::watch_session(&watching, watch, &revoke);
@@ -309,6 +406,7 @@ impl Watched {
             shared,
             is_ready,
             revoked,
+            permit,
             told,
             ended,
         }
@@ -347,12 +445,44 @@ impl Watched {
     fn prepare_for_sleep(&self, starting: bool) {
         self.emit(MANAGER_PATH, MANAGER, "PrepareForSleep", starting);
     }
-    fn next_revocation(&self) -> Option<&'static str> {
+    /// El `SESSION` de `session` pasa a ser, o deja de ser, la activa.
+    fn set_active(&self, session: &str, active: bool) {
+        let changed = HashMap::from([("Active", Variant::from(active))]);
+        let properties = "org.freedesktop.DBus.Properties";
+        let body = (SESSION, changed, Vec::<String>::new());
+        self.emit(session, properties, "PropertiesChanged", body);
+    }
+    /// El motivo de la siguiente revocación, con la vigilancia detenida en
+    /// ella: no atiende nada más hasta [`Watched::let_go`].
+    fn revoking(&self) -> Option<&'static str> {
         self.revoked.recv_timeout(SOON).ok()
     }
+    /// Deja que la vigilancia vuelva de la revocación en curso.
+    fn let_go(&self) {
+        self.permit.send(()).ok();
+    }
+    /// El motivo de la siguiente revocación, ya terminada.
+    fn next_revocation(&self) -> Option<&'static str> {
+        let reason = self.revoking();
+        self.let_go();
+        reason
+    }
+    /// Lo siguiente que el logind de pega cuenta del retraso de suspensión.
+    fn next_told(&self) -> Told {
+        self.told.recv_timeout(SOON).expect("retraso pedido")
+    }
     fn next_delay(&self) -> UnixStream {
-        let Told::Delay(end) = self.told.recv_timeout(SOON).expect("retraso pedido");
-        end
+        match self.next_told() {
+            Told::Delay(end) => end,
+            Told::Refused => panic!("retraso negado"),
+        }
+    }
+    /// Termina la vigilancia colgando la conexión y devuelve lo que dejó en
+    /// el registro.
+    fn ended_log(&self) -> Vec<Value> {
+        self.hang_up();
+        assert_eq!(self.next_revocation(), Some(reason::MONITOR_LOST));
+        self.log()
     }
 }
 /// Lo que se lee del extremo de la prueba sin esperar: nada todavía
@@ -379,14 +509,15 @@ fn held(delay: &mut UnixStream) -> bool {
 
 /// Las tres vías, de punta a punta con el código de producción: la sesión
 /// encontrada es la que revoca cuando su pantalla se bloquea, y las señales
-/// salen de su ruta real.
+/// salen de su ruta real. Cada vía lleva a una sesión que las otras dos no
+/// darían con esa tabla: si se tomara otra, el bloqueo no revocaría.
 #[test]
 fn watch_follows_the_session_found_by_each_route() {
     let mut resolving = desktop();
-    resolving.named.push(("auto", DESKTOP));
+    resolving.named.push(("auto", TERMINAL));
     for (logind, named, session) in [
         (desktop(), Some("37"), TERMINAL),
-        (resolving, None, DESKTOP),
+        (resolving, None, TERMINAL),
         (desktop(), None, DESKTOP),
     ] {
         let watched = Watched::start(logind, named);
@@ -394,37 +525,92 @@ fn watch_follows_the_session_found_by_each_route() {
         assert_eq!(watched.next_revocation(), Some(reason::SESSION_LOCK));
         watched.emit(session, SESSION, "Lock", ());
         assert_eq!(watched.next_revocation(), Some(reason::SESSION_LOCK));
+        let events = watched.ended_log();
+        let found = named_events(&events, "session.found");
+        assert_eq!(found.len(), 1, "{events:?}");
+        assert_eq!(found[0]["level"], "INFO");
     }
 }
 
-/// El bloqueo de otra sesión, aunque sea del mismo usuario, no revoca.
+/// El bloqueo de otra sesión, aunque sea del mismo usuario, no revoca. La
+/// señal ajena sale antes que la propia, así que una revocación por ella ya
+/// estaría en camino cuando llega la buena: se le da un margen y no llega.
 #[test]
 fn watch_ignores_the_lock_of_another_session() {
     let watched = Watched::start(desktop(), Some("37"));
     watched.lock_screen(DESKTOP);
+    watched.emit(DESKTOP, SESSION, "Lock", ());
     watched.lock_screen(TERMINAL);
     assert_eq!(watched.next_revocation(), Some(reason::SESSION_LOCK));
-    assert!(watched.revoked.try_recv().is_err(), "una sola revocación");
+    let another = watched.revoked.recv_timeout(QUIET);
+    assert_eq!(another.ok(), None, "una sola revocación");
 }
 
-/// Auditoría 7, hallazgo 5: la suspensión espera a la revocación. El
-/// retraso se toma al establecer la vigilancia, se suelta después de
-/// revocar y se vuelve a tomar al reanudar.
+/// La sesión deja de ser la activa (otra persona cambia de usuario): revoca.
+/// Volver a serlo no revoca: lo siguiente que revoca es el bloqueo.
+#[test]
+fn session_that_stops_being_the_active_one_revokes() {
+    let watched = Watched::start(desktop(), Some("37"));
+    watched.set_active(TERMINAL, false);
+    assert_eq!(watched.next_revocation(), Some(reason::SESSION_INACTIVE));
+    watched.set_active(TERMINAL, true);
+    watched.emit(TERMINAL, SESSION, "Lock", ());
+    assert_eq!(watched.next_revocation(), Some(reason::SESSION_LOCK));
+}
+
+/// Auditoría 7, hallazgo 5: la suspensión espera a la revocación. Mientras
+/// se revoca el retraso sigue tomado, y solo después se suelta.
 #[test]
 fn sleep_is_delayed_until_the_session_is_revoked() {
     let watched = Watched::start(desktop(), Some("37"));
     let mut delay = watched.next_delay();
-    assert!(held(&mut delay), "retraso tomado antes de cualquier aviso");
     watched.prepare_for_sleep(true);
-    assert_eq!(watched.next_revocation(), Some(reason::SUSPEND));
+    assert_eq!(watched.revoking(), Some(reason::SUSPEND));
+    assert!(held(&mut delay), "retenido mientras se revoca");
+    watched.let_go();
     assert!(released(&mut delay), "soltado tras revocar");
-    watched.prepare_for_sleep(false);
-    let mut again = watched.next_delay();
-    assert!(held(&mut again), "otro retraso para la próxima suspensión");
+}
+
+/// Al reanudar se toma otro retraso, que la vigilancia conserva mientras
+/// atiende otras señales y hasta haber revocado por la suspensión siguiente.
+/// En Linux la vuelta también revoca: cubre el caso en que logind negó el
+/// retraso y el equipo se durmió antes.
+#[test]
+fn sleep_delay_is_taken_again_after_resuming() {
+    let watched = Watched::start(desktop(), Some("37"));
+    let mut first = watched.next_delay();
     watched.prepare_for_sleep(true);
     assert_eq!(watched.next_revocation(), Some(reason::SUSPEND));
+    assert!(released(&mut first));
+    watched.prepare_for_sleep(false);
     assert_eq!(watched.next_revocation(), Some(reason::SUSPEND));
+    let mut again = watched.next_delay();
+    // Atender otra señal prueba que la vigilancia ya recibió el descriptor.
+    watched.lock_screen(TERMINAL);
+    assert_eq!(watched.revoking(), Some(reason::SESSION_LOCK));
+    assert!(held(&mut again), "otro retraso para la próxima suspensión");
+    watched.let_go();
+    watched.prepare_for_sleep(true);
+    assert_eq!(watched.revoking(), Some(reason::SUSPEND));
+    assert!(held(&mut again), "retenido mientras se revoca");
+    watched.let_go();
     assert!(released(&mut again));
+}
+
+/// Un aviso de suspensión cuyo cuerpo no se entiende cuenta como ir a
+/// suspender: revoca y, después, suelta el retraso en vez de pedir otro.
+#[test]
+fn unreadable_sleep_notice_counts_as_going_to_sleep() {
+    let watched = Watched::start(desktop(), Some("37"));
+    let mut delay = watched.next_delay();
+    watched.emit(MANAGER_PATH, MANAGER, "PrepareForSleep", "ilegible");
+    assert_eq!(watched.revoking(), Some(reason::SUSPEND));
+    assert!(held(&mut delay), "retenido mientras se revoca");
+    watched.let_go();
+    assert!(released(&mut delay), "soltado tras revocar");
+    // Terminada la vigilancia, lo que hubiera pedido ya estaría contado.
+    watched.ended_log();
+    assert!(watched.told.try_recv().is_err(), "no pidió otro retraso");
 }
 
 /// Auditoría 8, B6: logind deja de enviar señales. La vigilancia termina
@@ -438,11 +624,12 @@ fn losing_the_signal_stream_ends_the_watch_and_revokes() {
     assert_eq!(watched.next_revocation(), Some(reason::MONITOR_LOST));
     assert!(!watched.shared.monitor_is_ready());
     let events = watched.log();
-    let failed = named(&events, "session.monitor_failed");
+    let failed = named_events(&events, "session.monitor_failed");
     assert_eq!(failed.len(), 1, "{events:?}");
-    assert_eq!(failed[0]["step"], MonitorStep::StreamEnded.name());
+    assert_eq!(failed[0]["step"], "stream_ended");
+    assert!(named_events(&events, "session.sleep_delay_unavailable").is_empty());
     assert_eq!(failed[0]["level"], "WARN");
-    let revoked = named(&events, "session.revoked");
+    let revoked = named_events(&events, "session.revoked");
     assert_eq!(revoked.len(), 1);
     assert_eq!(revoked[0]["reason"], "monitor_lost");
 }
@@ -459,10 +646,10 @@ fn watch_that_is_never_established_revokes_as_lost() {
     assert!(!watched.shared.monitor_is_ready());
     assert!(watched.is_ready.try_recv().is_err());
     let events = watched.log();
-    let failed = named(&events, "session.monitor_failed");
+    let failed = named_events(&events, "session.monitor_failed");
     assert_eq!(failed.len(), 1, "{events:?}");
-    assert_eq!(failed[0]["step"], MonitorStep::Session.name());
-    assert!(named(&events, "session.monitor_ready").is_empty());
+    assert_eq!(failed[0]["step"], "session");
+    assert!(named_events(&events, "session.monitor_ready").is_empty());
 }
 
 /// Auditoría 8, B6: logind niega el retraso de la suspensión, que es lo
@@ -478,11 +665,71 @@ fn denied_sleep_delay_keeps_the_watch_running() {
     assert_eq!(watched.next_revocation(), Some(reason::SESSION_LOCK));
     watched.prepare_for_sleep(true);
     assert_eq!(watched.next_revocation(), Some(reason::SUSPEND));
-    assert!(watched.told.try_recv().is_err(), "ningún retraso concedido");
-    watched.hang_up();
-    let events = watched.log();
-    let unavailable = named(&events, "session.sleep_delay_unavailable");
+    assert!(matches!(watched.next_told(), Told::Refused), "lo pidió");
+    let events = watched.ended_log();
+    let unavailable = named_events(&events, "session.sleep_delay_unavailable");
     assert_eq!(unavailable.len(), 1, "{events:?}");
     assert_eq!(unavailable[0]["level"], "WARN");
-    assert_eq!(named(&events, "session.monitor_ready").len(), 1);
+    assert_eq!(named_events(&events, "session.monitor_ready").len(), 1);
+}
+
+/// Sin poder suscribirse a los cambios de la sesión (aquí, porque no tiene
+/// `LockedHint`) no hay vigilancia: no se da por establecida, dice en qué
+/// paso se quedó y revoca como perdida.
+#[test]
+fn watch_that_cannot_subscribe_is_not_established() {
+    let mut logind = desktop();
+    logind.hides_locked_hint = true;
+    let watched = Watched::launch(logind, Some("37"));
+    assert_eq!(watched.next_revocation(), Some(reason::MONITOR_LOST));
+    assert!(!watched.shared.monitor_is_ready());
+    assert!(watched.is_ready.try_recv().is_err());
+    let events = watched.log();
+    let failed = named_events(&events, "session.monitor_failed");
+    assert_eq!(failed.len(), 1, "{events:?}");
+    assert_eq!(failed[0]["step"], "subscribe");
+    assert!(named_events(&events, "session.found").is_empty());
+}
+
+/// Lo que deja una vigilancia que no llega a tener sesión que vigilar: el
+/// paso en que se quedó, una vez, sin avisar de que está lista ni revocar
+/// por su cuenta (eso lo hace quien la lanzó, `watch_session`).
+fn fails_closed_at(
+    (step, word): (MonitorStep, &str),
+    connecting: impl Future<Output = zbus::Result<zbus::Connection>> + Send + 'static,
+) {
+    let (called, calls) = channel();
+    let (on_ready, on_revoke) = (called.clone(), called);
+    let ready = move || on_ready.send("ready").unwrap();
+    let revoke = move |_| on_revoke.send("revoke").unwrap();
+    let (done, finished) = channel();
+    std::thread::spawn(move || {
+        let watch = watch_bus(connecting, Some("37".to_owned()), ready, revoke);
+        done.send(capture(|| tauri::async_runtime::block_on(watch)))
+            .ok();
+    });
+    let finished = finished.recv_timeout(SOON);
+    let (outcome, events) = finished.expect("vigilancia sin sesión: sin respuesta");
+    assert_eq!(outcome, Err(step));
+    assert_eq!(calls.try_iter().count(), 0);
+    let failed = named_events(&events, "session.monitor_failed");
+    assert_eq!(failed.len(), 1, "{events:?}");
+    assert_eq!(failed[0]["level"], "WARN");
+    assert_eq!(failed[0]["step"], word);
+    assert_eq!(events.len(), 1, "{events:?}");
+}
+
+/// Sin bus del sistema la vigilancia se queda en la conexión.
+#[test]
+fn watch_without_a_bus_fails_closed_at_the_connection() {
+    let no_bus = async { Err(zbus::Error::Unsupported) };
+    fails_closed_at((MonitorStep::Connect, "connect"), no_bus);
+}
+
+/// Un bus que no dice con qué usuario conoce a la conexión (aquí, una
+/// conexión directa, sin bus) no deja saber de quién es la sesión.
+#[test]
+fn watch_on_a_bus_that_does_not_know_the_caller_fails_closed_at_the_session() {
+    let (_logind, connection) = connected();
+    fails_closed_at((MonitorStep::Session, "session"), async { Ok(connection) });
 }

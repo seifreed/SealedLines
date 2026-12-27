@@ -207,7 +207,10 @@ fn v26_deleting_the_source_case_leaves_the_received_copy_in_the_viewer() {
     let id = first.id.as_str();
     let (mut source_vault, viewer_vault) = first.stores.unlock();
     source_vault.delete_case_with(id, true).unwrap();
-    assert!(source_vault.load_source(id).is_err());
+    assert!(matches!(
+        source_vault.load_source(id),
+        Err(VaultError::Open)
+    ));
     assert_eq!(viewer_vault.load_viewer(id).unwrap().receipt_id(), id);
 }
 

@@ -37,6 +37,20 @@ fn imp_desktop_ambiguous_date_unanswered_refuses_the_range() {
     assert_eq!(view.error, Some(Refusal::ImportDateOrder));
     assert!(matches!(view.screen, Screen::Import { .. }));
 }
+/// La respuesta es la que la persona dio: el día primero.
+#[test]
+fn imp_desktop_ambiguous_date_answered_day_first_is_recorded_so() {
+    let (mut desk, _) = ambiguous_import();
+    let view = desk.run(Action::SetDateOrder(SetDateOrder { day_first: true }));
+    assert!(matches!(
+        view.screen,
+        Screen::Import {
+            date_order: Some(DateOrder::DayMonth),
+            date_by_person: true,
+            ..
+        }
+    ));
+}
 #[test]
 fn imp_desktop_ambiguous_date_answer_is_recorded_as_the_persons() {
     let (mut desk, _) = ambiguous_import();
@@ -62,52 +76,69 @@ fn imp_desktop_ambiguous_date_answered_warns_in_the_range_review() {
     assert!(warnings.contains(&ImportWarning::AmbiguousDate));
 }
 
-/// Archivos que no son una conversación, con el código de su rechazo.
-fn unrecognised() -> [(&'static str, &'static [u8], &'static str); 4] {
+/// Un archivo que no es una conversación: nombre, contenido, código de su
+/// rechazo y motivo que se dice a la persona.
+type Unrecognised = (&'static str, &'static [u8], &'static str, Refusal);
+
+/// Archivos que no son una conversación, con el código y el motivo de su rechazo.
+fn unrecognised() -> [Unrecognised; 4] {
     [
         (
             "compra.txt",
             include_bytes!("../../../../examples/whatsapp/no-reconocido.txt").as_slice(),
             "IMP_HEADER",
+            Refusal::ImportHeader,
         ),
-        ("roto.txt", b"\xff\xfe".as_slice(), "IMP_ENCODING"),
-        ("chat.zip", b"PK".as_slice(), "IMP_INPUT"),
+        (
+            "roto.txt",
+            b"\xff\xfe".as_slice(),
+            "IMP_ENCODING",
+            Refusal::ImportEncoding,
+        ),
+        (
+            "chat.zip",
+            b"PK".as_slice(),
+            "IMP_INPUT",
+            Refusal::ImportInput,
+        ),
         (
             "cuenta.json",
             include_bytes!("../../../../examples/telegram/cuenta-completa.json").as_slice(),
             "IMP_JSON",
+            Refusal::ImportJson,
         ),
     ]
 }
 
-/// Archivo no reconocido: código estable y un motivo que no lo repite.
+/// Archivo no reconocido: código estable y el motivo exacto, que es una
+/// clave para el catálogo. Ni el nombre del archivo ni su contenido viajan
+/// en la proyección.
 #[test]
 fn imp_desktop_unrecognised_files_have_stable_codes() {
     let mut desk = Desk::unlocked(DesktopMode::Source);
-    for (name, bytes, code) in unrecognised() {
+    for (name, bytes, code, refusal) in unrecognised() {
         desk.offer(desk.write(name, bytes));
         let view = desk.attempt(pick_transcript());
         assert_eq!(view.error_code, Some(code), "{name}");
-        // El motivo es una clave para el catálogo: ni el código ni el nombre
-        // del archivo viajan en él.
-        let refusal = serde_json::to_string(&view.error.unwrap()).unwrap();
-        assert!(
-            !refusal.contains("IMP_") && !refusal.contains(name),
-            "{name}"
-        );
+        assert_eq!(view.error, Some(refusal), "{name}");
+        let projected = serde_json::to_string(&view).unwrap();
+        assert!(!projected.contains(name), "{name}");
     }
 }
+/// Un archivo rechazado no deja nada a medias: la persona sigue en la lista
+/// y lo que lleva a otra parte no le pide terminar ningún trabajo.
 #[test]
-fn imp_desktop_unrecognised_files_save_nothing() {
+fn imp_desktop_unrecognised_files_leave_no_work_in_progress() {
     let mut desk = Desk::unlocked(DesktopMode::Source);
-    for (name, bytes, _) in unrecognised() {
+    for (name, bytes, ..) in unrecognised() {
         desk.offer(desk.write(name, bytes));
-        desk.attempt(pick_transcript());
+        let refused = desk.attempt(pick_transcript());
+        assert!(matches!(refused.screen, Screen::Cases { .. }), "{name}");
+        let Screen::Cases { cases, .. } = desk.run(Action::List(List { page: 0 })).screen else {
+            panic!("Lista de expedientes")
+        };
+        assert!(cases.is_empty(), "{name}");
     }
-    let Screen::Cases { cases, .. } = desk.run(Action::List(List { page: 0 })).screen else {
-        panic!("Lista de expedientes")
-    };
-    assert!(cases.is_empty());
 }
 
 /// Fuente con la exportación de Telegram recién importada.

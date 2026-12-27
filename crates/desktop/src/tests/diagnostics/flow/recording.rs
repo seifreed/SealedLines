@@ -93,20 +93,16 @@ fn source_issues_and_retries(recorder: &mut Recorder, desk: &mut Desk) -> (Strin
         }),
     ));
     let id = case.receipt_id.clone();
-    assert!(
-        recorder
-            .act(
-                desk,
-                Action::Commit(Commit {
-                    preview_id: ticket,
-                    confirm_all: false,
-                    codes: false,
-                    file: None,
-                })
-            )
-            .error
-            .is_some()
+    let spent = recorder.act(
+        desk,
+        Action::Commit(Commit {
+            preview_id: ticket,
+            confirm_all: false,
+            codes: false,
+            file: None,
+        }),
     );
+    assert_eq!(spent.error, Some(Refusal::ReviewSelection));
     let ticket = preview_id(recorder.ok(
         desk,
         Action::Retry(Retry {
@@ -172,17 +168,9 @@ fn viewer_accepts_requests_and_compares(
         desk,
         Action::ReactivateRequest(ReactivateRequest { position }),
     );
-    assert!(
-        recorder
-            .act(
-                desk,
-                Action::Compare(Compare {
-                    id: OTHER_RECEIPT.into()
-                })
-            )
-            .error
-            .is_some()
-    );
+    let other = OTHER_RECEIPT.into();
+    let compared = recorder.act(desk, Action::Compare(Compare { id: other }));
+    assert_eq!(compared.error, Some(Refusal::CompareMismatch));
     recorder.ok(desk, Action::Compare(Compare { id: id.to_owned() }));
     request
 }

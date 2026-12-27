@@ -169,3 +169,6 @@ pub(super) fn create_store_file(path: &Path, mode: Mode) -> Result<Unfinished<'_
     crate::privacy::restrict(path).map_err(|_| VaultError::Open)?;
     Ok(unfinished)
 }
+
+#[cfg(test)]
+mod tests;

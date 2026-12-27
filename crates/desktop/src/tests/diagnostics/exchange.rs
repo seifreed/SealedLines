@@ -20,7 +20,8 @@ fn diag_rejected_exchange_is_not_reported_as_opened() {
     std::fs::write(&tampered, tamper_signature(&desk.file("initial.slines"))).unwrap();
     desk.offer(tampered);
     let (view, events) = capture(|| desk.attempt(pick_exchange()));
-    assert!(view.error.is_some());
+    assert_eq!(view.error, Some(Refusal::Signature));
+    assert_eq!(view.error_code, Some("PROTO_SIGNATURE"));
     assert!(named(&events, "exchange.opened").is_empty());
     assert!(named(&events, "exchange.kind_rejected").is_empty());
     assert_eq!(level(&events, "signature.rejected"), ["WARN"]);
@@ -47,7 +48,7 @@ fn diag_stored_outbox_failing_its_checks_is_one_error() {
                 operation: operation.clone(),
             }))
         });
-        assert!(view.error.is_some(), "{step}");
+        assert_eq!(view.error_code, Some(code), "{step}");
         assert_eq!(named(&events, "operation.completed")[0]["error_code"], code);
         let high = high(&events);
         assert_eq!(high.len(), 1, "{step}: {high:?}");

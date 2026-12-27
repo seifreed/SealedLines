@@ -39,18 +39,17 @@ impl Controller {
             self.leave_scan();
         }
     }
-    /// Muestra como códigos los bytes exactos de una salida ya reservada.
+    /// Muestra como códigos los bytes exactos de una salida ya reservada del
+    /// expediente abierto: quien llama lo abrió antes, y a él se vuelve al
+    /// retirarlos.
     pub(super) fn show_codes(
         &mut self,
-        id: String,
+        id: &str,
         operation_id: &OperationId,
     ) -> Result<(), Failure> {
-        // Se llega aquí desde una exportación y desde la respuesta a un
-        // diálogo: obtener el almacén vuelve a mirar la sesión.
-        self.require_open()?;
         let vault = self.session.vault.as_ref().ok_or_else(locked)?;
         let reserved =
-            app::retry::reserved_codes(vault.index(), &*self.adapters.codes, &id, operation_id)?;
+            app::retry::reserved_codes(vault.index(), &*self.adapters.codes, id, operation_id)?;
         let kind = reserved.kind.as_str();
         tracing::info!(
             target: LOG_TARGET,
@@ -60,8 +59,6 @@ impl Controller {
             bytes = reserved.size,
             "Salida mostrada como códigos; no se ha escrito un archivo"
         );
-        self.focus.current = Some(id);
-        self.focus.ticket.withdraw();
         self.display.notice = Some(Notice::CodesShown);
         self.display.screen = Screen::Codes {
             kind: reserved.kind.into(),
@@ -77,11 +74,14 @@ impl Controller {
         self.display.notice = Some(Notice::CodesWithdrawn);
         self.open_case(self.id()?)
     }
-    /// Abre el lector sobre la pantalla que haya, sin tocarla: ni lee el
-    /// almacén ni retira la vista de consentimiento que estuviera a la
-    /// espera. Cerrarlo sin completar un envío devuelve exactamente a lo
-    /// que la persona tenía delante; solo un envío completo lo sustituye,
-    /// igual que un archivo elegido en el diálogo.
+    /// Abre el lector sobre la pantalla que haya, sin tocarla ni retirar
+    /// la vista de consentimiento que estuviera a la espera. Antes comprueba
+    /// que el expediente abierto del lector admite intercambios, y eso sí
+    /// lee el almacén ([`Controller::require_exchange`]): si no responde, el
+    /// lector no se abre y la pantalla sigue como estaba. Cerrarlo sin
+    /// completar un envío devuelve exactamente a lo que la persona tenía
+    /// delante; solo un envío completo lo sustituye, igual que un archivo
+    /// elegido en el diálogo.
     pub(super) fn scan_start(&mut self) -> Result<(), Failure> {
         self.require_exchange()?;
         let behind = match self.scan.take() {
@@ -103,6 +103,10 @@ impl Controller {
         self.display.screen = EMPTY_SCAN;
         Ok(())
     }
+    /// Cierra el lector sin completar un envío. Sin lector abierto no hay
+    /// nada que cerrar ni que decir: la orden puede llegar tarde, cuando un
+    /// envío completo u otra acción ya lo cerraron, y entonces no se rechaza
+    /// ni se anuncia una cancelación que no ha ocurrido.
     pub(super) fn scan_cancel(&mut self) -> Result<(), Failure> {
         if self.scan.is_some() {
             tracing::info!(
@@ -110,9 +114,9 @@ impl Controller {
                 event_name = "codes.scan_cancelled",
                 "Lector de códigos cerrado sin completar un envío"
             );
+            self.display.notice = Some(Notice::ScanCancelled);
+            self.leave_scan();
         }
-        self.display.notice = Some(Notice::ScanCancelled);
-        self.leave_scan();
         Ok(())
     }
     /// Cierra el lector, si está abierto, y repone la pantalla que tapaba.

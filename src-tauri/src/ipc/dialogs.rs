@@ -39,11 +39,15 @@ pub(super) fn save_dialog(name: Option<&str>, exports: Option<&Path>) -> rfd::Fi
     }
 }
 
+/// Diálogo para elegir un archivo de la clase `kind`: solo ofrece sus
+/// extensiones, bajo el nombre de filtro que redactó la interfaz.
+pub(super) fn open_dialog(kind: FileKind, filter: &DialogLabel) -> rfd::FileDialog {
+    rfd::FileDialog::new().add_filter(filter.as_str(), extensions(kind))
+}
+
 impl Dialogs for NativeDialogs<'_> {
     fn open(&self, kind: FileKind, filter: &DialogLabel) -> Option<PathBuf> {
-        rfd::FileDialog::new()
-            .add_filter(filter.as_str(), extensions(kind))
-            .pick_file()
+        open_dialog(kind, filter).pick_file()
     }
     fn save(&self, name: Option<&str>) -> Option<PathBuf> {
         save_dialog(name, self.exports).save_file()

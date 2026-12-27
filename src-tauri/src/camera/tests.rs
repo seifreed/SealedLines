@@ -23,6 +23,7 @@ fn camera_is_granted_with_the_reader_open() {
     let logged = named(&events, "camera.permission");
     assert_eq!(logged[0]["level"], "INFO");
     assert_eq!(logged[0]["result"], "allowed");
+    assert_eq!(logged[0]["kind"], "camera");
 }
 
 #[test]

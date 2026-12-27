@@ -247,7 +247,6 @@ fn create_exclusive(
         .map_err(write_failed(WriteStep::Publish))?;
     let filled = fill(&mut file);
     if filled.is_err() {
-        drop(file);
         let _ = std::fs::remove_file(path);
     }
     filled
