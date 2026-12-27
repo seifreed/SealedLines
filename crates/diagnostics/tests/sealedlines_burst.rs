@@ -399,3 +399,71 @@ fn closing_what_is_not_an_operation_counts_for_no_burst() {
     assert!(health.is_complete(), "{health:?}");
     assert_eq!(lines, "");
 }
+
+/// Lo descartado se anuncia cuando la ráfaga de su punto ha pasado, no
+/// antes: mientras ese punto siga sin sitio, sus descartes se siguen
+/// sumando y salen juntos en un solo aviso.
+#[test]
+fn discarded_events_of_a_burst_still_going_are_announced_once_it_is_over() {
+    let config = burst_of_five();
+    let clock = TestClock::default();
+    let ((), lines) = capture_lines_at(&config, &clock, || {
+        let emit = || tracing::warn!(event_name = "storm.going", "repetido");
+        clock.advance(Duration::from_millis(900));
+        for _ in 0..7 {
+            emit();
+        }
+        // Ya ha pasado un segundo desde que se instaló el registro, y aquí
+        // se recogen los avisos pendientes: la ráfaga de este punto sigue.
+        clock.advance(Duration::from_millis(200));
+        emit();
+    });
+    let events = events_of(&lines);
+    let notices = named(&events, "log.suppressed");
+    assert_eq!(notices.len(), 1, "{events:?}");
+    assert_eq!(notices[0]["suppressed"], 3);
+    assert_eq!(events.last().unwrap()["event_name"], "log.suppressed");
+}
+
+/// Los avisos pendientes se recogen como mucho una vez por segundo: el que
+/// madura entre dos recogidas espera a la siguiente.
+#[test]
+fn pending_notices_are_collected_at_most_once_a_second() {
+    let config = burst_of_five();
+    let clock = TestClock::default();
+    let ((), lines) = capture_lines_at(&config, &clock, || {
+        let other = || tracing::info!(event_name = "otro.punto", "distinto");
+        clock.advance(Duration::from_millis(1000));
+        other();
+        clock.advance(Duration::from_millis(100));
+        for _ in 0..6 {
+            tracing::warn!(event_name = "storm.late", "repetido");
+        }
+        // Un segundo después de la primera recogida: la ráfaga aún no ha
+        // pasado.
+        clock.advance(Duration::from_millis(900));
+        other();
+        // La ráfaga ya pasó, pero no toca recoger hasta el segundo siguiente.
+        clock.advance(Duration::from_millis(100));
+        other();
+        clock.advance(Duration::from_millis(900));
+        other();
+    });
+    let events = events_of(&lines);
+    let names: Vec<_> = events
+        .iter()
+        .filter_map(|event| event["event_name"].as_str())
+        .filter(|name| *name != "storm.late")
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "otro.punto",
+            "otro.punto",
+            "otro.punto",
+            "log.suppressed",
+            "otro.punto"
+        ]
+    );
+    assert_eq!(named(&events, "log.suppressed")[0]["suppressed"], 1);
+}

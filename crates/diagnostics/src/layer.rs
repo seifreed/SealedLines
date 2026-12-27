@@ -49,13 +49,12 @@ struct Window {
 impl Window {
     /// Olvida los eventos admitidos hace un segundo o más: ya no cuentan.
     fn expire(&mut self, now: Instant) {
-        while self
+        let expired = self
             .admitted
-            .front()
-            .is_some_and(|first| now.duration_since(*first) >= BURST_WINDOW)
-        {
-            self.admitted.pop_front();
-        }
+            .iter()
+            .take_while(|admitted| now.duration_since(**admitted) >= BURST_WINDOW)
+            .count();
+        self.admitted.drain(..expired);
     }
     /// Caben más eventos en el segundo que acaba en `now`.
     fn has_room(&self, burst: u32) -> bool {
@@ -229,19 +228,18 @@ impl DiagnosticsLayer {
     }
 
     /// Recoge los descartes de los puntos cuya ráfaga ya pasó en `now` (de
-    /// todos si es `None`) y olvida los puntos de los que no queda nada que
-    /// recordar. Devuelve los eventos descartados que recoge.
+    /// todos si es `None`) y devuelve cuántos eventos son. Los puntos de
+    /// emisión no se olvidan: son los del código, un número fijo.
     fn sweep(&self, limiter: &mut Limiter, now: Option<Instant>) -> u32 {
         let mut dropped = 0_u32;
-        limiter.windows.retain(|_, window| {
+        for window in limiter.windows.values_mut() {
             if let Some(now) = now {
                 window.expire(now);
             }
             if now.is_none() || window.has_room(self.burst) {
                 dropped = dropped.saturating_add(std::mem::take(&mut window.dropped));
             }
-            !window.admitted.is_empty() || window.dropped > 0
-        });
+        }
         dropped
     }
 

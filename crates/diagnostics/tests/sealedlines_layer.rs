@@ -351,9 +351,11 @@ fn component_is_what_follows_the_last_double_colon_of_the_target() {
     let ((), events) = capture(|| {
         tracing::info!(target: "sealedlines::prueba:uno", event_name = "x.y", "x");
         tracing::info!(target: "sealedlines", event_name = "x.z", "x");
+        tracing::info!(target: "sealedlines::uno::dos", event_name = "x.w", "x");
     });
     assert_eq!(events[0]["component"], "prueba:uno");
     assert_eq!(events[1]["component"], "sealedlines");
+    assert_eq!(events[2]["component"], "dos");
 }
 
 /// La duración de una operación es el tiempo del reloj entre que se abre y
