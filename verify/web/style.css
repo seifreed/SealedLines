@@ -66,6 +66,16 @@ h3 {
   line-height: 2rem;
   text-align: center;
 }
+/* Aviso de que el guion no ha arrancado: se ve mientras la página no se dé por
+   lista. Sin JavaScript ya lo dice `noscript`, cuyos párrafos solo existen
+   entonces. Son dos reglas: un navegador que no entienda `:has` descarta solo
+   la segunda. */
+html[data-ready] #cannot-run {
+  display: none;
+}
+noscript:has(p) ~ #cannot-run {
+  display: none;
+}
 .offline,
 .hint,
 .code {

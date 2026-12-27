@@ -5,7 +5,7 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sha256 } from "./lib/hash.mjs";
 import { bundleScript } from "./verify-html/bundle.mjs";
-import { assemblePage, noscriptNotes } from "./verify-html/page.mjs";
+import { assemblePage, languageNotes } from "./verify-html/page.mjs";
 import { LANGUAGES, TEXTS } from "../verify/web/texts.mjs";
 
 const WEB = new URL("../verify/web/", import.meta.url);
@@ -23,10 +23,17 @@ export async function buildPage() {
     readFile(new URL("style.css", WEB), "utf8"),
     bundleScript(),
   ]);
-  const noscript = noscriptNotes(
-    LANGUAGES.map((language) => [language, TEXTS[language].noscript]),
-  );
-  return assemblePage(template, { css, code, noscript });
+  /** @param {"noscript" | "cannotRun"} key */
+  const notes = (key) =>
+    languageNotes(
+      LANGUAGES.map((language) => [language, TEXTS[language][key]]),
+    );
+  return assemblePage(template, {
+    css,
+    code,
+    noscript: notes("noscript"),
+    cannotRun: notes("cannotRun"),
+  });
 }
 
 /**
