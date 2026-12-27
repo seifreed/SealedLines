@@ -106,6 +106,23 @@ const SYSTEM = [
  */
 
 /**
+ * PATH de una ejecución: el de siempre o, si falta una orden, uno propio sin ella.
+ * @param {string} path
+ * @param {string} root
+ * @param {string | undefined} without
+ */
+const commandsWithout = (path, root, without) =>
+  without === undefined
+    ? path
+    : isolatedCommands(
+        join(root, "bin"),
+        Object.fromEntries(
+          Object.entries(FAKES).filter(([tool]) => tool !== without),
+        ),
+        SYSTEM,
+      );
+
+/**
  * SDK sintético: el NDK que dice ser de una versión, `aapt2` y `adb`.
  * @param {string} sdk
  * @param {string} ndk Versión que declara el NDK.
@@ -140,18 +157,7 @@ export async function androidWorld(directory) {
     const sdk = options.sdkInHome
       ? join(home, options.sdkInHome)
       : join(root, "sdk");
-    const bin =
-      options.without === undefined
-        ? path
-        : await isolatedCommands(
-            join(root, "bin"),
-            Object.fromEntries(
-              Object.entries(FAKES).filter(
-                ([tool]) => tool !== options.without,
-              ),
-            ),
-            SYSTEM,
-          );
+    const bin = await commandsWithout(path, root, options.without);
     await installSdk(sdk, ndk);
     for (const folder of ["cuenta", ...(options.emptyFolders ?? [])])
       await mkdir(join(root, folder), { recursive: true });
