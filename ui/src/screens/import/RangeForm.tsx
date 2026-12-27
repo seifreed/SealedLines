@@ -39,17 +39,19 @@ function recordOf(text: string): number | null {
   return text.trim() !== "" && Number.isInteger(record) ? record : null;
 }
 
-/** Primer y último registro del tramo continuo que se quiere revisar. */
+/**
+ * Primer y último registro del tramo continuo que se quiere revisar. Si el
+ * tramo se puede revisar lo decide el núcleo al recibirlo (por ejemplo, que
+ * ya esté elegido el orden de las fechas): aquí no se repite ninguna de sus
+ * reglas, y su rechazo se lee en la pantalla.
+ */
 export function RangeForm({
   bounds,
-  enabled,
   form,
   send,
 }: {
   /** Registros entre los que cabe un tramo; nulo si no cabe ninguno. */
   bounds: RangeBounds | null;
-  /** Sin orden de fecha decidido no se puede revisar ningún tramo. */
-  enabled: boolean;
   form: Form<"span">;
   send: Send;
 }) {
@@ -83,7 +85,7 @@ export function RangeForm({
         text={end}
         onChange={(text) => form.set({ end: text })}
       />
-      <button className="primary" disabled={!enabled || !bounds}>
+      <button className="primary" disabled={!bounds}>
         {t.prepare}
       </button>
     </form>

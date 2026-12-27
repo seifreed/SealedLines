@@ -160,6 +160,50 @@ it("QR: el texto dice cuántos códigos son y cuánto contienen, con el plural q
     />,
   );
   screen.getByText(
-    "En el otro equipo, elige «Leer con la cámara» y apunta a esta pantalla. Es un único código. Contienen los mismos 164 bytes que el archivo de intercambio.",
+    "En el otro equipo, elige «Leer con la cámara» y apunta a esta pantalla. Es un único código. Contiene los mismos 164 bytes que el archivo de intercambio.",
   );
+  // Una cifra larga se escribe como las demás del idioma.
+  rerender(
+    <CodesScreen
+      screen={{ type: "codes", kind: "grant", bytes: 12_345, frames }}
+      send={vi.fn()}
+    />,
+  );
+  screen.getByText(/Contienen los mismos 12 345 bytes/);
+});
+
+it("QR: la posición solo se anuncia al avanzar a mano; con la animación no se lee un código cada 300 ms", () => {
+  render(
+    <CodesScreen
+      screen={{ type: "codes", kind: "initial", bytes: 420, frames }}
+      send={vi.fn()}
+    />,
+  );
+  const position = () => screen.getByText(/^Código \d de 3$/);
+  expect(position().getAttribute("aria-live")).toBe("off");
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Avance manual, sin animación" }),
+  );
+  expect(position().getAttribute("aria-live")).toBe("polite");
+});
+
+it("QR: la posición de un código se cuenta con los millares del idioma", () => {
+  render(
+    <CodesScreen
+      screen={{
+        type: "codes",
+        kind: "initial",
+        bytes: 420,
+        frames: Array.from({ length: 1_200 }, () => first),
+      }}
+      send={vi.fn()}
+    />,
+  );
+  screen.getByRole("img", { name: "Código 1 de 1 200" });
+  // También la del código que se enseña: del primero se retrocede al último.
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Avance manual, sin animación" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Código anterior" }));
+  screen.getByRole("img", { name: "Código 1 200 de 1 200" });
 });

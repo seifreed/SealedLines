@@ -5,7 +5,7 @@ import type { Send } from "../../state/useController";
 
 /** El archivo no permite saber qué número es el día: lo decide la persona. */
 export function DateOrderQuestion({
-  question: [first, second],
+  question,
   order,
   send,
 }: {
@@ -16,6 +16,9 @@ export function DateOrderQuestion({
   const t = useMessages().review.dateQuestion;
   const format = useFormat();
   const titleId = useId();
+  // Las dos cifras de la fecha, tal como están en el archivo.
+  const first = String(question[0]);
+  const second = String(question[1]);
   return (
     <section className="date-order" aria-labelledby={titleId}>
       <h2 id={titleId}>{t.title}</h2>

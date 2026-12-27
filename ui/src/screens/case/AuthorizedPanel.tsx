@@ -18,7 +18,7 @@ export function AuthorizedPanel({
       <h2 className="title-sub">{t.title}</h2>
       <p>
         {format.plural(t.count, caseView.lines.length, {
-          authorized: caseView.authorized.length,
+          authorized: format.integer(caseView.authorized.length),
         })}
       </p>
       <Lines label={t.label} lines={caseView.recipient} />

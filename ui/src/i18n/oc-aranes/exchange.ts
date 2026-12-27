@@ -11,7 +11,7 @@ export const codes: Catalog["codes"] = {
   eyebrow: "Escambi sense fichèrs · {kind}",
   title: "Mòstra aguesti còdis ara auta camèra",
   instructions: {
-    one: "En aute aparelh, tria «Liéger damb era camèra» e apunta entad aguesta pantalha. Qu'ei un solet còdi. Que contien es madeishi {bytes} bytes qu'eth fichèr d'escambi.",
+    one: "En aute aparelh, tria «Liéger damb era camèra» e apunta entad aguesta pantalha. Qu'ei un solet còdi. Que contie es madeishi {bytes} bytes qu'eth fichèr d'escambi.",
     other:
       "En aute aparelh, tria «Liéger damb era camèra» e apunta entad aguesta pantalha. Que son {count} còdis que se repetissen en bocla enquia qu'er aute aparelh les age toti. Que contien es madeishi {bytes} bytes qu'eth fichèr d'escambi.",
   },

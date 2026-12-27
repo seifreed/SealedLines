@@ -219,3 +219,65 @@ it("intercambios: si una acción se cruza con la consulta de refrescar, se vuelv
   expect(refreshed).toBe(true);
   expect(result.current.view.error).toEqual(refused.error);
 });
+
+// Lo que la interfaz repite por la persona (las imágenes de la cámara) no es
+// ni una acción suya ni una consulta: `stream`.
+const FRAME = {
+  type: "scan_frame",
+  width: 1,
+  height: 1,
+  luma: "AA==",
+} as const;
+
+it("intercambios: lo que la interfaz repite por la persona no la ocupa, y su respuesta es un resultado", async () => {
+  const { result, answer } = await mount(cases);
+  act(() => result.current.send(IMPORT));
+  await answer("import", refused);
+  let applied: boolean | null = null;
+  act(() => {
+    void result.current.act(FRAME, "stream").then((outcome) => {
+      applied = outcome;
+    });
+  });
+  // En vuelo, la pantalla sigue admitiendo gestos.
+  expect(result.current.busy).toBe(false);
+  // Una consulta que calla deja a la vista el fallo de la acción anterior;
+  // esta respuesta es el resultado de lo último que se envió y lo sustituye.
+  await answer("scan_frame", cases);
+  expect(applied).toBe(true);
+  expect(result.current.view.error).toBeNull();
+  expect(result.current.view.help).toBeNull();
+});
+
+it("intercambios: lo que la interfaz repite por la persona no retira el fallo de un gesto suyo", async () => {
+  const { result, answer } = await mount(cases);
+  act(() => {
+    result.current.showError("copy");
+  });
+  act(() => void result.current.act(FRAME, "stream"));
+  await answer("scan_frame", cases);
+  expect(result.current.notes.error).toEqual({
+    kind: "gesture",
+    gesture: "copy",
+  });
+});
+
+it("intercambios: lo que la interfaz repite por la persona no sale mientras hay otro intercambio en curso", async () => {
+  const { result, answer, inFlight } = await mount(cases);
+  await elapse(1000);
+  expect(inFlight()).toEqual(["status"]);
+  let applied: boolean | null = null;
+  await act(async () => {
+    applied = await result.current.act(FRAME, "stream");
+  });
+  expect(applied).toBe(false);
+  expect(inFlight()).toEqual(["status"]);
+  // Tampoco con una acción de la persona en curso.
+  await answer("status");
+  act(() => result.current.send(IMPORT));
+  await act(async () => {
+    applied = await result.current.act(FRAME, "stream");
+  });
+  expect(applied).toBe(false);
+  expect(inFlight()).toEqual(["import"]);
+});

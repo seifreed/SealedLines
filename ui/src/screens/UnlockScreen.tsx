@@ -27,8 +27,8 @@ export function UnlockScreen({
       <ScreenTitle>{t.title[kind]}</ScreenTitle>
       <p>
         {format.text(t.advice, {
-          minChars: limits.phrase_min_chars,
-          maxBytes: limits.phrase_max_bytes,
+          minChars: format.integer(limits.phrase_min_chars),
+          maxBytes: format.integer(limits.phrase_max_bytes),
         })}
       </p>
       <form

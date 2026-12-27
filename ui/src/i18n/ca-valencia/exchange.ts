@@ -11,7 +11,7 @@ export const codes: Catalog["codes"] = {
   eyebrow: "Intercanvi sense fitxers · {kind}",
   title: "Mostra estos codis a l'altra càmera",
   instructions: {
-    one: "A l'altre equip, tria «Llig amb la càmera» i apunta a esta pantalla. És un únic codi. Contenen els mateixos {bytes} bytes que el fitxer d'intercanvi.",
+    one: "A l'altre equip, tria «Llig amb la càmera» i apunta a esta pantalla. És un únic codi. Conté els mateixos {bytes} bytes que el fitxer d'intercanvi.",
     other:
       "A l'altre equip, tria «Llig amb la càmera» i apunta a esta pantalla. Són {count} codis que es repetixen en bucle fins que l'altre equip els tinga tots. Contenen els mateixos {bytes} bytes que el fitxer d'intercanvi.",
   },
