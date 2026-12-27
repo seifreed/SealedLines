@@ -2,7 +2,8 @@
 // y qué comprueba de lo empaquetado. Con Xcode y Rust sustituidos (`ios-testing.mjs`); el turno
 // y el simulador, en `ios-simulator.test.mjs`.
 import assert from "node:assert/strict";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -44,6 +45,64 @@ test(
         "",
       ].join("\n"),
     );
+  },
+);
+
+test(
+  "el xcframework lleva las bibliotecas recién compiladas y las cabeceras del repositorio, sin restos",
+  { skip: !POSIX },
+  async () => {
+    const result = await ios("contenido", ["--core"], {
+      files: {
+        "target/ios/SealedLinesCore.xcframework/ios-arm64/vieja.a": "resto",
+        "target/ios/core/device/vieja.a": "resto",
+      },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const framework = join(
+      result.root,
+      "target/ios/SealedLinesCore.xcframework",
+    );
+    /** @param {string} file */
+    const packed = (file) => readFile(join(framework, file), "utf8");
+    // El iPhone lleva su destino; el simulador, los dos suyos fundidos, en su orden.
+    assert.equal(
+      await packed("ios-arm64/libSealedLinesCore.a"),
+      "aarch64-apple-ios",
+    );
+    assert.equal(
+      await packed("ios-arm64_x86_64-simulator/libSealedLinesCore.a"),
+      "aarch64-apple-ios-simx86_64-apple-ios",
+    );
+    for (const slice of ["ios-arm64", "ios-arm64_x86_64-simulator"]) {
+      assert.match(
+        await packed(`${slice}/Headers/sealedlines.h`),
+        /sealedlines_verify/,
+      );
+      assert.equal(
+        await packed(`${slice}/Headers/module.modulemap`),
+        "module SealedLinesCore {}\n",
+      );
+    }
+    // Lo de una compilación anterior no queda ni dentro ni al lado.
+    assert.equal(existsSync(join(framework, "ios-arm64/vieja.a")), false);
+    assert.equal(
+      existsSync(join(result.root, "target/ios/core/device/vieja.a")),
+      false,
+    );
+  },
+);
+
+test(
+  "sin decir otro, el tope por archivo que pide son 64 GiB, y el indicado si se da",
+  { skip: !POSIX },
+  async () => {
+    const usual = await ios("pide", ["--core"]);
+    assert.deepEqual(usual.limits, ["67108864"]);
+    const given = await ios("pide", ["--core"], {
+      env: { SEALEDLINES_FILE_LIMIT_KB: "50331648" },
+    });
+    assert.deepEqual(given.limits, ["50331648"]);
   },
 );
 

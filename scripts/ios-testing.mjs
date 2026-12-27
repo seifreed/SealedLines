@@ -2,7 +2,7 @@
 // los simuladores, Rust y el cerrojo son órdenes sustitutas que anotan cómo las llaman y dejan
 // los archivos que el guion espera. Nada se compila y ningún simulador real se toca.
 import { mkdir, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { run } from "./lib/process.mjs";
 import {
   isolatedCommands,
@@ -29,19 +29,26 @@ export const CORE = (root) => [
       `cargo build --locked --release -p sealedlines-ios --target ${target}`,
     ],
   ),
+  `lipo -create target/aarch64-apple-ios-sim/release/libsealedlines_ios.a target/x86_64-apple-ios/release/libsealedlines_ios.a -output ${root}/target/ios/core/simulator/libSealedLinesCore.a`,
   `xcodebuild -create-xcframework -library ${root}/target/ios/core/device/libSealedLinesCore.a -headers ${root}/target/ios/core/headers -library ${root}/target/ios/core/simulator/libSealedLinesCore.a -headers ${root}/target/ios/core/headers -output ${root}/target/ios/SealedLinesCore.xcframework`,
 ];
 
-// `cargo build … --target T` deja la biblioteca de ese destino.
+// `cargo build … --target T` deja la biblioteca de ese destino. Como el Cargo real, no compila
+// el núcleo para el destino de despliegue que herede del entorno.
 const CARGO = recorded(
   "cargo",
-  `for target in "$@"; do :; done
+  `[ -z "\${IPHONEOS_DEPLOYMENT_TARGET:-}" ] || exit 64
+for target in "$@"; do :; done
 mkdir -p "target/$target/release" && printf '%s' "$target" >"target/$target/release/libsealedlines_ios.a"`,
 );
 const LIPO = `case "$1" in
   -create)
-    for output in "$@"; do :; done
-    printf fusionado >"$output" ;;
+    printf '%s\\n' "lipo $*" >>"$FAKE_LOG"
+    [ "lipo $*" != "\${FAKE_FAILS:-}" ] || exit "\${FAKE_STATUS:-1}"
+    shift
+    : >"$FAKE_LOG.fusion"
+    while [ "$1" != -output ]; do cat "$1" >>"$FAKE_LOG.fusion" || exit 1; shift; done
+    mv "$FAKE_LOG.fusion" "$2" ;;
   -archs)
     case "$2" in
       */ios-arm64/*) printf '%s\\n' "\${FAKE_DEVICE_ARCHS:-arm64}" ;;
@@ -60,12 +67,15 @@ ${recorded(
   "xcodebuild",
   `case "$1" in
   -create-xcframework)
+    # Como el real: no escribe sobre un xcframework que ya existe, y lleva lo que se le da.
     for output in "$@"; do :; done
-    for slice in ios-arm64 ios-arm64_x86_64-simulator; do
-      mkdir -p "$output/$slice/Headers"
-      printf lib >"$output/$slice/libSealedLinesCore.a"
+    [ ! -e "$output" ] || exit 70
+    for slice in "ios-arm64 $3 $5" "ios-arm64_x86_64-simulator $7 $9"; do
+      set -- $slice
+      mkdir -p "$output/$1/Headers"
+      cp "$2" "$output/$1/libSealedLinesCore.a" || exit 1
       for header in sealedlines.h module.modulemap; do
-        [ "$slice/$header" = "\${FAKE_MISSING_FILE:-}" ] || printf h >"$output/$slice/Headers/$header"
+        [ "$1/$header" = "\${FAKE_MISSING_FILE:-}" ] || cp "$3/$header" "$output/$1/Headers/" || exit 1
       done
     done ;;
   build-for-testing)
@@ -100,9 +110,11 @@ ${recorded(
   listapps) printf '%s\\n' 'CFBundleIdentifier = "a";' 'CFBundleIdentifier = "b";' ;;
 esac`,
 )}`;
+// El cerrojo se pide sobre el descriptor 9, que tiene que venir abierto.
 const LOCKF = recorded(
   "lockf",
-  `[ "$3" != 0 ] || exit "\${FAKE_TURN_TAKEN:-0}"
+  `(: <&9) 2>/dev/null || exit 99
+[ "$3" != 0 ] || exit "\${FAKE_TURN_TAKEN:-0}"
 exit "\${FAKE_TURN_NEVER:-0}"`,
 );
 const FAKES = {
@@ -147,6 +159,7 @@ const SYSTEM = [
  * @property {string} root Raíz del repositorio sintético.
  * @property {string[]} launched Lo que el guion lanzó, en orden.
  * @property {string} lock Ruta del cerrojo de esa ejecución.
+ * @property {string[]} limits Topes por archivo que el guion pidió poner, en KiB.
  */
 
 /**
@@ -168,7 +181,10 @@ export async function iosWorld(directory) {
     });
     for (const [file, content] of Object.entries(files))
       if (content === null) await rm(join(root, file), { recursive: true });
-      else await writeFile(join(root, file), content);
+      else {
+        await mkdir(dirname(join(root, file)), { recursive: true });
+        await writeFile(join(root, file), content);
+      }
     await mkdir(join(root, "estado"));
     const log = join(root, "estado/lanzado.log");
     const list = join(root, "estado/dispositivos");
@@ -186,7 +202,7 @@ export async function iosWorld(directory) {
     }
     // `ulimit` es del shell: se sustituye con una función para que el tope que ve el guion no
     // dependa del que traigan las pruebas, que no pueden subirlo.
-    const shell = `ulimit() { if [ "$#" -eq 1 ]; then printf '%s\\n' ${limit}; fi; }\n. "$0"`;
+    const shell = `ulimit() { if [ "$#" -eq 1 ]; then printf '%s\\n' ${limit}; else printf '%s\\n' "$2" >>"$FAKE_LOG.topes"; fi; }\n. "$0"`;
     const result = run("sh", ["-c", shell, `${root}/scripts/ios.sh`, ...args], {
       cwd: directory,
       env: {
@@ -197,6 +213,12 @@ export async function iosWorld(directory) {
         ...env,
       },
     });
-    return { ...result, root, launched: await logged(log), lock };
+    return {
+      ...result,
+      root,
+      launched: await logged(log),
+      lock,
+      limits: await logged(`${log}.topes`),
+    };
   };
 }

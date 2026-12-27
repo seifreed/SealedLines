@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import {
   mkdtemp,
   readFile,
+  stat,
   realpath,
   rm,
   symlink,
@@ -90,6 +91,8 @@ test(
     );
     // El cerrojo se crea vacío y nadie escribe en él.
     assert.equal(await readFile(result.lock, "utf8"), "");
+    // Lo puede leer cualquier cuenta y solo lo escribe quien lo creó.
+    assert.equal((await stat(result.lock)).mode & 0o777, 0o644);
   },
 );
 
