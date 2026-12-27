@@ -252,9 +252,12 @@ const isWord = (/** @type {string | undefined} */ token) =>
  * @property {string} module Nombre del módulo de la fuente; vacío si no se conoce.
  */
 
-/** Una declaración necesita un nombre detrás y no ser un miembro nombrado tras un punto. */
+/**
+ * Una declaración necesita un nombre detrás, no ser un miembro nombrado tras un punto y no ser
+ * la clase de lo importado (`import struct Foundation.Data` no declara nada).
+ */
 const declares = (/** @type {Step} */ { previous, next }) =>
-  previous !== "." && isWord(next);
+  previous !== "." && previous !== "import" && isWord(next);
 
 /** Un `<` tras el nombre de una declaración, o tras `init` o `subscript`, abre sus genéricos. */
 const opensGenerics = (/** @type {Step} */ { previous, qualifier }) =>
