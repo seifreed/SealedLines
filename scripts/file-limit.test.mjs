@@ -14,13 +14,15 @@ const ENFORCED = process.platform !== "win32";
  * Ejecuta una orden de shell tras incluir el guion, como hacen los controles.
  * @param {string} command
  * @param {Record<string, string>} [extra]
+ * @param {string[]} [before] Órdenes previas a la inclusión.
  */
-function limited(command, extra = {}) {
+function limited(command, extra = {}, before = []) {
   const env = { ...process.env, ...extra };
   if (!("SEALEDLINES_FILE_LIMIT_KB" in extra)) {
     delete env.SEALEDLINES_FILE_LIMIT_KB;
   }
-  return run("sh", ["-uc", `. scripts/file-limit.sh; ${command}`], {
+  const script = [...before, ". scripts/file-limit.sh", command].join("\n");
+  return run("sh", ["-uc", script], {
     cwd: ROOT,
     env,
   });
@@ -48,6 +50,38 @@ test(
     assert.equal(result.stdout.trim(), String(expected));
   },
 );
+
+/**
+ * Lo que el guion pide a `ulimit -f` en un entorno que trae el tope `inherited`. `ulimit` se
+ * sustituye por una función del shell: así el resultado no depende del tope con el que se lancen
+ * las pruebas, que el guion nunca sube.
+ * @param {string} inherited Lo que contesta `ulimit -f`: un número de bloques o `unlimited`.
+ * @param {Record<string, string>} [extra]
+ * @returns {string} Los bloques pedidos, o cadena vacía si no pide ninguno.
+ */
+function requested(inherited, extra = {}) {
+  const result = limited("", extra, [
+    `ulimit() { if [ "$#" -eq 1 ]; then printf '%s\\n' ${inherited}; else printf 'pide %s %s\\n' "$@"; fi; }`,
+  ]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  return result.stdout.trim();
+}
+
+test("el tope por omisión son 4194304 bloques, traiga el entorno el que traiga", () => {
+  assert.equal(requested("unlimited"), "pide -f 4194304");
+  assert.equal(requested("8388608"), "pide -f 4194304");
+  assert.equal(requested("4194305"), "pide -f 4194304");
+  // El que ya hay es el mismo o menor: no se toca.
+  assert.equal(requested("4194304"), "");
+  assert.equal(requested("1000"), "");
+  // Con otro valor, lo mismo; y con `unlimited` ni se consulta.
+  const other = { SEALEDLINES_FILE_LIMIT_KB: "64" };
+  assert.equal(requested("unlimited", other), "pide -f 64");
+  assert.equal(requested("65", other), "pide -f 64");
+  assert.equal(requested("64", other), "");
+  assert.equal(requested("1", { SEALEDLINES_FILE_LIMIT_KB: "unlimited" }), "");
+});
 
 test(
   "lo que escribe más allá del tope se detiene y el archivo no lo pasa",
