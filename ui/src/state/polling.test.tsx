@@ -15,7 +15,6 @@ import {
   rowOf,
   type View,
 } from "../test/harness";
-import { FRAME_MS } from "../screens/codes/CodesScreen";
 import { sameData } from "./exchanges";
 import { useController } from "./useController";
 
@@ -152,18 +151,18 @@ it("los códigos siguen pasando solos aunque el sondeo no traiga nada nuevo", as
     openView({ type: "codes", kind: "initial", bytes: 420, frames }, "source"),
   );
   expect(screen.getByRole("img", { name: "Código 1 de 2" })).toBeTruthy();
-  await act(() => vi.advanceTimersByTimeAsync(FRAME_MS));
+  await act(() => vi.advanceTimersByTimeAsync(300));
   expect(screen.getByRole("img", { name: "Código 2 de 2" })).toBeTruthy();
   expect(count.commits).toBe(1);
-  await act(() => vi.advanceTimersByTimeAsync(FRAME_MS));
-  await act(() => vi.advanceTimersByTimeAsync(FRAME_MS));
+  await act(() => vi.advanceTimersByTimeAsync(300));
+  await act(() => vi.advanceTimersByTimeAsync(300));
   expect(count.commits).toBe(3);
   // El sondeo cae entre dos pasos de la animación y no pinta nada.
   const before = core.actions.length;
-  await act(() => vi.advanceTimersByTimeAsync(FRAME_MS / 3));
+  await act(() => vi.advanceTimersByTimeAsync(100));
   expect(core.actions.length - before).toBe(1);
   expect(count.commits).toBe(3);
-  await act(() => vi.advanceTimersByTimeAsync(FRAME_MS));
+  await act(() => vi.advanceTimersByTimeAsync(300));
   expect(screen.getByRole("img", { name: "Código 1 de 2" })).toBeTruthy();
   expect(count.commits).toBe(4);
 });

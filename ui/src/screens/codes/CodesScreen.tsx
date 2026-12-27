@@ -6,7 +6,7 @@ import { QUIET, modulePath } from "../../lib/qr";
 import type { Send } from "../../state/useController";
 
 /** Milisegundos que cada código queda en pantalla antes de pasar al siguiente. */
-export const FRAME_MS = 300;
+const FRAME_MS = 300;
 
 function reducedMotion(): boolean {
   return (

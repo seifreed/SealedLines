@@ -70,6 +70,42 @@ it("QR: el lector envía luminancia reducida y suelta la cámara al cambiar de p
   expect(camera.track.stop).toHaveBeenCalledOnce();
 });
 
+it("QR: entre dos imágenes enviadas al lector pasan 120 ms", async () => {
+  vi.useFakeTimers();
+  fakeCamera();
+  await show(open({ type: "scan", received: 0, total: 0 }));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  const before = sent("scan_frame").length;
+  expect(before).toBe(1);
+  await act(() => vi.advanceTimersByTimeAsync(119));
+  expect(sent("scan_frame").length).toBe(before);
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(sent("scan_frame").length).toBe(before + 1);
+  await act(() => vi.advanceTimersByTimeAsync(1_200));
+  expect(sent("scan_frame").length).toBe(before + 11);
+});
+
+it("QR: si el vídeo no arranca con la cámara ya concedida, se suelta y se explica", async () => {
+  const camera = fakeCamera();
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockRejectedValue(
+    new DOMException("Centinela", "AbortError"),
+  );
+  await show(open({ type: "scan", received: 0, total: 0 }));
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("La cámara está ocupada o no responde");
+  expect(document.body.textContent).not.toContain("Centinela");
+  // La cámara no queda encendida mientras se enseña el fallo.
+  expect(camera.track.stop).toHaveBeenCalledOnce();
+  expect(sent("scan_frame")).toHaveLength(0);
+});
+
+it("QR: mientras se busca el primer código no hay barra de progreso", async () => {
+  fakeCamera();
+  await show(open({ type: "scan", received: 0, total: 0 }));
+  await screen.findByText("Buscando el primer código…");
+  expect(screen.queryByRole("progressbar")).toBeNull();
+});
+
 it("QR: con la pantalla cerrada no se captura ni se envía ninguna imagen más", async () => {
   // Reloj ficticio: las capturas se cuentan por su ritmo, sin esperar.
   vi.useFakeTimers();

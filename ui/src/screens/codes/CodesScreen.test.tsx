@@ -14,7 +14,7 @@ import {
   core as state,
   show,
 } from "../../test/harness";
-import { CodesScreen, FRAME_MS } from "./CodesScreen";
+import { CodesScreen } from "./CodesScreen";
 
 /** Matriz sintética: los bits indicados, por filas, empaquetados en base64. */
 function frame(size: number, dark: number[]): CodeFrame {
@@ -49,16 +49,19 @@ it("QR: los códigos avanzan en bucle y se pueden pasar a mano", () => {
     />,
   );
   expect(screen.getByRole("img", { name: "Código 1 de 3" })).toBeTruthy();
-  act(() => void vi.advanceTimersByTime(FRAME_MS));
+  // Cada código queda 300 ms en pantalla: ni uno menos.
+  act(() => void vi.advanceTimersByTime(299));
+  expect(screen.getByRole("img", { name: "Código 1 de 3" })).toBeTruthy();
+  act(() => void vi.advanceTimersByTime(1));
   expect(screen.getByRole("img", { name: "Código 2 de 3" })).toBeTruthy();
-  act(() => void vi.advanceTimersByTime(2 * FRAME_MS));
+  act(() => void vi.advanceTimersByTime(600));
   expect(screen.getByRole("img", { name: "Código 1 de 3" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Código siguiente" })).toBeNull();
   // Avance manual: la animación se detiene y los botones deciden.
   fireEvent.click(
     screen.getByRole("checkbox", { name: "Avance manual, sin animación" }),
   );
-  act(() => void vi.advanceTimersByTime(5 * FRAME_MS));
+  act(() => void vi.advanceTimersByTime(1_500));
   expect(screen.getByRole("img", { name: "Código 1 de 3" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Código anterior" }));
   expect(screen.getByRole("img", { name: "Código 3 de 3" })).toBeTruthy();
@@ -80,7 +83,7 @@ it("QR: con movimiento reducido no hay animación y se avanza a mano", () => {
       send={vi.fn()}
     />,
   );
-  act(() => void vi.advanceTimersByTime(10 * FRAME_MS));
+  act(() => void vi.advanceTimersByTime(3_000));
   expect(screen.getByRole("img", { name: "Código 1 de 3" })).toBeTruthy();
   expect(
     screen.getByRole<HTMLInputElement>("checkbox", {
@@ -172,7 +175,31 @@ it("QR: el texto dice cuántos códigos son y cuánto contienen, con el plural q
   screen.getByText(/Contienen los mismos 12 345 bytes/);
 });
 
-it("QR: la posición solo se anuncia al avanzar a mano; con la animación no se lee un código cada 300 ms", () => {
+it("QR: si el núcleo proyecta menos códigos, la posición sigue dentro de los que hay", () => {
+  vi.useFakeTimers();
+  const { rerender } = render(
+    <CodesScreen
+      screen={{ type: "codes", kind: "initial", bytes: 420, frames }}
+      send={vi.fn()}
+    />,
+  );
+  act(() => void vi.advanceTimersByTime(600));
+  screen.getByRole("img", { name: "Código 3 de 3" });
+  rerender(
+    <CodesScreen
+      screen={{
+        type: "codes",
+        kind: "initial",
+        bytes: 420,
+        frames: frames.slice(0, 2),
+      }}
+      send={vi.fn()}
+    />,
+  );
+  screen.getByRole("img", { name: "Código 1 de 2" });
+});
+
+it("QR: la posición solo se anuncia al avanzar a mano; con la animación no se lee cada código que pasa", () => {
   render(
     <CodesScreen
       screen={{ type: "codes", kind: "initial", bytes: 420, frames }}
