@@ -270,3 +270,44 @@ test("las fuentes Swift de iOS se leen con su ruta, y sin la carpeta no hay ning
     assert.deepEqual(await readSwiftSources(root), []);
   });
 });
+
+// El orden del sistema de archivos cambia con la plataforma: APFS lista por punto de código y
+// aquí se ordena por unidades de código, que solo difieren fuera del plano básico (U+1F600 se
+// escribe con dos unidades que empiezan por D83D, menor que U+FF21).
+test("lo leído del disco sale en orden de unidades de código, no en el del sistema de archivos", async () => {
+  const [pair, wide] = ["\u{1F600}", "\uFF21"];
+  const base = "mobile/ios/SealedLinesVerify/Domain";
+  await withRepository(
+    {
+      [`examples/${wide}.slines`]: "a",
+      [`examples/${pair}.slines`]: "b",
+      "schemas/a.json": "{}",
+      [MANIFEST]: "",
+      [`crates/app/tests/${wide}.rs`]: "",
+      [`crates/app/tests/${pair}.rs`]: "",
+      [`${base}/${wide}.swift`]: "",
+      [`${base}/${pair}.swift`]: "",
+    },
+    async (root) => {
+      assert.deepEqual(
+        [...(await readContracts(root)).actual.keys()],
+        [
+          `examples/${pair}.slines`,
+          `examples/${wide}.slines`,
+          "schemas/a.json",
+        ],
+      );
+      assert.deepEqual(
+        await readTestFiles(
+          root,
+          packages().filter(({ name }) => name === "sealedlines-app"),
+        ),
+        [`crates/app/tests/${pair}.rs`, `crates/app/tests/${wide}.rs`],
+      );
+      assert.deepEqual(
+        (await readSwiftSources(root)).map(({ path }) => path),
+        [`${base}/${pair}.swift`, `${base}/${wide}.swift`],
+      );
+    },
+  );
+});

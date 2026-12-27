@@ -253,6 +253,10 @@ test("ninguna capa escribe un archivo, tampoco un adaptador", () => {
       "UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)",
       "UIImageWriteToSavedPhotosAlbum",
     ],
+    [
+      "UISaveVideoAtPathToSavedPhotosAlbum(path, nil, nil, nil)",
+      "UISaveVideoAtPathToSavedPhotosAlbum",
+    ],
   ]);
   // `FileManager` ya delata a quien no es un adaptador; en un adaptador, lo delata crear.
   assert.deepEqual(

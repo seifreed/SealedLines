@@ -200,7 +200,8 @@ function outerNames(sources, layers) {
 function systemNames(sources, layers) {
   return sources.flatMap(({ path, layer, facts }) => {
     const forbidden = layers.get(layer)?.forbids ?? [];
-    const exact = new Set(forbidden.filter((name) => !name.endsWith("*")));
+    // Un nombre acabado en `*` no es el de ningún identificador: en este conjunto no estorba.
+    const exact = new Set(forbidden);
     const prefixes = forbidden
       .filter((name) => name.endsWith("*"))
       .map((name) => name.slice(0, -1));

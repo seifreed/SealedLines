@@ -201,6 +201,48 @@ test("usar un miembro que una capa exterior añade por extensión incumple", () 
   assert.deepEqual(failures(given("App/Uses.swift")), {});
 });
 
+test("un nombre que declaran dos capas exteriores las nombra a las dos, en orden", () => {
+  assert.deepEqual(
+    onlyFailure(
+      {
+        ...inputs(),
+        swift: [
+          ...application(),
+          swift("UI/Shared.swift", "func shared() -> Int { 1 }"),
+          swift("Platform/Shared.swift", "func shared() -> Int { 2 }"),
+          swift("Presentation/Bad.swift", "struct Bad { let a = shared() }"),
+        ],
+      },
+      NAMES,
+    ),
+    [`${IOS_SOURCES}/Presentation/Bad.swift: shared (Platform, UI)`],
+  );
+});
+
+test("un miembro que una capa alcanzable añade por extensión excusa al del mismo nombre de fuera", () => {
+  assert.deepEqual(
+    failures({
+      ...inputs(),
+      swift: [
+        ...application(),
+        swift(
+          "UI/Painted.swift",
+          "extension Report { func painted() -> String { code } }",
+        ),
+        swift(
+          "Domain/Note.swift",
+          "struct Note {}\nextension Note { func painted() -> String { String() } }",
+        ),
+        swift(
+          "Presentation/Uses.swift",
+          "struct Uses { func a(_ note: Note) -> String { note.painted() } }",
+        ),
+      ],
+    }),
+    {},
+  );
+});
+
 test("un miembro propio con el nombre de uno añadido fuera por extensión no incumple", () => {
   assert.deepEqual(
     failures({

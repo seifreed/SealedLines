@@ -49,6 +49,17 @@ test("un tipo del sistema que no está en la lista de la capa incumple, se use c
       );
 });
 
+test("un tipo anidado del sistema, tras un punto, es un tipo y no además un miembro", () => {
+  assert.deepEqual(
+    listed("Domain/Bad.swift", "func bad() { _ = UIDevice.BatteryState.full }"),
+    [
+      `${IOS_SOURCES}/Domain/Bad.swift: tipo BatteryState (Domain)`,
+      `${IOS_SOURCES}/Domain/Bad.swift: tipo UIDevice (Domain)`,
+      `${IOS_SOURCES}/Domain/Bad.swift: miembro full (Domain)`,
+    ],
+  );
+});
+
 test("una función de C que empieza por mayúscula cuenta como un tipo: tampoco pasa", () => {
   for (const layer of LAYERS.keys())
     assert.deepEqual(
