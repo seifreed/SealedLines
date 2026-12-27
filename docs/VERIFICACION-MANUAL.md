@@ -1,6 +1,6 @@
 # Verificación manual de uso real
 
-Lista de comprobación para una persona delante de un equipo con Windows, GNU/Linux o macOS, y en la sección 10, de un iPhone. Cubre lo que la integración continua no puede ver: la CI compila, prueba y empaqueta, pero no abre la ventana, no usa una cámara y no instala el paquete en un escritorio.
+Lista de comprobación para una persona delante de un equipo con Windows, GNU/Linux o macOS, en la sección 10, de un iPhone, y en la 11, de un teléfono Android. Cubre lo que la integración continua no puede ver: la CI compila, prueba y empaqueta, pero no abre la ventana, no usa una cámara y no instala el paquete en un escritorio.
 
 **Este documento no contiene resultados.** Ejecuciones registradas hasta hoy: ninguna. Cada ejecución se añade al final copiando la hoja de registro. Una casilla solo se marca si se ha visto en pantalla en esa ejecución; lo que no se pudo probar se anota como «no probado», con el motivo.
 
@@ -303,8 +303,86 @@ Idiomas:
 - [ ] En aranés, una entrega con un solo mensaje a la vista dice «1 messatge ara vista», no «1 messatges». Texto que aparece:
 - [ ] En catalán, el aviso del permiso de cámara y el resto de la aplicación están en catalán y no en valenciano («aquí», no «ací»). Resultado:
 
+## 11. SealedLines Verify en un teléfono Android
+
+Lo que las pruebas automáticas no ejecutan. Las de dispositivo (`sh scripts/android.sh --device`) solo se han pasado en un emulador de Android 15 (API 35), con una cámara emulada y con «atrás» enviado como tecla: no han visto un teléfono real ni su cámara, ni Android 10 a 14, ni Android 16 o posterior, donde «atrás» llega a la aplicación por otro camino (`BackNavigation`, [decisión 0047](decisions/0047-android-verify-se-cierra-por-mutacion.md), «Lo que solo cubre el dispositivo»). Hace falta un teléfono con la depuración por USB activada, la APK compilada con `sh scripts/android.sh` e instalada con `adb install target/android/app/outputs/apk/debug/app-debug.apk` ([BUILD.md](../BUILD.md)), un equipo con SealedLines de escritorio que muestre los códigos y los archivos ficticios de `examples/interop/` y `examples/interop-v2/`. Anota en la hoja de registro la marca y el modelo del teléfono, la versión de Android y su nivel de API, y si la navegación es por gestos o con tres botones.
+
+Si puedes, repite los apartados «Atrás» y «Cámara» en un teléfono con Android 16 o posterior y en otro con Android 15 o anterior: son dos caminos de código distintos.
+
+Instalación:
+
+- [ ] La APK se instala y la aplicación se abre. Al instalarla y al abrirla, Android no pide ningún permiso. Resultado:
+- [ ] En Ajustes > Aplicaciones > SealedLines Verify > Permisos solo aparece la cámara. Lo que aparece:
+- [ ] Con el teléfono en modo avión, todo lo de esta sección funciona igual. Resultado:
+
+Abrir un archivo y «Abrir con»:
+
+- [ ] **Abrir un archivo** muestra el selector de documentos del sistema y un `.slines` de `examples/interop/` da **Entrega comprobada**. Archivo usado:
+- [ ] Un archivo manipulado da **Entrega no válida** con su motivo y su código. Archivo y código:
+- [ ] Una ampliación y una petición se identifican como tales y no enseñan ningún mensaje. Resultado:
+- [ ] Un archivo que no es de SealedLines (una foto, un PDF) se rechaza con un mensaje y la aplicación sigue funcionando. Resultado:
+- [ ] Desde el gestor de archivos del teléfono, al tocar un `.slines` el sistema ofrece SealedLines Verify y el archivo se comprueba. Gestor de archivos y resultado:
+- [ ] Desde un adjunto de correo y desde un documento recibido por mensajería (WhatsApp, Telegram, Signal), lo mismo. Anota en cada una si la aplicación aparece en «Abrir con». Aplicaciones y resultado:
+- [ ] Con un veredicto a la vista, abrir otro archivo desde otra aplicación sustituye el veredicto. Resultado:
+- [ ] Tras abrir un archivo con «Abrir con», cerrar la aplicación con «atrás» y volver a ella desde la lista de recientes, empieza en el inicio: el archivo no se comprueba otra vez ni aparece ningún aviso. Resultado:
+
+«Atrás» (anota la versión de Android y el tipo de navegación; en Android 16 o posterior este camino no lo ha ejecutado ninguna prueba):
+
+- [ ] Con un veredicto a la vista, «atrás» (gesto desde el borde, o el botón) vuelve al inicio y no queda nada del recibo. Resultado:
+- [ ] Durante la lectura con la cámara, «atrás» vuelve al inicio y el indicador de cámara del sistema se apaga. Resultado:
+- [ ] En el inicio, «atrás» sale de la aplicación. Con navegación por gestos en Android 16 o posterior, al arrastrar desde el borde se ve la animación del sistema que anticipa la salida; con un veredicto a la vista no se ve, porque ahí «atrás» lo atiende la aplicación. Lo que se ve:
+- [ ] Tras volver al inicio con «atrás», abrir otra entrega y pulsar «atrás» otra vez vuelve al inicio de nuevo (el aviso de «atrás» se registra y se retira cada vez). Tres veces seguidas. Resultado:
+- [ ] Con un veredicto a la vista, girar el teléfono y pulsar «atrás» vuelve al inicio. Resultado:
+- [ ] Tras **Comprobar otra entrega** (que también vuelve al inicio), «atrás» sale de la aplicación a la primera. Resultado:
+
+Cámara:
+
+- [ ] **Leer códigos con la cámara** pide el permiso la primera vez. Texto del aviso, e idioma en que aparece:
+- [ ] El contador «Tramas recibidas: n de m» avanza hasta completarse con los códigos de la otra pantalla. Tiempo, distancia y brillo:
+- [ ] El veredicto es el mismo que al abrir el archivo de esa entrega. Resultado:
+- [ ] El indicador de cámara del sistema (el punto verde, desde Android 12) se apaga al cancelar, al terminar la lectura, al pulsar «atrás» y al pasar a otra aplicación. Resultado:
+- [ ] Al girar el teléfono a mitad de lectura la imagen queda derecha, sin deformarse, y las tramas recibidas se conservan. En las cuatro orientaciones. Resultado:
+- [ ] Tras cancelar una lectura y empezar otra, la cámara se abre de nuevo y la imagen vuelve a verse. Cinco veces seguidas. Resultado:
+- [ ] Mientras se cancela y se repite la lectura, `adb logcat` no muestra avisos ni errores de la cámara (`CameraDevice`, `ImageReader`) atribuidos a la aplicación. Lo que aparece:
+- [ ] Un código QR que no es de SealedLines se ignora con un aviso y la lectura continúa. Resultado:
+- [ ] Con el permiso denegado, la aplicación lo explica y ofrece abrir un archivo; tras concederlo en Ajustes, la lectura funciona. Resultado:
+- [ ] Con otra aplicación usando la cámara (una videollamada en ventana flotante), la lectura termina con «No se pudo usar la cámara. Abre un archivo en su lugar.» o funciona; la aplicación no se cierra. Resultado:
+- [ ] **Sin ninguna cámara** (una tableta o un equipo con Android sin cámara, o un emulador arrancado con `-camera-back none -camera-front none`): **Leer códigos con la cámara** vuelve al inicio con «No se pudo usar la cámara. Abre un archivo en su lugar.», la aplicación no se cierra y abrir un archivo sigue funcionando. Ninguna prueba ejecuta este camino. Dispositivo y resultado, o «no probado»:
+- [ ] En un dispositivo que solo tiene cámara frontal, la lectura se abre con ella. Dispositivo y resultado, o «no probado»:
+
+Cotejo y privacidad:
+
+- [ ] La referencia dictada por la fuente da «Coincide con la referencia de este recibo.», y una distinta, el aviso de que no coincide. Resultado:
+- [ ] «Hecho» en el teclado coteja y cierra el teclado. Teclado usado y resultado:
+- [ ] Con una referencia a medio escribir, al girar el teléfono el texto se conserva y el cursor queda al final: lo siguiente que se escribe va detrás. Resultado:
+- [ ] El teclado no sugiere ni recuerda la referencia escrita, y el sistema no ofrece autorrellenar el campo ni guardar lo escrito. Teclado y resultado:
+- [ ] Una captura de pantalla con la aplicación delante no se hace o sale en negro, también en el inicio. Resultado:
+- [ ] En la lista de aplicaciones recientes, la miniatura no enseña el veredicto ni los mensajes. Lo que se ve:
+- [ ] Al grabar la pantalla o enviarla a otra pantalla, el contenido no aparece. Resultado:
+- [ ] Al copiar un trozo de un mensaje revelado, la vista previa del portapapeles del sistema (Android 13 o posterior) lo tapa en vez de enseñarlo. Resultado:
+- [ ] Un mensaje con un carácter invisible lo enseña como su código (`U+202E`) resaltado, y al copiarlo se copia el código, no el carácter. Entrega usada y resultado:
+- [ ] Tras cerrar la aplicación desde la lista de recientes y abrirla de nuevo, empieza en el inicio. Resultado:
+- [ ] **Comprobar otra entrega** vuelve al inicio y no queda nada del resultado anterior. Resultado:
+
+TalkBack y tamaño del texto:
+
+- [ ] El inicio se recorre entero deslizando: título, explicación, los dos botones, el aviso de lo que no demuestra y el idioma. Elemento que falta o se repite:
+- [ ] Durante la lectura con la cámara se anuncia el avance de las tramas sin tener que buscarlo, una vez por trama nueva. Resultado:
+- [ ] El veredicto se anuncia al aparecer, y cada posición se lee con su número y su texto o «Mensaje privado». Resultado:
+- [ ] Un carácter señalado se lee como «carácter invisible» con su código. Resultado:
+- [ ] El resultado del cotejo se anuncia al pulsar **Cotejar**. Resultado:
+- [ ] Con el tamaño de letra y de pantalla al máximo, nada se corta ni se solapa, de pie y apaisado. Pantalla y texto afectados:
+
+Idiomas:
+
+- [ ] Con el teléfono en castellano, inglés, catalán, euskera y gallego, la aplicación sigue ese idioma. Idiomas probados:
+- [ ] Con el teléfono en un idioma que la aplicación no tiene (francés, por ejemplo) y sin otro preferido que sí tenga, aparece en castellano. Resultado:
+- [ ] El selector **Idioma** del inicio ofrece «El del sistema» y los siete, cada uno con su nombre, y el cambio es inmediato. En Android 12 o anterior el selector no aparece. Versión y resultado:
+- [ ] En Android 13 o posterior, Ajustes > Aplicaciones > SealedLines Verify > Idioma ofrece los idiomas de la aplicación, y el que se elige allí es el que el selector del inicio muestra al volver. Lista que aparece y resultado:
+- [ ] En valenciano y en aranés, que los ajustes de Android no ofrecen, la aplicación se pinta entera en ese idioma al elegirlos en el selector, también el veredicto y los avisos. Resultado:
+
 ## Ejecuciones registradas
 
 Ninguna.
 
-<!-- Añadir aquí, por cada ejecución, la hoja de registro completa y las secciones 1 a 10 con sus casillas y resultados. No resumir. -->
+<!-- Añadir aquí, por cada ejecución, la hoja de registro completa y las secciones 1 a 11 con sus casillas y resultados. No resumir. -->

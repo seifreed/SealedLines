@@ -12,7 +12,6 @@ import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.util.Size;
-import android.view.KeyEvent;
 import android.view.Surface;
 import android.view.SurfaceView;
 import android.view.View;
@@ -235,7 +234,7 @@ public class ScanScreenTest {
     public void backFromTheReadingGivesTheCameraBackAndReturnsHome() throws InterruptedException {
         startReading();
 
-        device.instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        device.back();
 
         assertEquals("La cámara debe quedar libre", Boolean.TRUE, next());
         device.awaitShown(R.id.home);
