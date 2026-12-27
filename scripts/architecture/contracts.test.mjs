@@ -107,10 +107,52 @@ test("la medida C10 de contratos y el informe", () => {
       "",
     ].join("\n"),
   );
+  // Un nombre más largo que la columna la ensancha entera, cabecera incluida.
   const wide = "x".repeat(70);
-  assert.ok(
-    render([{ criterion: "C2", name: wide, findings: [] }]).includes(
+  assert.equal(
+    render([
+      { criterion: "C2", name: wide, findings: [] },
+      { criterion: "C1", name: "Corta", findings: [] },
+    ]),
+    [
+      `     ${"Medida".padEnd(70)}    Valor  Estado`,
       `C2   ${wide}        0  cumple`,
-    ),
+      `C1   ${"Corta".padEnd(70)}        0  cumple`,
+      "",
+      "Medidas que incumplen: 0",
+      "",
+    ].join("\n"),
   );
+});
+
+test("una línea que el manifiesto no entiende se dice entera", () => {
+  assert.deepEqual(
+    compareContracts({
+      manifest: `${A} una-sola-separacion\n${MANIFEST}`,
+      actual: ACTUAL,
+    }),
+    [`línea no válida en el manifiesto: ${A} una-sola-separacion`],
+  );
+});
+
+test("--add completa la última línea si le falta el salto y añade una por archivo", () => {
+  const actual = new Map([
+    ["schemas/z.json", B],
+    ["examples/interop/caso.slines", A],
+    ["schemas/b.json", A],
+  ]);
+  const manifest = `${A}  examples/interop/caso.slines`;
+  assert.deepEqual(extendManifest({ manifest, actual }), {
+    text: `${manifest}\n${A}  schemas/b.json\n${B}  schemas/z.json\n`,
+    added: ["schemas/b.json", "schemas/z.json"],
+  });
+  assert.deepEqual(extendManifest({ manifest: "", actual: ACTUAL }), {
+    text: `${A}  examples/interop/caso.slines\n${B}  schemas/receipt.schema.json\n`,
+    added: ["examples/interop/caso.slines", "schemas/receipt.schema.json"],
+  });
+  // Sin archivos nuevos, un manifiesto vacío sigue vacío: no gana una línea en blanco.
+  assert.deepEqual(extendManifest({ manifest: "", actual: new Map() }), {
+    text: "",
+    added: [],
+  });
 });

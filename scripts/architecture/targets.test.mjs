@@ -73,3 +73,32 @@ test("C10: los ejemplos y el guion de compilación no son pruebas desactivadas",
       {},
     );
 });
+
+test("C10: un archivo de tests/ solo se ejecuta si es un objetivo de prueba y con las pruebas activas", () => {
+  const name = "Archivos de tests/ que cargo test no ejecuta";
+  /** @param {Partial<import("./types.mjs").Target>} overrides */
+  const unbuilt = (overrides) =>
+    failures({
+      ...withTarget(target(TEST_FILE, overrides)),
+      testFiles: [TEST_FILE],
+    })[name];
+  // Es una prueba de integración, pero con `test = false`: existe y no se ejecuta.
+  assert.deepEqual(unbuilt({ kinds: ["test"], test: false }), [TEST_FILE]);
+  // Otro objetivo apunta al archivo: se compila, pero no como prueba de integración.
+  assert.deepEqual(unbuilt({ kinds: ["example"], test: true }), [TEST_FILE]);
+  assert.deepEqual(unbuilt({ kinds: ["example"], test: false }), [TEST_FILE]);
+  assert.equal(unbuilt({ kinds: ["test"], test: true }), undefined);
+});
+
+test("C10: los archivos de tests/ sin ejecutar salen ordenados", () => {
+  assert.deepEqual(
+    onlyFailure(
+      {
+        ...inputs(),
+        testFiles: ["crates/store/tests/b.rs", "crates/app/tests/z.rs"],
+      },
+      "Archivos de tests/ que cargo test no ejecuta",
+    ),
+    ["crates/app/tests/z.rs", "crates/store/tests/b.rs"],
+  );
+});

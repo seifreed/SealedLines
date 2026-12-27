@@ -62,6 +62,10 @@ test(
       const unknown = measured(["--enforce", "--strict"]);
       assert.equal(unknown.status, 2);
       assert.equal(unknown.stdout, "");
+      assert.equal(
+        unknown.stderr,
+        "Opción desconocida: --strict. Uso: architecture.mjs [--enforce]\n",
+      );
       // Los paquetes salen de cargo, sin red ni dependencias; la opción rechazada no llega a medir.
       assert.deepEqual(await logged(log), [
         "metadata --format-version 1 --no-deps --locked",
