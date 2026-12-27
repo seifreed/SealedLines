@@ -258,6 +258,8 @@ test("las recetas de npm que compilan se lanzan desde un guion con el tope", () 
 
 test("dentro del contenedor Linux, el usuario que compila pone el tope antes de lanzar nada", () => {
   const text = read("scripts/linux-container.sh");
+  // El tope del equipo es otro: va antes de lanzar el contenedor y no llega dentro.
+  assert.match(text.slice(0, text.indexOf("<<'CONTAINER'")), INCLUDE);
   const container = text.slice(
     text.indexOf("<<'CONTAINER'"),
     text.indexOf("\nCONTAINER\n"),
