@@ -1,6 +1,6 @@
 # 0050 · `verify/` se cierra por mutación de todos sus módulos, no por la lista de cada auditoría
 
-Fecha: 27 de diciembre de 2026.
+Fecha: 27 de diciembre de 2026. Revisada ese mismo día tras la auditoría 15: nuevos operadores, la construcción de la página dentro de la medida, una pasada completa sin herencia y tres juicios corregidos.
 
 ## Contexto
 
@@ -8,11 +8,13 @@ La auditoría 14 (`planning/AUDITORIA-14-ANDROID-VERIFY.md`) dio a `verify/` un 
 
 Es el mismo patrón que cerró Rust en la [decisión 0044](0044-los-rechazos-se-miden-por-mutacion.md) e iOS en la [0046](0046-la-aplicacion-de-ios-se-cierra-por-mutacion.md): el auditor muestrea, cada ronda cierra su lista y la siguiente encuentra otra. El fallo está en el criterio de cierre.
 
+La auditoría 15 (`planning/AUDITORIA-15-ANDROID-VERIFY.md`) subió el código a 9,0 y enseñó tres límites de la primera medida. Uno, de alcance: la construcción de la página (`scripts/verify-html/`) quedaba fuera, y ahí la política de contenido solo se comparaba consigo misma (V-B3) y ninguna guarda del montaje tenía prueba (V-N3). Otro, de operadores: ninguno cambiaba el orden de dos comprobaciones, y el orden decide qué fallo se comunica (V-N1, seis sitios). El tercero, de método: 1752 de los 1753 muertos se heredaban de rondas anteriores. Además, tres juicios de equivalencia de esta decisión no se sostenían. Esta revisión los corrige y repite la medida entera.
+
 ## Decisión
 
 ### 1. El criterio de cierre es la mutación de todos los módulos
 
-Una línea de `verify/*.mjs` o de `verify/web/*.mjs` está cerrada cuando cambiarla hace fallar una prueba, o cuando consta aquí por qué ninguna puede fallar. Se miden los 23 módulos de producción con código (`types.mjs` solo tiene tipos); los siete catálogos de `web/texts/` son datos y los cubre la prueba de paridad de claves y marcadores.
+Una línea de `verify/*.mjs`, de `verify/web/*.mjs`, de `scripts/verify-html/*.mjs` o de `scripts/verify-html.mjs` está cerrada cuando cambiarla hace fallar una prueba, o cuando consta aquí por qué ninguna puede fallar. Lo mismo vale para el orden entre dos líneas. Se miden los 26 módulos de producción con código: los 23 del verificador (`types.mjs` solo tiene tipos) y, desde la auditoría 15, los tres que construyen la página. Los siete catálogos de `web/texts/` son datos y los cubre la prueba de paridad de claves y marcadores.
 
 No forma parte de `scripts/check.sh`: una pasada completa son horas. Se repite al cerrar una auditoría o al tocar el verificador.
 
@@ -20,7 +22,7 @@ No forma parte de `scripts/check.sh`: una pasada completa son horas. Se repite a
 
 El mutador es propio y no añade dependencias: usa el analizador `acorn` que ya instala `lint/` (lo trae ESLint) y los módulos estándar de Node. Vive fuera del repositorio (abajo, «Dónde están los guiones»).
 
-Dieciocho operadores sobre el árbol sintáctico:
+Veinticinco operadores sobre el árbol sintáctico. Los siete últimos de la tabla son de la auditoría 15:
 
 | Operador               | Mutación                                                                                                                              |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -35,8 +37,19 @@ Dieciocho operadores sobre el árbol sintáctico:
 | `str`, `bool`, `regex` | Cada texto vaciado, cada booleano invertido, cada expresión regular cambiada por una que lo acepta todo y por otra que no acepta nada |
 | `arith`                | `+` por `-`, `*` por `/`, `\|` por `&`, `++` por `--`, `+=` por `-=`                                                                  |
 | `elem`, `prop`         | Cada elemento de una lista y cada propiedad de un objeto, quitados                                                                    |
+| `swap`                 | Cada sentencia de un bloque, detrás de la siguiente y detrás de las dos siguientes: el orden de dos comprobaciones consecutivas       |
+| `logic-order`          | Los dos operandos de cada `&&`, `\|\|` y `??`, en el otro orden                                                                       |
+| `optional`             | Cada `?.`, sin la guarda                                                                                                              |
+| `nullish`              | Cada `??` por `\|\|` y por `&&`; cada `??=` por `=` y por `\|\|=`                                                                     |
+| `default`              | Cada valor por omisión de un parámetro o de un campo desestructurado, quitado; si es una constante con nombre, además más y menos uno |
+| `arg`                  | Cada argumento de una llamada, sustituido por `undefined`                                                                             |
+| `arg-swap`             | Cada par de argumentos vecinos de una llamada, en el otro orden                                                                       |
 
-Cada mutante se aplica a una copia del árbol y se le pasan las pruebas, de la más barata a la más cara, hasta la primera que falla: las del núcleo y de la línea de órdenes, archivo por archivo, y después las de la página, que la construyen con el mutante dentro. Un mutante que deja una prueba sin terminar en 150 segundos cuenta como muerto. A los supervivientes se les pasa después la comprobación de tipos (`tsc`, la de `scripts/check.sh`) y se anotan aparte: una regla que solo sostiene el tipo no está probada por su comportamiento.
+Cada mutante se aplica a una copia del árbol y se le pasan las pruebas hasta la primera que falla: las del núcleo y de la línea de órdenes, archivo por archivo, y después las de la página, que la construyen con el mutante dentro; a los de la construcción, las de `scripts/verify-html/` y las de la página. Un mutante que deja una prueba sin terminar en 150 segundos cuenta como muerto por plazo, y se anota aparte.
+
+No hay herencia entre rondas: en la pasada que se publica se mide cada mutante sobre el código final. Una ronda anterior solo puede decir qué archivo de pruebas se le pasa primero a cada mutante (`--order`); si ahí no muere, pasa por todos los demás, como cualquiera.
+
+Cada ejecución es un grupo de procesos propio que se corta entero (la prueba y lo que haya lanzado: la línea de órdenes, el empaquetador) al primer fallo, al vencer el plazo, si pasa de 3 GiB de memoria y cuando el guion termina o recibe una señal; lleva además dentro un vigilante que corta el grupo aunque el guion haya muerto. En la primera medida se cortaba la prueba y no sus hijos, y quedaron procesos de `cli.mjs` huérfanos con gigas de memoria. Tope de 4 GiB por archivo, salida acotada y una carpeta temporal por ejecución, que se borra al acabar. A los supervivientes se les pasa después la comprobación de tipos (`tsc`, la de `scripts/check.sh`) y se anotan aparte: una regla que solo sostiene el tipo no está probada por su comportamiento.
 
 Condición para empezar: la copia sin mutar pasa todas las pruebas. Controles: los siete mutantes que la auditoría dio por supervivientes y sus cuatro reglas de V-B2, hechos a mano sobre el código nuevo, mueren (`a-mano.sh`); y 120 mutantes tomados al azar entre los dados por muertos en rondas anteriores se volvieron a medir sobre el código final: los 120 mueren.
 
