@@ -26,6 +26,26 @@ struct RequestsTests {
         #expect(stage.presenter.state.ticket == stage.requests.current())
         #expect(stage.presenter.state == .home(0, .none))
     }
+
+    /// Una petición ya sustituida no tiene respuesta, tampoco la de un archivo
+    /// que no se pudo leer: primero se mira si sigue vigente. Con las dos
+    /// comprobaciones en el otro orden, el archivo ilegible de una petición
+    /// vieja contestaba «no se pudo leer», y solo el estado lo descartaba.
+    @Test func replacedRequestHasNoAnswerNotEvenThatItsFileCouldNotBeRead() {
+        let engine = FakeEngine()
+        let requests = Requests()
+        let worker = CoreWorker(engine: engine, requests: requests)
+        let old = requests.next()
+        let current = requests.next()
+
+        #expect(worker.verify(old, nil) == nil)
+        #expect(worker.verify(old, FakeSource.file) == nil)
+        #expect(engine.calls.isEmpty)
+        if case .unread? = worker.verify(current, nil) {
+        } else {
+            Issue.record("La petición vigente sin bytes es un archivo que no se pudo leer")
+        }
+    }
 }
 
 @MainActor
