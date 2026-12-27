@@ -3,7 +3,7 @@ import { parseDocument, readDocument } from "./document.mjs";
 import { canonicalBytes, decodeBase64Url } from "./encoding.mjs";
 import { VerifyError, check, regroup } from "./errors.mjs";
 import { isRecord } from "./guards.mjs";
-import { MAX_HEADER_BYTES } from "./limits.mjs";
+import { MAX_FILE, MAX_HEADER_BYTES } from "./limits.mjs";
 
 /**
  * @import { importJWK } from "jose"
@@ -111,8 +111,8 @@ export async function verifyJws(compact, profile) {
 /**
  * Versión que declara el contenido de una JWS, sin verificarla. Solo sirve para comprobar que
  * coincide con la del sobre. El contenido se lee con las mismas reglas que cualquier documento
- * (base64url canónico, UTF-8 sin marca BOM y JSON estricto); si no las cumple no declara nada, y
- * lo rechaza después el paso de la firma con su propio código.
+ * (base64url canónico, tope de un archivo, UTF-8 sin marca BOM y JSON estricto); si no las
+ * cumple no declara nada, y lo rechaza después el paso de la firma con su propio código.
  * @param {string} compact
  * @returns {unknown} `undefined` si el contenido no se puede leer o no es un objeto.
  */
@@ -120,7 +120,10 @@ export function declaredVersion(compact) {
   const [, encodedPayload] = compact.split(".");
   let value;
   try {
-    value = parseDocument(canonicalBytes(encodedPayload) ?? NO_CONTENT);
+    value = parseDocument(
+      canonicalBytes(encodedPayload) ?? NO_CONTENT,
+      MAX_FILE,
+    );
   } catch {
     // No es un documento: no declara nada.
   }

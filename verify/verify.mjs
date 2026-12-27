@@ -25,9 +25,9 @@ const verifier = () => createVerifier(loadValidators());
  */
 export async function verifyChain(
   initialBytes,
-  requestBytes = null,
-  grantBytes = null,
-  expectedReceipt = null,
+  requestBytes,
+  grantBytes,
+  expectedReceipt,
 ) {
   return verifier().verifyChain(
     initialBytes,
@@ -38,7 +38,9 @@ export async function verifyChain(
 }
 
 /**
- * Lee un documento: tamaño, codificación, JSON estricto y contrato, en ese orden.
+ * Lee un documento: tamaño, codificación, JSON estricto y contrato, en ese orden. El tope propio
+ * de una petición (4096 bytes) va después del contrato, que es quien dice que el sobre lo es: una
+ * petición que no lo cumple se comunica como `E_SCHEMA` aunque además pase de ese tope.
  * @template {DocumentName} N
  * @param {N} name
  * @param {Uint8Array} bytes

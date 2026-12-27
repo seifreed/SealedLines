@@ -75,6 +75,18 @@ test("sin el contrato de la entrega: la ampliación revela una sola posición, l
     ),
     fails("E_SIZE", 1),
   );
+  // Un recibo mayor que su tope en una presentación que además no acaba en separador: se
+  // comunica el tamaño, que se mira antes.
+  const oversized = "A".repeat(256 * 1024 + 1);
+  await assert.rejects(
+    lax(
+      await initialWith(newCase, {
+        ...newCase.first,
+        presentation: oversized,
+      }),
+    ),
+    fails("E_SIZE", 1),
+  );
   // Presentación que no acaba en separador. Lo que queda tras el último no es una revelación:
   // la biblioteca lo toma por una clave de enlace, y si tiene forma de JWS no lo verifica.
   const { delivery } = parsed(initial);

@@ -1,6 +1,7 @@
 // La página construida da el mismo veredicto que la línea de órdenes y no puede usar la red.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,16 +19,15 @@ import "./state.mjs";
 import "./texts.mjs";
 import "./view.mjs";
 import "./view-rules.mjs";
-import {
-  contentPolicy,
-  inlineContent,
-} from "../../../scripts/verify-html/page.mjs";
+import { inlineContent } from "../../../scripts/verify-html/page.mjs";
 import { MAX_FILE } from "../../limits.mjs";
 import { TEXTS } from "../texts.mjs";
 import { EXAMPLES, example, html } from "./built.mjs";
 import { check, openPage, showMessages, shown } from "./page.mjs";
 
 const CLI = fileURLToPath(new URL("../../cli.mjs", import.meta.url));
+/** Plazo de una ejecución de la línea de órdenes: colgada es un fallo, no una espera. */
+const CLI_TIMEOUT_MS = 60_000;
 const REJECTION = /^No se pudo verificar \((E_[A-Z_]+)(?:, archivo (\d))?\)\./;
 /** Interfaces y funciones con las que una página se conecta, guarda datos o ejecuta texto. */
 const FORBIDDEN =
@@ -87,7 +87,7 @@ async function cli(files, expected) {
   const result = spawnSync(
     process.execPath,
     [CLI, ...paths, "--show-text", ...reference],
-    { encoding: "utf8" },
+    { encoding: "utf8", timeout: CLI_TIMEOUT_MS },
   );
   if (result.status === 0) return { report: JSON.parse(result.stdout) };
   const [, code, file] = REJECTION.exec(result.stderr) ?? [];
@@ -149,18 +149,66 @@ test("página: construcción reproducible, byte a byte", async () => {
   assert.equal(await buildPage(), html);
 });
 
+/**
+ * Resumen de un elemento en línea como lo escribe una política de contenido: SHA-256 de su
+ * contenido exacto, en base64. Se calcula aquí, sin el código que construye la página.
+ * @param {string} content
+ */
+const sourceHash = (content) =>
+  `'sha256-${createHash("sha256").update(content, "utf8").digest("base64")}'`;
+
 test("página: política de contenido estricta y ligada al guion y al estilo", () => {
   const policy = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(
     html,
   )?.[1];
-  const inline = inlineContent(html);
-  assert.equal(policy, contentPolicy(inline.style, inline.script));
-  assert.match(policy, /^default-src 'none'; script-src 'sha256-[^' ]+'; /);
-  assert.match(policy, /connect-src 'none'/);
+  // Lo que un navegador resume es lo que hay entre las etiquetas, tal cual: se lee de la página
+  // con expresiones de esta prueba y no con las de la construcción.
+  const style = /<style>([\s\S]*?)<\/style>/.exec(html)?.[1];
+  const script = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1];
+  assert.ok(style && script, "la página lleva un estilo y un guion en línea");
+  // Las siete directivas, escritas: un resumen mal calculado, en otra codificación o sobre otro
+  // texto, o una directiva de menos, dejan una página que no arranca o que admite más.
+  assert.equal(
+    policy,
+    [
+      "default-src 'none'",
+      `script-src ${sourceHash(script)}`,
+      `style-src ${sourceHash(style)}`,
+      "connect-src 'none'",
+      "img-src 'none'",
+      "form-action 'none'",
+      "base-uri 'none'",
+    ].join("; "),
+  );
+  assert.deepEqual(inlineContent(html), { style, script });
   assert.doesNotMatch(policy, /unsafe|\*|https?:|data:|blob:/);
   assert.equal(html.match(/<script/g)?.length, 1);
   assert.equal(html.match(/<style/g)?.length, 1);
+  assert.equal(html.match(/http-equiv/g)?.length, 1);
   assert.doesNotMatch(html, /\son[a-z]+=|\sstyle=/i);
+});
+
+/**
+ * Nombres que el guion deja en la página. Los pone `zod`, que llega con la biblioteca SD-JWT,
+ * para compartir su configuración entre copias de sí misma; el verificador no deja ninguno.
+ */
+const GLOBAL_NAMES = ["__zod_globalConfig", "__zod_globalRegistry"];
+
+test("página: el guion se ejecuta dentro de una función y no deja en la página más nombres que los dos de `zod`", () => {
+  /** @param {string} page */
+  const names = (page) => {
+    const window = openPage(page);
+    try {
+      return Object.getOwnPropertyNames(window);
+    } finally {
+      window.close();
+    }
+  };
+  // Lo que hay de más respecto a la misma página sin guion: ni funciones ni variables suyas.
+  const { script } = inlineContent(html);
+  const without = new Set(names(html.replace(script, () => "")));
+  const added = names(html).filter((name) => !without.has(name));
+  assert.deepEqual(added.sort(), GLOBAL_NAMES);
 });
 
 test("página: sin red, sin recursos externos, sin almacenamiento y sin HTML interpretado", () => {

@@ -2,18 +2,18 @@
 // de contenido que solo admite ese estilo y ese guion, identificados por su resumen.
 import { sha256 } from "../lib/hash.mjs";
 
-const STYLE_SLOT = "%STYLE%";
-const SCRIPT_SLOT = "%SCRIPT%";
+/** Huecos de la plantilla que se rellenan con una parte; el de la política va aparte. */
+const SLOTS = /%(NOSCRIPT|CANNOT_RUN|STYLE|SCRIPT)%/g;
 const CSP_SLOT = "%CSP%";
-const NOSCRIPT_SLOT = "%NOSCRIPT%";
-const CANNOT_RUN_SLOT = "%CANNOT_RUN%";
-const MARKUP = /[&<>"]/g;
-/** @type {Record<string, string>} */
-const ENTITIES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 /** Lo que cerraría antes de tiempo el elemento que lo contiene. */
 const CLOSING_SCRIPT = /<\/script/gi;
-const UNSAFE_IN_SCRIPT = /<!--|<script/i;
-const UNSAFE_IN_STYLE = /<\/style|<!--/i;
+/**
+ * Lo que no se puede incrustar tal cual. Además de lo que cambiaría de elemento, un retorno de
+ * carro o un carácter nulo: el navegador los normaliza al leer la página y resume otro texto,
+ * así que la política no admitiría el guion o el estilo que acompaña.
+ */
+const UNSAFE_IN_SCRIPT = /<!--|<script|[\r\0]/i;
+const UNSAFE_IN_STYLE = /<\/style|<!--|[\r\0]/i;
 const INLINE = {
   style: /<style>([\s\S]*?)<\/style>/,
   script: /<script>([\s\S]*?)<\/script>/,
@@ -50,9 +50,17 @@ export function inlineContent(html) {
   return { style, script };
 }
 
-/** @param {string} text */
+/**
+ * Texto escrito como contenido o como valor de un atributo entre comillas dobles. El `&` va
+ * primero: después se confundiría con el de las entidades ya escritas.
+ * @param {string} text
+ */
 const escapeHtml = (text) =>
-  text.replace(MARKUP, (character) => ENTITIES[character] ?? character);
+  text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
 
 /**
  * Aviso que la página lleva escrito, para cuando el guion no llega a pintar nada: un párrafo por
@@ -78,24 +86,46 @@ export const languageNotes = (notes) =>
  */
 
 /**
- * Página completa a partir de la plantilla.
- * @param {string} template Plantilla con los huecos de estilo, guion, avisos y política.
+ * Página completa a partir de la plantilla. Los saltos de línea de la plantilla y del estilo se
+ * escriben siempre como `\n`: una copia de trabajo con finales de línea de Windows da los mismos
+ * bytes. Cada hueco se rellena en una sola pasada, así que un hueco escrito dentro de una parte
+ * queda como texto y no recibe otra.
+ * @param {string} template Plantilla con los huecos de estilo, guion y avisos, y uno solo para
+ *   la política.
  * @param {PageParts} parts
  * @returns {string}
+ * @throws {Error} Si el guion o el estilo no se pueden incrustar tal cual, si la plantilla no
+ *   tiene exactamente un hueco para la política o si no queda un estilo y un guion en línea.
  */
 export function assemblePage(template, { css, code, noscript, cannotRun }) {
   const script = code.trim().replace(CLOSING_SCRIPT, "<\\/script");
-  if (UNSAFE_IN_SCRIPT.test(script) || UNSAFE_IN_STYLE.test(css))
+  const style = css.replaceAll("\r\n", "\n").trim();
+  if (UNSAFE_IN_SCRIPT.test(script) || UNSAFE_IN_STYLE.test(style))
     throw new Error("El guion o el estilo no se pueden incrustar tal cual");
-  // Las sustituciones son funciones: el guion puede contener `$&` y similares.
-  const page = template
-    .replaceAll("\r\n", "\n")
-    .replace(NOSCRIPT_SLOT, () => noscript)
-    .replace(CANNOT_RUN_SLOT, () => cannotRun)
-    .replace(STYLE_SLOT, () => css.replaceAll("\r\n", "\n").trim())
-    .replace(SCRIPT_SLOT, () => script);
-  const inline = inlineContent(page);
-  return page.replace(CSP_SLOT, () =>
-    contentPolicy(inline.style, inline.script),
+  const parts = {
+    NOSCRIPT: noscript,
+    CANNOT_RUN: cannotRun,
+    STYLE: style,
+    SCRIPT: script,
+  };
+  /** @param {string} text */
+  const filled = (text) =>
+    text.replace(
+      SLOTS,
+      /**
+       * @param {string} _slot
+       * @param {keyof typeof parts} name
+       */
+      (_slot, name) => parts[name],
+    );
+  // Partir un texto da siempre al menos un trozo: el primero es lo que precede a la política.
+  const [head, rest, ...more] = /** @type {[string, ...string[]]} */ (
+    template.replaceAll("\r\n", "\n").split(CSP_SLOT)
   );
+  if (rest === undefined || more.length > 0)
+    throw new Error("La plantilla debe tener un único hueco para la política");
+  const before = filled(head);
+  const after = filled(rest);
+  const inline = inlineContent(before + after);
+  return before + contentPolicy(inline.style, inline.script) + after;
 }

@@ -3,6 +3,7 @@ import "./test/chain.mjs";
 import "./test/failures.mjs";
 import "./test/disclosures.mjs";
 import "./test/limits.mjs";
+import "./test/order.mjs";
 import "./test/defense.mjs";
 import "./test/cli.mjs";
 import "./test/format2.mjs";
