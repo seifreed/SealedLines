@@ -17,8 +17,7 @@ npm install --global "npm@$(sh scripts/version.sh npm)"
 npm ci
 npm --prefix verify ci
 npm --prefix lint ci
-cargo install cargo-audit --version "$(sh scripts/version.sh cargo-audit)"
-cargo install cargo-machete --version "$(sh scripts/version.sh cargo-machete)"
+sh scripts/cargo-tools.sh "cargo-audit cargo-machete"
 sh scripts/check.sh
 ```
 
@@ -26,7 +25,7 @@ sh scripts/check.sh
 
 Cada versión de herramienta tiene una sola fuente, y las recetas la leen con `sh scripts/version.sh <herramienta>` en lugar de repetirla: Rust en `rust-toolchain.toml`, Node en `.node-version`, npm, cargo-audit, cargo-machete, sbom-tools, ShellCheck, actionlint, el Strawberry Perl que se instala en Windows si el ejecutor no lo trae y rustup-init en `scripts/tools.properties`, y las de Android (NDK, plataforma, API mínima y JDK) en `mobile/android/gradle.properties`. Para cambiar una versión se edita ese archivo y nada más.
 
-Las herramientas de auditoría se instalan con su resolución compatible actual para evitar los paquetes retirados presentes en sus bloqueos de publicación. Las compilaciones y pruebas del **producto** siempre usan `--locked`. Consulta el soporte con `eol-cli products release rust latest --json` y `eol-cli products release nodejs latest --json`; las versiones de EOL no sustituyen las pruebas de compatibilidad.
+Las herramientas de auditoría las instala `scripts/cargo-tools.sh`, en la versión fijada y con `--locked`: cada una se compila con las dependencias del `Cargo.lock` que publicó, no con la resolución del día. Las compilaciones y pruebas del **producto** también usan siempre `--locked`. Consulta el soporte con `eol-cli products release rust latest --json` y `eol-cli products release nodejs latest --json`; las versiones de EOL no sustituyen las pruebas de compatibilidad.
 
 ## Disco y memoria de las compilaciones
 
@@ -37,7 +36,7 @@ Llevan el tope:
 - `sh scripts/check.sh` y, cuando se lanzan solas, sus dos etapas (`functional.sh` y `dependencies.sh`).
 - `sh scripts/android.sh`, `sh scripts/windows-lint.sh`, `sh scripts/cargo-tools.sh`, `sh scripts/sbom.sh`, `sh scripts/shellcheck.sh` y `sh scripts/ignored-test.sh`.
 - `sh scripts/linux-container.sh`: en el equipo que lo lanza y, dentro del contenedor, desde que el usuario sin privilegios instala Rust hasta que deja la evidencia.
-- `npm run package` y `npm run rebuild`, que `package.json` lanza con `sh scripts/limited.sh`. Ese guion lanza cualquier orden con el tope (`sh scripts/limited.sh cargo test …`); así va también el paso de `check.yml` que genera los vectores públicos.
+- Las recetas de npm que compilan o empaquetan: `npm run package`, `npm run rebuild`, `npm run interop` y `npm run tauri`, que `package.json` lanza con `sh scripts/limited.sh`. Ese guion lanza cualquier orden con el tope (`sh scripts/limited.sh cargo test …`); así va también el paso de `check.yml` que genera los vectores públicos.
 - `sh scripts/ios.sh`, con un tope propio de 64 GiB: con 32 GiB o menos el sistema de compilación de Xcode se cae al empezar (medido con Xcode 27.3; compila con 48 y con 64), así que el de 4 GiB no sirve ahí y el guion se detiene si recibe uno menor de 48.
 
 Quedan sin tope, a sabiendas:
@@ -46,9 +45,9 @@ Quedan sin tope, a sabiendas:
 - Los guiones que ni compilan ni prueban: `version.sh` (lee una versión), `disk-budget.sh` (mide con `du`) y `target-clean.sh` (borra); y los que preparan un ejecutor de GitHub de usar y tirar: `android-sdk.sh`, `recipe-tools.sh` y `windows-perl.sh`.
 - La instalación de dependencias y herramientas en los flujos (`npm ci`, `rustup toolchain install`, `apt-get`) y la preparación del contenedor Linux como superusuario (paquetes del sistema, Node y el instalador de Rust, descargados con su huella comprobada).
 - Tres pasos de `release.yml` que no compilan: `npm run versions`, `npm run build:verify-html` (escribe un solo archivo) y `npm run test:verify-html`. Dentro de `check.sh` sí lo llevan.
-- Las demás recetas de npm cuando se lanzan sueltas (`npm test`, `npm run lint`, `npm run interop`…) y cualquier orden `cargo` escrita a mano. Para lanzarlas con él: `sh scripts/limited.sh npm test`.
+- Las demás recetas de npm cuando se lanzan sueltas (`npm test`, `npm run lint`, `npm run inventory`…, y las de `verify/` y `lint/`): ninguna compila con cargo ni empaqueta, y cada una consta con su motivo en `scripts/file-limit-coverage.test.mjs`. Tampoco lo lleva una orden `cargo` escrita a mano. Para lanzarlas con él: `sh scripts/limited.sh npm test`.
 
-`scripts/file-limit-coverage.test.mjs` recorre los guiones de `scripts/`, los pasos `run` de los flujos y de las acciones compuestas y las recetas de `package.json`, y falla si algo que compila o prueba no lleva el tope o si un guion nuevo no consta en ninguna de las dos listas.
+`scripts/file-limit-coverage.test.mjs` recorre los guiones de `scripts/`, los pasos `run` de los flujos y de las acciones compuestas y todas las recetas de los tres `package.json` (raíz, `verify/` y `lint/`). Falla si un guion o un paso que compila o prueba no lleva el tope; si un guion o una receta nuevos no constan ni entre los que lo llevan ni entre los que no, con su motivo; y si una receta que compila (nombra `cargo`, `tauri`, `gradle` o `xcodebuild`, o lanza un guion de Node que llama a cargo para algo más que `metadata`) queda sin él, conste donde conste. Lo que no ve: una orden lanzada desde dentro de un programa que la prueba no lee (una dependencia de npm, un `build.rs`).
 
 `sh scripts/disk-budget.sh` mide la carpeta del proyecto con un solo recorrido (`du -k`) y la compara con su presupuesto. `sh scripts/functional.sh` (y con él `sh scripts/check.sh`) y `sh scripts/android.sh` lo llaman antes de compilar nada: si algo pasa de su tope, la etapa no empieza.
 

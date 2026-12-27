@@ -1,9 +1,10 @@
-// Qué lleva el tope de tamaño por archivo de `scripts/file-limit.sh` y qué no. Un guion, un
-// paso de un flujo o una receta nueva que compile o pruebe sin él pone esta prueba en rojo, y
-// también uno que aquí no conste: hay que decidirlo, no olvidarlo.
+// Qué lleva el tope de tamaño por archivo de `scripts/file-limit.sh` y qué no. Un guion o un
+// paso de un flujo que compile o pruebe sin él pone esta prueba en rojo, y también un guion o una
+// receta de npm (de los tres `package.json`) que aquí no conste: hay que decidirlo, no
+// olvidarlo. Una receta que compila no admite motivo: lleva el tope.
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join, posix } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -30,14 +31,44 @@ const LOOSE_RECIPES = {
   "build:verify-html": "escribe un único archivo, la página de Verify",
   "test:verify-html": "abre esa página y la compara; no compila",
 };
-/** Recetas de `BUILD.md` que compilan y se lanzan a mano con `npm run`. */
-const COMPILING_RECIPES = ["check", "package", "rebuild"];
+/**
+ * Las demás recetas que no llevan el tope, cada una con su motivo: ni compilan con cargo ni
+ * lanzan un guion que lo necesite. Dentro de `scripts/check.sh` lo heredan. Por archivo
+ * `package.json` («» es el de la raíz).
+ */
+const HAND_RECIPES = {
+  "": {
+    dev: "servidor de desarrollo de Vite; no compila con cargo",
+    build: "tipos y Vite: escribe `ui/dist`",
+    lint: "ESLint solo lee",
+    test: "Vitest en jsdom, con su cobertura",
+    "typecheck:scripts": "tsc sin emitir nada",
+    "test:scripts":
+      "las pruebas de los guiones sustituyen las órdenes que compilan",
+    format: "Prettier solo comprueba",
+    inventory: "de cargo solo consulta `metadata`; escribe el inventario",
+    accessibility: "calcula contrastes de las hojas de estilo",
+    architecture: "de cargo solo consulta `metadata`",
+    contracts: "compara huellas",
+    outdated: "consulta el registro de npm",
+    verify: "comprueba un archivo; no escribe nada",
+  },
+  verify: {
+    test: "pruebas de Node del verificador y de su página",
+    "test:core": "pruebas de Node del verificador",
+    typecheck: "tsc sin emitir nada",
+  },
+  lint: { test: "pruebas de Node de las reglas de ESLint" },
+};
+/** Lo que una receta no puede lanzar sin el tope, conste donde conste: compila o empaqueta. */
+const COMPILES =
+  /(?<![\w./-])(?:cargo|rustc|tauri|(?:\.\/)?gradlew?|xcodebuild)(?![\w.-])/;
 
 const INCLUDE =
   /^\. (?:scripts\/file-limit\.sh|"\$\(dirname "\$0"\)\/file-limit\.sh")$/m;
 // Lo que compila, prueba o lanza un guion del repositorio. Pedir la versión no es lanzar.
 const LAUNCH =
-  /(?<![\w./-])(?:sh scripts\/([\w-]+\.sh)|npm run ([\w:-]+)|(?:cargo|node|npx|vitest|tauri|(?:\.\/)?gradlew?|xcodebuild|npm (?:--prefix \S+ )?(?:run|test|exec))(?! --?version))(?![\w.-])/g;
+  /(?<![\w./-])(?:(?:(?:sh|bash) |\.\/)scripts\/([\w-]+\.sh)|npm run ([\w:-]+)|(?:cargo|node|npx|vitest|tauri|(?:\.\/)?gradlew?|xcodebuild|xcrun|swift|make|docker|npm (?:--prefix \S+ )?(?:run|test|t|exec|start))(?! --?version))(?![\w.-])/g;
 const WRAPPER = "sh scripts/limited.sh ";
 
 const scripts = readdirSync(join(ROOT, "scripts")).filter((name) =>
@@ -48,6 +79,13 @@ const limited = scripts.filter(
 );
 /** @type {Record<string, string>} */
 const recipes = JSON.parse(read("package.json")).scripts;
+/**
+ * Recetas de un `package.json`.
+ * @param {string} folder Carpeta desde la raíz; «» es la raíz.
+ * @returns {Record<string, string>}
+ */
+const recipesOf = (folder) =>
+  JSON.parse(read(join(folder, "package.json"))).scripts;
 
 /**
  * @param {string} recipe Nombre de una receta de `package.json`.
@@ -65,11 +103,9 @@ const limitedRecipe = (recipe) =>
 function covered(script, recipe, wrapped) {
   if (script !== undefined)
     return limited.includes(script) || script in UNLIMITED;
-  if (
-    recipe !== undefined &&
-    (limitedRecipe(recipe) || recipe in LOOSE_RECIPES)
-  )
-    return true;
+  if (recipe !== undefined && limitedRecipe(recipe)) return true;
+  // Una receta sin tope solo la lanza un flujo si consta como suelta; a mano, si consta su motivo.
+  if (recipe !== undefined && recipe in LOOSE_RECIPES) return true;
   return wrapped;
 }
 
@@ -140,10 +176,17 @@ function orders(yaml) {
   });
 }
 
-test("la prueba reconoce una orden sin tope y lee los pasos de un flujo", () => {
+test("la prueba reconoce una orden sin tope, se lance como se lance", () => {
   assert.deepEqual(unlimited("cargo test --locked"), ["cargo"]);
   assert.deepEqual(unlimited("mkdir -p a && cargo run -p x"), ["cargo"]);
-  assert.deepEqual(unlimited("npm run interop"), ["npm run interop"]);
+  assert.deepEqual(unlimited("npm run lint"), ["npm run lint"]);
+  assert.deepEqual(unlimited("npm t"), ["npm t"]);
+  assert.deepEqual(unlimited("bash scripts/nuevo.sh"), [
+    "bash scripts/nuevo.sh",
+  ]);
+  assert.deepEqual(unlimited("./scripts/nuevo.sh"), ["./scripts/nuevo.sh"]);
+  for (const tool of ["make", "swift", "xcrun", "docker"])
+    assert.deepEqual(unlimited(`${tool} build`), [tool]);
   assert.deepEqual(unlimited("npm test"), ["npm test"]);
   assert.deepEqual(unlimited("npm --prefix verify run test:core"), [
     "npm --prefix verify run",
@@ -157,7 +200,10 @@ test("la prueba reconoce una orden sin tope y lee los pasos de un flujo", () => 
   ]);
   for (const fine of [
     "sh scripts/limited.sh cargo run -p x",
-    "sh scripts/limited.sh npm run interop",
+    "sh scripts/limited.sh npm run lint",
+    // Las recetas que `package.json` lanza con el tope lo llevan vengan de donde vengan.
+    "npm run interop",
+    "bash scripts/check.sh",
     "sh scripts/check.sh",
     "npm run package -- --bundles deb",
     'npm install --global "npm@$(sh scripts/version.sh npm)"',
@@ -170,6 +216,9 @@ test("la prueba reconoce una orden sin tope y lee los pasos de un flujo", () => 
   assert.deepEqual(launching("# cargo test\n  cargo build\nfor t in cargo"), [
     "  cargo build",
   ]);
+});
+
+test("la prueba lee los pasos de un flujo, también los de varias líneas", () => {
   assert.deepEqual(
     orders(
       [
@@ -251,9 +300,95 @@ test("cada paso de los flujos y de las acciones compuestas que lanza algo lleva 
   }
 });
 
-test("las recetas de npm que compilan se lanzan desde un guion con el tope", () => {
-  for (const recipe of COMPILING_RECIPES)
+/**
+ * Módulos de `scripts/` que un guion de Node importa, él incluido.
+ * @param {string} file Ruta desde la raíz.
+ * @param {Set<string>} [seen]
+ * @returns {Set<string>}
+ */
+function imported(file, seen = new Set()) {
+  if (seen.has(file)) return seen;
+  seen.add(file);
+  for (const [, target] of read(file).matchAll(/from\s+"(\.{1,2}\/[^"]+)"/g))
+    imported(posix.join(posix.dirname(file), target ?? ""), seen);
+  return seen;
+}
+
+/**
+ * Si una receta compila o empaqueta: lo dice su texto, o el guion de Node que lanza llama a
+ * cargo para algo más que consultar `metadata`, a Tauri o a la receta del paquete.
+ * @param {string} order Texto de la receta.
+ */
+function compiles(order) {
+  if (COMPILES.test(order)) return true;
+  const script = /(?:^|\s)node (scripts\/[\w/-]+\.mjs)/.exec(order)?.[1];
+  if (script === undefined) return false;
+  return [...imported(script)].some((file) =>
+    /"cargo",(?!\s*\[\s*"metadata")|tauri\.js|"scripts\/package\.mjs"/.test(
+      read(file),
+    ),
+  );
+}
+
+test("la prueba reconoce una receta que compila, por su texto o por el guion de Node que lanza", () => {
+  for (const order of [
+    "cargo bench",
+    "tsc && cargo build --locked",
+    "tauri",
+    "./gradlew assemble",
+    "xcodebuild test",
+    "node scripts/interop.mjs",
+    "node scripts/package.mjs",
+    "node scripts/rebuild.mjs --out x",
+  ])
+    assert.equal(compiles(order), true, order);
+  for (const order of [
+    "vitest run --coverage",
+    "tsc --noEmit && vite build",
+    // De cargo solo consultan `metadata`.
+    "node scripts/inventory.mjs",
+    "node scripts/architecture.mjs",
+    "node scripts/versions.mjs",
+    "node verify/cli.mjs",
+  ])
+    assert.equal(compiles(order), false, order);
+});
+
+test("cada receta de npm lleva el tope o consta por qué no, y ninguna que compile queda sin él", () => {
+  for (const [folder, hand] of Object.entries(HAND_RECIPES)) {
+    const own = recipesOf(folder);
+    const loose = folder === "" ? LOOSE_RECIPES : {};
+    const where = folder === "" ? "package.json" : `${folder}/package.json`;
+    for (const [recipe, order] of Object.entries(own)) {
+      const limitedHere = folder === "" && limitedRecipe(recipe);
+      const reasons = [limitedHere, recipe in loose, recipe in hand];
+      // Una receta nueva hay que decidirla, y solo cabe en un sitio.
+      assert.equal(
+        reasons.filter(Boolean).length,
+        1,
+        `${where}: «${recipe}» (${order}) ni lleva el tope ni consta por qué no, o consta dos veces`,
+      );
+      if (!limitedHere)
+        assert.equal(
+          compiles(order),
+          false,
+          `${where}: «${recipe}» compila sin el tope: ${order}`,
+        );
+    }
+    // Ninguna salvedad sobra.
+    for (const recipe of Object.keys(hand))
+      assert.ok(recipe in own, `${where} ya no tiene la receta «${recipe}»`);
+  }
+  // Las que compilan, por su nombre: la lista de `BUILD.md`.
+  for (const recipe of ["check", "package", "rebuild", "interop", "tauri"])
     assert.ok(limitedRecipe(recipe), `npm run ${recipe}: ${recipes[recipe]}`);
+  // Ningún otro `package.json` con recetas queda fuera de este recorrido.
+  const packages = ["", ...readdirSync(ROOT)]
+    .filter((folder) => existsSync(join(ROOT, folder, "package.json")))
+    .filter(
+      (folder) => "scripts" in JSON.parse(read(join(folder, "package.json"))),
+    );
+  assert.deepEqual(packages.sort(), Object.keys(HAND_RECIPES).sort());
 });
 
 test("dentro del contenedor Linux, el usuario que compila pone el tope antes de lanzar nada", () => {
