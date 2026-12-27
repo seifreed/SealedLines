@@ -15,6 +15,7 @@ mod tests;
 pub use altered::altered_copy;
 pub(crate) use compact::read_compact;
 pub(crate) use delivery::Delivery;
+pub(crate) use disclosure::Disclosed;
 pub use envelope::{Carried, Declared, Envelope, Requested};
 pub(crate) use envelope::{
     Sealed, Signed, answer_request, delivery_claims, delivery_envelope, request_envelope,
@@ -23,7 +24,7 @@ pub(crate) use key::PublicKey;
 pub(crate) use receipt::ReceiptShape;
 
 use crate::{
-    Error, FrozenLine,
+    Error,
     limits::{DELIVERY_LIMIT, DISCLOSURE_LIMIT, HEADER_LIMIT, RECEIPT_LIMIT},
 };
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
@@ -67,18 +68,6 @@ impl Document {
             Self::Header => HEADER_LIMIT,
             Self::Receipt => RECEIPT_LIMIT,
             Self::Disclosure => DISCLOSURE_LIMIT,
-        }
-    }
-    /// Reglas que el esquema no expresa. Las aplica el lector de cada
-    /// documento, que además lo devuelve con su tipo; aquí solo cuenta si
-    /// las cumple.
-    fn validate(self, value: &Value) -> Result<(), Rejection> {
-        match self {
-            Self::Envelope => envelope::read(value).map(|_| ()),
-            Self::Delivery => delivery::read(value).map(|_| ()),
-            Self::Receipt => receipt::read(value).map(|_| ()),
-            Self::Disclosure => disclosure::read(value).map(|_| ()),
-            Self::Header => Ok(()),
         }
     }
 }
@@ -127,10 +116,25 @@ pub(crate) fn stored_text(document: &[u8]) -> Result<String, Error> {
     String::from_utf8(document.to_vec()).map_err(|_| Error::Format)
 }
 
-/// Devuelve JSON no verificado. No debe proyectarse a una vista de mensajes.
+/// Cabecera JOSE con estructura válida: no tiene más reglas que su esquema.
+fn read_header(bytes: &[u8]) -> Result<Value, Error> {
+    read_as(Document::Header, bytes, Ok)
+}
+
+/// Cualquier documento como JSON, leído con las mismas reglas que su lector
+/// con tipo, para las pruebas que miran documentos sueltos. Producción lee
+/// cada uno por su lector y recibe su tipo. No verifica ninguna firma.
+#[cfg(feature = "testing")]
 pub(crate) fn read_document(document: Document, bytes: &[u8]) -> Result<Value, Error> {
     read_as(document, bytes, |value| {
-        document.validate(&value).map(|()| value)
+        match document {
+            Document::Envelope => envelope::read(&value).map(drop),
+            Document::Delivery => delivery::read(&value).map(drop),
+            Document::Receipt => receipt::read(&value).map(drop),
+            Document::Disclosure => disclosure::read(&value).map(drop),
+            Document::Header => Ok(()),
+        }
+        .map(|()| value)
     })
 }
 
@@ -153,8 +157,8 @@ pub(crate) fn read_receipt_claims(bytes: &[u8]) -> Result<(ReceiptShape, Value),
     })
 }
 
-/// Posición y mensaje de una revelación con estructura válida.
-fn read_disclosure(bytes: &[u8]) -> Result<(u16, FrozenLine), Error> {
+/// Una revelación con estructura válida.
+fn read_disclosure(bytes: &[u8]) -> Result<Disclosed, Error> {
     read_as(Document::Disclosure, bytes, |value| {
         disclosure::read(&value)
     })

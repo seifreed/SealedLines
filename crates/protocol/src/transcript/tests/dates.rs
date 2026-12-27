@@ -134,26 +134,45 @@ fn imp21_changing_the_answer_does_not_repeat_the_ambiguous_date_warning() {
     }
 }
 
+/// Cabecera con esa fecha, con el día primero o con el año primero, y un
+/// mensaje cualquiera.
+fn dated(day: u16, month: u16, year: u16, year_first: bool) -> String {
+    let date = if year_first {
+        format!("{year:04}/{month:02}/{day:02}")
+    } else {
+        format!("{day:02}/{month:02}/{year:04}")
+    };
+    format!("{date}, 10:00 - Ana: uno")
+}
+
 /// Cada mes tiene su último día y ninguno más, y febrero el suyo según el
-/// año sea bisiesto o no; fuera de eso no hay ni mes trece ni día, mes o año
-/// cero.
+/// año sea bisiesto o no. Se lee por la entrada: un día mayor que 12, o el
+/// año delante, fijan el orden, y el archivo con una fecha que no existe se
+/// rechaza al leerlo.
 #[test]
 fn imp05_every_month_ends_on_its_own_last_day() {
-    use super::calendar::valid_date;
     let last_days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-    for (month, last) in (1..).zip(last_days) {
-        assert!(valid_date(1, month, 2026), "{month}");
-        assert!(valid_date(last, month, 2026), "{month}");
-        assert!(!valid_date(last + 1, month, 2026), "{month}");
+    let months = (1..)
+        .zip(last_days)
+        .map(|(month, last)| (month, last, 2026));
+    let februaries = [(2024, 29), (2000, 29), (2100, 28), (1900, 28), (2026, 28)];
+    let februaries = februaries.map(|(year, last)| (2, last, year));
+    for (month, last, year) in months.chain(februaries) {
+        for year_first in [false, true] {
+            let read = parse(&dated(last, month, year, year_first));
+            assert_eq!(read.records().len(), 1, "{last}/{month}/{year}");
+            let past = dated(last + 1, month, year, year_first);
+            assert_header_rejected(&past, "date");
+        }
     }
-    for (year, last) in [(2024, 29), (2000, 29), (2100, 28), (2026, 28)] {
-        assert!(valid_date(last, 2, year), "{year}");
-        assert!(!valid_date(last + 1, 2, year), "{year}");
-    }
-    assert!(valid_date(1, 1, 1));
-    for (day, month, year) in [(0, 1, 2026), (1, 0, 2026), (1, 13, 2026), (1, 1, 0)] {
-        assert!(!valid_date(day, month, year), "{day}/{month}/{year}");
-    }
+}
+
+/// Con el año delante el segundo campo es el mes, sea cual sea: uno mayor
+/// que doce no es un mes, y no se toma por un día.
+#[test]
+fn imp05_month_past_december_does_not_exist_when_the_year_comes_first() {
+    assert_eq!(parse(&dated(1, 12, 2026, true)).records().len(), 1);
+    assert_header_rejected(&dated(1, 13, 2026, true), "date");
 }
 
 /// El año uno existe: solo el cero no.

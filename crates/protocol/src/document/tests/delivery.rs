@@ -1,7 +1,13 @@
-//! Reglas de una entrega que el esquema no expresa: orden de las posiciones y
-//! tamaño de la presentación, del recibo y de cada revelación.
+//! Reglas de una entrega: las que el esquema no expresa (orden de las
+//! posiciones, tamaño del recibo y de cada revelación) y dos que sí expresa y
+//! nadie repite (posiciones sin repetir y tamaño de la presentación). Todas
+//! por la lectura del documento, que es por donde llega una entrega.
 use super::*;
-use crate::limits::{DISCLOSURE_LIMIT, PRESENTATION_LIMIT, RECEIPT_LIMIT};
+use crate::limits::{DISCLOSURE_LIMIT, ENCODED_HEADER_LIMIT, RECEIPT_LIMIT};
+
+/// Tamaño máximo de la presentación de una entrega, que publica su esquema:
+/// 8 MiB.
+const PRESENTATION_LIMIT: usize = 8 * 1024 * 1024;
 
 /// Contenido firmado de la entrega del ejemplo, sin comprobar su firma.
 fn example() -> Value {
@@ -92,71 +98,61 @@ fn log_delivery_with_a_bad_receipt_or_disclosure_is_reported_once_by_the_inner_d
     }
 }
 
-/// El esquema ya acota la presentación al mismo tamaño, así que por el camino
-/// normal el rechazo es de formato; la regla propia sigue ahí por si el
-/// esquema cambiara, y se comprueba directamente.
+/// Las posiciones no se repiten y la presentación tiene su tamaño máximo:
+/// las dos cosas las dice el esquema, y ningún lector las repite. Se
+/// comprueban por la entrada, donde quien manda una entrega así recibe el
+/// rechazo.
 #[test]
-fn delivery_with_a_presentation_above_its_limit_is_rejected_twice_over() {
-    let bytes = with_presentation(|receipt, disclosures| {
-        let long = "A".repeat(PRESENTATION_LIMIT);
-        format!("{receipt}~{disclosures}{long}~")
+fn delivery_with_a_repeated_position_or_a_presentation_above_its_limit_breaks_its_schema() {
+    let mut repeated = example();
+    repeated["slots"] = serde_json::json!([3, 3]);
+    let repeated = serde_json::to_vec(&repeated).unwrap();
+    assert_delivery_rejected(&repeated, "PROTO_FORMAT", None, Some("schema"));
+    let long = with_presentation(|receipt, disclosures| {
+        let fill = PRESENTATION_LIMIT + 1 - receipt.len() - disclosures.len() - 2;
+        format!("{receipt}~{disclosures}{}~", "A".repeat(fill))
     });
-    assert_delivery_rejected(&bytes, "PROTO_FORMAT", None, Some("schema"));
-    let value: Value = serde_json::from_slice(&bytes).unwrap();
-    let rejection = super::super::delivery::read(&value).err().unwrap();
-    assert_eq!(rejection.error, Error::Limit);
-    assert_eq!(rejection.limit, Some(PRESENTATION_LIMIT));
+    assert_eq!(presentation_length(&long), PRESENTATION_LIMIT + 1);
+    assert_delivery_rejected(&long, "PROTO_FORMAT", None, Some("schema"));
 }
 
-/// Error y límite con los que la regla propia rechaza la entrega del ejemplo
-/// tras `edit`, sin pasar por el esquema.
-fn own_refusal(edit: impl Fn(&mut Value)) -> (Error, Option<usize>, Option<&'static str>) {
-    let mut delivery = example();
-    edit(&mut delivery);
-    let rejection = super::super::delivery::read(&delivery).err().unwrap();
-    (rejection.error, rejection.limit, rejection.reason)
-}
-
-/// Las posiciones van en orden estricto: repetir una también lo rompe.
-#[test]
-fn delivery_with_a_repeated_position_is_out_of_order() {
-    assert_eq!(
-        own_refusal(|delivery| delivery["slots"] = serde_json::json!([3, 3])),
-        (Error::Profile, None, Some("slot_order"))
-    );
+/// Caracteres de la presentación de una entrega.
+fn presentation_length(delivery: &[u8]) -> usize {
+    let delivery: Value = serde_json::from_slice(delivery).unwrap();
+    delivery["presentation"].as_str().unwrap().len()
 }
 
 /// Los tres límites son inclusivos: en el límite exacto la entrega se sigue
 /// leyendo y se rechaza por lo siguiente que incumple, no por ese tamaño.
 #[test]
 fn delivery_parts_exactly_at_their_limits_are_still_read() {
-    let presentation = |edit: &dyn Fn(&str, &str) -> String| {
-        let delivery: Value = serde_json::from_slice(&with_presentation(edit)).unwrap();
-        delivery["presentation"].clone()
-    };
     // Presentación de su tamaño máximo: lo que no cabe es su revelación.
-    let filled = presentation(&|receipt, disclosures| {
+    let filled = with_presentation(|receipt, disclosures| {
         let fill = PRESENTATION_LIMIT - receipt.len() - disclosures.len() - 2;
         format!("{receipt}~{disclosures}{}~", "A".repeat(fill))
     });
-    assert_eq!(filled.as_str().unwrap().len(), PRESENTATION_LIMIT);
-    assert_eq!(
-        own_refusal(|delivery| delivery["presentation"] = filled.clone()),
-        (Error::Limit, Some(DISCLOSURE_LIMIT), None)
-    );
-    // Recibo de su tamaño máximo: lo que no cabe es su cabecera.
-    let receipt = presentation(&|receipt, disclosures| {
+    assert_eq!(presentation_length(&filled), PRESENTATION_LIMIT);
+    assert_delivery_rejected(&filled, "PROTO_LIMIT", Some(DISCLOSURE_LIMIT), None);
+    // Recibo de su tamaño máximo: lo que no cabe es su cabecera, y lo dice
+    // el JWS que la lleva.
+    let receipt = with_presentation(|receipt, disclosures| {
         let (header, rest) = receipt.split_once('.').unwrap();
         let long = "A".repeat(RECEIPT_LIMIT - receipt.len());
         format!("{header}{long}.{rest}~{disclosures}")
     });
-    let (error, limit, _) = own_refusal(|delivery| delivery["presentation"] = receipt.clone());
-    assert_eq!(error, Error::Limit);
-    assert_ne!(limit, Some(RECEIPT_LIMIT));
+    let (result, events) = capture(|| read_document(Document::Delivery, &receipt).map(|_| ()));
+    assert_eq!(result, Err(Error::Limit));
+    let rejected = named(&events, "document.rejected");
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["kind"], "compact");
+    assert_eq!(rejected[0]["limit"], ENCODED_HEADER_LIMIT);
     // Revelación de su tamaño máximo: se descodifica y no es un documento.
-    let disclosure = presentation(&|receipt, disclosures| {
+    let disclosure = with_presentation(|receipt, disclosures| {
         format!("{receipt}~{disclosures}{}~", "A".repeat(DISCLOSURE_LIMIT))
     });
-    let (error, _, _) = own_refusal(|delivery| delivery["presentation"] = disclosure.clone());
-    assert_eq!(error, Error::Format);
+    let (result, events) = capture(|| read_document(Document::Delivery, &disclosure).map(|_| ()));
+    assert_eq!(result, Err(Error::Format));
+    let rejected = named(&events, "document.rejected");
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["kind"], "disclosure");
 }

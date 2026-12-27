@@ -114,13 +114,9 @@ impl ViewerCase {
             return Ok(reuse_request(request));
         }
         let id = entropy::identifier(entropy).map_err(|_| request_failed())?;
-        let envelope = serde_json::to_vec(&request_envelope(
-            REQUEST_FORMAT_VERSION,
-            &self.receipt_id,
-            &id,
-            position,
-        ))
-        .map_err(|_| Error::Format)?;
+        let envelope = request_envelope(REQUEST_FORMAT_VERSION, &self.receipt_id, &id, position)
+            .to_string()
+            .into_bytes();
         self.pending.insert(id.clone(), position);
         self.requests.insert(
             position,

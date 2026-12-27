@@ -90,36 +90,63 @@ fn request_size_limit_applies_only_to_envelopes() {
     assert!(rejected[0].get("limit").is_none());
 }
 
-/// Texto de la primera revelación de la entrega de un sobre.
-fn first_disclosed_text(envelope: &Value) -> String {
+/// Contenido firmado de la entrega de un sobre, sin comprobar su firma, y
+/// sus revelaciones ya descodificadas, en el orden en que viajan.
+fn delivery_of(envelope: &Value) -> (Value, Vec<Value>) {
     let (_, payload) = read_compact(envelope["delivery"].as_str().unwrap()).unwrap();
     let delivery: Value = serde_json::from_slice(&payload).unwrap();
-    let presentation = delivery["presentation"].as_str().unwrap();
-    let first = presentation.split('~').nth(1).unwrap();
-    let bytes = decode(first, DELIVERY_LIMIT).ok().unwrap();
-    let disclosure: Value = serde_json::from_slice(&bytes).unwrap();
-    disclosure[2]["text"].as_str().unwrap().to_owned()
+    let presentation = delivery["presentation"].as_str().unwrap().to_owned();
+    let disclosures = presentation
+        .split('~')
+        .skip(1)
+        .filter(|part| !part.is_empty())
+        .map(|part| serde_json::from_slice(&decode(part, DELIVERY_LIMIT).ok().unwrap()).unwrap())
+        .collect();
+    (delivery, disclosures)
 }
 
 /// La copia alterada es el mismo sobre, con la misma cabecera y la misma
-/// firma: solo cambia el texto de la primera revelación.
+/// firma, y la misma entrega campo a campo: solo cambia el texto de cada
+/// revelación, que lleva un signo más. Vale para una entrega inicial y para
+/// una ampliación, de las dos versiones del formato.
 #[test]
-fn altered_copy_is_the_same_envelope_with_only_the_disclosed_text_changed() {
-    let original: Value = serde_json::from_slice(INITIAL).unwrap();
-    let altered: Value = serde_json::from_slice(&altered_copy(INITIAL).unwrap()).unwrap();
-    for field in ["v", "kind", "key"] {
-        assert_eq!(altered[field], original[field], "{field}");
+fn altered_copy_is_the_same_envelope_with_only_the_disclosed_texts_changed() {
+    let initial_v2 = include_bytes!("../../../../../examples/interop-v2/01-inicial.slines");
+    let grant_v2 = include_bytes!("../../../../../examples/interop-v2/03-ampliacion.slines");
+    for example in [INITIAL, GRANT, initial_v2.as_slice(), grant_v2.as_slice()] {
+        let original: Value = serde_json::from_slice(example).unwrap();
+        let altered: Value = serde_json::from_slice(&altered_copy(example).unwrap()).unwrap();
+        let mut same_but_the_delivery = altered.clone();
+        same_but_the_delivery["delivery"] = original["delivery"].clone();
+        assert_eq!(same_but_the_delivery, original);
+        let segments = |envelope: &Value| -> Vec<String> {
+            let delivery = envelope["delivery"].as_str().unwrap();
+            delivery.split('.').map(str::to_owned).collect()
+        };
+        let (before, after) = (segments(&original), segments(&altered));
+        assert_eq!(after.len(), 3);
+        assert_eq!((&after[0], &after[2]), (&before[0], &before[2]));
+        let ((delivery, disclosed), (changed, altered)) =
+            (delivery_of(&original), delivery_of(&altered));
+        let mut same_but_the_presentation = changed.clone();
+        same_but_the_presentation["presentation"] = delivery["presentation"].clone();
+        assert_eq!(same_but_the_presentation, delivery);
+        let receipt = |delivery: &Value| {
+            let presentation = delivery["presentation"].as_str().unwrap();
+            presentation.split('~').next().unwrap().to_owned()
+        };
+        assert_eq!(receipt(&changed), receipt(&delivery));
+        assert!(changed["presentation"].as_str().unwrap().ends_with('~'));
+        assert!(!disclosed.is_empty());
+        let expected: Vec<Value> = disclosed
+            .iter()
+            .map(|disclosure| {
+                let mut expected = disclosure.clone();
+                let text = disclosure[2]["text"].as_str().unwrap();
+                expected[2]["text"] = format!("{text}!").into();
+                expected
+            })
+            .collect();
+        assert_eq!(altered, expected);
     }
-    let parts = |envelope: &Value| -> Vec<String> {
-        let delivery = envelope["delivery"].as_str().unwrap();
-        delivery.split('.').map(str::to_owned).collect()
-    };
-    let (before, after) = (parts(&original), parts(&altered));
-    assert_eq!(after[0], before[0]);
-    assert_ne!(after[1], before[1]);
-    assert_eq!(after[2], before[2]);
-    assert_eq!(
-        first_disclosed_text(&altered),
-        format!("{}!", first_disclosed_text(&original))
-    );
 }

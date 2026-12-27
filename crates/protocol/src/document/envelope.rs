@@ -254,11 +254,6 @@ impl Envelope {
     }
 }
 
-/// La presentación que lleva escrita el contenido de una entrega.
-pub(super) fn presentation_of(claims: &Value) -> Option<&str> {
-    claims.get(PRESENTATION).and_then(Value::as_str)
-}
-
 /// Sobre de una petición de la posición `slot` de un recibo.
 pub(crate) fn request_envelope(
     version: u8,
@@ -296,13 +291,6 @@ pub(crate) fn delivery_claims(
 pub(crate) fn answer_request(claims: &mut Value, request_id: &str) {
     if let Some(fields) = claims.as_object_mut() {
         fields.insert(REQUEST_ID.into(), request_id.into());
-    }
-}
-
-/// Sustituye la presentación de una entrega.
-pub(super) fn replace_presentation(claims: &mut Value, presentation: String) {
-    if let Some(fields) = claims.as_object_mut() {
-        fields.insert(PRESENTATION.into(), presentation.into());
     }
 }
 
