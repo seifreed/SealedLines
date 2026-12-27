@@ -103,7 +103,7 @@ export const androidVersionName = (gradle) =>
  */
 export async function readVersions(root) {
   const read = (/** @type {string} */ file) =>
-    readFile(join(root, ...file.split("/")), "utf8");
+    readFile(join(root, file), "utf8");
   /** @type {Declared[]} */
   const versions = [];
   for (const [file, path] of JSON_SOURCES) {
