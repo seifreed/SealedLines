@@ -21,12 +21,12 @@ const format = formatFor("es");
 
 it("plurales: un solo mensaje, registro o posición se dice en singular", () => {
   const draft = (chosen: number, total: number) =>
-    format.plural(t.draft.count, total, { chosen });
+    format.plural(t.draft.count, total, { chosen: String(chosen) });
   expect(draft(1, 1)).toBe("Vas a compartir 1 de 1 mensaje.");
   expect(draft(1, 3)).toBe("Vas a compartir 1 de 3 mensajes.");
   expect(draft(0, 0)).toBe("Vas a compartir 0 de 0 mensajes.");
   const authorized = (total: number) =>
-    format.plural(t.caseFile.authorized.count, total, { authorized: 1 });
+    format.plural(t.caseFile.authorized.count, total, { authorized: "1" });
   expect(authorized(1)).toBe(
     "1 de 1 posición. La escritura local no confirma recepción.",
   );
@@ -66,14 +66,51 @@ it("plurales: las posiciones se enumeran como pide el idioma y el artículo conc
 });
 
 it("composición: un hueco sin dato se deja como está y el dato se escribe tal cual", () => {
-  expect(fill("{a} y {b}", { a: 7 })).toBe("7 y {b}");
+  expect(fill("{a} y {b}", { a: "7" })).toBe("7 y {b}");
   expect(fill("sin huecos", {})).toBe("sin huecos");
   expect(format.integer(50_000)).toBe("50 000");
   expect(formatFor("en").integer(50_000)).toBe("50,000");
   expect(formatFor("ca").integer(50_000)).toBe("50.000");
   expect(format.mebibytes(10_485_760)).toBe("10");
+  // Un decimal como mucho: 2,75 MiB se redondea, no se alarga.
+  expect(format.mebibytes(2.75 * 1024 * 1024)).toBe("2,8");
   expect(format.hundredths(5)).toBe("0,05");
 });
+
+it("composición: la cantidad de un plural se escribe con los millares del idioma", () => {
+  const summary = (locale: "es" | "en" | "eu") =>
+    formatFor(locale).plural(messagesFor(locale).review.summary, 50_000, {
+      source: "",
+    });
+  expect(summary("es")).toMatch(/^50 000 registros/);
+  expect(summary("en")).toMatch(/^50,000 records/);
+  expect(summary("eu")).toMatch(/^50\.000 /);
+});
+
+/** Lo que cada idioma dice que contiene un único código: verbo en singular. */
+const SINGLE_CODE: Record<Locale, string> = {
+  es: "Contiene los mismos 913 bytes que el archivo de intercambio.",
+  en: "It contains the same 913 bytes as the exchange file.",
+  ca: "Conté els mateixos 913 bytes que el fitxer d'intercanvi.",
+  "ca-valencia": "Conté els mateixos 913 bytes que el fitxer d'intercanvi.",
+  eu: "Truke-fitxategiaren 913 byte berberak ditu.",
+  gl: "Contén os mesmos 913 bytes ca o ficheiro de intercambio.",
+  "oc-aranes": "Que contie es madeishi 913 bytes qu'eth fichèr d'escambi.",
+};
+
+it.each(LOCALES)(
+  "plurales: «%s» dice de un único código lo que contiene en singular",
+  (locale) => {
+    const t = messagesFor(locale).codes.instructions;
+    const format = formatFor(locale);
+    // La última frase habla del código o de los códigos: con uno solo, el
+    // verbo no puede ser el del plural.
+    const last = (count: number) =>
+      format.plural(t, count, { bytes: "913" }).split(". ").at(-1);
+    expect(last(1)).toBe(SINGLE_CODE[locale]);
+    expect(last(5)).not.toBe(last(1));
+  },
+);
 
 it("plurales: la revisión de una ampliación de varias posiciones concuerda en pantalla", async () => {
   await show(
@@ -212,13 +249,13 @@ it.each(LOCALES)(
     expect(format.list(["02", "03", "04"])).toBe(CONJUNCTION[locale]);
     // Singular y plural son frases distintas, y cada una enseña su cantidad.
     for (const phrase of [
-      (count: number) => format.plural(t.draft.count, count, { chosen: 1 }),
+      (count: number) => format.plural(t.draft.count, count, { chosen: "1" }),
       (count: number) =>
-        format.plural(t.caseFile.authorized.count, count, { authorized: 1 }),
+        format.plural(t.caseFile.authorized.count, count, { authorized: "1" }),
       (count: number) =>
         format.plural(t.review.summary, count, { source: "Telegram Desktop" }),
       (count: number) =>
-        format.plural(t.codes.instructions, count, { bytes: 913 }),
+        format.plural(t.codes.instructions, count, { bytes: "913" }),
     ]) {
       const one = phrase(1).replaceAll("1", "#");
       const many = phrase(5).replaceAll("5", "#");

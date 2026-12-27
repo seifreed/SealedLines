@@ -39,7 +39,7 @@ export function AppHeader({
         <LanguageSelect />
         <button onClick={onZoom}>
           {format.text(largeText ? t.zoomOut : t.zoomIn, {
-            percent: zoomPercent,
+            percent: format.integer(zoomPercent),
           })}
         </button>
         <span>{locked ? t.locked : t.unlocked}</span>

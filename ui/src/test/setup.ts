@@ -23,9 +23,17 @@ configure({
     return result;
   },
 });
-// jsdom no implementa el diálogo modal: basta con el atributo `open`.
+// jsdom no implementa el diálogo modal. Aquí hace lo que se ve desde fuera:
+// se abre y el foco entra en él, en su primer control o, si no tiene ninguno,
+// fuera de quien lo abrió. Cerrarlo no devuelve el foco a nadie: eso es cosa
+// de `Modal`, y sus pruebas lo comprobarían en falso si lo hiciera el doble.
+const FOCUSABLE = "button, input, select, textarea, [tabindex]";
 HTMLDialogElement.prototype.showModal = function () {
   this.setAttribute("open", "");
+  const first = this.querySelector<HTMLElement>(FOCUSABLE);
+  const opener = document.activeElement;
+  if (first) first.focus();
+  else if (opener instanceof HTMLElement) opener.blur();
 };
 HTMLDialogElement.prototype.close = function () {
   this.removeAttribute("open");

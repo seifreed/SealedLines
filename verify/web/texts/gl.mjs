@@ -7,6 +7,8 @@ const gl = {
   language: "Idioma",
   noscript:
     "Esta páxina necesita JavaScript para comprobar o recibo. Non usa a rede.",
+  cannotRun:
+    "Este navegador non pode executar o verificador. Abre este ficheiro cunha versión recente de Firefox, Chrome, Edge ou Safari, ou comproba o recibo co verificador de liña de ordes.",
   title: "Comprobar un recibo de SealedLines",
   lead: "Comproba aquí o ficheiro que che enviaron. Non fai falta instalar nada.",
   offline:

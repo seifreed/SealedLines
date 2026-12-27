@@ -55,7 +55,7 @@ struct SensitiveText: UIViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: SensitiveTextView, context: Context) -> CGSize? {
-        guard let width = proposal.width, width.isFinite, width > 0 else {
+        guard let width = proposal.measurableWidth else {
             return nil
         }
         let fitted = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
@@ -110,10 +110,7 @@ final class SensitiveTextView: UITextView {
 
     /// Lo seleccionado, sin los aislantes que solo sirven para pintar.
     private var selection: String {
-        guard let range = selectedTextRange, let selected = text(in: range) else {
-            return ""
-        }
-        return Shown.copied(selected)
+        Shown.copied((text as NSString).substring(with: selectedRange))
     }
 
     override func copy(_ sender: Any?) {

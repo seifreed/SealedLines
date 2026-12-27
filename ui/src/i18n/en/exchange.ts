@@ -11,7 +11,7 @@ export const codes: Catalog["codes"] = {
   eyebrow: "Exchange without files · {kind}",
   title: "Show these codes to the other camera",
   instructions: {
-    one: "On the other device, choose “Read with the camera” and point it at this screen. It is a single code. They contain the same {bytes} bytes as the exchange file.",
+    one: "On the other device, choose “Read with the camera” and point it at this screen. It is a single code. It contains the same {bytes} bytes as the exchange file.",
     other:
       "On the other device, choose “Read with the camera” and point it at this screen. There are {count} codes, repeating in a loop until the other device has them all. They contain the same {bytes} bytes as the exchange file.",
   },

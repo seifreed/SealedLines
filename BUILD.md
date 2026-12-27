@@ -30,7 +30,25 @@ Las herramientas de auditoría se instalan con su resolución compatible actual 
 
 ## Disco y memoria de las compilaciones
 
-Cada control incluye `scripts/file-limit.sh`, que pone un tope de 4 GiB por archivo (`ulimit -f`) a todo lo que lanza: una prueba o una herramienta que escriba sin fin se detiene al alcanzarlo en vez de llenar el disco. El mayor producto de compilación no llega a 500 MiB. `SEALEDLINES_FILE_LIMIT_KB` cambia el tope y `unlimited` lo quita; en Windows no existe y el guion lo dice.
+`scripts/file-limit.sh` pone un tope de tamaño por archivo (`ulimit -f`) al guion que lo incluye y a todo lo que ese guion lanza después: una prueba o una herramienta que escriba sin fin se detiene al alcanzarlo en vez de llenar el disco. Son 4194304 bloques de `ulimit -f`: 4 GiB donde el bloque es de 1024 bytes (bash y el `sh` de macOS) y 2 GiB donde es de 512 (dash, el `sh` de Ubuntu). El mayor producto de compilación no llega a 500 MiB. `SEALEDLINES_FILE_LIMIT_KB` cambia el tope, que solo se puede bajar respecto al que ya traiga el entorno; con `unlimited` el guion no pone ninguno.
+
+Llevan el tope:
+
+- `sh scripts/check.sh` y, cuando se lanzan solas, sus dos etapas (`functional.sh` y `dependencies.sh`).
+- `sh scripts/android.sh`, `sh scripts/windows-lint.sh`, `sh scripts/cargo-tools.sh`, `sh scripts/sbom.sh`, `sh scripts/shellcheck.sh` y `sh scripts/ignored-test.sh`.
+- `sh scripts/linux-container.sh`: en el equipo que lo lanza y, dentro del contenedor, desde que el usuario sin privilegios instala Rust hasta que deja la evidencia.
+- `npm run package` y `npm run rebuild`, que `package.json` lanza con `sh scripts/limited.sh`. Ese guion lanza cualquier orden con el tope (`sh scripts/limited.sh cargo test …`); así va también el paso de `check.yml` que genera los vectores públicos.
+- `sh scripts/ios.sh`, con un tope propio de 64 GiB: con 32 GiB o menos el sistema de compilación de Xcode se cae al empezar (medido con Xcode 27.3; compila con 48 y con 64), así que el de 4 GiB no sirve ahí y el guion se detiene si recibe uno menor de 48.
+
+Quedan sin tope, a sabiendas:
+
+- Todo en Windows: allí `ulimit -f` no existe; el guion lo dice y sigue.
+- Los guiones que ni compilan ni prueban: `version.sh` (lee una versión), `disk-budget.sh` (mide con `du`) y `target-clean.sh` (borra); y los que preparan un ejecutor de GitHub de usar y tirar: `android-sdk.sh`, `recipe-tools.sh` y `windows-perl.sh`.
+- La instalación de dependencias y herramientas en los flujos (`npm ci`, `rustup toolchain install`, `apt-get`) y la preparación del contenedor Linux como superusuario (paquetes del sistema, Node y el instalador de Rust, descargados con su huella comprobada).
+- Tres pasos de `release.yml` que no compilan: `npm run versions`, `npm run build:verify-html` (escribe un solo archivo) y `npm run test:verify-html`. Dentro de `check.sh` sí lo llevan.
+- Las demás recetas de npm cuando se lanzan sueltas (`npm test`, `npm run lint`, `npm run interop`…) y cualquier orden `cargo` escrita a mano. Para lanzarlas con él: `sh scripts/limited.sh npm test`.
+
+`scripts/file-limit-coverage.test.mjs` recorre los guiones de `scripts/`, los pasos `run` de los flujos y de las acciones compuestas y las recetas de `package.json`, y falla si algo que compila o prueba no lleva el tope o si un guion nuevo no consta en ninguna de las dos listas.
 
 `sh scripts/disk-budget.sh` mide la carpeta del proyecto con un solo recorrido (`du -k`) y la compara con su presupuesto. `sh scripts/functional.sh` (y con él `sh scripts/check.sh`) y `sh scripts/android.sh` lo llaman antes de compilar nada: si algo pasa de su tope, la etapa no empieza.
 
@@ -53,7 +71,7 @@ Ejecuta `cargo clean --workspace`, que borra solo las unidades de los crates del
 
 El perfil de desarrollo (`[profile.dev]` en `Cargo.toml`) compila con `debug = "line-tables-only"` y sin información de depuración en las dependencias: una compilación limpia ocupa un 29 % menos. Las trazas de un pánico conservan archivo y línea del código propio; para depurar con variables, `CARGO_PROFILE_DEV_DEBUG=true`. El perfil de publicación no cambia.
 
-Los guiones que llaman a `cargo` (`functional.sh`, `android.sh`, `windows-lint.sh`, `cargo-tools.sh`, `npm run package` y `npm run interop`) acotan los trabajos de compilación: si `CARGO_BUILD_JOBS` no viene dada, la fijan en 4 en un equipo de desarrollo y no la fijan en CI (`CI` con valor), donde Cargo usa los núcleos del runner. Un `rustc` o un enlazador de este proyecto llega a 0,9 GB y Cargo lanza por omisión uno por núcleo: con cuatro el máximo ronda 3,6 GB. El valor tiene una sola definición, `scripts/lib/cargo-jobs.mjs`; los guiones de shell la leen incluyendo `scripts/cargo-jobs.sh`. Una orden `cargo` escrita a mano no pasa por ahí: fija tú la variable.
+Los guiones que llaman a `cargo` (`functional.sh`, `android.sh`, `windows-lint.sh`, `cargo-tools.sh`, `ignored-test.sh`, `npm run package` y `npm run interop`) acotan los trabajos de compilación: si `CARGO_BUILD_JOBS` no viene dada, la fijan en 4 en un equipo de desarrollo y no la fijan en CI (`CI` con valor), donde Cargo usa los núcleos del runner. Un `rustc` o un enlazador de este proyecto llega a 0,9 GB y Cargo lanza por omisión uno por núcleo: con cuatro el máximo ronda 3,6 GB. El valor tiene una sola definición, `scripts/lib/cargo-jobs.mjs`; los guiones de shell la leen incluyendo `scripts/cargo-jobs.sh`. Una orden `cargo` escrita a mano no pasa por ahí: fija tú la variable.
 
 ## Escritorio
 
@@ -77,9 +95,9 @@ npm run interop
 cargo run --release --locked -p sealedlines-protocol --example measure
 ```
 
-`rebuild` clona dos veces el commit local en directorios temporales independientes, instala dependencias y compila sin compartir `node_modules` ni salidas Cargo. Conserva el informe comparativo en `artifacts/rebuild.json`; falla si difieren ejecutable o recursos web. No compara instaladores ni firmas de distribución. Ejecutarlo después del commit: los cambios sin confirmar no entran en los clones.
+`rebuild` clona dos veces el commit local en directorios temporales independientes, instala dependencias y compila sin compartir `node_modules` ni salidas Cargo. Borra esos temporales al terminar, también si falla. Conserva el informe comparativo en `artifacts/rebuild.json`; falla si difieren ejecutable o recursos web. No compara instaladores ni firmas de distribución. Ejecutarlo después del commit: los cambios sin confirmar no entran en los clones.
 
-`interop` genera expedientes nuevos con claves efímeras y verifica en ambos sentidos con Rust y Identity Common TS. No exporta claves privadas. `npm run accessibility` mide contra 4,5:1 cada par «texto, fondo» de las hojas de estilos de la aplicación y de la página de Verify (esta, en sus temas claro y oscuro) y produce un informe local; falla también si un color queda sin medir. No sustituye el ensayo con lector de pantalla y zoom nativo. `measure` mide diez muestras en memoria; no acredita el rendimiento de una ventana ni de otro equipo.
+`interop` genera expedientes nuevos con claves efímeras y verifica en ambos sentidos con Rust y Identity Common TS. No exporta claves privadas. Las pruebas de Rust que leen lo emitido por la segunda implementación se lanzan con `sh scripts/ignored-test.sh <paquete> <prueba>`, igual que en el trabajo `cross-platform` de `check.yml`: falla si no se ejecuta exactamente una prueba, porque `cargo test` termina con 0 cuando el filtro no casa con ninguna. `npm run accessibility` mide contra 4,5:1 cada par «texto, fondo» de las hojas de estilos de la aplicación y de la página de Verify (esta, en sus temas claro y oscuro) y produce un informe local; falla también si un color queda sin medir. No sustituye el ensayo con lector de pantalla y zoom nativo. `measure` mide diez muestras en memoria; no acredita el rendimiento de una ventana ni de otro equipo.
 
 Con Docker disponible, `sh scripts/linux-container.sh` ejecuta la etapa funcional (`sh scripts/functional.sh`, la misma del control) y el empaquetado Debian en Ubuntu 26.04 de la arquitectura del host, con las versiones de Rust, Node y npm que fija el propio commit. El instalador de Rust (rustup-init) y el archivo de Node se comprueban contra la huella SHA-256 fijada en `scripts/tools.properties` antes de ejecutarlos o extraerlos; al cambiar `.node-version` hay que añadir ahí las huellas de la versión nueva. Solo monta código de este repositorio y evidencia sintética; usa volúmenes propios de caché. Los resultados quedan en `artifacts/linux/`. Un contenedor no acredita instalación en un escritorio limpio, bloqueo de sesión ni suspensión.
 
@@ -99,7 +117,7 @@ Puedes ejecutar por separado `sh scripts/functional.sh` (función, formato, rece
 
 `npm run outdated` (dentro de `dependencies.sh`) revisa los tres árboles de npm. Exige siempre lo que el repositorio controla: versiones exactas, retenciones con motivo y las mismas versiones en la raíz y en `verify/`. Una versión más nueva publicada detiene el control en local; con `SEALEDLINES_OUTDATED=report`, que usan los flujos de cada cambio y de la release, solo se anota, y la exige el flujo programado `.github/workflows/dependencies.yml`. Los avisos de seguridad detienen siempre. El motivo está en la [decisión 0031](docs/decisions/0031-medida-por-hechos-estructurales.md).
 
-La reconstrucción fija HEAD al empezar y comprueba la revisión inicial/final de cada informe. Sobrescribe `CARGO_TARGET_DIR` con un target absoluto distinto por clon y descarta metadatos de archivos de fuentes heredados. Conserva `artifacts/rebuild-A.json`, `rebuild-B.json` y el resumen incluso si falla la compilación, falta un informe o difieren los resultados. El resumen solo es válido si ambos procesos e informes son correctos. Los temporales de ejecuciones fallidas se conservan para inspección local.
+La reconstrucción fija HEAD al empezar y comprueba la revisión inicial/final de cada informe. Sobrescribe `CARGO_TARGET_DIR` con un target absoluto distinto por clon y descarta metadatos de archivos de fuentes heredados. Conserva `artifacts/rebuild-A.json`, `rebuild-B.json` y el resumen incluso si falla la compilación, falta un informe o difieren los resultados. El resumen solo es válido si ambos procesos e informes son correctos. Los clones y sus `target` están en la carpeta temporal del sistema, fuera del proyecto y de lo que mide `scripts/disk-budget.sh`: se borran siempre al terminar, validen o no las compilaciones y aunque algo falle a medias; lo que queda para inspeccionar un fallo son los informes de `artifacts/`. Solo una señal que mate el proceso (`kill`, Ctrl+C) puede dejar una carpeta `sealedlines-rebuild-*` en el temporal del sistema: bórrala a mano.
 
 ## Verificador independiente
 
@@ -165,6 +183,8 @@ sh scripts/ios.sh --core # solo el núcleo y el xcframework
 
 El guion crea un simulador propio, lo usa por su identificador y lo borra al terminar; con `IOS_SIMULATOR_UDID=<identificador>` usa el que se le indique y no lo borra. Los informes de las pruebas quedan en `target/ios/DerivedData/Logs/Test/`.
 
+Un simulador arrancado ocupa mucha memoria (unos 19 GB medidos con Xcode 27), así que solo hay una ejecución a la vez en la máquina: la segunda espera a que la primera termine, hasta `IOS_LOCK_WAIT` segundos (3600 por omisión; con 0 no espera y termina con error). El cerrojo es del sistema (`lockf` sobre `/tmp/sealedlines-ios.lock`) y se suelta solo al acabar el guion, también si lo matan. Al empezar, el guion borra los simuladores `SealedLinesVerify-<pid>` que dejó una ejecución muerta, los de un proceso que ya no existe, y ningún otro. `--core` no usa simulador y no espera turno.
+
 En GitHub lo ejecuta `.github/workflows/ios.yml`, que es bloqueante: lo llaman las verificaciones de cada cambio y la release. Usa la imagen `xcode-27` (macOS 27, ARM64), la única con Xcode 27, y elige de forma explícita Xcode 27.3, porque la imagen trae varios y el 27.1 por omisión; la versión está en el propio flujo (`XCODE`). Los simuladores son los de la imagen, sin fijar por huella. El trabajo se añadió sin haberlo visto pasar en GitHub. actionlint 1.7.12 todavía no conoce esa imagen, así que `.github/actionlint.yaml` declara su etiqueta.
 
 **No se publica ninguna aplicación de iOS**, ni en la integración continua ni en la release. Un iPhone solo instala aplicaciones firmadas con un equipo de desarrollo de Apple, y el proyecto no tiene certificados: lo que se compila sin firma es para el simulador y no sirve en ningún teléfono. Publicarlo sería ofrecer un archivo que nadie puede usar.
@@ -216,7 +236,7 @@ La medida de arquitectura está en `scripts/architecture.mjs` y `scripts/archite
 
 Para añadir un caso nuevo, crea el archivo y ejecuta `npm run contracts -- --add`: añade al manifiesto solo los archivos que aún no constan, y ese cambio del manifiesto se confirma junto al caso. `--add` nunca reescribe una línea existente. Cambiar o retirar un contrato exige editar su línea a mano, con una decisión en `docs/decisions/` y, si el cambio es incompatible, una nueva versión de formato.
 
-`npm --prefix lint ci` prepara ESLint en su propia carpeta, con TypeScript 6 solo para el analizador; `npm run lint` lo ejecuta sobre `ui/src`, `vite.config.ts`, `verify/`, `scripts/` y `lint/`. El motivo de la carpeta separada y las versiones retenidas están en la [decisión 0016](docs/decisions/0016-lint-y-tipos-estrictos.md). `functional.sh` incluye el análisis y `dependencies.sh` audita también ese lockfile.
+`npm --prefix lint ci` prepara ESLint en su propia carpeta, con TypeScript 6 solo para el analizador; `npm run lint` lo ejecuta sobre `ui/src`, `vite.config.ts`, `verify/`, `scripts/` y `lint/`. El motivo de la carpeta separada y las versiones retenidas están en la [decisión 0016](docs/decisions/0016-lint-y-tipos-estrictos.md). `functional.sh` incluye el análisis y `dependencies.sh` audita también ese lockfile. `npm --prefix lint test`, que también forma parte de `functional.sh`, comprueba con fragmentos de ejemplo que cada frontera de `lint/borders.js` (sin red ni almacenamiento web, y qué capa importa de cuál) da error de lint y que `lint/eslint.config.js` la aplica a los archivos que debe.
 
 ## Inventario y su puntuación
 

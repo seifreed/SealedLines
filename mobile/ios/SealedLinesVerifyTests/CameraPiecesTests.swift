@@ -67,8 +67,8 @@ final class FakeConnection: PreviewConnection {
     var supported: Set<CGFloat> = [0, 90, 180, 270]
     var videoRotationAngle: CGFloat = 0
 
-    func supports(rotation angle: CGFloat) -> Bool {
-        supported.contains(angle)
+    func isVideoRotationAngleSupported(_ videoRotationAngle: CGFloat) -> Bool {
+        supported.contains(videoRotationAngle)
     }
 }
 
@@ -347,6 +347,12 @@ enum MetadataInput {
     }
 }
 
+/// Lo que abre una cámara en las pruebas: una entrada que no necesita cámara
+/// y, si se quiere, un enfoque de pega. Sin entrada, la cámara no se abre.
+func opening(_ input: AVCaptureInput?, lens: FakeLens? = nil) -> @Sendable () -> CaptureFeed.OpenCamera? {
+    { input.map { CaptureFeed.OpenCamera(input: $0, lens: lens) } }
+}
+
 /// Sesión de captura del sistema que anota, en orden, lo que se le pide al
 /// configurarla y encenderla, y que no llega a capturar: en el simulador no hay
 /// de qué. Lo que admite (una entrada, una salida, un tamaño, la cámara en
@@ -437,8 +443,8 @@ final class ScriptedSession: AVCaptureSession, @unchecked Sendable {
 
 /// Decimotercera auditoría, menor 1. Configurar y encender la sesión no pide
 /// una cámara, sino una entrada: con la de metadatos se ejecuta en el simulador
-/// todo lo que `CaptureFeed` hace con la sesión, salvo el enfoque, que es del
-/// dispositivo.
+/// todo lo que `CaptureFeed` hace con la sesión. El enfoque, que es del
+/// dispositivo, está en `FocusTests`.
 @Suite("Encendido de la sesión de captura")
 struct CaptureStartTests {
     private let received = Received()
@@ -464,7 +470,7 @@ struct CaptureStartTests {
         let input = try MetadataInput.make()
         let feed = feed()
 
-        feed.start { input }
+        feed.start(opening(input))
         try await eventually { session.isRunning }
 
         #expect(session.steps == [.begin, .input, .output, .commit, .start])
@@ -498,7 +504,7 @@ struct CaptureStartTests {
     func sizeAskedForIsTheLargestTheCoreAdmits(wanted: Wanted) async throws {
         let input = try MetadataInput.make()
 
-        feed(pixelLimit: wanted.pixelLimit).start { input }
+        feed(pixelLimit: wanted.pixelLimit).start(opening(input))
         try await eventually { session.isRunning }
 
         #expect(session.sessionPreset == wanted.preset)
@@ -508,7 +514,7 @@ struct CaptureStartTests {
         let input = try MetadataInput.make()
         session.script.withLock { $0.offered = [.hd1920x1080, .cif352x288] }
 
-        feed().start { input }
+        feed().start(opening(input))
         try await eventually { session.isRunning }
 
         #expect(session.sessionPreset == .cif352x288)
@@ -521,7 +527,7 @@ struct CaptureStartTests {
         let input = try MetadataInput.make()
         session.script.withLock { $0.multitasking = supported }
 
-        feed().start { input }
+        feed().start(opening(input))
         try await eventually { session.isRunning }
 
         #expect(session.script.withLock { $0.multitaskingSet } == (supported ? [true] : []))
@@ -546,7 +552,7 @@ struct CaptureStartTests {
         }
         let feed = feed(pixelLimit: missing == .size ? 352 * 288 - 1 : FakeEngine.pixelLimit)
 
-        feed.start { input }
+        feed.start(opening(input))
         try await eventually { received.failures > 0 }
         // Soltarla va detrás en la cola de la sesión: lo anterior ya ha pasado.
         feed.stop()
@@ -714,6 +720,102 @@ struct CaptureFeedTests {
             }
         }
         return image
+    }
+
+    /// Lo que el sistema entrega con cada imagen: una muestra que la lleva
+    /// dentro. Sin imagen, una muestra vacía, que también las hay.
+    private func sample(_ image: CVPixelBuffer?) throws -> CMSampleBuffer {
+        var made: CMSampleBuffer?
+        if let image {
+            var format: CMVideoFormatDescription?
+            try #require(
+                CMVideoFormatDescriptionCreateForImageBuffer(
+                    allocator: kCFAllocatorDefault, imageBuffer: image, formatDescriptionOut: &format) == noErr)
+            var timing = CMSampleTimingInfo(
+                duration: .invalid, presentationTimeStamp: .zero, decodeTimeStamp: .invalid)
+            try #require(
+                CMSampleBufferCreateReadyWithImageBuffer(
+                    allocator: kCFAllocatorDefault, imageBuffer: image, formatDescription: try #require(format),
+                    sampleTiming: &timing, sampleBufferOut: &made) == noErr)
+        } else {
+            try #require(
+                CMSampleBufferCreate(
+                    allocator: kCFAllocatorDefault, dataBuffer: nil, dataReady: true, makeDataReadyCallback: nil,
+                    refcon: nil, formatDescription: nil, sampleCount: 0, sampleTimingEntryCount: 0,
+                    sampleTimingArray: nil, sampleSizeEntryCount: 0, sampleSizeArray: nil, sampleBufferOut: &made)
+                    == noErr)
+        }
+        return try #require(made)
+    }
+
+    /// Tras la decimotercera auditoría. La llamada con la que el sistema entrega cada
+    /// imagen, hecha a mano: la imagen que trae la muestra se entrega, y una
+    /// muestra sin imagen no es una imagen ni un fallo.
+    @Test func whatTheSystemHandsOverIsDeliveredOnlyIfItCarriesAnImage() throws {
+        let feed = feed(pixelLimit: 8)
+        let output = AVCaptureVideoDataOutput()
+        // Los puertos no retienen su entrada: se conserva mientras dura la conexión.
+        let input = try MetadataInput.make()
+        let connection = AVCaptureConnection(inputPorts: input.ports, output: output)
+        defer { withExtendedLifetime(input) {} }
+
+        feed.captureOutput(output, didOutput: try sample(nil), from: connection)
+        #expect(received.frames.isEmpty)
+        #expect(received.failures == 0)
+
+        feed.captureOutput(output, didOutput: try sample(image(width: 4, height: 2)), from: connection)
+        #expect(received.frames == [.init(width: 4, height: 2, luma: Data([0, 1, 2, 3, 16, 17, 18, 19]))])
+        #expect(received.failures == 0)
+    }
+
+    /// La imagen se toma para leerla y se suelta después, se entregue o no.
+    /// Soltar una imagen que nadie tiene tomada es un error para el sistema:
+    /// por eso se sabe que ya estaba suelta. El control: tomada, se suelta bien.
+    @Test(arguments: [8, 7])
+    func imageIsLeftUnlockedOnceItHasBeenRead(pixelLimit: Int) throws {
+        let image = try image(width: 4, height: 2)
+        try #require(CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess)
+        try #require(CVPixelBufferUnlockBaseAddress(image, .readOnly) == kCVReturnSuccess)
+
+        feed(pixelLimit: pixelLimit).deliver(image)
+
+        #expect(CVPixelBufferUnlockBaseAddress(image, .readOnly) != kCVReturnSuccess)
+    }
+
+    /// Cada plano de la imagen tiene su ancho de fila. Con el formato que se
+    /// pide a la cámara suelen coincidir; aquí el de la crominancia es otro, y
+    /// la luminancia se lee con el suyo.
+    @Test func luminanceIsReadWithTheRowWidthOfItsOwnPlane() throws {
+        let luma = UnsafeMutableRawPointer.allocate(byteCount: 16, alignment: 1)
+        let chroma = UnsafeMutableRawPointer.allocate(byteCount: 4, alignment: 1)
+        defer {
+            luma.deallocate()
+            chroma.deallocate()
+        }
+        // Dos filas de cuatro puntos, cada una con cuatro bytes de relleno detrás.
+        for row in 0..<2 {
+            for column in 0..<8 {
+                luma.storeBytes(
+                    of: column < 4 ? UInt8(row * 16 + column) : 0xEE, toByteOffset: row * 8 + column, as: UInt8.self
+                )
+            }
+        }
+        chroma.initializeMemory(as: UInt8.self, repeating: 0x80, count: 4)
+        var planes: [UnsafeMutableRawPointer?] = [luma, chroma]
+        var widths = [4, 2]
+        var heights = [2, 1]
+        var strides = [8, 4]
+        var made: CVPixelBuffer?
+        try #require(
+            CVPixelBufferCreateWithPlanarBytes(
+                kCFAllocatorDefault, 4, 2, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, nil, 0, 2, &planes,
+                &widths, &heights, &strides, nil, nil, nil, &made) == kCVReturnSuccess)
+        let image = try #require(made)
+        try #require(CVPixelBufferGetBytesPerRowOfPlane(image, 0) != CVPixelBufferGetBytesPerRowOfPlane(image, 1))
+
+        feed(pixelLimit: 8).deliver(image)
+
+        #expect(received.frames == [.init(width: 4, height: 2, luma: Data([0, 1, 2, 3, 16, 17, 18, 19]))])
     }
 
     @Test func imageTheCoreAdmitsIsDeliveredAsItsLuminance() throws {

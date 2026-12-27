@@ -74,12 +74,7 @@ export function ImportScreen({
           send({ type: "review_page", page, query: screen.query })
         }
       />
-      <RangeForm
-        bounds={screen.bounds}
-        enabled={order !== null}
-        form={span}
-        send={send}
-      />
+      <RangeForm bounds={screen.bounds} form={span} send={send} />
       <button onClick={() => send({ type: "discard" })}>{t.cancel}</button>
     </>
   );

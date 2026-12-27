@@ -2,9 +2,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { randomUUID, createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { readDocument, verifyChain } from "../verify.mjs";
 import {
   bytes,
+  EXAMPLES_DIR,
   fails,
   fixed,
   grant,
@@ -20,15 +22,33 @@ import {
 
 /** @import { ErrorCode } from "../errors.mjs" */
 
-test("cinco contratos fijos y lectura del recibo conservado", async () => {
-  for (const name of [
-    "01-inicial",
-    "02-pedir-contexto",
-    "03-ampliacion",
-    "04-pedir-privado",
-    "05-otro-recibo",
-  ])
-    readDocument("envelope", await fixed(name));
+const INTEROP = new URL("interop/", EXAMPLES_DIR);
+
+test("cinco contratos fijos: cada uno se lee como el sobre que es", async () => {
+  const expected = parsed(await readFile(new URL("esperado.json", INTEROP)));
+  /** @type {[name: string, kind: string][]} */
+  const kinds = [
+    ["01-inicial", "initial"],
+    ["02-pedir-contexto", "request"],
+    ["03-ampliacion", "grant"],
+    ["04-pedir-privado", "request"],
+    ["05-otro-recibo", "initial"],
+  ];
+  for (const [name, kind] of kinds) {
+    const envelope = readDocument("envelope", await fixed(name));
+    assert.equal(envelope.v, 1, name);
+    assert.equal(envelope.kind, kind, name);
+  }
+  // Las dos peticiones son del mismo recibo y piden posiciones distintas.
+  const context = readDocument("envelope", await fixed("02-pedir-contexto"));
+  const hidden = readDocument("envelope", await fixed("04-pedir-privado"));
+  assert.ok(context.kind === "request" && hidden.kind === "request");
+  assert.equal(context.receiptId, expected.receiptId);
+  assert.equal(hidden.receiptId, expected.receiptId);
+  assert.deepEqual([context.slot, hidden.slot], [2, 1]);
+  assert.notEqual(context.requestId, hidden.requestId);
+});
+test("lectura del recibo conservado y cotejo de su referencia", async () => {
   const first = await verifyChain(initial);
   const expanded = await verifyChain(initial, request, grant);
   assert.equal(first.receipt_id, expanded.receipt_id);
@@ -41,14 +61,27 @@ test("cinco contratos fijos y lectura del recibo conservado", async () => {
     ["private", "revealed", "revealed"],
   );
   assert.equal(textAt(expanded, 2), "Voy a denunciar el vertido.");
+  assert.equal(first.comparison, "pending");
   assert.equal(
     (await verifyChain(initial, null, null, first.receipt_id)).comparison,
-    "identificador coincidente",
+    "matched",
   );
-  await assert.rejects(
-    verifyChain(initial, null, null, "otro identificador"),
-    fails("E_RECEIPT_MISMATCH", 1),
+  // La referencia se coteja sin los blancos que la rodean al copiarla, y solo esos.
+  assert.equal(
+    (await verifyChain(initial, null, null, ` ${first.receipt_id}\n`))
+      .comparison,
+    "matched",
   );
+  const [head, tail] = [
+    first.receipt_id.slice(0, 5),
+    first.receipt_id.slice(5),
+  ];
+  for (const other of ["otro identificador", "", " ", `${head} ${tail}`])
+    await assert.rejects(
+      verifyChain(initial, null, null, other),
+      fails("E_RECEIPT_MISMATCH", 1),
+      JSON.stringify(other),
+    );
   assert.notEqual(
     (await verifyChain(await fixed("05-otro-recibo"))).receipt_id,
     first.receipt_id,
@@ -83,7 +116,15 @@ test("sobres y contexto incompatibles no producen una nueva lectura", async () =
     verifyChain(initial, request, newCase.grant),
     fails("E_OUTER_SIGNATURE", 3),
   );
-  await assert.rejects(verifyChain(initial, request, null), fails("E_USAGE"));
+  // La petición y la ampliación van juntas: una sola de las dos no se comprueba ni se ignora.
+  for (const pair of [
+    [request, null],
+    [null, grant],
+  ]) {
+    const error = await verifyChain(initial, ...pair).catch((e) => e);
+    assert.ok(fails("E_USAGE")(error));
+    assert.equal(error.file, null);
+  }
   await assert.rejects(verifyChain(grant), fails("E_KIND", 1));
   assert.deepEqual(await verifyChain(initial), before);
 });

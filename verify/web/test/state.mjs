@@ -2,27 +2,22 @@
 // comprobación que ya no corresponde a la entrada actual no llega a pintarse.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createSession } from "../session.mjs";
 import { NOT_A_RECEIPT, example, html } from "./built.mjs";
 import {
   check,
   choose,
   drop,
+  idle,
   one,
   press,
-  quiet,
   settled,
   showMessages,
   textToggle,
   typeReference,
+  unchoose,
   verdict,
   withPage,
 } from "./page.mjs";
-
-/**
- * @import { Verdict } from "../session.mjs"
- * @import { ChainResult } from "../../types.mjs"
- */
 
 /** @param {(window: Window & typeof globalThis) => Promise<void>} scenario */
 const onPage = (scenario) => withPage(html, scenario);
@@ -31,78 +26,11 @@ const onPage = (scenario) => withPage(html, scenario);
 const text = (window) =>
   one(window.document, "#result", window.HTMLElement).textContent;
 /** @param {Window & typeof globalThis} window */
+const markup = (window) =>
+  one(window.document, "#result", window.HTMLElement).innerHTML;
+/** @param {Window & typeof globalThis} window */
 const checkButton = (window) =>
   one(window.document, "#check", window.HTMLButtonElement);
-
-test("sesión: el veredicto de una entrada anterior se descarta", () => {
-  /** @type {Verdict} */
-  const rejected = { kind: "rejected", code: "E_JSON", file: 1 };
-  const session = createSession();
-  assert.deepEqual(session.outcome(), { kind: "idle" });
-
-  const first = session.begin();
-  assert.deepEqual(session.outcome(), { kind: "checking" });
-  assert.equal(first(rejected), true);
-  assert.deepEqual(session.outcome(), rejected);
-  session.invalidate();
-  assert.deepEqual(session.outcome(), { kind: "idle" });
-
-  // La entrada cambia durante la comprobación: su veredicto llega tarde y no cuenta.
-  const stale = session.begin();
-  session.invalidate();
-  assert.equal(stale(rejected), false);
-  assert.deepEqual(session.outcome(), { kind: "idle" });
-
-  // Dos comprobaciones cruzadas: solo cuenta la última pedida, termine cuando termine.
-  const older = session.begin();
-  const newer = session.begin();
-  assert.equal(older(rejected), false);
-  assert.deepEqual(session.outcome(), { kind: "checking" });
-  assert.equal(newer(rejected), true);
-  assert.equal(older(rejected), false);
-  assert.deepEqual(session.outcome(), rejected);
-});
-
-test("sesión: ver los mensajes se pide para cada resultado válido", () => {
-  /** @type {ChainResult} */
-  const result = {
-    format: 1,
-    receipt_id: "referencia",
-    comparison: "pendiente",
-    lines: [{ kind: "revealed", position: 1, alias: "A", text: "Hola" }],
-  };
-  /** @type {Verdict} */
-  const valid = { kind: "valid", result };
-  const session = createSession();
-  // Sin un resultado válido no hay nada que mostrar.
-  session.toggleText();
-  assert.equal(session.textShown(), false);
-  const rejecting = session.begin();
-  session.toggleText();
-  assert.equal(session.textShown(), false);
-  rejecting({ kind: "rejected", code: "E_JSON", file: 1 });
-  session.toggleText();
-  assert.equal(session.textShown(), false);
-
-  session.begin()(valid);
-  assert.equal(session.textShown(), false);
-  session.toggleText();
-  assert.equal(session.textShown(), true);
-  session.toggleText();
-  assert.equal(session.textShown(), false);
-
-  // Otra comprobación, su veredicto o un cambio de entrada los vuelven a ocultar.
-  session.toggleText();
-  const again = session.begin();
-  assert.equal(session.textShown(), false);
-  again(valid);
-  session.toggleText();
-  session.begin()(valid);
-  assert.equal(session.textShown(), false);
-  session.toggleText();
-  session.invalidate();
-  assert.equal(session.textShown(), false);
-});
 
 test("página: mostrar y ocultar los mensajes repinta desde el estado y conserva el foco", async () => {
   const initial = await example("interop/01-inicial");
@@ -150,7 +78,25 @@ test("página: «Empezar de nuevo» vacía la referencia escrita y el campo la r
     // La referencia borrada no se coteja: la misma entrada, sin ella, es válida.
     const again = await check(window, [initial]);
     assert.equal(again.verdict, "valid");
-    assert.equal(again.comparison, "pendiente");
+    assert.equal(again.comparison, "pending");
+  });
+});
+
+test("página: un campo de referencia en blanco no es una referencia; con blancos alrededor, se coteja", async () => {
+  const initial = await example("interop/01-inicial");
+  await onPage(async (window) => {
+    const blank = await check(window, [initial], "   ");
+    assert.equal(blank.verdict, "valid");
+    assert.equal(blank.comparison, "pending");
+    const padded = await check(window, [initial], `  ${blank.details[1]}  `);
+    assert.equal(padded.verdict, "valid");
+    assert.equal(padded.comparison, "matched");
+    // Lo escrito sigue en el campo tal como se escribió.
+    const field = one(window.document, "#expected", window.HTMLInputElement);
+    assert.equal(field.value, `  ${blank.details[1]}  `);
+    const other = await check(window, [initial], "  REFERENCIA_AJENA  ");
+    assert.equal(other.code, "E_RECEIPT_MISMATCH");
+    assert.equal(other.file, 1);
   });
 });
 
@@ -193,10 +139,14 @@ test("página: «Empezar de nuevo» durante una comprobación impide que llegue 
     press(window, "check");
     assert.equal(checkButton(window).disabled, true);
     assert.equal(checkButton(window).textContent, "Comprobando…");
+    assert.equal(markup(window), "<p>Comprobando…</p>");
     press(window, "reset");
-    await quiet();
+    await idle(window);
     assert.equal(verdict(window), null);
-    assert.match(text(window), /Todavía no has comprobado/);
+    assert.equal(
+      markup(window),
+      "<p>Todavía no has comprobado ningún archivo.</p>",
+    );
     assert.equal(checkButton(window).disabled, true);
     assert.equal(checkButton(window).textContent, "Comprobar");
     assert.equal(window.document.querySelector("#chosen")?.textContent, "");
@@ -209,7 +159,7 @@ test("página: elegir otro archivo durante una comprobación no cruza los veredi
     choose(window, "initial", initial);
     press(window, "check");
     choose(window, "initial", NOT_A_RECEIPT, "otro.slines");
-    await quiet();
+    await idle(window);
     assert.equal(verdict(window), null, "el veredicto del primero no aparece");
   });
   await onPage(async (window) => {
@@ -220,11 +170,32 @@ test("página: elegir otro archivo durante una comprobación no cruza los veredi
     choose(window, "initial", NOT_A_RECEIPT, "otro.slines");
     press(window, "check");
     assert.equal((await settled(window)).code, "E_JSON");
-    await quiet();
+    // La persona sigue con otra cosa: el veredicto atrasado tampoco le quita el foco.
+    const field = one(window.document, "#expected", window.HTMLInputElement);
+    field.focus();
+    await idle(window);
+    assert.equal(window.document.activeElement, field);
     const final = await settled(window);
     assert.equal(final.verdict, "invalid");
     assert.equal(final.code, "E_JSON");
     assert.equal(checkButton(window).disabled, false);
+  });
+});
+
+test("página: en reposo, una comprobación que sigue vigente ya ha pintado su veredicto", async () => {
+  // Es lo que da valor a esperar el reposo para afirmar una ausencia: si la comprobación de un
+  // recibo válido, con todas sus firmas, aún estuviera en curso, no habría veredicto que mirar.
+  const initial = await example("interop/01-inicial");
+  const request = await example("interop/02-pedir-contexto");
+  const grant = await example("interop/03-ampliacion");
+  await onPage(async (window) => {
+    choose(window, "initial", initial);
+    choose(window, "request", request);
+    choose(window, "grant", grant);
+    press(window, "check");
+    assert.equal(verdict(window), null);
+    await idle(window);
+    assert.equal(verdict(window)?.getAttribute("data-verdict"), "valid");
   });
 });
 
@@ -242,5 +213,76 @@ test("página: mientras comprueba no admite otra comprobación de la misma entra
       window.document.querySelector("#result h3"),
       "el veredicto recibe el foco",
     );
+  });
+});
+
+test("página: quitar el archivo de su casilla lo quita de la entrada", async () => {
+  const initial = await example("interop/01-inicial");
+  await onPage(async (window) => {
+    assert.equal((await check(window, [initial])).verdict, "valid");
+    unchoose(window, "initial");
+    assert.equal(verdict(window), null);
+    assert.equal(window.document.querySelector("#chosen")?.textContent, "");
+    assert.equal(checkButton(window).disabled, true);
+  });
+});
+
+/**
+ * Anota cada valor que la página escribe en un control, sin dejar de guardarlo.
+ * @param {HTMLInputElement} input
+ * @returns {string[]} Valores escritos, en orden.
+ */
+function writesTo(input) {
+  /** @type {string[]} */
+  const written = [];
+  let value = input.value;
+  Object.defineProperty(input, "value", {
+    get: () => value,
+    set(next) {
+      written.push(next);
+      value = next;
+    },
+  });
+  return written;
+}
+
+test("página: «Empezar de nuevo» vacía las tres casillas, y soltar un archivo, la del inicial", async () => {
+  const initial = await example("interop/01-inicial");
+  await onPage(async (window) => {
+    const inputs = ["initial", "request", "grant"].map((slot) =>
+      one(window.document, `#${slot}`, window.HTMLInputElement),
+    );
+    const written = inputs.map(writesTo);
+    // La casilla nombraría un archivo anterior: manda el que se ha soltado.
+    drop(window, initial, "soltado.slines");
+    assert.deepEqual(written, [[""], [], []]);
+    press(window, "reset");
+    assert.deepEqual(written, [["", ""], [""], [""]]);
+  });
+});
+
+test("página: repintar no reescribe lo que no cambia", async () => {
+  const initial = await example("interop/01-inicial");
+  await onPage(async (window) => {
+    const { document } = window;
+    const expected = one(document, "#expected", window.HTMLInputElement);
+    choose(window, "initial", initial, "recibo.slines");
+    // El nombre elegido está en una región viva: escribirlo otra vez haría repetirlo en voz alta.
+    const announced = new window.MutationObserver(() => {});
+    announced.observe(one(document, "#chosen", window.HTMLElement), {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    typeReference(window, "abc");
+    const written = writesTo(expected);
+    typeReference(window, "abcd");
+    choose(window, "request", initial);
+    assert.deepEqual(announced.takeRecords(), []);
+    // El campo ya decía lo que la persona tecleó: la página no se lo vuelve a escribir.
+    assert.deepEqual(written, ["abcd"]);
+    press(window, "reset");
+    assert.deepEqual(written, ["abcd", ""]);
+    assert.equal(announced.takeRecords().length, 1);
   });
 });

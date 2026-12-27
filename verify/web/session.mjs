@@ -1,7 +1,7 @@
 // Estado de la página: qué comprobación está vigente, qué resultado se puede pintar y si los
 // mensajes revelados están a la vista. No toca el DOM. Un veredicto solo vale para la entrada con
-// la que se pidió: cualquier cambio de archivos o de referencia abre una generación nueva, y lo
-// que llegue de una anterior se descarta.
+// la que se pidió: cualquier cambio de archivos o de referencia la sustituye por otra, y lo que
+// llegue de una anterior se descarta.
 
 /**
  * @import { ErrorCode, FileIndex } from "../errors.mjs"
@@ -22,7 +22,8 @@
 
 /** Estado de una página recién abierta: sin entrada comprobada. */
 export function createSession() {
-  let generation = 0;
+  /** Testigo de la entrada vigente: cada cambio de entrada y cada comprobación estrenan uno. */
+  let current = {};
   /** @type {Outcome} */
   let outcome = { kind: "idle" };
   let textShown = false;
@@ -50,7 +51,7 @@ export function createSession() {
     },
     /** La entrada ha cambiado: el resultado anterior y cualquier comprobación en curso dejan de valer. */
     invalidate() {
-      generation += 1;
+      current = {};
       show({ kind: "idle" });
     },
     /**
@@ -59,11 +60,11 @@ export function createSession() {
      *   cambiar nada, si la entrada cambió o se pidió otra comprobación mientras tanto.
      */
     begin() {
-      generation += 1;
-      const own = generation;
+      const own = {};
+      current = own;
       show({ kind: "checking" });
       return (verdict) => {
-        if (own !== generation) return false;
+        if (own !== current) return false;
         show(verdict);
         return true;
       };

@@ -45,7 +45,8 @@ it("pánico: desde el bloqueo exige confirmar y se maneja con teclado", async ()
   expect(all).toHaveProperty("disabled", true);
   await expectAccessible();
 
-  // Escape cancela sin enviar nada y devuelve el foco.
+  // Escape cancela sin enviar nada y devuelve el foco, que estaba dentro.
+  expect(dialog.contains(document.activeElement)).toBe(true);
   fireEvent(dialog, new Event("cancel", { cancelable: true }));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(document.activeElement).toBe(opener);
@@ -331,6 +332,28 @@ it("coacción: si la nueva repite la frase del almacén, un rechazo no conserva 
   expectNoPhrases();
 });
 
+it("coacción: si la repetición es la frase del almacén, un rechazo tampoco conserva ninguna", async () => {
+  const user = await openDuress();
+  core.view = { ...openView(casesOf()), error: { key: "duress_write" } };
+  // La nueva es distinta; quien se equivoca al repetirla escribe la suya.
+  await user.type(screen.getByLabelText(CURRENT), REAL);
+  await user.type(screen.getByLabelText(PHRASE), COERCED);
+  await user.type(screen.getByLabelText(CONFIRMATION), REAL);
+  await user.keyboard("{Enter}");
+  await within(screen.getByRole("dialog")).findByRole("alert");
+  expect(written()).toEqual(["", "", ""]);
+  expectNoPhrases();
+});
+
+it("coacción: si llega el bloqueo sin cambiar de pantalla, el diálogo y sus frases salen del documento", async () => {
+  const user = await openDuress();
+  await typePhrases(user);
+  // El núcleo ha bloqueado y proyecta la misma pantalla: nada más lo cierra.
+  await project(viewOf({ mode: "viewer", locked: true, screen: casesOf() }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expectNoPhrases();
+});
+
 it("coacción: si el núcleo no responde, el diálogo sigue abierto, lo dice y no conserva ninguna frase", async () => {
   const user = await openDuress();
   await typePhrases(user);
@@ -338,7 +361,10 @@ it("coacción: si el núcleo no responde, el diálogo sigue abierto, lo dice y n
   await user.keyboard("{Enter}");
   const dialog = screen.getByRole("dialog", { name: "Frase de coacción" });
   const alert = await within(dialog).findByRole("alert");
-  expect(alert.textContent).toContain("No se pudo completar la operación");
+  // El texto propio de la interfaz, no el motivo de un rechazo del adaptador.
+  expect(alert.textContent).toBe(
+    "No se pudo completar la operación. Vuelve a abrir el almacén.",
+  );
   expect(alert.textContent).not.toContain("Fallo ficticio");
   expect(written()).toEqual(["", "", ""]);
   expectNoPhrases();

@@ -92,38 +92,35 @@ export const ALLOWS = {
   Platform: {
     types: words(`
   AVAuthorizationStatus AVCaptureConnection AVCaptureDevice AVCaptureDeviceInput AVCaptureInput
-  AVCaptureOutput AVCaptureSession AVCaptureSessionInterruptionReasonKey
-  AVCaptureVideoDataOutput AVCaptureVideoDataOutputSampleBufferDelegate
-  AVCaptureVideoPreviewLayer Bundle CChar CGFloat CMSampleBuffer CMSampleBufferGetImageBuffer
+  AVCaptureOutput AVCaptureSession AVCaptureSessionInterruptionReasonKey AVCaptureVideoDataOutput
+  AVCaptureVideoDataOutputSampleBufferDelegate AVCaptureVideoPreviewLayer
+  AutoFocusRangeRestriction Bundle CChar CGFloat CMSampleBuffer CMSampleBufferGetImageBuffer
   CVPixelBuffer CVPixelBufferGetBaseAddressOfPlane CVPixelBufferGetBytesPerRowOfPlane
   CVPixelBufferGetHeightOfPlane CVPixelBufferGetWidthOfPlane CVPixelBufferLockBaseAddress
-  CVPixelBufferUnlockBaseAddress CocoaError Data DispatchQueue FileHandle FileManager
-  InterruptionReason Locale NSCoder NSError NSFileCoordinator NSKeyValueObservation NSObject
+  CVPixelBufferUnlockBaseAddress CocoaError Data DispatchQueue FileHandle FileManager FocusMode
+  InterruptionReason KeyPath Locale NSCoder NSFileCoordinator NSKeyValueObservation NSObject
   NSObjectProtocol Name Notification NotificationCenter OSAllocatedUnfairLock OptionsKey Preset
   RotationCoordinator UIPasteboard UIView URL UTType UnsafeMutablePointer UnsafePointer
   UnsafeRawPointer UserDefaults
 `),
     functions: words(`
-  isVideoRotationAngleSupported min sealedlines_*
+  sealedlines_*
 `),
     members: words(`
-  addInput addObserver addOutput appendingPathComponent
-  assumeIsolated assumingMemoryBound async authorizationStatus authorized
-  autoFocusRangeRestriction baseAddress beginConfiguration bindMemory black
+  addInput addObserver addOutput appendingPathComponent assumeIsolated assumingMemoryBound async
+  authorizationStatus authorized baseAddress beginConfiguration bindMemory black
   builtInWideAngleCamera bundleIdentifier canAddInput canAddOutput canSetSessionPreset
   commitConfiguration contentsOfDirectory continuousAutoFocus coordinate default
   deletingPathExtension didStartRunningNotification documentDirectory fileExists fileReadUnknown
-  fileReadUnsupportedScheme focusMode general get identifier inputs
-  isAutoFocusRangeRestrictionSupported isFileURL isFocusModeSupported
+  fileReadUnsupportedScheme general get identifier inputs isFileURL
   isMultitaskingCameraAccessEnabled isMultitaskingCameraAccessSupported isRegularFile
-  isRegularFileKey lastPathComponent localOnly localizedString lockForConfiguration near
-  notDetermined observe outputs preferredLocalizations readOnly removeInput removeItem
-  removeObject removeObserver removeOutput requestAccess resizeAspect resolvingSymlinksInPath
-  resourceValues runtimeErrorNotification sessionPreset set setItems setSampleBufferDelegate
-  standard standardizedFileURL startAccessingSecurityScopedResource startRunning
-  stopAccessingSecurityScopedResource stopRunning string temporaryDirectory
-  unlockForConfiguration urls userDomainMask userInfo utf8PlainText video
-  videoDeviceNotAvailableInBackground videoGravity videoRotationAngleForHorizonLevelPreview
+  isRegularFileKey lastPathComponent localOnly localizedString near notDetermined observe outputs
+  preferredLocalizations readOnly removeInput removeItem removeObject removeObserver removeOutput
+  requestAccess resolvingSymlinksInPath resourceValues runtimeErrorNotification
+  sessionPreset set setItems setSampleBufferDelegate standard standardizedFileURL
+  startAccessingSecurityScopedResource startRunning stopAccessingSecurityScopedResource
+  stopRunning string temporaryDirectory urls userDomainMask userInfo utf8PlainText video
+  videoDeviceNotAvailableInBackground videoRotationAngleForHorizonLevelPreview
   videoSettings wasInterruptedNotification withLock withUnsafeBytes withoutChanges zero
 `),
   },
@@ -152,7 +149,8 @@ export const ALLOWS = {
   clearButtonMode clipShape configuration coordinator dark data defaultLow delegate disabled
   dynamicTypeSize editingChanged environment escape fileImporter firstTextBaseline fit font
   foregroundColor foregroundStyle greatestFiniteMagnitude headline horizontal identifier
-  ignoresSafeArea infinity inlinePredictionType interactively isAccessibilitySize isEnabled
+  ignoresSafeArea infinity inlinePredictionType interactively intrinsicContentSize
+  isAccessibilitySize isEnabled
   isFinite isHeader
   isImage keyboardType large leading lineFragmentPadding medium menu monospaced
   monospacedSystemFont no onChange padding paragraphStyle pickerStyle post

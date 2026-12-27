@@ -74,7 +74,7 @@ const DEFAULT_SHAPE = { size: 3, start: 6, bucket: 16, receiptV: 2 };
  */
 export async function freshV2(shape = {}) {
   const { size, start, bucket, receiptV } = { ...DEFAULT_SHAPE, ...shape };
-  const { signJws, issuer, key } = ephemeralIssuer();
+  const { signJws, signEncoded, issuer, key } = ephemeralIssuer();
   const { claims, frame } = bucketClaims({ size, start, bucket, receiptV });
   const full = await issuer.issue(claims, frame, {
     header: { typ: "sealedlines+sd-jwt" },
@@ -100,6 +100,7 @@ export async function freshV2(shape = {}) {
   return {
     key,
     signJws,
+    signEncoded,
     make,
     first,
     last,

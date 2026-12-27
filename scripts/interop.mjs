@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { importJWK } from "jose";
-import { cargo } from "./interop/cargo.mjs";
+import { cargo, ignoredTest } from "./interop/cargo.mjs";
 import {
   issuerKey,
   objectAt,
@@ -63,16 +63,16 @@ const generate = (
   );
 
 /**
+ * Rust lee lo que emitió la segunda implementación: la prueba `name`, y solo ella, se ejecuta.
  * @param {string} name
  * @param {string} directory
  * @param {string} expectation
  */
 const crossCheck = (name, directory, expectation) =>
-  cargo(
-    ["test", "--locked", "-p", "sealedlines-protocol", name, "--", "--ignored"],
-    expectation,
-    { ...process.env, SEALEDLINES_INTEROP_DIR: directory },
-  );
+  ignoredTest("sealedlines-protocol", name, expectation, {
+    ...process.env,
+    SEALEDLINES_INTEROP_DIR: directory,
+  });
 
 /**
  * Texto de una línea; las privadas, y las que no existen, no llevan.

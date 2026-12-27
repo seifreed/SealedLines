@@ -26,15 +26,26 @@ function limited(command, extra = {}) {
   });
 }
 
+// El tope por omisión, en los bloques de `ulimit -f`: 4 GiB donde el bloque es de 1024 bytes
+// (el `sh` de macOS) y 2 GiB donde es de 512 (dash).
+const DEFAULT_BLOCKS = 4 * 1024 * 1024;
+
 test(
-  "sin indicar nada el tope es de 4 GiB, en bloques de 512 bytes",
+  "sin indicar nada el tope es de 4194304 bloques de `ulimit -f`, o el del entorno si es menor",
   {
     skip: !ENFORCED,
   },
   () => {
+    // Quien lanza las pruebas puede traer ya un tope, y el guion nunca lo sube.
+    const inherited = run("sh", ["-uc", "ulimit -f"], { cwd: ROOT });
+    const before = inherited.stdout.trim();
+    const expected =
+      before === "unlimited"
+        ? DEFAULT_BLOCKS
+        : Math.min(Number(before), DEFAULT_BLOCKS);
     const result = limited("ulimit -f");
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout.trim(), String(4 * 1024 * 1024));
+    assert.equal(result.stdout.trim(), String(expected));
   },
 );
 
@@ -90,7 +101,7 @@ test(
   },
 );
 
-test("unlimited quita el tope y un valor que no es un número se rechaza", () => {
+test("con unlimited no pone ningún tope, y un valor que no es un número se rechaza", () => {
   const before = run("sh", ["-uc", "ulimit -f"], { cwd: ROOT }).stdout;
   const free = limited("ulimit -f", { SEALEDLINES_FILE_LIMIT_KB: "unlimited" });
   assert.equal(free.status, 0, free.stderr);
@@ -108,4 +119,67 @@ test("unlimited quita el tope y un valor que no es un número se rechaza", () =>
     assert.equal(result.stdout, "");
     assert.match(result.stderr, /SEALEDLINES_FILE_LIMIT_KB/);
   }
+});
+
+/**
+ * Lanza una orden con `scripts/limited.sh`, como los flujos y las recetas de npm.
+ * @param {string[]} order
+ * @param {{ cwd?: string, limit?: string }} [options]
+ */
+function launched(order, { cwd = ROOT, limit } = {}) {
+  const env = { ...process.env };
+  delete env.SEALEDLINES_FILE_LIMIT_KB;
+  if (limit !== undefined) env.SEALEDLINES_FILE_LIMIT_KB = limit;
+  // Con barras de POSIX también en Windows: el guion busca a su vecino con `dirname`.
+  const script = join(ROOT, "scripts/limited.sh").replaceAll("\\", "/");
+  return run("sh", [script, ...order], { cwd, env });
+}
+
+test(
+  "limited.sh lanza la orden con el tope puesto",
+  {
+    skip: !ENFORCED,
+  },
+  () => {
+    const result = launched(["sh", "-c", "ulimit -f"], { limit: "64" });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), "64");
+  },
+);
+
+test("limited.sh pasa los argumentos intactos, no cambia de carpeta y termina con el estado de la orden", () => {
+  const directory = mkdtempSync(join(tmpdir(), "sealedlines-limited-"));
+  try {
+    const result = launched(
+      [
+        "sh",
+        "-c",
+        'printf "%s|" "$@"; echo; pwd; exit 7',
+        "sh",
+        "con espacio",
+        "*",
+      ],
+      { cwd: directory },
+    );
+    assert.equal(result.status, 7, result.stderr);
+    const [args, where] = result.stdout.trim().split("\n");
+    assert.equal(args, "con espacio|*|");
+    // La carpeta temporal puede ser un enlace: se compara la que ve el shell.
+    const here = run("sh", ["-c", "pwd"], { cwd: directory }).stdout.trim();
+    assert.equal(where, here);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("limited.sh sin orden es un error de uso, y un tope mal escrito no lanza nada", () => {
+  const usage = launched([]);
+  assert.equal(usage.status, 2);
+  assert.equal(
+    usage.stderr,
+    "Uso: sh scripts/limited.sh <orden> [<argumento>...]\n",
+  );
+  const wrong = launched(["printf", "lanzado"], { limit: "4G" });
+  assert.equal(wrong.status, 2);
+  assert.equal(wrong.stdout, "");
 });

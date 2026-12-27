@@ -70,3 +70,15 @@ it("almacén: una frase escrita y no enviada se borra al salir del modo", async 
     (await screen.findByLabelText<HTMLInputElement>("Frase del almacén")).value,
   ).toBe("");
 });
+
+it("almacén: los límites de la frase son los del núcleo y se escriben como las demás cifras", async () => {
+  const limits = {
+    ...viewOf().limits,
+    phrase_min_chars: 1_500,
+    phrase_max_bytes: 65_536,
+  };
+  await show({ ...unlock(false), limits });
+  await screen.findByText(
+    /al menos 1 500 caracteres y como máximo 65 536 bytes/,
+  );
+});

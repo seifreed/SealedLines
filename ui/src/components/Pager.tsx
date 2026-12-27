@@ -24,7 +24,9 @@ export function Pager({
       <button disabled={page === 0} onClick={() => onPage(page - 1)}>
         {previous}
       </button>
-      {showNumber && <span>{format.text(t.page, { number: page + 1 })}</span>}
+      {showNumber && (
+        <span>{format.text(t.page, { number: String(page + 1) })}</span>
+      )}
       <button disabled={!hasNext} onClick={() => onPage(page + 1)}>
         {next}
       </button>

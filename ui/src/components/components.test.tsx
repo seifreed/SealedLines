@@ -48,7 +48,7 @@ it("paginación: la primera página no retrocede y la última no avanza", () => 
   expect(onPage).toHaveBeenLastCalledWith(1);
 });
 
-it("diálogo: toma el título como nombre, Escape cancela y el foco vuelve a quien lo abrió", () => {
+it("diálogo: toma el título como nombre, Escape cancela y el foco, que estaba dentro, vuelve a quien lo abrió", () => {
   const onCancel = vi.fn();
   const { rerender } = render(<button>Abrir</button>);
   const opener = screen.getByRole("button", { name: "Abrir" });
@@ -57,16 +57,37 @@ it("diálogo: toma el título como nombre, Escape cancela y el foco vuelve a qui
     <>
       <button>Abrir</button>
       <Modal title="Título ficticio" onCancel={onCancel}>
-        <p>Cuerpo ficticio</p>
+        <button>Dentro</button>
       </Modal>
     </>,
   );
   const dialog = screen.getByRole("dialog", { name: "Título ficticio" });
   expect(dialog.hasAttribute("open")).toBe(true);
+  // Abierto, el foco está en el diálogo y no en quien lo abrió.
+  expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: "Dentro" }),
+  );
   fireEvent(dialog, new Event("cancel", { cancelable: true }));
   expect(onCancel).toHaveBeenCalledOnce();
   rerender(<button>Abrir</button>);
   expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(opener);
+});
+
+it("diálogo: sin ningún control dentro, el foco también vuelve a quien lo abrió", () => {
+  const { rerender } = render(<button>Abrir</button>);
+  const opener = screen.getByRole("button", { name: "Abrir" });
+  opener.focus();
+  rerender(
+    <>
+      <button>Abrir</button>
+      <Modal title="Título ficticio" onCancel={vi.fn()}>
+        <p>Cuerpo ficticio</p>
+      </Modal>
+    </>,
+  );
+  expect(document.activeElement).not.toBe(opener);
+  rerender(<button>Abrir</button>);
   expect(document.activeElement).toBe(opener);
 });
 

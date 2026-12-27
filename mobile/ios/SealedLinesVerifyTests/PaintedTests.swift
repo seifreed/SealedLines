@@ -21,11 +21,14 @@ extension MountedTests {
             mounted.shell.catalog
         }
 
-        /// La pantalla en una ventana de la escena: solo una así se pinta en una imagen.
+        /// La pantalla en una ventana de la escena: solo una así se pinta en
+        /// una imagen. `size` es el sitio que le queda para pintar dentro de
+        /// los márgenes del sistema, igual en cualquier iPhone.
         private func window(_ size: CGSize = CGSize(width: 390, height: 844)) throws -> UIWindow {
             mounted.shell.choose(.spanish)
             let window = UIWindow(windowScene: try Mounted.scene())
             window.frame = CGRect(origin: .zero, size: size)
+            defer { Mounted.fit(window, space: size) }
             let root = RootView(shell: mounted.shell, previews: { _ in nil })
                 .environment(\.announce) { [heard] text, language in
                     heard.said.append(text)
@@ -144,7 +147,7 @@ extension MountedTests {
 
             #expect(lines.show(texts.text(.referenceTitle)), "\(lines.map(\.text))")
             #expect(lines.show("referencia-sintetica-para-pruebas"))
-            #expect(lines.show(texts.text(.referenceHelp)))
+            #expect(lines.show(texts.text(.referenceHelp)), "\(lines.map(\.text))")
             #expect(lines.show(texts.text(.referenceLabel)))
             #expect(lines.show(texts.text(.linesTitle)))
             #expect(lines.show("1 mensaje a la vista y 1 posición privada."))
@@ -218,7 +221,7 @@ extension MountedTests {
             let (_, before) = try await read(window) { $0.show(waiting) }
 
             #expect(before.show(texts.text(.scanTitle)), "\(before.map(\.text))")
-            #expect(before.show(texts.text(.scanHint)))
+            #expect(before.show(texts.text(.scanHint)), "\(before.map(\.text))")
             #expect(before.show(waiting))
             #expect(heard.said == [waiting])
 

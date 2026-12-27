@@ -22,6 +22,10 @@ import { VerifyError, CODES } from "../verify.mjs";
  * @typedef {SdJwtInstance<Record<string, unknown>>} Issuer
  */
 
+/** Tipos que declara la cabecera de cada firma. Van escritos aquí: son parte del formato. */
+export const DELIVERY_TYP = "sealedlines-delivery+jwt";
+export const RECEIPT_TYP = "sealedlines+sd-jwt";
+
 /** Carpeta del verificador y de los ejemplos, vistas desde las pruebas. */
 export const VERIFY_DIR = new URL("../", import.meta.url);
 export const EXAMPLES_DIR = new URL("../../examples/", import.meta.url);
@@ -108,39 +112,61 @@ export function textAt(result, position) {
   return line?.kind === "revealed" ? line.text : undefined;
 }
 
-/** Clave P-256 efímera con su firmante JWS y su emisor SD-JWT. */
-export function ephemeralIssuer() {
+/**
+ * Clave P-256 efímera con su firmante JWS y su emisor SD-JWT.
+ * @param {() => string} [salt] Sal de cada revelación; por defecto, 32 bytes aleatorios.
+ */
+export function ephemeralIssuer(
+  salt = () => randomBytes(32).toString("base64url"),
+) {
   const { privateKey, publicKey } = generateKeyPairSync("ec", {
     namedCurve: "P-256",
   });
   /**
+   * Firma ES256 de un texto, en base64url.
+   * @param {string} data
+   */
+  const signature = (data) =>
+    sign("sha256", Buffer.from(data), {
+      key: privateKey,
+      dsaEncoding: "ieee-p1363",
+    }).toString("base64url");
+  /**
    * @param {unknown} value
    * @param {string} [typ]
    */
-  const signJws = (value, typ = "sealedlines-delivery+jwt") =>
+  const signJws = (value, typ = DELIVERY_TYP) =>
     new CompactSign(bytes(value))
       .setProtectedHeader({ alg: "ES256", typ })
       .sign(privateKey);
+  /**
+   * JWS compacta con la cabecera y el contenido ya codificados, tal cual: la firma es válida
+   * para esos dos textos, sean o no lo que escribiría la biblioteca.
+   * @param {string} header
+   * @param {string} payload
+   */
+  const signEncoded = (header, payload) =>
+    `${header}.${payload}.${signature(`${header}.${payload}`)}`;
   /** @type {Issuer} */
   const issuer = new SdJwtInstance({
     signAlg: "ES256",
     hashAlg: "sha-256",
-    saltGenerator: async () => randomBytes(32).toString("base64url"),
+    saltGenerator: async () => salt(),
     hasher: async (data) =>
       new Uint8Array(
         createHash("sha256")
           .update(typeof data === "string" ? data : new Uint8Array(data))
           .digest(),
       ),
-    signer: async (data) =>
-      sign("sha256", Buffer.from(data), {
-        key: privateKey,
-        dsaEncoding: "ieee-p1363",
-      }).toString("base64url"),
+    signer: async (data) => signature(data),
   });
   const { kty, crv, x, y } = publicKey.export({ format: "jwk" });
-  return { privateKey, signJws, issuer, key: { kty, crv, x, y } };
+  assert.ok(x && y, "la clave pública tiene sus dos coordenadas");
+  return { privateKey, signJws, signEncoded, issuer, key: { kty, crv, x, y } };
 }
+
+/** Emisor efímero: su clave, su firmante y su emisor SD-JWT. */
+/** @typedef {ReturnType<typeof ephemeralIssuer>} Emitter */
 
 /**
  * @param {Issuer} issuer
@@ -162,32 +188,39 @@ function issueV1(issuer, text) {
     m002: { _sd: ["m002"] },
     m003: { _sd: ["m003"] },
   };
-  return issuer.issue(claims, frame, {
-    header: { typ: "sealedlines+sd-jwt" },
-  });
+  return issuer.issue(claims, frame, { header: { typ: RECEIPT_TYP } });
 }
 
 /**
  * Emisión v1 nueva: tres mensajes, el tercero revelado y el segundo como ampliación.
  * @param {string} [text] Texto del mensaje revelado.
+ * @param {Emitter} [emitter] Quien la firma; por defecto, una clave nueva. Dos emisiones del
+ *   mismo emisor son dos recibos distintos que verifica la misma clave.
  */
-export async function fresh(text = "Mensaje nuevo") {
-  const { privateKey, signJws, issuer, key } = ephemeralIssuer();
+export async function fresh(
+  text = "Mensaje nuevo",
+  emitter = ephemeralIssuer(),
+) {
+  const { privateKey, signJws, signEncoded, issuer, key } = emitter;
   const full = await issueV1(issuer, text);
   const receiptId = receiptIdOf(full);
   const requestId = randomUUID();
   /**
+   * Entrega que revela esas posiciones del recibo.
    * @param {"initial" | "grant"} kind
-   * @param {number} slot
+   * @param {...number} slots
    */
-  const make = async (kind, slot) => ({
+  const make = async (kind, ...slots) => ({
     v: 1,
     kind,
     receiptId,
-    slots: [slot],
-    presentation: await issuer.present(full, {
-      [`m00${slot}`]: { [`m00${slot}`]: true },
-    }),
+    slots,
+    presentation: await issuer.present(
+      full,
+      Object.fromEntries(
+        slots.map((slot) => [`m00${slot}`, { [`m00${slot}`]: true }]),
+      ),
+    ),
     ...(kind === "grant" ? { requestId } : {}),
   });
   const first = await make("initial", 3);
@@ -196,6 +229,10 @@ export async function fresh(text = "Mensaje nuevo") {
     key,
     privateKey,
     signJws,
+    signEncoded,
+    make,
+    receiptId,
+    requestId,
     first,
     second,
     initial: bytes({
@@ -209,3 +246,110 @@ export async function fresh(text = "Mensaje nuevo") {
   };
 }
 export const newCase = await fresh();
+
+/** Emisión nueva del formato 1, con sus tres archivos. */
+/** @typedef {Awaited<ReturnType<typeof fresh>>} Emission */
+
+/**
+ * Archivo inicial de una emisión con otra entrega, firmada por su misma clave: la firma exterior
+ * es válida y lo que se prueba es el contenido.
+ * @param {Pick<Emission, "key" | "signJws">} emission
+ * @param {object} delivery
+ */
+export const initialWith = async ({ key, signJws }, delivery) =>
+  bytes({ v: 1, kind: "initial", key, delivery: await signJws(delivery) });
+
+/**
+ * Archivo de ampliación con una entrega firmada por la clave de una emisión.
+ * @param {Pick<Emission, "signJws">} emission
+ * @param {object} delivery
+ */
+export const grantWith = async ({ signJws }, delivery) =>
+  bytes({ v: 1, kind: "grant", delivery: await signJws(delivery) });
+
+const BASE64URL =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const BITS_PER_CHARACTER = 6;
+const BITS_PER_BYTE = 8;
+
+/**
+ * El mismo base64url con un bit sobrante del último carácter a 1: descodifica a los mismos
+ * bytes, pero no es la forma canónica de escribirlos.
+ * @param {string} encoded Texto canónico cuyo tamaño deja bits sobrantes.
+ */
+export function withSpareBit(encoded) {
+  assert.notEqual(
+    (encoded.length * BITS_PER_CHARACTER) % BITS_PER_BYTE,
+    0,
+    "el último carácter no tiene bits sobrantes",
+  );
+  const last = BASE64URL.indexOf(encoded.slice(-1));
+  assert.equal(last % 2, 0, "el texto de partida debe ser canónico");
+  const loose = encoded.slice(0, -1) + BASE64URL[last + 1];
+  assert.deepEqual(
+    Buffer.from(loose, "base64url"),
+    Buffer.from(encoded, "base64url"),
+  );
+  return loose;
+}
+
+/**
+ * Resumen SHA-256 de un texto en base64url: el de una revelación o el de un recibo.
+ * @param {string} text
+ */
+export const digestOf = (text) =>
+  createHash("sha256").update(text).digest("base64url");
+
+/**
+ * Recibo hecho a mano.
+ * @typedef {object} Handmade
+ * @property {Record<string, unknown>} positions Declaraciones de posición, tal cual.
+ * @property {string[]} disclosures Revelaciones ya codificadas, tal cual.
+ * @property {unknown[]} slots Posiciones que declara la entrega.
+ * @property {Record<string, unknown>} [claims] Declaraciones fijas que se cambian o añaden.
+ */
+
+/**
+ * Archivo inicial con un recibo hecho a mano y sus dos firmas válidas: lo que se prueba es lo
+ * que el recibo, las revelaciones o la entrega llevan escrito, no cómo lo escribe la biblioteca.
+ * @param {Pick<Emission, "key" | "signJws">} emission
+ * @param {Handmade} handmade
+ */
+export async function handmadeInitial(emission, handmade) {
+  const { positions, disclosures, slots, claims = {} } = handmade;
+  const receipt = await emission.signJws(
+    {
+      v: 1,
+      iss: `urn:uuid:${randomUUID()}`,
+      n: Object.keys(positions).length,
+      _sd_alg: "sha-256",
+      ...positions,
+      ...claims,
+    },
+    RECEIPT_TYP,
+  );
+  return initialWith(emission, {
+    v: 1,
+    kind: "initial",
+    receiptId: digestOf(receipt),
+    slots,
+    presentation: [receipt, ...disclosures, ""].join("~"),
+  });
+}
+
+/**
+ * Revelación codificada de un mensaje, con una sal nueva de 32 bytes salvo que se indique otra.
+ * @param {string} name Nombre de la posición que dice revelar.
+ * @param {object} message
+ * @param {string} [salt]
+ */
+export const disclosureOf = (
+  name,
+  message,
+  salt = randomBytes(32).toString("base64url"),
+) => bytes([salt, name, message]).toString("base64url");
+
+/** Declaración de una posición del recibo con el resumen de esa revelación, o de ninguna. */
+export const sealed = (disclosure = randomBytes(32).toString("base64url")) => ({
+  _sd: [digestOf(disclosure)],
+});

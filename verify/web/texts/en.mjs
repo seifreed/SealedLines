@@ -7,6 +7,8 @@ const en = {
   language: "Language",
   noscript:
     "This page needs JavaScript to check the receipt. It does not use the network.",
+  cannotRun:
+    "This browser cannot run the verifier. Open this file with a recent version of Firefox, Chrome, Edge or Safari, or check the receipt with the command-line verifier.",
   title: "Check a SealedLines receipt",
   lead: "Check the file you have been sent here. There is nothing to install.",
   offline:

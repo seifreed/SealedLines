@@ -67,7 +67,9 @@ export function DraftScreen({
         ))}
       </div>
       <p>
-        {format.plural(t.count, screen.lines.length, { chosen: slots.length })}
+        {format.plural(t.count, screen.lines.length, {
+          chosen: format.integer(slots.length),
+        })}
       </p>
       <div className="actions">
         <button onClick={() => send({ type: "discard" })}>{t.discard}</button>

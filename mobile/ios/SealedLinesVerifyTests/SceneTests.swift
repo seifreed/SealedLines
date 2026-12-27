@@ -40,6 +40,22 @@ final class Mounted {
         try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     }
 
+    /// Da a una ventana ya visible el tamaño con el que, dentro de los
+    /// márgenes que el sistema le pone, le queda ese sitio para pintar. Los
+    /// márgenes son de cada modelo de iPhone, de cómo está girado y del
+    /// sistema: una prueba que mide lo pintado fija el sitio, no la ventana.
+    static func fit(_ window: UIWindow, space: CGSize) {
+        // Los márgenes pueden cambiar con el tamaño: se ajusta hasta que no cambian.
+        for _ in 0..<3 {
+            window.layoutIfNeeded()
+            let margins = window.safeAreaInsets
+            window.frame.size = CGSize(
+                width: space.width + margins.left + margins.right,
+                height: space.height + margins.top + margins.bottom)
+        }
+        window.layoutIfNeeded()
+    }
+
     /// Un delegado de escena con esta pantalla, todavía sin conectar.
     func delegate() -> SceneDelegate {
         let delegate = SceneDelegate()
@@ -96,6 +112,17 @@ final class Mounted {
         }
         try #require(done(), "La pantalla no llegó a pintarse")
         return rounds
+    }
+
+    /// Desplaza la página hasta que esa pieza quede a la vista.
+    static func reveal(_ view: UIView, in window: UIWindow) async throws {
+        var parent = view.superview
+        while let above = parent, !(above is UIScrollView) {
+            parent = above.superview
+        }
+        let scroll = try #require(parent as? UIScrollView, "La pieza no está en una página")
+        scroll.scrollRectToVisible(view.convert(view.bounds, to: scroll), animated: false)
+        try await settled(window, rounds: 5)
     }
 
     /// Deja que SwiftUI pinte un número de vueltas, para afirmar después que
@@ -199,7 +226,11 @@ struct MountedTests {
             let again = mounted.shell.catalog.text(.again)
             try await Mounted.painted(window) { Mounted.button(again, in: window).map { $0.bounds.width > 0 } == true }
             let button = try #require(Mounted.button(again, in: window))
+            // El botón va al final de la página: en una pantalla baja queda
+            // fuera de la vista, donde no hay toque que le llegue.
+            try await Mounted.reveal(button, in: window)
             let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+            try #require(scene.coordinateSpace.bounds.contains(point), "\(point)")
             #expect(Mounted.touched(point, in: scene) === button)
 
             window.traitOverrides.sceneCaptureState = .active

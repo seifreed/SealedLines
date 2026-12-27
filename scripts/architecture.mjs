@@ -17,6 +17,15 @@ import { rejects } from "./lib/options.mjs";
 const OPTIONS = ["--enforce"];
 
 /**
+ * Lo que convierte la medida en control: 1 solo si se pide `--enforce` y alguna medida incumple.
+ * @param {import("./architecture/types.mjs").Measure[]} measures
+ * @param {string[]} args Argumentos de la línea de órdenes.
+ * @returns {number} Código de salida.
+ */
+export const exitCode = (measures, args) =>
+  args.includes("--enforce") && failing(measures) > 0 ? 1 : 0;
+
+/**
  * @param {string[]} args Argumentos de la línea de órdenes.
  * @returns {Promise<number>} Código de salida.
  */
@@ -31,7 +40,7 @@ export async function main(args) {
     swift: await readSwiftSources(root),
   });
   process.stdout.write(render(measures, notes));
-  return args.includes("--enforce") && failing(measures) > 0 ? 1 : 0;
+  return exitCode(measures, args);
 }
 
 if (import.meta.main) process.exitCode = await main(process.argv.slice(2));

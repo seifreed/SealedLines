@@ -319,7 +319,8 @@ it("intercambios: en la aplicación, bloquear saca el contenido del documento an
   });
   // El núcleo no llega a bloquear: la vista sigue vacía y se dice.
   await held.fail("lock");
-  expect(screen.getByRole("alert").textContent).toContain(
+  // El motivo que dio el adaptador, entero: no el texto propio de la interfaz.
+  expect(screen.getByRole("alert").textContent).toBe(
     "No se pudo completar la operación",
   );
   emit("vault-status");

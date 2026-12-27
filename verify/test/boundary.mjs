@@ -5,7 +5,8 @@ import { readFile, readdir } from "node:fs/promises";
 import { test } from "node:test";
 import { createVerifier } from "../chain.mjs";
 import { SCHEMAS } from "../contracts.mjs";
-import { VerifyError, diagnosis } from "../errors.mjs";
+import { VerifyError, diagnosis, inFile } from "../errors.mjs";
+import { isRecord } from "../guards.mjs";
 import { loadValidators } from "../schemas.mjs";
 import { VERIFY_DIR, fails, fixed } from "./support.mjs";
 
@@ -88,6 +89,8 @@ test("núcleo: los adaptadores de Node sí se detectan, y la página no importa 
 
 test("núcleo: el verificador usa los contratos que se le inyectan", async () => {
   const initial = await fixed("01-inicial");
+  // Los contratos se compilan una vez: cada llamada recibe los mismos.
+  assert.equal(loadValidators(), loadValidators());
   const real = createVerifier(loadValidators());
   assert.equal((await real.verifyChain(initial)).format, 1);
   assert.equal(real.readDocument("envelope", initial).kind, "initial");
@@ -105,6 +108,30 @@ test("núcleo: el verificador usa los contratos que se le inyectan", async () =>
   assert.deepEqual(asked, ["envelope", "envelope"]);
 });
 
+test("núcleo: un fallo se atribuye al archivo del paso más interno que lo anotó", () => {
+  const failing = () => {
+    throw new VerifyError("E_JSON");
+  };
+  assert.throws(
+    () => inFile(3, () => inFile(1, failing)),
+    (error) => {
+      assert.deepEqual(diagnosis(error), { code: "E_JSON", file: 1 });
+      return true;
+    },
+  );
+  assert.equal(
+    inFile(2, () => "sin fallo"),
+    "sin fallo",
+  );
+});
+
+test("núcleo: un objeto JSON no es `null`, ni una lista, ni un valor suelto", () => {
+  assert.equal(isRecord({}), true);
+  assert.equal(isRecord({ v: 1 }), true);
+  for (const other of [null, undefined, [], [{}], "texto", 0, true])
+    assert.equal(isRecord(other), false, JSON.stringify(other));
+});
+
 test("núcleo: un solo diagnóstico para la línea de órdenes y la página", () => {
   const rejected = new VerifyError("E_CHAIN");
   rejected.file = 2;
@@ -115,4 +142,10 @@ test("núcleo: un solo diagnóstico para la línea de órdenes y la página", ()
   });
   for (const other of [new Error("x"), "texto", null, { code: "E_CHAIN" }])
     assert.deepEqual(diagnosis(other), { code: "E_INTERNAL", file: null });
+  // Un código que alguien haya escrito después en el error no llega a la salida.
+  const forged = Object.assign(new VerifyError("E_CHAIN"), {
+    code: "TEXTO_AJENO",
+    file: 3,
+  });
+  assert.deepEqual(diagnosis(forged), { code: "E_INTERNAL", file: null });
 });
