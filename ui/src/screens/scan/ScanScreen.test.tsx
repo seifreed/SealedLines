@@ -15,6 +15,7 @@ import {
   project,
   show,
 } from "../../test/harness";
+import { heldCore } from "../../test/held";
 import { cameraFailure } from "./useCamera";
 
 installCameraStubs();
@@ -261,4 +262,43 @@ it("QR: si la imagen de la cámara deja de poder leerse, se suelta, se explica y
   screen.getByRole("button", {
     name: "Abrir un archivo de entrega o ampliación",
   });
+});
+
+it("QR: con una imagen en vuelo la pantalla no queda ocupada y se puede cancelar la lectura", async () => {
+  vi.useFakeTimers();
+  fakeCamera();
+  const scanning = open({ type: "scan", received: 0, total: 0 });
+  await show(scanning);
+  const held = heldCore(scanning);
+  await act(() => vi.advanceTimersByTimeAsync(A_WHILE_MS));
+  // El núcleo aún no ha respondido a la imagen.
+  expect(held.inFlight()).toEqual(["scan_frame"]);
+  expect(screen.getByRole("main").getAttribute("aria-busy")).toBe("false");
+  const cancel = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Cancelar la lectura",
+  });
+  expect(cancel.matches(":disabled")).toBe(false);
+  fireEvent.click(cancel);
+  expect(held.inFlight()).toEqual(["scan_frame", "scan_cancel"]);
+});
+
+it("QR: el rechazo de una imagen se lee y la siguiente imagen admitida lo retira", async () => {
+  vi.useFakeTimers();
+  fakeCamera();
+  const scanning = open({ type: "scan", received: 0, total: 0 });
+  await show(scanning);
+  const held = heldCore(scanning);
+  await act(() => vi.advanceTimersByTimeAsync(A_WHILE_MS));
+  await held.answer("scan_frame", {
+    ...scanning,
+    error: { key: "codes_foreign" },
+  });
+  expect(screen.getByRole("alert").textContent).toContain(
+    "Ese código pertenece a otro envío",
+  );
+  // La respuesta de una imagen es un resultado, no una consulta que calla:
+  // si el núcleo ya no rechaza, el fallo anterior deja de estar a la vista.
+  await act(() => vi.advanceTimersByTimeAsync(A_WHILE_MS));
+  await held.answer("scan_frame", scanning);
+  expect(screen.queryByRole("alert")).toBeNull();
 });
