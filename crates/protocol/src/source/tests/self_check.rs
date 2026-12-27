@@ -28,9 +28,10 @@ fn lines(count: u16) -> Vec<FrozenLine> {
         .collect()
 }
 
-/// Sin azar no hay emisión: falle la fuente cuando falle, el resultado es
-/// el fallo interno, con el paso que no pudo darse, y ningún expediente.
-/// Los pasos salen en el orden en que se pide el azar.
+/// Sin azar no hay emisión: se deja a la fuente entregar cada vez una
+/// petición más, hasta que la emisión termina, y en cada intento anterior el
+/// resultado es el fallo interno con un único evento que nombra el paso que
+/// no pudo darse. Los tres pasos que piden azar salen en ese orden.
 #[test]
 fn issuance_without_entropy_fails_naming_the_step_that_needed_it() {
     let mut steps: Vec<String> = Vec::new();
