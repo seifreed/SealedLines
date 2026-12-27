@@ -113,6 +113,7 @@ mod log_refusals;
 mod log_stored;
 mod log_writes;
 mod open;
+mod order;
 mod persistence;
 mod process_cut;
 mod process_restart;

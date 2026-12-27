@@ -95,6 +95,8 @@ fn listing_keeps_what_carries_the_store_name_and_tells_folders_apart() {
     let found = family(&store).gather(
         [
             listed("viewer.db", Ok(false)),
+            // Lo lleva dentro, pero no empieza por él: no es del almacén.
+            listed("copia-de-source.db", Ok(false)),
             listed("source.db", Ok(false)),
             listed("source.db.lock", Ok(true)),
             listed("otra", Ok(true)),
