@@ -35,7 +35,7 @@ mkdir -p "target/$target/release" && printf so >"target/$target/release/libseale
 const NODE = `case "$1" in
   --version) [ -n "\${FAKE_NODE-v26.0.0}" ] || exit 127; printf '%s\\n' "\${FAKE_NODE-v26.0.0}"; exit 0 ;;
 esac
-${recorded("node", '[ "$1" != scripts/cargo-jobs.mjs ] || printf 3')}`;
+${recorded("node", '[ "node $*" != "${FAKE_ALSO_FAILS:-}" ] || exit 4\n[ "$1" != scripts/cargo-jobs.mjs ] || printf 3')}`;
 // Gradle deja las dos APK, salvo la que se le diga, y anota el SDK que recibe.
 const GRADLEW = `#!/bin/sh
 ${recorded(

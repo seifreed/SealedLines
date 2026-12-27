@@ -29,11 +29,22 @@ const RESULTS =
   "node scripts/android-results.mjs target/android/app/outputs/androidTest-results/connected";
 const SHOWN =
   "  mCurrentFocus=Window{1 u0 Launcher}\n  mFocusedApp=ActivityRecord{2}\n";
-/** @param {string} root @param {string} [tasks] */
-const DEVICE = (root, tasks = " connectedDebugAndroidTest") => {
-  const [jobs, ...build] = BUILD(root, tasks);
-  return [jobs, FOCUS, DIALOGS, ...build, RESULTS, ...CHECKED];
-};
+/** @param {string} root Segunda llamada a Gradle: solo instala y ejecuta en el dispositivo. */
+const CONNECTED = (root) =>
+  `gradlew --no-daemon --project-cache-dir ${root}/target/android/gradle connectedDebugAndroidTest`;
+/**
+ * Con todo compilado, y justo antes de la primera prueba, se cierran los diálogos del sistema.
+ * @param {string} root
+ * @param {string} [tasks] Tareas añadidas a la compilación.
+ */
+const DEVICE = (root, tasks = "") => [
+  ...BUILD(root, tasks),
+  FOCUS,
+  DIALOGS,
+  CONNECTED(root),
+  RESULTS,
+  ...CHECKED,
+];
 
 test(
   "con --device cierra los diálogos del sistema, ejecuta las pruebas y lee sus informes",
@@ -45,15 +56,12 @@ test(
     assert.match(
       result.stdout,
       new RegExp(
-        `\nFoco del dispositivo antes de las pruebas:\n${SHOWN.replaceAll(/[{}]/g, "\\$&")}Núcleo Rust para Android\n`,
+        `\nPruebas Java, APK de depuración y APK de pruebas en dispositivo\nFoco del dispositivo antes de las pruebas:\n${SHOWN.replaceAll(/[{}]/g, "\\$&")}Permisos de la APK: `,
       ),
     );
     const both = await android("dispositivo", ["--device", "--lint"]);
     assert.equal(both.status, 0, both.stderr);
-    assert.deepEqual(
-      both.launched,
-      DEVICE(both.root, " lintDebug connectedDebugAndroidTest"),
-    );
+    assert.deepEqual(both.launched, DEVICE(both.root, " lintDebug"));
     // Un dispositivo que no dice quién tiene el foco no detiene nada.
     const silent = await android("dispositivo", ["--device"], {
       env: { FAKE_NO_FOCUS: "1" },
@@ -62,7 +70,7 @@ test(
     assert.deepEqual(silent.launched, DEVICE(silent.root));
     assert.match(
       silent.stdout,
-      /\nFoco del dispositivo antes de las pruebas:\nNúcleo Rust para Android\n/,
+      /\nFoco del dispositivo antes de las pruebas:\nPermisos de la APK: /,
     );
     // Sin --device no se toca `adb` ni se leen informes.
     const plain = await android("dispositivo", [], {
@@ -146,8 +154,7 @@ test(
   { skip: !POSIX },
   async () => {
     const usual = await android("fallos", ["--device"]);
-    const gradle =
-      usual.launched.find((line) => line.startsWith("gradlew ")) ?? "";
+    const gradle = CONNECTED(usual.root);
     const failed = await android("fallos", ["--device"], {
       env: { FAKE_FAILS: gradle, FAKE_STATUS: "5" },
     });
@@ -156,7 +163,20 @@ test(
       failed.stderr,
       `Foco del dispositivo tras el fallo:\n${SHOWN}`,
     );
-    assert.deepEqual(failed.launched.slice(-2), [gradle, FOCUS]);
+    // Gradle solo dice que hubo fallos: los nombres los da el guion de los informes, cuyo
+    // estado no sustituye al de Gradle.
+    assert.deepEqual(failed.launched.slice(-3), [gradle, FOCUS, RESULTS]);
+    const both = await android("fallos", ["--device"], {
+      env: { FAKE_FAILS: gradle, FAKE_STATUS: "5", FAKE_ALSO_FAILS: RESULTS },
+    });
+    assert.equal(both.status, 5);
+    // Si lo que falla es la compilación, no se llega al dispositivo.
+    const build = await android("fallos", ["--device"], {
+      env: { FAKE_FAILS: BUILD(usual.root).at(-1) ?? "", FAKE_STATUS: "6" },
+    });
+    assert.equal(build.status, 6);
+    assert.equal(build.stderr, "");
+    assert.equal(build.launched.includes(FOCUS), false);
 
     // Sin --device no hay dispositivo al que preguntar.
     const plain = await android("fallos", []);
