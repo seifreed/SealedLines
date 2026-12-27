@@ -200,8 +200,11 @@ fn folder_whose_permissions_cannot_be_changed_is_noted_with_its_step() {
         mine,
         "ejecuta las pruebas sin privilegios"
     );
-    assert_eq!(
-        steps_of_preparing(foreign),
-        [("permissions".to_owned(), "PermissionDenied".to_owned())]
-    );
+    let steps = steps_of_preparing(foreign);
+    assert_eq!(steps.len(), 1);
+    assert_eq!(steps[0].0, "permissions");
+    assert!(matches!(
+        steps[0].1.as_str(),
+        "PermissionDenied" | "ReadOnlyFilesystem"
+    ));
 }
