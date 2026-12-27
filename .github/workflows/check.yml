@@ -140,6 +140,7 @@ jobs:
           pattern: interop-*
           path: artifacts/emitters
       - uses: ./.github/actions/rust
-      - run: cargo test --locked -p sealedlines-protocol interop_cross_platform -- --ignored --nocapture
+      # Con el tope de tamaño por archivo, y falla si el filtro no ejecuta exactamente una prueba.
+      - run: sh scripts/ignored-test.sh sealedlines-protocol interop_cross_platform
         env:
           SEALEDLINES_INTEROP_DIR: ${{ github.workspace }}/artifacts/emitters
