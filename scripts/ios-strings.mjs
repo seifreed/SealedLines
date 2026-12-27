@@ -37,7 +37,7 @@ export const INFO_PLIST = "InfoPlist.xcstrings";
  * @throws {Error} Si Android publica un idioma que iOS no ofrece, o al revés.
  */
 export async function readLanguages(root) {
-  const entries = await readdir(join(root, ...ANDROID.split("/")), {
+  const entries = await readdir(join(root, ANDROID), {
     recursive: true,
   });
   const published = entries
@@ -53,7 +53,7 @@ export async function readLanguages(root) {
   const languages = new Map();
   for (const [id, folder] of Object.entries(LANGUAGES)) {
     const file = `${ANDROID}/${folder}/${STRINGS}`;
-    const xml = await readFile(join(root, ...file.split("/")), "utf8");
+    const xml = await readFile(join(root, file), "utf8");
     languages.set(id, { file, resources: androidResources(xml, file) });
   }
   return languages;
@@ -89,7 +89,7 @@ async function derive(root, write) {
     [LOCALIZABLE, localizable(languages)],
     [INFO_PLIST, infoPlist(languages)],
   ])) {
-    const file = join(root, ...IOS.split("/"), name);
+    const file = join(root, IOS, name);
     if (write) {
       await writeFile(file, formatCatalog(catalog));
       continue;

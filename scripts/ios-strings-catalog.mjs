@@ -218,10 +218,10 @@ export function differences(expected, actual, path = []) {
   const name = where.join(" › ");
   if (typeof expected !== "string" || typeof actual !== "string")
     return [`${name}: no tiene la forma esperada`];
-  const [wanted, found] = [markers(expected), markers(actual)];
-  return wanted.join(" ") === found.join(" ")
+  const [wanted, found] = [expected, actual].map((text) =>
+    markers(text).join(" "),
+  );
+  return wanted === found
     ? [`${name}: el texto es «${actual}» y en Android, «${expected}»`]
-    : [
-        `${name}: los marcadores son «${found.join(" ")}» y en Android, «${wanted.join(" ")}»`,
-      ];
+    : [`${name}: los marcadores son «${found}» y en Android, «${wanted}»`];
 }
