@@ -104,6 +104,16 @@ fn closing_the_session_forgets_which_case_was_open() {
     assert_eq!(cases.len(), 1);
 }
 
+/// Bloquear retira de la memoria la vista que esperaba decisión, sin
+/// aguardar a que la persona vuelva a entrar.
+#[test]
+fn locking_drops_the_view_that_awaited_a_decision() {
+    let (mut desk, _ticket) = draft_under_review();
+    assert!(probe::holds_view(&desk.controller));
+    desk.run(Action::Lock {});
+    assert!(!probe::holds_view(&desk.controller));
+}
+
 /// Dejar sin decidir una entrega recibida desde la lista, sin expediente
 /// abierto, vuelve a la primera página de la lista.
 #[test]

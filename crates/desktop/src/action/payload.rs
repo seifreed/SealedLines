@@ -233,7 +233,6 @@ pub struct Commit {
     pub codes: bool,
     /// Nombre que la interfaz propone para el archivo, si la salida va a
     /// uno. Sin él, el diálogo de guardar no propone ninguno.
-    #[serde(default)]
     pub file: Option<OutputName>,
 }
 impl Commit {
@@ -278,7 +277,6 @@ pub struct Decide {
     pub codes: bool,
     /// Nombre que la interfaz propone para el archivo, si la salida va a
     /// uno. Sin él, el diálogo de guardar no propone ninguno.
-    #[serde(default)]
     pub file: Option<OutputName>,
 }
 impl Decide {
@@ -303,7 +301,6 @@ pub struct Request {
     pub codes: bool,
     /// Nombre que la interfaz propone para el archivo, si la salida va a
     /// uno. Sin él, el diálogo de guardar no propone ninguno.
-    #[serde(default)]
     pub file: Option<OutputName>,
 }
 impl Request {

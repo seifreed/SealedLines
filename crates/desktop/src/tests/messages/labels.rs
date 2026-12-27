@@ -19,6 +19,7 @@ fn label_of_an_unlabelled_case_is_absent_and_its_receipt_is_shortened() {
     assert_eq!(listed[0].id, staged.receipt_id);
     assert!(listed[0].id.starts_with(&listed[0].short_id));
     assert!(listed[0].short_id.len() < listed[0].id.len());
+    assert_eq!(listed[0].short_id.chars().count(), 8);
 }
 
 /// La etiqueta que escribió la persona llega intacta, aunque se parezca al

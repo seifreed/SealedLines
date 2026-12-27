@@ -268,3 +268,11 @@ fn refusal_of_demo_errors() {
         None,
     );
 }
+
+/// El rechazo por tamaño dice el límite en mebibytes enteros.
+#[test]
+fn refusal_of_an_oversized_conversation_says_the_limit_in_mebibytes() {
+    let failure: Failure = ImportError::Size.into();
+    let refusal = serde_json::to_value(failure.refusal).unwrap();
+    assert_eq!(refusal["args"]["max_mebibytes"], 10);
+}
