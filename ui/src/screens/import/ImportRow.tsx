@@ -11,10 +11,13 @@ import { Segments } from "../../components/Segments";
 function numbered(
   format: Format,
   t: Messages["review"]["record"],
-  { record, lines }: ReviewRow,
+  row: ReviewRow,
 ): string {
-  if (lines === null) return format.text(t.plain, { record });
-  const [first, last] = lines;
+  // Números que identifican: se escriben sin separar los millares.
+  const record = String(row.record);
+  if (row.lines === null) return format.text(t.plain, { record });
+  const first = String(row.lines[0]);
+  const last = String(row.lines[1]);
   if (first === last) return format.text(t.line, { record, first });
   return format.text(t.lines, { record, first, last });
 }

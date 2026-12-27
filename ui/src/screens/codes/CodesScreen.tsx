@@ -110,14 +110,21 @@ export function CodesScreen({
     };
   }, [manual, total]);
   if (!frame) return <NoCodes onDone={done} />;
-  const position = format.text(t.position, { current: index + 1, total });
+  const position = format.text(t.position, {
+    current: format.integer(index + 1),
+    total: format.integer(total),
+  });
   return (
     <section className="narrow">
       <p className="eyebrow">
         {format.text(t.eyebrow, { kind: t.kinds[screen.kind] })}
       </p>
       <ScreenTitle>{t.title}</ScreenTitle>
-      <p>{format.plural(t.instructions, total, { bytes: screen.bytes })}</p>
+      <p>
+        {format.plural(t.instructions, total, {
+          bytes: format.integer(screen.bytes),
+        })}
+      </p>
       <CodeImage frame={frame} label={position} />
       <p aria-live={manual ? "polite" : "off"}>{position}</p>
       {total > 1 && (

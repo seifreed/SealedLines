@@ -17,7 +17,7 @@ function DemoFiles({ files }: { files: readonly string[] }) {
       <p>{t.filesNote}</p>
       {files.map((file, index) => (
         <label key={index}>
-          {format.text(t.file, { number: index + 1 })}
+          {format.text(t.file, { number: String(index + 1) })}
           <textarea readOnly value={file} />
         </label>
       ))}
