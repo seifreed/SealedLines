@@ -159,11 +159,11 @@ function parseStrictJson(text) {
 /**
  * Valor de un documento aún sin contrato: tamaño, codificación y JSON estricto, en ese orden.
  * @param {Uint8Array} bytes
- * @param {number} [limit] Tamaño máximo en bytes; por defecto, el de un archivo.
+ * @param {number} limit Tamaño máximo en bytes.
  * @returns {unknown}
  * @throws {VerifyError} `E_SIZE`, `E_ENCODING` o `E_JSON`.
  */
-export function parseDocument(bytes, limit = MAX_FILE) {
+export function parseDocument(bytes, limit) {
   check(bytes.length > 0 && bytes.length <= limit, "E_SIZE");
   return parseStrictJson(decodeUtf8(bytes));
 }
@@ -173,7 +173,7 @@ export function parseDocument(bytes, limit = MAX_FILE) {
  * al recibo se la fija el sobre que los transporta. Cabecera y revelación son comunes.
  * @param {DocumentName} name
  * @param {unknown} value
- * @param {FormatVersion} version
+ * @param {FormatVersion} [version] Versión del sobre que lo transporta; sin ella, la 1.
  * @returns {SchemaName}
  */
 function schemaFor(name, value, version) {
@@ -191,7 +191,7 @@ function schemaFor(name, value, version) {
  * @param {Validators} validators
  * @param {N} name
  * @param {unknown} value
- * @param {FormatVersion} version
+ * @param {FormatVersion} [version]
  * @returns {value is Documents[N]}
  */
 const fulfils = (validators, name, value, version) =>
@@ -221,7 +221,7 @@ const fulfils = (validators, name, value, version) =>
  * @throws {VerifyError} `E_SIZE`, `E_ENCODING`, `E_JSON` o `E_SCHEMA`.
  */
 export function readDocument(validators, name, bytes, options = {}) {
-  const { limit = MAX_FILE, version = 1 } = options;
+  const { limit = MAX_FILE, version } = options;
   const value = parseDocument(bytes, limit);
   // Solo un sobre puede ser una petición: ningún otro contrato admite ese tipo.
   const isRequest = isRecord(value) && value.kind === "request";

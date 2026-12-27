@@ -25,9 +25,9 @@ const verifier = () => createVerifier(loadValidators());
  */
 export async function verifyChain(
   initialBytes,
-  requestBytes = null,
-  grantBytes = null,
-  expectedReceipt = null,
+  requestBytes,
+  grantBytes,
+  expectedReceipt,
 ) {
   return verifier().verifyChain(
     initialBytes,
