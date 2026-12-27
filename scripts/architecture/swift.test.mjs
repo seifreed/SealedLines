@@ -165,6 +165,35 @@ test("un literal de expresión regular no es código, y su comilla no abre un te
   }
 });
 
+test("las cadenas crudas dejan visible lo que viene después de su cierre", () => {
+  assert.deepEqual(
+    factsOf('let a = #"x\\#""#\nstruct Visible {}').types,
+    ["Visible"],
+  );
+});
+
+test("los comentarios de bloque anidados no dejan escapar sus declaraciones", () => {
+  assert.deepEqual(
+    factsOf("/*/* inner */ struct Hidden {} */ struct Visible {}").types,
+    ["Visible"],
+  );
+});
+
+test("un regex al principio de la fuente no se lee como código Swift", () => {
+  assert.deepEqual(factsOf("/Hidden/").names, []);
+});
+
+test("las barras escapadas no exponen el cuerpo de un regex como código", () => {
+  for (const source of [
+    String.raw`let value = /\/Hidden/; struct Visible {}`,
+    String.raw`let value = /Hidden\//; struct Visible {}`,
+  ]) {
+    const facts = factsOf(source);
+    assert.deepEqual(facts.types, ["Visible"], source);
+    assert.deepEqual(facts.names, ["value", "Visible"], source);
+  }
+});
+
 test("una barra que divide no abre un literal de expresión regular", () => {
   for (const source of [
     "let a = width / Theme.scale / 2",

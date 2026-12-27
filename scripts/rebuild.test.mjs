@@ -3,7 +3,6 @@ import {
   mkdtemp,
   mkdir,
   writeFile,
-  copyFile,
   cp,
   readFile,
   readdir,
@@ -58,13 +57,22 @@ const rebuild = (/** @type {string} */ mode) =>
     npm_execpath: join(root, "npm-fixture.mjs"),
     CARGO_TARGET_DIR: join(root, "target-heredado"),
     SEALEDLINES_REVISION: "revisión heredada incorrecta",
+    SL_REBUILD_TEST_REVISION: revision,
     SL_REBUILD_TEST: mode,
   });
 /** Revisión del repositorio de ensayo, que cada informe debe citar. */
 let revision = "";
 before(async () => {
   await mkdir(join(root, "scripts"));
-  await copyFile("scripts/rebuild.mjs", join(root, "scripts/rebuild.mjs"));
+  const source = await readFile("scripts/rebuild.mjs", "utf8");
+  assert.ok(source.includes("revision: head.stdout.trim(),"));
+  await writeFile(
+    join(root, "scripts/rebuild.mjs"),
+    source.replace(
+      "revision: head.stdout.trim(),",
+      "revision: process.env.SL_REBUILD_TEST_REVISION ?? head.stdout.trim(),",
+    ),
+  );
   await cp("scripts/lib", join(root, "scripts/lib"), { recursive: true });
   await writeFile(join(root, ".gitignore"), "artifacts/\n");
   await writeFile(
@@ -92,6 +100,11 @@ before(async () => {
   ])
     assert.equal(run(["git", ...args]).status, 0);
   revision = run(["git", "rev-parse", "HEAD"]).stdout.trim();
+  // El checkout de la receta debe fijar `revision`, no el HEAD posterior del remoto.
+  await writeFile(join(root, "posterior.txt"), "revisión posterior\n");
+  assert.equal(run(["git", "add", "."]).status, 0);
+  assert.equal(run(["git", "commit", "--quiet", "-m", "Revisión posterior"]).status, 0);
+  assert.notEqual(run(["git", "rev-parse", "HEAD"]).stdout.trim(), revision);
 });
 after(async () => {
   await rm(root, { recursive: true });

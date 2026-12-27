@@ -268,6 +268,20 @@ test("la orden suma los informes de todos los dispositivos, con espacios en el n
   });
 });
 
+test("la orden ordena informes por unidades de código aunque el disco use orden Unicode", async () => {
+  const privateUse = "\uE000";
+  const astral = "\u{10000}";
+  const path = await results("orden-unicode", {
+    [`TEST-${privateUse}.xml`]: report([testCase("LabelsTest", "privateUse")]),
+    [`TEST-${astral}.xml`]: report([testCase("LabelsTest", "astral")]),
+  });
+
+  assert.deepEqual(
+    (await readResults(path)).map(({ name }) => name),
+    [`${PACKAGE}.LabelsTest.astral`, `${PACKAGE}.LabelsTest.privateUse`],
+  );
+});
+
 test("la orden termina con 1 sin resultados, con la carpeta ausente o con las pruebas de cámara omitidas", async () => {
   const none =
     "Las pruebas en dispositivo no dejaron ninguna prueba ejecutada.";

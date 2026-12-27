@@ -117,6 +117,21 @@ test("los nombres npm se resuelven subiendo por los node_modules anidados", () =
   assert.equal(resolveNpm(packages, "node_modules/a", "ausente"), null);
 });
 
+test("npm resuelve una dependencia en el node_modules de un paquete antecesor", () => {
+  const packages = {
+    "node_modules/a/node_modules/b/node_modules/c": {},
+    "node_modules/a/node_modules/b/node_modules/shared": {},
+  };
+  assert.equal(
+    resolveNpm(
+      packages,
+      "node_modules/a/node_modules/b/node_modules/c",
+      "shared",
+    ),
+    "node_modules/a/node_modules/b/node_modules/shared",
+  );
+});
+
 test("repositorio y proveedor de avisos de un paquete npm", () => {
   assert.equal(upstreamOf({}), null);
   assert.equal(

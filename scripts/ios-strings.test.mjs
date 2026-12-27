@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { androidResources } from "./ios-strings-android.mjs";
 import {
   differences,
@@ -16,6 +17,7 @@ import {
 } from "./ios-strings-catalog.mjs";
 import { LOCALIZABLE, main } from "./ios-strings.mjs";
 import { at } from "./testing.mjs";
+import { run } from "./lib/process.mjs";
 
 /** @import { Language } from "./ios-strings-android.mjs" */
 
@@ -386,4 +388,15 @@ test("la orden escribe los catálogos, los da por buenos y falla cuando dejan de
 test("los catálogos del repositorio son los que se derivan de Android", async (t) => {
   t.mock.method(console, "log", () => {});
   assert.equal(await main([]), 0);
+});
+
+test("la orden CLI analiza solo los argumentos del usuario", () => {
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const script = fileURLToPath(new URL("./ios-strings.mjs", import.meta.url));
+  const result = run(process.execPath, [script, "--otra"], {
+    cwd: root,
+    timeout: 5000,
+  });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /Uso: ios-strings\.mjs \[--write\]/);
 });

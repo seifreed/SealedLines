@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
   buildBom,
@@ -29,6 +32,7 @@ import {
   web,
 } from "./inventory/provenance.mjs";
 import { present } from "./testing.mjs";
+import { treeHash } from "./inventory/tree.mjs";
 
 // Todo el material es sintético: nombres, direcciones y huellas inventados para la prueba.
 const HASH = "a".repeat(64);
@@ -145,6 +149,44 @@ test("el proyecto declara el correo de contacto de su primer autor", () => {
     projectIdentity({ authors: ["Ana"], repository: REPOSITORY }),
     provenance(["Ana"], REPOSITORY),
   );
+});
+
+test("añadir el contacto conserva a los coautores del producto", () => {
+  assert.deepEqual(
+    projectIdentity({
+      authors: [
+        "Ana Ficticia <ana@example.invalid>",
+        "Luis Sintético <luis@example.invalid>",
+        "Equipo Prueba",
+      ],
+      repository: REPOSITORY,
+    }).authors,
+    [
+      { name: "Ana Ficticia", email: "ana@example.invalid" },
+      { name: "Luis Sintético" },
+      { name: "Equipo Prueba" },
+    ],
+  );
+});
+
+test("la huella del árbol no depende del orden de creación de los archivos", async () => {
+  const root = await mkdtemp(join(tmpdir(), "inventory-tree-test-"));
+  try {
+    const first = join(root, "first");
+    const second = join(root, "second");
+    await mkdir(first);
+    await mkdir(second);
+    for (const [directory, names] of [
+      [first, ["z.txt", "a.txt", "middle.txt"]],
+      [second, ["middle.txt", "a.txt", "z.txt"]],
+    ])
+      for (const name of names)
+        await writeFile(join(directory, name), `contenido ${name}\n`);
+
+    assert.deepEqual(await treeHash(first), await treeHash(second));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test("cada paquete queda en la fase más temprana en la que interviene", () => {

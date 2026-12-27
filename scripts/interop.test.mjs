@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,6 +25,7 @@ import {
   writeEnvelopes,
 } from "./interop/issuer.mjs";
 import { createReader, openDelivery } from "./interop/reader.mjs";
+import { sdJwt } from "./interop/sdjwt.mjs";
 
 /** @import { Line } from "../verify/types.mjs" */
 
@@ -57,6 +59,13 @@ const visible = (lines) =>
 test("las posiciones se nombran con tres dígitos", () => {
   assert.equal(slotName(1), "m001");
   assert.equal(slotName(16), "m016");
+});
+
+test("el hasher SD-JWT conserva los bytes de una Uint8Array", async () => {
+  const bytes = new Uint8Array([0, 1, 127, 128, 255]);
+  const actual = await sdJwt({}).userConfig.hasher(bytes, "sha-256");
+  const expected = createHash("sha256").update(bytes).digest();
+  assert.deepEqual(Buffer.from(actual), expected);
 });
 
 test("el identificador del recibo solo depende del JWT emisor", () => {

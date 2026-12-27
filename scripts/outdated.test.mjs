@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { run } from "./lib/process.mjs";
@@ -112,6 +119,42 @@ function withoutRegistry(args) {
   });
 }
 
+/** Fake npm executables with the same argument contract on both platforms. */
+async function withFakeNpm(root, check) {
+  const bin = join(root, "bin");
+  const calls = join(root, "npm-calls.txt");
+  await mkdir(bin);
+  const npm = join(bin, process.platform === "win32" ? "npm.cmd" : "npm");
+  if (process.platform === "win32")
+    await writeFile(
+      npm,
+      '@echo off\r\necho %*>>"%SEALED_NPM_LOG%"\r\necho {}\r\n',
+    );
+  else {
+    await writeFile(
+      npm,
+      '#!/bin/sh\nprintf "%s\\n" "$*" >> "$SEALED_NPM_LOG"\nprintf "{}\\n"\n',
+    );
+    await chmod(npm, 0o755);
+  }
+
+  const cwd = process.cwd();
+  const oldPath = process.env.PATH;
+  const oldLog = process.env.SEALED_NPM_LOG;
+  try {
+    process.chdir(root);
+    process.env.PATH = `${bin}${delimiter}${oldPath ?? ""}`;
+    process.env.SEALED_NPM_LOG = calls;
+    await check(calls);
+  } finally {
+    process.chdir(cwd);
+    if (oldPath === undefined) delete process.env.PATH;
+    else process.env.PATH = oldPath;
+    if (oldLog === undefined) delete process.env.SEALED_NPM_LOG;
+    else process.env.SEALED_NPM_LOG = oldLog;
+  }
+}
+
 /**
  * Líneas escritas, con el código de sistema del rechazo de conexión sustituido: lo demás es fijo.
  * @param {string} text
@@ -141,4 +184,46 @@ test("sin registro el informe avisa de la consulta fallida y no da nada por al d
   assert.equal(result.status, 0);
   assert.deepEqual(written(result.stdout), UNCHECKED);
   assert.equal(result.stderr, "");
+});
+
+test("un informe limpio devuelve 0 y ejecuta npm con el shell de la plataforma", async () => {
+  await withManifests(
+    {
+      ".": {
+        dependencies: { ajv: "8.20.0" },
+        devDependencies: { vite: "8.4.5" },
+      },
+      verify: { dependencies: { ajv: "8.20.0" } },
+      lint: LINT,
+    },
+    (root) =>
+      withFakeNpm(root, async (log) => {
+        const { log: oldConsoleLog, error: oldConsoleError } = console;
+        /** @type {string[]} */
+        const out = [];
+        /** @type {string[]} */
+        const err = [];
+        try {
+          console.log = (/** @type {unknown} */ line) =>
+            void out.push(String(line));
+          console.error = (/** @type {unknown} */ line) =>
+            void err.push(String(line));
+
+          assert.equal(await main(["--report"]), 0);
+          assert.deepEqual(out, [
+            "Dependencias de npm: ninguna versión más nueva publicada.",
+          ]);
+          assert.deepEqual(err, []);
+          assert.deepEqual(
+            (await readFile(log, "utf8")).trim().split(/\r?\n/),
+            ["outdated --json", "outdated --json", "outdated --json"],
+          );
+        } finally {
+          Object.assign(console, {
+            log: oldConsoleLog,
+            error: oldConsoleError,
+          });
+        }
+      }),
+  );
 });
