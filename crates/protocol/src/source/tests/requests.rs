@@ -175,10 +175,8 @@ fn delivery_reusing_the_request_of_another_position_changes_nothing() {
     // entrega que entrase cambiaría el expediente.
     let before = viewer.snapshot().unwrap();
     // La fuente no firma por la vía pública una posición como respuesta a
-    // la petición de otra: se firma por dentro.
-    let conflict = source
-        .delivery(&[1], Some(&request_id(&request_two)))
-        .unwrap();
+    // la petición de otra: se firma aparte.
+    let conflict = signed_delivery(&source, &[1], Some(&request_id(&request_two)));
     assert_eq!(viewer.incorporate(&conflict), Err(Error::RequestMismatch));
     assert_eq!(*viewer.snapshot().unwrap(), *before);
 }

@@ -101,6 +101,47 @@ fn sign_as(source: &SourceCase, typ: &str, payload: &Value) -> String {
     .unwrap()
 }
 
+/// Entrega de esas posiciones del recibo de `source`, firmada con su clave
+/// y, si se da, como respuesta a esa petición. Es lo que la vía pública no
+/// deja pedir (una segunda entrega inicial, una ampliación con el
+/// identificador que se quiera), hecho con lo que el expediente guarda: su
+/// emisión completa, su clave y el sobre de su entrega inicial.
+fn signed_delivery(source: &SourceCase, slots: &[u16], request_id: Option<&str>) -> Vec<u8> {
+    let stored = stored(source);
+    let full = stored["full"].as_str().unwrap().trim_end_matches('~');
+    let mut parts = full.split('~');
+    let receipt = parts.next().unwrap();
+    let names: Vec<String> = slots.iter().map(|slot| format!("m{slot:03}")).collect();
+    let disclosed: String = parts
+        .filter(|disclosure| {
+            let bytes = BASE64_URL_SAFE_NO_PAD.decode(disclosure).unwrap();
+            let content: Value = serde_json::from_slice(&bytes).unwrap();
+            names.iter().any(|name| content[1] == name.as_str())
+        })
+        .map(|disclosure| format!("{disclosure}~"))
+        .collect();
+    let initial: Value = serde_json::from_slice(source.retry_export(None).unwrap()).unwrap();
+    let kind = if request_id.is_some() {
+        "grant"
+    } else {
+        "initial"
+    };
+    let mut delivery = json!({
+        "v": initial["v"],
+        "kind": kind,
+        "receiptId": source.receipt_id(),
+        "slots": slots,
+        "presentation": format!("{receipt}~{disclosed}"),
+    });
+    let mut envelope = json!({"v": initial["v"], "kind": kind});
+    match request_id {
+        Some(id) => delivery["requestId"] = id.into(),
+        None => envelope["key"] = initial["key"].clone(),
+    }
+    envelope["delivery"] = sign_as(source, "sealedlines-delivery+jwt", &delivery).into();
+    serde_json::to_vec(&envelope).unwrap()
+}
+
 /// Clave pública de la fuente, como viaja en el sobre de su entrega inicial.
 fn key_of(initial: &[u8]) -> Value {
     let envelope: Value = serde_json::from_slice(initial).unwrap();

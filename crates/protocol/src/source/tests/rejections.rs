@@ -127,8 +127,8 @@ fn preview_of_another_case_is_stale_and_signs_nothing() {
 fn second_initial_delivery_of_the_same_receipt_is_not_incorporated() {
     let (source, mut viewer, _) = delivered(3, &[3]);
     // Una segunda entrega inicial del mismo recibo no sale por la vía
-    // pública, que la rechaza al pedir la vista: se firma por dentro.
-    let second = source.delivery(&[1, 3], None).unwrap();
+    // pública, que la rechaza al pedir la vista: se firma aparte.
+    let second = signed_delivery(&source, &[1, 3], None);
     let before = viewer.visible_lines();
     let (result, events) = capture(|| viewer.incorporate(&second));
     assert_eq!(result, Err(Error::ReceiptConflict));
@@ -156,7 +156,7 @@ fn verified_initial_delivery_is_held_only_by_the_case_it_opened() {
     assert_eq!(result, Ok(()));
     assert!(events.is_empty(), "{events:?}");
     // Tampoco aquí hay vía pública para la segunda entrega inicial.
-    let second = source.delivery(&[1, 3], None).unwrap();
+    let second = signed_delivery(&source, &[1, 3], None);
     let (result, events) = held(&second);
     assert_eq!(result, Err(Error::ReceiptConflict));
     assert_eq!(events.len(), 1);

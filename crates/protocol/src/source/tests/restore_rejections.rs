@@ -116,9 +116,8 @@ fn stored_grant_signed_with_another_key_is_rejected() {
     let (source, id, _) = granted_source();
     let (stranger, _, _) = delivered(3, &[3]);
     // La ampliación de otro expediente para esta misma petición no sale por
-    // la vía pública, que no deja elegir el identificador: se firma por
-    // dentro.
-    let foreign = stranger.delivery(&[2], Some(&id)).unwrap();
+    // la vía pública, que no deja elegir el identificador: se firma aparte.
+    let foreign = signed_delivery(&stranger, &[2], Some(&id));
     let bytes = damaged(&source, |s| s["grants"][&id] = text(&foreign));
     assert_restore_fails(&bytes, "grant_verify", Error::Signature);
 }

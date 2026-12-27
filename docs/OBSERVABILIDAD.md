@@ -135,7 +135,7 @@ Las pruebas `log_never_leaks_paths_phrases_text_labels_or_identifiers`, `log_ful
 
 ## Métricas y trazas distribuidas
 
-No se implementan y no hacen falta: es una aplicación de escritorio de un solo proceso, sin red, sin servicios y sin nadie que recoja series temporales. Exportar métricas exigiría un destino que el producto prohíbe. Las necesidades reales quedan cubiertas por `duration_ms` en cada operación y en los pasos costosos (abrir el almacén, migrar, emitir, verificar) y por los contadores de `health()`. OpenTelemetry y W3C Trace Context no aportan valor sin un segundo proceso al que propagar el contexto.
+No se implementan y no hacen falta: es una aplicación de escritorio de un solo proceso, sin red, sin servicios y sin nadie que recoja series temporales. Exportar métricas exigiría un destino que el producto prohíbe. Las necesidades reales quedan cubiertas por `duration_ms` en cada operación y en los pasos costosos (abrir el almacén, migrar, emitir, verificar) y por la cuenta de lo perdido que da el guardián del registro (`health()`). OpenTelemetry y W3C Trace Context no aportan valor sin un segundo proceso al que propagar el contexto.
 
 ## Catálogo de eventos
 
