@@ -164,6 +164,30 @@ it("lectura: solo se pide el anterior si existe y sigue privado; el identificado
   expect(field.value).toBe("");
 });
 
+it("lectura: sin ningún hueco a la vista se sigue pudiendo pedir el anterior a un mensaje visible", async () => {
+  const { user } = await show(
+    open({
+      type: "case",
+      case: caseOf({
+        lines: [revealed(4, "A", "Cuarto ficticio")],
+        requestable: [],
+        previous: [{ position: 4, status: "eligible", request: 3 }],
+      }),
+    }),
+  );
+  await screen.findByText("Cuarto ficticio");
+  expect(
+    screen.queryByRole("button", { name: "Pedir este mensaje" }),
+  ).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Pedir el anterior" }));
+  await user.click(screen.getByRole("button", { name: "Confirmar" }));
+  await waitFor(() =>
+    expect(requested()).toEqual([
+      { type: "request", position: 3, file: "solicitud" },
+    ]),
+  );
+});
+
 it("una discrepancia pausa peticiones, ampliaciones y lecturas, y se anuncia como alerta", async () => {
   await show(
     open({
