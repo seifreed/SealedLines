@@ -208,6 +208,20 @@ test("C2: el nombre de una lista no vale para una copia local ni de un repositor
     ),
     ["sealedlines -> tauri-plugin (git+https://example.invalid/plugin)"],
   );
+  // Llamarse como un crate del área de trabajo tampoco vale si viene de otro sitio.
+  const copy = "git+https://example.invalid/protocol";
+  assert.deepEqual(
+    onlyFailure(
+      changing("sealedlines-app", (entry) => ({
+        ...entry,
+        dependencies: entry.dependencies.map((d) =>
+          d.name === "sealedlines-protocol" ? { ...d, source: copy } : d,
+        ),
+      })),
+      name,
+    ),
+    [`sealedlines-app -> sealedlines-protocol (${copy})`],
+  );
 });
 
 test("C5: testing solo se activa desde dev-dependencies y nunca por omisión", () => {

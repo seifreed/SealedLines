@@ -205,6 +205,18 @@ test("las listas no guardan permisos que ninguna fuente de la aplicación usa", 
   assert.deepEqual(unusedAllowed(sources), []);
 });
 
+// Cada permiso de las listas lo usa alguna fuente (prueba anterior) y ninguna fuente usa lo que
+// no está: quitar un nombre de una lista, o un módulo de los que una capa importa, incumple aquí.
+test("las fuentes de verdad de la aplicación cumplen todas las medidas de capas", async () => {
+  const sources = await readSwiftSources(ROOT);
+  assert.deepEqual(
+    layerMeasures(sources).flatMap(({ name, findings }) =>
+      findings.map((finding) => `${name}: ${finding}`),
+    ),
+    [],
+  );
+});
+
 test("cada lista de permisos va en orden alfabético y sin repetir", () => {
   for (const [layer, { allows }] of LAYERS)
     for (const [kind, names] of Object.entries(allows ?? {}))
