@@ -191,12 +191,11 @@ Cómo se midió, y sus límites:
 
 ### Auditoría 15: M04–M33
 
-Sobre `926239085a71b6fc57436b642443f0aef1fdb193`, la suite base pasó **378 pruebas en 42 suites**. De las 30 variantes propuestas, **14 murieron, 15 sobrevivieron y M15 no aplica**: `Format.swift` ya no admite la conversión `i`. Los supervivientes son resultados observados, no equivalencias demostradas:
+Sobre `926239085a71b6fc57436b642443f0aef1fdb193`, la suite base pasó **378 pruebas en 42 suites**. De las 30 variantes propuestas, **15 murieron, 14 sobrevivieron y M15 no aplica**: `Format.swift` ya no admite la conversión `i`. Los supervivientes son resultados observados, no equivalencias demostradas:
 
 | Id | Cambio que sobrevivió | Límite que deja visible |
 | --- | --- | --- |
 | M10 | Reordenar las cláusulas de `CameraGate` | La suite no distingue el orden. |
-| M16 | El cierre por omisión de `LocalClipboard` ignora las opciones y llama `setItems(items, options: [:])` | **Pendiente de investigación:** las pruebas no observan las opciones del portapapeles; esta medición no determina el efecto de omitirlas. |
 | M17 | Quitar la preferencia por la coincidencia exacta al ordenar idiomas | Los casos probados conservan la coincidencia exacta en primer lugar. |
 | M20 | Quitar `.isHeader` | La suite no distingue el cambio de tratamiento del encabezado. |
 | M21 | Quitar `.speechSpellsOutCharacters()` | La suite no comprueba esa indicación de voz. |
@@ -209,7 +208,7 @@ Sobre `926239085a71b6fc57436b642443f0aef1fdb193`, la suite base pasó **378 prue
 | M28 | Quitar `.accessibilityHidden(true)` de `HomeView` | La suite no distingue el cambio de exposición accesible. |
 | M29–M31 | Intercambiar ancho y alto en `CoreEngine`, `Presenter` y `Shell` | Las pruebas no usan tramas no cuadradas en esos límites; la cámara real sí las entrega. |
 
-M16 queda pendiente de investigación; M27 deja sin probar la restricción del selector y M29–M31 dejan sin probar tramas no cuadradas. No se declaran cerradas por esta medición. M08 y M09 se cuentan como muertas tras repetir la suite parcial y confirmar sus traps; los intentos de M11 fueron interrumpidos y no se cuentan. M16 y M21 se volvieron a ejecutar con variantes que compilan y cumplen `swift-format`; M23 y M27 se anclaron a los bloques reales de este HEAD. La evidencia detallada está en `planning/mutacion/ios/auditoria15-m04-m33-92623908.jsonl` y sus diagnósticos vecinos. La campaña usó un simulador iOS 26.5, no hardware físico.
+M16 reveló una brecha de prueba: la variante que descarta `localOnly` sobrevivía porque el doble anterior comprobaba los argumentos antes del enlace por omisión a UIKit. `LocalClipboard` ahora recibe un `PasteboardWriting`, implementado por `UIPasteboard`; la prueba verifica la misma llamada `setItems(_:options:)` que usa producción. Al repetir la variante con `options: [:]`, `copiedTextIsOnePlainTextItemThatStaysOnThisDevice` falla en las dos aserciones de privacidad. M27 deja sin probar la restricción del selector y M29–M31 dejan sin probar tramas no cuadradas; siguen como supervivientes observados y no se declaran cerrados. M08 y M09 se cuentan como muertas tras repetir la suite parcial y confirmar sus traps; los intentos de M11 fueron interrumpidos y no se cuentan. M21 se volvió a ejecutar con una variante que compila y cumple `swift-format`; M23 y M27 se anclaron a los bloques reales de este HEAD. La suite base volvió a pasar **378/42** en el simulador iOS 26.5. La evidencia detallada está en `planning/mutacion/ios/auditoria15-m04-m33-92623908.jsonl` y sus diagnósticos vecinos. No se probó en hardware físico ni se observó una transferencia Handoff real.
 
 ## Lo que encontró
 

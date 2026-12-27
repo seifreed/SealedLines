@@ -1,22 +1,24 @@
 import UIKit
 import UniformTypeIdentifiers
 
+@MainActor
+protocol PasteboardWriting {
+    func setItems(_ items: [[String: Any]], options: [UIPasteboard.OptionsKey: Any])
+}
+
+extension UIPasteboard: PasteboardWriting {}
+
 /// El portapapeles del sistema, solo en este dispositivo: lo copiado es texto
 /// plano y se marca para que el portapapeles universal no lo lleve a los demás
 /// equipos de la persona.
 struct LocalClipboard: Clipboard {
-    /// Pone unos elementos en un portapapeles, con sus opciones.
-    typealias Put = @MainActor (_ items: [[String: Any]], _ options: [UIPasteboard.OptionsKey: Any]) -> Void
+    private let pasteboard: any PasteboardWriting
 
-    private let put: Put
-
-    /// - Parameter put: por omisión, el portapapeles general del sistema. Es
-    ///   su método tal cual, sin nada en medio que pueda dejarse una opción.
-    init(put: @escaping Put = UIPasteboard.general.setItems(_:options:)) {
-        self.put = put
+    init(pasteboard: any PasteboardWriting = UIPasteboard.general) {
+        self.pasteboard = pasteboard
     }
 
     func copy(_ text: String) {
-        put([[UTType.utf8PlainText.identifier: text]], [.localOnly: true])
+        pasteboard.setItems([[UTType.utf8PlainText.identifier: text]], options: [.localOnly: true])
     }
 }

@@ -150,8 +150,12 @@ struct PlatformTests {
 
     /// Lo que se le pide a un portapapeles.
     @MainActor
-    final class Written {
+    final class Written: PasteboardWriting {
         var calls: [(items: [[String: Any]], options: [UIPasteboard.OptionsKey: Any])] = []
+
+        func setItems(_ items: [[String: Any]], options: [UIPasteboard.OptionsKey: Any]) {
+            calls.append((items, options))
+        }
     }
 
     /// La invariante: lo copiado no sale de este dispositivo. Sin
@@ -160,7 +164,7 @@ struct PlatformTests {
     @Test func copiedTextIsOnePlainTextItemThatStaysOnThisDevice() throws {
         let written = Written()
 
-        LocalClipboard(put: { written.calls.append(($0, $1)) }).copy("abc[U+202E]dcba")
+        LocalClipboard(pasteboard: written).copy("abc[U+202E]dcba")
 
         #expect(written.calls.count == 1)
         let call = try #require(written.calls.first)
