@@ -8,7 +8,8 @@ use super::{
     ports::{Clock, Exchange, SourceStore, ViewerStore},
 };
 use sealedlines_protocol::{
-    Error, FrozenLine, ImportResult, SourceCase, SourcePreview, ViewerCase, verify_initial,
+    Envelope, Error, FrozenLine, ImportResult, SourceCase, SourcePreview, ViewerCase,
+    verify_initial_envelope,
 };
 
 /// Firma el recibo de un borrador y prepara la vista de lo que verá el
@@ -105,16 +106,18 @@ fn require_free_label(store: &dyn SourceStore, label: &str) -> Result<(), AppErr
 
 /// Incorpora una entrega inicial al almacén del lector: abre el expediente
 /// o, si ya existe, comprueba que es la misma entrega. Dice si lo abrió o ya
-/// estaba incorporada, y devuelve el expediente como queda.
+/// estaba incorporada, y devuelve el expediente como queda. La entrega se
+/// verifica una vez: el expediente que ya existe dice si es la suya sin
+/// verificarla de nuevo.
 pub(crate) fn accept_initial(
     store: &mut dyn ViewerStore,
-    bytes: &[u8],
+    envelope: &Envelope,
 ) -> Result<Outcome<ViewerCase, ImportResult>, AppError> {
-    let verified = verify_initial(bytes)?;
+    let verified = verify_initial_envelope(envelope)?;
     let (case, result) = if store.contains_case(verified.receipt_id())? {
-        let mut case = store.load_viewer(verified.receipt_id())?;
-        let result = case.incorporate(bytes)?;
-        (case, result)
+        let case = store.load_viewer(verified.receipt_id())?;
+        case.holds_initial(&verified)?;
+        (case, ImportResult::AlreadyApplied)
     } else {
         (ViewerCase::open(verified), ImportResult::Applied)
     };
@@ -124,7 +127,7 @@ pub(crate) fn accept_initial(
         target: LOG_TARGET,
         event_name = "delivery.accept_initial",
         result = result.token(),
-        bytes = bytes.len(),
+        bytes = envelope.bytes().len(),
         "Entrega inicial incorporada y guardada"
     );
     Ok(Outcome { case, result })

@@ -173,3 +173,44 @@ fn exchange_is_closed_only_while_the_comparison_differs() {
     compare_receipt(&mut desk.viewer, &id, &id).unwrap();
     assert_eq!(check_exchange(&desk.viewer, &id), Ok(()));
 }
+
+/// Almacén que no deja listar: cada página falla a su manera.
+struct Unlistable;
+impl crate::ports::CaseIndex for Unlistable {
+    fn list_cases(&self, page: usize) -> Result<Vec<crate::ports::CaseEntry>, VaultError> {
+        Err(if page == 0 {
+            VaultError::Open
+        } else {
+            VaultError::Locked
+        })
+    }
+    fn contains_case(&self, _id: &str) -> Result<bool, VaultError> {
+        Err(VaultError::Open)
+    }
+    fn delete_case(&mut self, _id: &str) -> Result<(), VaultError> {
+        Err(VaultError::Open)
+    }
+    fn reserved(&self, _id: &str, _operation: &OperationId) -> Result<Vec<u8>, VaultError> {
+        Err(VaultError::Open)
+    }
+    fn mark_written(&mut self, _id: &str, _operation: &OperationId) -> Result<(), VaultError> {
+        Err(VaultError::Open)
+    }
+    fn outputs(&self, _id: &str) -> Result<Vec<crate::ReservedOutput>, VaultError> {
+        Err(VaultError::Open)
+    }
+}
+
+/// La página pedida se lee antes de mirar si hay otra detrás: si no se
+/// puede leer, el fallo es el suyo y no el de la siguiente.
+#[test]
+fn case_list_fails_with_the_failure_of_the_page_that_was_asked() {
+    assert_eq!(
+        list_page(&Unlistable, 0),
+        Err(AppError::Vault(VaultError::Open))
+    );
+    assert_eq!(
+        list_page(&Unlistable, 1),
+        Err(AppError::Vault(VaultError::Locked))
+    );
+}

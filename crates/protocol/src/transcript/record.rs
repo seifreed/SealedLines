@@ -1,7 +1,7 @@
 //! Registros de una conversación importada: de dónde viene, en qué orden
 //! están sus fechas y qué hay que avisar de cada mensaje.
 use super::{calendar, markers};
-use crate::line::text_fits;
+use crate::line::text_is_message;
 
 /// Aplicación y plataforma que exportó la conversación.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,8 +100,7 @@ impl Record {
     pub fn is_barrier(&self) -> bool {
         self.barred
             || self.label.is_none()
-            || self.text.trim().is_empty()
-            || !text_fits(&self.text)
+            || !text_is_message(&self.text)
             || markers::is_barrier(&self.text)
     }
 }

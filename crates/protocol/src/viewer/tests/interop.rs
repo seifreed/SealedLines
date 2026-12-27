@@ -28,7 +28,7 @@ fn interop_cross_platform() {
         // expediente queda como lo deja la aplicación, no a medias.
         request_as_in(&mut case, &request);
         let request = read_document(Document::Envelope, &request).unwrap();
-        assert_eq!(request["receiptId"], case.receipt_id);
+        assert_eq!(request["receiptId"], case.receipt_id());
         assert_eq!(request["slot"], 2);
         assert_eq!(case.incorporate(&grant), Ok(ImportResult::Applied));
         assert!(matches!(
@@ -59,7 +59,7 @@ fn interop_v2_cross_platform() {
     assert_eq!(before.len(), 1);
     request_as_in(&mut case, &request);
     let request = read_document(Document::Envelope, &request).unwrap();
-    assert_eq!(request["receiptId"], case.receipt_id);
+    assert_eq!(request["receiptId"], case.receipt_id());
     let slot = position(&request["slot"]);
     assert_eq!(slot + 1, before[0]);
     assert_eq!(case.incorporate(&grant), Ok(ImportResult::Applied));

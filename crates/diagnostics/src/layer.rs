@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fmt::{self, Write as _};
 use std::io;
 use std::sync::{Arc, Mutex};
@@ -15,7 +15,7 @@ use tracing_subscriber::layer::{Context, Layer};
 use tracing_subscriber::registry::LookupSpan;
 
 use crate::sanitize::{safe_value, sanitize_text};
-use crate::{Config, Format, LOG_TARGET, SERVICE, WriteFn, count_suppressed, count_write_failure};
+use crate::{Config, Format, LOG_TARGET, Monitor, SERVICE, WriteFn};
 
 /// Un destino de escritura con su formato.
 #[derive(Clone)]
@@ -37,9 +37,29 @@ impl Sink {
     }
 }
 
+/// Lo que el límite de ráfaga recuerda de un punto de emisión.
+#[derive(Default)]
 struct Window {
-    started: Instant,
-    seen: u32,
+    /// Instante de cada evento admitido en el último segundo, en orden.
+    admitted: VecDeque<Instant>,
+    /// Eventos descartados que aún no se han anunciado.
+    dropped: u32,
+}
+
+impl Window {
+    /// Olvida los eventos admitidos hace un segundo o más: ya no cuentan.
+    fn expire(&mut self, now: Instant) {
+        let expired = self
+            .admitted
+            .iter()
+            .take_while(|admitted| now.duration_since(**admitted) >= BURST_WINDOW)
+            .count();
+        self.admitted.drain(..expired);
+    }
+    /// Caben más eventos en el segundo que acaba en `now`.
+    fn has_room(&self, burst: u32) -> bool {
+        u32::try_from(self.admitted.len()).is_ok_and(|admitted| admitted < burst)
+    }
 }
 
 struct Limiter {
@@ -61,7 +81,9 @@ fn is_own(target: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with("::") || rest.starts_with('_'))
 }
 
-/// Ventana en la que se cuenta la ráfaga de cada punto de emisión.
+/// Ventana en la que se cuenta la ráfaga de cada punto de emisión. Es
+/// deslizante: en ningún intervalo de esta duración, empiece cuando empiece,
+/// se admiten más eventos de un punto que su límite.
 const BURST_WINDOW: Duration = Duration::from_secs(1);
 
 /// Convierte eventos y operaciones `tracing` en líneas normalizadas y seguras.
@@ -72,6 +94,8 @@ pub struct DiagnosticsLayer {
     limiter: Mutex<Limiter>,
     /// Reloj monótono con el que se miden ventanas y duraciones.
     clock: Clock,
+    /// Cuenta de lo que este registro pierde: es suya y de nadie más.
+    monitor: Monitor,
 }
 
 /// Lectura del reloj monótono, con el que se miden ventanas y duraciones. La
@@ -124,7 +148,9 @@ impl Visit for Collector<'_> {
 }
 
 fn component(target: &str) -> &str {
-    target.rsplit("::").next().unwrap_or(target)
+    target
+        .rsplit_once("::")
+        .map_or(target, |(_, component)| component)
 }
 
 impl DiagnosticsLayer {
@@ -135,6 +161,23 @@ impl DiagnosticsLayer {
 
     /// Como [`Self::new`], con el reloj que se le dé.
     pub fn with_clock(sinks: Vec<Sink>, config: &Config, clock: Clock) -> Self {
+        Self::monitored(sinks, config, clock, Monitor::default())
+    }
+
+    /// Lo que esta capa lleva perdido, para consultarlo cuando ya esté
+    /// instalada y no se tenga a mano.
+    pub fn monitor(&self) -> Monitor {
+        self.monitor.clone()
+    }
+
+    /// Capa que anota lo que pierde en `monitor`, que ya cuenta lo que
+    /// pierden sus destinos.
+    pub(crate) fn monitored(
+        sinks: Vec<Sink>,
+        config: &Config,
+        clock: Clock,
+        monitor: Monitor,
+    ) -> Self {
         Self {
             sinks,
             environment: config.environment,
@@ -144,42 +187,57 @@ impl DiagnosticsLayer {
                 swept: clock(),
             }),
             clock,
+            monitor,
         }
     }
 
-    /// Límite de ráfaga por punto de emisión. Devuelve si el evento se admite y
-    /// cuántos eventos descartados quedan por notificar, de cualquier punto.
-    fn admit(&self, callsite: Identifier) -> (bool, u32) {
+    /// Límite de ráfaga por punto de emisión, sea un evento o el cierre de
+    /// una operación. Anuncia antes los descartes que estuvieran pendientes,
+    /// de cualquier punto, y dice si este se admite.
+    fn admit(&self, callsite: Identifier) -> bool {
+        let (admitted, dropped) = self.count(callsite);
+        if dropped > 0 {
+            self.notify_suppressed(dropped);
+        }
+        admitted
+    }
+
+    /// Cuenta un evento de `callsite`. Devuelve si se admite y cuántos
+    /// eventos descartados quedan por notificar, de cualquier punto.
+    fn count(&self, callsite: Identifier) -> (bool, u32) {
         let now = (self.clock)();
         // Un candado envenenado no debe detener la aplicación: se sigue usando.
         let mut limiter = self.limiter.lock().unwrap_or_else(|e| e.into_inner());
         let mut dropped = 0;
-        // Una vez por ventana se recogen las ventanas vencidas, para que un
-        // descarte se notifique aunque ese punto no vuelva a emitir.
+        // Una vez por ventana se recogen las ráfagas que ya pasaron, para que
+        // un descarte se notifique aunque ese punto no vuelva a emitir.
         if now.duration_since(limiter.swept) >= BURST_WINDOW {
             limiter.swept = now;
             dropped = self.sweep(&mut limiter, Some(now));
         }
-        let window = limiter.windows.entry(callsite).or_insert(Window {
-            started: now,
-            seen: 0,
-        });
-        window.seen = window.seen.saturating_add(1);
-        let admitted = window.seen <= self.burst;
-        if !admitted {
-            count_suppressed(1);
+        let window = limiter.windows.entry(callsite).or_default();
+        window.expire(now);
+        let admitted = window.has_room(self.burst);
+        if admitted {
+            window.admitted.push_back(now);
+        } else {
+            window.dropped = window.dropped.saturating_add(1);
+            self.monitor.count_suppressed();
         }
         (admitted, dropped)
     }
 
-    /// Cierra las ventanas vencidas (todas si `now` es `None`) y devuelve los
-    /// eventos descartados en ellas.
+    /// Recoge los descartes de los puntos cuya ráfaga ya pasó en `now` (de
+    /// todos si es `None`) y devuelve cuántos eventos son. Los puntos de
+    /// emisión no se olvidan: son los del código, un número fijo.
     fn sweep(&self, limiter: &mut Limiter, now: Option<Instant>) -> u32 {
         let mut dropped = 0_u32;
         for window in limiter.windows.values_mut() {
-            if now.is_none_or(|now| now.duration_since(window.started) >= BURST_WINDOW) {
-                dropped = dropped.saturating_add(window.seen.saturating_sub(self.burst));
-                window.seen = 0;
+            if let Some(now) = now {
+                window.expire(now);
+            }
+            if now.is_none() || window.has_room(self.burst) {
+                dropped = dropped.saturating_add(std::mem::take(&mut window.dropped));
             }
         }
         dropped
@@ -214,7 +272,7 @@ impl DiagnosticsLayer {
             };
             // Un destino que falla no puede afectar a la operación en curso.
             if (sink.write)(line.as_bytes()).is_err() {
-                count_write_failure();
+                self.monitor.count_write_failure();
             }
         }
     }
@@ -283,11 +341,7 @@ where
 
     fn on_event(&self, event: &Event<'_>, ctx: Context<'_, S>) {
         let metadata = event.metadata();
-        let (admitted, dropped) = self.admit(metadata.callsite());
-        if dropped > 0 {
-            self.notify_suppressed(dropped);
-        }
-        if !admitted {
+        if !self.admit(metadata.callsite()) {
             return;
         }
         let mut fields = Map::new();
@@ -306,13 +360,18 @@ where
         self.emit(*metadata.level(), metadata.target(), fields);
     }
 
-    /// Cada operación deja un único evento de cierre con resultado y duración.
+    /// Cada operación deja un único evento de cierre con resultado y
+    /// duración. El cierre pasa por el límite de ráfaga de su punto de
+    /// emisión, como cualquier evento: los de más se descartan y se cuentan.
     fn on_close(&self, id: Id, ctx: Context<'_, S>) {
         let Some(span) = ctx.span(&id) else { return };
         let Some(data) = span.extensions_mut().remove::<SpanData>() else {
             return;
         };
         if !data.fields.contains_key("operation") {
+            return;
+        }
+        if !self.admit(span.metadata().callsite()) {
             return;
         }
         let mut fields = data.fields;

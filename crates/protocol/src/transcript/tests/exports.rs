@@ -38,7 +38,7 @@ fn imp01_line_endings_bom_and_final_newline_do_not_change_the_records() {
         format!("\u{feff}{text}\n"),
         text.replace('\n', "\r\n"),
     ] {
-        assert_eq!(parse(&text).records.len(), 4);
+        assert_eq!(parse(&text).records().len(), 4);
     }
 }
 

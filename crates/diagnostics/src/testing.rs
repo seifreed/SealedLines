@@ -6,7 +6,7 @@ use serde_json::Value;
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::layer::SubscriberExt;
 
-use crate::{Config, DiagnosticsLayer, Format, Sink};
+use crate::{Config, DiagnosticsLayer, Format, Monitor, Sink};
 
 /// Reloj de las pruebas: marca siempre la misma hora hasta que la prueba lo
 /// adelanta. Sus copias comparten la hora.
@@ -46,6 +46,16 @@ pub fn capture_lines_at<T>(
     clock: &TestClock,
     run: impl FnOnce() -> T,
 ) -> (T, String) {
+    capture_monitored(config, clock, |_| run())
+}
+
+/// Como [`capture_lines_at`]; `run` recibe además la cuenta de lo que pierde
+/// el registro de esta captura, que es solo suya.
+pub fn capture_monitored<T>(
+    config: &Config,
+    clock: &TestClock,
+    run: impl FnOnce(&Monitor) -> T,
+) -> (T, String) {
     // Con un único registro vivo, `tracing` decide si un punto de emisión
     // interesa según el hilo que lo estrena, y otra prueba sin captura podía
     // dejarlo desactivado. Un segundo registro permanente evita ese atajo.
@@ -64,14 +74,15 @@ pub fn capture_lines_at<T>(
             .extend_from_slice(line);
         Ok(())
     });
-    let subscriber =
-        tracing_subscriber::registry()
-            .with(config.level)
-            .with(DiagnosticsLayer::with_clock(vec![sink], config, {
-                let clock = clock.clone();
-                Arc::new(move || clock.now())
-            }));
-    let result = tracing::subscriber::with_default(subscriber, run);
+    let layer = DiagnosticsLayer::with_clock(vec![sink], config, {
+        let clock = clock.clone();
+        Arc::new(move || clock.now())
+    });
+    let monitor = layer.monitor();
+    let subscriber = tracing_subscriber::registry()
+        .with(config.level)
+        .with(layer);
+    let result = tracing::subscriber::with_default(subscriber, || run(&monitor));
     // El registro escribe al cerrarse lo que aún tuviera descartado, y
     // `tracing` puede retenerlo un instante en otro hilo, mientras revisa qué
     // puntos de emisión interesan: sin esperar a que se suelte, esa última
@@ -110,25 +121,57 @@ pub fn named<'a>(events: &'a [Value], name: &str) -> Vec<&'a Value> {
 /// Campos que pueden salir en un evento sin redactar.
 pub const SAFE_FIELDS: &[&str] = crate::sanitize::SAFE_FIELDS;
 
-pub use crate::{Health, health};
+pub use crate::Health;
 
-/// Guardián sin escritor en segundo plano: soltarlo cierra el registro como
-/// al terminar la aplicación, sin instalar nada en el proceso.
-pub fn idle_guard() -> crate::Guard {
-    crate::Guard { _worker: None }
+/// Guardián del registro que cuenta en `monitor`, sin escritor en segundo
+/// plano: soltarlo cierra el registro como al terminar la aplicación, sin
+/// instalar nada en el proceso.
+pub fn idle_guard(monitor: &Monitor) -> crate::Guard {
+    crate::Guard {
+        _worker: None,
+        monitor: monitor.clone(),
+    }
 }
 
 /// El escritor en segundo plano del registro en archivo, sobre `file` en
 /// lugar del archivo diario, y las líneas que guarda en memoria antes de
-/// descartar. El guardián lo cierra al soltarlo.
-pub fn file_writer(
-    file: impl std::io::Write + Send + 'static,
-) -> (impl std::io::Write + Send, crate::Guard, usize) {
-    let (writer, worker) = crate::background_writer(file);
+/// descartar. Lo que descarta se anota en `monitor`. El guardián lo cierra
+/// al soltarlo.
+pub fn file_writer<W: std::io::Write + Send + 'static>(
+    file: W,
+    monitor: &Monitor,
+) -> (impl std::io::Write + Send + use<W>, crate::Guard, usize) {
+    let (writer, worker) = crate::background_writer(file, monitor);
     let guard = crate::Guard {
         _worker: Some(worker),
+        monitor: monitor.clone(),
     };
     (writer, guard, crate::BUFFERED_LINES)
+}
+
+/// El tope del archivo diario, sobre `file` en lugar de ese archivo: admite
+/// `limit` bytes al día, de los que hoy ya tiene `written`, y el día es el
+/// que diga `today`. Lo que no admite se anota en `monitor`.
+pub fn capped_file(
+    file: impl std::io::Write + Send,
+    limit: u64,
+    written: u64,
+    today: impl Fn() -> i32 + Send + 'static,
+    monitor: &Monitor,
+) -> impl std::io::Write + Send {
+    crate::cap::DailyCap::new(file, limit, written, Box::new(today), monitor.clone())
+}
+
+/// El tope del archivo diario de `directory`, sobre `file` en lugar de ese
+/// archivo: cuenta lo que el archivo de hoy ya ocupe en la carpeta, como al
+/// arrancar el registro. Lo que no admite se anota en `monitor`.
+pub fn capped_daily_file(
+    file: impl std::io::Write + Send,
+    directory: &std::path::Path,
+    limit: u64,
+    monitor: &Monitor,
+) -> impl std::io::Write + Send {
+    crate::cap::DailyCap::over_directory(file, directory, limit, monitor.clone())
 }
 
 /// Identificador aleatorio de una operación. No deriva de datos del usuario.

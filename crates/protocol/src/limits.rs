@@ -18,8 +18,9 @@ pub const INPUT_LIMIT: usize = 10 * 1024 * 1024;
 pub(crate) const HEADER_LIMIT: usize = 1024;
 /// La misma cabecera en base64url, antes de decodificarla.
 pub(crate) const ENCODED_HEADER_LIMIT: usize = 1366;
-/// Presentación SD-JWT de una entrega: recibo y revelaciones.
-pub(crate) const PRESENTATION_LIMIT: usize = 8 * 1024 * 1024;
+// La presentación SD-JWT de una entrega (recibo y revelaciones) admite
+// 8 MiB: lo dice el esquema de la entrega, en caracteres de un alfabeto de
+// un byte, y ningún lector lo repite.
 /// Recibo firmado.
 pub(crate) const RECEIPT_LIMIT: usize = 256 * 1024;
 /// Revelación de una línea.
@@ -55,9 +56,9 @@ pub(crate) const DIGEST_BYTES: usize = 32;
 pub(crate) const COORDINATE_BYTES: usize = 32;
 /// Firma ES256.
 pub(crate) const SIGNATURE_BYTES: usize = 64;
-/// Sal de una revelación: mínimo exigido y máximo admitido.
-pub(crate) const SALT_MIN_BYTES: usize = 16;
-/// Tamaño máximo de la sal de una revelación.
+/// Tamaño máximo de la sal de una revelación, ya descodificada. El mínimo,
+/// dieciséis bytes, y este máximo los exige el esquema de la revelación sobre
+/// sus caracteres (de 22 a 86): aquí solo hace de tope al descodificarla.
 pub(crate) const SALT_MAX_BYTES: usize = 64;
 
 /// Rótulo del destinatario de una emisión, en caracteres.

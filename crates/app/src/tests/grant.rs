@@ -2,14 +2,15 @@
 //! deniega; el lector comprueba la ampliación y la incorpora.
 use super::{bench::Resolved as _, desk::Desk};
 use crate::{
-    ExportResult, Output, VaultError,
+    ExportResult, OperationId, Output, VaultError,
     grant::{check_decision, deny_request, grant_request},
     import::DeliveryKind,
     policy::TICKET_LIFETIME,
     ports::{CaseIndex as _, SourceStore as _, ViewerStore as _},
+    test_support::MemoryStore,
 };
 use sealedlines_diagnostics::testing::{capture, named};
-use sealedlines_protocol::{Decision, Error, ImportResult};
+use sealedlines_protocol::{Decision, Error, ImportResult, Operation};
 use std::path::Path;
 
 const REQUEST: &str = "/intercambio/peticion.slines";
@@ -77,6 +78,17 @@ fn grant_approved_is_reserved_written_and_incorporated_by_the_viewer() {
         desk.source.reserved(&desk.id, &operation_id).unwrap(),
         grant
     );
+    // Cada salida se reserva diciendo lo que es.
+    let kind_in = |store: &MemoryStore, operation_id: &OperationId| {
+        store.reserved_kind(&desk.id, operation_id)
+    };
+    let initial = OperationId::initial();
+    assert_eq!(kind_in(&desk.source, &initial), Some(Operation::Initial));
+    assert_eq!(
+        kind_in(&desk.viewer, &operation_id),
+        Some(Operation::Request)
+    );
+    assert_eq!(kind_in(&desk.source, &operation_id), Some(Operation::Grant));
     let delivery = desk.open(&grant);
     assert_eq!(delivery.kind(), DeliveryKind::Grant);
     assert_eq!(delivery.receipt_id(), desk.id);

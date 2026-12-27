@@ -263,7 +263,9 @@ fn log_compact_made_of_separators_is_rejected_for_its_segments_from_the_third() 
     let (result, events) = capture(|| read_compact("..").map(|_| ()));
     assert_eq!(result, Err(Error::Format));
     assert_eq!(events.len(), 1);
-    assert_ne!(events[0]["reason"], "segments");
+    // Tres segmentos vacíos: lo que no vale es la cabecera, que no es JSON.
+    assert_eq!(events[0]["kind"], "header");
+    assert_eq!(events[0]["reason"], "syntax");
     for separators in [3, 4, 1 << 16] {
         let compact = ".".repeat(separators);
         let (result, events) = capture(|| read_compact(&compact).map(|_| ()));

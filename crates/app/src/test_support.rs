@@ -36,13 +36,16 @@ pub mod internals {
         AppError, grant, import, initial,
         ports::{ExchangeFiles, ViewerStore},
     };
-    use sealedlines_protocol::{ImportResult, transcript::ImportSession, verify_initial};
+    use sealedlines_protocol::{
+        Envelope, ImportResult, transcript::ImportSession, verify_initial_envelope,
+    };
     use std::path::Path;
 
     /// Incorpora una entrega inicial al almacén del lector. Devuelve el recibo.
     pub fn accept_initial(store: &mut dyn ViewerStore, bytes: &[u8]) -> Result<String, AppError> {
-        let receipt_id = verify_initial(bytes)?.receipt_id().to_owned();
-        initial::accept_initial(store, bytes)?;
+        let envelope = Envelope::read(bytes)?;
+        let receipt_id = verify_initial_envelope(&envelope)?.receipt_id().to_owned();
+        initial::accept_initial(store, &envelope)?;
         Ok(receipt_id)
     }
     /// Incorpora una ampliación al expediente del lector y lo guarda.
@@ -51,7 +54,8 @@ pub mod internals {
         id: &str,
         bytes: &[u8],
     ) -> Result<ImportResult, AppError> {
-        grant::accept_grant(store, id, bytes).map(|accepted| accepted.result)
+        let envelope = Envelope::read(bytes)?;
+        grant::accept_grant(store, id, &envelope).map(|accepted| accepted.result)
     }
     /// Lee una conversación exportada, como hace el trabajo previo a emitir.
     pub fn read_transcript(

@@ -3,23 +3,31 @@ use super::{Rejection, because, decode, over};
 use crate::{
     Error, FrozenLine,
     format::{self, DISCLOSURE_LINE, DISCLOSURE_NAME, DISCLOSURE_SALT},
-    limits::{SALT_MAX_BYTES, SALT_MIN_BYTES, TEXT_LIMIT},
+    limits::{SALT_MAX_BYTES, TEXT_LIMIT},
+    line::text_shows,
 };
 use serde_json::Value;
 
-/// Lee de una revelación la posición que nombra y su mensaje, con las reglas
-/// que el esquema no expresa.
-pub(super) fn read(value: &Value) -> Result<(u16, FrozenLine), Rejection> {
-    let salt = decode(
-        value
-            .get(DISCLOSURE_SALT)
-            .and_then(Value::as_str)
-            .ok_or(Error::Format)?,
-        SALT_MAX_BYTES,
-    )?;
-    if salt.len() < SALT_MIN_BYTES {
-        return Err(because("salt", Error::Profile));
-    }
+/// Revelación de una entrega, con estructura válida: la posición que nombra,
+/// su mensaje y la sal con la que se resumió.
+pub(crate) struct Disclosed {
+    /// Sal, en base64url, tal como viaja.
+    pub(crate) salt: String,
+    /// Posición del recibo que nombra.
+    pub(crate) position: u16,
+    /// Mensaje que revela.
+    pub(crate) line: FrozenLine,
+}
+
+/// Lee una revelación, con las reglas que el esquema no expresa. El tamaño
+/// de la sal ya lo acota el esquema, en caracteres de un alfabeto de un byte:
+/// aquí solo se exige que sea base64url canónico.
+pub(super) fn read(value: &Value) -> Result<Disclosed, Rejection> {
+    let salt = value
+        .get(DISCLOSURE_SALT)
+        .and_then(Value::as_str)
+        .ok_or(Error::Format)?;
+    decode(salt, SALT_MAX_BYTES)?;
     let position = value
         .get(DISCLOSURE_NAME)
         .and_then(Value::as_str)
@@ -32,12 +40,16 @@ pub(super) fn read(value: &Value) -> Result<(u16, FrozenLine), Rejection> {
     if text.len() > TEXT_LIMIT {
         return Err(over(TEXT_LIMIT));
     }
-    if text.trim().is_empty() || text.contains(['\0', '\r']) {
+    if !text_shows(text) {
         return Err(because("text", Error::Profile));
     }
     let line = FrozenLine {
         alias: alias.into(),
         text: text.into(),
     };
-    Ok((position, line))
+    Ok(Disclosed {
+        salt: salt.into(),
+        position,
+        line,
+    })
 }

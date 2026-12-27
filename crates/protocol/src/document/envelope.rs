@@ -140,10 +140,23 @@ pub(crate) enum Sealed<'a> {
     Request(&'a Requested),
 }
 
-/// Sobre de intercambio con estructura válida. No acredita ninguna firma.
+/// Lo que lleva un sobre, para quien decide qué hacer con él: una petición,
+/// con lo que pide, o una entrega de una clase.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Carried<'a> {
+    /// Petición de una posición.
+    Request(&'a Requested),
+    /// Entrega inicial o ampliación.
+    Delivery(DeliveryKind),
+}
+
+/// Sobre de intercambio con estructura válida, junto a los bytes exactos de
+/// los que se leyó: quien lo recibe ya leído no vuelve a leerlo, y lo que
+/// se guarda es lo que llegó. No acredita ninguna firma.
 pub struct Envelope {
     version: u8,
     content: Content,
+    bytes: Vec<u8>,
 }
 
 impl Envelope {
@@ -151,7 +164,11 @@ impl Envelope {
     pub fn read(bytes: &[u8]) -> Result<Self, Error> {
         read_as(Document::Envelope, bytes, |value| {
             let (version, content) = read(&value)?;
-            Ok(Self { version, content })
+            Ok(Self {
+                version,
+                content,
+                bytes: bytes.to_vec(),
+            })
         })
     }
     /// Operación del sobre: entrega inicial, petición o ampliación.
@@ -162,6 +179,10 @@ impl Envelope {
             Content::Request(_) => Operation::Request,
         }
     }
+    /// Los bytes exactos de los que se leyó el sobre.
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
     /// Posición que pide una petición; `None` si el sobre es una entrega.
     pub fn slot(&self) -> Option<u16> {
         self.request().map(|request| request.position)
@@ -169,10 +190,17 @@ impl Envelope {
     /// Lo que pide el sobre de una petición; `None` si el sobre es una
     /// entrega. Sale del propio documento: sirve para buscar el expediente y
     /// la posición, no para creer nada.
-    pub fn request(&self) -> Option<Requested> {
+    pub fn request(&self) -> Option<&Requested> {
+        match self.carried() {
+            Carried::Request(request) => Some(request),
+            Carried::Delivery(_) => None,
+        }
+    }
+    /// Lo que lleva el sobre: una petición o una entrega de una clase.
+    pub fn carried(&self) -> Carried<'_> {
         match self.sealed() {
-            Sealed::Request(request) => Some(request.clone()),
-            Sealed::Initial(..) | Sealed::Grant(_) => None,
+            Sealed::Request(request) => Carried::Request(request),
+            Sealed::Initial(signed, _) | Sealed::Grant(signed) => Carried::Delivery(signed.kind),
         }
     }
     /// Lo que el sobre declara. El de una petición lo lleva escrito; el de
@@ -226,11 +254,6 @@ impl Envelope {
     }
 }
 
-/// La presentación que lleva escrita el contenido de una entrega.
-pub(super) fn presentation_of(claims: &Value) -> Option<&str> {
-    claims.get(PRESENTATION).and_then(Value::as_str)
-}
-
 /// Sobre de una petición de la posición `slot` de un recibo.
 pub(crate) fn request_envelope(
     version: u8,
@@ -268,13 +291,6 @@ pub(crate) fn delivery_claims(
 pub(crate) fn answer_request(claims: &mut Value, request_id: &str) {
     if let Some(fields) = claims.as_object_mut() {
         fields.insert(REQUEST_ID.into(), request_id.into());
-    }
-}
-
-/// Sustituye la presentación de una entrega.
-pub(super) fn replace_presentation(claims: &mut Value, presentation: String) {
-    if let Some(fields) = claims.as_object_mut() {
-        fields.insert(PRESENTATION.into(), presentation.into());
     }
 }
 
