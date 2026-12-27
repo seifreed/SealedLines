@@ -81,3 +81,19 @@ it("diálogos: mientras hay un panel abierto el foco es suyo; al cerrarse, la pa
   expect(screen.queryByRole("dialog")).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(title()));
 });
+
+it("diálogos: el de pánico se cierra al pedir el borrado, aunque la respuesta deje la misma pantalla", async () => {
+  // En el inicio y sin bloqueo: ni la pantalla ni el bloqueo cambian al pedirlo.
+  const { user } = await show(viewOf({ locked: false }));
+  await user.click(screen.getByRole("button", { name: "Borrado de pánico" }));
+  await user.click(screen.getByRole("checkbox"));
+  await user.click(
+    screen.getByRole("button", { name: "Borrar los dos almacenes" }),
+  );
+  await waitFor(() =>
+    expect(requested()).toEqual([
+      { type: "panic", scope: "all", confirmed: true },
+    ]),
+  );
+  expect(screen.queryByRole("dialog")).toBeNull();
+});

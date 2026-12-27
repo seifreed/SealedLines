@@ -172,3 +172,20 @@ it("en la aplicación, el aviso de zoom fallido sigue a la vista tras varios son
   await screen.findByRole("button", { name: "Volver al 100 %" });
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+it("en la aplicación, lo que dice la interfaz por su cuenta va antes que el motivo del núcleo", async () => {
+  vi.useRealTimers();
+  const refused = { ...cases, error: { key: "no_case" } as const };
+  const { user } = await show(refused);
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Abre un expediente",
+  );
+  // Con el rechazo del núcleo a la vista, falla un gesto propio: se lee ese.
+  core.zoom.mockRejectedValueOnce(new Error("Fallo ficticio"));
+  await user.click(screen.getByRole("button", { name: "Ampliar al 200 %" }));
+  await screen.findByText("No se pudo cambiar el tamaño. Vuelve a intentarlo.");
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(screen.getByRole("alert").textContent).toBe(
+    "No se pudo cambiar el tamaño. Vuelve a intentarlo.",
+  );
+});

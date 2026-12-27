@@ -260,3 +260,37 @@ it.each([
     );
   },
 );
+
+it("una salida inicial se anuncia como revisión, sin los avisos de una ampliación", async () => {
+  await show(open({ type: "preview", preview: preview("initial") }, "source"));
+  await screen.findByRole("heading", { name: "Lo que podrá leer" });
+  screen.getByText("Revisión antes de compartir");
+  expect(
+    screen.queryByText("Resumen verificado · sin contenido hasta guardar"),
+  ).toBeNull();
+  // Ni la petición es de nadie ni se había denegado nada.
+  expect(screen.queryByText(/no prueba identidad/)).toBeNull();
+  expect(screen.queryByText(/Ya habías denegado/)).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Denegar sin respuesta" }),
+  ).toBeNull();
+  // Sin informe de exposición ni tramo que el núcleo no haya enviado.
+  expect(
+    screen.queryByRole("region", { name: "Informe de exposición" }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("heading", { name: "Solo esta salida" }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("heading", { name: "Acumulado tras autorizar" }),
+  ).toBeNull();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  screen.getByText(/Quien tenga el archivo podrá leerlo y reenviarlo/);
+});
+
+it("una ampliación que no se había denegado no dice que lo estuviera", async () => {
+  await show(open({ type: "preview", preview: preview("grant") }, "source"));
+  await screen.findByText(/no prueba identidad/);
+  expect(screen.queryByText(/Ya habías denegado/)).toBeNull();
+  screen.getByText("Revisión antes de compartir");
+});

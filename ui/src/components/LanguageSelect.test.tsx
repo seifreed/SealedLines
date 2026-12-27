@@ -223,6 +223,9 @@ it("idioma: el inicial sale de las preferencias del sistema y, si ninguna sirve,
   expect(detectLocale(["ca-ES"])).toBe("ca");
   expect(detectLocale(["ca-ES-valencia"])).toBe("ca-valencia");
   expect(detectLocale(["ca-valencia"])).toBe("ca-valencia");
+  // «valencia» solo es una variante del catalán: en otra lengua no dice nada.
+  expect(detectLocale(["es-valencia"])).toBe("es");
+  expect(detectLocale(["fr-valencia", "gl"])).toBe("gl");
   expect(detectLocale(["oc"])).toBe("oc-aranes");
   expect(detectLocale(["oc-ES-aranes"])).toBe("oc-aranes");
   expect(detectLocale(["EU"])).toBe("eu");

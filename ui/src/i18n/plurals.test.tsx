@@ -75,6 +75,14 @@ it("composición: un hueco sin dato se deja como está y el dato se escribe tal 
   // Un decimal como mucho: 2,75 MiB se redondea, no se alarga.
   expect(format.mebibytes(2.75 * 1024 * 1024)).toBe("2,8");
   expect(format.hundredths(5)).toBe("0,05");
+  // Siempre dos decimales, también cuando sobran ceros.
+  expect(format.hundredths(5000)).toBe("50,00");
+  expect(format.hundredths(6650)).toBe("66,50");
+  // Cada idioma separa los millares como piden sus normas, no como `Intl`.
+  expect(formatFor("ca-valencia").integer(50_000)).toBe("50.000");
+  expect(formatFor("eu").integer(50_000)).toBe("50.000");
+  expect(formatFor("gl").integer(50_000)).toBe("50 000");
+  expect(formatFor("gl").integer(1_234_567)).toBe("1 234 567");
 });
 
 it("composición: la cantidad de un plural se escribe con los millares del idioma", () => {
