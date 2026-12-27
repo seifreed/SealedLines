@@ -216,6 +216,8 @@ sh scripts/check.sh
 
 Incluye formato, tipos, pruebas, Clippy, compilación con dependencias bloqueadas, intercambio, contraste, `cargo audit`, `cargo machete` y auditorías npm.
 
+También ejecuta las pruebas Node de `scripts/` y las fronteras de `lint/`; puedes repetirlas por separado con `npm run test:scripts` y `npm --prefix lint test`.
+
 1. Haz un fork del repositorio
 2. Crea una rama (`git checkout -b feature/tu-cambio`)
 3. Confirma los cambios (`git commit -m "Describe tu cambio"`)
