@@ -12,7 +12,9 @@ fi
 rm -rf artifacts/linux
 mkdir -p artifacts/linux
 snapshot=$(mktemp -d)
-trap 'rm -rf "$snapshot"' EXIT HUP INT TERM
+trap 'rm -rf "$snapshot"' EXIT
+# Una señal detiene el guion: sin `exit`, la trampa la absorbe y se sigue.
+trap 'exit 1' HUP INT TERM
 git archive HEAD > "$snapshot/source.tar"
 docker run -i --rm --name "sealedlines-linux-$$" --memory=6g --cpus=4 \
   -v "$snapshot:/snapshot:ro" -v "$PWD/artifacts/linux:/evidence" \
