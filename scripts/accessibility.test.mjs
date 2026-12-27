@@ -29,6 +29,8 @@ async function measured(args, check) {
       join(ROOT, "verify/web/style.css"),
       join(directory, "verify/web/style.css"),
     );
+    // La carpeta del informe puede existir ya, de una medida anterior.
+    if (args.length === 0) await mkdir(join(directory, "artifacts"));
     await check(
       directory,
       run(process.execPath, [SCRIPT, ...args], { cwd: directory }),
@@ -101,9 +103,34 @@ test("los pares que la hoja no dice por sí sola se miden uno a uno, y los dos t
             `${entry.foreground} / ${entry.background}`,
         );
     const desktop = pairs("Aplicación de escritorio", "claro");
-    for (const text of [":root", "a", "small", ".muted", ".notice"])
-      for (const background of [":root", "header", "dialog", ".error"])
-        assert.ok(desktop.includes(`${text} / ${background}`), text);
+    // Escritos aquí otra vez a propósito: cada texto que hereda su fondo, sobre cada fondo.
+    for (const text of [
+      ":root",
+      "a",
+      "small",
+      ".eyebrow",
+      ".position",
+      ".alias",
+      ".notice",
+      ".muted",
+    ])
+      for (const background of [
+        ":root",
+        "header",
+        ".preview-panel",
+        ".import-help",
+        ".date-order",
+        ".import-records li",
+        ".messages li",
+        ".messages .private",
+        ".warning",
+        ".error",
+        "dialog",
+      ])
+        assert.ok(
+          desktop.includes(`${text} / ${background}`),
+          `${text} / ${background}`,
+        );
     for (const pair of [
       "button / button",
       "button / button:hover",

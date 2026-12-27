@@ -23,7 +23,11 @@ const LITERAL = /^(?:#[0-9a-f]{3}(?:[0-9a-f]{3})?|white)$/i;
 const REFERENCE = /^var\(\s*(--[\w-]+)\s*\)$/i;
 // Valores que no pintan un color propio: lo hereda o no hay nada que medir.
 const NOT_A_COLOR = ["inherit", "none", "transparent", "currentcolor"];
-const BACKGROUND = ["background", "background-color"];
+/** Nombres con los que una hoja escribe cada propiedad. */
+const NAMES = {
+  color: ["color"],
+  background: ["background", "background-color"],
+};
 
 /**
  * Lee una hoja de estilos y sustituye cada `@import "./otra.css";` por el contenido de
@@ -87,7 +91,8 @@ export function parseSheet(source) {
   let at = 0;
   for (let open = css.indexOf("{"); open !== -1; open = css.indexOf("{", at)) {
     // Lo que precede a la llave, sin las sentencias sueltas que acaban en `;`.
-    const prelude = (css.slice(at, open).split(";").at(-1) ?? "").trim();
+    const loose = css.lastIndexOf(";", open) + 1;
+    const prelude = css.slice(Math.max(at, loose), open).trim();
     const close = closing(css, open);
     const body = css.slice(open + 1, close);
     if (prelude.startsWith("@")) {
@@ -153,12 +158,6 @@ function declared(body, properties) {
 }
 
 /**
- * @param {"color" | "background"} property
- * @returns {string[]}
- */
-const namesOf = (property) => (property === "color" ? ["color"] : BACKGROUND);
-
-/**
  * Si un selector pinta un color propio en esa propiedad (y no lo hereda ni lo deja sin pintar).
  * @param {Rules} rules
  * @param {string} selector
@@ -166,7 +165,7 @@ const namesOf = (property) => (property === "color" ? ["color"] : BACKGROUND);
  * @returns {boolean}
  */
 export function paints(rules, selector, property) {
-  const value = declared(rules.get(selector) ?? "", namesOf(property));
+  const value = declared(rules.get(selector) ?? "", NAMES[property]);
   return value !== undefined && !NOT_A_COLOR.includes(value.toLowerCase());
 }
 
@@ -217,7 +216,7 @@ function resolve(rules, value, seen = []) {
 export function color(rules, selector, property) {
   const body = rules.get(selector);
   assert.ok(body, `Falta la regla ${selector}`);
-  const value = declared(body, namesOf(property));
+  const value = declared(body, NAMES[property]);
   const literal = value === undefined ? undefined : resolve(rules, value);
   assert.ok(literal, `Revisa el color ${selector} ${property}`);
   return normalize(literal);
