@@ -188,6 +188,29 @@ test("página: política de contenido estricta y ligada al guion y al estilo", (
   assert.doesNotMatch(html, /\son[a-z]+=|\sstyle=/i);
 });
 
+/**
+ * Nombres que el guion deja en la página. Los pone `zod`, que llega con la biblioteca SD-JWT,
+ * para compartir su configuración entre copias de sí misma; el verificador no deja ninguno.
+ */
+const GLOBAL_NAMES = ["__zod_globalConfig", "__zod_globalRegistry"];
+
+test("página: el guion se ejecuta dentro de una función y no deja en la página más nombres que los dos de `zod`", () => {
+  /** @param {string} page */
+  const names = (page) => {
+    const window = openPage(page);
+    try {
+      return Object.getOwnPropertyNames(window);
+    } finally {
+      window.close();
+    }
+  };
+  // Lo que hay de más respecto a la misma página sin guion: ni funciones ni variables suyas.
+  const { script } = inlineContent(html);
+  const without = new Set(names(html.replace(script, () => "")));
+  const added = names(html).filter((name) => !without.has(name));
+  assert.deepEqual(added.sort(), GLOBAL_NAMES);
+});
+
 test("página: sin red, sin recursos externos, sin almacenamiento y sin HTML interpretado", () => {
   assert.doesNotMatch(html, FORBIDDEN);
   const { script, style } = inlineContent(html);

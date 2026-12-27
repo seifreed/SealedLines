@@ -32,9 +32,12 @@ export async function validatorsModule() {
   for (const name of SCHEMAS) {
     const url = new URL(`schemas/${name}.schema.json`, ROOT);
     // `$schema` es una dirección que solo nombra el dialecto, y este Ajv ya es el de 2020-12:
-    // se retira para que la página no lleve direcciones propias.
-    const schema = JSON.parse(await readFile(url, "utf8"));
-    delete schema.$schema;
+    // el contrato se compila sin ella para que la página no lleve direcciones propias.
+    const schema = Object.fromEntries(
+      Object.entries(JSON.parse(await readFile(url, "utf8"))).filter(
+        ([key]) => key !== "$schema",
+      ),
+    );
     ajv.addSchema(schema);
     exported[exportName(name)] = schema.$id;
   }
@@ -46,19 +49,16 @@ export async function validatorsModule() {
 
 /**
  * Sirve el módulo generado de validadores, que la página importa por su nombre. No sustituye
- * ningún módulo: el núcleo recibe los contratos de quien lo usa.
+ * ningún módulo: el núcleo recibe los contratos de quien lo usa. Lo que el módulo generado
+ * necesita de Ajv en ejecución lo resuelve el empaquetador desde la raíz, que es donde está el
+ * Ajv que lo ha generado.
  * @param {string} validators Código del módulo de validadores.
  * @returns {Plugin}
  */
 const generatedValidators = (validators) => ({
   name: "sealedlines-generated-validators",
-  enforce: "pre",
-  resolveId(source, importer) {
-    if (source === VALIDATORS) return RESOLVED_VALIDATORS;
-    // Lo que importa el módulo generado se busca desde el verificador.
-    if (importer === RESOLVED_VALIDATORS)
-      return this.resolve(source, ENTRY, { skipSelf: true });
-    return null;
+  resolveId(source) {
+    return source === VALIDATORS ? RESOLVED_VALIDATORS : null;
   },
   load(id) {
     return id === RESOLVED_VALIDATORS ? validators : null;
@@ -80,12 +80,18 @@ export async function bundleScript() {
       target: "es2023",
       minify: true,
       sourcemap: false,
-      modulePreload: false,
       lib: { entry: ENTRY, formats: ["iife"], name: "SealedLinesVerify" },
     },
   });
-  const [bundle] = Array.isArray(result) ? result : [result];
-  if (!bundle || !("output" in bundle) || bundle.output.length !== 1)
+  // Un resultado (uno por formato) y, en él, un archivo: con un formato o un archivo de más no
+  // habría un único guion que incrustar, y tomar el primero lo escondería.
+  const [bundle, ...others] = Array.isArray(result) ? result : [result];
+  if (
+    !bundle ||
+    others.length > 0 ||
+    !("output" in bundle) ||
+    bundle.output.length !== 1
+  )
     throw new Error("El empaquetado debe producir un único guion");
   return bundle.output[0].code;
 }
