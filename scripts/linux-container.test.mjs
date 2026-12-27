@@ -92,6 +92,27 @@ test(
       "ubuntu:26.04",
     ])
       assert.ok(args.includes(expected), expected);
+    // La orden entera, con sus límites de memoria y de procesadores: lo que varía de una
+    // ejecución a otra (proceso, temporal, carpeta y usuario) se comprueba aparte.
+    const snapshot = await result.left("snapshot");
+    const uid = run("id", ["-u"]).stdout.trim();
+    assert.deepEqual(
+      args
+        .join(" ")
+        .replace(/sealedlines-linux-\d+ /, "sealedlines-linux-PID ")
+        .trim(),
+      [
+        "run -i --rm --name sealedlines-linux-PID --memory=6g --cpus=4",
+        `-v ${snapshot}:/snapshot:ro`,
+        `-v ${args.find((argument) => argument.endsWith(":/evidence"))}`,
+        "-v sealedlines-linux-cargo:/cargo -v sealedlines-linux-target:/work/target",
+        `-e SEALEDLINES_HOST_UID=${uid}`,
+        "-e SEALEDLINES_REVISION=0123abc -e SOURCE_DATE_EPOCH=1700000000",
+        "-e SEALEDLINES_SOURCE_DIRTY=false -e CARGO_BUILD_JOBS=2 -e CI=true",
+        "ubuntu:26.04 bash -se",
+      ].join(" "),
+    );
+    assert.match(uid, /^\d+$/);
     // La evidencia sale a la carpeta de quien lanza el guion.
     assert.ok(args.some((a) => a.endsWith("/bien/artifacts/linux:/evidence")));
     assert.equal(await result.left("fuentes"), "fuentes sintéticas");

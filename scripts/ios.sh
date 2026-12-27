@@ -24,7 +24,11 @@
 #   nada. Espera en vez de fallar porque quien la lanza quiere el resultado,
 #   y repetirla a mano es lo que acaba con dos a la vez. El cerrojo es del
 #   sistema (`lockf`) sobre `/tmp/sealedlines-ios.lock`: se suelta solo cuando
-#   el guion termina, también si lo matan, y nunca queda uno viejo que retirar.
+#   el guion termina, también si lo matan, y nunca queda uno viejo que retirar
+#   (el archivo que queda no es un cerrojo: nadie lo tiene). El guion crea ese
+#   archivo solo si no existe, nunca escribe en él y no lo abre si es un enlace
+#   o no es un archivo corriente: está en una carpeta donde escribe cualquier
+#   cuenta de la máquina. SEALEDLINES_IOS_LOCK cambia la ruta (la usan las pruebas).
 # - Al empezar borra los simuladores que dejó una ejecución que murió sin
 #   poder borrar el suyo: los que se llaman exactamente `SealedLinesVerify-<pid>`
 #   y cuyo proceso `<pid>` ya no existe. Ningún otro: ni los que tienen su
@@ -95,26 +99,27 @@ project=mobile/ios/$scheme.xcodeproj
 # Turno único en la máquina. El cerrojo va con el descriptor 9 de este
 # proceso: el sistema lo suelta cuando termina, sea como sea.
 take_turn() {
-  lock=/tmp/sealedlines-ios.lock
+  lock=${SEALEDLINES_IOS_LOCK:-/tmp/sealedlines-ios.lock}
   wait=${IOS_LOCK_WAIT:-3600}
   case "$wait" in
     '' | *[!0-9]*) fail "IOS_LOCK_WAIT debe ser un número de segundos (es «${wait}»)." ;;
   esac
-  # Lo crea quien llega primero, y lo puede leer y escribir cualquier cuenta
-  # de la máquina: el turno es de todas. Dentro solo va el proceso que lo
-  # tiene, para decirlo en el aviso.
-  [ -e "$lock" ] || (umask 000 && : >>"$lock") 2>/dev/null || true
-  [ -f "$lock" ] && [ -r "$lock" ] || fail "No se puede leer el cerrojo $lock."
+  # Lo crea quien llega primero, vacío y para que lo lea cualquier cuenta: el
+  # turno es de todas. Con `set -C` la creación falla si ya hay algo con ese
+  # nombre, también un enlace: no se crea ni se vacía nada a través de él.
+  [ -e "$lock" ] || [ -L "$lock" ] || (umask 022 && set -C && : >"$lock") 2>/dev/null || true
+  # Y solo se abre, para leer, un archivo corriente: por un enlace se llegaría
+  # a un archivo ajeno, y abrir una tubería dejaría el guion esperando.
+  [ ! -L "$lock" ] && [ -f "$lock" ] && [ -r "$lock" ] ||
+    fail "El cerrojo $lock no es un archivo corriente que se pueda leer (¿un enlace?). Bórralo y repite."
   exec 9<"$lock"
   if ! lockf -s -t 0 9; then
-    holder=$(sed -n '1{s/[^0-9]//g;p;}' "$lock" 2>/dev/null || true)
     [ "$wait" -gt 0 ] ||
-      fail "Otra ejecución de scripts/ios.sh está usando el simulador (proceso ${holder:-desconocido}). Espera a que termine."
-    printf '%s\n' "Otra ejecución de scripts/ios.sh está usando el simulador (proceso ${holder:-desconocido}): se espera su final, hasta $wait s"
+      fail "Otra ejecución de scripts/ios.sh está usando el simulador. Espera a que termine."
+    printf '%s\n' "Otra ejecución de scripts/ios.sh está usando el simulador: se espera su final, hasta $wait s"
     lockf -s -t "$wait" 9 ||
       fail "La otra ejecución de scripts/ios.sh no ha terminado en $wait s. No se ha creado ningún simulador."
   fi
-  printf '%s\n' "$$" 2>/dev/null >"$lock" || true
 }
 
 # Borra los simuladores `SealedLinesVerify-<pid>` cuyo proceso ya no existe:
