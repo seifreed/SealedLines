@@ -234,6 +234,41 @@ fn delivery_naming_another_receipt_than_the_one_it_carries_is_a_conflict() {
     assert_rejected(&bytes, Error::ReceiptConflict, "receipt_id", None);
 }
 
+/// El identificador se coteja antes de comprobar la firma del recibo: una
+/// entrega que nombra otro recibo y trae uno cuya firma tampoco vale es, para
+/// quien la recibe, de otro recibo. Es el orden que decide el error y el paso.
+#[test]
+fn delivery_naming_another_receipt_is_a_conflict_before_its_receipt_signature() {
+    let mut forged = Forged::honest();
+    // La firma de otro JWS de la misma clave: bien formada, y no la del recibo.
+    let other_signature = forged.sign(DELIVERY_TYPE, &json!({}));
+    let signature = other_signature.rsplit('.').next().unwrap();
+    let signed_part = forged.receipt.rsplit_once('.').unwrap().0.to_owned();
+    forged.receipt = format!("{signed_part}.{signature}");
+    // Con su propio identificador, lo que falla es la firma del recibo.
+    let bytes = forged.revealing(&[3], &[3]);
+    assert_rejected(&bytes, Error::Signature, "receipt_jws", Some("signature"));
+    let mut delivery = forged.delivery(&[3], &forged.presentation(&[3]));
+    delivery["receiptId"] = Sha256Hasher.hash_b64(b"otro recibo").into();
+    let bytes = forged.initial(&delivery);
+    assert_rejected(&bytes, Error::ReceiptConflict, "receipt_id", None);
+}
+
+/// La versión se coteja antes que la clase: una entrega firmada que declara
+/// otra versión y otra clase que su sobre es de otra versión.
+#[test]
+fn signed_delivery_of_another_version_and_kind_than_its_envelope_is_a_version_error() {
+    let forged = Forged::honest();
+    let mut delivery = forged.delivery(&[3], &forged.presentation(&[3]));
+    delivery["v"] = 2.into();
+    let bytes = forged.initial(&delivery);
+    assert_rejected(&bytes, Error::Version, "version", None);
+    delivery["kind"] = "grant".into();
+    delivery["requestId"] = "00000000-0000-4000-8000-000000000002".into();
+    let bytes = forged.initial(&delivery);
+    assert_rejected(&bytes, Error::Version, "version", None);
+}
+
 /// Cada JWS lleva el tipo de lo que es: un recibo firmado como entrega, o
 /// una entrega firmada como recibo, no se confunden aunque su firma valga.
 #[test]
