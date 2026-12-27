@@ -61,6 +61,7 @@ test("empaquetado: se toma el guion solo si hay un único resultado con un únic
     ],
     ["un código que no es texto", { output: [{ code: 1 }] }],
     ["un archivo que no es un objeto", { output: ["run();"] }],
+    ["un archivo nulo", { output: [null] }],
     ["archivos que no son una lista", { output: { 0: chunk, length: 1 } }],
     ["un resultado sin archivos", { on() {} }],
     ["un resultado que no es un objeto", "run();"],
