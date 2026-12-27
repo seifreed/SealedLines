@@ -1,64 +1,52 @@
+// El arranque: monta la aplicación en `#root` y deja que de un fallo solo
+// salga su tipo, nunca su texto.
 import { act, screen } from "@testing-library/react";
-import type * as ReactDomClient from "react-dom/client";
-import type { Root } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
+import { core as state, settled } from "./test/harness";
 
-// Las raíces que monta el arranque. El módulo no las publica: se recogen al
-// crearlas, y lo demás de `react-dom/client` es lo de verdad.
-const roots = vi.hoisted((): Root[] => []);
+const SENTINEL = "Centinela 4471: texto de una conversación";
 
-vi.mock("react-dom/client", async (original) => {
-  const real = await original<typeof ReactDomClient>();
-  return {
-    ...real,
-    createRoot: (...given: Parameters<typeof real.createRoot>): Root => {
-      const root = real.createRoot(...given);
-      roots.push(root);
-      return root;
-    },
-  };
-});
-
-afterEach(() => {
-  // Sin desmontar, el trabajo que React deja programado corre cuando ya no hay ventana.
-  for (const root of roots.splice(0)) {
-    act(() => {
-      root.unmount();
-    });
-  }
-  vi.restoreAllMocks();
-  document.documentElement.lang = "es";
-  document.body.replaceChildren();
-  vi.resetModules();
-});
-
-function addRoot(): HTMLElement {
+async function start() {
   const root = document.createElement("div");
   root.id = "root";
   document.body.append(root);
+  vi.resetModules();
+  await act(async () => {
+    await import("./main");
+  });
+  await settled();
   return root;
 }
 
-/**
- * Carga el módulo de arranque y espera a que React haya pintado y ejecutado
- * sus efectos. Sin esto el arranque pinta por su cuenta, fuera de la prueba:
- * el idioma de `<html>` se anota en un efecto posterior al pintado, y que ya
- * estuviera puesto al mirarlo dependía de la carga de la máquina.
- */
-const start = () => act(() => import("./main"));
+const reports = () =>
+  state.calls.filter(([command]) => command === "report_ui_error");
 
-it("el arranque monta la aplicación en el elemento raíz", async () => {
-  const root = addRoot();
-  await start();
-  screen.getByRole("heading", { level: 1 });
-  expect(root.childElementCount).toBeGreaterThan(0);
-  expect(roots).toHaveLength(1);
+afterEach(() => {
+  document.getElementById("root")?.remove();
+  vi.restoreAllMocks();
 });
 
-it("el arranque elige el idioma del sistema si la interfaz lo tiene", async () => {
-  vi.spyOn(navigator, "languages", "get").mockReturnValue(["gl-ES", "es"]);
-  addRoot();
-  await start();
+it("arranque: pinta la aplicación en el idioma del sistema y no notifica nada", async () => {
+  vi.spyOn(navigator, "languages", "get").mockReturnValue(["gl-ES", "en"]);
+  const root = await start();
+  expect(root.querySelector("h1")).not.toBeNull();
   screen.getByRole("combobox", { name: "Lingua" });
   expect(document.documentElement.lang).toBe("gl");
+  expect(reports()).toEqual([]);
+});
+
+it("arranque: un fallo al pintar una pantalla deja el aviso fijo, se notifica como «render» y no se escribe en la consola", async () => {
+  vi.spyOn(navigator, "languages", "get").mockReturnValue(["es"]);
+  const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  // Una proyección que ninguna pantalla sabe pintar, con texto dentro.
+  state.view = {
+    ...state.view,
+    screen: { type: SENTINEL },
+  } as unknown as typeof state.view;
+  await start();
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "La pantalla ha dejado de funcionar.",
+  );
+  expect(reports()).toEqual([["report_ui_error", { kind: "render" }]]);
+  expect(logged).not.toHaveBeenCalled();
+  expect(document.body.innerHTML).not.toContain("Centinela");
 });

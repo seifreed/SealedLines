@@ -20,7 +20,7 @@ export function App() {
   const controller = useController();
   const { view, busy, act, refresh, send, showError, showLocked } = controller;
   const zoom = useZoom(showError);
-  const dialogs = useDialogs(view.screen.type);
+  const dialogs = useDialogs(view.screen.type, view.locked);
   const forms = useForms(view);
   const { covered, uncover } = usePrivacy({
     act,

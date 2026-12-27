@@ -172,3 +172,47 @@ it("en la aplicación, el aviso de zoom fallido sigue a la vista tras varios son
   await screen.findByRole("button", { name: "Volver al 100 %" });
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+it("en la aplicación, lo que dice la interfaz por su cuenta va antes que el motivo del núcleo", async () => {
+  vi.useRealTimers();
+  const refused = { ...cases, error: { key: "no_case" } as const };
+  const { user } = await show(refused);
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Abre un expediente",
+  );
+  // Con el rechazo del núcleo a la vista, falla un gesto propio: se lee ese.
+  core.zoom.mockRejectedValueOnce(new Error("Fallo ficticio"));
+  await user.click(screen.getByRole("button", { name: "Ampliar al 200 %" }));
+  await screen.findByText("No se pudo cambiar el tamaño. Vuelve a intentarlo.");
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(screen.getByRole("alert").textContent).toBe(
+    "No se pudo cambiar el tamaño. Vuelve a intentarlo.",
+  );
+});
+
+it("un fallo propio sobrevive al sondeo también con el almacén bloqueado, que no es salir de donde se está", async () => {
+  core.view = viewOf();
+  const result = await mount();
+  act(() => {
+    result.current.showError("zoom");
+  });
+  await elapse(3000);
+  expect(result.current.view.locked).toBe(true);
+  expect(result.current.notes.error).toEqual(OWN);
+});
+
+it("el sondeo pregunta cada segundo exacto, y al desmontar deja de preguntar y de escuchar al núcleo", async () => {
+  const hook = renderHook(() => useController());
+  // Antes de la primera respuesta, la interfaz no dice nada por su cuenta.
+  expect(hook.result.current.notes).toEqual({ error: null, locked: false });
+  await elapse(0);
+  expect(polls()).toBe(1);
+  await elapse(999);
+  expect(polls()).toBe(1);
+  await elapse(1);
+  expect(polls()).toBe(2);
+  hook.unmount();
+  await elapse(5000);
+  expect(polls()).toBe(2);
+  expect(core.subscriptions).toEqual(["+vault-status", "-vault-status"]);
+});

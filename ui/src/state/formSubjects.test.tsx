@@ -108,3 +108,21 @@ it("tramo: con un extremo vacío no se pide ninguna revisión", async () => {
   expect(requested()).toEqual([]);
   expect(field("Primer registro").value).toBe("");
 });
+
+it("tramo: un extremo que no es un registro entero tampoco pide ninguna revisión", async () => {
+  await show(imported(9));
+  // Un campo numérico admite decimales y exponentes: un registro, no.
+  for (const text of ["1.5", "1e400", " "]) {
+    fireEvent.change(field("Primer registro"), { target: { value: text } });
+    fireEvent.submit(
+      screen.getByRole("button", { name: "Revisar tramo continuo" }),
+    );
+  }
+  expect(requested()).toEqual([]);
+  fireEvent.change(field("Primer registro"), { target: { value: "2" } });
+  fireEvent.change(field(/Último registro/), { target: { value: "3" } });
+  fireEvent.submit(
+    screen.getByRole("button", { name: "Revisar tramo continuo" }),
+  );
+  expect(requested()).toEqual([{ type: "prepare_range", start: 2, end: 3 }]);
+});

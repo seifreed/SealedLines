@@ -76,6 +76,12 @@ it.each<
   ["otra vista de consentimiento", preview("a"), preview("b"), ["preview"]],
   ["otra búsqueda vigente", imported(""), imported("iris"), ["search"]],
   [
+    "otra búsqueda igual de larga",
+    imported("iris"),
+    imported("otra"),
+    ["search"],
+  ],
+  [
     "la revisión del tramo, que conserva el tramo",
     imported(),
     range,

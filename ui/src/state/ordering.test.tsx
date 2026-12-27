@@ -98,6 +98,8 @@ it("intercambios: el fallo de una acción anterior a lo último atendido no se e
   await answer("list", cases);
   await fail("import");
   expect(result.current.notes.error).toBeNull();
+  // Ni se anota en el registro: no es un fallo que la persona vaya a ver.
+  expect(core.calls.filter(([command]) => command !== "dispatch")).toEqual([]);
 });
 
 /** Todas las ordenaciones de `items`. */
@@ -280,6 +282,27 @@ it("intercambios: con la vista retirada, una consulta que dice bloqueado sí se 
   await elapse(1000);
   await answer("status", cases);
   expect(result.current.view.screen.type).toBe("cases");
+});
+
+it("intercambios: con la vista retirada, una consulta que ya no vale no cuenta como atendida y se vuelve a preguntar", async () => {
+  const { result, answer, inFlight } = await mount(marked);
+  let refreshed: boolean | null = null;
+  act(() => {
+    void result.current.refresh().then((answered) => {
+      refreshed = answered;
+    });
+  });
+  await elapse(0);
+  expect(inFlight()).toEqual(["status"]);
+  // La persona bloquea con la consulta en vuelo: esa respuesta ya no vale.
+  act(() => result.current.send({ type: "lock" }));
+  await answer("status");
+  expect(refreshed).toBeNull();
+  await answer("lock", locked);
+  expect(inFlight()).toEqual(["status"]);
+  await answer("status");
+  expect(refreshed).toBe(true);
+  expect(result.current.view.locked).toBe(true);
 });
 
 it("intercambios: tras el bloqueo que anuncia el núcleo, una consulta atrasada que dice abierto no repinta", async () => {

@@ -61,6 +61,8 @@ Terminó con código 0. Resultado de esa ejecución, por etapa. No se copian aqu
 | `npm audit` (raíz, Verify y lint)                            | 0 vulnerabilidades en los tres                                                                                   |
 | Versiones npm                                                | Al día, salvo tres paquetes retenidos con motivo en la [decisión 0016](decisions/0016-lint-y-tipos-estrictos.md) |
 
+La auditoría de mutación 15 de la interfaz generó 5.504 cambios sobre sus módulos de producción. Tras repetir los plazos y medir `main.tsx` con la prueba de raíz aislada, quedaron 223 supervivientes justificados y ninguno pendiente. El alcance y las limitaciones están en la [decisión 0051](decisions/0051-la-interfaz-se-cierra-por-mutacion.md).
+
 Las pruebas Rust ignoradas son las que necesitan algo que el control no tiene, y `cargo test` las lista con su motivo: los dos ensayos cruzados (v1 y v2), que necesitan archivos emitidos en otras plataformas; la medición de tiempos de desbloqueo, que es manual; y la escritura de un archivo de intercambio en un volumen exFAT real.
 
 Qué cubren las pruebas automáticas, por bloque de [VALIDACION §3](VALIDACION.md):

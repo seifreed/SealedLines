@@ -8,6 +8,20 @@ afterEach(cleanup);
 afterEach(() => {
   vi.useRealTimers();
 });
+// Una lista sin `key` es un defecto que no se ve: React mezclaría el estado
+// de dos filas al cambiar la lista y solo lo dice en la consola. Aquí hace
+// fallar a la prueba que la pinta.
+const unkeyed: string[] = [];
+const consoleError = console.error.bind(console);
+console.error = (...said: unknown[]) => {
+  const [first] = said;
+  if (typeof first === "string" && first.includes('unique "key" prop'))
+    unkeyed.push(first);
+  consoleError(...said);
+};
+afterEach(() => {
+  expect(unkeyed.splice(0)).toEqual([]);
+});
 // Un runner lento tarda más de un segundo, el valor por omisión, en pintar.
 configure({ asyncUtilTimeout: 5000 });
 // Un gesto del teclado ficticio no termina hasta que la pantalla vuelve a

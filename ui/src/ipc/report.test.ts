@@ -28,6 +28,23 @@ it("el límite admite tres avisos por tipo y minuto", () => {
   ).toBe(true);
 });
 
+it("el límite cuenta el minuto exacto: a los 59 999 ms sigue cerrado y a los 60 000 se abre", () => {
+  vi.useFakeTimers();
+  for (let i = 0; i < 3; i++) reportUiError("render");
+  vi.advanceTimersByTime(59_999);
+  reportUiError("render");
+  expect(state.calls).toHaveLength(3);
+  vi.advanceTimersByTime(1);
+  reportUiError("render");
+  expect(state.calls).toHaveLength(4);
+});
+
+it("un aviso que no llega a salir también cuenta para el límite", () => {
+  state.fail = "throw";
+  for (let i = 0; i < 5; i++) reportUiError("render");
+  expect(state.calls).toHaveLength(3);
+});
+
 it("notificar nunca lanza ni deja rechazos sin atender", async () => {
   const unhandled = vi.fn();
   process.on("unhandledRejection", unhandled);

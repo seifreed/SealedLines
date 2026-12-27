@@ -23,6 +23,17 @@ it("F01: un archivo no reconocido explica qué se esperaba y que nada se guardó
   await screen.findByRole("heading", {
     name: "No hemos podido leer este archivo",
   });
+  // La ayuda es una región con su título por nombre, y cada parte, el suyo.
+  const help = screen.getByRole("region", {
+    name: "No hemos podido leer este archivo",
+  });
+  expect(
+    Array.from(help.querySelectorAll("h3"), (title) => title.textContent),
+  ).toEqual([
+    "Qué archivo esperábamos",
+    "Cómo exportar el chat desde WhatsApp",
+    "Cómo exportar el chat desde Telegram Desktop",
+  ]);
   expect(screen.getByRole("alert").textContent).not.toContain("IMP_");
   expect(container.textContent).not.toContain("IMP_HEADER");
   screen.getByText(/No reconocemos este archivo como una conversación/);
