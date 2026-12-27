@@ -52,6 +52,16 @@ jobs:
       - name: Dos reconstrucciones de la revisión candidata
         if: github.event_name == 'workflow_dispatch'
         run: npm run rebuild
+      - name: Evidencia de reconstrucción, también si falla
+        if: ${{ always() && github.event_name == 'workflow_dispatch' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rebuild-evidence-${{ matrix.os }}
+          path: |
+            artifacts/build.json
+            artifacts/rebuild.json
+          if-no-files-found: warn
+          retention-days: 7
       - run: npm run package -- --bundles "$BUNDLES"
         env:
           BUNDLES: ${{ matrix.bundle }}
