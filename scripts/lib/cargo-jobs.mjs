@@ -15,8 +15,7 @@ export const LOCAL_CARGO_JOBS = 4;
  */
 export function cargoJobs(env = process.env) {
   if (env.CARGO_BUILD_JOBS) return env.CARGO_BUILD_JOBS;
-  const ci = env.CI ?? "";
-  if (ci !== "" && ci !== "false" && ci !== "0") return undefined;
+  if (env.CI && env.CI !== "false" && env.CI !== "0") return undefined;
   return String(LOCAL_CARGO_JOBS);
 }
 

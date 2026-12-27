@@ -16,5 +16,4 @@ export const digest = (algorithm, data, encoding = "hex") =>
  * @param {import("node:crypto").BinaryToTextEncoding} [encoding] Codificación del resultado.
  * @returns {string} Resumen codificado, hexadecimal si no se indica otra cosa.
  */
-export const sha256 = (data, encoding = "hex") =>
-  digest("sha256", data, encoding);
+export const sha256 = (data, encoding) => digest("sha256", data, encoding);

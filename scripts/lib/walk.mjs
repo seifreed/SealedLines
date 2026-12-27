@@ -36,12 +36,12 @@ export const relativePosix = (directory, file) =>
  * @property {((a: import("node:fs").Dirent, b: import("node:fs").Dirent) => number) | undefined} compare
  * @property {(name: string) => boolean} skip
  * @property {(depth: number) => boolean} descend
- * @property {boolean} tolerateMissing
+ * @property {boolean | undefined} tolerateMissing
  */
 
 /**
  * @param {string} path
- * @param {boolean} tolerateMissing
+ * @param {boolean | undefined} tolerateMissing
  */
 async function entriesOf(path, tolerateMissing) {
   try {
@@ -89,6 +89,6 @@ export function walkFiles(directory, options = {}) {
     compare: options.compare,
     skip: options.skip ?? (() => false),
     descend: options.descend ?? (() => true),
-    tolerateMissing: options.tolerateMissing ?? false,
+    tolerateMissing: options.tolerateMissing,
   });
 }

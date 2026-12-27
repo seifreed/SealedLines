@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -159,12 +159,27 @@ test("los órdenes de recorrido son los dos que usan los informes", () => {
   );
 });
 
+test("byLocale compara los dos nombres y relativePosix no deja barras invertidas", () => {
+  /** @param {string} name */
+  const named = (name) => ({ name });
+  assert.ok(byLocale(named("a"), named("b")) < 0);
+  assert.ok(byLocale(named("z"), named("a")) > 0);
+  assert.ok(byLocale(named("v"), named("w")) < 0);
+  assert.equal(byLocale(named("a"), named("a")), 0);
+  // En POSIX la barra invertida es un carácter del nombre; en Windows, el separador.
+  assert.equal(
+    relativePosix("base", "base/sub\\archivo.txt"),
+    "sub/archivo.txt",
+  );
+  assert.equal(relativePosix("base", "base/a/b"), "a/b");
+});
+
 test("byCodeUnit es un comparador coherente: 0 para iguales y signos opuestos al invertir", () => {
   const a = { name: "a" };
   const b = { name: "b" };
   assert.equal(byCodeUnit(a, { name: "a" }), 0);
-  assert.ok(byCodeUnit(a, b) < 0);
-  assert.ok(byCodeUnit(b, a) > 0);
+  assert.equal(byCodeUnit(a, b), -1);
+  assert.equal(byCodeUnit(b, a), 1);
   // Unidades de código, no alfabeto: las mayúsculas van antes y «ñ» después de «z».
   assert.ok(byCodeUnit({ name: "Z" }, a) < 0);
   assert.ok(byCodeUnit({ name: "ñ" }, { name: "z" }) > 0);
@@ -228,8 +243,37 @@ test("walkFiles recorre en profundidad con orden, exclusiones y límite", () =>
       }),
       ["Z.txt", "a.txt", "b/uno.txt"],
     );
+    assert.deepEqual(
+      await list(directory, {
+        compare: byCodeUnit,
+        descend: (depth) => depth < 2,
+      }),
+      ["Z.txt", "a.txt", "b/c/dos.txt", "b/uno.txt"],
+    );
     assert.equal((await list(directory)).length, 5);
+    // El orden es el del comparador recibido, no el del sistema de archivos.
+    assert.deepEqual(
+      await list(directory, { compare: (a, b) => byCodeUnit(b, a) }),
+      ["b/uno.txt", "b/c/dos.txt", "b/c/d/tres.txt", "a.txt", "Z.txt"],
+    );
   }));
+
+test(
+  "walkFiles no sigue enlaces: solo archivos regulares y carpetas de verdad",
+  { skip: process.platform === "win32" },
+  () =>
+    withTree(async (directory) => {
+      await symlink(join(directory, "b"), join(directory, "enlace"));
+      await symlink(join(directory, "a.txt"), join(directory, "enlace.txt"));
+      assert.deepEqual(await list(directory, { compare: byCodeUnit }), [
+        "Z.txt",
+        "a.txt",
+        "b/c/d/tres.txt",
+        "b/c/dos.txt",
+        "b/uno.txt",
+      ]);
+    }),
+);
 
 test("walkFiles solo tolera la carpeta ausente si se le pide", () =>
   withTree(async (directory) => {
