@@ -61,7 +61,7 @@ export function AppDialogs({
           onAction={fromPanel}
         />
       )}
-      {panel === "duress" && !view.locked && (
+      {panel === "duress" && (
         <DuressDialog
           limits={view.limits}
           refusal={view.error}

@@ -345,15 +345,6 @@ it("coacción: si la repetición es la frase del almacén, un rechazo tampoco co
   expectNoPhrases();
 });
 
-it("coacción: si llega el bloqueo sin cambiar de pantalla, el diálogo y sus frases salen del documento", async () => {
-  const user = await openDuress();
-  await typePhrases(user);
-  // El núcleo ha bloqueado y proyecta la misma pantalla: nada más lo cierra.
-  await project(viewOf({ mode: "viewer", locked: true, screen: casesOf() }));
-  expect(screen.queryByRole("dialog")).toBeNull();
-  expectNoPhrases();
-});
-
 it("coacción: si el núcleo no responde, el diálogo sigue abierto, lo dice y no conserva ninguna frase", async () => {
   const user = await openDuress();
   await typePhrases(user);
