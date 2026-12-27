@@ -131,6 +131,7 @@ class ReportTest {
                 "{\"status\":\"rejected\",\"code\":\"PROTO_FORMAT\",\"otro\":1}",
                 "{\"status\":\"unsupported\"}",
                 "{\"status\":\"unsupported\",\"kind\":7}",
+                "{\"status\":\"unsupported\",\"kind\":\"\"}",
                 "{\"status\":\"unsupported\",\"kind\":\"grant\",\"otro\":1}"
             })
     void whatIsNotUnderstoodIsARejectionOfItsOwn(String json) {

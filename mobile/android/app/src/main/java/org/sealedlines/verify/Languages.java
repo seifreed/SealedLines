@@ -65,10 +65,13 @@ final class Languages {
 
     /**
      * Posición del selector que corresponde a la etiqueta elegida para la
-     * aplicación. Vacía o de un idioma que no tenemos: la del sistema.
+     * aplicación. Vacía o de un idioma que no tenemos: la del sistema. Si es
+     * una lista de etiquetas separadas por comas, cuenta la primera, que es
+     * la que Android prefiere: las demás no añaden ni quitan nada.
      */
     static int position(String chosen) {
-        String[] subtags = chosen.toLowerCase(Locale.ROOT).split("-");
+        String first = chosen.replaceFirst(",.*", "");
+        String[] subtags = first.toLowerCase(Locale.ROOT).split("-");
         String language = subtags[0];
         if (language.equals("ca") && has(subtags, "valencia")) {
             language = "ca-es-valencia";

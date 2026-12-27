@@ -119,16 +119,11 @@ if [ -n "$device" ]; then
         ;;
     esac
   fi
-  # Varias pruebas necesitan que la ventana de la aplicación reciba el foco y la
-  # tecla Atrás. En un emulador recién arrancado y lento puede quedar encima un
-  # diálogo del sistema («… no responde») que se lo quita: se cierra antes de
-  # empezar y se deja escrito quién tiene el foco, antes y si las pruebas fallan.
+  # Quién tiene el foco en el dispositivo: se escribe antes de las pruebas y si
+  # fallan.
   focus() {
     "$adb" shell dumpsys window 2>/dev/null | tr -d '\r' | grep -E 'mCurrentFocus|mFocusedApp' || true
   }
-  printf '%s\n' "Foco del dispositivo antes de las pruebas:"
-  focus
-  "$adb" shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
 fi
 case "$(uname -s)" in
   Darwin) host=darwin-x86_64 ;;
@@ -155,22 +150,34 @@ done
 
 printf '%s\n' "Pruebas Java, APK de depuración y APK de pruebas en dispositivo"
 # `assembleDebugAndroidTest` compila las pruebas en dispositivo aunque no se
-# ejecuten: así no dejan de compilar sin que se note. Con `--device`, Gradle las
-# ejecuta en el dispositivo comprobado arriba (el de ANDROID_SERIAL, si se dio).
+# ejecuten: así no dejan de compilar sin que se note.
 results=target/android/app/outputs/androidTest-results/connected
 rm -rf "$results"
-# shellcheck disable=SC2086 # $lint y $device van vacíos o con una sola tarea.
-(cd mobile/android && ANDROID_HOME=$sdk ./gradlew --no-daemon \
-  --project-cache-dir "$root/target/android/gradle" \
-  testDebugUnitTest assembleDebug assembleDebugAndroidTest $lint $device) || {
-  status=$?
-  if [ -n "$device" ]; then
+gradle() {
+  (cd mobile/android && ANDROID_HOME=$sdk ./gradlew --no-daemon \
+    --project-cache-dir "$root/target/android/gradle" "$@")
+}
+# shellcheck disable=SC2086 # $lint va vacío o con una sola tarea.
+gradle testDebugUnitTest assembleDebug assembleDebugAndroidTest $lint
+if [ -n "$device" ]; then
+  # Varias pruebas necesitan que la ventana de la aplicación reciba el foco y la
+  # tecla Atrás. Mientras se compila con el emulador arrancado en la misma
+  # máquina, el sistema puede dejar encima un diálogo («… no responde») que se
+  # lo quita. Se cierra aquí, con todo compilado y justo antes de la primera
+  # prueba, en una segunda llamada a Gradle que ya solo instala y ejecuta en el
+  # dispositivo comprobado arriba (el de ANDROID_SERIAL, si se dio). Las pruebas
+  # lo vuelven a cerrar al abrir cada actividad (`Device`).
+  printf '%s\n' "Foco del dispositivo antes de las pruebas:"
+  focus
+  "$adb" shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
+  gradle "$device" || {
+    status=$?
     printf '%s\n' "Foco del dispositivo tras el fallo:" >&2
     focus >&2
-  fi
-  exit "$status"
-}
-if [ -n "$device" ]; then
+    # Gradle solo dice que hubo fallos: los nombres están en los informes.
+    node scripts/android-results.mjs "$results" >&2 || true
+    exit "$status"
+  }
   # Gradle ya ha fallado si alguna prueba falla. Falta lo que da por bueno: que
   # no haya ninguna ejecutada o que las de cámara se hayan omitido. Lo decide
   # `scripts/android-results.mjs`, que lee los informes y tiene sus pruebas.
