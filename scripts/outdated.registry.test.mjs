@@ -155,6 +155,14 @@ test(
       [stopped.status, stopped.out, stopped.err],
       [1, [ESLINT], [AJV]],
     );
+    // Las retenciones son de cada árbol: lo retenido en `lint` no lo está en `verify`.
+    const elsewhere = await outdated([], {
+      answers: { verify: [1, HELD_BACK] },
+    });
+    assert.deepEqual(
+      [elsewhere.status, elsewhere.out, elsewhere.err],
+      [1, [], ["verify: eslint: instalada 9.39.5, hay 10.0.0"]],
+    );
     // Solo retenciones: nada atrasado.
     const held = await outdated([], { answers: { lint: [1, HELD_BACK] } });
     assert.deepEqual(
@@ -228,6 +236,43 @@ test(
     assert.match(present(garbled.err[0]), /^lint: \S/);
     assert.doesNotMatch(present(garbled.err[0]), /^lint: \w*Error: /);
     assert.equal(garbled.err[1], summary);
+  },
+);
+
+test(
+  "sin registro la orden falla, o avisa con --report, citando solo el código de npm",
+  { skip: !POSIX },
+  async () => {
+    // Lo que npm escribe, con estado 1, cuando el registro rechaza la conexión.
+    const refused = {
+      error: {
+        code: "ECONNREFUSED",
+        summary: "request to http://127.0.0.1:9/ajv failed, reason: ",
+        detail: "This is a problem related to network connectivity.",
+      },
+    };
+    /** @type {Answers} */
+    const answers = {
+      repo: [1, refused],
+      verify: [1, refused],
+      lint: [1, refused],
+    };
+    const unchecked = [
+      "raíz: npm outdated no pudo consultar el registro (ECONNREFUSED)",
+      "verify: npm outdated no pudo consultar el registro (ECONNREFUSED)",
+      "lint: npm outdated no pudo consultar el registro (ECONNREFUSED)",
+      "Dependencias de npm: 3 consultas al registro no se pudieron hacer; no se da nada por al día.",
+    ];
+    const stopped = await outdated([], { answers });
+    assert.deepEqual(
+      [stopped.status, stopped.out, stopped.err],
+      [1, [], unchecked],
+    );
+    const reported = await outdated(["--report"], { answers });
+    assert.deepEqual(
+      [reported.status, reported.out, reported.err],
+      [0, unchecked, []],
+    );
   },
 );
 
