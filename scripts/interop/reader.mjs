@@ -23,18 +23,14 @@ import { sdJwt } from "./sdjwt.mjs";
  */
 export const createReader = (key, type) =>
   sdJwt({
-    verifier: async (data, signature) => {
-      try {
-        const { protectedHeader } = await compactVerify(
-          `${data}.${signature}`,
-          key,
-          { algorithms: ALGORITHMS },
-        );
-        return type === undefined || protectedHeader.typ === type;
-      } catch {
-        return false;
-      }
-    },
+    verifier: (data, signature) =>
+      compactVerify(`${data}.${signature}`, key, {
+        algorithms: ALGORITHMS,
+      }).then(
+        ({ protectedHeader }) =>
+          type === undefined || protectedHeader.typ === type,
+        () => false,
+      ),
   });
 
 /**
@@ -49,7 +45,7 @@ export async function openDelivery(envelope, key) {
     algorithms: ALGORITHMS,
   });
   /** @type {unknown} */
-  const payload = JSON.parse(Buffer.from(result.payload).toString("utf8"));
+  const payload = JSON.parse(Buffer.from(result.payload).toString());
   assert.ok(isSignedDelivery(payload), "La entrega firmada no tiene su forma");
   return { type: result.protectedHeader.typ, payload };
 }

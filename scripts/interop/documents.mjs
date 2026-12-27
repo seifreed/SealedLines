@@ -109,7 +109,7 @@ const isExpectation = (value) =>
  */
 function parseAs(bytes, isShape, name) {
   /** @type {unknown} */
-  const value = JSON.parse(bytes.toString("utf8"));
+  const value = JSON.parse(bytes.toString());
   assert.ok(isShape(value), `${name} no tiene la forma esperada`);
   return value;
 }

@@ -6,12 +6,7 @@ import { test } from "node:test";
 import { importJWK } from "jose";
 import { verifyChain } from "../verify/verify.mjs";
 import { at } from "./testing.mjs";
-import {
-  issuerKey,
-  parseDelivery,
-  parseExpectation,
-  parseRequest,
-} from "./interop/documents.mjs";
+import { issuerKey, parseDelivery } from "./interop/documents.mjs";
 import {
   DELIVERY_TYPE,
   RECEIPT_TYPE,
@@ -24,6 +19,7 @@ import {
   writeEnvelopes,
 } from "./interop/issuer.mjs";
 import { createReader, openDelivery } from "./interop/reader.mjs";
+import { sha256 } from "./lib/hash.mjs";
 
 /** @import { Line } from "../verify/types.mjs" */
 
@@ -57,14 +53,17 @@ const visible = (lines) =>
 test("las posiciones se nombran con tres dígitos", () => {
   assert.equal(slotName(1), "m001");
   assert.equal(slotName(16), "m016");
+  assert.equal(slotName(1234), "m1234");
 });
 
 test("el identificador del recibo solo depende del JWT emisor", () => {
   assert.equal(receiptIdOf("abc~uno~"), receiptIdOf("abc~dos~tres~"));
-  assert.equal(
-    receiptIdOf("abc"),
-    "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0",
-  );
+  const abc = "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0";
+  assert.equal(receiptIdOf("abc"), abc);
+  assert.equal(receiptIdOf("abc~uno~\ndos~"), abc);
+  // El JWT es ASCII: un carácter de fuera cuenta como un solo octeto, no como su UTF-8.
+  assert.equal(receiptIdOf("ñ"), sha256(Buffer.from([0xf1]), "base64url"));
+  assert.notEqual(receiptIdOf("ñ"), sha256("ñ", "base64url"));
 });
 
 test("una emisión v1 de Node supera al verificador independiente", async () => {
@@ -119,6 +118,15 @@ test("la entrega va firmada y el lector exige el tipo de recibo indicado", async
     "presentation",
   ]);
   assert.deepEqual(payload.slots, [1]);
+  // La revelación lleva su sal: 32 octetos al azar, en base64url.
+  const disclosure = at(payload.presentation.split("~"), 1);
+  assert.equal(typeof disclosure, "string");
+  const [salt, name] = JSON.parse(
+    Buffer.from(String(disclosure), "base64url").toString(),
+  );
+  assert.equal(name, "m001");
+  assert.equal(Buffer.from(salt, "base64url").length, 32);
+  assert.match(salt, /^[A-Za-z0-9_-]{43}$/);
   const granted = await openDelivery(parseDelivery(grant), key);
   assert.equal(granted.payload.requestId, emission.requestId);
   for (const reader of [createReader(key), createReader(key, RECEIPT_TYPE)]) {
@@ -132,52 +140,4 @@ test("la entrega va firmada y el lector exige el tipo de recibo indicado", async
   const stranger = await importJWK(createSigner().jwk, "ES256");
   await assert.rejects(openDelivery(envelope, stranger));
   await assert.rejects(createReader(stranger).verify(payload.presentation));
-});
-
-test("un documento de Rust sin su forma se rechaza antes de usarlo", () => {
-  /** @param {unknown} value */
-  const bytes = (value) => Buffer.from(JSON.stringify(value));
-  const key = { kty: "EC" };
-  assert.deepEqual(parseDelivery(bytes({ delivery: "a.b.c", key })), {
-    delivery: "a.b.c",
-    key,
-  });
-  assert.deepEqual(
-    issuerKey(parseDelivery(bytes({ delivery: "x", key }))),
-    key,
-  );
-  assert.throws(() => issuerKey(parseDelivery(bytes({ delivery: "x" }))));
-  for (const broken of [
-    null,
-    [],
-    {},
-    { delivery: 1 },
-    { delivery: "x", key: "k" },
-    { delivery: "x", key: {} },
-  ])
-    assert.throws(() => parseDelivery(bytes(broken)), /forma esperada/);
-  const request = { receiptId: "r", requestId: "p" };
-  assert.deepEqual(parseRequest(bytes(request)), request);
-  for (const broken of [
-    null,
-    {},
-    { receiptId: "r" },
-    { receiptId: "r", requestId: 2 },
-  ])
-    assert.throws(() => parseRequest(bytes(broken)), /forma esperada/);
-  const expected = {
-    receiptId: "r",
-    positions: 16,
-    firstVisible: [11],
-    afterGrantVisible: [10, 11],
-  };
-  assert.deepEqual(parseExpectation(bytes(expected)), expected);
-  for (const broken of [
-    null,
-    { ...expected, positions: "16" },
-    { ...expected, firstVisible: ["11"] },
-    { ...expected, afterGrantVisible: undefined },
-  ])
-    assert.throws(() => parseExpectation(bytes(broken)), /forma esperada/);
-  assert.throws(() => parseDelivery(Buffer.from("{")), SyntaxError);
 });

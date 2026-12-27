@@ -21,7 +21,7 @@ export const slotName = (slot) => `m${String(slot).padStart(3, "0")}`;
  * @returns {string} Identificador del recibo.
  */
 export function receiptIdOf(presentation) {
-  // `split` siempre devuelve al menos un elemento: sin `~`, el texto entero es el recibo.
-  const [receipt = ""] = presentation.split("~");
+  // Sin `~`, el texto entero es el recibo.
+  const receipt = presentation.replace(/~.*$/s, "");
   return sha256(Buffer.from(receipt, "ascii"), "base64url");
 }

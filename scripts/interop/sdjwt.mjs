@@ -21,7 +21,7 @@ export const sdJwt = (roles) =>
     hashAlg: "sha-256",
     hasher: async (data, algorithm) =>
       new Uint8Array(
-        createHash(algorithm.replace("-", ""))
+        createHash(algorithm)
           .update(typeof data === "string" ? data : new Uint8Array(data))
           .digest(),
       ),
