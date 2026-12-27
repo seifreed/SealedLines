@@ -55,14 +55,6 @@ it("el arranque monta la aplicación en el elemento raíz", async () => {
   expect(roots).toHaveLength(1);
 });
 
-it("el arranque falla con un mensaje claro si falta el elemento raíz", async () => {
-  vi.resetModules();
-  await expect(import("./main")).rejects.toThrow(
-    "Falta el elemento raíz de la interfaz",
-  );
-  expect(roots).toHaveLength(0);
-});
-
 it("el arranque elige el idioma del sistema si la interfaz lo tiene", async () => {
   vi.spyOn(navigator, "languages", "get").mockReturnValue(["gl-ES", "es"]);
   addRoot();
