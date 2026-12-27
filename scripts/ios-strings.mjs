@@ -18,7 +18,6 @@ import {
   infoPlist,
   LANGUAGES,
   localizable,
-  REFERENCE,
 } from "./ios-strings-catalog.mjs";
 
 /** @import { Language } from "./ios-strings-android.mjs" */
@@ -85,8 +84,9 @@ async function derive(root, write) {
   const languages = await readLanguages(root);
   /** @type {string[]} */
   const reasons = [];
+  const texts = localizable(languages);
   for (const [name, catalog] of /** @type {const} */ ([
-    [LOCALIZABLE, localizable(languages)],
+    [LOCALIZABLE, texts],
     [INFO_PLIST, infoPlist(languages)],
   ])) {
     const file = join(root, IOS, name);
@@ -103,7 +103,21 @@ async function derive(root, write) {
           )),
     );
   }
-  return { keys: languages.get(REFERENCE)?.resources.size ?? 0, reasons };
+  // El catálogo de textos tiene una entrada por clave de Android.
+  return { keys: Object.keys(Object(texts["strings"])).length, reasons };
+}
+
+/**
+ * Escribe por qué los catálogos no son los de Android y cómo derivarlos de nuevo.
+ * @param {string[]} reasons
+ * @returns {number} Código de salida.
+ */
+function refuse(reasons) {
+  for (const reason of reasons) console.error(reason);
+  console.error(
+    "Idiomas de iOS: no coinciden con los de Android. `node scripts/ios-strings.mjs --write` los deriva de nuevo.",
+  );
+  return 1;
 }
 
 /**
@@ -117,23 +131,17 @@ export async function main(args, root = process.cwd()) {
     console.error(USAGE);
     return 2;
   }
-  const { keys, reasons } = await derive(root, write).catch(
-    (/** @type {unknown} */ error) => ({
-      keys: 0,
-      reasons: [error instanceof Error ? error.message : String(error)],
-    }),
-  );
-  for (const reason of reasons) console.error(reason);
-  if (reasons.length > 0) {
-    console.error(
-      "Idiomas de iOS: no coinciden con los de Android. `node scripts/ios-strings.mjs --write` los deriva de nuevo.",
-    );
-    return 1;
+  let derived;
+  try {
+    derived = await derive(root, write);
+  } catch (error) {
+    return refuse([error instanceof Error ? error.message : String(error)]);
   }
+  if (derived.reasons.length > 0) return refuse(derived.reasons);
   const count = Object.keys(LANGUAGES).length;
   const how = write ? "escritos a partir de" : "iguales que en";
   console.log(
-    `Idiomas de iOS: ${count} idiomas y ${keys} claves, ${how} Android`,
+    `Idiomas de iOS: ${count} idiomas y ${derived.keys} claves, ${how} Android`,
   );
   return 0;
 }

@@ -323,6 +323,17 @@ test("el motivo de la cámara exige dos frases en `scan_hint` y las tres frases 
       ],
     ],
   ];
+  // De varias faltas se nombra la primera que se lee: las frases, el nombre y el motivo.
+  const only =
+    (/** @type {string[]} */ ...spanish) =>
+    () =>
+      infoPlist(new Map([["es", language(ES, ...spanish)]]));
+  assert.throws(only(string("scan_hint", "Una sola frase.")), {
+    message: `${ES}: «scan_hint» ya no tiene dos frases`,
+  });
+  assert.throws(only(SCAN_ES[2] ?? ""), {
+    message: `${ES}: falta la frase «app_name»`,
+  });
   for (const [missing, spanish] of incomplete)
     assert.throws(
       () => infoPlist(new Map([["es", language(ES, ...spanish)]])),

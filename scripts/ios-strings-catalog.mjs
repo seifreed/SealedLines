@@ -147,11 +147,11 @@ export function infoPlist(languages) {
         throw new Error(`${language.file}: falta la frase «${name}»`);
       return found;
     };
-    const [, ...kept] = text("scan_hint").split(". ");
-    if (kept.length !== 1)
+    const [, kept, ...more] = text("scan_hint").split(". ");
+    if (kept === undefined || more.length > 0)
       throw new Error(`${language.file}: «scan_hint» ya no tiene dos frases`);
     names[id] = unit(text("app_name"));
-    purposes[id] = unit(`${text("scan_codes")}. ${kept.join("")}`);
+    purposes[id] = unit(`${text("scan_codes")}. ${kept}`);
   }
   return {
     sourceLanguage: REFERENCE,
