@@ -145,45 +145,46 @@ test("orden de la ampliación: su tipo, sus firmas, el mismo recibo, la petició
   );
 });
 
-test("orden de la entrega: firma interior, referencia del recibo, perfil y revelaciones", async () => {
-  const MESSAGE = { alias: "A", text: "Mensaje" };
-  const good = disclosureOf("m001", MESSAGE);
-  // Un texto con retorno de carro no se admite en una revelación.
-  const bad = disclosureOf("m001", { alias: "A", text: "a\rb" });
-  /**
-   * Recibo de dos posiciones con firma válida.
-   * @param {object} first Declaración de la primera posición.
-   * @param {object} second Declaración de la segunda.
-   */
-  const signing = (first, second) =>
-    newCase.signJws(
-      {
-        v: 1,
-        iss: `urn:uuid:${randomUUID()}`,
-        n: 2,
-        _sd_alg: "sha-256",
-        m001: first,
-        m002: second,
-      },
-      RECEIPT_TYP,
-    );
-  /**
-   * Archivo inicial que entrega ese recibo con una revelación de su primera posición.
-   * @param {string} receipt
-   * @param {string} disclosure
-   * @param {string} [receiptId] Referencia que declara la entrega; por defecto, la del recibo.
-   */
-  const delivering = (receipt, disclosure, receiptId = digestOf(receipt)) =>
-    initialWith(newCase, {
+/**
+ * Recibo de dos posiciones con firma válida, hecho a mano.
+ * @param {object} first Declaración de la primera posición.
+ * @param {object} second Declaración de la segunda.
+ */
+const signedReceiptOf = (first, second) =>
+  newCase.signJws(
+    {
       v: 1,
-      kind: "initial",
-      receiptId,
-      slots: [1],
-      presentation: `${receipt}~${disclosure}~`,
-    });
-  const foreign = digestOf("otro recibo");
+      iss: `urn:uuid:${randomUUID()}`,
+      n: 2,
+      _sd_alg: "sha-256",
+      m001: first,
+      m002: second,
+    },
+    RECEIPT_TYP,
+  );
+
+/**
+ * Archivo inicial que entrega ese recibo con una revelación de su primera posición.
+ * @param {string} receipt
+ * @param {string} disclosure
+ * @param {string} [receiptId] Referencia que declara la entrega; por defecto, la del recibo.
+ */
+const delivering = (receipt, disclosure, receiptId = digestOf(receipt)) =>
+  initialWith(newCase, {
+    v: 1,
+    kind: "initial",
+    receiptId,
+    slots: [1],
+    presentation: `${receipt}~${disclosure}~`,
+  });
+
+const MESSAGE = { alias: "A", text: "Mensaje" };
+const FOREIGN_RECEIPT_ID = digestOf("otro recibo");
+
+test("orden de la entrega: la firma interior se comprueba antes que la referencia del recibo", async () => {
+  const good = disclosureOf("m001", MESSAGE);
   // El caso correcto se lee: los rechazos de abajo solo se deben a lo que cambian.
-  const sound = await signing(sealed(good), sealed());
+  const sound = await signedReceiptOf(sealed(good), sealed());
   assert.deepEqual((await verifyChain(await delivering(sound, good))).lines, [
     { kind: "revealed", position: 1, ...MESSAGE },
     { kind: "private", position: 2 },
@@ -193,7 +194,7 @@ test("orden de la entrega: firma interior, referencia del recibo, perfil y revel
   // referencia ajena, la referencia.
   const unsigned = withFlippedSignature(sound);
   await assert.rejects(
-    verifyChain(await delivering(unsigned, good, foreign)),
+    verifyChain(await delivering(unsigned, good, FOREIGN_RECEIPT_ID)),
     fails("E_RECEIPT_SIGNATURE", 1),
   );
   await assert.rejects(
@@ -201,14 +202,20 @@ test("orden de la entrega: firma interior, referencia del recibo, perfil y revel
     fails("E_RECEIPT_SIGNATURE", 1),
   );
   await assert.rejects(
-    verifyChain(await delivering(sound, good, foreign)),
+    verifyChain(await delivering(sound, good, FOREIGN_RECEIPT_ID)),
     fails("E_RECEIPT_ID", 1),
   );
+});
+
+test("orden de la entrega: referencia del recibo, perfil y revelaciones", async () => {
+  const good = disclosureOf("m001", MESSAGE);
+  // Un texto con retorno de carro no se admite en una revelación.
+  const bad = disclosureOf("m001", { alias: "A", text: "a\rb" });
   // Dos posiciones con el mismo resumen, que el perfil no admite, y una referencia ajena: la
   // referencia. Con la suya, el perfil.
-  const repeated = await signing(sealed(good), sealed(good));
+  const repeated = await signedReceiptOf(sealed(good), sealed(good));
   await assert.rejects(
-    verifyChain(await delivering(repeated, good, foreign)),
+    verifyChain(await delivering(repeated, good, FOREIGN_RECEIPT_ID)),
     fails("E_RECEIPT_ID", 1),
   );
   await assert.rejects(
@@ -217,13 +224,14 @@ test("orden de la entrega: firma interior, referencia del recibo, perfil y revel
   );
   // El mismo perfil incumplido y, además, una revelación con un texto que no se admite: el
   // perfil. Con el perfil cumplido, la revelación.
-  const repeatedBad = await signing(sealed(bad), sealed(bad));
+  const repeatedBad = await signedReceiptOf(sealed(bad), sealed(bad));
   await assert.rejects(
     verifyChain(await delivering(repeatedBad, bad)),
     fails("E_PROFILE", 1),
   );
+  const onlyBad = await signedReceiptOf(sealed(bad), sealed());
   await assert.rejects(
-    verifyChain(await delivering(await signing(sealed(bad), sealed()), bad)),
+    verifyChain(await delivering(onlyBad, bad)),
     fails("E_DISCLOSURE", 1),
   );
 });
