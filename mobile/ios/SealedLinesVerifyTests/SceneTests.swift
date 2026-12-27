@@ -40,6 +40,22 @@ final class Mounted {
         try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     }
 
+    /// Da a una ventana ya visible el tamaño con el que, dentro de los
+    /// márgenes que el sistema le pone, le queda ese sitio para pintar. Los
+    /// márgenes son de cada modelo de iPhone, de cómo está girado y del
+    /// sistema: una prueba que mide lo pintado fija el sitio, no la ventana.
+    static func fit(_ window: UIWindow, space: CGSize) {
+        // Los márgenes pueden cambiar con el tamaño: se ajusta hasta que no cambian.
+        for _ in 0..<3 {
+            window.layoutIfNeeded()
+            let margins = window.safeAreaInsets
+            window.frame.size = CGSize(
+                width: space.width + margins.left + margins.right,
+                height: space.height + margins.top + margins.bottom)
+        }
+        window.layoutIfNeeded()
+    }
+
     /// Un delegado de escena con esta pantalla, todavía sin conectar.
     func delegate() -> SceneDelegate {
         let delegate = SceneDelegate()

@@ -64,6 +64,8 @@ extension MountedTests {
             root.overrideUserInterfaceStyle = .light
             window.rootViewController = root
             window.isHidden = false
+            // `size` es el sitio que queda dentro de los márgenes del sistema.
+            Mounted.fit(window, space: size)
             return window
         }
 
@@ -140,7 +142,9 @@ extension MountedTests {
             try #require(rule > 0 && rule < 1 && label > 10)
 
             #expect(field.frame.height == 44)
+            // Todo el ancho de la página, menos sus márgenes de 20.
             #expect(field.frame.width == 350)
+            try #require(window.bounds.inset(by: window.safeAreaInsets).width == 390)
             let between = revealed[1].minY - revealed[0].maxY
             #expect(same(between, 6 + 12 + rule + 12 + 6 + label + 6), "\(between), \(rule), \(label)")
             let below = button.minY - revealed[1].maxY
@@ -194,8 +198,7 @@ extension MountedTests {
         @Test(arguments: [0, 1])
         func onlyAScreenWiderThanTallPutsTheTextBesideTheImage(wider: CGFloat) async throws {
             // Lo que cuenta es el sitio que queda dentro de los márgenes del sistema.
-            let margins = try Mounted.scene().keyWindow?.safeAreaInsets ?? .zero
-            let size = CGSize(width: 600 + wider, height: 600 + margins.top + margins.bottom)
+            let size = CGSize(width: 600 + wider, height: 600)
             let (window, _, _) = try await reading(size)
             defer { window.isHidden = true }
             let space = window.bounds.inset(by: window.safeAreaInsets)
@@ -203,7 +206,7 @@ extension MountedTests {
 
             let cancel = place(try #require(Mounted.button(texts.text(.scanCancel), in: window)))
 
-            #expect((cancel.width < size.width / 2) == (wider > 0))
+            #expect((cancel.width < space.width / 2) == (wider > 0))
         }
 
         /// Apaisada, la imagen ocupa lo que deja el texto, con 12 puntos de
@@ -282,6 +285,7 @@ extension MountedTests {
                 // Arriba, el 45 % del alto, con la proporción de la imagen de pie.
                 let high = space.height * 0.45
                 let top = CGRect(x: space.minX, y: space.minY, width: space.width, height: high)
+                try #require(high * 9 / 16 <= space.width)
                 #expect(image.darkness(in: top) > high * high * 9 / 16 * 0.97)
                 #expect(title.frame.minY >= top.maxY - 2, "\(title.text) en \(title.frame)")
             }
@@ -294,11 +298,14 @@ extension MountedTests {
             let space = window.bounds.inset(by: window.safeAreaInsets)
 
             let title = try #require(lines.line(texts.text(.scanTitle)), "\(lines.map(\.text))")
-            let above = CGRect(x: space.minX, y: space.minY, width: space.width, height: title.frame.maxY - space.minY)
-            let below = CGRect(x: space.minX, y: title.frame.maxY, width: space.width, height: space.maxY)
+            // Una franja de un punto de ancho por el centro, de arriba abajo: la
+            // imagen la llena de negro sin interrupción; las letras del título
+            // la cruzan a trozos.
+            let above = CGRect(x: space.midX, y: space.minY, width: 1, height: title.frame.maxY - space.minY)
+            let below = CGRect(x: space.midX, y: title.frame.maxY, width: 1, height: space.maxY - title.frame.maxY)
 
-            #expect(image.darkness(in: above) < above.width * above.height * 0.1)
-            #expect(image.darkness(in: below) > space.width * space.height * 0.15)
+            #expect(image.darkness(in: below) > 150)
+            #expect(image.darkness(in: above) < image.darkness(in: below) / 4)
         }
     }
 }
