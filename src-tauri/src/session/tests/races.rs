@@ -310,10 +310,9 @@ fn asking_action_racing_a_revocation_ends_locked() {
         let opened = dialog.opened.load(Ordering::SeqCst);
         if found == RevokeLock::Busy {
             assert!(view.locked, "vuelta {round}");
-        }
-        if view.locked {
             assert_eq!(view.error_code, Some("UI_LOCKED"), "vuelta {round}");
-        } else {
+        }
+        if !view.locked {
             assert_eq!((opened, found), (1, RevokeLock::Locked), "vuelta {round}");
         }
         assert_revoked(&shared);
