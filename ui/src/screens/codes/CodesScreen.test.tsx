@@ -200,4 +200,10 @@ it("QR: la posición de un código se cuenta con los millares del idioma", () =>
     />,
   );
   screen.getByRole("img", { name: "Código 1 de 1 200" });
+  // También la del código que se enseña: del primero se retrocede al último.
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Avance manual, sin animación" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Código anterior" }));
+  screen.getByRole("img", { name: "Código 1 200 de 1 200" });
 });
