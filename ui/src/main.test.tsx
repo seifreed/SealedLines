@@ -1,6 +1,6 @@
 // El arranque: monta la aplicación en `#root` y deja que de un fallo solo
 // salga su tipo, nunca su texto.
-import { act, screen } from "@testing-library/react";
+import { act, cleanup, screen } from "@testing-library/react";
 import { core as state, settled } from "./test/harness";
 
 const SENTINEL = "Centinela 4471: texto de una conversación";
@@ -21,6 +21,7 @@ const reports = () =>
   state.calls.filter(([command]) => command === "report_ui_error");
 
 afterEach(() => {
+  cleanup();
   document.getElementById("root")?.remove();
   vi.restoreAllMocks();
 });
