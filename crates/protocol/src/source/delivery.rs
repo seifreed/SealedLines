@@ -140,12 +140,12 @@ impl SourceCase {
         );
         Ok(bytes)
     }
-    /// Presentación SD-JWT con las revelaciones de `slots`, en orden.
+    /// Presentación SD-JWT con las revelaciones de `slots`. Van en el orden
+    /// en que el recibo las guarda, que al emitir es el de sus posiciones.
     fn present(&self, slots: &[u16]) -> Result<String, Failure> {
         let names: Vec<_> = slots.iter().copied().map(claim_name).collect();
         let names: Vec<_> = names.iter().map(String::as_str).collect();
-        let mut disclosures = holder::select_disclosures(&self.full, &names);
-        disclosures.sort_by(|a, b| a.claim_name.cmp(&b.claim_name));
+        let disclosures = holder::select_disclosures(&self.full, &names);
         holder::present(&self.full, &disclosures, None, &Sha256Hasher)
             .map(|presentation| presentation.serialize())
             .map_err(|_| Error::Profile)

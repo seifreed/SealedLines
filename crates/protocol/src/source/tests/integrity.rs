@@ -1,31 +1,31 @@
 //! Lo firmado y lo declarado deben concordar: rechazos de perfil y defectos propios.
 use super::*;
 
-/// Las revelaciones de una entrega van por orden de posición, las guarde
-/// el expediente en el orden que las guarde. No hay vía pública para llegar
-/// aquí: una entrega de varias posiciones solo es la inicial, y un expediente
-/// con las revelaciones en otro orden solo sale de una restauración, que ya
-/// tiene su inicial. Por eso la prueba desordena el campo y firma por dentro.
+/// Las revelaciones de una entrega van por orden de posición, que es el
+/// orden en que el recibo las guarda y en que la biblioteca las elige: nadie
+/// las reordena después. En los dos formatos, con posiciones salteadas.
 #[test]
-fn delivery_discloses_by_position_whatever_the_stored_order() {
-    let mut source = source(3);
-    source.full.disclosures.reverse();
-    let bytes = source.delivery(&[1, 2, 3], None).unwrap();
-    let (delivery, _) = signed(&bytes);
-    let names: Vec<String> = delivery["presentation"]
-        .as_str()
-        .unwrap()
-        .split('~')
-        .skip(1)
-        .filter(|disclosure| !disclosure.is_empty())
-        .map(|disclosure| {
-            let bytes = BASE64_URL_SAFE_NO_PAD.decode(disclosure).unwrap();
-            let disclosure: Value = serde_json::from_slice(&bytes).unwrap();
-            disclosure[1].as_str().unwrap().to_owned()
-        })
-        .collect();
-    assert_eq!(names, [1, 2, 3].map(crate::format::claim_name));
-    assert_eq!(verify_initial(&bytes).unwrap().positions(), [1, 2, 3]);
+fn delivery_discloses_by_position() {
+    let disclosed = |bytes: &[u8]| -> Vec<String> {
+        let (delivery, _) = signed(bytes);
+        let presentation = delivery["presentation"].as_str().unwrap();
+        presentation
+            .split('~')
+            .skip(1)
+            .filter(|disclosure| !disclosure.is_empty())
+            .map(|disclosure| {
+                let bytes = BASE64_URL_SAFE_NO_PAD.decode(disclosure).unwrap();
+                let disclosure: Value = serde_json::from_slice(&bytes).unwrap();
+                disclosure[1].as_str().unwrap().to_owned()
+            })
+            .collect()
+    };
+    let (_, _, bytes) = delivered(12, &[2, 10, 11]);
+    assert_eq!(disclosed(&bytes), ["m002", "m010", "m011"]);
+    let mut padded = source_v2(12, 4);
+    let preview = padded.preview_initial_now(&[6, 7, 15]).unwrap();
+    let bytes = padded.decide_now(preview, APPROVE).unwrap().unwrap();
+    assert_eq!(disclosed(&bytes), ["m006", "m007", "m015"]);
 }
 
 #[test]
