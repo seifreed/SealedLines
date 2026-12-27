@@ -3,6 +3,9 @@
 //!
 //! El orden de las comprobaciones es parte del contrato: decide qué error
 //! recibe quien llama y qué `step` y `reason` lleva `signature.rejected`.
+//! Cada pareja de comprobaciones seguidas con rechazos distintos tiene una
+//! prueba con los dos fallos a la vez (`viewer/tests/forged.rs`), y la
+//! medida de mutación las intercambia una a una (decisión 0044).
 use super::{
     LOG_TARGET, Origin, RevealedLine, VerifiedDelivery, VerifiedInitial,
     origin::{Evidence, Rejected},
