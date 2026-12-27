@@ -228,7 +228,10 @@ fn showing_a_restored_case_reads_its_outputs_and_restores_nothing() {
     // Sin poder leer las salidas no hay nada que enseñar.
     desk.viewer.refuse_reads(true);
     let viewer = ViewerCase::restore(&shown_state(&desk)).unwrap();
-    assert!(opened(&desk.viewer, viewer.into()).is_err());
+    assert_eq!(
+        opened(&desk.viewer, viewer.into()).err(),
+        Some(crate::AppError::Vault(crate::VaultError::Open))
+    );
 }
 
 /// Instantánea del expediente del lector, leída con el almacén sano.

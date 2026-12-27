@@ -9,16 +9,16 @@ use super::{
 };
 pub use sealedlines_protocol::DeliveryKind;
 use sealedlines_protocol::{
-    DELIVERY_LIMIT, Envelope, Error, ImportResult, Operation, ViewerCase,
+    Carried, DELIVERY_LIMIT, Envelope, Error, ImportResult, Operation, ViewerCase,
     transcript::{INPUT_LIMIT, ImportError, ImportSession},
-    verify_initial,
+    verify_initial_envelope,
 };
 use std::path::Path;
 
-/// Sobre de intercambio ya leído, venga de un archivo o de la cámara.
+/// Sobre de intercambio ya leído, venga de un archivo o de la cámara. Lleva
+/// los bytes de los que se leyó: nadie vuelve a leerlo.
 pub struct Incoming {
     envelope: Envelope,
-    bytes: Vec<u8>,
 }
 impl Incoming {
     /// Operación que declara el sobre.
@@ -27,15 +27,7 @@ impl Incoming {
     }
     /// Tamaño del sobre, en bytes.
     pub fn size(&self) -> usize {
-        self.bytes.len()
-    }
-    /// El sobre ya leído.
-    pub(super) fn envelope(&self) -> &Envelope {
-        &self.envelope
-    }
-    /// Los bytes tal como llegaron.
-    pub(super) fn bytes(&self) -> &[u8] {
-        &self.bytes
+        self.envelope.bytes().len()
     }
 }
 
@@ -48,8 +40,8 @@ pub struct IncomingDelivery {
     positions: Vec<u16>,
     /// Entrega inicial o ampliación.
     kind: DeliveryKind,
-    /// Bytes exactos del sobre.
-    bytes: Vec<u8>,
+    /// El sobre, tal como se abrió.
+    envelope: Envelope,
 }
 impl IncomingDelivery {
     /// Recibo al que pertenece.
@@ -149,7 +141,7 @@ pub(crate) fn read_bounded(
 /// Interpreta los bytes de un archivo de intercambio como sobre.
 pub fn classify(bytes: Vec<u8>) -> Result<Incoming, AppError> {
     let envelope = Envelope::read(&bytes)?;
-    Ok(Incoming { envelope, bytes })
+    Ok(Incoming { envelope })
 }
 
 /// Archivo de intercambio abierto y comprobado, a la espera de la decisión.
@@ -168,17 +160,34 @@ pub fn open_exchange(
     clock: &dyn Clock,
     incoming: Incoming,
 ) -> Result<OpenedExchange, AppError> {
-    match (store, DeliveryKind::of(incoming.kind())) {
-        (AnyStore::Source(store), None) => {
-            let request = preview_request(&**store, clock, &incoming)?;
-            Ok(OpenedExchange::Request(Box::new(request)))
+    let envelope = &incoming.envelope;
+    let (kind, receipt_id, positions) = match (store, envelope.carried()) {
+        (AnyStore::Source(store), Carried::Request(request)) => {
+            let request = preview_request(&**store, clock, request)?;
+            return Ok(OpenedExchange::Request(Box::new(request)));
         }
-        (AnyStore::Viewer(store), Some(kind)) => {
-            open_delivery(&**store, incoming, kind).map(OpenedExchange::Delivery)
+        (AnyStore::Viewer(_), Carried::Delivery(DeliveryKind::Initial)) => {
+            let verified = verify_initial_envelope(envelope)?;
+            let receipt_id = verified.receipt_id().to_owned();
+            (DeliveryKind::Initial, receipt_id, verified.positions())
         }
-        (AnyStore::Source(_), Some(_)) => Err(kind_rejected(Mode::Source, &incoming)),
-        (AnyStore::Viewer(_), None) => Err(kind_rejected(Mode::Viewer, &incoming)),
-    }
+        (AnyStore::Viewer(store), Carried::Delivery(DeliveryKind::Grant)) => {
+            let (receipt_id, positions) = check_grant(&**store, envelope)?;
+            (DeliveryKind::Grant, receipt_id, positions)
+        }
+        (AnyStore::Source(_), Carried::Delivery(_)) => {
+            return Err(kind_rejected(Mode::Source, &incoming));
+        }
+        (AnyStore::Viewer(_), Carried::Request(_)) => {
+            return Err(kind_rejected(Mode::Viewer, &incoming));
+        }
+    };
+    Ok(OpenedExchange::Delivery(IncomingDelivery {
+        receipt_id,
+        positions,
+        kind,
+        envelope: incoming.envelope,
+    }))
 }
 
 /// Constancia de un archivo de un tipo que el modo no abre.
@@ -194,28 +203,6 @@ fn kind_rejected(mode: Mode, incoming: &Incoming) -> AppError {
     AppError::ExchangeKind(mode)
 }
 
-/// Entrega inicial o ampliación de un expediente guardado: la comprueba sin
-/// incorporarla.
-fn open_delivery(
-    store: &dyn ViewerStore,
-    incoming: Incoming,
-    kind: DeliveryKind,
-) -> Result<IncomingDelivery, AppError> {
-    let (receipt_id, positions) = match kind {
-        DeliveryKind::Initial => {
-            let verified = verify_initial(&incoming.bytes)?;
-            (verified.receipt_id().to_owned(), verified.positions())
-        }
-        DeliveryKind::Grant => check_grant(store, &incoming.envelope, &incoming.bytes)?,
-    };
-    Ok(IncomingDelivery {
-        receipt_id,
-        positions,
-        kind,
-        bytes: incoming.bytes,
-    })
-}
-
 /// Incorpora al almacén del lector una entrega ya revisada. Lo que añade
 /// son las posiciones que revela, si de verdad cambió el expediente: una
 /// entrega ya incorporada, inicial o ampliación, no añade nada.
@@ -224,8 +211,8 @@ pub fn accept_delivery(
     delivery: &IncomingDelivery,
 ) -> Result<Accepted, AppError> {
     let accepted = match delivery.kind {
-        DeliveryKind::Initial => accept_initial(store, &delivery.bytes)?,
-        DeliveryKind::Grant => accept_grant(store, &delivery.receipt_id, &delivery.bytes)?,
+        DeliveryKind::Initial => accept_initial(store, &delivery.envelope)?,
+        DeliveryKind::Grant => accept_grant(store, &delivery.receipt_id, &delivery.envelope)?,
     };
     let added = match accepted.result {
         ImportResult::Applied => delivery.positions.clone(),

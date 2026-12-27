@@ -4,7 +4,7 @@ use crate::{
     Mode, OperationId, Reservation, ReservedOutput, VaultError,
     ports::{CASES_PER_PAGE, CaseEntry, CaseIndex, OpenStore, SourceStore, ViewerStore},
 };
-use sealedlines_protocol::{SourceCase, ViewerCase};
+use sealedlines_protocol::{Operation, SourceCase, ViewerCase};
 use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
@@ -18,13 +18,23 @@ struct Shelf {
     state: Vec<u8>,
 }
 
+/// Una salida reservada: lo que el almacén guarda de ella.
+struct Kept {
+    /// Bytes exactos.
+    bytes: Vec<u8>,
+    /// Qué dijo ser al reservarla.
+    kind: Operation,
+    /// Consta como escrita fuera del almacén.
+    written: bool,
+}
+
 /// Contenido de un almacén en memoria.
 #[derive(Default)]
 struct Shelves {
     /// Cada expediente, por recibo.
     cases: BTreeMap<String, Shelf>,
-    /// Bytes de cada salida reservada y si consta como escrita.
-    outbox: BTreeMap<(String, OperationId), (Vec<u8>, bool)>,
+    /// Cada salida reservada, por expediente e identificador.
+    outbox: BTreeMap<(String, OperationId), Kept>,
     /// Las anotaciones de «escrita» fallan, como un disco lleno.
     refuse_mark: bool,
     /// Ninguna lectura responde, como un almacén dañado bajo la sesión.
@@ -47,7 +57,11 @@ impl Shelves {
         if let Some(reservation) = reservation {
             self.outbox
                 .entry((id.into(), reservation.operation_id.clone()))
-                .or_insert((reservation.bytes.to_vec(), false));
+                .or_insert(Kept {
+                    bytes: reservation.bytes.to_vec(),
+                    kind: reservation.kind,
+                    written: false,
+                });
         }
         Ok(())
     }
@@ -93,6 +107,14 @@ impl MemoryStore {
     pub fn refuse_reads(&self, refuse: bool) {
         locked(&self.shelves).refuse_reads = refuse;
     }
+    /// Qué dijo ser una salida al reservarla, si consta. No es del puerto:
+    /// el almacén real lo anota en su diagnóstico y la prueba lo mira aquí.
+    pub fn reserved_kind(&self, id: &str, operation_id: &OperationId) -> Option<Operation> {
+        locked(&self.shelves)
+            .outbox
+            .get(&(id.into(), operation_id.clone()))
+            .map(|kept| kept.kind)
+    }
     /// El almacén tal como lo entrega la puerta, según su modo.
     pub fn open(&self) -> OpenStore {
         match self.mode {
@@ -137,7 +159,7 @@ impl CaseIndex for MemoryStore {
             .readable()?
             .outbox
             .get(&(id.into(), operation_id.clone()))
-            .map(|(bytes, _)| bytes.clone())
+            .map(|kept| kept.bytes.clone())
             .ok_or(VaultError::Open)
     }
     fn mark_written(&mut self, id: &str, operation_id: &OperationId) -> Result<(), VaultError> {
@@ -149,7 +171,7 @@ impl CaseIndex for MemoryStore {
             .outbox
             .get_mut(&(id.into(), operation_id.clone()))
             .ok_or(VaultError::Write)?;
-        entry.1 = true;
+        entry.written = true;
         Ok(())
     }
     fn outputs(&self, id: &str) -> Result<Vec<ReservedOutput>, VaultError> {
@@ -158,9 +180,9 @@ impl CaseIndex for MemoryStore {
             .outbox
             .iter()
             .filter(|((receipt, _), _)| receipt == id)
-            .map(|((_, operation_id), (_, written))| ReservedOutput {
+            .map(|((_, operation_id), kept)| ReservedOutput {
                 operation_id: operation_id.clone(),
-                written: *written,
+                written: kept.written,
             })
             .collect())
     }

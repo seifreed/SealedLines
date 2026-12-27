@@ -1,6 +1,6 @@
 //! Consentimiento: vista previa de lo que verá el destinatario y decisión.
 use super::{LOG_TARGET, SourceCase};
-use crate::{Envelope, Error, Requested, VisibleLine, limits::PREVIEW_LIFETIME};
+use crate::{Error, Requested, VisibleLine, limits::PREVIEW_LIFETIME};
 use std::{collections::BTreeSet, time::Instant};
 
 /// Lo que la fuente decide ante una vista de consentimiento: lo que la
@@ -124,17 +124,18 @@ impl SourceCase {
         )
         .map_err(|InvalidSelection| selection_rejected("slots", Error::Draft))
     }
-    /// Vista previa de la ampliación que pide `bytes`; caduca a partir de `now`.
-    pub fn preview_request(&self, bytes: &[u8], now: Instant) -> Result<SourcePreview, Error> {
+    /// Vista previa de la ampliación que pide `request`, ya leída de su
+    /// sobre; caduca a partir de `now`.
+    pub fn preview_request(
+        &self,
+        request: &Requested,
+        now: Instant,
+    ) -> Result<SourcePreview, Error> {
         if self.initial.is_none() {
             return Err(request_rejected("no_initial", Error::UnknownReceipt));
         }
-        let envelope = Envelope::read(bytes).map_err(|e| request_rejected("document", e))?;
-        let Some(request) = envelope.request() else {
-            return Err(request_rejected("kind", Error::Format));
-        };
-        let slot = self.requested_position(&request)?;
-        let id = request.request_id;
+        let slot = self.requested_position(request)?;
+        let id = request.request_id.clone();
         // Una petición ya concedida no llega aquí: su posición está a la
         // vista y la frena `requested_position`.
         if self.request_history.get(&id).is_some_and(|p| *p != slot) {

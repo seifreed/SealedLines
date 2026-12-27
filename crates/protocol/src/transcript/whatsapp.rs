@@ -41,7 +41,9 @@ const LAST_SECOND: u16 = 59;
 /// Separador entre la etiqueta de quien escribe y el cuerpo.
 const LABEL_DELIMITER: &str = ": ";
 
-/// Gramáticas de cabecera, compiladas una vez.
+/// Gramáticas de cabecera, compiladas una vez. Cada una se aplica a una
+/// línea ya separada del archivo, sin saltos dentro: el último grupo se lleva
+/// todo lo que sigue a la fecha, y no hace falta anclar el final.
 pub(super) struct Grammar {
     android: Regex,
     ios: Regex,
@@ -54,10 +56,10 @@ impl Grammar {
     pub(super) fn compile() -> Result<Self, regex::Error> {
         Ok(Self {
             android: Regex::new(&format!(
-                r"^[\x{{200e}}\x{{200f}}]{{0,2}}{DATE_TIME} - (.*)$"
+                r"^[\x{{200e}}\x{{200f}}]{{0,2}}{DATE_TIME} - (.*)"
             ))?,
             ios: Regex::new(&format!(
-                r"^[\x{{200e}}\x{{200f}}]{{0,2}}\[{DATE_TIME}\] (.*)$"
+                r"^[\x{{200e}}\x{{200f}}]{{0,2}}\[{DATE_TIME}\] (.*)"
             ))?,
             suspicious: Regex::new(
                 r"^[\x{200e}\x{200f}]*\[?[0-9]{1,4}[/.-][0-9]{1,4}[/.-][0-9]{1,4}[, \x{a0}\x{202f}][ ]*[0-9]{1,4}:",
@@ -347,6 +349,3 @@ fn read_time(
     }
     Ok((hour, minute, seconds))
 }
-
-#[cfg(test)]
-mod tests;

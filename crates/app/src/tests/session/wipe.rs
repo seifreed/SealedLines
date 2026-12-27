@@ -2,7 +2,6 @@
 use super::coercible;
 use crate::{
     AppError, Confirmation, Mode, VaultError,
-    ports::StoreGate as _,
     session::{Wipe, WipeScope},
     test_support::{GateCall, MemoryGate},
 };
@@ -89,8 +88,8 @@ fn panic_wipe_goes_on_after_a_failure_and_reports_it() {
     gate.hold(Mode::Source, true);
     let wipe = Wipe::confirm(WipeScope::All, None, true).unwrap();
     assert_eq!(wipe.run(&gate), Err(AppError::Vault(VaultError::Locked)));
-    assert!(gate.exists(Mode::Source));
-    assert!(!gate.exists(Mode::Viewer));
+    assert!(gate.store(Mode::Source).is_some());
+    assert!(!gate.store(Mode::Viewer).is_some());
 }
 
 #[test]
@@ -103,7 +102,7 @@ fn panic_wipe_can_be_repeated_once_the_store_is_free() {
     gate.hold(Mode::Source, false);
     let wipe = Wipe::confirm(WipeScope::Current, Some(Mode::Source), true).unwrap();
     assert_eq!(wipe.run(&gate), Ok(()));
-    assert!(!gate.exists(Mode::Source));
+    assert!(!gate.store(Mode::Source).is_some());
 }
 
 /// Lo que dice el borrado de los dos almacenes cuando el de la fuente acaba

@@ -1,7 +1,5 @@
 //! Serialización compacta de JWS: cabecera, contenido y firma.
-use super::{
-    Document, LOG_TARGET, Rejection, because, decode, decode_exact, nested, over, read_document,
-};
+use super::{LOG_TARGET, Rejection, because, decode, decode_exact, nested, over, read_header};
 use crate::{
     Error,
     format::COMPACT_SEPARATOR,
@@ -37,7 +35,7 @@ const SEGMENTS: usize = 3;
 /// Se pide un trozo más de los que caben y ninguno más: con cuatro ya se
 /// sabe que sobra, y lo que se reserva para decidirlo no crece con el
 /// número de separadores que traiga el texto.
-pub(super) fn segments(compact: &str) -> Result<[&str; SEGMENTS], Rejection> {
+fn segments(compact: &str) -> Result<[&str; SEGMENTS], Rejection> {
     let parts: Vec<&str> = compact.splitn(SEGMENTS + 1, COMPACT_SEPARATOR).collect();
     parts
         .try_into()
@@ -53,7 +51,7 @@ fn compact_inner(compact: &str) -> Result<(Value, Vec<u8>), Rejection> {
         return Err(over(ENCODED_HEADER_LIMIT));
     }
     let header = decode(header, HEADER_LIMIT)?;
-    let header = read_document(Document::Header, &header).map_err(nested)?;
+    let header = read_header(&header).map_err(nested)?;
     let payload = decode(payload, DELIVERY_LIMIT)?;
     decode_exact::<SIGNATURE_BYTES>(signature)?;
     Ok((header, payload))

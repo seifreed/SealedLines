@@ -3,7 +3,6 @@ use super::{OTHER, REAL, attempt, secret, with_source_store};
 use crate::{
     AppError, Confirmation, Mode, VaultError,
     phrase::{PHRASE_MAX_BYTES, PHRASE_MIN_CHARS, Phrase},
-    ports::StoreGate as _,
     session::store_exists,
     test_support::{GateCall, MemoryGate},
 };
@@ -94,7 +93,19 @@ fn creating_without_repeating_the_phrase_asks_for_the_confirmation() {
         attempt(&gate, REAL, None),
         Err(AppError::Unconfirmed(Confirmation::NewPhrase))
     );
-    assert!(!gate.exists(Mode::Source));
+    assert!(gate.store(Mode::Source).is_none());
+}
+
+/// Lo primero que falta al crear es la repetición: una frase que además no
+/// cumple la política pide la confirmación, no se rechaza como frase, y no
+/// deja el aviso de un almacén que no se ha creado.
+#[test]
+fn creating_with_a_weak_phrase_and_no_repetition_asks_for_the_confirmation_first() {
+    let gate = MemoryGate::default();
+    let (result, events) = capture(|| attempt(&gate, "corta", None));
+    assert_eq!(result, Err(AppError::Unconfirmed(Confirmation::NewPhrase)));
+    assert!(named(&events, "vault.create_rejected").is_empty());
+    assert!(gate.store(Mode::Source).is_none());
 }
 
 #[test]
@@ -107,14 +118,14 @@ fn creating_with_a_weak_or_mismatched_phrase_is_refused_before_reaching_the_gate
         );
     }
     // Ningún rechazo ha creado nada.
-    assert!(!gate.exists(Mode::Source));
+    assert!(gate.store(Mode::Source).is_none());
 }
 
 #[test]
 fn creating_with_the_phrase_repeated_creates_the_store() {
     let gate = MemoryGate::default();
     assert_eq!(attempt(&gate, REAL, Some(REAL)), Ok(()));
-    assert!(gate.exists(Mode::Source));
+    assert!(gate.store(Mode::Source).is_some());
 }
 
 /// Una frase que la política rechaza no llega a probarse como clave.
@@ -165,6 +176,8 @@ fn new_store_starts_without_a_duress_phrase() {
     assert_eq!(
         gate.take_journal(),
         [
+            GateCall::Prepare,
+            GateCall::Exists(Mode::Source),
             GateCall::Create(Mode::Source),
             GateCall::ClearGuard(Mode::Source)
         ]
@@ -178,11 +191,24 @@ fn new_store_opens_even_if_its_guard_record_cannot_be_written() {
     let gate = MemoryGate::default();
     gate.refuse_guard(true);
     assert_eq!(attempt(&gate, REAL, Some(REAL)), Ok(()));
-    assert_eq!(gate.take_journal(), [GateCall::Create(Mode::Source)]);
+    // La guarda se intentó dejar limpia y no se pudo: consta el intento.
+    assert_eq!(
+        gate.take_journal(),
+        [
+            GateCall::Prepare,
+            GateCall::Exists(Mode::Source),
+            GateCall::Create(Mode::Source),
+            GateCall::ClearGuard(Mode::Source)
+        ]
+    );
+    assert!(gate.store(Mode::Source).is_some());
     assert_eq!(attempt(&gate, REAL, None), Ok(()));
     assert_eq!(
         gate.take_journal(),
         [
+            GateCall::Prepare,
+            GateCall::Exists(Mode::Source),
+            GateCall::GuardMatches(Mode::Source),
             GateCall::Unlock(Mode::Source),
             GateCall::RefreshGuard(Mode::Source)
         ]
@@ -198,6 +224,9 @@ fn ordinary_unlock_refreshes_the_guard_and_destroys_nothing() {
     assert_eq!(
         gate.take_journal(),
         [
+            GateCall::Prepare,
+            GateCall::Exists(Mode::Source),
+            GateCall::GuardMatches(Mode::Source),
             GateCall::Unlock(Mode::Source),
             GateCall::RefreshGuard(Mode::Source)
         ]
@@ -218,11 +247,15 @@ fn phrase_outside_the_policy_is_refused_before_reaching_an_existing_store() {
     assert_eq!(rejected[0]["mode"], "source");
     assert_eq!(rejected[0]["reason"], "phrase");
     assert_eq!(rejected[0]["error_code"], "VAULT_PHRASE");
-    assert!(gate.take_journal().is_empty());
+    // Solo se preguntó si el almacén existe: la frase no llegó a probarse.
+    assert_eq!(
+        gate.take_journal(),
+        [GateCall::Prepare, GateCall::Exists(Mode::Source)]
+    );
 }
 
 /// Sin carpeta privada no se abre ni se crea nada, y a la puerta no se le
-/// pide ninguna otra cosa.
+/// pide ninguna otra cosa: ni siquiera se pregunta si el almacén existe.
 #[test]
 fn store_is_not_opened_when_its_directory_cannot_be_prepared() {
     let gate = with_source_store();
@@ -230,7 +263,7 @@ fn store_is_not_opened_when_its_directory_cannot_be_prepared() {
     gate.refuse_prepare(true);
     assert_eq!(attempt(&gate, REAL, None), Err(AppError::Directory));
     assert_eq!(attempt(&gate, OTHER, Some(OTHER)), Err(AppError::Directory));
-    assert!(gate.take_journal().is_empty());
+    assert_eq!(gate.take_journal(), [GateCall::Prepare; 2]);
     gate.refuse_prepare(false);
     assert_eq!(attempt(&gate, REAL, None), Ok(()));
 }

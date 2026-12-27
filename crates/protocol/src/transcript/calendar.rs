@@ -17,8 +17,10 @@ pub(super) struct Stamp {
     /// Hora, minutos y segundos en reloj de 24 horas.
     pub(super) clock: (u16, u16, u16),
 }
-/// La fecha existe en el calendario gregoriano.
-pub(super) fn valid_date(day: u16, month: u16, year: u16) -> bool {
+/// La fecha existe en el calendario gregoriano. Que el día y el año no son
+/// cero ya lo exigió la lectura de la cabecera ([`fields_exist`]), antes de
+/// saber el orden: aquí solo queda que el mes exista y el día quepa en él.
+fn valid_date(day: u16, month: u16, year: u16) -> bool {
     let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
     let days = match month {
         2 if leap => 29,
@@ -27,7 +29,7 @@ pub(super) fn valid_date(day: u16, month: u16, year: u16) -> bool {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         _ => 0,
     };
-    year > 0 && day > 0 && day <= days
+    day <= days
 }
 
 /// Orden de día y mes que demuestra el propio archivo, si lo demuestra.

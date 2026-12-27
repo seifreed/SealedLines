@@ -85,10 +85,6 @@ fn rejection_events() -> Vec<Value> {
             .unwrap()
             .unwrap();
         assert_eq!(source.decide_now(stale, APPROVE), Err(Error::StalePreview));
-        assert_eq!(
-            source.preview_request_now(&initial).err(),
-            Some(Error::Format)
-        );
         let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap());
         let request = viewer.make_request(1, &mut TestEntropy).unwrap();
         let preview = source.preview_request_now(&request).unwrap();
@@ -97,7 +93,9 @@ fn rejection_events() -> Vec<Value> {
             Err(Error::ConsentRequired)
         );
         let shown = Instant::now();
-        let expired = source.preview_request(&request, shown).unwrap();
+        let expired = source
+            .preview_request(&viewer.requested(1).unwrap(), shown)
+            .unwrap();
         let too_late = shown + crate::PREVIEW_LIFETIME;
         assert_eq!(
             source.approve(expired, true, too_late),
@@ -152,15 +150,13 @@ fn log_stale_preview_says_whether_it_was_revised_or_expired() {
 }
 
 #[test]
-fn log_rejected_request_names_the_kind_or_the_missing_initial_delivery() {
+fn log_rejected_request_names_the_missing_initial_delivery() {
     let events = rejection_events();
     let rejected = named(&events, "request.rejected");
-    assert_eq!(rejected.len(), 2);
+    assert_eq!(rejected.len(), 1);
     assert_eq!(rejected[0]["level"], "WARN");
-    assert_eq!(rejected[0]["error_code"], "PROTO_FORMAT");
-    assert_eq!(rejected[0]["reason"], "kind");
-    assert_eq!(rejected[1]["error_code"], "PROTO_UNKNOWN_RECEIPT");
-    assert_eq!(rejected[1]["reason"], "no_initial");
+    assert_eq!(rejected[0]["error_code"], "PROTO_UNKNOWN_RECEIPT");
+    assert_eq!(rejected[0]["reason"], "no_initial");
 }
 
 #[test]
@@ -178,10 +174,8 @@ fn log_256_positions_leave_one_line_at_info() {
         ..Config::default()
     };
     let (positions, lines) = capture_lines(&config, || {
-        let source = source(256);
-        let bytes = source
-            .delivery(&(1..=256).collect::<Vec<_>>(), None)
-            .unwrap();
+        let all: Vec<u16> = (1..=256).collect();
+        let bytes = issue_initial(&mut source(256), &all);
         let mut viewer = ViewerCase::open(verify_initial(&bytes).unwrap());
         assert_eq!(viewer.incorporate(&bytes), Ok(ImportResult::AlreadyApplied));
         verify_initial(&bytes).unwrap().positions().len()
@@ -196,10 +190,8 @@ fn log_256_positions_leave_one_line_at_info() {
 fn log_256_positions_do_not_grow_the_detail_per_position() {
     // En DEBUG el coste tampoco crece con las posiciones: nada por línea.
     let (_, events) = capture(|| {
-        let source = source(256);
-        source
-            .delivery(&(1..=256).collect::<Vec<_>>(), None)
-            .unwrap()
+        let all: Vec<u16> = (1..=256).collect();
+        issue_initial(&mut source(256), &all)
     });
     let detailed = events.iter().filter(|e| e["level"] != "TRACE").count();
     assert!(detailed <= 8, "{detailed}");

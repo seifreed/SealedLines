@@ -180,7 +180,8 @@ fn normalize(line: &str) -> String {
 
 /// `true` si el cuerpo es un marcador de adjunto, multimedia o eliminación.
 pub(super) fn is_barrier(text: &str) -> bool {
-    let first = normalize(text.split('\n').next().unwrap_or(""));
+    let first = text.split_once('\n').map_or(text, |(first, _)| first);
+    let first = normalize(first);
     WHOLE.contains(&first.as_str())
         || ATTACHED.iter().any(|prefix| first.starts_with(prefix))
         || ATTACHED_SUFFIX.iter().any(|suffix| first.ends_with(suffix))

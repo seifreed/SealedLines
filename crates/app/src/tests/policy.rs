@@ -80,6 +80,44 @@ fn clock_adjusted_within_the_slack_delays_the_idle_lock_by_no_more_than_the_slac
     assert_eq!(activity.auto_lock(&clock), Some(AutoLock::Idle));
 }
 
+/// Los tres plazos de la política, con su número: cinco minutos sin
+/// actividad, cinco segundos de retroceso del reloj y dos minutos de vista.
+/// Las demás pruebas los citan por su nombre; aquí se escriben, y se
+/// comprueba el borde de cada uno al nanosegundo.
+#[test]
+fn published_limits_of_the_session_policy_are_the_written_ones() {
+    const TICK: Duration = Duration::from_nanos(1);
+    let (idle, slack, ticket) = (
+        Duration::from_secs(300),
+        Duration::from_secs(5),
+        Duration::from_secs(120),
+    );
+    let after = |advance: Duration| {
+        let clock = FakeClock::new();
+        let activity = Activity::starting(&clock);
+        clock.advance(advance);
+        activity.auto_lock(&clock)
+    };
+    assert_eq!(after(idle - TICK), None);
+    assert_eq!(after(idle), Some(AutoLock::Idle));
+    let turned_back = |back: Duration| {
+        let clock = FakeClock::new();
+        let activity = Activity::starting(&clock);
+        clock.turn_back(back);
+        activity.auto_lock(&clock)
+    };
+    assert_eq!(turned_back(slack), None);
+    assert_eq!(turned_back(slack + TICK), Some(AutoLock::ClockWentBack));
+    let redeemed_after = |age: Duration| {
+        let clock = FakeClock::new();
+        let mut consent = shown(&clock);
+        clock.advance(age);
+        consent.redeem("vista", &clock)
+    };
+    assert_eq!(redeemed_after(ticket - TICK), Ok("pendiente"));
+    assert_eq!(redeemed_after(ticket), Err(TicketRefusal::Expired));
+}
+
 #[test]
 fn auto_lock_is_one_event_with_its_reason() {
     let clock = FakeClock::new();
@@ -294,6 +332,8 @@ fn store_opens_once_the_session_watch_is_back() {
     assert_eq!(
         gate.take_journal(),
         [
+            GateCall::Prepare,
+            GateCall::Exists(Mode::Source),
             GateCall::Create(Mode::Source),
             GateCall::ClearGuard(Mode::Source)
         ]
@@ -326,6 +366,7 @@ fn draft_is_emitted_once_the_delivery_is_committed() {
     let mut bench = Bench::new();
     let mut drafting = drafted();
     let (source, preview) = bench.reviewed();
+    let receipt_id = source.receipt_id().to_owned();
     let output = Output::File(Path::new("/intercambio/emitida.slines"));
     bench
         .files
@@ -339,7 +380,13 @@ fn draft_is_emitted_once_the_delivery_is_committed() {
         false,
     )
     .resolved();
-    assert!(matches!(result, Ok(ExportResult::Pending { .. })));
+    assert_eq!(
+        result,
+        Ok(ExportResult::Pending {
+            receipt_id,
+            operation_id: crate::OperationId::initial(),
+        })
+    );
     assert_eq!(drafting.draft().err(), Some(AppError::NoDraft));
 }
 

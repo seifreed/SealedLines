@@ -79,9 +79,37 @@ class LanguagesTest {
         assertEquals(0, Languages.position(chosen));
     }
 
-    /** La lista del sistema puede traer varios: cuenta el primero. */
-    @Test
-    void firstLanguageOfAListCounts() {
-        assertEquals("eu", Languages.tag(Languages.position("eu-ES,es-ES")));
+    /**
+     * Auditoría 16, A16-N4: la elección puede ser una lista de etiquetas
+     * separadas por comas, y cuenta la primera entera. Ni la región ni la
+     * variante de las siguientes se le pegan, y la primera cuenta aunque no
+     * lleve región.
+     */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "eu-ES,es-ES | eu",
+                "eu,es | eu",
+                "es,eu | es",
+                "ca-ES-valencia,es-ES | ca-ES-valencia",
+                "ca-ES,ca-ES-valencia | ca",
+                "ca,ca-ES-valencia | ca",
+                "ca-valencia,ca | ca-ES-valencia",
+                "es-ES,ca-ES-valencia | es",
+                "oc,ca-valencia,es | oc",
+                "gl-ES,en-GB | gl",
+                "EN-gb,ES | en",
+                "ca-ES-valencia, | ca-ES-valencia",
+            })
+    void onlyTheFirstLanguageOfAListCounts(String chosen, String expected) {
+        assertEquals(expected, Languages.tag(Languages.position(chosen)));
+    }
+
+    /** Una lista cuyo primer idioma no tenemos es «el del sistema», aunque tengamos los demás. */
+    @ParameterizedTest
+    @ValueSource(strings = {"fr-FR,es-ES", "de,ca-ES-valencia", ",es", ",", "fr,valencia", "valencia,ca"})
+    void listThatStartsWithALanguageWeDoNotHaveIsTheSystemOne(String chosen) {
+        assertEquals(0, Languages.position(chosen));
     }
 }

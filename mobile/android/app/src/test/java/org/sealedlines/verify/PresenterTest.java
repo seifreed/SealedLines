@@ -55,7 +55,12 @@ class PresenterTest {
         boolean holdsReceipt;
         /** Tramas en la lectura en curso del núcleo. */
         int frames;
-        /** Toda llamada al verificador lanza una excepción. */
+        /**
+         * Toda llamada al verificador lanza una excepción: `RuntimeException`
+         * a secas, que es la que lanza el puente JNI cuando no puede traducir
+         * una respuesta. Una más estrecha dejaría pasar un `catch` que no
+         * recogiera la de verdad.
+         */
         boolean broken;
 
         @Override
@@ -72,7 +77,7 @@ class PresenterTest {
         public Report openFile(byte[] bytes) {
             calls.add("openFile");
             if (broken) {
-                throw new IllegalStateException("el núcleo falla");
+                throw new RuntimeException("el núcleo falla");
             }
             frames = 0;
             holdsReceipt = true;
@@ -83,7 +88,7 @@ class PresenterTest {
         public ScanEvent scanFrame(int width, int height, byte[] luma) {
             calls.add("scanFrame");
             if (broken) {
-                throw new IllegalStateException("el núcleo falla");
+                throw new RuntimeException("el núcleo falla");
             }
             frames++;
             return ScanEvent.parse(frame);
@@ -93,7 +98,7 @@ class PresenterTest {
         public Comparison compare(String reference) {
             calls.add("compare " + reference);
             if (broken) {
-                throw new IllegalStateException("el núcleo falla");
+                throw new RuntimeException("el núcleo falla");
             }
             return Comparison.parse(comparison);
         }
@@ -179,17 +184,24 @@ class PresenterTest {
         assertEquals("PROTO_FORMAT", presenter.state().report.code);
     }
 
+    /**
+     * El aviso es el final de la misma petición, no otra nueva: conserva su
+     * identificador y el núcleo no se vacía por segunda vez (auditoría 16,
+     * mutante N31).
+     */
     @Test
     void fileThatCannotBeReadReturnsHomeWithoutAskingTheCore() {
         presenter.open(
                 limit -> {
                     throw new IOException("sin permiso");
                 });
+        long ticket = presenter.state().ticket;
         settle();
 
         assertEquals(ViewState.Screen.HOME, shown());
         assertEquals(ViewState.Notice.FILE_UNREADABLE, presenter.state().notice);
-        assertFalse(engine.calls.contains("openFile"));
+        assertEquals(ticket, presenter.state().ticket);
+        assertEquals(List.of("reset"), engine.calls);
     }
 
     @Test
@@ -413,6 +425,60 @@ class PresenterTest {
 
         assertEquals(List.of("reset"), engine.calls);
         assertEquals(0, engine.frames);
+    }
+
+    /**
+     * Auditoría 16, A16-N2: el vaciado de una petición nueva se encola en el
+     * hilo del núcleo, no se llama en el acto desde el principal. La prueba de
+     * arriba no lo distingue, porque su hilo del núcleo ejecuta cada tarea al
+     * recibirla. Llamado en el acto, el vaciado se adelantaría a una imagen
+     * que el hilo del núcleo ya hubiera aceptado, y esa imagen dejaría una
+     * trama en la sesión de la petición siguiente.
+     */
+    @Test
+    void coreIsEmptiedOnItsOwnThreadNotOnTheOneThatAsks() {
+        presenter.scan();
+
+        assertEquals(List.of(), engine.calls);
+
+        core.run();
+
+        assertEquals(List.of("reset"), engine.calls);
+    }
+
+    /**
+     * Auditoría 16, A16-N2: `frame` se llama en el hilo del núcleo, y lo que
+     * lee no toca el estado ni la pantalla hasta que el hilo principal lo
+     * recoge. Ni el progreso ni el veredicto de una lectura.
+     */
+    @Test
+    void whatTheCameraReadsIsPaintedOnTheMainThreadNotOnTheOneOfTheCore() {
+        presenter.attach(screen);
+        presenter.scan();
+        long ticket = presenter.state().ticket;
+        settle();
+        ViewState reading = presenter.state();
+        int painted = screen.rendered.size();
+
+        presenter.frame(ticket, 1, 1, LUMA);
+
+        assertSame(reading, presenter.state());
+        assertEquals(painted, screen.rendered.size());
+
+        main.run();
+
+        assertEquals(painted + 1, screen.rendered.size());
+        assertEquals(1, screen.last().progress.received);
+
+        engine.frame = Contract.read("scan-complete.json");
+        presenter.frame(ticket, 1, 1, LUMA);
+
+        assertEquals(ViewState.Screen.SCAN, shown());
+        assertEquals(painted + 1, screen.rendered.size());
+
+        main.run();
+
+        assertEquals(ViewState.Screen.RESULT, screen.last().screen);
     }
 
     /** Cancelar y volver a leer: el progreso de la lectura anterior no es de la nueva. */

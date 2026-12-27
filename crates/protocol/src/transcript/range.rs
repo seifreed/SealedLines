@@ -187,10 +187,12 @@ fn freeze(records: &[Record]) -> Result<Frozen, ImportError> {
     let mut rows = Vec::new();
     let mut warnings = Vec::new();
     for record in records {
-        if record.is_barrier() {
-            return Err(ImportError::Barrier);
-        }
-        let label = record.label.as_deref().ok_or(ImportError::Barrier)?;
+        // Una barrera no entra en ningún tramo, tenga o no autor.
+        let label = record
+            .label
+            .as_deref()
+            .filter(|_| !record.is_barrier())
+            .ok_or(ImportError::Barrier)?;
         let next = aliases.len();
         let alias = *aliases
             .entry((record.identity.as_deref(), label))

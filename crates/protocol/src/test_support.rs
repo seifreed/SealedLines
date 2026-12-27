@@ -2,7 +2,7 @@
 //! él. Solo existe con la característica `testing`, que se activa desde
 //! dev-dependencies: no se compila en producción.
 use crate::{
-    Decision, Entropy, EntropyUnavailable, Error, FrozenLine, SourceCase, SourcePreview,
+    Decision, Entropy, EntropyUnavailable, Envelope, Error, FrozenLine, SourceCase, SourcePreview,
     codes::{self, CodeError, Matrix},
     document, source,
 };
@@ -40,6 +40,13 @@ pub fn render(
 /// congelados de la v1.
 pub fn issue_v1(lines: Vec<FrozenLine>, label: String) -> Result<SourceCase, Error> {
     source::legacy::issue(lines, label, &mut TestEntropy)
+}
+
+/// Otra entrega inicial del recibo de `source`, bien firmada, con esas
+/// posiciones. El expediente no la emite por su vía pública: es el material
+/// adverso con el que se prueba que un lector no la toma por la suya.
+pub fn second_initial(source: &SourceCase, slots: &[u16]) -> Result<Vec<u8>, Error> {
+    source.second_initial(slots)
 }
 
 /// Fuente de azar de las pruebas y los ejemplos: el generador criptográfico
@@ -92,7 +99,9 @@ pub trait TransferProgress {
 pub trait SystemTimed {
     /// [`SourceCase::preview_initial`] con la hora del sistema.
     fn preview_initial_now(&self, slots: &[u16]) -> Result<SourcePreview, Error>;
-    /// [`SourceCase::preview_request`] con la hora del sistema.
+    /// [`SourceCase::preview_request`] de la petición que traen esos bytes,
+    /// con la hora del sistema. Lo que no es una petición no se lee como
+    /// una: es un error de formato.
     fn preview_request_now(&self, bytes: &[u8]) -> Result<SourcePreview, Error>;
     /// [`SourceCase::approve`] o [`SourceCase::deny`], según la decisión,
     /// con la hora del sistema: los bytes de la entrega firmada, o `None`
@@ -108,7 +117,9 @@ impl SystemTimed for SourceCase {
         self.preview_initial(slots, Instant::now())
     }
     fn preview_request_now(&self, bytes: &[u8]) -> Result<SourcePreview, Error> {
-        self.preview_request(bytes, Instant::now())
+        let envelope = Envelope::read(bytes)?;
+        let request = envelope.request().ok_or(Error::Format)?;
+        self.preview_request(request, Instant::now())
     }
     fn decide_now(
         &mut self,
