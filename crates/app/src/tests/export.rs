@@ -2,7 +2,7 @@
 //! almacén y el disco reales no dejan provocar, y caducidades con un reloj falso.
 use super::bench::{Bench, initial_output, pending_id, written};
 use crate::{
-    AppError, ExportResult, OperationId, Output,
+    AppError, OperationId, Output,
     ports::{CaseIndex as _, WriteStep},
 };
 use sealedlines_diagnostics::testing::{capture, named};
@@ -152,11 +152,12 @@ fn port_preview_one_second_before_expiring_is_emitted() {
     let mut bench = Bench::new();
     let path = Path::new(FIRST);
     let (source, preview) = bench.reviewed();
+    let id = source.receipt_id().to_owned();
     bench.clock.advance(Duration::from_secs(119));
     let result = bench
         .issue(source, preview, Output::File(path), false)
         .unwrap();
-    assert!(matches!(result, ExportResult::Written { .. }));
+    assert_eq!(result, written(&id));
 }
 
 /// Elegir un archivo que ya existe se dice antes de firmar o reservar nada,

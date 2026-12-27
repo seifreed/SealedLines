@@ -366,6 +366,7 @@ fn draft_is_emitted_once_the_delivery_is_committed() {
     let mut bench = Bench::new();
     let mut drafting = drafted();
     let (source, preview) = bench.reviewed();
+    let receipt_id = source.receipt_id().to_owned();
     let output = Output::File(Path::new("/intercambio/emitida.slines"));
     bench
         .files
@@ -379,7 +380,13 @@ fn draft_is_emitted_once_the_delivery_is_committed() {
         false,
     )
     .resolved();
-    assert!(matches!(result, Ok(ExportResult::Pending { .. })));
+    assert_eq!(
+        result,
+        Ok(ExportResult::Pending {
+            receipt_id,
+            operation_id: crate::OperationId::initial(),
+        })
+    );
     assert_eq!(drafting.draft().err(), Some(AppError::NoDraft));
 }
 
