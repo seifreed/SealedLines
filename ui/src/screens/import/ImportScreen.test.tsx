@@ -25,22 +25,31 @@ function codesOf(row: HTMLElement): (string | null)[] {
   );
 }
 
-it("F01: el orden de día y mes se pregunta y no se revisa hasta elegir", async () => {
-  await show(
-    openView(importOf({ date_order: null, date_question: [3, 4] }), "source"),
+it("F01: el orden de día y mes se pregunta; si se revisa un tramo sin elegirlo, lo rechaza el núcleo y se lee", async () => {
+  const pending = openView(
+    importOf({ date_order: null, date_question: [3, 4] }),
+    "source",
   );
+  await show(pending);
   const user = userEvent.setup();
   await screen.findByRole("heading", {
     name: "¿Cómo están escritas las fechas de este archivo?",
   });
   screen.getByText(/origen: WhatsApp \(formato de Android\)/);
   screen.getByText(/Registro 1 · línea 1/);
-  expect(
-    screen.getByRole<HTMLButtonElement>("button", {
-      name: "Revisar tramo continuo",
-    }).disabled,
-  ).toBe(true);
+  screen.getByText("Hasta que elijas no se puede revisar ningún tramo.");
   await expectAccessible();
+  // La interfaz no deduce del orden si se puede revisar: lo pide y el núcleo
+  // responde. Su rechazo es lo que la persona lee.
+  state.view = { ...pending, error: { key: "import_date_order" } };
+  await user.click(
+    screen.getByRole("button", { name: "Revisar tramo continuo" }),
+  );
+  expect(requested()).toEqual([{ type: "prepare_range", start: 1, end: 1 }]);
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Indica antes si las fechas del archivo empiezan por el día o el mes",
+  );
+  state.view = pending;
   await user.click(screen.getByRole("button", { name: "Día 4 del mes 3" }));
   expect(requested().at(-1)).toEqual({
     type: "set_date_order",
@@ -374,4 +383,10 @@ it("F01: la cabecera y la etiqueta de un registro también se pintan por trozos,
     "3/4/26, 9:15 -  Iris",
   );
   expect(codesOf(second)).toEqual([]);
+});
+
+it("F01: el número de registros se escribe como las demás cifras del idioma", async () => {
+  await show(openView(importOf({ total: 50_000 }), "source"));
+  // La misma cifra que da el rechazo por tamaño y la ayuda: «50 000».
+  await screen.findByText(/^50 000 registros · origen:/);
 });
