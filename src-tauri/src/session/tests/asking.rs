@@ -304,6 +304,13 @@ fn patience_fits_in_what_each_system_grants() {
     assert!(within(SESSION_END, Host::Windows, 3));
     assert!(within(SUSPEND, Host::Other, 5));
     assert!(within(SESSION_END, Host::Other, 5));
+    // Y es el escrito: un segundo menos deja sin terminar una acción que
+    // habría cabido, y uno más apura el margen del sistema.
+    let secs = |reason, host| patience(reason, host).map(|wait| wait.as_millis());
+    assert_eq!(secs(SUSPEND, Host::Windows), Some(1000));
+    assert_eq!(secs(SESSION_END, Host::Windows), Some(2000));
+    assert_eq!(secs(SUSPEND, Host::Other), Some(3000));
+    assert_eq!(secs(SESSION_END, Host::Other), Some(3000));
     let host = if cfg!(target_os = "windows") {
         Host::Windows
     } else {

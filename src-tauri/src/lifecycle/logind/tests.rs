@@ -158,6 +158,27 @@ fn route_to_the_session_has_a_fixed_word() {
     assert_eq!(Route::Display.name(), "display");
 }
 
+/// Con las tres vías dando sesiones propias y distintas gana la del
+/// entorno; sin ella, la de quien llama; y esta no necesita que haya una
+/// sesión gráfica.
+#[test]
+fn routes_are_tried_in_their_order_and_each_stands_alone() {
+    let mut logind = desktop();
+    logind.named.push(("auto", DESKTOP));
+    logind.display = Some(TERMINAL);
+    let named = chosen(&logind, Some("37"));
+    assert_eq!(named, Some((Route::Named, TERMINAL.to_owned())));
+    assert_eq!(
+        chosen(&logind, None),
+        Some((Route::Auto, DESKTOP.to_owned()))
+    );
+    logind.display = None;
+    assert_eq!(
+        chosen(&logind, None),
+        Some((Route::Auto, DESKTOP.to_owned()))
+    );
+}
+
 /// Un entorno heredado nombra una sesión que ya no existe, o la de otra
 /// persona: no se vigila; se sigue con la siguiente vía.
 #[test]
