@@ -164,3 +164,37 @@ test("las superficies del producto: escritorio y página de Verify con tema oscu
     ["b", "y"],
   ]);
 });
+
+test("un selector exento no se mide aunque pinte texto y fondo, ni en la lista ni en la superficie", () => {
+  const rules = parseRules(
+    "p { color: #000; background: #fff; } video { color: #000; background: #000; } u { background: #eee; }",
+  );
+  assert.deepEqual(pairsOf(rules, [], ["video"]), [["p", "p"]]);
+  assert.deepEqual(unpaired(rules, pairsOf(rules, [], ["video"]), ["video"]), [
+    "u (fondo)",
+  ]);
+  // En la superficie, lo mismo: sin la exención ese par no llegaría al mínimo.
+  const sheet = parseSheet(
+    "body { color: #000; background: #fff; } video { color: #000; background: #000; }",
+  );
+  assert.deepEqual(
+    measureSurface(sheet, {
+      ...SURFACE,
+      themes: [{ name: "claro", conditions: [] }],
+      contexts: [],
+    }).map(({ foreground, background }) => [foreground, background]),
+    [["body", "body"]],
+  );
+});
+
+test("dos pares distintos no se confunden por cómo se escriben juntos sus selectores", () => {
+  const rules = parseRules("p { color: #000; background: #fff; }");
+  /** @type {import("./pairs.mjs").Pair[]} */
+  const contexts = [
+    ["ab", "c"],
+    ["a", "bc"],
+    ["a,b", "c"],
+    ["a", "b,c"],
+  ];
+  assert.deepEqual(pairsOf(rules, contexts), [["p", "p"], ...contexts]);
+});

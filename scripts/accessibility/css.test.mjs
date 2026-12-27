@@ -184,3 +184,88 @@ test("se rechazan reglas, colores y variables que no se pueden resolver", () => 
     /Variable circular --loop/,
   );
 });
+
+test("el texto entre dos importaciones queda en su sitio, y una cadena circular de dos hojas se rechaza", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "sealedlines-css-"));
+  const files = {
+    "index.css":
+      'a { top: 0 }\n@import "./uno.css";\nb { top: 1 }\n@import "./dos.css";\nc { top: 2 }\n',
+    "uno.css": "u { top: 3 }\n",
+    "dos.css": "d { top: 4 }\n",
+    "ida.css": '@import "./vuelta.css";\n',
+    "vuelta.css": '@import "./ida.css";\n',
+  };
+  try {
+    for (const [name, text] of Object.entries(files))
+      await writeFile(join(directory, name), text);
+    assert.equal(
+      await readStylesheet(join(directory, "index.css")),
+      "a { top: 0 }\nu { top: 3 }\n\nb { top: 1 }\nd { top: 4 }\n\nc { top: 2 }\n",
+    );
+    await assert.rejects(
+      readStylesheet(join(directory, "ida.css")),
+      /Importación circular .*ida\.css/,
+    );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("los selectores se leen sin sus blancos de más y las reglas pegadas no se mezclan", () => {
+  const packed = parseRules(
+    ".a\n    .b ,  c{color:#000}d{color:#111}c{background:#fff}",
+  );
+  assert.deepEqual([...packed.keys()], [".a .b", "c", "d"]);
+  // Dos bloques del mismo selector se suman aunque el primero no acabe en punto y coma.
+  assert.equal(color(packed, "c", "color"), "#000000");
+  assert.equal(color(packed, "c", "background"), "#ffffff");
+  // Una declaración sin dos puntos no es ninguna propiedad, se llame como se llame.
+  const loose = parseRules("a { color: #000; colorx; backgroundx }");
+  assert.equal(color(loose, "a", "color"), "#000000");
+  assert.equal(paints(loose, "a", "background"), false);
+});
+
+test("una condición repetida suma sus reglas, y una regla solo de la condición vale en su tema", () => {
+  const dark = "@media (prefers-color-scheme: dark)";
+  const sheet = parseSheet(`
+    ${dark} { a { color: #abc; } }
+    b { color: #000; }
+    ${dark} { i { color: #def; } }
+  `);
+  assert.deepEqual(
+    [...present(sheet.conditional.get(dark)).keys()],
+    ["a", "i"],
+  );
+  const themed = rulesFor(sheet, [dark]);
+  assert.equal(color(themed, "a", "color"), "#aabbcc");
+  assert.equal(color(themed, "i", "color"), "#ddeeff");
+  assert.equal(rulesFor(sheet).has("a"), false);
+});
+
+test("un grupo de reglas lleva color si pinta un texto, un fondo o define una variable", () => {
+  /** @param {string} css */
+  const bears = (css) => bearsColor(parseRules(css));
+  assert.equal(bears("a { color: #000; }"), true);
+  assert.equal(bears("a { background: #000; }"), true);
+  assert.equal(bears("a { background-color: #000; }"), true);
+  assert.equal(bears("a { margin: 0; --ink: #000; }"), true);
+  assert.equal(bears("a { --ink: #000 }"), true);
+  assert.equal(
+    bears("a { margin: 0; color: inherit; background: none; }"),
+    false,
+  );
+  // Usar una variable no es definirla.
+  assert.equal(bears("a { border-color: var(--ink); }"), false);
+  assert.equal(bears(""), false);
+});
+
+test("una variable sin :root o que se referencia en círculo de dos se rechaza con su nombre", () => {
+  assert.throws(
+    () => color(parseRules("a { color: var(--x); }"), "a", "color"),
+    /Revisa la variable --x de :root/,
+  );
+  const cycle = parseRules(
+    ":root { --a: var(--b); --b: var(--a); } a { color: var(--a); }",
+  );
+  assert.throws(() => color(cycle, "a", "color"), /Variable circular --a/);
+});
