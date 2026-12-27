@@ -67,10 +67,21 @@ test("el identificador del recibo solo depende del JWT emisor", () => {
 });
 
 test("una emisión v1 de Node supera al verificador independiente", async () => {
+  /** @type {number[]} */
+  const asked = [];
   const { emission, initial, request, grant } = await emit(
-    { version: 1, positions: 3, textOf: (slot) => `Ficticio ${slot}` },
+    {
+      version: 1,
+      positions: 3,
+      textOf: (slot) => {
+        // Cada posición del recibo, una vez y en orden: ni la 0 ni una de más.
+        assert.ok(asked.push(slot) <= 3, `Posición de más: ${slot}`);
+        return `Ficticio ${slot}`;
+      },
+    },
     { initialSlot: 3, grantSlot: 2 },
   );
+  assert.deepEqual(asked, [1, 2, 3]);
   const first = await verifyChain(initial);
   assert.equal(first.receipt_id, emission.receiptId);
   assert.deepEqual(visible(first.lines), [3]);
