@@ -26,6 +26,8 @@ test("sin la variable y fuera de CI se acota al valor local", () => {
   assert.equal(cargoJobs({}), "4");
   assert.equal(cargoJobs({ CI: "" }), "4");
   assert.equal(cargoJobs({ CI: "false" }), "4");
+  // `CI=0` también es «no estoy en CI»: sin esa salvedad Cargo usaría todos los núcleos.
+  assert.equal(cargoJobs({ CI: "0" }), "4");
   assert.equal(cargoJobs({ CARGO_BUILD_JOBS: "" }), "4");
 });
 

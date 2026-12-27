@@ -16,6 +16,8 @@ case "${SEALEDLINES_OUTDATED:-strict}" in
     exit 2
     ;;
 esac
+# `dependencies.yml` lanza esta etapa sola, sin `check.sh`: lleva su propio tope.
+. scripts/file-limit.sh
 cargo audit
 cargo machete
 npm audit
