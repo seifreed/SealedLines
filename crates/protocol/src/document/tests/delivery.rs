@@ -116,6 +116,36 @@ fn delivery_with_a_repeated_position_or_a_presentation_above_its_limit_breaks_it
     assert_delivery_rejected(&long, "PROTO_FORMAT", None, Some("schema"));
 }
 
+/// Con dos defectos a la vez la entrega se rechaza por el que se comprueba
+/// antes: el orden de las posiciones, después el identificador del recibo y
+/// después el tamaño del recibo.
+#[test]
+fn delivery_with_two_defects_is_rejected_by_the_one_checked_first() {
+    let unsorted = |delivery: &mut Value| delivery["slots"] = serde_json::json!([3, 1]);
+    // El último carácter deja bits sobrantes: no es la forma canónica.
+    let other_spelling = |delivery: &mut Value| {
+        let id = delivery["receiptId"].as_str().unwrap();
+        let (kept, _) = id.split_at(id.len() - 1);
+        delivery["receiptId"] = format!("{kept}B").into();
+    };
+    let long_receipt = with_presentation(|receipt, disclosures| {
+        let (header, rest) = receipt.split_once('.').unwrap();
+        let long = "A".repeat(RECEIPT_LIMIT + 1 - receipt.len());
+        format!("{header}{long}.{rest}~{disclosures}")
+    });
+    let mut first: Value = serde_json::from_slice(&long_receipt).unwrap();
+    unsorted(&mut first);
+    other_spelling(&mut first);
+    let bytes = serde_json::to_vec(&first).unwrap();
+    assert_delivery_rejected(&bytes, "PROTO_PROFILE", None, Some("slot_order"));
+    let mut second: Value = serde_json::from_slice(&long_receipt).unwrap();
+    other_spelling(&mut second);
+    let bytes = serde_json::to_vec(&second).unwrap();
+    assert_delivery_rejected(&bytes, "PROTO_FORMAT", None, Some("base64"));
+    // Y solo, el recibo largo se rechaza por su tamaño.
+    assert_delivery_rejected(&long_receipt, "PROTO_LIMIT", Some(RECEIPT_LIMIT), None);
+}
+
 /// Caracteres de la presentación de una entrega.
 fn presentation_length(delivery: &[u8]) -> usize {
     let delivery: Value = serde_json::from_slice(delivery).unwrap();

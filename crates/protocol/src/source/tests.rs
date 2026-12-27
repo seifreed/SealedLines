@@ -142,6 +142,7 @@ mod receipt_once;
 mod rejections;
 mod requests;
 mod restore_damage;
+mod restore_order;
 mod restore_rejections;
 mod self_check;
 mod views;

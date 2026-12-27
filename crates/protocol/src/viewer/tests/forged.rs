@@ -374,6 +374,63 @@ fn grant_of_the_same_receipt_declaring_another_version_is_a_version_error() {
     assert_eq!(case.revision(), 1);
 }
 
+/// La clase de la entrega se coteja antes de mirar su recibo y sus
+/// revelaciones: una entrega de otra clase que su sobre lo es, lleve además
+/// el identificador de otro recibo o una revelación fuera de su sitio.
+#[test]
+fn signed_delivery_of_another_kind_is_rejected_before_its_receipt_is_looked_at() {
+    let as_grant = |delivery: &mut Value| {
+        delivery["kind"] = "grant".into();
+        delivery["requestId"] = "00000000-0000-4000-8000-000000000002".into();
+    };
+    let forged = Forged::honest();
+    let mut delivery = forged.delivery(&[3], &forged.presentation(&[3]));
+    delivery["receiptId"] = Sha256Hasher.hash_b64(b"otro recibo").into();
+    assert_rejected(
+        &forged.initial(&delivery),
+        Error::ReceiptConflict,
+        "receipt_id",
+        None,
+    );
+    as_grant(&mut delivery);
+    assert_rejected(&forged.initial(&delivery), Error::Profile, "kind", None);
+    // La posición 2 apunta a una revelación llamada m003.
+    let forged = Forged::receipt(["m001", "m003", "m002"], RECEIPT_TYPE, |_| {});
+    let mut delivery = forged.delivery(&[2], &forged.presentation(&[2]));
+    assert_rejected(
+        &forged.initial(&delivery),
+        Error::Profile,
+        "disclosures",
+        None,
+    );
+    as_grant(&mut delivery);
+    assert_rejected(&forged.initial(&delivery), Error::Profile, "kind", None);
+}
+
+/// La versión del recibo se coteja antes de resolver sus revelaciones: una
+/// entrega de otra versión que su recibo lo es, traiga además una revelación
+/// que ese recibo no reconoce.
+#[test]
+fn receipt_of_another_version_than_its_delivery_is_a_version_error_before_its_disclosures() {
+    let forged = Forged::honest();
+    let other = Forged::receipt(["m001", "m002", "m001"], RECEIPT_TYPE, |_| {});
+    let presentation = format!(
+        "{}{}~",
+        forged.presentation(&[3]),
+        other.disclosures[2].serialized
+    );
+    let second_version = |delivery: &Value| {
+        let mut delivery = delivery.clone();
+        delivery["v"] = 2.into();
+        let outer = forged.sign(DELIVERY_TYPE, &delivery);
+        let envelope = json!({"v": 2, "kind": "initial", "key": forged.key, "delivery": outer});
+        serde_json::to_vec(&envelope).unwrap()
+    };
+    let unknown = forged.delivery(&[3], &presentation);
+    assert_rejected(&forged.initial(&unknown), Error::Profile, "sd_jwt", None);
+    assert_rejected(&second_version(&unknown), Error::Version, "version", None);
+}
+
 /// Una clave con sus dos coordenadas que no es un punto de la curva no
 /// verifica nada, y el registro lo dice con un nombre fijo.
 #[test]

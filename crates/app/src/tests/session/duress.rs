@@ -40,6 +40,24 @@ fn duress_phrase_equal_to_a_current_one_that_does_not_open_is_still_the_same_phr
     assert_eq!(gate.take_journal(), []);
 }
 
+/// Los rechazos van en su orden: la política y la repetición de la frase
+/// nueva, que sea distinta de la actual y, al final, la actual. Con dos
+/// motivos a la vez se dice el primero.
+#[test]
+fn duress_phrase_refusals_come_in_their_order() {
+    let gate = with_source_store();
+    let configure = configurer(&gate);
+    // Fuera de la política y, además, igual a la actual.
+    assert_eq!(
+        configure("corta", "corta", "corta"),
+        Err(DuressError::Phrase)
+    );
+    // Sin repetir y, además, igual a la actual.
+    assert_eq!(configure(REAL, REAL, OTHER), Err(DuressError::Phrase));
+    // Sin repetir y, además, con una actual fuera de la política.
+    assert_eq!(configure("corta", DURESS, OTHER), Err(DuressError::Phrase));
+}
+
 #[test]
 fn duress_phrase_needs_a_current_phrase_within_the_policy() {
     let gate = with_source_store();

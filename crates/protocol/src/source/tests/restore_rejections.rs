@@ -5,7 +5,7 @@ use super::*;
 use crate::test_support::TestEntropy;
 
 /// Identificador de petición con la forma del formato, sin azar.
-const OTHER_REQUEST: &str = "00000000-0000-4000-8000-000000000002";
+pub(super) const OTHER_REQUEST: &str = "00000000-0000-4000-8000-000000000002";
 
 /// Fuente de tres mensajes con la entrega inicial del 3 y una ampliación del
 /// 2, el identificador de esa petición y su ampliación.
@@ -16,7 +16,7 @@ pub(super) fn granted_source() -> (SourceCase, String, Vec<u8>) {
     (source, request_id(&request), grant)
 }
 
-fn text(file: &[u8]) -> Value {
+pub(super) fn text(file: &[u8]) -> Value {
     String::from_utf8(file.to_vec()).unwrap().into()
 }
 
@@ -46,7 +46,7 @@ pub(super) fn assert_restore_fails(bytes: &[u8], step: &str, error: Error) {
 
 /// Ampliación de `grant` con el recibo firmado de nuevo por la misma clave
 /// tras cambiarle el emisor: firmas válidas, pero es otro recibo.
-fn grant_of_another_receipt(source: &SourceCase, grant: &[u8]) -> Vec<u8> {
+pub(super) fn grant_of_another_receipt(source: &SourceCase, grant: &[u8]) -> Vec<u8> {
     let mut envelope: Value = serde_json::from_slice(grant).unwrap();
     let (_, payload) = read_compact(envelope["delivery"].as_str().unwrap()).unwrap();
     let mut delivery: Value = serde_json::from_slice(&payload).unwrap();

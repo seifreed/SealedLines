@@ -384,3 +384,18 @@ fn log_closing_a_complete_registry_adds_nothing() {
     assert_eq!(events.len(), 1, "{events:?}");
     assert!(named(&events, "log.incomplete").is_empty());
 }
+
+/// Lo que no es una operación se cierra sin dejar nada y sin gastar el
+/// límite de nadie: ni cuenta como evento ni puede hacer que se descarte uno.
+#[test]
+fn closing_what_is_not_an_operation_counts_for_no_burst() {
+    let config = burst_of_five();
+    let (health, lines) = capture_monitored(&config, &TestClock::default(), |monitor| {
+        for _ in 0..50 {
+            drop(tracing::info_span!("paso", count = 1));
+        }
+        monitor.health()
+    });
+    assert!(health.is_complete(), "{health:?}");
+    assert_eq!(lines, "");
+}

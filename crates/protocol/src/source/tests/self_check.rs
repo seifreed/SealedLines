@@ -86,7 +86,13 @@ fn issuance_places_the_span_within_the_smallest_bucket_that_holds_it() {
 /// para colocarlo ni para su clave.
 #[test]
 fn issuance_of_an_unusable_draft_asks_for_no_entropy() {
-    for (count, label, reason) in [(0, "Destino de prueba", "line_count"), (3, " ", "label")] {
+    // Sin mensajes y además con un rótulo que no vale: se dice lo primero.
+    let drafts = [
+        (0, "Destino de prueba", "line_count"),
+        (3, " ", "label"),
+        (0, " ", "line_count"),
+    ];
+    for (count, label, reason) in drafts {
         let mut entropy = Exhausted { budget: 0 };
         let (result, events) =
             capture(|| SourceCase::new_v2(lines(count), label.into(), &mut entropy).map(|_| ()));

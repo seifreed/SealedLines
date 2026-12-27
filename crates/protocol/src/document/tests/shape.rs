@@ -201,6 +201,25 @@ fn disclosure_text_that_is_blank_or_carries_a_nul_or_a_carriage_return_is_reject
     }
 }
 
+/// El tamaño del texto se mira antes que lo que lleva: uno que pasa de su
+/// límite en bytes y además no se puede enseñar se rechaza por su tamaño.
+#[test]
+fn disclosure_text_above_its_limit_is_a_limit_error_whatever_it_carries() {
+    compile_schemas_outside_any_capture();
+    let salt = BASE64_URL_SAFE_NO_PAD.encode([0; 16]);
+    // 4097 caracteres, que el esquema admite, y 8193 bytes.
+    let text = format!("\r{}", "é".repeat(4096));
+    assert_eq!(text.len(), 8193);
+    let disclosure = json!([salt, "m001", {"alias": "A", "text": text}]);
+    let bytes = serde_json::to_vec(&disclosure).unwrap();
+    let (result, events) = capture(|| read_document(Document::Disclosure, &bytes).map(|_| ()));
+    assert_eq!(result, Err(Error::Limit));
+    let rejected = named(&events, "document.rejected");
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["limit"], 8192);
+    assert!(rejected[0].get("reason").is_none_or(Value::is_null));
+}
+
 /// Veintidós caracteres del alfabeto que no son la forma canónica de ningún
 /// valor pasan el esquema y los rechaza la lectura, sin decir el tamaño.
 #[test]
@@ -340,4 +359,41 @@ fn protocol_error_is_written_as_its_stable_code() {
         assert_eq!(error.code(), code);
         assert_eq!(error.to_string(), code);
     }
+}
+
+/// Las partes de un JWS compacto se leen en su orden: la cabecera, el
+/// contenido y la firma. Con dos que no valen, se rechaza por la primera.
+#[test]
+fn compact_with_two_parts_that_are_not_readable_is_rejected_by_the_first() {
+    compile_schemas_outside_any_capture();
+    let envelope: Value = serde_json::from_slice(INITIAL).unwrap();
+    let delivery = envelope["delivery"].as_str().unwrap();
+    let [header, payload, signature] = delivery.split('.').collect::<Vec<_>>()[..] else {
+        panic!("El ejemplo lleva un JWS compacto");
+    };
+    let unsigned = BASE64_URL_SAFE_NO_PAD.encode(r#"{"alg":"none"}"#);
+    let long_signature = BASE64_URL_SAFE_NO_PAD.encode([0; 65]);
+    let rejected_by = |compact: String| {
+        let (result, events) = capture(|| read_compact(&compact).map(|_| ()));
+        let rejected = named(&events, "document.rejected");
+        assert_eq!(rejected.len(), 1, "{rejected:?}");
+        let said = |field: &str| rejected[0][field].as_str().unwrap_or_default().to_owned();
+        (result.unwrap_err(), said("kind"), said("reason"))
+    };
+    let by_its_header = (Error::Format, "header".to_owned(), "schema".to_owned());
+    assert_eq!(
+        rejected_by(format!("{unsigned}.!!!.{signature}")),
+        by_its_header
+    );
+    assert_eq!(
+        rejected_by(format!("{unsigned}.{payload}.{long_signature}")),
+        by_its_header
+    );
+    assert_eq!(
+        rejected_by(format!("{header}.!!!.{long_signature}")),
+        (Error::Format, "compact".to_owned(), "base64".to_owned())
+    );
+    // Sola, la firma de más se rechaza por su tamaño.
+    let (result, _) = capture(|| read_compact(&format!("{header}.{payload}.{long_signature}")));
+    assert_eq!(result.err(), Some(Error::Limit));
 }

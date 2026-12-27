@@ -182,3 +182,30 @@ fn delivery_reusing_the_request_of_another_position_changes_nothing() {
     assert_eq!(viewer.incorporate(&conflict), Err(Error::RequestMismatch));
     assert_eq!(*viewer.snapshot().unwrap(), *before);
 }
+
+/// De quién es la petición se mira antes que lo que pide: la de otro recibo
+/// lo es aunque además pida una posición que aquí es relleno o que aquí ya
+/// está a la vista.
+#[test]
+fn request_of_another_receipt_is_a_conflict_whatever_it_asks_for() {
+    let conflict = |source: &SourceCase, request: &[u8]| {
+        let (result, events) = capture(|| source.preview_request_now(request).map(|_| ()));
+        assert_eq!(result, Err(Error::ReceiptConflict));
+        let rejected = named(&events, "request.rejected");
+        assert_eq!(rejected.len(), 1);
+        assert_eq!(rejected[0]["reason"], "receipt");
+    };
+    // Aquí la posición 3 ya está a la vista; allí sigue privada y se pide.
+    let (source, _, _) = delivered(3, &[3]);
+    let (_, mut stranger, _) = delivered(3, &[1]);
+    let request = stranger.make_request(3, &mut TestEntropy).unwrap();
+    conflict(&source, &request);
+    // Aquí la posición 7 es relleno; allí lleva un mensaje privado.
+    let mut padded = source_v2(3, 0);
+    issue_initial(&mut padded, &[3]);
+    let mut other = source_v2(3, 5);
+    let initial = issue_initial(&mut other, &[8]);
+    let mut stranger = ViewerCase::open(verify_initial(&initial).unwrap());
+    let request = stranger.make_request(7, &mut TestEntropy).unwrap();
+    conflict(&padded, &request);
+}
