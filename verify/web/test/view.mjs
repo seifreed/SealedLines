@@ -35,7 +35,7 @@ const LINES = [
   { kind: "private", position: 2 },
   { kind: "revealed", position: 3, alias: "A", text: "Hola\u202e" },
   { kind: "private", position: 4 },
-  { kind: "revealed", position: 5, alias: "B", text: "Adiós" },
+  { kind: "revealed", position: 5, alias: "B\u200b", text: "Adiós" },
 ];
 /** @type {ChainResult} */
 const RESULT = {
@@ -63,7 +63,7 @@ test("vista: un resultado válido se pinta entero, con cada mensaje pedido y cad
       '<li data-position="3"><span class="position">Posición 3 · Mensaje revelado</span><span class="alias">A</span>' +
       '<p class="message">Hola<bdi class="marked-code" dir="ltr">U+202E</bdi></p></li>' +
       '<li class="gap" data-from="4" data-to="4">Posición 4: no revelada</li>' +
-      '<li data-position="5"><span class="position">Posición 5 · Mensaje revelado</span><span class="alias">B</span>' +
+      '<li data-position="5"><span class="position">Posición 5 · Mensaje revelado</span><span class="alias">B<bdi class="marked-code" dir="ltr">U+200B</bdi></span>' +
       '<p class="message">Adiós</p></li>' +
       "</ol></section>",
     DETAILS,

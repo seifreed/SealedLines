@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { readDocument, verifyChain, VerifyError } from "../verify.mjs";
 import {
   bytes,
+  DELIVERY_TYP,
   ephemeralIssuer,
   fails,
   fresh,
@@ -137,6 +138,28 @@ test("JSON estricto: el anidamiento se limita antes de analizar, a 12 niveles de
         Buffer.from(`{"x":"\\\\","y":${nested(11).toString()}}`),
       ),
     fails("E_SCHEMA"),
+  );
+});
+test("JSON estricto: un anidamiento excesivo se rechaza sin llegar a analizarlo", () => {
+  /** @param {Buffer} document */
+  const rejection = (document) => {
+    try {
+      readDocument("envelope", document);
+    } catch (error) {
+      assert.ok(fails("E_JSON")(error) && error instanceof VerifyError);
+      return error;
+    }
+    return assert.fail("el documento debía rechazarse");
+  };
+  // Bien formado y con un nivel de más: un analizador lo leería. El rechazo no trae la causa
+  // de ninguno, porque no se ha llegado a llamar a ninguno.
+  for (const levels of [13, 10_000, 1_000_000]) {
+    const nested = Buffer.from("[".repeat(levels) + "]".repeat(levels));
+    assert.equal(rejection(nested).cause, undefined, String(levels));
+  }
+  // Con los niveles justos, lo que no es JSON lo dice el analizador, y esa es la causa.
+  assert.ok(
+    rejection(Buffer.from("[".repeat(12))).cause instanceof SyntaxError,
   );
 });
 test("lectura: los blancos que JSON admite alrededor no cambian el documento, y cabecera y revelación son comunes a las dos versiones", () => {
@@ -331,15 +354,19 @@ test("la ampliación transporta el mismo recibo que la entrega inicial", async (
   assert.equal(chain.receipt_id, sealed.receiptId);
   assert.notEqual(sealed.receiptId, other.receiptId);
 });
-test("la causa de cada rechazo de una biblioteca o de un documento anidado queda en `cause`", async () => {
+/**
+ * Código y causa de un rechazo.
+ * @param {Promise<unknown>} rejected
+ */
+const causeOf = async (rejected) => {
+  const error = await rejected.catch((e) => e);
+  assert.ok(error instanceof VerifyError);
+  return { code: error.code, cause: error.cause };
+};
+
+test("la causa de cada rechazo de una biblioteca queda en `cause`", async () => {
   const { initial, key, first } = newCase;
   const envelope = parsed(initial);
-  /** @param {Promise<unknown>} rejected */
-  const causeOf = async (rejected) => {
-    const error = await rejected.catch((e) => e);
-    assert.ok(error instanceof VerifyError);
-    return { code: error.code, cause: error.cause };
-  };
   // Biblioteca JOSE: clave que no es un punto de la curva y firma que la clave no verifica.
   const offCurve = await causeOf(
     verifyChain(bytes({ ...envelope, key: { ...key, x: "A".repeat(43) } })),
@@ -355,6 +382,24 @@ test("la causa de cada rechazo de una biblioteca o de un documento anidado queda
   const json = await causeOf(verifyChain(Buffer.from('{"v":1}\u00a0')));
   assert.equal(json.code, "E_JSON");
   assert.ok(json.cause instanceof SyntaxError);
+  // Biblioteca SD-JWT: una revelación que el recibo no selló.
+  const [receipt, , ...rest] = first.presentation.split("~");
+  const stray = bytes(["A".repeat(22), "m003", { alias: "B", text: "x" }]);
+  const sdJwt = await causeOf(
+    verifyChain(
+      await initialWith(newCase, {
+        ...first,
+        presentation: [receipt, stray.toString("base64url"), ...rest].join("~"),
+      }),
+    ),
+  );
+  assert.equal(sdJwt.code, "E_SD_JWT");
+  assert.ok(sdJwt.cause instanceof Error);
+  assert.ok(!(sdJwt.cause instanceof VerifyError));
+});
+test("la causa de cada rechazo de un documento anidado queda en `cause`, y dice cuál fue", async () => {
+  const { initial, first } = newCase;
+  const envelope = parsed(initial);
   // Documento anidado: el contenido firmado no cumple su contrato, y la causa dice cuál fue.
   const profile = await causeOf(
     verifyChain(await initialWith(newCase, { ...first, contacto: "extra" })),
@@ -374,20 +419,19 @@ test("la causa de cada rechazo de una biblioteca o de un documento anidado queda
   );
   assert.equal(disclosure.code, "E_DISCLOSURE");
   assert.ok(fails("E_SCHEMA")(disclosure.cause));
-  // Biblioteca SD-JWT: una revelación que el recibo no selló.
-  const [receipt, , ...rest] = first.presentation.split("~");
-  const stray = bytes(["A".repeat(22), "m003", { alias: "B", text: "x" }]);
-  const sdJwt = await causeOf(
+  // Documento anidado: una cabecera protegida que no cumple su contrato, con su causa.
+  const [, payload] = envelope.delivery.split(".");
+  const header = bytes({ alg: "ES256", typ: DELIVERY_TYP, extra: 1 });
+  const headed = await causeOf(
     verifyChain(
-      await initialWith(newCase, {
-        ...first,
-        presentation: [receipt, stray.toString("base64url"), ...rest].join("~"),
+      bytes({
+        ...envelope,
+        delivery: newCase.signEncoded(header.toString("base64url"), payload),
       }),
     ),
   );
-  assert.equal(sdJwt.code, "E_SD_JWT");
-  assert.ok(sdJwt.cause instanceof Error);
-  assert.ok(!(sdJwt.cause instanceof VerifyError));
+  assert.equal(headed.code, "E_OUTER_SIGNATURE");
+  assert.ok(fails("E_SCHEMA")(headed.cause));
 });
 test("el error no transporta contenido y la causa de biblioteca queda aparte", async () => {
   const error = await verifyChain(
