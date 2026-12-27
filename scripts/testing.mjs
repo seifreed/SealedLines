@@ -137,16 +137,21 @@ export async function logged(file) {
  * un guion cuando una herramienta falta, la tenga instalada o no el equipo que lanza la prueba.
  * @param {string} directory Carpeta de la prueba donde se escriben.
  * @param {Record<string, string>} commands Cuerpo del guion de cada orden sustituta.
- * @param {string[]} real Órdenes del sistema que el guion necesita de verdad.
+ * @param {string[]} real Órdenes del sistema (`sh`, `sed`…) que el guion necesita de verdad.
  * @returns {Promise<string>} PATH con esa carpeta y ninguna más.
  */
 export async function isolatedCommands(directory, commands, real) {
   /** @type {Record<string, string>} */
   const wrappers = {};
   for (const name of real) {
-    const found = spawnSync("sh", ["-c", `command -v ${name}`], {
-      encoding: "utf8",
-    }).stdout.trim();
+    // En las carpetas del sistema, no en lo que el PATH de quien lanza ponga delante.
+    const found = spawnSync(
+      "sh",
+      ["-c", `PATH=$(getconf PATH); command -v ${name}`],
+      {
+        encoding: "utf8",
+      },
+    ).stdout.trim();
     assert.ok(found.startsWith("/"), `Falta ${name} en este equipo`);
     wrappers[name] = `exec "${found}" "$@"`;
   }
