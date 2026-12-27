@@ -536,6 +536,7 @@ struct MountedTests {
         final class Heard {
             var said: [String] = []
             var languages: [String?] = []
+            var screenChanges = 0
 
             func times(_ text: String) -> Int {
                 said.count { $0 == text }
@@ -557,6 +558,7 @@ struct MountedTests {
                 heard.said.append(text)
                 heard.languages.append(language)
             }
+            .environment(\.screenChanged) { [heard] in heard.screenChanges += 1 }
             window.rootViewController = UIHostingController(rootView: root)
             window.isHidden = false
             return window
@@ -579,6 +581,7 @@ struct MountedTests {
         /// Undécima auditoría, menor 4: cada botón se pulsa en la pantalla
         /// montada, y lo que ocurre es lo que su vista le dio por acción.
         @Test func readCodesOnTheHomeScreenStartsTheReading() async throws {
+            heard.screenChanges = 0
             let window = window()
             defer { window.isHidden = true }
             mounted.shell.foreground(true)
@@ -588,6 +591,8 @@ struct MountedTests {
             try Mounted.press(Mounted.button(title, in: window))
 
             #expect(mounted.shell.state.screen == .scan)
+            try await Mounted.painted(window) { heard.screenChanges == 1 }
+            #expect(heard.screenChanges == 1)
             #expect(mounted.cameras.count == 1 && mounted.cameras.first?.on == true)
         }
 
