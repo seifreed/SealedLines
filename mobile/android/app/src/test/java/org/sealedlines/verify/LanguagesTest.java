@@ -46,6 +46,8 @@ class LanguagesTest {
         "ca-ES-valencia, ca-ES-valencia",
         "ca-valencia, ca-ES-valencia",
         "CA-es-VALENCIA, ca-ES-valencia",
+        "ca-valencia-u-nu-latn, ca-ES-valencia",
+        "ca-ES-valencia-x-privat, ca-ES-valencia",
         "eu-ES, eu",
         "gl-ES, gl",
         "oc-ES, oc",
@@ -53,6 +55,8 @@ class LanguagesTest {
         "oc-ES-aranes, oc",
     })
     void regionalSettingSelectsItsLanguage(String chosen, String expected) {
+        // Los dos casos con extensión o uso privado detrás: la variante cuenta
+        // en cualquier posición, no solo como última subetiqueta.
         assertEquals(expected, Languages.tag(Languages.position(chosen)));
     }
 

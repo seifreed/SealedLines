@@ -96,6 +96,28 @@ class CameraLifecycleTest {
         assertEquals(1, device.closes);
     }
 
+    /**
+     * La lectura ya ha terminado cuando se cierra el dispositivo: uno que
+     * avisa de un fallo mientras se cierra no provoca un segundo aviso ni un
+     * segundo cierre.
+     */
+    @Test
+    void deviceThatFailsWhileItIsBeingClosedFindsTheReadingAlreadyEnded() {
+        boolean[] reported = new boolean[1];
+        int[] closes = new int[1];
+        lifecycle.begin();
+        lifecycle.opened(
+                () -> {
+                    closes[0]++;
+                    reported[0] = lifecycle.fail();
+                });
+
+        lifecycle.end();
+
+        assertFalse(reported[0]);
+        assertEquals(1, closes[0]);
+    }
+
     @Test
     void failureWhileTheCameraIsStillOpeningIsReportedAndTheLateDeviceIsClosed() {
         lifecycle.begin();
