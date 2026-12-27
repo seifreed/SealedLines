@@ -79,6 +79,7 @@ ${recorded(
       done
     done ;;
   build-for-testing)
+    [ -z "\${FAKE_NO_APP:-}" ] || exit 0
     mkdir -p target/ios/DerivedData/Build/Products/Debug-iphonesimulator/SealedLinesVerify.app ;;
   test-without-building)
     [ -z "\${FAKE_SIGNAL:-}" ] || kill -TERM "$PPID" ;;
@@ -102,7 +103,8 @@ ${recorded(
   "xcrun",
   `case "$2" in
   create)
-    [ "$5" = "\${FAKE_USABLE_RUNTIME:-$5}" ] || exit 1
+    # Un sistema que no deja crear: simctl falla, y lo que diga no es un identificador.
+    [ "$5" = "\${FAKE_USABLE_RUNTIME:-$5}" ] || { printf '%s\\n' "Invalid runtime"; exit 1; }
     printf '    %s (${CREATED}) (Shutdown)\\n' "$3" >>"$FAKE_DEVICES"
     printf '%s\\n' "${CREATED}" ;;
   boot) sed "s/($3) (Shutdown)/($3) (Booted)/" "$FAKE_DEVICES" >"$FAKE_DEVICES.new" && mv "$FAKE_DEVICES.new" "$FAKE_DEVICES" ;;

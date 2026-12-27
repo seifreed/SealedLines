@@ -168,6 +168,12 @@ test(
         "",
       ].join("\n"),
     );
+    // Si la compilación no dejó la aplicación, el diagnóstico lo dice.
+    const absent = await ios("instala", [], {
+      env: { FAKE_NO_APP: "1", FAKE_INSTALL_AFTER: "999" },
+    });
+    assert.equal(absent.status, 1);
+    assert.equal(absent.stderr.split("\n").at(-3), "  compilada: no");
     assert.equal(
       never.launched.some((line) => line.includes("test-without-building")),
       false,

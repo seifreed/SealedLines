@@ -105,9 +105,10 @@ take_turn() {
     '' | *[!0-9]*) fail "IOS_LOCK_WAIT debe ser un número de segundos (es «${wait}»)." ;;
   esac
   # Lo crea quien llega primero, vacío y para que lo lea cualquier cuenta: el
-  # turno es de todas. Con `set -C` la creación falla si ya hay algo con ese
-  # nombre, también un enlace: no se crea ni se vacía nada a través de él.
-  [ -e "$lock" ] || [ -L "$lock" ] || (umask 022 && set -C && : >"$lock") 2>/dev/null || true
+  # turno es de todas. Con `set -C` la creación falla, sin tocar nada, si ya
+  # hay algo con ese nombre, también un enlace: no se crea ni se vacía nada a
+  # través de él. Que ya exista es lo normal y no es un error.
+  (umask 022 && set -C && : >"$lock") 2>/dev/null || true
   # Y solo se abre, para leer, un archivo corriente: por un enlace se llegaría
   # a un archivo ajeno, y abrir una tubería dejaría el guion esperando.
   [ ! -L "$lock" ] && [ -f "$lock" ] && [ -r "$lock" ] ||
