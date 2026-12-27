@@ -14,13 +14,19 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.LocaleList;
+import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.view.Display;
+import android.view.KeyEvent;
 import android.view.Surface;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 import androidx.test.platform.app.InstrumentationRegistry;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -38,6 +44,8 @@ final class Device implements Application.ActivityLifecycleCallbacks {
     private static final long STEP_MILLIS = 50;
     /** Lo que el giro natural debe durar seguido para darlo por asentado. */
     private static final long STABLE_MILLIS = 300;
+    /** Cada cuánto se vuelve a cerrar lo que el sistema tenga encima mientras se espera el foco. */
+    private static final long DISMISS_MILLIS = 2_000;
 
     final Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
     final VerifyApplication application =
@@ -81,9 +89,23 @@ final class Device implements Application.ActivityLifecycleCallbacks {
                         .addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY));
     }
 
+    /**
+     * Abre la aplicación con un `Intent` explícito que trae un documento pero
+     * no es «Abrir con»: otra acción, o ninguna.
+     *
+     * @param action acción del `Intent`, o `null` para no ponerle ninguna
+     */
+    MainActivity hand(String action, Uri document) {
+        return start(new Intent(action).setData(document));
+    }
+
     private MainActivity start(Intent intent) {
         intent.setClass(instrumentation.getTargetContext(), MainActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        // Un diálogo del sistema («… no responde») puede aparecer en cualquier
+        // momento de una ejecución larga, no solo antes de la primera prueba:
+        // se cierra antes de abrir cada actividad.
+        closeSystemDialogs();
         // La instancia que devuelve `startActivitySync` no es de fiar: si el
         // sistema aún tiene un giro pendiente, la destruye y crea otra. Se
         // espera a la que quede delante, sea cual sea, y se devuelve esa.
@@ -105,6 +127,75 @@ final class Device implements Application.ActivityLifecycleCallbacks {
                     return current != null && settled(current, screenRotation());
                 });
         return front.get();
+    }
+
+    /**
+     * Cierra los diálogos que el sistema tenga encima de la aplicación: el de
+     * «… no responde» de otra aplicación se queda con el foco de la ventana y
+     * con la tecla «atrás». Si no hay ninguno, no hace nada.
+     */
+    private void closeSystemDialogs() {
+        shell("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS");
+    }
+
+    /** Ejecuta una orden del sistema como la ejecutaría `adb shell` y devuelve su salida. */
+    private String shell(String command) {
+        ByteArrayOutputStream answer = new ByteArrayOutputStream();
+        try (InputStream output =
+                new ParcelFileDescriptor.AutoCloseInputStream(
+                        automation.executeShellCommand(command))) {
+            byte[] chunk = new byte[4096];
+            for (int read = output.read(chunk); read != -1; read = output.read(chunk)) {
+                answer.write(chunk, 0, read);
+            }
+            return answer.toString(StandardCharsets.UTF_8.name());
+        } catch (IOException e) {
+            throw new AssertionError("no se pudo ejecutar «" + command + "»", e);
+        }
+    }
+
+    /** Quién tiene el foco según el sistema: va en el mensaje cuando la aplicación no lo consigue. */
+    private String focusHolder() {
+        StringBuilder holder = new StringBuilder();
+        for (String line : shell("dumpsys window").split("\n")) {
+            if (line.contains("mCurrentFocus") || line.contains("mFocusedApp")) {
+                holder.append(line.trim()).append("; ");
+            }
+        }
+        return holder.length() == 0 ? "el sistema no lo dice; " : holder.toString();
+    }
+
+    /**
+     * Espera a que la ventana de la actividad de delante tenga el foco: sin él
+     * no le llega una tecla ni se deja leer el portapapeles. Mientras no lo
+     * tenga, cierra de vez en cuando lo que el sistema le haya puesto encima.
+     * Si no llega, el fallo dice quién lo tiene.
+     */
+    void awaitFocus() {
+        long deadline = SystemClock.uptimeMillis() + TIMEOUT_MILLIS;
+        long dismissed = SystemClock.uptimeMillis();
+        while (!holds(() -> activity().hasWindowFocus())) {
+            long now = SystemClock.uptimeMillis();
+            if (now >= deadline) {
+                throw new AssertionError(
+                        "la ventana no llegó a tener el foco; " + focusHolder() + state());
+            }
+            if (now - dismissed >= DISMISS_MILLIS) {
+                closeSystemDialogs();
+                dismissed = now;
+            }
+            SystemClock.sleep(STEP_MILLIS);
+        }
+        instrumentation.waitForIdleSync();
+    }
+
+    /**
+     * «Atrás», como tecla. La tecla va a la ventana que tenga el foco, sea de
+     * quien sea: se espera a que sea la de la aplicación antes de enviarla.
+     */
+    void back() {
+        awaitFocus();
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
     }
 
     /** Solo en el hilo principal. */

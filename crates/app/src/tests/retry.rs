@@ -125,7 +125,10 @@ fn retry_writes_the_reserved_bytes_again_in_either_mode() {
         &OperationId::initial(),
         Output::File(Path::new(second)),
     );
-    assert!(matches!(again, Ok(ExportResult::Written { .. })));
+    assert_eq!(
+        written(again.unwrap()),
+        (desk.id.clone(), OperationId::initial())
+    );
     assert_eq!(desk.files.contents(Path::new(second)), initial);
 }
 
@@ -180,7 +183,7 @@ fn retry_as_codes_of_a_delivery_too_large_for_them_is_refused() {
     assert_eq!(rejected[0]["error_code"], "QR_TOO_LARGE");
     // En un archivo sí se repite.
     let again = bench.retry(&id, Path::new(COPY));
-    assert!(matches!(again, ExportResult::Written { .. }));
+    assert_eq!(again, super::bench::written(&id));
 }
 
 /// Almacén del lector con el expediente de la mesa y, reservados bajo el

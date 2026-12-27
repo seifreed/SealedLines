@@ -2,7 +2,7 @@
 use super::{DURESS, OTHER, REAL, coercible, configurer, open, phrase, secret, with_source_store};
 use crate::{
     AppError, DuressError, Mode, VaultError,
-    ports::{DuressGuard as _, StoreGate as _},
+    ports::StoreGate as _,
     session::{clear_duress, configure_duress},
     test_support::{GateCall, MemoryGate},
 };
@@ -28,6 +28,36 @@ fn duress_phrase_equal_to_the_real_one_is_refused() {
     assert_eq!(configure(REAL, REAL, REAL), Err(DuressError::Same));
 }
 
+/// Que las dos frases sean la misma se dice antes de probar la actual
+/// contra el almacén: una frase repetida que además no abre es, para quien
+/// la escribe, la misma frase dos veces, y la puerta no llega a probarla.
+#[test]
+fn duress_phrase_equal_to_a_current_one_that_does_not_open_is_still_the_same_phrase() {
+    let gate = with_source_store();
+    gate.take_journal();
+    let configure = configurer(&gate);
+    assert_eq!(configure(OTHER, OTHER, OTHER), Err(DuressError::Same));
+    assert_eq!(gate.take_journal(), []);
+}
+
+/// Los rechazos van en su orden: la política y la repetición de la frase
+/// nueva, que sea distinta de la actual y, al final, la actual. Con dos
+/// motivos a la vez se dice el primero.
+#[test]
+fn duress_phrase_refusals_come_in_their_order() {
+    let gate = with_source_store();
+    let configure = configurer(&gate);
+    // Fuera de la política y, además, igual a la actual.
+    assert_eq!(
+        configure("corta", "corta", "corta"),
+        Err(DuressError::Phrase)
+    );
+    // Sin repetir y, además, igual a la actual.
+    assert_eq!(configure(REAL, REAL, OTHER), Err(DuressError::Phrase));
+    // Sin repetir y, además, con una actual fuera de la política.
+    assert_eq!(configure("corta", DURESS, OTHER), Err(DuressError::Phrase));
+}
+
 #[test]
 fn duress_phrase_needs_a_current_phrase_within_the_policy() {
     let gate = with_source_store();
@@ -45,7 +75,7 @@ fn duress_phrase_with_a_wrong_current_phrase_stores_nothing() {
     let gate = with_source_store();
     let configure = configurer(&gate);
     assert_eq!(configure(OTHER, DURESS, DURESS), Err(DuressError::Current));
-    assert!(!gate.guard_matches(Mode::Source, &phrase(DURESS)));
+    assert!(!gate.guards(Mode::Source, DURESS));
 }
 
 /// Es de ese modo y de ningún otro.
@@ -54,8 +84,8 @@ fn duress_phrase_configured_guards_only_its_mode() {
     let gate = with_source_store();
     let configure = configurer(&gate);
     assert_eq!(configure(REAL, DURESS, DURESS), Ok(()));
-    assert!(gate.guard_matches(Mode::Source, &phrase(DURESS)));
-    assert!(!gate.guard_matches(Mode::Viewer, &phrase(DURESS)));
+    assert!(gate.guards(Mode::Source, DURESS));
+    assert!(!gate.guards(Mode::Viewer, DURESS));
 }
 
 #[test]
@@ -64,7 +94,7 @@ fn duress_phrase_cleared_no_longer_matches() {
     let configure = configurer(&gate);
     configure(REAL, DURESS, DURESS).unwrap();
     assert_eq!(clear_duress(&gate, Mode::Source), Ok(()));
-    assert!(!gate.guard_matches(Mode::Source, &phrase(DURESS)));
+    assert!(!gate.guards(Mode::Source, DURESS));
 }
 
 /// Puerta en la que ya se usó la frase de coacción en la fuente, con el diario vacío.
@@ -86,6 +116,9 @@ fn duress_phrase_destroys_both_stores_current_first_and_opens_an_empty_one() {
     assert_eq!(
         gate.take_journal(),
         [
+            GateCall::Prepare,
+            GateCall::Exists(Mode::Source),
+            GateCall::GuardMatches(Mode::Source),
             GateCall::PlainUnlock(Mode::Source),
             GateCall::Destroy(Mode::Source),
             GateCall::Destroy(Mode::Viewer),
@@ -93,7 +126,7 @@ fn duress_phrase_destroys_both_stores_current_first_and_opens_an_empty_one() {
             GateCall::ClearGuard(Mode::Source),
         ]
     );
-    assert!(!gate.exists(Mode::Viewer));
+    assert!(gate.store(Mode::Viewer).is_none());
 }
 
 /// La frase real ya no abre nada.
@@ -114,6 +147,9 @@ fn duress_phrase_used_again_is_an_ordinary_unlock_of_the_new_store() {
     assert_eq!(
         gate.take_journal(),
         [
+            GateCall::Prepare,
+            GateCall::Exists(Mode::Source),
+            GateCall::GuardMatches(Mode::Source),
             GateCall::Unlock(Mode::Source),
             GateCall::RefreshGuard(Mode::Source)
         ]
@@ -146,7 +182,7 @@ fn duress_from_the_other_mode_destroys_that_one_first() {
             GateCall::Destroy(Mode::Source)
         ]
     );
-    assert!(!gate.exists(Mode::Source));
+    assert!(gate.store(Mode::Source).is_none());
 }
 
 #[test]
@@ -163,13 +199,16 @@ fn duress_that_cannot_finish_is_a_phrase_that_does_not_open() {
     assert_eq!(
         gate.take_journal(),
         [
+            GateCall::Prepare,
+            GateCall::Exists(Mode::Source),
+            GateCall::GuardMatches(Mode::Source),
             GateCall::PlainUnlock(Mode::Source),
             GateCall::Destroy(Mode::Source),
             GateCall::Destroy(Mode::Viewer),
         ]
     );
-    assert!(!gate.exists(Mode::Source));
-    assert!(gate.exists(Mode::Viewer));
+    assert!(gate.store(Mode::Source).is_none());
+    assert!(gate.store(Mode::Viewer).is_some());
 }
 
 /// Decisión 0034: unos restos ya sobrescritos del otro almacén no impiden
@@ -184,11 +223,11 @@ fn duress_over_overwritten_leftovers_still_opens_an_empty_store() {
     assert!(store.source().is_some());
     // La frase de coacción ya es la corriente del almacén nuevo, y su
     // guarda se limpió: no vuelve a destruir.
-    assert!(gate.opens(Mode::Source, &phrase(DURESS)));
     assert_eq!(
         gate.take_journal().last(),
         Some(&GateCall::ClearGuard(Mode::Source))
     );
+    assert!(gate.opens(Mode::Source, &phrase(DURESS)));
 }
 
 /// Material que aún puede abrirse sí lo impide, quede donde quede: no se
@@ -234,15 +273,20 @@ fn duress_whose_guard_cannot_be_cleared_hands_over_no_store() {
         open(&gate, Mode::Source, DURESS).err(),
         Some(AppError::Vault(VaultError::Open))
     );
-    // Se llegó a crear el almacén vacío; lo que falta es la guarda limpia.
+    // Se llegó a crear el almacén vacío; lo último que se intentó, y lo
+    // que falló, fue dejar la guarda limpia.
     assert_eq!(
         gate.take_journal(),
         [
+            GateCall::Prepare,
+            GateCall::Exists(Mode::Source),
+            GateCall::GuardMatches(Mode::Source),
             GateCall::PlainUnlock(Mode::Source),
             GateCall::Destroy(Mode::Source),
             GateCall::Destroy(Mode::Viewer),
             GateCall::Create(Mode::Source),
+            GateCall::ClearGuard(Mode::Source),
         ]
     );
-    assert!(!gate.exists(Mode::Viewer));
+    assert!(gate.store(Mode::Viewer).is_none());
 }

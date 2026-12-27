@@ -16,7 +16,7 @@ final class ScriptedEngine implements Presenter.Engine {
     private final Presenter.Engine real = new NativeEngine();
     final AtomicInteger frames = new AtomicInteger();
     final AtomicInteger resets = new AtomicInteger();
-    /** Respuesta a cualquier archivo; `null` lanza una excepción. */
+    /** Respuesta a cualquier archivo; `null` lanza una `RuntimeException`, como el puente. */
     volatile String file;
     volatile String frame = "{\"status\":\"idle\"}";
     volatile String comparison = "{\"status\":\"matched\"}";
@@ -44,7 +44,8 @@ final class ScriptedEngine implements Presenter.Engine {
             await(gate);
         }
         if (file == null) {
-            throw new IllegalStateException("el núcleo falla");
+            // La misma clase que lanza el puente JNI, no una más estrecha.
+            throw new RuntimeException("el núcleo falla");
         }
         return Report.parse(file);
     }

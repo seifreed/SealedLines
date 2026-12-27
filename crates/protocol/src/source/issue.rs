@@ -6,7 +6,7 @@ use crate::{
     entropy,
     format::{self, RECEIPT_TYPE},
     limits::{BUCKETS, PADDED_FORMAT_VERSION},
-    line::text_fits,
+    line::text_is_message,
     viewer::Origin,
 };
 use affinidi_sd_jwt::{SdHasher, SdJwt, Sha256Hasher, issuer};
@@ -134,12 +134,10 @@ fn check_input(
     }
 }
 
-/// Alias de una letra mayúscula y texto visible que cabe en su revelación.
+/// Alias de una letra mayúscula y texto que puede emitirse como mensaje.
 fn line_is_valid(line: &FrozenLine) -> bool {
     matches!(line.alias.as_bytes(), [letter] if letter.is_ascii_uppercase())
-        && text_fits(&line.text)
-        && !line.text.trim().is_empty()
-        && !line.text.contains(['\0', '\r'])
+        && text_is_message(&line.text)
 }
 
 /// Clave nueva del expediente: el firmante y su clave pública.

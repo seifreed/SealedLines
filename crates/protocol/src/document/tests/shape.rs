@@ -1,7 +1,7 @@
-//! Límites y formas que la lectura comprueba por su cuenta: el JWS compacto,
-//! el base64url canónico, la sal de una revelación y la copia alterada de
-//! ensayo. Varias quedan detrás de un esquema que ya las rechaza; se
-//! comprueban directamente para que sigan valiendo si el esquema cambia.
+//! Límites y formas que la lectura comprueba: el JWS compacto, el base64url
+//! canónico, la sal y el texto de una revelación y la copia alterada de
+//! ensayo. Lo que decide el esquema se prueba por la lectura del documento,
+//! que es donde se aplica; ningún lector lo repite.
 use super::*;
 use crate::limits::{DELIVERY_LIMIT, ENCODED_HEADER_LIMIT};
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
@@ -159,17 +159,33 @@ fn disclosure_salted(salt: &str) -> Value {
     json!([salt, "m001", {"alias": "A", "text": "Texto ficticio"}])
 }
 
-/// La sal de una revelación son al menos dieciséis bytes en base64url
-/// canónico. El esquema ya exige veintidós caracteres; la regla propia lo
-/// repite sobre los bytes.
+/// La revelación se rechaza una vez, con ese error y ese motivo.
+fn assert_disclosure_rejected(disclosure: &Value, error: Error, reason: &str) {
+    compile_schemas_outside_any_capture();
+    let bytes = serde_json::to_vec(disclosure).unwrap();
+    let (result, events) = capture(|| read_document(Document::Disclosure, &bytes).map(|_| ()));
+    assert_eq!(result, Err(error), "{reason}");
+    let rejected = named(&events, "document.rejected");
+    assert_eq!(rejected.len(), 1, "{reason}");
+    assert_eq!(rejected[0]["kind"], "disclosure");
+    assert_eq!(rejected[0]["reason"], reason);
+}
+
+/// La sal de una revelación son de dieciséis a sesenta y cuatro bytes en
+/// base64url: lo dice el esquema, en caracteres, y ningún lector lo repite.
 #[test]
-fn disclosure_salt_shorter_than_sixteen_bytes_is_a_profile_error() {
-    let enough = BASE64_URL_SAFE_NO_PAD.encode([0; 16]);
-    assert!(disclosure::read(&disclosure_salted(&enough)).is_ok());
-    let short = BASE64_URL_SAFE_NO_PAD.encode([0; 15]);
-    let rejection = disclosure::read(&disclosure_salted(&short)).err().unwrap();
-    assert_eq!(rejection.error, Error::Profile);
-    assert_eq!(rejection.reason, Some("salt"));
+fn disclosure_salt_outside_sixteen_to_sixty_four_bytes_breaks_its_schema() {
+    let salted = |bytes: usize| disclosure_salted(&BASE64_URL_SAFE_NO_PAD.encode(vec![0; bytes]));
+    for enough in [16, 64] {
+        let bytes = serde_json::to_vec(&salted(enough)).unwrap();
+        assert!(
+            read_document(Document::Disclosure, &bytes).is_ok(),
+            "{enough}"
+        );
+    }
+    for wrong in [15, 65] {
+        assert_disclosure_rejected(&salted(wrong), Error::Format, "schema");
+    }
 }
 
 /// El mensaje de una revelación tiene algo visible y ni un carácter nulo ni
@@ -178,12 +194,30 @@ fn disclosure_salt_shorter_than_sixteen_bytes_is_a_profile_error() {
 fn disclosure_text_that_is_blank_or_carries_a_nul_or_a_carriage_return_is_rejected() {
     let salt = BASE64_URL_SAFE_NO_PAD.encode([0; 16]);
     let with_text = |text: &str| json!([salt, "m001", {"alias": "A", "text": text}]);
-    assert!(disclosure::read(&with_text("Texto\nficticio")).is_ok());
-    for text in [" ", "Texto\0ficticio", "Texto\rficticio"] {
-        let rejection = disclosure::read(&with_text(text)).err().unwrap();
-        assert_eq!(rejection.error, Error::Profile, "{text:?}");
-        assert_eq!(rejection.reason, Some("text"), "{text:?}");
+    let shown = serde_json::to_vec(&with_text("Texto\nficticio")).unwrap();
+    assert!(read_document(Document::Disclosure, &shown).is_ok());
+    for text in [" ", "\n \t", "Texto\0ficticio", "Texto\rficticio"] {
+        assert_disclosure_rejected(&with_text(text), Error::Profile, "text");
     }
+}
+
+/// El tamaño del texto se mira antes que lo que lleva: uno que pasa de su
+/// límite en bytes y además no se puede enseñar se rechaza por su tamaño.
+#[test]
+fn disclosure_text_above_its_limit_is_a_limit_error_whatever_it_carries() {
+    compile_schemas_outside_any_capture();
+    let salt = BASE64_URL_SAFE_NO_PAD.encode([0; 16]);
+    // 4097 caracteres, que el esquema admite, y 8193 bytes.
+    let text = format!("\r{}", "é".repeat(4096));
+    assert_eq!(text.len(), 8193);
+    let disclosure = json!([salt, "m001", {"alias": "A", "text": text}]);
+    let bytes = serde_json::to_vec(&disclosure).unwrap();
+    let (result, events) = capture(|| read_document(Document::Disclosure, &bytes).map(|_| ()));
+    assert_eq!(result, Err(Error::Limit));
+    let rejected = named(&events, "document.rejected");
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["limit"], 8192);
+    assert!(rejected[0].get("reason").is_none_or(Value::is_null));
 }
 
 /// Veintidós caracteres del alfabeto que no son la forma canónica de ningún
@@ -199,52 +233,6 @@ fn disclosure_salt_that_is_not_canonical_base64url_is_rejected() {
     assert_eq!(rejected[0]["kind"], "disclosure");
     assert_eq!(rejected[0]["reason"], "base64");
     assert!(rejected[0].get("bytes").is_none_or(Value::is_null));
-}
-
-fn encoded(value: &Value) -> String {
-    BASE64_URL_SAFE_NO_PAD.encode(serde_json::to_vec(value).unwrap())
-}
-
-/// La copia de ensayo cambia el texto de la primera revelación y deja lo
-/// demás como estaba.
-#[test]
-fn altered_presentation_changes_only_the_text_of_its_first_disclosure() {
-    let first = encoded(&disclosure_salted("sal"));
-    let altered = altered::altered_presentation(&format!("recibo~{first}~otra~")).unwrap();
-    let parts: Vec<_> = altered.split('~').collect();
-    assert_eq!((parts[0], parts[2], parts[3]), ("recibo", "otra", ""));
-    let changed: Value =
-        serde_json::from_slice(&BASE64_URL_SAFE_NO_PAD.decode(parts[1]).unwrap()).unwrap();
-    let mut expected = disclosure_salted("sal");
-    expected[2]["text"] = "Texto ficticio!".into();
-    assert_eq!(changed, expected);
-}
-
-/// Sin una primera revelación con un mensaje de texto no hay nada que
-/// alterar: no se inventa una copia.
-#[test]
-fn presentation_without_a_first_disclosure_with_text_is_not_altered() {
-    for presentation in [
-        "recibo".to_owned(),
-        "recibo~".to_owned(),
-        "recibo~!!!~".to_owned(),
-        format!("recibo~{}~", BASE64_URL_SAFE_NO_PAD.encode("no es JSON")),
-        format!("recibo~{}~", encoded(&json!(["sal", "m001"]))),
-        format!(
-            "recibo~{}~",
-            encoded(&json!(["sal", "m001", {"alias": "A"}]))
-        ),
-        format!(
-            "recibo~{}~",
-            encoded(&json!(["sal", "m001", {"alias": "A", "text": 7}]))
-        ),
-    ] {
-        assert_eq!(
-            altered::altered_presentation(&presentation),
-            Err(Error::Format),
-            "{presentation}"
-        );
-    }
 }
 
 /// Una petición no lleva entrega que alterar.
@@ -323,9 +311,8 @@ fn document_of_exactly_its_limit_is_read_and_one_more_byte_is_a_limit_error() {
 #[test]
 fn format_limits_are_the_published_ones() {
     use crate::limits::{
-        DISCLOSURE_LIMIT, HEADER_LIMIT, LABEL_LIMIT, LINE_LIMIT, PARTICIPANT_LIMIT,
-        PRESENTATION_LIMIT, RECEIPT_LIMIT, RECORD_LIMIT, REQUEST_LIMIT, SALT_MAX_BYTES,
-        SALT_MIN_BYTES, TEXT_LIMIT,
+        DISCLOSURE_LIMIT, HEADER_LIMIT, LABEL_LIMIT, LINE_LIMIT, PARTICIPANT_LIMIT, RECEIPT_LIMIT,
+        RECORD_LIMIT, REQUEST_LIMIT, SALT_MAX_BYTES, TEXT_LIMIT,
     };
     use crate::transcript::INPUT_LIMIT;
     const MIB: usize = 1 << 20;
@@ -333,7 +320,6 @@ fn format_limits_are_the_published_ones() {
     for (limit, published) in [
         (DELIVERY_LIMIT, 12 * MIB),
         (INPUT_LIMIT, 10 * MIB),
-        (PRESENTATION_LIMIT, 8 * MIB),
         (RECEIPT_LIMIT, 256 * KIB),
         (DISCLOSURE_LIMIT, 32 * KIB),
         (TEXT_LIMIT, 8192),
@@ -343,7 +329,6 @@ fn format_limits_are_the_published_ones() {
         (LINE_LIMIT, 256),
         (LABEL_LIMIT, 64),
         (SALT_MAX_BYTES, 64),
-        (SALT_MIN_BYTES, 16),
         (RECORD_LIMIT, 50_000),
         (PARTICIPANT_LIMIT, 26),
     ] {
@@ -374,4 +359,41 @@ fn protocol_error_is_written_as_its_stable_code() {
         assert_eq!(error.code(), code);
         assert_eq!(error.to_string(), code);
     }
+}
+
+/// Las partes de un JWS compacto se leen en su orden: la cabecera, el
+/// contenido y la firma. Con dos que no valen, se rechaza por la primera.
+#[test]
+fn compact_with_two_parts_that_are_not_readable_is_rejected_by_the_first() {
+    compile_schemas_outside_any_capture();
+    let envelope: Value = serde_json::from_slice(INITIAL).unwrap();
+    let delivery = envelope["delivery"].as_str().unwrap();
+    let [header, payload, signature] = delivery.split('.').collect::<Vec<_>>()[..] else {
+        panic!("El ejemplo lleva un JWS compacto");
+    };
+    let unsigned = BASE64_URL_SAFE_NO_PAD.encode(r#"{"alg":"none"}"#);
+    let long_signature = BASE64_URL_SAFE_NO_PAD.encode([0; 65]);
+    let rejected_by = |compact: String| {
+        let (result, events) = capture(|| read_compact(&compact).map(|_| ()));
+        let rejected = named(&events, "document.rejected");
+        assert_eq!(rejected.len(), 1, "{rejected:?}");
+        let said = |field: &str| rejected[0][field].as_str().unwrap_or_default().to_owned();
+        (result.unwrap_err(), said("kind"), said("reason"))
+    };
+    let by_its_header = (Error::Format, "header".to_owned(), "schema".to_owned());
+    assert_eq!(
+        rejected_by(format!("{unsigned}.!!!.{signature}")),
+        by_its_header
+    );
+    assert_eq!(
+        rejected_by(format!("{unsigned}.{payload}.{long_signature}")),
+        by_its_header
+    );
+    assert_eq!(
+        rejected_by(format!("{header}.!!!.{long_signature}")),
+        (Error::Format, "compact".to_owned(), "base64".to_owned())
+    );
+    // Sola, la firma de más se rechaza por su tamaño.
+    let (result, _) = capture(|| read_compact(&format!("{header}.{payload}.{long_signature}")));
+    assert_eq!(result.err(), Some(Error::Limit));
 }

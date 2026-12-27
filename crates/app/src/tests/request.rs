@@ -139,10 +139,21 @@ fn request_whose_file_cannot_be_written_stays_pending() {
     );
     let output = Output::File(Path::new(REQUEST));
     let result = make_request(&mut desk.viewer_ports(), &id, position, output).resolved();
-    assert!(matches!(result, Ok(ExportResult::Pending { .. })));
     let outputs = desk.viewer.outputs(&id).unwrap();
     assert_eq!(outputs.len(), 1);
     assert!(!outputs[0].written);
+    assert_eq!(
+        result,
+        Ok(ExportResult::Pending {
+            receipt_id: id.clone(),
+            operation_id: outputs[0].operation_id.clone(),
+        })
+    );
+    let requested = desk.viewer.load_viewer(&id).unwrap();
+    assert_eq!(
+        outputs[0].operation_id.as_str(),
+        requested.request_id(position).unwrap()
+    );
 }
 
 #[test]
@@ -198,9 +209,17 @@ fn request_file_that_already_exists_is_not_replaced() {
     let taken = Output::File(Path::new(super::desk::INITIAL));
     let before = desk.files.contents(Path::new(super::desk::INITIAL));
     let result = make_request(&mut desk.viewer_ports(), &id, position, taken).resolved();
-    assert!(matches!(result, Ok(ExportResult::Pending { .. })));
     assert_eq!(desk.files.contents(Path::new(super::desk::INITIAL)), before);
-    assert!(!desk.viewer.outputs(&id).unwrap()[0].written);
+    let outputs = desk.viewer.outputs(&id).unwrap();
+    assert_eq!(outputs.len(), 1);
+    assert!(!outputs[0].written);
+    assert_eq!(
+        result,
+        Ok(ExportResult::Pending {
+            receipt_id: id.clone(),
+            operation_id: outputs[0].operation_id.clone(),
+        })
+    );
     // En otra ruta sale la misma petición y queda anotada.
     desk.ask(1, REQUEST);
     assert!(desk.viewer.outputs(&id).unwrap()[0].written);

@@ -1,11 +1,13 @@
 /// Relleno de los huecos de un texto traducido. Entiende los huecos de los
 /// textos de Android (`%1$s`, `%1$d`) y los de la plataforma (`%@`, `%1$@`,
-/// `%d`, `%lld`), con posición o sin ella, y `%%`. Un hueco que no entiende o
-/// para el que no hay valor se deja escrito tal cual: un texto mal traducido
-/// nunca cierra la aplicación.
+/// `%d`, `%lld`), con posición o sin ella, y `%%`: los que escriben los
+/// catálogos, y ninguno más. Un hueco que no entiende o para el que no hay
+/// valor se deja escrito tal cual: un texto mal traducido nunca cierra la
+/// aplicación.
 enum Format {
-    private static let lengths: Set<Character> = ["l", "h", "q", "z"]
-    private static let conversions: Set<Character> = ["@", "s", "d", "i", "u"]
+    /// La única longitud que llevan los huecos de los catálogos: `%ld`, `%lld`.
+    private static let length: Character = "l"
+    private static let conversions: Set<Character> = ["@", "s", "d"]
 
     static func fill(_ template: String, _ values: [String]) -> String {
         var filled = ""
@@ -27,7 +29,7 @@ enum Format {
                 position = number - 1
                 hole = hole.dropFirst(digits.count + 1)
             }
-            hole = hole.drop(while: lengths.contains)
+            hole = hole.drop { $0 == length }
             let index = position ?? next
             guard let conversion = hole.first, conversions.contains(conversion), values.indices.contains(index)
             else {

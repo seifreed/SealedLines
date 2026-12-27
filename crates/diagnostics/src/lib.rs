@@ -5,6 +5,7 @@
 //! solo salen metadatos técnicos: nunca cuerpos, alias, rutas ni secretos.
 //! Consulta `docs/OBSERVABILIDAD.md`.
 
+mod cap;
 mod config;
 mod layer;
 mod sanitize;
@@ -15,6 +16,7 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
+use std::time::Instant;
 
 pub use config::{Config, Format};
 pub use layer::{Clock, DiagnosticsLayer, Sink};
@@ -34,14 +36,7 @@ const BUFFERED_LINES: usize = 4096;
 #[cfg(unix)]
 const PRIVATE_DIRECTORY_MODE: u32 = 0o700;
 
-/// Escrituras que algún destino rechazó.
-static WRITE_FAILURES: AtomicU64 = AtomicU64::new(0);
-/// Eventos descartados por el límite de ráfaga.
-static SUPPRESSED: AtomicU64 = AtomicU64::new(0);
-/// Contador de líneas que el archivo no llegó a recibir.
-static FILE_ERRORS: OnceLock<ErrorCounter> = OnceLock::new();
-
-/// Lo que el registro ha perdido desde que se instaló.
+/// Lo que un registro ha perdido desde que se creó.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Health {
     /// Escrituras que el destino rechazó.
@@ -50,22 +45,59 @@ pub struct Health {
     pub suppressed: u64,
     /// Líneas que el archivo no llegó a recibir porque el búfer estaba lleno.
     pub dropped_lines: u64,
+    /// Líneas que no se escribieron en el archivo diario porque ya había
+    /// alcanzado su tamaño máximo.
+    pub capped_lines: u64,
 }
 impl Health {
     /// No se ha perdido nada.
     pub fn is_complete(&self) -> bool {
-        self.write_failures == 0 && self.suppressed == 0 && self.dropped_lines == 0
+        self.write_failures == 0
+            && self.suppressed == 0
+            && self.dropped_lines == 0
+            && self.capped_lines == 0
     }
 }
 
-/// Estado del registro desde que se instaló.
-pub fn health() -> Health {
-    Health {
-        write_failures: WRITE_FAILURES.load(Ordering::Relaxed),
-        suppressed: SUPPRESSED.load(Ordering::Relaxed),
-        dropped_lines: FILE_ERRORS.get().map_or(0, |counter| {
-            u64::try_from(counter.dropped_lines()).unwrap_or(u64::MAX)
-        }),
+/// Contadores de lo que pierde un registro.
+#[derive(Default)]
+struct Counters {
+    /// Escrituras que algún destino rechazó.
+    write_failures: AtomicU64,
+    /// Eventos descartados por el límite de ráfaga.
+    suppressed: AtomicU64,
+    /// Líneas que el archivo diario no admitió por su tamaño máximo.
+    capped_lines: AtomicU64,
+    /// Contador de líneas que el archivo no llegó a recibir, si lo hay.
+    file_errors: OnceLock<ErrorCounter>,
+}
+
+/// Cuenta de lo que un registro lleva perdido. Cada registro tiene la suya:
+/// dos que convivan en un proceso, como los de dos pruebas, no se mezclan.
+/// Sus copias leen la misma cuenta.
+#[derive(Clone, Default)]
+pub struct Monitor(Arc<Counters>);
+impl Monitor {
+    /// Lo perdido hasta ahora.
+    pub fn health(&self) -> Health {
+        let read = |counter: &AtomicU64| counter.load(Ordering::Relaxed);
+        Health {
+            write_failures: read(&self.0.write_failures),
+            suppressed: read(&self.0.suppressed),
+            dropped_lines: self.0.file_errors.get().map_or(0, |counter| {
+                u64::try_from(counter.dropped_lines()).unwrap_or(u64::MAX)
+            }),
+            capped_lines: read(&self.0.capped_lines),
+        }
+    }
+    pub(crate) fn count_write_failure(&self) {
+        self.0.write_failures.fetch_add(1, Ordering::Relaxed);
+    }
+    pub(crate) fn count_suppressed(&self) {
+        self.0.suppressed.fetch_add(1, Ordering::Relaxed);
+    }
+    pub(crate) fn count_capped_line(&self) {
+        self.0.capped_lines.fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -73,13 +105,21 @@ pub fn health() -> Health {
 #[must_use = "al soltar el guardián se vacía y se cierra el registro"]
 pub struct Guard {
     _worker: Option<WorkerGuard>,
+    /// Cuenta de lo que ha perdido el registro que guarda.
+    monitor: Monitor,
+}
+impl Guard {
+    /// Lo que el registro ha perdido desde que se instaló.
+    pub fn health(&self) -> Health {
+        self.monitor.health()
+    }
 }
 impl Drop for Guard {
     /// Antes de vaciar y cerrar, deja dicho si el registro está incompleto:
     /// quien lo lea después sabe que faltan eventos y cuántos. Un registro
     /// completo no añade nada.
     fn drop(&mut self) {
-        let health = health();
+        let health = self.health();
         if !health.is_complete() {
             tracing::warn!(
                 target: LOG_TARGET,
@@ -87,6 +127,7 @@ impl Drop for Guard {
                 write_failures = health.write_failures,
                 suppressed = health.suppressed,
                 dropped_lines = health.dropped_lines,
+                capped_lines = health.capped_lines,
                 "El registro de diagnóstico perdió eventos"
             );
         }
@@ -98,7 +139,13 @@ fn stderr_sink(format: Format) -> Sink {
     Sink::new(format, |line| io::stderr().write_all(line))
 }
 
-fn file_sink(directory: &Path, max_files: usize) -> io::Result<(Sink, WorkerGuard)> {
+/// Destino del archivo diario de `directory`, con su retención y su tamaño
+/// máximo. Lo que el archivo no admita se anota en `monitor`.
+fn file_sink(
+    directory: &Path,
+    config: &Config,
+    monitor: &Monitor,
+) -> io::Result<(Sink, WorkerGuard)> {
     if !directory.is_absolute() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -121,23 +168,28 @@ fn file_sink(directory: &Path, max_files: usize) -> io::Result<(Sink, WorkerGuar
         .rotation(Rotation::DAILY)
         .filename_prefix(SERVICE)
         .filename_suffix("jsonl")
-        .max_log_files(max_files)
+        .max_log_files(config.max_files)
         .build(directory)
         .map_err(io::Error::other)?;
-    let (writer, worker) = background_writer(appender);
+    let capped =
+        cap::DailyCap::over_directory(appender, directory, config.max_file_bytes, monitor.clone());
+    let (writer, worker) = background_writer(capped, monitor);
     let sink = Sink::new(Format::Json, move |line| writer.clone().write_all(line));
     Ok((sink, worker))
 }
 
 /// Escritor en segundo plano del archivo: con el búfer lleno la línea se
 /// descarta y se cuenta, en vez de detener a quien registra. El contador es
-/// el que lee [`health`].
-fn background_writer(file: impl Write + Send + 'static) -> (NonBlocking, WorkerGuard) {
+/// el que lee `monitor`, que solo admite un archivo: el primero.
+fn background_writer(
+    file: impl Write + Send + 'static,
+    monitor: &Monitor,
+) -> (NonBlocking, WorkerGuard) {
     let (writer, worker) = NonBlockingBuilder::default()
         .lossy(true)
         .buffered_lines_limit(BUFFERED_LINES)
         .finish(file);
-    let _ = FILE_ERRORS.set(writer.error_counter());
+    let _ = monitor.0.file_errors.set(writer.error_counter());
     (writer, worker)
 }
 
@@ -147,8 +199,9 @@ pub fn init(config: &Config) -> Guard {
     let mut sinks = vec![stderr_sink(config.format)];
     let mut worker = None;
     let mut file_error = None;
+    let monitor = Monitor::default();
     if let Some(directory) = &config.directory {
-        match file_sink(directory, config.max_files) {
+        match file_sink(directory, config, &monitor) {
             Ok((sink, guard)) => {
                 sinks.push(sink);
                 worker = Some(guard);
@@ -156,7 +209,7 @@ pub fn init(config: &Config) -> Guard {
             Err(error) => file_error = Some(error.kind()),
         }
     }
-    let layer = DiagnosticsLayer::new(sinks, config);
+    let layer = DiagnosticsLayer::monitored(sinks, config, Arc::new(Instant::now), monitor.clone());
     let installed = tracing_subscriber::registry()
         .with(config.level)
         .with(layer)
@@ -186,7 +239,10 @@ pub fn init(config: &Config) -> Guard {
             );
         }
     }
-    Guard { _worker: worker }
+    Guard {
+        _worker: worker,
+        monitor,
+    }
 }
 
 /// Registra los fallos no controlados con su ubicación en el código, sin el
@@ -216,14 +272,6 @@ pub fn install_panic_hook() {
 fn panic_site(path: &str, line: u32) -> String {
     let file = path.rsplit_once(['/', '\\']).map_or(path, |(_, file)| file);
     format!("{file}:{line}")
-}
-
-pub(crate) fn count_write_failure() {
-    WRITE_FAILURES.fetch_add(1, Ordering::Relaxed);
-}
-
-pub(crate) fn count_suppressed(events: u64) {
-    SUPPRESSED.fetch_add(events, Ordering::Relaxed);
 }
 
 pub(crate) type WriteFn = Arc<dyn Fn(&[u8]) -> io::Result<()> + Send + Sync>;

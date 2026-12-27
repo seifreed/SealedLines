@@ -156,6 +156,7 @@ fn assert_telegram_rejected(messages: &str, error: ImportError, reason: &str) {
     assert_read_rejected(|| telegram(messages), error, reason, messages);
 }
 
+mod date_order;
 mod dates;
 mod delivery;
 mod exports;

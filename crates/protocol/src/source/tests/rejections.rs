@@ -11,7 +11,7 @@ fn request_for(source: &SourceCase, id: &str, slot: u16) -> Vec<u8> {
     serde_json::to_vec(&json!({
         "v": 1,
         "kind": "request",
-        "receiptId": source.receipt_id,
+        "receiptId": source.receipt_id(),
         "requestId": id,
         "slot": slot,
     }))
@@ -38,22 +38,6 @@ fn second_initial_delivery_of_a_receipt_is_not_previewed() {
         "already_issued",
         "PROTO_ALREADY_EXPOSED",
     );
-}
-
-#[test]
-fn request_that_is_not_a_readable_envelope_is_rejected_as_a_document() {
-    let (source, _, _) = delivered(3, &[3]);
-    let (result, events) = capture(|| source.preview_request_now(b"{}").map(|_| ()));
-    assert_eq!(result, Err(Error::Format));
-    assert_warned_once(&events, "request.rejected", "document", "PROTO_FORMAT");
-}
-
-#[test]
-fn delivery_offered_as_a_request_is_rejected_by_its_kind() {
-    let (source, _, initial) = delivered(3, &[3]);
-    let (result, events) = capture(|| source.preview_request_now(&initial).map(|_| ()));
-    assert_eq!(result, Err(Error::Format));
-    assert_warned_once(&events, "request.rejected", "kind", "PROTO_FORMAT");
 }
 
 #[test]
@@ -124,7 +108,7 @@ fn preview_of_another_case_is_stale_and_signs_nothing() {
     let (other, mut stranger, _) = delivered(3, &[3]);
     let request = stranger.make_request(2, &mut TestEntropy).unwrap();
     let foreign = other.preview_request_now(&request).unwrap();
-    let before = source.revision;
+    let before = source.revision();
     let (result, events) = capture(|| source.decide_now(foreign, APPROVE));
     assert_eq!(result, Err(Error::StalePreview));
     assert_warned_once(
@@ -133,8 +117,8 @@ fn preview_of_another_case_is_stale_and_signs_nothing() {
         "receipt",
         "PROTO_STALE_PREVIEW",
     );
-    assert_eq!(source.revision, before);
-    assert!(source.grants.is_empty());
+    assert_eq!(source.revision(), before);
+    assert_eq!(stored(&source)["grants"], json!({}));
 }
 
 /// Una segunda entrega inicial del mismo recibo, bien firmada, no amplía un
@@ -142,7 +126,9 @@ fn preview_of_another_case_is_stale_and_signs_nothing() {
 #[test]
 fn second_initial_delivery_of_the_same_receipt_is_not_incorporated() {
     let (source, mut viewer, _) = delivered(3, &[3]);
-    let second = source.delivery(&[1, 3], None).unwrap();
+    // Una segunda entrega inicial del mismo recibo no sale por la vía
+    // pública, que la rechaza al pedir la vista: se firma aparte.
+    let second = signed_delivery(&source, &[1, 3], None);
     let before = viewer.visible_lines();
     let (result, events) = capture(|| viewer.incorporate(&second));
     assert_eq!(result, Err(Error::ReceiptConflict));
@@ -155,6 +141,43 @@ fn second_initial_delivery_of_the_same_receipt_is_not_incorporated() {
     assert!(viewer.visible_lines() == before);
 }
 
+/// Lo mismo cuando quien llama ya verificó la entrega inicial y pregunta al
+/// expediente si es la suya: la que lo abrió lo es; otra del mismo recibo o
+/// la de otro recibo se rechazan como al incorporarlas, con su motivo, y sin
+/// verificarlas otra vez.
+#[test]
+fn verified_initial_delivery_is_held_only_by_the_case_it_opened() {
+    let (source, viewer, initial) = delivered(3, &[3]);
+    let held = |bytes: &[u8]| {
+        let verified = verify_initial(bytes).unwrap();
+        capture(|| viewer.holds_initial(&verified))
+    };
+    let (result, events) = held(&initial);
+    assert_eq!(result, Ok(()));
+    assert!(events.is_empty(), "{events:?}");
+    // Tampoco aquí hay vía pública para la segunda entrega inicial.
+    let second = signed_delivery(&source, &[1, 3], None);
+    let (result, events) = held(&second);
+    assert_eq!(result, Err(Error::ReceiptConflict));
+    assert_eq!(events.len(), 1);
+    assert_warned_once(
+        &events,
+        "delivery.rejected",
+        "second_initial",
+        "PROTO_RECEIPT_CONFLICT",
+    );
+    let (_, _, foreign) = delivered(3, &[3]);
+    let (result, events) = held(&foreign);
+    assert_eq!(result, Err(Error::ReceiptConflict));
+    assert_eq!(events.len(), 1);
+    assert_warned_once(
+        &events,
+        "delivery.rejected",
+        "receipt",
+        "PROTO_RECEIPT_CONFLICT",
+    );
+}
+
 /// Entrega de `file` firmada de nuevo por la fuente tras `edit`: la firma
 /// exterior es válida y solo lo que declara puede rechazarla.
 fn resigned(source: &SourceCase, file: &[u8], edit: impl Fn(&mut Value)) -> Vec<u8> {
@@ -162,11 +185,7 @@ fn resigned(source: &SourceCase, file: &[u8], edit: impl Fn(&mut Value)) -> Vec<
     let (_, payload) = read_compact(envelope["delivery"].as_str().unwrap()).unwrap();
     let mut payload: Value = serde_json::from_slice(&payload).unwrap();
     edit(&mut payload);
-    envelope["delivery"] = source
-        .signer
-        .sign_jwt(&json!({"typ":"sealedlines-delivery+jwt"}), &payload)
-        .unwrap()
-        .into();
+    envelope["delivery"] = sign_as(source, "sealedlines-delivery+jwt", &payload).into();
     serde_json::to_vec(&envelope).unwrap()
 }
 
@@ -225,11 +244,7 @@ fn delivery_signed_with_the_type_of_a_receipt_is_rejected_by_its_type() {
     let mut envelope: Value = serde_json::from_slice(&initial).unwrap();
     let (_, payload) = read_compact(envelope["delivery"].as_str().unwrap()).unwrap();
     let payload: Value = serde_json::from_slice(&payload).unwrap();
-    envelope["delivery"] = source
-        .signer
-        .sign_jwt(&json!({"typ":"sealedlines+sd-jwt"}), &payload)
-        .unwrap()
-        .into();
+    envelope["delivery"] = sign_as(&source, "sealedlines+sd-jwt", &payload).into();
     let bytes = serde_json::to_vec(&envelope).unwrap();
     let (result, events) = capture(|| verify_initial(&bytes).map(|_| ()));
     assert_eq!(result, Err(Error::Profile));
@@ -271,4 +286,23 @@ fn disclosure_the_receipt_does_not_commit_to_is_rejected() {
         delivery["slots"] = json!([2, 3]);
     });
     assert_verification_rejected(&bytes, "sd_jwt", Error::Profile);
+}
+
+/// Una ampliación de otro recibo no entra aunque la firme la misma clave y
+/// responda, con su identificador, a una petición pendiente de este.
+#[test]
+fn grant_of_another_receipt_signed_by_the_same_key_is_a_conflict() {
+    let (mut source, mut viewer, _) = delivered(3, &[3]);
+    let request = viewer.make_request(2, &mut TestEntropy).unwrap();
+    let grant = grant_of(&mut source, &request, APPROVE);
+    let foreign = super::restore_rejections::grant_of_another_receipt(&source, &grant);
+    let before = viewer.snapshot().unwrap();
+    let (result, events) = capture(|| viewer.incorporate(&foreign));
+    assert_eq!(result, Err(Error::ReceiptConflict));
+    let rejected = named(&events, "delivery.rejected");
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["reason"], "receipt");
+    assert_eq!(*viewer.snapshot().unwrap(), *before);
+    // La suya, después, entra.
+    assert_eq!(viewer.incorporate(&grant), Ok(ImportResult::Applied));
 }

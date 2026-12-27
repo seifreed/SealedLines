@@ -191,3 +191,16 @@ it("ejemplo: las posiciones de sus textos son las del guion que envía el núcle
     "El mensaje 06 coincide con el recibo inicial. Las posiciones 01 y 05 siguen privadas.",
   );
 });
+
+it("fuera de la decisión, la lectura del ejemplo no lleva las marcas de la fuente", async () => {
+  const lines = [
+    hidden(1),
+    revealed(2, "A", "Contexto ficticio"),
+    revealed(3, "B", "Ya compartido"),
+  ];
+  await show(demo("granted", lines, { authorized: [3] }));
+  await screen.findByText("Ya compartido");
+  expect(screen.getAllByText("Nuevo")).toHaveLength(1);
+  expect(screen.queryByText("Ya autorizado")).toBeNull();
+  expect(screen.queryByText("Solo tú")).toBeNull();
+});

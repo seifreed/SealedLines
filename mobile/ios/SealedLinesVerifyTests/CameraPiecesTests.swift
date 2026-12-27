@@ -579,10 +579,13 @@ struct DeviceCameraTests {
     private let center = NotificationCenter()
     private let received = Received()
 
+    /// La sesión de la cámara de cada prueba.
+    private let session = AVCaptureSession()
+
     private func camera() -> DeviceCamera {
         DeviceCamera(
             pixelLimit: FakeEngine.pixelLimit, coreQueue: DispatchQueue(label: "org.sealedlines.verify.prueba"),
-            center: center, device: nil, listener: received.listener)
+            session: session, center: center, device: nil, listener: received.listener)
     }
 
     /// La sesión se suelta en su propia cola: se espera a que lo haya hecho.
@@ -603,26 +606,29 @@ struct DeviceCameraTests {
         let camera = camera()
         #expect(received.failures == 0)
 
-        center.post(name: AVCaptureSession.runtimeErrorNotification, object: camera.session)
+        center.post(name: AVCaptureSession.runtimeErrorNotification, object: session)
 
         #expect(received.failures == 1)
+        withExtendedLifetime(camera) {}
     }
 
     @Test func interruptionOfItsSessionSaysTheCameraCannotBeUsed() {
         let camera = camera()
 
-        interrupt(camera.session, .videoDeviceInUseByAnotherClient)
+        interrupt(session, .videoDeviceInUseByAnotherClient)
 
         #expect(received.failures == 1)
+        withExtendedLifetime(camera) {}
     }
 
     /// Pasar a segundo plano ya termina la lectura por su cuenta, sin aviso.
     @Test func interruptionByGoingToTheBackgroundSaysNothing() {
         let camera = camera()
 
-        interrupt(camera.session, .videoDeviceNotAvailableInBackground)
+        interrupt(session, .videoDeviceNotAvailableInBackground)
 
         #expect(received.failures == 0)
+        withExtendedLifetime(camera) {}
     }
 
     @Test func noticesAboutAnotherSessionSayNothing() {
@@ -640,10 +646,11 @@ struct DeviceCameraTests {
         let camera = camera()
 
         camera.stop()
-        center.post(name: AVCaptureSession.runtimeErrorNotification, object: camera.session)
-        interrupt(camera.session, .videoDeviceInUseByAnotherClient)
+        center.post(name: AVCaptureSession.runtimeErrorNotification, object: session)
+        interrupt(session, .videoDeviceInUseByAnotherClient)
 
         #expect(received.failures == 0)
+        withExtendedLifetime(camera) {}
     }
 
     /// Duodécima auditoría, menor 1. Soltar la cámara la suelta: la sesión deja
@@ -683,10 +690,11 @@ struct DeviceCameraTests {
         let camera = camera()
 
         camera.start()
-        center.post(name: AVCaptureSession.runtimeErrorNotification, object: camera.session)
-        interrupt(camera.session, .videoDeviceInUseByAnotherClient)
+        center.post(name: AVCaptureSession.runtimeErrorNotification, object: session)
+        interrupt(session, .videoDeviceInUseByAnotherClient)
 
         #expect(received.failures == 1)
+        withExtendedLifetime(camera) {}
     }
 }
 

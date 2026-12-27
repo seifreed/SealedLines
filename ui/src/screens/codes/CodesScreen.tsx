@@ -6,7 +6,7 @@ import { QUIET, modulePath } from "../../lib/qr";
 import type { Send } from "../../state/useController";
 
 /** Milisegundos que cada código queda en pantalla antes de pasar al siguiente. */
-export const FRAME_MS = 300;
+const FRAME_MS = 300;
 
 function reducedMotion(): boolean {
   return (
@@ -96,8 +96,8 @@ export function CodesScreen({
   const [step, setStep] = useState(0);
   const [manual, setManual] = useState(reducedMotion);
   const total = screen.frames.length;
-  // Sin tramas no hay nada que dibujar: la posición se queda en la primera.
-  const index = total > 0 ? step % total : 0;
+  // Sin tramas no hay posición ni nada que dibujar: `frame` queda sin valor.
+  const index = step % total;
   const frame = screen.frames[index];
   const done = () => send({ type: "codes_done" });
   useEffect(() => {

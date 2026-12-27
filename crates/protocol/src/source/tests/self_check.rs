@@ -28,9 +28,10 @@ fn lines(count: u16) -> Vec<FrozenLine> {
         .collect()
 }
 
-/// Sin azar no hay emisión: falle la fuente cuando falle, el resultado es
-/// el fallo interno, con el paso que no pudo darse, y ningún expediente.
-/// Los pasos salen en el orden en que se pide el azar.
+/// Sin azar no hay emisión: se deja a la fuente entregar cada vez una
+/// petición más, hasta que la emisión termina, y en cada intento anterior el
+/// resultado es el fallo interno con un único evento que nombra el paso que
+/// no pudo darse. Los tres pasos que piden azar salen en ese orden.
 #[test]
 fn issuance_without_entropy_fails_naming_the_step_that_needed_it() {
     let mut steps: Vec<String> = Vec::new();
@@ -85,7 +86,13 @@ fn issuance_places_the_span_within_the_smallest_bucket_that_holds_it() {
 /// para colocarlo ni para su clave.
 #[test]
 fn issuance_of_an_unusable_draft_asks_for_no_entropy() {
-    for (count, label, reason) in [(0, "Destino de prueba", "line_count"), (3, " ", "label")] {
+    // Sin mensajes y además con un rótulo que no vale: se dice lo primero.
+    let drafts = [
+        (0, "Destino de prueba", "line_count"),
+        (3, " ", "label"),
+        (0, " ", "line_count"),
+    ];
+    for (count, label, reason) in drafts {
         let mut entropy = Exhausted { budget: 0 };
         let (result, events) =
             capture(|| SourceCase::new_v2(lines(count), label.into(), &mut entropy).map(|_| ()));
@@ -112,32 +119,17 @@ fn issuance_of_more_lines_than_the_largest_bucket_is_a_draft_error() {
     assert!(named(&events, "issuance.failed").is_empty());
 }
 
-/// Una entrega que no supera la comprobación propia no sale: firmar una
-/// posición que el recibo no tiene deja el error y un único evento con el
-/// paso.
-#[test]
-fn delivery_that_fails_its_own_check_is_not_produced() {
-    let (source, _, _) = delivered(3, &[3]);
-    let (result, events) = capture(|| source.delivery(&[9], None).map(|_| ()));
-    // El error es el de la verificación: una posición fuera del recibo no
-    // tiene la forma de una entrega.
-    assert_eq!(result, Err(Error::Format));
-    let failed = named(&events, "delivery.self_check_failed");
-    assert_eq!(failed.len(), 1);
-    assert_eq!(failed[0]["level"], "ERROR");
-    assert_eq!(failed[0]["step"], "verify");
-    assert!(named(&events, "delivery.signed").is_empty());
-}
-
 /// Los nombres de los pasos son parte del contrato del registro: los de la
 /// emisión que no pudo darse y los de la comprobación de lo recién firmado.
 /// Los que ninguna entrada alcanza (codificar la clave recién generada,
 /// firmar con ella, reunir las revelaciones, leer el sobre propio) solo
-/// tienen aquí su nombre. Tampoco la alcanza ninguna la comprobación propia
-/// de una emisión, que anota `verify` en `issuance.self_check_failed`: un
-/// tramo que no se podría leer se rechaza antes como borrador, y las pruebas
-/// de la emisión afirman ese rechazo en el borde. La comprobación se queda
-/// como defensa, sin prueba que la ejecute fallando.
+/// tienen aquí su nombre. Tampoco alcanza ninguna la comprobación propia de
+/// una emisión ni la de una entrega, que anotan `verify` en
+/// `issuance.self_check_failed` y en `delivery.self_check_failed`: un tramo
+/// que no se podría leer se rechaza antes como borrador, y una entrega solo
+/// se firma de las posiciones que su vista previa ya validó. Las dos
+/// comprobaciones se quedan como defensa ante un defecto propio o de una
+/// biblioteca, sin prueba que las ejecute fallando (decisión 0044).
 #[test]
 fn issuance_and_self_check_steps_have_fixed_names() {
     use crate::source::issue::IssueStep;

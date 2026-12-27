@@ -5,11 +5,10 @@ use super::{
     cases::Outcome,
     error::AppError,
     export::{ExportResult, Output, commit},
-    import::Incoming,
     ports::{CaseIndex, Clock, Exchange, SourceStore, ViewerStore},
 };
 use sealedlines_protocol::{
-    Decision, Envelope, Error, ImportResult, SourceCase, SourcePreview, ViewerCase,
+    Decision, Envelope, Error, ImportResult, Requested, SourceCase, SourcePreview, ViewerCase,
 };
 
 /// Petición abierta en el modo fuente, a la espera de la decisión.
@@ -28,12 +27,12 @@ pub struct RequestPreview {
 pub(crate) fn preview_request(
     store: &dyn SourceStore,
     clock: &dyn Clock,
-    incoming: &Incoming,
+    request: &Requested,
 ) -> Result<RequestPreview, AppError> {
-    let receipt_id = incoming.envelope().declared()?.receipt_id;
+    let receipt_id = request.receipt_id.clone();
     require_case(store, &receipt_id)?;
     let source = store.load_source(&receipt_id)?;
-    let preview = source.preview_request(incoming.bytes(), clock.now())?;
+    let preview = source.preview_request(request, clock.now())?;
     Ok(RequestPreview {
         receipt_id,
         source,
@@ -108,19 +107,18 @@ pub fn grant_request(
 pub(super) fn check_grant(
     store: &dyn ViewerStore,
     envelope: &Envelope,
-    bytes: &[u8],
 ) -> Result<(String, Vec<u16>), AppError> {
     let declared = envelope.declared()?;
     require_case(store, &declared.receipt_id)?;
     // Candidato desechable: las mismas comprobaciones que la incorporación,
     // sobre una copia que no se guarda.
     let mut candidate = store.load_viewer(&declared.receipt_id)?;
-    let result = candidate.incorporate(bytes)?;
+    let result = candidate.incorporate_envelope(envelope)?;
     tracing::debug!(
         target: LOG_TARGET,
         event_name = "delivery.previewed",
         result = result.token(),
-        bytes = bytes.len(),
+        bytes = envelope.bytes().len(),
         "Ampliación comprobada para la vista previa; nada guardado"
     );
     Ok((declared.receipt_id, declared.positions))
@@ -133,16 +131,16 @@ pub(super) fn check_grant(
 pub(crate) fn accept_grant(
     store: &mut dyn ViewerStore,
     id: &str,
-    bytes: &[u8],
+    envelope: &Envelope,
 ) -> Result<Outcome<ViewerCase, ImportResult>, AppError> {
     let mut case = store.load_viewer(id)?;
-    let result = case.incorporate(bytes)?;
+    let result = case.incorporate_envelope(envelope)?;
     store.save_viewer(&case, None)?;
     tracing::debug!(
         target: LOG_TARGET,
         event_name = "delivery.accept_grant",
         result = result.token(),
-        bytes = bytes.len(),
+        bytes = envelope.bytes().len(),
         "Ampliación incorporada y guardada"
     );
     Ok(Outcome { case, result })

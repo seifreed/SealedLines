@@ -9,11 +9,13 @@ import {
   emit,
   importOf,
   openView,
+  received,
   settled,
   show,
   type View,
 } from "../test/harness";
 import { elapse, heldCore, mountController as mount } from "../test/held";
+import { afterAnswer } from "./exchanges";
 
 const cases = openView(casesOf({ can_import: true }), "source");
 const IMPORT = { type: "import", filter: "Filtro ficticio" } as const;
@@ -280,4 +282,50 @@ it("intercambios: lo que la interfaz repite por la persona no sale mientras hay 
   });
   expect(applied).toBe(false);
   expect(inFlight()).toEqual(["import"]);
+});
+
+it("intercambios: con una imagen y una acción en vuelo a la vez, el sondeo tampoco sale", async () => {
+  const { result, inFlight } = await mount(cases);
+  act(() => void result.current.act(FRAME, "stream"));
+  act(() => result.current.send(IMPORT));
+  await elapse(1000);
+  expect(inFlight()).toEqual(["scan_frame", "import"]);
+});
+
+it("intercambios: dos peticiones de refrescar a la vez; la que no llegó a salir vuelve a preguntar y también responde", async () => {
+  const { result, answer, inFlight } = await mount(cases);
+  const refreshed: boolean[] = [];
+  const ask = () =>
+    void result.current.refresh().then((answered) => {
+      refreshed.push(answered);
+    });
+  act(() => {
+    ask();
+    ask();
+  });
+  await elapse(0);
+  expect(inFlight()).toEqual(["status"]);
+  await answer("status");
+  expect(refreshed).toEqual([true]);
+  expect(inFlight()).toEqual(["status"]);
+  await answer("status");
+  expect(refreshed).toEqual([true, true]);
+});
+
+it("intercambios: lo que una consulta trae dicho sustituye a lo anterior; solo si calla del todo sigue a la vista", () => {
+  const quiet = received(cases);
+  const shown = received({ ...cases, error: { key: "no_case" } });
+  const helped = received({
+    ...cases,
+    help: { topic: "import", reason: "size" },
+  });
+  const other = received({ ...cases, error: { key: "no_draft" } });
+  // Calla: el fallo de la última acción sigue a la vista.
+  expect(afterAnswer(shown, quiet, "probe").error).toEqual(shown.error);
+  expect(afterAnswer(helped, quiet, "probe").help).toEqual(helped.help);
+  // Trae una ayuda o un fallo propios: son lo que hay ahora.
+  expect(afterAnswer(shown, helped, "probe")).toBe(helped);
+  expect(afterAnswer(shown, other, "probe")).toBe(other);
+  // El resultado de una acción, aunque calle, retira lo anterior.
+  expect(afterAnswer(shown, quiet, "person")).toBe(quiet);
 });
