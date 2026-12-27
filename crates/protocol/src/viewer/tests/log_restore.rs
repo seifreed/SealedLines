@@ -262,13 +262,12 @@ fn stored_grant_of_a_cancelled_request_fails_the_restore() {
 #[test]
 fn stored_request_for_the_last_position_of_the_receipt_is_restored() {
     let mut case = ViewerCase::open(verify_initial(INITIAL_V2).unwrap());
-    let last = case.total;
+    let last = u16::try_from(case.visible_lines().len()).unwrap();
+    assert_eq!(last, 16);
     case.make_request(last, &mut TestEntropy).unwrap();
     let restored = ViewerCase::restore(&case.snapshot().unwrap()).unwrap();
-    assert_eq!(
-        restored.pending.values().copied().collect::<Vec<_>>(),
-        [last]
-    );
+    assert_eq!(restored.request_states(), [(last, RequestState::Pending)]);
+    assert_eq!(restored.request_id(last), case.request_id(last));
 }
 
 /// La revisión guardada se restaura tal cual: es la que el almacén compara
@@ -296,7 +295,8 @@ fn stored_comparison_is_restored_as_it_was_left() {
     assert_eq!(restored(&case), Comparison::Pending);
     case.compare_receipt("otra referencia");
     assert_eq!(restored(&case), Comparison::Mismatch);
-    case.compare_receipt(&case.receipt_id.clone());
+    let own = case.receipt_id().to_owned();
+    case.compare_receipt(&own);
     assert_eq!(restored(&case), Comparison::Matched);
 }
 
@@ -310,7 +310,8 @@ fn stored_comparison_keeps_its_published_codes() {
     };
     let mut case = case();
     assert_eq!(stored(&case), 0);
-    case.compare_receipt(&case.receipt_id.clone());
+    let own = case.receipt_id().to_owned();
+    case.compare_receipt(&own);
     assert_eq!(stored(&case), 1);
     case.compare_receipt("otra referencia");
     assert_eq!(stored(&case), 2);

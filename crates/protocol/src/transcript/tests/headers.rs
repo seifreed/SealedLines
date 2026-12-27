@@ -4,7 +4,7 @@ use super::*;
 #[test]
 fn imp05_leap_day_is_a_header_error_outside_leap_years() {
     assert_header_rejected("29/2/25, 9:15 - Iris: Texto", "date");
-    assert_eq!(parse("29/2/2000, 0:00 - Iris: Texto").records.len(), 1);
+    assert_eq!(parse("29/2/2000, 0:00 - Iris: Texto").records().len(), 1);
     assert_header_rejected("29/2/1900, 9:15 - Iris: Texto", "date");
 }
 

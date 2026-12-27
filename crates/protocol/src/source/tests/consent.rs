@@ -49,7 +49,7 @@ fn denying_a_request_issues_nothing_and_is_remembered() {
     assert!(!preview.previously_denied());
     assert_eq!(source.decide_now(preview, Decision::Deny), Ok(None));
     // Nada firmado: no hay ampliación de esa petición que volver a sacar.
-    assert!(source.grants.is_empty());
+    assert_eq!(stored(&source)["grants"], json!({}));
     assert_eq!(
         source.retry_export(Some(&request_id(&request))),
         Err(Error::RequestMismatch)
@@ -179,11 +179,9 @@ fn v11_nonconsecutive_selection_is_delivered_exactly() {
 
 #[test]
 fn v11_all_256_positions_are_delivered() {
-    let source = super::source(256);
-    let bytes = source
-        .delivery(&(1..=256).collect::<Vec<_>>(), None)
-        .unwrap();
-    assert_eq!(verify_initial(&bytes).unwrap().positions().len(), 256);
+    let all: Vec<u16> = (1..=256).collect();
+    let bytes = issue_initial(&mut super::source(256), &all);
+    assert_eq!(verify_initial(&bytes).unwrap().positions(), all);
 }
 
 /// Negar con una vista que ya no vale no anota nada: ni la negativa, ni el
@@ -196,16 +194,18 @@ fn denying_with_a_stale_preview_is_refused_and_remembers_nothing() {
     // Otra decisión cambia el expediente después de pedir la vista.
     let other = viewer.make_request(3, &mut TestEntropy).unwrap();
     grant_of(&mut source, &other, APPROVE);
-    let (revision, history) = (source.revision, source.request_history.clone());
+    let (revision, before) = (source.revision(), stored(&source));
     let (result, events) = capture(|| source.decide_now(stale, Decision::Deny));
     assert_eq!(result, Err(Error::StalePreview));
     let warned = named(&events, "consent.stale_preview");
     assert_eq!(warned.len(), 1);
     assert_eq!(warned[0]["level"], "WARN");
     assert_eq!(warned[0]["reason"], "revision");
-    assert!(source.denied.is_empty());
-    assert_eq!(source.request_history, history);
-    assert_eq!(source.revision, revision);
+    let after = stored(&source);
+    assert_eq!(after["denied"], json!([]));
+    assert_eq!(after["request_history"], before["request_history"]);
+    assert_eq!(after, before);
+    assert_eq!(source.revision(), revision);
 }
 
 /// Negar la vista de una entrega inicial no deja ninguna posición negada ni
@@ -215,11 +215,16 @@ fn denying_an_initial_preview_records_no_denied_position() {
     let mut source = source(3);
     let preview = source.preview_initial_now(&[3]).unwrap();
     assert_eq!(source.decide_now(preview, Decision::Deny), Ok(None));
-    assert!(source.denied.is_empty());
-    assert!(source.request_history.is_empty());
-    assert!(source.exposed.is_empty());
-    assert_eq!(source.revision, 1);
+    assert!(source.authorized().is_empty());
+    assert_eq!(source.revision(), 1);
     // La entrega inicial se puede seguir emitiendo con una vista nueva.
     let again = source.preview_initial_now(&[3]).unwrap();
     assert!(source.decide_now(again, APPROVE).unwrap().is_some());
+    // Emitida, el expediente ya tiene instantánea, y en ella no consta
+    // ninguna negativa ni historial: la negativa no dejó ninguno.
+    assert_eq!(source.authorized(), [3]);
+    let stored = stored(&source);
+    assert_eq!(stored["denied"], json!([]));
+    assert_eq!(stored["request_history"], json!({}));
+    assert_eq!(stored["revision"], 2);
 }

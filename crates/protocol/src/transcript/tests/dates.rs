@@ -43,14 +43,18 @@ fn imp21_field_above_twelve_decides_the_whole_file_without_asking() {
 fn imp21_order_proven_by_the_file_cannot_be_changed_by_hand() {
     let mut session = parse("3/4/26, 9:15 - Iris: Uno\n3/25/26, 9:15 - Iris: Dos");
     assert_eq!(session.date_order(), Some(DateOrder::MonthDay));
-    // Lo que demuestra el archivo no se puede cambiar a mano.
-    let revision = session.revision;
-    assert!(matches!(
+    // Lo que demuestra el archivo no se puede cambiar a mano, y el intento
+    // no cuenta como un cambio: la revisión de un tramo hecha antes sigue
+    // siendo la última y se acepta.
+    let review = session.review_range(1, 2).unwrap();
+    assert_eq!(
         session.set_date_order(DateOrder::DayMonth),
         Err(ImportError::DateOrder)
-    ));
-    assert_eq!(session.revision, revision);
+    );
     assert_eq!(session.date_order(), Some(DateOrder::MonthDay));
+    assert!(!session.date_order_by_person());
+    let accepted = session.accept(&review, crate::test_support::ALL_CONFIRMED);
+    assert_eq!(accepted.map(|rows| rows.len()), Ok(2));
 }
 
 #[test]

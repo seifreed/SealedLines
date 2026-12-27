@@ -42,8 +42,7 @@ fn log_restore_of_a_valid_snapshot_is_one_debug_event_with_counts() {
 fn log_restore_of_a_damaged_snapshot_is_one_error_naming_its_step() {
     let stored = stored_source();
     let stored = stored.as_slice();
-    let other = super::source(3);
-    let foreign = other.delivery(&[3], None).unwrap();
+    let (_, _, foreign) = delivered(3, &[3]);
     let snapshot: Value = serde_json::from_slice(stored).unwrap();
     let change = |edit: &dyn Fn(&mut Value)| {
         let mut snapshot = snapshot.clone();

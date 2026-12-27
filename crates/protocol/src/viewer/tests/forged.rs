@@ -342,6 +342,38 @@ fn signed_delivery_of_another_kind_than_its_envelope_is_rejected() {
     assert_rejected(&bytes, Error::Profile, "kind", None);
 }
 
+/// Una ampliación de este mismo recibo que declara otra versión de formato,
+/// en su sobre y en lo firmado, se rechaza por la versión: su recibo es de
+/// la primera. El expediente no cambia.
+#[test]
+fn grant_of_the_same_receipt_declaring_another_version_is_a_version_error() {
+    let forged = Forged::honest();
+    let mut case = ViewerCase::open(verify_initial(&forged.revealing(&[3], &[3])).unwrap());
+    case.make_request(2, &mut crate::test_support::TestEntropy)
+        .unwrap();
+    let mut delivery = forged.delivery(&[2], &forged.presentation(&[2]));
+    delivery["kind"] = "grant".into();
+    delivery["requestId"] = case.request_id(2).unwrap().into();
+    // Con la versión del recibo, la ampliación entra: lo que la rechaza
+    // después es solo la versión.
+    let mut same_version = case.clone();
+    assert_eq!(
+        same_version.incorporate(&forged.grant(&delivery)),
+        Ok(ImportResult::Applied)
+    );
+    delivery["v"] = 2.into();
+    let outer = forged.sign(DELIVERY_TYPE, &delivery);
+    let bytes = serde_json::to_vec(&json!({"v": 2, "kind": "grant", "delivery": outer})).unwrap();
+    let (result, events) = capture(|| case.incorporate(&bytes));
+    assert_eq!(result, Err(Error::Version));
+    let rejected = named(&events, "signature.rejected");
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["step"], "version");
+    assert_eq!(rejected[0]["error_code"], "PROTO_VERSION");
+    assert_eq!(revealed(&case), [3]);
+    assert_eq!(case.revision(), 1);
+}
+
 /// Una clave con sus dos coordenadas que no es un punto de la curva no
 /// verifica nada, y el registro lo dice con un nombre fijo.
 #[test]

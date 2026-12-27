@@ -174,10 +174,8 @@ fn log_256_positions_leave_one_line_at_info() {
         ..Config::default()
     };
     let (positions, lines) = capture_lines(&config, || {
-        let source = source(256);
-        let bytes = source
-            .delivery(&(1..=256).collect::<Vec<_>>(), None)
-            .unwrap();
+        let all: Vec<u16> = (1..=256).collect();
+        let bytes = issue_initial(&mut source(256), &all);
         let mut viewer = ViewerCase::open(verify_initial(&bytes).unwrap());
         assert_eq!(viewer.incorporate(&bytes), Ok(ImportResult::AlreadyApplied));
         verify_initial(&bytes).unwrap().positions().len()
@@ -192,10 +190,8 @@ fn log_256_positions_leave_one_line_at_info() {
 fn log_256_positions_do_not_grow_the_detail_per_position() {
     // En DEBUG el coste tampoco crece con las posiciones: nada por línea.
     let (_, events) = capture(|| {
-        let source = source(256);
-        source
-            .delivery(&(1..=256).collect::<Vec<_>>(), None)
-            .unwrap()
+        let all: Vec<u16> = (1..=256).collect();
+        issue_initial(&mut source(256), &all)
     });
     let detailed = events.iter().filter(|e| e["level"] != "TRACE").count();
     assert!(detailed <= 8, "{detailed}");

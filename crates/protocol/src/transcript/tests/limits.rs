@@ -31,7 +31,7 @@ fn imp07_input_of_exactly_the_limit_passes_and_one_more_byte_is_a_size_error() {
 
 #[test]
 fn imp08_fifty_thousand_records_load_and_one_more_is_a_count_error() {
-    assert_eq!(parse(&lines(50_000)).records.len(), 50_000);
+    assert_eq!(parse(&lines(50_000)).records().len(), 50_000);
     let many = lines(50_001);
     let read = || ImportSession::parse(many.as_bytes());
     assert_read_rejected(read, ImportError::Count, "count", "un registro de más");

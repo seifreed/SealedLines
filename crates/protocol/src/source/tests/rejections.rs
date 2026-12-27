@@ -11,7 +11,7 @@ fn request_for(source: &SourceCase, id: &str, slot: u16) -> Vec<u8> {
     serde_json::to_vec(&json!({
         "v": 1,
         "kind": "request",
-        "receiptId": source.receipt_id,
+        "receiptId": source.receipt_id(),
         "requestId": id,
         "slot": slot,
     }))
@@ -108,7 +108,7 @@ fn preview_of_another_case_is_stale_and_signs_nothing() {
     let (other, mut stranger, _) = delivered(3, &[3]);
     let request = stranger.make_request(2, &mut TestEntropy).unwrap();
     let foreign = other.preview_request_now(&request).unwrap();
-    let before = source.revision;
+    let before = source.revision();
     let (result, events) = capture(|| source.decide_now(foreign, APPROVE));
     assert_eq!(result, Err(Error::StalePreview));
     assert_warned_once(
@@ -117,8 +117,8 @@ fn preview_of_another_case_is_stale_and_signs_nothing() {
         "receipt",
         "PROTO_STALE_PREVIEW",
     );
-    assert_eq!(source.revision, before);
-    assert!(source.grants.is_empty());
+    assert_eq!(source.revision(), before);
+    assert_eq!(stored(&source)["grants"], json!({}));
 }
 
 /// Una segunda entrega inicial del mismo recibo, bien firmada, no amplía un
@@ -126,6 +126,8 @@ fn preview_of_another_case_is_stale_and_signs_nothing() {
 #[test]
 fn second_initial_delivery_of_the_same_receipt_is_not_incorporated() {
     let (source, mut viewer, _) = delivered(3, &[3]);
+    // Una segunda entrega inicial del mismo recibo no sale por la vía
+    // pública, que la rechaza al pedir la vista: se firma por dentro.
     let second = source.delivery(&[1, 3], None).unwrap();
     let before = viewer.visible_lines();
     let (result, events) = capture(|| viewer.incorporate(&second));
@@ -153,6 +155,7 @@ fn verified_initial_delivery_is_held_only_by_the_case_it_opened() {
     let (result, events) = held(&initial);
     assert_eq!(result, Ok(()));
     assert!(events.is_empty(), "{events:?}");
+    // Tampoco aquí hay vía pública para la segunda entrega inicial.
     let second = source.delivery(&[1, 3], None).unwrap();
     let (result, events) = held(&second);
     assert_eq!(result, Err(Error::ReceiptConflict));
@@ -182,11 +185,7 @@ fn resigned(source: &SourceCase, file: &[u8], edit: impl Fn(&mut Value)) -> Vec<
     let (_, payload) = read_compact(envelope["delivery"].as_str().unwrap()).unwrap();
     let mut payload: Value = serde_json::from_slice(&payload).unwrap();
     edit(&mut payload);
-    envelope["delivery"] = source
-        .signer
-        .sign_jwt(&json!({"typ":"sealedlines-delivery+jwt"}), &payload)
-        .unwrap()
-        .into();
+    envelope["delivery"] = sign_as(source, "sealedlines-delivery+jwt", &payload).into();
     serde_json::to_vec(&envelope).unwrap()
 }
 
@@ -245,11 +244,7 @@ fn delivery_signed_with_the_type_of_a_receipt_is_rejected_by_its_type() {
     let mut envelope: Value = serde_json::from_slice(&initial).unwrap();
     let (_, payload) = read_compact(envelope["delivery"].as_str().unwrap()).unwrap();
     let payload: Value = serde_json::from_slice(&payload).unwrap();
-    envelope["delivery"] = source
-        .signer
-        .sign_jwt(&json!({"typ":"sealedlines+sd-jwt"}), &payload)
-        .unwrap()
-        .into();
+    envelope["delivery"] = sign_as(&source, "sealedlines+sd-jwt", &payload).into();
     let bytes = serde_json::to_vec(&envelope).unwrap();
     let (result, events) = capture(|| verify_initial(&bytes).map(|_| ()));
     assert_eq!(result, Err(Error::Profile));
