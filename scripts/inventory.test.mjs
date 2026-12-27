@@ -113,7 +113,9 @@ test("el proveedor sale del primer autor o de la cuenta del repositorio, nunca i
   assert.equal(person(undefined), "");
   assert.equal(hostOwner("git+https://github.com/cuenta/repo.git"), "cuenta");
   assert.equal(hostOwner("ssh://git@example.invalid/cuenta/repo"), "cuenta");
+  assert.equal(hostOwner("https://example.invalid/cuenta"), "cuenta");
   assert.equal(hostOwner(null), undefined);
+  assert.equal(web(undefined), "");
   assert.equal(
     web("git+ssh://git@example.invalid/c/r.git"),
     "https://example.invalid/c/r",
@@ -166,6 +168,20 @@ test("añadir el contacto conserva a los coautores del producto", () => {
       { name: "Luis Sintético" },
       { name: "Equipo Prueba" },
     ],
+  );
+});
+
+test("projectIdentity no inventa proveedor ni autor de contacto incompletos", () => {
+  assert.deepEqual(
+    projectIdentity({
+      authors: ["<ana@example.invalid>"],
+      repository: "sin-esquema",
+    }),
+    {},
+  );
+  assert.deepEqual(
+    projectIdentity({ authors: ["<ana@example.invalid>"], repository: REPOSITORY }),
+    { supplier: { name: "Ejemplo", url: [REPOSITORY] } },
   );
 });
 
