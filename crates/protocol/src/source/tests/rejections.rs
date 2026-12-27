@@ -41,22 +41,6 @@ fn second_initial_delivery_of_a_receipt_is_not_previewed() {
 }
 
 #[test]
-fn request_that_is_not_a_readable_envelope_is_rejected_as_a_document() {
-    let (source, _, _) = delivered(3, &[3]);
-    let (result, events) = capture(|| source.preview_request_now(b"{}").map(|_| ()));
-    assert_eq!(result, Err(Error::Format));
-    assert_warned_once(&events, "request.rejected", "document", "PROTO_FORMAT");
-}
-
-#[test]
-fn delivery_offered_as_a_request_is_rejected_by_its_kind() {
-    let (source, _, initial) = delivered(3, &[3]);
-    let (result, events) = capture(|| source.preview_request_now(&initial).map(|_| ()));
-    assert_eq!(result, Err(Error::Format));
-    assert_warned_once(&events, "request.rejected", "kind", "PROTO_FORMAT");
-}
-
-#[test]
 fn request_of_another_receipt_is_a_conflict() {
     let (source, _, _) = delivered(3, &[3]);
     let (_, mut stranger, _) = delivered(3, &[3]);
@@ -153,6 +137,42 @@ fn second_initial_delivery_of_the_same_receipt_is_not_incorporated() {
         "PROTO_RECEIPT_CONFLICT",
     );
     assert!(viewer.visible_lines() == before);
+}
+
+/// Lo mismo cuando quien llama ya verificó la entrega inicial y pregunta al
+/// expediente si es la suya: la que lo abrió lo es; otra del mismo recibo o
+/// la de otro recibo se rechazan como al incorporarlas, con su motivo, y sin
+/// verificarlas otra vez.
+#[test]
+fn verified_initial_delivery_is_held_only_by_the_case_it_opened() {
+    let (source, viewer, initial) = delivered(3, &[3]);
+    let held = |bytes: &[u8]| {
+        let verified = verify_initial(bytes).unwrap();
+        capture(|| viewer.holds_initial(&verified))
+    };
+    let (result, events) = held(&initial);
+    assert_eq!(result, Ok(()));
+    assert!(events.is_empty(), "{events:?}");
+    let second = source.delivery(&[1, 3], None).unwrap();
+    let (result, events) = held(&second);
+    assert_eq!(result, Err(Error::ReceiptConflict));
+    assert_eq!(events.len(), 1);
+    assert_warned_once(
+        &events,
+        "delivery.rejected",
+        "second_initial",
+        "PROTO_RECEIPT_CONFLICT",
+    );
+    let (_, _, foreign) = delivered(3, &[3]);
+    let (result, events) = held(&foreign);
+    assert_eq!(result, Err(Error::ReceiptConflict));
+    assert_eq!(events.len(), 1);
+    assert_warned_once(
+        &events,
+        "delivery.rejected",
+        "receipt",
+        "PROTO_RECEIPT_CONFLICT",
+    );
 }
 
 /// Entrega de `file` firmada de nuevo por la fuente tras `edit`: la firma

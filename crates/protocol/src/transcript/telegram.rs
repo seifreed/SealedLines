@@ -2,7 +2,7 @@
 //! instantánea en memoria; los campos que no entiende convierten el mensaje en
 //! barrera en lugar de adivinarse.
 use super::{Record, Rejection, Warning, decode, direction_mark, invisible};
-use crate::limits::RECORD_LIMIT;
+use crate::{limits::RECORD_LIMIT, line::has_unshowable};
 use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use std::{collections::HashSet, fmt};
 
@@ -290,7 +290,7 @@ fn label(from: Option<String>) -> Option<String> {
 /// fecha del mensaje fechado anterior para avisar de los retrocesos.
 fn record(number: usize, message: Message, last: &mut Option<String>) -> Result<Record, Rejection> {
     let body = message.text.unwrap_or_default().replace("\r\n", "\n");
-    if body.contains(['\0', '\r']) {
+    if has_unshowable(&body) {
         return Err(Rejection::Control);
     }
     let date = message.date.filter(|date| iso_date(date));

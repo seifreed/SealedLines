@@ -4,6 +4,7 @@ use crate::{
     Error, FrozenLine,
     format::{self, DISCLOSURE_LINE, DISCLOSURE_NAME, DISCLOSURE_SALT},
     limits::{SALT_MAX_BYTES, SALT_MIN_BYTES, TEXT_LIMIT},
+    line::text_shows,
 };
 use serde_json::Value;
 
@@ -32,7 +33,7 @@ pub(super) fn read(value: &Value) -> Result<(u16, FrozenLine), Rejection> {
     if text.len() > TEXT_LIMIT {
         return Err(over(TEXT_LIMIT));
     }
-    if text.trim().is_empty() || text.contains(['\0', '\r']) {
+    if !text_shows(text) {
         return Err(because("text", Error::Profile));
     }
     let line = FrozenLine {

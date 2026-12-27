@@ -15,7 +15,7 @@ mod tests;
 pub use altered::altered_copy;
 pub(crate) use compact::read_compact;
 pub(crate) use delivery::Delivery;
-pub use envelope::{Declared, Envelope, Requested};
+pub use envelope::{Carried, Declared, Envelope, Requested};
 pub(crate) use envelope::{
     Sealed, Signed, answer_request, delivery_claims, delivery_envelope, request_envelope,
 };

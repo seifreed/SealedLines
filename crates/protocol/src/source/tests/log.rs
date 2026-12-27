@@ -85,10 +85,6 @@ fn rejection_events() -> Vec<Value> {
             .unwrap()
             .unwrap();
         assert_eq!(source.decide_now(stale, APPROVE), Err(Error::StalePreview));
-        assert_eq!(
-            source.preview_request_now(&initial).err(),
-            Some(Error::Format)
-        );
         let mut viewer = ViewerCase::open(verify_initial(&initial).unwrap());
         let request = viewer.make_request(1, &mut TestEntropy).unwrap();
         let preview = source.preview_request_now(&request).unwrap();
@@ -97,7 +93,9 @@ fn rejection_events() -> Vec<Value> {
             Err(Error::ConsentRequired)
         );
         let shown = Instant::now();
-        let expired = source.preview_request(&request, shown).unwrap();
+        let expired = source
+            .preview_request(&viewer.requested(1).unwrap(), shown)
+            .unwrap();
         let too_late = shown + crate::PREVIEW_LIFETIME;
         assert_eq!(
             source.approve(expired, true, too_late),
@@ -152,15 +150,13 @@ fn log_stale_preview_says_whether_it_was_revised_or_expired() {
 }
 
 #[test]
-fn log_rejected_request_names_the_kind_or_the_missing_initial_delivery() {
+fn log_rejected_request_names_the_missing_initial_delivery() {
     let events = rejection_events();
     let rejected = named(&events, "request.rejected");
-    assert_eq!(rejected.len(), 2);
+    assert_eq!(rejected.len(), 1);
     assert_eq!(rejected[0]["level"], "WARN");
-    assert_eq!(rejected[0]["error_code"], "PROTO_FORMAT");
-    assert_eq!(rejected[0]["reason"], "kind");
-    assert_eq!(rejected[1]["error_code"], "PROTO_UNKNOWN_RECEIPT");
-    assert_eq!(rejected[1]["reason"], "no_initial");
+    assert_eq!(rejected[0]["error_code"], "PROTO_UNKNOWN_RECEIPT");
+    assert_eq!(rejected[0]["reason"], "no_initial");
 }
 
 #[test]

@@ -1,7 +1,9 @@
 //! Peticiones de contexto del visor: una por posición privada, que se puede
 //! cancelar y volver a activar.
 use super::{Comparison, LOG_TARGET, ViewerCase};
-use crate::{Entropy, Error, document::request_envelope, entropy, limits::REQUEST_FORMAT_VERSION};
+use crate::{
+    Entropy, Error, Requested, document::request_envelope, entropy, limits::REQUEST_FORMAT_VERSION,
+};
 
 /// Petición de contexto emitida por este expediente.
 #[derive(Clone)]
@@ -174,6 +176,17 @@ impl ViewerCase {
             .get(&position)
             .map(|request| request.id.as_str())
             .ok_or(Error::RequestMismatch)
+    }
+
+    /// Lo que pide la petición activa de una posición, tal como lo lleva su
+    /// sobre, con las mismas comprobaciones que [`Self::request_bytes`]:
+    /// para entregarlo a quien decide sin volver a leer el sobre.
+    pub fn requested(&self, position: u16) -> Result<Requested, Error> {
+        Ok(Requested {
+            receipt_id: self.receipt_id.clone(),
+            request_id: self.request_id(position)?.to_owned(),
+            position,
+        })
     }
 
     /// Cancela la petición de una posición: una ampliación ya no la satisface.

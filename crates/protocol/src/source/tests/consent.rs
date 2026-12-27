@@ -113,11 +113,13 @@ fn whole_span_granted_with_explicit_consent_is_all_revealed() {
 #[test]
 fn expired_preview_is_stale_even_with_full_consent() {
     let (mut source, mut viewer, _) = delivered(2, &[2]);
-    let request = viewer.make_request(1, &mut TestEntropy).unwrap();
+    viewer.make_request(1, &mut TestEntropy).unwrap();
     // La hora llega por parámetro, la misma al enseñar y al decidir: la
     // vista vence en el instante exacto en que se cumple su plazo.
     let shown = Instant::now();
-    let preview = source.preview_request(&request, shown).unwrap();
+    let preview = source
+        .preview_request(&viewer.requested(1).unwrap(), shown)
+        .unwrap();
     let expiry = shown + LIFETIME;
     assert_eq!(
         source.approve(preview, true, expiry),
@@ -132,9 +134,11 @@ fn expired_preview_is_stale_even_with_full_consent() {
 #[test]
 fn expired_preview_without_the_consent_it_needs_is_stale_first() {
     let (mut source, mut viewer, _) = delivered(2, &[2]);
-    let request = viewer.make_request(1, &mut TestEntropy).unwrap();
+    viewer.make_request(1, &mut TestEntropy).unwrap();
     let shown = Instant::now();
-    let preview = source.preview_request(&request, shown).unwrap();
+    let preview = source
+        .preview_request(&viewer.requested(1).unwrap(), shown)
+        .unwrap();
     assert!(preview.all_visible());
     let (result, events) = capture(|| source.approve(preview, false, shown + LIFETIME));
     assert_eq!(result, Err(Error::StalePreview));
@@ -146,9 +150,11 @@ fn expired_preview_without_the_consent_it_needs_is_stale_first() {
 #[test]
 fn preview_is_still_signed_just_before_it_expires() {
     let (mut source, mut viewer, _) = delivered(2, &[2]);
-    let request = viewer.make_request(1, &mut TestEntropy).unwrap();
+    viewer.make_request(1, &mut TestEntropy).unwrap();
     let shown = Instant::now();
-    let preview = source.preview_request(&request, shown).unwrap();
+    let preview = source
+        .preview_request(&viewer.requested(1).unwrap(), shown)
+        .unwrap();
     let last_moment = shown + LIFETIME - Duration::from_nanos(1);
     let grant = source.approve(preview, true, last_moment).unwrap();
     assert_eq!(viewer.incorporate(&grant.bytes), Ok(ImportResult::Applied));

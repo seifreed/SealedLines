@@ -43,7 +43,7 @@ fn envelope_declares_its_receipt_its_request_and_its_positions() {
 /// toma por una, aunque la ampliación responda a esa misma petición.
 #[test]
 fn only_the_envelope_of_a_request_asks_for_a_position() {
-    let request = |bytes: &[u8]| Envelope::read(bytes).unwrap().request();
+    let request = |bytes: &[u8]| Envelope::read(bytes).unwrap().request().cloned();
     assert_eq!(
         request(REQUEST),
         Some(Requested {

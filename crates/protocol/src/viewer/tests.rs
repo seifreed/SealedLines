@@ -1,7 +1,7 @@
 //! Pruebas del visor. Aquí queda lo que comparten; cada tema tiene su archivo.
 use super::*;
-use crate::Operation;
 use crate::test_support::{Document, FormatVersion as _, read_compact, read_document};
+use crate::{DeliveryKind, Operation};
 use sealedlines_diagnostics::testing::{capture, named};
 use serde_json::Value;
 

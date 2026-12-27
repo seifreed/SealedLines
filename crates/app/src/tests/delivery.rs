@@ -94,6 +94,32 @@ fn log_accepted_delivery_is_one_debug_event_with_its_result_and_size() {
     assert_eq!(detail[0]["bytes"], initial.len());
 }
 
+/// El archivo se lee como sobre una vez, al abrirlo, y quien lo acepta no
+/// vuelve a leerlo. Cada paso comprueba las firmas una vez: abrir, aceptar
+/// y, si el expediente ya existe, además la que hace restaurarlo.
+#[test]
+fn delivery_envelope_is_read_once_and_each_step_verifies_it_once() {
+    let bytes = initial_delivery();
+    let mut store = MemoryStore::new(Mode::Viewer);
+    let counted = |events: &[_]| {
+        let envelopes = named(events, "document.read")
+            .iter()
+            .filter(|event| event["kind"] == "envelope")
+            .count();
+        (envelopes, named(events, "signature.verified").len())
+    };
+    let (delivery, events) = capture(|| open_delivery(&store, &bytes));
+    assert_eq!(counted(&events), (1, 1));
+    let (accepted, events) = capture(|| accept_delivery(&mut store, &delivery));
+    assert_eq!(accepted.unwrap().result, ImportResult::Applied);
+    assert_eq!(counted(&events), (0, 1));
+    // Ya existe: restaurarlo lee y comprueba el sobre guardado, y la
+    // entrega que llega se comprueba una vez, no dos.
+    let (accepted, events) = capture(|| accept_delivery(&mut store, &delivery));
+    assert_eq!(accepted.unwrap().result, ImportResult::AlreadyApplied);
+    assert_eq!(counted(&events), (1, 2));
+}
+
 #[test]
 fn delivery_initial_accepted_adds_what_it_reveals() {
     let bytes = initial_delivery();

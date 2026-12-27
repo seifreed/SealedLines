@@ -100,8 +100,9 @@ impl ViewerCase {
         envelope: String,
         active: bool,
     ) -> Result<(), Error> {
-        let request = Envelope::read(envelope.as_bytes())
-            .map_err(|e| restore_failed("request_document", e))?
+        let read = Envelope::read(envelope.as_bytes())
+            .map_err(|e| restore_failed("request_document", e))?;
+        let request = read
             .request()
             .ok_or_else(|| restore_failed("request_binding", Error::RequestMismatch))?;
         if request.receipt_id != self.receipt_id
@@ -112,7 +113,7 @@ impl ViewerCase {
         {
             return Err(restore_failed("request_binding", Error::RequestMismatch));
         }
-        let id = request.request_id;
+        let id = request.request_id.clone();
         if self.requests.values().any(|known| known.id == id) {
             return Err(restore_failed("request_duplicate", Error::RequestMismatch));
         }
@@ -141,7 +142,7 @@ impl ViewerCase {
     ) -> Result<(), Error> {
         for delivery in deliveries {
             let result = self
-                .apply(delivery.as_bytes(), Origin::Stored, receipts)
+                .apply_bytes(delivery.as_bytes(), Origin::Stored, receipts)
                 .map_err(|e| restore_failed("delivery", e))?;
             if result != ImportResult::Applied {
                 return Err(restore_failed("delivery_duplicate", Error::Profile));

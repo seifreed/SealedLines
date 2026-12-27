@@ -78,23 +78,38 @@ impl Receipts {
     }
 }
 
-/// Comprueba una entrega inicial que llega de fuera.
+/// Comprueba una entrega inicial que llega de fuera, a partir de sus bytes.
 pub fn verify_initial(bytes: &[u8]) -> Result<VerifiedInitial, Error> {
     verify_initial_from(bytes, Origin::External, &mut Receipts::default())
 }
 
-/// Comprueba una entrega inicial, venga de fuera o del propio almacén.
-/// `receipts` es lo ya comprobado en la restauración en curso.
+/// Comprueba la entrega inicial de un sobre que llega de fuera y ya se leyó.
+pub fn verify_initial_envelope(envelope: &Envelope) -> Result<VerifiedInitial, Error> {
+    verify_initial_in(envelope, Origin::External, &mut Receipts::default())
+}
+
+/// Comprueba una entrega inicial, venga de fuera o del propio almacén, a
+/// partir de sus bytes. `receipts` es lo ya comprobado en la restauración
+/// en curso.
 pub(crate) fn verify_initial_from(
     bytes: &[u8],
     origin: Origin,
     receipts: &mut Receipts,
 ) -> Result<VerifiedInitial, Error> {
     let envelope = Envelope::read(bytes).map_err(|e| origin.rejected("envelope", e))?;
+    verify_initial_in(&envelope, origin, receipts)
+}
+
+/// Comprueba la entrega inicial de un sobre ya leído.
+fn verify_initial_in(
+    envelope: &Envelope,
+    origin: Origin,
+    receipts: &mut Receipts,
+) -> Result<VerifiedInitial, Error> {
     match envelope.sealed() {
         Sealed::Initial(signed, key) => Ok(VerifiedInitial {
             delivery: verify(signed, key, origin, receipts)?,
-            envelope: bytes.to_vec(),
+            envelope: envelope.bytes().to_vec(),
         }),
         Sealed::Grant(_) => Err(origin.rejected("kind", Error::UnknownReceipt)),
         Sealed::Request(_) => Err(origin.rejected("kind", Error::Format)),
