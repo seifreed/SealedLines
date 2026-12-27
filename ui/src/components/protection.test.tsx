@@ -324,7 +324,10 @@ it("coacción: un rechazo se lee en el diálogo, retira la frase del almacén y 
 it("coacción: si la nueva repite la frase del almacén, un rechazo no conserva ninguna", async () => {
   const user = await openDuress();
   core.view = { ...openView(casesOf()), error: { key: "duress_same" } };
-  await typePhrases(user, REAL, REAL);
+  // La nueva es la del almacén; la repetición, otra: basta con la primera.
+  await user.type(screen.getByLabelText(CURRENT), REAL);
+  await user.type(screen.getByLabelText(PHRASE), REAL);
+  await user.type(screen.getByLabelText(CONFIRMATION), COERCED);
   await user.keyboard("{Enter}");
   const alert = await within(screen.getByRole("dialog")).findByRole("alert");
   expect(alert.textContent).toContain("debe ser distinta");

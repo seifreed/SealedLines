@@ -123,6 +123,9 @@ it("QR: sin tramas la pantalla no falla y se puede retirar", () => {
   expect(screen.getByRole("alert").textContent).toBe(
     "No hay códigos que mostrar.",
   );
+  expect(screen.getByRole("heading", { level: 1 }).className).toBe(
+    "title-plain error",
+  );
   fireEvent.click(screen.getByRole("button", { name: "Retirar los códigos" }));
   expect(done).toHaveBeenCalledOnce();
 });

@@ -153,6 +153,7 @@ it("informe de exposición: porcentaje de huecos y aviso de cuerpos", () => {
       })}
     />,
   );
+  screen.getByRole("heading", { name: "Información que quedará compartida" });
   expect(screen.getByText("98,83 %")).toBeTruthy();
   expect(screen.getByText("253")).toBeTruthy();
   expect(screen.getByText(/no una medida de anonimato/)).toBeTruthy();
@@ -229,6 +230,22 @@ it("carcasa: la cubierta, el pie y la cabecera son accesibles", async () => {
       .innerHTML,
   ).toBe("Sealed<span>Lines</span>");
   screen.getByText("SealedLines · Sin conexión en ejecución");
+  // El pie lleva, plegados bajo su título, el alcance y los límites.
+  const scope = within(screen.getByRole("contentinfo")).getByRole("group");
+  expect(scope.querySelector("summary")?.textContent).toBe(
+    "Alcance y privacidad",
+  );
+  expect(
+    Array.from(scope.querySelectorAll("p"), (text) =>
+      text.textContent.slice(0, 40),
+    ),
+  ).toEqual([
+    "SealedLines comprueba coherencia con un ",
+    "El cifrado protege el almacén cerrado. N",
+  ]);
+  screen.getByText(
+    "Vuelve a esta ventana para continuar. El almacén se bloquea por inactividad y por eventos del sistema.",
+  );
   fireEvent.click(screen.getByRole("button", { name: "Volver a esta vista" }));
   expect(onUncover).toHaveBeenCalledOnce();
 });

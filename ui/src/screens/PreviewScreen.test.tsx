@@ -263,7 +263,11 @@ it.each([
 
 it("una salida inicial se anuncia como revisión, sin los avisos de una ampliación", async () => {
   await show(open({ type: "preview", preview: preview("initial") }, "source"));
-  await screen.findByRole("heading", { name: "Lo que podrá leer" });
+  const heading = await screen.findByRole("heading", {
+    name: "Lo que podrá leer",
+  });
+  // El título de una revisión es de sección, no el titular de una pantalla.
+  expect(heading.className).toBe("title-section");
   screen.getByText("Revisión antes de compartir");
   expect(
     screen.queryByText("Resumen verificado · sin contenido hasta guardar"),
