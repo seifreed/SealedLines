@@ -1,5 +1,5 @@
 // La lectura de Swift, caso a caso y con su resultado entero: lo que queda de una fuente al
-// quitarle comentarios y literales (`codeOf`), carácter a carácter, Los hechos
+// quitarle comentarios y literales (`codeOf`), carácter a carácter. Los hechos
 // que se leen de ella, en `swift-facts.test.mjs`. Cada caso fija un borde que la medida por mutación dejó vivo.
 import assert from "node:assert/strict";
 import { test } from "node:test";
