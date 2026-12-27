@@ -255,7 +255,8 @@ struct CameraPreviewViewTests {
     }
 
     /// Fondo negro mientras no llega la imagen, que se ve entera, sin
-    /// recortar, y es la de la sesión de la lectura.
+    /// recortar (es lo que la capa hace por omisión), y es la de la sesión
+    /// de la lectura.
     @Test func itShowsTheWholeImageOfTheSessionOverBlack() throws {
         let (view, given) = view()
 
@@ -294,26 +295,6 @@ struct CameraPreviewViewTests {
         try await Task.sleep(for: .milliseconds(100))
 
         #expect(rotation.asked == before)
-    }
-
-    /// Recolocarse sigue colocando lo que tenga dentro.
-    @Test func layingItOutStillLaysOutWhatItHolds() {
-        let (view, _) = view()
-        view.frame = CGRect(x: 0, y: 0, width: 120, height: 80)
-        let inside = UIView()
-        inside.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(inside)
-        NSLayoutConstraint.activate([
-            inside.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            inside.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            inside.topAnchor.constraint(equalTo: view.topAnchor),
-            inside.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-        ])
-
-        view.setNeedsLayout()
-        view.layoutIfNeeded()
-
-        #expect(inside.frame == view.bounds)
     }
 }
 

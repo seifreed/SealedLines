@@ -1,6 +1,6 @@
 # 0047 · Android Verify se cierra por mutación de lo que se prueba en la JVM, y lo que solo se ve en un dispositivo se dice
 
-Fecha: 26 de diciembre de 2026.
+Fecha: 26 de diciembre de 2026. Revisada el 27 de diciembre de 2026, tras la decimoquinta auditoría: el orden entre dos líneas también se mide (abajo, «El orden»).
 
 ## Contexto
 
@@ -12,7 +12,7 @@ Es la situación de la que salieron Rust ([decisión 0044](0044-los-rechazos-se-
 
 ### 1. El criterio de cierre
 
-Una línea de las fuentes de producción de Android que no usan ninguna clase de Android está cerrada cuando cambiarla hace fallar una prueba de la JVM, o cuando consta aquí por qué no puede fallar ninguna. Son 17 de las 29 fuentes y todo lo que decide: el estado y sus transiciones, la lectura de las respuestas del núcleo, los textos de cada código, la vida de la cámara y la lectura de documentos.
+Una línea de las fuentes de producción de Android que no usan ninguna clase de Android está cerrada cuando cambiarla hace fallar una prueba de la JVM, o cuando consta aquí por qué no puede fallar ninguna. Lo mismo vale para el orden entre dos líneas seguidas: está cerrado cuando intercambiarlas hace fallar una prueba, o cuando consta aquí por qué da igual. Son 17 de las 29 fuentes y todo lo que decide: el estado y sus transiciones, la lectura de las respuestas del núcleo, los textos de cada código, la vida de la cámara y la lectura de documentos.
 
 Las otras 12 son las que hablan con la plataforma (actividad, vistas, cámara, portapapeles, idioma del sistema y el puente JNI). Solo las pueden ejercitar las pruebas en dispositivo (`connectedDebugAndroidTest`), y no se miden por mutación completa: cada mutante es compilar, instalar y ejecutar en un emulador. De ellas se toma una muestra dirigida, una regla por mutante, y se dice cuál es (abajo, «Lo que solo cubre el dispositivo»).
 
@@ -22,7 +22,7 @@ No es parte de `scripts/android.sh` ni de `scripts/check.sh`. Se repite al cerra
 
 No hay herramienta de mutación en el proyecto y no se añade ninguna: PIT necesitaría un complemento de Gradle y sus dependencias, con su entrada en la verificación de dependencias. El mutador es propio, en Python y sin dependencias, y vive fuera del repositorio (abajo, «Dónde están los guiones»).
 
-**Qué se muta.** Cada fuente se lee en piezas (palabras, números, textos y signos; los comentarios no cuentan). Cada mutante es una sola sustitución de texto en una sola fuente. Once operadores:
+**Qué se muta.** Cada fuente se lee en piezas (palabras, números, textos y signos; los comentarios no cuentan). Cada mutante es una sola sustitución de texto en una sola fuente. Trece operadores: los once de la medida original y dos de orden (`swap` y `order`), añadidos el 27 de diciembre:
 
 | Operador | Mutación                                                                                                                                                         |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -37,6 +37,10 @@ No hay herramienta de mutación en el proyecto y no se añade ninguna: PIT neces
 | `name`   | Cada constante calificada (`R.string.…`, `Status.…`, `Screen.…`), cambiada por la siguiente distinta del mismo calificador en su archivo                         |
 | `arith`  | `+` por `-`, `*` por `/`, `++` por `--` y `+=` por `-=`, y al revés                                                                                              |
 | `bool`   | `true` por `false` y al revés                                                                                                                                    |
+| `swap`   | Dos sentencias seguidas del mismo bloque, intercambiadas; también las compuestas (`if`, `try`, `for`, un bloque). En un `switch`, solo dentro del mismo `case`  |
+| `order`  | Los dos operandos de cada `&&` y de cada `\|\|`, intercambiados: el orden de dos comprobaciones de la misma condición                                             |
+
+Una declaración sin valor (`byte[] bytes;`) no ejecuta nada: `swap` no la intercambia con ninguna sentencia y la salta, de modo que `A; T x; B;` da `T x; B; A;`. Así se generan «leer el archivo y después mirar la vigencia» y «cotejar y después mirar la vigencia», que el auditor hizo a mano.
 
 **Cómo se ejecuta.** Por cada mutante se compilan las 29 fuentes de producción con `javac -Xlint:all -Werror`, las opciones de la compilación de verdad; lo que no compila se aparta y se cuenta. Las pruebas no se vuelven a compilar: quedan compiladas contra el código sin mutar, así que una constante cambiada en producción no cambia el valor que la prueba espera. Después se ejecutan todas las pruebas de la JVM en un proceso nuevo, que se detiene en el primer fallo. Un mutante que agota un plazo de 90 segundos (las pruebas sin mutar tardan menos de 5) está muerto: es un bucle que no termina.
 
@@ -136,11 +140,81 @@ Dieciocho, todos equivalentes o sin nada que observar. Ninguno es una regla del 
 | `DocumentReader.java:45` (2) | El texto de «El proveedor no entrega el documento» | Lo mismo |
 | `ViewState.java:116` (2) | El texto de «Transición que este estado no admite» | Lo mismo: es el mensaje de un error de programación. Que se lanza tiene prueba, transición a transición |
 | `Languages.java:76` | El bucle de `position` empieza en 0 y no en 1 | La posición 0 es «el del sistema», de etiqueta vacía. Solo la encontraría una elección vacía, que ya devuelve 0 al no encontrar nada |
-| `Presenter.java:75` (2) | `finishedScan = -1` por `0` o `-2` | Es un centinela: «ninguna lectura ha terminado». Los identificadores de una lectura salen de un contador que empieza en 1, así que ninguno de los tres valores coincide nunca con uno |
+| `Presenter.java:75` (2) | `finishedScan = -1` por `0` o `-2` | Es un centinela: «ninguna lectura ha terminado». Con `-2`, equivalente sin más: el contador de peticiones solo crece desde 0 y ningún identificador es negativo. Con `0`, **equivalente solo en producción, no visto desde el puerto**: 0 es el identificador del estado recién creado, y mientras el contador siga en 0 es el vigente, así que `frame(0, …)` llama al núcleo con `-1` y no lo llama con `0`. Ninguna prueba lo fija porque no es una regla: en producción `frame` solo lo llama la cámara de una lectura (`Screens.openCamera`, con el identificador de un estado de lectura), y una lectura nace de `scan()`, que antes incrementa el contador: su identificador es al menos 1. Además `VerifyApplication.newPresenter` llama a `home()` antes de entregar el estado, así que en la aplicación el contador nunca está en 0 con una pantalla enganchada |
 | `PreviewGeometry.java:49` | `>` por `>=` al elegir si la imagen se ajusta al ancho o al alto | Solo difieren cuando la imagen y el hueco tienen la misma proporción, y entonces las dos ramas dan el mismo tamaño |
 | `ReadPool.java:21` (2) | Los 30 segundos que vive un hilo sin lecturas, por 29 o 31 | Ajuste de recursos sin efecto en lo que se lee ni en el tope. Una prueba tendría que esperar medio minuto para ver morir un hilo |
 | `ReadPool.java:27` | Hilos permanentes, 0 por 1 | Un hilo que no muere al quedar libre. El tope y el rechazo, que son la regla, tienen prueba |
 | `Shown.java:33` | `2 * segments.size()` por `3 *` | Es la reserva del vector de marcas, que se recorta al número real antes de salir. Con `1 *` desborda y muere |
+
+## El orden
+
+La decimoquinta auditoría (`planning/AUDITORIA-15-ANDROID-VERIFY.md`, menor A-N1) intercambió las dos líneas de `Presenter.next()`, «invalidar la petición» y «encolar el vaciado del núcleo», y pasaron las 371 pruebas. No era equivalente: con el vaciado encolado antes de invalidar, una imagen de la lectura cancelada que el hilo del núcleo atienda justo detrás del vaciado todavía es de la petición vigente, se analiza y deja una trama en la sesión de la petición siguiente. Ninguno de los once operadores intercambiaba dos sentencias, así que la medida no podía verlo, y el criterio de cierre hablaba de una línea, no del orden entre dos.
+
+Se añadieron los dos operadores de orden y se midieron sobre las mismas 17 fuentes, con las 376 pruebas de la JVM de esta revisión:
+
+| Fuente | Mutantes | No compilan | Muertos | Supervivientes |
+| --- | --- | --- | --- | --- |
+| `BoundedInput.java` | 5 | 3 | 1 | 1 |
+| `CameraGate.java` | 9 | 2 | 2 | 5 |
+| `CameraLifecycle.java` | 12 | 4 | 5 | 3 |
+| `Comparison.java` | 4 | 3 | 0 | 1 |
+| `DocumentReader.java` | 3 | 2 | 0 | 1 |
+| `Fields.java` | 10 | 10 | 0 | 0 |
+| `Languages.java` | 9 | 6 | 1 | 2 |
+| `LumaFrame.java` | 8 | 1 | 2 | 5 |
+| `Presenter.java` | 37 | 13 | 9 | 15 |
+| `PreviewGeometry.java` | 6 | 4 | 1 | 1 |
+| `Report.java` | 19 | 9 | 0 | 10 |
+| `ScanEvent.java` | 16 | 5 | 0 | 11 |
+| `Segment.java` | 30 | 8 | 0 | 22 |
+| `Shown.java` | 13 | 4 | 2 | 7 |
+| `ViewState.java` | 11 | 4 | 1 | 6 |
+| **Total** | 192 | 78 | 24 | 90 |
+
+`ReadPool.java` y `Texts.java` no dan ninguno: no tienen dos sentencias seguidas en un mismo bloque ni un `&&` o un `||`. Por operador: `swap`, 152 mutantes, 78 no compilan, 23 mueren y 51 sobreviven; `order`, 40 mutantes, 1 muere y 39 sobreviven. Ninguno murió por plazo y ninguno quedó sin medir.
+
+Las cifras se leen distinto que las de arriba. Un intercambio que compila y no cambia nada es lo normal, no la excepción: la mayoría de las parejas de sentencias seguidas son independientes (dos asignaciones de un constructor) y los operandos de casi todas las condiciones son comparaciones sin efectos. De los 114 que compilan mueren 24, y los otros 90 son equivalentes, uno a uno, abajo. Lo que la medida aporta no es el porcentaje sino que cada pareja ha sido mirada.
+
+### Lo que encontró
+
+| Dónde | Qué se podía intercambiar sin que fallara nada | Qué se hizo |
+| --- | --- | --- |
+| `Presenter.next()`, líneas 259 y 260 | Encolar el vaciado del núcleo antes de invalidar la petición (A-N1) | Prueba: `requestIsInvalidatedBeforeTheCoreIsEmptiedForTheNextOne`, con un hilo de núcleo propio que ejecuta cada tarea al recibirla y entrega detrás una imagen de la lectura abierta. Con el código, el núcleo recibe solo `reset`; con el intercambio, `reset` y después `scanFrame` |
+| `Presenter.show()`, líneas 271 y 272 | Pintar el estado nuevo antes de guardarlo. **No era equivalente y nadie lo había visto**: el campo de la referencia avisa de cada texto que se le escribe (`ReportView`, `afterTextChanged`), también del que le escribe la pantalla al pintar. Al volver al inicio el campo se vacía; si el estado guardado sigue siendo el veredicto, ese aviso es «la persona corrige la referencia», y el veredicto que se acaba de olvidar se vuelve a pintar encima del inicio | Prueba: `stateChangesBeforeItIsPaintedSoTheViewWritingBackCannotBringTheVerdictBack`, con una pantalla que devuelve al estado lo que le pintan, como el campo de verdad. Comprobado aparte que, sin la afirmación directa `assertSame`, el intercambio falla igual: `expected: <HOME> but was: <RESULT>` |
+| `CameraLifecycle.end()`, líneas 55 y 56 | Cerrar el dispositivo antes de dar la lectura por terminada: un dispositivo que avise de un fallo mientras se cierra provocaría un segundo aviso a quien lee | Prueba: `deviceThatFailsWhileItIsBeingClosedFindsTheReadingAlreadyEnded`. En la aplicación los avisos de la cámara llegan encolados en el hilo del núcleo, no dentro de `close()`; la regla está en el comentario de `fail()` («el aviso se da una sola vez») y ahora no depende de eso |
+
+Ninguno de los tres era un defecto que una persona pudiera ver hoy: el código tenía el orden correcto. Los dos primeros eran órdenes de los que depende una garantía del producto y que se podían invertir sin que fallara nada.
+
+Los otros 21 intercambios que mueren ya tenían prueba. Entre ellos, los que hizo a mano el auditor: mirar la vigencia después de leer el archivo (`fileOfARequestAlreadyReplacedIsNotEvenRead`) y después de cotejar (`comparisonOfAReplacedScreenNeverReachesTheCoreOfItsSuccessor`).
+
+### Supervivientes del orden
+
+Noventa, todos equivalentes. Las líneas son la de la primera de las dos sentencias, o la de la condición.
+
+| Fuente y líneas | Intercambio | Por qué da igual |
+| --- | --- | --- |
+| `Comparison.java:27`; `DocumentReader.java:34`; `Languages.java:36`; `LumaFrame.java:17`, `:18`; `Presenter.java:90`, `:91`, `:92`, `:93`; `Report.java:41`, `:42`, `:62`, `:63`, `:64`, `:65`; `ScanEvent.java:30`, `:31`, `:32`, `:33`; `Segment.java:29`; `Shown.java:22`, `:23`; `ViewState.java:57`, `:58`, `:59`, `:60`, `:61`, `:62` (28) | Dos asignaciones seguidas de un constructor | Cada una copia un parámetro a un campo distinto y ninguna lee un campo. En `LumaFrame.java:18` el tamaño del búfer se calcula con los parámetros, no con los campos |
+| `BoundedInput.java:16`; `PreviewGeometry.java:43`; `Presenter.java:219`; `Shown.java:31`, `:32`, `:33` (6) | Dos declaraciones locales seguidas, cada una con su valor | Ninguna usa a la otra ni tiene efectos: un objeto nuevo, la lectura de un campo o una cuenta con los parámetros |
+| `Presenter.java:216` | La guarda «referencia en blanco» de `compare()` y `long ticket = state.ticket` | La segunda solo lee un campo; si la guarda sale, el valor no se usa |
+| `Presenter.java:190` | `ScanEvent read = event` y el `if` que anota la lectura terminada | La primera solo da otro nombre a `event`, que ya no cambia |
+| `Report.java:111` | La guarda «lista vacía» y `new ArrayList<>()` | Crear la lista no tiene efectos; si la guarda lanza, se descarta |
+| `Report.java:118` | La guarda de la posición y `boolean revealed = …` | `has` solo consulta el objeto leído |
+| `CameraGate.java:34`; `CameraLifecycle.java:43`, `:54` (3) | Dos asignaciones seguidas a campos distintos (`on` y `ticket`; `phase` y `device`) | Ninguna lee el campo de la otra y entre las dos no se llama a nada |
+| `Shown.java:39` | Anotar el fin de la marca y añadir lo hablado | La marca se toma de `text` y lo hablado va a `spoken`: dos acumuladores distintos, y `named` no toca ninguno |
+| `Shown.java:42` | Añadir el trozo a `text` y a `spoken` | Dos acumuladores distintos |
+| `Presenter.java:307` (sentencias) | En `scanned`, «ya no es la lectura vigente» y «es el mismo progreso» | Las dos salen sin pintar y ninguna tiene efectos: se sale si se cumple cualquiera, en cualquier orden. `state.progress` existe en todos los estados |
+| `Report.java:117`; `ScanEvent.java:60`, `:61`; `Segment.java:48` (4) | Dos comprobaciones seguidas de una respuesta del núcleo (`only`, `integer`, la guarda siguiente) | Las dos rechazan con la misma excepción, `Fields.Unreadable`, sin mensaje ni dato: la respuesta se rechaza si falla cualquiera, y quien la recibe no puede saber cuál |
+| `Segment.java:49` | La guarda «texto o código, uno solo» y añadir el trozo a la lista | Si la guarda falla, añadir antes o lanza la misma excepción (falta el campo) o añade a una lista local que la excepción siguiente descarta |
+| `Presenter.java:103` | En `attach`, guardar la pantalla y pintarle el estado | Solo se distinguirían si pintar volviera a entrar en el estado y este cambiara. La única vuelta es el campo de la referencia, que avisa del texto que le acaban de pintar: es la referencia del estado, y `reference()` no hace nada con la misma |
+| `Presenter.java:191` | En `frame`, anotar la lectura terminada y encolar el resultado para el hilo principal | `finishedScan` solo se lee en el hilo del núcleo, que es el que está ejecutando las dos sentencias; lo encolado se ejecuta en otro hilo y no lo lee |
+| `CameraGate.java:14`, `:22` (2), `:31`; `CameraLifecycle.java:67`; `Languages.java:73`; `LumaFrame.java:31` (2), `:43`; `Presenter.java:174`, `:181`, `:205`, `:307`, `:326`; `Report.java:122`; `ScanEvent.java:64` (2), `:81`, `:82`, `:83`; `Segment.java:97`, `:100` a `:116` (18), `:121` (39) | Los dos operandos de un `&&` o de un `\|\|` | Los dos operandos son comparaciones o consultas sin efectos que no pueden lanzar: ninguno protege al otro. Comparan enteros, enumerados o textos que nunca son `null` (`state.reference`, `code`), o llaman a funciones puras (`current`, `reading`, `within`, `has`, `holds`). En `ScanEvent.java:81` a `:83`, `other` se desreferencia en los dos operandos. El único `&&` en que un operando protege al otro es `ViewState.java:111` (`report` es `null` fuera del veredicto), y ese muere |
+
+### Lo que el orden no mide
+
+- **Solo parejas seguidas.** No se mueve una sentencia dos puestos, ni fuera de su bloque, ni se intercambian dos `case` de un `switch` o dos `catch`. En estas fuentes no hay cadenas `else if`.
+- **El orden de los miembros de una clase** (campos con valor inicial) no se intercambia.
+- **Los que no compilan son muchos, 78 de 192**, y entre ellos hay órdenes que importan y que el compilador protege: no se puede abrir el documento antes de mirar su esquema (`DocumentReader.java:40`) ni devolver un resultado antes de exigir el estado (`ViewState`) sin que quede código inalcanzable. El auditor hizo el primero a mano (su mutante A3), y muere.
+- **Las doce fuentes de plataforma** siguen sin mutar. Sus parejas se revisaron a mano (abajo).
 
 ## Lo que solo cubre el dispositivo
 
@@ -170,9 +244,40 @@ Una primera tanda ejecutó todas las pruebas de cada mutante, con el equipo muy 
 
 Lo que esa muestra no toca queda afirmado solo por las pruebas en dispositivo tal como están, sin medida de cuánto protegen: la salida a segundo plano (`presenter.leave()`), el cierre de la pantalla (`presenter.close()`), la marca de contenido sensible del portapapeles, la tecla y el gesto de «atrás», los filtros del manifiesto y la geometría de la vista previa en pantalla.
 
+### El orden en las doce fuentes de plataforma, a mano
+
+No se mutaron. El 27 de diciembre se leyeron enteras buscando parejas de sentencias seguidas cuyo orden importa, y para cada una se buscó la prueba en dispositivo que fallaría con el intercambio. **Esas pruebas no se ejecutaron en esta revisión, ni con el código ni con ningún intercambio**: es lectura, no medida.
+
+| Fuente | Pareja | Qué pasaría al intercambiarla | Prueba en dispositivo |
+| --- | --- | --- | --- |
+| `MainActivity.onResume` | `foreground = true` y pintar | Tras girar, la pantalla se pintaría «en segundo plano» y la cámara no volvería a abrirse | `ScanScreenTest.previewFitsTheUprightImageInTheFourOrientationsAndTheReadingGoesOn`, `halfTurnKeepsTheSameScreenAndTheSameCamera` |
+| `MainActivity.onPause` | `foreground = false` y pintar o salir | Al girar no se soltaría la cámara de la pantalla que se va | Las mismas dos; ninguna afirma por separado «se soltó antes de girar» |
+| `MainActivity.onCreate` | Crear `screens` y `back` antes de `presenter.attach(this)` | `attach` pinta: fallo al arrancar | Todas |
+| `MainActivity.onCreate` | `presenter.attach(this)` y abrir lo que trae el `Intent` | Nada: el estado se pinta al engancharse | — (equivalente) |
+| `MainActivity.onCreate` | `FLAG_SECURE` antes de `setContentView` | Nada observable: las dos ocurren antes de que la ventana se muestre | — (las tres `windowIs…` leen el indicador después) |
+| `MainActivity.onDestroy` | `detach()` antes de `close()` | El inicio se pintaría en una actividad que se destruye | **Ninguna** |
+| `MainActivity.onRequestPermissionsResult` | La guarda «sin resultados» antes de leer `results[0]` | Excepción al retirarse la petición de permiso | `cameraRequestThatWasInterruptedIsNotShownAsDenied` |
+| `MainActivity.openFromIntent` | La guarda de la acción y la del historial | Un `Intent` explícito con otra acción y un documento se abriría | **Ninguna**: las pruebas solo envían `ACTION_MAIN` sin datos y `ACTION_VIEW` |
+| `MainActivity.onEditorAction` | La guarda «Hecho» antes de cotejar | Cualquier acción del teclado cotejaría | **Ninguna**: solo se prueba «Hecho» |
+| `Screens.render` | Soltar la cámara al principio y encenderla al final | Solo se distinguen si una lectura sustituye a otra en el mismo pintado, y la aplicación pasa siempre por el inicio. La regla está en `CameraGate`, medida en la JVM | — |
+| `ReportView.clear` | La guarda «nada pintado» antes de `shown = null` | No se vaciaría nunca | `ForgottenVerdictTest.backLeavesNothingOfTheReceiptInAnyView` y las demás de esa clase |
+| `ReportView.showVerdict` | El `switch` que escribe el veredicto antes del título del panel | La accesibilidad anunciaría el veredicto anterior | `verdictIsThePaneTitleThatAccessibilityAnnounces` |
+| `ReportView.showReceipt` | Vaciar la lista antes de llenarla | No quedaría ninguna posición | `deliveryOfferedByAnotherAppIsCheckedAndShownWithEveryPosition` |
+| `ReportView.showReference` | Escribir la referencia y llevar el cursor al final | El cursor quedaría al principio | **Ninguna** |
+| `Scanner.open` | La guarda «no hay cámara» antes de crear `CameraFeed` | Excepción en un dispositivo sin cámara | **Ninguna**: las pruebas de cámara se omiten sin cámara trasera |
+| `Scanner.close`, `surfaceChanged` | La guarda (`closed`, `started`) antes de marcar | No se cerraría o no se abriría nunca | `ScanScreenTest.cancellingGivesTheCameraBackAndReturnsHome`, `CameraReleaseTest`, las tres |
+| `CameraFeed.start` | Crear el lector de imágenes antes de darle quien las analiza | Excepción al empezar la lectura | `CameraReleaseTest.readingDeliversImagesAndGivesTheCameraBackWhenItEnds` |
+| `CameraFeed.stop`, `fail` | Cerrar el dispositivo antes que el lector de imágenes | Avisos de la cámara en el registro del sistema; nada en pantalla | **Ninguna** |
+| `CameraFeed.analyse` | La guarda «imagen nula» antes de leerla; «no cabe» antes de entregar | Excepción en el hilo del núcleo; o una imagen a medias entregada antes del aviso | La primera, quizá `readingDeliversImages…` (depende de que la cámara entregue un aviso sin imagen); la segunda, **ninguna** (`LumaFrameTest` prueba el rechazo, no que no se entregue) |
+| `LanguageMenu.attach` | El adaptador antes de la selección; la selección antes del oyente | Sin adaptador la selección no tiene dónde aplicarse y el selector quedaría en «el del sistema» con otro idioma elegido (por lectura de `Spinner`, no ejecutado). El oyente antes de la selección da igual: ignora la posición ya elegida | `languageChosenAtHomeRewritesTheScreenInThatLanguage` (afirma la posición tras recrearse) |
+| `SensitiveTextView.onTextContextMenuItem` | La guarda «nada seleccionado» antes de copiar; marcar el contenido como sensible antes de entregarlo al portapapeles | Se copiaría un texto vacío; o el contenido llegaría sin la marca | `copyingWithNothingSelectedLeavesTheClipboardAlone`; `copyingRevealedTextMarksItAsSensitiveAndNeverCarriesTheCharacter` |
+| `BackNavigation.setEnabled` | Crear el aviso de «atrás» antes de registrarlo; retirarlo antes de olvidarlo | Se registraría o retiraría `null` | **Ninguna ejecutada**: esa rama es de API 36 y el emulador de la integración continua es API 35 |
+| `VerifyApplication.onCreate` | Arrancar el hilo del núcleo antes de pedir su `Looper` | La aplicación no arranca | Todas |
+| `Labels`, `NativeEngine`, `Core` | — | No tienen parejas cuyo orden importe | — |
+
 ## Dónde están los guiones
 
-En `planning/mutacion/android14/`, fuera del repositorio como el resto de `planning/`:
+En `planning/mutacion/android14/`, fuera del repositorio como el resto de `planning/` (los del orden, en `planning/mutacion/android15/`: el mismo `mutar.py` con `swap`, `order` y la orden `gen-orden`, más `orden.sh`, que lo mide de una vez):
 
 - `mutar.py`: genera la lista de mutantes (`gen`) y la ejecuta con varios trabajadores (`run`).
 - `Runner.java`: lanza las pruebas de la JVM con el lanzador de JUnit que ya trae el proyecto y se detiene en el primer fallo.
@@ -194,12 +299,18 @@ En `planning/mutacion/android14/`, fuera del repositorio como el resto de `plann
 - **Cambios que una persona puede ver.** Con cuatro lecturas colgadas por proveedores que no contestan, el quinto archivo da «No se pudo abrir ese archivo» en lugar de quedarse comprobando. Una cámara que entregara un plano de luminancia incompleto termina la lectura con «No se pudo usar la cámara» en lugar de cerrar la aplicación. Un progreso «0 de 0», que el núcleo no envía, sería un rechazo `MOBILE_UNREADABLE`. Nada más cambia en pantalla.
 - `Presenter.Engine` cambia de firma. Lo implementan `NativeEngine` y los dos verificadores de pega de las pruebas; no es una interfaz pública.
 - `Fields.Unreadable` es una excepción corriente: antes se construía sin traza, una optimización que ninguna prueba podía observar y que no se necesita en un camino que solo recorre una respuesta que no se entiende.
-- La medida no cubre las doce fuentes de plataforma. Quien las toque tiene las pruebas en dispositivo y la muestra de arriba, no un porcentaje.
+- La medida no cubre las doce fuentes de plataforma. Quien las toque tiene las pruebas en dispositivo, la muestra de arriba y la lista de parejas revisadas a mano, no un porcentaje. Varias de esas parejas no tienen ninguna prueba; la tabla dice cuáles.
+- La medida original (los once operadores) no se repitió entera el 27 de diciembre: las fuentes de producción no han cambiado y solo se añadieron pruebas, así que lo que moría sigue muriendo. Se repitieron sus 18 supervivientes con las 376 pruebas y siguen siendo los 18.
 
 ## Pruebas
+
+Las cuatro primeras líneas son del 26 de diciembre; las tres siguientes, de la revisión del 27.
 
 - JVM, `testDebugUnitTest`: 371 pruebas, sin fallos ni omitidas (291 al empezar).
 - `sh scripts/android.sh --lint --device`, macOS ARM64, con `ANDROID_SERIAL`: tres bibliotecas, APK, Android Lint con los avisos como errores y sin supresiones, permisos (solo `android.permission.CAMERA`) y las pruebas en dispositivo en un emulador sin ventana de Android 15 (API 35, ARM64) con `-camera-back emulated`: 87 pruebas, 86 ejecutadas y 1 omitida por versión, sin fallos.
 - Mutación de las 17 fuentes: 1555 mutantes, 338 no compilan, 1199 muertos, 18 supervivientes justificados.
 - Muestra en dispositivo: 13 mutantes, 13 muertos; controles sin mutar antes y después.
+- 27 de diciembre. JVM, `testDebugUnitTest`: 376 pruebas, sin fallos ni omitidas. Las cinco nuevas: las tres de «Lo que encontró» del orden y dos casos de `LanguagesTest.regionalSettingSelectsItsLanguage` con una extensión o un uso privado detrás de la variante (`ca-valencia-u-nu-latn`, `ca-ES-valencia-x-privat`). Cierran el hueco que el auditor señaló sin contarlo: tratar «valencia» solo como última subetiqueta pasaba todas las pruebas, y ahora falla (comprobado con ese mutante).
+- 27 de diciembre. Mutación del orden en las 17 fuentes: 192 mutantes, 78 no compilan, 24 muertos, 90 supervivientes justificados. Los 18 supervivientes de la medida original, repetidos con las 376 pruebas: 18.
+- 27 de diciembre. `sh scripts/android.sh --lint` (tres bibliotecas, APK, Android Lint, permisos). **Sin `--device`: ninguna prueba en dispositivo se ejecutó en la revisión**, tampoco para la tabla del orden en las fuentes de plataforma.
 - Sin ejecutar: un teléfono real y su cámara; Android 10 a 14, 16 y 17; la integración continua (`android / apk` y `android / device`) sobre estos cambios, que no se han publicado; la mutación de las doce fuentes de plataforma más allá de la muestra.

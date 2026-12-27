@@ -294,8 +294,9 @@ final class CaptureFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     }
 }
 
-/// Imagen de la cámara en pantalla. La capa conserva la proporción de la imagen
-/// y la gira para que se vea derecha con el dispositivo en cualquier posición.
+/// Imagen de la cámara en pantalla. La capa conserva la proporción de la
+/// imagen, que es lo que hace por omisión, y la gira para que se vea derecha
+/// con el dispositivo en cualquier posición.
 final class CameraPreviewView: UIView {
     private var turn: PreviewTurn?
     private var observation: NSKeyValueObservation?
@@ -320,7 +321,6 @@ final class CameraPreviewView: UIView {
         super.init(frame: .zero)
         backgroundColor = .black
         let layer = previewLayer
-        layer?.videoGravity = .resizeAspect
         layer?.session = session
         let rotation = rotation(layer)
         let turn = PreviewTurn(

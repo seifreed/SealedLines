@@ -280,7 +280,10 @@ extension MountedTests {
             let black = Painted.Pixel(red: 0, green: 0, blue: 0, alpha: 255)
 
             #expect(image.share(of: black, in: window.bounds) > 0.2)
+            // Lo primero que se lee es el título de la lectura, nunca otra cosa.
             let title = try #require(lines.first, "No se lee nada")
+            let heading = Painted.letters(texts.text(.scanTitle))
+            #expect(heading.hasPrefix(Painted.letters(title.text)) && !title.text.isEmpty, "\(lines.map(\.text))")
             if size.width < size.height {
                 // Arriba, el 45 % del alto, con la proporción de la imagen de pie.
                 let high = space.height * 0.45
