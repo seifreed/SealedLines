@@ -1,4 +1,4 @@
-# 0047 · `verify/` se cierra por mutación de todos sus módulos, no por la lista de cada auditoría
+# 0050 · `verify/` se cierra por mutación de todos sus módulos, no por la lista de cada auditoría
 
 Fecha: 27 de diciembre de 2026.
 
