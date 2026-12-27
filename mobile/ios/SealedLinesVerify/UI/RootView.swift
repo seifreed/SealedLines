@@ -7,6 +7,7 @@ import SwiftUI
 struct RootView: View {
     let shell: Shell
     let previews: CameraPreviews
+    @Environment(\.screenChanged) private var screenChanged
 
     var body: some View {
         Group {
@@ -32,8 +33,10 @@ struct RootView: View {
         .onChange(of: shell.catalog.voice, initial: true) { _, voice in
             Voice.speak(in: voice)
         }
+        // Solo al pasar de una pantalla a otra: ni otro idioma ni otro estado
+        // de la misma pantalla devuelven al lector de pantalla al principio.
         .onChange(of: shell.state.screen) {
-            AccessibilityNotification.ScreenChanged().post()
+            screenChanged()
         }
     }
 }

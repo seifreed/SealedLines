@@ -6,9 +6,10 @@ use sealedlines_diagnostics::testing::{SAFE_FIELDS, capture};
 use serde_json::{Map, Value};
 
 /// Los únicos campos que salen sin redactar.
-const ALLOWED: [&str; 40] = [
+const ALLOWED: [&str; 41] = [
     "approve",
     "bytes",
+    "capped_lines",
     "command",
     "confirmed",
     "correlation_id",
@@ -59,6 +60,7 @@ fn emit_every_allowed_field() {
         event_name = VALUE,
         approve = VALUE,
         bytes = VALUE,
+        capped_lines = VALUE,
         command = VALUE,
         confirmed = VALUE,
         correlation_id = VALUE,

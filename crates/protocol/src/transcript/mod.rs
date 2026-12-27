@@ -126,14 +126,19 @@ impl ImportSession {
     /// Solo puede elegir entre día o mes primero: el año primero no es
     /// ambiguo y lo demuestra el archivo.
     pub fn set_date_order(&mut self, order: DateOrder) -> Result<(), ImportError> {
-        if order == DateOrder::YearFirst {
-            return Err(ImportError::DateOrder);
-        }
-        if self.order.is_some() && !self.order_by_person {
+        let refused = if order == DateOrder::YearFirst {
+            Some("not_a_choice")
+        } else if self.order.is_some() && !self.order_by_person {
+            Some("fixed_by_file")
+        } else {
+            None
+        };
+        if let Some(reason) = refused {
             tracing::warn!(
                 event_name = "import.date_order_rejected",
                 error_code = ImportError::DateOrder.code(),
-                "El orden de fecha ya lo fija el archivo"
+                reason,
+                "La persona no puede indicar ese orden de fecha"
             );
             return Err(ImportError::DateOrder);
         }

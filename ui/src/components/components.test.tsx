@@ -71,6 +71,8 @@ it("diálogo: toma el título como nombre, Escape cancela y el foco, que estaba 
   expect(onCancel).toHaveBeenCalledOnce();
   rerender(<button>Abrir</button>);
   expect(screen.queryByRole("dialog")).toBeNull();
+  // El diálogo nativo se cierra, no solo sale del documento.
+  expect(dialog.hasAttribute("open")).toBe(false);
   expect(document.activeElement).toBe(opener);
 });
 
@@ -153,6 +155,7 @@ it("informe de exposición: porcentaje de huecos y aviso de cuerpos", () => {
       })}
     />,
   );
+  screen.getByRole("heading", { name: "Información que quedará compartida" });
   expect(screen.getByText("98,83 %")).toBeTruthy();
   expect(screen.getByText("253")).toBeTruthy();
   expect(screen.getByText(/no una medida de anonimato/)).toBeTruthy();
@@ -190,6 +193,10 @@ it("tramo: cada posición dice su número, su alias y si es nueva, autorizada o 
     "02Posición 2Alias BNuevoDos ficticio",
     "03Posición 3Alias AYa autorizadoTres ficticio",
   ]);
+  // El cuerpo de un mensaje toma la dirección de su propio texto.
+  expect(
+    rows.map((row) => row.querySelector("p")?.getAttribute("dir")),
+  ).toEqual(["auto", "auto", "auto"]);
 });
 
 it("tramo: la posición se lee entera con un lector de pantalla, que no oye las cifras sueltas", () => {
@@ -229,6 +236,22 @@ it("carcasa: la cubierta, el pie y la cabecera son accesibles", async () => {
       .innerHTML,
   ).toBe("Sealed<span>Lines</span>");
   screen.getByText("SealedLines · Sin conexión en ejecución");
+  // El pie lleva, plegados bajo su título, el alcance y los límites.
+  const scope = within(screen.getByRole("contentinfo")).getByRole("group");
+  expect(scope.querySelector("summary")?.textContent).toBe(
+    "Alcance y privacidad",
+  );
+  expect(
+    Array.from(scope.querySelectorAll("p"), (text) =>
+      text.textContent.slice(0, 40),
+    ),
+  ).toEqual([
+    "SealedLines comprueba coherencia con un ",
+    "El cifrado protege el almacén cerrado. N",
+  ]);
+  screen.getByText(
+    "Vuelve a esta ventana para continuar. El almacén se bloquea por inactividad y por eventos del sistema.",
+  );
   fireEvent.click(screen.getByRole("button", { name: "Volver a esta vista" }));
   expect(onUncover).toHaveBeenCalledOnce();
 });

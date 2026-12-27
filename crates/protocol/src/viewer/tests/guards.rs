@@ -77,3 +77,32 @@ fn request_of_a_case_whose_comparison_differs_is_not_exported_again() {
     assert_eq!(case.compare_receipt(&receipt), Comparison::Matched);
     assert_eq!(case.retry_request(&id), Ok(request.as_slice()));
 }
+
+/// Con el cotejo en discrepancia el expediente no pide, no reactiva y no
+/// vuelve a exportar nada, y eso se dice antes que cualquier otra cosa de la
+/// posición: que no exista o que ya esté a la vista.
+#[test]
+fn case_whose_comparison_mismatches_says_so_before_anything_about_the_position() {
+    let mut case = case();
+    assert_eq!(revealed(&case), [3]);
+    assert_eq!(case.compare_receipt("otro"), Comparison::Mismatch);
+    for position in [0, 3, 4] {
+        assert_eq!(case.check_request(position), Err(Error::CompareMismatch));
+        let asked = case.make_request(position, &mut TestEntropy);
+        assert_eq!(asked, Err(Error::CompareMismatch), "{position}");
+    }
+    assert_eq!(case.reactivate_request(3), Err(Error::CompareMismatch));
+    assert_eq!(case.request_id(3), Err(Error::CompareMismatch));
+}
+
+/// Repetir una petición devuelve la que ya existe sin pedir azar: no hace
+/// falta un identificador nuevo, y que el sistema no lo dé no es un fallo.
+#[test]
+fn repeated_request_asks_for_no_entropy() {
+    let mut case = case();
+    let first = case.make_request(2, &mut TestEntropy).unwrap();
+    let (again, events) = capture(|| case.make_request(2, &mut Unavailable));
+    assert_eq!(again, Ok(first));
+    assert!(named(&events, "request.failed").is_empty());
+    assert_eq!(named(&events, "request.prepared").len(), 1);
+}

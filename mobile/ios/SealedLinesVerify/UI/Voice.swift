@@ -20,6 +20,12 @@ enum Voice {
     static func announce(_ text: String, in language: String?) {
         UIAccessibility.post(notification: .announcement, argument: announcement(text, in: language))
     }
+
+    /// Dice al lector de pantalla que lo que hay delante es otra pantalla:
+    /// vuelve a empezar por arriba en vez de quedarse donde estaba.
+    static func screenChanged() {
+        AccessibilityNotification.ScreenChanged().post()
+    }
 }
 
 /// Cómo se anuncia un texto a quien usa el lector de pantalla, en un idioma.
@@ -30,10 +36,24 @@ private struct AnnounceKey: EnvironmentKey {
     static let defaultValue: Announce = Voice.announce(_:in:)
 }
 
+/// Cómo se dice al lector de pantalla que la pantalla es otra.
+typealias ScreenChange = @MainActor @Sendable () -> Void
+
+/// Quien dice que la pantalla es otra; por omisión, el lector de pantalla.
+private struct ScreenChangeKey: EnvironmentKey {
+    static let defaultValue: ScreenChange = Voice.screenChanged
+}
+
 extension EnvironmentValues {
     /// Quien anuncia los textos de estado. Las pruebas ponen el suyo.
     var announce: Announce {
         get { self[AnnounceKey.self] }
         set { self[AnnounceKey.self] = newValue }
+    }
+
+    /// Quien dice que la pantalla es otra. Las pruebas ponen el suyo.
+    var screenChanged: ScreenChange {
+        get { self[ScreenChangeKey.self] }
+        set { self[ScreenChangeKey.self] = newValue }
     }
 }

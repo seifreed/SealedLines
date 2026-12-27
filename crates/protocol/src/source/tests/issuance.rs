@@ -5,16 +5,34 @@ use crate::{
     test_support::TestEntropy,
 };
 
-/// Dos emisiones del mismo tramo no comparten recibo, clave ni sales.
+/// Dos emisiones del mismo tramo no comparten recibo, clave ni ninguna sal.
+/// Se mira en lo que cada una entrega: su identificador, la clave de su
+/// sobre y la sal de cada una de sus tres revelaciones. Son valores del azar
+/// del sistema: lo que se puede afirmar es que no coinciden.
 #[test]
 fn issuances_of_the_same_span_share_no_receipt_key_or_salt() {
-    let (first, second) = (source(3), source(3));
-    assert_ne!(first.receipt_id, second.receipt_id);
-    assert_ne!(first.key, second.key);
-    assert_ne!(
-        first.full.disclosures[0].salt,
-        second.full.disclosures[0].salt
-    );
+    let issued = || {
+        let mut source = source(3);
+        let initial = issue_initial(&mut source, &[1, 2, 3]);
+        let (delivery, _) = signed(&initial);
+        let presentation = delivery["presentation"].as_str().unwrap().to_owned();
+        let salts: BTreeSet<String> = presentation
+            .split('~')
+            .skip(1)
+            .filter(|disclosure| !disclosure.is_empty())
+            .map(|disclosure| {
+                let bytes = BASE64_URL_SAFE_NO_PAD.decode(disclosure).unwrap();
+                let disclosure: Value = serde_json::from_slice(&bytes).unwrap();
+                disclosure[0].as_str().unwrap().to_owned()
+            })
+            .collect();
+        (source.receipt_id().to_owned(), key_of(&initial), salts)
+    };
+    let (first, second) = (issued(), issued());
+    assert_ne!(first.0, second.0);
+    assert_ne!(first.1, second.1);
+    assert_eq!((first.2.len(), second.2.len()), (3, 3));
+    assert!(first.2.is_disjoint(&second.2));
 }
 
 /// V23: lo que viaja no lleva el texto privado, el rótulo del destinatario

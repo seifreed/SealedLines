@@ -81,10 +81,8 @@ fn v04_right_reference_after_a_wrong_one_leaves_the_case_matched() {
         case.compare_receipt("otra referencia"),
         Comparison::Mismatch
     );
-    assert_eq!(
-        case.compare_receipt(&case.receipt_id.clone()),
-        Comparison::Matched
-    );
+    let own = case.receipt_id().to_owned();
+    assert_eq!(case.compare_receipt(&own), Comparison::Matched);
     assert_eq!(case.comparison(), Comparison::Matched);
 }
 
@@ -108,7 +106,7 @@ fn v08_delivery_modified_after_signing_never_changes_the_view() {
 #[test]
 fn comparison_ignores_the_blanks_around_the_dictated_reference() {
     let mut case = case();
-    let pasted = format!("  {}\n", case.receipt_id);
+    let pasted = format!("  {}\n", case.receipt_id());
     assert_eq!(case.compare_receipt(&pasted), Comparison::Matched);
 }
 
@@ -129,7 +127,8 @@ fn every_comparison_is_a_savable_change_of_the_case() {
     assert_eq!(case.revision(), 0);
     case.compare_receipt("otra referencia");
     assert_eq!(case.revision(), 1);
-    case.compare_receipt(&case.receipt_id.clone());
+    let own = case.receipt_id().to_owned();
+    case.compare_receipt(&own);
     assert_eq!(case.revision(), 2);
 }
 

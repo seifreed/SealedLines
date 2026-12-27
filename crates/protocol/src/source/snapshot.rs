@@ -4,8 +4,8 @@ use super::{LOG_TARGET, Signer, SourceCase, label_is_valid, public_key};
 use crate::{
     DeliveryKind, Envelope, Error, FrozenLine, Operation,
     document::{
-        Document, PublicKey, delivery_claims, read_compact, read_delivery, read_document,
-        read_receipt, request_envelope, stored_text,
+        PublicKey, delivery_claims, read_compact, read_delivery, read_receipt, request_envelope,
+        stored_text,
     },
     format,
     limits::{FIRST_FORMAT_VERSION, REQUEST_FORMAT_VERSION},
@@ -242,8 +242,11 @@ fn signed_lines(
     let mut disclosed = read_delivery(structural.as_bytes())
         .map_err(|e| restore_failed("structure", e))?
         .disclosed;
-    disclosed.sort_by_key(|(position, _)| *position);
-    Ok(disclosed.into_iter().map(|(_, line)| line).collect())
+    disclosed.sort_by_key(|disclosed| disclosed.position);
+    Ok(disclosed
+        .into_iter()
+        .map(|disclosed| disclosed.line)
+        .collect())
 }
 
 /// Entrega inicial guardada y las posiciones que expuso.
@@ -327,8 +330,7 @@ fn check_history(history: &BTreeMap<String, u16>, receipt: &Receipt) -> Result<(
             return Err(restore_failed("history", Error::RequestMismatch));
         }
         let request = request_envelope(REQUEST_FORMAT_VERSION, &receipt.id, id, *slot).to_string();
-        read_document(Document::Envelope, request.as_bytes())
-            .map_err(|e| restore_failed("history", e))?;
+        Envelope::read(request.as_bytes()).map_err(|e| restore_failed("history", e))?;
     }
     Ok(())
 }

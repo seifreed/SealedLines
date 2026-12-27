@@ -98,10 +98,7 @@ fn with_receipt_signed_by(grant: &[u8], inner: &SourceCase, outer: &SourceCase) 
     let (receipt, disclosures) = presentation.split_once('~').unwrap();
     let (_, receipt) = read_compact(receipt).unwrap();
     let receipt: Value = serde_json::from_slice(&receipt).unwrap();
-    let receipt = inner
-        .signer
-        .sign_jwt(&json!({"typ": RECEIPT_TYPE}), &receipt)
-        .unwrap();
+    let receipt = sign_as(inner, RECEIPT_TYPE, &receipt);
     delivery["receiptId"] = Sha256Hasher.hash_b64(receipt.as_bytes()).into();
     delivery["presentation"] = format!("{receipt}~{disclosures}").into();
     resigned(&mut envelope, &delivery, outer)
@@ -109,16 +106,22 @@ fn with_receipt_signed_by(grant: &[u8], inner: &SourceCase, outer: &SourceCase) 
 
 /// El sobre con su entrega firmada por `signer`.
 fn resigned(envelope: &mut Value, delivery: &Value, signer: &SourceCase) -> Vec<u8> {
-    envelope["delivery"] = signer
-        .signer
-        .sign_jwt(&json!({"typ": DELIVERY_TYPE}), delivery)
-        .unwrap()
-        .into();
+    envelope["delivery"] = sign_as(signer, DELIVERY_TYPE, delivery).into();
     serde_json::to_vec(&envelope).unwrap()
 }
 
 fn text(file: &[u8]) -> Value {
     String::from_utf8(file.to_vec()).unwrap().into()
+}
+
+/// La única ampliación que la fuente guarda: su petición y sus bytes, por
+/// las vías públicas de la instantánea y de «exportar otra vez».
+fn only_grant(source: &SourceCase) -> (String, Vec<u8>) {
+    let grants = stored(source)["grants"].clone();
+    let ids: Vec<&String> = grants.as_object().unwrap().keys().collect();
+    assert_eq!(ids.len(), 1);
+    let bytes = source.retry_export(Some(ids[0])).unwrap().to_vec();
+    (ids[0].clone(), bytes)
 }
 
 /// Una ampliación guardada cuyo recibo no es el ya comprobado no se da por
@@ -129,8 +132,8 @@ fn text(file: &[u8]) -> Value {
 fn stored_grant_with_a_receipt_that_is_not_the_checked_one_is_checked_whole() {
     let (source, viewer) = exchanged(1);
     let (stranger, _) = exchanged(0);
-    let id = source.grants.keys().next().unwrap().clone();
-    let forged = with_receipt_signed_by(&source.grants[&id], &stranger, &source);
+    let (id, grant) = only_grant(&source);
+    let forged = with_receipt_signed_by(&grant, &stranger, &source);
     let bytes = damaged(&source, |s| s["grants"][&id] = text(&forged));
     assert_restore_fails(&bytes, "grant_verify", Error::Signature);
 
@@ -157,8 +160,8 @@ fn stored_grant_with_a_receipt_that_is_not_the_checked_one_is_checked_whole() {
 fn stored_receipt_checked_with_one_key_is_checked_again_with_another() {
     let (source, _) = exchanged(1);
     let (stranger, _) = exchanged(0);
-    let id = source.grants.keys().next().unwrap().clone();
-    let mut envelope: Value = serde_json::from_slice(&source.grants[&id]).unwrap();
+    let (id, grant) = only_grant(&source);
+    let mut envelope: Value = serde_json::from_slice(&grant).unwrap();
     let (_, payload) = read_compact(envelope["delivery"].as_str().unwrap()).unwrap();
     let delivery: Value = serde_json::from_slice(&payload).unwrap();
     let grant = resigned(&mut envelope, &delivery, &stranger);

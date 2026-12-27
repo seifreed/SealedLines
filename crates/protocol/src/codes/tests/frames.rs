@@ -213,6 +213,25 @@ fn qr06_frame_of_an_unknown_version_has_its_stable_code() {
 
 /// De una imagen con varios códigos rechazados consta el primero, no el
 /// último que se leyó.
+/// La versión se mira antes que el resto de la cabecera: una trama de otra
+/// versión no tiene por qué traer los campos de esta, y se dice que es de
+/// otra versión aunque no llegue ni a tenerlos.
+#[test]
+fn qr06_frame_of_an_unknown_version_is_named_before_reading_its_fields() {
+    let future = FRAME_VERSION + 1;
+    for cut_short in [vec![b'S', b'L', future], vec![b'S', b'L', future, 0, 1, 0]] {
+        assert!(cut_short.len() < HEADER);
+        let mut assembler = Assembler::new();
+        assert_eq!(assembler.push(&cut_short), Err(CodeError::Version));
+    }
+    // De esta versión y cortada igual, es una trama que no lo es.
+    let mut assembler = Assembler::new();
+    assert_eq!(
+        assembler.push(&[b'S', b'L', FRAME_VERSION]),
+        Err(CodeError::Frame)
+    );
+}
+
 #[test]
 fn qr06_image_with_several_rejected_codes_reports_the_first() {
     let mut future = split(&sample(CHUNK)).unwrap().remove(0);

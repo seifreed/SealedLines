@@ -262,13 +262,12 @@ fn stored_grant_of_a_cancelled_request_fails_the_restore() {
 #[test]
 fn stored_request_for_the_last_position_of_the_receipt_is_restored() {
     let mut case = ViewerCase::open(verify_initial(INITIAL_V2).unwrap());
-    let last = case.total;
+    let last = u16::try_from(case.visible_lines().len()).unwrap();
+    assert_eq!(last, 16);
     case.make_request(last, &mut TestEntropy).unwrap();
     let restored = ViewerCase::restore(&case.snapshot().unwrap()).unwrap();
-    assert_eq!(
-        restored.pending.values().copied().collect::<Vec<_>>(),
-        [last]
-    );
+    assert_eq!(restored.request_states(), [(last, RequestState::Pending)]);
+    assert_eq!(restored.request_id(last), case.request_id(last));
 }
 
 /// La revisión guardada se restaura tal cual: es la que el almacén compara
@@ -296,7 +295,8 @@ fn stored_comparison_is_restored_as_it_was_left() {
     assert_eq!(restored(&case), Comparison::Pending);
     case.compare_receipt("otra referencia");
     assert_eq!(restored(&case), Comparison::Mismatch);
-    case.compare_receipt(&case.receipt_id.clone());
+    let own = case.receipt_id().to_owned();
+    case.compare_receipt(&own);
     assert_eq!(restored(&case), Comparison::Matched);
 }
 
@@ -310,8 +310,67 @@ fn stored_comparison_keeps_its_published_codes() {
     };
     let mut case = case();
     assert_eq!(stored(&case), 0);
-    case.compare_receipt(&case.receipt_id.clone());
+    let own = case.receipt_id().to_owned();
+    case.compare_receipt(&own);
     assert_eq!(stored(&case), 1);
     case.compare_receipt("otra referencia");
     assert_eq!(stored(&case), 2);
+}
+
+/// Con dos daños a la vez, el fallo de integridad es el del paso que se
+/// comprueba antes: la entrega inicial, las peticiones, las entregas, la
+/// revisión y el cotejo, en ese orden.
+#[test]
+fn stored_case_damaged_twice_fails_at_the_step_that_is_checked_first() {
+    let snapshot: Value = serde_json::from_slice(&stored_case()).unwrap();
+    type Damage = (&'static str, &'static str, fn(&mut Value));
+    let damages: [Damage; 5] = [
+        ("initial_verify", "PROTO_SIGNATURE", |s| {
+            s["initial"] = String::from_utf8(tampered()).unwrap().into();
+        }),
+        ("request_binding", "PROTO_REQUEST_MISMATCH", |s| {
+            s["requests"][0][0] = 1.into();
+        }),
+        ("delivery", "PROTO_REQUEST_MISMATCH", |s| {
+            s["deliveries"] = serde_json::json!([String::from_utf8(GRANT.to_vec()).unwrap()]);
+        }),
+        ("revision", "PROTO_PROFILE", |s| {
+            s["revision"] = u64::MAX.into()
+        }),
+        ("comparison", "PROTO_PROFILE", |s| {
+            s["comparison"] = 7.into()
+        }),
+    ];
+    for (at, (step, code, first)) in damages.iter().enumerate() {
+        for (later_step, _, later) in damages.iter().skip(at + 1) {
+            let mut damaged = snapshot.clone();
+            first(&mut damaged);
+            later(&mut damaged);
+            let bytes = serde_json::to_vec(&damaged).unwrap();
+            let (result, events) = capture(|| ViewerCase::restore(&bytes).map(|_| ()));
+            let pair = format!("{step} y {later_step}");
+            assert_eq!(result.unwrap_err().code(), *code, "{pair}");
+            let failed = named(&events, "case.restore_failed");
+            assert_eq!(failed.len(), 1, "{pair}");
+            assert_eq!(failed[0]["step"], *step, "{pair}");
+        }
+    }
+}
+
+/// Una petición guardada que no es de donde está se rechaza por eso antes
+/// de mirar si su identificador se repite.
+#[test]
+fn stored_request_out_of_place_is_named_before_its_identifier_is_compared() {
+    let mut first: Value = serde_json::from_slice(REQUEST).unwrap();
+    first["slot"] = 1.into();
+    let first = serde_json::to_vec(&first).unwrap();
+    // La segunda comparte identificador con la primera y, además, se guarda
+    // bajo una posición que no es la que pide.
+    let requests = serde_json::json!([[1, text(&first), true], [3, text(REQUEST), true]]);
+    let stored = stored_with(&requests, &[]);
+    assert_restore_fails_with_one_integrity_event(
+        &stored,
+        "request_binding",
+        "PROTO_REQUEST_MISMATCH",
+    );
 }

@@ -5,7 +5,7 @@ use super::*;
 use crate::test_support::TestEntropy;
 
 /// Identificador de petición con la forma del formato, sin azar.
-const OTHER_REQUEST: &str = "00000000-0000-4000-8000-000000000002";
+pub(super) const OTHER_REQUEST: &str = "00000000-0000-4000-8000-000000000002";
 
 /// Fuente de tres mensajes con la entrega inicial del 3 y una ampliación del
 /// 2, el identificador de esa petición y su ampliación.
@@ -16,7 +16,7 @@ pub(super) fn granted_source() -> (SourceCase, String, Vec<u8>) {
     (source, request_id(&request), grant)
 }
 
-fn text(file: &[u8]) -> Value {
+pub(super) fn text(file: &[u8]) -> Value {
     String::from_utf8(file.to_vec()).unwrap().into()
 }
 
@@ -46,7 +46,7 @@ pub(super) fn assert_restore_fails(bytes: &[u8], step: &str, error: Error) {
 
 /// Ampliación de `grant` con el recibo firmado de nuevo por la misma clave
 /// tras cambiarle el emisor: firmas válidas, pero es otro recibo.
-fn grant_of_another_receipt(source: &SourceCase, grant: &[u8]) -> Vec<u8> {
+pub(super) fn grant_of_another_receipt(source: &SourceCase, grant: &[u8]) -> Vec<u8> {
     let mut envelope: Value = serde_json::from_slice(grant).unwrap();
     let (_, payload) = read_compact(envelope["delivery"].as_str().unwrap()).unwrap();
     let mut delivery: Value = serde_json::from_slice(&payload).unwrap();
@@ -55,24 +55,24 @@ fn grant_of_another_receipt(source: &SourceCase, grant: &[u8]) -> Vec<u8> {
     let (_, bytes) = read_compact(receipt_jws).unwrap();
     let mut receipt: Value = serde_json::from_slice(&bytes).unwrap();
     receipt["iss"] = format!("urn:uuid:{OTHER_REQUEST}").into();
-    let receipt = source
-        .signer
-        .sign_jwt(&json!({"typ":"sealedlines+sd-jwt"}), &receipt)
-        .unwrap();
+    let receipt = sign_as(source, "sealedlines+sd-jwt", &receipt);
     delivery["receiptId"] = Sha256Hasher.hash_b64(receipt.as_bytes()).into();
     delivery["presentation"] = format!("{receipt}~{disclosures}").into();
-    envelope["delivery"] = source
-        .signer
-        .sign_jwt(&json!({"typ":"sealedlines-delivery+jwt"}), &delivery)
-        .unwrap()
-        .into();
+    envelope["delivery"] = sign_as(source, "sealedlines-delivery+jwt", &delivery).into();
     serde_json::to_vec(&envelope).unwrap()
 }
 
 #[test]
 fn stored_grant_that_exposes_a_position_twice_is_rejected() {
-    let (source, _, _) = granted_source();
-    let again = source.delivery(&[2], Some(OTHER_REQUEST)).unwrap();
+    let (source, _, grant) = granted_source();
+    // La misma ampliación, firmada de nuevo por la clave del expediente
+    // como respuesta a otra petición: la posición 2 quedaría expuesta dos
+    // veces.
+    let mut envelope: Value = serde_json::from_slice(&grant).unwrap();
+    let (mut delivery, _) = signed(&grant);
+    delivery["requestId"] = OTHER_REQUEST.into();
+    envelope["delivery"] = sign_as(&source, "sealedlines-delivery+jwt", &delivery).into();
+    let again = serde_json::to_vec(&envelope).unwrap();
     let bytes = damaged(&source, |s| {
         s["grants"][OTHER_REQUEST] = text(&again);
         s["request_history"][OTHER_REQUEST] = 2.into();
@@ -91,13 +91,11 @@ fn stored_grant_that_is_another_kind_of_envelope_is_rejected() {
 #[test]
 fn stored_grant_whose_signed_content_is_not_a_delivery_is_rejected() {
     let (source, id, _) = granted_source();
-    let empty = source
-        .signer
-        .sign_jwt(
-            &json!({"typ":"sealedlines-delivery+jwt"}),
-            &json!({"v":1,"kind":"grant"}),
-        )
-        .unwrap();
+    let empty = sign_as(
+        &source,
+        "sealedlines-delivery+jwt",
+        &json!({"v":1,"kind":"grant"}),
+    );
     let envelope = serde_json::to_vec(&json!({"v":1,"kind":"grant","delivery":empty})).unwrap();
     let bytes = damaged(&source, |s| s["grants"][&id] = text(&envelope));
     assert_restore_fails(&bytes, "grant_payload", Error::Format);
@@ -117,7 +115,9 @@ fn stored_grant_filed_under_another_request_is_rejected() {
 fn stored_grant_signed_with_another_key_is_rejected() {
     let (source, id, _) = granted_source();
     let (stranger, _, _) = delivered(3, &[3]);
-    let foreign = stranger.delivery(&[2], Some(&id)).unwrap();
+    // La ampliación de otro expediente para esta misma petición no sale por
+    // la vía pública, que no deja elegir el identificador: se firma aparte.
+    let foreign = signed_delivery(&stranger, &[2], Some(&id));
     let bytes = damaged(&source, |s| s["grants"][&id] = text(&foreign));
     assert_restore_fails(&bytes, "grant_verify", Error::Signature);
 }
@@ -148,7 +148,7 @@ fn stored_denial_of_a_position_the_receipt_does_not_have_is_rejected() {
     }
     let bytes = damaged(&source, |s| s["denied"] = json!([1, 3]));
     let restored = SourceCase::restore(&bytes).unwrap();
-    assert_eq!(restored.denied, BTreeSet::from([1, 3]));
+    assert_eq!(stored(&restored)["denied"], json!([1, 3]));
 }
 
 /// El historial admite hasta la última posición del recibo, esta incluida.
@@ -157,5 +157,5 @@ fn stored_history_of_the_last_position_of_the_receipt_is_restored() {
     let (source, _, _) = granted_source();
     let bytes = damaged(&source, |s| s["request_history"][OTHER_REQUEST] = 3.into());
     let restored = SourceCase::restore(&bytes).unwrap();
-    assert_eq!(restored.request_history.get(OTHER_REQUEST), Some(&3));
+    assert_eq!(stored(&restored)["request_history"][OTHER_REQUEST], 3);
 }

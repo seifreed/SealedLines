@@ -17,7 +17,6 @@ import android.text.Selection;
 import android.text.Spannable;
 import android.text.Spanned;
 import android.text.style.BackgroundColorSpan;
-import android.view.KeyEvent;
 import android.view.Surface;
 import android.view.View;
 import android.view.ViewGroup;
@@ -235,7 +234,7 @@ public class MainActivityTest {
         TextView text = (TextView) lineView(lines, 1, R.id.line_text);
         ClipboardManager clipboard = device.application.getSystemService(ClipboardManager.class);
         // El portapapeles solo se deja leer a la aplicación que tiene el foco.
-        device.await("la ventana no llegó a tener el foco", text::hasWindowFocus);
+        device.awaitFocus();
         try {
             boolean copied =
                     device.onMain(
@@ -270,7 +269,7 @@ public class MainActivityTest {
         ViewGroup lines = openMarked();
         TextView text = (TextView) lineView(lines, 1, R.id.line_text);
         ClipboardManager clipboard = device.application.getSystemService(ClipboardManager.class);
-        device.await("la ventana no llegó a tener el foco", text::hasWindowFocus);
+        device.awaitFocus();
         device.onMain(
                 () -> {
                     clipboard.clearPrimaryClip();
@@ -456,6 +455,29 @@ public class MainActivityTest {
         device.awaitText(R.id.compare_status, device.string(R.string.compare_matched));
     }
 
+    /**
+     * Auditoría 16: solo «Hecho» coteja. Otra acción del teclado no la atiende
+     * la aplicación, y el campo la trata como un salto de línea que no hace
+     * nada.
+     */
+    @Test
+    public void anotherKeyboardActionDoesNotCompare() {
+        openInitial();
+        device.type(R.id.reference_input, RECEIPT_ID);
+
+        device.instrumentation.runOnMainSync(
+                () ->
+                        device.activity()
+                                .<TextView>findViewById(R.id.reference_input)
+                                .onEditorAction(EditorInfo.IME_ACTION_GO));
+
+        device.never(
+                "una acción del teclado que no es «Hecho» cotejó la referencia",
+                QUIET_MILLIS,
+                () -> device.activity().findViewById(R.id.compare_status).isShown());
+        assertEquals(RECEIPT_ID, device.text(R.id.reference_input));
+    }
+
     @Test
     public void correctingTheReferenceWithdrawsTheResultOfTheEarlierOne() {
         openInitial();
@@ -507,6 +529,11 @@ public class MainActivityTest {
 
         assertEquals("a medias", device.text(R.id.reference_input));
         assertFalse(device.visible(R.id.compare_status));
+        // Auditoría 16: la pantalla nueva deja el cursor al final de lo
+        // escrito, que es por donde la persona sigue escribiendo.
+        TextView input = device.activity().findViewById(R.id.reference_input);
+        assertEquals("a medias".length(), (int) device.onMain(input::getSelectionStart));
+        assertEquals("a medias".length(), (int) device.onMain(input::getSelectionEnd));
     }
 
     @Test
@@ -613,6 +640,36 @@ public class MainActivityTest {
                 () -> device.activity().findViewById(R.id.result).isShown());
     }
 
+    /**
+     * Auditoría 16: solo «ver» abre un documento. Un `Intent` explícito con
+     * otra acción, o sin ninguna, que traiga uno no abre nada. Abrir deja el
+     * aviso «Comprobando» en el acto: sin él, nada se abrió.
+     */
+    private void assertNotOpened(String action) {
+        device.hand(action, ForeignDocuments.example(INITIAL));
+
+        assertEquals(
+                "La acción debe llegar a la actividad tal como se envió",
+                action,
+                device.activity().getIntent().getAction());
+        assertTrue(device.visible(R.id.home));
+        assertFalse(device.visible(R.id.home_status));
+        device.never(
+                "un documento que no llegó como «Abrir con» se comprobó",
+                QUIET_MILLIS,
+                () -> device.activity().findViewById(R.id.result).isShown());
+    }
+
+    @Test
+    public void documentThatComesWithAnotherActionIsNotOpened() {
+        assertNotOpened(Intent.ACTION_EDIT);
+    }
+
+    @Test
+    public void documentThatComesWithoutAnActionIsNotOpened() {
+        assertNotOpened(null);
+    }
+
     @Test
     public void documentReplayedFromRecentsThatCanNoLongerBeReadIsNotAnError() {
         device.viewFromRecents(ForeignDocuments.missing());
@@ -688,7 +745,7 @@ public class MainActivityTest {
         openInitial();
         MainActivity activity = device.activity();
 
-        device.instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        device.back();
 
         device.awaitShown(R.id.home);
         assertSame(activity, device.activity());
@@ -700,7 +757,7 @@ public class MainActivityTest {
     public void backAtHomeIsLeftToTheSystemAndLeavesTheApp() {
         device.launch();
 
-        device.instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        device.back();
 
         device.awaitGone();
     }

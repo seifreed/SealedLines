@@ -12,7 +12,7 @@ use crate::{
     test_support::{FakeClock, MemoryStore},
 };
 use sealedlines_diagnostics::testing::{capture, named};
-use sealedlines_protocol::test_support::TestEntropy;
+use sealedlines_protocol::test_support::{TestEntropy, second_initial};
 use sealedlines_protocol::{
     Comparison, Decision, Error, FrozenLine, ImportResult, SourceCase,
     test_support::SystemTimed as _,
@@ -92,6 +92,32 @@ fn log_accepted_delivery_is_one_debug_event_with_its_result_and_size() {
     assert_eq!(detail.len(), 1);
     assert_eq!(detail[0]["result"], "applied");
     assert_eq!(detail[0]["bytes"], initial.len());
+}
+
+/// El archivo se lee como sobre una vez, al abrirlo, y quien lo acepta no
+/// vuelve a leerlo. Cada paso comprueba las firmas una vez: abrir, aceptar
+/// y, si el expediente ya existe, además la que hace restaurarlo.
+#[test]
+fn delivery_envelope_is_read_once_and_each_step_verifies_it_once() {
+    let bytes = initial_delivery();
+    let mut store = MemoryStore::new(Mode::Viewer);
+    let counted = |events: &[_]| {
+        let envelopes = named(events, "document.read")
+            .iter()
+            .filter(|event| event["kind"] == "envelope")
+            .count();
+        (envelopes, named(events, "signature.verified").len())
+    };
+    let (delivery, events) = capture(|| open_delivery(&store, &bytes));
+    assert_eq!(counted(&events), (1, 1));
+    let (accepted, events) = capture(|| accept_delivery(&mut store, &delivery));
+    assert_eq!(accepted.unwrap().result, ImportResult::Applied);
+    assert_eq!(counted(&events), (0, 1));
+    // Ya existe: restaurarlo lee y comprueba el sobre guardado, y la
+    // entrega que llega se comprueba una vez, no dos.
+    let (accepted, events) = capture(|| accept_delivery(&mut store, &delivery));
+    assert_eq!(accepted.unwrap().result, ImportResult::AlreadyApplied);
+    assert_eq!(counted(&events), (1, 2));
 }
 
 #[test]
@@ -223,4 +249,25 @@ fn exchange_grant_for_a_case_the_viewer_does_not_keep_is_an_unknown_receipt() {
         opened(&elsewhere, &grant).err(),
         Some(AppError::Protocol(Error::UnknownReceipt))
     );
+}
+
+/// Otra entrega inicial del mismo recibo, bien firmada, no es la que abrió
+/// el expediente: se rechaza y el expediente queda como estaba.
+#[test]
+fn delivery_second_initial_of_the_same_receipt_is_a_conflict() {
+    let (source, bytes) = issued_initial();
+    let mut store = MemoryStore::new(Mode::Viewer);
+    let (_, revealed) = open_and_accept(&mut store, &bytes);
+    let positions = [source.position_of(1), source.position_of(3)];
+    let second = second_initial(&source, &positions).unwrap();
+    let delivery = open_delivery(&store, &second);
+    let id = delivery.receipt_id().to_owned();
+    let before = store.load_viewer(&id).unwrap().snapshot().unwrap().to_vec();
+    assert_eq!(
+        accept_delivery(&mut store, &delivery).err(),
+        Some(AppError::Protocol(Error::ReceiptConflict))
+    );
+    let after = store.load_viewer(&id).unwrap();
+    assert_eq!(*after.snapshot().unwrap(), *before);
+    assert_eq!(revealed.len(), 1);
 }

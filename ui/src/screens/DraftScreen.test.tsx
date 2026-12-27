@@ -120,3 +120,29 @@ it("F03: la etiqueta admite 64 caracteres contados como el núcleo, no 64 unidad
     ]),
   );
 });
+
+it("F03: las posiciones elegidas viajan en orden numérico, también con dos cifras", async () => {
+  const { user } = await show(
+    openView(
+      {
+        type: "draft",
+        lines: [9, 10, 11].map((position) =>
+          revealed(position, "A", `Texto ficticio ${String(position)}`),
+        ),
+      },
+      "source",
+    ),
+  );
+  await screen.findByText("Vas a compartir 0 de 3 mensajes.");
+  await user.click(screen.getByLabelText("Compartir mensaje 10"));
+  await user.click(screen.getByLabelText("Compartir mensaje 09"));
+  await user.click(screen.getByLabelText("Compartir mensaje 11"));
+  await user.click(
+    screen.getByRole("button", { name: "Ver como destinatario" }),
+  );
+  await waitFor(() =>
+    expect(sent("preview_initial")).toEqual([
+      { type: "preview_initial", label: "", slots: [9, 10, 11] },
+    ]),
+  );
+});

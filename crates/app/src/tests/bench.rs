@@ -128,10 +128,17 @@ impl<C, R> Resolved<R> for Result<Outcome<C, R>, AppError> {
         self.map(|outcome| outcome.result)
     }
 }
+/// Recibo de la entrega inicial que quedó pendiente: lo es de esa salida y
+/// de ninguna otra.
 pub(super) fn pending_id(result: ExportResult) -> String {
-    let ExportResult::Pending { receipt_id, .. } = result else {
+    let ExportResult::Pending {
+        receipt_id,
+        operation_id,
+    } = result
+    else {
         panic!("La salida debe quedar pendiente: {result:?}");
     };
+    assert_eq!(operation_id, OperationId::initial());
     receipt_id
 }
 /// La salida inicial de un expediente, escrita o no.

@@ -7,9 +7,11 @@ export type Panel = "panic" | "duress";
 
 /**
  * Diálogos abiertos: una confirmación pendiente o un panel de protección.
- * Ninguno sobrevive a un cambio de pantalla.
+ * Ninguno sobrevive a un cambio de pantalla ni a un cambio de bloqueo: lo que
+ * se preguntaba o se escribía era de la vista anterior. Es el único sitio que
+ * los cierra por lo que proyecta el núcleo; quien los pinta no vuelve a mirar.
  */
-export function useDialogs(screen: Screen["type"]) {
+export function useDialogs(screen: Screen["type"], locked: boolean) {
   const { pending, ask, cancel } = useConfirm();
   const [panel, setPanel] = useState<Panel | null>(null);
   const closePanel = useCallback(() => {
@@ -20,9 +22,9 @@ export function useDialogs(screen: Screen["type"]) {
     setPanel(null);
   }, [cancel]);
   // Se cierran durante el propio render, antes de pintar la pantalla nueva.
-  const [shown, setShown] = useState(screen);
-  if (shown !== screen) {
-    setShown(screen);
+  const [shown, setShown] = useState({ screen, locked });
+  if (shown.screen !== screen || shown.locked !== locked) {
+    setShown({ screen, locked });
     close();
   }
   return {

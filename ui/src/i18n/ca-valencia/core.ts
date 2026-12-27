@@ -37,7 +37,7 @@ const notices: Catalog["core"]["notices"] = {
   demo_tampered:
     "El verificador ha rebutjat la còpia modificada. Es conserva l'última lectura vàlida. Els canvis anteriors a la primera signatura queden fora d'esta comprovació",
   demo_granted:
-    "L'ampliació conserva el mateix rebut inicial. Només s'hi afegeix el {position}",
+    "L'ampliació conserva el mateix rebut inicial. Només s'hi afig el {position}",
   demo_denied:
     "Decisió local de la font: no s'ha creat cap resposta. El missatge {position} continua privat",
 };

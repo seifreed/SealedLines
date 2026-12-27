@@ -15,6 +15,7 @@ fn without_variables_there_is_no_file_log_and_seven_files_are_kept() {
     assert!(default.invalid.is_empty());
     assert_eq!(default.max_files, 7);
     assert_eq!(default.burst, 20, "eventos por punto de emisión y segundo");
+    assert_eq!(default.max_file_bytes, 67_108_864, "64 MiB por archivo");
 }
 
 /// Sin variables, el nivel, el formato y el entorno son los de la

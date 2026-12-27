@@ -1,6 +1,6 @@
 # 0044 · Los rechazos se miden por mutación, no por cobertura
 
-Fecha: 24 de diciembre de 2026. Corregida el 25 de diciembre de 2026, tras la undécima auditoría; otra vez ese mismo día, tras la duodécima; y el 26, tras la decimotercera: ver las tres «Corrección». Ese mismo día se cerró lo que la decimotercera dejaba abierto: ver «Cierre de la decimotercera auditoría», que tiene el resultado vigente. Después se corrigió el mensaje cuya revelación no cabe, con una medida parcial: ver la sección de ese nombre. Y después, la restauración repetida de un expediente (decisión 0049), con otra medida parcial: ver «Una restauración por paso y el recibo comprobado una vez».
+Fecha: 24 de diciembre de 2026. Corregida el 25 de diciembre de 2026, tras la undécima auditoría; otra vez ese mismo día, tras la duodécima; y el 26, tras la decimotercera: ver las tres «Corrección». Ese mismo día se cerró lo que la decimotercera dejaba abierto: ver «Cierre de la decimotercera auditoría», que tiene el resultado vigente. Después se corrigió el mensaje cuya revelación no cabe, con una medida parcial: ver la sección de ese nombre. Y después, la restauración repetida de un expediente (decisión 0049), con otra medida parcial: ver «Una restauración por paso y el recibo comprobado una vez». El 27 de diciembre se cerró la auditoría 14 del dominio, con dos operadores nuevos y una medida entera: ver «Cierre de la auditoría 14 del dominio», que tiene el resultado vigente.
 
 ## Contexto
 
@@ -10,15 +10,200 @@ El bloqueante: comprobaciones de integridad y rechazos que se podían **borrar**
 
 Es la cuarta auditoría seguida que encuentra rechazos sin prueba, cada vez con una técnica más fina: primero por lectura, después por líneas sin ejecutar, después por regiones, ahora por cláusulas. El patrón dice que el fallo no estaba en las listas, sino en el criterio de cierre: cada ronda cerraba lo que la técnica anterior sabía ver.
 
+## Cierre de la auditoría 14 del dominio
+
+Fecha: 27 de diciembre de 2026. La auditoría 14 del dominio (`protocol`, `app`, `qr` y `diagnostics`; solo lectura, sobre `f7b500d8`) no encontró defectos funcionales ni de seguridad. Dio 9 en arquitectura y 9 en código, con un bloqueante, tres menores de arquitectura, nueve de código y siete afirmaciones de documentos que no se sostenían. El resultado vigente de la medida es el de esta sección.
+
+### El bloqueante: dos formas de mutar que la medida no generaba
+
+De 44 mutaciones a mano sobrevivían diez. Ocho eran de dos formas que ninguno de los dieciocho operadores producía: **cambiar el orden de dos comprobaciones** y **cambiar un entero escrito dentro de una llamada** en una constante de módulo. Es el mismo patrón de las cinco auditorías anteriores: cada ronda cerraba lo que la técnica anterior sabía ver.
+
+La medida tiene ahora veinte operadores. Los dos nuevos:
+
+- **`order`**. Una comprobación es una sentencia que puede rechazar: un `if … { … return … }` sin `else`, una sentencia con un `?` (sea o no un `let`) y un `let … else { … return … }`. Dos son consecutivas si entre ellas solo hay `let` que no rechazan. Para cada comprobación A, con B la siguiente y C la que sigue a B, se generan: A detrás de B; B delante de A, si hay `let` entre las dos; y A detrás de C. No cruza una sentencia que no sea un `let`, y no reordena brazos de `match`, cadenas `else if` ni operandos de `&&` y `||`, que ya mutan `arm`, `cond` y `clause`.
+- **`callint`**. Cada entero literal que está entre paréntesis, corchetes o llaves en el valor de un `const` o de un `static`, y cada uno que es argumento de una llamada dentro de una función: más uno y menos uno, y por diez si es el argumento de un constructor de `Duration`.
+
+**Por qué `const` no bastaba.** «Cómo se mide ahora» decía que `const` mutaba cada literal entero «dentro de las funciones y en las constantes de módulo». En las constantes de módulo saltaba todo lo que hubiera entre paréntesis, corchetes o llaves, y no miraba los `static`: `Duration::from_secs(300)`, `Duration::from_secs(5)`, `Duration::from_secs(120)`, `Duration::from_secs(1)` y los cinco cubos de `BUCKETS` no se mutaron nunca. La cifra «`app`: 0 supervivientes» era cierta para lo generado, no para lo que la frase decía que se generaba. La frase queda corregida en su sitio.
+
+Las diez de la auditoría, cada una con su prueba por la entrada pública:
+
+| Mutación | Qué fija ahora | Prueba |
+|---|---|---|
+| `source/consent.rs`: consentimiento antes que frescura | Una vista caducada que además dejaría todo a la vista sin confirmarlo es una vista caducada | `expired_preview_without_the_consent_it_needs_is_stale_first` |
+| `viewer/verify.rs`: `receipt_id` después de la firma del recibo | Una entrega que nombra otro recibo lo es aunque la firma del que trae tampoco valga | `delivery_naming_another_receipt_is_a_conflict_before_its_receipt_signature` |
+| `viewer/verify.rs`: clase antes que versión | Otra versión y otra clase que su sobre: es de otra versión | `signed_delivery_of_another_version_and_kind_than_its_envelope_is_a_version_error` |
+| `app/session.rs`: `Same` después de probar la frase actual | Una frase de coacción igual a una actual que no abre es la misma frase, y la puerta no llega a probarla | `duress_phrase_equal_to_a_current_one_that_does_not_open_is_still_the_same_phrase` |
+| `app/session.rs`: política antes que confirmación | Al crear, una frase corta y sin repetir pide la repetición | `creating_with_a_weak_phrase_and_no_repetition_asks_for_the_confirmation_first` |
+| `app/codes.rs`: «ya consta este motivo» por «ya consta alguno» | El segundo motivo de rechazo de una lectura, distinto del primero, también consta | `second_reason_for_rejection_in_the_same_reading_is_noted_as_well` |
+| `app/demo.rs`: `!= Granted` por `== Delivered` | La etapa `Granted` lleva su ampliación: sin ella no hay nada que alterar, y la comparación desaparece | `demo_forgeries_are_only_checked_once_the_context_is_granted`, en las dos etapas anteriores |
+| `app/policy.rs`: `CLOCK_SLACK` 4, 6 y 50 s | Los tres plazos con su número y su borde al nanosegundo: 300 s, 5 s y 120 s | `published_limits_of_the_session_policy_are_the_written_ones` |
+| `diagnostics/lib.rs`: contadores intercambiados en `log.incomplete` | Las cuatro pérdidas, con cuatro cifras distintas, cada una bajo su nombre | `log_closing_an_incomplete_registry_says_each_loss_with_its_own_count` |
+
+`PREVIEW_LIFETIME` se afirma además con su número en las pruebas de la vista previa del dominio (`LIFETIME` en `source/tests/consent.rs`), que antes lo tomaban de la constante que comprobaban.
+
+**Lo que encontró `order` en el resto del dominio.** La medida previa de los dos operadores sobre el código ya corregido (`e1611809`, 344 mutantes) dejó 80 supervivientes de `order` y ninguno de `callint`. Ninguno era de las diez de la auditoría: eran las demás parejas de comprobaciones del dominio. Se cerraron por lo que eran:
+
+- *Canalizaciones de comprobaciones con un paso cada una.* Restaurar un expediente de emisión comprueba una cosa detrás de otra, y cada una deja su paso en `case.restore_failed`. Una tabla de veinte daños, en el orden en que se comprueban, aplica cada uno con cada uno de los posteriores y exige el paso del primero (`source/tests/restore_order.rs`: `stored_case_damaged_twice_fails_at_the_step_that_is_checked_first`, más tres pruebas para los órdenes de dentro de una ampliación y del historial). Lo mismo, con cinco pasos, para el expediente de lectura (`viewer/tests/log_restore.rs`).
+- *Verificación.* La clase antes que el recibo y sus revelaciones, y la versión del recibo antes de resolver sus revelaciones (`viewer/tests/forged.rs`).
+- *Documentos.* En una entrega: el orden de las posiciones, el identificador del recibo y el tamaño del recibo. En una revelación: el tamaño del texto antes que su contenido. En un JWS compacto: cabecera, contenido y firma (`document/tests/delivery.rs` y `shape.rs`).
+- *Importador.* El tamaño de la entrada antes que su codificación, el carácter nulo antes que el retorno de carro, y el orden de fecha antes que el tramo (`transcript/tests/limits.rs` y `ranges.rs`).
+- *Peticiones.* De quién es la petición antes que lo que pide; el cotejo en discrepancia antes que nada de la posición; y repetir una petición no pide azar (`source/tests/requests.rs`, `viewer/tests/guards.rs`).
+- *Tramas.* La versión antes que el resto de la cabecera (`codes/tests/frames.rs`).
+- *Aplicación.* Los rechazos de la frase de coacción, en su orden; la salida reservada y su expediente, en el suyo; el dibujante antes que la lectura del sobre; la página pedida antes que la siguiente; y la conversación importada antes que la página (`app/src/tests/session/duress.rs`, `reserved.rs`, `cases.rs`, `drafting/review_page.rs`).
+- *Registro.* Cerrar lo que no es una operación no gasta el límite de ráfaga de nadie (`sealedlines_burst.rs`).
+
+Los que quedan son equivalentes y van uno a uno en «Supervivientes».
+
+### Un criterio para lo que no puede ocurrir
+
+El menor 5 y el punto abierto (b) decían lo mismo: había ramas de error que ninguna entrada alcanza, y se conservaban o se retiraban sin un criterio común. El criterio, que vale para los cuatro crates:
+
+1. **Lo que el esquema, un tipo o una comprobación anterior del propio código ya impide no se comprueba otra vez.** Se quita la rama, y la regla se prueba donde se aplica, por la entrada pública.
+2. **Lo que solo puede fallar porque una biblioteca ajena devuelve un resultado se conserva, sin prueba inventada y declarado.** Es la lista de «Pasos sin ejecutar», abajo.
+3. **Extraer un campo de un JSON que ya pasó su esquema es conversión a tipo, no una regla.** El `ok_or(Error::Format)` de cada lector de `document` es la única forma de escribirla sin `unwrap`, que el proyecto prohíbe en producción. Se conserva; no tiene prueba propia, porque no hay entrada que la ejecute, y los mutantes de `order` entre dos de ellas son equivalentes.
+
+Con el criterio 1 se retira:
+
+- **Las tres defensas que el esquema ya impone.** El tamaño de la presentación (`document/delivery.rs`; el esquema la limita a 8 388 608 caracteres de un alfabeto de un byte), la posición repetida (`uniqueItems`; el lector comprueba el orden, y `<` pasa a `is_sorted`) y la sal de menos de dieciséis bytes (el esquema exige de 22 a 86 caracteres de base64url). Sus pruebas llamaban al lector con un valor que no había pasado el esquema; ahora leen el documento (`delivery_with_a_repeated_position_or_a_presentation_above_its_limit_breaks_its_schema`, `disclosure_salt_outside_sixteen_to_sixty_four_bytes_breaks_its_schema`). Desaparecen `PRESENTATION_LIMIT` y `SALT_MIN_BYTES`: el número vive en el esquema.
+- **La copia alterada de ensayo** (`document/altered.rs`) parte de la entrega ya leída con su tipo (`Delivery.disclosed`, que ahora lleva la sal) y no vuelve a interpretar JSON: sus siete ramas de error no existen. Cambia el texto de cada revelación, no solo el de la primera, que era lo que obligaba a preguntar si había una.
+- `SourceCase::delivery` ya no se llama desde ninguna prueba con una posición que el recibo no tiene; `valid_date` no vuelve a mirar el día y el año a cero, que rechaza la lectura de la cabecera (`fields_exist`), y sus dos pruebas, que eran la misma, son ahora una que lee archivos; `Document::validate` y sus brazos de recibo y revelación, que solo alcanzaban las pruebas, salen de producción (`read_document` es soporte de pruebas, con la característica `testing`).
+- Serializar la petición propia y la copia alterada ya no puede fallar (`to_string`); el autor de un registro que no es barrera se toma en la misma expresión que dice que no lo es (`transcript/range.rs`); la etapa `Granted` del ejemplo lleva su ampliación (`app/demo.rs`); las revelaciones de una entrega no se reordenan, porque van como el recibo las guarda, y lo afirma una prueba por la vía pública (`delivery_discloses_by_position`); y la gramática de cabecera no ancla un final que la lectura por líneas ya garantiza, con lo que desaparece la prueba que llamaba a `header_of` con dos líneas.
+
+**Pasos sin ejecutar** (criterio 2). Nada los ejecuta fallando y no se ha inventado una prueba: codificar la clave recién generada (`key_encoding`), firmar el recibo (`sd_jwt_issue`), reunir las revelaciones de una entrega (`presentation`), firmarla (`sign`), leer el sobre propio (`envelope`), la comprobación propia de una emisión y la de una entrega (`issuance.self_check_failed` y `delivery.self_check_failed`), `verify_jwt` con un JWS que no es el recibo comprobado (`viewer/verify.rs`), serializar la instantánea de un expediente (`serde_json::to_vec` en los dos `snapshot.rs`) y la línea de un evento (`render_json`). Y tres conversiones que el código anterior garantiza: los `try_from` de `codes/frame.rs::split` tras `check_size`, el `parse` de un grupo de cifras que la gramática limita a cuatro (`whatsapp.rs::number`) y el primer byte del separador de una fecha.
+
+### Arquitectura
+
+1. **Una regla del texto.** `line.rs` tiene las tres piezas: `has_unshowable` (nulo o retorno de carro), `text_shows` (algo que ver y nada de lo anterior) y `text_is_message` (se puede enseñar y cabe). La emisión y el importador usan la tercera, el lector de una revelación la segunda y el lector de Telegram la primera. `text_fits` deja de ser visible fuera del módulo.
+2. **El sobre se lee una vez.** `Envelope` guarda los bytes de los que se leyó y dice qué lleva (`carried`). Quien lo tiene no lo vuelve a leer: `ViewerCase::incorporate_envelope`, `verify_initial_envelope` y `SourceCase::preview_request`, que recibe la petición con su tipo (`&Requested`). El expediente de lectura dice si una entrega inicial ya verificada es la suya sin verificarla otra vez (`holds_initial`): aceptar una que ya estaba comprueba dos firmas, no cuatro. Lo afirma `delivery_envelope_is_read_once_and_each_step_verifies_it_once`. Las entradas por bytes (`incorporate`, `verify_initial`) siguen existiendo para quien solo tiene bytes.
+   Lo que no cambia, y se dice: el contenido de una entrega se lee una vez sin firma, para saber de qué expediente es (`Envelope::declared`), y otra al verificarla. Y aceptar una entrega la verifica de nuevo contra el expediente guardado, que es deliberado: lo aceptado es lo que se abrió, pero el almacén pudo cambiar.
+3. **Los cierres de operación pasan por el límite de ráfaga**, como cualquier evento de su punto de emisión. Ver «El registro».
+
+### El registro
+
+- **Ventana deslizante.** El límite era una ventana fija que empezaba con el primer evento: en un borde dejaba pasar casi el doble (nueve eventos en una décima con un límite de cinco). Ahora ningún intervalo de un segundo, empiece cuando empiece, admite más eventos de un punto que su límite (`no_second_admits_more_than_the_burst_wherever_it_starts`).
+- **Tope de bytes del archivo diario.** 64 MiB por archivo (`Config::max_file_bytes`). La línea que lo haría pasar de ahí no se escribe, ni entera ni a medias, y se cuenta en `capped_lines`. El tope es del archivo, no de cada arranque, y al cambiar el día vuelve entero. Pruebas: `sealedlines_cap.rs`, sobre el escritor, y `sealedlines_file_cap.rs`, con el registro instalado sobre una carpeta en la que el archivo de hoy ya existe.
+- **La cuenta de lo perdido es de cada registro.** No hay contadores globales al proceso: cada capa tiene su `Monitor`, y el guardián que devuelve `init` lo expone (`Guard::health`). Las pruebas afirman cifras exactas, sin `>=`, y ya no necesitan un binario propio.
+- **`sealedlines_messages.rs`** lee el código por sus piezas (nombres, textos y signos) y no por líneas y comillas: ve la comilla protegida antes del hueco, el texto crudo, `message=x`, `message` y `%message` abreviados, `"message" = x`, `span!`, `event!` y los otros dos signos de apertura, e ignora comentarios y textos que parecen una llamada. Sigue las macros propias que envuelven a una de registro (`operation_span!`) y mira sus llamadas. El suelo global de cien llamadas se sustituye por dos listas: las carpetas que registran, que deben aportar al menos una llamada cada una, y las que no; toda carpeta de código está en una de las dos.
+
+### Los demás menores
+
+- **Los dobles en memoria no son más permisivos que sus puertos.** `MemoryGate` anota todas las operaciones del puerto, también las que solo preguntan y las que fallan (`Prepare`, `Exists`, `Opens`, `GuardMatches`, `SetGuard`): «no pidió nada a la puerta» es un diario vacío. `MemoryStore` guarda la clase con la que se reserva cada salida, y una prueba la afirma para la entrega inicial, la petición y la ampliación. `MemoryFiles` modela el archivo que queda publicado y falla al confirmarse (`port_output_published_but_unconfirmed_stays_pending_and_keeps_its_name`).
+- **Pruebas que pasaban por otro motivo, que afirmaban de menos o que leían campos privados** (menores 8 y 9). Las dos de `claim_count` son una, con los dos lados y su motivo, y la posición repetida afirma el suyo (`digest`); la entrega de un expediente de la otra versión afirma lo que de verdad la rechaza (es otro recibo), y la que es del mismo recibo y declara otra versión tiene su prueba aparte (`grant_of_the_same_receipt_declaring_another_version_is_a_version_error`); el desplazamiento fijo se afirma con su valor (6); y las salidas pendientes o escritas de `app`, con su recibo y su identificador. Ninguna prueba lee ya un campo privado de un expediente ni llama a `SourceCase::delivery`: el material que la vía pública no deja pedir (la segunda entrega inicial de un mismo recibo, la ampliación con un identificador elegido) se firma aparte con lo que el expediente guarda en su instantánea (`signed_delivery` y `sign_as`, en `source/tests.rs`). Lo único que se mira por dentro son los nombres de los pasos sin ejecutar, que no tienen otra forma de verse.
+- **Rechazos sin evento.** `set_date_order(YearFirst)` deja `import.date_order_rejected` con `reason` `not_a_choice`; el que ya existía lleva `fixed_by_file`. Dibujar como códigos una salida reservada que no es un sobre deja `delivery.retry_mismatch` (`step` `document`), sin `mode`, que ahí no se conoce.
+
+### Afirmaciones que no se sostenían
+
+1. «`const`: cada literal entero […] en las constantes de módulo»: corregida arriba y en su sitio.
+2. «Cada uno se afirma con su número» (valores publicados): faltaban los cuatro plazos. Ya están.
+3. «Todas tenían la misma causa» y el menor 10 de la decimotercera dado por cerrado: quedaban `self_check.rs:119`, `valid_date` y los lectores llamados con valores que no pasan su esquema. Cerrados aquí.
+4. `viewer/verify.rs`, «el orden de las comprobaciones es parte del contrato»: dos órdenes no tenían prueba. Ahora `order` los genera todos.
+5. `docs/OBSERVABILIDAD.md`: el límite no alcanzaba a `operation.completed` y no acotaba el volumen. Corregido el código y la frase.
+6. «Cada documento se lee una vez a un tipo»: cierto como «se convierte a un tipo en un solo sitio». El sobre sí se lee ahora una vez; del contenido de la entrega se dice arriba lo que hay.
+7. El comentario de `padded_shape.rs` («es la única prueba que depende del azar»): corregido.
+
+### Cambios de comportamiento
+
+- Dejan de emitirse `request.rejected` con `reason` `document` y `kind`: la fuente recibe la petición ya leída. Lo que no es un sobre lo rechaza su lectura (`document.rejected`) y lo que no es una petición, quien abre el archivo (`exchange.kind_rejected`).
+- `import.date_order_rejected` lleva `reason`, y sale también cuando se pide el año primero. `delivery.retry_mismatch` sale al dibujar una salida reservada que no es un sobre.
+- `operation.completed` pasa por el límite de ráfaga: más de veinte operaciones del mismo punto en un segundo dejan veinte cierres, y el resto se cuenta y se anuncia.
+- El archivo diario deja de crecer a los 64 MiB. `log.incomplete` lleva `capped_lines`, campo nuevo de `SAFE_FIELDS` (es una cantidad).
+- `sealedlines_diagnostics::health()` desaparece: la cuenta la da el guardián de `init`.
+- La copia alterada de ensayo cambia el texto de todas las revelaciones de la entrega.
+- Una entrega con la presentación por encima de su tamaño, con una posición repetida o con una sal corta se rechaza como antes, por su esquema (`PROTO_FORMAT`, `reason` `schema`). Ningún archivo que antes se aceptaba deja de aceptarse, y al revés. Los ejemplos de `examples/interop*` no cambian.
+
+### La medida
+
+Guiones en `planning/mutacion/rustA17/` (local, fuera de Git, con su `LEEME.md`): los de la ronda anterior más los dos operadores. Una sola copia, con su carpeta de compilación, cuatro trabajos de compilación, `ulimit -f` de 4 GiB, plazo por mutante con su grupo de procesos y carpeta temporal propia que se borra en cada ejecución. Control negativo antes de cada tanda: las pruebas de los cuatro crates pasan sin mutar, también `diagnostics` en `--release`.
+
+**Los dos operadores nuevos, sobre los cuatro crates enteros** (commit `419e6e1c`, sin herencia: cada mutante se compiló y se ejecutó en esta ronda):
+
+| Operador | Generados | No compilan | Mueren | Sobreviven | Plazo |
+|---|---|---|---|---|---|
+| `order` | 312 (`protocol` 215, `app` 91, `diagnostics` 6) | 177 | 103 | 32 | 0 |
+| `callint` | 32 (`protocol` 13, `app` 6, `diagnostics` 13) | 0 | 32 | 0 | 0 |
+
+`qr` no tiene dos comprobaciones seguidas ni enteros dentro de llamadas: ninguno de los dos operadores genera nada en él. Los 177 que no compilan son intercambios en los que la segunda comprobación usa lo que la primera define. Los 32 supervivientes de `order` son equivalentes; van uno a uno abajo. Ningún mutante murió por plazo.
+
+**La medida entera, con los veinte operadores y `cargo-mutants`** (mismo commit, sin herencia). La máquina estuvo compartida con otras medidas y la carga llegó a 500 con dieciocho núcleos: se midió en cinco tandas en serie con la misma copia (`g17a` a `g17e` en el `LEEME.md`), no en una pasada. Cada mutante se midió una vez; ninguno quedó sin medir.
+
+| Crate | Generados | No compilan | Mueren | Sobreviven | Sin veredicto |
+|---|---|---|---|---|---|
+| `protocol` | 5370 | 1655 | 3640 | 75 | 0 |
+| `app` | 1670 | 703 | 963 | 4 | 0 |
+| `diagnostics` | 995 | 284 | 695 | 15 | 1 |
+| `qr` | 37 | 26 | 11 | 0 | 0 |
+| **Total** | **8072** | **2668** | **5309** | **94** | **1** |
+
+Ningún mutante murió por plazo. El «sin veredicto» es el mutante inviable de `diagnostics/config.rs:84` que ya constaba (sustituir la configuración por omisión entera por `Default::default()`, que se llama a sí misma).
+
+De los 94 supervivientes, 32 son los de `order` de arriba. De los otros 62:
+
+**Quince no eran equivalentes y se cerraron con una prueba después de la medida.** Tres eran comprobaciones que el cambio de esta ronda había dejado sin prueba, y dos de ellas son de seguridad:
+
+| Superviviente | Qué faltaba | Prueba |
+|---|---|---|
+| `viewer/mod.rs:245`: borrar `same_receipt` al incorporar una ampliación | Una ampliación de **otro recibo**, firmada por la misma clave y con el identificador de una petición pendiente, entraba. La única prueba del rechazo usaba una entrega inicial, que va por otro camino. No se alcanza con dos expedientes legítimos (cada uno tiene su clave), pero es la comprobación que lo impide | `grant_of_another_receipt_signed_by_the_same_key_is_a_conflict` |
+| `app/initial.rs:119`: borrar `holds_initial` | Al dejar de verificar dos veces, que la segunda entrega inicial de un mismo recibo se rechaza solo lo probaba `protocol`; en `app` se podía quitar la llamada | `delivery_second_initial_of_the_same_receipt_is_a_conflict`, con `test_support::second_initial` |
+| `transcript/markers.rs:183`: `split_once` por `rsplit_once` | El marcador se busca en la primera línea; ninguna prueba tenía un cuerpo de tres | `imp22_marker_on_the_first_line_is_a_barrier_however_many_follow` |
+| `diagnostics/cap.rs:83`, `:59` y `:50` (3) | El vaciado que no llegaba al archivo, y lo que ocupa el archivo de hoy al arrancar. `.date()` sobraba y se quitó | `flushing_reaches_the_file`, `file_of_today_counts_what_it_already_holds_and_nothing_if_it_is_not_there` |
+| `diagnostics/config.rs:51` (8) | El tope por omisión no tenía su número | `max_file_bytes == 67_108_864` en `without_variables_there_is_no_file_log_and_seven_files_are_kept` |
+| `diagnostics/tests.rs:9` (1) | Un campo que el ayudante de una prueba fijaba sin usarlo; se quitó | — |
+
+**Límite de la medida:** estas quince se cerraron sobre commits posteriores al medido y **no se ha repetido la medida entera**. Se comprobó a mano, aplicando la mutación y ejecutando las pruebas, que mueren las de `viewer/mod.rs`, `app/initial.rs`, `markers.rs`, las dos de `cap.rs` que siguen existiendo y dos de las ocho de `config.rs` (`*` por `+` y 64 por 63). Las pruebas añadidas después y `SourceCase::second_initial`, que solo existe con la característica `testing`, no se han mutado.
+
+**Cuarenta y siete son equivalentes o código sin ejecutar.** Cuarenta y uno ya constaban en esta decisión con el mismo motivo, en otras líneas: los seis `expecting`, `visit_unit` y `Cell::new(None)` de `document/strict.rs`; los tres búferes de `entropy.rs`; `len()` por `chars().count()` en `whatsapp.rs` (6), `telegram.rs:237`, `document/delivery.rs:57` y `:63`, `viewer/verify.rs:167` y `diagnostics/sanitize.rs:78` y `:89`; los cuatro de la gramática de `whatsapp.rs:14`; `markers.rs:175` y `:197`; `line.rs:99`; `document/compact.rs:39`; `diagnostics/lib.rs:189` (`lossy`); `viewer/verify.rs:351`; y los ocho de los eventos `issuance.self_check_failed` (`source/issue.rs:261`–`263`) y `delivery.self_check_failed` (`source/delivery.rs:90`–`92`), que son pasos sin ejecutar. Los seis nuevos:
+
+| Superviviente | Por qué |
+|---|---|
+| `source/mod.rs:51`: el valor de `JwtSigner::algorithm` (5: vacío, otro texto y tres recortes de `"ES256"`) | Equivalente, **comprobado en el código de la biblioteca**: `affinidi-sd-jwt` 0.2.4 solo usa ese valor para rellenar el `alg` de la cabecera que pasa a `sign_jwt` (`src/issuer.rs:120`), y el `sign_jwt` propio no lo lee: construye la cabecera con `Algorithm::ES256` y solo toma de la recibida el tipo. El método es obligatorio en el rasgo. |
+| `document/mod.rs:135`: el brazo `Header` de `read_document` con la expresión del brazo `Envelope` (1) | No es producción: `read_document` solo existe con la característica `testing`, y ninguna prueba lee por él una cabecera válida (las dos que lo usan con `Header` esperan un rechazo anterior). |
+
+### Supervivientes de `order`, uno a uno
+
+Líneas del commit `419e6e1c`. «A → B» es «la comprobación de la línea A pasa detrás de la que acaba en la línea B». Tres motivos, que se nombran en cada fila: **mismo rechazo** (las dos devuelven el mismo error y dejan el mismo evento, o ninguno), **excluyentes** (no hay entrada que falle las dos) y **conversión** (una de las dos es la extracción de un campo que el esquema ya exige, criterio 3: no puede fallar).
+
+| Dónde | Intercambios | Por qué es equivalente |
+|---|---|---|
+| `source/snapshot.rs` | 209 → 213 | Mismo rechazo: el desplazamiento y la forma del tramo fallan con el mismo error y el mismo paso (`span`). |
+| `viewer/verify.rs` | 236 → 237 | Mismo rechazo: las dos son `?` de un cierre que devuelve `None`. |
+| `app/session.rs` | 84 → 85 | Mismo rechazo: la política y la repetición rechazan con `create_refused(mode, VaultError::Phrase)`; `Phrase::new` no tiene otro error. |
+| `app/session.rs` | 239 → 240 | Mismo rechazo: `DuressError::Phrase` en las dos. |
+| `app/session.rs` | 243 → 246 | Excluyentes: si la frase nueva es igual a la actual, la actual ya cumple la política que la nueva cumplió dos líneas antes, y `Phrase::new(current)` no falla. (Con la puerta, que sí puede fallar, el intercambio muere: es la fila de la auditoría.) |
+| `document/delivery.rs` | 42 → 43, 42 → 46, 43 → 46 | Conversión y mismo rechazo: versión, clase y posiciones, las tres extracciones con `Error::Format`. |
+| `document/delivery.rs` | 43 → 50, 50 → 53, 54 → 55 | Conversión: la clase, el identificador del recibo y la presentación están y tienen su tipo tras el esquema; la otra comprobación de cada pareja (el orden de las posiciones, el tamaño del identificador) es la única que puede fallar. |
+| `document/disclosure.rs` | 30 → 31, 30 → 36, 31 → 36, 31 → 40 | Conversión: el esquema fija el nombre a `m001`–`m256` y la forma de la línea; de las cuatro parejas solo pueden fallar la sal (30) y el tamaño del texto (40), que no se cruzan entre sí en estos intercambios. El cruce sal–tamaño no es consecutivo; el de tamaño–contenido (40 → 43) muere. |
+| `document/receipt.rs` | 23 → 24 | Conversión y mismo rechazo: total y versión, `Error::Format`. |
+| `document/receipt.rs` | 24 → 26 | Conversión: la versión está tras el esquema. |
+| `document/receipt.rs` | 35 → 36 | Excluyentes: un resumen repetido es igual a uno anterior, que ya se decodificó bien en su vuelta; no puede estar a la vez mal codificado. |
+| `document/envelope.rs` | 61 → 62 | Conversión: la versión está tras el esquema. |
+| `transcript/whatsapp.rs` | 241 → 245 | Mismo rechazo: las dos devuelven «no es una cabecera» (`Ok(None)`). |
+| `transcript/whatsapp.rs` | 241 → 248, 310 → 317 | La otra no puede fallar: `read_date` y `number` solo fallan si un grupo de cifras no cabe en dieciséis bits, y la gramática los limita a cuatro (es uno de los pasos sin ejecutar). |
+| `transcript/whatsapp.rs` | 248 → 252 | Mismo rechazo: `Rejection::Date` en las dos. |
+| `transcript/whatsapp.rs` | 341 → 347 | Mismo rechazo y mismo valor: las dos rechazan con `Rejection::Date`; una hora de reloj de doce fuera de 1–12 se rechaza en cualquier orden, y la que está dentro queda igual convertida. |
+| `codes/frame.rs` | 61 → 63, 61 → 64, 63 → 64 | Mismo rechazo o la otra no puede fallar: tras `check_size`, las dos conversiones no fallan; y lo que no cabe en ellas es `TooLarge`, lo mismo que dice `check_size`. Un archivo vacío no hace fallar ninguna conversión. |
+| `source/consent.rs` | 155 → 158 | Excluyentes: una posición de relleno no lleva mensaje y nunca está a la vista. |
+| `transcript/telegram.rs` | 269 → 272 | Excluyentes: una lista no está vacía y por encima de su límite. |
+| `viewer/request.rs` | 64 → 67 | Excluyentes: solo hay líneas a la vista en posiciones del recibo. |
+| `viewer/mod.rs` | 245 → 246 | Excluyentes: una ampliación ya incorporada es de este recibo, o no se habría incorporado. |
+| `transcript/range.rs` | 121 → 122 | Mismo rechazo: las dos son `?` que devuelven `None`, y si hay un primer registro que puede entrar hay un último. |
+
+Son 32: 1 + 1 + 3 + 6 + 4 + 3 + 1 + 5 + 3 + 1 + 1 + 1 + 1 + 1.
+
+### Lo que no se ha comprobado
+
+- **Linux y Windows.** Todo se ejecutó en macOS (Apple Silicon). `scripts/windows-lint.sh` compila y analiza el espacio de trabajo para `x86_64-pc-windows-gnu`, sin ejecutar nada. El tope del archivo diario y la ventana deslizante no tienen código por plataforma.
+- **El tope con dos procesos a la vez sobre la misma carpeta.** Cada proceso cuenta lo que el archivo ocupaba al arrancar y lo que él escribe: dos procesos pueden sumar hasta dos veces el tope menos lo que hubiera, y N procesos, N veces. Nada impide abrir la aplicación dos veces; el archivo sigue acotado por el número de instancias, no deja de estarlo.
+- **El día del tope y el del nombre del archivo** los calculan el tope y `tracing-appender` por separado, los dos en UTC. No se ha forzado el cambio de día con el registro real; sí con el escritor y un reloj de prueba.
+
 ## Cierre de la decimotercera auditoría
 
 Fecha: 26 de diciembre de 2026. La corrección de abajo dejó tres cosas abiertas: el menor 10 a medias, las dos pruebas del menor 14 sin comprobar con mutación y una medida que heredaba 2679 mutantes de la ronda anterior. Aquí se cierran. El resultado vigente es el de esta sección.
 
 ### El menor 10: la verificación recibe documentos con tipo
 
-Las ramas que quedaban se probaban llamando a una función privada o forzando un campo porque ninguna entrada las alcanzaba. Todas tenían la misma causa. Un documento se leía, pasaba su esquema y seguía siendo JSON: quien lo recibía volvía a preguntar, campo a campo, si traía lo que el esquema ya exige. Cada pregunta era una rama con su nombre en el registro, y ninguna podía ejecutarse.
+Las ramas que quedaban se probaban llamando a una función privada o forzando un campo porque ninguna entrada las alcanzaba. Todas las de aquella lista tenían la misma causa. (No eran todas las que había: la auditoría 14 encontró tres más, con otras causas, que se cierran en «Un criterio para lo que no puede ocurrir».) Un documento se leía, pasaba su esquema y seguía siendo JSON: quien lo recibía volvía a preguntar, campo a campo, si traía lo que el esquema ya exige. Cada pregunta era una rama con su nombre en el registro, y ninguna podía ejecutarse.
 
-Ahora cada documento se lee una vez a un tipo, en el módulo `document`, y lo que el esquema exige deja de ser opcional para quien lo recibe:
+Ahora cada documento se convierte a un tipo en un solo sitio, el módulo `document`, y lo que el esquema exige deja de ser opcional para quien lo recibe. (Decía «se lee una vez»: no era cierto del sobre, que se leía de dos a cuatro veces por acción. Desde el cierre de la auditoría 14 sí lo es del sobre; del contenido de una entrega, ver allí «Arquitectura».)
 
 | Tipo | Qué trae siempre | Qué deja de poder ocurrir |
 |---|---|---|
@@ -558,7 +743,7 @@ Con dos guiones propios, fuera del repositorio, que no dependen de cómo ejecute
   - `clause`: cada operando de `||` y de `&&`, sustituido por su neutro. Es borrar la cláusula.
   - `cond`: la condición de cada `if`, forzada a verdadero y a falso, y la de cada `while`, a falso. Negarla no se mide aparte: una negación muere exactamente cuando muere alguna de las dos.
   - `stmt`: cada sentencia terminada en `;` que no sea una declaración, borrada. Son los rechazos (`return Err(…)`, `comprobar(…)?`), el registro y los cambios de estado.
-  - `const`: cada literal entero, más uno y menos uno, dentro de las funciones y en las constantes de módulo.
+  - `const`: cada literal entero, más uno y menos uno, dentro de las funciones y en las constantes de módulo. (Corregido tras la auditoría 14: en las constantes de módulo solo mutaba los literales que no estuvieran entre paréntesis, corchetes o llaves, y no miraba los `static`. Los plazos escritos como `Duration::from_secs(…)` y los cubos de `BUCKETS` no se mutaron hasta que existió `callint`.)
 - **Cómo se ejecuta.** Cada trabajador tiene su copia del árbol y su `target`, y cada mutante se enfrenta a las pruebas de su crate (`cargo test -p <crate> --lib --tests`). Hay dos modos:
   - *Uno a uno*: se escribe el mutante, se compila y se prueba. Si la salida de cargo no contiene `Compiling <crate>`, el resultado no vale y consta como `SINRECOMPILAR`. No ha habido ninguno.
   - *Por esquema*: todas las variantes de una función van en una sola compilación, cada una tras un interruptor que lee una variable de entorno, y las pruebas se ejecutan una vez por mutante: primero las del módulo del archivo y, si pasan, todas las del crate. Una variante que no compila se localiza por la línea del error, se retira y se repite; lo que no admite el esquema (constantes de módulo, funciones que devuelven `impl Trait`) pasa al modo uno a uno. Antes de medir, el binario sin ningún mutante activo debe pasar todas las pruebas.
@@ -624,7 +809,7 @@ Diecinueve. Ninguno decide un rechazo que una entrada pueda alcanzar.
 
 **Lo que encontró la mutación del alcance entero**, por lo que era:
 
-- *Valores publicados que solo se usaban por su nombre.* Los límites del formato, la versión y la disposición de la trama, la profundidad del JSON de Telegram, los códigos con que se guarda el cotejo, la página de la revisión y la de la lista, la política de la frase, el límite de ráfaga y el tamaño de un código del registro. Una prueba que escribe `LIMITE + 1` no nota que `LIMITE` cambie: ahora cada uno se afirma con su número.
+- *Valores publicados que solo se usaban por su nombre.* Los límites del formato, la versión y la disposición de la trama, la profundidad del JSON de Telegram, los códigos con que se guarda el cotejo, la página de la revisión y la de la lista, la política de la frase, el límite de ráfaga y el tamaño de un código del registro. Una prueba que escribe `LIMITE + 1` no nota que `LIMITE` cambie: ahora cada uno se afirma con su número. (No cada uno: los cuatro plazos, `IDLE_LIMIT`, `CLOCK_SLACK`, `PREVIEW_LIFETIME` y la ventana del límite de ráfaga, siguieron sin su número hasta el cierre de la auditoría 14.)
 - *Rechazos que solo se probaban detrás de otro.* La hora fuera de su reloj, el día de tres cifras y la coma de la cabecera se probaban en una segunda línea, que ya se rechazaba por no tener la forma de la primera. Los días de cada mes, el año uno y la fecha cuyo día y mes coinciden no se probaban.
 - *Estado que no se afirmaba.* Cada confirmación por separado, el aviso que consta una vez, la pregunta de fecha que sigue abierta tras responderla, la revisión de la sesión de una en una, la anterior de la segunda posición, la negativa que es de la posición pedida.
 - *Registro.* Nueve eventos de `app` no se afirmaban en `app`: la apertura pedida, la creación y el borrado rechazados, el borrado completado, la etiqueta ya usada, el archivo leído, la entrega inicial y la ampliación aceptadas, y el archivo que se escribe sin poder anotarlo. En `diagnostics`, el texto de dos avisos, el descarte de un solo evento, el límite cero, la ventana que aún no ha vencido y los contadores exactos.

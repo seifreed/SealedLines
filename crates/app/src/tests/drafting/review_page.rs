@@ -81,3 +81,17 @@ fn search_is_paged_over_what_matches() {
     let (page, more) = listed(&long, 1, "Bruno");
     assert_eq!((page.len(), more), (1, false));
 }
+
+/// Sin conversación importada no hay página que enseñar, se pida la que se
+/// pida: también una que ni siquiera se puede calcular.
+#[test]
+fn review_page_without_an_import_says_that_there_is_none() {
+    let drafting = crate::drafting::Drafting::default();
+    for page in [0, usize::MAX] {
+        assert_eq!(
+            drafting.page(page, "").err(),
+            Some(crate::AppError::NoImport),
+            "{page}"
+        );
+    }
+}

@@ -42,11 +42,12 @@ pub struct ReservedCodes {
 
 /// Una salida reservada por este mismo almacén no supera sus comprobaciones:
 /// fallo de integridad de datos propios, anotado una sola vez con el paso.
-fn outbox_mismatch(mode: Mode, step: &'static str, error: Error) -> Error {
+/// `mode` es el del almacén, cuando quien lo anota lo sabe.
+fn outbox_mismatch(mode: impl Into<Option<Mode>>, step: &'static str, error: Error) -> Error {
     tracing::error!(
         target: LOG_TARGET,
         event_name = "delivery.retry_mismatch",
-        mode = mode.name(),
+        mode = mode.into().map(Mode::name),
         step,
         error_code = error.code(),
         "La salida reservada no supera la comprobación con el estado del caso"
@@ -198,6 +199,10 @@ pub fn preview_retry(
 /// expediente. Vale para una salida recién reservada, que es para lo que se
 /// usa; para volver a sacar una antigua, quien llama pasa antes por
 /// [`preview_retry`], que sí rechaza una petición cancelada o ya satisfecha.
+///
+/// Lo que consta lo reservó este almacén: que no sea un sobre es un fallo de
+/// integridad de datos propios, y consta como el de las demás salidas
+/// reservadas. Aquí no se sabe de qué modo es el almacén, y no se dice.
 pub fn reserved_codes(
     store: &dyn CaseIndex,
     drawer: &dyn CodeDrawer,
@@ -206,7 +211,9 @@ pub fn reserved_codes(
 ) -> Result<ReservedCodes, AppError> {
     let bytes = store.reserved(id, operation_id)?;
     let frames = codes::draw(drawer, &bytes)?;
-    let kind = Envelope::read(&bytes)?.kind();
+    let kind = Envelope::read(&bytes)
+        .map_err(|e| outbox_mismatch(None, "document", e))?
+        .kind();
     Ok(ReservedCodes {
         kind,
         size: bytes.len(),

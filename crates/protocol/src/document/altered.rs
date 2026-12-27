@@ -1,42 +1,61 @@
 //! Copia alterada de una entrega: material de ensayo para enseñar que el
 //! verificador rechaza lo que se cambia después de firmar. No firma nada.
-use super::{
-    Document, Envelope,
-    compact::{read_compact, segments},
-    delivery_envelope,
-    envelope::{presentation_of, replace_presentation},
-    read_document,
-};
+use super::{Disclosed, Envelope, answer_request, delivery_claims, delivery_envelope};
 use crate::{
     Error,
-    format::{self, COMPACT_SEPARATOR, DISCLOSURE_LINE, PRESENTATION_SEPARATOR},
+    format::{self, COMPACT_SEPARATOR, PRESENTATION_SEPARATOR},
 };
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
-use serde_json::Value;
+use serde_json::{Value, json};
 
-/// Signo que se añade al mensaje divulgado. No es una frase: el dominio no
-/// redacta nada, y cualquier cambio, por pequeño que sea, basta.
+/// Signo que se añade a cada mensaje divulgado. No es una frase: el dominio
+/// no redacta nada, y cualquier cambio, por pequeño que sea, basta.
 const ALTERATION: char = '!';
+/// Segmento de un JWS compacto que lleva el contenido firmado: el segundo.
+const PAYLOAD_SEGMENT: usize = 1;
 
-/// Devuelve la entrega de `bytes` con un signo añadido al texto de su
-/// primera revelación y la firma original intacta: una copia que ningún
+/// Devuelve la entrega de `bytes` con un signo añadido al texto de cada una
+/// de sus revelaciones y la firma original intacta: una copia que ningún
 /// verificador debe aceptar. Solo tiene sentido con material ficticio.
 ///
 /// Vive en el dominio, y no junto al ejemplo que lo usa, porque rehacer un
-/// JWS sin firmarlo exige las piezas del formato, que no se publican.
+/// JWS sin firmarlo exige las piezas del formato, que no se publican. Parte
+/// de la entrega ya leída con su tipo: no vuelve a interpretar nada.
 pub fn altered_copy(bytes: &[u8]) -> Result<Vec<u8>, Error> {
     let envelope = Envelope::read(bytes)?;
     // Una petición no lleva entrega que alterar.
     let signed = envelope.signed().ok_or(Error::Format)?;
-    let (_, payload) = read_compact(signed.compact)?;
-    let mut claims = read_document(Document::Delivery, &payload)?;
-    let altered = presentation_of(&claims)
-        .ok_or(Error::Format)
-        .and_then(altered_presentation)?;
-    replace_presentation(&mut claims, altered);
-    let [header, _, signature] = segments(signed.compact).map_err(|rejection| rejection.error)?;
-    let payload = encode(&claims)?;
-    let compact = [header, payload.as_str(), signature].join(&COMPACT_SEPARATOR.to_string());
+    let delivery = signed.payload()?;
+    let receipt = format::presentation_receipt(&delivery.presentation);
+    let altered: String = std::iter::once(receipt.to_owned())
+        .chain(delivery.disclosed.iter().map(altered_disclosure))
+        .map(|part| format!("{part}{PRESENTATION_SEPARATOR}"))
+        .collect();
+    let mut claims = delivery_claims(
+        delivery.version,
+        delivery.kind.operation(),
+        &delivery.receipt_id,
+        &delivery.slots,
+        &altered,
+    );
+    if let Some(request_id) = &delivery.request_id {
+        answer_request(&mut claims, request_id);
+    }
+    // El mismo JWS, con su cabecera y su firma, y el otro contenido.
+    let payload = encode(&claims);
+    let segments: Vec<&str> = signed
+        .compact
+        .split(COMPACT_SEPARATOR)
+        .enumerate()
+        .map(|(segment, written)| {
+            if segment == PAYLOAD_SEGMENT {
+                payload.as_str()
+            } else {
+                written
+            }
+        })
+        .collect();
+    let compact = segments.join(&COMPACT_SEPARATOR.to_string());
     // El mismo sobre, con su versión, su clase y su clave, y la otra entrega.
     let copy = delivery_envelope(
         signed.version,
@@ -44,35 +63,21 @@ pub fn altered_copy(bytes: &[u8]) -> Result<Vec<u8>, Error> {
         &compact,
         envelope.key(),
     );
-    serde_json::to_vec(&copy).map_err(|_| Error::Format)
+    Ok(copy.to_string().into_bytes())
 }
 
-/// La presentación con el texto de su primera revelación cambiado.
-pub(super) fn altered_presentation(presentation: &str) -> Result<String, Error> {
-    let mut parts = presentation.split(PRESENTATION_SEPARATOR);
-    let receipt = parts.next().ok_or(Error::Format)?;
-    // Una presentación sin revelaciones deja aquí un texto vacío, que no se
-    // descodifica como una: el rechazo es el mismo sin mirarlo aparte.
-    let first = parts.next().ok_or(Error::Format)?;
-    let decoded = BASE64_URL_SAFE_NO_PAD
-        .decode(first)
-        .map_err(|_| Error::Format)?;
-    let mut disclosure: Value = serde_json::from_slice(&decoded).map_err(|_| Error::Format)?;
-    let text = disclosure
-        .get_mut(DISCLOSURE_LINE)
-        .and_then(|line| line.get_mut(format::LINE_TEXT))
-        .ok_or(Error::Format)?;
-    let mut changed = text.as_str().ok_or(Error::Format)?.to_owned();
-    changed.push(ALTERATION);
-    *text = changed.into();
-    let mut altered = vec![receipt.to_owned(), encode(&disclosure)?];
-    altered.extend(parts.map(str::to_owned));
-    Ok(altered.join(&PRESENTATION_SEPARATOR.to_string()))
+/// La revelación con su misma sal y su misma posición, y el texto cambiado.
+fn altered_disclosure(disclosed: &Disclosed) -> String {
+    let text = format!("{}{ALTERATION}", disclosed.line.text);
+    let line = json!({format::LINE_ALIAS: disclosed.line.alias, format::LINE_TEXT: text});
+    encode(&json!([
+        disclosed.salt,
+        format::claim_name(disclosed.position),
+        line
+    ]))
 }
 
 /// JSON en base64url sin relleno, como viaja dentro de un JWS.
-fn encode(value: &Value) -> Result<String, Error> {
-    serde_json::to_vec(value)
-        .map(|bytes| BASE64_URL_SAFE_NO_PAD.encode(bytes))
-        .map_err(|_| Error::Format)
+fn encode(value: &Value) -> String {
+    BASE64_URL_SAFE_NO_PAD.encode(value.to_string())
 }

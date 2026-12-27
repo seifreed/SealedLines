@@ -15,5 +15,6 @@ mod memory_store;
 mod once;
 mod policy;
 mod request;
+mod reserved;
 mod retry;
 mod session;

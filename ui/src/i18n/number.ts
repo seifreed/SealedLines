@@ -1,4 +1,5 @@
 import type { Locale } from "./locales";
+import { hasIntlData } from "./plural";
 
 /** Bytes de un mebibyte (MiB), la unidad en la que el núcleo da sus límites. */
 const BYTES_PER_MEBIBYTE = 1024 * 1024;
@@ -21,12 +22,14 @@ const GROUPS: Record<Locale, string> = {
  * pide el idioma, tamaños en mebibytes con un decimal como mucho y centésimas con
  * el signo decimal del idioma.
  */
-export function numbersFor(locale: Locale) {
+export function numbersFor(
+  locale: Locale,
+  native = hasIntlData(Intl.NumberFormat, locale),
+) {
   const group = GROUPS[locale];
-  // Sin datos del idioma (el aranés), `Intl` usaría los del sistema: rigen los
-  // del castellano, que comparte la coma decimal.
-  const data =
-    Intl.NumberFormat.supportedLocalesOf(locale).length > 0 ? locale : "es";
+  // Sin datos del idioma (el aranés en casi todos los motores), `Intl` usaría
+  // los del sistema: rigen los del castellano, que comparte la coma decimal.
+  const data = native ? locale : "es";
   const integers = new Intl.NumberFormat(data, {
     maximumFractionDigits: 0,
     useGrouping: "always",

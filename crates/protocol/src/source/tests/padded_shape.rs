@@ -105,8 +105,7 @@ fn v1_receipt_gives_away_the_exact_size() {
     let v1: BTreeSet<_> = [1u16, 2, 16]
         .into_iter()
         .map(|size| {
-            let source = source(size);
-            let (_, receipt) = signed(&source.delivery(&[size], None).unwrap());
+            let (_, receipt) = signed(&issue_initial(&mut source(size), &[size]));
             receipt["n"].as_u64().unwrap()
         })
         .collect();
@@ -163,6 +162,8 @@ fn v2_restored_source_keeps_the_bucket_and_only_the_real_lines() {
 #[test]
 fn uniform_sampling_covers_its_whole_range_without_gross_bias() {
     // El muestreo cubre todo su rango sin salir de él y sin sesgo grosero.
+    // Depende del azar del sistema: con 400 sorteos esperados por valor, que
+    // uno baje de 200 o pase de 600 queda a diez desviaciones típicas.
     for max in [0u16, 1, 13, 15, 127, 255] {
         let mut counts = vec![0u32; usize::from(max) + 1];
         let draws = 400 * (u32::from(max) + 1);
@@ -179,8 +180,10 @@ fn uniform_sampling_covers_its_whole_range_without_gross_bias() {
 #[test]
 fn v2_offset_changes_between_issuances_and_stays_in_range() {
     // Emisiones reales, por la vía pública, que es la que sortea: el
-    // desplazamiento cambia de una a otra. Es la única prueba que depende
-    // del azar, y lo que afirma vale para cualquier sorteo.
+    // desplazamiento cambia de una a otra. Depende del azar del sistema,
+    // como el muestreo de la prueba anterior: que las veinticuatro
+    // emisiones caigan en el mismo de los catorce desplazamientos, y la
+    // prueba falle sin defecto, ocurre una vez de cada 14^23.
     let issue = || {
         let lines = (1..=3).map(|_| FrozenLine {
             alias: "A".into(),
@@ -195,5 +198,6 @@ fn v2_offset_changes_between_issuances_and_stays_in_range() {
     };
     let firsts: BTreeSet<_> = (0..24).map(|_| issue().first_position()).collect();
     assert!(firsts.len() > 1);
+    // Tres mensajes en un cubo de dieciséis: del primero al decimocuarto.
     assert!(firsts.iter().all(|first| (1..=14).contains(first)));
 }

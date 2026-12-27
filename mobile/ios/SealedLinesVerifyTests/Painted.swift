@@ -184,11 +184,6 @@ struct Painted {
             .unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init)
         return String(plain.map { lookalikes[$0] ?? $0 })
     }
-
-    /// La imagen en PNG.
-    func png() -> Data? {
-        UIImage(cgImage: image).pngData()
-    }
 }
 
 extension [Painted.Line] {

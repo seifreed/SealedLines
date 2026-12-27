@@ -202,3 +202,18 @@ fn imp12_labels_are_normalized_on_both_sides_of_the_comparison() {
         assert_similar_labels_are_warned(second, first);
     }
 }
+
+/// Sin orden de fecha no se revisa ningún tramo, y eso se dice antes de
+/// mirar el tramo: uno que además no vale pide igualmente el orden.
+#[test]
+fn imp21_range_review_asks_for_the_date_order_before_looking_at_the_range() {
+    let mut session = parse("1/2/26, 9:15 - Iris: Uno");
+    assert_eq!(session.date_order(), None);
+    for (start, end) in [(1, 1), (0, 0), (2, 1), (5, 9)] {
+        assert_eq!(
+            session.review_range(start, end).err(),
+            Some(ImportError::DateOrder),
+            "{start}-{end}"
+        );
+    }
+}

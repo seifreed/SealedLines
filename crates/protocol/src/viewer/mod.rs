@@ -9,7 +9,10 @@ mod request;
 mod snapshot;
 mod verify;
 
-use crate::{DeliveryKind, Envelope, Error, VisibleLine, document::PublicKey};
+use crate::{
+    Envelope, Error, VisibleLine,
+    document::{PublicKey, Sealed},
+};
 pub(crate) use origin::Origin;
 use origin::{Evidence, Rejected};
 pub use permissions::{Permissions, Previous, PreviousStatus};
@@ -17,8 +20,8 @@ use request::ContextRequest;
 pub use request::RequestState;
 use std::collections::{BTreeMap, HashMap};
 
-pub use verify::verify_initial;
 pub(crate) use verify::{Receipts, verify, verify_initial_from};
+pub use verify::{verify_initial, verify_initial_envelope};
 
 /// Destino de registro de todo el visor: el componente del diagnóstico es el
 /// módulo, no el archivo que emite el evento.
@@ -194,43 +197,77 @@ impl ViewerCase {
     /// previa que descartará o una incorporación que va a guardar, y lo
     /// registra. Los rechazos sí constan aquí, una sola vez.
     pub fn incorporate(&mut self, bytes: &[u8]) -> Result<ImportResult, Error> {
-        self.apply(bytes, Origin::External, &mut Receipts::default())
+        self.apply_bytes(bytes, Origin::External, &mut Receipts::default())
     }
-    /// Incorpora una entrega que llega de fuera o que ya estaba guardada: la
-    /// restauración repite este paso por cada una, con lo que lleva
-    /// comprobado en `receipts`. Los rechazos se registran aquí, una sola
-    /// vez; los de firma ya constan en la verificación.
-    fn apply(
+    /// Como [`Self::incorporate`], con el sobre que quien llama ya leyó.
+    pub fn incorporate_envelope(&mut self, envelope: &Envelope) -> Result<ImportResult, Error> {
+        self.apply(envelope, Origin::External, &mut Receipts::default())
+    }
+    /// Lo que [`Self::incorporate`] diría de una entrega inicial que quien
+    /// llama ya verificó, sin verificarla otra vez. Una entrega inicial
+    /// nunca cambia un expediente que ya existe: o es la suya, y entonces
+    /// ya estaba incorporada, o se rechaza, y el rechazo consta aquí.
+    pub fn holds_initial(&self, initial: &VerifiedInitial) -> Result<(), Error> {
+        self.held_initial(&initial.delivery, Origin::External)
+    }
+    /// Lee el sobre de una entrega que llega de fuera o que ya estaba
+    /// guardada y la incorpora.
+    fn apply_bytes(
         &mut self,
         bytes: &[u8],
         origin: Origin,
         receipts: &mut Receipts,
     ) -> Result<ImportResult, Error> {
-        let delivery_rejected = |reason, error| delivery_rejected(origin, reason, error);
-        let envelope = Envelope::read(bytes).map_err(|e| delivery_rejected("envelope", e))?;
-        // Una petición no es una entrega.
-        let signed = envelope
-            .signed()
-            .ok_or_else(|| delivery_rejected("kind", Error::Format))?;
-        let kind = signed.kind;
-        let verified = match kind {
-            DeliveryKind::Initial => verify_initial_from(bytes, origin, receipts)?.delivery,
-            DeliveryKind::Grant => verify(signed, &self.key, origin, receipts)?,
+        let envelope =
+            Envelope::read(bytes).map_err(|e| delivery_rejected(origin, "envelope", e))?;
+        self.apply(&envelope, origin, receipts)
+    }
+    /// Incorpora la entrega de un sobre ya leído, llegue de fuera o estuviera
+    /// guardada: la restauración repite este paso por cada una, con lo que
+    /// lleva comprobado en `receipts`. Los rechazos se registran aquí, una
+    /// sola vez; los de firma ya constan en la verificación.
+    fn apply(
+        &mut self,
+        envelope: &Envelope,
+        origin: Origin,
+        receipts: &mut Receipts,
+    ) -> Result<ImportResult, Error> {
+        let grant = match envelope.sealed() {
+            Sealed::Initial(signed, key) => {
+                let initial = verify(signed, key, origin, receipts)?;
+                self.held_initial(&initial, origin)?;
+                return Ok(ImportResult::AlreadyApplied);
+            }
+            Sealed::Grant(signed) => verify(signed, &self.key, origin, receipts)?,
+            // Una petición no es una entrega.
+            Sealed::Request(_) => return Err(delivery_rejected(origin, "kind", Error::Format)),
         };
-        // El identificador es el resumen del recibo firmado, que la
-        // verificación ya cotejó: el mismo identificador es el mismo recibo,
-        // y por eso el expediente no guarda otra copia para compararla.
-        if verified.receipt_id != self.receipt_id {
-            return Err(delivery_rejected("receipt", Error::ReceiptConflict));
-        }
-        if self.applied.contains_key(&verified.outer) {
+        self.same_receipt(&grant, origin)?;
+        if self.applied.contains_key(&grant.outer) {
             return Ok(ImportResult::AlreadyApplied);
         }
-        if kind == DeliveryKind::Initial {
-            return Err(delivery_rejected("second_initial", Error::ReceiptConflict));
-        }
-        self.extend_with(verified, bytes, origin)?;
+        self.extend_with(grant, envelope.bytes(), origin)?;
         Ok(ImportResult::Applied)
+    }
+    /// La entrega verificada es del recibo de este expediente. El
+    /// identificador es el resumen del recibo firmado, que la verificación
+    /// ya cotejó: el mismo identificador es el mismo recibo, y por eso el
+    /// expediente no guarda otra copia para compararla.
+    fn same_receipt(&self, verified: &VerifiedDelivery, origin: Origin) -> Result<(), Error> {
+        if verified.receipt_id != self.receipt_id {
+            return Err(delivery_rejected(origin, "receipt", Error::ReceiptConflict));
+        }
+        Ok(())
+    }
+    /// La entrega inicial verificada es la que abrió este expediente. Otra
+    /// del mismo recibo sería una segunda entrega inicial, que no existe.
+    fn held_initial(&self, initial: &VerifiedDelivery, origin: Origin) -> Result<(), Error> {
+        self.same_receipt(initial, origin)?;
+        if !self.applied.contains_key(&initial.outer) {
+            let conflict = Error::ReceiptConflict;
+            return Err(delivery_rejected(origin, "second_initial", conflict));
+        }
+        Ok(())
     }
     /// Añade las líneas de una ampliación ya verificada de este recibo, si
     /// responde a una petición activa de este expediente.
