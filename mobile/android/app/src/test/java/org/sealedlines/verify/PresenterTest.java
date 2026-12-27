@@ -215,6 +215,32 @@ class PresenterTest {
         assertEquals(List.of("reset", "openFile"), engine.calls);
     }
 
+    @Test
+    void resetRunsOnTheCoreExecutor() {
+        presenter.scan();
+
+        assertTrue(engine.calls.isEmpty());
+        assertEquals(1, core.tasks.size());
+        core.run();
+        assertEquals(List.of("reset"), engine.calls);
+    }
+
+    @Test
+    void scanProgressRunsOnTheMainExecutor() {
+        presenter.attach(screen);
+        presenter.scan();
+        core.run();
+        screen.rendered.clear();
+
+        presenter.frame(presenter.state().ticket, 1, 1, LUMA);
+
+        assertTrue(screen.rendered.isEmpty());
+        assertEquals(1, main.tasks.size());
+        main.run();
+        assertEquals(ViewState.Screen.SCAN, screen.last().screen);
+        assertEquals(1, screen.rendered.size());
+    }
+
     // --- Hallazgo 23: resultados atrasados --------------------------------
 
     @Test
