@@ -7,6 +7,8 @@ const ocAranes = {
   language: "Lengua",
   noscript:
     "Aguesta pagina qu'a de besonh JavaScript entà comprovar eth recebut. Non utilize cap eth hilat.",
+  cannotRun:
+    "Aguest navigador non pòt cap executar eth verificador. Daurís aguest fichèr damb ua version recenta de Firefox, Chrome, Edge o Safari, o compròva eth recebut damb eth verificador de linha de comandes.",
   title: "Comprovar un recebut de SealedLines",
   lead: "Compròva ací eth fichèr que t'an enviat. Non cau cap installar arren.",
   offline:

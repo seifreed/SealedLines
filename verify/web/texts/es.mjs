@@ -6,6 +6,8 @@ const es = {
   language: "Idioma",
   noscript:
     "Esta página necesita JavaScript para comprobar el recibo. No usa la red.",
+  cannotRun:
+    "Este navegador no puede ejecutar el verificador. Abre este archivo con una versión reciente de Firefox, Chrome, Edge o Safari, o comprueba el recibo con el verificador de línea de órdenes.",
   title: "Comprobar un recibo de SealedLines",
   lead: "Comprueba aquí el archivo que te han enviado. No hace falta instalar nada.",
   offline:

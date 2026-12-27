@@ -7,6 +7,8 @@ const caValencia = {
   language: "Idioma",
   noscript:
     "Esta pàgina necessita JavaScript per a comprovar el rebut. No fa servir la xarxa.",
+  cannotRun:
+    "Este navegador no pot executar el verificador. Obri este fitxer amb una versió recent del Firefox, el Chrome, l'Edge o el Safari, o comprova el rebut amb el verificador de línia d'ordres.",
   title: "Comprova un rebut de SealedLines",
   lead: "Comprova ací el fitxer que t'han enviat. No cal instal·lar res.",
   offline:

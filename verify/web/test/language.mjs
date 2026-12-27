@@ -6,6 +6,7 @@ import { LANGUAGES, LANGUAGE_NAMES, TEXTS } from "../texts.mjs";
 import { NOT_A_RECEIPT, example, html } from "./built.mjs";
 import {
   check,
+  displayed,
   one,
   openPage,
   openWithoutScript,
@@ -13,7 +14,10 @@ import {
   textToggle,
 } from "./page.mjs";
 
-/** @import { Language } from "../texts.mjs" */
+/**
+ * @import { Language } from "../texts.mjs"
+ * @import { Browser } from "./page.mjs"
+ */
 
 /**
  * Elige un idioma en el selector de la página.
@@ -138,6 +142,75 @@ test("página: sin JavaScript solo se ve el aviso; ningún control queda a la vi
     const notice = document.querySelector("noscript");
     assert.equal(notice?.closest("[hidden]"), null);
     assert.equal(notice?.querySelectorAll("p[lang]").length, LANGUAGES.length);
+  } finally {
+    window.close();
+  }
+});
+
+test("página: si el navegador no puede ejecutar el guion, lo dice en los siete idiomas", () => {
+  /** @type {[name: string, page: string, browser: Browser][]} */
+  const browsers = [
+    // Sintaxis que el navegador no entiende: no se ejecuta ni una línea.
+    ["sintaxis", html.replace("<script>", "<script>?"), {}],
+    // Falta lo que las bibliotecas usan al cargarse: el guion lanza antes de pintar.
+    ["TextDecoder", html, { lacks: "TextDecoder" }],
+  ];
+  for (const [name, page, browser] of browsers) {
+    /** @type {unknown[]} */
+    const errors = [];
+    const window = openPage(page, { ...browser, errors });
+    try {
+      const { document } = window;
+      assert.equal(errors.length, 1, name);
+      assert.equal(document.documentElement.dataset.ready, undefined, name);
+      const notice = one(document, "#cannot-run", window.HTMLElement);
+      assert.ok(displayed(window, notice), name);
+      assert.deepEqual(
+        [...notice.querySelectorAll("p")].map((note) => [
+          note.lang,
+          note.textContent,
+        ]),
+        LANGUAGES.map((language) => [language, TEXTS[language].cannotRun]),
+        name,
+      );
+      // Es lo único que se ve: los pasos siguen ocultos.
+      assert.ok(!displayed(window, one(document, "main", window.HTMLElement)));
+    } finally {
+      window.close();
+    }
+  }
+});
+
+test("página: el aviso de que el guion no arranca no se ve en una carga normal ni sin JavaScript", () => {
+  // Con el guion en marcha, también si luego dice que al navegador le falta algo.
+  for (const browser of /** @type {Browser[]} */ ([{}, { lacks: "subtle" }])) {
+    const window = openPage(html, browser);
+    try {
+      const { document } = window;
+      const notice = one(document, "#cannot-run", window.HTMLElement);
+      assert.ok(!displayed(window, notice), browser.lacks);
+      // Va detrás del guion: en una carga normal no llega a existir antes de quedar oculto, así
+      // que no parpadea ni lo anuncia un lector de pantalla. Tampoco es una región viva.
+      const script = one(document, "script", window.HTMLScriptElement);
+      assert.ok(
+        script.compareDocumentPosition(notice) &
+          window.Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      assert.equal(notice.closest("[role], [aria-live]"), null);
+    } finally {
+      window.close();
+    }
+  }
+  // Sin JavaScript lo dice `noscript`, y solo él.
+  const window = openWithoutScript(html);
+  try {
+    const { document } = window;
+    const notice = one(document, "#cannot-run", window.HTMLElement);
+    assert.ok(!displayed(window, notice));
+    assert.equal(
+      document.querySelectorAll("noscript p[lang]").length,
+      LANGUAGES.length,
+    );
   } finally {
     window.close();
   }
