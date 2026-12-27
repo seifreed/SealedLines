@@ -140,6 +140,19 @@ it("eliminar el expediente exige confirmación y avisa de lo que no se puede ret
   );
 });
 
+it("la confirmación de eliminar se cierra al cambiar de pantalla", async () => {
+  const { user } = await show(
+    open({ type: "case", case: sourceCase }, "source"),
+  );
+  await user.click(
+    await screen.findByRole("button", { name: "Eliminar expediente local" }),
+  );
+  screen.getByRole("dialog", { name: "Eliminar expediente local" });
+  await project(open(casesOf(), "source"));
+  await screen.findByRole("heading", { name: "Tus expedientes" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
 it("el identificador completo se copia; si el sistema lo impide, se explica cómo hacerlo a mano", async () => {
   const { user } = await show(
     open({ type: "case", case: sourceCase }, "source"),

@@ -77,11 +77,10 @@ it("QR: el lector envía luminancia reducida y suelta la cámara al cambiar de p
   const progress = await screen.findByText("Tramas recibidas: 2 de 5");
   expect(screen.getAllByRole("status")).toContain(progress);
   expect(progress.getAttribute("aria-live")).toBe("polite");
-  expect(
-    screen.getByRole<HTMLProgressElement>("progressbar", {
-      name: "Tramas recibidas",
-    }).value,
-  ).toBe(2);
+  const bar = screen.getByRole<HTMLProgressElement>("progressbar", {
+    name: "Tramas recibidas",
+  });
+  expect([bar.value, bar.max]).toEqual([2, 5]);
   await expectAccessible();
   await project(
     open({

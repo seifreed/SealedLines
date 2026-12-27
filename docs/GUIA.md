@@ -163,7 +163,7 @@ La elección no se guarda: dura hasta que cierres la aplicación. La próxima ve
 
 **Las traducciones no las ha revisado ningún hablante nativo.** Se han escrito con cuidado y con un glosario por idioma, pero puede haber errores, sobre todo en euskera y aranés. El valenciano usa las formas de la Acadèmia Valenciana de la Llengua y el aranés la norma del Conselh Generau d'Aran. Si ves una frase incorrecta o poco natural, se agradece la corrección: abre una incidencia en el repositorio indicando el idioma, el texto que aparece y el que propones. En caso de duda sobre el sentido de una advertencia, vale el texto en castellano.
 
-Siguen en castellano el diálogo del sistema para elegir archivos (el nombre del filtro), el registro de diagnóstico y esta guía.
+El diálogo del sistema para elegir archivos usa el idioma activo en el nombre del filtro de apertura. El filtro al guardar, el registro de diagnóstico y esta guía siguen en castellano.
 
 ## Accesibilidad y ejemplo
 

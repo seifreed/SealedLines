@@ -89,6 +89,15 @@ it.each(["lock", "home"] as const)(
   },
 );
 
+it("intercambios: salir del modo no retira la vista antes de la respuesta del núcleo", async () => {
+  const { result, answer } = await mount(cases);
+  act(() => result.current.send({ type: "home" }));
+  expect(result.current.view).toBe(cases);
+  expect(result.current.busy).toBe(true);
+  await answer("home", viewOf());
+  expect(result.current.view).not.toBe(cases);
+});
+
 it("intercambios: el fallo de una acción anterior a lo último atendido no se enseña", async () => {
   const { result, answer, fail } = await mount(cases);
   act(() => {
