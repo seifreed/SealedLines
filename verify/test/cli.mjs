@@ -37,12 +37,17 @@ import { isMarked, written } from "./shown-text.mjs";
 
 const FILES = /** @type {const} */ (["initial", "request", "grant"]);
 const cliPath = fileURLToPath(new URL("cli.mjs", VERIFY_DIR));
+/** Plazo de una ejecución: una orden colgada es un fallo de la prueba, no una espera sin fin. */
+const CLI_TIMEOUT_MS = 60_000;
 /**
  * @param {string[]} args
  * @param {string} [script]
  */
 const runCli = (args, script = cliPath) =>
-  spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+  spawnSync(process.execPath, [script, ...args], {
+    encoding: "utf8",
+    timeout: CLI_TIMEOUT_MS,
+  });
 /**
  * @param {ErrorCode} code
  * @param {number} [file]
@@ -227,6 +232,21 @@ test("CLI: un enlace simbólico no se sigue, apunte a lo que apunte y en cualqui
     await symlink(join(dir, "no-existe.slines"), dangling, "file");
     rejected(runCli([dangling]), "E_READ", 1);
   }));
+test(
+  "CLI: un dispositivo no es un archivo regular: no se abre ni se lee, esté donde esté",
+  {
+    skip:
+      process.platform === "win32" &&
+      "en Windows `/dev/null` no es una ruta: el dispositivo se llama de otro modo",
+  },
+  () =>
+    withFiles(async ({ initial, request }) => {
+      // Leído, un dispositivo vacío sería un archivo de cero bytes y un veredicto (`E_SIZE`):
+      // se rechaza antes, porque no se ha podido comprobar nada.
+      rejected(runCli(["/dev/null"]), "E_READ", 1);
+      rejected(runCli([initial, request, "/dev/null"]), "E_READ", 3);
+    }),
+);
 test("CLI: los errores de uso muestran la línea de uso y salen con 2", () =>
   withFiles(async ({ initial, request }, dir) => {
     usage(runCli([]));

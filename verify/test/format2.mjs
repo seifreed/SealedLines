@@ -234,7 +234,7 @@ test("formato 2: el CLI avisa del relleno y solo en ese formato", () => {
         fileURLToPath(new URL("cli.mjs", VERIFY_DIR)),
         ...files.map((name) => fileURLToPath(new URL(name, EXAMPLES_DIR))),
       ],
-      { encoding: "utf8" },
+      { encoding: "utf8", timeout: 60_000 },
     );
   const second = run("interop-v2/01-inicial.slines");
   assert.equal(second.status, 0);
