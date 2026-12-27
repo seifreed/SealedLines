@@ -14,12 +14,12 @@ use sealedlines_diagnostics::testing::capped_file;
 struct Shared(Arc<Mutex<Vec<u8>>>);
 impl Shared {
     fn len(&self) -> usize {
-        self.0.lock().unwrap().len()
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).len()
     }
 }
 impl Write for Shared {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(bytes);
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).extend_from_slice(bytes);
         Ok(bytes.len())
     }
     fn flush(&mut self) -> std::io::Result<()> {
