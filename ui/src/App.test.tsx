@@ -313,16 +313,21 @@ it("la cabecera bloquea y sale del modo a través del núcleo", async () => {
 });
 
 it("un rechazo del núcleo se notifica solo con su tipo", async () => {
-  const sentinel = "Centinela 7421: texto de una conversación";
-  state.rejection = new Error(sentinel);
-  await show();
-  await screen.findByText(
-    "No se pudo completar la operación. Vuelve a abrir el almacén.",
-  );
-  const reports = state.calls.filter(([command]) => command !== "dispatch");
-  expect(reports).toEqual([["report_ui_error", { kind: "ipc_rejected" }]]);
-  expect(JSON.stringify(state.calls)).not.toContain("Centinela");
-  expect(document.body.textContent).not.toContain("Centinela");
+  vi.useFakeTimers();
+  try {
+    const sentinel = "Centinela 7421: texto de una conversación";
+    state.rejection = new Error(sentinel);
+    await show();
+    screen.getByText(
+      "No se pudo completar la operación. Vuelve a abrir el almacén.",
+    );
+    const reports = state.calls.filter(([command]) => command !== "dispatch");
+    expect(reports).toEqual([["report_ui_error", { kind: "ipc_rejected" }]]);
+    expect(JSON.stringify(state.calls)).not.toContain("Centinela");
+    expect(document.body.textContent).not.toContain("Centinela");
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("una operación correcta no notifica nada", async () => {

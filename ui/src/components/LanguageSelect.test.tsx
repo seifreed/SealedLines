@@ -45,6 +45,7 @@ const selector = () => screen.getByRole<HTMLSelectElement>("combobox");
 
 afterEach(() => {
   document.documentElement.lang = "es";
+  vi.restoreAllMocks();
 });
 
 it("idioma: el selector tiene nombre accesible y ofrece los siete idiomas con su propio nombre", async () => {
@@ -85,7 +86,18 @@ it("idioma: se cambia en caliente, sin perder la pantalla ni hablar con el núcl
 });
 
 it("idioma: cambiarlo no relanza el sondeo ni vuelve a suscribir los avisos del núcleo", async () => {
-  const user = await showIn("es");
+  const polling = vi
+    .spyOn(globalThis, "setInterval")
+    .mockReturnValue(0 as never);
+  vi.spyOn(globalThis, "clearInterval").mockImplementation(() => undefined);
+  core.view = openView(casesOf());
+  render(
+    <I18nProvider locale="es">
+      <App />
+    </I18nProvider>,
+  );
+  await settled();
+  const user = userEvent.setup();
   const subscribed = [...core.subscriptions];
   expect([...subscribed].sort()).toEqual([
     "+privacy-cover",
@@ -103,6 +115,7 @@ it("idioma: cambiarlo no relanza el sondeo ni vuelve a suscribir los avisos del 
   expect(new Map(core.listeners)).toEqual(listeners);
   // Ni una llamada al núcleo, tampoco de sondeo.
   expect(core.calls.length).toBe(calls);
+  expect(polling).toHaveBeenCalledExactlyOnceWith(expect.any(Function), 1000);
 });
 
 it.each(LOCALES)(
