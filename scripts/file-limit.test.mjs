@@ -130,7 +130,9 @@ function launched(order, { cwd = ROOT, limit } = {}) {
   const env = { ...process.env };
   delete env.SEALEDLINES_FILE_LIMIT_KB;
   if (limit !== undefined) env.SEALEDLINES_FILE_LIMIT_KB = limit;
-  return run("sh", [join(ROOT, "scripts/limited.sh"), ...order], { cwd, env });
+  // Con barras de POSIX también en Windows: el guion busca a su vecino con `dirname`.
+  const script = join(ROOT, "scripts/limited.sh").replaceAll("\\", "/");
+  return run("sh", [script, ...order], { cwd, env });
 }
 
 test(

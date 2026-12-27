@@ -41,7 +41,7 @@ after(() => rm(root, { recursive: true }));
 
 /** @param {string[]} args */
 const version = (...args) =>
-  run("sh", [join(root, "scripts/version.sh"), ...args]);
+  run("sh", ["scripts/version.sh", ...args], { cwd: root });
 
 /**
  * @param {string} tool
