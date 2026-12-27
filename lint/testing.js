@@ -46,7 +46,7 @@ export async function said(rules, code) {
           parser: tseslint.parser,
           parserOptions: { ecmaFeatures: { jsx: true } },
         },
-        plugins: { react },
+        plugins: { react, "@typescript-eslint": tseslint.plugin },
         rules,
       },
     ],
