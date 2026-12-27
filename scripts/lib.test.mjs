@@ -73,6 +73,17 @@ test("el motivo distingue arranque fallido, señal y estado de salida", () => {
   assert.equal(outcome({ status: null, signal: "SIGKILL" }), "señal SIGKILL");
   assert.equal(outcome({ error: { code: "ENOENT" }, status: null }), "ENOENT");
   assert.equal(outcome(run("orden-sintetica-inexistente", [])), "ENOENT");
+  // Solo vale como código del sistema un texto: cualquier otra cosa deja el estado o la señal.
+  assert.equal(outcome({ error: { code: 5 }, status: 2 }), "estado 2");
+  assert.equal(
+    outcome({ error: {}, status: null, signal: "SIGTERM" }),
+    "señal SIGTERM",
+  );
+  assert.equal(
+    outcome({ error: { code: "EACCES" }, status: 2, signal: "SIGTERM" }),
+    "EACCES",
+  );
+  assert.equal(outcome({ status: null }), "estado null");
 });
 
 test("el extracto conserva la primera línea útil, sin rutas y acotada", () => {

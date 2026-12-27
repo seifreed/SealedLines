@@ -51,7 +51,7 @@ export const excerpt = (text) =>
  * @param {RunOptions} [options] Opciones de `spawnSync`.
  * @returns {import("node:child_process").SpawnSyncReturns<string>} Resultado sin interpretar.
  */
-export const run = (name, args, options = {}) =>
+export const run = (name, args, options) =>
   spawnSync(name, args, { encoding: "utf8", ...options });
 
 /**
@@ -62,7 +62,7 @@ export const run = (name, args, options = {}) =>
  * @param {RunOptions} [options] Opciones de `spawnSync`.
  * @returns {string} Salida estándar sin espacios sobrantes.
  */
-export function capture(name, args, options = {}) {
+export function capture(name, args, options) {
   const result = run(name, args, options);
   if (result.status !== 0) {
     const detail = excerpt(result.stderr);
