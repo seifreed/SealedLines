@@ -3,10 +3,14 @@ import UniformTypeIdentifiers
 
 @MainActor
 protocol PasteboardWriting {
-    func setItems(_ items: [[String: Any]], options: [UIPasteboard.OptionsKey: Any])
+    func put(_ items: [[String: Any]], options: [UIPasteboard.OptionsKey: Any])
 }
 
-extension UIPasteboard: PasteboardWriting {}
+extension UIPasteboard: PasteboardWriting {
+    func put(_ items: [[String: Any]], options: [UIPasteboard.OptionsKey: Any]) {
+        self.setItems(items, options: options)
+    }
+}
 
 /// El portapapeles del sistema, solo en este dispositivo: lo copiado es texto
 /// plano y se marca para que el portapapeles universal no lo lleve a los demás
@@ -19,6 +23,6 @@ struct LocalClipboard: Clipboard {
     }
 
     func copy(_ text: String) {
-        pasteboard.setItems([[UTType.utf8PlainText.identifier: text]], options: [.localOnly: true])
+        pasteboard.put([[UTType.utf8PlainText.identifier: text]], options: [.localOnly: true])
     }
 }

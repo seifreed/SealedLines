@@ -153,7 +153,7 @@ struct PlatformTests {
     final class Written: PasteboardWriting {
         var calls: [(items: [[String: Any]], options: [UIPasteboard.OptionsKey: Any])] = []
 
-        func setItems(_ items: [[String: Any]], options: [UIPasteboard.OptionsKey: Any]) {
+        func put(_ items: [[String: Any]], options: [UIPasteboard.OptionsKey: Any]) {
             calls.append((items, options))
         }
     }
