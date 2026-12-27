@@ -12,7 +12,7 @@ use crate::{
     test_support::{FakeClock, MemoryStore},
 };
 use sealedlines_diagnostics::testing::{capture, named};
-use sealedlines_protocol::test_support::TestEntropy;
+use sealedlines_protocol::test_support::{TestEntropy, second_initial};
 use sealedlines_protocol::{
     Comparison, Decision, Error, FrozenLine, ImportResult, SourceCase,
     test_support::SystemTimed as _,
@@ -249,4 +249,25 @@ fn exchange_grant_for_a_case_the_viewer_does_not_keep_is_an_unknown_receipt() {
         opened(&elsewhere, &grant).err(),
         Some(AppError::Protocol(Error::UnknownReceipt))
     );
+}
+
+/// Otra entrega inicial del mismo recibo, bien firmada, no es la que abrió
+/// el expediente: se rechaza y el expediente queda como estaba.
+#[test]
+fn delivery_second_initial_of_the_same_receipt_is_a_conflict() {
+    let (source, bytes) = issued_initial();
+    let mut store = MemoryStore::new(Mode::Viewer);
+    let (_, revealed) = open_and_accept(&mut store, &bytes);
+    let positions = [source.position_of(1), source.position_of(3)];
+    let second = second_initial(&source, &positions).unwrap();
+    let delivery = open_delivery(&store, &second);
+    let id = delivery.receipt_id().to_owned();
+    let before = store.load_viewer(&id).unwrap().snapshot().unwrap().to_vec();
+    assert_eq!(
+        accept_delivery(&mut store, &delivery).err(),
+        Some(AppError::Protocol(Error::ReceiptConflict))
+    );
+    let after = store.load_viewer(&id).unwrap();
+    assert_eq!(*after.snapshot().unwrap(), *before);
+    assert_eq!(revealed.len(), 1);
 }

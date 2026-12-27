@@ -79,6 +79,12 @@ impl SourceCase {
         .map(Vec::as_slice)
         .ok_or(Error::RequestMismatch)
     }
+    /// Otra entrega inicial de este recibo, con esas posiciones: lo que la
+    /// vía pública no deja pedir, para probar que quien la recibe la rechaza.
+    #[cfg(feature = "testing")]
+    pub(crate) fn second_initial(&self, slots: &[u16]) -> Result<Vec<u8>, Error> {
+        self.delivery(slots, None)
+    }
     /// Entrega para el destinatario; un fallo es un defecto y se registra.
     pub(super) fn delivery(
         &self,

@@ -287,3 +287,22 @@ fn disclosure_the_receipt_does_not_commit_to_is_rejected() {
     });
     assert_verification_rejected(&bytes, "sd_jwt", Error::Profile);
 }
+
+/// Una ampliación de otro recibo no entra aunque la firme la misma clave y
+/// responda, con su identificador, a una petición pendiente de este.
+#[test]
+fn grant_of_another_receipt_signed_by_the_same_key_is_a_conflict() {
+    let (mut source, mut viewer, _) = delivered(3, &[3]);
+    let request = viewer.make_request(2, &mut TestEntropy).unwrap();
+    let grant = grant_of(&mut source, &request, APPROVE);
+    let foreign = super::restore_rejections::grant_of_another_receipt(&source, &grant);
+    let before = viewer.snapshot().unwrap();
+    let (result, events) = capture(|| viewer.incorporate(&foreign));
+    assert_eq!(result, Err(Error::ReceiptConflict));
+    let rejected = named(&events, "delivery.rejected");
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["reason"], "receipt");
+    assert_eq!(*viewer.snapshot().unwrap(), *before);
+    // La suya, después, entra.
+    assert_eq!(viewer.incorporate(&grant), Ok(ImportResult::Applied));
+}

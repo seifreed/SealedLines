@@ -42,6 +42,13 @@ pub fn issue_v1(lines: Vec<FrozenLine>, label: String) -> Result<SourceCase, Err
     source::legacy::issue(lines, label, &mut TestEntropy)
 }
 
+/// Otra entrega inicial del recibo de `source`, bien firmada, con esas
+/// posiciones. El expediente no la emite por su vía pública: es el material
+/// adverso con el que se prueba que un lector no la toma por la suya.
+pub fn second_initial(source: &SourceCase, slots: &[u16]) -> Result<Vec<u8>, Error> {
+    source.second_initial(slots)
+}
+
 /// Fuente de azar de las pruebas y los ejemplos: el generador criptográfico
 /// del sistema, como la de producción, que vive en el adaptador.
 pub struct TestEntropy;
