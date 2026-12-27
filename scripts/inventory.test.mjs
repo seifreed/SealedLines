@@ -195,10 +195,12 @@ test("la huella del árbol no depende del orden de creación de los archivos", a
     const second = join(root, "second");
     await mkdir(first);
     await mkdir(second);
-    for (const [directory, names] of [
+    /** @type {[string, string[]][]} */
+    const files = [
       [first, ["z.txt", "a.txt", "middle.txt"]],
       [second, ["middle.txt", "a.txt", "z.txt"]],
-    ])
+    ];
+    for (const [directory, names] of files)
       for (const name of names)
         await writeFile(join(directory, name), `contenido ${name}\n`);
 

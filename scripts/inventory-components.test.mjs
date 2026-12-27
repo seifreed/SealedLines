@@ -306,6 +306,22 @@ test("las fuentes nativas toman versión y huella de su envoltorio", () => {
   );
 });
 
+test("un envoltorio nativo sin las versiones declaradas se rechaza", () => {
+  const { context } = nativeFixture();
+  assert.throws(
+    () =>
+      nativeComponents({
+        ...context,
+        packages: context.packages.map((pkg) =>
+          pkg.name === "sqlcipher-src"
+            ? { ...pkg, version: "0.1.0+sqlcipher-4.1.0-sin-sqlite" }
+            : pkg,
+        ),
+      }),
+    { message: "Revisa la versión nativa de sqlcipher-src" },
+  );
+});
+
 test("las cadenas de herramientas se listan con la huella de su ejecutable", () => {
   const { refs, components, edges } = toolComponents({
     host: "x86_64-ficticio",

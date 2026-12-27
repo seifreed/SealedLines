@@ -16,8 +16,11 @@ import { run } from "./lib/process.mjs";
 const SCRIPT = fileURLToPath(new URL("target-clean.sh", import.meta.url));
 /** @type {string} */
 let directory;
+/** @type {string} */
 let bin;
+/** @type {string} */
 let target;
+/** @type {string} */
 let log;
 
 before(async () => {
@@ -33,6 +36,7 @@ before(async () => {
 
 after(() => rm(directory, { recursive: true }));
 
+/** @param {string[]} [args] */
 const clean = (args = []) =>
   run("sh", [SCRIPT, ...args], {
     env: {

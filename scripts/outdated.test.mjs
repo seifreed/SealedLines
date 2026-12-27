@@ -119,7 +119,10 @@ function withoutRegistry(args) {
   });
 }
 
-/** Fake npm executables with the same argument contract on both platforms. */
+/** Fake npm executables with the same argument contract on both platforms.
+ * @param {string} root
+ * @param {(calls: string) => Promise<void>} check
+ */
 async function withFakeNpm(root, check) {
   const bin = join(root, "bin");
   const calls = join(root, "npm-calls.txt");

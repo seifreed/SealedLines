@@ -63,7 +63,15 @@ test("las posiciones se nombran con tres dígitos", () => {
 
 test("el hasher SD-JWT conserva los bytes de una Uint8Array", async () => {
   const bytes = new Uint8Array([0, 1, 127, 128, 255]);
-  const actual = await sdJwt({}).userConfig.hasher(bytes, "sha-256");
+  const instance = /** @type {unknown} */ (sdJwt({}));
+  const { hasher } =
+    /** @type {{ userConfig: { hasher: import("@sd-jwt/core").Hasher } }} */ (
+      instance
+    ).userConfig;
+  const actual = await hasher(
+    /** @type {ArrayBuffer} */ (/** @type {unknown} */ (bytes)),
+    "sha-256",
+  );
   const expected = createHash("sha256").update(bytes).digest();
   assert.deepEqual(Buffer.from(actual), expected);
 });

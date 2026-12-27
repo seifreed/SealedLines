@@ -49,7 +49,10 @@ const budget = (root, limits = {}) =>
     env: { ...process.env, ...AMPLE, ...limits, SEALEDLINES_DISK_ROOT: root },
   });
 
-/** Proporciona tamaños KiB controlados sin crear archivos grandes. */
+/** Proporciona tamaños KiB controlados sin crear archivos grandes.
+ * @param {string} root
+ * @param {string} output
+ */
 async function budgetWithDu(root, output) {
   const bin = join(directory, "fake-du-bin");
   await mkdir(bin, { recursive: true });

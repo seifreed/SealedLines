@@ -3,11 +3,10 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { nativeComponents } from "./inventory/native.mjs";
 import { collectNpm } from "./inventory/npm.mjs";
 import { sha256 } from "./lib/hash.mjs";
-import { present } from "./testing.mjs";
 
+/** @param {string} root */
 async function npmNoticeFixture(root) {
   await mkdir("node_modules/synthetic", { recursive: true });
   await writeFile(
@@ -40,7 +39,7 @@ test("una dependencia obligatoria del lock sin package.json hace fallar el inven
       collectNpm({
         lock: {
           packages: {
-            "": {},
+            "": { version: "1.0.0" },
             [path]: { name: "required", version: "1.0.0" },
           },
         },
@@ -76,7 +75,7 @@ test("npm conserva fases y cuenta avisos locales y suplementarios", async () => 
     const result = await collectNpm({
       lock: {
         packages: {
-          "": {},
+          "": { version: "1.0.0" },
           "node_modules/synthetic": {
             name: "synthetic",
             version: "1.0.0",
@@ -92,7 +91,7 @@ test("npm conserva fases y cuenta avisos locales y suplementarios", async () => 
       node: "pkg:generic/node@1.0.0",
       notices,
     });
-    assert.equal(result.missing[0].phase, "development");
+    assert.equal(result.missing[0]?.phase, "development");
     assert.equal(notices.texts.size, 2);
     assert.ok(
       [...notices.texts.values()].some((value) =>
@@ -110,18 +109,4 @@ test("npm conserva fases y cuenta avisos locales y suplementarios", async () => 
     process.chdir(previous);
     await rm(root, { recursive: true, force: true });
   }
-});
-
-test("un envoltorio nativo sin las versiones declaradas se rechaza", () => {
-  const context = {
-    packages: [{ name: "sqlcipher-src", version: "0.1.0+sqlcipher-4.1.0" }],
-    phases: new Map([
-      ["sqlcipher-src", present({ version: "0.1.0+sqlcipher-4.1.0" })],
-    ]),
-    refs: new Map(),
-    checksums: new Map(),
-  };
-  assert.throws(() => nativeComponents(context), {
-    message: "Revisa la versión nativa de sqlcipher-src",
-  });
 });
