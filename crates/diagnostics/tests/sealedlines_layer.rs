@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use sealedlines_diagnostics::testing::{
-    TestClock, capture, capture_lines, capture_lines_at, health, named, new_correlation_id,
+    TestClock, capture, capture_lines, capture_lines_at, named, new_correlation_id,
 };
 use sealedlines_diagnostics::{Config, DiagnosticsLayer, Format, Sink};
 use serde_json::Value;
@@ -167,8 +167,9 @@ fn event_inside_nested_operations_belongs_to_the_innermost() {
     assert_eq!(reserve["correlation_id"], "bbb");
 }
 
-/// El registro está completo solo si no perdió nada por ninguna de las tres
-/// vías: una escritura rechazada, un evento descartado o una línea sin sitio.
+/// El registro está completo solo si no perdió nada por ninguna de las
+/// cuatro vías: una escritura rechazada, un evento descartado, una línea sin
+/// sitio en el búfer o una que no cabía en el archivo del día.
 #[test]
 fn registry_is_complete_only_when_nothing_was_lost_in_any_way() {
     use sealedlines_diagnostics::testing::Health;
@@ -176,6 +177,7 @@ fn registry_is_complete_only_when_nothing_was_lost_in_any_way() {
         write_failures: 0,
         suppressed: 0,
         dropped_lines: 0,
+        capped_lines: 0,
     };
     assert!(whole.is_complete());
     for lost in [
@@ -189,6 +191,10 @@ fn registry_is_complete_only_when_nothing_was_lost_in_any_way() {
         },
         Health {
             dropped_lines: 1,
+            ..whole
+        },
+        Health {
+            capped_lines: 1,
             ..whole
         },
     ] {
@@ -250,9 +256,9 @@ fn failing_sink_does_not_affect_the_application() {
         level: LevelFilter::TRACE,
         ..Config::default()
     };
-    let before = health().write_failures;
-    let subscriber =
-        tracing_subscriber::registry().with(DiagnosticsLayer::new(vec![broken], &config));
+    let layer = DiagnosticsLayer::new(vec![broken], &config);
+    let monitor = layer.monitor();
+    let subscriber = tracing_subscriber::registry().with(layer);
     let value = tracing::subscriber::with_default(subscriber, || {
         tracing::error!(event_name = "x.y", "uno");
         tracing::error!(event_name = "x.z", "dos");
@@ -260,8 +266,7 @@ fn failing_sink_does_not_affect_the_application() {
     });
     assert_eq!(value, 7);
     assert_eq!(attempts.load(Ordering::SeqCst), 2);
-    // Ninguna otra prueba de este binario escribe en un destino roto.
-    assert_eq!(health().write_failures, before + 2);
+    assert_eq!(monitor.health().write_failures, 2);
 }
 
 /// Los campos numéricos y lógicos conservan su tipo en la línea.
