@@ -6,7 +6,7 @@ Fecha: 25 de diciembre de 2026.
 
 La aplicación de iOS (`mobile/ios`, [decisión 0040](0040-verificador-ios.md)) lleva tres auditorías seguidas con 10 en arquitectura y 9 o 9,5 en código. Ninguna encontró un defecto del producto. Las tres encontraron lo mismo: líneas que se pueden borrar o cambiar sin que falle ninguna prueba. Cada auditor las busca a mano, sobre una muestra, y cada ronda se cerró su lista. La duodécima (`planning/AUDITORIA-12-IOS.md`) trae otra, con cinco menores.
 
-La decimotercera (`planning/AUDITORIA-13-IOS.md`) auditó esta misma decisión y encontró que afirmaba de más: tres comportamientos que no eran cosméticos estaban justificados en bloque como «vistas declarativas», y lo que se daba por cobertura (capturas y verificación manual) no los cubría. Lo que sigue está corregido tras ella; las cifras de cada ronda están en «Resultado».
+La decimotercera (`planning/AUDITORIA-13-IOS.md`) auditó esta misma decisión y encontró que afirmaba de más: tres comportamientos que no eran cosméticos estaban justificados en bloque como «vistas declarativas», y lo que se daba por cobertura (capturas y verificación manual) no los cubría. Lo que sigue está corregido tras ella; las cifras de cada ronda están en «Resultado». Después se cerró lo que dejó abierto y se midió todo entero, sin heredar nada: quedan 12 supervivientes de 1438 mutantes, cinco equivalentes y siete que solo se pueden comprobar en un iPhone.
 
 Es el mismo bucle del que salió Rust en la [decisión 0044](0044-los-rechazos-se-miden-por-mutacion.md): el fallo no está en las listas sino en el criterio de cierre. Una muestra no converge.
 
@@ -142,6 +142,53 @@ Cómo se midió, y sus límites:
 - **Los plazos agotados se midieron otra vez.** En iOS 26.5 una prueba que ya existía, `screenOfTheRealApplicationCopiesToThePasteboardOfTheSystem`, se queda a veces esperando al portapapeles del simulador. Le ocurrió a 34 de las 297 ejecuciones, que constaban como «muerto por plazo» sin que ninguna prueba hubiera fallado. Las 34 se repitieron, hasta tres veces: 16 mueren por una prueba que falla, 16 sobreviven y 2 agotan el plazo las tres veces con el mutante alcanzado. Esos dos mueren de verdad: uno deja en un bucle sin fin el relleno de huecos (`Format.swift:16`) y el otro divide por cero (`CaptureSize.swift:38` sin `height > 0`). Sin la repetición, la tabla habría dado 16 supervivientes de menos.
 - Ningún mutante quedó sin medir. Dos que el esquema no admite y sí compilan en forma directa se construyeron y probaron solos; los dos mueren.
 
+### Tras la decimotercera auditoría: una pasada entera
+
+La decimotercera dejó abiertos 130 supervivientes, 40 de ellos sin ejecutar nunca, y una cifra en la que 969 de las 1178 muertes eran heredadas. «Antes» es `ed8ce90b`. «Después» es `8d7d1d1d`, medido entero.
+
+| Capa           |         | Mutantes | Muertos | Supervivientes | de ellos, sin ejecutar | No compilan |
+| -------------- | ------- | -------- | ------- | -------------- | ---------------------- | ----------- |
+| `Domain`       | antes   | 273      | 250     | 0              | 0                      | 23          |
+|                | después | 273      | 250     | 0              | 0                      | 23          |
+| `Presentation` | antes   | 518      | 401     | 1              | 0                      | 116         |
+|                | después | 518      | 401     | 1              | 0                      | 116         |
+| `Platform`     | antes   | 276      | 172     | 51             | 35                     | 53          |
+|                | después | 269      | 203     | 6              | 1                      | 60          |
+| `UI`           | antes   | 408      | 306     | 76             | 4                      | 26          |
+|                | después | 323      | 292     | 5              | 1                      | 26          |
+| `App`          | antes   | 55       | 49      | 2              | 1                      | 4           |
+|                | después | 55       | 49      | 2              | 1                      | 4           |
+| **Total**      | antes   | 1530     | 1178    | 130            | 40                     | 222         |
+|                | después | 1438     | 1195    | 14             | 3                      | 229         |
+
+Por operador, después:
+
+| Operador | Mutantes | Muertos | Supervivientes | No compilan |
+| -------- | -------- | ------- | -------------- | ----------- |
+| `stmt`   | 581      | 367     | 9              | 205         |
+| `cond`   | 246      | 245     | 1              | 0           |
+| `const`  | 218      | 216     | 2              | 0           |
+| `ret`    | 142      | 141     | 1              | 0           |
+| `cmp`    | 85       | 85      | 0              | 0           |
+| `logic`  | 51       | 51      | 0              | 0           |
+| `arith`  | 47       | 22      | 1              | 24          |
+| `whole`  | 39       | 39      | 0              | 0           |
+| `not`    | 20       | 20      | 0              | 0           |
+| `for`    | 9        | 9       | 0              | 0           |
+
+Hay 92 mutantes menos porque hay menos código que mutar: los colores se escriben `0xRRGGBB` y no canal a canal, y se quitaron medidas y ramas que no decidían nada (abajo, «Lo que se borra»).
+
+De los 14 supervivientes, dos dejaron de existir después de medir: uno era una asignación con el valor que la plataforma ya da por omisión, que se borró, y otro lo mata una prueba corregida. Quedan 12, todos en «Supervivientes».
+
+Cómo se midió, y sus límites:
+
+- **Entera y sin herencia.** Los 1207 mutantes del esquema se lanzaron uno a uno, y de cada muerto consta la prueba que falló en esta pasada. Para no pasar la suite entera 1207 veces, cada mutante se probó primero con las pruebas que lo mataron en la pasada anterior, y solo con ellas (1061 tenían pista; 1050 murieron así); si ninguna fallaba, se pasaba la suite entera. Una pista nunca decide que un mutante sobrevive ni que muere: decide qué se prueba primero.
+- **Los 231 que el esquema no admite** se compilaron todos de nuevo en forma directa: 229 no compilan y dos sí. Esos dos se construyeron y probaron solos, y mueren.
+- **En serie, en un simulador** (iPhone 17 Pro, iOS 26.5), con la máquina cargada por otros trabajos. Un plazo agotado o una aplicación que se cierra sin que falle ninguna prueba solo cuentan si ocurren dos veces seguidas: ocho mutantes agotan el plazo las dos veces (dejan un bucle sin fin o cierran la aplicación una y otra vez) y uno la cierra antes de ejecutar ninguna prueba. Ningún mutante escribió sin fin: la salida guardada de cada ejecución se corta a 64 MiB y ninguna llegó.
+- **La pasada se interrumpió dos veces** para arreglar la integración continua y se reanudó donde iba. Entre medias cambiaron pruebas, no fuentes de producción: los últimos 221 mutantes se midieron con las pruebas de `8d7d1d1d`, igual que los primeros, porque el árbol mutado es una copia.
+- **Un operador más, a mano.** La auditoría 14 del dominio mostró que nadie intercambiaba dos comprobaciones consecutivas. En las 42 fuentes hay dos pares: uno no compila intercambiado (la segunda usa lo que liga la primera) y el otro, en `CoreWorker.verify`, sobrevivía. Ahora lo mata `replacedRequestHasNoAnswerNotEvenThatItsFileCouldNotBeRead`. No está en la tabla. Los literales enteros dentro de una llamada ya los mutaba `const`.
+- No se midió con saneadores, ni en iOS 27, ni en un iPhone.
+
 ## Lo que encontró
 
 La primera pasada, sobre `4bffc085` (el commit de la auditoría), dejó 434 supervivientes. Por lo que eran:
@@ -176,111 +223,63 @@ La primera pasada, sobre `4bffc085` (el commit de la auditoría), dejó 434 supe
 | `Presentation/TextKey.swift`                                    | `TextKey.plurals` (menor 5), que solo usaban las pruebas                                                                                                                                                                                                                                                                             |
 | `Platform/CoreEngine.swift` (decimotercera, menor 2)            | La rama que daba al núcleo un byte de relleno cuando un `Data` vacío no tiene dirección. La cabecera de C admite un puntero nulo con longitud cero (`sealedlines.h`) y el núcleo lo prueba (`null_pointer_without_length_is_an_empty_input`): el puntero se pasa tal cual. La ronda anterior la conservó con una justificación falsa |
 | `Platform/DeviceCamera.swift` (decimotercera)                   | `alwaysDiscardsLateVideoFrames = true`, que es el valor por omisión de la salida. La prueba del encendido afirma ese valor                                                                                                                                                                                                           |
+| `Platform/FileSource.swift` (tras la decimotercera)             | La lectura por trozos de 64 KiB, el cierre a mano del archivo y el error del coordinador. Una sola lectura acotada da los mismos bytes, el archivo se cierra al soltarlo, y si el coordinador falla no se ha leído nada, que ya es el mismo fallo                                                                                    |
+| `Platform/DeviceCamera.swift` (tras la decimotercera)           | `videoGravity = .resizeAspect`, que es el valor por omisión de la capa de vista previa. La prueba lo afirma                                                                                                                                                                                                                          |
+| `UI/Theme.swift`, `SensitiveText.swift` (tras la decimotercera) | Los colores canal a canal (31 mutantes equivalentes a 8 bits): se escriben `0xRRGGBB` y una sola función los parte. El `0` inicial de `turn`, ahora opcional. La rama sin selección del texto revelado, que no se alcanzaba. El ancho con el que una pieza mide su alto, repetido en dos piezas, ahora en un sitio y con su prueba   |
+| `UI/HomeView.swift`, `ResultView.swift` (tras la decimotercera) | Dos separaciones propias (4 entre el rótulo y el selector, 10 entre el icono y el título), que pasan a ser las del sistema, y un margen superior escrito dos veces                                                                                                                                                                   |
+
+### Lo que encontró la pasada entera
+
+- _El campo de la referencia medía 34 puntos, no 44._ `.frame(minHeight: 44)` daba 44 al hueco, y el campo, que es lo que se toca, se quedaba con su alto propio en el centro. Lo enseñó la primera prueba que midió el campo en la ventana. Ahora el campo mide 44, o lo que pida su letra si es más. El selector de idioma tiene el mismo aspecto (el control del sistema mide unos 34 puntos en una fila de 44) y no se ha cambiado: es el control del sistema y agrandarlo pide sustituirlo por un menú propio. Consta en la sección 10.
+- _Con la letra de accesibilidad, la imagen de la cámara quedaba fuera de la primera pantalla._ Abajo, «Capturas».
+- _La prueba que se colgaba._ `screenOfTheRealApplicationCopiesToThePasteboardOfTheSystem` no volvía en una de cada cinco ejecuciones (10 de 50 lanzamientos medidos aquí). No era el hilo principal: leyendo fuera de él se colgaba igual (6 de 30). El contenido de un elemento del portapapeles no está en el proceso; el sistema lo pide a su servicio y espera, y en el simulador de iOS 26.5, justo después de escribir y con la aplicación recién arrancada, esa respuesta a veces no llega nunca. Las dos pruebas que lo leían afirman ahora lo que el portapapeles contesta sin cargar ningún elemento: que tiene uno solo y que es de texto plano. El texto mismo lo afirma `copiedTextIsOnePlainTextItemThatStaysOnThisDevice` sobre la llamada. Después, 11 ejecuciones seguidas de la suite entera y toda la pasada de mutación sin un cuelgue.
+- _Tres pruebas dependían del iPhone._ En un iPhone SE, y en la integración continua con iOS 27.2, fallaban pruebas que pasan en un iPhone 17 Pro. El lector de imágenes da una «y» suelta al final de una línea por la «у» cirílica, de igual trazo; el botón del final de la página quedaba fuera de una pantalla baja, donde ningún toque le llega; y en iOS 27.2 la ventana tenía márgenes a los lados que las pruebas no esperaban. Lo leído se compara ya letra por la latina de igual trazo, la prueba del toque desplaza la página, y cada ventana se ajusta hasta que, dentro de los márgenes del sistema, queda el sitio pedido (`Mounted.fit`). Verificado en iOS 26.5 con el iPhone SE (3.ª generación), el 17 Pro y el 17 Pro Max; en iOS 27, solo por la integración continua.
+- _Un defecto de una prueba nueva._ La prueba de la entrega del sistema creaba una conexión con los puertos de una entrada ya soltada, y la aplicación de pruebas se cerraba una de cada veinte veces. Se encontró repitiendo la suite antes de medir, por el informe del cierre.
+- _El control de iOS fallaba sin ejecutar pruebas_ cuando la compilación era corta: un simulador recién creado rechaza instalar unos segundos después de dar su arranque por terminado. `scripts/ios.sh` compila, espera a que el sistema instale y prueba lo compilado.
 
 ## Supervivientes
 
-Ciento treinta. Están todos abajo, por grupos, con lo que los cubre y lo que no. Todos los de `Domain` están muertos, y de la lógica de `Presentation` queda uno.
+Doce. Están todos abajo, uno a uno. Eran 130 tras la decimotercera auditoría; lo que se hizo con los otros 118 está en «Lo que se hizo con los 130».
 
-La versión anterior de esta sección decía que ninguno decidía «lo que la aplicación dice de una entrega». No era verdad: entre los 61 del bloque de vistas declarativas estaban el título, la explicación, el icono y el código del veredicto, la tapa de privacidad pintada y el progreso de la lectura con su anuncio. Ahora mueren (abajo, «Lo que la decimotercera auditoría sacó del bloque»).
+### Equivalentes (5)
 
-### Lo que necesita una cámara (34, sin ejecutar)
+| Mutante                                                                         | Motivo                                                                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `App/SceneDelegate.swift`, `.alert + 1` → `+ 2`                                 | La tapa va por encima de las alertas con cualquiera de los dos. `+ 0` y `- 1` mueren                                                                                                                                                                                                                |
+| `UI/Theme.swift`, opacidad `1` → `2` en `opaque`                                | `UIColor` documenta que una opacidad mayor que 1 se toma por 1. `1` → `0` muere                                                                                                                                                                                                                     |
+| `Platform/Luma.swift`, `width * height` → `/`                                   | Es la capacidad que se reserva para el resultado, no su tamaño: cambia cuánta memoria se pide de una vez, no los bytes                                                                                                                                                                              |
+| `Platform/DeviceCamera.swift`, sin `super.layoutSubviews()`                     | La vista no tiene nada dentro, y la implementación de `UIView` no hace nada por ella: una prueba con una vista dentro colocada por restricciones pasaba igual sin la llamada, así que se retiró. Se conserva la llamada, que es lo que pide la plataforma a quien sustituye ese método              |
+| `Presentation/Presenter.swift`, `state.screen == .scan` → verdadero (`scanned`) | Con la petición vigente, el estado es el de esa lectura o su veredicto, y tras el veredicto `CoreWorker` no deja pasar más imágenes (`finishedScan`). No se alcanza sin romper esa otra regla. Se conserva: es lo que impide que un progreso atrasado sustituya a un veredicto si la otra regla cae |
 
-El simulador no tiene cámara: `AVCaptureDevice.default` devuelve `nil`. **Ninguno de estos 34 se ha ejecutado nunca en ningún sitio.** No están justificados: están sin comprobar.
+### Lo que solo se puede comprobar en un iPhone (7)
 
-| Dónde                               | Mutantes | Qué es                                                                                                                                                                          |
-| ----------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Platform/DeviceCamera.swift:58-62` | 2        | `DeviceCamera.start` con un dispositivo: crear la entrada de esa cámara (`AVCaptureDeviceInput`) y dársela a la sesión. Sin dispositivo sí se prueba                            |
-| `:178-195`                          | 15       | El enfoque, que es del dispositivo: sacar la cámara de la entrada, `focusNear`, el cerrojo, el enfoque continuo y la restricción a lo cercano                                   |
-| `:222-223`                          | 2        | `captureOutput`, que el sistema llama con cada imagen. Lo que hace con ella (`deliver`) sí se prueba, con imágenes escritas a mano                                              |
-| `:262-297`                          | 12       | `CameraPreviewView`: la capa de vista previa, su sesión, el giro al cambiar el ángulo y `supports(rotation:)` de la conexión de verdad. El giro en sí (`PreviewTurn`) se prueba |
-| `:308-310`                          | 3        | `SystemCameraAccess.request`: la pregunta del sistema. Lo que se hace con la respuesta (`ScanRequest`) se prueba                                                                |
+El simulador no tiene cámara, ni documentos de otro proveedor, ni entrega archivos de otra aplicación, y sin VoiceOver en marcha nada escucha lo que se le anuncia. Estas siete líneas llaman al sistema y nada más; lo que la aplicación hace antes y después de cada una sí se prueba. Cada una tiene su casilla en `docs/VERIFICACION-MANUAL.md`, sección 10, **que sigue sin ninguna ejecución registrada**.
 
-Eran 63. Los otros 29 no necesitaban una cámara sino una entrada (decimotercera auditoría, menor 1): `CaptureFeed.start` recibe ahora quien hace la entrada, y con una de metadatos, que el simulador sí deja añadir, se ejecuta y se afirma todo lo que la sesión hace al configurarse y encenderse. En particular, que sin entrada, sin tamaño o sin salida la lectura termina con su aviso en lugar de esperar para siempre, y que las imágenes salen por la cola del núcleo, que es de lo que depende que `CoreWorker.finishedScan` solo se toque en ella.
+| Mutante                                                                                       | Qué es, y qué se prueba a su alrededor                                                                                                               |
+| --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Platform/DeviceCamera.swift`, `back()` → `nil`                                               | La cámara que da el sistema. En el simulador ya es `nil`. Con un dispositivo de pega se prueba todo lo que `DeviceCamera` hace con ella              |
+| `Platform/DeviceCamera.swift`, la pregunta por omisión de `SystemCameraAccess` (sin ejecutar) | `AVCaptureDevice.requestAccess`. Lo que se hace con la respuesta, en el hilo principal y una vez, se prueba con una pregunta de pega                 |
+| `Platform/FileSource.swift`, `stopAccessingSecurityScopedResource` por omisión                | El permiso temporal de un documento de otro proveedor. Que se devuelve solo si se dio, también si la lectura falla, se prueba con un permiso de pega |
+| `App/SceneDelegate.swift`, `scene(_:openURLContexts:)` (sin ejecutar)                         | El sistema no deja crear un `UIOpenURLContext` (0040). Lo que hace con las direcciones, `opened(_:)`, se prueba                                      |
+| `UI/RootView.swift`, el gesto de «atrás» (sin ejecutar)                                       | `accessibilityAction(.escape)` no llega a la acción de SwiftUI sin una tecnología de asistencia en marcha. `Shell.back()` se prueba                  |
+| `UI/RootView.swift`, `ScreenChanged().post()`                                                 | El aviso al lector de pantalla de que la pantalla ha cambiado                                                                                        |
+| `UI/Voice.swift`, `UIAccessibility.post` en `announce`                                        | El anuncio al lector de pantalla. Qué se anuncia, cuándo y en qué idioma se prueba con el anunciador de pega (`\.announce`)                          |
 
-Lo que queda está en `docs/VERIFICACION-MANUAL.md`, sección 10, **que no tiene ninguna ejecución registrada**.
+Además de esas siete líneas, hay código de producción que el simulador no ejecuta y que no da ningún mutante, porque quitarlo no compila: `DeviceCamera.Device.init(_:)`, que abre la entrada de la cámara de verdad, da su enfoque y crea su coordinador de giro, y el `startAccessingSecurityScopedResource` por omisión. Y tres conformidades sin código, que dan por bueno que `AVCaptureDevice` enfoca, que `AVCaptureConnection` gira y que el sistema llama a `captureOutput` con imágenes de verdad. Todo ello está en la misma sección 10.
 
-### Platform, ejecutados (16)
+### Lo que se hizo con los 130
 
-| Mutante                                                                               | Motivo                                                                                                                                                                                                                      |
-| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DeviceCamera.swift:43`, `back()` → `nil`                                             | Equivalente en el simulador: ya devuelve `nil`. `readingOfADeviceWithoutACameraHasNoPreview` afirma precisamente eso                                                                                                        |
-| `:54`, `makePreview()` → `nil`                                                        | Lo mismo: sin dispositivo no hay vista previa                                                                                                                                                                               |
-| `:233`, sin `CVPixelBufferUnlockBaseAddress`                                          | No se observa desde fuera: el búfer queda bloqueado para lectura y se libera igual. Sería una fuga del cerrojo, no un resultado distinto                                                                                    |
-| `:240`, plano `0` → `1` al pedir los bytes por fila                                   | Equivalente en el formato que se pide a la cámara (420 de dos planos): la fila de crominancia mide lo mismo que la de luminancia. Se mataría con un búfer de filas distintas por plano, que ese formato no da               |
-| `CoreEngine.swift:54`, sin `sealedlines_string_free`                                  | Una fuga de memoria del lado del núcleo. El texto ya está copiado; ninguna prueba puede ver que no se liberó. No se midió con saneadores                                                                                    |
-| `FileSource.swift:13`, `64 * 1024` ± 1 (4)                                            | Equivalentes: es el tamaño de cada lectura parcial, y el resultado es el mismo con cualquier tamaño                                                                                                                         |
-| `:25-26`, `if scoped`, sus tres variantes y `stopAccessingSecurityScopedResource` (4) | Los archivos de las pruebas no son de ámbito de seguridad: `startAccessing…` devuelve `false` y soltarlo o no es lo mismo. Hace falta un documento de otro proveedor (Archivos, iCloud): sin comprobar, sección 10          |
-| `:49`, sin `handle.close()`                                                           | El descriptor se cierra al soltar el `FileHandle`. Cerrarlo antes es higiene, no resultado                                                                                                                                  |
-| `:53`, `!chunk.isEmpty` → verdadero                                                   | Equivalente en este sistema: al acabarse el archivo y al pedir cero bytes, `read(upToCount:)` devuelve `nil`. La documentación no lo promete; si un día devolviera datos vacíos, sin esta cláusula la lectura no terminaría |
-| `Luma.swift:19`, `width * height` → `/`                                               | Equivalente: es la capacidad reservada del resultado, no su tamaño                                                                                                                                                          |
+| Grupo de la decimotercera                                                            | Eran | Qué se hizo                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------ | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cámara, nunca ejecutados                                                             | 34   | Mueren 31 y uno se borró. `DeviceCamera` recibe lo que hace con su cámara (abrirla y enseñar su imagen), el enfoque es un protocolo que `AVCaptureDevice` ya cumple, la vista previa recibe quien sabe el giro y `SystemCameraAccess` quien pregunta: con dobles de prueba se ejecuta el enfoque (15), el encendido con dispositivo (2), la entrega del sistema (2), la vista previa (10 de 12: uno se borró y otro es el `super` de arriba) y la respuesta del permiso (2 de 3). Quedan `back()` y la pregunta |
+| `Platform`, ejecutados                                                               | 16   | Mueren o desaparecen 13. Sin soltar la imagen: soltarla otra vez es un error para el sistema, y así se ve. El plano de la crominancia: con una imagen de filas distintas por plano. Sin liberar la respuesta del núcleo: se cuentan los bloques de memoria tras 2000 llamadas. Los diez de `FileSource` (trozos, cierre, fin de archivo, permiso) se fueron con el código o mueren con el permiso de pega. Quedan `Luma`, `back()` (contado arriba) y la devolución del permiso por omisión                     |
+| `Platform`, sin ejecutar                                                             | 1    | El error del coordinador de archivos: el código se borró                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `Presentation`                                                                       | 1    | Queda                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `App`                                                                                | 2    | Quedan                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `UI`: colores (31), anchos degenerados (10), `turn` (2), selección (1), anuncios (4) | 48   | Los 31 de color, los 2 de `turn` y el de la selección se fueron con el código; queda uno nuevo, la opacidad. Los 10 de `sizeThatFits` mueren: la decisión está en `ProposedViewSize.measurableWidth`, con su tabla de casos. Quedan los tres avisos al lector de pantalla. El cuarto era el anunciador por omisión, que ahora es la función misma                                                                                                                                                               |
+| `UI`: medidas y un divisor                                                           | 28   | Mueren 22 y 6 se fueron con el código. Se miden en la ventana (`MeasuresTests`): lo que la fila del idioma añade al inicio, el alto del campo, la separación de las posiciones con su raya, el margen de «Comprobar otra entrega», el margen de un rótulo de sección, el margen y el sitio de la imagen apaisada, el radio de sus esquinas y la pantalla cuadrada                                                                                                                                               |
 
-Y uno sin ejecutar, fuera de la cámara:
-
-| Mutante                                                     | Motivo                                                                                                |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `FileSource.swift:35`, el error del coordinador de archivos | Lo da un proveedor de documentos que falla; con archivos locales no ocurre. Sin comprobar, sección 10 |
-
-### Presentation (1)
-
-| Mutante                                                                 | Motivo                                                                                                                                                                                                                                                                         |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Presenter.swift:192`, `state.screen == .scan` → verdadero en `scanned` | Con la petición vigente, el estado es el de esa lectura o su veredicto, y tras el veredicto `CoreWorker` no deja pasar más imágenes (`finishedScan`). No se alcanza sin romper esa otra regla. Se conserva: es lo que impide que un progreso atrasado sustituya a un veredicto |
-
-`Presenter.swift:207` (`current(ticket)` en `compared`) constaba aquí como imposible de probar. Se podía, con dos pantallas sobre la misma sesión (decimotercera auditoría, menor 3): `comparisonAnsweredAfterTheSuccessorAskedIsNotShownOnTheReplacedScreen` lo mata.
-
-### App (2)
-
-| Mutante                                           | Motivo                                                                                                          |
-| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `SceneDelegate.swift:119`, `.alert + 1` → `+ 2`   | Equivalente: la tapa va por encima de las alertas con cualquiera de los dos. `+ 0` y `- 1` mueren               |
-| `:50`, `scene(_:openURLContexts:)` (sin ejecutar) | El sistema no deja crear un `UIOpenURLContext` (0040). Lo que hace con las direcciones, `opened(_:)`, se prueba |
-
-### UI: equivalentes y lo que no se puede observar (48)
-
-| Mutante                                                                                       | Motivo                                                                                                                                                                                                                           |
-| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Theme.swift:12-27`, componentes de los colores (31)                                          | Equivalentes: `± 1` en el divisor `255`, en un canal a cero o en la opacidad `1` da el mismo color de 8 bits, que es lo que afirma `ownColoursAreTheDecidedOnesAndTheirTextCanBeRead`. Cambiar el numerador de un canal sí muere |
-| `Theme.swift:123` y `SensitiveText.swift:58`, `width.isFinite`, `width > 0` y sus bordes (10) | Defensa ante propuestas de tamaño degeneradas (ancho infinito, cero o negativo), que las pantallas de la aplicación no hacen. Quitar el `guard` entero, o devolver `nil`, sí muere                                               |
-| `Theme.swift:148`, `turn = 0` por omisión en `StatusText` (2)                                 | Equivalente: quien no da `turn` no lo cambia nunca, y solo importa que cambie                                                                                                                                                    |
-| `SensitiveText.swift:114`, selección sin rango (sin ejecutar)                                 | `UITextView` siempre tiene un rango seleccionado, aunque sea vacío                                                                                                                                                               |
-| `RootView.swift:36`, `ScreenChanged().post()`; `Voice.swift:21` y `:30`, el anuncio (3)       | Avisos al lector de pantalla de verdad: solo se oyen con VoiceOver. Qué se anuncia y cuándo se prueba con el anunciador de pega (`\.announce`); que VoiceOver lo diga está sin comprobar, sección 10                             |
-| `RootView.swift:28`, el gesto de «atrás» (sin ejecutar)                                       | `accessibilityPerformEscape` no llega a la acción de SwiftUI sin una tecnología de asistencia en marcha. `Shell.back()` se prueba; el gesto, sin comprobar, sección 10                                                           |
-
-Tres que constaban aquí como «no se pudo observar» mueren ahora (decimotercera auditoría, menor 5): `SensitiveText.swift:103` y `:106` (no reescribir el mismo texto) y `ReferenceField.swift:48` (no reescribir el campo). Las pruebas que llevaban su nombre pasaban también sin la comprobación; las nuevas cuentan las escrituras en la propia vista y exigen que no haya ninguna. El `Binding` del selector de idioma (`HomeView.swift`) también muere: la prueba elige un idioma en el menú del selector.
-
-### UI: medidas y un divisor (28)
-
-Lo que queda del bloque de 61 (dos de ellos son de una línea nueva, la del selector de idioma bajo su rótulo). Cada uno cambia en un punto una medida o quita una raya entre posiciones; ninguno quita un texto, un icono ni un fondo.
-
-| Dónde                             | Mutantes | Qué es                                                                                    |
-| --------------------------------- | -------- | ----------------------------------------------------------------------------------------- |
-| `HomeView.swift:45`, `:50`, `:57` | 6        | `± 1` en el espacio entre el rótulo y el selector de idioma y en su margen superior       |
-| `HomeView.swift:73`               | 2        | `± 1` en el alto mínimo del selector de idioma (44)                                       |
-| `ResultView.swift:23`, `:31`      | 4        | `± 1` en el margen de «Comprobar otra entrega» y en el espacio entre el icono y el título |
-| `ResultView.swift:77`             | 2        | `± 1` en el alto mínimo del campo de la referencia (44)                                   |
-| `ResultView.swift:108`, `:122`    | 4        | `± 1` en el espacio y el margen de una posición                                           |
-| `ResultView.swift:95`             | 1        | El `Divider` entre posiciones                                                             |
-| `ScanView.swift:14`, `:15`, `:57` | 6        | `± 1` en el espacio, el margen y el radio de la imagen de la cámara                       |
-| `ScanView.swift:12`               | 1        | `>` → `>=` al decidir si la pantalla está apaisada: solo cambia con una ventana cuadrada  |
-| `Theme.swift:45`                  | 2        | `± 1` en el margen superior de un rótulo de sección.                                      |
-
-**No los cubre ninguna prueba automática**, y un punto de diferencia tampoco se ve en una captura. Los dos altos mínimos de 44 son el objetivo táctil: una prueba podría fijarlos y no la hay.
-
-### Lo que la decimotercera auditoría sacó del bloque
-
-Los mutantes del bloque que quitaban algo de la pantalla, y sobrevivían. SwiftUI no deja mirar un `Text` desde fuera, pero sí lo que ha pintado: las pruebas nuevas (`PaintedTests`) pintan la ventana en una imagen (`drawHierarchy`) y afirman lo que el lector de texto del sistema (Vision) lee en ella y de qué color son sus píxeles. Usan los textos de la aplicación en castellano, no el catálogo de prueba.
-
-| Qué                                                                                           | Prueba                                                                           | Qué afirma                                                                                                                                                                                                                   |
-| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Título, explicación, icono y código del veredicto (`ResultView.swift:15-41`)                  | `verdictIsPaintedWithItsTitleItsExplanationItsIconAndItsCode`, con tres informes | En cada uno se lee su título y su explicación y no los de los otros dos; el código solo en el rechazo; delante del título hay una marca del color de ese veredicto                                                           |
-| Referencia, ayuda, rótulos y posiciones de una entrega comprobada (`ResultView.swift:60-116`) | `checkedDeliveryIsPaintedWithItsReferenceAndItsPositions`                        | Se leen la referencia, cómo cotejarla, el resumen y el rótulo de cada posición, revelada y privada                                                                                                                           |
-| Textos del inicio y el idioma elegido (`HomeView.swift`)                                      | `homeIsPaintedWithWhatTheCheckProvesAndTheChosenLanguage`                        | Se leen el título, la explicación, lo que la comprobación demuestra y lo que no, y el nombre del idioma                                                                                                                      |
-| Progreso de la lectura y su anuncio (`ScanView.swift:20`, `:32-34`)                           | `progressOfTheReadingIsPaintedAndAnnounced`, de pie y apaisada                   | Se lee «Buscando códigos…» y, tras una imagen, «Tramas recibidas: 1 de 8»; cada uno se anuncia una vez, en su idioma, y la misma trama otra vez no se vuelve a anunciar                                                      |
-| El sitio de la cámara mientras no hay cámara (`ScanView.swift:52`)                            | `placeOfTheCameraIsBlackWhileThereIsNoCamera`                                    | Más de una quinta parte de la ventana es negra                                                                                                                                                                               |
-| La tapa de privacidad (`Theme.swift:191-193`)                                                 | `coverIsPaintedOpaqueInTheColourOfTheBrandWithOnlyTheNameOfTheApplication`       | Todos sus píxeles son opacos, las cuatro esquinas y más del 97 % son del color de la marca, y lo único que se lee es el nombre de la aplicación. El control: con el mismo método, en la ventana que tapa se lee el veredicto |
-| `Heading` y `Paragraph` (`Theme.swift:41`, `:54`)                                             | Las anteriores                                                                   | Sin ellos no se lee ningún título ni párrafo                                                                                                                                                                                 |
-
-Límites de estas pruebas, que no son de píxel a píxel: comparan letras y cifras, sin acentos, mayúsculas ni puntuación, porque es lo que un lector de imágenes confunde; no afirman tipo de letra, tamaño ni posición, salvo donde se dice; y el color del icono se acepta con un margen amplio, por el suavizado de sus bordes. Un texto cambiado por otro parecido en la vista no lo distinguirían mejor que `Texts` y `Catalog`, que es donde se decide qué texto va y donde no hay supervivientes.
+Las pruebas de medidas afirman números de diseño (12, 16, 44…). Fallan si alguien los cambia, que es lo que se les pide: no dicen que esos números sean los buenos.
 
 ## Capturas
 
@@ -295,12 +294,12 @@ Son 106, hechas en el simulador (iPhone 17 Pro, iOS 26.5) con una prueba de usar
 | Cotejo que coincide                                       | Bien                         | Bien. El campo enseña el principio de la referencia y puntos suspensivos; se desplaza al editar |
 | Rechazo, con su código                                    | Bien                         | Bien. El código se parte («PROTO_FOR-MAT»)                                                      |
 | Archivo que no es una entrega inicial                     | Bien                         | Bien                                                                                            |
-| Lectura, buscando y con progreso; de pie y apaisada       | Bien                         | Se lee todo, pero la imagen de la cámara queda bajo las instrucciones: hay que desplazar        |
+| Lectura, buscando y con progreso; de pie y apaisada       | Bien                         | Arreglado después (abajo): la imagen quedaba bajo las instrucciones y había que desplazar       |
 | Tapa de privacidad                                        | Bien                         | Bien                                                                                            |
 
 **Un defecto que las capturas enseñaron y ninguna prueba veía.** Con la letra de accesibilidad mayor, el selector de idioma del inicio compartía línea con su rótulo y el nombre del idioma elegido se partía letra a letra («Ca / stel / lan…»), encima del párrafo anterior. Ahora, con letra de accesibilidad, el selector va debajo del rótulo y el nombre se lee entero; con letra normal siguen en la misma línea. Lo afirma `chosenLanguageIsReadWholeBesideItsLabelOrBelowIt`, con los dos tamaños.
 
-Visto y no cambiado: con letra AX5 la lectura con la cámara enseña primero las instrucciones y la imagen queda fuera de la primera pantalla, de pie y apaisada. Se llega desplazando. Si eso estorba al leer códigos solo se sabe con un teléfono: está en la sección 10.
+Visto entonces y arreglado después: con letra AX5 la lectura con la cámara enseñaba primero las instrucciones y la imagen quedaba fuera de la primera pantalla. Era un defecto: la imagen es con lo que se apunta a los códigos. Ahora, de pie y con letra de accesibilidad, la imagen va arriba y fija, con el 45 % del alto, y el texto y «Cancelar» se desplazan debajo; apaisada ya iba a un lado. Lo afirma `withTheLargestTextTheImageOfTheCameraIsInSightWithoutScrolling`, de pie y apaisada, y `withNormalTextTheInstructionsComeBeforeTheImage` que con letra normal nada cambia. Las capturas no se han rehecho. Si así se apunta bien con un teléfono en la mano sigue en la sección 10.
 
 Lo que una captura no dice: nada de VoiceOver, de la cámara ni del selector de documentos del sistema; y lo que se ve en un iPhone, que no es un simulador. La sección 10 de `docs/VERIFICACION-MANUAL.md` sigue sin ninguna ejecución registrada.
 
@@ -314,12 +313,13 @@ De la ronda anterior se conserva lo medido entonces sobre los botones, que no se
 - Tres fuentes no dan ningún mutante porque solo declaran: `Presentation/Camera.swift`, `Clipboard.swift` y `TextKey.swift`.
 - Los mutantes que no compilan no dicen nada de las pruebas. Son sobre todo sentencias que son el valor de su bloque (un caso de un `switch` que es una expresión, el cuerpo de un cierre de una línea): borrarlas deja la función sin valor.
 - Un mutante que escribe fuera de memoria o que suelta de menos puede sobrevivir sin que nada lo note: no se midió con saneadores.
-- Las tres primeras pasadas se midieron en un simulador de iOS 27.0 (iPhone 18 Pro) y la cuarta en uno de iOS 26.5 (iPhone 17 Pro), con Xcode 27.3, en un Mac con Apple Silicon. Lo que necesita una cámara no se ejecuta en un simulador: consta arriba, sin comprobar.
+- Las tres primeras pasadas se midieron en un simulador de iOS 27.0 (iPhone 18 Pro) y la cuarta y la quinta en uno de iOS 26.5 (iPhone 17 Pro), con Xcode 27.3, en un Mac con Apple Silicon. Lo que necesita un iPhone consta arriba, sin comprobar.
+- El orden de dos comprobaciones consecutivas solo se mutó a mano (dos pares). El orden de las cláusulas dentro de una misma condición no se mutó.
 - Nada se ha ejecutado en un iPhone.
 
 ## Dónde están los guiones
 
-Fuera del repositorio, en una carpeta local junto a él (`planning/mutacion/ios/`), con los resultados de cada pasada (`p1` a `p4`) y las capturas. No se confirman: el lector de Swift es el justo para mutar, sin las pruebas ni el estilo que `scripts/` exige, y sus resultados (registros de `xcodebuild`, copias del árbol) no son del proyecto.
+Fuera del repositorio, en una carpeta local junto a él (`planning/mutacion/ios/`), con los resultados de cada pasada (`p1` a `p5`) y las capturas. No se confirman: el lector de Swift es el justo para mutar, sin las pruebas ni el estilo que `scripts/` exige, y sus resultados (registros de `xcodebuild`, copias del árbol) no son del proyecto.
 
 | Guion                      | Qué hace                                                                                                         |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -328,6 +328,7 @@ Fuera del repositorio, en una carpeta local junto a él (`planning/mutacion/ios/
 | `run.mjs`                  | `build`, `trace` (qué puntos alcanzan las pruebas) y `test` (un mutante por ejecución, varios simuladores)       |
 | `direct.mjs`               | Dice si un mutante apartado compila en forma directa, y lo construye y prueba solo                               |
 | `inherit.mjs`              | Entre dos pasadas, hereda las muertes de las fuentes que no han cambiado si la prueba que falló sigue existiendo |
+| `hints.mjs`                | Para una pasada entera: qué pruebas mataron a cada mutante la vez anterior, para probarlas primero               |
 | `report.mjs`, `bykind.mjs` | Las tablas y la lista de supervivientes                                                                          |
 
 ## Alternativas descartadas
@@ -347,11 +348,13 @@ Fuera del repositorio, en una carpeta local junto a él (`planning/mutacion/ios/
 - `SensitiveTextView.copied` deja de ser asignable: el destino de lo copiado se da al crear la vista.
 - Ningún texto, clave, formato ni contrato cambia. La cabecera de C y el núcleo no se tocan.
 - La medida de capas gana una fila y dos módulos (0040, «la lista de lo permitido»).
+- Tras la decimotercera auditoría. Cambia el producto en dos cosas que se ven: con la letra de accesibilidad y el teléfono de pie, la imagen de la cámara va arriba y fija; y el campo de la referencia mide 44 puntos de alto. El espacio entre el icono y el título del veredicto, y entre el rótulo y el selector de idioma con letra de accesibilidad, son los del sistema. `DeviceCamera` recibe `DeviceCamera.Device` (abrir la cámara y enseñar su imagen) en lugar de un `AVCaptureDevice`; `CaptureFeed.start` recibe quien abre la cámara, con su entrada y su enfoque; `CameraPreviewView` recibe quien sabe el giro; `SystemCameraAccess` y `FileSource` reciben la pregunta del permiso y el permiso temporal. `PreviewConnection` pide lo que `AVCaptureConnection` ya tiene. Un documento se lee de una vez. Ningún texto, clave, formato ni contrato cambia.
+- `scripts/ios.sh` se ejecuta de uno en uno en la máquina, borra los simuladores huérfanos, espera a que el simulador pueda instalar y pone un tope de 64 GiB por archivo (Xcode no compila con menos de 48).
 - Decimotercera auditoría. Cambia el producto en una cosa que se ve: con la letra de accesibilidad, el selector de idioma va debajo de su rótulo. `CaptureFeed.start` recibe quien hace la entrada de la sesión en lugar del dispositivo; `DeviceCamera` le da la de su cámara. Las posiciones de un informe se llaman `Report.positions` (0040). El JSON del núcleo, la cabecera de C y los textos no cambian.
 
 ## Pruebas
 
-- `sh scripts/ios.sh`: formato y estilo sin avisos, y las pruebas de la aplicación en un simulador: 348, en 36 grupos (eran 334 en 34 antes de la decimotercera auditoría, y 302 en 33 antes de la duodécima).
-- Mutación: las cuatro pasadas de «Resultado». Las tres primeras, con seis simuladores propios; la cuarta, en serie con uno. Los controles y el contraste con la forma directa están en «Cómo se validó».
+- `sh scripts/ios.sh`: formato y estilo sin avisos, y las pruebas de la aplicación en un simulador: 378, en 42 grupos (eran 348 en 36 tras la decimotercera auditoría, 334 en 34 antes de ella y 302 en 33 antes de la duodécima). En iOS 26.5, en un iPhone SE (3.ª generación) y en un iPhone 17 Pro.
+- Mutación: las cinco pasadas de «Resultado». Las tres primeras, con seis simuladores propios; la cuarta y la quinta, en serie con uno. La quinta es entera. Los controles y el contraste con la forma directa están en «Cómo se validó».
 - `node --test scripts/architecture/*.test.mjs`: 101 (eran 99, y 83 antes de la duodécima).
 - `sh scripts/check.sh` y `sh scripts/shellcheck.sh`.
