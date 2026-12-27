@@ -189,6 +189,28 @@ Cómo se midió, y sus límites:
 - **Un operador más, a mano.** La auditoría 14 del dominio mostró que nadie intercambiaba dos comprobaciones consecutivas. En las 42 fuentes hay dos pares: uno no compila intercambiado (la segunda usa lo que liga la primera) y el otro, en `CoreWorker.verify`, sobrevivía. Ahora lo mata `replacedRequestHasNoAnswerNotEvenThatItsFileCouldNotBeRead`. No está en la tabla. Los literales enteros dentro de una llamada ya los mutaba `const`.
 - No se midió con saneadores, ni en iOS 27, ni en un iPhone.
 
+### Auditoría 15: M04–M33
+
+Sobre `926239085a71b6fc57436b642443f0aef1fdb193`, la suite base pasó **378 pruebas en 42 suites**. De las 30 variantes propuestas, **14 murieron, 15 sobrevivieron y M15 no aplica**: `Format.swift` ya no admite la conversión `i`. Los supervivientes son resultados observados, no equivalencias demostradas:
+
+| Id | Cambio que sobrevivió | Límite que deja visible |
+| --- | --- | --- |
+| M10 | Reordenar las cláusulas de `CameraGate` | La suite no distingue el orden. |
+| M16 | El cierre por omisión de `LocalClipboard` ignora las opciones y llama `setItems(items, options: [:])` | **Pendiente de investigación:** las pruebas no observan las opciones del portapapeles; esta medición no determina el efecto de omitirlas. |
+| M17 | Quitar la preferencia por la coincidencia exacta al ordenar idiomas | Los casos probados conservan la coincidencia exacta en primer lugar. |
+| M20 | Quitar `.isHeader` | La suite no distingue el cambio de tratamiento del encabezado. |
+| M21 | Quitar `.speechSpellsOutCharacters()` | La suite no comprueba esa indicación de voz. |
+| M22 | Quitar `.accessibilityLabel(label.spoken)` | La suite no comprueba ese rótulo accesible. |
+| M23 | Quitar `.accessibilityHidden(true)` del bloque de referencia | La suite no distingue si ese bloque queda expuesto al lector de pantalla. |
+| M24 | Quitar los tres modificadores de la vista previa | La suite no distingue esos modificadores. |
+| M25 | Quitar `.environment(\.locale, …)` | La suite no comprueba el entorno de idioma que recibe la vista. |
+| M26 | Quitar `.scrollDismissesKeyboard` | La suite no distingue el comportamiento de cierre del teclado al desplazar. |
+| M27 | Cambiar el tipo permitido del selector de `.data` a `.json` | La prueba del selector no inspecciona los tipos admitidos; puede dejar fuera los archivos `.slines`. |
+| M28 | Quitar `.accessibilityHidden(true)` de `HomeView` | La suite no distingue el cambio de exposición accesible. |
+| M29–M31 | Intercambiar ancho y alto en `CoreEngine`, `Presenter` y `Shell` | Las pruebas no usan tramas no cuadradas en esos límites; la cámara real sí las entrega. |
+
+M16 queda pendiente de investigación; M27 deja sin probar la restricción del selector y M29–M31 dejan sin probar tramas no cuadradas. No se declaran cerradas por esta medición. M08 y M09 se cuentan como muertas tras repetir la suite parcial y confirmar sus traps; los intentos de M11 fueron interrumpidos y no se cuentan. M16 y M21 se volvieron a ejecutar con variantes que compilan y cumplen `swift-format`; M23 y M27 se anclaron a los bloques reales de este HEAD. La evidencia detallada está en `planning/mutacion/ios/auditoria15-m04-m33-92623908.jsonl` y sus diagnósticos vecinos. La campaña usó un simulador iOS 26.5, no hardware físico.
+
 ## Lo que encontró
 
 La primera pasada, sobre `4bffc085` (el commit de la auditoría), dejó 434 supervivientes. Por lo que eran:
