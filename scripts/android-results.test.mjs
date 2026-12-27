@@ -1,9 +1,7 @@
+// Lectura de los informes JUnit y resumen de una ejecución en dispositivo: funciones puras.
+// La orden que los lee del disco se prueba en `android-results.command.test.mjs`.
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { after, before, test } from "node:test";
-import { main, readResults } from "./android-results.mjs";
+import { test } from "node:test";
 import {
   CAMERA_CLASSES,
   objections,
@@ -45,45 +43,6 @@ const CAMERA = [
 ];
 const SKIP = "\n    <skipped />\n  ";
 
-/** @type {string} */
-let directory;
-before(async () => {
-  directory = await mkdtemp(join(tmpdir(), "sealedlines-android-results-"));
-});
-after(() => rm(directory, { recursive: true }));
-
-/**
- * Carpeta de resultados con un informe por dispositivo.
- * @param {string} name
- * @param {Record<string, string>} files Contenido por nombre de archivo.
- */
-async function results(name, files) {
-  const path = join(directory, name, "connected", "debug");
-  await mkdir(path, { recursive: true });
-  for (const [file, content] of Object.entries(files))
-    await writeFile(join(path, file), content);
-  return join(directory, name);
-}
-
-/**
- * Ejecuta la orden y recoge lo que escribe.
- * @param {string[]} args
- */
-async function run(args) {
-  const { log, error } = console;
-  /** @type {string[]} */
-  const out = [];
-  /** @type {string[]} */
-  const err = [];
-  console.log = (/** @type {unknown} */ line) => void out.push(String(line));
-  console.error = (/** @type {unknown} */ line) => void err.push(String(line));
-  try {
-    return { status: await main(args), out, err };
-  } finally {
-    Object.assign(console, { log, error });
-  }
-}
-
 test("un informe se lee prueba a prueba, con su clase, y distingue pasar, omitir y fallar", () => {
   const cases = testCases(
     report([
@@ -101,6 +60,7 @@ test("un informe se lee prueba a prueba, con su clase, y distingue pasar, omitir
         "both",
         "<skipped/><failure>traza</failure>",
       ),
+      testCase("CoreContractTest", "reverse", "<error/><skipped/>"),
     ]),
   );
   assert.deepEqual(cases, [
@@ -109,6 +69,7 @@ test("un informe se lee prueba a prueba, con su clase, y distingue pasar, omitir
     { name: `${PACKAGE}.CoreContractTest.rejects`, outcome: "failed" },
     { name: `${PACKAGE}.CoreContractTest.crashes`, outcome: "failed" },
     { name: `${PACKAGE}.CoreContractTest.both`, outcome: "failed" },
+    { name: `${PACKAGE}.CoreContractTest.reverse`, outcome: "failed" },
   ]);
 });
 
@@ -161,15 +122,51 @@ test("un informe cortado, mal formado o que no es de pruebas se rechaza en lugar
       "entidad desconocida &nbsp;",
     ],
     ["</testsuite>", "etiquetas mal anidadas"],
+    // Una prueba suelta no es un informe, y fuera de sitio se rechaza antes de mirar su nombre.
+    ["<testcase name='a' classname='B'/>", "no es un informe de pruebas"],
+    ["<testsuites><testcase/></testsuites>", "prueba fuera de su conjunto"],
   ];
   for (const [xml, message] of broken)
     assert.throws(() => testCases(xml), { message }, xml);
+  // Un conjunto vacío sí es un informe: no tiene pruebas.
+  assert.deepEqual(testCases("<testsuite/>"), []);
 });
 
 test("una etiqueta `skipped` fuera de una prueba no omite ninguna", () => {
   const xml =
     "<testsuite><skipped/><testcase name='a' classname='B'><system-out><skipped/></system-out></testcase></testsuite>";
   assert.deepEqual(testCases(xml), [{ name: "B.a", outcome: "passed" }]);
+});
+
+test("lo que no es etiqueta se retira sin dejar nada en su lugar", () => {
+  const xml =
+    "<testsuite><testcase name='a' classname='B'<!-- nota --><?pi?>/></testsuite>";
+  assert.deepEqual(testCases(xml), [{ name: "B.a", outcome: "passed" }]);
+});
+
+test("con fallos y ninguna prueba ejecutada, la objeción son los fallos", () => {
+  const summary = summarize(
+    testCases(
+      report([
+        testCase("CoreContractTest", "rejects", "<failure/>"),
+        testCase("ScanScreenTest", "readsACode", "<error/>"),
+        testCase("LabelsTest", "onlyBelowApi33", SKIP),
+      ]),
+    ),
+  );
+  assert.deepEqual(summary, {
+    executed: 0,
+    skipped: [`${PACKAGE}.LabelsTest.onlyBelowApi33`],
+    failed: [
+      `${PACKAGE}.CoreContractTest.rejects`,
+      `${PACKAGE}.ScanScreenTest.readsACode`,
+    ],
+    cameraSkipped: [],
+    cameraMissing: CAMERA_CLASSES,
+  });
+  assert.deepEqual(objections(summary), [
+    `Han fallado pruebas en dispositivo: ${PACKAGE}.CoreContractTest.rejects, ${PACKAGE}.ScanScreenTest.readsACode`,
+  ]);
 });
 
 test("la ejecución cuenta si hay pruebas ejecutadas y las de cámara están todas", () => {
@@ -230,6 +227,10 @@ test("una prueba de cámara omitida, o una clase de cámara que no aparece, impi
     testCases(report([CAMERA[0] ?? "", testCase("NotScanScreenTest", "a")])),
   );
   assert.deepEqual(lookalike.cameraMissing, ["ScanScreenTest"]);
+  const longer = summarize(
+    testCases(report([CAMERA[0] ?? "", testCase("ScanScreenTestExtra", "a")])),
+  );
+  assert.deepEqual(longer.cameraMissing, ["ScanScreenTest"]);
 });
 
 test("una prueba fallida se nombra, aunque Gradle no hubiera detenido la ejecución", () => {
@@ -244,81 +245,4 @@ test("una prueba fallida se nombra, aunque Gradle no hubiera detenido la ejecuci
   assert.deepEqual(objections(summary), [
     `Han fallado pruebas en dispositivo: ${PACKAGE}.CoreContractTest.rejects`,
   ]);
-});
-
-test("la orden suma los informes de todos los dispositivos, con espacios en el nombre, e ignora otros archivos", async () => {
-  const path = await results("varios", {
-    "TEST-Pixel 6 (AVD) - 15-_app-.xml": report([CAMERA[0] ?? ""]),
-    "TEST-otro dispositivo.xml": report([
-      CAMERA[1] ?? "",
-      testCase("LabelsTest", "onlyBelowApi33", SKIP),
-    ]),
-    "notas.xml": "esto no es un informe",
-    "TEST-resumen.txt": "tampoco",
-  });
-  assert.equal((await readResults(path)).length, 3);
-  assert.deepEqual(await run([path]), {
-    status: 0,
-    out: [
-      "Pruebas en dispositivo ejecutadas: 2",
-      "Omitidas en este dispositivo:",
-      `  ${PACKAGE}.LabelsTest.onlyBelowApi33`,
-    ],
-    err: [],
-  });
-});
-
-test("la orden termina con 1 sin resultados, con la carpeta ausente o con las pruebas de cámara omitidas", async () => {
-  const none =
-    "Las pruebas en dispositivo no dejaron ninguna prueba ejecutada.";
-  assert.deepEqual(await run([join(directory, "no-existe")]), {
-    status: 1,
-    out: ["Pruebas en dispositivo ejecutadas: 0"],
-    err: [none],
-  });
-  const empty = await results("vacia", { "TEST-a.xml": report([]) });
-  assert.deepEqual((await run([empty])).err, [none]);
-  assert.equal((await run([empty])).status, 1);
-
-  const skipped = await results("sin-camara", {
-    "TEST-a.xml": report([
-      testCase("MainActivityTest", "opensAFile"),
-      ...CAMERA_CLASSES.map((name) => testCase(name, "a", SKIP)),
-    ]),
-  });
-  const result = await run([skipped]);
-  assert.equal(result.status, 1);
-  assert.deepEqual(result.out, [
-    "Pruebas en dispositivo ejecutadas: 1",
-    "Omitidas en este dispositivo:",
-    `  ${PACKAGE}.CameraReleaseTest.a`,
-    `  ${PACKAGE}.ScanScreenTest.a`,
-  ]);
-  assert.match(
-    result.err.join("\n"),
-    /^No se han ejecutado todas las pruebas de cámara/,
-  );
-});
-
-test("la orden nombra el informe que no puede leer y no da nada por bueno", async () => {
-  const path = await results("cortado", {
-    "TEST-a.xml": report(CAMERA),
-    "TEST-b.xml": report(CAMERA).slice(0, -30),
-  });
-  assert.deepEqual(await run([path]), {
-    status: 1,
-    out: [],
-    err: [
-      "No se puede leer el informe connected/debug/TEST-b.xml: etiqueta mal formada",
-    ],
-  });
-});
-
-test("la orden exige exactamente una carpeta", async () => {
-  for (const args of [[], ["a", "b"], ["--carpeta"]])
-    assert.deepEqual(await run(args), {
-      status: 2,
-      out: [],
-      err: ["Uso: android-results.mjs CARPETA"],
-    });
 });

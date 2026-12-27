@@ -113,7 +113,8 @@ function caseName({ attributes }) {
  * Estado del recorrido de un informe.
  * @typedef {object} Reading
  * @property {string[]} open Etiquetas abiertas, de fuera adentro.
- * @property {TestCase | null} current Prueba dentro de la que se está.
+ * @property {TestCase | null} current Última prueba abierta: es la que contiene a una etiqueta
+ *   cuya madre es `testcase`, porque una prueba no puede ir dentro de otra.
  * @property {TestCase[]} cases
  */
 
@@ -158,7 +159,6 @@ function enter(reading, tag) {
 function leave(reading, tag) {
   if (reading.open.pop() !== tag.name)
     throw new Error("etiquetas mal anidadas");
-  if (tag.name === CASE) reading.current = null;
 }
 
 /**
