@@ -166,10 +166,9 @@ test("un literal de expresión regular no es código, y su comilla no abre un te
 });
 
 test("las cadenas crudas dejan visible lo que viene después de su cierre", () => {
-  assert.deepEqual(
-    factsOf('let a = #"x\\#""#\nstruct Visible {}').types,
-    ["Visible"],
-  );
+  assert.deepEqual(factsOf('let a = #"x\\#""#\nstruct Visible {}').types, [
+    "Visible",
+  ]);
 });
 
 test("los comentarios de bloque anidados no dejan escapar sus declaraciones", () => {

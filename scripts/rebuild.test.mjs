@@ -103,7 +103,10 @@ before(async () => {
   // El checkout de la receta debe fijar `revision`, no el HEAD posterior del remoto.
   await writeFile(join(root, "posterior.txt"), "revisión posterior\n");
   assert.equal(run(["git", "add", "."]).status, 0);
-  assert.equal(run(["git", "commit", "--quiet", "-m", "Revisión posterior"]).status, 0);
+  assert.equal(
+    run(["git", "commit", "--quiet", "-m", "Revisión posterior"]).status,
+    0,
+  );
   assert.notEqual(run(["git", "rev-parse", "HEAD"]).stdout.trim(), revision);
 });
 after(async () => {

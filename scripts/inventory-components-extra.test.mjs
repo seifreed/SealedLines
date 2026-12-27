@@ -14,7 +14,10 @@ async function npmNoticeFixture(root) {
     "node_modules/synthetic/package.json",
     JSON.stringify({ version: "1.0.0" }),
   );
-  await writeFile("node_modules/synthetic/LICENSE", "Licencia local sintética\n");
+  await writeFile(
+    "node_modules/synthetic/LICENSE",
+    "Licencia local sintética\n",
+  );
   await mkdir("node_modules/phase-only", { recursive: true });
   await writeFile(
     "node_modules/phase-only/package.json",
@@ -98,7 +101,9 @@ test("npm conserva fases y cuenta avisos locales y suplementarios", async () => 
     );
     assert.ok(
       [...notices.texts.values()].some((value) =>
-        value.components.includes("synthetic@1.0.0: https://example.invalid/synthetic-notice"),
+        value.components.includes(
+          "synthetic@1.0.0: https://example.invalid/synthetic-notice",
+        ),
       ),
     );
   } finally {
@@ -110,15 +115,13 @@ test("npm conserva fases y cuenta avisos locales y suplementarios", async () => 
 test("un envoltorio nativo sin las versiones declaradas se rechaza", () => {
   const context = {
     packages: [{ name: "sqlcipher-src", version: "0.1.0+sqlcipher-4.1.0" }],
-    phases: new Map([[
-      "sqlcipher-src",
-      present({ version: "0.1.0+sqlcipher-4.1.0" }),
-    ]]),
+    phases: new Map([
+      ["sqlcipher-src", present({ version: "0.1.0+sqlcipher-4.1.0" })],
+    ]),
     refs: new Map(),
     checksums: new Map(),
   };
-  assert.throws(
-    () => nativeComponents(context),
-    { message: "Revisa la versión nativa de sqlcipher-src" },
-  );
+  assert.throws(() => nativeComponents(context), {
+    message: "Revisa la versión nativa de sqlcipher-src",
+  });
 });

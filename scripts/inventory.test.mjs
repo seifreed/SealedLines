@@ -180,7 +180,10 @@ test("projectIdentity no inventa proveedor ni autor de contacto incompletos", ()
     {},
   );
   assert.deepEqual(
-    projectIdentity({ authors: ["<ana@example.invalid>"], repository: REPOSITORY }),
+    projectIdentity({
+      authors: ["<ana@example.invalid>"],
+      repository: REPOSITORY,
+    }),
     { supplier: { name: "Ejemplo", url: [REPOSITORY] } },
   );
 });
