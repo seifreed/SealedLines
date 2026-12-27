@@ -149,7 +149,9 @@ impl Visit for Collector<'_> {
 }
 
 fn component(target: &str) -> &str {
-    target.rsplit("::").next().unwrap_or(target)
+    target
+        .rsplit_once("::")
+        .map_or(target, |(_, component)| component)
 }
 
 impl DiagnosticsLayer {
