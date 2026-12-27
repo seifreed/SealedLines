@@ -79,8 +79,26 @@ test("display: cada caso común se parte en los mismos trozos que el contrato", 
   ]);
 });
 
+const POINTS_NAMED = 20;
+
+/**
+ * Los puntos encontrados son los esperados. Primero se compara cuántos son, y el mensaje nombra
+ * solo los primeros: ante una regresión amplia difieren cientos de miles, y componer la
+ * diferencia de dos listas así no termina en horas. La prueba debe fallar, no quedarse colgada.
+ * @param {string[]} found
+ * @param {readonly string[]} wanted
+ */
+function assertPoints(found, wanted) {
+  assert.equal(
+    found.length,
+    wanted.length,
+    `se esperaban ${wanted.length} puntos y son ${found.length}; los primeros: ${found.slice(0, POINTS_NAMED).join(" ")}`,
+  );
+  assert.deepEqual(found, wanted);
+}
+
 test("display: el conjunto señalado es exactamente el del contrato común, punto a punto", () => {
-  assert.deepEqual(
+  assertPoints(
     differing(
       (point, character) =>
         isMarked(point) !== (shown(character) !== character),
@@ -92,7 +110,7 @@ test("display: el conjunto señalado es exactamente el del contrato común, punt
 test("display: todo lo que Unicode manda no pintar se señala, salvo los selectores de presentación", () => {
   // Si una versión nueva de Unicode añade un punto que no se pinta fuera de los rangos, esta
   // prueba lo dice: la lista se amplía entonces a mano en los cuatro verificadores.
-  assert.deepEqual(
+  assertPoints(
     differing(
       (_point, character) =>
         /\p{Default_Ignorable_Code_Point}/u.test(character) &&
