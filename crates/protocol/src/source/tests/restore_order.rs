@@ -50,25 +50,16 @@ fn damage(
 /// Los daños de un expediente con su entrega inicial y una ampliación, en
 /// el orden en que la restauración comprueba cada cosa.
 fn damages(source: &SourceCase, id: &str, grant: &[u8]) -> Vec<Damage> {
-    let initial = source.retry_export(None).unwrap().to_vec();
-    let delivery_jws = {
-        let envelope: Value = serde_json::from_slice(&initial).unwrap();
-        envelope["delivery"].as_str().unwrap().to_owned()
-    };
-    let altered_initial = text(&crate::altered_copy(&initial).unwrap());
-    let (_, _, foreign_initial) = delivered(3, &[3]);
-    let foreign_initial = text(&foreign_initial);
-    let empty = sign_as(
-        source,
-        "sealedlines-delivery+jwt",
-        &json!({"v":1,"kind":"grant"}),
-    );
-    let empty = serde_json::to_vec(&json!({"v":1,"kind":"grant","delivery":empty})).unwrap();
-    let (initial, empty) = (text(&initial), text(&empty));
-    let altered_grant = text(&crate::altered_copy(grant).unwrap());
-    let other_receipt = text(&grant_of_another_receipt(source, grant));
-    let (id, grant) = (id.to_owned(), text(grant));
-    let filed = |id: String, grant: Value| move |s: &mut Value| s["grants"][&id] = grant.clone();
+    let mut all = own_damages();
+    all.extend(issuance_damages(source));
+    all.extend(initial_damages(source));
+    all.extend(grant_damages(source, id, grant));
+    all.extend(closing_damages());
+    all
+}
+
+/// Lo que la instantánea dice de sí misma: revisión, rótulo y clave.
+fn own_damages() -> Vec<Damage> {
     vec![
         damage("revision", "revision", Error::Profile, |s| {
             s["revision"] = u64::MAX.into();
@@ -79,6 +70,15 @@ fn damages(source: &SourceCase, id: &str, grant: &[u8]) -> Vec<Damage> {
         damage("key", "private_key", Error::Profile, |s| {
             s["private_der"] = json!([1, 2, 3]);
         }),
+    ]
+}
+
+/// La emisión completa guardada: su recibo y sus revelaciones.
+fn issuance_damages(source: &SourceCase) -> Vec<Damage> {
+    let initial = source.retry_export(None).unwrap().to_vec();
+    let envelope: Value = serde_json::from_slice(&initial).unwrap();
+    let delivery_jws = envelope["delivery"].as_str().unwrap().to_owned();
+    vec![
         damage("receipt", "receipt_compact", Error::Format, |s| {
             edit_issuance(s, |receipt, _| *receipt = "no-es-un-jws".into());
         }),
@@ -97,57 +97,68 @@ fn damages(source: &SourceCase, id: &str, grant: &[u8]) -> Vec<Damage> {
                 all.push(disclosure("m002", " "));
             });
         }),
+    ]
+}
+
+/// La entrega inicial guardada.
+fn initial_damages(source: &SourceCase) -> Vec<Damage> {
+    let initial = source.retry_export(None).unwrap().to_vec();
+    let altered = text(&crate::altered_copy(&initial).unwrap());
+    let (_, _, foreign) = delivered(3, &[3]);
+    let foreign = text(&foreign);
+    vec![
         damage("initial", "initial_missing", Error::UnknownReceipt, |s| {
             s["initial"] = Value::Null;
         }),
         damage("initial", "initial_verify", Error::Signature, move |s| {
-            s["initial"] = altered_initial.clone();
+            s["initial"] = altered.clone();
         }),
         damage(
             "initial",
             "initial_receipt",
             Error::ReceiptConflict,
             move |s| {
-                s["initial"] = foreign_initial.clone();
+                s["initial"] = foreign.clone();
             },
         ),
-        damage(
-            "grant",
-            "grant_envelope",
-            Error::Format,
-            filed(id.clone(), "{}".into()),
-        ),
-        damage(
-            "grant",
-            "grant_kind",
-            Error::Profile,
-            filed(id.clone(), initial),
-        ),
-        damage(
-            "grant",
-            "grant_payload",
-            Error::Format,
-            filed(id.clone(), empty),
-        ),
-        damage("grant", "grant_request", Error::RequestMismatch, {
-            let (id, grant) = (id.clone(), grant.clone());
-            move |s| {
-                s["grants"] = json!({ OTHER_REQUEST: grant.clone() });
-                s["request_history"] = json!({ &id: 2, OTHER_REQUEST: 2 });
-            }
+    ]
+}
+
+/// La ampliación guardada de la petición `id`.
+fn grant_damages(source: &SourceCase, id: &str, grant: &[u8]) -> Vec<Damage> {
+    let initial = text(source.retry_export(None).unwrap());
+    let unsigned = json!({"v":1,"kind":"grant"});
+    let empty = sign_as(source, "sealedlines-delivery+jwt", &unsigned);
+    let empty = serde_json::to_vec(&json!({"v":1,"kind":"grant","delivery":empty})).unwrap();
+    let altered = text(&crate::altered_copy(grant).unwrap());
+    let other_receipt = text(&grant_of_another_receipt(source, grant));
+    let filed = |grant: Value| {
+        let id = id.to_owned();
+        move |s: &mut Value| s["grants"][&id] = grant.clone()
+    };
+    let (misfiled, owner) = (text(grant), id.to_owned());
+    vec![
+        damage("grant", "grant_envelope", Error::Format, filed("{}".into())),
+        damage("grant", "grant_kind", Error::Profile, filed(initial)),
+        damage("grant", "grant_payload", Error::Format, filed(text(&empty))),
+        damage("grant", "grant_request", Error::RequestMismatch, move |s| {
+            s["grants"] = json!({ OTHER_REQUEST: misfiled.clone() });
+            s["request_history"] = json!({ &owner: 2, OTHER_REQUEST: 2 });
         }),
-        damage(
-            "grant",
-            "grant_verify",
-            Error::Signature,
-            filed(id.clone(), altered_grant),
-        ),
+        damage("grant", "grant_verify", Error::Signature, filed(altered)),
         damage(
             "grant",
             "grant_receipt",
             Error::ReceiptConflict,
-            filed(id.clone(), other_receipt),
+            filed(other_receipt),
         ),
+    ]
+}
+
+/// Lo que se comprueba al final: las negativas, el historial y la
+/// comprobación propia.
+fn closing_damages() -> Vec<Damage> {
+    vec![
         damage("denied", "denied", Error::Profile, |s| {
             s["denied"] = json!([0])
         }),
