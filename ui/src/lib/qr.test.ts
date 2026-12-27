@@ -19,3 +19,16 @@ it("QR: un tramo horizontal es un solo rectángulo y no pasa del final de su fil
     `M${QUIET} ${QUIET}h1v1h-1zM${QUIET + 2} ${QUIET}h1v1h-1z`,
   );
 });
+
+it("QR: cada módulo es su bit y lo que sobra del último byte no se dibuja", () => {
+  // Bit 7 del primer byte: el módulo (1, 2) de una matriz de lado 3, y solo él.
+  expect(modulePath(3, btoa("\x01\0"))).toBe(
+    `M${QUIET + 1} ${QUIET + 2}h1v1h-1z`,
+  );
+  // Un byte entero a uno para una matriz de un módulo: los otros siete bits
+  // son relleno, no una fila más.
+  expect(modulePath(1, btoa("\xff"))).toBe(`M${QUIET} ${QUIET}h1v1h-1z`);
+  expect(modulePath(2, btoa("\xff"))).toBe(
+    `M${QUIET} ${QUIET}h2v1h-2zM${QUIET} ${QUIET + 1}h2v1h-2z`,
+  );
+});

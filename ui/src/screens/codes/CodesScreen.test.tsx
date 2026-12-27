@@ -200,6 +200,104 @@ it("QR: si el núcleo proyecta menos códigos, la posición sigue dentro de los 
     />,
   );
   screen.getByRole("img", { name: "Código 1 de 2" });
+  // Y la animación sigue dando la vuelta a los que hay ahora.
+  act(() => void vi.advanceTimersByTime(300));
+  screen.getByRole("img", { name: "Código 2 de 2" });
+  act(() => void vi.advanceTimersByTime(300));
+  screen.getByRole("img", { name: "Código 1 de 2" });
+});
+
+it("QR: el código es un cuadro blanco con sus módulos negros, del lado de la matriz más los márgenes", () => {
+  vi.useFakeTimers();
+  const { rerender } = render(
+    <CodesScreen
+      screen={{ type: "codes", kind: "initial", bytes: 420, frames }}
+      send={vi.fn()}
+    />,
+  );
+  const image = () => screen.getByRole("img");
+  const attributes = (element: Element | null) =>
+    Object.fromEntries(
+      Array.from(element?.attributes ?? [], ({ name, value }) => [name, value]),
+    );
+  // Lado 3 más cuatro módulos claros a cada lado.
+  expect(image().getAttribute("viewBox")).toBe("0 0 11 11");
+  expect(image().getAttribute("shape-rendering")).toBe("crispEdges");
+  expect(attributes(image().querySelector("rect"))).toEqual({
+    width: "11",
+    height: "11",
+    fill: "#ffffff",
+  });
+  const path = () => attributes(image().querySelector("path"));
+  expect(path()).toEqual({ d: modulePath(3, first.modules), fill: "#000000" });
+  // Cada código que pasa trae su propio trazado.
+  act(() => void vi.advanceTimersByTime(300));
+  expect(path().d).toBe("M6 4h1v1h-1z");
+  // También cuando solo cambia el lado: los mismos bits son otro módulo.
+  const same = frame(3, [3]);
+  const wider = { size: 4, modules: same.modules };
+  rerender(
+    <CodesScreen
+      screen={{ type: "codes", kind: "initial", bytes: 420, frames: [same] }}
+      send={vi.fn()}
+    />,
+  );
+  expect(path().d).toBe("M4 5h1v1h-1z");
+  rerender(
+    <CodesScreen
+      screen={{ type: "codes", kind: "initial", bytes: 420, frames: [wider] }}
+      send={vi.fn()}
+    />,
+  );
+  expect(path().d).toBe("M7 4h1v1h-1z");
+  expect(image().getAttribute("viewBox")).toBe("0 0 12 12");
+});
+
+it("QR: con dos códigos ya hay avance manual; con uno no queda ningún temporizador; y avisa de quién puede verlos", () => {
+  vi.useFakeTimers();
+  const { unmount } = render(
+    <CodesScreen
+      screen={{
+        type: "codes",
+        kind: "initial",
+        bytes: 420,
+        frames: frames.slice(0, 2),
+      }}
+      send={vi.fn()}
+    />,
+  );
+  screen.getByRole("checkbox", { name: "Avance manual, sin animación" });
+  screen.getByText(/Quien vea o grabe esta pantalla obtiene lo mismo/);
+  expect(vi.getTimerCount()).toBe(1);
+  unmount();
+  expect(vi.getTimerCount()).toBe(0);
+  render(
+    <CodesScreen
+      screen={{
+        type: "codes",
+        kind: "initial",
+        bytes: 420,
+        frames: frames.slice(0, 1),
+      }}
+      send={vi.fn()}
+    />,
+  );
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("QR: en un motor sin consulta de preferencias hay animación", () => {
+  vi.stubGlobal("matchMedia", undefined);
+  render(
+    <CodesScreen
+      screen={{ type: "codes", kind: "initial", bytes: 420, frames }}
+      send={vi.fn()}
+    />,
+  );
+  expect(
+    screen.getByRole<HTMLInputElement>("checkbox", {
+      name: "Avance manual, sin animación",
+    }).checked,
+  ).toBe(false);
 });
 
 it("QR: la posición solo se anuncia al avanzar a mano; con la animación no se lee cada código que pasa", () => {

@@ -98,6 +98,8 @@ it("intercambios: el fallo de una acción anterior a lo último atendido no se e
   await answer("list", cases);
   await fail("import");
   expect(result.current.notes.error).toBeNull();
+  // Ni se anota en el registro: no es un fallo que la persona vaya a ver.
+  expect(core.calls.filter(([command]) => command !== "dispatch")).toEqual([]);
 });
 
 /** Todas las ordenaciones de `items`. */

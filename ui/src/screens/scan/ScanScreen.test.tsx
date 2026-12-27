@@ -1,4 +1,10 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import type { Action, View } from "../../ipc/types";
 import {
   fakeCamera,
@@ -29,6 +35,14 @@ const A_WHILE_MS = 5_000;
 
 it("QR: el lector envía luminancia reducida y suelta la cámara al cambiar de pantalla", async () => {
   const camera = fakeCamera();
+  /** Lo que el vídeo tenía conectado cada vez que se le pidió arrancar. */
+  const connected: unknown[] = [];
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
+    this: HTMLMediaElement,
+  ) {
+    connected.push(this.srcObject);
+    return Promise.resolve();
+  });
   await show(open({ type: "scan", received: 0, total: 0 }));
   await screen.findByText("Buscando el primer código…");
   expect(camera.getUserMedia).toHaveBeenCalledExactlyOnceWith({
@@ -40,6 +54,15 @@ it("QR: el lector envía luminancia reducida y suelta la cámara al cambiar de p
     },
   });
   await waitFor(() => expect(sent("scan_frame").length).toBeGreaterThan(0));
+  // El vídeo enseña la cámara dentro de la página, y ya la tenía al arrancar.
+  const video = screen.getByLabelText<HTMLVideoElement>("Vista de la cámara");
+  expect(video.srcObject).toBe(camera.stream);
+  expect(video.playsInline).toBe(true);
+  expect(connected).toEqual([camera.stream]);
+  screen.getByText("Intercambio sin archivos");
+  screen.getByText(/Apunta la cámara a los códigos del otro equipo/);
+  // Con la cámara en marcha no se ofrece el archivo.
+  expect(screen.queryByRole("button", { name: /Abrir un archivo/ })).toBeNull();
   const image = sent("scan_frame")[0] as Extract<
     Action,
     { type: "scan_frame" }
@@ -68,6 +91,42 @@ it("QR: el lector envía luminancia reducida y suelta la cámara al cambiar de p
   );
   await screen.findByRole("button", { name: "Guardar y mostrar mensajes" });
   expect(camera.track.stop).toHaveBeenCalledOnce();
+});
+
+it("QR: con la primera trama ya hay barra de progreso", async () => {
+  fakeCamera();
+  await show(open({ type: "scan", received: 1, total: 1 }));
+  await screen.findByText("Tramas recibidas: 1 de 1");
+  expect(
+    screen.getByRole<HTMLProgressElement>("progressbar", {
+      name: "Tramas recibidas",
+    }).max,
+  ).toBe(1);
+});
+
+it("QR: al cerrar la pantalla, el lienzo intermedio no retiene ninguna imagen", async () => {
+  vi.useFakeTimers();
+  fakeCamera();
+  const canvases: HTMLCanvasElement[] = [];
+  const create = document.createElement.bind(document);
+  vi.spyOn(document, "createElement").mockImplementation(
+    (name: string, options?: ElementCreationOptions) => {
+      const element = create(name, options);
+      if (element instanceof HTMLCanvasElement) canvases.push(element);
+      return element;
+    },
+  );
+  await show(open({ type: "scan", received: 0, total: 0 }));
+  await act(() => vi.advanceTimersByTimeAsync(A_WHILE_MS));
+  expect(canvases.map(({ width, height }) => [width, height])).toEqual([
+    [800, 600],
+  ]);
+  await project(
+    open({ type: "preview", preview: previewOf({ purpose: "delivery" }) }),
+  );
+  expect(canvases.map(({ width, height }) => [width, height])).toEqual([
+    [0, 0],
+  ]);
 });
 
 it("QR: entre dos imágenes enviadas al lector pasan 120 ms", async () => {
@@ -247,10 +306,13 @@ it("QR: si la cámara se desenchufa durante la lectura, se suelta, se explica y 
   const camera = fakeCamera();
   await show(open({ type: "scan", received: 0, total: 0 }));
   await act(() => vi.advanceTimersByTimeAsync(A_WHILE_MS));
-  screen.getByLabelText("Vista de la cámara");
+  const video = screen.getByLabelText<HTMLVideoElement>("Vista de la cámara");
+  expect(video.srcObject).toBe(camera.stream);
   act(() => {
     camera.track.dispatchEvent(new Event("ended"));
   });
+  // El vídeo deja de tener la cámara conectada.
+  expect(video.srcObject).toBeNull();
   const alert = screen.getByRole("alert");
   expect(alert.textContent).toContain("La cámara no está disponible");
   expect(alert.textContent).toContain("intercambio por archivo");
@@ -264,6 +326,9 @@ it("QR: si la cámara se desenchufa durante la lectura, se suelta, se explica y 
   screen.getByRole("button", {
     name: "Abrir un archivo de entrega o ampliación",
   });
+  // Al salir no se vuelve a detener una cámara ya soltada.
+  cleanup();
+  expect(camera.track.stop).toHaveBeenCalledOnce();
 });
 
 it("QR: si la imagen de la cámara deja de poder leerse, se suelta, se explica y no se envía nada más", async () => {

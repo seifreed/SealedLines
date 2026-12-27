@@ -189,3 +189,30 @@ it("en la aplicación, lo que dice la interfaz por su cuenta va antes que el mot
     "No se pudo cambiar el tamaño. Vuelve a intentarlo.",
   );
 });
+
+it("un fallo propio sobrevive al sondeo también con el almacén bloqueado, que no es salir de donde se está", async () => {
+  core.view = viewOf();
+  const result = await mount();
+  act(() => {
+    result.current.showError("zoom");
+  });
+  await elapse(3000);
+  expect(result.current.view.locked).toBe(true);
+  expect(result.current.notes.error).toEqual(OWN);
+});
+
+it("el sondeo pregunta cada segundo exacto, y al desmontar deja de preguntar y de escuchar al núcleo", async () => {
+  const hook = renderHook(() => useController());
+  // Antes de la primera respuesta, la interfaz no dice nada por su cuenta.
+  expect(hook.result.current.notes).toEqual({ error: null, locked: false });
+  await elapse(0);
+  expect(polls()).toBe(1);
+  await elapse(999);
+  expect(polls()).toBe(1);
+  await elapse(1);
+  expect(polls()).toBe(2);
+  hook.unmount();
+  await elapse(5000);
+  expect(polls()).toBe(2);
+  expect(core.subscriptions).toEqual(["+vault-status", "-vault-status"]);
+});
