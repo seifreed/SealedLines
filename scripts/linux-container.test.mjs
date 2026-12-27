@@ -6,13 +6,14 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { run } from "./lib/process.mjs";
-import { POSIX, fakeCommands } from "./testing.mjs";
+import { POSIX, fakeCommands, isolatedCommands } from "./testing.mjs";
 
 const SCRIPT = fileURLToPath(new URL("linux-container.sh", import.meta.url));
 // Ni Git ni Docker de verdad: la prueba mira qué hace el guion en este equipo, no el contenedor.
 const GIT = `
+printf '%s\\n' "git $*" >>"$FAKE_OUT/git"
 case "$1" in
-  diff) exit "\${FAKE_DIRTY:-0}" ;;
+  diff) case "$*" in *--cached*) exit "\${FAKE_STAGED:-0}" ;; *) exit "\${FAKE_DIRTY:-0}" ;; esac ;;
   archive) printf 'fuentes sintéticas' ;;
   rev-parse) printf '%s\\n' 0123abc ;;
   show) printf '%s\\n' 1700000000 ;;
@@ -113,6 +114,14 @@ test(
       ].join(" "),
     );
     assert.match(uid, /^\d+$/);
+    // Lo que pregunta a Git: sin cambios en el árbol ni preparados, y el commit con su fecha.
+    assert.deepEqual((await result.left("git")).trim().split("\n"), [
+      "git diff --quiet",
+      "git diff --cached --quiet",
+      "git archive HEAD",
+      "git rev-parse HEAD",
+      "git show -s --format=%ct HEAD",
+    ]);
     // La evidencia sale a la carpeta de quien lanza el guion.
     assert.ok(args.some((a) => a.endsWith("/bien/artifacts/linux:/evidence")));
     assert.equal(await result.left("fuentes"), "fuentes sintéticas");
@@ -144,6 +153,11 @@ test(
 );
 
 test("con cambios sin confirmar no lanza nada", { skip: !POSIX }, async () => {
+  // Preparados para confirmar y sin tocar el árbol, también.
+  const staged = await container("preparados", { FAKE_STAGED: "1" });
+  assert.equal(staged.status, 1);
+  assert.match(staged.stderr, /Confirma los cambios/);
+  assert.equal(existsSync(join(staged.out, "argumentos")), false);
   const result = await container("cambios", { FAKE_DIRTY: "1" });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Confirma los cambios/);
@@ -176,5 +190,54 @@ test(
     // No sigue hasta dar la evidencia por comprobada.
     assert.doesNotMatch(result.stdout, /OK/);
     assert.equal(existsSync(await result.left("snapshot")), false);
+  },
+);
+
+// Las dos herramientas de huellas, sustituidas por otras que anotan cómo las llaman y hacen la
+// comprobación de verdad con la que tenga el equipo.
+const REAL_SUM = `if command -v sha256sum >/dev/null 2>&1; then exec sha256sum "$@"; else exec shasum -a 256 "$@"; fi`;
+const SUMS = {
+  sha256sum: `printf '%s\\n' "sha256sum $*" >>"$FAKE_OUT/huellas"\nPATH=$REAL_PATH\n${REAL_SUM}`,
+  shasum: `printf '%s\\n' "shasum $*" >>"$FAKE_OUT/huellas"\n[ "$1 $2" = "-a 256" ] || exit 1\nshift 2\nPATH=$REAL_PATH\n${REAL_SUM}`,
+};
+const NEEDED = ["sh", "dirname", "rm", "mkdir", "mktemp", "id", "cat"];
+
+test(
+  "la evidencia se comprueba estrictamente con sha256sum, o con shasum de 256 bits donde no lo hay",
+  { skip: !POSIX },
+  async () => {
+    /** @type {[string, Record<string, string>, string][]} */
+    const worlds = [
+      [
+        "sha256sum",
+        { sha256sum: SUMS.sha256sum },
+        "sha256sum --check --strict SHA256SUMS",
+      ],
+      [
+        "shasum",
+        { shasum: SUMS.shasum },
+        "shasum -a 256 --check --strict SHA256SUMS",
+      ],
+    ];
+    for (const [tool, fake, expected] of worlds) {
+      const only = await isolatedCommands(
+        join(directory, `bin-${tool}`),
+        { git: GIT, docker: DOCKER, ...fake },
+        NEEDED,
+      );
+      const env = { PATH: only, REAL_PATH: process.env.PATH ?? "" };
+      const result = await container(`con-${tool}`, env);
+      assert.equal(result.status, 0, result.stderr);
+      // La última llamada es la del guion; las anteriores, las del contenedor sustituto.
+      assert.equal(
+        (await result.left("huellas")).trim().split("\n").at(-1),
+        expected,
+      );
+      const altered = await container(`alterada-${tool}`, {
+        ...env,
+        FAKE_EVIDENCE: "alterada",
+      });
+      assert.notEqual(altered.status, 0, tool);
+    }
   },
 );

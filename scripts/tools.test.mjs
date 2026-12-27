@@ -37,7 +37,7 @@ const FAKES = {
   node: recorded("node", "printf 3"),
   rustup: recorded("rustup", `printf '%s\\n' \${FAKE_TARGETS:-}`),
   "x86_64-w64-mingw32-gcc": "exit 0",
-  "sbom-tools": `if [ "$1" = --version ]; then printf 'sbom-tools %s\\notra línea\\n' "\${FAKE_VERSION:-7.8.9}"; exit 0; fi
+  "sbom-tools": `if [ "$1" = --version ]; then printf 'sbom-tools %s\\n%s\\n' "\${FAKE_VERSION:-7.8.9}" "\${FAKE_SECOND:-otra línea}"; exit 0; fi
 ${recorded("sbom-tools")}`,
 };
 
@@ -312,6 +312,8 @@ test(
     assert.equal(usual.status, 0, usual.stderr);
     assert.deepEqual(usual.launched, SCORED("artifacts/SBOM.cdx.json"));
     assert.equal(usual.stdout, "== artifacts/SBOM.cdx.json\n");
+    const one = await launch("sbom", ["scripts/sbom.sh", "a.json"]);
+    assert.deepEqual(one.launched, SCORED("a.json"));
     const several = await launch("sbom", [
       "scripts/sbom.sh",
       "a.json",
@@ -354,6 +356,12 @@ test(
       );
       assert.deepEqual(other.launched, []);
     }
+    // La versión es la de la primera línea: lo que diga después no cuenta.
+    const second = await launch("sbom", ["scripts/sbom.sh"], {
+      env: { FAKE_VERSION: "1.0.0", FAKE_SECOND: "motor 7.8.9" },
+    });
+    assert.equal(second.status, 1);
+    assert.deepEqual(second.launched, []);
     const missing = await launch("sbom", ["scripts/sbom.sh"], {
       without: "sbom-tools",
     });

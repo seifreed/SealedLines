@@ -102,7 +102,23 @@ const SYSTEM = [
  * @property {string} [ndk] Versión que dice ser el NDK instalado.
  * @property {string} [sdkInHome] El SDK está en esa carpeta de la cuenta, sin variable.
  * @property {string} [without] Orden sustituta que este equipo no tiene.
+ * @property {string[]} [emptyFolders] Carpetas vacías que además existen, desde la raíz.
  */
+
+/**
+ * SDK sintético: el NDK que dice ser de una versión, `aapt2` y `adb`.
+ * @param {string} sdk
+ * @param {string} ndk Versión que declara el NDK.
+ */
+async function installSdk(sdk, ndk) {
+  await mkdir(join(sdk, "ndk/1.2.3"), { recursive: true });
+  await writeFile(
+    join(sdk, "ndk/1.2.3/source.properties"),
+    `Pkg.Desc = Android NDK\nPkg.Revision = ${ndk}\n`,
+  );
+  await fakeCommands(join(sdk, "build-tools/9.9.9"), { aapt2: AAPT2 });
+  await fakeCommands(join(sdk, "platform-tools"), { adb: ADB });
+}
 
 /**
  * Prepara las órdenes sustitutas, una vez por archivo de pruebas.
@@ -124,21 +140,21 @@ export async function androidWorld(directory) {
     const sdk = options.sdkInHome
       ? join(home, options.sdkInHome)
       : join(root, "sdk");
-    let bin = path;
-    if (options.without !== undefined) {
-      const rest = Object.fromEntries(
-        Object.entries(FAKES).filter(([tool]) => tool !== options.without),
-      );
-      bin = await isolatedCommands(join(root, "bin"), rest, SYSTEM);
-    }
-    await mkdir(join(sdk, "ndk/1.2.3"), { recursive: true });
-    await writeFile(
-      join(sdk, "ndk/1.2.3/source.properties"),
-      `Pkg.Desc = Android NDK\nPkg.Revision = ${ndk}\n`,
-    );
-    await fakeCommands(join(sdk, "build-tools/9.9.9"), { aapt2: AAPT2 });
-    await fakeCommands(join(sdk, "platform-tools"), { adb: ADB });
-    await mkdir(home, { recursive: true });
+    const bin =
+      options.without === undefined
+        ? path
+        : await isolatedCommands(
+            join(root, "bin"),
+            Object.fromEntries(
+              Object.entries(FAKES).filter(
+                ([tool]) => tool !== options.without,
+              ),
+            ),
+            SYSTEM,
+          );
+    await installSdk(sdk, ndk);
+    for (const folder of ["cuenta", ...(options.emptyFolders ?? [])])
+      await mkdir(join(root, folder), { recursive: true });
     for (const file of missing)
       await rm(join(root, file), { recursive: true, force: true });
     const log = join(root, "lanzado.log");

@@ -158,6 +158,18 @@ test(
     assert.equal(missing.status, 1);
     assert.equal(missing.stderr, "El ejecutor no define JAVA_HOME_21_X64.\n");
     assert.equal(missing.exported, "");
+    // Una versión de dos cifras con un cero es un número.
+    const ten = await runner("android", ["scripts/android-sdk.sh"], {
+      env: { JAVA_HOME_10_X64: "/opt/jdk-10" },
+      files: {
+        "mobile/android/gradle.properties": GRADLE.replace(
+          "java=21",
+          "java=10",
+        ),
+      },
+    });
+    assert.equal(ten.status, 0, ten.stderr);
+    assert.equal(ten.exported, "JAVA_HOME=/opt/jdk-10\n");
     for (const java of ["21a", "1.8", "x"]) {
       const wrong = await runner("android", ["scripts/android-sdk.sh"], {
         env: { JAVA_HOME_21_X64: "/opt/jdk-21" },

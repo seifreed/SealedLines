@@ -153,6 +153,20 @@ test(
     );
     for (const result of [block, expression])
       assert.equal(result.analysed.length, 1);
+    // Con otros pasos bien escritos al lado, el que no vale sigue deteniendo el análisis.
+    for (const wrong of ["|\n        npm ci", "echo ${{ inputs.tools }}"]) {
+      const mixed = await analyse(
+        "mezcla",
+        `runs:\n  steps:\n    - run: npm ci\n    - run: ${wrong}\n    - run: npm test\n`,
+      );
+      assert.equal(mixed.status, 1, wrong);
+      assert.equal(mixed.stdout, "");
+      assert.equal(mixed.analysed.length, 1, wrong);
+    }
+    // Un solo paso leído basta para analizar.
+    const single = await analyse("uno", "runs:\n  steps:\n    - run: npm ci\n");
+    assert.equal(single.status, 0, single.stderr);
+    assert.match(single.stdout, / y 1 pasos run /);
   },
 );
 

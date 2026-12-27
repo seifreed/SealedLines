@@ -209,6 +209,13 @@ test(
       assert.equal(home.status, 0, home.stderr);
       assert.ok(home.seen.some((line) => line.startsWith(`sdk=${home.sdk} `)));
     }
+    // Si están las dos, vale la primera: la segunda, vacía, no serviría.
+    const both = await android("origen", [], {
+      sdkInHome: "Library/Android/sdk",
+      emptyFolders: ["cuenta/Android/Sdk"],
+    });
+    assert.equal(both.status, 0, both.stderr);
+    assert.ok(both.seen.some((line) => line.startsWith(`sdk=${both.sdk} `)));
     // Sin `sha256sum` (macOS), la huella de la APK sale de `shasum` con SHA-256.
     const mac = await android("origen", [], { without: "sha256sum" });
     assert.equal(mac.status, 0, mac.stderr);
