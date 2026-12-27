@@ -1,6 +1,6 @@
 # Resultados de evaluación
 
-Revisado el 23 de diciembre de 2026. Todos los datos de prueba son sintéticos.
+Revisado el 27 de diciembre de 2026. Todos los datos de prueba son sintéticos.
 
 Cómo leer este documento:
 
@@ -23,6 +23,10 @@ Cómo leer este documento:
 | Prueba con personas no técnicas                                | **Pendiente**: ninguna sesión de [PRUEBA-USUARIOS](PRUEBA-USUARIOS.md)                                                                                                                                    |
 | Importación de exportaciones de teléfonos reales               | **Pendiente**: solo muestras sintéticas                                                                                                                                                                   |
 | Lector de pantalla, suspensión física del equipo               | **Pendiente**                                                                                                                                                                                             |
+
+## Android en emulador
+
+El 27 de diciembre de 2026, `PATH="$HOME/.cargo/bin:$PATH" ANDROID_SERIAL=emulator-5554 sh scripts/android.sh --lint --device` terminó con código 0 en un emulador Android API 35. Android Lint y las pruebas instrumentadas pasaron; se ejecutaron 89 pruebas y se omitió una prueba de selector de idioma porque el dispositivo no conserva la preferencia del sistema. Esto no comprueba un teléfono físico, cámara real, TalkBack ni firma de distribución.
 
 ## Control completo en macOS ARM64
 
