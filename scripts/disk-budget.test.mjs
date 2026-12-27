@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
@@ -49,6 +49,23 @@ const budget = (root, limits = {}) =>
     env: { ...process.env, ...AMPLE, ...limits, SEALEDLINES_DISK_ROOT: root },
   });
 
+/** Proporciona tamaños KiB controlados sin crear archivos grandes. */
+async function budgetWithDu(root, output) {
+  const bin = join(directory, "fake-du-bin");
+  await mkdir(bin, { recursive: true });
+  const du = join(bin, "du");
+  await writeFile(du, `#!/bin/sh\nprintf '%b\\n' '${output}'\n`);
+  await chmod(du, 0o755);
+  return run("sh", [SCRIPT], {
+    env: {
+      ...process.env,
+      ...AMPLE,
+      PATH: `${bin}:${process.env.PATH}`,
+      SEALEDLINES_DISK_ROOT: root,
+    },
+  });
+}
+
 /** Carpeta raíz de 4 MiB de `target`, 1 de `node_modules` y 1 de `target` en un worktree. */
 const usual = () =>
   project("usual", {
@@ -66,6 +83,28 @@ test("dentro del presupuesto termina con 0 y dice lo que ocupa", async () => {
     result.stdout,
     /^Disco: el proyecto ocupa \d+\.\d GiB de 1\.0 GiB; la mayor carpeta de compilación, target, /,
   );
+});
+
+test("informa la carpeta de compilación más grande con su tamaño real", async () => {
+  const root = join(directory, "controlled-du");
+  await mkdir(root, { recursive: true });
+  const result = await budgetWithDu(
+    root,
+    "100000\\t.\\n52429\\t./target\\n40000\\t./node_modules",
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(
+    result.stdout,
+    /la mayor carpeta de compilación, target, 0\.1 GiB de 1\.0 GiB/,
+  );
+});
+
+test("una raíz vacía es una medición válida de cero", async () => {
+  const root = join(directory, "empty");
+  await mkdir(root, { recursive: true });
+  const result = await budget(root);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, "Disco: el proyecto ocupa 0.0 GiB de 1.0 GiB.\n");
 });
 
 test("una carpeta de compilación por encima de su tope falla y nombra solo esa", async () => {
@@ -103,6 +142,7 @@ test("la carpeta entera por encima de su tope falla y lista sus carpetas de comp
   });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /^Disco: la carpeta del proyecto ocupa /);
+  assert.equal(result.stderr.trim().split("\n").length, 5, result.stderr);
   for (const folder of [
     "target",
     "node_modules",
