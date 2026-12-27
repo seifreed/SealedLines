@@ -149,6 +149,16 @@ it("foco: al arrancar no se le quita a nadie, y una actualización con el foco e
   expect(document.activeElement).toBe(document.body);
 });
 
+it("foco: tras un fallo al salir del inicio se devuelve al modo elegido", async () => {
+  const { user } = await show();
+  const mode = screen.getByRole("button", { name: "Comprobar una entrega" });
+  mode.focus();
+  core.rejection = new Error("Fallo ficticio");
+  await user.click(mode);
+  await screen.findByText(/No se pudo completar la operación/);
+  expect(document.activeElement).toBe(mode);
+});
+
 it("foco: si durante la acción la persona lo lleva a otro sitio, al terminar se queda donde lo puso", async () => {
   await show(range);
   const held = heldCore(range);
