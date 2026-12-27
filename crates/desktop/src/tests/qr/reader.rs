@@ -64,6 +64,19 @@ fn qr_image_after_cancelling_reopens_nothing() {
     assert_eq!(late.error_code, Some("UI_STATE"));
     assert!(matches!(late.screen, Screen::Cases { .. }));
 }
+/// Sin lector abierto ni se mira la imagen: una que no se puede leer
+/// recibe el mismo rechazo que cualquier otra.
+#[test]
+fn qr_unreadable_image_without_a_reader_is_told_to_reopen_it() {
+    let mut desk = Desk::unlocked(DesktopMode::Viewer);
+    let late = desk.attempt(Action::ScanFrame(ScanFrame {
+        width: 64,
+        height: 64,
+        luma: "esto no es base64".into(),
+    }));
+    assert_eq!(late.error, Some(Refusal::ReopenScanner));
+    assert_eq!(late.error_code, Some("UI_STATE"));
+}
 #[test]
 fn qr_reader_closes_on_any_other_action() {
     let mut desk = scanning();

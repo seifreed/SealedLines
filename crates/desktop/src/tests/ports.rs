@@ -197,6 +197,48 @@ fn port_ticket_that_expires_while_the_save_dialog_is_open_saves_nothing() {
     assert!(probe::has_draft(&desk.controller));
 }
 
+/// Diálogo de guardar que la persona cierra sin elegir cuando la vista ya
+/// no vale.
+struct LateCancel;
+impl Dialogs for LateCancel {
+    fn open(&self, _: FileKind, _: &DialogLabel) -> Option<PathBuf> {
+        None
+    }
+    fn save(&self, _: Option<&str>) -> Option<PathBuf> {
+        elapse(Duration::from_secs(120));
+        None
+    }
+}
+
+/// Cerrar el diálogo sin elegir es una cancelación aunque la vista haya
+/// caducado entre tanto: se dice eso, no que haya que revisarla.
+#[test]
+fn port_cancelled_save_dialog_is_a_cancellation_even_after_the_view_expires() {
+    let (mut desk, _gate) = drafted();
+    let id = review(&mut desk);
+    let commit = Action::Commit(Commit {
+        preview_id: id,
+        confirm_all: true,
+        codes: false,
+        file: None,
+    });
+    let view = desk.controller.dispatch(commit, &LateCancel);
+    assert_eq!(view.error, None);
+    assert_eq!(view.notice, Some(Notice::ExportCancelled));
+    assert!(probe::has_draft(&desk.controller));
+}
+
+/// Un nombre de archivo propuesto puede llevar puntos dentro y letras de
+/// varios bytes hasta su límite de letras; no puede empezar por punto.
+#[test]
+fn port_output_name_counts_letters_and_only_refuses_a_leading_dot() {
+    let named = |text: &str| OutputName::try_from(text.to_owned()).is_ok();
+    assert!(named("recibo.de.marzo.slines"));
+    assert!(!named(".oculto"));
+    assert!(named(&"ñ".repeat(64)));
+    assert!(!named(&"ñ".repeat(65)));
+}
+
 /// La vista de una petición no sirve para emitir: se rechaza sin abrir el
 /// diálogo de guardar y queda gastada.
 #[test]
