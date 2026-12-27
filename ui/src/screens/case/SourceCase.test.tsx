@@ -169,6 +169,11 @@ it("el identificador completo se copia; si el sistema lo impide, se explica cóm
   );
   // Y un fallo retira el anuncio de la copia anterior.
   expect(announced()).toEqual([]);
+  // Si al repetirlo sale bien, el fallo deja de leerse y se anuncia la copia.
+  clipboard(() => Promise.resolve());
+  await user.click(copy);
+  await waitFor(() => expect(announced()).toEqual(["Identificador copiado."]));
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("el anuncio de la copia y el desplegable son de su expediente: al abrir otro no siguen ahí", async () => {

@@ -264,6 +264,10 @@ async function prepare() {
   const head = run("git", ["rev-parse", "HEAD"]);
   assert.equal(head.status, 0, "Se necesita un commit local");
   assert.ok(process.env.npm_execpath, "Ejecuta npm run rebuild");
+  await mkdir("artifacts", { recursive: true });
+  for (const name of NAMES)
+    await rm(`artifacts/rebuild-${name}.json`, { force: true });
+  // Lo último que se crea: desde aquí, `main` lo borra pase lo que pase.
   const workspace = await mkdtemp(join(tmpdir(), "sealedlines-rebuild-"));
   const prefixes = [
     await realpath(workspace),
@@ -271,9 +275,6 @@ async function prepare() {
     await realpath(root),
     root,
   ];
-  await mkdir("artifacts", { recursive: true });
-  for (const name of NAMES)
-    await rm(`artifacts/rebuild-${name}.json`, { force: true });
   return {
     root,
     workspace,
@@ -285,14 +286,11 @@ async function prepare() {
 }
 
 /**
- * Compila dos clones de la revisión actual y compara ejecutable y web; deja el resultado
- * en `artifacts/rebuild.json`.
- * @param {string[]} args Argumentos de la línea de órdenes; no admite ninguno.
- * @returns {Promise<number>} 0 si ambas compilaciones son válidas y coinciden; 1 si no.
+ * Compila los dos clones, anota cada intento según termina y compara ejecutable y web.
+ * @param {Job} job
+ * @returns {Promise<Result>}
  */
-export async function main(args) {
-  if (rejects(args, [], "rebuild.mjs")) return 2;
-  const job = await prepare();
+async function rebuild(job) {
   /** @type {Result} */
   let result = {
     platform: job.platform,
@@ -314,13 +312,31 @@ export async function main(args) {
   }
   result = compare(result);
   await save(result);
+  return result;
+}
+
+/**
+ * Compila dos clones de la revisión actual y compara ejecutable y web; deja el resultado
+ * en `artifacts/rebuild.json`. Los clones y sus `target` están en un temporal fuera del
+ * proyecto, que `scripts/disk-budget.sh` no mide: se borra siempre, también si una
+ * compilación falla o algo lanza. La evidencia de cada intento queda en `artifacts/`.
+ * @param {string[]} args Argumentos de la línea de órdenes; no admite ninguno.
+ * @returns {Promise<number>} 0 si ambas compilaciones son válidas y coinciden; 1 si no.
+ */
+export async function main(args) {
+  if (rejects(args, [], "rebuild.mjs")) return 2;
+  const job = await prepare();
+  /** @type {Result} */
+  let result;
+  try {
+    result = await rebuild(job);
+  } finally {
+    await rm(job.workspace, { recursive: true, force: true });
+  }
   if (!result.valid) {
-    console.error(
-      `Reconstrucción fallida: consulta artifacts/rebuild.json; se conserva ${job.workspace}`,
-    );
+    console.error("Reconstrucción fallida: consulta artifacts/rebuild.json.");
     return 1;
   }
-  await rm(job.workspace, { recursive: true });
   console.log(
     "Dos clones de la revisión prevista: ejecutable y web coinciden; no se comparan instaladores.",
   );

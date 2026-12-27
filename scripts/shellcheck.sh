@@ -10,6 +10,7 @@
 # de la plataforma y basta hacerlo una vez.
 set -eu
 cd "$(dirname "$0")/.."
+. scripts/file-limit.sh
 version=$(sh scripts/version.sh shellcheck)
 installed=$(shellcheck --version 2>/dev/null | sed -n 's/^version: //p' || true)
 [ "$installed" = "$version" ] || {
@@ -24,7 +25,9 @@ shellcheck scripts/*.sh
 # `scripts/`, que ya se analiza arriba), sin expresiones `${{ }}` (los valores
 # entran por `env`), y todas esas órdenes se analizan como un guion de bash.
 actions=$(mktemp)
-trap 'rm -f "$actions"' EXIT HUP INT TERM
+trap 'rm -f "$actions"' EXIT
+# Una señal detiene el guion: sin `exit`, la trampa la absorbe y se sigue.
+trap 'exit 1' HUP INT TERM
 printf '%s\n' '#!/bin/bash' >"$actions"
 for action in .github/actions/*/action.yml; do
   awk -v file="$action" '

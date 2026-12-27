@@ -10,7 +10,7 @@ export const codes = {
   eyebrow: "Intercambio sin archivos · {kind}",
   title: "Muestra estos códigos a la otra cámara",
   instructions: {
-    one: "En el otro equipo, elige «Leer con la cámara» y apunta a esta pantalla. Es un único código. Contienen los mismos {bytes} bytes que el archivo de intercambio.",
+    one: "En el otro equipo, elige «Leer con la cámara» y apunta a esta pantalla. Es un único código. Contiene los mismos {bytes} bytes que el archivo de intercambio.",
     other:
       "En el otro equipo, elige «Leer con la cámara» y apunta a esta pantalla. Son {count} códigos que se repiten en bucle hasta que el otro equipo los tenga todos. Contienen los mismos {bytes} bytes que el archivo de intercambio.",
   },

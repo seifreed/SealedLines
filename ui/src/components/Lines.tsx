@@ -64,7 +64,7 @@ export function Lines({
                 lee el texto oculto y no las dos cifras sueltas. */}
             <span aria-hidden="true">{pos(line.position)}</span>
             <span className="visually-hidden">
-              {format.text(t.position, { position: line.position })}
+              {format.text(t.position, { position: String(line.position) })}
             </span>
           </span>
           {line.kind === "private" ? (

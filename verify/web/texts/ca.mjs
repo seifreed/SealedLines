@@ -7,6 +7,8 @@ const ca = {
   language: "Idioma",
   noscript:
     "Aquesta pàgina necessita JavaScript per comprovar el rebut. No fa servir la xarxa.",
+  cannotRun:
+    "Aquest navegador no pot executar el verificador. Obre aquest fitxer amb una versió recent del Firefox, el Chrome, l'Edge o el Safari, o comprova el rebut amb el verificador de línia d'ordres.",
   title: "Comprova un rebut de SealedLines",
   lead: "Comprova aquí el fitxer que t'han enviat. No cal instal·lar res.",
   offline:

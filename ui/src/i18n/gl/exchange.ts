@@ -11,7 +11,7 @@ export const codes: Catalog["codes"] = {
   eyebrow: "Intercambio sen ficheiros · {kind}",
   title: "Amosa estes códigos á outra cámara",
   instructions: {
-    one: "No outro equipo, elixe «Ler coa cámara» e apunta a esta pantalla. É un único código. Conteñen os mesmos {bytes} bytes ca o ficheiro de intercambio.",
+    one: "No outro equipo, elixe «Ler coa cámara» e apunta a esta pantalla. É un único código. Contén os mesmos {bytes} bytes ca o ficheiro de intercambio.",
     other:
       "No outro equipo, elixe «Ler coa cámara» e apunta a esta pantalla. Son {count} códigos que se repiten en bucle ata que o outro equipo os teña todos. Conteñen os mesmos {bytes} bytes ca o ficheiro de intercambio.",
   },

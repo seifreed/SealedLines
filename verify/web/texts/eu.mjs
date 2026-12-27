@@ -7,6 +7,8 @@ const eu = {
   language: "Hizkuntza",
   noscript:
     "Orri honek JavaScript behar du hartu-agiria egiaztatzeko. Ez du sarea erabiltzen.",
+  cannotRun:
+    "Nabigatzaile honek ezin du egiaztatzailea exekutatu. Ireki fitxategi hau Firefox, Chrome, Edge edo Safariren bertsio berri batekin, edo egiaztatu hartu-agiria komando-lerroko egiaztatzailearekin.",
   title: "Egiaztatu SealedLines hartu-agiri bat",
   lead: "Egiaztatu hemen bidali dizuten fitxategia. Ez dago ezer instalatu beharrik.",
   offline:

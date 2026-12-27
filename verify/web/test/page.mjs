@@ -70,7 +70,8 @@ export const SLOTS = /** @type {const} */ (["initial", "request", "grant"]);
 
 /**
  * Lo que la página necesita del navegador y un navegador antiguo puede no traer.
- * @typedef {"crypto" | "subtle" | "isWellFormed" | "arrayBuffer"} Capability
+ * `TextDecoder` lo usan las bibliotecas nada más cargarse: sin él el guion no llega a arrancar.
+ * @typedef {"crypto" | "subtle" | "isWellFormed" | "arrayBuffer" | "TextDecoder"} Capability
  */
 
 /**
@@ -98,6 +99,7 @@ function withhold(page, lacks) {
     Reflect.deleteProperty(page.String.prototype, "isWellFormed");
   if (lacks === "arrayBuffer")
     Reflect.deleteProperty(page.Blob.prototype, "arrayBuffer");
+  if (lacks === "TextDecoder") Reflect.deleteProperty(page, "TextDecoder");
 }
 
 /**
@@ -120,6 +122,25 @@ export function openPage(html, { lacks, languages = ["es-ES"], errors } = {}) {
     },
   });
   return window;
+}
+
+/**
+ * Si un elemento se ve: ni él ni lo que lo contiene está oculto por `hidden` o por una regla de
+ * la hoja de la página. jsdom no maqueta, pero sí resuelve qué reglas alcanzan a un elemento.
+ * @param {Window & typeof globalThis} window
+ * @param {Element} element
+ * @returns {boolean}
+ */
+export function displayed(window, element) {
+  /** @type {Element | null} */
+  let node = element;
+  for (; node; node = node.parentElement)
+    if (
+      node.hasAttribute("hidden") ||
+      window.getComputedStyle(node).display === "none"
+    )
+      return false;
+  return true;
 }
 
 /**

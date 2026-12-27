@@ -66,8 +66,8 @@ function progressText(
   return screen.total === 0
     ? t.searching
     : format.text(t.progress, {
-        received: screen.received,
-        total: screen.total,
+        received: format.integer(screen.received),
+        total: format.integer(screen.total),
       });
 }
 

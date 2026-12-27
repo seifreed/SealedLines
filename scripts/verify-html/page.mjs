@@ -6,6 +6,7 @@ const STYLE_SLOT = "%STYLE%";
 const SCRIPT_SLOT = "%SCRIPT%";
 const CSP_SLOT = "%CSP%";
 const NOSCRIPT_SLOT = "%NOSCRIPT%";
+const CANNOT_RUN_SLOT = "%CANNOT_RUN%";
 const MARKUP = /[&<>"]/g;
 /** @type {Record<string, string>} */
 const ENTITIES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
@@ -54,12 +55,12 @@ const escapeHtml = (text) =>
   text.replace(MARKUP, (character) => ENTITIES[character] ?? character);
 
 /**
- * Aviso para quien abre la página sin JavaScript: un párrafo por idioma, marcado con su código.
- * Sin guion no se puede elegir idioma, así que van todos.
+ * Aviso que la página lleva escrito, para cuando el guion no llega a pintar nada: un párrafo por
+ * idioma, marcado con su código. Sin guion no se puede elegir idioma, así que van todos.
  * @param {readonly (readonly [language: string, text: string])[]} notes
  * @returns {string}
  */
-export const noscriptNotes = (notes) =>
+export const languageNotes = (notes) =>
   notes
     .map(
       ([language, text]) =>
@@ -72,16 +73,17 @@ export const noscriptNotes = (notes) =>
  * @typedef {object} PageParts
  * @property {string} css
  * @property {string} code Guion ya empaquetado.
- * @property {string} noscript Marcado del aviso sin JavaScript (`noscriptNotes`).
+ * @property {string} noscript Marcado del aviso sin JavaScript (`languageNotes`).
+ * @property {string} cannotRun Marcado del aviso de que el guion no ha arrancado.
  */
 
 /**
  * Página completa a partir de la plantilla.
- * @param {string} template Plantilla con los huecos de estilo, guion, aviso y política.
+ * @param {string} template Plantilla con los huecos de estilo, guion, avisos y política.
  * @param {PageParts} parts
  * @returns {string}
  */
-export function assemblePage(template, { css, code, noscript }) {
+export function assemblePage(template, { css, code, noscript, cannotRun }) {
   const script = code.trim().replace(CLOSING_SCRIPT, "<\\/script");
   if (UNSAFE_IN_SCRIPT.test(script) || UNSAFE_IN_STYLE.test(css))
     throw new Error("El guion o el estilo no se pueden incrustar tal cual");
@@ -89,6 +91,7 @@ export function assemblePage(template, { css, code, noscript }) {
   const page = template
     .replaceAll("\r\n", "\n")
     .replace(NOSCRIPT_SLOT, () => noscript)
+    .replace(CANNOT_RUN_SLOT, () => cannotRun)
     .replace(STYLE_SLOT, () => css.replaceAll("\r\n", "\n").trim())
     .replace(SCRIPT_SLOT, () => script);
   const inline = inlineContent(page);

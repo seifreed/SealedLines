@@ -11,7 +11,7 @@ export const codes: Catalog["codes"] = {
   eyebrow: "Fitxategirik gabeko trukea · {kind}",
   title: "Erakutsi kode hauek beste kamerari",
   instructions: {
-    one: "Beste gailuan, aukeratu «Kamerarekin irakurri» eta zuzendu pantaila honetara. Kode bakarra da. Truke-fitxategiaren {bytes} byte berberak dituzte.",
+    one: "Beste gailuan, aukeratu «Kamerarekin irakurri» eta zuzendu pantaila honetara. Kode bakarra da. Truke-fitxategiaren {bytes} byte berberak ditu.",
     other:
       "Beste gailuan, aukeratu «Kamerarekin irakurri» eta zuzendu pantaila honetara. {count} kode dira, eta begiztan errepikatzen dira beste gailuak guztiak izan arte. Truke-fitxategiaren {bytes} byte berberak dituzte.",
   },

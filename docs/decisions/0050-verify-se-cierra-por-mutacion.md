@@ -123,7 +123,7 @@ Ninguno era un defecto del producto: en todos el código real hacía lo correcto
 - Operadores que no están: quitar un `?.`, cambiar un valor por omisión de un parámetro, quitar un argumento de una llamada, alterar una expresión regular por dentro (las de las reglas del texto revelado se mutaron a mano: `\r` y `\0` por separado, `\p{White_Space}` por `\s`).
 - De los 1753 muertos, 1752 se heredan de rondas anteriores de esta misma medida, hechas mientras el código cambiaba: se reconoce al mutante por el texto de su línea, su operador y su sustitución. El control de 120 al azar vuelve a medirlos sobre el código final; no es una pasada completa.
 - Windows y Linux: no se ha ejecutado nada ahí. La página, en ningún navegador real en esta ronda.
-- En un navegador que no pueda ejecutar el guion (sintaxis posterior a la suya, o sin `TextDecoder`), la página queda en blanco: el aviso de `noscript` solo sale sin JavaScript. No se ha cambiado.
+- En un navegador que no pueda ejecutar el guion (sintaxis posterior a la suya, o sin `TextDecoder`), la página quedaba en blanco: el aviso de `noscript` solo sale sin JavaScript. Arreglado después (2026-12-27): la plantilla lleva un aviso escrito, en los siete idiomas y detrás del guion, que la hoja oculta con `html[data-ready]` o cuando se ve `noscript`; no cambia el guion y la política sigue calculándose al construir. Probado en jsdom y, a mano, en Chrome sin ventana con un guion que lanza y con otro de sintaxis inválida; no en un navegador antiguo de verdad ni, en un navegador real, con JavaScript desactivado.
 
 ## Dónde están los guiones
 

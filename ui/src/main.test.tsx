@@ -39,10 +39,18 @@ function addRoot(): HTMLElement {
   return root;
 }
 
+/**
+ * Carga el módulo de arranque y espera a que React haya pintado y ejecutado
+ * sus efectos. Sin esto el arranque pinta por su cuenta, fuera de la prueba:
+ * el idioma de `<html>` se anota en un efecto posterior al pintado, y que ya
+ * estuviera puesto al mirarlo dependía de la carga de la máquina.
+ */
+const start = () => act(() => import("./main"));
+
 it("el arranque monta la aplicación en el elemento raíz", async () => {
   const root = addRoot();
-  await import("./main");
-  await screen.findByRole("heading", { level: 1 });
+  await start();
+  screen.getByRole("heading", { level: 1 });
   expect(root.childElementCount).toBeGreaterThan(0);
   expect(roots).toHaveLength(1);
 });
@@ -57,7 +65,7 @@ it("el arranque falla con un mensaje claro si falta el elemento raíz", async ()
 it("el arranque elige el idioma del sistema si la interfaz lo tiene", async () => {
   vi.spyOn(navigator, "languages", "get").mockReturnValue(["gl-ES", "es"]);
   addRoot();
-  await import("./main");
-  await screen.findByRole("combobox", { name: "Lingua" });
+  await start();
+  screen.getByRole("combobox", { name: "Lingua" });
   expect(document.documentElement.lang).toBe("gl");
 });

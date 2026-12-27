@@ -1,15 +1,19 @@
 // Composición de los textos del catálogo. Los catálogos solo aportan datos:
 // textos con huecos `{nombre}` y formas plurales. Aquí está la única lógica
 // que los rellena, elige la forma de una cantidad, enumera y escribe cifras
-// como pide el idioma activo.
+// como pide el idioma activo. Un hueco solo admite texto: quien trae un
+// número decide cómo se escribe. Una cantidad pasa por `integer` («50 000
+// registros»); un número que identifica (un registro, una línea, una
+// posición) se escribe sin separar, con `String` o `pos`. La cantidad de un
+// plural, `{count}`, la escribe `plural` con `integer`.
 import { listFor } from "./list";
 import type { Locale } from "./locales";
 import type { Plural, Template } from "./messages";
 import { numbersFor } from "./number";
 import { pluralFor } from "./plural";
 
-/** Dato que rellena un hueco. */
-export type Value = string | number;
+/** Dato que rellena un hueco: texto ya escrito, nunca un número suelto. */
+export type Value = string;
 
 const HOLE = /\{(\w+)\}/g;
 
@@ -18,9 +22,7 @@ export function fill(
   template: string,
   values: Readonly<Record<string, Value>>,
 ): string {
-  return template.replace(HOLE, (hole, name: string) =>
-    name in values ? String(values[name]) : hole,
-  );
+  return template.replace(HOLE, (hole, name: string) => values[name] ?? hole);
 }
 
 /** Lo que un idioma hace con los datos del catálogo. */
@@ -32,7 +34,7 @@ export interface Format {
   ) => string;
   /**
    * Forma que pide la gramática para `count`, con los huecos rellenos. El
-   * hueco `{count}` es la propia cantidad.
+   * hueco `{count}` es la propia cantidad, escrita como `integer`.
    */
   plural: <H extends string>(
     forms: Plural<H>,
@@ -66,7 +68,7 @@ export function formatFor(locale: Locale): Format {
   return {
     text: (template, values) => fill(template, values),
     plural: (forms, count, ...[values]) =>
-      fill(form(forms, count), { ...values, count }),
+      fill(form(forms, count), { ...values, count: numbers.integer(count) }),
     form,
     list: listFor(locale),
     ...numbers,
