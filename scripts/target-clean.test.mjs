@@ -54,7 +54,11 @@ test("dry-run conserva la cobertura y la limpieza normal la elimina", async () =
 
   const preview = clean(["--dry-run"]);
   assert.equal(preview.status, 0, preview.stderr);
-  assert.ok(preview.stdout.startsWith(`Se borraría ${coverage} (`));
+  assert.ok(
+    preview.stdout
+      .replaceAll("\\", "/")
+      .startsWith(`Se borraría ${coverage.replaceAll("\\", "/")} (`),
+  );
   await readFile(join(coverage, "marker"));
   assert.equal(await readFile(log, "utf8"), "clean\n--workspace\n--dry-run\n");
 
