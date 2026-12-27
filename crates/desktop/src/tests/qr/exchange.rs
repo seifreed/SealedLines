@@ -124,10 +124,16 @@ fn viewer_scans_tampered_grant(desk: &mut Desk, grant_bytes: &[u8], id: &str) ->
 /// La copia alterada se rechaza en la verificación de siempre, sin tocar el
 /// expediente.
 fn assert_tampered_grant_is_rejected(desk: &Desk, rejected: View) {
-    assert!(rejected.error.is_some());
+    assert!(
+        matches!(rejected.screen, Screen::Case { .. }),
+        "La lectura de la ampliación alterada debe completarse antes de comprobar el rechazo"
+    );
+    assert!(
+        rejected.error.is_some(),
+        "La ampliación alterada completada debe rechazarse"
+    );
     assert!(!probe::is_scanning(&desk.controller));
     let json = serde_json::to_string(&rejected).unwrap();
-    assert!(matches!(rejected.screen, Screen::Case { .. }));
     assert!(!json.contains("Voy a denunciar"));
 }
 /// Lectura real con ruido: una imagen sin códigos, la primera trama de la
