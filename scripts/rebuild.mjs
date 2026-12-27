@@ -75,7 +75,7 @@ const SHA256 = /^[a-f0-9]{64}$/;
  * @param {string[]} prefixes
  * @returns {(text: unknown) => string}
  */
-const cleaner = (prefixes) => (text) => {
+export const cleaner = (prefixes) => (text) => {
   // `split` siempre devuelve al menos un elemento: la primera línea existe aunque esté vacía.
   const [firstLine = ""] = prefixes
     .reduce((value, prefix) => value.replaceAll(prefix, "…"), String(text))
@@ -165,7 +165,7 @@ async function readReport(path) {
  * @param {BuildReport} report
  * @param {Job} job
  */
-function checkReport(report, job) {
+export function checkReport(report, job) {
   assert.equal(
     report.revision,
     job.revision,
@@ -239,7 +239,7 @@ async function attemptBuild(job, name) {
  * @param {Result} result
  * @returns {Result}
  */
-function compare(result) {
+export function compare(result) {
   const [first, second] = result.builds;
   const complete =
     result.builds.length === 2 && first !== undefined && second !== undefined;
