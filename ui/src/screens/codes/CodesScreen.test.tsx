@@ -186,3 +186,18 @@ it("QR: la posición solo se anuncia al avanzar a mano; con la animación no se 
   );
   expect(position().getAttribute("aria-live")).toBe("polite");
 });
+
+it("QR: la posición de un código se cuenta con los millares del idioma", () => {
+  render(
+    <CodesScreen
+      screen={{
+        type: "codes",
+        kind: "initial",
+        bytes: 420,
+        frames: Array.from({ length: 1_200 }, () => first),
+      }}
+      send={vi.fn()}
+    />,
+  );
+  screen.getByRole("img", { name: "Código 1 de 1 200" });
+});

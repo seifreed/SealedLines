@@ -302,3 +302,9 @@ it("QR: el rechazo de una imagen se lee y la siguiente imagen admitida lo retira
   await held.answer("scan_frame", scanning);
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+it("QR: las tramas recibidas se cuentan con los millares del idioma", async () => {
+  fakeCamera();
+  await show(open({ type: "scan", received: 1_000, total: 1_200 }));
+  await screen.findByText("Tramas recibidas: 1 000 de 1 200");
+});
