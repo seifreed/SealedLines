@@ -92,6 +92,7 @@ test("un informe cortado, mal formado o que no es de pruebas se rechaza en lugar
     ["", "no es un informe de pruebas"],
     ["texto suelto", "no es un informe de pruebas"],
     ["<html><body/></html>", "no es un informe de pruebas"],
+    ["<testsuite>", "informe cortado"],
     [
       "<testsuite tests='1'><testcase name='a' classname='B'>",
       "informe cortado",
