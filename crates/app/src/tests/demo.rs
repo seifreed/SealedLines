@@ -180,12 +180,16 @@ fn demo_decision_taken_late_is_still_applied() {
 #[test]
 fn demo_forgeries_are_only_checked_once_the_context_is_granted() {
     let (mut demo, clock) = started();
-    for forgery in [Forgery::OtherReceipt, Forgery::Tampered] {
-        assert_eq!(
-            check(&mut demo, &clock, forgery),
-            Err(DemoError::NotGranted)
-        );
-    }
+    let refuses_both = |demo: &mut Demo, stage: Stage| {
+        assert_eq!(demo.stage(), stage);
+        for forgery in [Forgery::OtherReceipt, Forgery::Tampered] {
+            assert_eq!(check(demo, &clock, forgery), Err(DemoError::NotGranted));
+        }
+    };
+    refuses_both(&mut demo, Stage::Delivered);
+    // Pedida y sin decidir tampoco: la ampliación aún no existe.
+    step(&mut demo, &clock, APPROVE).unwrap();
+    refuses_both(&mut demo, Stage::Requested);
 }
 
 #[test]

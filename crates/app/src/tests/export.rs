@@ -92,6 +92,35 @@ fn port_failed_write_keeps_the_case_and_its_reserved_output() {
     assert_eq!(bench.store.outputs(&id).unwrap(), [initial_output(false)]);
 }
 
+/// El archivo puede quedar con su nombre y fallar después, al confirmarlo:
+/// la salida sigue pendiente, porque lo escrito no consta como seguro, y el
+/// nombre ya está ocupado. Repetirla ahí no sustituye lo que hay; en otra
+/// ruta se escribe y queda anotada.
+#[test]
+fn port_output_published_but_unconfirmed_stays_pending_and_keeps_its_name() {
+    let mut bench = Bench::new();
+    let path = Path::new(FIRST);
+    bench
+        .files
+        .publish_unconfirmed_next(std::io::ErrorKind::StorageFull);
+    let (result, events) = capture(|| bench.commit(path));
+    let id = pending_id(result);
+    let pending = named(&events, "delivery.pending");
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0]["step"], "confirm");
+    let reserved = bench.store.reserved(&id, &OperationId::initial()).unwrap();
+    assert_eq!(bench.files.contents(path), Some(reserved.clone()));
+    assert_eq!(bench.store.outputs(&id).unwrap(), [initial_output(false)]);
+    let (again, events) = capture(|| bench.retry(&id, path));
+    assert_eq!(pending_id(again), id);
+    assert_eq!(named(&events, "file.overwrite_refused").len(), 1);
+    assert_eq!(bench.store.outputs(&id).unwrap(), [initial_output(false)]);
+    let other = Path::new("/intercambio/copia.slines");
+    assert_eq!(bench.retry(&id, other), written(&id));
+    assert_eq!(bench.files.contents(other), Some(reserved));
+    assert_eq!(bench.store.outputs(&id).unwrap(), [initial_output(true)]);
+}
+
 #[test]
 fn port_retry_after_a_failed_write_writes_the_reserved_output() {
     let mut bench = Bench::new();
