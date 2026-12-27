@@ -1,6 +1,6 @@
 # 0048 · El almacén, el controlador y el adaptador se miden enteros por mutación
 
-Fecha: 26 de diciembre de 2026
+Fecha: 27 de diciembre de 2026
 
 ## Contexto
 
@@ -126,10 +126,10 @@ Por operador
 | affix | 12 | 4 | 0 | 0 | 2 | 6 | 0 | 4 |
 | bound | 6 | 5 | 1 | 0 | 0 | 0 | 0 | 1 |
 | callint | 17 | 11 | 0 | 0 | 6 | 0 | 0 | 0 |
-| chain | 1150 | 0 | 0 | 0 | 0 | 0 | 1150 | 66 |
+| chain | 1150 | 68 | 0 | 1 | 33 | 1048 | 0 | 66 |
 | order | 182 | 38 | 0 | 0 | 35 | 109 | 0 | 15 |
 | unit | 28 | 4 | 0 | 0 | 3 | 21 | 0 | 0 |
-| **Total** | 5352 | 2830 | 21 | 6 | 318 | 1027 | 1150 | 307 |
+| **Total** | 5352 | 2898 | 21 | 7 | 351 | 2075 | 0 | 307 |
 
 
 «Se cuelgan» y «abortan» son mutantes que las pruebas no dejan pasar: los primeros no terminan y los segundos matan el proceso de pruebas. Se listan abajo.
@@ -142,6 +142,7 @@ Por operador
 | Se cuelgan (`PLAZO`) | `crates/store/src/duress/wipe.rs` | 4 | Mutaciones del bloque y del límite del sobrescrito; `sealedlines_store` agotó el plazo con tope de 4 GiB. |
 | Abortan (`ERROR`) | `crates/ios/src/lib.rs` | 4 | Tres variantes de la guarda de `bytes` en la línea 52 provocan el panic no desenrollable de Rust por tamaño de slice inválido. La cuarta, en `answer.is_null()` (línea 141), termina con código distinto de cero después de `answer_with_a_nul_byte_is_the_internal_rejection`; el log capturado no contiene una aserción fallida y no permite atribuirle una causa. |
 | Abortan (`ERROR`) | `crates/desktop/src/failure.rs` | 2 | Variantes de `error.into()` en las líneas 157 y 180; recursión que desborda la pila del proceso de tests. |
+| Abortan (`ERROR`) | `crates/store/src/duress/wipe.rs` | 1 | `4340a54be153` quita `saturating_sub` del borrado y escribe hasta el límite protegido de 4 GiB; el proceso termina por `SIGXFSZ`. No se repitió ni se elevó el límite. |
 
 
 
@@ -320,7 +321,6 @@ La remedición individual de los 15 estados `SINRECOMPILAR` de `t5.esq.jsonl` te
 
 ## Lo que no se midió
 
-- En el árbol D quedan **1.150 mutantes del operador `chain` sin ejecutar**. Están en `t5-todo-lista.jsonl`, pero no en `t5-medir.jsonl` ni en ningún fichero de resultados; se dejan explícitamente sin medir y no se cuentan como supervivientes ni muertos. La evidencia disponible no registra una razón para excluir ese operador de la tanda.
 - **307 mutantes de código que macOS no compila** se mantienen como `cfg` ajeno: 273 en `crates/store` y 34 en `src-tauri`. No se extrapola el resultado macOS a Windows/Linux.
 - **88 supervivientes sin cobertura** se conservan como tales, no como muertos: 14 entradas JNI de `mobile` requieren JVM; 5 rutas de error de `store` carecen de prueba que las alcance; y 69 casos de `src-tauri` requieren ventana/AppHandle, diálogo nativo, ciclo de eventos o `rightkit_power` real. El detalle por archivo está en `planning/mutacion/rustB13/JUSTIFICADOS.md`.
 - En el árbol A, de los 326 candidatos de medición individual se ejecutaron 14; quedan 312 sin medir, además de 198 mutantes `cfg` ajeno.
@@ -384,6 +384,7 @@ Ningún formato, ejemplo, esquema, texto visible ni nombre, nivel o campo de eve
 - **Un mutante escribió sin fin.** Quitar `remaining = remaining.saturating_sub(…)` del sobrescrito del borrado (`duress/wipe.rs`) hace que se escriban ceros indefinidamente. En el árbol A ese mutante corrió hasta su plazo de 600 s sobre un archivo de la carpeta temporal del sistema (`$TMPDIR/.tmp*/`), y en el B corrió 369 s hasta que la escritura falló. No había tope de tamaño. Desde entonces todo lo que lanza pruebas lleva `ulimit -f 4194304` y `RLIMIT_FSIZE` de 4 GiB, y el plazo de `store` baja a 300 s; con el tope, ese mutante aborta al llegar a 4 GiB. Al terminar no queda ningún archivo de más de 1 GiB en la copia de medida, el worktree ni la carpeta temporal.
 - **Un módulo de pruebas confirmado sin declarar.** `tests/left_behind.rs` de `desktop` se confirmó sin su `mod`; lo delató el árbol B, donde los mutantes que debía matar seguían vivos. Al declararlo, una de sus pruebas fallaba (afirmaba una retirada que no puede ocurrir) y se corrigió. Se comprobó después que los once módulos de prueba nuevos se compilan y cuántas pruebas aporta cada uno.
 - **Dos descuidos que solo ve Windows.** Una variable y un ayudante de pruebas usados solo bajo `cfg(unix)`; los encontró `scripts/windows-lint.sh`.
+- **Artefactos ausentes en el primer intento de `chain`.** De 1.150 variantes, 89 fallaron al no encontrar `artifacts/SBOM.cdx.json` y 69 al no encontrar `artifacts/THIRD_PARTY_LICENSES.txt` en los árboles aislados; otros ocho agotaron el plazo durante compilaciones frías. Se copiaron los dos artefactos al scratch y se repitieron solo esos 166 casos: 133 no compilaron, 14 murieron y 19 sobrevivieron, sin error ni plazo. La tabla final usa esos resultados repetidos. El único `ERROR` conservado es el `SIGXFSZ` descrito arriba.
 
 ## Alternativas descartadas
 
@@ -404,4 +405,5 @@ Ningún formato, ejemplo, esquema, texto visible ni nombre, nivel o campo de eve
 - `sh scripts/check.sh` en el árbol D: **código 0** (`planning/mutacion/rustB13/check-5.log`). Incluye formato Rust, Clippy bloqueado, pruebas del workspace y compilación bloqueada; también pasaron lint, tipos y pruebas UI. `cargo audit` informó cero vulnerabilidades y `cargo machete` cero dependencias sin uso.
 - Control negativo previo a la mutación, `control_negativo.sh` / registro `control-t5.log`: las pruebas `--locked` de `sealedlines-store`, `sealedlines-desktop`, `sealedlines-verifier`, `sealedlines-mobile`, `sealedlines-ios` y `sealedlines` terminaron con código 0.
 - La tanda de los 15 mutantes individuales: `ulimit -f 4194304; gtimeout 10800s python3 planning/mutacion/rustB13/uno.py <lista-con-offsets> <resultados> <worker>`; 15/15 filas, sin timeout del runner. Resultados: 14 `SOBREVIVE`, 1 `MUERE`. El log y los JSONL son evidencia local de `planning/mutacion/rustB13/`, fuera de Git.
-- La cuenta final procede de `tablas.py` sobre `t1-lista`/`t1-nomedido`/resultados heredados y de `t5-todo-lista`/`t5-todo-nomedido`/resultados heredados, de esquema y uno a uno.
+- La tanda `chain`: 1.150/1.150 filas, resultado final 1.048 `NOCOMPILA`, 68 `MUERE`, 33 `SOBREVIVE` y 1 aborto protegido `SIGXFSZ`. Los 166 errores/plazos del primer intento se repitieron sin error ni plazo. Evidencia local: `planning/mutacion/rustB13/t5-chain-uno.jsonl`, `medida-t5-chain-uno.log`, `t5-chain-retry.jsonl` y `medida-t5-chain-retry.log`, fuera de Git.
+- Las cuentas de los operadores restantes proceden de `tablas.py` sobre `t1-lista`/`t1-nomedido`/resultados heredados y `t5-todo-lista`/`t5-todo-nomedido`/resultados heredados, de esquema y uno a uno. Para `chain`, se sustituyen por id los 166 estados iniciales `ERROR`/`PLAZO` por las filas validadas de `t5-chain-retry.jsonl`; el aborto protegido restante se conserva.
