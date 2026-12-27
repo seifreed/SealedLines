@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import {
   casesOf,
+  emit,
   expectAccessible,
   hidden,
   openView,
@@ -80,4 +81,19 @@ it("F02: cambiar de tramo vuelve a la revisión sin búsqueda y descarta lo marc
       )
     ).checked,
   ).toBe(false);
+});
+
+it("F02: la cubierta de privacidad no pierde las comprobaciones marcadas", async () => {
+  const { user } = await show(range);
+  const first = await screen.findByLabelText<HTMLInputElement>(
+    "He comprobado dónde comienza y termina cada mensaje.",
+  );
+  await user.click(first);
+  emit("privacy-cover");
+  await waitFor(() => expect(first.isConnected).toBe(false));
+  window.dispatchEvent(new Event("focus"));
+  const restored = await screen.findByLabelText<HTMLInputElement>(
+    "He comprobado dónde comienza y termina cada mensaje.",
+  );
+  expect(restored.checked).toBe(true);
 });
