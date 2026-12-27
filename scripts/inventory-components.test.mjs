@@ -10,7 +10,7 @@ import {
   resolveNpm,
   upstreamOf,
 } from "./inventory/npm.mjs";
-import { toolComponents } from "./inventory/toolchain.mjs";
+import { executableName, toolComponents } from "./inventory/toolchain.mjs";
 import { at, present } from "./testing.mjs";
 
 /** @import { Phase } from "./inventory/types.mjs" */
@@ -292,6 +292,9 @@ test("las fuentes nativas toman versión y huella de su envoltorio", () => {
 });
 
 test("las cadenas de herramientas se listan con la huella de su ejecutable", () => {
+  assert.equal(executableName("rustc", "win32"), "rustc.exe");
+  assert.equal(executableName("rustc", "linux"), "rustc");
+  assert.equal(executableName("node", "darwin"), "node");
   const { refs, components, edges } = toolComponents({
     host: "x86_64-ficticio",
     rust: { version: "1.0.0", sha256: HASH },

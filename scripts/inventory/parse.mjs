@@ -75,12 +75,14 @@ export const parseCrateChecksums = (lock) =>
  */
 export const sri = (integrity) =>
   (integrity ?? "").split(" ").flatMap((entry) => {
-    const [, algorithm, value] =
-      /^(sha(?:1|256|384|512))-(.+)$/.exec(entry) ?? [];
-    if (!algorithm || !value) return [];
+    const algorithm = /^sha(?:1|256|384|512)(?=-.+$)/.exec(entry)?.[0];
+    if (!algorithm) return [];
     return {
       alg: `SHA-${algorithm.slice(3)}`,
-      content: Buffer.from(value, "base64").toString("hex"),
+      content: Buffer.from(
+        entry.slice(algorithm.length + 1),
+        "base64",
+      ).toString("hex"),
     };
   });
 

@@ -102,8 +102,10 @@ async function describeProduct(root, revision) {
 async function collect() {
   const toolchain = await readToolchain();
   const { metadata, root } = cargoMetadata(toolchain.host);
+  // Una variable declarada vacía (`VAR=`) cuenta como no declarada, igual que en `package.mjs`:
+  // una revisión o una fecha vacías no describen nada.
   const revision =
-    process.env.SEALEDLINES_REVISION ?? capture("git", ["rev-parse", "HEAD"]);
+    process.env.SEALEDLINES_REVISION || capture("git", ["rev-parse", "HEAD"]);
   const product = await describeProduct(root, revision);
   const phases = buildPhases(metadata.resolve.nodes, root.id);
   const checksums = parseCrateChecksums(await readFile("Cargo.lock", "utf8"));
@@ -127,7 +129,7 @@ async function collect() {
     checksums,
   });
   const epoch =
-    process.env.SOURCE_DATE_EPOCH ??
+    process.env.SOURCE_DATE_EPOCH ||
     capture("git", ["show", "-s", "--format=%ct", "HEAD"]);
   return {
     product,

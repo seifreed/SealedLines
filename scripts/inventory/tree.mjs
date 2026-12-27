@@ -13,10 +13,10 @@ export const TREE_SCOPE = Object.freeze({
  * Huella de un componente que no se distribuye como paquete: SHA-256 sobre la lista
  * ordenada de «ruta relativa, SHA-256 del archivo» de su directorio.
  * @param {string} directory Directorio de fuentes.
- * @param {(name: string) => boolean} [skip] Nombres de archivo o carpeta que no cuentan.
+ * @param {(name: string) => boolean} skip Nombres de archivo o carpeta que no cuentan.
  * @returns {Promise<import("./types.mjs").Hash[]>} Huella CycloneDX.
  */
-export async function treeHash(directory, skip = () => false) {
+export async function treeHash(directory, skip) {
   const lines = [];
   for await (const file of walkFiles(directory, { compare: byCodeUnit, skip }))
     lines.push(

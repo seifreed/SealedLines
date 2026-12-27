@@ -169,7 +169,60 @@ test("cada paquete queda en la fase más temprana en la que interviene", () => {
   });
 });
 
+test("un paquete visto primero en una fase tardía pasa a la más temprana, con lo que arrastra", () => {
+  const nodes = [
+    {
+      id: "raiz",
+      deps: [dep("de-dev", "dev"), dep("de-build", "build"), dep("x", null)],
+    },
+    { id: "de-dev", deps: [dep("y", null)] },
+    { id: "de-build", deps: [dep("y", null), dep("x", null)] },
+    { id: "x", deps: [dep("z", null)] },
+    { id: "y", deps: [dep("z", "build")] },
+    { id: "z", deps: [] },
+  ];
+  assert.deepEqual(Object.fromEntries(buildPhases(nodes, "raiz")), {
+    raiz: "runtime",
+    "de-dev": "development",
+    // `y` llega primero por desarrollo y después por construcción; `x` y `z`, al final, por ejecución.
+    y: "build",
+    z: "runtime",
+    "de-build": "build",
+    x: "runtime",
+  });
+});
+
+test("las fases terminan aunque el grafo tenga ciclos o nombre paquetes sin nodo", () => {
+  const nodes = [
+    { id: "raiz", deps: [dep("a", "dev"), dep("fantasma", null)] },
+    { id: "a", deps: [dep("b", null)] },
+    { id: "b", deps: [dep("a", null), dep("a", "dev", "build")] },
+  ];
+  assert.deepEqual(Object.fromEntries(buildPhases(nodes, "raiz")), {
+    raiz: "runtime",
+    a: "development",
+    b: "development",
+    fantasma: "runtime",
+  });
+  assert.deepEqual([...buildPhases([], "sola")], [["sola", "runtime"]]);
+});
+
 test("las dependencias y los componentes salen ordenados y sin repetir", () => {
+  assert.deepEqual(
+    uniqueComponents(
+      ["m", "z", "a", "b", "y", "c"].map((ref) => ({ "bom-ref": ref })),
+    ).map((c) => c["bom-ref"]),
+    ["a", "b", "c", "m", "y", "z"],
+  );
+  assert.deepEqual(
+    dependencyList([["z", "b"], ["m"], ["a", "z"], ["z", "a"], ["b"]]),
+    [
+      { ref: "a", dependsOn: ["z"] },
+      { ref: "b", dependsOn: [] },
+      { ref: "m", dependsOn: [] },
+      { ref: "z", dependsOn: ["a", "b"] },
+    ],
+  );
   assert.deepEqual(
     dependencyList([
       ["b", "z"],

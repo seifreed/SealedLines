@@ -14,6 +14,15 @@ const TOOL_SCOPE = Object.freeze({
 });
 
 /**
+ * Nombre de archivo de un ejecutable en una plataforma: en Windows lleva `.exe`.
+ * @param {string} name Nombre de la herramienta.
+ * @param {string} platform Plataforma de Node.
+ * @returns {string} Nombre del archivo dentro de su carpeta `bin`.
+ */
+export const executableName = (name, platform) =>
+  platform === "win32" ? `${name}.exe` : name;
+
+/**
  * Cadenas de herramientas en uso: destino, versiones y huella de los ejecutables.
  * @returns {Promise<Toolchain>} Datos del Rust fijado y del Node que ejecuta este script.
  */
@@ -22,7 +31,7 @@ export async function readToolchain() {
   const rustc = join(
     capture("rustc", ["--print", "sysroot"]),
     "bin",
-    process.platform === "win32" ? "rustc.exe" : "rustc",
+    executableName("rustc", process.platform),
   );
   return {
     host: hostOf(verbose),
