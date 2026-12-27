@@ -204,3 +204,45 @@ test("dos árboles declaran en la misma versión lo que comparten", () => {
     ["ajv: 8.20.0 y 8.19.0"],
   );
 });
+
+test("sin decir otra cosa, las retenciones que se aplican son las vigentes", () => {
+  const listed = parseOutdated(
+    '{"eslint":{"current":"9.39.5","wanted":"9.39.5","latest":"10.0.0"}}',
+  );
+  assert.deepEqual(review(listed), {
+    failures: [],
+    notices: [`eslint 9.39.5 retenido (última 10.0.0): ${HELD.get("eslint")}`],
+  });
+});
+
+test("una entrada con una versión que no es texto, o que no es un objeto, se rechaza por su nombre", () => {
+  for (const entry of [
+    '{"current":1,"latest":"2.0.0"}',
+    '{"wanted":1,"latest":"2.0.0"}',
+    '{"current":"1.0.0","wanted":"1.0.0","latest":2}',
+    "null",
+    '"2.0.0"',
+  ])
+    assert.throws(
+      () => parseOutdated(`{"a":${entry}}`),
+      { message: "npm outdated: entrada inesperada para a" },
+      entry,
+    );
+  // Bajo `error` solo un objeto es el fallo de npm; un código que no es texto no se cita.
+  for (const entry of ["null", '"caído"', "[]"])
+    assert.throws(
+      () => parseOutdated(`{"error":${entry}}`),
+      { message: "npm outdated: entrada inesperada para error" },
+      entry,
+    );
+  assert.throws(() => parseOutdated('{"error":{"code":7}}'), {
+    message: "npm outdated no pudo consultar el registro (sin código)",
+  });
+});
+
+test("una dependencia que el otro árbol declara vacía no coincide", () => {
+  assert.deepEqual(
+    mismatched(new Map([["ajv", "8.20.0"]]), new Map([["ajv", ""]])),
+    ["ajv: 8.20.0 y "],
+  );
+});

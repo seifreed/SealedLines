@@ -82,7 +82,7 @@ export function consult(root, tree) {
   });
   if (result.status !== 0 && !result.stdout?.trim())
     throw new Error("npm outdated no dio un listado");
-  return review(parseOutdated(result.stdout ?? ""), tree.held);
+  return review(parseOutdated(result.stdout), tree.held);
 }
 
 /**
