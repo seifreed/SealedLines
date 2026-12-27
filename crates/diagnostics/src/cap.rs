@@ -47,7 +47,7 @@ impl<W> DailyCap<W> {
     /// no de cada arranque.
     pub(crate) fn over_directory(file: W, directory: &Path, limit: u64, monitor: Monitor) -> Self {
         let today = || OffsetDateTime::now_utc().to_julian_day();
-        let date = OffsetDateTime::now_utc().date();
+        let date = OffsetDateTime::now_utc();
         // El nombre que da al archivo de hoy quien lo rota.
         let name = format!(
             "{SERVICE}.{:04}-{:02}-{:02}.jsonl",

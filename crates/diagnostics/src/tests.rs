@@ -3,13 +3,9 @@ use std::os::unix::fs::PermissionsExt;
 use super::{Config, Monitor, file_sink, panic_site};
 
 /// El destino del archivo diario de `directory`, con la configuración por
-/// omisión y dos archivos de retención.
+/// omisión.
 fn sink_in(directory: &std::path::Path) -> std::io::Result<()> {
-    let config = Config {
-        max_files: 2,
-        ..Config::default()
-    };
-    file_sink(directory, &config, &Monitor::default()).map(|_| ())
+    file_sink(directory, &Config::default(), &Monitor::default()).map(|_| ())
 }
 
 fn mode(path: &std::path::Path) -> u32 {

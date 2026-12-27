@@ -7,14 +7,19 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use sealedlines_diagnostics::Monitor;
-use sealedlines_diagnostics::testing::capped_file;
+use sealedlines_diagnostics::testing::{capped_daily_file, capped_file};
+use time::OffsetDateTime;
 
-/// Archivo en memoria que la prueba puede leer mientras otro escribe.
+/// Archivo en memoria que la prueba puede leer mientras otro escribe, y que
+/// cuenta las veces que se le pide vaciar lo pendiente.
 #[derive(Clone, Default)]
-struct Shared(Arc<Mutex<Vec<u8>>>);
+struct Shared(Arc<Mutex<Vec<u8>>>, Arc<AtomicI32>);
 impl Shared {
     fn len(&self) -> usize {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).len()
+    }
+    fn flushes(&self) -> i32 {
+        self.1.load(Ordering::SeqCst)
     }
 }
 impl Write for Shared {
@@ -26,6 +31,7 @@ impl Write for Shared {
         Ok(bytes.len())
     }
     fn flush(&mut self) -> std::io::Result<()> {
+        self.1.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
 }
@@ -108,4 +114,54 @@ fn next_day_starts_a_new_file_with_its_whole_limit() {
         capped.write_all(LINE).unwrap();
     }
     assert_eq!((file.len(), monitor.health().capped_lines), (40, 2));
+}
+
+/// Vaciar lo pendiente llega al archivo: el tope no se lo queda.
+#[test]
+fn flushing_reaches_the_file() {
+    let (file, monitor) = (Shared::default(), Monitor::default());
+    let mut capped = capped_file(file.clone(), 30, 0, || 0, &monitor);
+    capped.write_all(LINE).unwrap();
+    assert_eq!(file.flushes(), 0);
+    capped.flush().unwrap();
+    assert_eq!(file.flushes(), 1);
+}
+
+/// Al arrancar, el tope cuenta lo que el archivo de hoy ya ocupa en su
+/// carpeta, y nada si todavía no existe: ni un byte de más ni de menos.
+#[test]
+fn file_of_today_counts_what_it_already_holds_and_nothing_if_it_is_not_there() {
+    let root = tempfile::tempdir().unwrap();
+    let monitor = Monitor::default();
+    let file = Shared::default();
+    // Sin archivo de hoy, cabe una línea que llena el tope justo.
+    let mut capped = capped_daily_file(file.clone(), root.path(), 10, &monitor);
+    capped.write_all(LINE).unwrap();
+    assert_eq!((file.len(), monitor.health().capped_lines), (10, 0));
+    // El de otro día no cuenta.
+    std::fs::write(root.path().join("sealedlines.2020-01-01.jsonl"), [b'x'; 7]).unwrap();
+    let file = Shared::default();
+    let mut capped = capped_daily_file(file.clone(), root.path(), 10, &monitor);
+    capped.write_all(LINE).unwrap();
+    assert_eq!((file.len(), monitor.health().capped_lines), (10, 0));
+    // El de hoy, con siete bytes, deja sitio para diez en un tope de
+    // diecisiete, y para ninguna línea más.
+    let date = OffsetDateTime::now_utc().date();
+    let today = format!(
+        "sealedlines.{:04}-{:02}-{:02}.jsonl",
+        date.year(),
+        u8::from(date.month()),
+        date.day()
+    );
+    std::fs::write(root.path().join(today), [b'x'; 7]).unwrap();
+    for (limit, written, lost) in [(17, 10, 0), (16, 0, 1)] {
+        let (file, monitor) = (Shared::default(), Monitor::default());
+        let mut capped = capped_daily_file(file.clone(), root.path(), limit, &monitor);
+        capped.write_all(LINE).unwrap();
+        assert_eq!(
+            (file.len(), monitor.health().capped_lines),
+            (written, lost),
+            "{limit}"
+        );
+    }
 }

@@ -162,6 +162,18 @@ pub fn capped_file(
     crate::cap::DailyCap::new(file, limit, written, Box::new(today), monitor.clone())
 }
 
+/// El tope del archivo diario de `directory`, sobre `file` en lugar de ese
+/// archivo: cuenta lo que el archivo de hoy ya ocupe en la carpeta, como al
+/// arrancar el registro. Lo que no admite se anota en `monitor`.
+pub fn capped_daily_file(
+    file: impl std::io::Write + Send,
+    directory: &std::path::Path,
+    limit: u64,
+    monitor: &Monitor,
+) -> impl std::io::Write + Send {
+    crate::cap::DailyCap::over_directory(file, directory, limit, monitor.clone())
+}
+
 /// Identificador aleatorio de una operación. No deriva de datos del usuario.
 pub fn new_correlation_id() -> String {
     uuid::Uuid::new_v4().simple().to_string()
