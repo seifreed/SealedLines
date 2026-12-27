@@ -24,8 +24,10 @@ const DEFAULT_BUNDLE = new Map([
   ["linux", "deb"],
 ]);
 
+// Una variable declarada vacía (`VAR=`) cuenta como no declarada: una revisión, una fecha o una
+// carpeta vacías no describen nada y dejarían la evidencia o los prefijos sin sentido.
 const currentRevision = () =>
-  process.env.SEALEDLINES_REVISION ?? capture("git", ["rev-parse", "HEAD"]);
+  process.env.SEALEDLINES_REVISION || capture("git", ["rev-parse", "HEAD"]);
 // Solo cuentan los archivos seguidos: el repositorio no publica su lista de
 // ignorados, así que en un clon limpio `node_modules/`, `target/` y el resto de
 // salidas de compilación aparecen sin seguimiento y no son cambios del código.
@@ -43,12 +45,12 @@ const isDirty = (status) => status !== "" && status !== "false";
  * @returns {NodeJS.ProcessEnv}
  */
 function buildEnvironment(root, revision) {
-  const cargoHome = process.env.CARGO_HOME ?? join(homedir(), ".cargo");
+  const cargoHome = process.env.CARGO_HOME || join(homedir(), ".cargo");
   return {
     ...withCargoJobs(),
     SEALEDLINES_REVISION: revision,
     SOURCE_DATE_EPOCH:
-      process.env.SOURCE_DATE_EPOCH ??
+      process.env.SOURCE_DATE_EPOCH ||
       capture("git", ["show", "-s", "--format=%ct", "HEAD"]),
     TZ: "UTC",
     LC_ALL: "C",
@@ -145,10 +147,8 @@ async function buildReport(build, target) {
     revision: build.revision,
     revisionAtEnd,
     sourceChangedDuringBuild,
-    dirty:
-      isDirty(build.statusBefore) ||
-      isDirty(statusAfter) ||
-      sourceChangedDuringBuild,
+    // Un árbol que se ensucia al compilar ya cuenta como cambio durante la compilación.
+    dirty: isDirty(build.statusBefore) || sourceChangedDuringBuild,
     platform: platformTag(),
     sourceDateEpoch: build.env.SOURCE_DATE_EPOCH,
     rust: capture("rustc", ["-vV"]),
@@ -187,7 +187,7 @@ export async function main(args) {
     );
     return built.status ?? 1;
   }
-  const target = process.env.CARGO_TARGET_DIR ?? join(root, "target");
+  const target = process.env.CARGO_TARGET_DIR || join(root, "target");
   verifySignature(target, bundles);
   const report = await buildReport(
     { revision, statusBefore, env, args: bundles },
