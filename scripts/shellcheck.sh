@@ -10,6 +10,7 @@
 # de la plataforma y basta hacerlo una vez.
 set -eu
 cd "$(dirname "$0")/.."
+. scripts/file-limit.sh
 version=$(sh scripts/version.sh shellcheck)
 installed=$(shellcheck --version 2>/dev/null | sed -n 's/^version: //p' || true)
 [ "$installed" = "$version" ] || {

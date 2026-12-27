@@ -4,6 +4,10 @@
 # paquetes del sistema y Node: compilar, probar y empaquetar lo hace un usuario sin privilegios,
 # porque las pruebas que provocan fallos quitando permisos no comprueban nada como superusuario.
 set -eu
+# El tope de tamaño por archivo de este equipo: el archivo de fuentes y lo que
+# escriba el cliente de Docker. Dentro del contenedor lo pone `unprivileged`.
+# shellcheck source=scripts/file-limit.sh
+. "$(dirname "$0")/file-limit.sh"
 if ! git diff --quiet || ! git diff --cached --quiet; then
   echo 'Confirma los cambios antes de probar el snapshot del commit.' >&2
   exit 1
@@ -36,6 +40,9 @@ if [ "$(id -u)" -eq 0 ]; then
   exit 1
 fi
 cd /work
+# El contenedor no hereda el tope del equipo: vale desde aquí para Rust, las
+# dependencias, la etapa funcional, el paquete y la evidencia.
+. scripts/file-limit.sh
 "$downloads/rustup-init" -y --profile minimal --default-toolchain "$rust_version"
 rustup component add clippy rustfmt
 npm ci
