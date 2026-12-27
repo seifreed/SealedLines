@@ -6,6 +6,7 @@ import {
   copyFile,
   cp,
   readFile,
+  readdir,
   rm,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -37,6 +38,9 @@ const EXPECTED = {
   absent: [{}, { evidence: "artifacts/build.json: ENOENT" }],
 };
 const root = await mkdtemp(join(tmpdir(), "sealedlines-rebuild-test-"));
+// Temporal propio de la receta: lo que deje en él tras terminar es una fuga.
+const temporary = await mkdtemp(join(tmpdir(), "sealedlines-rebuild-tmp-"));
+const TEMPORARY = { TMPDIR: temporary, TMP: temporary, TEMP: temporary };
 /**
  * @param {[command: string, ...args: string[]]} command
  * @param {NodeJS.ProcessEnv} [env]
@@ -46,6 +50,15 @@ const run = ([command, ...args], env = {}) =>
     cwd: root,
     env: { ...process.env, ...env },
     encoding: "utf8",
+  });
+/** Ejecuta la receta con el sustituto de `package.mjs` en el modo indicado. */
+const rebuild = (/** @type {string} */ mode) =>
+  run([process.execPath, "scripts/rebuild.mjs"], {
+    ...TEMPORARY,
+    npm_execpath: join(root, "npm-fixture.mjs"),
+    CARGO_TARGET_DIR: join(root, "target-heredado"),
+    SEALEDLINES_REVISION: "revisión heredada incorrecta",
+    SL_REBUILD_TEST: mode,
   });
 /** Revisión del repositorio de ensayo, que cada informe debe citar. */
 let revision = "";
@@ -80,7 +93,10 @@ before(async () => {
     assert.equal(run(["git", ...args]).status, 0);
   revision = run(["git", "rev-parse", "HEAD"]).stdout.trim();
 });
-after(() => rm(root, { recursive: true }));
+after(async () => {
+  await rm(root, { recursive: true });
+  await rm(temporary, { recursive: true });
+});
 
 /** Qué se comprueba en cada modo del sustituto de `package.mjs`. */
 const TITLES = {
@@ -94,12 +110,7 @@ const TITLES = {
 
 for (const mode of MODES)
   test(`reconstrucción: ${TITLES[mode]}`, async () => {
-    const p = run([process.execPath, "scripts/rebuild.mjs"], {
-      npm_execpath: join(root, "npm-fixture.mjs"),
-      CARGO_TARGET_DIR: join(root, "target-heredado"),
-      SEALEDLINES_REVISION: "revisión heredada incorrecta",
-      SL_REBUILD_TEST: mode,
-    });
+    const p = rebuild(mode);
     assert.equal(p.status, mode === "good" ? 0 : 1, p.stderr);
     const report = JSON.parse(
       await readFile(join(root, "artifacts/rebuild.json"), "utf8"),
@@ -145,7 +156,21 @@ for (const mode of MODES)
     }
     if (mode === "absent")
       await assert.rejects(readFile(join(root, "artifacts/rebuild-B.json")));
-    // La receta conserva el temporal fallido; el ensayo elimina únicamente su propio workspace.
-    const kept = p.stderr.match(/se conserva (.+)/)?.[1];
-    if (kept) await rm(kept.trim(), { recursive: true });
+    // Los clones y sus `target` no quedan en el temporal, tampoco si la reconstrucción falla.
+    assert.deepEqual(await readdir(temporary), []);
   });
+
+test("reconstrucción: si algo lanza a medias, el temporal tampoco queda", async () => {
+  // Un resumen que no se puede escribir: `artifacts/rebuild.json` es una carpeta.
+  const summary = join(root, "artifacts/rebuild.json");
+  await rm(summary, { force: true });
+  await mkdir(summary, { recursive: true });
+  try {
+    const p = rebuild("good");
+    assert.notEqual(p.status, 0);
+    assert.match(p.stderr, /EISDIR|EPERM|EACCES/);
+    assert.deepEqual(await readdir(temporary), []);
+  } finally {
+    await rm(summary, { recursive: true });
+  }
+});
