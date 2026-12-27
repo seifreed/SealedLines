@@ -51,7 +51,7 @@ export const demo: Catalog["demo"] = {
     otherLabel: "Un altre destinatari fictici",
     first: "La cita és dimarts.",
     second: "Denunciaré l'abocament.",
-    third: "Si ho fas, demà no tornis.",
+    third: "Si fas això, demà no tornis.",
   },
   eyebrow: "Exemple fictici · només en memòria",
   title: {

@@ -122,3 +122,18 @@ it("el porcentaje lleva el signo decimal del idioma", () => {
   expect(percent("en")).toBe("66.67%");
   expect(percent("oc-aranes")).toBe("66,67 %");
 });
+
+it("ejemplo: la pregunta cita una palabra que el mensaje compartido contiene", () => {
+  // En euskera la cita va declinada («horrek»); el mensaje dice «hori».
+  const declined: Partial<Record<Locale, string>> = { eu: "hori" };
+  for (const locale of LOCALES) {
+    const { conversation, stages } = CATALOGS[locale].demo;
+    const [, quoted] = /[«“](.+)[»”]/.exec(stages.delivered) ?? [];
+    if (!quoted) throw new Error(`${locale}: la pregunta no cita nada`);
+    const word = declined[locale] ?? quoted;
+    expect(
+      conversation.third.toLowerCase().split(/[^\p{L}]+/u),
+      locale,
+    ).toContain(word);
+  }
+});

@@ -59,7 +59,8 @@ export const demo: Catalog["demo"] = {
     reading: "Compròva e demana contèxte",
   },
   stages: {
-    delivered: "Sonque s'a compartit eth {delivered}. A qué se referís «açò»?",
+    delivered:
+      "Sonque s'a compartit eth {delivered}. A qué se referís «aquerò»?",
     requested: {
       one: "Eth {delivered} ja ei autorizat. Que se prepause d'ahíger sonque eth {requested}; eth {withheld} que demore privat.",
       other:

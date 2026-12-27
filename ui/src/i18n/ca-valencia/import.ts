@@ -22,7 +22,7 @@ export const importHelp: Catalog["importHelp"] = {
   whatsapp: [
     "Obri el xat al teu telèfon.",
     "A Android, toca els tres punts, després «Més» i «Exporta el xat». A iPhone, toca el nom del contacte o del grup i baixa fins a «Exporta el xat».",
-    "Quan ho pregunti, tria l'opció sense fitxers multimèdia: només cal el text.",
+    "Quan ho pregunte, tria l'opció sense fitxers multimèdia: només cal el text.",
     "Guarda el fitxer en este ordinador i torna a polsar «Importa una conversa».",
   ],
   telegramTitle: "Com exportar el xat des de Telegram Desktop",
