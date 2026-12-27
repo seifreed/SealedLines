@@ -85,7 +85,8 @@ const CATALOG_DATA = [
 
 export default tseslint.config(
   {
-    ignores: ["ui/dist/**", "**/node_modules/**", "target/**", "src-tauri/**"],
+    // `node_modules` no consta: ESLint ya lo deja fuera por su cuenta.
+    ignores: ["ui/dist/**", "target/**", "src-tauri/**"],
   },
   {
     files: UI,

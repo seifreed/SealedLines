@@ -123,6 +123,19 @@ const commandsWithout = (path, root, without) =>
       );
 
 /**
+ * Carpetas vacías que existen y rutas que faltan, antes de lanzar.
+ * @param {string} root
+ * @param {string[]} [present]
+ * @param {string[]} [missing]
+ */
+async function arrange(root, present = [], missing = []) {
+  for (const folder of ["cuenta", ...present])
+    await mkdir(join(root, folder), { recursive: true });
+  for (const file of missing)
+    await rm(join(root, file), { recursive: true, force: true });
+}
+
+/**
  * SDK sintético: el NDK que dice ser de una versión, `aapt2` y `adb`.
  * @param {string} sdk
  * @param {string} ndk Versión que declara el NDK.
@@ -145,7 +158,7 @@ async function installSdk(sdk, ndk) {
 export async function androidWorld(directory) {
   const path = await isolatedCommands(join(directory, "bin"), FAKES, SYSTEM);
   return async function android(name, args = [], options = {}) {
-    const { env = {}, missing = [], ndk = "1.2.3" } = options;
+    const { env = {}, missing, ndk = "1.2.3" } = options;
     const root = join(directory, name);
     const home = join(root, "cuenta");
     await rm(root, { recursive: true, force: true });
@@ -159,10 +172,7 @@ export async function androidWorld(directory) {
       : join(root, "sdk");
     const bin = await commandsWithout(path, root, options.without);
     await installSdk(sdk, ndk);
-    for (const folder of ["cuenta", ...(options.emptyFolders ?? [])])
-      await mkdir(join(root, folder), { recursive: true });
-    for (const file of missing)
-      await rm(join(root, file), { recursive: true, force: true });
+    await arrange(root, options.emptyFolders, missing);
     const log = join(root, "lanzado.log");
     const seen = join(root, "visto.log");
     const result = run("sh", [`${root}/scripts/android.sh`, ...args], {
