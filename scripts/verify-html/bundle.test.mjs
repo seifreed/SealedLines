@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SCHEMAS } from "../../verify/contracts.mjs";
-import { validatorsModule } from "./bundle.mjs";
+import { singleScript, validatorsModule } from "./bundle.mjs";
 
 const CONTRACTS = [
   "envelope",
@@ -39,4 +39,34 @@ test("validadores generados: uno por contrato, bajo su nombre, sin direcciones n
 
 test("validadores generados: la misma salida cada vez", async () => {
   assert.equal(await validatorsModule(), await validatorsModule());
+});
+
+test("empaquetado: se toma el guion solo si hay un único resultado con un único archivo de código", () => {
+  const chunk = { type: "chunk", code: "run();" };
+  // Un resultado suelto o una lista de uno, como los devuelve Vite con un solo formato.
+  assert.equal(singleScript({ output: [chunk] }), "run();");
+  assert.equal(singleScript([{ output: [chunk] }]), "run();");
+  assert.equal(singleScript({ output: [{ code: "" }] }), "");
+  const none = { message: "El empaquetado debe producir un único guion" };
+  /** @type {[why: string, result: unknown][]} */
+  const rejected = [
+    ["ningún resultado", []],
+    ["dos resultados", [{ output: [chunk] }, { output: [chunk] }]],
+    ["dos, el segundo sin archivos", [{ output: [chunk] }, {}]],
+    ["ningún archivo", { output: [] }],
+    ["dos archivos", { output: [chunk, chunk] }],
+    [
+      "un archivo que no es código",
+      { output: [{ type: "asset", source: "x" }] },
+    ],
+    ["un código que no es texto", { output: [{ code: 1 }] }],
+    ["un archivo que no es un objeto", { output: ["run();"] }],
+    ["archivos que no son una lista", { output: { 0: chunk, length: 1 } }],
+    ["un resultado sin archivos", { on() {} }],
+    ["un resultado que no es un objeto", "run();"],
+    ["una lista con un resultado nulo", [null]],
+    ["nada", undefined],
+  ];
+  for (const [why, result] of rejected)
+    assert.throws(() => singleScript(result), none, why);
 });

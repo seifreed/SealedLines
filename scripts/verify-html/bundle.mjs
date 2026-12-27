@@ -5,6 +5,7 @@ import Ajv from "ajv/dist/2020.js";
 import standaloneCode from "ajv/dist/standalone/index.js";
 import { build } from "vite";
 import { SCHEMAS } from "../../verify/contracts.mjs";
+import { isRecord } from "../../verify/guards.mjs";
 
 /** @import { Plugin } from "vite" */
 
@@ -66,32 +67,45 @@ const generatedValidators = (validators) => ({
 });
 
 /**
+ * El único guion de un empaquetado. Vite devuelve un resultado por formato, suelto si solo hay
+ * uno, y en cada resultado sus archivos: con un formato o un archivo de más, o con un resultado
+ * que no trae archivos (el del modo que vigila cambios), no hay un único guion que incrustar, y
+ * tomar el primero lo escondería.
+ * @param {unknown} result Lo que devuelve `build`.
+ * @returns {string} Código del guion.
+ * @throws {Error} Si no hay exactamente un resultado con exactamente un archivo de código.
+ */
+export function singleScript(result) {
+  const bundles = Array.isArray(result) ? result : [result];
+  const [bundle] = bundles;
+  const output =
+    bundles.length === 1 && isRecord(bundle) && Array.isArray(bundle.output)
+      ? bundle.output
+      : [];
+  const [chunk] = output;
+  if (output.length !== 1 || !isRecord(chunk) || typeof chunk.code !== "string")
+    throw new Error("El empaquetado debe producir un único guion");
+  return chunk.code;
+}
+
+/**
  * Guion único del verificador para navegador.
  * @returns {Promise<string>}
  */
 export async function bundleScript() {
-  const result = await build({
-    configFile: false,
-    root: fileURLToPath(ROOT),
-    logLevel: "silent",
-    plugins: [generatedValidators(await validatorsModule())],
-    build: {
-      write: false,
-      target: "es2023",
-      minify: true,
-      sourcemap: false,
-      lib: { entry: ENTRY, formats: ["iife"], name: "SealedLinesVerify" },
-    },
-  });
-  // Un resultado (uno por formato) y, en él, un archivo: con un formato o un archivo de más no
-  // habría un único guion que incrustar, y tomar el primero lo escondería.
-  const [bundle, ...others] = Array.isArray(result) ? result : [result];
-  if (
-    !bundle ||
-    others.length > 0 ||
-    !("output" in bundle) ||
-    bundle.output.length !== 1
-  )
-    throw new Error("El empaquetado debe producir un único guion");
-  return bundle.output[0].code;
+  return singleScript(
+    await build({
+      configFile: false,
+      root: fileURLToPath(ROOT),
+      logLevel: "silent",
+      plugins: [generatedValidators(await validatorsModule())],
+      build: {
+        write: false,
+        target: "es2023",
+        minify: true,
+        sourcemap: false,
+        lib: { entry: ENTRY, formats: ["iife"], name: "SealedLinesVerify" },
+      },
+    }),
+  );
 }
