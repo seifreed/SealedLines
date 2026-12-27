@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { VerifyError } from "../errors.mjs";
+import { fileURLToPath } from "node:url";
 import { checkFileSize, readChainFiles } from "../files.mjs";
+import { readInput } from "../input.mjs";
 import { MAX_FILE } from "../limits.mjs";
 import { fails } from "./support.mjs";
 
@@ -64,6 +66,21 @@ test("archivos: se comunica el primer archivo que falla, con su posición, y no 
     readChainFiles(["a"], () => Promise.reject(new Error("x"))),
     fails("E_INTERNAL", 1),
   );
+});
+
+test("archivos: la lectura de Node rechaza con `E_READ` y deja el error del sistema en la causa", async () => {
+  const missing = fileURLToPath(new URL("no-existe.slines", import.meta.url));
+  const error = await readInput(missing).catch((/** @type {unknown} */ e) => e);
+  assert.ok(fails("E_READ")(error) && error instanceof VerifyError);
+  // La ruta va en el mensaje del sistema: por eso queda en la causa y no se comunica.
+  assert.ok(error.cause instanceof Error && "code" in error.cause);
+  assert.equal(error.cause.code, "ENOENT");
+  // Lo que no es un archivo regular se rechaza sin llegar al sistema: no hay causa.
+  const directory = await readInput(
+    fileURLToPath(new URL(".", import.meta.url)),
+  ).catch((/** @type {unknown} */ e) => e);
+  assert.ok(fails("E_READ")(directory) && directory instanceof VerifyError);
+  assert.equal(directory.cause, undefined);
 });
 
 test("archivos: el límite de tamaño es el de un archivo de intercambio", () => {
