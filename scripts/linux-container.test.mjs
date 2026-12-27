@@ -200,7 +200,9 @@ const SUMS = {
   sha256sum: `printf '%s\\n' "sha256sum $*" >>"$FAKE_OUT/huellas"\nPATH=$REAL_PATH\n${REAL_SUM}`,
   shasum: `printf '%s\\n' "shasum $*" >>"$FAKE_OUT/huellas"\n[ "$1 $2" = "-a 256" ] || exit 1\nshift 2\nPATH=$REAL_PATH\n${REAL_SUM}`,
 };
-const NEEDED = ["sh", "dirname", "rm", "mkdir", "mktemp", "id", "cat"];
+const MKTEMP =
+  'mkdir "$FAKE_OUT/snapshot" && printf "%s\\n" "$FAKE_OUT/snapshot"';
+const NEEDED = ["sh", "dirname", "rm", "mkdir", "id", "cat"];
 
 test(
   "la evidencia se comprueba estrictamente con sha256sum, o con shasum de 256 bits donde no lo hay",
@@ -210,12 +212,12 @@ test(
     const worlds = [
       [
         "sha256sum",
-        { sha256sum: SUMS.sha256sum },
+        { mktemp: MKTEMP, sha256sum: SUMS.sha256sum },
         "sha256sum --check --strict SHA256SUMS",
       ],
       [
         "shasum",
-        { shasum: SUMS.shasum },
+        { mktemp: MKTEMP, shasum: SUMS.shasum },
         "shasum -a 256 --check --strict SHA256SUMS",
       ],
     ];

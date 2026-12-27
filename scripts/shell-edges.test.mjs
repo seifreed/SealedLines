@@ -113,8 +113,10 @@ test(
     assert.deepEqual(stopped.left, []);
 
     // Sin dónde escribir los resultados se detiene ahí: ni lanza cargo ni sigue a ciegas.
+    const failingBin = join(directory, "sin-mktemp");
+    await fakeCommands(failingBin, { mktemp: "exit 1" });
     const nowhere = await launch([script, "paquete", "prueba"], {
-      TMPDIR: join(directory, "no-existe"),
+      PATH: `${failingBin}:${path}`,
     });
     assert.notEqual(nowhere.status, 0);
     assert.deepEqual(nowhere.launched, []);
