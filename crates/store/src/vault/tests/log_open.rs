@@ -161,3 +161,23 @@ fn log_insecure_parent_is_refused_with_its_reason() {
     assert_eq!(insecure[0]["level"], "WARN");
     assert_eq!(insecure[0]["reason"], "permissions");
 }
+
+/// Lo que se presenta como una frase que no abre deja la misma constancia,
+/// campo por campo, que una frase que de verdad no abre.
+#[test]
+fn log_refusal_presented_as_a_wrong_phrase_is_the_event_of_a_real_one() {
+    let _serial = TEST_LOCK.lock();
+    let temp = private_temp();
+    let path = temp.path().join("source.db");
+    SourceVault::create(&path, phrase()).unwrap().lock();
+    let (real, real_events) = capture(|| {
+        SourceVault::unlock(&path, phrase_of("otra frase sintética incorrecta")).map(|_| ())
+    });
+    let (presented, events) = capture(|| refuse_as_wrong_phrase(Mode::Source));
+    assert_eq!(real, Err(presented));
+    assert_eq!((real_events.len(), events.len()), (1, 1));
+    for field in ["event_name", "level", "mode", "error_code", "error_type"] {
+        assert_eq!(events[0][field], real_events[0][field], "{field}");
+    }
+    assert_eq!(events[0]["error_type"], "NotADatabase");
+}
