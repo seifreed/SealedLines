@@ -116,11 +116,11 @@ export const ALLOWS = {
   isMultitaskingCameraAccessEnabled isMultitaskingCameraAccessSupported isRegularFile
   isRegularFileKey lastPathComponent localOnly localizedString near notDetermined observe outputs
   preferredLocalizations readOnly removeInput removeItem removeObject removeObserver removeOutput
-  requestAccess resizeAspect resolvingSymlinksInPath resourceValues runtimeErrorNotification
+  requestAccess resolvingSymlinksInPath resourceValues runtimeErrorNotification
   sessionPreset set setItems setSampleBufferDelegate standard standardizedFileURL
   startAccessingSecurityScopedResource startRunning stopAccessingSecurityScopedResource
   stopRunning string temporaryDirectory urls userDomainMask userInfo utf8PlainText video
-  videoDeviceNotAvailableInBackground videoGravity videoRotationAngleForHorizonLevelPreview
+  videoDeviceNotAvailableInBackground videoRotationAngleForHorizonLevelPreview
   videoSettings wasInterruptedNotification withLock withUnsafeBytes withoutChanges zero
 `),
   },
