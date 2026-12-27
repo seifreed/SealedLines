@@ -24,6 +24,13 @@ const TERMINAL: &str = "/org/freedesktop/login1/session/_37";
 const DESKTOP: &str = "/org/freedesktop/login1/session/_32";
 const FOREIGN: &str = "/org/freedesktop/login1/session/c9";
 const USER_PATH: &str = "/org/freedesktop/login1/user/_1000";
+// Los nombres de logind, escritos aquí otra vez: el logind de pega contesta a
+// los de verdad, no a los que la vigilancia tenga anotados.
+const LOGIND: &str = "org.freedesktop.login1";
+const MANAGER_PATH: &str = "/org/freedesktop/login1";
+const MANAGER: &str = "org.freedesktop.login1.Manager";
+const SESSION: &str = "org.freedesktop.login1.Session";
+const USER: &str = "org.freedesktop.login1.User";
 /// Margen para que una señal cruce la conexión.
 const SOON: Duration = Duration::from_secs(10);
 /// Margen en el que una señal ya enviada habría cruzado la conexión: lo que
@@ -205,6 +212,7 @@ async fn serve(
         let member = header.member().map(|member| member.as_str().to_owned());
         let object = header.path().map(|path| path.as_str().to_owned());
         let answered = match member.as_deref().unwrap_or_default() {
+            _ if !addressed(&call) => refuse(&connection, &header).await,
             "GetSession" => {
                 let (id,): (String,) = call.body().deserialize().unwrap();
                 match table.session(&id) {
@@ -242,12 +250,42 @@ async fn serve(
         answered.unwrap();
     }
 }
-/// La llamada pide retrasar la suspensión, y no otra cosa.
+/// La llamada va a logind y al objeto que la atiende: el gestor por su
+/// interfaz, o las propiedades del usuario o de una sesión por la suya.
+fn addressed(call: &zbus::Message) -> bool {
+    let header = call.header();
+    let to_logind = header
+        .destination()
+        .is_some_and(|name| name.as_str() == LOGIND);
+    let interface = header.interface().map(|name| name.as_str().to_owned());
+    let object = header.path().map(|path| path.as_str().to_owned());
+    let fits = if interface.as_deref() == Some("org.freedesktop.DBus.Properties") {
+        let of = if object.as_deref() == Some(USER_PATH) {
+            USER
+        } else {
+            SESSION
+        };
+        let body = call.body();
+        let one = body.deserialize::<(String,)>().map(|(of,)| of);
+        let asked = one.or_else(|_| body.deserialize::<(String, String)>().map(|(of, _)| of));
+        asked.is_ok_and(|asked| asked == of)
+    } else {
+        interface.as_deref() == Some(MANAGER) && object.as_deref() == Some(MANAGER_PATH)
+    };
+    to_logind && fits
+}
+/// La llamada pide retrasar la suspensión, y no otra cosa, y dice quién la
+/// pide y para qué tal como lo enseña `systemd-inhibit --list`.
 fn asks_to_delay_sleep(call: &zbus::Message) -> bool {
     let asked = call
         .body()
         .deserialize::<(String, String, String, String)>();
-    asked.is_ok_and(|(what, _who, _why, mode)| what == "sleep" && mode == "delay")
+    asked.is_ok_and(|(what, who, why, mode)| {
+        what == "sleep"
+            && mode == "delay"
+            && who == "SealedLines"
+            && why == "Cerrar el almacén antes de suspender"
+    })
 }
 async fn refuse(
     connection: &zbus::Connection,
