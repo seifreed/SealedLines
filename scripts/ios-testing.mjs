@@ -119,7 +119,7 @@ const FAKES = {
   codesign:
     "printf '%s\\n' 'CodeDirectory v=20400 size=1 flags=0x2(adhoc) hashes=1' 'Sealed Resources=none' >&2",
   shasum:
-    'shift 2; for file in "$@"; do printf \'%s  %s\\n\' 0000 "$file"; done',
+    '[ "$1 $2" = "-a 256" ] || exit 1; shift 2; for file in "$@"; do printf \'%s  %s\\n\' 0000 "$file"; done',
   sha256sum: 'for file in "$@"; do printf \'%s  %s\\n\' 0000 "$file"; done',
 };
 const SYSTEM = [

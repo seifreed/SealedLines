@@ -203,9 +203,19 @@ test(
   "el SDK se toma de ANDROID_HOME, de ANDROID_SDK_ROOT o de la carpeta habitual, y el NDK fijado manda",
   { skip: !POSIX },
   async () => {
-    const home = await android("origen", [], { sdkInHome: true });
-    assert.equal(home.status, 0, home.stderr);
-    assert.ok(home.seen.some((line) => line.startsWith(`sdk=${home.sdk} `)));
+    // La carpeta habitual de macOS y la de Linux, que se mira después.
+    for (const sdkInHome of ["Library/Android/sdk", "Android/Sdk"]) {
+      const home = await android("origen", [], { sdkInHome });
+      assert.equal(home.status, 0, home.stderr);
+      assert.ok(home.seen.some((line) => line.startsWith(`sdk=${home.sdk} `)));
+    }
+    // Sin `sha256sum` (macOS), la huella de la APK sale de `shasum` con SHA-256.
+    const mac = await android("origen", [], { without: "sha256sum" });
+    assert.equal(mac.status, 0, mac.stderr);
+    assert.match(
+      mac.stdout,
+      /\n0000 {2}target\/android\/app\/outputs\/apk\/debug\/app-debug\.apk\n$/,
+    );
 
     const probe = await android("origen");
     const variable = await android("origen", [], {

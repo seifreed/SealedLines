@@ -53,7 +53,7 @@ printf '%s\\n' "package: org.sealedlines.verify"
 const ADB = `case "$1" in
   devices) printf 'List of devices attached\\r\\n'; printf '%b' "\${FAKE_ATTACHED-emulator-5554\\tdevice\\r\\n}"; exit 0 ;;
 esac
-${recorded("adb", "case \"$2\" in dumpsys) printf '  mCurrentFocus=Window{1 u0 Launcher}\\r\\n  otra línea\\r\\n  mFocusedApp=ActivityRecord{2}\\r\\n' ;; esac")}`;
+${recorded("adb", "case \"$2\" in dumpsys) [ -n \"${FAKE_NO_FOCUS:-}\" ] || printf '  mCurrentFocus=Window{1 u0 Launcher}\\r\\n'; printf '  otra línea\\r\\n'; [ -n \"${FAKE_NO_FOCUS:-}\" ] || printf '  mFocusedApp=ActivityRecord{2}\\r\\n' ;; esac")}`;
 const FAKES = {
   uname: "printf '%s\\n' \"${FAKE_SYSTEM:-Darwin}\"",
   cargo: CARGO,
@@ -63,7 +63,8 @@ const FAKES = {
   ),
   node: NODE,
   unzip: `printf '%s\\n' "unzip $*" >>"$FAKE_LOG"\nprintf '%s\\n' AndroidManifest.xml \${FAKE_LIBRARIES-${LIBRARIES.join(" ")}}`,
-  shasum: "shift 2; printf '%s  %s\\n' 0000 \"$1\"",
+  // Solo vale con el algoritmo de 256 bits.
+  shasum: "[ \"$1 $2\" = '-a 256' ] || exit 1; printf '%s  %s\\n' 0000 \"$3\"",
   sha256sum: "printf '%s  %s\\n' 0000 \"$1\"",
 };
 const SYSTEM = [
@@ -99,7 +100,8 @@ const SYSTEM = [
  * @property {Record<string, string>} [env]
  * @property {string[]} [missing] Rutas del SDK o del repositorio que se quitan antes de lanzar.
  * @property {string} [ndk] Versión que dice ser el NDK instalado.
- * @property {boolean} [sdkInHome] El SDK está en la carpeta habitual de la cuenta, sin variable.
+ * @property {string} [sdkInHome] El SDK está en esa carpeta de la cuenta, sin variable.
+ * @property {string} [without] Orden sustituta que este equipo no tiene.
  */
 
 /**
@@ -120,8 +122,15 @@ export async function androidWorld(directory) {
       "mobile/android/gradlew": GRADLEW,
     });
     const sdk = options.sdkInHome
-      ? join(home, "Library/Android/sdk")
+      ? join(home, options.sdkInHome)
       : join(root, "sdk");
+    let bin = path;
+    if (options.without !== undefined) {
+      const rest = Object.fromEntries(
+        Object.entries(FAKES).filter(([tool]) => tool !== options.without),
+      );
+      bin = await isolatedCommands(join(root, "bin"), rest, SYSTEM);
+    }
     await mkdir(join(sdk, "ndk/1.2.3"), { recursive: true });
     await writeFile(
       join(sdk, "ndk/1.2.3/source.properties"),
@@ -137,7 +146,7 @@ export async function androidWorld(directory) {
     const result = run("sh", [`${root}/scripts/android.sh`, ...args], {
       cwd: directory,
       env: {
-        PATH: path,
+        PATH: bin,
         HOME: home,
         FAKE_LOG: log,
         FAKE_SEEN: seen,

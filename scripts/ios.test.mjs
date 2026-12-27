@@ -48,6 +48,20 @@ test(
 );
 
 test(
+  "sin sha256sum, como en macOS, las huellas del xcframework salen de shasum con SHA-256",
+  { skip: !POSIX },
+  async () => {
+    const result = await ios("huellas", ["--core"], { without: "sha256sum" });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(result.stdout.split("\n").slice(-3), [
+      "0000  ios-arm64/libSealedLinesCore.a",
+      "0000  ios-arm64_x86_64-simulator/libSealedLinesCore.a",
+      "",
+    ]);
+  },
+);
+
+test(
   "lo que el xcframework lleva se comprueba: archivos, arquitecturas y funciones exportadas",
   { skip: !POSIX },
   async () => {

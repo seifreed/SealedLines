@@ -54,6 +54,16 @@ test(
       both.launched,
       DEVICE(both.root, " lintDebug connectedDebugAndroidTest"),
     );
+    // Un dispositivo que no dice quién tiene el foco no detiene nada.
+    const silent = await android("dispositivo", ["--device"], {
+      env: { FAKE_NO_FOCUS: "1" },
+    });
+    assert.equal(silent.status, 0, silent.stderr);
+    assert.deepEqual(silent.launched, DEVICE(silent.root));
+    assert.match(
+      silent.stdout,
+      /\nFoco del dispositivo antes de las pruebas:\nNúcleo Rust para Android\n/,
+    );
     // Sin --device no se toca `adb` ni se leen informes.
     const plain = await android("dispositivo", [], {
       env: { FAKE_ATTACHED: "", FAKE_NODE: "v1.0.0" },
