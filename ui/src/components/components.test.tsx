@@ -71,6 +71,8 @@ it("diálogo: toma el título como nombre, Escape cancela y el foco, que estaba 
   expect(onCancel).toHaveBeenCalledOnce();
   rerender(<button>Abrir</button>);
   expect(screen.queryByRole("dialog")).toBeNull();
+  // El diálogo nativo se cierra, no solo sale del documento.
+  expect(dialog.hasAttribute("open")).toBe(false);
   expect(document.activeElement).toBe(opener);
 });
 
@@ -191,6 +193,10 @@ it("tramo: cada posición dice su número, su alias y si es nueva, autorizada o 
     "02Posición 2Alias BNuevoDos ficticio",
     "03Posición 3Alias AYa autorizadoTres ficticio",
   ]);
+  // El cuerpo de un mensaje toma la dirección de su propio texto.
+  expect(
+    rows.map((row) => row.querySelector("p")?.getAttribute("dir")),
+  ).toEqual(["auto", "auto", "auto"]);
 });
 
 it("tramo: la posición se lee entera con un lector de pantalla, que no oye las cifras sueltas", () => {

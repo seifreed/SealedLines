@@ -112,3 +112,15 @@ it("coacción: mientras espera al núcleo, el formulario se anuncia ocupado", as
   expect(form?.getAttribute("aria-busy")).toBe("true");
   expect(onSave).toHaveBeenCalledOnce();
 });
+
+it("coacción: ningún campo de frase se autocompleta, se corrige ni se deja en blanco", () => {
+  mount(null);
+  for (const label of [CURRENT, PHRASE, CONFIRMATION]) {
+    const input = field(label);
+    expect(input.type).toBe("password");
+    expect(input.getAttribute("autocomplete")).toBe("off");
+    expect(input.getAttribute("spellcheck")).toBe("false");
+    expect(input.required).toBe(true);
+    expect(input.minLength).toBe(viewOf().limits.phrase_min_chars);
+  }
+});

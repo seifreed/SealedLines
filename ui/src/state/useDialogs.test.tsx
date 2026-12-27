@@ -86,6 +86,16 @@ it("diálogos: el de pánico se cierra al pedir el borrado, aunque la respuesta 
   // En el inicio y sin bloqueo: ni la pantalla ni el bloqueo cambian al pedirlo.
   const { user } = await show(viewOf({ locked: false }));
   await user.click(screen.getByRole("button", { name: "Borrado de pánico" }));
+  // Antes de pedir nada dice qué destruye, que no se deshace y cómo queda.
+  expect(
+    Array.from(screen.getByRole("dialog").querySelectorAll("p"), (text) =>
+      text.textContent.slice(0, 24),
+    ),
+  ).toEqual([
+    "Vas a destruir los almac",
+    "No se puede deshacer y n",
+    "Al terminar, la aplicaci",
+  ]);
   await user.click(screen.getByRole("checkbox"));
   await user.click(
     screen.getByRole("button", { name: "Borrar los dos almacenes" }),
