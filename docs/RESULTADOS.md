@@ -24,6 +24,10 @@ Cómo leer este documento:
 | Importación de exportaciones de teléfonos reales               | **Pendiente**: solo muestras sintéticas                                                                                                                                                                   |
 | Lector de pantalla, suspensión física del equipo               | **Pendiente**                                                                                                                                                                                             |
 
+## Compilación de Verify para iOS
+
+El 27 de diciembre de 2026, `PATH="$HOME/.cargo/bin:$PATH" sh scripts/ios.sh --core` compiló el núcleo para iPhone ARM64 y simulador ARM64/x86_64; comprobó siete funciones exportadas por cada segmento. `xcrun swift-format lint --strict --recursive mobile/ios` no informó problemas y `xcodebuild build-for-testing -project mobile/ios/SealedLinesVerify.xcodeproj -scheme SealedLinesVerify -destination 'generic/platform=iOS Simulator' -derivedDataPath target/ios/DerivedData CODE_SIGNING_ALLOWED=NO` terminó con `TEST BUILD SUCCEEDED`. Este último comando compiló la aplicación y sus pruebas, pero no las ejecutó en un simulador. La ejecución con simulador sigue pendiente.
+
 ## Android en emulador
 
 El 27 de diciembre de 2026, `PATH="$HOME/.cargo/bin:$PATH" ANDROID_SERIAL=emulator-5554 sh scripts/android.sh --lint --device` terminó con código 0 en un emulador Android API 35. Android Lint y las pruebas instrumentadas pasaron; se ejecutaron 89 pruebas y se omitió una prueba de selector de idioma porque el dispositivo no conserva la preferencia del sistema. Esto no comprueba un teléfono físico, cámara real, TalkBack ni firma de distribución.

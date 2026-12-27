@@ -681,6 +681,9 @@ struct MountedTests {
             let selector = try #require(Mounted.button(system, in: window))
             let offered = try #require(selector.menu).children.compactMap { $0 as? UIAction }
 
+            #expect(selector.accessibilityLabel == mounted.shell.catalog.text(.languageLabel))
+            #expect(selector.accessibilityValue == system)
+            #expect(selector.bounds.height >= Theme.targetHeight)
             #expect(mounted.shell.languages == [.spanish, .catalan, .valencian, .aranese])
             #expect(offered.map(\.title) == [system, "Castellano", "Català", "Valencià", "Aranés"])
             #expect(offered.map(\.state) == [.on, .off, .off, .off, .off])
@@ -689,7 +692,10 @@ struct MountedTests {
             try await Mounted.painted(window) { Mounted.button("Valencià", in: window)?.menu != nil }
 
             #expect(mounted.shell.language == .valencian)
-            let chosen = try #require(Mounted.button("Valencià", in: window)?.menu)
+            let selected = try #require(Mounted.button("Valencià", in: window))
+            #expect(selected.accessibilityLabel == mounted.shell.catalog.text(.languageLabel))
+            #expect(selected.accessibilityValue == "Valencià")
+            let chosen = try #require(selected.menu)
             #expect(chosen.children.compactMap { ($0 as? UIAction)?.state } == [.off, .off, .off, .on, .off])
         }
 

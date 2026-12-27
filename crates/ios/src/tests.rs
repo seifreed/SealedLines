@@ -10,11 +10,43 @@ use sealedlines_app::codes::draw;
 use sealedlines_protocol::test_support::render;
 use sealedlines_qr::QrCodes;
 use std::{
+    alloc::{GlobalAlloc, Layout, System},
     ffi::{CStr, c_char},
     ptr::{self, NonNull},
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{
+        Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 use verifier::Answers;
+
+/// El asignador del sistema, que además dice cuándo se libera un bloque
+/// vigilado. Solo existe en las pruebas: la biblioteca que enlaza la
+/// aplicación usa el asignador por omisión.
+struct Watching;
+
+/// Dirección del bloque vigilado; cero si no se vigila ninguno o si el
+/// vigilado ya se liberó.
+static WATCHED: AtomicUsize = AtomicUsize::new(0);
+
+// SAFETY: todo se delega en el asignador del sistema, con los mismos
+// argumentos; lo único añadido es una comparación atómica que no reserva
+// memoria.
+unsafe impl GlobalAlloc for Watching {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        // SAFETY: el contrato de quien llama es el de `System.alloc`.
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, block: *mut u8, layout: Layout) {
+        let _ = WATCHED.compare_exchange(block.addr(), 0, Ordering::SeqCst, Ordering::SeqCst);
+        // SAFETY: el contrato de quien llama es el de `System.dealloc`.
+        unsafe { System.dealloc(block, layout) }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: Watching = Watching;
 
 const INITIAL: &[u8] = include_bytes!("../../../examples/interop/01-inicial.slines");
 const INITIAL_V2: &[u8] = include_bytes!("../../../examples/interop-v2/01-inicial.slines");
@@ -116,6 +148,13 @@ fn frames(bytes: &[u8]) -> Fallible<Vec<Image>> {
         .collect()
 }
 
+/// La imagen con `rows` filas claras añadidas debajo: deja de ser cuadrada.
+fn taller((width, height, mut luma): Image, rows: u32) -> Fallible<Image> {
+    let added = usize::try_from(width)? * usize::try_from(rows)?;
+    luma.resize(luma.len() + added, 235);
+    Ok((width, height + rows, luma))
+}
+
 #[test]
 fn limits_are_the_ones_of_the_core() -> Outcome {
     assert_eq!(
@@ -174,6 +213,42 @@ fn scanned_frames_get_the_progress_and_verdict_of_the_session() -> Outcome {
     }
     assert_eq!(scan(64, 64, &[235; 64 * 64]), contract!("scan-idle.json"));
     Ok(())
+}
+
+/// Decimoquinta auditoría, B1. La cámara entrega imágenes más anchas que
+/// altas: el ancho y el alto llegan al lector cada uno en su sitio. Con los
+/// dos cambiados la longitud sigue cuadrando, pero las filas se cortan donde
+/// no es y no se lee ningún código.
+#[test]
+fn frame_that_is_not_square_keeps_its_width_and_its_height() -> Outcome {
+    let _turn = process();
+    let mut session = Answers::default();
+    let mut last = String::new();
+    for image in frames(INITIAL)? {
+        let (width, height, luma) = taller(image, 37)?;
+        assert_ne!(width, height);
+        last = scan(width, height, &luma);
+        let expected = session.scan_frame(i64::from(width), i64::from(height), &luma);
+        assert_eq!(last, expected);
+        assert_ne!(last, contract!("scan-idle.json"));
+    }
+    assert_eq!(status(&last)?, "complete");
+    Ok(())
+}
+
+/// Decimoquinta auditoría, menor 3. Un solo byte ya es una entrada y llega
+/// al núcleo tal cual; solo la longitud cero es la entrada vacía. Se ve con
+/// un byte que no es UTF-8: como entrada se rechaza, y si se tomara por la
+/// vacía se cotejaría una referencia en blanco.
+#[test]
+fn one_byte_is_an_input_and_not_the_empty_one() {
+    let _turn = process();
+    let mut session = Answers::default();
+    assert_eq!(compare(&[0xff]), verifier::INTERNAL);
+    assert_ne!(compare(&[]), verifier::INTERNAL);
+    assert_eq!(compare(b"a"), session.compare("a"));
+    assert_eq!(open(b"{"), session.open_file(b"{"));
+    assert_eq!(scan(1, 1, &[235]), session.scan_frame(1, 1, &[235]));
 }
 
 #[test]
@@ -289,6 +364,25 @@ fn answer_with_a_nul_byte_is_the_internal_rejection() {
 fn freeing_null_does_nothing() {
     // SAFETY: el contrato admite el puntero nulo.
     unsafe { sealedlines_string_free(ptr::null_mut()) };
+}
+
+/// Decimoquinta auditoría, R7. Liberar una respuesta devuelve su bloque al
+/// asignador: sin eso, cada llamada de la aplicación dejaría una proyección,
+/// con el texto de los mensajes, en la memoria del proceso.
+#[test]
+fn freeing_an_answer_gives_its_block_back() {
+    let _turn = process();
+    let answer = open(INITIAL).into_bytes();
+    let handed = handed(String::from_utf8(answer).unwrap_or_default());
+    WATCHED.store(handed.addr(), Ordering::SeqCst);
+    assert_eq!(WATCHED.load(Ordering::SeqCst), handed.addr());
+
+    // SAFETY: `handed` es una respuesta de la frontera sin liberar, y no se
+    // vuelve a usar: después solo se compara su dirección.
+    unsafe { sealedlines_string_free(handed) };
+
+    let still_watched = WATCHED.swap(0, Ordering::SeqCst);
+    assert_eq!(still_watched, 0, "la respuesta sigue reservada");
 }
 
 /// Tipo de C de un tipo de Rust de la frontera, listo para llevar detrás el

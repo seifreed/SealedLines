@@ -171,7 +171,7 @@ Utiliza material ficticio mientras se cierran las verificaciones pendientes.
 | GNU/Linux x64 y ARM64 | Control completo y paquete `deb` en la integración continua (Ubuntu)                                                | Instalación en un escritorio, portales, sesión y cámara reales                                      |
 | Windows x64 y ARM64   | Control completo e instalador NSIS en una ejecución de la integración continua; en las posteriores falla un control | Corregir ese control; instalar y ejecutar ambos modos                                               |
 | Android 10+           | APK de depuración; 89 pruebas instrumentadas y lectura de archivo y códigos en emulador Android API 35               | Teléfono y cámara reales, TalkBack, firma de distribución                                           |
-| iOS 17+               | Compilación sin firmar y pruebas en un simulador (`sh scripts/ios.sh`); no hay nada que instalar                    | iPhone y cámara reales, «Compartir» desde otras aplicaciones, VoiceOver, firma con un equipo propio |
+| iOS 17+               | Compilación sin firmar; el menú de idioma accesible compila para simulador, pero sus pruebas instrumentadas siguen pendientes | Ejecutar pruebas en simulador; iPhone y cámara reales, «Compartir» desde otras aplicaciones, VoiceOver, firma con un equipo propio |
 
 La integración continua compila, prueba y empaqueta, pero no abre la ventana. El recuento de pruebas, las ejecuciones concretas y lo que sigue pendiente (release con huellas, ensayo cruzado entre sistemas, prueba con personas, exportaciones de teléfonos reales) están en [docs/RESULTADOS.md](docs/RESULTADOS.md). La lista para comprobarlo a mano está en [docs/VERIFICACION-MANUAL.md](docs/VERIFICACION-MANUAL.md).
 
