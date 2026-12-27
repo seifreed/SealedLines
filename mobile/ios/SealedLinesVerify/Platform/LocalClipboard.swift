@@ -10,8 +10,9 @@ struct LocalClipboard: Clipboard {
 
     private let put: Put
 
-    /// - Parameter put: por omisión, el portapapeles general del sistema
-    init(put: @escaping Put = { UIPasteboard.general.setItems($0, options: $1) }) {
+    /// - Parameter put: por omisión, el portapapeles general del sistema. Es
+    ///   su método tal cual, sin nada en medio que pueda dejarse una opción.
+    init(put: @escaping Put = UIPasteboard.general.setItems(_:options:)) {
         self.put = put
     }
 

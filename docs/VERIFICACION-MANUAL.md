@@ -290,7 +290,7 @@ VoiceOver (Ajustes > Accesibilidad > VoiceOver):
 - [ ] Con el texto al tamaño máximo (Ajustes > Accesibilidad > Pantalla y tamaño del texto), nada se corta ni se solapa. Pantalla y texto afectados:
 - [ ] Con el texto al tamaño máximo, el selector **Idioma** del inicio queda debajo de su rótulo y el nombre del idioma elegido se lee entero, en una línea. Resultado:
 - [ ] Con el texto al tamaño máximo, en la lectura con la cámara de pie la imagen queda arriba, fija, y las instrucciones, el contador y **Cancelar** se desplazan debajo de ella; apaisada, la imagen queda a un lado. Si así cuesta apuntar a los códigos o leer el contador, anótalo:
-- [ ] El campo de la referencia responde al toque en toda su altura (44 puntos). El selector **Idioma** es el control del sistema, de unos 34 puntos de alto en una fila de 44: si cuesta acertar al tocarlo, anótalo:
+- [ ] El campo de la referencia y el selector **Idioma** responden al toque en toda su altura (al menos 44 puntos). Resultado:
 - [ ] Con la aplicación abierta, al cambiar el tamaño del texto (Centro de control o Ajustes) los botones crecen sin relanzarla; al tamaño máximo, **Leer códigos con la cámara** se ve entero, en varias líneas centradas dentro del botón, y **Cotejar** se ve apagado mientras no hay nada escrito, en claro y en oscuro. Resultado:
 
 Idiomas:

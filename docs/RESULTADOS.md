@@ -24,6 +24,10 @@ Cómo leer este documento:
 | Importación de exportaciones de teléfonos reales               | **Pendiente**: solo muestras sintéticas                                                                                                                                                                   |
 | Lector de pantalla, suspensión física del equipo               | **Pendiente**                                                                                                                                                                                             |
 
+## Compilación de Verify para iOS
+
+El 27 de diciembre de 2026, `PATH="$HOME/.cargo/bin:$PATH" sh scripts/ios.sh --core` compiló el núcleo para iPhone ARM64 y simulador ARM64/x86_64; comprobó siete funciones exportadas por cada segmento. `xcrun swift-format lint --strict --recursive mobile/ios` no informó problemas y `xcodebuild build-for-testing -project mobile/ios/SealedLinesVerify.xcodeproj -scheme SealedLinesVerify -destination 'generic/platform=iOS Simulator' -derivedDataPath target/ios/DerivedData CODE_SIGNING_ALLOWED=NO` terminó con `TEST BUILD SUCCEEDED`. Este último comando compiló la aplicación y sus pruebas, pero no las ejecutó en un simulador. La ejecución con simulador sigue pendiente.
+
 ## Control completo en macOS ARM64
 
 Ejecutado el 23 de diciembre de 2026 sobre la rama principal, en macOS 27.3 (Apple M5 Max), con Rust 1.100.1, npm 11.21.3 y Node 26.15.0. La versión fijada en `.node-version` es 26.15.1; la diferencia de parche es del equipo de la prueba.
