@@ -63,6 +63,37 @@ it("F05: una entrega recibida sin líneas no pinta ninguna lista de mensajes", a
   expect(screen.queryByLabelText("Mensajes")).toBeNull();
 });
 
+it("la salida y el acumulado muestran sus propias líneas", async () => {
+  await show(
+    open(
+      {
+        type: "preview",
+        preview: previewOf({
+          purpose: "grant",
+          lines: [revealed(2, "A", "Salida ficticia")],
+          cumulative: [
+            revealed(2, "A", "Salida ficticia"),
+            revealed(3, "B", "Ya compartido ficticio"),
+          ],
+          authorized: [3],
+        }),
+      },
+      "source",
+    ),
+  );
+  const output = screen
+    .getByRole("heading", { name: "Solo esta salida" })
+    .closest("section");
+  const cumulative = screen
+    .getByRole("heading", { name: "Acumulado tras autorizar" })
+    .closest("section");
+  if (!output || !cumulative) throw new Error("Faltan las secciones de salida");
+  expect(output.querySelectorAll("li")).toHaveLength(1);
+  expect(cumulative.querySelectorAll("li")).toHaveLength(2);
+  expect(within(output).queryByText("Ya compartido ficticio")).toBeNull();
+  expect(within(cumulative).getByText("Ya compartido ficticio")).toBeTruthy();
+});
+
 it("QR: la revisión ofrece mostrar la salida como códigos", async () => {
   const { unmount } = await show(
     open({ type: "preview", preview: preview("initial") }, "source"),

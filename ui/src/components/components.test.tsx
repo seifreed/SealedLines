@@ -159,6 +159,18 @@ it("informe de exposición: porcentaje de huecos y aviso de cuerpos", () => {
   expect(screen.getByText("98,83 %")).toBeTruthy();
   expect(screen.getByText("253")).toBeTruthy();
   expect(screen.getByText(/no una medida de anonimato/)).toBeTruthy();
+  expect(
+    screen
+      .getAllByRole("row")
+      .map((row) =>
+        Array.from(row.querySelectorAll("th, td"), (cell) => cell.textContent),
+      ),
+  ).toEqual([
+    ["Mensajes del tramo", "256"],
+    ["Mensajes compartidos o reservados", "3"],
+    ["Mensajes privados", "253"],
+    ["Mensajes conservados en privado", "98,83 %"],
+  ]);
 });
 
 it("informe de exposición: de la cabecera del archivo no cuenta nada, lo afirma en su texto", () => {
