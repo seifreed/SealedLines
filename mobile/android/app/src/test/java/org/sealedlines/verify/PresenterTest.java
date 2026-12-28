@@ -147,6 +147,21 @@ class PresenterTest {
         settle();
     }
 
+    @Test
+    void fileReadFailureReportsOnlyItsClosedDiagnosticCode() {
+        List<NativeDiagnostics.Event> events = new ArrayList<>();
+        Presenter observed =
+                new Presenter(engine, requests, io, core, main, events::add);
+        observed.open(
+                limit -> {
+                    throw new IOException("PRIVATE_DOCUMENT_CONTENT");
+                });
+        settle();
+
+        assertEquals(List.of(NativeDiagnostics.Event.DOCUMENT_READ_FAILED), events);
+        assertFalse(events.toString().contains("PRIVATE_DOCUMENT_CONTENT"));
+    }
+
     private ViewState.Screen shown() {
         return presenter.state().screen;
     }

@@ -34,7 +34,7 @@ struct RequestsTests {
     @Test func replacedRequestHasNoAnswerNotEvenThatItsFileCouldNotBeRead() {
         let engine = FakeEngine()
         let requests = Requests()
-        let worker = CoreWorker(engine: engine, requests: requests)
+        let worker = CoreWorker(engine: engine, requests: requests, diagnostics: DiagnosticSpy())
         let old = requests.next()
         let current = requests.next()
 
@@ -61,6 +61,14 @@ struct PresenterTests {
     @Test func startsAtHomeWithoutNotice() {
         #expect(stage.state.screen == .home)
         #expect(stage.state.notice == ViewState.Notice.none)
+    }
+
+    @Test func diagnosticEventsContainOnlyFixedCodes() {
+        #expect(
+            Set(DiagnosticEvent.allCases.map(\.rawValue)) == [
+                "file_read_failed", "core_open_failed", "core_scan_failed", "core_compare_failed",
+                "camera_unavailable",
+            ])
     }
 
     /// La pantalla parte del estado que ya hay y recibe cada cambio posterior.
@@ -102,6 +110,7 @@ struct PresenterTests {
         #expect(stage.state.screen == .home)
         #expect(stage.state.notice == .fileUnreadable)
         #expect(!engine.calls.contains("openFile"))
+        #expect(stage.diagnostics.events == [.fileReadFailed])
     }
 
     @Test func everyNewRequestEmptiesTheCoreFirst() {
@@ -252,6 +261,7 @@ struct PresenterTests {
 
         #expect(stage.state.screen == .home)
         #expect(stage.state.notice == .cameraUnavailable)
+        #expect(stage.diagnostics.events == [.cameraUnavailable])
     }
 
     @Test func cameraFailureOfAnEarlierReadingIsIgnored() {
@@ -262,6 +272,7 @@ struct PresenterTests {
         presenter.cameraUnavailable(earlier)
 
         #expect(stage.state.screen == .scan)
+        #expect(stage.diagnostics.events.isEmpty)
     }
 
     @Test func cameraFailureAfterTheVerdictDoesNotHideIt() {
@@ -560,6 +571,7 @@ struct PresenterTests {
 
         #expect(stage.state.report?.status == .rejected)
         #expect(stage.state.report?.code == BoundaryCode.internal)
+        #expect(stage.diagnostics.events == [.coreOpenFailed])
     }
 
     @Test func coreThatFailsOnAnImageEndsTheReadingWithARejection() {
@@ -570,6 +582,7 @@ struct PresenterTests {
 
         #expect(stage.state.screen == .result)
         #expect(stage.state.report?.code == BoundaryCode.internal)
+        #expect(stage.diagnostics.events == [.coreScanFailed])
     }
 
     @Test func coreThatFailsOnAComparisonIsNeverAMatch() {
@@ -582,6 +595,7 @@ struct PresenterTests {
 
         #expect(stage.state.comparison.status == .failed)
         #expect(stage.state.comparison.code == BoundaryCode.internal)
+        #expect(stage.diagnostics.events == [.coreCompareFailed])
     }
 
     // MARK: - Atrás y cierre

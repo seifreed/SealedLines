@@ -26,6 +26,7 @@ final class Presenter {
     private let io: Executor
     private let core: Executor
     private let main: MainExecutor
+    private let diagnostics: DiagnosticSink
 
     private(set) var state = ViewState.home(0, .none)
     private weak var view: PresenterView?
@@ -37,13 +38,14 @@ final class Presenter {
     ///   - main: hilo principal
     init(
         engine: Engine, requests: Requests, io: @escaping Executor, core: @escaping Executor,
-        main: @escaping MainExecutor
+        main: @escaping MainExecutor, diagnostics: DiagnosticSink
     ) {
-        self.worker = CoreWorker(engine: engine, requests: requests)
+        self.worker = CoreWorker(engine: engine, requests: requests, diagnostics: diagnostics)
         self.requests = requests
         self.io = io
         self.core = core
         self.main = main
+        self.diagnostics = diagnostics
     }
 
     /// La pantalla de este estado: recibe cada cambio desde ahora. Parte del
@@ -103,6 +105,7 @@ final class Presenter {
     /// La cámara de la lectura `ticket` no se puede usar.
     func cameraUnavailable(_ ticket: Int64) {
         if current(ticket), state.screen == .scan {
+            diagnostics.record(.cameraUnavailable)
             begin(.cameraUnavailable)
         }
     }
@@ -223,12 +226,14 @@ final class CoreWorker: @unchecked Sendable {
 
     private let engine: Engine
     private let requests: Requests
+    private let diagnostics: DiagnosticSink
     /// Lectura que ya dio su veredicto; `nil` si ninguna. Solo en el hilo del núcleo.
     private var finishedScan: Int64?
 
-    init(engine: Engine, requests: Requests) {
+    init(engine: Engine, requests: Requests, diagnostics: DiagnosticSink) {
         self.engine = engine
         self.requests = requests
+        self.diagnostics = diagnostics
     }
 
     var fileLimit: Int {
@@ -249,11 +254,13 @@ final class CoreWorker: @unchecked Sendable {
             return nil
         }
         guard let bytes else {
+            diagnostics.record(.fileReadFailed)
             return .unread
         }
         do {
             return .report(Report.parse(try engine.openFile(bytes)))
         } catch {
+            diagnostics.record(.coreOpenFailed)
             return .report(.rejected(BoundaryCode.internal))
         }
     }
@@ -268,6 +275,7 @@ final class CoreWorker: @unchecked Sendable {
         do {
             event = ScanEvent.parse(try engine.scanFrame(width: width, height: height, luma: luma))
         } catch {
+            diagnostics.record(.coreScanFailed)
             event = .complete(.rejected(BoundaryCode.internal))
         }
         if event.status == .complete {
@@ -285,6 +293,7 @@ final class CoreWorker: @unchecked Sendable {
         do {
             return Comparison.parse(try engine.compare(reference))
         } catch {
+            diagnostics.record(.coreCompareFailed)
             return .failed(BoundaryCode.internal)
         }
     }

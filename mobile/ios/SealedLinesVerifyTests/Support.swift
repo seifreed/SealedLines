@@ -231,11 +231,14 @@ final class Stage {
     let core = FakeThread()
     let main = FakeMainThread()
     let screen = FakeScreen()
+    let diagnostics = DiagnosticSpy()
     private(set) lazy var presenter = newPresenter()
 
     /// Otro estado sobre la misma sesión del núcleo, como el de otra pantalla.
     func newPresenter() -> Presenter {
-        Presenter(engine: engine, requests: requests, io: io.executor, core: core.executor, main: main.executor)
+        Presenter(
+            engine: engine, requests: requests, io: io.executor, core: core.executor,
+            main: main.executor, diagnostics: diagnostics)
     }
 
     func settle() {
@@ -265,5 +268,22 @@ final class Stage {
     func frame(_ ticket: Int64) {
         presenter.frame(ticket, width: 1, height: 1, luma: Data([0]))
         settle()
+    }
+}
+
+final class DiagnosticSpy: DiagnosticSink, @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [DiagnosticEvent] = []
+
+    func record(_ event: DiagnosticEvent) {
+        lock.lock()
+        recorded.append(event)
+        lock.unlock()
+    }
+
+    var events: [DiagnosticEvent] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recorded
     }
 }

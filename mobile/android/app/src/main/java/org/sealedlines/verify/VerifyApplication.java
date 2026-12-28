@@ -61,7 +61,14 @@ public final class VerifyApplication extends Application {
 
     /** Estado nuevo de la aplicación, con el núcleo vacío. */
     Presenter newPresenter() {
-        Presenter presenter = new Presenter(engine, requests, io, core::post, getMainExecutor());
+        Presenter presenter =
+                new Presenter(
+                        engine,
+                        requests,
+                        io,
+                        core::post,
+                        getMainExecutor(),
+                        NativeDiagnostics::record);
         presenter.home();
         return presenter;
     }

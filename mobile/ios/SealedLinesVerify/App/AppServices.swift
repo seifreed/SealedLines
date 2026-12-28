@@ -26,7 +26,8 @@ final class AppServices {
             requests: requests,
             io: { [ioQueue] in ioQueue.async(execute: $0) },
             core: { [coreQueue] in coreQueue.async(execute: $0) },
-            main: main)
+            main: main,
+            diagnostics: SystemDiagnostics())
         presenter.home()
         return presenter
     }

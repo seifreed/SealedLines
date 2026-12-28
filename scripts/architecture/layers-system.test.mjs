@@ -221,6 +221,28 @@ test("ninguna capa registra nada ni escribe en la salida estándar", () => {
   ]);
 });
 
+test("solo el adaptador cerrado de diagnóstico puede usar el logger nativo", () => {
+  assert.deepEqual(
+    onlyFailure(
+      adding(
+        "Platform/Other.swift",
+        'import os\nlet logger = Logger(subsystem: "s", category: "c")',
+      ),
+      SYSTEM,
+    ),
+    [`${IOS_SOURCES}/Platform/Other.swift: Logger (Platform)`],
+  );
+  assert.deepEqual(
+    failures(
+      adding(
+        "Platform/Diagnostics.swift",
+        'import os\nlet logger = Logger(subsystem: "s", category: "c")\nlogger.error("fixed")',
+      ),
+    ),
+    {},
+  );
+});
+
 test("ninguna capa escribe un archivo, tampoco un adaptador", () => {
   forbidden(LAYERS.keys(), [
     ["try? data.write(to: url)", "write"],

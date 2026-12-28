@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 
 /**
  * Estado de la aplicación y sus transiciones, sin ninguna clase de Android.
@@ -70,6 +71,7 @@ final class Presenter {
     private final Executor io;
     private final Executor core;
     private final Executor main;
+    private final Consumer<NativeDiagnostics.Event> diagnostics;
     private final AtomicLong generation;
     /** Lectura que ya dio su veredicto. Solo en el hilo del núcleo. */
     private long finishedScan = -1;
@@ -87,11 +89,22 @@ final class Presenter {
      * @param main hilo principal
      */
     Presenter(Engine engine, AtomicLong requests, Executor io, Executor core, Executor main) {
+        this(engine, requests, io, core, main, event -> {});
+    }
+
+    Presenter(
+            Engine engine,
+            AtomicLong requests,
+            Executor io,
+            Executor core,
+            Executor main,
+            Consumer<NativeDiagnostics.Event> diagnostics) {
         this.engine = engine;
         this.generation = requests;
         this.io = io;
         this.core = core;
         this.main = main;
+        this.diagnostics = diagnostics;
     }
 
     ViewState state() {
@@ -136,6 +149,7 @@ final class Presenter {
         } catch (RejectedExecutionException e) {
             // Todas las lecturas admitidas siguen ocupadas con proveedores que
             // no contestan: este archivo no se pudo abrir.
+            diagnostics.accept(NativeDiagnostics.Event.READ_QUEUE_REJECTED);
             verified(ticket, null);
         }
     }
@@ -149,6 +163,7 @@ final class Presenter {
         try {
             bytes = source.read(engine.fileLimit());
         } catch (IOException e) {
+            diagnostics.accept(NativeDiagnostics.Event.DOCUMENT_READ_FAILED);
             bytes = null;
         }
         byte[] read = bytes;
@@ -172,6 +187,7 @@ final class Presenter {
     /** La cámara de la lectura `ticket` no se puede usar. */
     void cameraUnavailable(long ticket) {
         if (current(ticket) && state.screen == ViewState.Screen.SCAN) {
+            diagnostics.accept(NativeDiagnostics.Event.CAMERA_UNAVAILABLE);
             begin(ViewState.Notice.CAMERA_UNAVAILABLE);
         }
     }
@@ -185,6 +201,7 @@ final class Presenter {
         try {
             event = engine.scanFrame(width, height, luma);
         } catch (RuntimeException e) {
+            diagnostics.accept(NativeDiagnostics.Event.CORE_FRAME_FAILED);
             event = ScanEvent.complete(Report.rejected(Report.INTERNAL));
         }
         ScanEvent read = event;
@@ -227,6 +244,7 @@ final class Presenter {
                     try {
                         result = engine.compare(reference);
                     } catch (RuntimeException e) {
+                        diagnostics.accept(NativeDiagnostics.Event.CORE_COMPARISON_FAILED);
                         result = Comparison.failed(Report.INTERNAL);
                     }
                     Comparison compared = result;
@@ -283,6 +301,7 @@ final class Presenter {
         try {
             report = bytes == null ? null : engine.openFile(bytes);
         } catch (RuntimeException e) {
+            diagnostics.accept(NativeDiagnostics.Event.CORE_FILE_FAILED);
             report = Report.rejected(Report.INTERNAL);
         }
         Report verdict = report;

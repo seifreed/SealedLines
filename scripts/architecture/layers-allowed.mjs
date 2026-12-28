@@ -98,7 +98,7 @@ export const ALLOWS = {
   CVPixelBuffer CVPixelBufferGetBaseAddressOfPlane CVPixelBufferGetBytesPerRowOfPlane
   CVPixelBufferGetHeightOfPlane CVPixelBufferGetWidthOfPlane CVPixelBufferLockBaseAddress
   CVPixelBufferUnlockBaseAddress CocoaError Data DispatchQueue FileHandle FileManager FocusMode
-  InterruptionReason KeyPath Locale NSCoder NSFileCoordinator NSKeyValueObservation NSObject
+  InterruptionReason KeyPath Locale Logger NSCoder NSFileCoordinator NSKeyValueObservation NSObject
   NSObjectProtocol Name Notification NotificationCenter OSAllocatedUnfairLock OptionsKey Preset
   RotationCoordinator UIPasteboard UIView URL UTType UnsafeMutablePointer UnsafePointer
   UnsafeRawPointer UserDefaults
@@ -111,7 +111,7 @@ export const ALLOWS = {
   authorizationStatus authorized baseAddress beginConfiguration bindMemory black
   builtInWideAngleCamera bundleIdentifier canAddInput canAddOutput canSetSessionPreset
   commitConfiguration contentsOfDirectory continuousAutoFocus coordinate default
-  deletingPathExtension didStartRunningNotification documentDirectory fileExists fileReadUnknown
+  deletingPathExtension didStartRunningNotification documentDirectory error fileExists fileReadUnknown
   fileReadUnsupportedScheme general get identifier inputs isFileURL
   isMultitaskingCameraAccessEnabled isMultitaskingCameraAccessSupported isRegularFile
   isRegularFileKey lastPathComponent localOnly localizedString near notDetermined observe outputs
@@ -121,7 +121,7 @@ export const ALLOWS = {
   startAccessingSecurityScopedResource startRunning stopAccessingSecurityScopedResource
   stopRunning string temporaryDirectory urls userDomainMask userInfo utf8PlainText video
   videoDeviceNotAvailableInBackground videoRotationAngleForHorizonLevelPreview
-  videoSettings wasInterruptedNotification withLock withUnsafeBytes withoutChanges zero
+  videoSettings warning wasInterruptedNotification withLock withUnsafeBytes withoutChanges zero
 `),
   },
   // Las vistas: SwiftUI, las tres piezas de UIKit (botón, campo y texto revelado) y la voz del

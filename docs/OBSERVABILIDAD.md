@@ -20,7 +20,10 @@ crates/diagnostics    capa única: normaliza, correlaciona, redacta, limita
 - **Bibliotecas**: `tracing` 0.1.45, `tracing-subscriber` 0.3.24 (registro de spans), `tracing-appender` 0.2.6 (archivo rotado y escritura en segundo plano) y `time` 0.3.55 (marca UTC). No hay framework propio: la capa `DiagnosticsLayer` es una `Layer` estándar de `tracing-subscriber`.
 - **Ampliar destinos**: un destino es un `Sink` (formato + función de escritura). Añadir journald, syslog u otro consiste en construir otro `Sink` en `init`; la instrumentación no cambia.
 - **Verify** (`verify/`) es un comando independiente de Node y no usa este sistema: su contrato es la salida exacta por stdout/stderr y un código de error estable. Ver [verify/README.md](../verify/README.md).
-- **Verify móvil** (`mobile/android` y `mobile/ios`) no mantiene un registro persistente ni exporta diagnósticos. La interfaz expone estados y códigos seguros (`MOBILE_INTERNAL`, `MOBILE_UNREADABLE`, cámara no disponible) y descarta rutas y texto de excepciones. Esto protege el contenido en dispositivos compartidos, pero no permite diagnosticar causas nativas después del fallo; una exportación futura requeriría consentimiento y una política de retención explícita.
+- **Verify Android e iOS** usan el registro local del sistema solo para fallos de lectura, cámara y llamadas al núcleo. Android escribe eventos de una enumeración cerrada en Logcat; iOS usa `OSLog` mediante `SystemDiagnostics`, que solo acepta `DiagnosticEvent`. Ningún adaptador acepta cadenas, rutas, identificadores, excepciones ni contenido. El permiso de cámara denegado no se registra: es una elección de la persona. No hay archivo ni retención propios: Android/Logcat y iOS/OSLog aplican su política de conservación y visibilidad. Consultas locales:
+  - Android: `adb logcat -s SealedLinesVerify`
+  - iOS: `xcrun simctl spawn <udid> log show --style compact --last 10m --predicate 'subsystem == "org.sealedlines.verify" && category == "diagnostics"'`
+  - La interfaz mantiene sus estados y códigos localizados; Verify CLI conserva su contrato exacto de stdout, stderr y código de salida. No hay métricas, tracing distribuido ni transmisión remota.
 
 ## Configuración
 
