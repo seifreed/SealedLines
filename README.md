@@ -221,6 +221,8 @@ sh scripts/check.sh
 
 Incluye formato, tipos, pruebas, Clippy, compilación con dependencias bloqueadas, intercambio, contraste, `cargo audit`, `cargo machete` y auditorías npm.
 
+El control completo pasó en macOS ARM64 el 28 de diciembre de 2026: 485 pruebas de interfaz, 328 de scripts, 80 del núcleo Verify y 58 de Verify HTML, además de Rust, Clippy e interoperabilidad. `cargo audit` no encontró vulnerabilidades; avisó que `field-offset 0.3.7` está yanked. Las pruebas nativas iOS/Android se ejecutan aparte y su evidencia está en [RESULTADOS](docs/RESULTADOS.md).
+
 1. Haz un fork del repositorio
 2. Crea una rama (`git checkout -b feature/tu-cambio`)
 3. Confirma los cambios (`git commit -m "Describe tu cambio"`)

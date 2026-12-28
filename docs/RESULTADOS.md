@@ -12,7 +12,7 @@ Cómo leer este documento:
 
 | Qué                                                            | Estado                                                                                           |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Control completo (`sh scripts/check.sh`) en macOS ARM64        | Correcto, ejecutado el 23 de diciembre                                                           |
+| Control completo (`sh scripts/check.sh`) en macOS ARM64        | Correcto, repetido el 28 de diciembre; `cargo audit` advierte un crate yanked, sin vulnerabilidades |
 | Control completo y empaquetado en los seis destinos de Actions | Correcto en `52230981222` sobre `73222d6a`; 17/17 trabajos                                       |
 | Una ejecución de Actions completamente en verde                | `52230981222`, 17/17 trabajos                                                                    |
 | Ensayo cruzado de archivos entre los seis destinos             | Correcto en `52230981222`                                                                        |
@@ -23,6 +23,12 @@ Cómo leer este documento:
 | Prueba con personas no técnicas                                | **Pendiente**: no se ha hecho ninguna sesión; el protocolo se conserva localmente                |
 | Importación de exportaciones de teléfonos reales               | **Pendiente**: solo muestras sintéticas                                                          |
 | Lector de pantalla, suspensión física del equipo               | **Pendiente**                                                                                    |
+
+### Control completo local · 28 de diciembre de 2026
+
+`npm run check` pasó en macOS ARM64 con Node 26.15.1, Rust 1.100.1 y cargo 1.100.1. Pasaron formato, lint, build, 485 pruebas de UI, 80 del núcleo Verify, 58 de Verify HTML, 328 de scripts, cinco pruebas de fronteras de lint, catálogos iOS, medidas de arquitectura (0 incumplimientos), inventario (467 componentes), formato Rust, Clippy, pruebas y build del workspace, pruebas release de diagnósticos e interoperabilidad v1/v2 entre Rust, Verify y Identity Common TS. Las pruebas Rust reportaron dos casos ignorados por necesitar el ensayo de volumen exFAT y la medición manual de temporización.
+
+Las auditorías npm dieron cero vulnerabilidades; `cargo audit` dio cero vulnerabilidades y una advertencia: `field-offset 0.3.7` está yanked. Las opciones de `scripts/ios.sh` y `scripts/android.sh` no forman parte de `npm run check`; quedan pendientes de ejecución nativa en esta pasada.
 
 ## Compilación de Verify para iOS
 

@@ -349,6 +349,18 @@ test("solo un adaptador lee una dirección por un flujo", () => {
   });
 });
 
+test("el adaptador de diagnóstico usa la marca pública de privacidad de os.Logger", () => {
+  assert.deepEqual(
+    failures(
+      adding(
+        "Platform/Diagnostics.swift",
+        'import os\nstruct Diagnostics { let logger = Logger(subsystem: "s", category: "c")\nfunc log() { logger.error("failure \\(1, privacy: .public)") } }',
+      ),
+    ),
+    {},
+  );
+});
+
 test("un nombre que solo empieza o acaba como uno prohibido no incumple", () => {
   for (const layer of LAYERS.keys())
     assert.deepEqual(

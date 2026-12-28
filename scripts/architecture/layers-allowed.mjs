@@ -106,6 +106,7 @@ export const ALLOWS = {
     functions: words(`
   sealedlines_*
 `),
+    // `os.Logger` uses `.public` as a privacy level inside interpolation.
     members: words(`
   addInput addObserver addOutput appendingPathComponent assumeIsolated assumingMemoryBound async
   authorizationStatus authorized baseAddress beginConfiguration bindMemory black
@@ -115,7 +116,7 @@ export const ALLOWS = {
   fileReadUnsupportedScheme general get identifier inputs isFileURL
   isMultitaskingCameraAccessEnabled isMultitaskingCameraAccessSupported isRegularFile
   isRegularFileKey lastPathComponent localOnly localizedString near notDetermined observe outputs
-  preferredLocalizations readOnly removeInput removeItem removeObject removeObserver removeOutput
+  preferredLocalizations public readOnly removeInput removeItem removeObject removeObserver removeOutput
   requestAccess resolvingSymlinksInPath resourceValues runtimeErrorNotification
   sessionPreset set setItems setSampleBufferDelegate standard standardizedFileURL
   startAccessingSecurityScopedResource startRunning stopAccessingSecurityScopedResource
