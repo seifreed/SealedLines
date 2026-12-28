@@ -10,23 +10,23 @@ Cómo leer este documento:
 
 ## Resumen
 
-| Qué                                                            | Estado                                                                                                  |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Control completo (`sh scripts/check.sh`) en macOS ARM64        | Correcto, ejecutado el 23 de diciembre                                                                  |
-| Control completo y empaquetado en los seis destinos de Actions | Correcto en `52230981222` sobre `73222d6a`; 17/17 trabajos                                              |
-| Una ejecución de Actions completamente en verde                | `52230981222`, 17/17 trabajos                                                                           |
-| Ensayo cruzado de archivos entre los seis destinos             | Correcto en `52230981222`                                                                               |
-| Reconstrucción con dos clones limpios (`npm run rebuild`)      | Linux x64/ARM64, macOS ARM64 y Windows x64/ARM64 correctos en `52238525654`; macOS Intel sigue en curso |
-| Release con instaladores y `SHA256SUMS`                        | **Pendiente**: el flujo de publicación no se ha ejecutado nunca                                         |
-| Abrir, instalar y usar la aplicación a mano en Windows y Linux | **Pendiente**: ninguna ejecución de [VERIFICACION-MANUAL](VERIFICACION-MANUAL.md)                       |
-| Cámara real para el intercambio por códigos                    | **Pendiente** en los tres sistemas                                                                      |
-| Prueba con personas no técnicas                                | **Pendiente**: no se ha hecho ninguna sesión; el protocolo se conserva localmente                       |
-| Importación de exportaciones de teléfonos reales               | **Pendiente**: solo muestras sintéticas                                                                 |
-| Lector de pantalla, suspensión física del equipo               | **Pendiente**                                                                                           |
+| Qué                                                            | Estado                                                                                           |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Control completo (`sh scripts/check.sh`) en macOS ARM64        | Correcto, ejecutado el 23 de diciembre                                                           |
+| Control completo y empaquetado en los seis destinos de Actions | Correcto en `52230981222` sobre `73222d6a`; 17/17 trabajos                                       |
+| Una ejecución de Actions completamente en verde                | `52230981222`, 17/17 trabajos                                                                    |
+| Ensayo cruzado de archivos entre los seis destinos             | Correcto en `52230981222`                                                                        |
+| Reconstrucción con dos clones limpios (`npm run rebuild`)      | Los seis destinos pasaron en `52238525654`; informes en [REPRODUCIBILITY](../REPRODUCIBILITY.md) |
+| Release con instaladores y `SHA256SUMS`                        | **Pendiente**: el flujo de publicación no se ha ejecutado nunca                                  |
+| Abrir, instalar y usar la aplicación a mano en Windows y Linux | **Pendiente**: ninguna ejecución de [VERIFICACION-MANUAL](VERIFICACION-MANUAL.md)                |
+| Cámara real para el intercambio por códigos                    | **Pendiente** en los tres sistemas                                                               |
+| Prueba con personas no técnicas                                | **Pendiente**: no se ha hecho ninguna sesión; el protocolo se conserva localmente                |
+| Importación de exportaciones de teléfonos reales               | **Pendiente**: solo muestras sintéticas                                                          |
+| Lector de pantalla, suspensión física del equipo               | **Pendiente**                                                                                    |
 
 ## Compilación de Verify para iOS
 
-El 27 de diciembre de 2026, `PATH="$HOME/.cargo/bin:$PATH" sh scripts/ios.sh --core` compiló el núcleo para iPhone ARM64 y simulador ARM64/x86_64; comprobó siete funciones exportadas por cada segmento. `xcrun swift-format lint --strict --recursive mobile/ios` no informó problemas y `xcodebuild build-for-testing -project mobile/ios/SealedLinesVerify.xcodeproj -scheme SealedLinesVerify -destination 'generic/platform=iOS Simulator' -derivedDataPath target/ios/DerivedData CODE_SIGNING_ALLOWED=NO` terminó con `TEST BUILD SUCCEEDED`. En el dispatch `52238525654` falló el job que ejecuta la aplicación y sus pruebas en simulador. GitHub no facilita su log hasta que termine el resto de la ejecución; la causa sigue pendiente.
+El 27 de diciembre de 2026, `PATH="$HOME/.cargo/bin:$PATH" sh scripts/ios.sh --core` compiló el núcleo para iPhone ARM64 y simulador ARM64/x86_64; comprobó siete funciones exportadas por cada segmento. `xcrun swift-format lint --strict --recursive mobile/ios` no informó problemas y `xcodebuild build-for-testing -project mobile/ios/SealedLinesVerify.xcodeproj -scheme SealedLinesVerify -destination 'generic/platform=iOS Simulator' -derivedDataPath target/ios/DerivedData CODE_SIGNING_ALLOWED=NO` terminó con `TEST BUILD SUCCEEDED`. En el dispatch `52238525654`, el job de simulador se detuvo antes de ejecutar Xcode: `rustup` no pudo descargar `rust-std-aarch64-apple-ios-sim` porque falló la resolución DNS de `static.rust-lang.org`. Las pruebas instrumentadas de iOS siguen pendientes; este fallo no llegó a probar la aplicación.
 
 ## Android en emulador
 

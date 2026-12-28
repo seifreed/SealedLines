@@ -7,8 +7,9 @@ Revisado el 28 de diciembre de 2026. Este documento dice qué se puede afirmar h
 | Afirmación                                                                                                    | Estado                                                                                            |
 | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | Dos clones limpios de la misma revisión producen el mismo ejecutable y los mismos recursos web en macOS ARM64 | Observado el 28 de diciembre de 2026; el run manual `52187659132` dio informes válidos            |
+| Lo mismo en macOS Intel                                                                                       | Observado el 28 de diciembre de 2026; `52238525654` produjo un informe válido                     |
 | Lo mismo en Linux                                                                                             | Observado el 28 de diciembre de 2026 en x64 y ARM64 para la revisión indicada abajo               |
-| Lo mismo en Windows                                                                                           | Observado el 28 de diciembre de 2026 en x64 y ARM64; el ensayo actual produjo informes válidos    |
+| Lo mismo en Windows                                                                                           | Observado el 28 de diciembre de 2026 en x64 y ARM64; `52238525654` produjo informes válidos       |
 | Dos instaladores (`dmg`, `deb`, NSIS) idénticos byte a byte                                                   | **No se afirma.** Nunca se ha comparado; la firma y el empaquetador pueden introducir diferencias |
 | Un ejecutable compilado en una máquina coincide con el de otra máquina distinta                               | **Pendiente**: las comparaciones se han hecho siempre en el mismo equipo y con el mismo SDK       |
 | Existe una descarga pública con huellas que comprobar                                                         | **Pendiente**: no hay ninguna release; el flujo de publicación no se ha ejecutado nunca           |
@@ -41,7 +42,7 @@ En Windows MSVC la receta pasa `/Brepro` para fijar los datos del PE y `/PDBALTP
 
 El motivo del `valid: false` no es una diferencia entre las construcciones. La receta exige que `git status` no liste nada antes ni después de compilar, y en un clon del repositorio público las carpetas que genera la propia compilación (`node_modules/`, `ui/dist/`, `target/`, `artifacts/` y `src-tauri/gen/`) aparecen como archivos sin seguimiento, porque el repositorio no incluye un `.gitignore`. Por la misma razón, en los dos clones el paso `npm run package` terminó con código 1 y el aviso «Cambió el código o la revisión durante la compilación», después de haber compilado y escrito su `build.json` con `dirty: true`: el estado de `git status` cambia al aparecer esas carpetas.
 
-Ese problema histórico se corrigió haciendo que `sourceStatus` distinga los cambios seguidos por Git de las salidas nuevas de la compilación. En el dispatch actual, Linux x64/ARM64, macOS ARM64 y Windows x64/ARM64 reconstruyeron válidamente.
+Ese problema histórico se corrigió haciendo que `sourceStatus` distinga los cambios seguidos por Git de las salidas nuevas de la compilación. En el dispatch actual, Linux x64/ARM64, macOS ARM64/Intel y Windows x64/ARM64 reconstruyeron válidamente.
 
 No se publican aquí las huellas de esa ejecución: corresponden a una revisión concreta y dejan de valer con el siguiente commit. Quien repita el comando obtiene las suyas en `artifacts/`.
 
@@ -74,16 +75,18 @@ Eso comprueba que el archivo descargado es el que publicó el flujo. No comprueb
 
 ## Ensayo actual
 
-El dispatch `52238525654`, sobre `73222d6a`, repite dos compilaciones limpias y secuenciales por destino usando la misma ruta de checkout. Los informes completados muestran igualdad de ejecutable y recursos web dentro de cada destino. Es evidencia del mismo runner; no demuestra igualdad entre equipos.
+El dispatch `52238525654`, sobre `73222d6a`, repitió dos compilaciones limpias y secuenciales por destino usando la misma ruta de checkout. Los seis informes muestran igualdad de ejecutable y recursos web dentro de cada destino. Es evidencia del mismo runner; no demuestra igualdad entre equipos.
 
 | Destino       | Resultado                       | Informe                                                         |
 | ------------- | ------------------------------- | --------------------------------------------------------------- |
 | Linux x64     | Igualdad y validación correctas | [informe](docs/evidence/rebuild-52238525654-linux-x64.json)     |
 | Linux ARM64   | Igualdad y validación correctas | [informe](docs/evidence/rebuild-52238525654-linux-arm64.json)   |
 | macOS ARM64   | Igualdad y validación correctas | [informe](docs/evidence/rebuild-52238525654-macos-arm64.json)   |
+| macOS Intel   | Igualdad y validación correctas | [informe](docs/evidence/rebuild-52238525654-macos-intel.json)   |
 | Windows ARM64 | Igualdad y validación correctas | [informe](docs/evidence/rebuild-52238525654-windows-arm64.json) |
 | Windows x64   | Igualdad y validación correctas | [informe](docs/evidence/rebuild-52238525654-windows-x64.json)   |
-| macOS Intel   | En curso; sin resultado todavía | —                                                               |
+
+El dispatch se canceló después de subir los informes de los seis destinos. Los pasos de empaquetado y ensayo cruzado de esa ejecución no terminaron; la ejecución `52230981222` ya había pasado esos controles, 17/17, sobre la misma revisión.
 
 ## Registro histórico
 
