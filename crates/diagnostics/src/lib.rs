@@ -115,10 +115,11 @@ impl Guard {
     }
 }
 impl Drop for Guard {
-    /// Antes de vaciar y cerrar, deja dicho si el registro está incompleto:
+    /// Después de vaciar y cerrar, deja dicho si el registro está incompleto:
     /// quien lo lea después sabe que faltan eventos y cuántos. Un registro
     /// completo no añade nada.
     fn drop(&mut self) {
+        drop(self._worker.take());
         let health = self.health();
         if !health.is_complete() {
             tracing::warn!(

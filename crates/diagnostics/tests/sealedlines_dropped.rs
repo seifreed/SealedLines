@@ -6,7 +6,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
 use sealedlines_diagnostics::Monitor;
-use sealedlines_diagnostics::testing::file_writer;
+use sealedlines_diagnostics::testing::{capture, file_writer, named};
 
 /// Archivo que no termina de escribir hasta que la prueba lo suelta, y que
 /// avisa cuando recibe la primera línea.
@@ -83,4 +83,16 @@ fn file_write_and_flush_failures_are_counted_without_revealing_their_text() {
     drop(guard);
     assert!(monitor.health().write_failures >= 2);
     assert!(!monitor.health().is_complete());
+}
+
+#[test]
+fn closing_event_includes_a_flush_failure() {
+    let (_, events) = capture(|| {
+        let monitor = Monitor::default();
+        let (_, guard, _) = file_writer(BrokenWriter, &monitor);
+        drop(guard);
+    });
+    let incomplete = named(&events, "log.incomplete");
+    assert_eq!(incomplete.len(), 1);
+    assert!(incomplete[0]["write_failures"].as_u64().unwrap() >= 1);
 }
