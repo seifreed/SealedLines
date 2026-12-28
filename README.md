@@ -221,7 +221,7 @@ sh scripts/check.sh
 
 Incluye formato, tipos, pruebas, Clippy, compilación con dependencias bloqueadas, intercambio, contraste, `cargo audit`, `cargo machete` y auditorías npm.
 
-El control completo pasó en macOS ARM64 el 28 de diciembre de 2026: 485 pruebas de interfaz, 328 de scripts, 80 del núcleo Verify y 58 de Verify HTML, además de Rust, Clippy e interoperabilidad. `cargo audit` no encontró vulnerabilidades; avisó que `field-offset 0.3.7` está yanked. Las pruebas nativas iOS/Android se ejecutan aparte y su evidencia está en [RESULTADOS](docs/RESULTADOS.md).
+El control completo pasó en macOS ARM64 el 28 de diciembre de 2026: 485 pruebas de interfaz, 328 de scripts, 80 del núcleo Verify y 58 de Verify HTML, además de Rust, Clippy e interoperabilidad. También pasaron los dos modos de compilación iOS, Android Lint y sus 399 pruebas JVM, y los paquetes macOS `app` y `--no-bundle`. `cargo audit` no encontró vulnerabilidades; avisó que `field-offset 0.3.7` está yanked. La matriz por opción, incluido lo que este equipo no pudo ejecutar, está en [RESULTADOS](docs/RESULTADOS.md).
 
 1. Haz un fork del repositorio
 2. Crea una rama (`git checkout -b feature/tu-cambio`)

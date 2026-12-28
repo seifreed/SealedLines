@@ -28,7 +28,20 @@ Cómo leer este documento:
 
 `npm run check` pasó en macOS ARM64 con Node 26.15.1, Rust 1.100.1 y cargo 1.100.1. Pasaron formato, lint, build, 485 pruebas de UI, 80 del núcleo Verify, 58 de Verify HTML, 328 de scripts, cinco pruebas de fronteras de lint, catálogos iOS, medidas de arquitectura (0 incumplimientos), inventario (467 componentes), formato Rust, Clippy, pruebas y build del workspace, pruebas release de diagnósticos e interoperabilidad v1/v2 entre Rust, Verify y Identity Common TS. Las pruebas Rust reportaron dos casos ignorados por necesitar el ensayo de volumen exFAT y la medición manual de temporización.
 
-Las auditorías npm dieron cero vulnerabilidades; `cargo audit` dio cero vulnerabilidades y una advertencia: `field-offset 0.3.7` está yanked. Las opciones de `scripts/ios.sh` y `scripts/android.sh` no forman parte de `npm run check`; quedan pendientes de ejecución nativa en esta pasada.
+Las auditorías npm dieron cero vulnerabilidades; `cargo audit` dio cero vulnerabilidades y una advertencia: `field-offset 0.3.7` está yanked. Las opciones nativas y de paquete se probaron por separado:
+
+| Opción | Resultado en macOS ARM64, 28 de diciembre |
+| --- | --- |
+| `sh scripts/ios.sh --core` | Pasó; XCFramework iPhone ARM64 y simulador ARM64/x86_64, siete exports por segmento. |
+| `sh scripts/ios.sh` | Pasó Swift Format, compilación sin firma y 379 pruebas en 42 suites del simulador iOS 26.5. |
+| `sh scripts/android.sh --lint` | Pasó compilación del núcleo para ARM64, ARMv7 y x86_64, generación de APK de app y tests, permiso CAMERA y Android Lint. |
+| Android JVM, `testDebugUnitTest --rerun-tasks` | Pasó: 399 pruebas, cero omitidas y cero fallidas. |
+| `sh scripts/android.sh --device` | No ejecutó instrumentadas: `adb devices` no mostró dispositivos y no hay AVD instalado. La orden dio el error de precondición esperado. |
+| `npm run package -- --no-bundle` | Pasó; ejecutable release y evidencia local generados. |
+| `npm run package -- --bundles app` | Pasó; app de 25,82 MiB, sello ad hoc completo verificado. La notarización se omitió por falta de credenciales. |
+| `npm run package -- --bundles app,dmg` | La `.app` se generó, pero el DMG falló dos veces porque el `bundle_dmg.sh` de Tauri no pudo desmontar su imagen temporal (`hdiutil: Resource busy`). El volumen sobrante se identificó por ruta y se expulsó. |
+
+El DMG y las pruebas instrumentadas Android siguen pendientes de repetir en un host donde el montaje de imágenes funcione y haya emulador/dispositivo. Los paquetes `deb` y `nsis` no se ejecutaron contra esta revisión: no se pueden construir nativamente en este Mac y dependen de una ejecución Linux/Windows de CI.
 
 ## Compilación de Verify para iOS
 
