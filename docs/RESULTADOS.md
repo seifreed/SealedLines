@@ -10,23 +10,23 @@ Cómo leer este documento:
 
 ## Resumen
 
-| Qué                                                            | Estado                                                                                                                 |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Control completo (`sh scripts/check.sh`) en macOS ARM64        | Correcto, ejecutado el 23 de diciembre                                                                                 |
-| Control completo y empaquetado en los seis destinos de Actions | Correcto en `52230981222` sobre `73222d6a`; 17/17 trabajos                                                             |
-| Una ejecución de Actions completamente en verde                | `52230981222`, 17/17 trabajos                                                                                          |
-| Ensayo cruzado de archivos entre los seis destinos             | Correcto en `52230981222`                                                                                              |
-| Reconstrucción con dos clones limpios (`npm run rebuild`)      | Linux x64/ARM64, macOS ARM64 y Windows ARM64 correctos en `52238525654`; Windows x64 y macOS Intel siguen ejecutándose |
-| Release con instaladores y `SHA256SUMS`                        | **Pendiente**: el flujo de publicación no se ha ejecutado nunca                                                        |
-| Abrir, instalar y usar la aplicación a mano en Windows y Linux | **Pendiente**: ninguna ejecución de [VERIFICACION-MANUAL](VERIFICACION-MANUAL.md)                                      |
-| Cámara real para el intercambio por códigos                    | **Pendiente** en los tres sistemas                                                                                     |
-| Prueba con personas no técnicas                                | **Pendiente**: no se ha hecho ninguna sesión; el protocolo se conserva localmente                                      |
-| Importación de exportaciones de teléfonos reales               | **Pendiente**: solo muestras sintéticas                                                                                |
-| Lector de pantalla, suspensión física del equipo               | **Pendiente**                                                                                                          |
+| Qué                                                            | Estado                                                                                                  |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Control completo (`sh scripts/check.sh`) en macOS ARM64        | Correcto, ejecutado el 23 de diciembre                                                                  |
+| Control completo y empaquetado en los seis destinos de Actions | Correcto en `52230981222` sobre `73222d6a`; 17/17 trabajos                                              |
+| Una ejecución de Actions completamente en verde                | `52230981222`, 17/17 trabajos                                                                           |
+| Ensayo cruzado de archivos entre los seis destinos             | Correcto en `52230981222`                                                                               |
+| Reconstrucción con dos clones limpios (`npm run rebuild`)      | Linux x64/ARM64, macOS ARM64 y Windows x64/ARM64 correctos en `52238525654`; macOS Intel sigue en curso |
+| Release con instaladores y `SHA256SUMS`                        | **Pendiente**: el flujo de publicación no se ha ejecutado nunca                                         |
+| Abrir, instalar y usar la aplicación a mano en Windows y Linux | **Pendiente**: ninguna ejecución de [VERIFICACION-MANUAL](VERIFICACION-MANUAL.md)                       |
+| Cámara real para el intercambio por códigos                    | **Pendiente** en los tres sistemas                                                                      |
+| Prueba con personas no técnicas                                | **Pendiente**: no se ha hecho ninguna sesión; el protocolo se conserva localmente                       |
+| Importación de exportaciones de teléfonos reales               | **Pendiente**: solo muestras sintéticas                                                                 |
+| Lector de pantalla, suspensión física del equipo               | **Pendiente**                                                                                           |
 
 ## Compilación de Verify para iOS
 
-El 27 de diciembre de 2026, `PATH="$HOME/.cargo/bin:$PATH" sh scripts/ios.sh --core` compiló el núcleo para iPhone ARM64 y simulador ARM64/x86_64; comprobó siete funciones exportadas por cada segmento. `xcrun swift-format lint --strict --recursive mobile/ios` no informó problemas y `xcodebuild build-for-testing -project mobile/ios/SealedLinesVerify.xcodeproj -scheme SealedLinesVerify -destination 'generic/platform=iOS Simulator' -derivedDataPath target/ios/DerivedData CODE_SIGNING_ALLOWED=NO` terminó con `TEST BUILD SUCCEEDED`. En el dispatch `52238525654` el job que ejecuta la aplicación y las pruebas en simulador falló; el run sigue activo y GitHub todavía no entrega el log. La causa queda pendiente.
+El 27 de diciembre de 2026, `PATH="$HOME/.cargo/bin:$PATH" sh scripts/ios.sh --core` compiló el núcleo para iPhone ARM64 y simulador ARM64/x86_64; comprobó siete funciones exportadas por cada segmento. `xcrun swift-format lint --strict --recursive mobile/ios` no informó problemas y `xcodebuild build-for-testing -project mobile/ios/SealedLinesVerify.xcodeproj -scheme SealedLinesVerify -destination 'generic/platform=iOS Simulator' -derivedDataPath target/ios/DerivedData CODE_SIGNING_ALLOWED=NO` terminó con `TEST BUILD SUCCEEDED`. En el dispatch `52238525654` falló el job que ejecuta la aplicación y sus pruebas en simulador. GitHub no facilita su log hasta que termine el resto de la ejecución; la causa sigue pendiente.
 
 ## Android en emulador
 
@@ -128,13 +128,11 @@ No mide la interfaz, la entrada y salida ni el desbloqueo, y no acredita el equi
 Por orden de importancia para quien evalúa:
 
 1. **Release.** Ejecutar el flujo por etiqueta y comprobar que los seis instaladores y `SHA256SUMS` quedan publicados.
-2. **Reconstrucción.** Hacer que `npm run rebuild` y `npm run package` terminen sin error sobre un clon recién hecho del repositorio público, y repetir la reconstrucción en los tres sistemas. Ver [REPRODUCIBILITY](../REPRODUCIBILITY.md).
-3. **Windows en verde** en la integración continua, y con ello el ensayo cruzado entre los seis destinos.
-4. **Uso real** en Windows, en un escritorio Linux y en macOS: instalación desde el paquete, selectores nativos, portales y logind en Linux, WebView2 en Windows, cámara. Lista en [VERIFICACION-MANUAL](VERIFICACION-MANUAL.md).
-5. **Personas no técnicas.** Ninguna sesión. Guion en [PRUEBA-USUARIOS](PRUEBA-USUARIOS.md).
-6. **Exportaciones de teléfonos reales** con contenido ficticio, para Android, iPhone y Telegram Desktop.
-7. **Lector de pantalla** (Narrador, Orca, VoiceOver) y **suspensión física** del equipo en los tres sistemas.
-8. **Bibliotecas nativas.** La diferencia de versión de SQLCipher y OpenSSL integrados sigue abierta en la [decisión 0005](decisions/0005-motor-sqlcipher.md). El inventario automático no sustituye una revisión de redistribución (componentes MPL, términos de los SDK y del instalador de WebView2).
+2. **Uso real.** Instalar y recorrer la aplicación en Windows, un escritorio Linux y macOS; comprobar selectores, portales y logind en Linux, WebView2 en Windows y cámara. Pasos en [VERIFICACION-MANUAL](VERIFICACION-MANUAL.md).
+3. **Personas no técnicas.** No se han hecho sesiones. El protocolo está guardado localmente y no forma parte de este repositorio.
+4. **Exportaciones de teléfonos reales** con contenido ficticio, para Android, iPhone y Telegram Desktop.
+5. **Lector de pantalla** (Narrador, Orca, VoiceOver) y **suspensión física** del equipo en los tres sistemas.
+6. **Bibliotecas nativas.** La diferencia de versión de SQLCipher y OpenSSL integrados sigue abierta en la [decisión 0005](decisions/0005-motor-sqlcipher.md). El inventario automático no sustituye una revisión de redistribución (componentes MPL, términos de los SDK y del instalador de WebView2).
 
 Mientras estos puntos sigan abiertos, se recomienda usar solo conversaciones ficticias.
 

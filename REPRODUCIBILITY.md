@@ -4,15 +4,15 @@ Revisado el 28 de diciembre de 2026. Este documento dice qué se puede afirmar h
 
 ## Estado
 
-| Afirmación                                                                                                    | Estado                                                                                                                    |
-| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Dos clones limpios de la misma revisión producen el mismo ejecutable y los mismos recursos web en macOS ARM64 | Observado el 28 de diciembre de 2026; el run manual `52187659132` dio informes válidos                                    |
-| Lo mismo en Linux                                                                                             | Observado el 28 de diciembre de 2026 en x64 y ARM64 para la revisión indicada abajo                                       |
-| Lo mismo en Windows                                                                                           | **Pendiente de repetir**: el dispatch del 28 de diciembre detectó ejecutables distintos en x64 y ARM; se añadió `/Brepro` |
-| Dos instaladores (`dmg`, `deb`, NSIS) idénticos byte a byte                                                   | **No se afirma.** Nunca se ha comparado; la firma y el empaquetador pueden introducir diferencias                         |
-| Un ejecutable compilado en una máquina coincide con el de otra máquina distinta                               | **Pendiente**: las comparaciones se han hecho siempre en el mismo equipo y con el mismo SDK                               |
-| Existe una descarga pública con huellas que comprobar                                                         | **Pendiente**: no hay ninguna release; el flujo de publicación no se ha ejecutado nunca                                   |
-| Procedencia autenticada (firma de distribución, notarización, atestación)                                     | **No disponible**                                                                                                         |
+| Afirmación                                                                                                    | Estado                                                                                            |
+| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Dos clones limpios de la misma revisión producen el mismo ejecutable y los mismos recursos web en macOS ARM64 | Observado el 28 de diciembre de 2026; el run manual `52187659132` dio informes válidos            |
+| Lo mismo en Linux                                                                                             | Observado el 28 de diciembre de 2026 en x64 y ARM64 para la revisión indicada abajo               |
+| Lo mismo en Windows                                                                                           | Observado el 28 de diciembre de 2026 en x64 y ARM64; el ensayo actual produjo informes válidos    |
+| Dos instaladores (`dmg`, `deb`, NSIS) idénticos byte a byte                                                   | **No se afirma.** Nunca se ha comparado; la firma y el empaquetador pueden introducir diferencias |
+| Un ejecutable compilado en una máquina coincide con el de otra máquina distinta                               | **Pendiente**: las comparaciones se han hecho siempre en el mismo equipo y con el mismo SDK       |
+| Existe una descarga pública con huellas que comprobar                                                         | **Pendiente**: no hay ninguna release; el flujo de publicación no se ha ejecutado nunca           |
+| Procedencia autenticada (firma de distribución, notarización, atestación)                                     | **No disponible**                                                                                 |
 
 ## Cómo comprobarlo
 
@@ -27,7 +27,7 @@ npm run rebuild
 
 Qué hace repetible la compilación: resolución de dependencias bloqueada (`Cargo.lock`, `package-lock.json`, `--locked`), toolchain fijado (`rust-toolchain.toml`, `.node-version`), zona horaria UTC, fecha tomada del commit (`SOURCE_DATE_EPOCH`) y remapeo de rutas de Rust para que el directorio de trabajo no entre en el binario.
 
-En Windows MSVC la receta pasa `/Brepro` para fijar los datos del PE y `/PDBALTPATH:%_PDB%` para quitar la ruta local del PDB que el enlazador guarda en el ejecutable. Los dispatch `52205032542` y `52219964103` encontraron ejecutables distintos en x64 y ARM con ambas banderas, aunque cada par de informes tiene el mismo commit, árbol limpio y recursos web iguales. La receta ahora reconstruye ambos intentos desde la misma ruta limpia para evitar que la ruta de trabajo influya en MSVC; esta corrección queda pendiente de un dispatch.
+En Windows MSVC la receta pasa `/Brepro` para fijar los datos del PE y `/PDBALTPATH:%_PDB%` para quitar la ruta local del PDB que el enlazador guarda en el ejecutable. Los dispatch `52205032542` y `52219964103` encontraron ejecutables distintos en x64 y ARM64 con ambas banderas, aunque cada par tenía el mismo commit, árbol limpio y recursos web iguales. El ensayo `52238525654` comprobó después dos reconstrucciones desde una misma ruta limpia y obtuvo informes válidos en Windows x64 y ARM64.
 
 `npm run package` genera el paquete del sistema y `artifacts/build.json`, con la revisión, las herramientas y las huellas del ejecutable, los recursos web y los paquetes. Es un informe local sin firma: sirve para comparar, no acredita procedencia.
 
@@ -41,14 +41,14 @@ En Windows MSVC la receta pasa `/Brepro` para fijar los datos del PE y `/PDBALTP
 
 El motivo del `valid: false` no es una diferencia entre las construcciones. La receta exige que `git status` no liste nada antes ni después de compilar, y en un clon del repositorio público las carpetas que genera la propia compilación (`node_modules/`, `ui/dist/`, `target/`, `artifacts/` y `src-tauri/gen/`) aparecen como archivos sin seguimiento, porque el repositorio no incluye un `.gitignore`. Por la misma razón, en los dos clones el paso `npm run package` terminó con código 1 y el aviso «Cambió el código o la revisión durante la compilación», después de haber compilado y escrito su `build.json` con `dirty: true`: el estado de `git status` cambia al aparecer esas carpetas.
 
-Ese problema histórico se corrigió haciendo que `sourceStatus` distinga los cambios seguidos por Git de las salidas nuevas de la compilación. En el dispatch actual, Linux x64/ARM64 y macOS ARM64 reconstruyen válidamente; Windows x64/ARM64 sigue pendiente por la diferencia descrita arriba.
+Ese problema histórico se corrigió haciendo que `sourceStatus` distinga los cambios seguidos por Git de las salidas nuevas de la compilación. En el dispatch actual, Linux x64/ARM64, macOS ARM64 y Windows x64/ARM64 reconstruyeron válidamente.
 
 No se publican aquí las huellas de esa ejecución: corresponden a una revisión concreta y dejan de valer con el siguiente commit. Quien repita el comando obtiene las suyas en `artifacts/`.
 
 ## Integración continua
 
 - En cada subida, [check.yml](.github/workflows/check.yml) compila y empaqueta en los seis ejecutores (Ubuntu, Windows y macOS, x64 y ARM64) y conserva siete días `build.json`, el inventario CycloneDX y el informe de licencias de cada uno. No conserva los instaladores. Estado de esas ejecuciones: [docs/RESULTADOS.md](docs/RESULTADOS.md#integración-continua).
-- El paso «Dos reconstrucciones de la revisión candidata» (`npm run rebuild`) se ejecuta al lanzar el flujo a mano (`workflow_dispatch`). La ejecución `52219964103` sobre `6f5303bc` pasó en Linux x64/ARM64 y macOS ARM64. Windows x64/ARM fallaron con `/Brepro` y `/PDBALTPATH:%_PDB%`: hashes distintos, fuentes limpias y recursos web idénticos. Los dos intentos ahora usan una misma ruta de checkout, limpiada entre builds; queda pendiente repetir el dispatch.
+- El paso «Dos reconstrucciones de la revisión candidata» (`npm run rebuild`) se ejecuta al lanzar el flujo a mano (`workflow_dispatch`). La ejecución `52219964103` sobre `6f5303bc` pasó en Linux x64/ARM64 y macOS ARM64. Windows x64/ARM64 dieron hashes distintos pese a `/Brepro` y `/PDBALTPATH:%_PDB%`; los recursos web coincidían y las fuentes estaban limpias. En `52238525654`, con ambas compilaciones desde la misma ruta, los dos destinos Windows pasaron.
 - [release.yml](.github/workflows/release.yml) publica los instaladores de los seis destinos con `SHA256SUMS` al subir una etiqueta `vX.Y.Z`. **No se ha ejecutado nunca**; no se afirma que la publicación funcione, ni que haya firma o notarización disponibles.
 
 ## Cómo se comprobará una descarga
@@ -82,7 +82,7 @@ El dispatch `52238525654`, sobre `73222d6a`, repite dos compilaciones limpias y 
 | Linux ARM64   | Igualdad y validación correctas | [informe](docs/evidence/rebuild-52238525654-linux-arm64.json)   |
 | macOS ARM64   | Igualdad y validación correctas | [informe](docs/evidence/rebuild-52238525654-macos-arm64.json)   |
 | Windows ARM64 | Igualdad y validación correctas | [informe](docs/evidence/rebuild-52238525654-windows-arm64.json) |
-| Windows x64   | En curso; sin resultado todavía | —                                                               |
+| Windows x64   | Igualdad y validación correctas | [informe](docs/evidence/rebuild-52238525654-windows-x64.json)   |
 | macOS Intel   | En curso; sin resultado todavía | —                                                               |
 
 ## Registro histórico

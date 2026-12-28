@@ -25,7 +25,7 @@
 
 ## Descripción
 
-**SealedLines** es una aplicación de escritorio para enseñar solo las líneas necesarias de una conversación y mantener el resto en privado. Una fuente quiere mostrar una amenaza a una periodista sin revelar su conversación. La periodista necesita contexto: ¿a qué se refiere «eso»? SealedLines permite pedir el mensaje anterior y compartirlo únicamente si la fuente lo autoriza, conservando el recibo de la primera entrega.
+**SealedLines** permite compartir mensajes concretos de una conversación exportada y conservar el resto en privado. Si quien recibe necesita contexto, puede pedir otro mensaje; la fuente revisa la petición y decide si lo comparte. Cada ampliación conserva el recibo de la primera entrega.
 
 | Posición | Primera entrega                      | Tras autorizar contexto              |
 | -------- | ------------------------------------ | ------------------------------------ |
@@ -112,7 +112,7 @@ El ejemplo utiliza el verificador real, solo en memoria; al salir se descarta su
 
 ![Una copia modificada se rechaza y se conserva la lectura válida](media/demo-verificacion.gif)
 
-Son recorridos ilustrados con datos ficticios. Muestran el orden y el resultado de cada acción; no son capturas ni sustituyen la comprobación dentro de la aplicación.
+Los GIF ilustran cada recorrido con datos ficticios. No son grabaciones de la aplicación ni sustituyen su comprobación directa.
 
 ---
 
@@ -170,16 +170,16 @@ Audita el conjunto de archivos indicado; no administra el estado persistente del
 
 ## Estado por plataforma
 
-Utiliza material ficticio mientras se cierran las verificaciones pendientes.
+Las comprobaciones de instalación y uso real aún no cubren todos los sistemas. Usa solo datos ficticios.
 
-| Plataforma            | Evidencia disponible                                                                                                              | Pendiente                                                                                                                          |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| macOS ARM64           | Control completo en local y en la integración continua; paquete `app`                                                             | Repetir el recorrido manual con el código actual, cámara real, firma de distribución y notarización                                |
-| macOS Intel           | Control completo y paquete `app` en la integración continua                                                                       | Abrir y usar la aplicación                                                                                                         |
-| GNU/Linux x64 y ARM64 | Control completo y paquete `deb` en la integración continua (Ubuntu)                                                              | Instalación en un escritorio, portales, sesión y cámara reales                                                                     |
-| Windows x64 y ARM64   | Checks pasaron. Windows ARM64 ya produjo dos ejecutables iguales con checkout secuencial en ruta fija; x64 sigue en la repetición | Resultado de reconstrucción x64; instalar y ejecutar ambos modos                                                                   |
-| Android 10+           | APK de depuración; 89 pruebas instrumentadas y lectura de archivo y códigos en emulador Android API 35                            | Teléfono y cámara reales, TalkBack, firma de distribución                                                                          |
-| iOS 17+               | Compilación sin firmar; el menú de idioma accesible compila para simulador, pero sus pruebas instrumentadas siguen pendientes     | Ejecutar pruebas en simulador; iPhone y cámara reales, «Compartir» desde otras aplicaciones, VoiceOver, firma con un equipo propio |
+| Plataforma            | Evidencia disponible                                                                                                          | Pendiente                                                                                                                          |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| macOS ARM64           | Control completo en local y en la integración continua; paquete `app`                                                         | Repetir el recorrido manual con el código actual, cámara real, firma de distribución y notarización                                |
+| macOS Intel           | Control completo y paquete `app` en la integración continua                                                                   | Abrir y usar la aplicación                                                                                                         |
+| GNU/Linux x64 y ARM64 | Control completo y paquete `deb` en la integración continua (Ubuntu)                                                          | Instalación en un escritorio, portales, sesión y cámara reales                                                                     |
+| Windows x64 y ARM64   | Los controles de CI pasaron. Dos reconstrucciones limpias dieron ejecutables y recursos web iguales en ambos destinos         | Instalar y usar ambos modos en equipos reales                                                                                      |
+| Android 10+           | APK de depuración; 89 pruebas instrumentadas y lectura de archivo y códigos en emulador Android API 35                        | Teléfono y cámara reales, TalkBack, firma de distribución                                                                          |
+| iOS 17+               | Compilación sin firmar; el menú de idioma accesible compila para simulador, pero sus pruebas instrumentadas siguen pendientes | Ejecutar pruebas en simulador; iPhone y cámara reales, «Compartir» desde otras aplicaciones, VoiceOver, firma con un equipo propio |
 
 La integración continua compila, prueba y empaqueta, pero no abre la ventana. El recuento de pruebas, las ejecuciones concretas y lo que sigue pendiente (release con huellas, ensayo cruzado entre sistemas, prueba con personas, exportaciones de teléfonos reales) están en [docs/RESULTADOS.md](docs/RESULTADOS.md). La lista para comprobarlo a mano está en [docs/VERIFICACION-MANUAL.md](docs/VERIFICACION-MANUAL.md).
 

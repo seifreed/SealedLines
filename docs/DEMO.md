@@ -1,6 +1,6 @@
 # Demostración con datos ficticios
 
-Guion objetivo de 90 segundos, acompañado por dos recorridos ilustrados en el README. Las animaciones explican la divulgación selectiva y el rechazo de una copia alterada; no son capturas de la aplicación ni mediciones con participantes. La demo dentro de la aplicación usa el circuito real en memoria y el formato v2, el que emite la aplicación: el recibo tiene dieciséis posiciones y los tres mensajes ocupan tres contiguas en un punto que cambia en cada inicio, así que los números que aparecen en pantalla (por ejemplo 06, 07 y 08) no son siempre los mismos. No hace falta importar archivos ni abrir almacenes para este recorrido.
+Recorrido de 90 segundos para mostrar cómo se comparte un mensaje, se pide contexto y se rechaza una copia alterada. Los GIF del README son ilustraciones con datos ficticios, no grabaciones ni pruebas con participantes. La demo integrada usa el verificador real en memoria y el formato v2; sus tres mensajes ocupan posiciones contiguas dentro de un recibo de dieciséis. El punto inicial cambia en cada sesión, por lo que también cambian los números visibles. No hace falta importar archivos ni abrir almacenes.
 
 | Tiempo objetivo | Acción                                                         | Qué debe quedar claro                                                                                                          |
 | --------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -12,7 +12,7 @@ Guion objetivo de 90 segundos, acompañado por dos recorridos ilustrados en el R
 | 60–75 s         | Comprobar copia modificada; intentar continuar con otro recibo | El verificador rechaza, conserva referencia/lectura y permite regresar con foco                                                |
 | 75–90 s         | Examinar información del destinatario y salir                  | Solo archivos autorizados y petición; sin identidad humana acreditada ni revocación                                            |
 
-Antes de grabar: compila desde el commit candidato, verifica el sello local y usa únicamente la ventana del ejemplo. Oculta notificaciones y no grabes escritorio, selectores, rutas, frases ni otras aplicaciones. No desactives protecciones del sistema. El montaje no debe sustituir una verificación real por un texto añadido.
+Para grabar un vídeo de la aplicación: compila desde el commit candidato, verifica el sello local y captura solo la ventana del ejemplo. Oculta notificaciones. No muestres el escritorio, selectores, rutas, frases ni otras aplicaciones; no desactives protecciones del sistema ni añadas texto que presente una verificación simulada como real.
 
 Capturas previstas: entrega inicial y ampliación, con título de ejemplo visible. Si se capturan errores o consentimiento, conserva privado el primer mensaje y evita códigos/identificadores de casos reales. Anota revisión, plataforma, estado y alcance junto a cada captura. No se presentan capturas como estudio de usabilidad.
 

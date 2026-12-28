@@ -1,6 +1,6 @@
 # Guía de SealedLines
 
-Versión de evaluación. Usa material ficticio hasta que el estado de candidatura indique qué plataformas y controles se han comprobado. No se afirma autenticidad de WhatsApp, veracidad, autoría, fechas reales ni validez judicial.
+La aplicación está en evaluación y aún no ofrece descargas públicas. Usa datos ficticios; los controles pendientes se detallan en [Resultados](RESULTADOS.md). La aplicación no acredita autenticidad de WhatsApp, autoría, fechas reales, veracidad ni valor judicial.
 
 ## Preparar una entrega
 
