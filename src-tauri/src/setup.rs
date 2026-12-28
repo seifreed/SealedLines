@@ -1,20 +1,21 @@
 //! Construcción de la aplicación: registro de diagnóstico, composición de la
 //! sesión sobre los adaptadores reales, ventana, vigilancia de sesión y
 //! permisos de la vista web.
+mod navigation;
+mod window;
+
 #[cfg(target_os = "linux")]
 use crate::MAIN_WINDOW;
-use crate::ipc::{self, announce_lock, notify};
-use crate::session::{Shared, reason};
+use crate::ipc;
+use crate::session::Shared;
 use crate::{LOG_TARGET, camera, lifecycle, watchdog};
+use navigation::local_navigation;
 use sealedlines_desktop::{Adapters, Controller, UiEvent, WatchFlag};
 use sealedlines_qr::QrCodes;
 use sealedlines_store::{DiskFiles, SystemClock, SystemEntropy, VaultGate};
 use std::{path::PathBuf, process::ExitCode, sync::Arc};
-use tauri::{Manager, Url};
-
-/// Puerto del servidor de desarrollo de la interfaz (`devUrl` de
-/// `tauri.conf.json`).
-const DEV_SERVER_PORT: u16 = 1420;
+use tauri::Manager;
+use window::on_window_event;
 
 /// Arranca la aplicación y devuelve el código de salida del proceso.
 pub(crate) fn run() -> ExitCode {
@@ -91,28 +92,6 @@ fn build() -> tauri::Result<tauri::App> {
         .build(tauri::generate_context!())
 }
 
-/// La vista web solo navega dentro de la propia aplicación (y, al
-/// desarrollar, al servidor local de la interfaz).
-fn local_navigation() -> tauri::plugin::TauriPlugin<tauri::Wry> {
-    tauri::plugin::Builder::<tauri::Wry>::new("local-navigation")
-        .on_navigation(|_, url| navigation_allowed(url, cfg!(debug_assertions)))
-        .build()
-}
-
-/// Direcciones a las que puede navegar la vista web: el origen con el que
-/// Tauri sirve la interfaz empaquetada (`tauri://localhost` en macOS y
-/// Linux, `http://tauri.localhost` en Windows) y, solo en una compilación de
-/// desarrollo (`development`), el servidor local de la interfaz. El origen
-/// se compara entero: esquema, nombre exacto y puerto. Todo lo demás, sea
-/// la red o un archivo del equipo, se rechaza.
-fn navigation_allowed(url: &Url, development: bool) -> bool {
-    match (url.scheme(), url.host_str(), url.port()) {
-        ("tauri", Some("localhost"), None) | ("http", Some("tauri.localhost"), None) => true,
-        ("http", Some("127.0.0.1"), Some(DEV_SERVER_PORT)) => development,
-        _ => false,
-    }
-}
-
 /// Compone la sesión sobre los adaptadores reales: almacenes cifrados bajo
 /// `root`, archivos en disco, reloj y azar del sistema, códigos QR y el
 /// testigo de la vigilancia de sesión, que comparten el núcleo, que lo
@@ -147,56 +126,6 @@ fn install(app: &mut tauri::App) -> tauri::Result<()> {
     lifecycle::start(app, shared.clone());
     watchdog::spawn(app.handle().clone(), shared);
     Ok(())
-}
-
-/// Lo que un cambio de la ventana pide hacer.
-#[derive(Debug, PartialEq, Eq)]
-enum WindowChange {
-    /// Perdió el foco: la interfaz tapa lo que enseña.
-    Covered,
-    /// Recuperó el foco.
-    Focused,
-    /// Se cierra o se destruyó: la sesión se revoca.
-    Closed,
-}
-
-/// Qué pide un evento de la ventana, si pide algo. Cerrarla revoca la
-/// sesión dos veces, al pedirse el cierre y al destruirse; la segunda no
-/// encuentra nada abierto.
-fn window_change(event: &tauri::WindowEvent) -> Option<WindowChange> {
-    match event {
-        tauri::WindowEvent::Focused(false) => Some(WindowChange::Covered),
-        tauri::WindowEvent::Focused(true) => Some(WindowChange::Focused),
-        tauri::WindowEvent::Destroyed | tauri::WindowEvent::CloseRequested { .. } => {
-            Some(WindowChange::Closed)
-        }
-        _ => None,
-    }
-}
-
-fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
-    match window_change(event) {
-        Some(WindowChange::Covered) => {
-            tracing::trace!(target: LOG_TARGET, event_name = "window.focus_changed",
-                state = "blurred",
-                "Ventana sin foco"
-            );
-            notify(window, UiEvent::PrivacyCover.name());
-        }
-        Some(WindowChange::Focused) => {
-            tracing::trace!(target: LOG_TARGET, event_name = "window.focus_changed",
-                state = "focused",
-                "Ventana con foco"
-            );
-            notify(window, UiEvent::PrivacyFocus.name());
-        }
-        Some(WindowChange::Closed) => {
-            window
-                .state::<Arc<Shared>>()
-                .revoke(reason::WINDOW_CLOSED, || announce_lock(window.app_handle()));
-        }
-        None => {}
-    }
 }
 
 /// Causa del fallo de arranque como palabra fija. Nunca el texto del error:

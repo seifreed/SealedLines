@@ -1,5 +1,7 @@
 //! Lo que el arranque deja en el registro, con las funciones que lo anotan
 //! en producción, y la sesión que compone sobre los adaptadores reales.
+use super::navigation::{DEV_SERVER_PORT, navigation_allowed};
+use super::window::{WindowChange, window_change};
 use super::*;
 use crate::test_support::logged_json;
 use sealedlines_diagnostics::testing::{capture, named};
@@ -76,8 +78,8 @@ fn start_notes_version_and_platform_unredacted() {
     assert!(!logged_json(&events).contains("[redacted]"));
 }
 
-fn url(address: &str) -> Url {
-    Url::parse(address).unwrap()
+fn url(address: &str) -> tauri::Url {
+    tauri::Url::parse(address).unwrap()
 }
 
 /// Direcciones de la propia aplicación empaquetada, en cada plataforma.
