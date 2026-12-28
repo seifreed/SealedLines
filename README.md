@@ -68,7 +68,7 @@ El núcleo Rust tiene la última palabra en permisos, selección, firma y verifi
 
 ## Instalación
 
-Versión de evaluación 0.1.0. Todavía no hay descargas públicas ni instaladores firmados para distribución, así que la aplicación se compila desde el código.
+Descarga [SealedLines 0.1.0](https://github.com/seifreed/SealedLines/releases/tag/v0.1.0) para macOS (Intel y Apple Silicon), Windows (x64 y ARM64) o GNU/Linux (x64 y ARM64). La release incluye `SHA256SUMS` y [el verificador en una página HTML](https://github.com/seifreed/SealedLines/releases/download/v0.1.0/sealedlines-verify.html). Los instaladores no tienen firma de distribución ni notarización; macOS usa un sello ad hoc.
 
 ### Desde el código
 
@@ -174,14 +174,14 @@ Las comprobaciones de instalación y uso real aún no cubren todos los sistemas.
 
 | Plataforma            | Evidencia disponible                                                                                                  | Pendiente                                                                                           |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| macOS ARM64           | Control completo local; `.app` y ejecutable sin paquete pasaron; dos reconstrucciones dieron hashes iguales            | DMG, recorrido manual, cámara real, firma de distribución y notarización                            |
-| macOS Intel           | Control completo y paquete `app` en la integración continua                                                           | Abrir y usar la aplicación                                                                          |
-| GNU/Linux x64 y ARM64 | CI para ambos destinos; además, pruebas funcionales y paquete `.deb` ARM64 en Ubuntu 26.04 local                      | Instalación en un escritorio, portales, sesión y cámara reales                                      |
-| Windows x64 y ARM64   | CI y reconstrucciones limpias con ejecutables y recursos web iguales en ambos destinos; lint cruzado GNU local       | Instalar y usar ambos modos en equipos reales                                                       |
+| macOS ARM64           | CI completa y DMG publicado; dos reconstrucciones locales dieron hashes iguales                                        | Instalación y recorrido manual, cámara real, firma de distribución y notarización                   |
+| macOS Intel           | CI completa y DMG publicado                                                                                            | Instalación y uso manual                                                                           |
+| GNU/Linux x64 y ARM64 | CI completa; paquetes `.deb` publicados para ambos destinos                                                           | Instalación en escritorio, portales, sesión y cámara reales                                         |
+| Windows x64 y ARM64   | CI completa; instaladores NSIS publicados para ambos destinos                                                         | Instalación y uso manual de ambos modos en equipos reales                                           |
 | Android 10+           | Lint y 399 pruebas JVM locales; 89 instrumentadas en emulador API 35 en CI                                             | Repetir instrumentadas localmente, probar teléfono y cámara reales, TalkBack y firma de distribución |
 | iOS 17+               | Compilación sin firma y 379 pruebas en simulador iOS 26.5 local                                                        | iPhone y cámara reales, «Compartir» desde otras aplicaciones, VoiceOver, firma con un equipo propio |
 
-La integración continua compila, prueba y empaqueta, pero no abre la ventana. El recuento de pruebas, las ejecuciones concretas y lo que sigue pendiente (release con huellas, ensayo cruzado entre sistemas, prueba con personas, exportaciones de teléfonos reales) están en [docs/RESULTADOS.md](docs/RESULTADOS.md). La lista para comprobarlo a mano está en [docs/VERIFICACION-MANUAL.md](docs/VERIFICACION-MANUAL.md).
+La integración continua compila, prueba y empaqueta, pero no abre la ventana en equipos de uso. La ejecución 52336223356 pasó los seis destinos y el ensayo cruzado. Aún faltan instalaciones manuales, prueba con personas, cámaras reales y validación con exportaciones de teléfonos reales. El detalle está en [docs/RESULTADOS.md](docs/RESULTADOS.md); la lista para comprobarlo a mano, en [docs/VERIFICACION-MANUAL.md](docs/VERIFICACION-MANUAL.md).
 
 ---
 
@@ -221,7 +221,7 @@ sh scripts/check.sh
 
 Incluye formato, tipos, pruebas, Clippy, compilación con dependencias bloqueadas, intercambio, contraste, `cargo audit`, `cargo machete` y auditorías npm.
 
-El control completo pasó en macOS ARM64 el 28 de diciembre de 2026: 485 pruebas de interfaz, 328 de scripts, 80 del núcleo Verify y 58 de Verify HTML, además de Rust, Clippy e interoperabilidad. También pasaron los dos modos de compilación iOS, Android Lint y sus 399 pruebas JVM, el paquete macOS `.app`, el `.deb` en Ubuntu ARM64 y dos reconstrucciones reproducibles macOS con hashes iguales. Windows GNU cruzado pasó lint. `cargo audit` no encontró vulnerabilidades; avisó que `field-offset 0.3.7` está yanked. El DMG no se pudo generar por un fallo de desmontaje de `hdiutil`; tampoco se ejecutaron pruebas Android instrumentadas en este Mac por falta de emulador/dispositivo. La matriz por opción y los límites están en [RESULTADOS](docs/RESULTADOS.md).
+El control completo local pasó en macOS ARM64 el 28 de diciembre de 2026; la ejecución de release 52336223356 pasó después sus 26 jobs, incluido el ensayo cruzado. Publicó seis instaladores, el verificador HTML y sus checksums. Los límites de instalación física, cámara real, firma/notarización y exportaciones reales siguen descritos en [RESULTADOS](docs/RESULTADOS.md).
 
 1. Haz un fork del repositorio
 2. Crea una rama (`git checkout -b feature/tu-cambio`)

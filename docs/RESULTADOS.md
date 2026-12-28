@@ -116,7 +116,7 @@ Qué cubren las pruebas automáticas, por bloque de [VALIDACION §3](VALIDACION.
 
 El flujo [check.yml](../.github/workflows/check.yml) ejecuta en seis ejecutores nativos (Ubuntu x64 y ARM64, Windows x64 y ARM64, macOS ARM64 e Intel) el mismo `sh scripts/check.sh`, empaqueta (`deb`, instalador NSIS o `app`), y después valida el inventario y lanza el ensayo cruzado de archivos. Las ejecuciones se consultan con `gh run list --workflow check.yml` o en la pestaña Actions del repositorio.
 
-Estado comprobado el 23 de diciembre de 2026 con `gh run view`:
+Matriz histórica comprobada el 23 de diciembre de 2026 con `gh run view`; se añade la validación final de release del 28 de diciembre:
 
 | Ejecución   | Control y paquete en los seis destinos                                              | Inventario | Ensayo cruzado    |
 | ----------- | ----------------------------------------------------------------------------------- | ---------- | ----------------- |
@@ -125,20 +125,20 @@ Estado comprobado el 23 de diciembre de 2026 con `gh run view`:
 | 51390314087 | Correcto en Ubuntu y macOS; falla `check.sh` en los dos Windows                     | Correcto   | No se lanza       |
 | 51397437976 | Correcto en Ubuntu, Windows ARM64 y macOS Intel; falla en Windows x64 y macOS ARM64 | Correcto   | No se lanza       |
 | 51410663936 | Correcto en Ubuntu y macOS; falla `check.sh` en los dos Windows                     | Correcto   | No se lanza       |
+| 52336223356 | Correcto en los seis                                                                | Correcto   | Correcto          |
 
 Lo que esto acredita y lo que no:
 
-- En la ejecución 51365580131 los seis destinos pasaron el control completo y generaron su paquete. Es la única evidencia de que el instalador NSIS se llega a construir.
-- En la ejecución 51410663936, las pruebas Rust pasan en Windows x64 (197 correctas) y lo que falla es la medida de arquitectura: `scripts/architecture.sh` no reconoce las rutas con barra invertida y cuenta tres archivos como incumplimiento. Es un fallo del control en Windows, no de una prueba del producto. La medida se ha reescrito después en módulos JavaScript que trabajan con rutas POSIX y leen también la forma en que cargo las escribe en Windows ([decisión 0028](decisions/0028-medida-de-arquitectura-en-modulos.md)); **falta verlo pasar en un ejecutor Windows**. Mientras falle, el paso de empaquetado de Windows no se ejecuta.
-- No se ha investigado la causa del fallo de macOS ARM64 en la ejecución 51397437976; el mismo destino pasó en la anterior y en la siguiente.
-- **Ninguna ejecución ha terminado completamente en verde.**
-- **El ensayo cruzado no ha pasado nunca en Actions.** En las ejecuciones anteriores a 51365580131 se omitía porque algún destino fallaba antes; en esa falló en los seis. Después se cambió la prueba para exigir los seis emisores, y ese cambio no se ha visto pasar todavía. Las parejas emisor → receptor entre sistemas distintos siguen sin acreditar con el código actual.
-- Los paquetes de estas ejecuciones no se conservan como descargas: Actions guarda siete días los informes de construcción y el inventario, no los instaladores.
+- En la ejecución 51365580131 los seis destinos pasaron el control completo y generaron su paquete; la ejecución 52336223356 volvió a pasar los seis destinos y el ensayo cruzado.
+- En la ejecución 51410663936, las pruebas Rust pasan en Windows x64 (197 correctas) y falla la medida de arquitectura: `scripts/architecture.sh` no reconoce las rutas con barra invertida y cuenta tres archivos como incumplimiento. La medida se reescribió después en módulos JavaScript ([decisión 0028](decisions/0028-medida-de-arquitectura-en-modulos.md)); la ejecución 52336223356 pasó los seis destinos con la medida actual.
+- No se investigó la causa del fallo de macOS ARM64 en la ejecución 51397437976; ese destino pasó en ejecuciones posteriores, incluida la 52336223356.
+- La ejecución 52336223356 terminó con sus 26 jobs en verde, incluido el gate cruzado de seis destinos y la construcción de los instaladores. En el primer intento hubo un fallo intermitente al preparar el almacén en Ubuntu ARM y un `ENOTFOUND` al transferir el DMG Intel; el reintento pasó esos controles y publicó la release. Los fallos históricos de la tabla siguen describiendo aquellas ejecuciones.
+- Actions conserva siete días sus informes de construcción e inventario; los instaladores de la ejecución final están disponibles en la release `v0.1.0`.
 
 ## Publicación
 
-- `gh release list` no devuelve ninguna release y el repositorio no tiene etiquetas.
-- El flujo [release.yml](../.github/workflows/release.yml) (publicación por etiqueta `vX.Y.Z` con seis instaladores, el verificador HTML y `SHA256SUMS`) **no se ha ejecutado nunca**; esa validación queda pendiente de la primera etiqueta. La reconstrucción actual sí pasó en dos clones limpios sobre `bba95c1` (`npm run rebuild`, `valid: true`); ya no aplica la incidencia histórica de compilación sobre un clon limpio.
+- El flujo [release.yml](../.github/workflows/release.yml) publicó [`v0.1.0`](https://github.com/seifreed/SealedLines/releases/tag/v0.1.0) en la ejecución [52336223356](https://github.com/seifreed/SealedLines/actions/runs/52336223356), terminada en verde. La release contiene seis instaladores (`.deb` Linux x64/ARM64, `.exe` Windows x64/ARM64 y `.dmg` macOS Intel/Apple Silicon), `sealedlines-verify.html` y `SHA256SUMS`.
+- La descripción publicada explica en castellano para qué sirve SealedLines, por qué usarlo y sus límites de confianza, procedencia, revocación y firma/notarización. La reconstrucción también pasó en dos clones limpios sobre `bba95c1` (`npm run rebuild`, `valid: true`); ya no aplica la incidencia histórica de compilación sobre un clon limpio.
 - Los instaladores no llevan firma de distribución ni notarización. En macOS la receta aplica un sello ad hoc y lo verifica con `codesign`.
 
 ## Rendimiento
