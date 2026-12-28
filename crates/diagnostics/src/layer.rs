@@ -314,6 +314,19 @@ fn render_text(fields: &Map<String, Value>) -> String {
     line
 }
 
+/// El cierre de un span que se desenrolla es un fallo, aunque la operación no
+/// haya podido registrar su resultado antes del pánico.
+fn operation_close_level(fields: &mut Map<String, Value>, panicking: bool) -> Option<Level> {
+    if panicking {
+        fields.insert("outcome".into(), "error".into());
+        Some(Level::ERROR)
+    } else if fields.get("outcome").and_then(Value::as_str) == Some("error") {
+        Some(Level::WARN)
+    } else {
+        None
+    }
+}
+
 impl<S> Layer<S> for DiagnosticsLayer
 where
     S: Subscriber + for<'a> LookupSpan<'a>,
@@ -375,18 +388,14 @@ where
             return;
         }
         let mut fields = data.fields;
-        let failed = fields.get("outcome").and_then(Value::as_str) == Some("error");
+        let close_level = operation_close_level(&mut fields, std::thread::panicking());
         fields.insert("event_name".into(), "operation.completed".into());
         fields.insert("message".into(), "Operación terminada".into());
         let spent = (self.clock)().duration_since(data.started);
         let elapsed = u64::try_from(spent.as_millis()).unwrap_or(u64::MAX);
         fields.insert("duration_ms".into(), elapsed.into());
         fields.entry("outcome").or_insert_with(|| "ok".into());
-        let level = if failed {
-            Level::WARN
-        } else {
-            *span.metadata().level()
-        };
+        let level = close_level.unwrap_or(*span.metadata().level());
         self.emit(level, span.metadata().target(), fields);
     }
 }
@@ -401,5 +410,30 @@ impl Drop for DiagnosticsLayer {
         if dropped > 0 {
             self.notify_suppressed(dropped);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::operation_close_level;
+    use serde_json::{Map, Value};
+    use tracing::Level;
+
+    #[test]
+    fn unwinding_closes_an_unfinished_operation_as_an_error() {
+        let mut fields = Map::new();
+        assert_eq!(operation_close_level(&mut fields, true), Some(Level::ERROR));
+        assert_eq!(fields.get("outcome"), Some(&Value::String("error".into())));
+    }
+
+    #[test]
+    fn a_recorded_error_remains_a_warning_and_success_keeps_its_span_level() {
+        let mut failed = Map::new();
+        failed.insert("outcome".into(), "error".into());
+        assert_eq!(operation_close_level(&mut failed, false), Some(Level::WARN));
+
+        let mut succeeded = Map::new();
+        assert_eq!(operation_close_level(&mut succeeded, false), None);
+        assert!(succeeded.is_empty());
     }
 }

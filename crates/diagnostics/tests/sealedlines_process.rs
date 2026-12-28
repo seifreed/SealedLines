@@ -134,8 +134,7 @@ fn file_is_rotated_with_retention_flushed_on_close_and_a_panic_carries_no_conten
         ..Config::default()
     };
     let guard = init(&config);
-    // El aviso anterior al nuestro: en desarrollo se le sigue llamando, para
-    // que el fallo se vea en la consola; en producción, no.
+    // El hook anterior no debe imprimir el payload del pánico ni en desarrollo.
     static PREVIOUS_HOOK_CALLS: AtomicUsize = AtomicUsize::new(0);
     std::panic::set_hook(Box::new(|_| {
         PREVIOUS_HOOK_CALLS.fetch_add(1, Ordering::Relaxed);
@@ -149,10 +148,7 @@ fn file_is_rotated_with_retention_flushed_on_close_and_a_panic_carries_no_conten
     tracing::trace!(event_name = "oculto", "por debajo del nivel");
     let panicked = std::panic::catch_unwind(|| panic!("{SECRET}"));
     assert!(panicked.is_err());
-    assert_eq!(
-        PREVIOUS_HOOK_CALLS.load(Ordering::Relaxed),
-        usize::from(cfg!(debug_assertions))
-    );
+    assert_eq!(PREVIOUS_HOOK_CALLS.load(Ordering::Relaxed), 0);
     drop(guard); // vacía el búfer del escritor en segundo plano
 
     let current = retained_current_file(&directory).unwrap();

@@ -248,8 +248,7 @@ pub fn init(config: &Config) -> Guard {
 /// Registra los fallos no controlados con su ubicación en el código, sin el
 /// mensaje del pánico: ese texto puede arrastrar datos del usuario.
 pub fn install_panic_hook() {
-    let previous = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
+    std::panic::set_hook(Box::new(|info| {
         // Sin ubicación, el evento sale sin ese campo: no se inventa una.
         let location = info
             .location()
@@ -260,9 +259,6 @@ pub fn install_panic_hook() {
             location = location.as_deref(),
             "Fallo no controlado"
         );
-        if cfg!(debug_assertions) {
-            previous(info);
-        }
     }));
 }
 
