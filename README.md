@@ -35,21 +35,21 @@
 
 ### Características principales
 
-| Característica                 | Descripción                                                                                                                       |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| **Divulgación selectiva**      | La fuente elige qué posiciones de un tramo de hasta 256 entradas puede leer el receptor                                           |
-| **Consentimiento por pasos**   | Cada ampliación se revisa antes de autorizarla: lo nuevo, lo ya compartido y lo privado                                           |
-| **Recibo conservado**          | Una ampliación válida mantiene literalmente el recibo inicial; nunca se emite uno nuevo                                           |
-| **Verificación de firmas**     | El visor comprueba la firma exterior y la interior con bibliotecas JOSE y SD-JWT                                                  |
-| **Almacenes cifrados**         | Fuente y visor guardan su estado en almacenes SQLCipher independientes                                                            |
-| **Pánico y coacción**          | Borra los almacenes sin frase; una frase de coacción los destruye y abre uno vacío. Borrado razonable, no forense                 |
-| **Sin red en ejecución**       | Sin cuentas, telemetría ni sincronización; el intercambio es manual, por archivos o por códigos en pantalla                       |
-| **Intercambio sin archivos**   | Entrega, petición y ampliación pasan como códigos QR de una pantalla a la cámara de otro equipo, con la misma verificación        |
-| **Diagnóstico sin exposición** | Registro local estructurado que nunca contiene mensajes, rutas ni identificadores; sin archivo salvo petición expresa             |
-| **Verificador independiente**  | SealedLines Verify comprueba los archivos con Node, sin Tauri ni Rust                                                             |
-| **Compilación reproducible**   | Dos clones limpios se comparan; MSVC fija fecha y ruta PDB; resultados por plataforma en [REPRODUCIBILITY.md](REPRODUCIBILITY.md) |
-| **Verificador para Android**   | Aplicación Android que solo verifica una entrega, por archivo o por códigos, con el mismo núcleo Rust y sin permiso de red        |
-| **Verificador para iPhone**    | La misma aplicación para iOS. Se compila sin firmar: cada persona la instala con su equipo de desarrollo de Apple                 |
+| Característica                 | Descripción                                                                                                                         |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| **Divulgación selectiva**      | La fuente elige qué posiciones de un tramo de hasta 256 entradas puede leer el receptor                                             |
+| **Consentimiento por pasos**   | Cada ampliación se revisa antes de autorizarla: lo nuevo, lo ya compartido y lo privado                                             |
+| **Recibo conservado**          | Una ampliación válida mantiene literalmente el recibo inicial; nunca se emite uno nuevo                                             |
+| **Verificación de firmas**     | El visor comprueba la firma exterior y la interior con bibliotecas JOSE y SD-JWT                                                    |
+| **Almacenes cifrados**         | Fuente y visor guardan su estado en almacenes SQLCipher independientes                                                              |
+| **Pánico y coacción**          | Borra los almacenes sin frase; una frase de coacción los destruye y abre uno vacío. Borrado razonable, no forense                   |
+| **Sin red en ejecución**       | Sin cuentas, telemetría ni sincronización; el intercambio es manual, por archivos o por códigos en pantalla                         |
+| **Intercambio sin archivos**   | Entrega, petición y ampliación pasan como códigos QR de una pantalla a la cámara de otro equipo, con la misma verificación          |
+| **Diagnóstico sin exposición** | Registro local estructurado que nunca contiene mensajes, rutas ni identificadores; sin archivo salvo petición expresa               |
+| **Verificador independiente**  | SealedLines Verify comprueba los archivos con Node, sin Tauri ni Rust                                                               |
+| **Compilación reproducible**   | Dos clones limpios se comparan en una ruta fija; MSVC fija fecha y ruta PDB; resultados en [REPRODUCIBILITY.md](REPRODUCIBILITY.md) |
+| **Verificador para Android**   | Aplicación Android que solo verifica una entrega, por archivo o por códigos, con el mismo núcleo Rust y sin permiso de red          |
+| **Verificador para iPhone**    | La misma aplicación para iOS. Se compila sin firmar: cada persona la instala con su equipo de desarrollo de Apple                   |
 
 ### Componentes
 
@@ -169,7 +169,7 @@ Utiliza material ficticio mientras se cierran las verificaciones pendientes.
 | macOS ARM64           | Control completo en local y en la integración continua; paquete `app`                                                         | Repetir el recorrido manual con el código actual, cámara real, firma de distribución y notarización                                |
 | macOS Intel           | Control completo y paquete `app` en la integración continua                                                                   | Abrir y usar la aplicación                                                                                                         |
 | GNU/Linux x64 y ARM64 | Control completo y paquete `deb` en la integración continua (Ubuntu)                                                          | Instalación en un escritorio, portales, sesión y cámara reales                                                                     |
-| Windows x64 y ARM64   | Checks y NSIS pasaron; `/Brepro` no igualó los ejecutables; se añade ruta PDB estable y queda pendiente la repetición         | Repetir reconstrucciones con `/PDBALTPATH`; instalar y ejecutar ambos modos                                                        |
+| Windows x64 y ARM64   | Checks y NSIS pasaron; `/Brepro` y `/PDBALTPATH` no igualaron los ejecutables; se prueba checkout secuencial en ruta fija     | Repetir reconstrucciones; instalar y ejecutar ambos modos                                                                          |
 | Android 10+           | APK de depuración; 89 pruebas instrumentadas y lectura de archivo y códigos en emulador Android API 35                        | Teléfono y cámara reales, TalkBack, firma de distribución                                                                          |
 | iOS 17+               | Compilación sin firmar; el menú de idioma accesible compila para simulador, pero sus pruebas instrumentadas siguen pendientes | Ejecutar pruebas en simulador; iPhone y cámara reales, «Compartir» desde otras aplicaciones, VoiceOver, firma con un equipo propio |
 

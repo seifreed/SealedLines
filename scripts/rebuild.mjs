@@ -131,9 +131,9 @@ const recipe = (job, path) => [
 /**
  * @param {Job} job
  * @param {string} name
+ * @param {string} path
  */
-function build(job, name) {
-  const path = join(job.workspace, name);
+function build(job, name, path) {
   const env = cloneEnvironment(path);
   for (const { step, command, args, cwd = path } of recipe(job, path)) {
     const child = run(command, args, { cwd, env, stdio: "inherit" });
@@ -206,12 +206,13 @@ function checkReport(report, job) {
 /**
  * @param {Job} job
  * @param {string} name
+ * @param {string} path
  */
-async function collectEvidence(job, name) {
+async function collectEvidence(job, name, path) {
   /** @type {BuildReport | undefined} */
   let report;
   try {
-    const loaded = await readReport(join(job.workspace, name));
+    const loaded = await readReport(path);
     await writeFile(`artifacts/rebuild-${name}.json`, formatJson(loaded));
     report = loaded;
     checkReport(report, job);
@@ -229,10 +230,16 @@ async function collectEvidence(job, name) {
  * @returns {Promise<{ attempt: Attempt, report: BuildReport | undefined }>}
  */
 async function attemptBuild(job, name) {
-  const failure = build(job, name);
-  const { report, ...evidence } = await collectEvidence(job, name);
-  const status = failure ? "failed" : "completed";
-  return { attempt: { name, status, ...failure, ...evidence }, report };
+  const path = join(job.workspace, "candidate");
+  await rm(path, { recursive: true, force: true });
+  try {
+    const failure = build(job, name, path);
+    const { report, ...evidence } = await collectEvidence(job, name, path);
+    const status = failure ? "failed" : "completed";
+    return { attempt: { name, status, ...failure, ...evidence }, report };
+  } finally {
+    await rm(path, { recursive: true, force: true });
+  }
 }
 
 /**

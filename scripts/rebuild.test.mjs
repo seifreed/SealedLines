@@ -51,15 +51,21 @@ const run = ([command, ...args], env = {}) =>
     encoding: "utf8",
   });
 /** Ejecuta la receta con el sustituto de `package.mjs` en el modo indicado. */
-const rebuild = (/** @type {string} */ mode) =>
-  run([process.execPath, "scripts/rebuild.mjs"], {
+const rebuild = async (/** @type {string} */ mode) => {
+  const marker = join(temporary, "attempt");
+  await writeFile(marker, "0");
+  const result = run([process.execPath, "scripts/rebuild.mjs"], {
     ...TEMPORARY,
     npm_execpath: join(root, "npm-fixture.mjs"),
     CARGO_TARGET_DIR: join(root, "target-heredado"),
     SEALEDLINES_REVISION: "revisión heredada incorrecta",
     SL_REBUILD_TEST_REVISION: revision,
     SL_REBUILD_TEST: mode,
+    SL_REBUILD_TEST_ATTEMPT_FILE: marker,
   });
+  await rm(marker, { force: true });
+  return result;
+};
 /** Revisión del repositorio de ensayo, que cada informe debe citar. */
 let revision = "";
 before(async () => {
@@ -78,11 +84,11 @@ before(async () => {
   await writeFile(
     join(root, "scripts/package.mjs"),
     `
- import {mkdir,writeFile} from 'node:fs/promises';
+ import {mkdir,readFile,writeFile} from 'node:fs/promises';
  import {spawnSync} from 'node:child_process';
- import {basename,dirname} from 'node:path';
  const rev=spawnSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).stdout.trim();
- const b=basename(process.cwd()) === 'B', mode=process.env.SL_REBUILD_TEST;
+ const marker=process.env.SL_REBUILD_TEST_ATTEMPT_FILE, count=Number(await readFile(marker,'utf8')), b=count>0, mode=process.env.SL_REBUILD_TEST;
+ await writeFile(marker,String(count+1));
  if(b && mode==='absent') process.exit(0);
  await mkdir('artifacts',{recursive:true});
  await writeFile('artifacts/build.json',JSON.stringify({revision:mode==='revision'?'0'.repeat(40):rev,revisionAtEnd:rev,dirty:false,sourceChangedDuringBuild:false,platform:process.platform+'-'+process.arch,executable:{sha256:(b && mode==='different'?'b':'a').repeat(64)},web:[{path:'index.html',sha256:'c'.repeat(64)}],testTarget:process.env.CARGO_TARGET_DIR,testInheritedRevision:process.env.SEALEDLINES_REVISION??null}));
@@ -126,7 +132,7 @@ const TITLES = {
 
 for (const mode of MODES)
   test(`reconstrucción: ${TITLES[mode]}`, async () => {
-    const p = rebuild(mode);
+    const p = await rebuild(mode);
     assert.equal(p.status, mode === "good" ? 0 : 1, p.stderr);
     const report = JSON.parse(
       await readFile(join(root, "artifacts/rebuild.json"), "utf8"),
@@ -162,13 +168,13 @@ for (const mode of MODES)
       await readFile(join(root, "artifacts/rebuild-A.json"), "utf8"),
     );
     assert.equal(a.testInheritedRevision, null);
-    assert.equal(a.testTarget.endsWith(join("A", "target")), true);
+    assert.equal(a.testTarget.endsWith(join("candidate", "target")), true);
     if (mode !== "absent") {
       const b = JSON.parse(
         await readFile(join(root, "artifacts/rebuild-B.json"), "utf8"),
       );
-      assert.notEqual(a.testTarget, b.testTarget);
-      assert.equal(b.testTarget.endsWith(join("B", "target")), true);
+      assert.equal(a.testTarget, b.testTarget);
+      assert.equal(b.testTarget.endsWith(join("candidate", "target")), true);
     }
     if (mode === "absent")
       await assert.rejects(readFile(join(root, "artifacts/rebuild-B.json")));
@@ -182,7 +188,7 @@ test("reconstrucción: si algo lanza a medias, el temporal tampoco queda", async
   await rm(summary, { force: true });
   await mkdir(summary, { recursive: true });
   try {
-    const p = rebuild("good");
+    const p = await rebuild("good");
     assert.notEqual(p.status, 0);
     assert.match(p.stderr, /EISDIR|EPERM|EACCES/);
     assert.deepEqual(await readdir(temporary), []);

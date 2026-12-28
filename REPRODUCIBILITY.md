@@ -23,11 +23,11 @@ npm ci
 npm run rebuild
 ```
 
-`rebuild` clona dos veces la revisión actual en directorios temporales independientes, instala las dependencias en cada uno, compila sin compartir `node_modules` ni salidas de Cargo y compara las huellas SHA-256 del ejecutable previo al empaquetado y de cada recurso web. Solo comparte la caché de descargas de Cargo. Escribe `artifacts/rebuild-A.json`, `artifacts/rebuild-B.json` y el resumen `artifacts/rebuild.json`, con los campos `executableEqual`, `webEqual` y `valid`.
+`rebuild` clona dos veces, en secuencia, la revisión actual en una misma ruta temporal fija. Elimina por completo el checkout entre intentos y reinstala las dependencias y salidas de Cargo; solo comparte la caché de descargas de Cargo. Así cada compilación empieza limpia y las rutas absolutas del enlazador son idénticas. Compara las huellas SHA-256 del ejecutable previo al empaquetado y de cada recurso web. Escribe `artifacts/rebuild-A.json`, `artifacts/rebuild-B.json` y el resumen `artifacts/rebuild.json`, con los campos `executableEqual`, `webEqual` y `valid`.
 
 Qué hace repetible la compilación: resolución de dependencias bloqueada (`Cargo.lock`, `package-lock.json`, `--locked`), toolchain fijado (`rust-toolchain.toml`, `.node-version`), zona horaria UTC, fecha tomada del commit (`SOURCE_DATE_EPOCH`) y remapeo de rutas de Rust para que el directorio de trabajo no entre en el binario.
 
-En Windows MSVC la receta pasa `/Brepro` para fijar los datos del PE y `/PDBALTPATH:%_PDB%` para quitar la ruta local del PDB que el enlazador guarda en el ejecutable. El dispatch `52205032542` encontró que los ejecutables aún difieren con `/Brepro`, tanto en x64 como en ARM; ambos informes tienen el mismo commit, árbol limpio y recursos web iguales. Se añadió `/PDBALTPATH` y queda pendiente repetir la reconstrucción.
+En Windows MSVC la receta pasa `/Brepro` para fijar los datos del PE y `/PDBALTPATH:%_PDB%` para quitar la ruta local del PDB que el enlazador guarda en el ejecutable. Los dispatch `52205032542` y `52219964103` encontraron ejecutables distintos en x64 y ARM con ambas banderas, aunque cada par de informes tiene el mismo commit, árbol limpio y recursos web iguales. La receta ahora reconstruye ambos intentos desde la misma ruta limpia para evitar que la ruta de trabajo influya en MSVC; esta corrección queda pendiente de un dispatch.
 
 `npm run package` genera el paquete del sistema y `artifacts/build.json`, con la revisión, las herramientas y las huellas del ejecutable, los recursos web y los paquetes. Es un informe local sin firma: sirve para comparar, no acredita procedencia.
 
@@ -48,7 +48,7 @@ No se publican aquí las huellas de esa ejecución: corresponden a una revisión
 ## Integración continua
 
 - En cada subida, [check.yml](.github/workflows/check.yml) compila y empaqueta en los seis ejecutores (Ubuntu, Windows y macOS, x64 y ARM64) y conserva siete días `build.json`, el inventario CycloneDX y el informe de licencias de cada uno. No conserva los instaladores. Estado de esas ejecuciones: [docs/RESULTADOS.md](docs/RESULTADOS.md#integración-continua).
-- El paso «Dos reconstrucciones de la revisión candidata» (`npm run rebuild`) se ejecuta al lanzar el flujo a mano (`workflow_dispatch`). La ejecución `52205032542` sobre `2514f31b` pasó en Linux x64/ARM64 y macOS ARM64. Windows x64/ARM fallaron con `/Brepro`: hashes distintos, fuentes limpias y recursos web idénticos. Se añade `/PDBALTPATH:%_PDB%`; queda pendiente repetir el dispatch.
+- El paso «Dos reconstrucciones de la revisión candidata» (`npm run rebuild`) se ejecuta al lanzar el flujo a mano (`workflow_dispatch`). La ejecución `52219964103` sobre `6f5303bc` pasó en Linux x64/ARM64 y macOS ARM64. Windows x64/ARM fallaron con `/Brepro` y `/PDBALTPATH:%_PDB%`: hashes distintos, fuentes limpias y recursos web idénticos. Los dos intentos ahora usan una misma ruta de checkout, limpiada entre builds; queda pendiente repetir el dispatch.
 - [release.yml](.github/workflows/release.yml) publica los instaladores de los seis destinos con `SHA256SUMS` al subir una etiqueta `vX.Y.Z`. **No se ha ejecutado nunca**; no se afirma que la publicación funcione, ni que haya firma o notarización disponibles.
 
 ## Cómo se comprobará una descarga
