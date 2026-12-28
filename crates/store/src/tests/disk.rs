@@ -35,8 +35,6 @@ fn source() -> SourceCase {
     )
     .unwrap()
 }
-// --- Registro de diagnóstico ---
-
 use sealedlines_diagnostics::testing::{capture as capture_all, named};
 use serde_json::Value;
 

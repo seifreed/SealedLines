@@ -62,8 +62,6 @@ fn viewer_vault(path: &Path) -> (ViewerVault, ViewerCase) {
 fn stored_comparison(vault: &ViewerVault, id: &str) -> Comparison {
     vault.load_viewer(id).unwrap().comparison()
 }
-// --- Registro de diagnóstico ---
-
 use sealedlines_diagnostics::testing::{capture as capture_all, named};
 use serde_json::Value;
 
