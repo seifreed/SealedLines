@@ -1,5 +1,3 @@
-// Textos de la carcasa: cabecera, pie, cubierta, avisos y piezas compartidas.
-
 export const app = {
   /** Marca: la segunda mitad lleva otro color. No se traduce. */
   brand: "Sealed<accent>Lines</accent>",

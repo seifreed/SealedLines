@@ -1,4 +1,3 @@
-// Pantallas de entrada en valenciano: inicio, almacén, expedientes y ejemplo.
 import type { Catalog } from "../messages";
 
 export const home: Catalog["home"] = {

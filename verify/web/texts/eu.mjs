@@ -1,5 +1,3 @@
-// Euskera. Mismas claves que el castellano (`es.mjs`) y la terminología de `ui/src/i18n/eu/`.
-
 /** @import { Texts } from "./es.mjs" */
 
 /** @type {Texts} */

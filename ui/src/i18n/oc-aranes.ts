@@ -1,4 +1,3 @@
-// Catálogo de textos en aranés. Tiene exactamente las claves de `es`.
 import type { Catalog } from "./messages";
 import { caseFile, preview } from "./oc-aranes/case";
 import { core } from "./oc-aranes/core";

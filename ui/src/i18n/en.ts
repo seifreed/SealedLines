@@ -1,4 +1,3 @@
-// Catálogo de textos en inglés. Tiene exactamente las claves de `es`.
 import type { Catalog } from "./messages";
 import { caseFile, preview } from "./en/case";
 import { core } from "./en/core";

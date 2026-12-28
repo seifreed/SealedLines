@@ -1,5 +1,3 @@
-// Catálogo de textos en castellano: el idioma de referencia. Cualquier otro
-// idioma registrado en `catalog.ts` debe tener exactamente estas claves.
 import { caseFile, preview } from "./es/case";
 import { core } from "./es/core";
 import { codes, scan } from "./es/exchange";

@@ -1,5 +1,3 @@
-// Textos de los diálogos de protección: borrado de pánico y frase de coacción.
-
 export const panic = {
   title: "Borrado de pánico",
   scope:

@@ -1,4 +1,3 @@
-// Catálogo de textos en gallego. Tiene exactamente las claves de `es`.
 import type { Catalog } from "./messages";
 import { caseFile, preview } from "./gl/case";
 import { core } from "./gl/core";

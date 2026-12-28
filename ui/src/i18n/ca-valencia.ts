@@ -1,4 +1,3 @@
-// Catálogo de textos en valenciano. Tiene exactamente las claves de `es`.
 import type { Catalog } from "./messages";
 import { caseFile, preview } from "./ca-valencia/case";
 import { core } from "./ca-valencia/core";

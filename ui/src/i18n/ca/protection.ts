@@ -1,4 +1,3 @@
-// Diálogos de protección en catalán: borrado de pánico y frase de coacción.
 import type { Catalog } from "../messages";
 
 export const panic: Catalog["panic"] = {

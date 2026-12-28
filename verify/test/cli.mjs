@@ -1,4 +1,3 @@
-// Interfaz de línea de órdenes: salida, códigos de salida y escape para terminal.
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { test } from "node:test";

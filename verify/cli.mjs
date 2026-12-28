@@ -1,4 +1,3 @@
-// Adaptador de Node: línea de órdenes del verificador.
 import { diagnosis } from "./errors.mjs";
 import { readChainFiles } from "./files.mjs";
 import { readInput } from "./input.mjs";

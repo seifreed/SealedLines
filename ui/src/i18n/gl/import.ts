@@ -1,4 +1,3 @@
-// Importación en gallego: ayuda de lectura, revisión, tramo y borrador.
 import type { Catalog } from "../messages";
 
 export const importHelp: Catalog["importHelp"] = {

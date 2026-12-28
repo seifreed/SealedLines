@@ -1,5 +1,3 @@
-// Textos del intercambio sin archivos: códigos en pantalla y lectura con cámara.
-
 export const codes = {
   empty: "No hay códigos que mostrar.",
   kinds: {

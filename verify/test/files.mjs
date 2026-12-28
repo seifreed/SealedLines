@@ -1,4 +1,3 @@
-// Lectura de los archivos de una cadena: una sola regla para la línea de órdenes y la página.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { VerifyError } from "../errors.mjs";

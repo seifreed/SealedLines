@@ -4,7 +4,6 @@ import type { Comparison } from "../../ipc/types";
 import type { Send } from "../../state/useController";
 import type { Form } from "../../state/useForms";
 
-/** Cotejo del identificador: su resultado, siempre visible, y cómo repetirlo. */
 export function ComparisonPanel({
   comparison,
   paused,

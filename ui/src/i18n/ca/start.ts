@@ -1,4 +1,3 @@
-// Pantallas de entrada en catalán: inicio, almacén, expedientes y ejemplo.
 import type { Catalog } from "../messages";
 
 export const home: Catalog["home"] = {

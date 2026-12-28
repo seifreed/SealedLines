@@ -1,4 +1,3 @@
-// Catálogo de textos en catalán. Tiene exactamente las claves de `es`.
 import type { Catalog } from "./messages";
 import { caseFile, preview } from "./ca/case";
 import { core } from "./ca/core";

@@ -8,10 +8,7 @@ const SCOPE =
   "Coherencia con el tramo firmado. No acredita autoría, identidad humana, origen ni chat completo. El par petición/respuesta se audita sin importarlo como estado local del visor.";
 const PADDING_NOTICE =
   "Formato 2: el número de posiciones es un cubo fijo y una posición privada puede ser relleno sin mensaje. No indica cuántos mensajes tiene el tramo.";
-/**
- * Cómo se escribe cada cotejo en el informe.
- * @type {Readonly<Record<Comparison, string>>}
- */
+/** @type {Readonly<Record<Comparison, string>>} */
 const COMPARISONS = {
   pending: "pendiente",
   matched: "identificador coincidente",

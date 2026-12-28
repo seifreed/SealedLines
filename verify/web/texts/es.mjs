@@ -1,5 +1,3 @@
-// Castellano: idioma de referencia de la página. Los demás catálogos tienen estas mismas claves.
-
 /** @import { ErrorCode } from "../../errors.mjs" */
 
 const es = {

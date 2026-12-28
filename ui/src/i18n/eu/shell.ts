@@ -1,4 +1,3 @@
-// Carcasa en euskera: cabecera, pie, cubierta, avisos y piezas compartidas.
 import type { Catalog } from "../messages";
 
 export const app: Catalog["app"] = {

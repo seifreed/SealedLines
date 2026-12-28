@@ -1,4 +1,3 @@
-// Vistas del resultado: veredicto, datos del recibo, mensajes, huecos y avisos. Son funciones de
 // lo que reciben: no guardan estado ni lo leen del DOM.
 import { isVerdict } from "../errors.mjs";
 import { shownParts } from "./dom.mjs";

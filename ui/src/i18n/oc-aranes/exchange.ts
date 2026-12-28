@@ -1,4 +1,3 @@
-// Intercambio sin archivos en aranés: códigos en pantalla y lectura con cámara.
 import type { Catalog } from "../messages";
 
 export const codes: Catalog["codes"] = {

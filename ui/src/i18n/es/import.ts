@@ -1,5 +1,3 @@
-// Textos de la importación: ayuda de lectura, revisión, tramo y borrador.
-
 export const importHelp = {
   title: "No hemos podido leer este archivo",
   /** Qué ha pasado, dicho sin jerga, para cada motivo que da el núcleo. */

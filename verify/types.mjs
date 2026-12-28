@@ -1,4 +1,3 @@
-// Tipos de datos del verificador. Describen valores que ya han pasado su contrato de `schemas/`;
 // este módulo no contiene código.
 
 /**

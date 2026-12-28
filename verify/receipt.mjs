@@ -13,7 +13,6 @@ import {
 const SEPARATOR = "~";
 
 /**
- * Separa la presentación SD-JWT en el recibo firmado y sus revelaciones codificadas.
  * @param {string} presentation
  * @returns {{ receipt: string, disclosures: string[] }}
  */
@@ -30,7 +29,6 @@ export function splitPresentation(presentation) {
 }
 
 /**
- * Nombres de las declaraciones de posición de un recibo de `count` posiciones: `m001`, `m002`, …
  * @param {number} count
  * @returns {PositionName[]}
  */

@@ -1,5 +1,3 @@
-// Aranés. Mismas claves que el castellano (`es.mjs`) y la terminología de `ui/src/i18n/oc-aranes/`.
-
 /** @import { Texts } from "./es.mjs" */
 
 /** @type {Texts} */

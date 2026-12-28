@@ -1,5 +1,3 @@
-// Textos de lo que dice el núcleo, en catalán. Cada entrada es la de la clave
-// que el núcleo envía; los huecos `{nombre}` son los datos de esa clave.
 import type { Catalog } from "../messages";
 
 const notices: Catalog["core"]["notices"] = {

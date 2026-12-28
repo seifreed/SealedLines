@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { useMessages } from "../i18n/I18nProvider";
 import { Modal } from "./Modal";
 
-/** Confirmación explícita de una acción, con la variante de códigos si existe. */
 export function ConfirmDialog({
   title,
   children,

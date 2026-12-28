@@ -1,4 +1,3 @@
-// Expediente y revisión previa a una salida, en aranés.
 import type { Catalog } from "../messages";
 
 export const caseFile: Catalog["caseFile"] = {

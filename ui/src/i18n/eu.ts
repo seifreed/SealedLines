@@ -1,4 +1,3 @@
-// Catálogo de textos en euskera. Tiene exactamente las claves de `es`.
 import type { Catalog } from "./messages";
 import { caseFile, preview } from "./eu/case";
 import { core } from "./eu/core";

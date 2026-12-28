@@ -1,5 +1,3 @@
-// Textos de las pantallas de entrada: inicio, almacén, expedientes y ejemplo.
-
 export const home = {
   eyebrow: "Privacidad, posición a posición",
   title: "Da el contexto.{break}Conserva tu intimidad.",

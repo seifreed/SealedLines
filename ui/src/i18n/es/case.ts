@@ -1,5 +1,3 @@
-// Textos del expediente y de la revisión previa a una salida.
-
 export const caseFile = {
   eyebrow: {
     source: "Solo tú · expediente de fuente",

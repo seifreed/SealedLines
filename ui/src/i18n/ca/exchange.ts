@@ -1,4 +1,3 @@
-// Intercambio sin archivos en catalán: códigos en pantalla y lectura con cámara.
 import type { Catalog } from "../messages";
 
 export const codes: Catalog["codes"] = {
