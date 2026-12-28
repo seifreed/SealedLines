@@ -41,7 +41,21 @@ Las auditorías npm dieron cero vulnerabilidades; `cargo audit` dio cero vulnera
 | `npm run package -- --bundles app` | Pasó; app de 25,82 MiB, sello ad hoc completo verificado. La notarización se omitió por falta de credenciales. |
 | `npm run package -- --bundles app,dmg` | La `.app` se generó, pero el DMG falló dos veces porque el `bundle_dmg.sh` de Tauri no pudo desmontar su imagen temporal (`hdiutil: Resource busy`). El volumen sobrante se identificó por ruta y se expulsó. |
 
-El DMG y las pruebas instrumentadas Android siguen pendientes de repetir en un host donde el montaje de imágenes funcione y haya emulador/dispositivo. Los paquetes `deb` y `nsis` no se ejecutaron contra esta revisión: no se pueden construir nativamente en este Mac y dependen de una ejecución Linux/Windows de CI.
+El DMG y las pruebas instrumentadas Android siguen pendientes de repetir en un host donde el montaje de imágenes funcione y haya emulador/dispositivo. NSIS no se construyó localmente: requiere Windows; el lint cruzado no equivale a generar ni instalar ese paquete.
+
+### Opciones adicionales · 28 de diciembre de 2026
+
+| Opción | Resultado |
+| --- | --- |
+| `sh scripts/linux-container.sh` | Pasó en Ubuntu 26.04 ARM64: pruebas funcionales, Clippy, build release, interop v1/v2 y paquete `.deb` de 11,69 MiB. El paquete se verificó con `dpkg-deb`; el contenedor se ejecutó sin privilegios durante las etapas de producto y sin red en la comprobación de lectura instalada. |
+| `npm run rebuild` | Pasó en macOS ARM64 sobre `bba95c1`: dos clones limpios, ejecutable y los tres recursos web iguales; informe `valid: true` en `artifacts/rebuild.json`. No compara instaladores. |
+| `sh scripts/windows-lint.sh` | Pasó el chequeo Rust cruzado para Windows GNU x64, incluidos todos los crates del workspace. No construye ni instala el `.exe`/NSIS. |
+| `sh scripts/shellcheck.sh` | Pasó ShellCheck 0.12.0: scripts del proyecto y diez pasos `run` de las acciones compuestas, sin avisos. |
+| `npm run versions`, `npm run contracts` | Pasaron: 0.1.0 coherente en 16 archivos y 49 contratos congelados coincidentes. |
+| `npm run outdated` | Pasó: sin dependencias npm con versión publicada más nueva; tres retenciones de lint/tipos tienen motivo en la decisión 0016. |
+| `npm run sbom` | Pasó validación NTIA sin incumplimientos y calidad estándar 95,5/100 (grado A). |
+
+El contenedor Linux no verifica instalación ni recorrido en un escritorio. Los hashes de la reconstrucción cambian con el siguiente commit y no son una firma de procedencia.
 
 ## Compilación de Verify para iOS
 

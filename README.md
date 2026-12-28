@@ -221,7 +221,7 @@ sh scripts/check.sh
 
 Incluye formato, tipos, pruebas, Clippy, compilación con dependencias bloqueadas, intercambio, contraste, `cargo audit`, `cargo machete` y auditorías npm.
 
-El control completo pasó en macOS ARM64 el 28 de diciembre de 2026: 485 pruebas de interfaz, 328 de scripts, 80 del núcleo Verify y 58 de Verify HTML, además de Rust, Clippy e interoperabilidad. También pasaron los dos modos de compilación iOS, Android Lint y sus 399 pruebas JVM, y los paquetes macOS `app` y `--no-bundle`. `cargo audit` no encontró vulnerabilidades; avisó que `field-offset 0.3.7` está yanked. La matriz por opción, incluido lo que este equipo no pudo ejecutar, está en [RESULTADOS](docs/RESULTADOS.md).
+El control completo pasó en macOS ARM64 el 28 de diciembre de 2026: 485 pruebas de interfaz, 328 de scripts, 80 del núcleo Verify y 58 de Verify HTML, además de Rust, Clippy e interoperabilidad. También pasaron los dos modos de compilación iOS, Android Lint y sus 399 pruebas JVM, el paquete macOS `.app`, el `.deb` en Ubuntu ARM64 y dos reconstrucciones reproducibles macOS con hashes iguales. Windows GNU cruzado pasó lint. `cargo audit` no encontró vulnerabilidades; avisó que `field-offset 0.3.7` está yanked. El DMG no se pudo generar por un fallo de desmontaje de `hdiutil`; tampoco se ejecutaron pruebas Android instrumentadas en este Mac por falta de emulador/dispositivo. La matriz por opción y los límites están en [RESULTADOS](docs/RESULTADOS.md).
 
 1. Haz un fork del repositorio
 2. Crea una rama (`git checkout -b feature/tu-cambio`)
