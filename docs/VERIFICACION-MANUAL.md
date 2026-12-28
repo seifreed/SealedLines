@@ -1,14 +1,14 @@
 # Verificación manual de uso real
 
-Lista de comprobación para una persona delante de un equipo con Windows, GNU/Linux o macOS, en la sección 10, de un iPhone, y en la 11, de un teléfono Android. Cubre lo que la integración continua no puede ver: la CI compila, prueba y empaqueta, pero no abre la ventana, no usa una cámara y no instala el paquete en un escritorio.
+Lista para comprobar la aplicación en Windows, GNU/Linux y macOS (secciones 1–9), en un iPhone (sección 10) y en un teléfono Android (sección 11). La integración continua compila, prueba y empaqueta, pero no abre la ventana, no usa una cámara ni instala el paquete en un escritorio.
 
-**Este documento no contiene resultados.** Ejecuciones registradas hasta hoy: ninguna. Cada ejecución se añade al final copiando la hoja de registro. Una casilla solo se marca si se ha visto en pantalla en esa ejecución; lo que no se pudo probar se anota como «no probado», con el motivo.
+**No hay ejecuciones registradas.** Añade cada una al final con su hoja completa. Marca una casilla solo después de comprobarla en pantalla; si no puedes probarla, anota «no probado» y el motivo.
 
-Usa solo material ficticio: la conversación de `examples/whatsapp/android.txt` (tres mensajes y un aviso del sistema) y frases inventadas para la prueba. Para el intercambio hacen falta dos equipos, o dos cuentas de usuario; para el intercambio por códigos, dos equipos y una cámara.
+Usa solo material ficticio: la conversación de `examples/whatsapp/android.txt` (tres mensajes y un aviso del sistema) y frases inventadas. Para intercambiar archivos hacen falta dos equipos o dos cuentas de usuario; para probar los códigos, dos equipos y una cámara.
 
 ## Hoja de registro
 
-Una por equipo y ejecución.
+Completa una hoja por equipo y ejecución.
 
 ```text
 Fecha:
