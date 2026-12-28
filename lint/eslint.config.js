@@ -33,11 +33,17 @@ import {
 const root = fileURLToPath(new URL("..", import.meta.url));
 const UI = ["ui/src/**/*.{ts,tsx}", "vite.config.ts"];
 const TESTS = ["ui/src/**/*.test.{ts,tsx}", "ui/src/test/**"];
-const SCRIPTS = ["verify/**/*.mjs", "scripts/**/*.mjs", "lint/**/*.{js,mjs}"];
+const SCRIPTS = [
+  "verify/**/*.mjs",
+  "scripts/**/*.mjs",
+  "shared/**/*.mjs",
+  "lint/**/*.{js,mjs}",
+];
 const SCRIPT_TESTS = [
   "verify/**/*.test.mjs",
   "verify/test/**",
   "scripts/**/*.test.mjs",
+  "shared/**/*.test.mjs",
 ];
 
 const limits = {

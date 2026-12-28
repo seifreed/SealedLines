@@ -7,6 +7,7 @@
 // posición) se escribe sin separar, con `String` o `pos`. La cantidad de un
 // plural, `{count}`, la escribe `plural` con `integer`.
 import { listFor } from "./list";
+import { fill as fillMarkers } from "../../../shared/locales.mjs";
 import type { Locale } from "./locales";
 import type { Plural, Template } from "./messages";
 import { numbersFor } from "./number";
@@ -15,14 +16,12 @@ import { pluralFor } from "./plural";
 /** Dato que rellena un hueco: texto ya escrito, nunca un número suelto. */
 export type Value = string;
 
-const HOLE = /\{(\w+)\}/g;
-
-/** Rellena los huecos de un texto; uno sin dato se deja como está. */
+/** Rellena los huecos; el catálogo solo admite texto ya escrito. */
 export function fill(
   template: string,
   values: Readonly<Record<string, Value>>,
 ): string {
-  return template.replace(HOLE, (hole, name: string) => values[name] ?? hole);
+  return fillMarkers(template, values);
 }
 
 /** Lo que un idioma hace con los datos del catálogo. */

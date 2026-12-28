@@ -5,7 +5,6 @@ import userEvent from "@testing-library/user-event";
 import { App } from "../App";
 import { CATALOGS, LOCALES, LOCALE_NAMES, type Locale } from "../i18n/catalog";
 import { I18nProvider } from "../i18n/I18nProvider";
-import { detectLocale, toLocale } from "../i18n/locales";
 import {
   casesOf,
   core,
@@ -228,25 +227,6 @@ it("idioma: las advertencias del importador se traducen; lo que escribió la per
   // Una etiqueta de la persona se enseña tal cual, se parezca a lo que se parezca.
   screen.getByText("Recibo de marzo…");
   screen.getByText("Elige un modo");
-});
-
-it("idioma: el inicial sale de las preferencias del sistema y, si ninguna sirve, es el castellano", () => {
-  expect(detectLocale(["en-US", "es"])).toBe("en");
-  expect(detectLocale(["fr-FR", "gl-ES", "en"])).toBe("gl");
-  expect(detectLocale(["ca-ES"])).toBe("ca");
-  expect(detectLocale(["ca-ES-valencia"])).toBe("ca-valencia");
-  expect(detectLocale(["ca-valencia"])).toBe("ca-valencia");
-  // «valencia» solo es una variante del catalán: en otra lengua no dice nada.
-  expect(detectLocale(["es-valencia"])).toBe("es");
-  expect(detectLocale(["fr-valencia", "gl"])).toBe("gl");
-  expect(detectLocale(["oc"])).toBe("oc-aranes");
-  expect(detectLocale(["oc-ES-aranes"])).toBe("oc-aranes");
-  expect(detectLocale(["EU"])).toBe("eu");
-  expect(detectLocale(["es-419"])).toBe("es");
-  expect(detectLocale(["fr", "de-DE", ""])).toBe("es");
-  expect(detectLocale([])).toBe("es");
-  expect(toLocale("gl")).toBe("gl");
-  expect(toLocale("fr")).toBeUndefined();
 });
 
 it("idioma: el diálogo nativo de archivos recibe el nombre de su filtro en el idioma activo", async () => {

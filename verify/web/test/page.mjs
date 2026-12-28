@@ -250,6 +250,10 @@ export function one(root, selector, type) {
   return element;
 }
 
+/** @param {Window & typeof globalThis} window */
+export const checkButton = (window) =>
+  one(window.document, "#check", window.HTMLButtonElement);
+
 /**
  * Posiciones que se ven en la lista: los tramos de huecos vuelven a ser posiciones privadas.
  * @param {Window & typeof globalThis} window

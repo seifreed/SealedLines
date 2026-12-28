@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { NOT_A_RECEIPT, example, html } from "./built.mjs";
 import {
   check,
+  checkButton,
   choose,
   drop,
   idle,
@@ -28,9 +29,6 @@ const text = (window) =>
 /** @param {Window & typeof globalThis} window */
 const markup = (window) =>
   one(window.document, "#result", window.HTMLElement).innerHTML;
-/** @param {Window & typeof globalThis} window */
-const checkButton = (window) =>
-  one(window.document, "#check", window.HTMLButtonElement);
 
 test("página: mostrar y ocultar los mensajes repinta desde el estado y conserva el foco", async () => {
   const initial = await example("interop/01-inicial");

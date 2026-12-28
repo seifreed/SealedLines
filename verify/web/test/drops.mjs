@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { example, html } from "./built.mjs";
 import {
   check,
+  checkButton,
   choose,
   drop,
   one,
@@ -15,9 +16,6 @@ import {
 
 /** @param {(window: Window & typeof globalThis) => Promise<void>} scenario */
 const onPage = (scenario) => withPage(html, scenario);
-/** @param {Window & typeof globalThis} window */
-const checkButton = (window) =>
-  one(window.document, "#check", window.HTMLButtonElement);
 
 /**
  * Suelta algo sobre un elemento y dice si la página ha impedido lo que el navegador haría con

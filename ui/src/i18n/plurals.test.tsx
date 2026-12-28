@@ -12,7 +12,7 @@ import {
 } from "../test/harness";
 import { LOCALES, messagesFor, type Locale } from "./catalog";
 import { es } from "./es";
-import { fill, formatFor } from "./format";
+import { formatFor } from "./format";
 import { listFor } from "./list";
 import { numbersFor } from "./number";
 import { Rich } from "./Rich";
@@ -67,9 +67,7 @@ it("plurales: las posiciones se enumeran como pide el idioma y el artículo conc
   expect(formatFor("en").list(["02", "03", "04"])).toBe("02, 03, and 04");
 });
 
-it("composición: un hueco sin dato se deja como está y el dato se escribe tal cual", () => {
-  expect(fill("{a} y {b}", { a: "7" })).toBe("7 y {b}");
-  expect(fill("sin huecos", {})).toBe("sin huecos");
+it("composición: escribe cantidades y magnitudes según el idioma activo", () => {
   expect(format.integer(50_000)).toBe("50 000");
   expect(formatFor("en").integer(50_000)).toBe("50,000");
   expect(formatFor("ca").integer(50_000)).toBe("50.000");

@@ -1,11 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import {
-  CATALOGS,
-  DEFAULT_LOCALE,
-  LOCALES,
-  messagesFor,
-  type Locale,
-} from "./catalog";
+import { CATALOGS, LOCALES, messagesFor, type Locale } from "./catalog";
 import { entryPaths } from "../test/catalogPaths";
 import { es } from "./es";
 import { I18nProvider, useMessages } from "./I18nProvider";
@@ -15,17 +9,7 @@ import { Rich } from "./Rich";
 const reference = entryPaths(es).sort();
 
 it("i18n: el castellano es el idioma de referencia y los siete tienen catálogo", () => {
-  expect(DEFAULT_LOCALE).toBe("es");
   expect(CATALOGS.es).toBe(es);
-  expect(LOCALES).toEqual([
-    "es",
-    "en",
-    "ca",
-    "ca-valencia",
-    "eu",
-    "gl",
-    "oc-aranes",
-  ]);
   expect(Object.keys(CATALOGS)).toEqual([...LOCALES]);
   expect(reference.length).toBeGreaterThan(350);
   // Cada idioma tiene su propio catálogo: ninguno recurre al de otro.
