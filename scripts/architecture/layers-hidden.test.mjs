@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   application,
+  adding,
   failures,
   inputs,
   onlyFailure,
@@ -13,16 +14,6 @@ import {
 import { IOS_MODULE, IOS_SOURCES } from "./layers.mjs";
 
 const NAMES = "iOS: nombres de una capa de la que no se puede depender";
-
-/**
- * Entradas con una fuente más en la aplicación de iOS.
- * @param {string} file
- * @param {string} text
- */
-const adding = (file, text) => ({
-  ...inputs(),
-  swift: [...application(), swift(file, text)],
-});
 
 test("escribir delante el nombre del módulo no esconde el nombre de una capa exterior", () => {
   assert.equal(IOS_MODULE, IOS_SOURCES.split("/").at(-1));

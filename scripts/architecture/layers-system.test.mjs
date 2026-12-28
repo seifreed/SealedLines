@@ -3,7 +3,7 @@
 // dispositivo solo en los adaptadores.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { application, failures, inputs, swift } from "./fixture.mjs";
+import { adding, failures } from "./fixture.mjs";
 import { IOS_SOURCES, LAYERS } from "./layers.mjs";
 
 const IMPORTS = "iOS: módulos importados fuera de la lista de su capa";
@@ -35,16 +35,6 @@ function failuresByName(given) {
     Object.entries(failures(given)).filter(([name]) => name !== LISTED),
   );
 }
-
-/**
- * Entradas con una fuente más en la aplicación de iOS.
- * @param {string} file
- * @param {string} text
- */
-const adding = (file, text) => ({
-  ...inputs(),
-  swift: [...application(), swift(file, text)],
-});
 
 test("las capas que no son adaptadores no tocan el dispositivo", () => {
   /** @type {[string, string][]} */

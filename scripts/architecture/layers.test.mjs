@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   application,
+  adding,
   failures,
   inputs,
   onlyFailure,
@@ -15,16 +16,6 @@ const IMPORTS = "iOS: módulos importados fuera de la lista de su capa";
 const OUTSIDE = "iOS: fuentes fuera de la carpeta de una capa";
 const EMPTY = "iOS: capas sin ninguna fuente";
 const TWICE = "iOS: tipos declarados con el mismo nombre en dos capas";
-
-/**
- * Entradas con una fuente más en la aplicación de iOS.
- * @param {string} file
- * @param {string} text
- */
-const adding = (file, text) => ({
-  ...inputs(),
-  swift: [...application(), swift(file, text)],
-});
 
 test("una aplicación con cada cosa en su capa cumple", () => {
   assert.deepEqual(failures(inputs()), {});

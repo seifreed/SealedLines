@@ -85,6 +85,17 @@ export const application = () => [
 ];
 
 /**
+ * Entradas con una fuente más en la aplicación de iOS.
+ * @param {string} file
+ * @param {string} text
+ * @returns {Inputs}
+ */
+export const adding = (file, text) => ({
+  ...inputs(),
+  swift: [...application(), swift(file, text)],
+});
+
+/**
  * @returns {Inputs} Entradas con las que todas las medidas cumplen.
  */
 export const inputs = () => ({
