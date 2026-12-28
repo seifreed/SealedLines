@@ -164,7 +164,7 @@ Audita el conjunto de archivos indicado; no administra el estado persistente del
 - El cifrado protege el almacén cerrado. No impide capturas, reenvíos, copias de seguridad ni un sistema operativo comprometido.
 - El importador se prueba solo con muestras sintéticas: trece formas de exportación de WhatsApp (cabecera de Android y de iOS; fechas día/mes, mes/día y año primero con barra, punto o guion; reloj de 12 y de 24 horas; marcadores de multimedia, adjunto, eliminado y editado) y el JSON de un chat de Telegram Desktop. La lista exacta, lo que se rechaza y lo que queda sin verificar están en [docs/IMPORTADOR.md](docs/IMPORTADOR.md). No se anuncia compatibilidad universal ni se ha verificado con exportaciones de teléfonos reales.
 
-[A quién protege y de qué: un caso completo](docs/CASO.md) · [Modelo de amenazas y aceptación](docs/VALIDACION.md) · [Formatos v1 y v2](docs/INTERCAMBIO.md)
+[Modelo de amenazas y aceptación](docs/VALIDACION.md) · [Formatos v1 y v2](docs/INTERCAMBIO.md)
 
 ---
 
@@ -188,16 +188,13 @@ La integración continua compila, prueba y empaqueta, pero no abre la ventana. E
 ## Documentación
 
 - Guía de usuario: [docs/GUIA.md](docs/GUIA.md)
-- A quién protege y de qué, con un caso completo: [docs/CASO.md](docs/CASO.md)
 - Demostración con datos ficticios: [docs/DEMO.md](docs/DEMO.md)
 - Formato de intercambio v1 y v2: [docs/INTERCAMBIO.md](docs/INTERCAMBIO.md)
 - Modelo de amenazas y validación: [docs/VALIDACION.md](docs/VALIDACION.md)
 - Importación de conversaciones: [docs/IMPORTADOR.md](docs/IMPORTADOR.md)
 - Arquitectura y almacenamiento: [docs/ESCRITORIO.md](docs/ESCRITORIO.md)
 - Resultados y límites: [docs/RESULTADOS.md](docs/RESULTADOS.md)
-- Encaje en #cryptograFREE, categorías y evidencia por criterio: [docs/CANDIDATURA.md](docs/CANDIDATURA.md)
 - Verificación manual por sistema: [docs/VERIFICACION-MANUAL.md](docs/VERIFICACION-MANUAL.md)
-- Prueba con personas no técnicas: [docs/PRUEBA-USUARIOS.md](docs/PRUEBA-USUARIOS.md)
 - Registro y diagnóstico: [docs/OBSERVABILIDAD.md](docs/OBSERVABILIDAD.md)
 - Reconstrucciones y huellas: [REPRODUCIBILITY.md](REPRODUCIBILITY.md)
 - Política de seguridad: [SECURITY.md](SECURITY.md)
