@@ -30,6 +30,16 @@ const PATIENCE: Duration = Duration::from_secs(60);
 /// Líneas que se registran de más con el búfer ya lleno.
 const EXCESS: usize = 7;
 
+struct BrokenWriter;
+impl Write for BrokenWriter {
+    fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::other("CONTENIDO_PRIVADO_DEL_ERROR"))
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Err(std::io::Error::other("RUTA_PRIVADA_DEL_ERROR"))
+    }
+}
+
 #[test]
 fn line_the_file_cannot_take_is_dropped_and_counted_without_blocking() {
     let (started, first_line) = channel();
@@ -63,4 +73,14 @@ fn line_the_file_cannot_take_is_dropped_and_counted_without_blocking() {
     drop(release);
     burst.join().unwrap();
     drop(guard);
+}
+
+#[test]
+fn file_write_and_flush_failures_are_counted_without_revealing_their_text() {
+    let monitor = Monitor::default();
+    let (mut writer, guard, _) = file_writer(BrokenWriter, &monitor);
+    writer.write_all(b"evento sintetico\n").unwrap();
+    drop(guard);
+    assert!(monitor.health().write_failures >= 2);
+    assert!(!monitor.health().is_complete());
 }

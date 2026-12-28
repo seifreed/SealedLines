@@ -185,12 +185,40 @@ fn background_writer(
     file: impl Write + Send + 'static,
     monitor: &Monitor,
 ) -> (NonBlocking, WorkerGuard) {
+    let file = ObservedWriter {
+        file,
+        monitor: monitor.clone(),
+    };
     let (writer, worker) = NonBlockingBuilder::default()
         .lossy(true)
         .buffered_lines_limit(BUFFERED_LINES)
         .finish(file);
     let _ = monitor.0.file_errors.set(writer.error_counter());
     (writer, worker)
+}
+
+/// Cuenta los fallos del escritor en segundo plano. `tracing-appender` no los
+/// expone y su último `eprintln!` incluiría el texto de un error del sistema.
+struct ObservedWriter<W> {
+    file: W,
+    monitor: Monitor,
+}
+
+impl<W: Write> Write for ObservedWriter<W> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.file
+            .write(bytes)
+            .inspect_err(|_| self.monitor.count_write_failure())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        if self.file.flush().is_err() {
+            self.monitor.count_write_failure();
+        }
+        // El trabajador externo imprime el error de flush a stderr. Ya está
+        // contado; no se filtra su texto ni se detiene el cierre.
+        Ok(())
+    }
 }
 
 /// Instala el registro global del proceso. Nunca falla: si el archivo no puede
