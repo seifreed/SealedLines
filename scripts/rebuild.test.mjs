@@ -80,6 +80,9 @@ before(async () => {
     ),
   );
   await cp("scripts/lib", join(root, "scripts/lib"), { recursive: true });
+  await cp("scripts/rebuild", join(root, "scripts/rebuild"), {
+    recursive: true,
+  });
   await writeFile(join(root, ".gitignore"), "artifacts/\n");
   await writeFile(
     join(root, "scripts/package.mjs"),

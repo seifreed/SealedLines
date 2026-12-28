@@ -1,18 +1,14 @@
 import assert from "node:assert/strict";
-import {
-  mkdtemp,
-  readFile,
-  mkdir,
-  writeFile,
-  rm,
-  realpath,
-} from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, rm, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { formatJson, parseJson, requireRecord } from "./lib/json.mjs";
+import { formatJson } from "./lib/json.mjs";
 import { platformTag } from "./lib/platform.mjs";
 import { outcome, run } from "./lib/process.mjs";
 import { rejects } from "./lib/options.mjs";
+import { checkReport, readReport } from "./rebuild/evidence.mjs";
+
+/** @import { BuildReport } from "./rebuild/evidence.mjs" */
 
 /**
  * Reconstrucción en curso: de dónde se clona, qué revisión y cómo se limpian los motivos.
@@ -23,18 +19,6 @@ import { rejects } from "./lib/options.mjs";
  * @property {string} platform Plataforma y arquitectura.
  * @property {string} npm Ejecutable de npm con el que se lanzó la reconstrucción.
  * @property {(text: unknown) => string} clean Retira rutas personales de un motivo.
- */
-
-/**
- * Evidencia que deja `scripts/package.mjs` en cada clon; se lee sin dar nada por supuesto.
- * @typedef {object} BuildReport
- * @property {string} [revision]
- * @property {string} [revisionAtEnd]
- * @property {boolean} [dirty]
- * @property {boolean} [sourceChangedDuringBuild]
- * @property {string} [platform]
- * @property {{ sha256?: string }} [executable]
- * @property {{ path?: string, sha256?: string }[]} [web]
  */
 
 /**
@@ -67,7 +51,6 @@ const INHERITED = [
   "SEALEDLINES_SOURCE_DIRTY",
   "SOURCE_DATE_EPOCH",
 ];
-const SHA256 = /^[a-f0-9]{64}$/;
 
 // Los motivos registrados no llevan rutas personales: se retira el prefijo del temporal y del
 // repositorio, y se conserva solo la primera línea.
@@ -145,61 +128,6 @@ function build(job, name, path) {
     return failure;
   }
   return null;
-}
-
-/**
- * @param {string} path
- * @returns {Promise<BuildReport>}
- */
-async function readReport(path) {
-  const name = "artifacts/build.json";
-  const text = await readFile(join(path, name), "utf8").catch((error) => {
-    const { code } = /** @type {NodeJS.ErrnoException} */ (error);
-    throw new Error(`${name}: ${code ?? "ilegible"}`);
-  });
-  return requireRecord(parseJson(text, name), name);
-}
-
-// El mensaje nombra el campo que no cuadra, sin volcar valores del informe.
-/**
- * @param {BuildReport} report
- * @param {Job} job
- */
-function checkReport(report, job) {
-  assert.equal(
-    report.revision,
-    job.revision,
-    "revision distinta de la prevista",
-  );
-  assert.equal(
-    report.revisionAtEnd,
-    job.revision,
-    "revisionAtEnd distinta de la prevista",
-  );
-  assert.equal(report.dirty, false, "dirty: árbol con cambios");
-  assert.equal(
-    report.sourceChangedDuringBuild,
-    false,
-    "sourceChangedDuringBuild: el código cambió al compilar",
-  );
-  assert.equal(report.platform, job.platform, "platform distinta");
-  assert.match(
-    report.executable?.sha256 ?? "",
-    SHA256,
-    "executable.sha256 ausente o mal formado",
-  );
-  assert.ok(
-    Array.isArray(report.web) && report.web.length > 0,
-    "web: manifiesto vacío",
-  );
-  for (const file of report.web) {
-    assert.ok(file?.path, "web: entrada sin path");
-    assert.match(
-      file.sha256 ?? "",
-      SHA256,
-      "web: sha256 ausente o mal formado",
-    );
-  }
 }
 
 // Copia la evidencia del clon y la valida; el informe se conserva aunque no sea válido.
