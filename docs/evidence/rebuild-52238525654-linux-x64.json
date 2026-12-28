@@ -1,0 +1,79 @@
+{
+  "platform": "linux-x64",
+  "revision": "73222d6a04309cb6ff3e47309e813837543a0b42",
+  "executableEqual": true,
+  "webEqual": true,
+  "valid": true,
+  "attempts": [
+    {
+      "name": "A",
+      "status": "completed",
+      "valid": true
+    },
+    {
+      "name": "B",
+      "status": "completed",
+      "valid": true
+    }
+  ],
+  "builds": [
+    {
+      "revision": "73222d6a04309cb6ff3e47309e813837543a0b42",
+      "revisionAtEnd": "73222d6a04309cb6ff3e47309e813837543a0b42",
+      "sourceChangedDuringBuild": false,
+      "dirty": false,
+      "platform": "linux-x64",
+      "sourceDateEpoch": "1798435324",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5",
+      "node": "v26.15.1",
+      "npm": "11.21.3",
+      "executable": {
+        "sha256": "fcb027c8e752501642f46898634029a54ab41f59e94169794f8fb37e1b653105"
+      },
+      "web": [
+        {
+          "path": "assets/index-CuahPLyf.js",
+          "sha256": "28ee7ea18e9b51720ac5c5776d58d6309e470e3074e74ed130adac281b0b4766"
+        },
+        {
+          "path": "assets/index-DMZ_5sxU.css",
+          "sha256": "4dca8bc61f7c4c547df094dd84f329a87f43bbe21f821cbcc71deec9e405d3b1"
+        },
+        {
+          "path": "index.html",
+          "sha256": "0f3f7ade4f600df7f42d211b5392612ce318658f09f6dc6395396f04613beede"
+        }
+      ],
+      "bundles": []
+    },
+    {
+      "revision": "73222d6a04309cb6ff3e47309e813837543a0b42",
+      "revisionAtEnd": "73222d6a04309cb6ff3e47309e813837543a0b42",
+      "sourceChangedDuringBuild": false,
+      "dirty": false,
+      "platform": "linux-x64",
+      "sourceDateEpoch": "1798435324",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5",
+      "node": "v26.15.1",
+      "npm": "11.21.3",
+      "executable": {
+        "sha256": "fcb027c8e752501642f46898634029a54ab41f59e94169794f8fb37e1b653105"
+      },
+      "web": [
+        {
+          "path": "assets/index-CuahPLyf.js",
+          "sha256": "28ee7ea18e9b51720ac5c5776d58d6309e470e3074e74ed130adac281b0b4766"
+        },
+        {
+          "path": "assets/index-DMZ_5sxU.css",
+          "sha256": "4dca8bc61f7c4c547df094dd84f329a87f43bbe21f821cbcc71deec9e405d3b1"
+        },
+        {
+          "path": "index.html",
+          "sha256": "0f3f7ade4f600df7f42d211b5392612ce318658f09f6dc6395396f04613beede"
+        }
+      ],
+      "bundles": []
+    }
+  ]
+}

@@ -72,6 +72,19 @@ Eso comprueba que el archivo descargado es el que publicó el flujo. No comprueb
 - El inventario de componentes se declara incompleto: no enumera las bibliotecas del sistema ni la vista web de la plataforma. No sustituye una revisión de redistribución.
 - Un informe JSON y una lista de huellas no son una constancia autenticada de procedencia.
 
+## Ensayo actual
+
+El dispatch `52238525654`, sobre `73222d6a`, repite dos compilaciones limpias y secuenciales por destino usando la misma ruta de checkout. Los informes completados muestran igualdad de ejecutable y recursos web dentro de cada destino. Es evidencia del mismo runner; no demuestra igualdad entre equipos.
+
+| Destino       | Resultado                       | Informe                                                         |
+| ------------- | ------------------------------- | --------------------------------------------------------------- |
+| Linux x64     | Igualdad y validación correctas | [informe](docs/evidence/rebuild-52238525654-linux-x64.json)     |
+| Linux ARM64   | Igualdad y validación correctas | [informe](docs/evidence/rebuild-52238525654-linux-arm64.json)   |
+| macOS ARM64   | Igualdad y validación correctas | [informe](docs/evidence/rebuild-52238525654-macos-arm64.json)   |
+| Windows ARM64 | Igualdad y validación correctas | [informe](docs/evidence/rebuild-52238525654-windows-arm64.json) |
+| Windows x64   | En curso; sin resultado todavía | —                                                               |
+| macOS Intel   | En curso; sin resultado todavía | —                                                               |
+
 ## Registro histórico
 
 Los ensayos hechos sobre revisiones anteriores a la publicación del repositorio no se pueden repetir desde el historial público y no se atribuyen al código actual. Sus registros de trabajo se conservan fuera del árbol público.
