@@ -209,8 +209,12 @@ function systemNames(sources, layers) {
     return [...used]
       .filter(
         (name) =>
-          (exact.has(name) || prefixes.some((prefix) => name.startsWith(prefix))) &&
-          !(path === `${IOS_SOURCES}/Platform/Diagnostics.swift` && name === "Logger"),
+          (exact.has(name) ||
+            prefixes.some((prefix) => name.startsWith(prefix))) &&
+          !(
+            path === `${IOS_SOURCES}/Platform/Diagnostics.swift` &&
+            name === "Logger"
+          ),
       )
       .sort()
       .map((name) => `${path}: ${name} (${layer})`);

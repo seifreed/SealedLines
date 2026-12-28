@@ -11,7 +11,8 @@ const SOURCES = join(
   "mobile/android/app/src/main/java/org/sealedlines/verify",
 );
 const ADAPTER = "NativeDiagnostics.java";
-const DIRECT_LOGGING = /(?:android\.util\.Log|\bLog\s*\.|System\s*\.\s*(?:out|err)|printStackTrace\s*\()/;
+const DIRECT_LOGGING =
+  /(?:android\.util\.Log|\bLog\s*\.|System\s*\.\s*(?:out|err)|printStackTrace\s*\()/;
 
 test("Android solo registra eventos cerrados desde NativeDiagnostics", async () => {
   const files = [];
