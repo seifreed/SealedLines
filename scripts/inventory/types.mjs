@@ -1,6 +1,3 @@
-// Tipos de datos del inventario. Describen lo que devuelven `cargo metadata`, los archivos
-// de bloqueo y los manifiestos instalados; este módulo no contiene código.
-
 /**
  * Fase más temprana en la que interviene un paquete.
  * @typedef {"runtime" | "build" | "development"} Phase

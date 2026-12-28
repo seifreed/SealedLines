@@ -1,4 +1,3 @@
-// Reglas de calidad de la interfaz y de los guiones del repositorio.
 //
 // El analizador vive en `lint/` con su propio TypeScript 6: `typescript-eslint`
 // todavía no admite el compilador de TypeScript 7 que usa el proyecto. El

@@ -1,14 +1,4 @@
 #!/bin/sh
-# Imprime la versión fijada de una herramienta, leída de su única fuente:
-#
-#   rust                    rust-toolchain.toml
-#   node                    .node-version
-#   android-<clave>         mobile/android/gradle.properties (sealedlines.<clave>)
-#   cualquier otra          scripts/tools.properties
-#
-#   sh scripts/version.sh npm
-#   sh scripts/version.sh android-ndk
-#
 # Termina con error si la herramienta no consta: una receta nunca instala «la
 # versión vacía».
 set -eu
@@ -19,7 +9,6 @@ set -eu
 }
 root=$(cd "$(dirname "$0")/.." && pwd)
 
-# property <archivo> <clave>: valor de `clave=valor`, sin el retorno de carro.
 property() {
   key=$(printf '%s' "$2" | sed 's/[.[\*^$/]/\\&/g')
   sed -n "s/^$key=//p" "$1" | tr -d '\r'
@@ -32,7 +21,6 @@ case "$1" in
   *) value=$(property "$root/scripts/tools.properties" "$1") ;;
 esac
 
-# Exactamente una línea con valor: ni ausente ni repetida.
 [ -n "$value" ] && [ "$(printf '%s\n' "$value" | wc -l | tr -d ' ')" -eq 1 ] || {
   printf '%s\n' "No hay una versión fijada para «$1»." >&2
   exit 1

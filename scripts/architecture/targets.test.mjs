@@ -1,4 +1,3 @@
-// Medidas sobre lo que `cargo test` compila y ejecuta.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { changing, failures, inputs, onlyFailure, target } from "./fixture.mjs";

@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Castellano: idioma de referencia. Las claves `reject_` y `notice_` traducen los códigos que
-     envía el núcleo Rust, con el mismo texto que la aplicación de escritorio. -->
+<!-- Castellano: idioma de referencia. -->
 <resources>
     <string name="app_name" translatable="false">SealedLines Verify</string>
 
-    <!-- Inicio -->
     <string name="home_title">Comprobar una entrega</string>
     <string name="home_intro">Abre el archivo .slines que te han enviado o lee los códigos de la otra pantalla. La comprobación se hace en este teléfono: no se guarda nada y la aplicación no tiene acceso a la red.</string>
     <string name="open_file">Abrir un archivo</string>
@@ -15,7 +13,6 @@
     <string name="working">Comprobando…</string>
     <string name="file_unreadable">No se pudo abrir ese archivo.</string>
 
-    <!-- Selector de idioma -->
     <string name="language_label">Idioma</string>
     <string name="language_system">El del sistema</string>
     <!-- Cada idioma se nombra en ese mismo idioma: así se reconoce sin entender el activo. -->
@@ -27,7 +24,6 @@
     <string name="language_gl" translatable="false">Galego</string>
     <string name="language_aranes" translatable="false">Aranés</string>
 
-    <!-- Lectura con la cámara -->
     <string name="scan_title">Leer con la cámara</string>
     <string name="scan_hint">Apunta a los códigos de la otra pantalla y mantén el teléfono quieto. Las imágenes se analizan aquí y no se guardan.</string>
     <string name="scan_waiting">Buscando códigos…</string>
@@ -37,7 +33,6 @@
     <string name="camera_denied">No hay permiso para usar la cámara. Puedes concederlo en los ajustes del sistema o abrir un archivo.</string>
     <string name="camera_unavailable">No se pudo usar la cámara. Abre un archivo en su lugar.</string>
 
-    <!-- Veredicto -->
     <string name="verified_title">Entrega comprobada</string>
     <string name="verified_body">Las dos firmas son válidas y las posiciones visibles pertenecen a este recibo.</string>
     <string name="rejected_title">Entrega no válida</string>
@@ -65,12 +60,10 @@
     <string name="marked_character">carácter invisible %1$s</string>
     <string name="again">Comprobar otra entrega</string>
 
-    <!-- Archivos que no son una entrega inicial, por la clase que indica el núcleo -->
     <string name="unsupported_grant">Este archivo es una ampliación. Solo se puede comprobar en el expediente de escritorio que hizo la petición</string>
     <string name="unsupported_request">Este archivo es una petición de contexto. No contiene ningún recibo que comprobar</string>
     <string name="unsupported_other">Este archivo no es una entrega inicial</string>
 
-    <!-- Rechazos del verificador, por código -->
     <string name="reject_proto_format">No se puede leer esta entrega</string>
     <string name="reject_proto_version">Formato de otra versión</string>
     <string name="reject_proto_limit">El archivo supera el límite admitido</string>
@@ -90,7 +83,6 @@
     <string name="reject_mobile_unreadable">La aplicación no entiende el resultado de la comprobación. La entrega no se da por comprobada</string>
     <string name="reject_unknown">No se pudo comprobar la entrega</string>
 
-    <!-- Avisos del lector de códigos, por código -->
     <string name="notice_qr_empty">No hay nada que mostrar como códigos</string>
     <string name="notice_qr_too_large">Esta salida es demasiado grande para mostrarla como códigos. Guárdala como archivo</string>
     <string name="notice_qr_frame">Ese código no pertenece a un intercambio de SealedLines</string>

@@ -1,6 +1,4 @@
 name: Verificaciones nativas
-# El control completo del repositorio. Se ejecuta en cada cambio y, como flujo reutilizable, antes
-# de publicar una release: `release.yml` lo llama y no publica si algo de aquí falla.
 on:
   push:
     branches: [main]
@@ -87,8 +85,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   recipes:
-    # Las propias recetas: los guiones de shell con ShellCheck y los flujos con actionlint, que
-    # además pasa ShellCheck a cada bloque `run`. No depende de la plataforma: se hace una vez.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -105,11 +101,9 @@ jobs:
           test "$(actionlint -version | sed -n 1p)" = "$(sh scripts/version.sh actionlint)"
           actionlint
   android:
-    # Bloqueante: una APK que no compila, no pasa Android Lint o pide otro permiso es un fallo.
     uses: ./.github/workflows/android.yml
   ios:
-    # Bloqueante: el verificador de iPhone que no compila o no pasa sus pruebas en el simulador es
-    # un fallo. No sale ninguna aplicación: sin firma no se puede instalar en un teléfono.
+    # No se publica una app de iOS: requiere un certificado de Apple que el proyecto no tiene.
     uses: ./.github/workflows/ios.yml
   sbom:
     # Valida y puntúa el inventario de cada destino. Si un destino no llegó a compilar, `native`
@@ -150,7 +144,6 @@ jobs:
           pattern: interop-*
           path: artifacts/emitters
       - uses: ./.github/actions/rust
-      # Con el tope de tamaño por archivo, y falla si el filtro no ejecuta exactamente una prueba.
       - run: sh scripts/ignored-test.sh sealedlines-protocol interop_cross_platform
         env:
           SEALEDLINES_INTEROP_DIR: ${{ github.workspace }}/artifacts/emitters

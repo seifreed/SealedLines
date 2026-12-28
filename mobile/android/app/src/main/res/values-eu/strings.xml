@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Euskera. Las claves `reject_` y `notice_` traducen los códigos que
-     envía el núcleo Rust, con el mismo texto que la aplicación de escritorio. -->
+
 <resources>
 
-    <!-- Inicio -->
     <string name="home_title">Entrega bat egiaztatu</string>
     <string name="home_intro">Ireki bidali dizuten .slines fitxategia edo irakurri beste pantailako kodeak. Egiaztapena telefono honetan egiten da: ez da ezer gordetzen eta aplikazioak ez du sarerako sarbiderik.</string>
     <string name="open_file">Fitxategi bat ireki</string>
@@ -14,11 +12,9 @@
     <string name="working">Egiaztatzen…</string>
     <string name="file_unreadable">Ezin izan da fitxategi hori ireki.</string>
 
-    <!-- Selector de idioma -->
     <string name="language_label">Hizkuntza</string>
     <string name="language_system">Sistemarena</string>
 
-    <!-- Lectura con la cámara -->
     <string name="scan_title">Kamerarekin irakurri</string>
     <string name="scan_hint">Zuzendu beste pantailako kodeetara eta eutsi telefonoari geldirik. Irudiak hemen aztertzen dira eta ez dira gordetzen.</string>
     <string name="scan_waiting">Kodeen bila…</string>
@@ -28,7 +24,6 @@
     <string name="camera_denied">Ez dago kamera erabiltzeko baimenik. Sistemaren ezarpenetan eman dezakezu, edo fitxategi bat ireki.</string>
     <string name="camera_unavailable">Ezin izan da kamera erabili. Ireki fitxategi bat horren ordez.</string>
 
-    <!-- Veredicto -->
     <string name="verified_title">Entrega egiaztatuta</string>
     <string name="verified_body">Bi sinadurak baliozkoak dira eta ageriko posizioak hartu-agiri honenak dira.</string>
     <string name="rejected_title">Entrega ez da baliozkoa</string>
@@ -55,12 +50,10 @@
     <string name="marked_character">%1$s karaktere ikusezina</string>
     <string name="again">Beste entrega bat egiaztatu</string>
 
-    <!-- Archivos que no son una entrega inicial, por la clase que indica el núcleo -->
     <string name="unsupported_grant">Fitxategi hau zabalkuntza bat da. Eskaera egin zuen mahaigaineko espedientean soilik egiazta daiteke</string>
     <string name="unsupported_request">Fitxategi hau testuinguru-eskaera bat da. Ez dauka egiaztatzeko hartu-agiririk</string>
     <string name="unsupported_other">Fitxategi hau ez da hasierako entrega bat</string>
 
-    <!-- Rechazos del verificador, por código -->
     <string name="reject_proto_format">Ezin da entrega hau irakurri</string>
     <string name="reject_proto_version">Beste bertsio bateko formatua</string>
     <string name="reject_proto_limit">Fitxategiak onartutako muga gainditzen du</string>
@@ -80,7 +73,6 @@
     <string name="reject_mobile_unreadable">Aplikazioak ez du egiaztapenaren emaitza ulertzen. Entrega ez da egiaztatutzat jotzen</string>
     <string name="reject_unknown">Ezin izan da entrega egiaztatu</string>
 
-    <!-- Avisos del lector de códigos, por código -->
     <string name="notice_qr_empty">Ez dago kode gisa erakusteko ezer</string>
     <string name="notice_qr_too_large">Irteera hau handiegia da kode gisa erakusteko. Gorde fitxategi gisa</string>
     <string name="notice_qr_frame">Kode hori ez dagokio SealedLinesen truke bati</string>

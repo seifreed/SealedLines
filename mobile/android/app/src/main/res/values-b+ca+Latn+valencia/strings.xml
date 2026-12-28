@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Valenciano (ca-ES-valencia). La carpeta lleva la escritura (Latn) y no la región: es la única forma que conserva la variante al compilar y que no desplaza al catalán de «ca-ES». Las claves `reject_` y `notice_` traducen los códigos que
-     envía el núcleo Rust, con el mismo texto que la aplicación de escritorio. -->
+<!-- Latn conserva la variante valenciana sin desplazar al catalán de ca-ES. -->
 <resources>
 
-    <!-- Inicio -->
     <string name="home_title">Comprovar un lliurament</string>
     <string name="home_intro">Obri el fitxer .slines que t\'han enviat o llig els codis de l\'altra pantalla. La comprovació es fa en este telèfon: no es guarda res i l\'aplicació no té accés a la xarxa.</string>
     <string name="open_file">Obri un fitxer</string>
@@ -14,11 +12,9 @@
     <string name="working">S\'està comprovant…</string>
     <string name="file_unreadable">No s\'ha pogut obrir eixe fitxer.</string>
 
-    <!-- Selector de idioma -->
     <string name="language_label">Llengua</string>
     <string name="language_system">La del sistema</string>
 
-    <!-- Lectura con la cámara -->
     <string name="scan_title">Llig amb la càmera</string>
     <string name="scan_hint">Apunta als codis de l\'altra pantalla i mantín el telèfon quiet. Les imatges s\'analitzen ací i no es guarden.</string>
     <string name="scan_waiting">S\'estan buscant codis…</string>
@@ -28,7 +24,6 @@
     <string name="camera_denied">No hi ha permís per a utilitzar la càmera. El pots concedir a la configuració del sistema o obrir un fitxer.</string>
     <string name="camera_unavailable">No s\'ha pogut utilitzar la càmera. Obri un fitxer en lloc seu.</string>
 
-    <!-- Veredicto -->
     <string name="verified_title">Lliurament comprovat</string>
     <string name="verified_body">Les dues signatures són vàlides i les posicions visibles pertanyen a este rebut.</string>
     <string name="rejected_title">Lliurament no vàlid</string>
@@ -57,12 +52,10 @@
     <string name="marked_character">caràcter invisible %1$s</string>
     <string name="again">Comprova un altre lliurament</string>
 
-    <!-- Archivos que no son una entrega inicial, por la clase que indica el núcleo -->
     <string name="unsupported_grant">Este fitxer és una ampliació. Només es pot comprovar en l\'expedient d\'escriptori que va fer la petició</string>
     <string name="unsupported_request">Este fitxer és una petició de context. No conté cap rebut per a comprovar</string>
     <string name="unsupported_other">Este fitxer no és un lliurament inicial</string>
 
-    <!-- Rechazos del verificador, por código -->
     <string name="reject_proto_format">No es pot llegir este lliurament</string>
     <string name="reject_proto_version">Format d\'una altra versió</string>
     <string name="reject_proto_limit">El fitxer supera el límit admés</string>
@@ -82,7 +75,6 @@
     <string name="reject_mobile_unreadable">L\'aplicació no entén el resultat de la comprovació. El lliurament no es dona per comprovat</string>
     <string name="reject_unknown">No s\'ha pogut comprovar el lliurament</string>
 
-    <!-- Avisos del lector de códigos, por código -->
     <string name="notice_qr_empty">No hi ha res per a mostrar com a codis</string>
     <string name="notice_qr_too_large">Esta eixida és massa gran per a mostrar-la com a codis. Guarda-la com a fitxer</string>
     <string name="notice_qr_frame">Eixe codi no pertany a un intercanvi de SealedLines</string>

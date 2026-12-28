@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Aranés: se ofrece a cualquier configuración en occitano. Las claves `reject_` y `notice_` traducen los códigos que
-     envía el núcleo Rust, con el mismo texto que la aplicación de escritorio. -->
+
 <resources>
 
-    <!-- Inicio -->
     <string name="home_title">Comprovar un liurament</string>
     <string name="home_intro">Daurís eth fichèr .slines que t\'an enviat o lieg es còdis dera auta pantalha. Era comprovacion que se hè en aguest telefon: non se sauve arren e era aplicacion non a cap d\'accès ath hilat.</string>
     <string name="open_file">Daurir un fichèr</string>
@@ -14,11 +12,9 @@
     <string name="working">Se compròve…</string>
     <string name="file_unreadable">Non s\'a pogut daurir aguest fichèr.</string>
 
-    <!-- Selector de idioma -->
     <string name="language_label">Idiòma</string>
     <string name="language_system">Eth deth sistèma</string>
 
-    <!-- Lectura con la cámara -->
     <string name="scan_title">Liéger damb era camèra</string>
     <string name="scan_hint">Apunta entàs còdis dera auta pantalha e mantie eth telefon quiet. Es imatges que s\'analisen aciu e non se sauven cap.</string>
     <string name="scan_waiting">Se cèrquen còdis…</string>
@@ -28,7 +24,6 @@
     <string name="camera_denied">Non i a cap de permís entà tier era camèra. Que lo pòs autrejar enes paramètres deth sistèma o daurir un fichèr.</string>
     <string name="camera_unavailable">Non s\'a pogut tier era camèra. Daurís un fichèr ath sòn lòc.</string>
 
-    <!-- Veredicto -->
     <string name="verified_title">Liurament comprovat</string>
     <string name="verified_body">Es dues signatures que son valides e es posicions visibles pertanhen ad aguest recebut.</string>
     <string name="rejected_title">Liurament non valid</string>
@@ -55,12 +50,10 @@
     <string name="marked_character">caractèr invisible %1$s</string>
     <string name="again">Comprovar un aute liurament</string>
 
-    <!-- Archivos que no son una entrega inicial, por la clase que indica el núcleo -->
     <string name="unsupported_grant">Aguest fichèr qu\'ei ua ampliacion. Sonque se pòt comprovar en expedient d\'escritòri que hec era peticion</string>
     <string name="unsupported_request">Aguest fichèr qu\'ei ua peticion de contèxte. Non conten cap de recebut entà comprovar</string>
     <string name="unsupported_other">Aguest fichèr non ei cap un liurament iniciau</string>
 
-    <!-- Rechazos del verificador, por código -->
     <string name="reject_proto_format">Non se pòt cap liéger aguest liurament</string>
     <string name="reject_proto_version">Format d\'ua auta version</string>
     <string name="reject_proto_limit">Eth fichèr que depasse eth limit admetut</string>
@@ -80,7 +73,6 @@
     <string name="reject_mobile_unreadable">Era aplicacion non compren eth resultat dera comprovacion. Eth liurament non se da per comprovat</string>
     <string name="reject_unknown">Non s\'a pogut comprovar eth liurament</string>
 
-    <!-- Avisos del lector de códigos, por código -->
     <string name="notice_qr_empty">Non i a arren entà mostrar coma còdis</string>
     <string name="notice_qr_too_large">Aguesta gessuda qu\'ei massa grana entà mostrar-la coma còdis. Sauva-la coma fichèr</string>
     <string name="notice_qr_frame">Aguest còdi non perten cap a un escambi de SealedLines</string>

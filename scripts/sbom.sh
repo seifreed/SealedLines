@@ -1,6 +1,4 @@
 #!/bin/sh
-# Valida y puntúa el inventario con sbom-tools (https://github.com/sbom-tool/sbom-tools).
-# Sin argumentos usa el inventario local; admite varios archivos.
 set -eu
 # shellcheck source=scripts/file-limit.sh
 . "$(dirname "$0")/file-limit.sh"

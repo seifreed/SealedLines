@@ -1,5 +1,3 @@
-// Tipos de la medida de arquitectura; este módulo no contiene código.
-
 /**
  * Resultado de una medida: cada hallazgo es un incumplimiento. Cumple si no hay ninguno.
  * @typedef {object} Measure

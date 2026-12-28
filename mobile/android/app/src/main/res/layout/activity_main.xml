@@ -6,7 +6,6 @@
     android:fitsSystemWindows="true"
     android:importantForAutofill="noExcludeDescendants">
 
-    <!-- Inicio -->
     <ScrollView
         android:id="@+id/home"
         android:layout_width="match_parent"
@@ -72,10 +71,8 @@
         </LinearLayout>
     </ScrollView>
 
-    <!-- Lectura con la cámara: `pane_scan` tiene una disposición por orientación -->
     <include layout="@layout/pane_scan" />
 
-    <!-- Veredicto -->
     <ScrollView
         android:id="@+id/result"
         android:layout_width="match_parent"

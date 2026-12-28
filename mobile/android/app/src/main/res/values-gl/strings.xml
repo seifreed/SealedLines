@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Gallego. Las claves `reject_` y `notice_` traducen los códigos que
-     envía el núcleo Rust, con el mismo texto que la aplicación de escritorio. -->
+
 <resources>
 
-    <!-- Inicio -->
     <string name="home_title">Comprobar unha entrega</string>
     <string name="home_intro">Abre o ficheiro .slines que che enviaron ou le os códigos da outra pantalla. A comprobación faise neste teléfono: non se garda nada e a aplicación non ten acceso á rede.</string>
     <string name="open_file">Abrir un ficheiro</string>
@@ -14,11 +12,9 @@
     <string name="working">Comprobando…</string>
     <string name="file_unreadable">Non se puido abrir ese ficheiro.</string>
 
-    <!-- Selector de idioma -->
     <string name="language_label">Lingua</string>
     <string name="language_system">A do sistema</string>
 
-    <!-- Lectura con la cámara -->
     <string name="scan_title">Ler coa cámara</string>
     <string name="scan_hint">Apunta aos códigos da outra pantalla e mantén o teléfono quieto. As imaxes analízanse aquí e non se gardan.</string>
     <string name="scan_waiting">Buscando códigos…</string>
@@ -28,7 +24,6 @@
     <string name="camera_denied">Non hai permiso para usar a cámara. Podes concedelo nos axustes do sistema ou abrir un ficheiro.</string>
     <string name="camera_unavailable">Non se puido usar a cámara. Abre un ficheiro no seu lugar.</string>
 
-    <!-- Veredicto -->
     <string name="verified_title">Entrega comprobada</string>
     <string name="verified_body">As dúas sinaturas son válidas e as posicións visibles pertencen a este recibo.</string>
     <string name="rejected_title">Entrega non válida</string>
@@ -55,12 +50,10 @@
     <string name="marked_character">carácter invisible %1$s</string>
     <string name="again">Comprobar outra entrega</string>
 
-    <!-- Archivos que no son una entrega inicial, por la clase que indica el núcleo -->
     <string name="unsupported_grant">Este ficheiro é unha ampliación. Só se pode comprobar no expediente de escritorio que fixo a petición</string>
     <string name="unsupported_request">Este ficheiro é unha petición de contexto. Non contén ningún recibo que comprobar</string>
     <string name="unsupported_other">Este ficheiro non é unha entrega inicial</string>
 
-    <!-- Rechazos del verificador, por código -->
     <string name="reject_proto_format">Non se pode ler esta entrega</string>
     <string name="reject_proto_version">Formato doutra versión</string>
     <string name="reject_proto_limit">O ficheiro supera o límite admitido</string>
@@ -80,7 +73,6 @@
     <string name="reject_mobile_unreadable">A aplicación non entende o resultado da comprobación. A entrega non se dá por comprobada</string>
     <string name="reject_unknown">Non se puido comprobar a entrega</string>
 
-    <!-- Avisos del lector de códigos, por código -->
     <string name="notice_qr_empty">Non hai nada que amosar como códigos</string>
     <string name="notice_qr_too_large">Esta saída é demasiado grande para amosala como códigos. Gárdaa como ficheiro</string>
     <string name="notice_qr_frame">Ese código non pertence a un intercambio de SealedLines</string>

@@ -2,9 +2,7 @@ plugins {
     id 'com.android.application'
 }
 
-// Bibliotecas nativas que deja `scripts/android.sh` al compilar el núcleo Rust.
 def rustLibraries = rootProject.file('../../target/android/jniLibs')
-// Versiones fijadas en `gradle.properties`, su única fuente.
 def pinned = { String key -> providers.gradleProperty("sealedlines.${key}").get() }
 
 android {
@@ -54,7 +52,6 @@ android {
         abortOnError = true
         warningsAsErrors = true
         checkReleaseBuilds = false
-        // También las pruebas: las de la JVM y las de dispositivo.
         checkTestSources = true
     }
     testOptions {
@@ -64,7 +61,6 @@ android {
     }
 }
 
-// Los avisos del compilador de Java también son errores.
 tasks.withType(JavaCompile).configureEach {
     options.compilerArgs.addAll(['-Xlint:all', '-Werror'])
 }
@@ -116,7 +112,6 @@ androidComponents {
     }
 }
 
-// La aplicación no se compila sin el núcleo: una APK sin verificador no sirve.
 tasks.named('preBuild') {
     doFirst {
         if (!rustLibraries.isDirectory() || rustLibraries.list().length == 0) {

@@ -1,4 +1,3 @@
-// Medidas sobre las dependencias que declara cada crate.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { RULES, dependencyMeasures } from "./dependencies.mjs";

@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Inglés. Las claves `reject_` y `notice_` traducen los códigos que
-     envía el núcleo Rust, con el mismo texto que la aplicación de escritorio. -->
+
 <resources>
 
-    <!-- Inicio -->
     <string name="home_title">Check a delivery</string>
     <string name="home_intro">Open the .slines file you were sent or read the codes on the other screen. The check is done on this phone: nothing is stored and the application has no network access.</string>
     <string name="open_file">Open a file</string>
@@ -14,11 +12,9 @@
     <string name="working">Checking…</string>
     <string name="file_unreadable">That file could not be opened.</string>
 
-    <!-- Selector de idioma -->
     <string name="language_label">Language</string>
     <string name="language_system">System language</string>
 
-    <!-- Lectura con la cámara -->
     <string name="scan_title">Read with the camera</string>
     <string name="scan_hint">Point at the codes on the other screen and hold the phone still. Images are analysed here and are not stored.</string>
     <string name="scan_waiting">Looking for codes…</string>
@@ -28,7 +24,6 @@
     <string name="camera_denied">There is no permission to use the camera. You can grant it in the system settings or open a file.</string>
     <string name="camera_unavailable">The camera could not be used. Open a file instead.</string>
 
-    <!-- Veredicto -->
     <string name="verified_title">Delivery checked</string>
     <string name="verified_body">Both signatures are valid and the visible positions belong to this receipt.</string>
     <string name="rejected_title">Invalid delivery</string>
@@ -55,12 +50,10 @@
     <string name="marked_character">invisible character %1$s</string>
     <string name="again">Check another delivery</string>
 
-    <!-- Archivos que no son una entrega inicial, por la clase que indica el núcleo -->
     <string name="unsupported_grant">This file is an extension. It can only be checked in the desktop case file that made the request</string>
     <string name="unsupported_request">This file is a context request. It contains no receipt to check</string>
     <string name="unsupported_other">This file is not an initial delivery</string>
 
-    <!-- Rechazos del verificador, por código -->
     <string name="reject_proto_format">This delivery cannot be read</string>
     <string name="reject_proto_version">Format from another version</string>
     <string name="reject_proto_limit">The file exceeds the allowed limit</string>
@@ -80,7 +73,6 @@
     <string name="reject_mobile_unreadable">The app cannot read the result of the check. The delivery is not treated as checked</string>
     <string name="reject_unknown">The delivery could not be verified</string>
 
-    <!-- Avisos del lector de códigos, por código -->
     <string name="notice_qr_empty">There is nothing to show as codes</string>
     <string name="notice_qr_too_large">This output is too large to show as codes. Save it as a file</string>
     <string name="notice_qr_frame">That code does not belong to a SealedLines exchange</string>

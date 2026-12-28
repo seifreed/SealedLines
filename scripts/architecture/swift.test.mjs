@@ -1,4 +1,3 @@
-// Lectura de fuentes Swift para la medida de capas.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { codeOf, factsOf } from "./swift.mjs";

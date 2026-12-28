@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Lectura con la cámara, pantalla apaisada: las instrucciones y el botón a
-     un lado y la imagen al otro, con todo el alto. Con las mismas piezas en
-     columna, a la imagen le quedaba una franja. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/scan"
     android:layout_width="match_parent"

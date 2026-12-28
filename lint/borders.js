@@ -1,6 +1,3 @@
-// Fronteras de la interfaz: qué no puede usar y qué puede importar cada carpeta.
-// Las aplica `eslint.config.js`.
-
 /**
  * Regla de producto: sin red ni almacenamiento web. La CSP ya lo impide al
  * ejecutar; esto lo impide al escribir.
@@ -83,7 +80,6 @@ export function restricted(...patterns) {
   };
 }
 
-/** Reglas que impiden usar la red y el almacenamiento web. */
 export const noNetwork = {
   "no-restricted-globals": [
     "error",

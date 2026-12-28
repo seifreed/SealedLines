@@ -16,7 +16,6 @@
 // una comparación de longitudes son código válido. Motivo: decisiones 0019,
 // 0021 y 0026 de docs/decisions/.
 
-/** Atributos cuyo valor lee una persona o un lector de pantalla. */
 export const TEXT_PROPS =
   "/^(aria-label|aria-description|placeholder|title|alt|label)$/";
 /** Una cadena escrita en el código, con comillas o como plantilla. */
