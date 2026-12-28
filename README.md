@@ -47,7 +47,7 @@
 | **Intercambio sin archivos**   | Entrega, petición y ampliación pasan como códigos QR de una pantalla a la cámara de otro equipo, con la misma verificación |
 | **Diagnóstico sin exposición** | Registro local estructurado que nunca contiene mensajes, rutas ni identificadores; sin archivo salvo petición expresa      |
 | **Verificador independiente**  | SealedLines Verify comprueba los archivos con Node, sin Tauri ni Rust                                                      |
-| **Compilación reproducible**   | Dos clones limpios se compilan y se comparan sus huellas; estado en [REPRODUCIBILITY.md](REPRODUCIBILITY.md)               |
+| **Compilación reproducible**   | Dos clones limpios se comparan; MSVC usa `/Brepro`; resultados por plataforma en [REPRODUCIBILITY.md](REPRODUCIBILITY.md)  |
 | **Verificador para Android**   | Aplicación Android que solo verifica una entrega, por archivo o por códigos, con el mismo núcleo Rust y sin permiso de red |
 | **Verificador para iPhone**    | La misma aplicación para iOS. Se compila sin firmar: cada persona la instala con su equipo de desarrollo de Apple          |
 
@@ -169,7 +169,7 @@ Utiliza material ficticio mientras se cierran las verificaciones pendientes.
 | macOS ARM64           | Control completo en local y en la integración continua; paquete `app`                                                         | Repetir el recorrido manual con el código actual, cámara real, firma de distribución y notarización                                |
 | macOS Intel           | Control completo y paquete `app` en la integración continua                                                                   | Abrir y usar la aplicación                                                                                                         |
 | GNU/Linux x64 y ARM64 | Control completo y paquete `deb` en la integración continua (Ubuntu)                                                          | Instalación en un escritorio, portales, sesión y cámara reales                                                                     |
-| Windows x64 y ARM64   | Control completo e instalador NSIS en una ejecución de la integración continua; en las posteriores falla un control           | Corregir ese control; instalar y ejecutar ambos modos                                                                              |
+| Windows x64 y ARM64   | Checks y NSIS pasaron; las reconstrucciones detectaron ejecutables distintos antes de fijar `/Brepro`                         | Repetir reconstrucciones con `/Brepro`; instalar y ejecutar ambos modos                                                            |
 | Android 10+           | APK de depuración; 89 pruebas instrumentadas y lectura de archivo y códigos en emulador Android API 35                        | Teléfono y cámara reales, TalkBack, firma de distribución                                                                          |
 | iOS 17+               | Compilación sin firmar; el menú de idioma accesible compila para simulador, pero sus pruebas instrumentadas siguen pendientes | Ejecutar pruebas en simulador; iPhone y cámara reales, «Compartir» desde otras aplicaciones, VoiceOver, firma con un equipo propio |
 

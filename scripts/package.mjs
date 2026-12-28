@@ -40,9 +40,10 @@ const isDirty = (status) => status !== "" && status !== "false";
 /**
  * @param {string} root
  * @param {string} revision
+ * @param {NodeJS.Platform} [platform]
  * @returns {NodeJS.ProcessEnv}
  */
-function buildEnvironment(root, revision) {
+export function buildEnvironment(root, revision, platform = process.platform) {
   const cargoHome = process.env.CARGO_HOME ?? join(homedir(), ".cargo");
   return {
     ...withCargoJobs(),
@@ -57,6 +58,7 @@ function buildEnvironment(root, revision) {
       process.env.CARGO_ENCODED_RUSTFLAGS,
       `--remap-path-prefix=${root}=/sealedlines`,
       `--remap-path-prefix=${cargoHome}=/cargo`,
+      ...(platform === "win32" ? ["-Clink-arg=/Brepro"] : []),
     ]
       .filter(Boolean)
       .join("\x1f"),

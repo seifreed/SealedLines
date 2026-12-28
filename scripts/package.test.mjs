@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { after, before, test } from "node:test";
-import { bundleArguments } from "./package.mjs";
+import { buildEnvironment, bundleArguments } from "./package.mjs";
 
 test("sin argumentos se pide el paquete habitual de la plataforma, y una sin él se rechaza por su nombre", () => {
   assert.deepEqual(bundleArguments([], "darwin"), ["--bundles", "app"]);
@@ -28,6 +28,16 @@ test("sin argumentos se pide el paquete habitual de la plataforma, y una sin él
   });
   // Un nombre heredado de Object.prototype tampoco es una plataforma.
   assert.throws(() => bundleArguments([], "constructor"), /constructor/);
+});
+
+test("el enlace MSVC recibe /Brepro para fijar el PE", () => {
+  const flags =
+    buildEnvironment(
+      "/clon",
+      "revisión",
+      "win32",
+    ).CARGO_ENCODED_RUSTFLAGS?.split("\x1f") ?? [];
+  assert.ok(flags.includes("-Clink-arg=/Brepro"));
 });
 
 const directory = await mkdtemp(join(tmpdir(), "sealedlines-package-test-"));

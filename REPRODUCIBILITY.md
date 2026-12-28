@@ -1,18 +1,18 @@
 # Reconstrucciones y procedencia
 
-Revisado el 23 de diciembre de 2026. Este documento dice qué se puede afirmar hoy sobre la correspondencia entre el código y los binarios, con qué comando se comprueba y qué falta. No cita revisiones por su huella: las huellas de un ejecutable cambian con cada commit, porque la receta fija la fecha de compilación a la del commit. Lo que se cita son comandos y ejecuciones.
+Revisado el 28 de diciembre de 2026. Este documento dice qué se puede afirmar hoy sobre la correspondencia entre el código y los binarios, con qué comando se comprueba y qué falta. No cita revisiones por su huella: las huellas de un ejecutable cambian con cada commit, porque la receta fija la fecha de compilación a la del commit. Lo que se cita son comandos y ejecuciones.
 
 ## Estado
 
-| Afirmación                                                                                                    | Estado                                                                                                |
-| ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Dos clones limpios de la misma revisión producen el mismo ejecutable y los mismos recursos web en macOS ARM64 | Observado el 23 de diciembre de 2026, con una salvedad: la receta no da el informe por válido (abajo) |
-| Lo mismo en Linux                                                                                             | **Pendiente** con el código actual. Observado en Linux ARM64 con una revisión anterior (histórico)    |
-| Lo mismo en Windows                                                                                           | **Pendiente**: nunca ejecutado                                                                        |
-| Dos instaladores (`dmg`, `deb`, NSIS) idénticos byte a byte                                                   | **No se afirma.** Nunca se ha comparado; la firma y el empaquetador pueden introducir diferencias     |
-| Un ejecutable compilado en una máquina coincide con el de otra máquina distinta                               | **Pendiente**: las comparaciones se han hecho siempre en el mismo equipo y con el mismo SDK           |
-| Existe una descarga pública con huellas que comprobar                                                         | **Pendiente**: no hay ninguna release; el flujo de publicación no se ha ejecutado nunca               |
-| Procedencia autenticada (firma de distribución, notarización, atestación)                                     | **No disponible**                                                                                     |
+| Afirmación                                                                                                    | Estado                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Dos clones limpios de la misma revisión producen el mismo ejecutable y los mismos recursos web en macOS ARM64 | Observado el 28 de diciembre de 2026; el run manual `52187659132` dio informes válidos                                    |
+| Lo mismo en Linux                                                                                             | Observado el 28 de diciembre de 2026 en x64 y ARM64 para la revisión indicada abajo                                       |
+| Lo mismo en Windows                                                                                           | **Pendiente de repetir**: el dispatch del 28 de diciembre detectó ejecutables distintos en x64 y ARM; se añadió `/Brepro` |
+| Dos instaladores (`dmg`, `deb`, NSIS) idénticos byte a byte                                                   | **No se afirma.** Nunca se ha comparado; la firma y el empaquetador pueden introducir diferencias                         |
+| Un ejecutable compilado en una máquina coincide con el de otra máquina distinta                               | **Pendiente**: las comparaciones se han hecho siempre en el mismo equipo y con el mismo SDK                               |
+| Existe una descarga pública con huellas que comprobar                                                         | **Pendiente**: no hay ninguna release; el flujo de publicación no se ha ejecutado nunca                                   |
+| Procedencia autenticada (firma de distribución, notarización, atestación)                                     | **No disponible**                                                                                                         |
 
 ## Cómo comprobarlo
 
@@ -27,6 +27,8 @@ npm run rebuild
 
 Qué hace repetible la compilación: resolución de dependencias bloqueada (`Cargo.lock`, `package-lock.json`, `--locked`), toolchain fijado (`rust-toolchain.toml`, `.node-version`), zona horaria UTC, fecha tomada del commit (`SOURCE_DATE_EPOCH`) y remapeo de rutas de Rust para que el directorio de trabajo no entre en el binario.
 
+En Windows MSVC la receta también pasa `/Brepro` al enlazador para fijar los datos del PE. El dispatch del 28 de diciembre encontró que los dos ejecutables previos a esta corrección diferían en Windows x64 y ARM; los dos informes tenían el mismo commit, árbol limpio y recursos web iguales. La prueba de la bandera pasó en local; la reconstrucción en Windows queda pendiente.
+
 `npm run package` genera el paquete del sistema y `artifacts/build.json`, con la revisión, las herramientas y las huellas del ejecutable, los recursos web y los paquetes. Es un informe local sin firma: sirve para comparar, no acredita procedencia.
 
 ## Ejecución del 23 de diciembre de 2026
@@ -39,15 +41,15 @@ Qué hace repetible la compilación: resolución de dependencias bloqueada (`Car
 
 El motivo del `valid: false` no es una diferencia entre las construcciones. La receta exige que `git status` no liste nada antes ni después de compilar, y en un clon del repositorio público las carpetas que genera la propia compilación (`node_modules/`, `ui/dist/`, `target/`, `artifacts/` y `src-tauri/gen/`) aparecen como archivos sin seguimiento, porque el repositorio no incluye un `.gitignore`. Por la misma razón, en los dos clones el paso `npm run package` terminó con código 1 y el aviso «Cambió el código o la revisión durante la compilación», después de haber compilado y escrito su `build.json` con `dirty: true`: el estado de `git status` cambia al aparecer esas carpetas.
 
-Consecuencia: hoy ni `npm run rebuild` ni `npm run package` terminan sin error sobre un clon recién hecho del repositorio público, aunque compilan y los binarios coinciden. Está **pendiente** de corregir, sea publicando las reglas de exclusión, sea haciendo que la comprobación distinga las salidas de la compilación de los cambios en el código. Hasta entonces, la afirmación comprobable es la igualdad de huellas de los dos informes individuales, no el veredicto de la receta.
+Ese problema histórico se corrigió haciendo que `sourceStatus` distinga los cambios seguidos por Git de las salidas nuevas de la compilación. En el run manual actual, el paquete y la comprobación de fuentes pasan en Linux x64/ARM64 y macOS ARM64; la repetibilidad en Windows queda pendiente por la diferencia de ejecutable descrita arriba.
 
 No se publican aquí las huellas de esa ejecución: corresponden a una revisión concreta y dejan de valer con el siguiente commit. Quien repita el comando obtiene las suyas en `artifacts/`.
 
 ## Integración continua
 
 - En cada subida, [check.yml](.github/workflows/check.yml) compila y empaqueta en los seis ejecutores (Ubuntu, Windows y macOS, x64 y ARM64) y conserva siete días `build.json`, el inventario CycloneDX y el informe de licencias de cada uno. No conserva los instaladores. Estado de esas ejecuciones: [docs/RESULTADOS.md](docs/RESULTADOS.md#integración-continua).
-- El paso «Dos reconstrucciones de la revisión candidata» (`npm run rebuild`) solo se ejecuta al lanzar el flujo a mano (`workflow_dispatch`). **No se ha lanzado nunca**, así que no hay reconstrucciones en Linux x64, Windows ni macOS Intel. Con el problema descrito arriba, hoy fallaría.
-- [release.yml](.github/workflows/release.yml) publica los instaladores de los seis destinos con `SHA256SUMS` al subir una etiqueta `vX.Y.Z`. **No se ha ejecutado nunca.** Ejecuta `npm run package` sobre un clon recién preparado, el mismo caso que falló en la ejecución de arriba, así que es previsible que falle hasta que se corrija. Es una deducción a partir de la receta, no un resultado.
+- El paso «Dos reconstrucciones de la revisión candidata» (`npm run rebuild`) se ejecuta al lanzar el flujo a mano (`workflow_dispatch`). La ejecución `52187659132` sobre `1beb1703` pasó en Linux x64/ARM64 y macOS ARM64; Windows x64/ARM fallaron porque los ejecutables no coincidieron. Se añadió `/Brepro` después; queda pendiente repetir el dispatch con esa corrección.
+- [release.yml](.github/workflows/release.yml) publica los instaladores de los seis destinos con `SHA256SUMS` al subir una etiqueta `vX.Y.Z`. **No se ha ejecutado nunca**; no se afirma que la publicación funcione, ni que haya firma o notarización disponibles.
 
 ## Cómo se comprobará una descarga
 
@@ -78,6 +80,6 @@ Los días 21 y 22 de diciembre de 2026 se ejecutó la receta sobre revisiones an
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | macOS ARM64                             | Dos clones con ejecutable y recursos web iguales, informe válido; aplicación y `dmg` con sello ad hoc verificado | [reconstrucción](docs/evidence/macos-rebuild-51beb26.json), [paquete](docs/evidence/macos-package-51beb26.json); anteriores: [8619ed3](docs/evidence/macos-rebuild-8619ed3.json), [b803f94](docs/evidence/macos-rebuild-b803f94.json)        |
 | Linux ARM64, Ubuntu 26.04 en contenedor | Dos clones con ejecutable y recursos web iguales, informe válido; `deb` con sus dependencias declaradas          | [reconstrucción](docs/evidence/linux-rebuild-51beb26.json), [paquete](docs/evidence/linux-package-51beb26.json), [dependencias](docs/evidence/linux-dependencies-51beb26.txt); anterior: [8619ed3](docs/evidence/linux-rebuild-8619ed3.json) |
-| Windows                                 | Nada                                                                                                             | —                                                                                                                                                                                                                                            |
+| Windows                                 | Sin comparación en las revisiones históricas de 21 y 22 de diciembre                                             | —                                                                                                                                                                                                                                            |
 
 Entonces la receta sí daba informes válidos porque el árbol de trabajo tenía reglas de exclusión que hoy no están en el repositorio.
