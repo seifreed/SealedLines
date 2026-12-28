@@ -166,7 +166,6 @@ class PresenterTest {
         return presenter.state().screen;
     }
 
-    // --- Archivo ----------------------------------------------------------
 
     @Test
     void startsAtHomeWithoutNotice() {
@@ -256,7 +255,6 @@ class PresenterTest {
         assertEquals(1, screen.rendered.size());
     }
 
-    // --- Hallazgo 23: resultados atrasados --------------------------------
 
     @Test
     void lateVerdictDoesNotCloseTheCodeReader() {
@@ -347,7 +345,6 @@ class PresenterTest {
         assertEquals(ViewState.Notice.WORKING, screen.last().notice);
     }
 
-    // --- Cámara -----------------------------------------------------------
 
     @Test
     void readingShowsProgressFrameByFrame() {
@@ -440,7 +437,7 @@ class PresenterTest {
     }
 
     /**
-     * Auditoría 15, A-N1: la petición nueva invalida la lectura antes de
+     * La petición nueva invalida la lectura antes de
      * encolar el vaciado. El hilo del núcleo de esta prueba ejecuta cada tarea
      * en cuanto la recibe y, nada más terminarla, entrega una imagen de la
      * lectura abierta, como haría una que la cámara ya había encolado detrás.
@@ -469,7 +466,7 @@ class PresenterTest {
     }
 
     /**
-     * Auditoría 16, A16-N2: el vaciado de una petición nueva se encola en el
+     * El vaciado de una petición nueva se encola en el
      * hilo del núcleo, no se llama en el acto desde el principal. La prueba de
      * arriba no lo distingue, porque su hilo del núcleo ejecuta cada tarea al
      * recibirla. Llamado en el acto, el vaciado se adelantaría a una imagen
@@ -488,7 +485,7 @@ class PresenterTest {
     }
 
     /**
-     * Auditoría 16, A16-N2: `frame` se llama en el hilo del núcleo, y lo que
+     * `frame` se llama en el hilo del núcleo, y lo que
      * lee no toca el estado ni la pantalla hasta que el hilo principal lo
      * recoge. Ni el progreso ni el veredicto de una lectura.
      */
@@ -626,7 +623,6 @@ class PresenterTest {
         assertSame(verdict, presenter.state());
     }
 
-    // --- Cotejo -----------------------------------------------------------
 
     @Test
     void matchingReferenceIsShownNextToTheVerdict() {
@@ -749,7 +745,7 @@ class PresenterTest {
         assertEquals(Comparison.Status.NONE, presenter.state().comparison.status);
     }
 
-    /** Hallazgo 24 de la cuarta auditoría: al girar siguen juntos referencia y cotejo. */
+    /** Al girar siguen juntos referencia y cotejo. */
     @Test
     void rotatingKeepsTheWrittenReferenceNextToItsComparison() {
         openAndVerify();
@@ -832,9 +828,7 @@ class PresenterTest {
         assertEquals(Report.UNREADABLE, presenter.state().comparison.code);
     }
 
-    // --- Respuestas del núcleo que no se entienden o no llegan ------------
 
-    /** Hallazgo 22 de la cuarta auditoría, de punta a punta. */
     @Test
     void verdictWithAnUnreadablePositionIsShownAsARejection() {
         engine.file =
@@ -900,7 +894,6 @@ class PresenterTest {
         assertEquals(Report.Status.VERIFIED, presenter.state().report.status);
     }
 
-    // --- Límites del núcleo -----------------------------------------------
 
     @Test
     void fileIsReadUpToTheLimitOfTheCore() {
@@ -921,7 +914,7 @@ class PresenterTest {
         assertEquals(PIXEL_LIMIT, presenter.pixelLimit());
     }
 
-    /** Hallazgo 24 de la cuarta auditoría: la misma trama no se anuncia dos veces. */
+    /** La misma trama no se anuncia dos veces. */
     @Test
     void sameProgressSeenAgainIsNotPaintedAgain() {
         presenter.attach(screen);
@@ -970,7 +963,6 @@ class PresenterTest {
         assertEquals(ScanEvent.Status.PARTIAL, screen.last().progress.status);
     }
 
-    // --- Hallazgo 27: «atrás» ---------------------------------------------
 
     @Test
     void backFromTheVerdictReturnsHomeAndForgetsIt() {
@@ -1002,7 +994,6 @@ class PresenterTest {
         assertSame(home, presenter.state());
     }
 
-    // --- Auditoría 5: la pantalla que se cierra y la que la sustituye -----
 
     /** Otra pantalla del mismo proceso: su estado, el mismo núcleo y su contador. */
     private Presenter successor() {
@@ -1071,7 +1062,6 @@ class PresenterTest {
 
         assertFalse(engine.calls.contains("compare ref"));
     }
-    // --- Auditoría 14: lecturas de archivo que nadie espera -----------------
 
     /** Menor 3: un «Abrir con» tras otro no deja una lectura por intento. */
     @Test

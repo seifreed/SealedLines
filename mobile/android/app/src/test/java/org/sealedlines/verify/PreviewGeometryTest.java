@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-/** Hallazgo 24 de la cuarta auditoría: el sensor no siempre está a 90 grados. */
+/** El sensor no siempre está a 90 grados. */
 class PreviewGeometryTest {
     /** Sensor, giro de la pantalla, giro de la imagen con la cámara trasera. */
     @ParameterizedTest
@@ -88,7 +88,7 @@ class PreviewGeometryTest {
         }
     }
 
-    /** Auditoría 14: cada medida que falta, sola, basta para no ocupar nada. */
+    /** Cada medida que falta, sola, basta para no ocupar nada. */
     @ParameterizedTest
     @CsvSource({
         "0, 1600, 1280, 720",

@@ -146,8 +146,6 @@ struct PlatformTests {
         #expect(UIPasteboard.general.changeCount == written)
     }
 
-    // MARK: - Portapapeles
-
     /// Lo que se le pide a un portapapeles.
     @MainActor
     final class Written: PasteboardWriting {
@@ -241,8 +239,6 @@ struct PlatformTests {
         #expect(narrow > wide && wide > 20)
     }
 
-    // MARK: - Campo de la referencia
-
     @Test func referenceFieldNeitherCorrectsNorLearnsNorSuggests() throws {
         let typed = Typed()
         let host = UIHostingController(
@@ -288,8 +284,6 @@ struct PlatformTests {
         (view as? Wanted) ?? view.subviews.lazy.compactMap { find(kind, in: $0) }.first
     }
 
-    // MARK: - Colores
-
     /// Los tres componentes de un color en un tema, de 0 a 255.
     private static func rgb(_ color: UIColor, _ style: UIUserInterfaceStyle) -> [Int] {
         var red: CGFloat = 0
@@ -334,8 +328,6 @@ struct PlatformTests {
         #expect(Self.contrast(Self.rgb(Theme.brandTextColor, .dark), black) >= 4.5)
         #expect(Theme.readableWidth == 640)
     }
-
-    // MARK: - Teclados y cámara
 
     @Test func onlyTheSystemKeyboardIsAllowed() {
         let delegate = AppDelegate()

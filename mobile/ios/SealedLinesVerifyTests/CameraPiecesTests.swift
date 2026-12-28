@@ -98,7 +98,7 @@ struct PreviewTurnTests {
         center.post(name: AVCaptureSession.didStartRunningNotification, object: session)
     }
 
-    /// Hallazgo B4 de la novena auditoría: lectura abierta con el teléfono ya
+    /// Lectura abierta con el teléfono ya
     /// apaisado y quieto. La conexión aparece después de montar la vista y
     /// nada más cambia.
     @Test func connectionThatAppearsWhenTheSessionStartsIsTurnedWithThePhoneStill() {

@@ -117,8 +117,6 @@ struct ShownTextTests {
         }
     }
 
-    // MARK: - Lo que se pinta
-
     @Test func codeIsWrittenInBracketsAndIsolatedFromTheDirectionOfTheText() {
         let shown = Shown.of([.text("abc"), .code("U+202E"), .text("dcba")]) { "invisible \($0)" }
 

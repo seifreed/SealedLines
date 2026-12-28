@@ -58,8 +58,6 @@ extension MountedTests {
             return try #require(last)
         }
 
-        // MARK: - Veredicto
-
         /// Lo que se espera ver de un informe del núcleo.
         struct Seen: Sendable, CustomTestStringConvertible {
             let file: String
@@ -157,8 +155,6 @@ extension MountedTests {
             #expect(lines.show("Texto de ejemplo."))
         }
 
-        // MARK: - Inicio
-
         @Test func homeIsPaintedWithWhatTheCheckProvesAndTheChosenLanguage() async throws {
             let window = try window()
             defer { window.isHidden = true }
@@ -203,8 +199,6 @@ extension MountedTests {
                 #expect(name.frame.minX > title.frame.maxX)
             }
         }
-
-        // MARK: - Lectura
 
         /// De pie y apaisada: la lectura dice qué hacer y cuenta su progreso,
         /// que además se anuncia a quien no lo ve, una vez cada vez que cambia.
@@ -253,8 +247,6 @@ extension MountedTests {
             #expect(mounted.shell.camera == nil && mounted.shell.state.screen == .scan)
             #expect(image.share(of: black, in: window.bounds) > 0.2)
         }
-
-        // MARK: - Tapa de privacidad
 
         /// La tapa es opaca y del color de la marca de lado a lado, y lo único
         /// que se lee en ella es el nombre de la aplicación. El control: con

@@ -21,8 +21,6 @@ struct StrictReadingTests {
         #expect(report.positions.isEmpty && report.receiptId.isEmpty, "\(json)")
     }
 
-    // MARK: - Informe
-
     @Test func verifiedDeliveryKeepsItsReferenceAndEveryPosition() {
         let report = Report.parse(Fixtures.contract("verified.json"))
 
@@ -157,8 +155,6 @@ struct StrictReadingTests {
         #expect(report.positions.first?.content?.text == [.text("uno\n\tdos")])
     }
 
-    // MARK: - Lectura con la cámara
-
     @Test func scanAnswersAreRead() {
         #expect(ScanEvent.parse(Fixtures.contract("scan-idle.json")) == .waiting)
         let partial = ScanEvent.parse(Fixtures.contract("scan-partial.json"))
@@ -260,8 +256,6 @@ struct StrictReadingTests {
     @Test func missingScanAnswerEndsTheReading() {
         #expect(ScanEvent.parse(nil).report?.code == BoundaryCode.unreadable)
     }
-
-    // MARK: - Cotejo
 
     @Test func comparisonsAreRead() {
         #expect(Comparison.parse(Fixtures.contract("compared-matched.json")).status == .matched)

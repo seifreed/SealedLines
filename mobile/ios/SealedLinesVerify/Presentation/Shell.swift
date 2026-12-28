@@ -90,8 +90,6 @@ final class Shell: PresenterView {
         render(presenter.state)
     }
 
-    // MARK: - Lo que hace la persona
-
     /// Lo que contesta el selector de documentos: el archivo elegido, o que no
     /// pudo entregarlo, que se dice en vez de no hacer nada.
     func chosen(_ answer: Result<URL, any Error>) {

@@ -10,7 +10,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * Hallazgo 24 de la cuarta auditoría: un rótulo que es región viva se anuncia
+ * un rótulo que es región viva se anuncia
  * cada vez que se escribe en él, así que el mismo texto solo se escribe una vez.
  */
 public class LabelsTest {

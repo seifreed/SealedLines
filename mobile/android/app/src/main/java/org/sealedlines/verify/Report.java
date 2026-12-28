@@ -129,7 +129,6 @@ final class Report {
         return lines;
     }
 
-    /** Posiciones con el mensaje a la vista. */
     int revealed() {
         int count = 0;
         for (Line line : lines) {
@@ -138,7 +137,6 @@ final class Report {
         return count;
     }
 
-    /** Posiciones que siguen privadas. */
     int hidden() {
         return lines.size() - revealed();
     }

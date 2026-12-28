@@ -172,7 +172,7 @@ public class ScanScreenTest {
                         && Math.abs(2 * measured[5] + measured[1] - measured[3]) <= ROUNDING);
     }
 
-    /** Hallazgo 24 de la cuarta auditoría: orientación real del sensor y de la pantalla. */
+    /** Orientación real del sensor y de la pantalla. */
     @Test
     public void previewFitsTheUprightImageInTheFourOrientationsAndTheReadingGoesOn()
             throws InterruptedException {

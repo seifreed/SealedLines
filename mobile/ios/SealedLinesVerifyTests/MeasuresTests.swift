@@ -92,8 +92,6 @@ extension MountedTests {
             abs(measured - expected) < 0.4
         }
 
-        // MARK: - Inicio
-
         /// El selector de idioma añade al inicio su fila, con el alto de un
         /// objetivo táctil (44), separada de lo anterior como una sección
         /// (16 más los 12 que separan cada pieza de la página).
@@ -110,8 +108,6 @@ extension MountedTests {
 
             #expect(same(added, 12 + 16 + 44), "\(added)")
         }
-
-        // MARK: - Veredicto
 
         private static let twoRevealed =
             "{\"status\":\"verified\",\"receiptId\":\"referencia-sintetica-para-pruebas\",\"lines\":"
@@ -177,8 +173,6 @@ extension MountedTests {
             #expect(same(height(of: Heading(text: "Posiciones", section: true)), plain + 16))
             #expect(same(height(of: Heading(text: "Posiciones")), height(of: Text("Posiciones").font(.title.bold()))))
         }
-
-        // MARK: - Lectura
 
         /// La lectura ya pintada en una ventana de ese tamaño, con lo leído en ella.
         private func reading(

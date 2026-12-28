@@ -80,7 +80,7 @@ class LanguagesTest {
     }
 
     /**
-     * Auditoría 16, A16-N4: la elección puede ser una lista de etiquetas
+     * La elección puede ser una lista de etiquetas
      * separadas por comas, y cuenta la primera entera. Ni la región ni la
      * variante de las siguientes se le pegan, y la primera cuenta aunque no
      * lleve región.

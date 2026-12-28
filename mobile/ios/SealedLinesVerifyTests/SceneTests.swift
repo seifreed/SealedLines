@@ -576,8 +576,6 @@ struct MountedTests {
             return window
         }
 
-        // MARK: - Botones
-
         /// Undécima auditoría, menor 4: cada botón se pulsa en la pantalla
         /// montada, y lo que ocurre es lo que su vista le dio por acción.
         @Test func readCodesOnTheHomeScreenStartsTheReading() async throws {
@@ -872,8 +870,6 @@ struct MountedTests {
             ).height
         }
 
-        // MARK: - Lectura
-
         /// De pie y apaisada: la pantalla de lectura pinta la imagen de su
         /// cámara, la que le da la raíz de composición, y al pulsar «Cancelar»
         /// se va y la cámara se suelta.
@@ -929,9 +925,7 @@ struct MountedTests {
             #expect(previews.asked.isEmpty && mounted.cameras.isEmpty)
         }
 
-        // MARK: - Anuncios
-
-        /// Hallazgo M4 de la novena auditoría, hasta la vista: cotejar otra
+        /// Cotejar otra
         /// vez la misma referencia da el mismo texto, y se vuelve a anunciar.
         @Test func comparingTheSameReferenceAgainIsAnnouncedAgainInItsLanguage() async throws {
             let window = window()
@@ -971,8 +965,6 @@ struct MountedTests {
             #expect(heard.said == [notice])
             #expect(heard.languages == [nil])
         }
-
-        // MARK: - Veredicto
 
         @Test func checkedDeliveryShowsItsRevealedTextAndTheFieldToCompare() async throws {
             let window = window()

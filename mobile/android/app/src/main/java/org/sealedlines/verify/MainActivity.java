@@ -125,7 +125,6 @@ public final class MainActivity extends Activity implements Presenter.View {
         return back.onKeyUp(keyCode, event) || super.onKeyUp(keyCode, event);
     }
 
-    // --- Entrada: archivo -------------------------------------------------
 
     private void chooseFile() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -167,7 +166,6 @@ public final class MainActivity extends Activity implements Presenter.View {
         }
     }
 
-    // --- Entrada: cámara --------------------------------------------------
 
     private void requestScan() {
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
@@ -193,7 +191,6 @@ public final class MainActivity extends Activity implements Presenter.View {
         }
     }
 
-    // --- Cotejo -----------------------------------------------------------
 
     /** «Hecho» en el teclado coteja y lo cierra. `true` si la acción se atendió. */
     private boolean onEditorAction(TextView view, int action) {

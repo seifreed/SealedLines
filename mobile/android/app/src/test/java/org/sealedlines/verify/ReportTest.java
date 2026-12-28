@@ -53,7 +53,7 @@ class ReportTest {
     }
 
     /**
-     * Hallazgo 1 de la séptima auditoría: un carácter que cambia el orden de
+     * Un carácter que cambia el orden de
      * lectura o que no se ve llega como su código y se pinta como su código.
      */
     @Test
@@ -152,7 +152,7 @@ class ReportTest {
     }
 
     /**
-     * Hallazgo 22 de la cuarta auditoría: un informe que no se entiende entero
+     * Un informe que no se entiende entero
      * no es una entrega comprobada, aunque diga «verified».
      */
     @ParameterizedTest

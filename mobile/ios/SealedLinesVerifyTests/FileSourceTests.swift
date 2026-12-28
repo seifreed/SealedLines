@@ -205,8 +205,6 @@ final class FileSourceTests {
         #expect(!exists(copy))
     }
 
-    // MARK: - Copias que deja el sistema
-
     @Test func onlyWhatIsInsideTheApplicationIsACopy() throws {
         #expect(copies.owns(own.appendingPathComponent("entrega.slines")))
         #expect(copies.owns(container.appendingPathComponent("suelta.slines")))

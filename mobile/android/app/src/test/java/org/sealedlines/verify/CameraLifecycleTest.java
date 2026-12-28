@@ -33,7 +33,7 @@ class CameraLifecycleTest {
         assertEquals(1, device.closes);
     }
 
-    /** Hallazgo 22: cancelar entre la petición de apertura y su llegada. */
+    /** Cancelar entre la petición de apertura y su llegada. */
     @Test
     void deviceThatArrivesAfterTheReadingEndedIsClosedOnArrival() {
         lifecycle.begin();
@@ -83,7 +83,7 @@ class CameraLifecycleTest {
         assertTrue(lifecycle.open());
     }
 
-    /** Hallazgo M5: el fallo de una lectura en curso se avisa, y el dispositivo se cierra. */
+    /** El fallo de una lectura en curso se avisa, y el dispositivo se cierra. */
     @Test
     void failureOfAnOpenReadingIsReportedOnceAndClosesTheDevice() {
         lifecycle.begin();

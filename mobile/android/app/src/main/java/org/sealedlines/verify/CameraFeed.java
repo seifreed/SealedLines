@@ -124,7 +124,6 @@ final class CameraFeed {
         listener.onFrame(width, height, frame.luma());
     }
 
-    /** Apertura del dispositivo. */
     private final class DeviceCallback extends CameraDevice.StateCallback {
         private final Surface preview;
 

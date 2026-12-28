@@ -20,7 +20,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * Hallazgo H6 de la quinta auditoría: al salir del veredicto no queda nada del
+ * al salir del veredicto no queda nada del
  * recibo descifrado, tampoco en las vistas que dejan de verse ni en lo que el
  * sistema guarda de la actividad. Los textos son sintéticos y reconocibles.
  */

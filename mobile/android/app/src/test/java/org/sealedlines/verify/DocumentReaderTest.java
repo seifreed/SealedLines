@@ -18,7 +18,7 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Hallazgo 23 de la cuarta auditoría: el documento lo sirve otra aplicación y
+ * El documento lo sirve otra aplicación y
  * cualquier fallo suyo es un archivo que no se pudo abrir, no un cierre.
  */
 class DocumentReaderTest {

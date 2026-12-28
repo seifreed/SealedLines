@@ -24,8 +24,6 @@ struct ResultView: View {
         }
     }
 
-    // MARK: - Veredicto
-
     @ViewBuilder
     private func heading(_ verdict: Verdict, _ texts: Catalog) -> some View {
         HStack(alignment: .firstTextBaseline) {
@@ -52,8 +50,6 @@ struct ResultView: View {
         case .rejected: .red
         }
     }
-
-    // MARK: - Referencia y cotejo
 
     @ViewBuilder
     private func reference(_ texts: Catalog) -> some View {
@@ -82,8 +78,6 @@ struct ResultView: View {
             text: Texts.comparison(shell.state.comparison).map(texts.text), turn: shell.state.comparisons,
             voice: texts.voice)
     }
-
-    // MARK: - Posiciones
 
     @ViewBuilder
     private func positions(_ texts: Catalog) -> some View {

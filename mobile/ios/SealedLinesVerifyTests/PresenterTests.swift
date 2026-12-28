@@ -56,8 +56,6 @@ struct PresenterTests {
     private var presenter: Presenter { stage.presenter }
     private var engine: FakeEngine { stage.engine }
 
-    // MARK: - Archivo
-
     @Test func startsAtHomeWithoutNotice() {
         #expect(stage.state.screen == .home)
         #expect(stage.state.notice == ViewState.Notice.none)
@@ -130,8 +128,6 @@ struct PresenterTests {
         #expect(asked.limit == FakeEngine.fileLimit)
     }
 
-    // MARK: - Resultados atrasados
-
     @Test func lateVerdictDoesNotCloseTheCodeReader() {
         presenter.open(FakeSource())
         stage.io.run()
@@ -187,8 +183,6 @@ struct PresenterTests {
 
         #expect(stage.state.screen == .scan)
     }
-
-    // MARK: - Cámara
 
     @Test func readingShowsProgressFrameByFrame() {
         let ticket = stage.scanning()
@@ -369,8 +363,6 @@ struct PresenterTests {
         #expect(stage.state.progress.status == .partial)
     }
 
-    // MARK: - Cotejo
-
     @Test func matchingReferenceIsShownNextToTheVerdict() {
         stage.openAndVerify()
         presenter.reference("abc")
@@ -542,8 +534,6 @@ struct PresenterTests {
         #expect(stage.state.comparison.code == BoundaryCode.unreadable)
     }
 
-    // MARK: - Lo que no se entiende y lo que falla
-
     @Test func verdictWithAnUnreadablePositionIsShownAsARejection() {
         engine.file = "{\"status\":\"verified\",\"receiptId\":\"r\",\"lines\":[{\"position\":2}]}"
 
@@ -597,8 +587,6 @@ struct PresenterTests {
         #expect(stage.state.comparison.code == BoundaryCode.internal)
         #expect(stage.diagnostics.events == [.coreCompareFailed])
     }
-
-    // MARK: - Atrás y cierre
 
     @Test func backFromTheVerdictReturnsHomeAndForgetsIt() {
         stage.openAndVerify()

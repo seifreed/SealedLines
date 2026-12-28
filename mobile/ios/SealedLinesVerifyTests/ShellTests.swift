@@ -107,7 +107,7 @@ struct ScanRequestTests {
         #expect(access.pending.count == 1)
     }
 
-    /// Hallazgo 3 de la sexta auditoría de Android: llega un «Abrir con» con la
+    /// Llega un «Abrir con» con la
     /// pregunta delante.
     @Test func answerThatArrivesAfterAFileWasOpenedChangesNothing() {
         request().start()
@@ -382,8 +382,6 @@ struct ShellTests {
         #expect(shell.state.screen == .home)
     }
 
-    // MARK: - Documentos
-
     private let delivery = URL(fileURLWithPath: "/entregas/una.slines")
     private let another = URL(fileURLWithPath: "/entregas/otra.slines")
 
@@ -480,8 +478,6 @@ struct ShellTests {
         #expect(documents.opened.isEmpty)
         #expect(shell.state.screen == .home && shell.state.notice == .none)
     }
-
-    // MARK: - Idioma
 
     @Test func languagesOfferedAreTheOnesTheApplicationBrings() {
         #expect(shell().languages == [.spanish, .catalan, .valencian, .aranese])

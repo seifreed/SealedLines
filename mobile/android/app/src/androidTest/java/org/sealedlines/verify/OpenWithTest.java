@@ -78,7 +78,7 @@ public class OpenWithTest {
         assertTrue(offered("/mi.entrega.v2.slines", null));
     }
 
-    /** Opcional 11 de la sexta auditoría: nombres y carpetas con más puntos. */
+    /** Nombres y carpetas con más puntos. */
     @Test
     public void fileNameWithSeveralDotsIsOffered() throws IOException {
         assertTrue(offered("/mi.entrega.slines", "text/plain"));
@@ -91,7 +91,7 @@ public class OpenWithTest {
                         "text/plain"));
     }
 
-    /** Opcional 11: proveedores que no ponen el nombre del archivo en la ruta. */
+    /** Proveedores que no ponen el nombre del archivo en la ruta. */
     @Test
     public void fileWithoutANameInItsPathIsOfferedByTheTypeOfAnUnknownFile() throws IOException {
         assertTrue(offered("/document/1234", UNKNOWN_FILE));

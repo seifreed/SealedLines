@@ -79,7 +79,6 @@ public class MainActivityTest {
         device.click(R.id.compare);
     }
 
-    // --- Inicio -----------------------------------------------------------
 
     @Test
     public void startsAtHomeWithoutNoticeOrVerdict() {
@@ -91,7 +90,6 @@ public class MainActivityTest {
         assertFalse(device.visible(R.id.result));
     }
 
-    // --- Bloqueante A-B1 de la auditoría 14: la ventana no sale en capturas --
 
     /** La ventana de la actividad que está delante lleva `FLAG_SECURE`. */
     private boolean secure() {
@@ -134,7 +132,6 @@ public class MainActivityTest {
         assertTrue(secure());
     }
 
-    // --- Archivo servido por otra aplicación ------------------------------
 
     @Test
     public void deliveryOfferedByAnotherAppIsCheckedAndShownWithEveryPosition() {
@@ -164,7 +161,6 @@ public class MainActivityTest {
                 () -> lines.getChildAt(index).<TextView>findViewById(id).getText().toString());
     }
 
-    // --- Caracteres señalados ---------------------------------------------
 
     private ViewGroup openMarked() {
         device.use(new ScriptedEngine(MARKED));
@@ -173,7 +169,6 @@ public class MainActivityTest {
         return device.activity().findViewById(R.id.lines);
     }
 
-    /** Hallazgo 1 de la séptima auditoría. */
     @Test
     public void markedCharactersAreShownAsTheirCodesWithAHighlightAndAName() {
         ViewGroup lines = openMarked();
@@ -227,7 +222,6 @@ public class MainActivityTest {
         assertFalse(device.retained().contains("\u202e"));
     }
 
-    /** Opcional 8 de la séptima auditoría. */
     @Test
     public void copyingRevealedTextMarksItAsSensitiveAndNeverCarriesTheCharacter() {
         ViewGroup lines = openMarked();
@@ -292,7 +286,6 @@ public class MainActivityTest {
         assertEquals(device.string(R.string.verified_title), String.valueOf(title));
     }
 
-    /** Hallazgo 23 de la cuarta auditoría, con un proveedor ajeno de verdad. */
     @Test
     public void providerThatThrowsLeavesTheAppRunningAtHomeWithItsNotice() {
         for (String exception :
@@ -375,7 +368,6 @@ public class MainActivityTest {
         }
     }
 
-    // --- Hallazgo 22: informe que no se entiende entero -------------------
 
     @Test
     public void reportWithAnUnreadablePositionIsShownAsRejectedNeverAsChecked() {
@@ -420,7 +412,6 @@ public class MainActivityTest {
         assertFalse(device.visible(R.id.verified));
     }
 
-    // --- Cotejo -----------------------------------------------------------
 
     @Test
     public void dictatedReferenceThatMatchesSaysSo() {
@@ -456,7 +447,7 @@ public class MainActivityTest {
     }
 
     /**
-     * Auditoría 16: solo «Hecho» coteja. Otra acción del teclado no la atiende
+     * Solo «Hecho» coteja. Otra acción del teclado no la atiende
      * la aplicación, y el campo la trata como un salto de línea que no hace
      * nada.
      */
@@ -490,7 +481,7 @@ public class MainActivityTest {
         assertEquals("", device.text(R.id.compare_status));
     }
 
-    /** Hallazgo 24 de la cuarta auditoría: giro con el cotejo hecho. */
+    /** Giro con el cotejo hecho. */
     @Test
     public void rotatingKeepsTheWrittenReferenceNextToItsComparison() {
         openInitial();
@@ -529,7 +520,7 @@ public class MainActivityTest {
 
         assertEquals("a medias", device.text(R.id.reference_input));
         assertFalse(device.visible(R.id.compare_status));
-        // Auditoría 16: la pantalla nueva deja el cursor al final de lo
+        // La pantalla nueva deja el cursor al final de lo
         // escrito, que es por donde la persona sigue escribiendo.
         TextView input = device.activity().findViewById(R.id.reference_input);
         assertEquals("a medias".length(), (int) device.onMain(input::getSelectionStart));
@@ -566,7 +557,6 @@ public class MainActivityTest {
         assertFalse(device.visible(R.id.compare_status));
     }
 
-    // --- Idioma ------------------------------------------------------------
 
     /** El selector solo existe donde el sistema guarda el idioma por aplicación. */
     @Test
@@ -600,7 +590,6 @@ public class MainActivityTest {
         assertFalse(device.visible(R.id.language_label));
     }
 
-    // --- Otra entrega con la aplicación abierta ---------------------------
 
     @Test
     public void documentOfferedWhileAVerdictIsOnScreenReplacesIt() {
@@ -619,9 +608,8 @@ public class MainActivityTest {
         assertFalse(device.visible(R.id.verified));
     }
 
-    // --- «Abrir con» repetido desde la lista de recientes -----------------
 
-    /** Hallazgo 4 de la sexta auditoría: el sistema repite el «Abrir con» ya atendido. */
+    /** El sistema repite el «Abrir con» ya atendido. */
     @Test
     public void documentReplayedFromRecentsIsNotCheckedAgain() {
         device.viewFromRecents(ForeignDocuments.example(INITIAL));
@@ -641,7 +629,7 @@ public class MainActivityTest {
     }
 
     /**
-     * Auditoría 16: solo «ver» abre un documento. Un `Intent` explícito con
+     * Solo «ver» abre un documento. Un `Intent` explícito con
      * otra acción, o sin ninguna, que traiga uno no abre nada. Abrir deja el
      * aviso «Comprobando» en el acto: sin él, nada se abrió.
      */
@@ -681,7 +669,6 @@ public class MainActivityTest {
                 () -> device.activity().findViewById(R.id.home_status).isShown());
     }
 
-    // --- Permiso de cámara interrumpido -----------------------------------
 
     /**
      * El sistema entrega una petición de permiso interrumpida como una
@@ -697,7 +684,6 @@ public class MainActivityTest {
         device.instrumentation.waitForIdleSync();
     }
 
-    /** Hallazgo 3 de la sexta auditoría. */
     @Test
     public void cameraRequestThatWasInterruptedIsNotShownAsDenied() {
         device.launch();
@@ -738,7 +724,6 @@ public class MainActivityTest {
         assertEquals(RECEIPT_ID, device.text(R.id.reference));
     }
 
-    // --- «Atrás» ----------------------------------------------------------
 
     @Test
     public void backFromTheVerdictReturnsHomeAndForgetsIt() {

@@ -2,7 +2,6 @@
 /// `mobile/android/app/src/main/res/values/strings.xml`. Los textos los traen
 /// los archivos de idioma de `Resources/Localization/`.
 enum TextKey: String, CaseIterable, Sendable {
-    // Inicio
     case homeTitle = "home_title"
     case homeIntro = "home_intro"
     case openFile = "open_file"
@@ -13,11 +12,9 @@ enum TextKey: String, CaseIterable, Sendable {
     case working
     case fileUnreadable = "file_unreadable"
 
-    // Selector de idioma
     case languageLabel = "language_label"
     case languageSystem = "language_system"
 
-    // Lectura con la cámara
     case scanTitle = "scan_title"
     case scanHint = "scan_hint"
     case scanWaiting = "scan_waiting"
@@ -27,7 +24,6 @@ enum TextKey: String, CaseIterable, Sendable {
     case cameraDenied = "camera_denied"
     case cameraUnavailable = "camera_unavailable"
 
-    // Veredicto
     case verifiedTitle = "verified_title"
     case verifiedBody = "verified_body"
     case rejectedTitle = "rejected_title"
@@ -48,12 +44,10 @@ enum TextKey: String, CaseIterable, Sendable {
     case markedCharacter = "marked_character"
     case again
 
-    // Archivos que no son una entrega inicial
     case unsupportedGrant = "unsupported_grant"
     case unsupportedRequest = "unsupported_request"
     case unsupportedOther = "unsupported_other"
 
-    // Rechazos del verificador
     case rejectProtoFormat = "reject_proto_format"
     case rejectProtoVersion = "reject_proto_version"
     case rejectProtoLimit = "reject_proto_limit"
@@ -73,7 +67,6 @@ enum TextKey: String, CaseIterable, Sendable {
     case rejectMobileUnreadable = "reject_mobile_unreadable"
     case rejectUnknown = "reject_unknown"
 
-    // Avisos del lector de códigos
     case noticeQrEmpty = "notice_qr_empty"
     case noticeQrTooLarge = "notice_qr_too_large"
     case noticeQrFrame = "notice_qr_frame"
