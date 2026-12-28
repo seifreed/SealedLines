@@ -29,10 +29,15 @@ export function reportUiError(kind: UiErrorKind): void {
 
 /** Fallos que escapan de React. No se lee `message` ni `reason`. */
 export function installGlobalReporting(target: Window = window): void {
-  target.addEventListener("error", () => reportUiError("unhandled_error"));
-  target.addEventListener("unhandledrejection", () =>
-    reportUiError("unhandled_rejection"),
-  );
+  // `Window.onerror` must return true to suppress the browser's default console output.
+  target.onerror = () => {
+    reportUiError("unhandled_error");
+    return true;
+  };
+  target.addEventListener("unhandledrejection", (event) => {
+    event.preventDefault();
+    reportUiError("unhandled_rejection");
+  });
 }
 
 /** Vacía el límite de envíos. Solo para pruebas. */

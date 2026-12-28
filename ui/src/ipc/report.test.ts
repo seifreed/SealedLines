@@ -1,4 +1,3 @@
-import { fireEvent } from "@testing-library/react";
 import { core as state } from "../test/harness";
 import { installGlobalReporting, reportUiError } from "./report";
 
@@ -71,14 +70,20 @@ it("notificar nunca lanza ni deja rechazos sin atender", async () => {
 });
 
 it("los fallos globales se notifican sin su contenido", () => {
-  const target = document.createElement("div");
-  installGlobalReporting(target as unknown as Window);
-  const failure = new Event("error");
-  Object.assign(failure, { message: SENTINEL, error: new Error(SENTINEL) });
-  fireEvent(target, failure);
-  const rejection = new Event("unhandledrejection");
+  const listeners = new Map<string, EventListener>();
+  const target = {
+    onerror: null,
+    addEventListener: (type: string, listener: EventListener) =>
+      listeners.set(type, listener),
+  } as unknown as Window;
+  installGlobalReporting(target);
+  expect(
+    target.onerror?.(SENTINEL, "privado.js", 7, 9, new Error(SENTINEL)),
+  ).toBe(true);
+  const rejection = new Event("unhandledrejection", { cancelable: true });
   Object.assign(rejection, { reason: new Error(SENTINEL) });
-  fireEvent(target, rejection);
+  listeners.get("unhandledrejection")?.(rejection);
+  expect(rejection.defaultPrevented).toBe(true);
   expect(state.calls).toEqual([
     ["report_ui_error", { kind: "unhandled_error" }],
     ["report_ui_error", { kind: "unhandled_rejection" }],
