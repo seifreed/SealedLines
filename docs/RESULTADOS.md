@@ -138,7 +138,7 @@ Lo que esto acredita y lo que no:
 ## Publicación
 
 - `gh release list` no devuelve ninguna release y el repositorio no tiene etiquetas.
-- El flujo [release.yml](../.github/workflows/release.yml) (publicación por etiqueta `vX.Y.Z` con `SHA256SUMS`) **no se ha ejecutado nunca**. No hay evidencia de que funcione. Además, `npm run package` termina hoy con error sobre un clon recién hecho (ver [REPRODUCIBILITY](../REPRODUCIBILITY.md)), que es el caso de ese flujo.
+- El flujo [release.yml](../.github/workflows/release.yml) (publicación por etiqueta `vX.Y.Z` con seis instaladores, el verificador HTML y `SHA256SUMS`) **no se ha ejecutado nunca**; esa validación queda pendiente de la primera etiqueta. La reconstrucción actual sí pasó en dos clones limpios sobre `bba95c1` (`npm run rebuild`, `valid: true`); ya no aplica la incidencia histórica de compilación sobre un clon limpio.
 - Los instaladores no llevan firma de distribución ni notarización. En macOS la receta aplica un sello ad hoc y lo verifica con `codesign`.
 
 ## Rendimiento

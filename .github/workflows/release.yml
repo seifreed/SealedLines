@@ -153,7 +153,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+          cat > "$RUNNER_TEMP/release-notes.md" <<'EOF'
+          ## SealedLines 0.1.0
+
+          SealedLines permite compartir una selección verificable de una conversación exportada sin entregar el resto. La fuente decide cada ampliación y el visor comprueba las firmas y conserva el recibo inicial.
+
+          **Úsalo** cuando quieras mostrar solo los mensajes pertinentes, mantener el resto en un almacén cifrado local y permitir que otra persona compruebe si el archivo entregado cambió. El intercambio es manual por archivo o códigos QR; la aplicación no necesita conexión, cuentas ni sincronización. El asset `sealedlines-verify.html` permite comprobar una entrega en el navegador sin instalar la aplicación.
+
+          ### Qué se publica
+
+          Instaladores `.deb` para Linux x64 y ARM64, instaladores `.exe` para Windows x64 y ARM64, imágenes `.dmg` para macOS Intel y Apple Silicon, el verificador `sealedlines-verify.html` y `SHA256SUMS`. No se incluyen APK ni IPA.
+
+          ### Límites
+
+          Las firmas prueban que el contenido no cambió respecto a la clave recibida; no certifican que WhatsApp originara la exportación, quién escribió los mensajes, que sus fechas sean reales ni que el contenido sea verdadero o tenga valor judicial. La primera clave procede de quien envía y debe cotejarse por otro canal. Una entrega ya recibida no se puede revocar. Los instaladores no tienen firma de distribución ni notarización; macOS usa un sello ad hoc. La importación se ha validado con muestras sintéticas, no con exportaciones de teléfonos reales.
+          EOF
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "SealedLines $GITHUB_REF_NAME" \
-            --notes "Instaladores sin firma de distribución ni notarización. sealedlines-verify.html comprueba un recibo en el navegador, sin instalar nada y sin red. Comprueba las huellas con SHA256SUMS." \
+            --notes-file "$RUNNER_TEMP/release-notes.md" \
             ./*
