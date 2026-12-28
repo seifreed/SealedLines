@@ -10,7 +10,6 @@ impl Clock for SystemClock {
         Instant::now()
     }
     fn wall(&self) -> Duration {
-        // Un reloj anterior a la época se lee como la propia época.
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or(Duration::ZERO)

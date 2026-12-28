@@ -36,7 +36,6 @@ impl CodeReader for QrCodes {
     fn read(&self, width: usize, height: usize, luma: &[u8]) -> Result<Vec<Vec<u8>>, CodeError> {
         unreadable_if_it_panics(|| {
             let mut image = rqrr::PreparedImage::prepare_from_greyscale(width, height, |x, y| {
-                // Fuera de lo que trae la imagen no hay nada oscuro.
                 y.checked_mul(width)
                     .and_then(|row| row.checked_add(x))
                     .and_then(|index| luma.get(index))

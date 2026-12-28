@@ -93,7 +93,6 @@ const WHOLE: &[&str] = &[
     "figurinha omitida",
     "cartão do contato omitido",
     "recado de vídeo omitido",
-    // Mensajes eliminados.
     "se eliminó este mensaje",
     "eliminaste este mensaje",
     "this message was deleted",
