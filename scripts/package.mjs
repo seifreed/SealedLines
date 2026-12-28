@@ -58,7 +58,9 @@ export function buildEnvironment(root, revision, platform = process.platform) {
       process.env.CARGO_ENCODED_RUSTFLAGS,
       `--remap-path-prefix=${root}=/sealedlines`,
       `--remap-path-prefix=${cargoHome}=/cargo`,
-      ...(platform === "win32" ? ["-Clink-arg=/Brepro"] : []),
+      ...(platform === "win32"
+        ? ["-Clink-arg=/Brepro", "-Clink-arg=/PDBALTPATH:%_PDB%"]
+        : []),
     ]
       .filter(Boolean)
       .join("\x1f"),

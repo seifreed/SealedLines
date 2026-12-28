@@ -30,7 +30,7 @@ test("sin argumentos se pide el paquete habitual de la plataforma, y una sin él
   assert.throws(() => bundleArguments([], "constructor"), /constructor/);
 });
 
-test("el enlace MSVC recibe /Brepro para fijar el PE", () => {
+test("el enlace MSVC fija la fecha PE y la ruta PDB", () => {
   const flags =
     buildEnvironment(
       "/clon",
@@ -38,6 +38,7 @@ test("el enlace MSVC recibe /Brepro para fijar el PE", () => {
       "win32",
     ).CARGO_ENCODED_RUSTFLAGS?.split("\x1f") ?? [];
   assert.ok(flags.includes("-Clink-arg=/Brepro"));
+  assert.ok(flags.includes("-Clink-arg=/PDBALTPATH:%_PDB%"));
 });
 
 const directory = await mkdtemp(join(tmpdir(), "sealedlines-package-test-"));

@@ -27,7 +27,7 @@ npm run rebuild
 
 Qué hace repetible la compilación: resolución de dependencias bloqueada (`Cargo.lock`, `package-lock.json`, `--locked`), toolchain fijado (`rust-toolchain.toml`, `.node-version`), zona horaria UTC, fecha tomada del commit (`SOURCE_DATE_EPOCH`) y remapeo de rutas de Rust para que el directorio de trabajo no entre en el binario.
 
-En Windows MSVC la receta también pasa `/Brepro` al enlazador para fijar los datos del PE. El dispatch del 28 de diciembre encontró que los dos ejecutables previos a esta corrección diferían en Windows x64 y ARM; los dos informes tenían el mismo commit, árbol limpio y recursos web iguales. La prueba de la bandera pasó en local; la reconstrucción en Windows queda pendiente.
+En Windows MSVC la receta pasa `/Brepro` para fijar los datos del PE y `/PDBALTPATH:%_PDB%` para quitar la ruta local del PDB que el enlazador guarda en el ejecutable. El dispatch `52205032542` encontró que los ejecutables aún difieren con `/Brepro`, tanto en x64 como en ARM; ambos informes tienen el mismo commit, árbol limpio y recursos web iguales. Se añadió `/PDBALTPATH` y queda pendiente repetir la reconstrucción.
 
 `npm run package` genera el paquete del sistema y `artifacts/build.json`, con la revisión, las herramientas y las huellas del ejecutable, los recursos web y los paquetes. Es un informe local sin firma: sirve para comparar, no acredita procedencia.
 
@@ -41,14 +41,14 @@ En Windows MSVC la receta también pasa `/Brepro` al enlazador para fijar los da
 
 El motivo del `valid: false` no es una diferencia entre las construcciones. La receta exige que `git status` no liste nada antes ni después de compilar, y en un clon del repositorio público las carpetas que genera la propia compilación (`node_modules/`, `ui/dist/`, `target/`, `artifacts/` y `src-tauri/gen/`) aparecen como archivos sin seguimiento, porque el repositorio no incluye un `.gitignore`. Por la misma razón, en los dos clones el paso `npm run package` terminó con código 1 y el aviso «Cambió el código o la revisión durante la compilación», después de haber compilado y escrito su `build.json` con `dirty: true`: el estado de `git status` cambia al aparecer esas carpetas.
 
-Ese problema histórico se corrigió haciendo que `sourceStatus` distinga los cambios seguidos por Git de las salidas nuevas de la compilación. En el run manual actual, el paquete y la comprobación de fuentes pasan en Linux x64/ARM64 y macOS ARM64; la repetibilidad en Windows queda pendiente por la diferencia de ejecutable descrita arriba.
+Ese problema histórico se corrigió haciendo que `sourceStatus` distinga los cambios seguidos por Git de las salidas nuevas de la compilación. En el dispatch actual, Linux x64/ARM64 y macOS ARM64 reconstruyen válidamente; Windows x64/ARM64 sigue pendiente por la diferencia descrita arriba.
 
 No se publican aquí las huellas de esa ejecución: corresponden a una revisión concreta y dejan de valer con el siguiente commit. Quien repita el comando obtiene las suyas en `artifacts/`.
 
 ## Integración continua
 
 - En cada subida, [check.yml](.github/workflows/check.yml) compila y empaqueta en los seis ejecutores (Ubuntu, Windows y macOS, x64 y ARM64) y conserva siete días `build.json`, el inventario CycloneDX y el informe de licencias de cada uno. No conserva los instaladores. Estado de esas ejecuciones: [docs/RESULTADOS.md](docs/RESULTADOS.md#integración-continua).
-- El paso «Dos reconstrucciones de la revisión candidata» (`npm run rebuild`) se ejecuta al lanzar el flujo a mano (`workflow_dispatch`). La ejecución `52187659132` sobre `1beb1703` pasó en Linux x64/ARM64 y macOS ARM64; Windows x64/ARM fallaron porque los ejecutables no coincidieron. Se añadió `/Brepro` después; queda pendiente repetir el dispatch con esa corrección.
+- El paso «Dos reconstrucciones de la revisión candidata» (`npm run rebuild`) se ejecuta al lanzar el flujo a mano (`workflow_dispatch`). La ejecución `52205032542` sobre `2514f31b` pasó en Linux x64/ARM64 y macOS ARM64. Windows x64/ARM fallaron con `/Brepro`: hashes distintos, fuentes limpias y recursos web idénticos. Se añade `/PDBALTPATH:%_PDB%`; queda pendiente repetir el dispatch.
 - [release.yml](.github/workflows/release.yml) publica los instaladores de los seis destinos con `SHA256SUMS` al subir una etiqueta `vX.Y.Z`. **No se ha ejecutado nunca**; no se afirma que la publicación funcione, ni que haya firma o notarización disponibles.
 
 ## Cómo se comprobará una descarga
