@@ -106,6 +106,14 @@ El ejemplo utiliza el verificador real, solo en memoria; al salir se descarta su
 
 [Guion de 90 segundos](docs/DEMO.md) · [Guía de usuario](docs/GUIA.md)
 
+## Recorridos visuales
+
+![Entrega inicial, petición de contexto y ampliación autorizada](media/demo-divulgacion-selectiva.gif)
+
+![Una copia modificada se rechaza y se conserva la lectura válida](media/demo-verificacion.gif)
+
+Son recorridos ilustrados con datos ficticios. Muestran el orden y el resultado de cada acción; no son capturas ni sustituyen la comprobación dentro de la aplicación.
+
 ---
 
 ## Uso
