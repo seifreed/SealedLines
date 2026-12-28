@@ -12,6 +12,9 @@ use sealedlines_protocol::{
 use serde::Deserialize;
 use zeroize::Zeroizing;
 
+/// Límite compartido por los nombres que se proponen en diálogos.
+const DIALOG_TEXT_MAX_CHARS: usize = 64;
+
 /// Decisión de la fuente tal como la envía la interfaz.
 fn decision(approve: bool, confirm_all: bool) -> Decision {
     if approve {
@@ -32,8 +35,6 @@ fn decision(approve: bool, confirm_all: bool) -> Decision {
 #[serde(try_from = "String")]
 pub struct DialogLabel(String);
 impl DialogLabel {
-    /// Caracteres que admite el nombre de un filtro.
-    const MAX_CHARS: usize = 64;
     /// El nombre, para el diálogo.
     pub fn as_str(&self) -> &str {
         &self.0
@@ -44,7 +45,7 @@ impl TryFrom<String> for DialogLabel {
     fn try_from(text: String) -> Result<Self, Self::Error> {
         let written = !text.trim().is_empty();
         let one_line = !text.chars().any(char::is_control);
-        if written && one_line && text.chars().count() <= Self::MAX_CHARS {
+        if written && one_line && text.chars().count() <= DIALOG_TEXT_MAX_CHARS {
             Ok(Self(text))
         } else {
             Err("dialog label must be one written line within its limit")
@@ -64,8 +65,6 @@ impl TryFrom<String> for DialogLabel {
 #[serde(try_from = "String")]
 pub struct OutputName(String);
 impl OutputName {
-    /// Caracteres que admite el nombre.
-    const MAX_CHARS: usize = 64;
     /// Extensión de los archivos de intercambio.
     const EXTENSION: &'static str = "slines";
     /// El nombre de archivo que se propone en el diálogo de guardar.
@@ -81,7 +80,7 @@ impl TryFrom<String> for OutputName {
             .chars()
             .any(|letter| letter.is_control() || matches!(letter, '/' | '\\' | ':'));
         let shown = !text.starts_with('.');
-        if written && plain && shown && text.chars().count() <= Self::MAX_CHARS {
+        if written && plain && shown && text.chars().count() <= DIALOG_TEXT_MAX_CHARS {
             Ok(Self(text))
         } else {
             Err("output name must be one plain written line within its limit")
